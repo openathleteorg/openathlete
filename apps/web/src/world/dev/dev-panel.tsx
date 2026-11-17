@@ -8,7 +8,7 @@ import { sensorHub } from '../hub';
  * Dev mode, in development builds only (the page imports this file behind
  * import.meta.env.DEV, so production bundles do not contain it). It swaps
  * Bluetooth for virtual devices that speak real FTMS, and drives the legs:
- * sliders, or ↑/↓ for ±10 W.
+ * sliders, or Page Up/Page Down for ±10 W (the arrows belong to the HUD).
  */
 const trainer = new VirtualTrainer();
 let ticker: ReturnType<typeof setInterval> | null = null;
@@ -88,9 +88,9 @@ export default function DevPanel() {
         return;
       }
       if (!virtual) return;
-      if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+      if (event.code === 'PageUp' || event.code === 'PageDown') {
         event.preventDefault();
-        const delta = event.code === 'ArrowUp' ? 10 : -10;
+        const delta = event.code === 'PageUp' ? 10 : -10;
         trainer.state.powerW = Math.max(0, trainer.state.powerW + delta);
         changed();
       }
@@ -102,7 +102,7 @@ export default function DevPanel() {
   if (!open) return null;
   const state = trainer.state;
   return (
-    <div className="fixed bottom-24 left-4 z-50 w-72 space-y-2 rounded-lg bg-black/80 p-3 font-mono text-xs text-white shadow-lg">
+    <div className="fixed top-1/2 right-4 z-50 -translate-y-1/2 w-72 space-y-2 rounded-lg bg-black/80 p-3 font-mono text-xs text-white shadow-lg">
       <div className="flex items-center justify-between">
         <span className="font-semibold">DEV · virtual devices</span>
         <button
@@ -137,8 +137,8 @@ export default function DevPanel() {
             onChange={(v) => (state.heartRateBpm = v)}
           />
           <div className="text-white/60">
-            ERG {state.targetPowerW ?? '–'} W · SIM {state.gradePercent} % · ↑↓
-            ±10 W
+            ERG {state.targetPowerW ?? '–'} W · SIM {state.gradePercent} % ·
+            PgUp/PgDn ±10 W
           </div>
         </>
       )}

@@ -15,7 +15,9 @@ import {
   initialSession,
   previousInterval,
   skipInterval,
+  targetBand,
   targetPower,
+  timeLeft,
 } from './erg-session';
 
 const context: ErgContext = {
@@ -186,5 +188,25 @@ describe('ERG session', () => {
     expect([state.index, state.intervalElapsedS]).toEqual([1, 0]);
     state = previousInterval(plan, state);
     expect(state.index).toBe(0);
+  });
+});
+
+describe('targetBand', () => {
+  const plan = buildErgPlan(session, context);
+
+  it('holds a single target within 5 %', () => {
+    const state = skipInterval(plan, initialSession(plan));
+    expect(targetPower(plan, state)).toBe(300);
+    expect(targetBand(plan, state)).toEqual([285, 315]);
+  });
+
+  it('scales with the intensity', () => {
+    const state = adjustBias(skipInterval(plan, initialSession(plan)), 0.1);
+    expect(targetBand(plan, state)).toEqual([314, 347]);
+  });
+
+  it('counts down a timed interval', () => {
+    const state = advanceSession(plan, initialSession(plan), 100, 0);
+    expect(timeLeft(plan, state)).toBe(500);
   });
 });

@@ -3,9 +3,9 @@ import { airDensity } from '../physics/air';
 import type { RiderSetup } from '../physics/cycling-model';
 
 /**
- * Share of the road's grade the trainer is asked to feel, as the "trainer
- * difficulty" of other apps: the speed always comes from the full grade, only
- * the resistance at the pedals is softened.
+ * Default share of the road's grade the trainer is asked to feel, as the
+ * "trainer difficulty" of other apps: the speed always comes from the full
+ * grade, only the resistance at the pedals is softened.
  */
 export const TRAINER_DIFFICULTY = 0.5;
 /** s between two SIM updates: the control point takes one command at a time */
@@ -40,7 +40,11 @@ export class TrainerDirector {
   private sentTarget: number | null = null;
   private sentIndex = -1;
 
-  constructor(private readonly rider: RiderSetup) {}
+  constructor(
+    private readonly rider: RiderSetup,
+    /** Read at each update: the rider may change it mid-ride */
+    private readonly difficulty: () => number = () => TRAINER_DIFFICULTY,
+  ) {}
 
   update(control: TrainerControl | null, input: DirectorInput) {
     this.sinceSim += input.dtS;
@@ -64,7 +68,7 @@ export class TrainerDirector {
     if (!control.simulation || this.sinceSim < SIM_INTERVAL_S) return;
     this.sinceSim = 0;
     this.sentTarget = null;
-    const grade = Math.round(input.grade * TRAINER_DIFFICULTY * 1000) / 10;
+    const grade = Math.round(input.grade * this.difficulty() * 1000) / 10;
     if (grade === this.sentGrade) return;
     this.sentGrade = grade;
     control.setSimulation({

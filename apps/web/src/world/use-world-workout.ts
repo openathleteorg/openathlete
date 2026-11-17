@@ -1,21 +1,24 @@
 import { useGetMyAthleteQuery } from '@/api/athlete/athlete.hooks';
-import { useGetEventQuery } from '@/api/event';
+import { useGetEventQuery, useGetMyEventsQuery } from '@/api/event';
 import { useGetLatestMetricsQuery } from '@/api/metric';
 import { useGetTrainingZones } from '@/api/training-zone/training-zone.hooks';
 import {
   buildZonesByType,
   metricValues,
 } from '@/components/workout/workout-profile';
-import { useMemo } from 'react';
+import { endOfDay, startOfDay } from 'date-fns';
+import { useMemo, useState } from 'react';
 
 import type { TrainingEvent, WorkoutStepDto } from '@openathlete/shared';
 import {
   EVENT_TYPE,
+  METRIC_TYPE,
   SPORT_TYPE,
   TRAINING_ZONE_TYPE,
   normalizeWorkoutForCreate,
 } from '@openathlete/shared';
 
+import { canRideInWorld } from './can-ride';
 import { type ErgPlan, buildErgPlan } from './workout/erg-plan';
 
 export interface WorldWorkout {
@@ -63,4 +66,40 @@ export function useWorldWorkout(eventId: number | null): {
   }, [eventId, event, zones, latest]);
 
   return { workout, isLoading: eventId !== null && isLoading };
+}
+
+/** The rider's cycling FTP, W: colours the zones; null when unknown */
+export function useFtp(): number | null {
+  const { data: latest } = useGetLatestMetricsQuery();
+  const ftp = metricValues(latest)?.[METRIC_TYPE.FTP_CYCLING]?.value;
+  return ftp && ftp > 0 ? ftp : null;
+}
+
+/**
+ * Today's first ride session not done yet, for the hub's "session of the
+ * day" card: World offers what the plan says.
+ */
+export function useTodaySession(): number | null {
+  const [range] = useState(() => {
+    const now = new Date();
+    return { start: startOfDay(now), end: endOfDay(now) };
+  });
+  const { data: events } = useGetMyEventsQuery(
+    undefined,
+    undefined,
+    range.start,
+    range.end,
+  );
+  return useMemo(() => {
+    const session = (events ?? [])
+      .filter((event) => event.type === EVENT_TYPE.TRAINING)
+      .map((event) => event as TrainingEvent)
+      .filter(
+        (event) =>
+          !event.relatedActivity &&
+          canRideInWorld(event.sport, event.workout?.steps.length ?? 0),
+      )
+      .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())[0];
+    return session?.eventId ?? null;
+  }, [events]);
 }

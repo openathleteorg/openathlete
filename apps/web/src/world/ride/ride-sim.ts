@@ -33,9 +33,12 @@ export const initialRide = (): RideState => ({
   workJ: 0,
 });
 
-export function riderSetup(riderMassKg: number | null): RiderSetup {
+export function riderSetup(
+  riderMassKg: number | null,
+  bikeMassKg = DEFAULT_BIKE_MASS_KG,
+): RiderSetup {
   return {
-    massKg: (riderMassKg ?? DEFAULT_RIDER_MASS_KG) + DEFAULT_BIKE_MASS_KG,
+    massKg: (riderMassKg ?? DEFAULT_RIDER_MASS_KG) + bikeMassKg,
     cda: DEFAULT_CDA,
     crr: MARTIN_CRR_ASPHALT,
   };

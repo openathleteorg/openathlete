@@ -1,21 +1,21 @@
 import { useImportFitMutation } from '@/api/activity-import';
 import { useSetRelatedActivityMutation } from '@/api/event';
-import { ConfirmAction } from '@/components/confirm-action/confirm-action';
 import { errorText } from '@/components/import-fit-dialog/import-error-text';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { m } from '@/paraglide/messages';
-import { activityPath, getPath } from '@/routes/paths';
-import { Check, Loader2 } from 'lucide-react';
+import { activityPath } from '@/routes/paths';
+import { cn } from '@/utils/shadcn';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { WorldLogo } from '../brand/world-logo';
 import { encodeRideFit } from '../record/fit';
-import type { RideRecord } from '../record/recorder';
 import { summarize } from '../record/summary';
 import type { WorldWorkout } from '../use-world-workout';
 import { formatClock, formatKm } from './format';
+import { Notice, WorldButton } from './kit';
+import { AlertIcon, ArrowIcon, CheckIcon } from './kit/icons';
+import type { RideOutcome } from './ride-screen';
 
 /** Shorter rides are not worth an activity, and look like a false start */
 const MIN_SAVE_SECONDS = 60;
@@ -25,11 +25,33 @@ type Saved = {
   link: 'linked' | 'already-done' | 'failed' | null;
 };
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({
+  label,
+  value,
+  highlight = false,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
   return (
-    <div className="rounded-lg bg-white/5 p-3">
-      <div className="text-xs text-white/50">{label}</div>
-      <div className="font-mono text-xl tabular-nums">{value}</div>
+    <div
+      className={cn(
+        'flex flex-col-reverse rounded-[14px] p-3.5',
+        highlight
+          ? 'bg-[var(--w-mint)] text-[var(--w-night)]'
+          : 'bg-[var(--w-surface)]',
+      )}
+    >
+      <dt
+        className={cn(
+          'mt-1 text-[10.5px] font-semibold tracking-[0.12em] uppercase',
+          highlight ? 'text-[rgb(5_12_52/0.7)]' : 'text-[var(--w-mute)]',
+        )}
+      >
+        {label}
+      </dt>
+      <dd className="w-display text-[26px] leading-tight font-bold">{value}</dd>
     </div>
   );
 }
@@ -39,15 +61,18 @@ function Stat({ label, value }: { label: string; value: string }) {
  * the same import as an uploaded file, and linked to the session ridden.
  */
 export function RideSummary({
-  record,
+  outcome,
   workout,
-  onDiscard,
+  routeName,
+  onDone,
 }: {
-  record: RideRecord;
+  outcome: RideOutcome;
   workout: WorldWorkout | null;
-  onDiscard: () => void;
+  routeName: string;
+  /** Back to the hub, saved or discarded */
+  onDone: () => void;
 }) {
-  const summary = useMemo(() => summarize(record), [record]);
+  const summary = useMemo(() => summarize(outcome.record), [outcome]);
   const [name, setName] = useState(
     () => workout?.name ?? m.world_default_activity_name(),
   );
@@ -61,16 +86,16 @@ export function RideSummary({
   const save = async () => {
     setSaving(true);
     try {
-      const bytes = await encodeRideFit(record, {
+      const bytes = await encodeRideFit(outcome.record, {
         productName: 'OpenAthlete World',
       });
-      const stamp = new Date(record.startedAt).toISOString().slice(0, 16);
+      const stamp = new Date(outcome.record.startedAt)
+        .toISOString()
+        .slice(0, 16);
       const file = new File(
         [bytes as BlobPart],
         `openathlete-world-${stamp}.fit`,
-        {
-          type: 'application/octet-stream',
-        },
+        { type: 'application/octet-stream' },
       );
       const result = await importFit.mutateAsync({
         file,
@@ -96,136 +121,155 @@ export function RideSummary({
     }
   };
 
-  const stats: [string, string][] = [
-    [m.world_stat_duration(), formatClock(summary.timerS)],
-    [m.world_stat_distance(), `${formatKm(summary.distanceM)} km`],
-    [
-      m.world_stat_avg_power(),
-      summary.avgPowerW !== null ? `${summary.avgPowerW} W` : '–',
-    ],
-    [
-      m.world_stat_np(),
-      summary.normalizedPowerW !== null ? `${summary.normalizedPowerW} W` : '–',
-    ],
-    [m.world_stat_work(), `${Math.round(summary.workJ / 1000)} kJ`],
-    [
-      m.world_stat_avg_hr(),
-      summary.avgHeartRateBpm !== null ? `${summary.avgHeartRateBpm} bpm` : '–',
-    ],
-    [
-      m.world_stat_avg_cadence(),
-      summary.avgCadenceRpm !== null ? `${summary.avgCadenceRpm} rpm` : '–',
-    ],
-    [m.world_stat_ascent(), `${summary.ascentM} m`],
+  const dash = '–';
+  const stats: { label: string; value: string; highlight?: boolean }[] = [
+    { label: m.world_stat_duration(), value: formatClock(summary.timerS) },
+    { label: m.world_stat_km(), value: formatKm(summary.distanceM, 1) },
+    {
+      label: m.world_stat_avg_watts(),
+      value: summary.avgPowerW !== null ? `${summary.avgPowerW}` : dash,
+    },
+    {
+      label: m.world_stat_np_watts(),
+      value:
+        summary.normalizedPowerW !== null
+          ? `${summary.normalizedPowerW}`
+          : dash,
+    },
+    { label: m.world_stat_kj(), value: `${Math.round(summary.workJ / 1000)}` },
+    {
+      label: m.world_stat_avg_bpm(),
+      value:
+        summary.avgHeartRateBpm !== null ? `${summary.avgHeartRateBpm}` : dash,
+    },
+    { label: m.world_stat_ascent_m(), value: `+${summary.ascentM}` },
+    outcome.inTargetShare !== null
+      ? {
+          label: m.world_stat_in_target(),
+          value: `${Math.round(outcome.inTargetShare * 100)} %`,
+          highlight: true,
+        }
+      : {
+          label: m.world_stat_avg_rpm(),
+          value:
+            summary.avgCadenceRpm !== null ? `${summary.avgCadenceRpm}` : dash,
+        },
   ];
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[radial-gradient(ellipse_at_top,var(--world-dusk),var(--world-night)_70%)] text-white">
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-6 p-6 pt-[calc(var(--safe-top)+1.5rem)]">
-        <h1 className="text-2xl font-semibold">{m.world_summary_title()}</h1>
-        <div
-          className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+    <div className="absolute inset-0 z-20 grid place-items-center overflow-y-auto bg-[var(--w-night)] px-4 pt-[calc(var(--safe-top)+24px)] pb-[calc(var(--safe-bottom)+24px)] motion-safe:animate-[w-curtain-up_0.3s_ease-out]">
+      <main className="w-full max-w-[44rem] rounded-[26px] bg-[var(--w-ink)] p-[clamp(20px,4vw,30px)]">
+        <header className="flex items-center justify-between gap-4">
+          <h1 className="w-label">{m.world_summary_title()}</h1>
+          <WorldLogo variant="horizontal" className="w-[150px]" />
+        </header>
+
+        <label className="mt-4 block">
+          <span className="sr-only">{m.world_summary_name()}</span>
+          <input
+            value={name}
+            maxLength={100}
+            disabled={!!saved}
+            onChange={(event) => setName(event.target.value)}
+            className="w-display w-full rounded-lg border-0 border-b-2 border-transparent bg-transparent px-0 text-[clamp(24px,4vw,34px)] font-bold text-[var(--w-text)] outline-none hover:border-[var(--w-line)] focus:border-[var(--w-sky)] disabled:hover:border-transparent"
+          />
+        </label>
+        <p className="mt-1 text-sm text-[var(--w-mute)]">
+          {[
+            routeName,
+            saved?.link === 'linked' && workout
+              ? m.world_summary_linked({ name: workout.name })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+
+        <dl
+          className="my-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
           data-world-summary
         >
-          {stats.map(([label, value]) => (
-            <Stat key={label} label={label} value={value} />
+          {stats.map((stat) => (
+            <Stat key={stat.label} {...stat} />
           ))}
-        </div>
+        </dl>
 
         {saved ? (
-          <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-4">
-            <p className="flex items-center gap-2 font-medium">
-              <Check className="size-5 text-emerald-300" />
-              {m.world_summary_saved()}
-            </p>
-            {saved.link === 'linked' && workout && (
-              <p className="text-sm text-white/70">
-                {m.world_summary_linked({ name: workout.name })}
-              </p>
-            )}
-            {saved.link === 'already-done' && (
-              <p className="text-sm text-amber-200">
-                {m.world_summary_already_done()}
-              </p>
-            )}
-            {saved.link === 'failed' && (
-              <p className="text-sm text-amber-200">
-                {m.world_summary_link_failed()}
-              </p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="secondary">
+          <div className="grid gap-4">
+            <Notice
+              className="bg-[var(--w-surface)]"
+              icon={<CheckIcon />}
+              color="var(--w-mint)"
+              title={m.world_summary_saved()}
+              detail={
+                saved.link === 'already-done'
+                  ? m.world_summary_already_done()
+                  : saved.link === 'failed'
+                    ? m.world_summary_link_failed()
+                    : undefined
+              }
+            />
+            <div className="flex flex-wrap gap-2.5">
+              <WorldButton asChild>
                 <Link to={activityPath(saved.activityId)}>
                   {m.world_summary_view()}
+                  <ArrowIcon />
                 </Link>
-              </Button>
-              <Button
-                asChild
-                variant="ghost"
-                className="text-white hover:bg-white/10"
+              </WorldButton>
+              <WorldButton variant="secondary" onClick={onDone}>
+                {m.world_summary_ride_again()}
+              </WorldButton>
+            </div>
+          </div>
+        ) : confirmDiscard ? (
+          <div className="grid gap-4">
+            <Notice
+              className="bg-[var(--w-surface)]"
+              icon={<AlertIcon />}
+              color="var(--w-sun)"
+              title={m.world_summary_discard_title()}
+              detail={m.world_summary_discard_confirm()}
+            />
+            <div className="flex flex-wrap gap-2.5">
+              <WorldButton variant="danger" onClick={onDone} autoFocus>
+                {m.world_summary_discard()}
+              </WorldButton>
+              <WorldButton
+                variant="secondary"
+                onClick={() => setConfirmDiscard(false)}
               >
-                <Link to={getPath(['dashboard', 'calendar'])}>
-                  {m.world_summary_back()}
-                </Link>
-              </Button>
+                {m.world_summary_keep()}
+              </WorldButton>
             </div>
           </div>
         ) : (
-          <div className="space-y-3">
-            <label className="block space-y-1">
-              <span className="text-sm text-white/70">
-                {m.world_summary_name()}
-              </span>
-              <Input
-                value={name}
-                maxLength={100}
-                onChange={(event) => setName(event.target.value)}
-                className="bg-white/10 text-white"
-              />
-            </label>
+          <div className="grid gap-3">
             {tooShort && (
-              <p className="text-sm text-amber-200">
+              <p className="text-sm text-[var(--w-mango)]">
                 {m.world_summary_too_short()}
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="lg"
-                className="bg-emerald-400 text-[var(--world-night)] hover:bg-emerald-300"
+            <div className="flex flex-wrap items-center gap-2.5">
+              <WorldButton
                 disabled={tooShort || saving}
                 onClick={() => void save()}
               >
-                {saving && <Loader2 className="animate-spin" />}
                 {saving ? m.world_summary_saving() : m.world_summary_save()}
-              </Button>
-              <Button
-                type="button"
-                size="lg"
+                {!saving && <ArrowIcon />}
+              </WorldButton>
+              <WorldButton
                 variant="ghost"
-                className="text-white hover:bg-white/10"
+                size="sm"
+                className="ml-auto"
                 disabled={saving}
-                onClick={() =>
-                  tooShort ? onDiscard() : setConfirmDiscard(true)
-                }
+                onClick={() => (tooShort ? onDone() : setConfirmDiscard(true))}
               >
                 {m.world_summary_discard()}
-              </Button>
+              </WorldButton>
             </div>
           </div>
         )}
       </main>
-      <ConfirmAction
-        open={confirmDiscard}
-        onClose={() => setConfirmDiscard(false)}
-        onConfirm={() => {
-          setConfirmDiscard(false);
-          onDiscard();
-        }}
-        title={m.world_summary_discard()}
-        message={m.world_summary_discard_confirm()}
-        confirmText={m.world_summary_discard()}
-      />
     </div>
   );
 }

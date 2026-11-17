@@ -15,10 +15,14 @@ Multiplayer comes next.
 | `physics/`             | Martin et al. (1998) power model, ISA air density. Every constant in `physics/SOURCES.md` |
 | `route/`               | Routes as a 1D elevation profile; the world is drawn around them                          |
 | `ride/`                | The ride simulation: watts to speed along the route                                       |
-| `workout/`             | Planned sessions as ERG plans, and the session state machine                              |
+| `workout/`             | Planned sessions as ERG plans, the session state machine, Coggan's power zones            |
 | `record/`              | 1 s recording, summary (normalized power), FIT file via Garmin's SDK                      |
 | `scene/`               | Seeded world generation (loop, terrain, scenery) and the three.js renderer                |
-| `ui/`                  | Pairing screen, ride screen and HUD, session panel, ride summary                          |
+| `ui/`                  | Loading, hub, pairing, HUD (`ui/hud/`), summary and settings screens                      |
+| `ui/kit/`              | World's components: buttons, chips, switch, slider, segmented control, session blocks     |
+| `brand/`               | Logo files and World's doors in the app (portal, sidebar entry); light, loaded by the app |
+| `world.css`            | World's tokens (night blues, the logo's four colours, zones, echo, spring) and styles     |
+| `settings.ts`          | The rider's World settings, stored on the device                                          |
 | `dev/`                 | Dev panel, only in development builds                                                     |
 
 ## Protocols
@@ -44,4 +48,15 @@ starts both. Web Bluetooth needs a secure context; `localhost` is one.
 
 Development builds only. `/world?dev` or Shift+Alt+D opens the panel:
 virtual devices that speak real FTMS, sliders for power, cadence and heart
-rate, ↑/↓ for ±10 W.
+rate, Page Up/Page Down for ±10 W (the arrows belong to the HUD).
+
+## Look
+
+The design follows the direction artistique v1.0: dark game screens in
+OpenAthlete's night blue, the logo's four colours for everything alive,
+Fredoka for figures and Geist for text (both embedded, SIL OFL). The
+logo's "echo", four offset shadows, marks only what moves or matters, and
+never sits on controls under 32 px, where it reads as a gradient.
+
+HUD keys: Space pause, ↑/↓ intensity ±5 %, ←/→ previous or next block,
+H minimal mode, Escape end of ride (with a confirmation).

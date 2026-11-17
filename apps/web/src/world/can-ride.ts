@@ -9,15 +9,20 @@ const RIDE_SPORTS = new Set<SPORT_TYPE>([
 ]);
 
 /**
- * Whether to offer World for a session: a ride with steps, in a browser
- * with Web Bluetooth (Chrome, Edge, Opera; not Safari, Firefox or iOS yet).
- * Kept apart from the world itself so the details page does not load it.
+ * Whether this browser can talk to trainers: Web Bluetooth (Chrome, Edge,
+ * Opera, Android; not Safari, Firefox or iOS yet).
  */
-export function canRideInWorld(sport: SPORT_TYPE, stepCount: number): boolean {
-  return (
-    RIDE_SPORTS.has(sport) &&
-    stepCount > 0 &&
-    typeof navigator !== 'undefined' &&
-    'bluetooth' in navigator
-  );
-}
+export const isWorldAvailable = () =>
+  typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+
+/** A ride with steps: World can drive it */
+export const isRideableSession = (sport: SPORT_TYPE, stepCount: number) =>
+  RIDE_SPORTS.has(sport) && stepCount > 0;
+
+/**
+ * Whether to offer World for a session: rideable, in a browser that can
+ * reach the trainer. Kept apart from the world itself so the app's pages do
+ * not load it.
+ */
+export const canRideInWorld = (sport: SPORT_TYPE, stepCount: number) =>
+  isRideableSession(sport, stepCount) && isWorldAvailable();

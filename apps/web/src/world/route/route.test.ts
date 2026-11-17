@@ -5,6 +5,7 @@ import {
   elevationAt,
   gradeAt,
   prototypeLoop,
+  routeAscent,
   wrapDistance,
 } from './route';
 
@@ -39,5 +40,22 @@ describe('route', () => {
 
   it('climbs at about 5 % on the prototype climb', () => {
     expect(gradeAt(prototypeLoop(), 3600)).toBeCloseTo(0.05, 1);
+  });
+});
+
+describe('routeAscent', () => {
+  it('adds the rises only', () => {
+    const route: Route = {
+      id: 'test',
+      name: 'test',
+      loop: false,
+      points: [
+        { distanceM: 0, elevationM: 100 },
+        { distanceM: 100, elevationM: 110 },
+        { distanceM: 200, elevationM: 105 },
+        { distanceM: 300, elevationM: 125 },
+      ],
+    };
+    expect(routeAscent(route)).toBe(30);
   });
 });

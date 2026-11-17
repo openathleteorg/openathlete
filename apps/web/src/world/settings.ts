@@ -1,0 +1,81 @@
+import { useSyncExternalStore } from 'react';
+import { z } from 'zod';
+
+/**
+ * The rider's World settings, kept on this device: they describe a setup
+ * (a trainer, a screen, a bike), not the athlete.
+ */
+
+export const JERSEYS = [
+  '#2f7fe0',
+  '#4cffa9',
+  '#ff8c5c',
+  '#d078f7',
+  '#ffd166',
+  '#ffffff',
+] as const;
+
+export const QUALITIES = ['eco', 'standard', 'high'] as const;
+export type Quality = (typeof QUALITIES)[number];
+
+const settingsSchema = z.object({
+  /** Share of the road's grade the trainer makes felt, 0 to 1 */
+  trainerDifficulty: z.number().min(0).max(1).catch(0.5),
+  bikeMassKg: z.number().min(5).max(20).catch(8),
+  /** null until the first ride picks one from the device */
+  quality: z.enum(QUALITIES).nullable().catch(null),
+  jersey: z.enum(JERSEYS).catch(JERSEYS[0]),
+  sounds: z.boolean().catch(false),
+  minimalHud: z.boolean().catch(false),
+});
+
+export type WorldSettings = z.infer<typeof settingsSchema>;
+
+const STORAGE_KEY = 'openathlete.world.settings';
+const DEFAULTS = settingsSchema.parse({});
+
+function load(): WorldSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? settingsSchema.parse(JSON.parse(raw)) : DEFAULTS;
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+let current: WorldSettings | null = null;
+const listeners = new Set<() => void>();
+
+export function getSettings(): WorldSettings {
+  current ??= load();
+  return current;
+}
+
+export function updateSettings(change: Partial<WorldSettings>) {
+  current = { ...getSettings(), ...change };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    // Private mode or full storage: the setting holds for this visit
+  }
+  for (const listener of listeners) listener();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export function useSettings(): WorldSettings {
+  return useSyncExternalStore(subscribe, getSettings);
+}
+
+/**
+ * A first guess at the quality from the device: a phone or a small GPU
+ * gets Eco. The rider can change it in the settings.
+ */
+export function defaultQuality(): Quality {
+  const cores = navigator.hardwareConcurrency ?? 4;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  return coarse || cores <= 4 ? 'eco' : 'standard';
+}

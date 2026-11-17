@@ -150,3 +150,37 @@ export function targetPower(
   const t = intervalProgress(interval, state) ?? 0;
   return Math.round((startW + (endW - startW) * t) * (1 + state.bias));
 }
+
+/** Without a range, a single target counts as held within ±5 % */
+export const TARGET_TOLERANCE = 0.05;
+
+/**
+ * The watts that count as on target now: the step's range scaled by the
+ * rider's intensity, or the target ±5 %. Null without a power target.
+ */
+export function targetBand(
+  plan: ErgPlan,
+  state: ErgSessionState,
+): [number, number] | null {
+  const interval = currentInterval(plan, state);
+  const target = targetPower(plan, state);
+  if (!interval || interval.target.kind !== 'power' || target === null)
+    return null;
+  const range = interval.target.rangeW;
+  if (range && range[1] > range[0])
+    return [
+      Math.round(range[0] * (1 + state.bias)),
+      Math.round(range[1] * (1 + state.bias)),
+    ];
+  return [
+    Math.round(target * (1 - TARGET_TOLERANCE)),
+    Math.round(target * (1 + TARGET_TOLERANCE)),
+  ];
+}
+
+/** s left in a timed interval; null for a distance or a manual one */
+export function timeLeft(plan: ErgPlan, state: ErgSessionState): number | null {
+  const interval = currentInterval(plan, state);
+  if (!interval || interval.end.type !== 'time') return null;
+  return Math.max(0, interval.end.seconds - state.intervalElapsedS);
+}

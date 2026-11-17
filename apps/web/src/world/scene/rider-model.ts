@@ -44,12 +44,18 @@ export class RiderModel {
   private readonly wheels: THREE.Mesh[] = [];
   private readonly crankArm = new THREE.Group();
   private crankAngle = 0;
+  private readonly shirt: THREE.MeshLambertMaterial;
+
+  setJersey(color: number) {
+    this.shirt.color.setHex(color);
+  }
 
   constructor(jersey: number = PALETTE.jersey) {
     const bike = lambert(PALETTE.bike);
     const tyre = lambert(PALETTE.tyre);
     const skin = lambert(PALETTE.skin);
     const shirt = lambert(jersey);
+    this.shirt = shirt;
     const shorts = lambert(PALETTE.shorts);
 
     for (const x of [-WHEELBASE / 2, WHEELBASE / 2]) {

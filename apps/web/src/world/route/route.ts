@@ -84,3 +84,14 @@ export function prototypeLoop(): Route {
   points[points.length - 1] = { ...points[0], distanceM: length };
   return { id: 'prototype-loop', name: 'Prototype loop', loop: true, points };
 }
+
+/** m climbed over one lap: the sum of the rises */
+export function routeAscent(route: Route): number {
+  let ascent = 0;
+  for (let i = 1; i < route.points.length; i++)
+    ascent += Math.max(
+      0,
+      route.points[i].elevationM - route.points[i - 1].elevationM,
+    );
+  return ascent;
+}
