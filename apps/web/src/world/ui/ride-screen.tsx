@@ -9,6 +9,8 @@ import { type RideRecord, RideRecorder } from '../record/recorder';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { TrainerDirector } from '../ride/trainer-director';
 import { type Route, routeLength, wrapDistance } from '../route/route';
+import type { WorldData } from '../scene/world-data';
+import { WorldRenderer } from '../scene/world-renderer';
 import type { ErgPlan } from '../workout/erg-plan';
 import {
   type ErgSessionState,
@@ -100,11 +102,14 @@ function Profile({ route, distanceM }: { route: Route; distanceM: number }) {
  */
 export function RideScreen({
   route,
+  world,
   rider,
   workout,
   onEnd,
 }: {
   route: Route;
+  /** The 3D world around the route; drawn behind the HUD */
+  world: WorldData;
   rider: RiderSetup;
   /** A structured session to ride in ERG; none for a free ride */
   workout: { name: string; plan: ErgPlan } | null;
@@ -113,6 +118,8 @@ export function RideScreen({
   const { metrics, control } = useHub();
   const ride = useRef<RideState>(initialRide());
   const recorder = useRef(new RideRecorder());
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<WorldRenderer | null>(null);
   const paused = useRef(false);
   const [hud, setHud] = useState<RideState>(ride.current);
   const [isPaused, setPaused] = useState(false);
@@ -135,6 +142,29 @@ export function RideScreen({
     sendNow.current = true;
     setSessionHud(session.current);
   };
+
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    let renderer: WorldRenderer;
+    try {
+      renderer = new WorldRenderer(element, world);
+    } catch {
+      // No WebGL: the ride goes on over the plain background
+      return;
+    }
+    view.current = renderer;
+    const resize = () =>
+      renderer.setSize(element.clientWidth, element.clientHeight);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      view.current = null;
+      renderer.dispose();
+    };
+  }, [world]);
 
   useEffect(() => {
     let frame = 0;
@@ -183,6 +213,12 @@ export function RideScreen({
         });
         sendNow.current = false;
       }
+      view.current?.frame(paused.current ? 0 : dt, {
+        distanceM: ride.current.distanceM,
+        speedMs: paused.current ? 0 : ride.current.speedMs,
+        cadenceRpm: paused.current ? 0 : (sensorHub.metrics().cadenceRpm ?? 0),
+        grade: ride.current.grade,
+      });
       sinceHud += dt;
       if (sinceHud >= 1 / HUD_HZ) {
         sinceHud = 0;
@@ -222,7 +258,12 @@ export function RideScreen({
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden bg-[linear-gradient(to_bottom,var(--world-sky),var(--world-horizon))] text-white select-none">
-      <div className="flex items-start justify-between gap-4 p-4 pt-[calc(var(--safe-top)+1rem)]">
+      <canvas
+        ref={canvas}
+        className="absolute inset-0 h-full w-full"
+        aria-hidden
+      />
+      <div className="relative z-10 flex items-start justify-between gap-4 p-4 pt-[calc(var(--safe-top)+1rem)]">
         <div className="flex gap-6 rounded-xl bg-black/30 px-4 py-3 backdrop-blur">
           <Metric
             label={m.world_hud_time()}
@@ -280,19 +321,19 @@ export function RideScreen({
         </div>
       )}
 
-      <div className="flex flex-1 items-center justify-center">
-        <span className="rounded-full bg-black/30 px-4 py-1 font-mono text-xl tabular-nums backdrop-blur">
+      <div className="relative z-10 flex flex-1 items-start justify-center">
+        <span className="rounded-full bg-black/30 px-3 py-0.5 font-mono text-base tabular-nums backdrop-blur">
           {m.world_hud_grade()} {formatGrade(hud.grade)}
         </span>
       </div>
 
       {isPaused && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-3xl font-semibold backdrop-blur-sm">
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/40 text-3xl font-semibold backdrop-blur-sm">
           {m.world_paused()}
         </div>
       )}
 
-      <div className="relative flex items-end gap-3 p-4 pb-[calc(var(--safe-bottom)+1rem)]">
+      <div className="relative z-10 flex items-end gap-3 p-4 pb-[calc(var(--safe-bottom)+1rem)]">
         <div className="flex-1">
           <Profile route={route} distanceM={hud.distanceM} />
         </div>

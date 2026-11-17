@@ -10,6 +10,7 @@ import { METRIC_TYPE } from '@openathlete/shared';
 import type { RideRecord } from './record/recorder';
 import { riderSetup } from './ride/ride-sim';
 import { prototypeLoop } from './route/route';
+import { generateWorld } from './scene/world-data';
 import { PairingScreen } from './ui/pairing-screen';
 import { RideScreen } from './ui/ride-screen';
 import { RideSummary } from './ui/ride-summary';
@@ -22,6 +23,8 @@ const DevPanel = import.meta.env.DEV
   ? lazy(() => import('./dev/dev-panel'))
   : null;
 
+const WORLD_SEED = 20261117;
+
 /** OpenAthlete World: pair the sensors, then ride */
 export function WorldPage() {
   const navigate = useNavigate();
@@ -33,6 +36,8 @@ export function WorldPage() {
   const weight = latest?.[METRIC_TYPE.WEIGHT]?.value ?? null;
   const rider = useMemo(() => riderSetup(weight), [weight]);
   const route = useMemo(() => prototypeLoop(), []);
+  /** The same seed for everyone: the same world on every screen */
+  const world = useMemo(() => generateWorld(route, WORLD_SEED), [route]);
   const [params] = useSearchParams();
   const eventParam = Number(params.get('event'));
   const eventId =
@@ -68,6 +73,7 @@ export function WorldPage() {
       ) : (
         <RideScreen
           route={route}
+          world={world}
           rider={rider}
           workout={workout}
           onEnd={(finished) => {
