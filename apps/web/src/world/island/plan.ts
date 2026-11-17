@@ -125,9 +125,14 @@ export const NODES: PlanNode[] = [
   { id: 'beaches', at: [-2900, 2850], place: 'village' },
   { id: 'west', at: [-4550, 450], place: 'village' },
   { id: 'north-west', at: [-3500, -2250], place: 'village' },
-  { id: 'nw-coast', at: [-1700, -2850] },
-  { id: 'north', at: [-150, -3000] },
-  { id: 'north-east', at: [3300, -2400], place: 'village' },
+  { id: 'nw-coast', at: [-1700, -2850], snapTo: 'col-ouest-north' },
+  { id: 'north', at: [-150, -3000], snapTo: 'col-pic-north' },
+  {
+    id: 'north-east',
+    at: [3300, -2400],
+    place: 'village',
+    snapTo: 'col-est-north',
+  },
   { id: 'east', at: [4850, -150], place: 'village' },
   { id: 'lighthouse', at: [5450, 150], place: 'lighthouse' },
   { id: 'south-east', at: [3400, 2350] },
@@ -174,8 +179,11 @@ export interface PlanEdge {
 export interface Serpentine {
   /** The span the legs cross, its two ends */
   across: [Point, Point];
-  /** Heights of the first leg's start and the last leg's end, m */
-  heights: [number, number];
+  /**
+   * Heights of the first leg's start and the last leg's end, m; by default
+   * the heights of the road's two junctions
+   */
+  heights?: [number, number];
   legs: number;
   /** m up and down the slope to look for the contour */
   reach: number;

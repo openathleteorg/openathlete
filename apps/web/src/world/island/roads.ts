@@ -72,12 +72,38 @@ function contour(
   return best ?? closest.t;
 }
 
-/** The serpentine's line: legs on the contours, rounded hairpins between */
-function serpentineLine(relief: Relief, serpentine: Serpentine): Point[] {
-  const [a, b] = serpentine.across;
+/** m between two legs of a serpentine, at the least */
+const LEG_SEPARATION = 48;
+
+/**
+ * The serpentine's line: legs on the contours, rounded hairpins between.
+ * The first leg leaves from right below (or above) where the road comes
+ * from, the last one stops right by where it goes: no loop at either end.
+ * A leg is added when the count would bring the road in on the wrong side.
+ */
+function serpentineLine(
+  relief: Relief,
+  serpentine: Serpentine,
+  heights: [number, number],
+  start: Point,
+  end: Point,
+): Point[] {
+  let [a, b] = serpentine.across;
+  const project = (p: Point) => {
+    const ex = b[0] - a[0];
+    const ez = b[1] - a[1];
+    return Math.min(
+      1,
+      Math.max(
+        0,
+        ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / (ex * ex + ez * ez),
+      ),
+    );
+  };
+  // Run the first leg towards the far side
+  if (project(start) > 0.5) [a, b] = [b, a];
   const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const n: Point = [(b[0] - a[0]) / span, (b[1] - a[1]) / span];
-  // Up the slope: whichever perpendicular climbs
   const mid: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   let u: Point = [-n[1], n[0]];
   if (
@@ -85,31 +111,74 @@ function serpentineLine(relief: Relief, serpentine: Serpentine): Point[] {
     relief.height(mid[0] - u[0] * 300, mid[1] - u[1] * 300)
   )
     u = [-u[0], -u[1]];
-  const [h0, h1] = serpentine.heights;
+  const [h0, h1] = serpentine.heights ?? heights;
+  const s0 = project(start);
+  const s1 = project(end);
+  let legs = serpentine.legs;
+  // The last leg must run towards the end: even legs end going A to B
+  const lastForward = (count: number) => (count - 1) % 2 === 0;
+  const towardsEnd = (count: number) =>
+    lastForward(count) ? s1 > 0.25 : s1 < 0.75;
+  if (legs > 1 && !towardsEnd(legs)) legs += 1;
+  // Each leg's start and end along the span
+  const spans = Array.from({ length: legs }, (_, leg) => {
+    const forward = leg % 2 === 0;
+    const from = leg === 0 ? s0 : forward ? 0 : 1;
+    const to = leg === legs - 1 ? s1 : forward ? 1 : 0;
+    return { from, to, length: Math.abs(to - from) };
+  });
+  const total = spans.reduce((sum, leg) => sum + leg.length, 0) || 1;
+
   const points: Point[] = [];
   let guess = 0;
-  const steps = Math.max(6, Math.round(span / 60));
-  for (let leg = 0; leg < serpentine.legs; leg += 1) {
-    const forward = leg % 2 === 0;
-    for (let k = leg ? 1 : 0; k <= steps; k += 1) {
-      const s = forward ? k / steps : 1 - k / steps;
-      const h = h0 + ((h1 - h0) * (leg + k / steps)) / serpentine.legs;
+  let done = 0;
+  const climbing = h1 >= h0 ? 1 : -1;
+  let previous: Map<number, number> | null = null;
+  const STEP = 60 / span;
+  spans.forEach((leg, index) => {
+    const steps = Math.max(2, Math.round(leg.length / STEP));
+    const current = new Map<number, number>();
+    for (let k = index ? 1 : 0; k <= steps; k += 1) {
+      const f = k / steps;
+      const s = leg.from + (leg.to - leg.from) * f;
+      const h = h0 + ((h1 - h0) * (done + leg.length * f)) / total;
       const p: Point = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
       guess = contour(relief, p, u, h, serpentine.reach, guess);
+      // Legs held apart, away from the bends
+      const slot = Math.round(s * 1000);
+      const below = previous
+        ? [...previous.entries()].find(
+            ([key]) => Math.abs(key - slot) < 30,
+          )?.[1]
+        : undefined;
+      const inBend = Math.min(s, 1 - s) * span < 70;
+      if (below !== undefined && !inBend)
+        guess =
+          climbing > 0
+            ? Math.max(guess, below + LEG_SEPARATION)
+            : Math.min(guess, below - LEG_SEPARATION);
+      current.set(slot, guess);
       points.push([p[0] + u[0] * guess, p[1] + u[1] * guess]);
     }
-    // The hairpin: out past the leg's end and round, about 15 m across
-    if (leg + 1 < serpentine.legs) {
-      const end = points[points.length - 1];
-      const out = forward ? 1 : -1;
+    done += leg.length;
+    previous = current;
+    // The hairpin: out past the leg's end and round
+    if (index + 1 < spans.length) {
+      const last = points[points.length - 1];
+      const out = leg.to > leg.from ? 1 : -1;
       points.push([
-        end[0] + n[0] * out * 24 + u[0] * 9,
-        end[1] + n[1] * out * 24 + u[1] * 9,
+        last[0] + n[0] * out * 24 + u[0] * 9 * climbing,
+        last[1] + n[1] * out * 24 + u[1] * 9 * climbing,
       ]);
     }
-  }
+  });
   return points;
 }
+
+/** A junction's height for laying out climbs: set by the plan, else the ground's */
+const roughHeight = (relief: Relief, id: string, at: Point) =>
+  NODES.find((node) => node.id === id)?.height ??
+  Math.max(MIN_ROAD_HEIGHT, relief.height(at[0], at[1]));
 
 /** Junctions, the ones set by a climb moved to where it ends */
 function nodePositions(relief: Relief): Map<string, Point> {
@@ -118,7 +187,17 @@ function nodePositions(relief: Relief): Map<string, Point> {
     if (!node.snapTo) continue;
     const edge = EDGES.find((e) => e.id === node.snapTo);
     if (!edge?.serpentine) continue;
-    const line = serpentineLine(relief, edge.serpentine);
+    const from = positions.get(edge.from)!;
+    const line = serpentineLine(
+      relief,
+      edge.serpentine,
+      [
+        roughHeight(relief, edge.from, from),
+        roughHeight(relief, edge.to, node.at),
+      ],
+      edge.via[edge.via.length - 1] ?? from,
+      node.at,
+    );
     positions.set(node.id, line[line.length - 1]);
   }
   return positions;
@@ -129,13 +208,23 @@ function centreline(
   edge: RoadEdge,
   relief: Relief,
   nodes: Map<string, Point>,
+  heightOf: (id: string, at: Point) => number = (id, at) =>
+    roughHeight(relief, id, at),
 ): Point[] {
   const a = nodes.get(edge.from)!;
   const b = nodes.get(edge.to)!;
   const points: Point[] = [
     a,
     ...edge.via,
-    ...(edge.serpentine ? serpentineLine(relief, edge.serpentine) : []),
+    ...(edge.serpentine
+      ? serpentineLine(
+          relief,
+          edge.serpentine,
+          [heightOf(edge.from, a), heightOf(edge.to, b)],
+          edge.via[edge.via.length - 1] ?? a,
+          edge.after?.[0] ?? b,
+        )
+      : []),
     ...(edge.after ?? []),
     b,
   ].filter(
@@ -251,8 +340,11 @@ export function limitGrade(
  */
 export function buildRoads(relief: Relief): RoadSegment[] {
   const nodes = nodePositions(relief);
-  const lines = EDGES.map((edge) => {
-    const line = resample(centreline(edge, relief, nodes), ROAD_STEP);
+  const lineOf = (
+    edge: RoadEdge,
+    heightOf?: (id: string, at: Point) => number,
+  ) => {
+    const line = resample(centreline(edge, relief, nodes, heightOf), ROAD_STEP);
     const ground = new Float32Array(line.xs.length);
     for (let i = 0; i < ground.length; i += 1)
       ground[i] = Math.max(
@@ -261,8 +353,13 @@ export function buildRoads(relief: Relief): RoadSegment[] {
       );
     // ±40 m of smoothing, twice: no bumps a rider would feel as noise
     return { edge, ...line, smoothed: smooth(smooth(ground, 10), 10) };
-  });
+  };
 
+  // Junction heights first, from the roads that follow the land: climbs
+  // are then laid out to arrive exactly there
+  const terrainLines = EDGES.filter((edge) => edge.profile !== 'graded').map(
+    (edge) => lineOf(edge),
+  );
   const fixed = new Map(
     NODES.filter((node) => node.height !== undefined).map((node) => [
       node.id,
@@ -277,8 +374,7 @@ export function buildRoads(relief: Relief): RoadSegment[] {
     entry.count += 1;
     sums.set(id, entry);
   };
-  for (const line of lines) {
-    if (line.edge.profile === 'graded') continue;
+  for (const line of terrainLines) {
     const free = limitGrade(
       line.smoothed,
       line.distances,
@@ -297,6 +393,11 @@ export function buildRoads(relief: Relief): RoadSegment[] {
         node.id,
         Math.max(MIN_ROAD_HEIGHT, relief.height(node.at[0], node.at[1])),
       );
+
+  const byId = new Map(terrainLines.map((line) => [line.edge.id, line]));
+  const lines = EDGES.map(
+    (edge) => byId.get(edge.id) ?? lineOf(edge, (id) => heights.get(id)!),
+  );
 
   return lines.map(({ edge, xs, zs, distances, length, smoothed }) => {
     const h0 = heights.get(edge.from)!;

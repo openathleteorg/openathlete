@@ -1,5 +1,7 @@
 import { ISLAND_SEED, fetchBaked } from './baked';
 import { Ground } from './ground';
+import { type HousePlacement, placeHouses } from './places';
+import type { PlanNode } from './plan';
 import { type RoadSegment, roadsFromBaked } from './roads';
 import { type IslandRoute, ROUTES, buildRoute } from './routes';
 import {
@@ -17,6 +19,9 @@ export interface IslandData {
   routes: IslandRoute[];
   biome: Biome;
   scenery: Placement[];
+  houses: HousePlacement[];
+  /** Where a junction is, as the baked roads put it */
+  nodeAt: (node: PlanNode) => [number, number];
   /** ms spent on each stage, for the explorer */
   timings: Record<string, number>;
 }
@@ -36,8 +41,27 @@ export async function loadIsland(seed = ISLAND_SEED): Promise<IslandData> {
   const routes = ROUTES.map((route) => buildRoute(route, segments));
   const ground = new Ground(baked.relief, roads, seed);
   lap('roads');
+  const houses = placeHouses(ground, roads, seed);
+  lap('houses');
   const biome = createBiome(seed);
-  const scenery = scatterScenery(ground, biome, seed);
+  const scenery = scatterScenery(ground, biome, seed, houses);
   lap('scenery');
-  return { seed, ground, roads, routes, biome, scenery, timings };
+  const nodeAt = (node: PlanNode): [number, number] => {
+    const start = roads.find((road) => road.edge.from === node.id);
+    if (start) return [start.xs[0], start.zs[0]];
+    const end = roads.find((road) => road.edge.to === node.id);
+    if (end) return [end.xs[end.xs.length - 1], end.zs[end.zs.length - 1]];
+    return node.at;
+  };
+  return {
+    seed,
+    ground,
+    roads,
+    routes,
+    biome,
+    scenery,
+    houses,
+    nodeAt,
+    timings,
+  };
 }

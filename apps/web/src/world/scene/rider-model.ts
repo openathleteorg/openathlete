@@ -16,8 +16,14 @@ const HIP = new THREE.Vector2(-0.2, 0.98);
 const THIGH = 0.44;
 const SHIN = 0.46;
 
+/** Flat-shaded, lit like the rest of the world */
 function lambert(hex: number) {
-  return new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
+  return new THREE.MeshStandardMaterial({
+    color: new THREE.Color().setHex(hex, THREE.SRGBColorSpace),
+    flatShading: true,
+    roughness: 0.7,
+    metalness: 0,
+  });
 }
 
 function limb(length: number, radius: number, material: THREE.Material) {
@@ -44,10 +50,10 @@ export class RiderModel {
   private readonly wheels: THREE.Mesh[] = [];
   private readonly crankArm = new THREE.Group();
   private crankAngle = 0;
-  private readonly shirt: THREE.MeshLambertMaterial;
+  private readonly shirt: THREE.MeshStandardMaterial;
 
   setJersey(color: number) {
-    this.shirt.color.setHex(color);
+    this.shirt.color.setHex(color, THREE.SRGBColorSpace);
   }
 
   constructor(jersey: number = PALETTE.jersey) {
@@ -60,9 +66,19 @@ export class RiderModel {
 
     for (const x of [-WHEELBASE / 2, WHEELBASE / 2]) {
       const wheel = new THREE.Mesh(
-        new THREE.TorusGeometry(WHEEL_RADIUS - 0.02, 0.025, 4, 16),
+        new THREE.TorusGeometry(WHEEL_RADIUS - 0.02, 0.022, 4, 24),
         tyre,
       );
+      // A deep carbon rim inside the tyre
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(WHEEL_RADIUS - 0.09, WHEEL_RADIUS - 0.035, 24),
+        new THREE.MeshStandardMaterial({
+          color: 0x1b1d26,
+          roughness: 0.5,
+          side: THREE.DoubleSide,
+        }),
+      );
+      wheel.add(rim);
       wheel.position.set(x, WHEEL_RADIUS, 0);
       this.wheels.push(wheel);
       this.object.add(wheel);
@@ -102,30 +118,66 @@ export class RiderModel {
     saddle.position.set(-0.2, 0.92, 0);
     this.object.add(bars, saddle);
 
-    // Upper body, leaning to the hoods
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.2, 0.34), shirt);
-    torso.position.set(0.08, 1.18, 0);
-    torso.rotation.z = -0.62;
-    const headMesh = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.11, 0),
+    // Upper body: a rounded back leaning to the hoods, shoulders wider than
+    // the hips, as a rider looks from behind
+    const torso = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.15, 0.36, 3, 8),
+      shirt,
+    );
+    torso.scale.set(1, 1, 1.25);
+    torso.position.set(0.1, 1.17, 0);
+    torso.rotation.z = -1.0;
+    const pelvis = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.15, 1),
+      shorts,
+    );
+    pelvis.scale.set(1.1, 0.85, 1.15);
+    pelvis.position.set(-0.17, 0.99, 0);
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.06, 0.12, 6),
       skin,
     );
-    headMesh.position.set(0.42, 1.38, 0);
+    neck.position.set(0.36, 1.33, 0);
+    neck.rotation.z = -0.9;
+    const headMesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.105, 1),
+      skin,
+    );
+    headMesh.position.set(0.44, 1.38, 0);
     const helmet = new THREE.Mesh(
-      new THREE.SphereGeometry(0.135, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.SphereGeometry(0.135, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
       lambert(PALETTE.helmet),
     );
-    helmet.position.set(0.4, 1.4, 0);
-    helmet.rotation.z = -0.35;
-    this.object.add(torso, headMesh, helmet);
+    helmet.scale.set(1.25, 1, 1);
+    helmet.position.set(0.42, 1.41, 0);
+    helmet.rotation.z = -0.3;
+    const glasses = new THREE.Mesh(
+      new THREE.BoxGeometry(0.03, 0.04, 0.2),
+      lambert(0x15182a),
+    );
+    glasses.position.set(0.535, 1.39, 0);
+    this.object.add(torso, pelvis, neck, headMesh, helmet, glasses);
+    // Arms: shoulder to elbow to the hoods, slightly bent
     for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.035, 0.55, 5),
-        shirt,
-      );
-      arm.position.set(0.38, 1.13, side * 0.17);
-      arm.rotation.z = -0.3;
-      this.object.add(arm);
+      const shoulder = new THREE.Vector3(0.3, 1.31, side * 0.17);
+      const elbow = new THREE.Vector3(0.42, 1.1, side * 0.2);
+      const hand = new THREE.Vector3(0.5, 0.98, side * 0.2);
+      for (const [a, b, radius, material] of [
+        [shoulder, elbow, 0.045, shirt],
+        [elbow, hand, 0.035, skin],
+      ] as const) {
+        const length = a.distanceTo(b);
+        const segment = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius, radius * 0.9, length, 6),
+          material,
+        );
+        segment.position.copy(a).add(b).multiplyScalar(0.5);
+        segment.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          b.clone().sub(a).normalize(),
+        );
+        this.object.add(segment);
+      }
     }
 
     // Legs: thigh from the hip, shin from the knee, 180° apart
@@ -137,6 +189,18 @@ export class RiderModel {
       thigh.position.set(HIP.x, HIP.y, side * 0.1);
       const shin = limb(SHIN, 0.048, skin);
       shin.position.y = -THIGH;
+      // White socks and a shoe on the pedal, at the shin's end
+      const sock = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.047, 0.045, 0.1, 6),
+        lambert(0xf4f4f0),
+      );
+      sock.position.y = -SHIN + 0.08;
+      const shoe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.07, 0.09),
+        lambert(0x1c1f2e),
+      );
+      shoe.position.set(0.05, -SHIN, 0);
+      shin.add(sock, shoe);
       // The shin hangs from the knee, at the thigh's end
       thigh.add(shin);
       this.object.add(thigh);

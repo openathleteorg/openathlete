@@ -179,6 +179,7 @@ export default function IslandExplorer() {
     grass: true,
     scenery: true,
     fog: true,
+    post: true,
     pixelRatio: 1.5,
   });
   const [stats, setStats] = useState({
@@ -492,6 +493,7 @@ export default function IslandExplorer() {
           {toggle('scenery', 'Trees and rocks')}
           {toggle('grass', 'Grass and flowers')}
           {toggle('fog', 'Haze')}
+          {toggle('post', 'Bloom and grade')}
           <Segmented
             aria-label="Pixel ratio"
             value={String(options.pixelRatio)}

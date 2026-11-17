@@ -6,10 +6,12 @@ import { ISLAND_HALF_SIZE } from '../relief';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
 import type { NatureSet } from './kit';
+import { PostProcessing } from './post';
 import { roadMeshes } from './road-mesh';
 import { GrassLayer, SCENERY_BANDS, ScatterLayer } from './scatter-layers';
 import { islandUniforms } from './shared';
 import { SKY, skyDome } from './sky';
+import { buildStructures } from './structures';
 import { TerrainLod } from './terrain-mesh';
 import { lakeMesh, waterMesh } from './water';
 
@@ -32,6 +34,8 @@ export interface RenderOptions {
   grass: boolean;
   scenery: boolean;
   fog: boolean;
+  /** Bloom and grade */
+  post: boolean;
   /** Device pixels per CSS pixel, capped */
   pixelRatio: number;
 }
@@ -52,6 +56,7 @@ export class IslandRenderer {
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00016);
   private readonly scenery: ScatterLayer | null;
   private readonly terrain: TerrainLod;
+  private readonly post: PostProcessing;
   private readonly grass: GrassLayer | null;
   private routeLine: THREE.Mesh | null = null;
   private readonly sunOffset = new THREE.Vector3();
@@ -60,6 +65,7 @@ export class IslandRenderer {
     grass: true,
     scenery: true,
     fog: true,
+    post: true,
     pixelRatio: 1.5,
   };
 
@@ -99,12 +105,21 @@ export class IslandRenderer {
     this.sun.shadow.radius = 3;
     this.setSun(0.75, 0.62);
 
+    this.post = new PostProcessing(this.renderer, this.scene, this.camera);
     this.scene.add(skyDome(16000));
     this.terrain = new TerrainLod(island.ground, island.biome);
     this.scene.add(this.terrain.object);
     this.scene.add(waterMesh(island.ground.relief, ISLAND_HALF_SIZE * 5));
     this.scene.add(lakeMesh(island.ground.relief));
     this.scene.add(roadMeshes(island.roads));
+    this.scene.add(
+      buildStructures(
+        island.ground,
+        island.roads,
+        island.houses,
+        island.nodeAt,
+      ),
+    );
     this.rider.object.traverse((child) => {
       child.castShadow = true;
     });
@@ -152,6 +167,7 @@ export class IslandRenderer {
 
   setSize(width: number, height: number) {
     this.renderer.setSize(width, height, false);
+    this.post.setSize(width, height);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
   }
@@ -205,7 +221,7 @@ export class IslandRenderer {
     this.terrain.update(focus.x, focus.z);
     if (this.options.scenery) this.scenery?.update(focus.x, focus.z);
     if (this.options.grass) this.grass?.update(focus.x, focus.z);
-    this.renderer.render(this.scene, this.camera);
+    this.post.render(this.scene, this.camera);
   }
 
   stats() {
@@ -228,6 +244,7 @@ export class IslandRenderer {
         for (const material of materials) material.dispose();
       }
     });
+    this.post.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

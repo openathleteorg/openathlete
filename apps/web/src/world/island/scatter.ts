@@ -37,12 +37,37 @@ export interface Biome {
   forest: (x: number, z: number) => number;
   /** Where flowers gather in the meadows, 0 to 1 */
   flowers: (x: number, z: number) => number;
+  /** Cultivated plots: lowland, gentle, out of the woods and the town; 0 to 1 */
+  farmland: (x: number, z: number, h: number, slope: number) => number;
 }
 
 export function createBiome(seed: number): Biome {
   const forestNoise = noise2d(seed + 11);
   const flowerNoise = noise2d(seed + 12);
+  const farmNoise = noise2d(seed + 13);
+  const forest = (x: number, z: number) =>
+    smoothstep(-0.05, 0.3, fbm(forestNoise, x / 650, z / 650, 4));
   return {
+    farmland: (x, z, h, slope) => {
+      const town = smoothstep(
+        HARBOUR.radius,
+        HARBOUR.radius + 150,
+        Math.hypot(x - HARBOUR.x, z - HARBOUR.z),
+      );
+      const patchy = smoothstep(
+        -0.15,
+        0.1,
+        fbm(farmNoise, x / 900, z / 900, 3),
+      );
+      return (
+        smoothstep(3, 8, h) *
+        (1 - smoothstep(160, 260, h)) *
+        (1 - smoothstep(0.1, 0.2, slope)) *
+        (1 - smoothstep(0.3, 0.6, forest(x, z))) *
+        town *
+        patchy
+      );
+    },
     forest: (x, z) =>
       smoothstep(-0.05, 0.3, fbm(forestNoise, x / 650, z / 650, 4)),
     flowers: (x, z) =>
@@ -57,7 +82,20 @@ export function scatterScenery(
   ground: Ground,
   biome: Biome,
   seed: number,
+  /** Buildings: nothing grows on them */
+  obstacles: { x: number; z: number }[] = [],
 ): Placement[] {
+  const blocked = new Set(
+    obstacles.flatMap((o) => {
+      const keys: string[] = [];
+      for (let dz = -1; dz <= 1; dz += 1)
+        for (let dx = -1; dx <= 1; dx += 1)
+          keys.push(
+            `${Math.floor(o.x / 12) + dx},${Math.floor(o.z / 12) + dz}`,
+          );
+      return keys;
+    }),
+  );
   const random = rng(seed + 21);
   const placements: Placement[] = [];
   const { relief } = ground;
@@ -73,6 +111,8 @@ export function scatterScenery(
       // The sea first: most of the square is water, and that is cheap to see
       if (ground.macro(px, pz) < 3.5) continue;
       if (Math.hypot(px - HARBOUR.x, pz - HARBOUR.z) < HARBOUR.radius) continue;
+      if (blocked.has(`${Math.floor(px / 12)},${Math.floor(pz / 12)}`))
+        continue;
       const h = ground.height(px, pz);
       const road = ground.roadDistance(px, pz);
       const slope = ground.slope(px, pz);
@@ -104,12 +144,29 @@ export function scatterScenery(
           });
         continue;
       }
+      // Fields are kept clear; a few bushes mark their hedges
+      const farmed = biome.farmland(px, pz, h, slope);
+      if (farmed > 0.45) {
+        if (r1 < 0.012)
+          placements.push({
+            model: pick(TWISTED, r2),
+            x: px,
+            y: h,
+            z: pz,
+            rotation: r3 * 6.283,
+            scale: 0.9 + r2 * 0.3,
+          });
+        continue;
+      }
       // Fewer trees on the heights, none near the summit
       const altitude = 1 - smoothstep(650, 850, h);
       // Mountain flanks are wooded, as on any wet island; meadows stay open
       const flank =
         smoothstep(120, 300, h) * (1 - smoothstep(0.55, 0.8, slope));
-      const density = (0.03 + Math.max(forest, flank * 0.7) * 0.8) * altitude;
+      // Woods come in masses, as on a real hillside: dense inside, a thin
+      // scatter of lone trees in the meadows
+      const wood = Math.max(forest, flank * 0.7);
+      const density = (0.012 + smoothstep(0.25, 0.6, wood) * 0.95) * altitude;
       if (r1 > density) {
         if (r1 < density + 0.03 * altitude)
           placements.push({
@@ -136,7 +193,7 @@ export function scatterScenery(
         y: h - 0.2,
         z: pz,
         rotation: r2 * 6.283,
-        scale: 0.8 + random() * 0.45,
+        scale: 1.05 + random() * 0.5,
       });
     }
   return placements;
