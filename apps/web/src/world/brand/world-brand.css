@@ -1,0 +1,190 @@
+/*
+ * World's doors inside OpenAthlete: the only night-blue surfaces of the app,
+ * so they read as a change of universe. Loaded with the app, kept small.
+ */
+.w-portal {
+  --w-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 88px;
+  padding: 14px 16px 14px 22px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #050c34;
+  color: #fff;
+  text-decoration: none;
+  box-shadow:
+    0 0 0 rgb(110 193 252 / 0),
+    0 0 0 rgb(208 120 247 / 0),
+    0 0 0 rgb(255 140 92 / 0),
+    0 0 0 rgb(76 255 169 / 0);
+  transition:
+    box-shadow 0.3s var(--w-spring),
+    transform 0.3s var(--w-spring);
+}
+a.w-portal:hover {
+  box-shadow:
+    -1px 2px 0 rgb(110 193 252 / 0.9),
+    -2px 4px 0 rgb(208 120 247 / 0.8),
+    -3px 6px 0 rgb(255 140 92 / 0.7),
+    -4px 8px 0 rgb(76 255 169 / 0.6);
+  transform: translate(2px, -4px);
+}
+a.w-portal:active {
+  transform: none;
+  transition-duration: 0.08s;
+}
+.w-portal:focus-visible {
+  outline: 2px solid #6ec1fc;
+  outline-offset: 3px;
+}
+.w-portal-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 46%;
+  background-position: center 60%;
+  background-size: cover;
+  opacity: 0.85;
+  mask-image: linear-gradient(90deg, transparent, #000 55%);
+  transition: transform 0.6s ease;
+}
+a.w-portal:hover .w-portal-art {
+  transform: scale(1.06);
+}
+.w-portal-meta {
+  position: relative;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #9aa4d6;
+}
+.w-portal-go {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-left: auto;
+  border-radius: 13px;
+  background: #4cffa9;
+  color: #050c34;
+  transition: transform 0.3s var(--w-spring);
+}
+a.w-portal:hover .w-portal-go {
+  transform: translateX(3px);
+}
+.w-portal[aria-disabled='true'] .w-portal-go {
+  background: #1e2a66;
+  color: #6b76ae;
+}
+
+/* The curtain: rises from the door that was clicked to the whole screen */
+.w-curtain {
+  position: fixed;
+  z-index: 100;
+  background: #050c34;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-portal,
+  .w-portal-art,
+  .w-portal-go {
+    transition: none;
+  }
+}
+
+/* While the World chunk loads: the curtain's colour, never a white page */
+.w-fallback {
+  position: fixed;
+  inset: 0;
+  background: #050c34;
+}
+
+/* The World entry of the sidebar: its one dark item */
+.w-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: #050c34;
+  color: #9aa4d6;
+  font-size: 11px;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+.w-nav:hover {
+  background: #0b1440;
+}
+.w-nav:focus-visible {
+  outline: 2px solid #6ec1fc;
+  outline-offset: 2px;
+}
+.w-nav[data-collapsed] {
+  justify-content: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 6px;
+  border-radius: 8px;
+}
+
+/* The dashboard's World card, on bike days */
+.w-door {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  gap: 16px;
+  min-height: 160px;
+  padding: 20px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #050c34;
+  color: #fff;
+}
+.w-door .w-portal-art {
+  width: 62%;
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+}
+.w-door-btn {
+  --bg: #4cffa9;
+  --fg: #050c34;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    box-shadow 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.w-door-btn[data-variant='secondary'] {
+  --bg: #111c52;
+  --fg: #eef2ff;
+}
+.w-door-btn:not([data-variant]):hover {
+  box-shadow:
+    -1px 2px 0 rgb(110 193 252 / 0.9),
+    -2px 4px 0 rgb(208 120 247 / 0.8),
+    -3px 6px 0 rgb(255 140 92 / 0.7),
+    -4px 8px 0 rgb(76 255 169 / 0.6);
+  transform: translate(2px, -4px);
+}
+.w-door-btn[data-variant='secondary']:hover {
+  background: #17236a;
+}
+.w-door-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}

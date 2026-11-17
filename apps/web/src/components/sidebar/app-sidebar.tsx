@@ -20,6 +20,7 @@ import {
 import { useSpaceContext } from '@/contexts/space';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
+import { WorldNavLink } from '@/world/brand/world-nav-link';
 import {
   Activity,
   Calendar,
@@ -200,6 +201,7 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
         <FinderButton />
         {/* Athletes have their own list: one line each, with a search */}
         <NavMain items={sidebarNavigation.filter((item) => !item.items)} />
+        {space === 'ATHLETE' && <WorldNavLink />}
         {showAthleteSelector ? (
           <CollapsedAthleteMenu
             athletes={sidebarNavigation.filter((item) => item.items)}

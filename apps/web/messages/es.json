@@ -2709,7 +2709,6 @@
   "world_paused": "En pausa",
   "world_end_ride": "Terminar",
   "world_title": "OpenAthlete World",
-  "world_launch": "Rodar en OpenAthlete World",
   "world_free_ride": "Salida libre",
   "world_workout_session": "Sesión: {name}",
   "world_workout_next": "Después: {duration} a {watts} W",
@@ -2826,5 +2825,11 @@
   "world_summary_discard_title": "¿Descartar esta salida?",
   "world_summary_keep": "Conservarla",
   "world_summary_ride_again": "Rodar otra vez",
-  "world_workout_intensity_label": "Intensidad"
+  "world_workout_intensity_label": "Intensidad",
+  "world_portal_unavailable": "Disponible en Chrome, Edge y Android",
+  "world_portal_session_meta": "Sesión dirigida en ERG por tu rodillo",
+  "world_portal_free_meta": "Salida libre o la sesión del día, en tu rodillo",
+  "world_beta": "beta",
+  "world_calendar_mark": "Se puede rodar en OpenAthlete World",
+  "player_launch_simple": "Abrir el reproductor simple"
 }

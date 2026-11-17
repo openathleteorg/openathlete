@@ -6,8 +6,9 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { playerPath, worldPath } from '@/routes/paths';
 import { getDateLocale } from '@/utils/locales';
-import { canRideInWorld } from '@/world/can-ride';
-import { Bike, Play } from 'lucide-react';
+import { WorldPortal } from '@/world/brand/world-portal';
+import { isRideableSession, isWorldAvailable } from '@/world/can-ride';
+import { Play } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -89,37 +90,34 @@ export function TrainingCompetitionDetails({ event }: P) {
   );
   const strength =
     isTraining && isStrengthSport((event as TrainingEvent).sport);
+  const rideable =
+    isTraining &&
+    isRideableSession((event as TrainingEvent).sport, steps.length);
   return (
     <>
       <div className="space-y-4">
+        {rideable && (
+          <WorldPortal
+            to={worldPath(event.eventId)}
+            meta={m.world_portal_session_meta()}
+            available={isWorldAvailable()}
+            data-ride-in-world
+          />
+        )}
         {canPlay(steps) && (
           <Button
             asChild
             size="lg"
+            variant={rideable ? 'outline' : 'default'}
             className="h-14 w-full text-base"
             data-play-session
           >
             <Link to={playerPath(event.eventId)}>
               <Play />
-              {m.player_launch()}
+              {rideable ? m.player_launch_simple() : m.player_launch()}
             </Link>
           </Button>
         )}
-        {isTraining &&
-          canRideInWorld((event as TrainingEvent).sport, steps.length) && (
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="h-14 w-full text-base"
-              data-ride-in-world
-            >
-              <Link to={worldPath(event.eventId)}>
-                <Bike />
-                {m.world_launch()}
-              </Link>
-            </Button>
-          )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Card>
             <CardHeader>

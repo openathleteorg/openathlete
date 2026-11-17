@@ -16,6 +16,8 @@ import {
   getSportColor,
 } from '@/utils/color';
 import { cn } from '@/utils/shadcn';
+import { WorldCalendarMark } from '@/world/brand/world-calendar-mark';
+import { canRideInWorld } from '@/world/can-ride';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -482,6 +484,13 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                     <ActivityIcon className="inline-block w-3 h-3 mr-1 text-muted-foreground" />
                   )}
                 {event.name}
+                {!compact &&
+                  event.type === EVENT_TYPE.TRAINING &&
+                  !event.relatedActivity &&
+                  canRideInWorld(
+                    event.sport,
+                    event.workout?.steps.length ?? 0,
+                  ) && <WorldCalendarMark />}
               </div>
               {display.card.profile &&
                 event.type === EVENT_TYPE.TRAINING &&

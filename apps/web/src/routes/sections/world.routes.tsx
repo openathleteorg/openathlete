@@ -1,5 +1,5 @@
-import { LoadingScreen } from '@/components/loading-screen';
 import { AuthGuard } from '@/guards';
+import { WorldFallback } from '@/world/brand/world-fallback';
 import { Suspense, lazy } from 'react';
 import type { RouteObject } from 'react-router-dom';
 
@@ -18,7 +18,7 @@ export const worldRoutes: RouteObject[] = [
     path: WORLD_PATH,
     element: (
       <AuthGuard>
-        <Suspense fallback={<LoadingScreen />}>
+        <Suspense fallback={<WorldFallback />}>
           <WorldPage />
         </Suspense>
       </AuthGuard>

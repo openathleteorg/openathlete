@@ -2709,7 +2709,6 @@
   "world_paused": "Paused",
   "world_end_ride": "End ride",
   "world_title": "OpenAthlete World",
-  "world_launch": "Ride in OpenAthlete World",
   "world_free_ride": "Free ride",
   "world_workout_session": "Session: {name}",
   "world_workout_next": "Next: {duration} at {watts} W",
@@ -2826,5 +2825,11 @@
   "world_summary_discard_title": "Discard this ride?",
   "world_summary_keep": "Keep it",
   "world_summary_ride_again": "Ride again",
-  "world_workout_intensity_label": "Intensity"
+  "world_workout_intensity_label": "Intensity",
+  "world_portal_unavailable": "Available on Chrome, Edge and Android",
+  "world_portal_session_meta": "Session driven in ERG by your trainer",
+  "world_portal_free_meta": "A free ride or today's session, on your trainer",
+  "world_beta": "beta",
+  "world_calendar_mark": "Rideable in OpenAthlete World",
+  "player_launch_simple": "Open the simple player"
 }
