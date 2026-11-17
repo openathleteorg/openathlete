@@ -1,0 +1,11 @@
+/*
+ * World is a game screen, dark whatever the app theme: its own palette,
+ * kept here rather than spread as hex values through the components.
+ */
+.world-root {
+  --world-sky: #2b5c8a;
+  --world-horizon: #9cc3d9;
+  --world-night: #050c34;
+  --world-dusk: #1d3b5c;
+  color-scheme: dark;
+}
