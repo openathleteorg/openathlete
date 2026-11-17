@@ -25,7 +25,11 @@ function setVirtual(on: boolean) {
   if (on) {
     sensorHub.setTransport(new VirtualTransport(trainer));
     // Real trainers send Indoor Bike Data about 4 times a second
-    ticker = setInterval(() => trainer.tick(0.25), 250);
+    ticker = setInterval(() => {
+      trainer.tick(0.25);
+      // The panel shows what the trainer was told (ERG, SIM)
+      changed();
+    }, 250);
   } else {
     sensorHub.setTransport(new WebBluetoothTransport());
   }

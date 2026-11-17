@@ -22,6 +22,8 @@ export interface WorldWorkout {
   eventId: number;
   name: string;
   plan: ErgPlan;
+  /** The session already has an activity: a new ride is not linked to it */
+  done: boolean;
 }
 
 /**
@@ -56,7 +58,7 @@ export function useWorldWorkout(eventId: number | null): {
       powerZones,
     });
     return plan.intervals.length
-      ? { eventId, name: training.name, plan }
+      ? { eventId, name: training.name, plan, done: !!training.relatedActivity }
       : null;
   }, [eventId, event, zones, latest]);
 

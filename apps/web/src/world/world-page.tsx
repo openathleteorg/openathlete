@@ -7,10 +7,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { METRIC_TYPE } from '@openathlete/shared';
 
+import type { RideRecord } from './record/recorder';
 import { riderSetup } from './ride/ride-sim';
 import { prototypeLoop } from './route/route';
 import { PairingScreen } from './ui/pairing-screen';
 import { RideScreen } from './ui/ride-screen';
+import { RideSummary } from './ui/ride-summary';
 import { useWorldWorkout } from './use-world-workout';
 import './world.css';
 
@@ -23,7 +25,10 @@ const DevPanel = import.meta.env.DEV
 /** OpenAthlete World: pair the sensors, then ride */
 export function WorldPage() {
   const navigate = useNavigate();
-  const [phase, setPhase] = useState<'pairing' | 'riding'>('pairing');
+  const [phase, setPhase] = useState<'pairing' | 'riding' | 'summary'>(
+    'pairing',
+  );
+  const [record, setRecord] = useState<RideRecord | null>(null);
   const { data: latest } = useGetLatestMetricsQuery();
   const weight = latest?.[METRIC_TYPE.WEIGHT]?.value ?? null;
   const rider = useMemo(() => riderSetup(weight), [weight]);
@@ -51,12 +56,24 @@ export function WorldPage() {
           onRide={() => setPhase('riding')}
           onExit={exit}
         />
+      ) : phase === 'summary' && record ? (
+        <RideSummary
+          record={record}
+          workout={workout}
+          onDiscard={() => {
+            setRecord(null);
+            setPhase('pairing');
+          }}
+        />
       ) : (
         <RideScreen
           route={route}
           rider={rider}
           workout={workout}
-          onEnd={() => setPhase('pairing')}
+          onEnd={(finished) => {
+            setRecord(finished);
+            setPhase('summary');
+          }}
         />
       )}
       {DevPanel && (

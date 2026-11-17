@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { sensorHub, useHub } from '../hub';
 import type { RiderSetup } from '../physics/cycling-model';
+import { type RideRecord, RideRecorder } from '../record/recorder';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { TrainerDirector } from '../ride/trainer-director';
 import { type Route, routeLength, wrapDistance } from '../route/route';
@@ -107,10 +108,11 @@ export function RideScreen({
   rider: RiderSetup;
   /** A structured session to ride in ERG; none for a free ride */
   workout: { name: string; plan: ErgPlan } | null;
-  onEnd: (ride: RideState) => void;
+  onEnd: (record: RideRecord) => void;
 }) {
   const { metrics, control } = useHub();
   const ride = useRef<RideState>(initialRide());
+  const recorder = useRef(new RideRecorder());
   const paused = useRef(false);
   const [hud, setHud] = useState<RideState>(ride.current);
   const [isPaused, setPaused] = useState(false);
@@ -126,7 +128,10 @@ export function RideScreen({
     change: (plan: ErgPlan, state: ErgSessionState) => ErgSessionState,
   ) => {
     if (!plan || !session.current) return;
+    const index = session.current.index;
     session.current = change(plan, session.current);
+    if (session.current.index !== index)
+      recorder.current.lap(plan.intervals[session.current.index]?.name ?? null);
     sendNow.current = true;
     setSessionHud(session.current);
   };
@@ -141,16 +146,32 @@ export function RideScreen({
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       if (!paused.current) {
-        const power = sensorHub.metrics().powerW ?? 0;
+        const live = sensorHub.metrics();
+        const power = live.powerW ?? 0;
         const before = ride.current.distanceM;
         ride.current = advanceRide(ride.current, route, rider, power, dt);
-        if (plan && session.current)
+        if (plan && session.current) {
+          const index = session.current.index;
           session.current = advanceSession(
             plan,
             session.current,
             dt,
             ride.current.distanceM - before,
           );
+          // Each interval is a lap of the activity
+          if (session.current.index !== index)
+            recorder.current.lap(
+              plan.intervals[session.current.index]?.name ?? null,
+            );
+        }
+        recorder.current.update(ride.current.elapsedS, {
+          powerW: live.powerW,
+          cadenceRpm: live.cadenceRpm,
+          heartRateBpm: live.heartRateBpm,
+          speedMs: ride.current.speedMs,
+          distanceM: ride.current.distanceM,
+          altitudeM: ride.current.elevationM,
+        });
         director.update(sensorHub.getSnapshot().control, {
           dtS: dt,
           targetW:
@@ -176,8 +197,17 @@ export function RideScreen({
 
   const togglePause = () => {
     paused.current = !paused.current;
+    if (paused.current) recorder.current.pause();
+    else recorder.current.resume();
     setPaused(paused.current);
   };
+
+  // Closing the tab mid-ride would lose it: the browser asks first
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -280,7 +310,7 @@ export function RideScreen({
           size="icon"
           variant="secondary"
           aria-label={m.world_end_ride()}
-          onClick={() => onEnd(ride.current)}
+          onClick={() => onEnd(recorder.current.finish())}
         >
           <Square />
         </Button>
