@@ -121,6 +121,8 @@ export const playerPath = (eventId: number): string => `/play/${eventId}`;
 
 /** OpenAthlete World, the virtual riding world */
 export const WORLD_PATH = '/world';
+export const worldPath = (eventId?: number): string =>
+  eventId ? `${WORLD_PATH}?event=${eventId}` : WORLD_PATH;
 
 export const activityPath = (eventId: number): string =>
   `${getPath(['dashboard', 'activity'])}/${eventId}`;

@@ -2710,5 +2710,21 @@
   "world_resume": "Reprendre",
   "world_paused": "En pause",
   "world_end_ride": "Terminer",
-  "world_title": "OpenAthlete World"
+  "world_title": "OpenAthlete World",
+  "world_launch": "Rouler dans OpenAthlete World",
+  "world_free_ride": "Sortie libre",
+  "world_workout_session": "Séance : {name}",
+  "world_workout_next": "Ensuite : {duration} à {watts} W",
+  "world_workout_next_free": "Ensuite : {duration} libre",
+  "world_workout_free": "Libre : roulez à votre guise",
+  "world_workout_done": "Séance terminée : continuez librement",
+  "world_workout_skip": "Bloc suivant",
+  "world_workout_previous": "Bloc précédent",
+  "world_workout_easier": "Plus facile",
+  "world_workout_harder": "Plus dur",
+  "world_workout_target": "Cible",
+  "world_workout_press_next": "Appuyez sur Suivant quand vous avez fini",
+  "world_workout_no_erg": "Ce home trainer ne peut pas tenir une puissance : suivez la cible vous-même.",
+  "world_workout_unavailable": "Cette séance n'a aucun bloc que World peut piloter : vous roulerez librement.",
+  "world_workout_intensity": "Intensité {percent}"
 }

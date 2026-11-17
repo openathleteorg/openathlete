@@ -1,8 +1,9 @@
 import { useGetLatestMetricsQuery } from '@/api/metric';
+import { LoadingScreen } from '@/components/loading-screen';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { METRIC_TYPE } from '@openathlete/shared';
 
@@ -10,6 +11,7 @@ import { riderSetup } from './ride/ride-sim';
 import { prototypeLoop } from './route/route';
 import { PairingScreen } from './ui/pairing-screen';
 import { RideScreen } from './ui/ride-screen';
+import { useWorldWorkout } from './use-world-workout';
 import './world.css';
 
 // Statically false in production builds: the panel and the virtual devices
@@ -26,6 +28,11 @@ export function WorldPage() {
   const weight = latest?.[METRIC_TYPE.WEIGHT]?.value ?? null;
   const rider = useMemo(() => riderSetup(weight), [weight]);
   const route = useMemo(() => prototypeLoop(), []);
+  const [params] = useSearchParams();
+  const eventParam = Number(params.get('event'));
+  const eventId =
+    Number.isInteger(eventParam) && eventParam > 0 ? eventParam : null;
+  const { workout, isLoading } = useWorldWorkout(eventId);
 
   const exit = () => {
     if (window.history.length > 1) navigate(-1);
@@ -35,12 +42,20 @@ export function WorldPage() {
   return (
     <div className="world-root dark">
       <title>{m.world_title()}</title>
-      {phase === 'pairing' ? (
-        <PairingScreen onRide={() => setPhase('riding')} onExit={exit} />
+      {isLoading ? (
+        <LoadingScreen />
+      ) : phase === 'pairing' ? (
+        <PairingScreen
+          workout={workout}
+          requestedWorkout={eventId !== null}
+          onRide={() => setPhase('riding')}
+          onExit={exit}
+        />
       ) : (
         <RideScreen
           route={route}
           rider={rider}
+          workout={workout}
           onEnd={() => setPhase('pairing')}
         />
       )}

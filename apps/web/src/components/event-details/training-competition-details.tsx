@@ -4,9 +4,10 @@ import {
 } from '@/api/event';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
-import { playerPath } from '@/routes/paths';
+import { playerPath, worldPath } from '@/routes/paths';
 import { getDateLocale } from '@/utils/locales';
-import { Play } from 'lucide-react';
+import { canRideInWorld } from '@/world/can-ride';
+import { Bike, Play } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -104,6 +105,21 @@ export function TrainingCompetitionDetails({ event }: P) {
             </Link>
           </Button>
         )}
+        {isTraining &&
+          canRideInWorld((event as TrainingEvent).sport, steps.length) && (
+            <Button
+              asChild
+              size="lg"
+              variant="outline"
+              className="h-14 w-full text-base"
+              data-ride-in-world
+            >
+              <Link to={worldPath(event.eventId)}>
+                <Bike />
+                {m.world_launch()}
+              </Link>
+            </Button>
+          )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Card>
             <CardHeader>

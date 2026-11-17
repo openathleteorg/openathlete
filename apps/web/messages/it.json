@@ -2710,5 +2710,21 @@
   "world_resume": "Riprendi",
   "world_paused": "In pausa",
   "world_end_ride": "Termina",
-  "world_title": "OpenAthlete World"
+  "world_title": "OpenAthlete World",
+  "world_launch": "Pedala in OpenAthlete World",
+  "world_free_ride": "Uscita libera",
+  "world_workout_session": "Seduta: {name}",
+  "world_workout_next": "Poi: {duration} a {watts} W",
+  "world_workout_next_free": "Poi: {duration} libero",
+  "world_workout_free": "Libero: pedala come vuoi",
+  "world_workout_done": "Seduta completata: continua liberamente",
+  "world_workout_skip": "Blocco successivo",
+  "world_workout_previous": "Blocco precedente",
+  "world_workout_easier": "Più facile",
+  "world_workout_harder": "Più duro",
+  "world_workout_target": "Obiettivo",
+  "world_workout_press_next": "Premi Avanti quando hai finito",
+  "world_workout_no_erg": "Questo rullo non può mantenere una potenza: segui tu l'obiettivo.",
+  "world_workout_unavailable": "Questa seduta non ha blocchi che World può guidare: pedalerai liberamente.",
+  "world_workout_intensity": "Intensità {percent}"
 }

@@ -2710,5 +2710,21 @@
   "world_resume": "Reanudar",
   "world_paused": "En pausa",
   "world_end_ride": "Terminar",
-  "world_title": "OpenAthlete World"
+  "world_title": "OpenAthlete World",
+  "world_launch": "Rodar en OpenAthlete World",
+  "world_free_ride": "Salida libre",
+  "world_workout_session": "Sesión: {name}",
+  "world_workout_next": "Después: {duration} a {watts} W",
+  "world_workout_next_free": "Después: {duration} libre",
+  "world_workout_free": "Libre: rueda a tu aire",
+  "world_workout_done": "Sesión terminada: sigue rodando libremente",
+  "world_workout_skip": "Bloque siguiente",
+  "world_workout_previous": "Bloque anterior",
+  "world_workout_easier": "Más fácil",
+  "world_workout_harder": "Más duro",
+  "world_workout_target": "Objetivo",
+  "world_workout_press_next": "Pulsa Siguiente cuando termines",
+  "world_workout_no_erg": "Este rodillo no puede mantener una potencia: sigue tú el objetivo.",
+  "world_workout_unavailable": "Esta sesión no tiene ningún bloque que World pueda controlar: rodarás libremente.",
+  "world_workout_intensity": "Intensidad {percent}"
 }

@@ -15,6 +15,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import type { SensorSlot } from '../devices/sensor-hub';
 import type { SensorRole } from '../devices/transport';
 import { sensorHub, useHub } from '../hub';
+import type { WorldWorkout } from '../use-world-workout';
+import { formatClock } from './format';
 
 const ROLES: { role: SensorRole; icon: ReactNode; label: () => string }[] = [
   { role: 'trainer', icon: <Bike />, label: m.world_role_trainer },
@@ -110,9 +112,14 @@ function SensorTile({ role, icon, label }: (typeof ROLES)[number]) {
 
 /** First screen of World: the sensors, as in a trainer app's pairing screen */
 export function PairingScreen({
+  workout,
+  requestedWorkout,
   onRide,
   onExit,
 }: {
+  workout: WorldWorkout | null;
+  /** A session was asked for in the URL, found or not */
+  requestedWorkout: boolean;
   onRide: () => void;
   onExit: () => void;
 }) {
@@ -165,6 +172,24 @@ export function PairingScreen({
             ))}
           </div>
         )}
+        <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+          <p className="font-medium">
+            {workout
+              ? m.world_workout_session({ name: workout.name })
+              : m.world_free_ride()}
+          </p>
+          {workout && workout.plan.timedSeconds > 0 && (
+            <p className="mt-1 font-mono text-sm text-white/60">
+              {formatClock(workout.plan.timedSeconds)}
+            </p>
+          )}
+          {((workout && !workout.plan.hasPower) ||
+            (requestedWorkout && !workout)) && (
+            <p className="mt-1 text-sm text-amber-200">
+              {m.world_workout_unavailable()}
+            </p>
+          )}
+        </div>
         <div className="flex flex-col items-center gap-2">
           <Button
             type="button"

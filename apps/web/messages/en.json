@@ -2710,5 +2710,21 @@
   "world_resume": "Resume",
   "world_paused": "Paused",
   "world_end_ride": "End ride",
-  "world_title": "OpenAthlete World"
+  "world_title": "OpenAthlete World",
+  "world_launch": "Ride in OpenAthlete World",
+  "world_free_ride": "Free ride",
+  "world_workout_session": "Session: {name}",
+  "world_workout_next": "Next: {duration} at {watts} W",
+  "world_workout_next_free": "Next: {duration} free",
+  "world_workout_free": "Free: ride as you like",
+  "world_workout_done": "Session complete: keep riding freely",
+  "world_workout_skip": "Next interval",
+  "world_workout_previous": "Previous interval",
+  "world_workout_easier": "Easier",
+  "world_workout_harder": "Harder",
+  "world_workout_target": "Target",
+  "world_workout_press_next": "Press Next when you are done",
+  "world_workout_no_erg": "This trainer cannot hold a power: follow the target yourself.",
+  "world_workout_unavailable": "This session has no step World can ride: you will ride freely.",
+  "world_workout_intensity": "Intensity {percent}"
 }

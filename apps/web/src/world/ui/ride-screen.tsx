@@ -4,21 +4,23 @@ import { Pause, Play, Square } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { sensorHub, useHub } from '../hub';
-import { airDensity } from '../physics/air';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
+import { TrainerDirector } from '../ride/trainer-director';
 import { type Route, routeLength, wrapDistance } from '../route/route';
+import type { ErgPlan } from '../workout/erg-plan';
+import {
+  type ErgSessionState,
+  adjustBias,
+  advanceSession,
+  initialSession,
+  previousInterval,
+  skipInterval,
+  targetPower,
+} from '../workout/erg-session';
 import { formatClock, formatGrade, formatKm, formatKmh } from './format';
+import { WorkoutPanel } from './workout-panel';
 
-/**
- * Share of the road's grade the trainer is asked to feel, as the "trainer
- * difficulty" of other apps: the speed always comes from the full grade, only
- * the resistance at the pedals is softened, which keeps gear changes sane on
- * trainers without a real gearbox model.
- */
-const TRAINER_DIFFICULTY = 0.5;
-/** s between two SIM updates: the control point takes one command at a time */
-const SIM_INTERVAL_S = 1;
 /** HUD refreshes, Hz: the numbers need not move at the frame rate */
 const HUD_HZ = 10;
 
@@ -98,10 +100,13 @@ function Profile({ route, distanceM }: { route: Route; distanceM: number }) {
 export function RideScreen({
   route,
   rider,
+  workout,
   onEnd,
 }: {
   route: Route;
   rider: RiderSetup;
+  /** A structured session to ride in ERG; none for a free ride */
+  workout: { name: string; plan: ErgPlan } | null;
   onEnd: (ride: RideState) => void;
 }) {
   const { metrics, control } = useHub();
@@ -109,49 +114,65 @@ export function RideScreen({
   const paused = useRef(false);
   const [hud, setHud] = useState<RideState>(ride.current);
   const [isPaused, setPaused] = useState(false);
+  const plan = workout?.plan ?? null;
+  const session = useRef<ErgSessionState | null>(
+    plan ? initialSession(plan) : null,
+  );
+  /** Set when the rider changed the session: send its target now */
+  const sendNow = useRef(false);
+  const [sessionHud, setSessionHud] = useState(session.current);
+
+  const updateSession = (
+    change: (plan: ErgPlan, state: ErgSessionState) => ErgSessionState,
+  ) => {
+    if (!plan || !session.current) return;
+    session.current = change(plan, session.current);
+    sendNow.current = true;
+    setSessionHud(session.current);
+  };
 
   useEffect(() => {
     let frame = 0;
     let last = performance.now();
     let sinceHud = 0;
-    let sinceSim = SIM_INTERVAL_S;
-    let sentGrade: number | null = null;
+    const director = new TrainerDirector(rider);
     const loop = (now: number) => {
       // A hidden tab stops the frames: never integrate a long gap at once
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       if (!paused.current) {
         const power = sensorHub.metrics().powerW ?? 0;
+        const before = ride.current.distanceM;
         ride.current = advanceRide(ride.current, route, rider, power, dt);
-        sinceSim += dt;
-        const trainer = sensorHub.getSnapshot().control;
-        if (trainer?.simulation && sinceSim >= SIM_INTERVAL_S) {
-          sinceSim = 0;
-          const grade =
-            Math.round(ride.current.grade * TRAINER_DIFFICULTY * 1000) / 10;
-          if (grade !== sentGrade) {
-            sentGrade = grade;
-            trainer.setSimulation({
-              windSpeedMs: 0,
-              gradePercent: grade,
-              crr: rider.crr,
-              // ½ρCdA, the factor of V² in the drag force (FTMS 4.16.2.18)
-              windResistanceKgM:
-                0.5 * airDensity(ride.current.elevationM) * rider.cda,
-            });
-          }
-        }
+        if (plan && session.current)
+          session.current = advanceSession(
+            plan,
+            session.current,
+            dt,
+            ride.current.distanceM - before,
+          );
+        director.update(sensorHub.getSnapshot().control, {
+          dtS: dt,
+          targetW:
+            plan && session.current ? targetPower(plan, session.current) : null,
+          intervalIndex: session.current?.index ?? -1,
+          urgent: sendNow.current,
+          grade: ride.current.grade,
+          elevationM: ride.current.elevationM,
+        });
+        sendNow.current = false;
       }
       sinceHud += dt;
       if (sinceHud >= 1 / HUD_HZ) {
         sinceHud = 0;
         setHud(ride.current);
+        setSessionHud(session.current);
       }
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [route, rider]);
+  }, [route, rider, plan]);
 
   const togglePause = () => {
     paused.current = !paused.current;
@@ -211,6 +232,23 @@ export function RideScreen({
           />
         </div>
       </div>
+
+      {workout && plan && sessionHud && (
+        <div className="absolute top-[calc(var(--safe-top)+7rem)] left-4 z-10">
+          <WorkoutPanel
+            name={workout.name}
+            plan={plan}
+            state={sessionHud}
+            powerW={metrics.powerW}
+            erg={!!control?.erg}
+            onSkip={() => updateSession(skipInterval)}
+            onPrevious={() => updateSession(previousInterval)}
+            onBias={(delta) =>
+              updateSession((_, state) => adjustBias(state, delta))
+            }
+          />
+        </div>
+      )}
 
       <div className="flex flex-1 items-center justify-center">
         <span className="rounded-full bg-black/30 px-4 py-1 font-mono text-xl tabular-nums backdrop-blur">

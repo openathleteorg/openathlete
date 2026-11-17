@@ -2710,5 +2710,21 @@
   "world_resume": "Weiter",
   "world_paused": "Pausiert",
   "world_end_ride": "Fahrt beenden",
-  "world_title": "OpenAthlete World"
+  "world_title": "OpenAthlete World",
+  "world_launch": "In OpenAthlete World fahren",
+  "world_free_ride": "Freie Fahrt",
+  "world_workout_session": "Einheit: {name}",
+  "world_workout_next": "Danach: {duration} bei {watts} W",
+  "world_workout_next_free": "Danach: {duration} frei",
+  "world_workout_free": "Frei: fahr, wie du willst",
+  "world_workout_done": "Einheit beendet: fahr frei weiter",
+  "world_workout_skip": "Nächster Abschnitt",
+  "world_workout_previous": "Vorheriger Abschnitt",
+  "world_workout_easier": "Leichter",
+  "world_workout_harder": "Härter",
+  "world_workout_target": "Ziel",
+  "world_workout_press_next": "Tippe auf Weiter, wenn du fertig bist",
+  "world_workout_no_erg": "Dieser Trainer kann keine Leistung halten: Folge dem Ziel selbst.",
+  "world_workout_unavailable": "Diese Einheit hat keinen Abschnitt, den World steuern kann: Du fährst frei.",
+  "world_workout_intensity": "Intensität {percent}"
 }
