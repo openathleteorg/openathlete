@@ -1,18 +1,17 @@
 import * as THREE from 'three';
 
 import { RiderModel } from '../../scene/rider-model';
-import { groundAt } from '../heightfield';
 import type { IslandData } from '../island-data';
 import { ISLAND_HALF_SIZE } from '../relief';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
-import type { NatureSet } from './nature';
+import type { NatureSet } from './kit';
 import { roadMeshes } from './road-mesh';
 import { GrassLayer, SCENERY_BANDS, ScatterLayer } from './scatter-layers';
 import { islandUniforms } from './shared';
 import { SKY, skyDome } from './sky';
-import { terrainMeshes } from './terrain-mesh';
-import { waterMesh } from './water';
+import { TerrainLod } from './terrain-mesh';
+import { lakeMesh, waterMesh } from './water';
 
 const GRASS_MODELS = [
   'Grass_Common_Short',
@@ -46,12 +45,13 @@ export interface RenderOptions {
 export class IslandRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.3, 14000);
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
   readonly rider = new RiderModel();
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00016);
   private readonly scenery: ScatterLayer | null;
+  private readonly terrain: TerrainLod;
   private readonly grass: GrassLayer | null;
   private routeLine: THREE.Mesh | null = null;
   private readonly sunOffset = new THREE.Vector3();
@@ -99,9 +99,11 @@ export class IslandRenderer {
     this.sun.shadow.radius = 3;
     this.setSun(0.75, 0.62);
 
-    this.scene.add(skyDome(12000));
-    this.scene.add(terrainMeshes(island.field, island.biome));
-    this.scene.add(waterMesh(island.field, ISLAND_HALF_SIZE * 6));
+    this.scene.add(skyDome(16000));
+    this.terrain = new TerrainLod(island.ground, island.biome);
+    this.scene.add(this.terrain.object);
+    this.scene.add(waterMesh(island.ground.relief, ISLAND_HALF_SIZE * 5));
+    this.scene.add(lakeMesh(island.ground.relief));
     this.scene.add(roadMeshes(island.roads));
     this.rider.object.traverse((child) => {
       child.castShadow = true;
@@ -112,7 +114,7 @@ export class IslandRenderer {
       this.scenery = new ScatterLayer(nature, island.scenery, SCENERY_BANDS);
       this.scene.add(this.scenery.object);
       this.grass = new GrassLayer(nature, GRASS_MODELS, GROUND_TILE, (tx, tz) =>
-        scatterGroundTile(island.field, island.biome, island.seed, tx, tz),
+        scatterGroundTile(island.ground, island.biome, island.seed, tx, tz),
       );
       this.scene.add(this.grass.object);
     } else {
@@ -187,7 +189,7 @@ export class IslandRenderer {
   }
 
   ground(x: number, z: number) {
-    return groundAt(this.island.field, x, z);
+    return this.island.ground.height(x, z);
   }
 
   /** Draws a frame; `focus` is what the shadows and the detail centre on */
@@ -200,6 +202,7 @@ export class IslandRenderer {
     this.sun.target.position.x = Math.round(focus.x / texel) * texel;
     this.sun.target.position.z = Math.round(focus.z / texel) * texel;
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+    this.terrain.update(focus.x, focus.z);
     if (this.options.scenery) this.scenery?.update(focus.x, focus.z);
     if (this.options.grass) this.grass?.update(focus.x, focus.z);
     this.renderer.render(this.scene, this.camera);

@@ -1,12 +1,9 @@
 import * as THREE from 'three';
 
 import { smoothstep } from '../../scene/random';
-import type { Heightfield } from '../heightfield';
+import type { Ground } from '../ground';
 import type { Biome } from '../scatter';
 import { NOISE_GLSL, islandUniforms, linear } from './shared';
-
-/** Cells per side of a chunk: chunks are culled one by one */
-const CHUNK = 80;
 
 /**
  * The ground's palette, painted: warm greens, golden sand, grey-violet rock.
@@ -15,13 +12,13 @@ const CHUNK = 80;
 const GROUND = {
   sandWet: linear(0xc9b27e),
   sand: linear(0xead39a),
-  meadowLight: linear(0x7aa444),
-  meadow: linear(0x5b8c34),
-  forestFloor: linear(0x416b28),
-  dry: linear(0xa9a356),
-  verge: linear(0xa69769),
-  rock: linear(0x8f8a82),
-  rockDark: linear(0x6a6670),
+  meadowLight: linear(0x93c64c),
+  meadow: linear(0x72a83c),
+  forestFloor: linear(0x507f2e),
+  dry: linear(0xc2b466),
+  verge: linear(0xb3a273),
+  rock: linear(0xa29c92),
+  rockDark: linear(0x76716c),
   seabed: linear(0x9c9468),
 };
 
@@ -90,6 +87,7 @@ vIslandNormal = normalize(mat3(modelMatrix) * normal);`,
         `#include <common>
 varying vec3 vIslandWorld;
 varying vec3 vIslandNormal;
+float islandRock = 0.0;
 ${NOISE_GLSL}`,
       )
       .replace(
@@ -98,119 +96,196 @@ ${NOISE_GLSL}`,
 {
   vec2 p = vIslandWorld.xz;
   // Large patches, then grain: the eye reads a painted field, not a gradient
-  float macro = islandFbm(p * 0.012);
-  float patches = islandFbm(p * 0.045 + 13.0);
-  float grain = islandNoise(p * 0.55) * 0.6 + islandNoise(p * 2.1) * 0.4;
-  diffuseColor.rgb *= 0.66 + 0.55 * macro + 0.14 * (grain - 0.5);
-  // Patches of warmer and cooler green, as a painter would lay them
-  vec3 warm = diffuseColor.rgb * vec3(1.18, 1.05, 0.7);
-  vec3 cool = diffuseColor.rgb * vec3(0.8, 0.95, 1.0);
-  diffuseColor.rgb = mix(cool, warm, smoothstep(0.35, 0.65, patches));
-  // Rock on every steep face, striated
-  float steep = smoothstep(0.78, 0.6, vIslandNormal.y);
-  float strata = islandNoise(vec2(p.x * 0.05, vIslandWorld.y * 0.6));
-  vec3 rock = mix(vec3(0.33, 0.31, 0.30), vec3(0.47, 0.45, 0.42), strata);
-  diffuseColor.rgb = mix(diffuseColor.rgb, rock * (0.85 + 0.3 * grain), steep * step(1.0, vIslandWorld.y));
+  // Broad, quiet variation: fields, not noise
+  float macro = islandFbm(p * 0.006);
+  float patches = islandFbm(p * 0.02 + 13.0);
+  diffuseColor.rgb *= 0.88 + 0.22 * macro;
+  vec3 warm = diffuseColor.rgb * vec3(1.08, 1.03, 0.82);
+  diffuseColor.rgb = mix(diffuseColor.rgb, warm, smoothstep(0.45, 0.7, patches) * 0.6);
+  // Rock on the steepest faces only: the mountains stay green, cliffs show
+  // Ragged edge: noise decides where grass gives way, not the grid
+  float edge = (islandNoise(p * 0.08) - 0.5) * 0.12;
+  islandRock = smoothstep(0.6, 0.48, vIslandNormal.y + edge) * step(1.0, vIslandWorld.y);
+  float strata = islandNoise(vec2(p.x * 0.03, vIslandWorld.y * 0.35));
+  vec3 rock = mix(vec3(0.46, 0.43, 0.39), vec3(0.64, 0.6, 0.54), strata);
+  diffuseColor.rgb = mix(diffuseColor.rgb, rock, islandRock);
 }`,
+      )
+      // Rock faces faceted, the low-poly way; grass stays smooth
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), islandRock));`,
       );
   };
   return material;
 }
 
-/** The terrain as chunks of CHUNK cells, the open sea left out */
-export function terrainMeshes(
-  field: Heightfield,
-  biome: Biome,
-): THREE.Object3D {
-  const group = new THREE.Group();
-  group.name = 'terrain';
-  const material = terrainMaterial();
-  const { size, cell, origin, heights, roadDistance } = field;
-  const colour = new THREE.Color();
+/** m per side of a terrain chunk */
+const CHUNK_SIZE = 400;
+/** Chunks this close to the focus get the fine mesh, m */
+const NEAR_RADIUS = 750;
+/** m between vertices: fine near the camera, the baked grid's beyond */
+const NEAR_STEP = 4;
+const FAR_STEP = 20;
+/** Skirts hang this far down each chunk's edge: no crack between levels */
+const SKIRT = 8;
 
-  for (let cj = 0; cj < size - 1; cj += CHUNK)
-    for (let ci = 0; ci < size - 1; ci += CHUNK) {
-      const w = Math.min(CHUNK, size - 1 - ci) + 1;
-      const d = Math.min(CHUNK, size - 1 - cj) + 1;
-      let top = -Infinity;
-      for (let j = 0; j < d; j += 1)
-        for (let i = 0; i < w; i += 1)
-          top = Math.max(top, heights[(cj + j) * size + ci + i]);
-      // Deep sea: the water covers it, nothing to draw
-      if (top < -6) continue;
+/**
+ * The terrain in chunks, at two levels of detail: everywhere the baked
+ * grid (20 m), and around the camera a 4 m mesh with the roads' beds cut
+ * into it. Fine chunks are built a couple per frame as the camera moves.
+ */
+export class TerrainLod {
+  readonly object = new THREE.Group();
+  private readonly material = terrainMaterial();
+  private readonly far = new Map<string, THREE.Mesh>();
+  private readonly near = new Map<string, THREE.Mesh>();
+  private readonly colour = new THREE.Color();
 
-      const positions = new Float32Array(w * d * 3);
-      const normals = new Float32Array(w * d * 3);
-      const colours = new Float32Array(w * d * 3);
-      for (let j = 0; j < d; j += 1)
-        for (let i = 0; i < w; i += 1) {
-          const gi = ci + i;
-          const gj = cj + j;
-          const index = gj * size + gi;
-          const h = heights[index];
-          const x = origin + gi * cell;
-          const z = origin + gj * cell;
-          const k = (j * w + i) * 3;
-          positions[k] = x;
-          positions[k + 1] = h;
-          positions[k + 2] = z;
-          const hl = heights[gj * size + Math.max(0, gi - 1)];
-          const hr = heights[gj * size + Math.min(size - 1, gi + 1)];
-          const hu = heights[Math.max(0, gj - 1) * size + gi];
-          const hd = heights[Math.min(size - 1, gj + 1) * size + gi];
-          const nx = hl - hr;
-          const nz = hu - hd;
-          const ny = 2 * cell;
-          const length = Math.hypot(nx, ny, nz);
-          normals[k] = nx / length;
-          normals[k + 1] = ny / length;
-          normals[k + 2] = nz / length;
-          const slope = Math.hypot(hr - hl, hd - hu) / (2 * cell);
-          // Facing south (+z) gets the most sun on this island
-          const facingSouth =
-            hd - hu < 0 ? Math.min(1, ((hu - hd) / (2 * cell)) * 3) : 0;
-          const jitter = (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
-          groundColour(
-            colour,
-            h,
-            slope,
-            facingSouth,
-            biome.forest(x, z),
-            roadDistance[index],
-            Math.abs(jitter),
-          );
-          colours[k] = colour.r;
-          colours[k + 1] = colour.g;
-          colours[k + 2] = colour.b;
-        }
-      const indices = new Uint16Array((w - 1) * (d - 1) * 6);
-      let n = 0;
-      for (let j = 0; j < d - 1; j += 1)
-        for (let i = 0; i < w - 1; i += 1) {
-          const a = j * w + i;
-          const b = a + 1;
-          const c = a + w;
-          const e = c + 1;
-          indices[n++] = a;
-          indices[n++] = c;
-          indices[n++] = b;
-          indices[n++] = b;
-          indices[n++] = c;
-          indices[n++] = e;
-        }
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute(
-        'position',
-        new THREE.BufferAttribute(positions, 3),
-      );
-      geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-      geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-      geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.receiveShadow = true;
-      mesh.castShadow = true;
-      group.add(mesh);
+  constructor(
+    private readonly ground: Ground,
+    private readonly biome: Biome,
+  ) {
+    this.object.name = 'terrain';
+    const { relief } = ground;
+    const half = ((relief.size - 1) * relief.cell) / 2;
+    for (let z = -half; z < half; z += CHUNK_SIZE)
+      for (let x = -half; x < half; x += CHUNK_SIZE) {
+        const mesh = this.chunk(x, z, FAR_STEP, (px, pz) =>
+          ground.macro(px, pz),
+        );
+        if (!mesh) continue;
+        this.far.set(`${x},${z}`, mesh);
+        this.object.add(mesh);
+      }
+  }
+
+  /** Fine chunks in, far ones out, around the focus; a budget per frame */
+  update(x: number, z: number, budget = 2) {
+    const wanted = new Set<string>();
+    const queue: { key: string; x: number; z: number; d: number }[] = [];
+    for (const key of this.far.keys()) {
+      const [cx, cz] = key.split(',').map(Number);
+      const d = Math.hypot(cx + CHUNK_SIZE / 2 - x, cz + CHUNK_SIZE / 2 - z);
+      if (d > NEAR_RADIUS + CHUNK_SIZE * 0.7) continue;
+      wanted.add(key);
+      if (!this.near.has(key)) queue.push({ key, x: cx, z: cz, d });
     }
-  return group;
+    queue.sort((a, b) => a.d - b.d);
+    for (const item of queue.slice(0, budget)) {
+      const mesh = this.chunk(item.x, item.z, NEAR_STEP, (px, pz) =>
+        this.ground.height(px, pz),
+      );
+      if (!mesh) continue;
+      this.near.set(item.key, mesh);
+      this.object.add(mesh);
+    }
+    for (const [key, mesh] of this.near)
+      if (!wanted.has(key)) {
+        this.object.remove(mesh);
+        mesh.geometry.dispose();
+        this.near.delete(key);
+      }
+    for (const [key, mesh] of this.far) mesh.visible = !this.near.has(key);
+  }
+
+  /** A chunk's mesh, or null for open sea */
+  private chunk(
+    x0: number,
+    z0: number,
+    step: number,
+    height: (x: number, z: number) => number,
+  ): THREE.Mesh | null {
+    const n = Math.round(CHUNK_SIZE / step) + 1;
+    // Heights with a one-vertex border, for normals that match across chunks
+    const m = n + 2;
+    const heights = new Float32Array(m * m);
+    let top = -Infinity;
+    for (let j = 0; j < m; j += 1)
+      for (let i = 0; i < m; i += 1) {
+        const h = height(x0 + (i - 1) * step, z0 + (j - 1) * step);
+        heights[j * m + i] = h;
+        top = Math.max(top, h);
+      }
+    if (top < -6) return null;
+    // Grid, then a skirt ring
+    const count = n * n + 4 * (n - 1);
+    const positions = new Float32Array(count * 3);
+    const normals = new Float32Array(count * 3);
+    const colours = new Float32Array(count * 3);
+    const at = (i: number, j: number) => heights[(j + 1) * m + i + 1];
+    const put = (index: number, i: number, j: number, drop: number) => {
+      const x = x0 + i * step;
+      const z = z0 + j * step;
+      const h = at(i, j);
+      const hl = at(i - 1, j);
+      const hr = at(i + 1, j);
+      const hu = at(i, j - 1);
+      const hd = at(i, j + 1);
+      const nx = hl - hr;
+      const nz = hu - hd;
+      const ny = 2 * step;
+      const length = Math.hypot(nx, ny, nz);
+      positions.set([x, h - drop, z], index * 3);
+      normals.set([nx / length, ny / length, nz / length], index * 3);
+      const slope = Math.hypot(hr - hl, hd - hu) / (2 * step);
+      const facingSouth = Math.max(
+        0,
+        Math.min(1, ((hu - hd) / (2 * step)) * 3),
+      );
+      const jitter = Math.abs(
+        (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1,
+      );
+      groundColour(
+        this.colour,
+        h,
+        slope,
+        facingSouth,
+        this.biome.forest(x, z),
+        step === NEAR_STEP ? this.ground.roadDistance(x, z) : 99,
+        jitter,
+      );
+      colours.set([this.colour.r, this.colour.g, this.colour.b], index * 3);
+    };
+    for (let j = 0; j < n; j += 1)
+      for (let i = 0; i < n; i += 1) put(j * n + i, i, j, 0);
+    // The skirt: the border vertices again, lowered
+    const border: [number, number][] = [];
+    for (let i = 0; i < n - 1; i += 1) border.push([i, 0]);
+    for (let j = 0; j < n - 1; j += 1) border.push([n - 1, j]);
+    for (let i = n - 1; i > 0; i -= 1) border.push([i, n - 1]);
+    for (let j = n - 1; j > 0; j -= 1) border.push([0, j]);
+    border.forEach(([i, j], k) => put(n * n + k, i, j, SKIRT));
+    const indices: number[] = [];
+    for (let j = 0; j < n - 1; j += 1)
+      for (let i = 0; i < n - 1; i += 1) {
+        const a = j * n + i;
+        indices.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+      }
+    border.forEach(([i, j], k) => {
+      const [ni, nj] = border[(k + 1) % border.length];
+      const top0 = j * n + i;
+      const top1 = nj * n + ni;
+      const low0 = n * n + k;
+      const low1 = n * n + ((k + 1) % border.length);
+      indices.push(top0, low0, top1, top1, low0, low1);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    geometry.setIndex(indices);
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, this.material);
+    mesh.receiveShadow = true;
+    mesh.castShadow = step === NEAR_STEP;
+    return mesh;
+  }
+
+  dispose() {
+    for (const mesh of [...this.far.values(), ...this.near.values()])
+      mesh.geometry.dispose();
+    this.material.dispose();
+  }
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import type { Heightfield } from '../heightfield';
+import type { BakedRelief } from '../baked';
+import { LAKE } from '../plan';
 import { SEA_LEVEL } from '../relief';
 import { NOISE_GLSL, islandUniforms } from './shared';
 import { SKY } from './sky';
@@ -17,14 +18,19 @@ const DEPTH_RANGE = 50;
  * moving waves. The depth comes from a small height texture, so there is no
  * depth pre-pass to pay for.
  */
-export function waterMesh(field: Heightfield, size: number): THREE.Mesh {
+export function waterMesh(
+  field: BakedRelief,
+  size: number,
+  level = SEA_LEVEL,
+): THREE.Mesh {
   const data = new Uint8Array(DEPTH_MAP * DEPTH_MAP);
   const span = (field.size - 1) * field.cell;
   for (let j = 0; j < DEPTH_MAP; j += 1)
     for (let i = 0; i < DEPTH_MAP; i += 1) {
       const gi = Math.round((i / (DEPTH_MAP - 1)) * (field.size - 1));
       const gj = Math.round((j / (DEPTH_MAP - 1)) * (field.size - 1));
-      const h = field.heights[gj * field.size + gi];
+      // Depths measured from this water's own surface
+      const h = field.heights[gj * field.size + gi] - level;
       data[j * DEPTH_MAP + i] = Math.round(
         Math.min(1, Math.max(0, (h - DEPTH_LOW) / DEPTH_RANGE)) * 255,
       );
@@ -86,7 +92,7 @@ void main() {
   vec2 uv = (vWorld.xz - uOrigin) / uSpan;
   float ground = ${DEPTH_LOW.toFixed(1)} + texture2D(uDepth, uv).r * ${DEPTH_RANGE.toFixed(1)};
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ground = ${DEPTH_LOW.toFixed(1)};
-  float depth = max(0.0, ${SEA_LEVEL.toFixed(1)} - ground);
+  float depth = max(0.0, -ground);
 
   // Small waves: the slope of two drifting noises
   vec2 p = vWorld.xz * 0.08;
@@ -124,7 +130,19 @@ void main() {
   const geometry = new THREE.PlaneGeometry(size, size, 1, 1);
   geometry.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.y = SEA_LEVEL;
+  mesh.position.y = level;
   mesh.name = 'water';
+  return mesh;
+}
+
+/** The lake in the valley: the same water, a disc at its own level */
+export function lakeMesh(field: BakedRelief): THREE.Mesh {
+  const mesh = waterMesh(field, 1, LAKE.level);
+  mesh.geometry.dispose();
+  mesh.geometry = new THREE.CircleGeometry(LAKE.radius * 1.7, 48).rotateX(
+    -Math.PI / 2,
+  );
+  mesh.position.set(LAKE.at[0], LAKE.level, LAKE.at[1]);
+  mesh.name = 'lake';
   return mesh;
 }

@@ -1,182 +1,21 @@
 import { centripetal } from '../scene/route-path';
-import { PLAN_SCALE, type Relief } from './relief';
+import {
+  EDGES,
+  NODES,
+  type PlanEdge,
+  type Point,
+  type Serpentine,
+} from './plan';
+import type { Relief } from './relief';
 
 /**
- * The island's road network, drawn by hand: junctions, and the roads between
- * them as a few control points each. The heights are not drawn: they come
- * from the relief, smoothed and held to a maximum grade, and the terrain is
- * then cut and filled to meet the road.
+ * The island's roads, from the plan's control points: centrelines through
+ * them, heights from the relief, smoothed and held to each road's maximum
+ * grade. The terrain is then cut and filled to meet them.
  */
 
-export interface RoadNode {
-  id: string;
-  x: number;
-  z: number;
-}
-
-export interface RoadEdge {
-  id: string;
-  from: string;
-  to: string;
-  /** Control points between the two junctions, m */
-  via: [number, number][];
-  /** Steepest grade allowed, as a fraction */
-  maxGrade: number;
-}
-
-export const NODES: RoadNode[] = [
-  { id: 'harbour', x: 0, z: 960 },
-  { id: 'south-east', x: 1380, z: 800 },
-  { id: 'east', x: 1660, z: 20 },
-  { id: 'north-east', x: 940, z: -980 },
-  { id: 'north', x: 120, z: -1110 },
-  { id: 'north-west', x: -940, z: -860 },
-  { id: 'west', x: -1340, z: 10 },
-  { id: 'south-west', x: -860, z: 800 },
-  { id: 'cape', x: -1640, z: 930 },
-  { id: 'centre', x: 120, z: 160 },
-  { id: 'summit', x: -170, z: -600 },
-];
-
-export const EDGES: RoadEdge[] = [
-  // The coast, clockwise from the harbour
-  {
-    id: 'seafront',
-    from: 'harbour',
-    to: 'south-east',
-    via: [
-      [480, 1000],
-      [960, 930],
-    ],
-    maxGrade: 0.08,
-  },
-  {
-    id: 'east-coast',
-    from: 'south-east',
-    to: 'east',
-    via: [
-      [1600, 560],
-      [1700, 280],
-    ],
-    maxGrade: 0.08,
-  },
-  {
-    id: 'corniche',
-    from: 'east',
-    to: 'north-east',
-    via: [
-      [1560, -420],
-      [1280, -800],
-    ],
-    maxGrade: 0.09,
-  },
-  {
-    id: 'north-road',
-    from: 'north-east',
-    to: 'north',
-    via: [[560, -1120]],
-    maxGrade: 0.09,
-  },
-  {
-    id: 'north-west-road',
-    from: 'north',
-    to: 'north-west',
-    via: [[-380, -1130]],
-    maxGrade: 0.09,
-  },
-  {
-    id: 'west-coast',
-    from: 'north-west',
-    to: 'west',
-    via: [[-1260, -480]],
-    maxGrade: 0.08,
-  },
-  {
-    id: 'south-west-coast',
-    from: 'west',
-    to: 'south-west',
-    via: [[-1250, 420]],
-    maxGrade: 0.08,
-  },
-  {
-    id: 'bay',
-    from: 'south-west',
-    to: 'harbour',
-    via: [[-440, 930]],
-    maxGrade: 0.06,
-  },
-  // The peninsula, a loop to the cape
-  {
-    id: 'cape-out',
-    from: 'south-west',
-    to: 'cape',
-    via: [[-1220, 980]],
-    maxGrade: 0.07,
-  },
-  {
-    id: 'cape-back',
-    from: 'cape',
-    to: 'south-west',
-    via: [[-1380, 760]],
-    maxGrade: 0.07,
-  },
-  // Inland
-  {
-    id: 'valley',
-    from: 'harbour',
-    to: 'centre',
-    via: [[80, 560]],
-    maxGrade: 0.07,
-  },
-  {
-    id: 'hills',
-    from: 'centre',
-    to: 'east',
-    via: [
-      [620, 120],
-      [1100, 60],
-      [1400, -40],
-    ],
-    maxGrade: 0.1,
-  },
-  {
-    id: 'west-crossing',
-    from: 'centre',
-    to: 'west',
-    via: [
-      [-420, 200],
-      [-960, 80],
-    ],
-    maxGrade: 0.08,
-  },
-  {
-    id: 'col',
-    from: 'centre',
-    to: 'north-east',
-    via: [
-      [420, -120],
-      [560, -520],
-      [700, -760],
-    ],
-    maxGrade: 0.1,
-  },
-  // The climb to the Pic: hairpins up its southern face
-  {
-    id: 'pic',
-    from: 'centre',
-    to: 'summit',
-    via: [
-      [140, -60],
-      [-380, -110],
-      [140, -230],
-      [-420, -300],
-      [100, -390],
-      [-380, -460],
-      [-20, -540],
-    ],
-    maxGrade: 0.11,
-  },
-];
+export type RoadEdge = PlanEdge;
+export { EDGES, NODES };
 
 /** Metres between two samples along a road */
 export const ROAD_STEP = 4;
@@ -196,36 +35,131 @@ export interface RoadSegment {
   length: number;
 }
 
-const nodeById = new Map(NODES.map((node) => [node.id, node]));
-const scaled = ([x, z]: [number, number]): [number, number] => [
-  x * PLAN_SCALE,
-  z * PLAN_SCALE,
-];
+/**
+ * Where on the line from `p` up the slope (direction `u`) the relief is at
+ * height `h`: the crossing nearest `guess`, found by a scan then bisection.
+ */
+function contour(
+  relief: Relief,
+  p: Point,
+  u: Point,
+  h: number,
+  reach: number,
+  guess: number,
+) {
+  const f = (t: number) => relief.height(p[0] + u[0] * t, p[1] + u[1] * t) - h;
+  let best: number | null = null;
+  let closest = { t: 0, error: Infinity };
+  let previous = f(-reach);
+  for (let t = -reach + 15; t <= reach; t += 15) {
+    const value = f(t);
+    if (Math.abs(value) < closest.error)
+      closest = { t, error: Math.abs(value) };
+    if (previous <= 0 !== value <= 0) {
+      let low = t - 15;
+      let high = t;
+      for (let k = 0; k < 18; k += 1) {
+        const mid = (low + high) / 2;
+        if (f(low) <= 0 === f(mid) <= 0) low = mid;
+        else high = mid;
+      }
+      const crossing = (low + high) / 2;
+      if (best === null || Math.abs(crossing - guess) < Math.abs(best - guess))
+        best = crossing;
+    }
+    previous = value;
+  }
+  return best ?? closest.t;
+}
+
+/** The serpentine's line: legs on the contours, rounded hairpins between */
+function serpentineLine(relief: Relief, serpentine: Serpentine): Point[] {
+  const [a, b] = serpentine.across;
+  const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const n: Point = [(b[0] - a[0]) / span, (b[1] - a[1]) / span];
+  // Up the slope: whichever perpendicular climbs
+  const mid: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let u: Point = [-n[1], n[0]];
+  if (
+    relief.height(mid[0] + u[0] * 300, mid[1] + u[1] * 300) <
+    relief.height(mid[0] - u[0] * 300, mid[1] - u[1] * 300)
+  )
+    u = [-u[0], -u[1]];
+  const [h0, h1] = serpentine.heights;
+  const points: Point[] = [];
+  let guess = 0;
+  const steps = Math.max(6, Math.round(span / 60));
+  for (let leg = 0; leg < serpentine.legs; leg += 1) {
+    const forward = leg % 2 === 0;
+    for (let k = leg ? 1 : 0; k <= steps; k += 1) {
+      const s = forward ? k / steps : 1 - k / steps;
+      const h = h0 + ((h1 - h0) * (leg + k / steps)) / serpentine.legs;
+      const p: Point = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+      guess = contour(relief, p, u, h, serpentine.reach, guess);
+      points.push([p[0] + u[0] * guess, p[1] + u[1] * guess]);
+    }
+    // The hairpin: out past the leg's end and round, about 15 m across
+    if (leg + 1 < serpentine.legs) {
+      const end = points[points.length - 1];
+      const out = forward ? 1 : -1;
+      points.push([
+        end[0] + n[0] * out * 24 + u[0] * 9,
+        end[1] + n[1] * out * 24 + u[1] * 9,
+      ]);
+    }
+  }
+  return points;
+}
+
+/** Junctions, the ones set by a climb moved to where it ends */
+function nodePositions(relief: Relief): Map<string, Point> {
+  const positions = new Map(NODES.map((node) => [node.id, node.at]));
+  for (const node of NODES) {
+    if (!node.snapTo) continue;
+    const edge = EDGES.find((e) => e.id === node.snapTo);
+    if (!edge?.serpentine) continue;
+    const line = serpentineLine(relief, edge.serpentine);
+    positions.set(node.id, line[line.length - 1]);
+  }
+  return positions;
+}
 
 /** The edge's centreline, a centripetal Catmull-Rom spline through its points */
-function centreline(edge: RoadEdge): [number, number][] {
-  const a = nodeById.get(edge.from)!;
-  const b = nodeById.get(edge.to)!;
-  const points = [[a.x, a.z], ...edge.via, [b.x, b.z]].map((p) =>
-    scaled(p as [number, number]),
+function centreline(
+  edge: RoadEdge,
+  relief: Relief,
+  nodes: Map<string, Point>,
+): Point[] {
+  const a = nodes.get(edge.from)!;
+  const b = nodes.get(edge.to)!;
+  const points: Point[] = [
+    a,
+    ...edge.via,
+    ...(edge.serpentine ? serpentineLine(relief, edge.serpentine) : []),
+    ...(edge.after ?? []),
+    b,
+  ].filter(
+    // No two points on top of each other: the spline would knot
+    (p, i, all) =>
+      i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 4,
   );
   // Phantom ends, mirrored, so the spline reaches the junctions
   const first = points[0];
   const second = points[1];
   const last = points[points.length - 1];
   const before = points[points.length - 2];
-  const all: [number, number][] = [
+  const all: Point[] = [
     [2 * first[0] - second[0], 2 * first[1] - second[1]],
     ...points,
     [2 * last[0] - before[0], 2 * last[1] - before[1]],
   ];
-  const dense: [number, number][] = [];
+  const dense: Point[] = [];
   for (let i = 1; i < all.length - 2; i += 1) {
     const span = Math.hypot(
       all[i + 1][0] - all[i][0],
       all[i + 1][1] - all[i][1],
     );
-    const steps = Math.max(8, Math.ceil(span / 2));
+    const steps = Math.max(4, Math.ceil(span / 2));
     for (let s = 0; s < steps; s += 1)
       dense.push(
         centripetal(all[i - 1], all[i], all[i + 1], all[i + 2], s / steps),
@@ -309,9 +243,16 @@ export function limitGrade(
   return out;
 }
 
+/**
+ * Every road: its line through the plan's points, its heights from the
+ * relief (terrain roads) or evenly graded between its ends (mountain roads),
+ * then held under its maximum grade. Junctions sit where their roads would
+ * naturally arrive, unless the plan sets their height (cols).
+ */
 export function buildRoads(relief: Relief): RoadSegment[] {
+  const nodes = nodePositions(relief);
   const lines = EDGES.map((edge) => {
-    const line = resample(centreline(edge), ROAD_STEP);
+    const line = resample(centreline(edge, relief, nodes), ROAD_STEP);
     const ground = new Float32Array(line.xs.length);
     for (let i = 0; i < ground.length; i += 1)
       ground[i] = Math.max(
@@ -322,16 +263,22 @@ export function buildRoads(relief: Relief): RoadSegment[] {
     return { edge, ...line, smoothed: smooth(smooth(ground, 10), 10) };
   });
 
-  // A junction sits where its roads would naturally arrive: the mean of
-  // their ends, each first held to its grade with its ends free
+  const fixed = new Map(
+    NODES.filter((node) => node.height !== undefined).map((node) => [
+      node.id,
+      node.height!,
+    ]),
+  );
   const sums = new Map<string, { sum: number; count: number }>();
   const add = (id: string, height: number) => {
+    if (fixed.has(id)) return;
     const entry = sums.get(id) ?? { sum: 0, count: 0 };
     entry.sum += height;
     entry.count += 1;
     sums.set(id, entry);
   };
   for (const line of lines) {
+    if (line.edge.profile === 'graded') continue;
     const free = limitGrade(
       line.smoothed,
       line.distances,
@@ -341,18 +288,67 @@ export function buildRoads(relief: Relief): RoadSegment[] {
     add(line.edge.from, free[0]);
     add(line.edge.to, free[free.length - 1]);
   }
-  const heights = new Map(
-    [...sums].map(([id, { sum, count }]) => [
-      id,
-      Math.max(MIN_ROAD_HEIGHT, sum / count),
-    ]),
-  );
+  const heights = new Map(fixed);
+  for (const [id, { sum, count }] of sums)
+    heights.set(id, Math.max(MIN_ROAD_HEIGHT, sum / count));
+  for (const node of NODES)
+    if (!heights.has(node.id))
+      heights.set(
+        node.id,
+        Math.max(MIN_ROAD_HEIGHT, relief.height(node.at[0], node.at[1])),
+      );
 
   return lines.map(({ edge, xs, zs, distances, length, smoothed }) => {
-    const pinned = Float32Array.from(smoothed);
-    pinned[0] = heights.get(edge.from)!;
-    pinned[pinned.length - 1] = heights.get(edge.to)!;
-    const ys = limitGrade(pinned, distances, edge.maxGrade);
-    return { edge, xs, ys, zs, distances, length };
+    const h0 = heights.get(edge.from)!;
+    const h1 = heights.get(edge.to)!;
+    let ys: Float32Array;
+    if (edge.profile === 'graded') {
+      // An even climb, easing in and out over its first and last 300 m
+      ys = new Float32Array(xs.length);
+      const ramp = Math.min(0.2, 300 / length);
+      for (let i = 0; i < ys.length; i += 1) {
+        const t = distances[i] / length;
+        const eased =
+          t < ramp
+            ? (t * t) / (2 * ramp * (1 - ramp))
+            : t > 1 - ramp
+              ? 1 - ((1 - t) * (1 - t)) / (2 * ramp * (1 - ramp))
+              : (t - ramp / 2) / (1 - ramp);
+        ys[i] = h0 + (h1 - h0) * eased;
+      }
+    } else {
+      ys = Float32Array.from(smoothed);
+      ys[0] = h0;
+      ys[ys.length - 1] = h1;
+    }
+    return {
+      edge,
+      xs,
+      ys: limitGrade(ys, distances, edge.maxGrade),
+      zs,
+      distances,
+      length,
+    };
+  });
+}
+
+/** The roads as baked: lines and heights read back, distances recomputed */
+export function roadsFromBaked(baked: Record<string, number[]>): RoadSegment[] {
+  return EDGES.filter((edge) => baked[edge.id]).map((edge) => {
+    const flat = baked[edge.id];
+    const n = flat.length / 3;
+    const xs = new Float32Array(n);
+    const zs = new Float32Array(n);
+    const ys = new Float32Array(n);
+    const distances = new Float32Array(n);
+    for (let k = 0; k < n; k += 1) {
+      xs[k] = flat[3 * k];
+      zs[k] = flat[3 * k + 1];
+      ys[k] = flat[3 * k + 2];
+      if (k)
+        distances[k] =
+          distances[k - 1] + Math.hypot(xs[k] - xs[k - 1], zs[k] - zs[k - 1]);
+    }
+    return { edge, xs, ys, zs, distances, length: distances[n - 1] };
   });
 }

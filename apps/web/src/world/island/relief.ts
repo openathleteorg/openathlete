@@ -1,133 +1,204 @@
 import { fbm, noise2d, smoothstep } from '../scene/random';
+import { centripetal } from '../scene/route-path';
+import { COAST, LAKE, type Point, RIDGES } from './plan';
 
 /**
- * The island's natural relief, before any road is cut into it: a height in
- * metres for every point, from a few shapes placed by hand (a peak, hills, a
- * coastal plain) roughened by seeded noise. Hand-placed so the roads can be
- * designed against it; noise so it never looks drawn.
- *
- * Axes: x east, z south, metres from the island's centre; y up.
+ * The island's natural relief, before any road is cut into it, from the
+ * plan: a coastline, mountain ridges with their cols, a lake. Seeded noise
+ * roughens it so nothing looks drawn.
  */
 
-/**
- * The island is drawn on a plan, then scaled: shapes and roads are placed in
- * plan metres, the world is this much larger. Grades soften as it grows.
- */
-export const PLAN_SCALE = 1.5;
 /** Half the side of the square the world fits in, m */
-export const ISLAND_HALF_SIZE = 2400 * PLAN_SCALE;
+export const ISLAND_HALF_SIZE = 6400;
 /** Sea level, m: below is water */
 export const SEA_LEVEL = 0;
-/** The sea floor far from the coast, m */
-const SEA_FLOOR = -38;
-
-interface Bump {
-  x: number;
-  z: number;
-  /** m above the plain */
-  height: number;
-  /** m: the bump's radius at about a third of its height */
-  radius: number;
-  /** 0 for a round hill, 1 for a rocky, ridged peak */
-  rugged: number;
-}
-
-/** The shapes the island is made of */
-const BUMPS: Bump[] = [
-  // Le Pic: the island's summit, north of centre, and its shoulders
-  { x: -200, z: -620, height: 280, radius: 430, rugged: 1 },
-  { x: 260, z: -760, height: 150, radius: 330, rugged: 0.7 },
-  { x: -720, z: -420, height: 120, radius: 360, rugged: 0.6 },
-  // The eastern hills
-  { x: 1180, z: 120, height: 110, radius: 330, rugged: 0.3 },
-  { x: 1350, z: 560, height: 70, radius: 260, rugged: 0.2 },
-  { x: 560, z: 180, height: 45, radius: 260, rugged: 0.1 },
-  // The western downs, and the peninsula's spine
-  { x: -1000, z: 180, height: 65, radius: 380, rugged: 0.1 },
-  { x: -1450, z: 820, height: 40, radius: 300, rugged: 0 },
-];
-
-/** The island's outline: ellipses blended into one coast */
-const LOBES = [
-  // The main body
-  { x: 0, z: -150, rx: 1550, rz: 1080, angle: 0 },
-  // The south-west peninsula, the beaches
-  { x: -1250, z: 760, rx: 720, rz: 360, angle: -0.5 },
-  // The eastern headland
-  { x: 1250, z: 380, rx: 620, rz: 640, angle: 0.3 },
-  // The south coast, where the harbour is
-  { x: 150, z: 600, rx: 900, rz: 520, angle: 0 },
-];
+const SEA_FLOOR = -45;
 
 export interface Relief {
   seed: number;
   /** Ground height at a point, m */
   height: (x: number, z: number) => number;
-  /** 0 in the sea, 1 inland: the coast's soft edge */
-  land: (x: number, z: number) => number;
+  /** m inland from the coast; negative at sea */
+  inland: (x: number, z: number) => number;
+}
+
+/** The coast as a dense closed polyline, through its control points */
+function coastline(): Point[] {
+  const n = COAST.length;
+  const dense: Point[] = [];
+  for (let i = 0; i < n; i += 1)
+    for (let s = 0; s < 12; s += 1)
+      dense.push(
+        centripetal(
+          COAST[(i - 1 + n) % n],
+          COAST[i],
+          COAST[(i + 1) % n],
+          COAST[(i + 2) % n],
+          s / 12,
+        ),
+      );
+  return dense;
+}
+
+/** Segments in a coarse grid, for fast nearest-segment queries */
+class SegmentGrid {
+  private readonly cells = new Map<string, number[]>();
+  constructor(
+    private readonly points: Point[],
+    private readonly cell: number,
+  ) {
+    for (let i = 0; i < points.length; i += 1) {
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      const x0 = Math.floor(Math.min(a[0], b[0]) / cell);
+      const x1 = Math.floor(Math.max(a[0], b[0]) / cell);
+      const z0 = Math.floor(Math.min(a[1], b[1]) / cell);
+      const z1 = Math.floor(Math.max(a[1], b[1]) / cell);
+      for (let x = x0; x <= x1; x += 1)
+        for (let z = z0; z <= z1; z += 1) {
+          const key = `${x},${z}`;
+          const list = this.cells.get(key) ?? [];
+          list.push(i);
+          this.cells.set(key, list);
+        }
+    }
+  }
+
+  /** Distance to the nearest segment, searching out to `reach` m */
+  distance(x: number, z: number, reach: number): number {
+    let best = reach;
+    const r = Math.ceil(reach / this.cell);
+    const cx = Math.floor(x / this.cell);
+    const cz = Math.floor(z / this.cell);
+    for (let dz = -r; dz <= r; dz += 1)
+      for (let dx = -r; dx <= r; dx += 1) {
+        const list = this.cells.get(`${cx + dx},${cz + dz}`);
+        if (!list) continue;
+        for (const i of list) {
+          const a = this.points[i];
+          const b = this.points[(i + 1) % this.points.length];
+          const ex = b[0] - a[0];
+          const ez = b[1] - a[1];
+          const t = Math.min(
+            1,
+            Math.max(
+              0,
+              ((x - a[0]) * ex + (z - a[1]) * ez) / (ex * ex + ez * ez || 1),
+            ),
+          );
+          best = Math.min(
+            best,
+            Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t),
+          );
+        }
+      }
+    return best;
+  }
+}
+
+/** Is the point inside the polygon? (even-odd rule) */
+function inside(points: Point[], x: number, z: number): boolean {
+  let result = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
+    const [xi, zi] = points[i];
+    const [xj, zj] = points[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi)
+      result = !result;
+  }
+  return result;
 }
 
 export function createRelief(seed: number): Relief {
-  const coastNoise = noise2d(seed + 1);
+  const warpNoise = noise2d(seed + 1);
   const shapeNoise = noise2d(seed + 2);
   const ridgeNoise = noise2d(seed + 3);
   const detailNoise = noise2d(seed + 4);
+  const coast = coastline();
+  const coastGrid = new SegmentGrid(coast, 400);
 
-  /** Distance to the coast as a fraction: under 1 is land */
-  const coast = (x: number, z: number) => {
-    // A smooth minimum of the lobes, so they merge without seams
+  /** m inland (negative at sea), the coast wobbled into capes and coves */
+  const inland = (x: number, z: number) => {
+    const wx = x + fbm(warpNoise, x / 900, z / 900, 3) * 260;
+    const wz = z + fbm(warpNoise, x / 900 + 31, z / 900, 3) * 260;
+    const d = coastGrid.distance(wx, wz, 2400);
+    return inside(coast, wx, wz) ? d : -d;
+  };
+
+  /** The ridges' height here, merged with a smooth maximum */
+  const mountains = (x: number, z: number) => {
     let sum = 0;
-    for (const lobe of LOBES) {
-      const c = Math.cos(lobe.angle);
-      const s = Math.sin(lobe.angle);
-      const dx = x - lobe.x;
-      const dz = z - lobe.z;
-      const u = (dx * c + dz * s) / lobe.rx;
-      const v = (-dx * s + dz * c) / lobe.rz;
-      sum += Math.exp(-8 * Math.hypot(u, v));
+    for (const ridge of RIDGES) {
+      // Nearest point of the crest, and the crest's height there
+      let best = Infinity;
+      let crest = 0;
+      let north = false;
+      for (let i = 0; i + 1 < ridge.crest.length; i += 1) {
+        const a = ridge.crest[i];
+        const b = ridge.crest[i + 1];
+        const ex = b.at[0] - a.at[0];
+        const ez = b.at[1] - a.at[1];
+        const t = Math.min(
+          1,
+          Math.max(
+            0,
+            ((x - a.at[0]) * ex + (z - a.at[1]) * ez) / (ex * ex + ez * ez),
+          ),
+        );
+        const d = Math.hypot(x - a.at[0] - ex * t, z - a.at[1] - ez * t);
+        if (d < best) {
+          best = d;
+          // Which side of the crest: the cross product with its direction
+          north = ex * (z - a.at[1]) - ez * (x - a.at[0]) < 0;
+          // Smooth between crest points: summits round, cols saddle-shaped
+          const s = t * t * (3 - 2 * t);
+          crest = a.height + (b.height - a.height) * s;
+        }
+      }
+      // Spurs and gullies: the slope's width wanders
+      const side = north ? (ridge.widthNorth ?? ridge.width) : ridge.width;
+      const width =
+        side * (0.8 + 0.4 * (fbm(shapeNoise, x / 700, z / 700, 3) + 0.5));
+      const t = Math.min(1, best / width);
+      // Rounded at the crest, steepest halfway down, easing into the plain
+      const u = 1 - t;
+      const profile = u * u * (3 - 2 * u);
+      const ridged = 1 - Math.abs(fbm(ridgeNoise, x / 520, z / 520, 4));
+      const h = crest * profile * (0.88 + 0.2 * ridged * ridged);
+      sum += Math.exp(h / 60);
     }
-    const d = -Math.log(sum) / 8 - 1;
-    // Capes and coves along the outline
     return (
-      d +
-      0.12 * fbm(coastNoise, x / 520, z / 520, 3) +
-      0.03 * fbm(coastNoise, x / 140 + 9, z / 140, 2)
+      60 * Math.log(sum / RIDGES.length + 1e-9) + 60 * Math.log(RIDGES.length)
     );
   };
 
-  const land = (x: number, z: number) =>
-    1 - smoothstep(-0.02, 0.06, coast(x, z));
-
-  const height = (wx: number, wz: number) => {
-    // The plan's shapes, at the world's scale
-    const x = wx / PLAN_SCALE;
-    const z = wz / PLAN_SCALE;
-    const shore = land(x, z);
-    // The coastal plain rises gently inland
-    const inland = smoothstep(0.02, -0.4, coast(x, z));
-    let h =
-      2 + inland * 16 + fbm(shapeNoise, x / 700, z / 700, 4) * 14 * inland;
-    for (const bump of BUMPS) {
-      const r = Math.hypot(x - bump.x, z - bump.z) / bump.radius;
-      if (r > 3) continue;
-      const round = Math.exp(-r * r);
-      // Ridged noise: sharp crests and gullies on the rugged ones
-      const ridge =
-        1 - Math.abs(fbm(ridgeNoise, x / 380 + bump.x, z / 380 + bump.z, 4));
-      const shape =
-        round * (1 - bump.rugged * 0.3 + bump.rugged * 0.38 * ridge * ridge);
-      h += bump.height * shape;
-    }
-    h += fbm(detailNoise, wx / 90, wz / 90, 3) * 2.5 * inland;
-    // Into the sea: the land drops past the beach to the floor
-    return (
-      SEA_FLOOR + (h - SEA_FLOOR) * shore + (shore < 1 ? -6 * (1 - shore) : 0)
-    );
+  const height = (x: number, z: number) => {
+    const d = inland(x, z);
+    if (d < -900) return SEA_FLOOR;
+    // From the shore: beach, then the plain rising inland
+    const plain =
+      smoothstep(0, 900, d) * 28 +
+      fbm(shapeNoise, x / 1100, z / 1100, 4) * 18 * smoothstep(100, 900, d);
+    let h = Math.max(plain, mountains(x, z));
+    // Cliffs where the mountains meet the sea: the land stays high to the edge
+    const cliff = smoothstep(80, 900, h) * (1 - smoothstep(20, 140, d));
+    h *= 1 - (1 - smoothstep(-10, 120, d)) * (1 - cliff * 0.85);
+    h += fbm(detailNoise, x / 110, z / 110, 3) * 3 * smoothstep(0, 200, d);
+    // The lake's basin
+    const lake = Math.hypot(x - LAKE.at[0], z - LAKE.at[1]) / LAKE.radius;
+    if (lake < 1.6)
+      h =
+        h +
+        (LAKE.level - 9 - h) *
+          (1 -
+            smoothstep(
+              0.7,
+              1.6,
+              lake + fbm(shapeNoise, x / 300, z / 300, 2) * 0.3,
+            ));
+    // Into the sea: under water past the beach, down to the floor
+    if (d < 0) return Math.max(SEA_FLOOR, Math.min(h, d * 0.12 - 0.5));
+    return h;
   };
 
-  return {
-    seed,
-    height,
-    land: (wx, wz) => land(wx / PLAN_SCALE, wz / PLAN_SCALE),
-  };
+  return { seed, height, inland };
 }

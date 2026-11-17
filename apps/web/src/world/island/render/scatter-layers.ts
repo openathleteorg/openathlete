@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { Placement } from '../scatter';
-import type { ModelPart, NatureSet } from './nature';
+import type { ModelPart, NatureSet } from './kit';
 
 /** One distance band: which detail to draw up to how far */
 export interface Band {

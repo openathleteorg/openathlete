@@ -7,10 +7,11 @@ import { formatKm } from '../../ui/format';
 import { RouteSilhouette } from '../../ui/hub-screen';
 import { Segmented, Slider, Switch, WorldButton } from '../../ui/kit';
 import '../../world.css';
-import { type IslandData, generateIsland } from '../island-data';
+import { type IslandData, loadIsland } from '../island-data';
 import { ISLAND_HALF_SIZE } from '../relief';
 import { IslandRenderer, type RenderOptions } from '../render/island-renderer';
-import { type NatureSet, loadNature } from '../render/nature';
+import { buildKit } from '../render/kit';
+import type { NatureSet } from '../render/kit';
 import type { IslandRoute } from '../routes';
 import { FlyControls } from './fly-controls';
 import { poseOnRoute } from './route-follower';
@@ -29,7 +30,6 @@ declare global {
     }) => void;
   }
 }
-const NATURE_URL = '/world/models/nature.glb';
 
 /** The route names, from their Paraglide keys */
 const routeName = (route: IslandRoute) =>
@@ -64,7 +64,7 @@ function Minimap({
     canvas.height = size;
     const context = canvas.getContext('2d')!;
     const image = context.createImageData(size, size);
-    const { field } = island;
+    const field = island.ground.relief;
     for (let j = 0; j < size; j += 1)
       for (let i = 0; i < size; i += 1) {
         const gi = Math.round((i / (size - 1)) * (field.size - 1));
@@ -163,8 +163,11 @@ function Minimap({
  */
 export default function IslandExplorer() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const island = useMemo(() => generateIsland(SEED), []);
+  const [island, setIsland] = useState<IslandData | null>(null);
   const [nature, setNature] = useState<NatureSet | null | 'loading'>('loading');
+  useEffect(() => {
+    void loadIsland(SEED).then(setIsland);
+  }, []);
   const view = useRef<IslandRenderer | null>(null);
   const controls = useRef<FlyControls | null>(null);
   const [selected, setSelected] = useState<IslandRoute | null>(null);
@@ -193,9 +196,8 @@ export default function IslandExplorer() {
 
   useEffect(() => {
     let cancelled = false;
-    loadNature(NATURE_URL)
-      .then((set) => !cancelled && setNature(set))
-      .catch(() => !cancelled && setNature(null));
+    // The generated kit: built in a few milliseconds, nothing to download
+    if (!cancelled) setNature(buildKit());
     return () => {
       cancelled = true;
     };
@@ -203,7 +205,7 @@ export default function IslandExplorer() {
 
   useEffect(() => {
     const element = canvas.current;
-    if (!element || nature === 'loading') return;
+    if (!element || nature === 'loading' || !island) return;
     const renderer = new IslandRenderer(element, island, nature);
     view.current = renderer;
     const fly = new FlyControls(renderer.camera, element, (x, z) =>
@@ -358,6 +360,13 @@ export default function IslandExplorer() {
       />
     </label>
   );
+
+  if (!island)
+    return (
+      <div className="world-root fixed inset-0 grid place-items-center text-[var(--w-mute)]">
+        Loading the island…
+      </div>
+    );
 
   return (
     <div className="world-root fixed inset-0 overflow-hidden">

@@ -1,5 +1,6 @@
 import { fbm, noise2d, rng, smoothstep } from '../scene/random';
-import { type Heightfield, groundAt, roadDistanceAt } from './heightfield';
+import type { Ground } from './ground';
+import { KIT } from './render/kit';
 
 /**
  * Where the island's plants and rocks stand. Deterministic from the seed:
@@ -19,22 +20,17 @@ export interface Placement {
   scale: number;
 }
 
-const COMMON = [
-  'CommonTree_1',
-  'CommonTree_2',
-  'CommonTree_3',
-  'CommonTree_4',
-  'CommonTree_5',
-];
-const PINES = ['Pine_1', 'Pine_2', 'Pine_3', 'Pine_4', 'Pine_5'];
-const TWISTED = ['TwistedTree_1', 'TwistedTree_3'];
-const BUSHES = ['Bush_Common', 'Bush_Common_Flowers'];
-const ROCKS = ['Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3'];
+const COMMON = KIT.broadleaf;
+const PINES = KIT.pine;
+/** Cypresses: the island's vertical touch, along the lowland roads */
+const TWISTED = KIT.cypress;
+const BUSHES = KIT.bush;
+const ROCKS = KIT.rock;
 
 /** Trees keep this far from a road's centreline, m: the verge stays open */
 const TREE_ROAD_CLEARANCE = 11;
-/** Nothing grows on the harbour's square, kept for the village */
-export const HARBOUR = { x: 0, z: 1440, radius: 220 };
+/** Nothing grows on the harbour's square, kept for the town */
+export const HARBOUR = { x: 350, z: 2600, radius: 380 };
 
 export interface Biome {
   /** 0 open meadow to 1 deep forest */
@@ -54,26 +50,19 @@ export function createBiome(seed: number): Biome {
   };
 }
 
-/** Ground slope at a point, as rise over run */
-export function slopeAt(field: Heightfield, x: number, z: number): number {
-  const e = field.cell;
-  const dx = groundAt(field, x + e, z) - groundAt(field, x - e, z);
-  const dz = groundAt(field, x, z + e) - groundAt(field, x, z - e);
-  return Math.hypot(dx, dz) / (2 * e);
-}
-
 const pick = <T>(list: T[], r: number) =>
   list[Math.floor(r * list.length) % list.length];
 
 export function scatterScenery(
-  field: Heightfield,
+  ground: Ground,
   biome: Biome,
   seed: number,
 ): Placement[] {
   const random = rng(seed + 21);
   const placements: Placement[] = [];
-  const half = (field.size - 1) * field.cell * 0.5;
-  const step = 10;
+  const { relief } = ground;
+  const half = (relief.size - 1) * relief.cell * 0.5;
+  const step = 12;
   for (let z = -half; z < half; z += step)
     for (let x = -half; x < half; x += step) {
       const px = x + random() * step;
@@ -81,11 +70,12 @@ export function scatterScenery(
       const r1 = random();
       const r2 = random();
       const r3 = random();
-      const h = groundAt(field, px, pz);
-      if (h < 3.5) continue;
+      // The sea first: most of the square is water, and that is cheap to see
+      if (ground.macro(px, pz) < 3.5) continue;
       if (Math.hypot(px - HARBOUR.x, pz - HARBOUR.z) < HARBOUR.radius) continue;
-      const road = roadDistanceAt(field, px, pz);
-      const slope = slopeAt(field, px, pz);
+      const h = ground.height(px, pz);
+      const road = ground.roadDistance(px, pz);
+      const slope = ground.slope(px, pz);
       const forest = biome.forest(px, pz);
       // Rocks: scree on steep or high ground, a few in the fields
       const rocky =
@@ -115,8 +105,11 @@ export function scatterScenery(
         continue;
       }
       // Fewer trees on the heights, none near the summit
-      const altitude = 1 - smoothstep(230, 320, h);
-      const density = (0.03 + forest * 0.8) * altitude;
+      const altitude = 1 - smoothstep(650, 850, h);
+      // Mountain flanks are wooded, as on any wet island; meadows stay open
+      const flank =
+        smoothstep(120, 300, h) * (1 - smoothstep(0.55, 0.8, slope));
+      const density = (0.03 + Math.max(forest, flank * 0.7) * 0.8) * altitude;
       if (r1 > density) {
         if (r1 < density + 0.03 * altitude)
           placements.push({
@@ -130,7 +123,7 @@ export function scatterScenery(
         continue;
       }
       // Pines higher up, broadleaves in the lowlands, a few twisted ones on the downs
-      const pine = smoothstep(70, 170, h) * 0.85 + (r3 < 0.15 ? 0.2 : 0);
+      const pine = smoothstep(160, 380, h) * 0.85 + (r3 < 0.15 ? 0.2 : 0);
       const model =
         r2 < pine
           ? pick(PINES, r3)
@@ -143,7 +136,7 @@ export function scatterScenery(
         y: h - 0.2,
         z: pz,
         rotation: r2 * 6.283,
-        scale: 0.75 + random() * 0.55,
+        scale: 0.8 + random() * 0.45,
       });
     }
   return placements;
@@ -154,7 +147,7 @@ export const GROUND_TILE = 32;
 
 /** The grass and flowers of one tile, the same every time it is asked */
 export function scatterGroundTile(
-  field: Heightfield,
+  ground: Ground,
   biome: Biome,
   seed: number,
   tileX: number,
@@ -174,13 +167,13 @@ export function scatterGroundTile(
       const r1 = random();
       const r2 = random();
       const r3 = random();
-      const h = groundAt(field, px, pz);
+      const h = ground.height(px, pz);
       if (h < 3.2) continue;
-      if (roadDistanceAt(field, px, pz) < 5) continue;
-      const slope = slopeAt(field, px, pz);
+      if (ground.roadDistance(px, pz) < 5) continue;
+      const slope = ground.slope(px, pz);
       if (slope > 0.7) continue;
       const forest = biome.forest(px, pz);
-      const meadow = (1 - forest * 0.75) * (1 - smoothstep(240, 330, h));
+      const meadow = (1 - forest * 0.75) * (1 - smoothstep(600, 800, h));
       if (r1 > meadow * 0.55) continue;
       const flowers = biome.flowers(px, pz);
       let model: string;

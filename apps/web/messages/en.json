@@ -2832,11 +2832,14 @@
   "world_beta": "beta",
   "world_calendar_mark": "Rideable in OpenAthlete World",
   "player_launch_simple": "Open the simple player",
-  "world_route_harbour_loop": "Harbour Loop",
-  "world_route_cape": "Cape Circuit",
-  "world_route_hills": "The Hills",
   "world_route_island_tour": "Island Tour",
-  "world_route_col": "Windy Pass",
-  "world_route_pic": "Pic Climb",
-  "world_route_grand_tour": "The Grand Loop"
+  "world_route_harbour": "Harbour Loop",
+  "world_route_beaches": "The Beaches",
+  "world_route_vineyards": "The Vineyards",
+  "world_route_col_ouest": "West Col",
+  "world_route_col_pic": "Pic Col",
+  "world_route_col_est": "East Col",
+  "world_route_crests": "The Ridge Road",
+  "world_route_lighthouse": "Lighthouse Trail",
+  "world_route_three_cols": "The Three Cols"
 }

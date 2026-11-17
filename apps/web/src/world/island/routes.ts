@@ -1,5 +1,6 @@
 import type { Route } from '../route/route';
-import { EDGES, NODES, type RoadSegment } from './roads';
+import { type PlanRoute, ROUTES } from './plan';
+import type { RoadSegment } from './roads';
 
 /**
  * The routes a rider picks in the hub: chains of roads, from the short flat
@@ -7,94 +8,8 @@ import { EDGES, NODES, type RoadSegment } from './roads';
  * physics, and a line on the island for the camera.
  */
 
-export interface RouteLeg {
-  edge: string;
-  /** Ridden from its end to its start */
-  reverse?: boolean;
-}
-
-export interface RouteDefinition {
-  id: string;
-  /** Paraglide key of its name */
-  nameKey: string;
-  legs: RouteLeg[];
-}
-
-const leg = (edge: string, reverse = false): RouteLeg => ({ edge, reverse });
-
-export const ROUTES: RouteDefinition[] = [
-  {
-    id: 'harbour-loop',
-    nameKey: 'world_route_harbour_loop',
-    legs: [
-      leg('valley'),
-      leg('west-crossing'),
-      leg('south-west-coast'),
-      leg('bay'),
-    ],
-  },
-  {
-    id: 'cape',
-    nameKey: 'world_route_cape',
-    legs: [leg('bay', true), leg('cape-out'), leg('cape-back'), leg('bay')],
-  },
-  {
-    id: 'hills',
-    nameKey: 'world_route_hills',
-    legs: [
-      leg('seafront'),
-      leg('east-coast'),
-      leg('hills', true),
-      leg('valley', true),
-    ],
-  },
-  {
-    id: 'island-tour',
-    nameKey: 'world_route_island_tour',
-    legs: [
-      leg('seafront'),
-      leg('east-coast'),
-      leg('corniche'),
-      leg('north-road'),
-      leg('north-west-road'),
-      leg('west-coast'),
-      leg('south-west-coast'),
-      leg('bay'),
-    ],
-  },
-  {
-    id: 'col',
-    nameKey: 'world_route_col',
-    legs: [
-      leg('valley'),
-      leg('col'),
-      leg('corniche', true),
-      leg('east-coast', true),
-      leg('seafront', true),
-    ],
-  },
-  {
-    id: 'pic',
-    nameKey: 'world_route_pic',
-    legs: [leg('valley'), leg('pic'), leg('pic', true), leg('valley', true)],
-  },
-  {
-    id: 'grand-tour',
-    nameKey: 'world_route_grand_tour',
-    legs: [
-      leg('seafront'),
-      leg('east-coast'),
-      leg('corniche'),
-      leg('north-road'),
-      leg('north-west-road'),
-      leg('west-coast'),
-      leg('west-crossing', true),
-      leg('pic'),
-      leg('pic', true),
-      leg('valley', true),
-    ],
-  },
-];
+export { ROUTES };
+export type RouteDefinition = PlanRoute;
 
 export interface IslandRoute extends Route {
   definition: RouteDefinition;
@@ -115,7 +30,9 @@ export function buildRoute(
   const points: Route['points'] = [];
   let travelled = 0;
   let position: string | null = null;
-  for (const { edge: id, reverse } of definition.legs) {
+  for (const leg of definition.legs) {
+    const reverse = leg.endsWith('!');
+    const id = reverse ? leg.slice(0, -1) : leg;
     const segment = segments.get(id);
     if (!segment) throw new Error(`Unknown road ${id}`);
     const start = reverse ? segment.edge.to : segment.edge.from;
@@ -136,8 +53,10 @@ export function buildRoute(
     travelled += segment.length;
   }
   const first = definition.legs[0];
-  const firstSegment = segments.get(first.edge)!;
-  const origin = first.reverse ? firstSegment.edge.to : firstSegment.edge.from;
+  const firstSegment = segments.get(first.replace('!', ''))!;
+  const origin = first.endsWith('!')
+    ? firstSegment.edge.to
+    : firstSegment.edge.from;
   let ascentM = 0;
   let maxGrade = 0;
   // Grade over 100 m, as a rider feels it, not sample to sample
@@ -164,6 +83,3 @@ export function buildRoute(
     maxGrade,
   };
 }
-
-export const nodeIds = new Set(NODES.map((node) => node.id));
-export const edgeIds = new Set(EDGES.map((edge) => edge.id));

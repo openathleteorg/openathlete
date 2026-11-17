@@ -2832,11 +2832,14 @@
   "world_beta": "beta",
   "world_calendar_mark": "Pedalabile in OpenAthlete World",
   "player_launch_simple": "Apri il lettore semplice",
-  "world_route_harbour_loop": "Anello del Porto",
-  "world_route_cape": "Giro del Capo",
-  "world_route_hills": "Le Colline",
   "world_route_island_tour": "Giro dell'Isola",
-  "world_route_col": "Colle del Vento",
-  "world_route_pic": "Salita al Picco",
-  "world_route_grand_tour": "Il Grande Anello"
+  "world_route_harbour": "Giro del Porto",
+  "world_route_beaches": "Le Spiagge",
+  "world_route_vineyards": "Le Vigne",
+  "world_route_col_ouest": "Colle Ovest",
+  "world_route_col_pic": "Colle del Picco",
+  "world_route_col_est": "Colle Est",
+  "world_route_crests": "La Strada delle Creste",
+  "world_route_lighthouse": "Sentiero del Faro",
+  "world_route_three_cols": "I Tre Colli"
 }
