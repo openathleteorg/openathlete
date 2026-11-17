@@ -17,7 +17,10 @@ Multiplayer comes next.
 | `ride/`                | The ride simulation: watts to speed along the route                                       |
 | `workout/`             | Planned sessions as ERG plans, the session state machine, Coggan's power zones            |
 | `record/`              | 1 s recording, summary (normalized power), FIT file via Garmin's SDK                      |
-| `scene/`               | Seeded world generation (loop, terrain, scenery) and the three.js renderer                |
+| `island/`              | The island: its plan (coast, ridges, roads, routes), relief, baked data, scatter          |
+| `island/render/`       | Its renderer: terrain LOD, sky, water, roads, generated low-poly kit, buildings, post     |
+| `island/explorer/`     | `/world/explorer`, development builds only: fly anywhere, ride any route, read the costs  |
+| `scene/`               | The rider model and the view interface the screens draw through                           |
 | `ui/`                  | Loading, hub, pairing, HUD (`ui/hud/`), summary and settings screens                      |
 | `ui/kit/`              | World's components: buttons, chips, switch, slider, segmented control, session blocks     |
 | `brand/`               | Logo files and World's doors in the app (portal, sidebar entry); light, loaded by the app |
@@ -60,3 +63,21 @@ never sits on controls under 32 px, where it reads as a gradient.
 
 HUD keys: Space pause, ↑/↓ intensity ±5 %, ←/→ previous or next block,
 H minimal mode, Escape end of ride (with a confirmation).
+
+## The island
+
+The island is designed by hand in `island/plan.ts` (coastline, mountain
+ridges with their cols, junctions, roads, routes) and baked by
+`scripts/world-island-bake.ts` into `public/world/island/` (relief shaped
+around the roads, roads with their heights). Run the bake after changing
+the plan:
+
+```bash
+cd apps/web && npx tsx scripts/world-island-bake.ts
+```
+
+Design rules: no dead end (every col climbs one side and descends the
+other), climbs laid on the relief's contour lines with hairpins between
+legs held 48 m apart, every road under its own maximum grade. Everything
+visible is generated in one low-poly language (`island/render/kit.ts`,
+`structures.ts`): no downloaded model, no texture but the col signs.

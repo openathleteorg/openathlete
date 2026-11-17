@@ -46,7 +46,7 @@ export class IslandRenderer implements WorldView {
   readonly rider = new RiderModel();
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
-  private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00016);
+  private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00008);
   private readonly scenery: ScatterLayer | null;
   private readonly terrain: TerrainLod;
   private readonly post: PostProcessing;
