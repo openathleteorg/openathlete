@@ -70,6 +70,7 @@ function gable(
   rise: number,
   colour: THREE.Color,
   y: number,
+  wall: THREE.Color = WALLS[0],
 ) {
   const o = 0.35;
   const x0 = -w / 2 - o;
