@@ -2831,5 +2831,12 @@
   "world_portal_free_meta": "Freie Fahrt oder die heutige Einheit, auf Ihrem Rollentrainer",
   "world_beta": "Beta",
   "world_calendar_mark": "In OpenAthlete World fahrbar",
-  "player_launch_simple": "Einfachen Player öffnen"
+  "player_launch_simple": "Einfachen Player öffnen",
+  "world_route_harbour_loop": "Hafenrunde",
+  "world_route_cape": "Kaprunde",
+  "world_route_hills": "Die Hügel",
+  "world_route_island_tour": "Inselrunde",
+  "world_route_col": "Windpass",
+  "world_route_pic": "Anstieg zum Pic",
+  "world_route_grand_tour": "Die große Runde"
 }

@@ -1,0 +1,245 @@
+import * as THREE from 'three';
+
+import type { Placement } from '../scatter';
+import type { ModelPart, NatureSet } from './nature';
+
+/** One distance band: which detail to draw up to how far */
+export interface Band {
+  detail: 'near' | 'mid' | 'far';
+  /** m from the camera, on the ground plane */
+  until: number;
+  castShadow: boolean;
+}
+
+/**
+ * Trees and rocks: full models close by (casting shadows inside the sun's
+ * shadow box), full models without shadows further, rough crowns far away
+ * where the haze softens them.
+ */
+export const SCENERY_BANDS: Band[] = [
+  { detail: 'near', until: 130, castShadow: true },
+  { detail: 'mid', until: 340, castShadow: false },
+  { detail: 'far', until: 3600, castShadow: false },
+];
+
+/** Re-sort the instances after the camera moved this far, m */
+const RESORT_AFTER = 8;
+
+interface Batch {
+  meshes: THREE.InstancedMesh[];
+  /** Matrices of this model's instances in this band, packed */
+  matrices: Float32Array;
+  count: number;
+}
+
+const matrixOf = (placement: Placement, out: THREE.Matrix4) =>
+  out.compose(
+    new THREE.Vector3(placement.x, placement.y, placement.z),
+    new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      placement.rotation,
+    ),
+    new THREE.Vector3(placement.scale, placement.scale, placement.scale),
+  );
+
+/**
+ * Draws a fixed set of placements with instancing: one draw per model, part
+ * and band. Which band an instance belongs to is decided on the CPU when the
+ * camera has moved, a few thousand distance checks, which keeps the GPU
+ * free of hidden detail.
+ */
+export class ScatterLayer {
+  readonly object = new THREE.Group();
+  private readonly byModel = new Map<
+    string,
+    { placements: Placement[]; matrices: Float32Array }
+  >();
+  private readonly batches = new Map<string, Batch[]>();
+  private last = new THREE.Vector2(Infinity, Infinity);
+
+  constructor(
+    nature: NatureSet,
+    placements: Placement[],
+    private readonly bands: Band[],
+  ) {
+    const matrix = new THREE.Matrix4();
+    const grouped = new Map<string, Placement[]>();
+    for (const placement of placements) {
+      const list = grouped.get(placement.model) ?? [];
+      list.push(placement);
+      grouped.set(placement.model, list);
+    }
+    for (const [name, list] of grouped) {
+      const model = nature.get(name);
+      if (!model) continue;
+      const matrices = new Float32Array(list.length * 16);
+      list.forEach((placement, i) =>
+        matrixOf(placement, matrix).toArray(matrices, i * 16),
+      );
+      this.byModel.set(name, { placements: list, matrices });
+      this.batches.set(
+        name,
+        bands.map((band) => ({
+          meshes: model[band.detail].map((part: ModelPart) => {
+            const mesh = new THREE.InstancedMesh(
+              part.geometry,
+              part.material,
+              list.length,
+            );
+            mesh.count = 0;
+            mesh.castShadow = band.castShadow;
+            mesh.receiveShadow = band.detail !== 'far';
+            // Instances spread over the island: the geometry's own bounds mean nothing
+            mesh.frustumCulled = false;
+            mesh.name = `${name}:${band.detail}`;
+            this.object.add(mesh);
+            return mesh;
+          }),
+          matrices: new Float32Array(list.length * 16),
+          count: 0,
+        })),
+      );
+    }
+  }
+
+  update(x: number, z: number, force = false) {
+    if (!force && this.last.distanceTo(new THREE.Vector2(x, z)) < RESORT_AFTER)
+      return;
+    this.last.set(x, z);
+    const limits = this.bands.map((band) => band.until * band.until);
+    for (const [name, { placements, matrices }] of this.byModel) {
+      const batches = this.batches.get(name)!;
+      for (const batch of batches) batch.count = 0;
+      for (let i = 0; i < placements.length; i += 1) {
+        const dx = placements[i].x - x;
+        const dz = placements[i].z - z;
+        const d2 = dx * dx + dz * dz;
+        const band = limits.findIndex((limit) => d2 < limit);
+        if (band < 0) continue;
+        const batch = batches[band];
+        batch.matrices.set(
+          matrices.subarray(i * 16, i * 16 + 16),
+          batch.count * 16,
+        );
+        batch.count += 1;
+      }
+      for (const batch of batches)
+        for (const mesh of batch.meshes) {
+          mesh.instanceMatrix.array.set(
+            batch.matrices.subarray(0, batch.count * 16),
+          );
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.count = batch.count;
+        }
+    }
+  }
+
+  setShadows(on: boolean) {
+    this.bands.forEach((band, b) => {
+      for (const batches of this.batches.values())
+        for (const mesh of batches[b].meshes)
+          mesh.castShadow = on && band.castShadow;
+    });
+  }
+
+  /** Instances drawn now, for the explorer's counters */
+  drawn(): number {
+    let total = 0;
+    for (const batches of this.batches.values())
+      for (const batch of batches) total += batch.count;
+    return total;
+  }
+}
+
+/** Grass reaches this far from the camera, m; it shrinks away before */
+export const GRASS_RADIUS = 85;
+const GRASS_FADE = 25;
+/** Room for this many clumps of each model */
+const GRASS_CAPACITY = 9000;
+
+/**
+ * Grass and flowers around the camera only: tiles placed on demand (and
+ * remembered), shrinking to nothing at the edge so they never pop.
+ */
+export class GrassLayer {
+  readonly object = new THREE.Group();
+  private readonly meshes = new Map<string, THREE.InstancedMesh[]>();
+  private readonly tiles = new Map<string, Placement[]>();
+  private last = new THREE.Vector2(Infinity, Infinity);
+
+  constructor(
+    nature: NatureSet,
+    models: string[],
+    private readonly tile: number,
+    private readonly placeTile: (tx: number, tz: number) => Placement[],
+  ) {
+    for (const name of models) {
+      const model = nature.get(name);
+      if (!model) continue;
+      this.meshes.set(
+        name,
+        model.near.map((part) => {
+          const mesh = new THREE.InstancedMesh(
+            part.geometry,
+            part.material,
+            GRASS_CAPACITY,
+          );
+          mesh.count = 0;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+          mesh.name = `${name}:grass`;
+          this.object.add(mesh);
+          return mesh;
+        }),
+      );
+    }
+  }
+
+  update(x: number, z: number, force = false) {
+    if (!force && this.last.distanceTo(new THREE.Vector2(x, z)) < 4) return;
+    this.last.set(x, z);
+    const counts = new Map<string, number>();
+    const matrix = new THREE.Matrix4();
+    const t0x = Math.floor((x - GRASS_RADIUS) / this.tile);
+    const t1x = Math.floor((x + GRASS_RADIUS) / this.tile);
+    const t0z = Math.floor((z - GRASS_RADIUS) / this.tile);
+    const t1z = Math.floor((z + GRASS_RADIUS) / this.tile);
+    const wanted = new Set<string>();
+    for (let tz = t0z; tz <= t1z; tz += 1)
+      for (let tx = t0x; tx <= t1x; tx += 1) {
+        const key = `${tx},${tz}`;
+        wanted.add(key);
+        let placements = this.tiles.get(key);
+        if (!placements) {
+          placements = this.placeTile(tx, tz);
+          this.tiles.set(key, placements);
+        }
+        for (const p of placements) {
+          const d = Math.hypot(p.x - x, p.z - z);
+          if (d > GRASS_RADIUS) continue;
+          const meshes = this.meshes.get(p.model);
+          if (!meshes) continue;
+          const n = counts.get(p.model) ?? 0;
+          if (n >= GRASS_CAPACITY) continue;
+          const fade = Math.min(1, (GRASS_RADIUS - d) / GRASS_FADE);
+          matrixOf({ ...p, scale: p.scale * fade }, matrix);
+          for (const mesh of meshes) mesh.setMatrixAt(n, matrix);
+          counts.set(p.model, n + 1);
+        }
+      }
+    // Forget tiles far behind: memory stays flat on a long ride
+    for (const key of this.tiles.keys())
+      if (!wanted.has(key)) this.tiles.delete(key);
+    for (const [name, meshes] of this.meshes)
+      for (const mesh of meshes) {
+        mesh.count = counts.get(name) ?? 0;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+  }
+
+  drawn(): number {
+    let total = 0;
+    for (const meshes of this.meshes.values()) total += meshes[0]?.count ?? 0;
+    return total;
+  }
+}

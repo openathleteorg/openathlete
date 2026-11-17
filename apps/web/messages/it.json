@@ -2831,5 +2831,12 @@
   "world_portal_free_meta": "Uscita libera o seduta del giorno, sui tuoi rulli",
   "world_beta": "beta",
   "world_calendar_mark": "Pedalabile in OpenAthlete World",
-  "player_launch_simple": "Apri il lettore semplice"
+  "player_launch_simple": "Apri il lettore semplice",
+  "world_route_harbour_loop": "Anello del Porto",
+  "world_route_cape": "Giro del Capo",
+  "world_route_hills": "Le Colline",
+  "world_route_island_tour": "Giro dell'Isola",
+  "world_route_col": "Colle del Vento",
+  "world_route_pic": "Salita al Picco",
+  "world_route_grand_tour": "Il Grande Anello"
 }

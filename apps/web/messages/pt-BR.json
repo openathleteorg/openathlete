@@ -2831,5 +2831,12 @@
   "world_portal_free_meta": "Pedal livre ou o treino do dia, no seu rolo",
   "world_beta": "beta",
   "world_calendar_mark": "Pode ser pedalado no OpenAthlete World",
-  "player_launch_simple": "Abrir o player simples"
+  "player_launch_simple": "Abrir o player simples",
+  "world_route_harbour_loop": "Volta do Porto",
+  "world_route_cape": "Volta do Cabo",
+  "world_route_hills": "As Colinas",
+  "world_route_island_tour": "Volta da Ilha",
+  "world_route_col": "Passo do Vento",
+  "world_route_pic": "Subida do Pico",
+  "world_route_grand_tour": "A Grande Volta"
 }

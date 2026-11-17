@@ -86,7 +86,7 @@ export function loopPath(route: Route, seed: number, controls = 12): RoutePath {
   return { route, xs, zs, distances, length };
 }
 
-function centripetal(
+export function centripetal(
   p0: [number, number],
   p1: [number, number],
   p2: [number, number],

@@ -12,6 +12,12 @@ const WorldPage = lazy(() =>
   })),
 );
 
+// Development builds only: statically false in production, so the explorer and
+// the island it draws are left out of the bundle
+const IslandExplorer = import.meta.env.DEV
+  ? lazy(() => import('@/world/island/explorer/island-explorer'))
+  : null;
+
 /** World takes the whole screen, like the session player */
 export const worldRoutes: RouteObject[] = [
   {
@@ -24,4 +30,16 @@ export const worldRoutes: RouteObject[] = [
       </AuthGuard>
     ),
   },
+  ...(IslandExplorer
+    ? [
+        {
+          path: `${WORLD_PATH}/explorer`,
+          element: (
+            <Suspense fallback={<WorldFallback />}>
+              <IslandExplorer />
+            </Suspense>
+          ),
+        },
+      ]
+    : []),
 ];

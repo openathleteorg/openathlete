@@ -2831,5 +2831,12 @@
   "world_portal_free_meta": "Salida libre o la sesión del día, en tu rodillo",
   "world_beta": "beta",
   "world_calendar_mark": "Se puede rodar en OpenAthlete World",
-  "player_launch_simple": "Abrir el reproductor simple"
+  "player_launch_simple": "Abrir el reproductor simple",
+  "world_route_harbour_loop": "Vuelta del Puerto",
+  "world_route_cape": "Vuelta del Cabo",
+  "world_route_hills": "Las Colinas",
+  "world_route_island_tour": "Vuelta a la Isla",
+  "world_route_col": "Puerto del Viento",
+  "world_route_pic": "Subida al Pico",
+  "world_route_grand_tour": "La Gran Vuelta"
 }
