@@ -173,8 +173,10 @@ normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPo
   return material;
 }
 
-/** m per side of a terrain chunk */
+/** m per side of a fine terrain chunk */
 const CHUNK_SIZE = 400;
+/** m per side of a far chunk: four fine chunks, so a quarter of the draws */
+const BLOCK_SIZE = 800;
 /** Chunks this close to the focus get the fine mesh, m */
 const NEAR_RADIUS = 750;
 /** m between vertices: fine near the camera, the baked grid's beyond */
@@ -202,9 +204,9 @@ export class TerrainLod {
     this.object.name = 'terrain';
     const { relief } = ground;
     const half = ((relief.size - 1) * relief.cell) / 2;
-    for (let z = -half; z < half; z += CHUNK_SIZE)
-      for (let x = -half; x < half; x += CHUNK_SIZE) {
-        const mesh = this.chunk(x, z, FAR_STEP, (px, pz) =>
+    for (let z = -half; z < half; z += BLOCK_SIZE)
+      for (let x = -half; x < half; x += BLOCK_SIZE) {
+        const mesh = this.chunk(x, z, BLOCK_SIZE, FAR_STEP, (px, pz) =>
           ground.macro(px, pz),
         );
         if (!mesh) continue;
@@ -213,25 +215,40 @@ export class TerrainLod {
       }
   }
 
-  /** Fine chunks in, far ones out, around the focus; a budget per frame */
+  /**
+   * Fine chunks in around the focus, a block of four at a time (a far block
+   * is either all coarse or all fine), a few per frame.
+   */
   update(x: number, z: number, budget = 2) {
     const wanted = new Set<string>();
     const queue: { key: string; x: number; z: number; d: number }[] = [];
+    const blocks = new Set<string>();
     for (const key of this.far.keys()) {
-      const [cx, cz] = key.split(',').map(Number);
-      const d = Math.hypot(cx + CHUNK_SIZE / 2 - x, cz + CHUNK_SIZE / 2 - z);
-      if (d > NEAR_RADIUS + CHUNK_SIZE * 0.7) continue;
-      wanted.add(key);
-      if (!this.near.has(key)) queue.push({ key, x: cx, z: cz, d });
+      const [bx, bz] = key.split(',').map(Number);
+      const d = Math.hypot(bx + BLOCK_SIZE / 2 - x, bz + BLOCK_SIZE / 2 - z);
+      if (d > NEAR_RADIUS + BLOCK_SIZE * 0.6) continue;
+      blocks.add(key);
+      for (let cz = bz; cz < bz + BLOCK_SIZE; cz += CHUNK_SIZE)
+        for (let cx = bx; cx < bx + BLOCK_SIZE; cx += CHUNK_SIZE) {
+          const sub = `${cx},${cz}`;
+          wanted.add(sub);
+          if (!this.near.has(sub))
+            queue.push({
+              key: sub,
+              x: cx,
+              z: cz,
+              d: Math.hypot(cx + CHUNK_SIZE / 2 - x, cz + CHUNK_SIZE / 2 - z),
+            });
+        }
     }
     queue.sort((a, b) => a.d - b.d);
     for (const item of queue.slice(0, budget)) {
-      const mesh = this.chunk(item.x, item.z, NEAR_STEP, (px, pz) =>
+      const mesh = this.chunk(item.x, item.z, CHUNK_SIZE, NEAR_STEP, (px, pz) =>
         this.ground.height(px, pz),
       );
-      if (!mesh) continue;
-      this.near.set(item.key, mesh);
-      this.object.add(mesh);
+      // Open sea: remember it as done, with nothing to draw
+      this.near.set(item.key, mesh ?? new THREE.Mesh());
+      if (mesh) this.object.add(mesh);
     }
     for (const [key, mesh] of this.near)
       if (!wanted.has(key)) {
@@ -239,17 +256,26 @@ export class TerrainLod {
         mesh.geometry.dispose();
         this.near.delete(key);
       }
-    for (const [key, mesh] of this.far) mesh.visible = !this.near.has(key);
+    // A far block hides once all four of its fine chunks are in
+    for (const [key, mesh] of this.far) {
+      const [bx, bz] = key.split(',').map(Number);
+      let complete = blocks.has(key);
+      for (let cz = bz; complete && cz < bz + BLOCK_SIZE; cz += CHUNK_SIZE)
+        for (let cx = bx; complete && cx < bx + BLOCK_SIZE; cx += CHUNK_SIZE)
+          complete = this.near.has(`${cx},${cz}`);
+      mesh.visible = !complete;
+    }
   }
 
   /** A chunk's mesh, or null for open sea */
   private chunk(
     x0: number,
     z0: number,
+    size: number,
     step: number,
     height: (x: number, z: number) => number,
   ): THREE.Mesh | null {
-    const n = Math.round(CHUNK_SIZE / step) + 1;
+    const n = Math.round(size / step) + 1;
     // Heights with a one-vertex border, for normals that match across chunks
     const m = n + 2;
     const heights = new Float32Array(m * m);

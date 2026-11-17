@@ -257,6 +257,43 @@ function flowers(seed: number, petal: THREE.Color): THREE.BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
+/**
+ * A tree seen from a kilometre: one lump of the right size and colour, the
+ * trunk gone. A score of triangles where the near model has hundreds.
+ */
+function farCrown(
+  seed: number,
+  kind: 'broadleaf' | 'pine' | 'cypress',
+): THREE.BufferGeometry {
+  const random = rng(seed);
+  const near =
+    kind === 'broadleaf'
+      ? broadleaf(seed, 0)
+      : kind === 'pine'
+        ? pine(seed, 0)
+        : cypress(seed, 0);
+  near.computeBoundingBox();
+  const box = near.boundingBox!;
+  const size = box.getSize(new THREE.Vector3());
+  const crown =
+    kind === 'pine'
+      ? new THREE.ConeGeometry(0.5, 1, 5, 1).toNonIndexed()
+      : new THREE.IcosahedronGeometry(0.5, 0).toNonIndexed();
+  const bottom =
+    kind === 'broadleaf'
+      ? box.min.y + size.y * 0.35
+      : box.min.y + size.y * 0.15;
+  crown.scale(size.x * 0.9, box.max.y - bottom, size.z * 0.9);
+  crown.translate(0, (box.max.y + bottom) / 2, 0);
+  const palette =
+    kind === 'pine'
+      ? [PALETTE.pineDark, PALETTE.pineLight]
+      : kind === 'cypress'
+        ? [PALETTE.cypressDark, PALETTE.cypressLight]
+        : [PALETTE.leafDark[seed % 3], PALETTE.leafLight[seed % 3]];
+  return paint(crown, palette[0], palette[1], random);
+}
+
 /** Sway with the wind, more the higher up the plant: crowns move, feet don't */
 function kitMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
@@ -306,16 +343,29 @@ export function buildKit(): NatureSet {
   const add = (
     name: string,
     make: (detail: number) => THREE.BufferGeometry,
+    makeFar: () => THREE.BufferGeometry = () => make(0),
   ) => {
     const near: ModelPart[] = [{ geometry: make(1), material }];
-    const far: ModelPart[] = [{ geometry: make(0), material }];
+    const far: ModelPart[] = [{ geometry: makeFar(), material }];
     const model: NatureModel = { name, near, mid: near, far };
     set.set(name, model);
   };
   for (let v = 0; v < VARIANTS; v += 1) {
-    add(`Broadleaf_${v}`, (detail) => broadleaf(100 + v, detail));
-    add(`Pine_${v}`, (detail) => pine(200 + v, detail));
-    add(`Cypress_${v}`, (detail) => cypress(300 + v, detail));
+    add(
+      `Broadleaf_${v}`,
+      (detail) => broadleaf(100 + v, detail),
+      () => farCrown(100 + v, 'broadleaf'),
+    );
+    add(
+      `Pine_${v}`,
+      (detail) => pine(200 + v, detail),
+      () => farCrown(200 + v, 'pine'),
+    );
+    add(
+      `Cypress_${v}`,
+      (detail) => cypress(300 + v, detail),
+      () => farCrown(300 + v, 'cypress'),
+    );
     add(`Bush_${v}`, (detail) => bush(400 + v, detail));
     add(`Rock_${v}`, () => rock(500 + v));
     add(`Tuft_${v}`, () => tuft(600 + v));

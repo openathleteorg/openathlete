@@ -19,7 +19,7 @@ export interface Band {
 export const SCENERY_BANDS: Band[] = [
   { detail: 'near', until: 130, castShadow: true },
   { detail: 'mid', until: 340, castShadow: false },
-  { detail: 'far', until: 3600, castShadow: false },
+  { detail: 'far', until: 3000, castShadow: false },
 ];
 
 /** Re-sort the instances after the camera moved this far, m */
@@ -130,6 +130,8 @@ export class ScatterLayer {
           );
           mesh.instanceMatrix.needsUpdate = true;
           mesh.count = batch.count;
+          // Nothing to draw: no draw call at all
+          mesh.visible = batch.count > 0;
         }
     }
   }
@@ -233,6 +235,7 @@ export class GrassLayer {
     for (const [name, meshes] of this.meshes)
       for (const mesh of meshes) {
         mesh.count = counts.get(name) ?? 0;
+        mesh.visible = mesh.count > 0;
         mesh.instanceMatrix.needsUpdate = true;
       }
   }

@@ -108,7 +108,7 @@ function gable(
   // The gable ends are wall, the slopes tile
   const colours = new Float32Array(v.length);
   for (let i = 0; i < v.length / 3; i += 1) {
-    const c = i < 12 ? colour : WALLS[0];
+    const c = i < 12 ? colour : wall;
     colours.set([c.r, c.g, c.b], i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
@@ -131,7 +131,20 @@ function house(seed: number): THREE.BufferGeometry {
   const shutter = SHUTTERS[Math.floor(random() * SHUTTERS.length)];
   // Walls sink a metre: houses sit on slopes without floating
   const parts = [box(w, h + 1, d, wall, 0, -1, 0)];
-  parts.push(gable(w, d, 1.6 + random() * 0.8, roof, h));
+  // A stone plinth and a cornice under the eaves: the walls read as built
+  parts.push(box(w + 0.12, 0.7, d + 0.12, STONE_DARK, 0, -0.2, 0));
+  parts.push(
+    box(
+      w + 0.3,
+      0.22,
+      d + 0.3,
+      wall.clone().multiplyScalar(0.92),
+      0,
+      h - 0.1,
+      0,
+    ),
+  );
+  parts.push(gable(w, d, 1.9 + random() * 0.9, roof, h, wall));
   // Windows on the long faces, a door on the front
   const columns = Math.max(2, Math.floor(w / 2.6));
   for (let f = 0; f < floors; f += 1)
@@ -217,25 +230,18 @@ function boat(seed: number): THREE.BufferGeometry {
 
 /** The start arch: two pillars and a beam striped in the logo's four colours */
 function arch(width: number): THREE.BufferGeometry {
-  const colours = [0x6ec1fc, 0xd078f7, 0xff8c5c, 0x4cffa9].map(srgb);
-  const night = srgb(0x050c34);
+  const echo = [0x6ec1fc, 0xd078f7, 0xff8c5c, 0x4cffa9].map(srgb);
+  const night = srgb(0x0b1440);
+  const white = srgb(0xf6f3ec);
+  const span = width + 0.8;
   const parts = [
-    box(0.9, 6.5, 0.9, night, -width / 2, 0, 0),
-    box(0.9, 6.5, 0.9, night, width / 2, 0, 0),
+    box(0.8, 6.6, 0.8, white, -width / 2, 0, 0),
+    box(0.8, 6.6, 0.8, white, width / 2, 0, 0),
+    // The night-blue banner, the logo's echo running under it
+    box(span, 1.5, 0.6, night, 0, 6.6, 0),
   ];
-  parts.push(box(width + 0.9, 1.6, 0.8, night, 0, 6.5, 0));
-  colours.forEach((colour, i) =>
-    parts.push(
-      box(
-        (width + 0.9) / 4,
-        0.35,
-        0.85,
-        colour,
-        -width / 2 - 0.45 + ((i + 0.5) * (width + 0.9)) / 4,
-        6.1,
-        0,
-      ),
-    ),
+  echo.forEach((colour, i) =>
+    parts.push(box(span, 0.22, 0.62, colour, 0, 6.38 - i * 0.22, 0)),
   );
   return mergeGeometries(parts)!;
 }
@@ -286,6 +292,8 @@ export function structureMaterial() {
     flatShading: true,
     roughness: 0.85,
     metalness: 0,
+    // Lit right from either side: gable ends and sails are single faces
+    side: THREE.DoubleSide,
   });
 }
 

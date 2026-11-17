@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { ROAD_HALF_WIDTH, type RoadSegment } from '../roads';
 import { NOISE_GLSL } from './shared';
@@ -67,6 +68,7 @@ export function roadMeshes(roads: RoadSegment[]): THREE.Object3D {
   const outer = ROAD_HALF_WIDTH + SHOULDER;
   // Across: shoulder, tarmac edge, centre, tarmac edge, shoulder
   const across = [-outer, -ROAD_HALF_WIDTH, 0, ROAD_HALF_WIDTH, outer];
+  const geometries: THREE.BufferGeometry[] = [];
   for (const road of roads) {
     const n = road.xs.length;
     const positions = new Float32Array(n * across.length * 3);
@@ -114,10 +116,12 @@ export function roadMeshes(roads: RoadSegment[]): THREE.Object3D {
       geometry.setIndex(indices);
       geometry.computeVertexNormals();
     }
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.receiveShadow = true;
-    mesh.name = road.edge.id;
-    group.add(mesh);
+    geometries.push(geometry);
   }
+  // One mesh for the whole network: one draw call
+  const mesh = new THREE.Mesh(mergeGeometries(geometries)!, material);
+  mesh.receiveShadow = true;
+  mesh.name = 'roads';
+  group.add(mesh);
   return group;
 }

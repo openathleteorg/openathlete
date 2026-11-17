@@ -91,8 +91,10 @@ export function placeHouses(
               x,
               y,
               z,
-              // The front (+z of the model) towards the road
-              rotation: Math.atan2(-nx, -nz),
+              // The front (+z of the model) towards the road; one in three
+              // turns its gable to the street instead
+              rotation:
+                Math.atan2(-nx, -nz) + (random() < 0.33 ? Math.PI / 2 : 0),
               variant: Math.floor(random() * HOUSE_VARIANTS),
             });
           }

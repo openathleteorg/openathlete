@@ -78,6 +78,8 @@ export class IslandRenderer implements WorldView {
       powerPreference: 'high-performance',
     });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    // Counted over the whole frame, every pass of the post-processing included
+    this.renderer.info.autoReset = false;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -306,6 +308,7 @@ export class IslandRenderer implements WorldView {
     this.terrain.update(focus.x, focus.z);
     if (this.options.scenery) this.scenery?.update(focus.x, focus.z);
     if (this.options.grass) this.grass?.update(focus.x, focus.z);
+    this.renderer.info.reset();
     this.post.render(this.scene, this.camera);
   }
 
