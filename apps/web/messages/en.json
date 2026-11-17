@@ -2847,5 +2847,10 @@
   "world_route_kind_rolling": "Rolling",
   "world_route_kind_climb": "Climb",
   "world_route_kind_epic": "Big day",
-  "world_route_kind_gravel": "Gravel"
+  "world_route_kind_gravel": "Gravel",
+  "world_setting_light": "Light",
+  "world_setting_light_detail": "The time of day on the island: fresh morning light, full sun, or golden hour.",
+  "world_light_morning": "Morning",
+  "world_light_afternoon": "Afternoon",
+  "world_light_evening": "Golden hour"
 }

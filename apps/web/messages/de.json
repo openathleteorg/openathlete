@@ -2847,5 +2847,10 @@
   "world_route_kind_rolling": "Wellig",
   "world_route_kind_climb": "Anstieg",
   "world_route_kind_epic": "Großer Tag",
-  "world_route_kind_gravel": "Gravel"
+  "world_route_kind_gravel": "Gravel",
+  "world_setting_light": "Licht",
+  "world_setting_light_detail": "Die Tageszeit auf der Insel: frisches Morgenlicht, volle Sonne oder goldene Stunde.",
+  "world_light_morning": "Morgen",
+  "world_light_afternoon": "Nachmittag",
+  "world_light_evening": "Goldene Stunde"
 }

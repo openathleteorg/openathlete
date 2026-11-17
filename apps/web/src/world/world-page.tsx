@@ -17,7 +17,12 @@ import { RideSummary } from './ui/ride-summary';
 import { routeName } from './ui/route-name';
 import { RoutePicker } from './ui/route-picker';
 import { SettingsPanel } from './ui/settings-panel';
-import { useIdleCamera, useIsland, useWorldRenderer } from './use-world-stage';
+import {
+  useIdleCamera,
+  useIsland,
+  useLight,
+  useWorldRenderer,
+} from './use-world-stage';
 import { useFtp, useTodaySession, useWorldWorkout } from './use-world-workout';
 import './world.css';
 
@@ -73,6 +78,7 @@ export function WorldPage() {
     route,
   );
   const [routesOpen, setRoutesOpen] = useState(false);
+  useLight(renderer, settings.light);
   const logoShown = useLogoShown();
   const loaded = ready && logoShown;
   const [loadingGone, setLoadingGone] = useState(false);

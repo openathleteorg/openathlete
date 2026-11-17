@@ -7,6 +7,7 @@ import { type ReactNode, useId } from 'react';
 
 import {
   JERSEYS,
+  type Light,
   type Quality,
   type WorldSettings,
   updateSettings,
@@ -272,6 +273,26 @@ export function SettingsPanel({
                 </Row>
               </Tabs.Content>
               <Tabs.Content value="graphics">
+                <Row
+                  title={m.world_setting_light()}
+                  detail={m.world_setting_light_detail()}
+                >
+                  {(labelId) => (
+                    <Segmented<Light>
+                      aria-labelledby={labelId}
+                      value={settings.light}
+                      onValueChange={(light) => updateSettings({ light })}
+                      options={[
+                        { value: 'morning', label: m.world_light_morning() },
+                        {
+                          value: 'afternoon',
+                          label: m.world_light_afternoon(),
+                        },
+                        { value: 'evening', label: m.world_light_evening() },
+                      ]}
+                    />
+                  )}
+                </Row>
                 <Row
                   title={m.world_setting_quality()}
                   detail={m.world_setting_quality_detail()}

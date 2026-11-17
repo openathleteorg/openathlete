@@ -13,7 +13,9 @@ import { buildKit } from './island/render/kit';
 import type { IslandRoute } from './island/routes';
 import type { WorldView } from './scene/world-view';
 import {
+  type Light,
   type Quality,
+  SUN,
   defaultQuality,
   getSettings,
   updateSettings,
@@ -84,6 +86,8 @@ export function useWorldRenderer(
       return;
     }
     instance.setOptions(QUALITY[quality]);
+    const sun = SUN[getSettings().light];
+    instance.setSun(sun.azimuth, sun.elevation);
     instance.setJersey(getSettings().jersey);
     const resize = () =>
       instance.setSize(element.clientWidth, element.clientHeight);
@@ -103,6 +107,14 @@ export function useWorldRenderer(
   }, [renderer, route]);
 
   return { renderer, ready: renderer !== null || failed };
+}
+
+/** The sun follows the light setting, live */
+export function useLight(renderer: IslandRenderer | null, light: Light) {
+  useEffect(() => {
+    if (!renderer) return;
+    renderer.setSun(SUN[light].azimuth, SUN[light].elevation);
+  }, [renderer, light]);
 }
 
 /** The rider waits at the start while the camera circles: hub, pairing */

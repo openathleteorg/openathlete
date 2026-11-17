@@ -12,7 +12,7 @@ import { PostProcessing } from './post';
 import { roadMeshes } from './road-mesh';
 import { GrassLayer, SCENERY_BANDS, ScatterLayer } from './scatter-layers';
 import { islandUniforms } from './shared';
-import { SKY, skyDome } from './sky';
+import { SKY, skyDome, tintSky } from './sky';
 import { buildStructures } from './structures';
 import { TerrainLod } from './terrain-mesh';
 import { lakeMesh, waterMesh } from './water';
@@ -86,6 +86,7 @@ export class IslandRenderer implements WorldView {
     );
 
     this.scene.background = SKY.horizon.clone();
+    this.fog.color.copy(SKY.horizon);
     this.scene.fog = this.fog;
     this.scene.add(this.fill, this.sun, this.sun.target);
     this.sun.castShadow = true;
@@ -145,10 +146,19 @@ export class IslandRenderer implements WorldView {
     );
     islandUniforms.uSunDirection.value.copy(direction);
     this.sunOffset.copy(direction).multiplyScalar(400);
+    tintSky(elevation);
+    this.fog.color.copy(SKY.horizon);
+    (this.scene.background as THREE.Color | null)?.copy?.(SKY.horizon);
+    // The fill follows the sky: warmer and dimmer at golden hour
+    this.fill.color.copy(SKY.zenith).lerp(new THREE.Color(0xffffff), 0.55);
     // Low sun: warmer and dimmer, longer shadows
-    const low = 1 - Math.min(1, elevation / 0.9);
-    this.sun.color.setHSL(0.09, 0.6 + low * 0.3, 0.92 - low * 0.18);
-    this.sun.intensity = 2.5 - low * 0.8;
+    const low = 1 - Math.min(1, Math.max(0, (elevation - 0.06) / 0.6));
+    this.sun.color.setHSL(
+      0.085 - low * 0.03,
+      0.55 + low * 0.4,
+      0.93 - low * 0.2,
+    );
+    this.sun.intensity = 2.5 - low * 0.7;
   }
 
   setOptions(change: Partial<RenderOptions>) {

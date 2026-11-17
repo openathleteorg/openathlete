@@ -13,6 +13,29 @@ export const SKY = {
   sunGlow: new THREE.Color().setHex(0xffe2b0, THREE.SRGBColorSpace),
 };
 
+const NOON = {
+  zenith: new THREE.Color().setHex(0x3f8fde, THREE.SRGBColorSpace),
+  horizon: new THREE.Color().setHex(0xcfe6ef, THREE.SRGBColorSpace),
+  glow: new THREE.Color().setHex(0xffe2b0, THREE.SRGBColorSpace),
+};
+const GOLDEN = {
+  zenith: new THREE.Color().setHex(0x4f7fc4, THREE.SRGBColorSpace),
+  horizon: new THREE.Color().setHex(0xf5c193, THREE.SRGBColorSpace),
+  glow: new THREE.Color().setHex(0xffa860, THREE.SRGBColorSpace),
+};
+
+/**
+ * The sky's colours for a sun this high (rad): clear blue at midday, a
+ * peach horizon and an orange glow when the sun is low. Changed in place:
+ * the sky, the water and the haze all read these colours.
+ */
+export function tintSky(elevation: number) {
+  const t = 1 - Math.min(1, Math.max(0, (elevation - 0.06) / 0.42));
+  SKY.zenith.copy(NOON.zenith).lerp(GOLDEN.zenith, t);
+  SKY.horizon.copy(NOON.horizon).lerp(GOLDEN.horizon, t);
+  SKY.sunGlow.copy(NOON.glow).lerp(GOLDEN.glow, t);
+}
+
 export function skyDome(radius: number): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,

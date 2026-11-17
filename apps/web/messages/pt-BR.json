@@ -2847,5 +2847,10 @@
   "world_route_kind_rolling": "Ondulado",
   "world_route_kind_climb": "Subida",
   "world_route_kind_epic": "Dia longo",
-  "world_route_kind_gravel": "Gravel"
+  "world_route_kind_gravel": "Gravel",
+  "world_setting_light": "Luz",
+  "world_setting_light_detail": "A hora do dia na ilha: luz fresca da manhã, sol pleno ou a hora dourada.",
+  "world_light_morning": "Manhã",
+  "world_light_afternoon": "Tarde",
+  "world_light_evening": "Hora dourada"
 }

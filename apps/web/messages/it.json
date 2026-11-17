@@ -2847,5 +2847,10 @@
   "world_route_kind_rolling": "Ondulato",
   "world_route_kind_climb": "Salita",
   "world_route_kind_epic": "Grande giornata",
-  "world_route_kind_gravel": "Gravel"
+  "world_route_kind_gravel": "Gravel",
+  "world_setting_light": "Luce",
+  "world_setting_light_detail": "L'ora del giorno sull'isola: luce fresca del mattino, pieno sole o l'ora d'oro.",
+  "world_light_morning": "Mattino",
+  "world_light_afternoon": "Pomeriggio",
+  "world_light_evening": "Ora d'oro"
 }

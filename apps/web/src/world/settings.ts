@@ -27,6 +27,8 @@ const settingsSchema = z.object({
   jersey: z.enum(JERSEYS).catch(JERSEYS[0]),
   sounds: z.boolean().catch(false),
   minimalHud: z.boolean().catch(false),
+  /** The light of the ride: the sun's place in the sky */
+  light: z.enum(['morning', 'afternoon', 'evening']).catch('afternoon'),
   /** The island route ridden, as chosen in the hub */
   routeId: z.string().max(40).catch('island-tour'),
 });
@@ -81,3 +83,12 @@ export function defaultQuality(): Quality {
   const coarse = matchMedia('(pointer: coarse)').matches;
   return coarse || cores <= 4 ? 'eco' : 'standard';
 }
+
+export type Light = WorldSettings['light'];
+
+/** The sun for each light: azimuth from the north and elevation, rad */
+export const SUN: Record<Light, { azimuth: number; elevation: number }> = {
+  morning: { azimuth: 1.75, elevation: 0.42 },
+  afternoon: { azimuth: 3.6, elevation: 0.85 },
+  evening: { azimuth: 4.4, elevation: 0.17 },
+};
