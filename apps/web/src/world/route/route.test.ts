@@ -4,7 +4,6 @@ import {
   type Route,
   elevationAt,
   gradeAt,
-  prototypeLoop,
   routeAscent,
   wrapDistance,
 } from './route';
@@ -32,14 +31,13 @@ describe('route', () => {
   });
 
   it('wraps a loop and stops a line', () => {
-    const loop = prototypeLoop();
-    expect(wrapDistance(loop, 8500)).toBe(500);
+    const loop: Route = { ...ramp, loop: true };
+    expect(wrapDistance(loop, 2500)).toBe(500);
     expect(wrapDistance(ramp, 2500)).toBe(2000);
-    expect(elevationAt(loop, 0)).toBeCloseTo(elevationAt(loop, 8000));
   });
 
-  it('climbs at about 5 % on the prototype climb', () => {
-    expect(gradeAt(prototypeLoop(), 3600)).toBeCloseTo(0.05, 1);
+  it('climbs at 5 % on the ramp', () => {
+    expect(gradeAt(ramp, 500)).toBeCloseTo(0.05, 3);
   });
 });
 

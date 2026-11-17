@@ -12,9 +12,9 @@ import { ISLAND_HALF_SIZE } from '../relief';
 import { IslandRenderer, type RenderOptions } from '../render/island-renderer';
 import { buildKit } from '../render/kit';
 import type { NatureSet } from '../render/kit';
+import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { FlyControls } from './fly-controls';
-import { poseOnRoute } from './route-follower';
 
 const SEED = 20261117;
 

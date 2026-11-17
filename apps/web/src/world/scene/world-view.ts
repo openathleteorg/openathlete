@@ -1,0 +1,22 @@
+/** Where the rider is, as the ride loop tells the renderer each frame */
+export interface RiderView {
+  distanceM: number;
+  speedMs: number;
+  cadenceRpm: number;
+  grade: number;
+}
+
+/**
+ * What the screens need from a world's renderer: a frame of the ride, the
+ * idle orbit before it, the jersey, the canvas size. The prototype loop and
+ * the island both draw through it.
+ */
+export interface WorldView {
+  frame(dtS: number, view: RiderView): void;
+  idle(dtS: number, distanceM: number): void;
+  setJersey(color: string): void;
+  setSize(width: number, height: number): void;
+  dispose(): void;
+  /** Frames per second, averaged, for the dev panel */
+  fps: number;
+}

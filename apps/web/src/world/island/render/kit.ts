@@ -213,6 +213,50 @@ function rock(seed: number): THREE.BufferGeometry {
   return paint(stone, PALETTE.rockDark, PALETTE.rockLight, random);
 }
 
+/** A tuft of grass: a few thin blades, darker at the foot */
+function tuft(seed: number): THREE.BufferGeometry {
+  const random = rng(seed);
+  const blades: THREE.BufferGeometry[] = [];
+  const count = 5 + Math.floor(random() * 4);
+  for (let b = 0; b < count; b += 1) {
+    const h = 0.35 + random() * 0.45;
+    const blade = new THREE.ConeGeometry(0.035, h, 3, 1).toNonIndexed();
+    blade.translate(0, h / 2, 0);
+    blade.rotateZ((random() - 0.5) * 0.7);
+    blade.rotateY(random() * Math.PI * 2);
+    blade.translate((random() - 0.5) * 0.35, 0, (random() - 0.5) * 0.35);
+    blades.push(blade);
+  }
+  const variant = Math.floor(random() * PALETTE.leafLight.length);
+  return paint(
+    mergeGeometries(blades)!,
+    PALETTE.leafDark[variant],
+    PALETTE.leafLight[variant],
+    random,
+  );
+}
+
+const PETALS = [srgb(0xd9342b), srgb(0xf5f1e4), srgb(0xf2c230), srgb(0x8f6fd0)];
+
+/** Wild flowers: a tuft with a few coloured heads (poppy, daisy, broom, lavender) */
+function flowers(seed: number, petal: THREE.Color): THREE.BufferGeometry {
+  const random = rng(seed);
+  const parts = [tuft(seed + 1)];
+  for (let f = 0; f < 3; f += 1) {
+    const h = 0.45 + random() * 0.3;
+    const x = (random() - 0.5) * 0.4;
+    const z = (random() - 0.5) * 0.4;
+    const stem = new THREE.CylinderGeometry(0.012, 0.012, h, 3).toNonIndexed();
+    stem.translate(x, h / 2, z);
+    parts.push(paint(stem, PALETTE.leafDark[0], PALETTE.leafDark[0], random));
+    const head = new THREE.IcosahedronGeometry(0.07, 0).toNonIndexed();
+    head.scale(1, 0.6, 1);
+    head.translate(x, h, z);
+    parts.push(paint(head, petal.clone().multiplyScalar(0.8), petal, random));
+  }
+  return mergeGeometries(parts)!;
+}
+
 /** Sway with the wind, more the higher up the plant: crowns move, feet don't */
 function kitMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
@@ -274,6 +318,8 @@ export function buildKit(): NatureSet {
     add(`Cypress_${v}`, (detail) => cypress(300 + v, detail));
     add(`Bush_${v}`, (detail) => bush(400 + v, detail));
     add(`Rock_${v}`, () => rock(500 + v));
+    add(`Tuft_${v}`, () => tuft(600 + v));
+    add(`Flowers_${v}`, () => flowers(700 + v, PETALS[v % PETALS.length]));
   }
   return set;
 }
@@ -284,4 +330,6 @@ export const KIT = {
   cypress: Array.from({ length: VARIANTS }, (_, v) => `Cypress_${v}`),
   bush: Array.from({ length: VARIANTS }, (_, v) => `Bush_${v}`),
   rock: Array.from({ length: VARIANTS }, (_, v) => `Rock_${v}`),
+  tuft: Array.from({ length: VARIANTS }, (_, v) => `Tuft_${v}`),
+  flowers: Array.from({ length: VARIANTS }, (_, v) => `Flowers_${v}`),
 };

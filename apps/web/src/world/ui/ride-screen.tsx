@@ -10,7 +10,7 @@ import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { RollingAverage, TargetTally } from '../ride/ride-stats';
 import { TrainerDirector } from '../ride/trainer-director';
 import type { Route } from '../route/route';
-import type { WorldRenderer } from '../scene/world-renderer';
+import type { WorldView } from '../scene/world-view';
 import { getSettings, updateSettings, useSettings } from '../settings';
 import { playBlockDone, playCountdown } from '../sounds';
 import type { ErgPlan } from '../workout/erg-plan';
@@ -87,7 +87,7 @@ export function RideScreen({
 }: {
   route: Route;
   /** Draws the world; null without WebGL, the HUD goes on alone */
-  renderer: WorldRenderer | null;
+  renderer: WorldView | null;
   rider: RiderSetup;
   /** A structured session to ride in ERG; none for a free ride */
   workout: { name: string; plan: ErgPlan } | null;

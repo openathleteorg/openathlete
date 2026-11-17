@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 
 import { RiderModel } from '../../scene/rider-model';
+import type { RiderView, WorldView } from '../../scene/world-view';
 import type { IslandData } from '../island-data';
 import { ISLAND_HALF_SIZE } from '../relief';
+import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
-import type { NatureSet } from './kit';
+import { KIT, type NatureSet } from './kit';
 import { PostProcessing } from './post';
 import { roadMeshes } from './road-mesh';
 import { GrassLayer, SCENERY_BANDS, ScatterLayer } from './scatter-layers';
@@ -15,16 +17,7 @@ import { buildStructures } from './structures';
 import { TerrainLod } from './terrain-mesh';
 import { lakeMesh, waterMesh } from './water';
 
-const GRASS_MODELS = [
-  'Grass_Common_Short',
-  'Grass_Common_Tall',
-  'Grass_Wispy_Short',
-  'Flower_3_Group',
-  'Flower_4_Group',
-  'Fern_1',
-  'Plant_1',
-  'Clover_1',
-];
+const GRASS_MODELS = [...KIT.tuft, ...KIT.flowers];
 
 /** Half the side of the box the sun's shadows are drawn in, m */
 const SHADOW_HALF = 110;
@@ -46,7 +39,7 @@ export interface RenderOptions {
  * fill, haze that matches the horizon. Everything heavy is instanced or
  * merged; nothing is post-processed.
  */
-export class IslandRenderer {
+export class IslandRenderer implements WorldView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
@@ -60,6 +53,11 @@ export class IslandRenderer {
   private readonly grass: GrassLayer | null;
   private routeLine: THREE.Mesh | null = null;
   private readonly sunOffset = new THREE.Vector3();
+  private route: IslandRoute | null = null;
+  private orbit = 0;
+  private cameraPlaced = false;
+  private readonly look = new THREE.Vector3();
+  fps = 0;
   private options: RenderOptions = {
     shadows: true,
     grass: true,
@@ -202,6 +200,83 @@ export class IslandRenderer {
     });
     this.routeLine = new THREE.Mesh(geometry, material);
     this.scene.add(this.routeLine);
+  }
+
+  /** The route ridden: where the rider and the cameras go */
+  setRoute(route: IslandRoute) {
+    this.route = route;
+    this.cameraPlaced = false;
+  }
+
+  setJersey(color: string) {
+    this.rider.setJersey(new THREE.Color(color).getHex());
+  }
+
+  /** The rider on the route, in the right-hand lane, leaning with the grade */
+  private placeRider(distanceM: number) {
+    const pose = poseOnRoute(this.route!, distanceM);
+    const x = pose.x - pose.dz * 1.6;
+    const z = pose.z + pose.dx * 1.6;
+    this.rider.object.position.set(x, pose.y + 0.06, z);
+    this.rider.object.rotation.set(
+      0,
+      -Math.atan2(pose.dz, pose.dx),
+      Math.atan(pose.grade),
+    );
+    return { ...pose, x, z };
+  }
+
+  /** A frame of the ride: the chase camera follows like a motorbike would */
+  frame(dtS: number, view: RiderView) {
+    if (!this.route) return;
+    if (dtS > 0) this.fps += (1 / dtS - this.fps) * 0.05;
+    const pose = this.placeRider(view.distanceM);
+    this.rider.update(dtS, view.cadenceRpm, view.speedMs);
+    const desired = new THREE.Vector3(
+      pose.x - pose.dx * 7,
+      pose.y + 2.9,
+      pose.z - pose.dz * 7,
+    );
+    const target = new THREE.Vector3(
+      pose.x + pose.dx * 5,
+      pose.y + 1.2,
+      pose.z + pose.dz * 5,
+    );
+    if (!this.cameraPlaced) {
+      this.camera.position.copy(desired);
+      this.look.copy(target);
+      this.cameraPlaced = true;
+    }
+    const k = 1 - Math.exp(-dtS * 3.5);
+    this.camera.position.lerp(desired, k);
+    this.look.lerp(target, k);
+    this.camera.position.y = Math.max(
+      this.camera.position.y,
+      this.ground(this.camera.position.x, this.camera.position.z) + 1.2,
+    );
+    this.camera.lookAt(this.look);
+    this.render(dtS, this.rider.object.position);
+  }
+
+  /** Before the ride: the rider waits at the start, the camera circles */
+  idle(dtS: number, distanceM: number) {
+    if (!this.route) return;
+    this.orbit += dtS * 0.1;
+    const pose = this.placeRider(distanceM);
+    this.rider.update(dtS, 0, 0);
+    const angle = Math.atan2(pose.dz, pose.dx) + Math.PI + this.orbit;
+    this.camera.position.set(
+      pose.x + Math.cos(angle) * 9,
+      pose.y + 2.6,
+      pose.z + Math.sin(angle) * 9,
+    );
+    this.camera.position.y = Math.max(
+      this.camera.position.y,
+      this.ground(this.camera.position.x, this.camera.position.z) + 1.5,
+    );
+    this.camera.lookAt(pose.x, pose.y + 1, pose.z);
+    this.cameraPlaced = false;
+    this.render(dtS, this.rider.object.position);
   }
 
   ground(x: number, z: number) {

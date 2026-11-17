@@ -214,7 +214,7 @@ export function scatterGroundTile(
     (seed ^ Math.imul(tileX, 73856093) ^ Math.imul(tileZ, 19349663)) >>> 0,
   );
   const placements: Placement[] = [];
-  const step = 2.4;
+  const step = 1.8;
   const x0 = tileX * GROUND_TILE;
   const z0 = tileZ * GROUND_TILE;
   for (let z = 0; z < GROUND_TILE; z += step)
@@ -230,21 +230,15 @@ export function scatterGroundTile(
       const slope = ground.slope(px, pz);
       if (slope > 0.7) continue;
       const forest = biome.forest(px, pz);
-      const meadow = (1 - forest * 0.75) * (1 - smoothstep(600, 800, h));
-      if (r1 > meadow * 0.55) continue;
-      const flowers = biome.flowers(px, pz);
-      let model: string;
-      if (forest > 0.5 && r2 < 0.25) model = r3 < 0.6 ? 'Fern_1' : 'Plant_1';
-      else if (r2 < flowers * 0.35)
-        model = r3 < 0.5 ? 'Flower_3_Group' : 'Flower_4_Group';
-      else if (r2 < 0.06) model = 'Clover_1';
-      else
-        model =
-          r3 < 0.5
-            ? 'Grass_Common_Short'
-            : r3 < 0.8
-              ? 'Grass_Wispy_Short'
-              : 'Grass_Common_Tall';
+      const meadow = (1 - forest * 0.6) * (1 - smoothstep(650, 850, h));
+      // Thicker on the verges, where the mower never goes
+      const verge = 1 - smoothstep(6, 14, ground.roadDistance(px, pz));
+      if (r1 > meadow * (0.22 + verge * 0.5)) continue;
+      if (biome.farmland(px, pz, h, slope) > 0.5 && verge < 0.2) continue;
+      const model =
+        r2 < biome.flowers(px, pz) * 0.45
+          ? pick(KIT.flowers, r3)
+          : pick(KIT.tuft, r3);
       placements.push({
         model,
         x: px,
@@ -254,5 +248,59 @@ export function scatterGroundTile(
         scale: 0.8 + r2 * 0.5,
       });
     }
+  return placements;
+}
+
+/** Roads lined with trees, as the lowland roads of the south are */
+const AVENUES: Record<string, 'plane' | 'cypress'> = {
+  'valley-road': 'plane',
+  'lake-road': 'plane',
+  'vineyard-road': 'cypress',
+  'downs-road': 'cypress',
+  'back-road': 'plane',
+  'pic-approach': 'cypress',
+};
+
+export function scatterAvenues(
+  ground: Ground,
+  roads: {
+    edge: { id: string };
+    xs: Float32Array;
+    zs: Float32Array;
+    distances: Float32Array;
+  }[],
+): Placement[] {
+  const placements: Placement[] = [];
+  for (const road of roads) {
+    const kind = AVENUES[road.edge.id];
+    if (!kind) continue;
+    const spacing = kind === 'plane' ? 17 : 11;
+    let next = 30;
+    for (let k = 1; k + 1 < road.xs.length; k += 1) {
+      if (road.distances[k] < next) continue;
+      next += spacing;
+      const tx = road.xs[k + 1] - road.xs[k - 1];
+      const tz = road.zs[k + 1] - road.zs[k - 1];
+      const length = Math.hypot(tx, tz) || 1;
+      for (const side of [1, -1]) {
+        const x = road.xs[k] - (tz / length) * side * 8;
+        const z = road.zs[k] + (tx / length) * side * 8;
+        if (ground.roadDistance(x, z) < 7) continue;
+        const h = ground.height(x, z);
+        if (h < 3) continue;
+        placements.push({
+          model:
+            kind === 'plane'
+              ? KIT.broadleaf[k % KIT.broadleaf.length]
+              : KIT.cypress[k % KIT.cypress.length],
+          x,
+          y: h - 0.2,
+          z,
+          rotation: k * 1.7,
+          scale: kind === 'plane' ? 1.3 : 1.05,
+        });
+      }
+    }
+  }
   return placements;
 }

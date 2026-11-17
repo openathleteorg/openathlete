@@ -3,11 +3,13 @@ import { cn } from '@/utils/shadcn';
 import { type ReactNode, useMemo } from 'react';
 
 import { WorldLogo } from '../brand/world-logo';
-import { type Route, routeAscent, routeLength } from '../route/route';
+import type { IslandRoute } from '../island/routes';
+import { type Route, routeLength } from '../route/route';
 import type { WorldWorkout } from '../use-world-workout';
 import { formatDuration, formatKm } from './format';
 import { Chip, SessionBlocks, WorldButton } from './kit';
 import { ArrowIcon, GearIcon } from './kit/icons';
+import { routeKind, routeName, routeTone } from './route-name';
 import { SensorPills } from './sensor-pills';
 
 function HubCard({
@@ -43,7 +45,10 @@ export function RouteSilhouette({
     const length = routeLength(route);
     const y = (elevation: number) =>
       40 - ((elevation - low) / Math.max(1, high - low)) * 32;
+    // A few hundred points are plenty for a thumbnail
+    const step = Math.max(1, Math.floor(route.points.length / 300));
     return route.points
+      .filter((_, i) => i % step === 0 || i === route.points.length - 1)
       .map(
         (point, i) =>
           `${i ? 'L' : 'M'}${((point.distanceM / length) * 200).toFixed(1)} ${y(point.elevationM).toFixed(1)}`,
@@ -77,12 +82,15 @@ export function HubScreen({
   route,
   todayWorkout,
   ftpW,
+  onRoutes,
   onStart,
   onSensors,
   onSettings,
   onExit,
 }: {
-  route: Route;
+  route: IslandRoute;
+  /** Opens the route picker */
+  onRoutes: () => void;
   /** Today's planned ride, when there is one */
   todayWorkout: WorldWorkout | null;
   ftpW: number | null;
@@ -170,20 +178,26 @@ export function HubScreen({
             </WorldButton>
           </HubCard>
           <HubCard>
-            <Chip tone="mango" className="self-start">
-              {m.world_hub_route()}
-            </Chip>
+            <span className="flex items-center gap-2">
+              <Chip tone={routeTone(route)}>{routeKind(route)}</Chip>
+              <span className="w-label">{m.world_hub_route()}</span>
+            </span>
             <h2 className="w-display text-2xl leading-tight font-bold">
-              {m.world_route_valley()}
+              {routeName(route)}
             </h2>
-            <p className="text-[13.5px] text-[var(--w-mute)]">
+            <p className="text-[13.5px] text-[var(--w-mute)] tabular-nums">
               {formatKm(routeLength(route), 1)} km · +
-              {Math.round(routeAscent(route))} m
+              {Math.round(route.ascentM)} m
             </p>
             <RouteSilhouette route={route} className="mt-auto h-11 w-full" />
-            <p className="text-[12.5px] text-[var(--w-dim)]">
-              {m.world_hub_more_routes()}
-            </p>
+            <WorldButton
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              onClick={onRoutes}
+            >
+              {m.world_route_change()}
+            </WorldButton>
           </HubCard>
         </div>
 

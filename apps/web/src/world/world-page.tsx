@@ -8,19 +8,16 @@ import { METRIC_TYPE } from '@openathlete/shared';
 
 import { sensorHub } from './hub';
 import { riderSetup } from './ride/ride-sim';
-import { prototypeLoop } from './route/route';
-import { useSettings } from './settings';
+import { updateSettings, useSettings } from './settings';
 import { HubScreen } from './ui/hub-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PairingScreen } from './ui/pairing-screen';
 import { type RideOutcome, RideScreen } from './ui/ride-screen';
 import { RideSummary } from './ui/ride-summary';
+import { routeName } from './ui/route-name';
+import { RoutePicker } from './ui/route-picker';
 import { SettingsPanel } from './ui/settings-panel';
-import {
-  useIdleCamera,
-  useWorldData,
-  useWorldRenderer,
-} from './use-world-stage';
+import { useIdleCamera, useIsland, useWorldRenderer } from './use-world-stage';
 import { useFtp, useTodaySession, useWorldWorkout } from './use-world-workout';
 import './world.css';
 
@@ -30,7 +27,6 @@ const DevPanel = import.meta.env.DEV
   ? lazy(() => import('./dev/dev-panel'))
   : null;
 
-const WORLD_SEED = 20261117;
 /** The logo's echoes take this long to open: the loading screen waits */
 const LOGO_MS = 1300;
 
@@ -61,10 +57,22 @@ export function WorldPage() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const settings = useSettings();
 
-  const route = useMemo(() => prototypeLoop(), []);
-  /** The same seed for everyone: the same world on every screen */
-  const { world, stage } = useWorldData(route, WORLD_SEED);
-  const { renderer, ready } = useWorldRenderer(canvas, world, settings.quality);
+  /** The same island for everyone: baked once, the same on every screen */
+  const { island, stage } = useIsland();
+  const route = useMemo(
+    () =>
+      island?.routes.find((r) => r.id === settings.routeId) ??
+      island?.routes.find((r) => r.id === 'island-tour') ??
+      null,
+    [island, settings.routeId],
+  );
+  const { renderer, ready } = useWorldRenderer(
+    canvas,
+    island,
+    settings.quality,
+    route,
+  );
+  const [routesOpen, setRoutesOpen] = useState(false);
   const logoShown = useLogoShown();
   const loaded = ready && logoShown;
   const [loadingGone, setLoadingGone] = useState(false);
@@ -147,12 +155,13 @@ export function WorldPage() {
         aria-hidden
       />
 
-      {loaded && !isLoading && (
+      {loaded && !isLoading && route && (
         <>
           {phase === 'hub' && (
             <HubScreen
               route={route}
               todayWorkout={today}
+              onRoutes={() => setRoutesOpen(true)}
               ftpW={ftpW}
               onStart={start}
               onSensors={() => setPhase('pairing')}
@@ -188,7 +197,7 @@ export function WorldPage() {
             <RideSummary
               outcome={outcome}
               workout={workout}
-              routeName={m.world_route_valley()}
+              routeName={routeName(route)}
               onDone={backToHub}
             />
           )}
@@ -199,6 +208,16 @@ export function WorldPage() {
         <LoadingScreen stage={stage} leaving={loaded && !isLoading} />
       )}
 
+      {island && (
+        <RoutePicker
+          open={routesOpen}
+          onOpenChange={setRoutesOpen}
+          container={root.current}
+          routes={island.routes}
+          selected={route?.id ?? ''}
+          onSelect={(routeId) => updateSettings({ routeId })}
+        />
+      )}
       <SettingsPanel
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

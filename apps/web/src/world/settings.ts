@@ -27,6 +27,8 @@ const settingsSchema = z.object({
   jersey: z.enum(JERSEYS).catch(JERSEYS[0]),
   sounds: z.boolean().catch(false),
   minimalHud: z.boolean().catch(false),
+  /** The island route ridden, as chosen in the hub */
+  routeId: z.string().max(40).catch('island-tour'),
 });
 
 export type WorldSettings = z.infer<typeof settingsSchema>;

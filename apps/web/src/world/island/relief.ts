@@ -1,6 +1,6 @@
 import { fbm, noise2d, smoothstep } from '../scene/random';
-import { centripetal } from '../scene/route-path';
 import { COAST, LAKE, type Point, RIDGES } from './plan';
+import { centripetal } from './spline';
 
 /**
  * The island's natural relief, before any road is cut into it, from the

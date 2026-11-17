@@ -61,12 +61,28 @@ export function placeHouses(
         for (const side of [1, -1]) {
           for (const row of [0, 1]) {
             if (row === 1 && random() > 0.55) continue;
-            const offset = 12 + row * 15 + random() * 3;
+            const offset = 13.5 + row * 16 + random() * 3;
             const nx = (-tz / length) * side;
             const nz = (tx / length) * side;
             const x = road.xs[k] + nx * offset;
             const z = road.zs[k] + nz * offset;
-            if (ground.roadDistance(x, z) < 9) continue;
+            // The whole footprint clear of every road, not just its middle
+            const tx1 = tx / length;
+            const tz1 = tz / length;
+            const clear = [
+              [0, 0],
+              [7, 5],
+              [-7, 5],
+              [7, -5],
+              [-7, -5],
+            ].every(
+              ([along, out]) =>
+                ground.roadDistance(
+                  x + tx1 * along + nx * out,
+                  z + tz1 * along + nz * out,
+                ) >= (along || out ? 6 : 11),
+            );
+            if (!clear) continue;
             if (ground.slope(x, z) > 0.3) continue;
             const y = ground.height(x, z);
             if (y < 2.2) continue;

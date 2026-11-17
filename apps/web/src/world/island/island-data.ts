@@ -8,6 +8,7 @@ import {
   type Biome,
   type Placement,
   createBiome,
+  scatterAvenues,
   scatterScenery,
 } from './scatter';
 
@@ -26,14 +27,27 @@ export interface IslandData {
   timings: Record<string, number>;
 }
 
-/** The baked island, read back and dressed: routes chained, trees placed */
-export async function loadIsland(seed = ISLAND_SEED): Promise<IslandData> {
+export type IslandStage = 'road' | 'hills' | 'trees' | 'tyres';
+
+const nextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/**
+ * The baked island, read back and dressed: routes chained, houses and trees
+ * placed. `onStage` hears each stage as it starts, the browser painting in
+ * between, so a loading screen can say what is being built.
+ */
+export async function loadIsland(
+  seed = ISLAND_SEED,
+  onStage: (stage: IslandStage) => void = () => {},
+): Promise<IslandData> {
   const timings: Record<string, number> = {};
   let started = performance.now();
   const lap = (name: string) => {
     timings[name] = Math.round(performance.now() - started);
     started = performance.now();
   };
+  onStage('road');
   const baked = await fetchBaked();
   lap('fetch');
   const roads = roadsFromBaked(baked.roads.roads);
@@ -41,10 +55,17 @@ export async function loadIsland(seed = ISLAND_SEED): Promise<IslandData> {
   const routes = ROUTES.map((route) => buildRoute(route, segments));
   const ground = new Ground(baked.relief, roads, seed);
   lap('roads');
+  onStage('hills');
+  await nextFrame();
   const houses = placeHouses(ground, roads, seed);
   lap('houses');
+  onStage('trees');
+  await nextFrame();
   const biome = createBiome(seed);
-  const scenery = scatterScenery(ground, biome, seed, houses);
+  const scenery = [
+    ...scatterScenery(ground, biome, seed, houses),
+    ...scatterAvenues(ground, roads),
+  ];
   lap('scenery');
   const nodeAt = (node: PlanNode): [number, number] => {
     const start = roads.find((road) => road.edge.from === node.id);

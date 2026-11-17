@@ -1,12 +1,17 @@
 import { type RefObject, useEffect, useState } from 'react';
 
-import type { Route } from './route/route';
 import {
-  type WorldData,
-  type WorldStage,
-  generateWorldStages,
-} from './scene/world-data';
-import { WorldRenderer } from './scene/world-renderer';
+  type IslandData,
+  type IslandStage,
+  loadIsland,
+} from './island/island-data';
+import {
+  IslandRenderer,
+  type RenderOptions,
+} from './island/render/island-renderer';
+import { buildKit } from './island/render/kit';
+import type { IslandRoute } from './island/routes';
+import type { WorldView } from './scene/world-view';
 import {
   type Quality,
   defaultQuality,
@@ -14,8 +19,8 @@ import {
   updateSettings,
 } from './settings';
 
-/** What the loading screen tells: the world's stages, then the GPU's */
-export type LoadingStage = WorldStage | 'tyres';
+/** What the loading screen tells: the island's stages, then the GPU's */
+export type LoadingStage = IslandStage;
 export const LOADING_STAGES: LoadingStage[] = [
   'road',
   'hills',
@@ -23,56 +28,45 @@ export const LOADING_STAGES: LoadingStage[] = [
   'tyres',
 ];
 
-const nextFrame = () =>
-  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-
-/**
- * Generates the world a stage per frame, so the loading screen can say
- * what is being built while it is.
- */
-export function useWorldData(route: Route, seed: number) {
+/** The island, loaded once for the page, with the stage it is at */
+export function useIsland() {
   const [stage, setStage] = useState<LoadingStage>('road');
-  const [world, setWorld] = useState<WorldData | null>(null);
-
+  const [island, setIsland] = useState<IslandData | null>(null);
   useEffect(() => {
     let cancelled = false;
-    const run = async () => {
-      const stages = generateWorldStages(route, seed);
-      for (;;) {
-        const step = stages.next();
+    void loadIsland(undefined, (next) => !cancelled && setStage(next)).then(
+      (data) => {
         if (cancelled) return;
-        if (step.done) {
-          setStage('tyres');
-          await nextFrame();
-          if (!cancelled) setWorld(step.value);
-          return;
-        }
-        setStage(step.value);
-        // Paint the new message before the stage's work blocks the thread
-        await nextFrame();
-        await nextFrame();
-      }
-    };
-    void run();
+        setStage('tyres');
+        setIsland(data);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [route, seed]);
-
-  return { world, stage };
+  }, []);
+  return { island, stage };
 }
 
+/** What each quality spends on the GPU */
+const QUALITY: Record<Quality, Partial<RenderOptions>> = {
+  eco: { pixelRatio: 1, shadows: false, post: false, grass: false },
+  standard: { pixelRatio: 1.5, shadows: true, post: true },
+  high: { pixelRatio: 2, shadows: true, post: true },
+};
+
 /**
- * The WebGL renderer on the page's canvas, for every screen: the hub and the
- * pairing show the world too. Rebuilt when the quality changes; null when
- * WebGL is missing, and the screens go on over the plain background.
+ * The island's renderer on the page's canvas, for every screen: the hub and
+ * the pairing show the world too. Rebuilt when the quality changes; null
+ * when WebGL is missing, and the screens go on over the plain background.
  */
 export function useWorldRenderer(
   canvas: RefObject<HTMLCanvasElement | null>,
-  world: WorldData | null,
+  island: IslandData | null,
   quality: Quality | null,
+  route: IslandRoute | null,
 ) {
-  const [renderer, setRenderer] = useState<WorldRenderer | null>(null);
+  const [renderer, setRenderer] = useState<IslandRenderer | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -81,17 +75,16 @@ export function useWorldRenderer(
 
   useEffect(() => {
     const element = canvas.current;
-    if (!element || !world || quality === null) return;
-    let instance: WorldRenderer;
+    if (!element || !island || quality === null) return;
+    let instance: IslandRenderer;
     try {
-      instance = new WorldRenderer(element, world, {
-        quality,
-        jersey: getSettings().jersey,
-      });
+      instance = new IslandRenderer(element, island, buildKit());
     } catch {
       setFailed(true);
       return;
     }
+    instance.setOptions(QUALITY[quality]);
+    instance.setJersey(getSettings().jersey);
     const resize = () =>
       instance.setSize(element.clientWidth, element.clientHeight);
     resize();
@@ -103,13 +96,17 @@ export function useWorldRenderer(
       setRenderer(null);
       instance.dispose();
     };
-  }, [canvas, world, quality]);
+  }, [canvas, island, quality]);
+
+  useEffect(() => {
+    if (renderer && route) renderer.setRoute(route);
+  }, [renderer, route]);
 
   return { renderer, ready: renderer !== null || failed };
 }
 
 /** The rider waits at the start while the camera circles: hub, pairing */
-export function useIdleCamera(renderer: WorldRenderer | null, active: boolean) {
+export function useIdleCamera(renderer: WorldView | null, active: boolean) {
   useEffect(() => {
     if (!renderer || !active) return;
     let frame = 0;

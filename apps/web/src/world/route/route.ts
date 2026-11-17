@@ -61,30 +61,6 @@ export function gradeAt(route: Route, distanceM: number, windowM = 20): number {
   return rise / windowM;
 }
 
-/**
- * The first test loop, until the world generator draws real ones: 8 km,
- * rolling flat, then 1.2 km at about 5 % and the descent back.
- */
-export function prototypeLoop(): Route {
-  const points: RoutePoint[] = [];
-  const length = 8000;
-  for (let d = 0; d <= length; d += 50) {
-    const rolling = 4 * Math.sin((d / length) * Math.PI * 6);
-    const climb =
-      d < 3000
-        ? 0
-        : d < 4200
-          ? ((d - 3000) / 1200) * 60
-          : d < 5600
-            ? 60 * (1 - (d - 4200) / 1400)
-            : 0;
-    points.push({ distanceM: d, elevationM: 120 + rolling + climb });
-  }
-  // A loop ends where it started
-  points[points.length - 1] = { ...points[0], distanceM: length };
-  return { id: 'prototype-loop', name: 'Prototype loop', loop: true, points };
-}
-
 /** m climbed over one lap: the sum of the rises */
 export function routeAscent(route: Route): number {
   let ascent = 0;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { IslandRoute } from '../routes';
+import type { IslandRoute } from './routes';
 
 /** Where a rider is on a route: position, heading and grade */
 export function poseOnRoute(route: IslandRoute, distanceM: number) {

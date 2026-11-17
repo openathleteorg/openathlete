@@ -1,4 +1,3 @@
-import { centripetal } from '../scene/route-path';
 import {
   EDGES,
   NODES,
@@ -7,6 +6,7 @@ import {
   type Serpentine,
 } from './plan';
 import type { Relief } from './relief';
+import { centripetal } from './spline';
 
 /**
  * The island's roads, from the plan's control points: centrelines through
