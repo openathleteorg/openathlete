@@ -241,13 +241,13 @@ export const scaled = (v: Vec3, k: number): Vec3 => [
  */
 export function eyeOpening(f: Face) {
   const half = 0.0178 * (0.95 + 0.05 * f.eye);
-  const up = 0.0101 * f.eye;
-  const down = 0.0058 * f.eye;
+  const up = 0.0077 * f.eye;
+  const down = 0.0053 * f.eye;
   const tilt = 0.0016 * f.tilt;
   return {
     half,
     upper: (t: number) =>
-      up * Math.pow(Math.max(0, 1 - t * t), 0.75) * (1 - 0.12 * t) + tilt * t,
+      up * Math.pow(Math.max(0, 1 - t * t), 0.6) * (1 - 0.12 * t) + tilt * t,
     lower: (t: number) =>
       -down * Math.pow(Math.max(0, 1 - t * t), 1.1) * (1 + 0.1 * t) + tilt * t,
   };
@@ -677,8 +677,8 @@ export function faceParts(index: number, k: number, field: Sculpture) {
     for (let i = 0; i <= 20; i += 1) {
       const t = i / 20;
       const z = c.z + outward * (-0.016 + 0.039 * t) * k;
-      const arch = Math.sin(Math.PI * Math.min(1, t * 1.25)) * 0.0045 * f.arch;
-      const y = c.y + (0.0165 + arch - 0.0045 * t * t) * k;
+      const arch = Math.sin(Math.PI * Math.min(1, t * 1.25)) * 0.003 * f.arch;
+      const y = c.y + (0.0142 + arch - 0.0035 * t * t) * k;
       brow.push(
         ontoSurface(field, new THREE.Vector3(c.x + 0.03 * k, y, z), 0.0009 * k),
       );
