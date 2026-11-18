@@ -35,7 +35,8 @@ import type { FacialHair, HairStyle, HelmetStyle } from './spec';
 /** Regions of the head's surface, read by its shader */
 export const HEAD_REGION = {
   skin: 0,
-  lips: 1,
+  /** The ears (their own meshes, see `earGeometry`): no scalp paint */
+  ear: 1,
   brow: 2,
   /** The ears' bowls and the nostrils: skin in shade, a little rosier */
   earInner: 3,
@@ -192,6 +193,12 @@ export const FACE_COUNT = FACES.length;
 export const faceOf = (index: number) =>
   FACES[((index % FACES.length) + FACES.length) % FACES.length];
 
+/** The nose's tip, forward, and its base, its height, m, for a 0.265 m head */
+export const noseOf = (f: Face) => ({
+  tip: 0.1215 + 0.006 * (f.nose - 1),
+  base: 0.0405 - 0.004 * (f.nose - 1),
+});
+
 /** Half the mouth's width, m, for a 0.265 m head */
 export const MOUTH_HALF = 0.0205;
 /** Height of the mouth's line over the neck's top, m */
@@ -258,6 +265,7 @@ export function sculptHead(
   k: number,
   neckBase: Vec3,
   girth: number,
+  withEars = true,
 ): Sculpture {
   const f = faceOf(index);
   const steps: Step[] = [];
@@ -387,48 +395,48 @@ export function sculptHead(
     );
   }
 
-  // The nose: a straight bridge from the brow, the tip, the wings, the
-  // nostrils underneath
-  const tip = 0.1215 + 0.006 * (f.nose - 1);
-  const base = 0.0405 - 0.004 * (f.nose - 1);
+  // The nose: a straight bridge from the brow down to a soft tip, the
+  // wings either side swelling out of the cheeks, the underside sloping
+  // back to the lip. Blended broadly, so no dent shows at these cells;
+  // the nostrils and the wings' creases are painted (see headMaterial)
+  const { tip, base } = noseOf(f);
   add(
     roundCone(
       P(0.1015, 0.094, 0),
-      P(tip, base + 0.012, 0),
-      0.0048 * k,
+      P(tip - 0.002, base + 0.013, 0),
+      0.0052 * k,
       0.0062 * k * f.noseTip,
     ),
-    0.012,
+    0.014,
   );
   if (f.hook > 0)
     add(sphere(P(0.112, 0.074, 0), 0.0062 * k * (0.9 + 0.1 * f.hook)), 0.006);
   add(
     ellipsoid(
-      P(tip - 0.0015, base + 0.0085, 0),
-      S(0.0078, 0.0072, 0.0084 * f.noseTip),
+      P(tip - 0.002, base + 0.0085, 0),
+      S(0.0075, 0.007, 0.008 * f.noseTip),
     ),
-    0.006,
+    0.007,
   );
-  for (const z of [1, -1]) {
+  // The underside, from the tip back to the lip: the columella between
+  // the nostrils
+  add(
+    ellipsoid(
+      P(tip - 0.0085, base + 0.0042, 0),
+      S(0.0085, 0.0034, 0.0045 * f.noseTip),
+      basisEuler(0, 0, -0.25),
+    ),
+    0.005,
+  );
+  for (const z of [1, -1])
     add(
       ellipsoid(
-        P(tip - 0.0115, base + 0.0065, z * 0.0106 * f.noseTip),
-        S(0.0066, 0.0056, 0.005),
-        basisEuler(0, z * 0.3, 0),
+        P(tip - 0.0115, base + 0.0062, z * 0.0098 * f.noseTip),
+        S(0.0064, 0.0055, 0.0052),
+        basisEuler(0, z * 0.35, 0),
       ),
-      0.008,
+      0.009,
     );
-    carve(
-      ellipsoid(
-        P(tip - 0.0075, base + 0.0012, z * 0.0052 * f.noseTip),
-        S(0.0036, 0.0017, 0.0026),
-      ),
-      0.004,
-      // Not black: from the front they read as holes, from below the
-      // carve's own shade is enough
-      HEAD_REGION.earInner,
-    );
-  }
   // The mouth: thin, clean lips, their line a gentle bow; corners tucked.
   // Their colour is painted by the shader, not tagged
   const mouthY = MOUTH_Y;
@@ -471,19 +479,20 @@ export function sculptHead(
     0.006,
   );
 
-  // Ears: a shell with its bowl carved, the rim rolled, the lobe below;
-  // between the brow and the nose's base, set back behind the jaw
+  // Ears: too fine for this field's cells, they are meshes of their own
+  // (see `earGeometry`). The field keeps a low mound where each is rooted,
+  // so the skin swells into it; and, for fitting straps and glasses arms
+  // (`withEars`), the ear's whole volume
   for (const z of [1, -1]) {
-    const b = basisEuler(0, z * 0.32, 0.12);
-    add(ellipsoid(P(-0.012, 0.07, z * 0.081), S(0.023, 0.032, 0.008), b), 0.01);
-    carve(
-      ellipsoid(P(-0.009, 0.072, z * 0.0885), S(0.0145, 0.022, 0.006), b),
-      0.004,
-      HEAD_REGION.earInner,
+    const at = EAR_AT;
+    add(
+      ellipsoid(
+        P(at[0] + 0.006, at[1] - 0.004, z * (at[2] - 0.006)),
+        S(0.01, 0.017, 0.005),
+      ),
+      0.01,
     );
-    // The tragus, over the hole
-    add(sphere(P(0.004, 0.064, z * 0.08), 0.0045 * k), 0.004);
-    add(sphere(P(-0.008, 0.045, z * 0.083), 0.0068 * k), 0.006);
+    if (withEars) add(earShape(z as 1 | -1, k), 0.002 * k);
   }
 
   // The neck, down into the torso
@@ -497,6 +506,212 @@ export function sculptHead(
     0.016,
   );
   return new Sculpture(steps);
+}
+
+/** Where each ear is rooted (left; the right mirrored), k = 1 */
+const EAR_AT: Vec3 = [-0.014, 0.072, 0.082];
+/** The line it hinges out from, its front edge, in its own frame */
+const EAR_HINGE = 0.011;
+/** The ear's back edge standing off the skull, rad */
+const EAR_FLARE = 0.34;
+/** Its long axis leaning back from upright, rad */
+const EAR_TILT = 0.2;
+
+/**
+ * A tube through points `[x, y, z, r]`: round cones end to end, joined
+ * sharply among themselves (a smooth join would bead at every point) and
+ * blended as one into whatever it is added to
+ */
+function tube(through: [number, number, number, number][]): Primitive {
+  // Catmull-Rom through the points, radius and all: a polyline's corners
+  // would show as folds along the rim
+  const points: number[][] = [];
+  const n = through.length;
+  const at = (i: number) => through[Math.min(n - 1, Math.max(0, i))];
+  for (let i = 0; i + 1 < n; i += 1)
+    for (let step = 0; step < 6; step += 1) {
+      const t = step / 6;
+      const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      points.push(
+        p1.map(
+          (_, j) =>
+            0.5 *
+            (2 * p1[j] +
+              (p2[j] - p0[j]) * t +
+              (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t +
+              (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t * t * t),
+        ),
+      );
+    }
+  points.push(through[n - 1]);
+  const cones: Primitive[] = [];
+  for (let i = 0; i + 1 < points.length; i += 1) {
+    const [ax, ay, az, ar] = points[i];
+    const [bx, by, bz, br] = points[i + 1];
+    cones.push(roundCone([ax, ay, az], [bx, by, bz], ar, br));
+  }
+  const centre: Vec3 = [0, 0, 0];
+  for (const c of cones)
+    for (let j = 0; j < 3; j += 1) centre[j] += c.centre[j] / cones.length;
+  let radius = 0;
+  for (const c of cones)
+    radius = Math.max(
+      radius,
+      Math.hypot(
+        c.centre[0] - centre[0],
+        c.centre[1] - centre[1],
+        c.centre[2] - centre[2],
+      ) + c.radius,
+    );
+  return {
+    centre,
+    radius,
+    distance: (x, y, z) => {
+      let d = Infinity;
+      for (const c of cones) d = Math.min(d, c.distance(x, y, z));
+      return d;
+    },
+  };
+}
+
+/**
+ * A left ear in its own frame (x forward, y up, z out from the head;
+ * k = 1), as the ear is built: a thin sheet of cartilage whose rim, the
+ * helix, rolls over from inside the bowl round the top and down the back
+ * to the lobe; inside it the antihelix, a ridge forking in two under the
+ * top; the concha, the deep bowl round the canal, with the tragus in
+ * front of it and the antitragus below; the soft lobe at the bottom.
+ */
+function sculptEar() {
+  const steps: Step[] = [];
+  const add = (shape: Primitive, k: number, tag: number = HEAD_REGION.skin) =>
+    steps.push({ shape, k, tag });
+  const carve = (shape: Primitive, k: number, tag: number) =>
+    steps.push({ shape, k, tag, carve: true });
+  // The sheet, and the root behind the bowl that joins it to the head
+  add(ellipsoid([-0.0055, 0.005, 0.0024], [0.011, 0.0195, 0.0026]), 0);
+  add(ellipsoid([0.002, -0.003, -0.004], [0.0115, 0.0145, 0.0085]), 0.004);
+  // The helix: from inside the bowl, up the front, over the top, down the
+  // back, thinning into the lobe
+  add(
+    tube([
+      [0.0012, 0.0012, 0.0022, 0.0015],
+      [0.0062, 0.0085, 0.0045, 0.0023],
+      [0.0076, 0.0175, 0.005, 0.0027],
+      [0.0038, 0.0255, 0.0049, 0.003],
+      [-0.0042, 0.0292, 0.005, 0.003],
+      [-0.0118, 0.0258, 0.005, 0.003],
+      [-0.0163, 0.0168, 0.0049, 0.0029],
+      [-0.0176, 0.0055, 0.0048, 0.0028],
+      [-0.0166, -0.0058, 0.0046, 0.0027],
+      [-0.0138, -0.0148, 0.0043, 0.0027],
+    ]),
+    0.002,
+  );
+  // The lobe: soft, thicker than the cartilage, its back rounded
+  add(ellipsoid([-0.0072, -0.0215, 0.0028], [0.0076, 0.0088, 0.0036]), 0.004);
+  // The antihelix, rising from the antitragus and forking under the top
+  const stem: [number, number, number, number][] = [
+    [-0.0058, -0.0108, 0.0052, 0.0021],
+    [-0.0098, -0.0018, 0.0057, 0.0024],
+    [-0.0094, 0.0078, 0.0057, 0.0023],
+  ];
+  add(tube(stem), 0.0024);
+  add(
+    tube([
+      stem[2],
+      [-0.0068, 0.0162, 0.0054, 0.0019],
+      [-0.0024, 0.0208, 0.0046, 0.0019],
+    ]),
+    0.0022,
+  );
+  add(
+    tube([
+      stem[2],
+      [-0.0032, 0.0118, 0.0052, 0.0018],
+      [0.0026, 0.0128, 0.0042, 0.0016],
+    ]),
+    0.0022,
+  );
+  // The tragus over the canal, the antitragus across from it
+  add(ellipsoid([0.0104, -0.0042, 0.0042], [0.0028, 0.0046, 0.0029]), 0.003);
+  add(sphere([-0.0044, -0.0118, 0.0052], 0.0027), 0.0018);
+  // The concha: the bowl between them, in shade: the canal itself hides behind the tragus
+  carve(
+    ellipsoid([0.0012, -0.0022, 0.0064], [0.0074, 0.0088, 0.0062]),
+    0.0022,
+    HEAD_REGION.earInner,
+  );
+  // Cut flat inside the head, where nothing shows
+  return new Sculpture([
+    ...steps,
+    { shape: halfSpace([0, 0, -0.0075], [0, 0, 1]), k: 0, tag: 0, carve: true },
+  ]);
+}
+
+/**
+ * The left ear's frame in the head's (k = 1): swung out from its front
+ * edge, so the back stands off the skull and the front stays rooted by
+ * the cheek, and leaning back
+ */
+const EAR_PLACE = new THREE.Matrix4()
+  .makeTranslation(EAR_AT[0] + EAR_HINGE, EAR_AT[1], EAR_AT[2])
+  .multiply(new THREE.Matrix4().makeRotationY(EAR_FLARE))
+  .multiply(new THREE.Matrix4().makeTranslation(-EAR_HINGE, 0, 0))
+  .multiply(new THREE.Matrix4().makeRotationZ(EAR_TILT));
+const EAR_LOCAL = EAR_PLACE.clone().invert();
+
+let earSculpture: Sculpture | null = null;
+let earCache: THREE.BufferGeometry | null = null;
+const ear = () => (earSculpture ??= sculptEar());
+
+/**
+ * An ear as a shape in the head's frame, for a head of scale k: what the
+ * straps and the glasses' arms are kept clear of
+ */
+function earShape(side: 1 | -1, k: number): Primitive {
+  const q = new THREE.Vector3();
+  return {
+    centre: [EAR_AT[0] * k, EAR_AT[1] * k, side * EAR_AT[2] * k],
+    radius: 0.045 * k,
+    distance: (x, y, z) => {
+      q.set(x / k, y / k, (side * z) / k).applyMatrix4(EAR_LOCAL);
+      return ear().distance(q.x, q.y, q.z) * k;
+    },
+  };
+}
+
+/** Both ears, in the head's frame, for a head of scale k */
+export function earGeometry(k: number) {
+  if (!earCache) {
+    earCache = meshTagged(
+      ear(),
+      [-0.024, -0.034, -0.009],
+      [0.015, 0.036, 0.011],
+      // Fine enough for the rims, coarse enough to stay a few thousand
+      // triangles
+      0.00125,
+    );
+    // Every vertex marked as the ear's, for the shader
+    const region = earCache.getAttribute('region');
+    for (let v = 0; v < region.count; v += 1) region.setX(v, 1);
+  }
+  const place = (side: 1 | -1) => {
+    const g = earCache!.clone();
+    g.applyMatrix4(EAR_PLACE);
+    g.scale(k, k, k * side);
+    if (side < 0) {
+      // Mirrored: its faces turned back out
+      const array = g.getIndex()!.array;
+      for (let i = 0; i < array.length; i += 3) {
+        const t = array[i + 1];
+        array[i + 1] = array[i + 2];
+        array[i + 2] = t;
+      }
+    }
+    return g;
+  };
+  return [place(1), place(-1)];
 }
 
 /** A point moved onto a field's surface along its gradient */
@@ -734,7 +949,7 @@ export function meshHead(
   neckBase: Vec3,
   girth: number,
 ) {
-  const sculpture = sculptHead(index, k, neckBase, girth);
+  const sculpture = sculptHead(index, k, neckBase, girth, false);
   const skin = meshTagged(
     sculpture,
     [
@@ -745,7 +960,11 @@ export function meshHead(
     [0.17 * k, 0.23 * k, 0.13 * k],
     0.003 * k,
   );
-  return mergeGeometries([skin, ...faceParts(index, k, sculpture)])!;
+  return mergeGeometries([
+    skin,
+    ...faceParts(index, k, sculpture),
+    ...earGeometry(k),
+  ])!;
 }
 
 /** An eyeball, its pupil looking along +x */
@@ -834,7 +1053,7 @@ export function sculptHair(
   const nape = halfSpace(P(0, 0.03, 0), [0.32, -1, 0]);
   // Over the ears the hairline rises, and the sideburns come down in front
   const ears = (z: number) =>
-    ellipsoid(P(-0.005, 0.068, z * 0.088), scaled([0.032, 0.032, 0.03], k));
+    ellipsoid(P(-0.015, 0.073, z * 0.088), scaled([0.028, 0.039, 0.03], k));
   // The forehead stands proud of the cranium: the hair follows it there
   add(intersect([cap, front, nape], 0.016 * k), 0);
   add(intersect([forehead(k, thick), front], 0.012 * k), 0.02);

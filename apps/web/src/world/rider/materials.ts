@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { Proportions } from './anatomy';
-import { MOUTH_HALF, MOUTH_LIFT, MOUTH_Y, faceOf } from './head';
+import { MOUTH_HALF, MOUTH_LIFT, MOUTH_Y, faceOf, noseOf } from './head';
 import type { JerseyPattern, RiderSpec } from './spec';
 
 /**
@@ -342,6 +342,14 @@ export function headMaterial(spec: RiderSpec, k: number) {
         MOUTH_Y,
       ),
     },
+    // The nose: its tip, its base, the width of its tip and wings (k = 1)
+    uNose: {
+      value: new THREE.Vector3(
+        noseOf(faceOf(spec.face)).tip,
+        noseOf(faceOf(spec.face)).base,
+        faceOf(spec.face).noseTip,
+      ),
+    },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -363,7 +371,7 @@ varying vec4 vRegion;
 varying vec3 vLocal;
 uniform vec3 uSkin, uHair;
 uniform float uK, uStubble, uBuzz;
-uniform vec3 uMouth;
+uniform vec3 uMouth, uNose;
 float riderSkin = 1.0;`,
       )
       .replace(
@@ -375,7 +383,8 @@ float riderSkin = 1.0;`,
   // Warmer, rosier cheeks, nose and ears: the blood under thin skin
   float blush = exp(-pow(length(vec2(p.x - 0.075, p.y - 0.05)) / 0.026, 2.0)) * smoothstep(0.02, 0.045, abs(p.z));
   float noseTip = exp(-pow(length(vec2(p.x - 0.115, p.y - 0.046)) / 0.012, 2.0));
-  c = mix(c, c * vec3(1.05, 0.86, 0.84), clamp(blush * 0.45 + noseTip * 0.25, 0.0, 1.0));
+  // The ears (vRegion.x) rosier still: thin, the light through them
+  c = mix(c, c * vec3(1.05, 0.86, 0.84), clamp(blush * 0.45 + noseTip * 0.25 + vRegion.x * 0.35, 0.0, 1.0));
   // The lips, drawn from the mouth's line: the upper one a bow, the lower
   // one fuller, both soft at the edge where they meet the skin
   {
@@ -426,7 +435,21 @@ float riderSkin = 1.0;`,
     float underJaw = smoothstep(0.0, -0.025, p.y - 0.25 * p.x) * smoothstep(-0.02, 0.03, p.x);
     c *= 1.0 - 0.3 * socket - 0.12 * underNose - 0.14 * underLip - 0.3 * underJaw;
   }
-  // Brows, the ears' bowls and nostrils, lashes: blended in by their weights
+  // The nostrils, under the nose: soft dark ovals either side of the
+  // columella, seen from below and barely from the front; and the crease
+  // round the back of each wing, where it leaves the cheek
+  {
+    float nt = uNose.z;
+    float under = smoothstep(uNose.y + 0.0048, uNose.y + 0.0018, p.y);
+    vec2 n = vec2((p.x - uNose.x + 0.0078) / 0.0036, (abs(p.z) - 0.0052 * nt) / 0.0023);
+    float nostril = (1.0 - smoothstep(0.55, 1.0, length(n))) * under;
+    c = mix(c, uSkin * vec3(0.32, 0.2, 0.19), nostril * 0.8);
+    vec2 w = vec2((p.x - uNose.x + 0.0115) / 0.0068, (p.y - uNose.y - 0.0062) / 0.006);
+    float ring = 1.0 - smoothstep(0.0, 0.22, abs(length(w) - 1.0));
+    float crease = ring * smoothstep(uNose.x - 0.0105, uNose.x - 0.0125, p.x) * smoothstep(0.006 * nt, 0.009 * nt, abs(p.z)) * smoothstep(0.022, 0.016, abs(p.z));
+    c *= 1.0 - 0.22 * crease;
+  }
+  // Brows, the ears' bowls, lashes: blended in by their weights
   c = mix(c, uHair * 0.8, vRegion.y);
   riderSkin = 1.0 - vRegion.y - vRegion.w;
   c = mix(c, uSkin * vec3(0.86, 0.74, 0.72), vRegion.z);
@@ -438,7 +461,7 @@ float riderSkin = 1.0;`,
   c = mix(c, uHair * 0.8, clamp(jaw + lip, 0.0, 1.0) * uStubble * 0.55 * grain);
   // Buzz cut: the scalp tinted above the hairline
   float scalp = riderStep(0.1, p.y - 0.62 * p.x) * riderStep(0.025, p.y - 0.3 * p.x) * step(abs(p.z), 0.12);
-  c = mix(c, uHair * 0.85, scalp * uBuzz * (0.6 + 0.4 * grain));
+  c = mix(c, uHair * 0.85, scalp * uBuzz * (0.6 + 0.4 * grain) * (1.0 - vRegion.x));
   // The brows' hairs: strokes along them, lighter and darker
   c *= 1.0 - vRegion.y * 0.25 * riderNoise(vec2(p.z * 1400.0, p.y * 300.0));
   diffuseColor.rgb = c;
