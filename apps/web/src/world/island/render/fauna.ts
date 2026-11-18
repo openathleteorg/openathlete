@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { rng } from '../../scene/random';
+import { withAtmosphere } from './atmosphere';
 import type { NatureSet } from './kit';
 import {
   type Random,
@@ -1710,6 +1711,7 @@ export function faunaMaterial(
   const defines = options.flock ? { FAUNA_FLOCK: '' } : {};
   material.defines = defines;
   material.onBeforeCompile = (shader) => {
+    withAtmosphere(shader);
     inject(shader, true);
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',

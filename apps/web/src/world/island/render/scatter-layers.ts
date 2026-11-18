@@ -19,7 +19,7 @@ export interface Band {
  * where the haze softens them.
  */
 export const SCENERY_BANDS: Band[] = [
-  { detail: 'near', until: 110, castShadow: true },
+  { detail: 'near', until: 150, castShadow: true },
   { detail: 'mid', until: 340, castShadow: false },
   { detail: 'far', until: 3000, castShadow: false },
 ];
@@ -55,7 +55,7 @@ export const PROP_BANDS: Band[] = [
 /** Houses: full detail through the villages, simple blocks beyond */
 export const HOUSE_BANDS: Band[] = [
   { detail: 'near', until: 160, castShadow: true },
-  { detail: 'mid', until: 420, castShadow: false },
+  { detail: 'mid', until: 420, castShadow: true },
   { detail: 'far', until: 6000, castShadow: false },
 ];
 

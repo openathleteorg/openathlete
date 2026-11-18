@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { rng } from '../../scene/random';
+import { withAtmosphere } from './atmosphere';
 import {
   type Random,
   block,
@@ -1695,6 +1696,7 @@ export function structureMaterial() {
     side: THREE.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
+    withAtmosphere(shader);
     shader.uniforms.uTime = islandUniforms.uTime;
     shader.vertexShader = shader.vertexShader
       .replace(

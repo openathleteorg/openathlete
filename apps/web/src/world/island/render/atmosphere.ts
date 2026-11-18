@@ -1,0 +1,109 @@
+import * as THREE from 'three';
+
+import { NOISE_GLSL, islandUniforms } from './shared';
+
+/**
+ * The island's air: one layer of clouds, defined in world space, that the
+ * sky draws and the sun casts through, so every shadow sweeping over the
+ * fields belongs to a cloud overhead; and a haze that lies thick in the
+ * low valleys and thins with height, as sea air does.
+ *
+ * Both go into three.js's shared shader chunks, so every material on the
+ * island gets them: the sun's light is dimmed under a cloud in the common
+ * lighting code, the haze replaces the stock exponential fog.
+ */
+
+/** Height of the cloud layer, m */
+export const CLOUD_HEIGHT = 1600;
+/** The haze thins by e every this many metres up */
+const HAZE_SCALE = 420;
+
+/** The cloud layer's density at a world point, 0 to 1, drifting with time */
+export const CLOUD_GLSL = /* glsl */ `
+${NOISE_GLSL.replace(/island(Hash|Noise|Fbm)/g, 'cloud$1')}
+float islandCloud(vec2 xz, float time) {
+  vec2 wind = vec2(7.0, 2.5) * time;
+  vec2 p = (xz + wind) / 2200.0;
+  float cover = cloudFbm(p) + 0.35 * cloudFbm(p * 3.1 + 5.0);
+  return smoothstep(0.46, 0.74, cover);
+}
+`;
+
+let installed = false;
+
+/**
+ * Patches the shared chunks once. Materials that want the clouds to drift
+ * set `uCloudTime` (see `withAtmosphere`); the others see them still,
+ * which nothing small enough to lack it will show.
+ */
+export function installAtmosphere() {
+  if (installed) return;
+  installed = true;
+  const chunk = THREE.ShaderChunk;
+
+  // The sun dimmed under the clouds
+  chunk.lights_pars_begin = `${chunk.lights_pars_begin}
+uniform float uCloudTime;
+uniform vec3 uCloudSun;
+${CLOUD_GLSL}
+float islandCloudShadow(vec3 world) {
+  // A material that did not ask for the clouds sees none
+  if (dot(uCloudSun, uCloudSun) < 0.25) return 1.0;
+  // Up the sun's ray to the cloud layer, and how thick it is there
+  vec3 toSun = normalize(uCloudSun);
+  float up = max(0.08, toSun.y);
+  vec2 at = world.xz + toSun.xz * (${CLOUD_HEIGHT.toFixed(1)} - world.y) / up;
+  // Even a thin cloud takes most of the sun: soft edges, a full shadow inside
+  return 1.0 - 0.6 * smoothstep(0.02, 0.3, islandCloud(at, uCloudTime));
+}
+`;
+  chunk.lights_fragment_begin = chunk.lights_fragment_begin.replace(
+    'getDirectionalLightInfo( directionalLight, directLight );',
+    `getDirectionalLightInfo( directionalLight, directLight );
+		directLight.color *= islandCloudShadow( ( inverse( viewMatrix ) * vec4( geometryPosition, 1.0 ) ).xyz );`,
+  );
+
+  // Haze by height (Quilez, "better fog"): thick low down, thin above
+  chunk.fog_pars_vertex = `#ifdef USE_FOG
+varying vec3 vFogWorld;
+#endif`;
+  chunk.fog_vertex = `#ifdef USE_FOG
+vFogWorld = ( inverse( viewMatrix ) * mvPosition ).xyz;
+#endif`;
+  chunk.fog_pars_fragment = `#ifdef USE_FOG
+uniform vec3 fogColor;
+varying vec3 vFogWorld;
+#ifdef FOG_EXP2
+uniform float fogDensity;
+#else
+uniform float fogNear;
+uniform float fogFar;
+#endif
+#endif`;
+  chunk.fog_fragment = `#ifdef USE_FOG
+{
+  vec3 ray = vFogWorld - cameraPosition;
+  float dist = length(ray);
+  #ifdef FOG_EXP2
+  float b = ${(1 / HAZE_SCALE).toFixed(6)};
+  float fall = ray.y * b;
+  // The haze met along the ray: its density at the camera's height,
+  // integrated through the layers it crosses
+  float through = abs(fall) > 1e-3 ? (1.0 - exp(-fall)) / fall : 1.0;
+  float amount = dist * fogDensity * exp(-max(cameraPosition.y, 0.0) * b) * through;
+  float fogFactor = 1.0 - exp(-amount * amount * 0.6 - amount * 0.4);
+  #else
+  float fogFactor = smoothstep(fogNear, fogFar, dist);
+  #endif
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, clamp(fogFactor, 0.0, 1.0));
+}
+#endif`;
+}
+
+/** Gives a shader the uniforms the atmosphere reads */
+export function withAtmosphere(shader: {
+  uniforms: Record<string, THREE.IUniform>;
+}) {
+  shader.uniforms.uCloudTime = islandUniforms.uTime;
+  shader.uniforms.uCloudSun = islandUniforms.uSunDirection;
+}

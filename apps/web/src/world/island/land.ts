@@ -195,6 +195,7 @@ export class Land {
     slope: Float32Array;
     sun: Float32Array;
     hollow: Float32Array;
+    openness: Float32Array;
   };
 
   constructor(
@@ -238,7 +239,35 @@ export class Land {
           (at(i + 2, j) + at(i - 2, j) + at(i, j + 2) + at(i, j - 2)) / 4 -
           heights[k];
       }
-    return { slope, sun, hollow };
+    // How much sky a point sees: the horizon's height in eight directions,
+    // out to 200 m. Valley floors and the feet of cliffs see less
+    const openness = new Float32Array(size * size);
+    const reaches = [2, 4, 7, 10];
+    for (let j = 0; j < size; j += 1)
+      for (let i = 0; i < size; i += 1) {
+        const k = j * size + i;
+        const h = heights[k];
+        let sky = 0;
+        for (let a = 0; a < 8; a += 1) {
+          const dx = Math.round(Math.cos((a * Math.PI) / 4) * 100) / 100;
+          const dz = Math.round(Math.sin((a * Math.PI) / 4) * 100) / 100;
+          let horizon = 0;
+          for (const r of reaches) {
+            const rise =
+              (at(Math.round(i + dx * r), Math.round(j + dz * r)) - h) /
+              (r * cell);
+            horizon = Math.max(horizon, rise);
+          }
+          sky += 1 - Math.sin(Math.atan(horizon));
+        }
+        openness[k] = sky / 8;
+      }
+    return { slope, sun, hollow, openness };
+  }
+
+  /** How much of the sky a point sees, 0 to 1 */
+  openness(x: number, z: number) {
+    return this.sample(this.terrain.openness, x, z);
   }
 
   /** A terrain field at a point, bilinear */

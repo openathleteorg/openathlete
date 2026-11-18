@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { NOISE_GLSL, islandUniforms } from './shared';
+import { CLOUD_GLSL, CLOUD_HEIGHT } from './atmosphere';
+import { islandUniforms } from './shared';
 
 /**
  * A painted sky: a gradient from the horizon's haze to a deep blue, a warm
@@ -63,20 +64,32 @@ uniform vec3 uZenith;
 uniform vec3 uHorizon;
 uniform vec3 uSunGlow;
 varying vec3 vDirection;
-${NOISE_GLSL}
+${CLOUD_GLSL}
 void main() {
   vec3 d = normalize(vDirection);
   float up = max(d.y, 0.0);
   vec3 colour = mix(uHorizon, uZenith, pow(up, 0.55));
-  float sun = max(dot(d, normalize(uSunDirection)), 0.0);
-  colour += uSunGlow * (pow(sun, 8.0) * 0.35 + pow(sun, 256.0) * 2.0);
-  // Clouds on a flat layer above: large, soft, drifting slowly
+  vec3 toSun = normalize(uSunDirection);
+  float sun = max(dot(d, toSun), 0.0);
+  // The glow round the sun, wide and soft, then the disc itself
+  colour += uSunGlow * (pow(sun, 6.0) * 0.32 + pow(sun, 64.0) * 0.5);
+  colour += vec3(1.0, 0.96, 0.86) * smoothstep(0.99955, 0.99975, sun) * 6.0;
+  // The cloud layer, where this ray meets it: the same clouds whose
+  // shadows cross the island
   if (d.y > 0.0) {
-    vec2 uv = d.xz / (d.y + 0.15) * 1.6 + vec2(uTime * 0.004, 0.0);
-    float cover = islandFbm(uv * 1.2);
-    float cloud = smoothstep(0.52, 0.75, cover) * smoothstep(0.0, 0.18, d.y);
-    vec3 lit = mix(vec3(0.82, 0.86, 0.92), vec3(1.0), smoothstep(0.55, 0.8, islandFbm(uv * 1.2 + 0.08)));
-    colour = mix(colour, lit, cloud * 0.9);
+    float t = (${CLOUD_HEIGHT.toFixed(1)} - cameraPosition.y) / d.y;
+    vec2 at = cameraPosition.xz + d.xz * t;
+    float density = islandCloud(at, uTime);
+    // Lit from the sun's side, thicker and greyer underneath
+    float towards = islandCloud(at + toSun.xz * 260.0, uTime);
+    float lit = clamp(1.0 - (towards - density) * 1.6 - density * 0.35, 0.0, 1.0);
+    vec3 base = mix(uHorizon * 0.78, vec3(0.74, 0.77, 0.83), 0.5);
+    vec3 cloud = mix(base, vec3(1.02, 1.0, 0.97), lit);
+    // A silver lining near the sun
+    cloud += uSunGlow * pow(sun, 12.0) * (1.0 - density) * 0.8;
+    // Thinning out towards the horizon, into the haze
+    float far = smoothstep(0.02, 0.16, d.y);
+    colour = mix(colour, cloud, density * far * 0.95);
   }
   gl_FragColor = vec4(colour, 1.0);
   #include <tonemapping_fragment>

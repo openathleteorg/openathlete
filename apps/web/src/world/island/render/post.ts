@@ -5,8 +5,11 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
+import { AmbientOcclusionPass } from './ambient-occlusion';
+
 /**
- * The finish: the scene in HDR with 4× MSAA, a soft bloom on what is
+ * The finish: the scene in HDR with 4× MSAA, ambient occlusion from its
+ * depth, a soft bloom on what is
  * brightest (sun on the sea, white walls, clouds), ACES tone mapping, then
  * a grade in display space: a touch of saturation and contrast, warm
  * highlights, cool shadows, a light vignette. Four passes, the bloom at
@@ -47,6 +50,7 @@ void main() {
 export class PostProcessing {
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
+  private readonly occlusion: AmbientOcclusionPass;
   enabled = true;
 
   constructor(
@@ -58,8 +62,15 @@ export class PostProcessing {
       type: THREE.HalfFloatType,
       samples: 4,
     });
+    // The depth kept as a texture: the ambient occlusion reads it
+    target.depthTexture = new THREE.DepthTexture(1, 1);
+    target.depthTexture.type = THREE.FloatType;
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
+    this.occlusion = new AmbientOcclusionPass(
+      camera as THREE.PerspectiveCamera,
+    );
+    this.composer.addPass(this.occlusion);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.55, 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());

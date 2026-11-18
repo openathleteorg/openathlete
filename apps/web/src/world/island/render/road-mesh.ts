@@ -5,6 +5,7 @@ import { rng } from '../../scene/random';
 import { type Ground, MORPH_GLSL } from '../ground';
 import { NODES } from '../plan';
 import { ROAD_HALF_WIDTH, type RoadSegment, junctions } from '../roads';
+import { withAtmosphere } from './atmosphere';
 import { NOISE_GLSL } from './shared';
 
 /**
@@ -55,6 +56,7 @@ function roadMaterial(offset: number) {
     polygonOffsetUnits: offset,
   });
   material.onBeforeCompile = (shader) => {
+    withAtmosphere(shader);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',

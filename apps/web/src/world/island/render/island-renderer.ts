@@ -8,6 +8,7 @@ import { ISLAND_HALF_SIZE } from '../relief';
 import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
+import { installAtmosphere } from './atmosphere';
 import { faunaSet, gullFlock } from './fauna';
 import { KIT, type NatureSet } from './kit';
 import { PostProcessing } from './post';
@@ -46,7 +47,7 @@ const GRASS_MODELS = [...KIT.tuft, ...KIT.flowers, ...KIT.reeds, ...KIT.shrub];
 const MAX_LEAN = 0.52;
 
 /** Half the side of the box the sun's shadows are drawn in, m */
-const SHADOW_HALF = 110;
+const SHADOW_HALF = 170;
 
 export interface RenderOptions {
   shadows: boolean;
@@ -72,7 +73,7 @@ export class IslandRenderer implements WorldView {
   readonly rider = new RiderModel();
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
-  private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00008);
+  private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00011);
   private readonly scenery: ScatterLayer | null;
   /** The farmland's trees and rows, and its bales */
   private readonly farm: ScatterLayer[] = [];
@@ -106,6 +107,8 @@ export class IslandRenderer implements WorldView {
     private readonly island: IslandData,
     nature: NatureSet | null,
   ) {
+    // The clouds and the haze, in every material's shader
+    installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,

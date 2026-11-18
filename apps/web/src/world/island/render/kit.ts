@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { rng } from '../../scene/random';
+import { withAtmosphere } from './atmosphere';
 import {
   type Random,
   facet,
@@ -1220,6 +1221,7 @@ function kitMaterial(stiff = false): THREE.MeshStandardMaterial {
   // Posts and wires: no grass sway low down, only the leaves above lean
   if (stiff) material.defines = { KIT_STIFF: '' };
   material.onBeforeCompile = (shader) => {
+    withAtmosphere(shader);
     shader.uniforms.uTime = islandUniforms.uTime;
     shader.uniforms.uWind = islandUniforms.uWind;
     shader.vertexShader = shader.vertexShader

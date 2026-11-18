@@ -9,6 +9,8 @@ import {
   PARCEL_GRID,
   PARCEL_TEXEL_OFFSET,
 } from '../land';
+import { withAtmosphere } from './atmosphere';
+import { GROUND_TILE_SIZE, groundTextures } from './ground-textures';
 import { NOISE_GLSL, islandUniforms, linear } from './shared';
 
 /**
@@ -93,6 +95,7 @@ function groundColour(
  */
 export function terrainMaterial(
   parcels: THREE.DataTexture,
+  surfaces: THREE.DataArrayTexture,
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -100,8 +103,10 @@ export function terrainMaterial(
     metalness: 0,
   });
   material.onBeforeCompile = (shader) => {
+    withAtmosphere(shader);
     shader.uniforms.uTime = islandUniforms.uTime;
     shader.uniforms.uParcels = { value: parcels };
+    shader.uniforms.uGround = { value: surfaces };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -109,7 +114,9 @@ export function terrainMaterial(
 attribute float farm;
 attribute float coarse;
 attribute vec3 coarseNormal;
+attribute vec3 surface;
 varying float vFarm;
+varying vec3 vSurface;
 varying vec3 vIslandWorld;
 varying vec3 vIslandNormal;
 ${MORPH_GLSL}`,
@@ -126,6 +133,7 @@ objectNormal = normalize(mix(objectNormal, coarseNormal, islandFar));`,
         `#include <begin_vertex>
 transformed.y = mix(transformed.y, coarse, islandFar);
 vFarm = farm;
+vSurface = surface;
 vIslandWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vIslandNormal = normalize(mat3(modelMatrix) * objectNormal);`,
       );
@@ -134,12 +142,36 @@ vIslandNormal = normalize(mat3(modelMatrix) * objectNormal);`,
         '#include <common>',
         `#include <common>
 varying float vFarm;
+varying vec3 vSurface;
 varying vec3 vIslandWorld;
 varying vec3 vIslandNormal;
 uniform sampler2D uParcels;
+uniform highp sampler2DArray uGround;
 float islandRock = 0.0;
+float islandFarmSoil = 0.0;
+// The ground's relief under this pixel, world x and z: tilts the normal
+vec2 islandRelief = vec2(0.0);
 ${NOISE_GLSL}
 ${PARCEL_GLSL}
+/**
+ * A ground layer, tiled without a visible repeat: the tile is shifted by
+ * a different offset in each patch of a slow noise, two neighbouring
+ * offsets blended (Quilez, "texture repetition"). Gradients are taken from
+ * the unshifted coordinates, so the mipmaps stay continuous.
+ */
+vec4 islandLayer(vec2 uv, float layer) {
+  vec2 gx = dFdx(uv);
+  vec2 gy = dFdy(uv);
+  float k = islandNoise(uv * 0.13) * 8.0;
+  float i = floor(k);
+  float f = fract(k);
+  vec2 a = sin(vec2(3.0, 7.0) * i);
+  vec2 b = sin(vec2(3.0, 7.0) * (i + 1.0));
+  vec4 ta = textureGrad(uGround, vec3(uv + a, layer), gx, gy);
+  vec4 tb = textureGrad(uGround, vec3(uv + b, layer), gx, gy);
+  return mix(ta, tb, smoothstep(0.2, 0.8, f - 0.1 * dot(ta - tb, vec4(1.0))));
+}
+
 // A row pattern: 1 on the rows, 0 between, blurred to its mean when too fine to see
 float islandRows(float across, float width) {
   float rows = 1.0 - smoothstep(width * 0.5, width * 0.5 + 0.12, abs(fract(across) - 0.5));
@@ -208,6 +240,8 @@ float islandOrchard(vec2 local, float spacing, float radius) {
         crop3 = mix(vec3(0.3, 0.45, 0.14), vec3(0.95, 0.76, 0.12), islandRows(local.y / 0.8, 0.7) * 0.85);
       }
       crop3 *= 0.93 + 0.12 * islandNoise(parcel.xy * 13.0 + p * 0.04);
+      // Bare soil shows between vines, lavender, olives and in stubble
+      islandFarmSoil = crop == 1 || crop == 4 || crop == 7 ? 0.75 : crop == 2 ? 0.5 : crop == 3 ? 0.3 : 0.0;
       // The border: a hedge, a dry-stone wall, or a strip of grass
       vec3 edgeColour = border == 1 ? vec3(0.2, 0.36, 0.13) : border == 2 ? vec3(0.68, 0.64, 0.55) : vec3(0.55, 0.68, 0.3);
       float edgeWidth = border == 0 ? 0.9 : 1.4;
@@ -223,12 +257,52 @@ float islandOrchard(vec2 local, float spacing, float radius) {
   float strata = islandNoise(vec2(p.x * 0.03 + p.y * 0.02, vIslandWorld.y * 0.32));
   vec3 rock = mix(vec3(0.56, 0.5, 0.42), vec3(0.78, 0.72, 0.62), strata);
   diffuseColor.rgb = mix(diffuseColor.rgb, rock, islandRock);
+
+  // The surfaces: grass, soil, rock and sand, blended along their relief
+  {
+    vec4 weights = vec4(vSurface.x, max(vSurface.y, islandFarmSoil * vFarm), islandRock, vSurface.z);
+    weights.x *= 1.0 - islandRock;
+    weights.y *= 1.0 - islandRock;
+    weights.w *= 1.0 - islandRock;
+    vec4 g = weights.x > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[0].toFixed(1)}, 0.0) : vec4(0.5, 0.5, 0.5, 0.0);
+    vec4 s = weights.y > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[1].toFixed(1)}, 1.0) : vec4(0.5, 0.5, 0.5, 0.0);
+    vec4 d = weights.w > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[3].toFixed(1)}, 3.0) : vec4(0.5, 0.5, 0.5, 0.0);
+    // Rock on cliffs: projected on the face it is, not stretched down it
+    vec4 r = vec4(0.5, 0.5, 0.5, 0.0);
+    if (weights.z > 0.01) {
+      vec3 blend = pow(abs(vIslandNormal), vec3(4.0));
+      blend /= blend.x + blend.y + blend.z;
+      vec3 w = vIslandWorld / ${GROUND_TILE_SIZE[2].toFixed(1)};
+      r = islandLayer(w.xz, 2.0) * blend.y + islandLayer(w.zy, 2.0) * blend.x + islandLayer(w.xy, 2.0) * blend.z;
+    }
+    // Height blending: where two meet, the higher relief wins
+    vec4 h = vec4(g.a, s.a, r.a, d.a) + weights * 1.6;
+    float top = max(max(h.x, h.y), max(h.z, h.w)) - 0.45;
+    vec4 b = max(h - top, 0.0) * step(0.01, weights);
+    b /= max(1e-4, b.x + b.y + b.z + b.w);
+    vec4 surface = g * b.x + s * b.y + r * b.z + d * b.w;
+    // Tone: 0.5 leaves the painted colour as it is
+    diffuseColor.rgb *= mix(1.0, surface.b * 2.0, 0.85);
+    // Seen at a grazing angle the fine tufts average out: the same
+    // surfaces, much larger, mottle the meadows and the bare ground in
+    // patches greener or drier, lighter or darker
+    if (b.x + b.y > 0.05) {
+      vec4 broad = islandLayer(p / 17.0, b.x > b.y ? 0.0 : 1.0);
+      float patchTone = (broad.b - 0.5) * 2.0;
+      vec3 dry = diffuseColor.rgb * vec3(1.18, 1.08, 0.78);
+      diffuseColor.rgb = mix(diffuseColor.rgb, dry, clamp(-patchTone * 1.4, 0.0, 0.6) * b.x);
+      diffuseColor.rgb *= 1.0 + patchTone * 0.22 * (b.x + b.y);
+    }
+    islandRelief = (surface.rg - 0.5) * 2.0;
+  }
 }`,
       )
       .replace(
         '#include <normal_fragment_begin>',
         `#include <normal_fragment_begin>
-normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), islandRock));`,
+normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), islandRock));
+// The surfaces' relief: clumps, pebbles, strata catch the light
+normal = normalize(normal + (viewMatrix * vec4(islandRelief.x, 0.0, islandRelief.y, 0.0)).xyz * 0.9);`,
       );
   };
   return material;
@@ -255,6 +329,7 @@ export class TerrainLod {
   readonly object = new THREE.Group();
   private readonly material: THREE.MeshStandardMaterial;
   private readonly parcels: THREE.DataTexture;
+  private readonly surfaces: THREE.DataArrayTexture;
   private readonly far = new Map<string, THREE.Mesh>();
   private readonly near = new Map<string, THREE.Mesh>();
   private readonly colour = new THREE.Color();
@@ -271,7 +346,8 @@ export class TerrainLod {
       THREE.RGBAFormat,
     );
     this.parcels.needsUpdate = true;
-    this.material = terrainMaterial(this.parcels);
+    this.surfaces = groundTextures();
+    this.material = terrainMaterial(this.parcels, this.surfaces);
     const { relief } = ground;
     const half = ((relief.size - 1) * relief.cell) / 2;
     for (let z = -half; z < half; z += BLOCK_SIZE)
@@ -366,6 +442,8 @@ export class TerrainLod {
     // morph into them with distance; the coarse blocks already are them
     const coarse = new Float32Array(count);
     const coarseNormals = new Float32Array(count * 3);
+    // How much grass, bare soil and sand the ground shows here
+    const surfaces = new Float32Array(count * 3);
     const at = (i: number, j: number) => heights[(j + 1) * m + i + 1];
     const fine = step === NEAR_STEP;
     const g = this.ground;
@@ -402,7 +480,24 @@ export class TerrainLod {
       const road = fine ? g.roadDistance(x, z) : 99;
       const cover = this.land.cover(x, z, h, slope);
       groundColour(this.colour, h, facingSouth, cover, road, hollow, jitter);
+      // Less sky, less light: the valleys and the feet of the slopes darken
+      this.colour.multiplyScalar(0.62 + 0.38 * this.land.openness(x, z) ** 1.5);
       colours.set([this.colour.r, this.colour.g, this.colour.b], index * 3);
+      const verge = 1 - smoothstep(4.4, 7.5, road);
+      const sand = cover.sand;
+      const soil = Math.min(
+        1,
+        Math.max(
+          verge * 0.9,
+          cover.scrub * 0.75,
+          smoothstep(0.35, 0.8, cover.wood) * 0.7,
+          smoothstep(0.1, 0.6, cover.rock) * 0.8,
+        ),
+      );
+      surfaces.set(
+        [Math.max(0, 1 - Math.max(soil, sand) * 0.9), soil * (1 - sand), sand],
+        index * 3,
+      );
       // Where a crop may grow: not on a verge, a stream's banks or a village's streets
       farm[index] =
         smoothstep(4.5, 9, road) *
@@ -437,6 +532,7 @@ export class TerrainLod {
     geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     geometry.setAttribute('farm', new THREE.BufferAttribute(farm, 1));
     geometry.setAttribute('coarse', new THREE.BufferAttribute(coarse, 1));
+    geometry.setAttribute('surface', new THREE.BufferAttribute(surfaces, 3));
     geometry.setAttribute(
       'coarseNormal',
       new THREE.BufferAttribute(coarseNormals, 3),
@@ -454,5 +550,6 @@ export class TerrainLod {
       mesh.geometry.dispose();
     this.material.dispose();
     this.parcels.dispose();
+    this.surfaces.dispose();
   }
 }
