@@ -183,10 +183,12 @@ export function windowParts(
     ),
     paint(block(0.82, h - 0.1, 0.1, x, y, z + facing * 0.05), GLASS),
     // Glazing bars
-    paint(block(0.05, h - 0.1, 0.12, x, y, z + facing * 0.06), STONE),
-    paint(block(0.82, 0.05, 0.12, x, y + h * 0.55, z + facing * 0.06), STONE),
+    // Glazing bars a touch inside the glass's edges: not in their planes
+    paint(block(0.05, h - 0.13, 0.12, x, y + 0.015, z + facing * 0.06), STONE),
+    paint(block(0.8, 0.05, 0.12, x, y + h * 0.55, z + facing * 0.06), STONE),
     paint(
-      block(1.2, 0.09, 0.26, x, y - 0.12, z + facing * 0.1),
+      // Its back a centimetre off the frame's, both inside the wall
+      block(1.2, 0.09, 0.25, x, y - 0.12, z + facing * 0.105),
       STONE_DARK,
       GRAIN.stone,
     ),
@@ -563,7 +565,12 @@ export function rowHouse(
   // Plinth, string courses: exactly the house's width, so terraces line up
   // (a corner house's run on round its open side)
   const open = corner === 'right' ? 1 : corner === 'left' ? -1 : 0;
-  const reach = (by: number) => [w + Math.abs(open) * by, open * by * 0.5];
+  // On a party wall each band stops a centimetre short of the edge: flush,
+  // its end would sit in the very plane of the wall's and flicker
+  const reach = (by: number) => [
+    w - 0.02 + Math.abs(open) * (by + 0.01),
+    open * (by + 0.01) * 0.5,
+  ];
   const [plinthW, plinthX] = reach(0.07);
   parts.push(
     paint(
@@ -572,21 +579,24 @@ export function rowHouse(
       GRAIN.stone,
     ),
   );
-  const [courseW, courseX] = reach(0.04);
+  const [courseW, courseX] = reach(0.065);
   for (let f = 1; f < floors; f += 1)
     parts.push(
-      paint(block(courseW, 0.14, d + 0.08, courseX, f * ROW_STOREY, 0), trim),
+      paint(block(courseW, 0.14, d + 0.11, courseX, f * ROW_STOREY, 0), trim),
     );
   // The génoise: two courses of tiles stepping out under the eaves
   for (const side of [1, -1]) {
     parts.push(
       paint(
-        block(w, 0.12, 0.3, 0, h - 0.42, side * (front + 0.07)),
+        block(w - 0.02, 0.12, 0.3, 0, h - 0.42, side * (front + 0.07)),
         TERRACOTTA,
       ),
-      paint(block(w, 0.06, 0.34, 0, h - 0.3, side * (front + 0.09)), trim),
       paint(
-        block(w, 0.12, 0.42, 0, h - 0.24, side * (front + 0.11)),
+        block(w - 0.02, 0.06, 0.34, 0, h - 0.3, side * (front + 0.09)),
+        trim,
+      ),
+      paint(
+        block(w - 0.02, 0.12, 0.42, 0, h - 0.24, side * (front + 0.11)),
         TERRACOTTA.clone().multiplyScalar(1.08),
       ),
     );
@@ -1144,15 +1154,17 @@ export function boat(seed: number): THREE.BufferGeometry {
   // The deck: the hull's own outline at deck height, a little inset
   const outline = new THREE.Shape();
   const steps = 24;
+  // From just inside the transom: the deck's end must not lie in its plane
+  const stern = 0.06 / length;
   for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps;
+    const t = stern + (i / steps) * (1 - stern);
     const x = -length / 2 + t * length;
     const w = Math.max(0.001, halfWidth(t, deck) - 0.05);
     if (i === 0) outline.moveTo(x, -w);
     else outline.lineTo(x, -w);
   }
   for (let i = steps; i >= 0; i -= 1) {
-    const t = i / steps;
+    const t = stern + (i / steps) * (1 - stern);
     outline.lineTo(
       -length / 2 + t * length,
       Math.max(0.001, halfWidth(t, deck) - 0.05),
@@ -1402,194 +1414,207 @@ export function canvasTexture(
 }
 
 /**
- * The race arch over a start or a summit, as at a real finish: two padded
- * towers on weighted feet, a deep box gantry across with the banner on both
- * faces and a timing clock on top, a string of pennants in the logo's four
- * colours from tower to tower, and a chequered line painted on the road.
+ * A race arch as the big events inflate them: one fat tube rising from each
+ * foot and curving over the road in a single span, its chambers sewn in
+ * bands (the logo's four colours spiralling round the night blue), every
+ * seam a soft pinch. Weighted feet, the blowers humming beside them, guy
+ * ropes pegged into the verges, a chequered line painted across the road.
+ * No words: the colours say whose race it is.
  */
-export function inflatableArch(span: number, label: string): THREE.Object3D {
+export function inflatableArch(span: number): THREE.Object3D {
   const group = new THREE.Group();
-  const night = srgb(0x0e1a52);
-  const nightLight = srgb(0x1c2a78);
+  const night = srgb(0x13205f);
   const white = srgb(0xf7f4ec);
   const echo = [0x6ec1fc, 0xd078f7, 0xff8c5c, 0x4cffa9].map(srgb);
-  const half = span / 2 + 0.9;
-  const height = 6.2;
-  const parts: THREE.BufferGeometry[] = [];
-
+  const radius = 0.78;
+  const half = span / 2 + radius + 0.35;
+  const rise = 6.4;
+  // The tube's axis: straight up from each foot, then a flattened arch
+  const axis: THREE.Vector3[] = [];
+  const legs = rise * 0.45;
+  for (let i = 0; i <= 6; i += 1)
+    axis.push(new THREE.Vector3(-half, 0.5 + (i / 6) * legs, 0));
+  for (let i = 1; i < 30; i += 1) {
+    const a = Math.PI - (i / 30) * Math.PI;
+    axis.push(
+      new THREE.Vector3(
+        Math.cos(a) * half,
+        0.5 + legs + Math.sin(a) * (rise - legs - 0.5),
+        0,
+      ),
+    );
+  }
+  for (let i = 6; i >= 0; i -= 1)
+    axis.push(new THREE.Vector3(half, 0.5 + (i / 6) * legs, 0));
+  const curve = new THREE.CatmullRomCurve3(axis, false, 'centripetal');
+  const along = 300;
+  const around = 36;
+  const frames = curve.computeFrenetFrames(along, false);
+  const length = curve.getLength();
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const chamber = 0.95;
+  const ring = (i: number) => {
+    const t = i / along;
+    const p = curve.getPointAt(t);
+    const s = t * length;
+    // A pinch at every seam between chambers, the chambers plump between
+    const seam = Math.abs(Math.sin((s / chamber) * Math.PI));
+    const r = radius * (0.9 + 0.1 * Math.pow(seam, 0.45));
+    return Array.from({ length: around + 1 }, (_, k) => {
+      const a = (k / around) * Math.PI * 2;
+      const n = frames.normals[i]
+        .clone()
+        .multiplyScalar(Math.cos(a))
+        .add(frames.binormals[i].clone().multiplyScalar(Math.sin(a)));
+      // The logo's echo: its four colours in stripes side by side, running
+      // the whole length of the arch on both of its faces
+      const facing = Math.abs(Math.asin(Math.max(-1, Math.min(1, n.z))));
+      const stripe = Math.floor((facing - 0.3) / 0.19);
+      const c = stripe >= 0 && stripe < 4 ? echo[stripe] : night;
+      // A white seam between chambers, a hand wide
+      const piping = seam < 0.07 ? white : c;
+      return { v: p.clone().addScaledVector(n, r), c: piping };
+    });
+  };
+  const rings = Array.from({ length: along + 1 }, (_, i) => ring(i));
+  for (let i = 0; i < along; i += 1)
+    for (let k = 0; k < around; k += 1) {
+      const quad = [
+        rings[i][k],
+        rings[i + 1][k],
+        rings[i + 1][k + 1],
+        rings[i][k + 1],
+      ];
+      for (const j of [0, 1, 2, 0, 2, 3]) {
+        positions.push(quad[j].v.x, quad[j].v.y, quad[j].v.z);
+        // One colour a face: crisp bands
+        const c = quad[0].c;
+        colours.push(c.r, c.g, c.b);
+      }
+    }
+  const tube = new THREE.BufferGeometry();
+  tube.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  tube.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  tube.computeVertexNormals();
+  const parts: THREE.BufferGeometry[] = [paint(tube, night)];
   for (const side of [-1, 1]) {
     const x = side * half;
-    // A weighted foot, rounded
-    parts.push(paint(softBlock(1.9, 0.6, 1.9, 0.18, x, 0, 0), nightLight));
-    // The tower: a padded column, puffed in rings like an air structure
-    const profile: THREE.Vector2[] = [];
-    for (let i = 0; i <= 40; i += 1) {
-      const y = 0.6 + (i / 40) * (height - 0.6);
-      const puff =
-        0.08 * Math.pow(Math.abs(Math.sin((i / 40) * Math.PI * 6)), 0.6);
-      profile.push(new THREE.Vector2(0.62 + puff, y));
-    }
-    profile.unshift(new THREE.Vector2(0, 0.6));
-    profile.push(new THREE.Vector2(0, height));
-    const column = finish(new THREE.LatheGeometry(profile, 20));
-    // Painted: the four colours in rings at the foot, night above
-    const cp = column.getAttribute('position');
-    const colours = new Float32Array(cp.count * 3);
-    for (let v = 0; v < cp.count; v += 3) {
-      const y = (cp.getY(v) + cp.getY(v + 1) + cp.getY(v + 2)) / 3;
-      const band = Math.floor((y - 0.75) / 0.42);
-      const c = band >= 0 && band < 4 ? echo[band] : night;
-      for (let k = 0; k < 3; k += 1) colours.set([c.r, c.g, c.b], (v + k) * 3);
-    }
-    column.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-    column.translate(x, 0, 0);
-    parts.push(paint(column, night));
-  }
-  // The gantry: a deep box, rounded, across the two towers
-  const gantry = 2.3;
-  parts.push(
-    paint(
-      softBlock(2 * half + 1.6, gantry, 1.5, 0.3, 0, height - 0.2, 0),
-      night,
-    ),
-  );
-  // White piping along its edges, the echo stripe under it
-  for (const z of [-0.78, 0.78]) {
+    // The weighted foot: a squat drum the tube rises out of
     parts.push(
       paint(
-        block(2 * half + 1.3, 0.1, 0.06, 0, height + gantry - 0.42, z),
+        new THREE.CylinderGeometry(
+          radius + 0.32,
+          radius + 0.42,
+          0.6,
+          24,
+        ).translate(x, 0.3, 0),
+        night,
+      ),
+      paint(
+        new THREE.TorusGeometry(radius + 0.36, 0.08, 8, 28)
+          .rotateX(Math.PI / 2)
+          .translate(x, 0.6, 0),
         white,
       ),
     );
-    echo.forEach((c, k) =>
+    // Sandbags round it
+    for (let b = 0; b < 4; b += 1) {
+      const a = (b / 4) * Math.PI * 2 + Math.PI / 4;
       parts.push(
         paint(
-          block(2 * half + 1.3, 0.12, 0.06, 0, height - 0.05 + k * 0.12, z),
-          c,
-        ),
-      ),
-    );
-  }
-  // The clock on top
-  parts.push(
-    paint(
-      softBlock(3, 0.9, 0.7, 0.12, 0, height + gantry - 0.2, 0),
-      srgb(0x11163a),
-    ),
-  );
-  parts.push(
-    paint(block(2.6, 0.55, 0.74, 0, height + gantry - 0.02, 0), srgb(0x1a0f0f)),
-  );
-  group.add(new THREE.Mesh(merge(parts), structureMaterial()));
-
-  // The banner, both faces
-  const banner = new THREE.MeshStandardMaterial({
-    map: canvasTexture(1024, 192, (context) => {
-      context.fillStyle = '#0e1a52';
-      context.fillRect(0, 0, 1024, 192);
-      context.fillStyle = '#ffffff';
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.font =
-        '700 100px "Fredoka Variable", ui-rounded, system-ui, sans-serif';
-      context.fillText(label, 512, 98);
-    }),
-    roughness: 0.6,
-  });
-  for (const side of [-1, 1]) {
-    const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(2 * half - 0.4, 1.5),
-      banner,
-    );
-    face.position.set(0, height + gantry / 2 - 0.1, side * 0.79);
-    if (side < 0) face.rotation.y = Math.PI;
-    group.add(face);
-  }
-  // The clock's digits, glowing
-  const clock = new THREE.MeshBasicMaterial({
-    map: canvasTexture(256, 64, (context) => {
-      context.fillStyle = '#1a0f0f';
-      context.fillRect(0, 0, 256, 64);
-      context.fillStyle = '#ffb347';
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.font = '700 50px ui-monospace, monospace';
-      context.fillText('00:00:00', 128, 34);
-    }),
-    toneMapped: false,
-  });
-  for (const side of [-1, 1]) {
-    const digits = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.5), clock);
-    digits.position.set(0, height + gantry + 0.25, side * 0.375);
-    if (side < 0) digits.rotation.y = Math.PI;
-    group.add(digits);
-  }
-
-  // Pennants from tower to tower, a little behind the arch, sagging
-  const pennants: THREE.BufferGeometry[] = [];
-  const count = 22;
-  for (const z of [-2.2, 2.2]) {
-    for (let i = 0; i < count; i += 1) {
-      const t = (i + 0.5) / count;
-      const x = -half + t * 2 * half;
-      const y = height - 0.6 - Math.sin(t * Math.PI) * 1.4;
-      const flag = new THREE.BufferGeometry();
-      flag.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(
-          [x - 0.28, y, z, x + 0.28, y, z, x, y - 0.6, z],
-          3,
+          softBlock(0.7, 0.28, 0.42, 0.1, 0, 0, 0)
+            .rotateY(-a)
+            .translate(x + Math.cos(a) * 1.45, 0, Math.sin(a) * 1.45),
+          srgb(0x6b6250),
         ),
       );
-      flag.computeVertexNormals();
-      pennants.push(paint(flag, echo[i % 4]));
     }
-    // The cord
-    const cord = new THREE.CatmullRomCurve3(
-      Array.from({ length: 12 }, (_, k) => {
-        const t = k / 11;
-        return new THREE.Vector3(
-          -half + t * 2 * half,
-          height - 0.6 - Math.sin(t * Math.PI) * 1.4,
-          z,
-        );
-      }),
+    // The blower: a small drum on the outside, its hose into the foot
+    const bx = x + side * 1.9;
+    parts.push(
+      paint(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.5, 16)
+          .rotateZ(Math.PI / 2)
+          .translate(bx, 0.42, 0.6),
+        srgb(0xd8d4c8),
+      ),
+      paint(
+        new THREE.CylinderGeometry(0.34, 0.34, 0.06, 16)
+          .rotateZ(Math.PI / 2)
+          .translate(bx + side * 0.27, 0.42, 0.6),
+        srgb(0x2a2c33),
+      ),
+      paint(
+        new THREE.TubeGeometry(
+          new THREE.QuadraticBezierCurve3(
+            new THREE.Vector3(bx - side * 0.25, 0.42, 0.6),
+            new THREE.Vector3(bx - side * 0.7, 0.1, 0.7),
+            new THREE.Vector3(x + side * (radius + 0.3), 0.3, 0.45),
+          ),
+          12,
+          0.09,
+          8,
+        ),
+        srgb(0x2a2c33),
+      ),
     );
-    pennants.push(
-      paint(new THREE.TubeGeometry(cord, 24, 0.02, 4, false), white),
-    );
-    // Its two poles
-    for (const side of [-1, 1])
-      pennants.push(
+    // Guy ropes from the shoulder down to pegs, front and back
+    const shoulder = curve.getPointAt(side < 0 ? 0.22 : 0.78);
+    for (const z of [-1, 1]) {
+      const peg = new THREE.Vector3(x + side * 2.6, 0, z * 2.6);
+      const sag = shoulder
+        .clone()
+        .lerp(peg, 0.5)
+        .add(new THREE.Vector3(0, -0.25, 0));
+      parts.push(
         paint(
-          new THREE.CylinderGeometry(0.05, 0.06, height - 0.4, 6).translate(
-            side * half,
-            (height - 0.4) / 2,
-            z,
+          new THREE.TubeGeometry(
+            new THREE.QuadraticBezierCurve3(
+              shoulder.clone().add(new THREE.Vector3(0, 0, z * radius * 0.9)),
+              sag,
+              peg,
+            ),
+            16,
+            0.015,
+            4,
           ),
           white,
         ),
+        paint(
+          new THREE.CylinderGeometry(0.04, 0.02, 0.35, 6).translate(
+            peg.x,
+            0.12,
+            peg.z,
+          ),
+          srgb(0xd04a3a),
+        ),
       );
+    }
   }
-  group.add(new THREE.Mesh(merge(pennants), structureMaterial()));
-
-  // A chequered line across the road under the gantry
-  const line = new THREE.Mesh(
-    new THREE.PlaneGeometry(2 * half - 2, 0.8).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({
-      map: canvasTexture(256, 32, (context) => {
-        for (let c = 0; c < 32; c += 1)
-          for (let r = 0; r < 4; r += 1) {
-            context.fillStyle = (c + r) % 2 ? '#111111' : '#f5f5f5';
-            context.fillRect(c * 8, r * 8, 8, 8);
-          }
-      }),
-      roughness: 0.8,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-    }),
-  );
-  line.position.y = 0.09;
+  const mesh = new THREE.Mesh(merge(parts), structureMaterial());
+  group.add(mesh);
+  // The line across the road: a chequered band, two rows of squares
+  const line = new THREE.Group();
+  const squares = Math.round(span / 0.5);
+  const black = srgb(0x15151a);
+  const tiles: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < squares; k += 1)
+    for (let r = 0; r < 2; r += 1)
+      tiles.push(
+        paint(
+          block(
+            span / squares,
+            0.02,
+            0.5,
+            -span / 2 + (k + 0.5) * (span / squares),
+            0.08,
+            (r - 0.5) * 0.5,
+          ),
+          (k + r) % 2 ? black : white,
+        ),
+      );
+  line.add(new THREE.Mesh(merge(tiles), structureMaterial()));
   group.add(line);
   return group;
 }

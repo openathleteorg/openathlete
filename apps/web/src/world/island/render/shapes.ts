@@ -213,8 +213,8 @@ export function limb(
   r1: number,
   segments = 7,
   bend = new THREE.Vector3(),
+  rings = 4,
 ): THREE.BufferGeometry {
-  const rings = 4;
   const length = a.distanceTo(b);
   const geometry = new THREE.CylinderGeometry(
     r1,

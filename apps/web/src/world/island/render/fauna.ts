@@ -133,301 +133,1131 @@ function eyes(
   return parts;
 }
 
-/** Four legs, from the ground into the body */
-function legs(
-  dx: number,
-  front: number,
-  back: number,
+// --- Sculpting --------------------------------------------------------------
+
+/**
+ * A cross-section of a lofted body: its centre, its half-width, how far it
+ * reaches up and down from the centre, and how square it is (2 an ellipse,
+ * more a rounded box).
+ */
+interface Ring {
+  c: THREE.Vector3;
+  rx: number;
+  up: number;
+  down: number;
+  square?: number;
+}
+
+const ring = (
+  x: number,
+  y: number,
+  z: number,
+  rx: number,
+  up = rx,
+  down = up,
+  square = 2,
+): Ring => ({ c: v3(x, y, z), rx, up, down, square });
+
+/** More rings between the given ones, on a Catmull-Rom through them all */
+function densify(rings: Ring[], steps: number): Ring[] {
+  if (steps <= 1) return rings;
+  const out: Ring[] = [];
+  const at = (i: number) => rings[Math.min(rings.length - 1, Math.max(0, i))];
+  const cr = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+  for (let i = 0; i + 1 < rings.length; i += 1)
+    for (let s = 0; s < steps; s += 1) {
+      const t = s / steps;
+      const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      const f = (k: (r: Ring) => number) => cr(k(a), k(b), k(c), k(d), t);
+      out.push({
+        c: v3(
+          f((r) => r.c.x),
+          f((r) => r.c.y),
+          f((r) => r.c.z),
+        ),
+        rx: Math.max(
+          0.002,
+          f((r) => r.rx),
+        ),
+        up: Math.max(
+          0.002,
+          f((r) => r.up),
+        ),
+        down: Math.max(
+          0.002,
+          f((r) => r.down),
+        ),
+        square: f((r) => r.square ?? 2),
+      });
+    }
+  out.push(rings[rings.length - 1]);
+  return out;
+}
+
+/**
+ * A body lofted through its cross-sections, smooth-shaded, closed at both
+ * ends with a rounded cap. The section's sides follow world x, its "up"
+ * turns with the path: a leg's up is forward, a neck's leans back.
+ */
+function loft(rings: Ring[], sides: number, steps = 1): THREE.BufferGeometry {
+  const all = densify(rings, steps);
+  const n = all.length;
+  const positions: number[] = [];
+  const X = v3(1, 0, 0);
+  const tangents = all.map((_, i) =>
+    all[Math.min(n - 1, i + 1)].c
+      .clone()
+      .sub(all[Math.max(0, i - 1)].c)
+      .normalize(),
+  );
+  for (let i = 0; i < n; i += 1) {
+    const { c, rx, up, down } = all[i];
+    const square = all[i].square ?? 2;
+    const t = tangents[i];
+    const N = new THREE.Vector3().crossVectors(t, X);
+    if (N.lengthSq() < 1e-8) N.set(0, 1, 0);
+    N.normalize();
+    const S = new THREE.Vector3().crossVectors(N, t).normalize();
+    for (let k = 0; k < sides; k += 1) {
+      const a = (k / sides) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const e = 2 / square;
+      const sx = Math.sign(ca) * Math.abs(ca) ** e;
+      const sy = Math.sign(sa) * Math.abs(sa) ** e;
+      const p = c
+        .clone()
+        .addScaledVector(S, rx * sx)
+        .addScaledVector(N, (sy > 0 ? up : down) * sy);
+      positions.push(p.x, p.y, p.z);
+    }
+  }
+  // Rounded caps: a point a little beyond each end
+  const first = all[0];
+  const last = all[n - 1];
+  const capOut = (r: Ring, t: THREE.Vector3, sign: number) =>
+    r.c.clone().addScaledVector(t, sign * Math.min(r.rx, r.up, r.down) * 0.6);
+  const start = capOut(first, tangents[0], -1);
+  const end = capOut(last, tangents[n - 1], 1);
+  positions.push(start.x, start.y, start.z, end.x, end.y, end.z);
+  const indices: number[] = [];
+  for (let i = 0; i + 1 < n; i += 1)
+    for (let k = 0; k < sides; k += 1) {
+      const a = i * sides + k;
+      const b = i * sides + ((k + 1) % sides);
+      const c = a + sides;
+      const d = b + sides;
+      indices.push(a, c, b, b, c, d);
+    }
+  const s0 = n * sides;
+  const s1 = s0 + 1;
+  for (let k = 0; k < sides; k += 1) {
+    indices.push(s0, k, (k + 1) % sides);
+    indices.push(s1, (n - 1) * sides + ((k + 1) % sides), (n - 1) * sides + k);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  // Faces out, whichever way the rings ran
+  const p0 = v3(positions[0], positions[1], positions[2]);
+  const n0 = v3(0, 0, 0).fromBufferAttribute(g.getAttribute('normal'), 0);
+  if (n0.dot(p0.sub(all[0].c)) < 0) {
+    for (let i = 0; i < indices.length; i += 3)
+      [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
+    g.setIndex(indices);
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+/**
+ * Fleece: a surface pushed out in round curls, creased between them (the
+ * billows of a noise), so the wool is one soft cloud with no seams.
+ */
+function curly(
+  geometry: THREE.BufferGeometry,
+  amount: number,
+  frequency: number,
+  seed: number,
+): THREE.BufferGeometry {
+  const positions = geometry.getAttribute('position');
+  const normals = geometry.getAttribute('normal');
+  for (let i = 0; i < positions.count; i += 1) {
+    const x = positions.getX(i);
+    const y = positions.getY(i);
+    const z = positions.getZ(i);
+    const billow =
+      1 - Math.abs(noise3(x * frequency + seed, y * frequency, z * frequency));
+    const d = (billow - 0.55) * amount * 2;
+    positions.setXYZ(
+      i,
+      x + normals.getX(i) * d,
+      y + normals.getY(i) * d,
+      z + normals.getZ(i) * d,
+    );
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/**
+ * Paints a part face by face (crisp patches: a coat's markings, a muzzle),
+ * a little darker underneath and lighter on the back, as the sky lights it.
+ */
+function coat(
+  geometry: THREE.BufferGeometry,
+  colourAt: (x: number, y: number, z: number) => THREE.Color,
+  floor: number,
   top: number,
-  radius: number,
-  colour: THREE.Color,
+  depth = 0.3,
+  /** Colour each corner, not each face: markings with soft edges */
+  soft = false,
+): THREE.BufferGeometry {
+  const g = finish(geometry);
+  const positions = g.getAttribute('position');
+  const colours = new Float32Array(positions.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < positions.count; i += 3) {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    for (let k = 0; k < 3; k += 1) {
+      x += positions.getX(i + k) / 3;
+      y += positions.getY(i + k) / 3;
+      z += positions.getZ(i + k) / 3;
+    }
+    for (let k = 0; k < 3; k += 1) {
+      const px = soft ? positions.getX(i + k) : x;
+      const py = soft ? positions.getY(i + k) : y;
+      const pz = soft ? positions.getZ(i + k) : z;
+      c.copy(colourAt(px, py, pz));
+      const up = Math.min(1, Math.max(0, (py - floor) / (top - floor)));
+      c.multiplyScalar(1 - depth + depth * 1.15 * up);
+      colours.set([c.r, c.g, c.b], (i + k) * 3);
+    }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return g;
+}
+
+/**
+ * A leg through its joints, top (inside the body) to fetlock, then the
+ * hoof: a little wider at the ground, cloven at the front, dark.
+ */
+function hoofedLeg(
+  joints: THREE.Vector3[],
+  radii: number[],
+  colourAt: (x: number, y: number, z: number) => THREE.Color,
   hoof: THREE.Color,
   detail: Detail,
 ) {
-  const parts: THREE.BufferGeometry[] = [];
-  const segments = detail ? 7 : 4;
-  for (const x of [-dx, dx])
-    for (const z of [front, back]) {
-      parts.push(
-        part(
-          limb(
-            v3(x, 0.06, z),
-            v3(x * 0.95, top, z * 0.96),
-            radius,
-            radius * 1.15,
-            segments,
-          ),
-          colour,
-        ),
-        part(
-          new THREE.CylinderGeometry(
-            radius * 1.05,
-            radius * 1.15,
-            0.08,
-            segments,
-          ).translate(x, 0.04, z),
-          hoof,
-        ),
-      );
-    }
+  const sides = detail ? 7 : 5;
+  // A dome on top, inside the body: no flat end to show at the shoulder
+  const crown = joints[0].clone().add(v3(0, radii[0] * 0.9, 0));
+  const leg = loft(
+    [
+      {
+        c: crown,
+        rx: radii[0] * 0.55,
+        up: radii[0] * 0.55,
+        down: radii[0] * 0.55,
+      },
+    ].concat(
+      joints.map((c, i) => ({ c, rx: radii[i], up: radii[i], down: radii[i] })),
+    ),
+    sides,
+    detail ? 2 : 1,
+  );
+  const top = joints[0].y;
+  const parts = [part(coat(leg, colourAt, 0, top, 0.25, true), null)];
+  const foot = joints[joints.length - 1];
+  const r = radii[radii.length - 1];
+  const h = Math.max(0.05, r * 1.3);
+  // The hoof, pointing a little forward, two claws when seen close
+  for (const side of detail ? [-1, 1] : [0]) {
+    // The two claws' tops at different heights: no two faces coincide
+    const height = side < 0 ? h * 0.92 : h;
+    const claw = new THREE.CylinderGeometry(
+      r * (detail ? 0.62 : 1.02),
+      r * (detail ? 0.72 : 1.15),
+      height,
+      detail ? 6 : 5,
+    )
+      .scale(1, 1, 1.18)
+      .translate(foot.x + side * r * 0.45, height / 2, foot.z + r * 0.12);
+    parts.push(part(claw, hoof));
+  }
   return parts;
 }
 
-// --- Sheep, goat, cow -------------------------------------------------------
+/**
+ * Eyes that look alive: an eyeball set into the head, a dark iris, and a
+ * spot of light on it. In the head's own frame, looking out along `dir`
+ * (mirrored for the other side).
+ */
+function eyePair(
+  at: THREE.Vector3,
+  dir: THREE.Vector3,
+  size: number,
+  iris: THREE.Color,
+  detail: Detail,
+): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    const c = v3(at.x * side, at.y, at.z);
+    const d = v3(dir.x * side, dir.y, dir.z).normalize();
+    parts.push(
+      part(
+        ball(size, c.x, c.y, c.z, detail ? 7 : 5),
+        detail ? srgb(0xf7f2ea) : iris,
+      ),
+    );
+    if (!detail) continue;
+    const pupil = c.clone().addScaledVector(d, size * 0.52);
+    parts.push(part(ball(size * 0.62, pupil.x, pupil.y, pupil.z, 6), iris));
+    // The catch-light: up and forward on the iris, standing clear of it
+    const light = c
+      .clone()
+      .addScaledVector(d, size * 1.13)
+      .add(v3(0, size * 0.28, size * 0.12));
+    parts.push(
+      part(ball(size * 0.17, light.x, light.y, light.z, 4), srgb(0xffffff)),
+    );
+  }
+  return parts;
+}
 
 /**
- * A sheep: a cloud of fleece on four dark legs, a dark face (or a pale one,
- * the merino) with its ears out to the sides. Head and neck graze.
+ * An ear: a leaf, its base at the origin, pointing out to its side (+x for
+ * side 1), its hollow facing forward; drooped and swept back by the given
+ * angles. Built by rotations only, never mirrored: its faces stay outward.
+ */
+function ear(
+  side: number,
+  length: number,
+  width: number,
+  droop: number,
+  sweep: number,
+  outside: THREE.Color,
+  inside: THREE.Color,
+  detail: Detail,
+) {
+  const leaf = loft(
+    [
+      ring(0, 0, 0, width * 0.45, width * 0.2),
+      ring(0, 0, length * 0.35, width, width * 0.24),
+      ring(0, 0, length * 0.8, width * 0.7, width * 0.18),
+      ring(0, 0, length, width * 0.15, width * 0.07),
+    ],
+    detail ? 7 : 5,
+    detail ? 2 : 1,
+  );
+  leaf
+    .rotateZ(Math.PI / 2)
+    .rotateY((side * Math.PI) / 2)
+    // Its hollow a little upward, the way ears are held
+    .rotateX(-0.35);
+  const coloured = coat(
+    leaf,
+    (_x, _y, z) => (z > width * 0.06 ? inside : outside),
+    -1,
+    1,
+    0,
+  );
+  return coloured.rotateZ(-side * droop).rotateY(side * sweep);
+}
+
+/** A horn: a tapering tube along a curve, ridged in two tones */
+function horn(
+  points: THREE.Vector3[],
+  base: number,
+  colour: THREE.Color,
+  tip: THREE.Color,
+  detail: Detail,
+) {
+  const n = points.length;
+  const g = loft(
+    points.map((c, i) => {
+      const r = base * (1 - (i / (n - 1)) * 0.85);
+      return { c, rx: r, up: r, down: r };
+    }),
+    detail ? 7 : 4,
+    detail ? 2 : 1,
+  );
+  // Colour by how far along the horn: pale, darker to the tip, ringed
+  const total = points.reduce(
+    (sum, p, i) => (i ? sum + p.distanceTo(points[i - 1]) : 0),
+    0,
+  );
+  const start = points[0];
+  return coat(
+    g,
+    (x, y, z) => {
+      const along = Math.min(1, v3(x, y, z).distanceTo(start) / total);
+      const ridge = Math.sin(along * 40) > 0.6 ? 0.9 : 1;
+      return colour
+        .clone()
+        .lerp(tip, Math.max(0, (along - 0.55) / 0.45))
+        .multiplyScalar(ridge);
+    },
+    -2,
+    2,
+    0,
+  );
+}
+
+/** Applies a head's pose to its parts: tilt nose-down, then place */
+function pose(
+  parts: THREE.BufferGeometry[],
+  tilt: number,
+  at: THREE.Vector3,
+  anim: Anim,
+) {
+  const m = new THREE.Matrix4()
+    .makeTranslation(at.x, at.y, at.z)
+    .multiply(new THREE.Matrix4().makeRotationX(tilt));
+  return parts.map((p) => part(p.applyMatrix4(m), null, anim));
+}
+
+// --- Sheep ------------------------------------------------------------------
+
+/**
+ * A sheep: a cloud of fleece over a round barrel, the neck and the legs'
+ * tops woolly too, slim legs on small cloven hooves. Sheep_0 is a
+ * black-faced Suffolk (bare dark face, long drooping ears), Sheep_1 a
+ * merino (pale face under a woolly cap, a pink nose).
  */
 function sheep(variant: number, detail: Detail) {
   const random = rng(1100 + variant);
   const merino = variant === 1;
   const wool = merino
-    ? [srgb(0xcdbfa2), srgb(0xfdf8ec)]
-    : [srgb(0xbfb196), srgb(0xf6efde)];
-  const face = merino ? srgb(0xe2d2bb) : srgb(0x332d29);
-  const head: Anim = [MOTION.graze, 0, 0.66, 0.34];
-  const fleece: THREE.BufferGeometry[] = [];
-  const main = lump(0.4, detail ? 2 : 1, 0.12, random() * 9);
-  main.scale(0.98, 0.86, 1.4).translate(0, 0.62, -0.04);
-  fleece.push(main);
-  // Curls: small lumps over the back and the flanks
-  for (let i = 0; i < (detail ? 12 : 5); i += 1) {
-    const a = random() * Math.PI * 2;
-    const along = (random() - 0.5) * 0.9;
-    const curl = lump(
-      0.13 + random() * 0.06,
-      detail ? 1 : 0,
-      0.2,
-      random() * 9,
+    ? [srgb(0xc9bb9c), srgb(0xfffaee)]
+    : [srgb(0xbcae92), srgb(0xf7f0df)];
+  const skin = merino ? srgb(0xe8d6bf) : srgb(0x2c2623);
+  const pivot = v3(0, 0.6, 0.18);
+  const head: Anim = [MOTION.graze, pivot.x, pivot.y, pivot.z];
+  const parts: THREE.BufferGeometry[] = [];
+
+  // The barrel under the fleece, in the wool's colour: no gap shows
+  const bodyRings = [
+    ring(0, 0.66, -0.56, 0.08, 0.08),
+    ring(0, 0.67, -0.46, 0.2, 0.2, 0.2),
+    ring(0, 0.68, -0.25, 0.26, 0.24, 0.24),
+    ring(0, 0.68, 0.05, 0.27, 0.25, 0.26),
+    ring(0, 0.69, 0.3, 0.24, 0.24, 0.23),
+    ring(0, 0.7, 0.44, 0.15, 0.17, 0.15),
+    ring(0, 0.71, 0.5, 0.05, 0.06),
+  ];
+  const fleece: THREE.BufferGeometry[] = [
+    curly(
+      loft(bodyRings, detail ? 20 : 9, detail ? 3 : 1),
+      merino ? 0.04 : 0.05,
+      merino ? 15 : 11,
+      variant * 7,
+    ),
+  ];
+  // Curls over the back, the flanks and the rump; fewer under the belly
+  const curls = detail ? (merino ? 8 : 6) : 3;
+  for (let i = 0; i < curls; i += 1) {
+    const t = 0.08 + random() * 0.84;
+    const k = Math.min(
+      bodyRings.length - 2,
+      Math.floor(t * (bodyRings.length - 1)),
     );
+    const f = t * (bodyRings.length - 1) - k;
+    const a = bodyRings[k];
+    const b = bodyRings[k + 1];
+    const angle = -0.5 + random() * (Math.PI + 1);
+    const rx = a.rx + (b.rx - a.rx) * f;
+    const ry = a.up + (b.up - a.up) * f;
+    const cy = a.c.y + (b.c.y - a.c.y) * f;
+    const cz = a.c.z + (b.c.z - a.c.z) * f;
+    const r = (merino ? 0.075 : 0.09) + random() * 0.045;
+    const curl = lump(r, detail ? 1 : 0, 0.1, random() * 9);
     curl.translate(
-      Math.cos(a) * 0.32,
-      0.66 + Math.abs(Math.sin(a)) * 0.2,
-      along * 0.55,
+      Math.cos(angle) * (rx - r * 0.1),
+      cy + Math.sin(angle) * (ry - r * 0.1),
+      cz,
     );
     fleece.push(curl);
   }
-  // The rump's little tail
-  const tail = lump(0.09, 0, 0.2, 3);
-  tail.scale(1, 1.3, 1).translate(0, 0.66, -0.6);
-  fleece.push(tail);
-  const parts = [
+  // Woolly tops of the legs
+  for (const side of [-1, 1])
+    for (const z of [0.3, -0.36]) {
+      const thigh = lump(0.1, 0, 0.18, random() * 9);
+      thigh.scale(0.9, 1.25, 1).translate(side * 0.13, 0.5, z);
+      fleece.push(thigh);
+    }
+  // The tail, a docked woolly stub
+  fleece.push(
+    lump(0.075, detail ? 1 : 0, 0.2, 4)
+      .scale(1, 1.4, 0.9)
+      .translate(0, 0.66, -0.6),
+  );
+  parts.push(
     part(
-      shade(merge(fleece), wool[0], wool[1], { random, jitter: 0.06 }),
+      shade(merge(fleece), wool[0], wool[1], { random, jitter: 0.02 }),
       null,
     ),
-  ];
+  );
+
+  // Legs: the foreleg straight to its knee, the hind leg back to its hock
+  const legColour = (_x: number, y: number) =>
+    y > 0.4 ? wool[0] : skin.clone().multiplyScalar(merino ? 0.95 : 1.2);
+  for (const side of [-1, 1]) {
+    const x = side * 0.13;
+    parts.push(
+      ...hoofedLeg(
+        [
+          v3(x, 0.58, 0.28),
+          v3(x, 0.38, 0.31),
+          v3(x, 0.22, 0.31),
+          v3(x, 0.07, 0.33),
+        ],
+        [0.08, 0.045, 0.034, 0.03],
+        legColour,
+        srgb(0x221d1a),
+        detail,
+      ),
+      ...hoofedLeg(
+        [
+          v3(x, 0.6, -0.32),
+          v3(x, 0.42, -0.3),
+          v3(x, 0.25, -0.41),
+          v3(x, 0.07, -0.38),
+        ],
+        [0.11, 0.07, 0.035, 0.03],
+        legColour,
+        srgb(0x221d1a),
+        detail,
+      ),
+    );
+  }
+
+  // The neck, woolly, reaching forward from inside the shoulders
+  const neck = loft(
+    [
+      ring(0, 0.62, 0.22, 0.13, 0.14),
+      ring(0, 0.72, 0.46, 0.13, 0.14, 0.13),
+      ring(0, 0.8, 0.6, 0.1, 0.11, 0.1),
+    ],
+    detail ? 10 : 6,
+    detail ? 2 : 1,
+  );
+  const neckWool = [curly(neck, merino ? 0.03 : 0.04, merino ? 15 : 11, 3)];
+  for (let i = 0; i < (detail ? 1 : 0); i += 1) {
+    const t = random();
+    neckWool.push(
+      lump(0.08 + random() * 0.03, detail ? 1 : 0, 0.2, random() * 9).translate(
+        (random() - 0.5) * 0.14,
+        0.66 + t * 0.14 + 0.05,
+        0.32 + t * 0.26,
+      ),
+    );
+  }
   parts.push(
-    ...legs(
-      0.15,
-      0.3,
-      -0.36,
-      0.42,
-      0.042,
-      face.clone().multiplyScalar(0.85),
-      srgb(0x231f1c),
+    part(
+      shade(merge(neckWool), wool[0], wool[1], { random, jitter: 0.07 }),
+      null,
+      head,
+    ),
+  );
+
+  // The head, in its own frame: nose along +z
+  const face: THREE.BufferGeometry[] = [];
+  const muzzleColour = merino ? srgb(0xd9b3a3) : srgb(0x221d1b);
+  const skull = loft(
+    [
+      ring(0, 0.01, -0.09, 0.05, 0.05),
+      ring(0, 0.02, -0.04, 0.085, 0.085, 0.08),
+      ring(0, 0.01, 0.04, 0.08, 0.08, 0.075),
+      ring(0, -0.01, 0.12, 0.062, 0.062, 0.06),
+      ring(0, -0.025, 0.19, 0.05, 0.05, 0.05),
+      ring(0, -0.035, 0.23, 0.035, 0.035, 0.035),
+    ],
+    detail ? 12 : 7,
+    detail ? 2 : 1,
+  );
+  face.push(
+    coat(
+      skull,
+      (_x, y, z) => (z > 0.17 && (merino || y < 0) ? muzzleColour : skin),
+      -0.1,
+      0.1,
+      0.2,
+    ),
+  );
+  // Nostrils, the mouth's line: a few millimetres proud of the muzzle
+  if (detail) {
+    for (const side of [-1, 1])
+      face.push(
+        fill(
+          ball(
+            0.012,
+            side * 0.017,
+            -0.012,
+            0.247,
+            6,
+            v3(1.2, 0.7, 0.6),
+            side * 0.5,
+          ),
+          srgb(0x150f0e),
+        ),
+      );
+  }
+  // The ears: out to the sides, the Suffolk's long and drooping
+  for (const side of [-1, 1])
+    face.push(
+      ear(
+        side,
+        merino ? 0.1 : 0.13,
+        merino ? 0.04 : 0.05,
+        merino ? 0.2 : 0.75,
+        0.25,
+        skin,
+        merino ? srgb(0xe7b5a7) : srgb(0x4a3a35),
+        detail,
+      ).translate(side * 0.065, 0.05, -0.03),
+    );
+  // A woolly cap on the crown
+  const cap: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < (merino ? (detail ? 3 : 1) : detail ? 2 : 1); i += 1)
+    cap.push(
+      lump(0.05 + random() * 0.02, detail ? 1 : 0, 0.2, random() * 9).translate(
+        (random() - 0.5) * 0.08,
+        0.08 + random() * 0.02,
+        -0.05 + random() * (merino ? 0.09 : 0.03),
+      ),
+    );
+  face.push(shade(merge(cap), wool[0], wool[1], { random }));
+  face.push(
+    ...eyePair(
+      v3(0.06, 0.03, 0.045),
+      v3(0.8, 0.15, 0.55),
+      0.026,
+      srgb(0x3a2a1c),
       detail,
     ),
   );
-  // The neck: fleece reaching forward, moving with the head
-  const neck = lump(0.17, detail ? 1 : 0, 0.15, random() * 9);
-  neck.scale(0.85, 0.95, 1.15).translate(0, 0.72, 0.42);
-  parts.push(
-    part(shade(neck, wool[0], wool[1], { random, jitter: 0.05 }), null, head),
+  parts.push(...pose(face, 0.75, v3(0, 0.84, 0.66), head));
+  return merge(parts);
+}
+
+// --- Goat -------------------------------------------------------------------
+
+/**
+ * A chamois-coloured Alpine goat: lean and angular, the spine and hip bones
+ * showing, a black stripe down the back, black belly and stockings, a
+ * black-striped face, a beard, ears held out, swept-back horns, the tail
+ * flicked up.
+ */
+function goat(detail: Detail) {
+  const brown = srgb(0x9a6236);
+  const black = srgb(0x231c18);
+  const pivot = v3(0, 0.6, 0.18);
+  const head: Anim = [MOTION.graze, pivot.x, pivot.y, pivot.z];
+  const coatAt = (x: number, y: number) =>
+    Math.abs(x) < 0.04 && y > 0.82 ? black : y < 0.5 ? black : brown;
+  const parts: THREE.BufferGeometry[] = [];
+  const body = loft(
+    [
+      ring(0, 0.74, -0.52, 0.06, 0.06),
+      ring(0, 0.76, -0.45, 0.15, 0.13, 0.15, 2.4),
+      ring(0, 0.74, -0.34, 0.17, 0.14, 0.2, 2.4),
+      ring(0, 0.71, -0.08, 0.19, 0.15, 0.24, 2.2),
+      ring(0, 0.72, 0.16, 0.18, 0.16, 0.23, 2.2),
+      ring(0, 0.74, 0.33, 0.14, 0.17, 0.2, 2.3),
+      ring(0, 0.76, 0.42, 0.07, 0.1, 0.1),
+    ],
+    detail ? 16 : 7,
+    detail ? 3 : 1,
   );
-  // The head: long, nose down, with a cap of wool
-  const skull = lump(0.11, detail ? 1 : 0, 0.06, 5);
-  skull.scale(0.95, 1.1, 1.75).rotateX(0.55).translate(0, 0.76, 0.62);
-  parts.push(part(skull, face, head));
-  const cap = lump(0.1, detail ? 1 : 0, 0.2, 7);
-  cap.scale(1.1, 0.8, 1.1).translate(0, 0.87, 0.55);
-  parts.push(part(shade(cap, wool[0], wool[1], { random }), null, head));
+  parts.push(part(coat(body, coatAt, 0.45, 0.92, 0.3, true), null));
+  // Hip bones and withers, showing through the coat
   for (const side of [-1, 1])
     parts.push(
       part(
-        ball(0.06, side * 0.14, 0.81, 0.57, 6, v3(1.7, 0.4, 0.8), side * -0.35),
-        face.clone().multiplyScalar(0.9),
-        head,
+        coat(
+          lump(0.045, detail ? 1 : 0, 0.05, 2 + side)
+            .scale(1, 0.7, 1.2)
+            .translate(side * 0.09, 0.85, -0.36),
+          () => brown,
+          0.45,
+          0.92,
+        ),
+        null,
       ),
     );
-  parts.push(...eyes(0.085, 0.8, 0.66, 0.024, head, detail));
-  parts.push(part(ball(0.022, 0, 0.66, 0.78, 6), srgb(0x1b1a1c), head));
-  return merge(parts);
-}
-
-/** A goat: lean, brown and white, small swept-back horns and a beard */
-function goat(detail: Detail) {
-  const brown = srgb(0x7b5134);
-  const white = srgb(0xf0e6d4);
-  const coat = (x: number, y: number, z: number) =>
-    noise3(x * 3 + 4, y * 3, z * 2.2) > 0.18 ? white : brown;
-  const head: Anim = [MOTION.graze, 0, 0.74, 0.36];
-  const body = lump(0.3, detail ? 2 : 1, 0.08, 2);
-  body.scale(0.8, 0.9, 1.65).translate(0, 0.62, -0.02);
-  const parts = [part(paintBy(body, coat, 0.3, 0.9), null)];
+  // The tail, flicked up, white beneath
   parts.push(
-    ...legs(0.12, 0.3, -0.34, 0.48, 0.035, brown, srgb(0x2a221c), detail),
-  );
-  // Tail flicked up
-  parts.push(
-    part(limb(v3(0, 0.78, -0.48), v3(0, 0.92, -0.56), 0.035, 0.015, 5), brown),
-  );
-  const neck = limb(
-    v3(0, 0.7, 0.32),
-    v3(0, 0.92, 0.52),
-    0.12,
-    0.09,
-    detail ? 8 : 5,
-  );
-  parts.push(part(paintBy(neck, coat, 0.3, 0.9), null, head));
-  const skull = lump(0.1, detail ? 1 : 0, 0.05, 4);
-  skull.scale(0.85, 1, 1.9).rotateX(0.6).translate(0, 0.93, 0.66);
-  parts.push(part(skull, white, head));
-  // Horns: short, curving back over the neck
-  for (const side of [-1, 1]) {
-    parts.push(
-      part(
-        limb(
-          v3(side * 0.05, 1.02, 0.6),
-          v3(side * 0.09, 1.16, 0.44),
-          0.022,
-          0.006,
-          5,
-          v3(0, 0.05, 0.02),
-        ),
-        srgb(0x8f826d),
-        head,
+    part(
+      loft(
+        [
+          ring(0, 0.84, -0.48, 0.03, 0.02),
+          ring(0, 0.94, -0.53, 0.025, 0.018),
+          ring(0, 1.0, -0.52, 0.012, 0.01),
+        ],
+        detail ? 6 : 4,
+        detail ? 2 : 1,
       ),
-      part(
-        ball(0.05, side * 0.1, 0.96, 0.6, 6, v3(1.8, 0.45, 0.9), side * -0.35),
-        brown,
-        head,
+      black,
+      [MOTION.tail, 0, 0.84, -0.48],
+    ),
+  );
+  const stocking = (x: number, y: number) => (y < 0.42 ? black : coatAt(x, y));
+  for (const side of [-1, 1]) {
+    const x = side * 0.11;
+    parts.push(
+      ...hoofedLeg(
+        [
+          v3(x, 0.66, 0.28),
+          v3(x, 0.44, 0.31),
+          v3(x, 0.26, 0.31),
+          v3(x, 0.07, 0.33),
+        ],
+        [0.075, 0.04, 0.028, 0.024],
+        stocking,
+        srgb(0x2c2622),
+        detail,
+      ),
+      ...hoofedLeg(
+        [
+          v3(x, 0.68, -0.32),
+          v3(x, 0.48, -0.29),
+          v3(x, 0.3, -0.42),
+          v3(x, 0.07, -0.39),
+        ],
+        [0.1, 0.065, 0.03, 0.024],
+        stocking,
+        srgb(0x2c2622),
+        detail,
       ),
     );
   }
-  // The beard under the chin
-  parts.push(
-    part(
-      new THREE.ConeGeometry(0.03, 0.14, 5)
-        .rotateX(Math.PI)
-        .translate(0, 0.78, 0.74),
-      srgb(0xd9ccb6),
-      head,
+  // The neck, long and upright, from inside the shoulders
+  const neck = loft(
+    [
+      ring(0, 0.66, 0.24, 0.1, 0.13, 0.14),
+      ring(0, 0.82, 0.4, 0.075, 0.09, 0.1),
+      ring(0, 0.96, 0.5, 0.065, 0.08, 0.08),
+    ],
+    detail ? 10 : 6,
+    detail ? 2 : 1,
+  );
+  parts.push(part(coat(neck, coatAt, 0.45, 1.05, 0.3, true), null, head));
+
+  const face: THREE.BufferGeometry[] = [];
+  const skull = loft(
+    [
+      ring(0, 0.02, -0.08, 0.04, 0.04),
+      ring(0, 0.025, -0.04, 0.065, 0.07, 0.065),
+      ring(0, 0.015, 0.04, 0.06, 0.06, 0.06),
+      ring(0, -0.005, 0.13, 0.045, 0.045, 0.05),
+      ring(0, -0.02, 0.2, 0.035, 0.035, 0.04),
+      ring(0, -0.03, 0.23, 0.022, 0.022, 0.025),
+    ],
+    detail ? 12 : 7,
+    detail ? 2 : 1,
+  );
+  // A dark muzzle and a dark blaze down the nose, fading into the brown
+  face.push(
+    coat(
+      skull,
+      (x, y, z) => {
+        const muzzle = Math.min(1, Math.max(0, (z - 0.14) / 0.06));
+        const blaze =
+          Math.max(0, 1 - Math.abs(x) / 0.03) *
+          Math.min(1, Math.max(0, (y - 0.02) / 0.04)) *
+          (z > -0.02 ? 1 : 0);
+        return brown.clone().lerp(black, Math.max(muzzle, blaze * 0.85));
+      },
+      -0.1,
+      0.1,
+      0.2,
+      true,
     ),
   );
-  parts.push(...eyes(0.07, 0.97, 0.66, 0.02, head, detail));
+  if (detail)
+    for (const side of [-1, 1])
+      face.push(
+        fill(
+          ball(
+            0.008,
+            side * 0.012,
+            -0.018,
+            0.238,
+            6,
+            v3(1.3, 0.7, 0.6),
+            side * 0.5,
+          ),
+          srgb(0x0e0b0a),
+        ),
+      );
+  for (const side of [-1, 1]) {
+    // Ears held out level
+    face.push(
+      ear(
+        side,
+        0.11,
+        0.032,
+        0.05,
+        0.1,
+        brown,
+        srgb(0xd9a58a),
+        detail,
+      ).translate(side * 0.05, 0.035, -0.035),
+    );
+    // Horns sweeping up and back over the neck
+    face.push(
+      horn(
+        [
+          v3(side * 0.028, 0.055, -0.03),
+          v3(side * 0.038, 0.11, -0.07),
+          v3(side * 0.05, 0.13, -0.15),
+          v3(side * 0.058, 0.11, -0.22),
+        ],
+        0.017,
+        srgb(0x9c8c76),
+        srgb(0x4a4036),
+        detail,
+      ),
+    );
+  }
+  // The beard, a tuft hanging from the chin
+  face.push(
+    coat(
+      loft(
+        [
+          ring(0, -0.04, 0.13, 0.018, 0.015),
+          ring(0, -0.08, 0.14, 0.016, 0.012),
+          ring(0, -0.13, 0.12, 0.006, 0.005),
+        ],
+        detail ? 6 : 4,
+        detail ? 2 : 1,
+      ),
+      () => black,
+      -1,
+      1,
+      0,
+    ),
+  );
+  face.push(
+    ...eyePair(
+      v3(0.048, 0.03, 0.03),
+      v3(0.85, 0.15, 0.45),
+      0.021,
+      srgb(0x5a3d12),
+      detail,
+    ),
+  );
+  parts.push(...pose(face, 0.65, v3(0, 1.02, 0.58), head));
   return merge(parts);
 }
 
+// --- Cow --------------------------------------------------------------------
+
 /**
- * A cow of the mountain pastures: a Montbéliarde (red pied, white head) or
- * a Tarine (fawn all over, dark muzzle), a bell on its collar, horns, a
- * tail that swishes at the flies.
+ * A cow of the mountain pastures, deep in the barrel, the hip bones and the
+ * backbone showing, an udder: a Montbéliarde (red pied, white head and
+ * legs, a pale pink muzzle, short horns) or a Tarine (fawn, a black muzzle
+ * ringed with white, dark-rimmed eyes, lyre horns tipped black). A bell on
+ * its collar, a tail that swishes at the flies.
  */
 function cow(variant: number, detail: Detail) {
   const tarine = variant === 1;
-  const red = srgb(0x9a4a2a);
-  const white = srgb(0xf4ede0);
-  const fawn = srgb(0xb88a5c);
-  const coat = (x: number, y: number, z: number) => {
+  const red = srgb(0x9c4526);
+  const white = srgb(0xf3ece0);
+  const fawn = srgb(0xbf8f5e);
+  const dark = srgb(0x2a211d);
+  const coatAt = (x: number, y: number, z: number) => {
     if (tarine)
-      return fawn.clone().lerp(srgb(0x6e5038), Math.max(0, z - 0.6) * 0.5);
-    // Red patches over the back and flanks, white belly, legs and head
-    if (y < 0.72) return white;
-    return noise3(x * 1.6 + 2, y * 1.3, z * 1.2) > -0.12 ? red : white;
+      return fawn
+        .clone()
+        .lerp(srgb(0x8a6040), Math.min(1, Math.max(0, (z - 0.2) * 0.6)))
+        .lerp(srgb(0xe2c49e), y < 0.78 ? 0.45 : 0);
+    // Red over the back in large patches, white belly, legs and face
+    const n = noise3(x * 1.4 + 2, y * 1.1, z * 1.05 + 1);
+    if (y < 0.84 + noise3(z * 2.2, x * 2, 4) * 0.14) return white;
+    return n > -0.18 - (y - 0.8) * 0.35 ? red : white;
   };
-  const head: Anim = [MOTION.graze, 0, 1.18, 0.86];
-  const tail: Anim = [MOTION.tail, 0, 1.36, -1.1];
-  const body = lump(0.5, detail ? 2 : 1, 0.06, 4 + variant);
-  body.scale(1.02, 1.04, 2.15).translate(0, 1.0, -0.05);
-  const hips = lump(0.38, detail ? 1 : 0, 0.05, 2);
-  hips.scale(1.15, 1, 1).translate(0, 1.1, -0.7);
-  const parts = [part(paintBy(merge([body, hips]), coat, 0.45, 1.5), null)];
-  const legColour = tarine ? fawn.clone().multiplyScalar(0.85) : white;
-  parts.push(
-    ...legs(0.3, 0.72, -0.74, 0.7, 0.075, legColour, srgb(0x2a2420), detail),
+  const pivot = v3(0, 1.1, 0.68);
+  const head: Anim = [MOTION.graze, pivot.x, pivot.y, pivot.z];
+  const parts: THREE.BufferGeometry[] = [];
+  const body = loft(
+    [
+      ring(0, 1.15, -1.03, 0.1, 0.1),
+      ring(0, 1.15, -0.96, 0.27, 0.22, 0.32, 2.6),
+      ring(0, 1.12, -0.7, 0.33, 0.26, 0.4, 2.5),
+      ring(0, 1.04, -0.3, 0.38, 0.33, 0.47, 2.3),
+      ring(0, 1.02, 0.15, 0.37, 0.35, 0.46, 2.3),
+      ring(0, 1.05, 0.55, 0.31, 0.33, 0.42, 2.4),
+      ring(0, 1.1, 0.78, 0.22, 0.27, 0.3),
+      ring(0, 1.12, 0.88, 0.1, 0.12, 0.12),
+    ],
+    detail ? 16 : 9,
+    detail ? 2 : 1,
   );
-  parts.push(
-    part(
-      lump(0.15, detail ? 1 : 0, 0.1, 6)
-        .scale(1.2, 0.7, 1)
-        .translate(0, 0.52, -0.52),
-      srgb(0xe7aaa0),
-    ),
-  );
-  // Tail: a cord with a tuft, hinged at the rump
-  parts.push(
-    part(
-      limb(v3(0, 1.36, -1.1), v3(0, 0.66, -1.2), 0.035, 0.025, 5),
-      tarine ? fawn : white,
-      tail,
-    ),
-    part(
-      lump(0.065, 0, 0.3, 8).scale(1, 1.8, 1).translate(0, 0.6, -1.2),
-      srgb(0x2e2420),
-      tail,
-    ),
-  );
-  const neck = lump(0.3, detail ? 1 : 0, 0.05, 3);
-  neck.scale(0.88, 1, 1.15).translate(0, 1.15, 0.95);
-  parts.push(part(paintBy(neck, coat, 0.45, 1.5), null, head));
-  const skull = lump(0.2, detail ? 1 : 0, 0.04, 7);
-  skull.scale(0.95, 1.05, 1.75).rotateX(0.8).translate(0, 1.1, 1.3);
-  parts.push(part(skull, tarine ? fawn : white, head));
-  // The muzzle, pale with a dark nose on the Tarine
-  parts.push(
-    part(
-      lump(0.15, detail ? 1 : 0, 0.03, 9)
-        .scale(1, 0.85, 0.9)
-        .translate(0, 0.86, 1.52),
-      tarine ? srgb(0x3b302b) : srgb(0xe9c8b8),
-      head,
-    ),
-  );
+  parts.push(part(coat(body, coatAt, 0.55, 1.45, 0.3, true), null));
+  // Hip bones and pin bones, and the withers
+  const bones: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1]) {
-    // Horns: short, curving up and forward, pale with dark tips
-    parts.push(
-      part(
-        limb(
-          v3(side * 0.12, 1.34, 1.24),
-          v3(side * 0.3, 1.46, 1.28),
-          0.035,
-          0.012,
-          5,
-          v3(0, 0.05, 0.03),
+    bones.push(
+      lump(0.09, 0, 0.05, 3 + side)
+        .scale(1, 0.5, 1.3)
+        .translate(side * 0.21, 1.31, -0.62),
+      lump(0.05, 0, 0.05, 5 + side).translate(side * 0.11, 1.24, -0.96),
+    );
+  }
+  bones.push(
+    lump(0.14, 0, 0.05, 9).scale(1, 0.6, 1.6).translate(0, 1.33, 0.48),
+  );
+  // Too small to see in the distance
+  if (detail)
+    parts.push(part(coat(merge(bones), coatAt, 0.55, 1.45, 0.3, true), null));
+  // The udder and its four teats, between the hind legs
+  const pink = srgb(0xe8b0a6);
+  parts.push(
+    part(
+      lump(0.16, detail ? 1 : 0, 0.05, 6)
+        .scale(1.15, 0.75, 1.1)
+        .translate(0, 0.66, -0.5),
+      pink,
+    ),
+  );
+  if (detail)
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        parts.push(
+          part(
+            new THREE.CylinderGeometry(0.018, 0.022, 0.08, 6).translate(
+              sx * 0.07,
+              0.54,
+              -0.5 + sz * 0.07,
+            ),
+            pink.clone().multiplyScalar(0.92),
+          ),
+        );
+  // The tail: from the root over the pin bones down to the hocks, a tuft
+  const tail: Anim = [MOTION.tail, 0, 1.3, -1.02];
+  parts.push(
+    part(
+      coat(
+        loft(
+          [
+            ring(0, 1.3, -1.02, 0.045, 0.045),
+            ring(0, 1.15, -1.1, 0.03, 0.03),
+            ring(0, 0.85, -1.12, 0.025, 0.025),
+            ring(0, 0.62, -1.11, 0.022, 0.022),
+          ],
+          detail ? 6 : 4,
+          detail ? 2 : 1,
         ),
-        srgb(0xe8dcc0),
-        head,
+        () => (tarine ? fawn : white),
+        0.5,
+        1.4,
       ),
-      part(
-        ball(0.08, side * 0.24, 1.24, 1.2, 6, v3(1.7, 0.5, 0.9), side * -0.3),
-        tarine ? fawn : white,
-        head,
+      null,
+      tail,
+    ),
+    part(
+      lump(0.06, detail ? 1 : 0, 0.3, 8)
+        .scale(1, 2, 1)
+        .translate(0, 0.52, -1.11),
+      tarine ? dark : srgb(0xf8f3ea),
+      tail,
+    ),
+  );
+  // Legs: elbow and knee in front, stifle and hock (bending back) behind
+  const legAt = (x: number, y: number, z: number) =>
+    y > 0.95
+      ? coatAt(x, y, z)
+      : tarine
+        ? fawn.clone().multiplyScalar(0.92)
+        : white;
+  for (const side of [-1, 1]) {
+    const x = side * 0.24;
+    parts.push(
+      ...hoofedLeg(
+        [
+          v3(x * 0.85, 0.98, 0.55),
+          v3(x, 0.76, 0.58),
+          v3(x, 0.44, 0.6),
+          v3(x, 0.12, 0.63),
+        ],
+        [0.14, 0.1, 0.072, 0.062],
+        legAt,
+        srgb(0x2e2723),
+        detail,
+      ),
+      ...hoofedLeg(
+        [
+          v3(x * 0.92, 1.02, -0.62),
+          v3(x, 0.8, -0.56),
+          v3(x, 0.5, -0.82),
+          v3(x, 0.12, -0.76),
+        ],
+        [0.18, 0.13, 0.075, 0.062],
+        legAt,
+        srgb(0x2e2723),
+        detail,
       ),
     );
   }
-  parts.push(...eyes(0.12, 1.22, 1.33, 0.032, head, detail));
-  // Collar and bell
+  // The neck, deep with its dewlap, rising from inside the shoulders
+  const neck = loft(
+    [
+      ring(0, 1.08, 0.62, 0.23, 0.28, 0.36),
+      ring(0, 1.1, 0.88, 0.19, 0.22, 0.3),
+      ring(0, 1.13, 1.08, 0.16, 0.18, 0.22),
+      ring(0, 1.15, 1.22, 0.13, 0.15, 0.17),
+    ],
+    detail ? 14 : 8,
+    detail ? 2 : 1,
+  );
+  parts.push(part(coat(neck, coatAt, 0.55, 1.45, 0.3, true), null, head));
+  // Collar and bell, on the neck: they graze with it. The collar is a band
+  // a little proud of the neck all round, the bell hung from its bottom
+  const collar = (dz: number, out: number) =>
+    ring(0, 1.118, 1.0 + dz, 0.178 + out, 0.196 + out, 0.252 + out);
   parts.push(
     part(
-      new THREE.TorusGeometry(0.26, 0.03, 5, detail ? 18 : 10)
-        .scale(1, 1.2, 1)
-        .rotateX(Math.PI / 2 - 0.5)
-        .translate(0, 1.0, 1.02),
+      loft(
+        [
+          collar(-0.035, 0.012),
+          collar(-0.03, 0.03),
+          collar(0.03, 0.03),
+          collar(0.035, 0.012),
+        ],
+        detail ? 14 : 8,
+      ),
       srgb(0x5a3a26),
       head,
     ),
     part(
-      new THREE.CylinderGeometry(0.06, 0.1, 0.17, detail ? 10 : 6).translate(
+      new THREE.CylinderGeometry(0.05, 0.085, 0.14, detail ? 10 : 6).translate(
         0,
-        0.72,
-        1.14,
+        1.118 - 0.252 - 0.03 - 0.06,
+        1.0,
       ),
       srgb(0xd8a63a),
       head,
     ),
   );
+
+  // The head, in its own frame: nose along +z
+  const face: THREE.BufferGeometry[] = [];
+  const muzzle = tarine ? dark : srgb(0xe8c2b2);
+  const skull = loft(
+    [
+      ring(0, 0.03, -0.14, 0.09, 0.08),
+      ring(0, 0.04, -0.09, 0.16, 0.13, 0.13, 2.4),
+      ring(0, 0.02, 0.05, 0.15, 0.12, 0.13, 2.4),
+      ring(0, -0.01, 0.2, 0.11, 0.1, 0.11, 2.4),
+      ring(0, -0.02, 0.33, 0.11, 0.1, 0.1, 2.8),
+      ring(0, -0.03, 0.4, 0.105, 0.085, 0.09, 2.8),
+      ring(0, -0.035, 0.43, 0.07, 0.05, 0.06, 2.4),
+    ],
+    detail ? 14 : 8,
+    detail ? 2 : 1,
+  );
+  face.push(
+    coat(
+      skull,
+      (x, y, z) => {
+        if (z > 0.33) return muzzle;
+        // The Tarine's pale ring round its muzzle and its dark-rimmed eyes
+        if (tarine && z > 0.27) return srgb(0xf0e2c8);
+        if (tarine && Math.hypot(Math.abs(x) - 0.13, y - 0.04, z - 0.0) < 0.06)
+          return dark;
+        return tarine ? fawn : white;
+      },
+      -0.15,
+      0.15,
+      0.18,
+    ),
+  );
+  if (detail)
+    for (const side of [-1, 1])
+      face.push(
+        fill(
+          ball(
+            0.02,
+            side * 0.045,
+            -0.01,
+            0.438,
+            6,
+            v3(1.4, 0.8, 0.5),
+            side * 0.4,
+          ),
+          srgb(0x140f0d),
+        ),
+      );
+  for (const side of [-1, 1]) {
+    // Ears out level, under the horns
+    face.push(
+      ear(
+        side,
+        0.18,
+        0.08,
+        -0.05,
+        0.15,
+        tarine ? fawn : white,
+        srgb(0xe6b8a8),
+        detail,
+      ).translate(side * 0.13, 0.03, -0.08),
+    );
+    // Horns: the Montbéliarde's short and forward, the Tarine's lyre
+    const hornPoints = tarine
+      ? [
+          v3(side * 0.12, 0.1, -0.1),
+          v3(side * 0.2, 0.15, -0.08),
+          v3(side * 0.24, 0.25, -0.04),
+          v3(side * 0.21, 0.34, 0.0),
+        ]
+      : [
+          v3(side * 0.12, 0.1, -0.1),
+          v3(side * 0.2, 0.13, -0.07),
+          v3(side * 0.24, 0.17, 0.0),
+          v3(side * 0.24, 0.22, 0.05),
+        ];
+    face.push(
+      horn(
+        hornPoints,
+        0.032,
+        srgb(0xeee3c8),
+        tarine ? srgb(0x1e1a18) : srgb(0x9a8a6c),
+        detail,
+      ),
+    );
+  }
+  // A curly forelock between the horns
+  face.push(
+    coat(
+      lump(0.07, detail ? 1 : 0, 0.25, 4)
+        .scale(1.2, 0.6, 1)
+        .translate(0, 0.13, -0.06),
+      () => (tarine ? fawn.clone().multiplyScalar(1.08) : white),
+      -1,
+      1,
+      0,
+    ),
+  );
+  face.push(
+    ...eyePair(
+      v3(0.142, 0.05, 0.02),
+      v3(0.85, 0.12, 0.5),
+      0.037,
+      srgb(0x2a1a10),
+      detail,
+    ),
+  );
+  parts.push(...pose(face, 0.85, v3(0, 1.12, 1.32), head));
   return merge(parts);
 }
 
@@ -654,19 +1484,58 @@ function gull(detail: Detail) {
   const white = srgb(0xf7f6f2);
   const grey = srgb(0xaab4bd);
   const tip = srgb(0x26282c);
+  // Body and head in one smooth loft: a teardrop, the head round on its
+  // short neck; a grey mantle over the back where the wings fold
+  const mantle = srgb(0xc4ccd3);
+  const body = loft(
+    [
+      ring(0, 0.01, -0.2, 0.02, 0.012),
+      ring(0, 0.01, -0.12, 0.05, 0.045, 0.045),
+      ring(0, 0.0, 0.0, 0.075, 0.068, 0.07),
+      ring(0, 0.01, 0.12, 0.062, 0.06, 0.06),
+      ring(0, 0.035, 0.2, 0.045, 0.045, 0.045),
+      ring(0, 0.05, 0.25, 0.055, 0.055, 0.05),
+      ring(0, 0.05, 0.31, 0.04, 0.04, 0.035),
+    ],
+    detail ? 10 : 6,
+    detail ? 2 : 1,
+  );
   const parts = [
-    part(lump(0.1, detail ? 1 : 0, 0.05, 3).scale(0.8, 0.75, 2.3), white),
-    part(ball(0.07, 0, 0.04, 0.23, detail ? 10 : 6), white),
     part(
-      new THREE.ConeGeometry(0.018, 0.09, 5)
+      coat(
+        body,
+        (_x, y, z) => (y > 0.04 && z < 0.16 && z > -0.14 ? mantle : white),
+        -0.08,
+        0.08,
+        0.15,
+        true,
+      ),
+      null,
+    ),
+    // The beak, yellow with the red spot on the lower tip
+    part(
+      new THREE.ConeGeometry(0.016, 0.08, detail ? 6 : 4)
         .rotateX(Math.PI / 2)
-        .translate(0, 0.03, 0.33),
+        .translate(0, 0.045, 0.37),
       srgb(0xf2c230),
     ),
   ];
-  if (detail)
+  if (detail) {
+    parts.push(part(ball(0.006, 0, 0.037, 0.375, 5), srgb(0xd8402e)));
     for (const side of [-1, 1])
-      parts.push(part(ball(0.012, side * 0.045, 0.06, 0.27, 5), tip));
+      parts.push(
+        part(ball(0.011, side * 0.04, 0.065, 0.3, 6), srgb(0x1b1a1c)),
+        part(ball(0.003, side * 0.047, 0.07, 0.307, 4), srgb(0xffffff)),
+      );
+    // Pink feet tucked under the tail
+    for (const side of [-1, 1])
+      parts.push(
+        part(
+          ball(0.014, side * 0.025, -0.055, -0.1, 5, v3(1, 0.5, 1.8)),
+          srgb(0xe29a8a),
+        ),
+      );
+  }
   // The tail: a flat wedge
   const tail = new THREE.BufferGeometry();
   tail.setAttribute(
@@ -677,49 +1546,46 @@ function gull(detail: Detail) {
     ),
   );
   parts.push(part(tail, white));
-  // Wings: inner and outer panels, hinged at the shoulder
+  // Wings: slim, a rounded leading edge, bent back at the wrist, hinged at
+  // the shoulder; grey with a white trailing edge and black tips
   for (const side of [-1, 1]) {
-    const wing = new THREE.BufferGeometry();
-    const p = [
-      [0.04, 0.02, 0.08],
-      [0.04, 0.02, -0.1],
-      [0.34, 0.07, 0.07],
-      [0.34, 0.07, -0.13],
-      [0.52, 0.04, 0.0],
-      [0.52, 0.04, -0.1],
-      [0.66, 0.01, -0.05],
-    ].map(([x, y, z]) => [x * side, y, z]);
-    const tri = (a: number, b: number, c: number) => [
-      ...p[a],
-      ...p[b],
-      ...p[c],
+    const span: [number, number, number, number][] = [
+      // x, y, z of the wing's middle, half the chord
+      [0.03, 0.03, -0.01, 0.07],
+      [0.22, 0.06, -0.01, 0.08],
+      [0.4, 0.065, -0.035, 0.068],
+      [0.55, 0.045, -0.08, 0.045],
+      [0.68, 0.02, -0.13, 0.012],
     ];
-    wing.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute(
-        [
-          ...tri(0, 1, 2),
-          ...tri(1, 3, 2),
-          ...tri(2, 3, 4),
-          ...tri(3, 5, 4),
-          ...tri(4, 5, 6),
-        ],
-        3,
+    const wing = loft(
+      span.map(([x, y, z, chord]) => ({
+        // Built on its own side: the loft turns its faces outward itself
+        c: v3(x * side, y, z),
+        rx: chord,
+        up: 0.012,
+        down: 0.006,
+      })),
+      detail ? 8 : 4,
+      detail ? 2 : 1,
+    );
+    parts.push(
+      part(
+        coat(
+          wing,
+          (x, _y, z) => {
+            const out = Math.abs(x);
+            if (out > 0.5) return tip;
+            const trailing = z < -0.06 - out * 0.05;
+            return trailing ? srgb(0xf2f3f4) : grey;
+          },
+          -0.1,
+          0.1,
+          0.1,
+        ),
+        null,
+        [MOTION.wing, side * 0.04, 0.02, 0],
       ),
     );
-    wing.computeVertexNormals();
-    const colours = new Float32Array(15 * 3);
-    for (let v = 0; v < 15; v += 1) {
-      const c =
-        v >= 12
-          ? tip
-          : v >= 9 && v % 3 !== 0
-            ? grey.clone().lerp(tip, 0.4)
-            : grey;
-      colours.set([c.r, c.g, c.b], v * 3);
-    }
-    wing.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-    parts.push(part(wing, null, [MOTION.wing, side * 0.04, 0.02, 0]));
   }
   return merge(parts);
 }
@@ -754,7 +1620,7 @@ mat3 faunaMotion(float t, float phase) {
     // Head down to the grass for a while, nibbling, then up to look around
     float c = fract(t / 11.0 + phase);
     float down = smoothstep(0.08, 0.18, c) * (1.0 - smoothstep(0.62, 0.74, c));
-    return faunaRotX(down * (1.2 + sin(t * 7.0 + phase * 40.0) * 0.06));
+    return faunaRotX(down * (1.32 + sin(t * 7.0 + phase * 40.0) * 0.05));
   }
   if (kind < 2.5) {
     float flies = smoothstep(0.2, 0.9, sin(t * 0.37 + phase * 9.0));

@@ -439,7 +439,7 @@ export const STRUCTURE_MODELS: Record<
   },
   Arch: {
     family: 'roadside',
-    build: () => inflatableArch(ROAD_HALF_WIDTH * 2 + 3, 'OpenAthlete World'),
+    build: () => inflatableArch(ROAD_HALF_WIDTH * 2 + 3),
   },
   ColSign: { family: 'roadside', build: () => colSign('Col du Pic', 660) },
   KmStone: {
@@ -629,11 +629,8 @@ export function buildStructures(
       sign.position.set(x + 8, ground.height(x + 8, z), z);
       sign.rotation.y = Math.PI * 0.15;
       group.add(sign);
-      // A banner arch across the road at the top
-      const top = inflatableArch(
-        ROAD_HALF_WIDTH * 2 + 3,
-        PLACE_NAMES[node.id] ?? node.id,
-      );
+      // An arch across the road at the top
+      const top = inflatableArch(ROAD_HALF_WIDTH * 2 + 3);
       top.position.set(x, ground.height(x, z), z);
       const road =
         roads.find((r) => r.edge.to === node.id) ??
@@ -659,10 +656,7 @@ export function buildStructures(
       const road = roads.find((r) => r.edge.from === node.id);
       if (road) {
         const [tx, tz] = heading(road, 6);
-        const start = inflatableArch(
-          ROAD_HALF_WIDTH * 2 + 3,
-          'OpenAthlete World',
-        );
+        const start = inflatableArch(ROAD_HALF_WIDTH * 2 + 3);
         start.position.set(road.xs[6], road.ys[6] - 0.1, road.zs[6]);
         start.rotation.y = Math.atan2(tx, tz);
         start.traverse((child) => {

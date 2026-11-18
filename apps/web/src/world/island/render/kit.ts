@@ -358,43 +358,68 @@ function poplar(seed: number, detail: Detail) {
   return merge(parts);
 }
 
-/** Plane tree bark: pale camouflage flakes over grey-green and olive */
-function camouflage(geometry: THREE.BufferGeometry, random: Random) {
-  const g = shade(facet(geometry), BARK.dark, BARK.light, {
-    random,
-    perFace: true,
-  });
-  const positions = g.getAttribute('position');
-  const colours = g.getAttribute('color') as THREE.BufferAttribute;
-  const cream = srgb(0xddd6bb);
-  const sage = srgb(0xa3a688);
-  const brown = srgb(0x7b7056);
+/**
+ * Plane tree bark, the way it peels: a smooth trunk in a jigsaw of rounded
+ * patches, cream where the bark has just shed, pale olive and grey-green
+ * where it is older, a few ochre flakes; the patches' edges soft, the
+ * colours blended per vertex over a finely divided, smooth-shaded trunk.
+ */
+function camouflage(geometry: THREE.BufferGeometry, seed: number) {
+  const g = mergeVertices(geometry);
+  g.computeVertexNormals();
+  const flat = g.toNonIndexed();
+  const positions = flat.getAttribute('position');
+  const colours = new Float32Array(positions.count * 3);
+  const cream = srgb(0xe4ddc2);
+  const olive = srgb(0xb5b28a);
+  const grey = srgb(0x8d9179);
+  const ochre = srgb(0xc6a46c);
   const c = new THREE.Color();
-  for (let i = 0; i < positions.count; i += 3) {
-    let x = 0;
-    let y = 0;
-    let z = 0;
-    for (let k = 0; k < 3; k += 1) {
-      x += positions.getX(i + k) / 3;
-      y += positions.getY(i + k) / 3;
-      z += positions.getZ(i + k) / 3;
-    }
-    const n = noise3(x * 3.1, y * 1.6, z * 3.1);
-    c.copy(n > 0.18 ? cream : n > -0.22 ? sage : brown);
-    // Darker at the foot, where the soil splashes
-    c.multiplyScalar(0.72 + 0.28 * Math.min(1, Math.max(0, y / 2)));
-    for (let k = 0; k < 3; k += 1) colours.setXYZ(i + k, c.r, c.g, c.b);
+  const blend = (edge: number, value: number) =>
+    Math.min(1, Math.max(0, (value - edge) / 0.08 + 0.5));
+  for (let i = 0; i < positions.count; i += 1) {
+    const x = positions.getX(i);
+    const y = positions.getY(i);
+    const z = positions.getZ(i);
+    // Patches a hand or two across, a little taller than wide
+    const n = noise3(x * 2.4 + seed, y * 1.5, z * 2.4);
+    const m = noise3(x * 5.1, y * 3.2 + seed, z * 5.1);
+    c.copy(grey)
+      .lerp(olive, blend(-0.25, n))
+      .lerp(cream, blend(0.12, n + m * 0.25))
+      .lerp(ochre, blend(0.55, m) * 0.6);
+    // Darker at the foot, where the soil splashes, and in the forks
+    c.multiplyScalar(0.7 + 0.3 * Math.min(1, Math.max(0, (y + 0.3) / 2.2)));
+    colours.set([c.r, c.g, c.b], i * 3);
   }
-  return g;
+  flat.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return flat;
 }
 
-/** A plane tree: a tall, clear, mottled trunk and a broad, high crown */
+/** A plane tree: a tall, clear, smooth trunk in patches, a broad high crown */
 function plane(seed: number, detail: Detail) {
   const random = rng(seed);
   const height = 12 + random() * 3;
   const top = v3(0.15, height * 0.44, 0);
-  const segments = detail ? 9 : 5;
-  const wood = [limb(v3(0, -0.3, 0), top, 0.6, 0.44, segments, v3(0.15, 0, 0))];
+  const segments = detail === 2 ? 14 : detail ? 10 : 6;
+  const rings = detail === 2 ? 14 : 4;
+  // The trunk flares a little into its roots
+  const trunk = limb(
+    v3(0, -0.3, 0),
+    top,
+    0.62,
+    0.42,
+    segments,
+    v3(0.15, 0, 0),
+    rings,
+  );
+  const p = trunk.getAttribute('position');
+  for (let i = 0; i < p.count; i += 1) {
+    const y = p.getY(i);
+    const flare = 1 + 0.35 * Math.max(0, 1 - (y + 0.3) / 1.2) ** 2;
+    p.setXYZ(i, p.getX(i) * flare, y, p.getZ(i) * flare);
+  }
+  const wood = [trunk];
   for (let b = 0; b < 4; b += 1) {
     const angle = (b / 4) * Math.PI * 2 + random() * 0.7;
     const tip = v3(
@@ -403,11 +428,19 @@ function plane(seed: number, detail: Detail) {
       Math.sin(angle) * (2.4 + random() * 0.8),
     );
     wood.push(
-      limb(v3(top.x, top.y - 0.3, 0), tip, 0.32, 0.12, segments, v3(0, 0.5, 0)),
+      limb(
+        v3(top.x, top.y - 0.4, 0),
+        tip,
+        0.33,
+        0.12,
+        segments,
+        v3(0, 0.5, 0),
+        detail === 2 ? 8 : 4,
+      ),
     );
   }
   return merge([
-    camouflage(merge(wood), random),
+    camouflage(merge(wood), seed),
     crown(
       random,
       lower(detail),

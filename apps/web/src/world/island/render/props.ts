@@ -20,7 +20,7 @@ import {
   windowParts,
 } from './buildings';
 import type { NatureSet } from './kit';
-import { block, merge, softBlock, srgb } from './shapes';
+import { block, limb, merge, softBlock, srgb } from './shapes';
 
 /**
  * The island's props: everything built that is not a house. Village
@@ -560,7 +560,7 @@ export function chapel(): THREE.BufferGeometry {
   const roof = ROOFS[1];
   const parts: THREE.BufferGeometry[] = [
     paint(block(W, wallH + 1, D, 0, -1, 0), wall, GRAIN.plaster),
-    paint(block(W + 0.16, 0.6, D + 0.16, 0, -0.2, 0), STONE_DARK, GRAIN.stone),
+    paint(block(W + 0.18, 0.6, D + 0.18, 0, -0.2, 0), STONE_DARK, GRAIN.stone),
     tiledRoof(D, W, rise, roof, wall, wallH, {
       tiles: GRAIN.tilesAcross,
       // A short overhang: the bell gable stands proud of it
@@ -918,7 +918,8 @@ export function bridge(
     ),
   );
   // A string course at the deck, then the parapets with their copings
-  const run = length + 2 * ext;
+  // A hair short of the abutments' ends, not in their plane
+  const run = length + 2 * ext - 0.04;
   parts.push(
     paint(block(run, 0.22, W + 0.16, 0, top - 0.35, 0), STONE, GRAIN.stone),
   );
@@ -1193,18 +1194,18 @@ export function utilityPole(): THREE.BufferGeometry {
       srgb(0x3b3029),
     ),
     paint(block(1.8, 0.12, 0.12, 0, 7.5, 0.14), pole, GRAIN.wood),
-    // Braces from the pole up to the arm
-    paint(
-      block(0.05, 0.8, 0.05, 0, 0, 0)
-        .rotateZ(0.75)
-        .translate(-0.22, 6.95, 0.14),
-      IRON,
-    ),
-    paint(
-      block(0.05, 0.8, 0.05, 0, 0, 0)
-        .rotateZ(-0.75)
-        .translate(0.22, 6.95, 0.14),
-      IRON,
+    // Braces from the pole's face up to the underside of the arm
+    ...[-1, 1].map((side) =>
+      paint(
+        limb(
+          new THREE.Vector3(side * 0.06, 6.85, 0.1),
+          new THREE.Vector3(side * 0.62, 7.46, 0.14),
+          0.028,
+          0.028,
+          5,
+        ),
+        IRON,
+      ),
     ),
   ];
   for (const [x, y] of POLE_WIRES) {
@@ -1435,13 +1436,16 @@ export function villageSign(name: string, end = false): THREE.Object3D {
         c.strokeStyle = '#d42a26';
         c.lineWidth = h * 0.1;
         c.beginPath();
-        c.moveTo(h * 0.25, h * 0.85);
-        c.lineTo(w - h * 0.25, h * 0.15);
+        // Corner to corner of the red border, into it at both ends
+        c.lineCap = 'butt';
+        c.moveTo(h * 0.06, h * 0.94);
+        c.lineTo(w - h * 0.06, h * 0.06);
         c.stroke();
       }
     }),
   );
-  face.position.set(0, y + height / 2, 0.002);
+  // A centimetre proud of the panel: no flicker between the two at a distance
+  face.position.set(0, y + height / 2, 0.01);
   group.add(face);
   return group;
 }
@@ -1655,15 +1659,36 @@ export function bench(): THREE.BufferGeometry {
 /** A village bus stop: plastered walls, a tiled roof, a bench, the sign */
 export function busShelter(): THREE.BufferGeometry {
   const wall = WALLS[1];
+  // The roof's underside falls to the front: y = 2.478 - 0.224 z
+  const pitch = 0.22;
+  const under = (z: number) =>
+    2.55 - 0.07 / Math.cos(pitch) - Math.tan(pitch) * z;
+  // Walls rise a few centimetres into the roof slab: no gap, nothing through
+  const top = (z: number) => under(z) + 0.04;
   const parts: THREE.BufferGeometry[] = [
     paint(block(3.2, 0.12, 1.8, 0, -0.05, 0), STONE_DARK, GRAIN.stone),
-    paint(block(3.0, 2.4, 0.2, 0, 0, -0.7), wall, GRAIN.plaster),
-    paint(block(0.2, 2.4, 1.2, -1.4, 0, -0.1), wall, GRAIN.plaster),
-    paint(block(0.2, 2.4, 1.2, 1.4, 0, -0.1), wall, GRAIN.plaster),
+    // Between the side walls, not overlapping them
+    paint(block(2.6, top(-0.8), 0.2, 0, 0, -0.7), wall, GRAIN.plaster),
   ];
+  // Side walls cut to the roof's slope
+  for (const x of [-1.4, 1.4]) {
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.8, 0);
+    shape.lineTo(0.5, 0);
+    shape.lineTo(0.5, top(0.5));
+    shape.lineTo(-0.8, top(-0.8));
+    shape.lineTo(-0.8, 0);
+    const side = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.2,
+      bevelEnabled: false,
+    });
+    // Its profile in z (shape x) and y, its thickness along x
+    side.rotateY(-Math.PI / 2).translate(x + 0.1, 0, 0);
+    parts.push(paint(side, wall, GRAIN.plaster));
+  }
   // A lean-to roof of tiles, falling to the front
   const roof = block(3.5, 0.14, 1.9, 0, 0, 0);
-  roof.rotateX(0.22).translate(0, 2.55, -0.05);
+  roof.rotateX(pitch).translate(0, 2.55, 0);
   parts.push(paint(roof, ROOFS[0], GRAIN.tiles));
   parts.push(
     paint(
@@ -2252,7 +2277,7 @@ export function lavoir(): THREE.BufferGeometry {
     .rotateY(-Math.PI / 2)
     .translate(0.4, 0, 0);
   const parts: THREE.BufferGeometry[] = [
-    paint(block(W + 0.4, 0.15, 3.6, 0, -0.05, 0.2), STONE_DARK, GRAIN.stone),
+    paint(block(W + 0.5, 0.15, 3.6, 0, -0.05, 0.2), STONE_DARK, GRAIN.stone),
     // The back wall runs up into the roof
     paint(block(W + 0.4, 3.85, 0.4, 0, -0.3, -1.6), stone, GRAIN.stone),
     // The side walls, cut to the roof's slope
