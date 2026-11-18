@@ -90,6 +90,9 @@ const depthBase = new THREE.MeshDepthMaterial({
   depthPacking: THREE.RGBADepthPacking,
 });
 
+/** Instances sorted per frame at most, all layers' passes each */
+const INSTANCES_PER_FRAME = 6000;
+
 /** Re-sort the instances after the camera moved this far, m */
 const RESORT_AFTER = 8;
 
@@ -192,10 +195,35 @@ export class ScatterLayer {
     }
   }
 
+  /** Models still to sort in the current pass, and where it is centred */
+  private queue: string[] = [];
+  private centre = new THREE.Vector2();
+
+  /**
+   * Sorts the instances into their bands around (x, z). The work is spread
+   * over frames: a pass sorts a few thousand instances a frame, model by
+   * model, so no frame stalls (a whole pass at once took 50 ms, a hitch
+   * every 8 m). The bands' margins cover the few metres ridden meanwhile.
+   */
   update(x: number, z: number, force = false) {
-    if (!force && this.last.distanceTo(new THREE.Vector2(x, z)) < RESORT_AFTER)
-      return;
-    this.last.set(x, z);
+    if (
+      !this.queue.length &&
+      (force || this.last.distanceTo(new THREE.Vector2(x, z)) >= RESORT_AFTER)
+    ) {
+      this.last.set(x, z);
+      this.centre.set(x, z);
+      this.queue = [...this.byModel.keys()];
+    }
+    let budget = force ? Infinity : INSTANCES_PER_FRAME;
+    while (this.queue.length && budget > 0) {
+      const name = this.queue.shift()!;
+      budget -= this.sortModel(name, this.centre.x, this.centre.y);
+    }
+  }
+
+  /** One model's instances into its bands; returns how many it looked at */
+  private sortModel(name: string, x: number, z: number): number {
+    const { placements, matrices, drops } = this.byModel.get(name)!;
     // Each band takes the instances over its whole range, its fades and a
     // margin included: across a hand-over an instance is in both
     const ranges = this.fades.map((fade, b) => [
@@ -204,43 +232,45 @@ export class ScatterLayer {
     ]);
     const farthest = ranges[ranges.length - 1][1];
     const morphFrom = MORPH.start * MORPH.start;
-    for (const [name, { placements, matrices, drops }] of this.byModel) {
-      const batches = this.batches.get(name)!;
-      for (const batch of batches) batch.count = 0;
-      for (let i = 0; i < placements.length; i += 1) {
-        const dx = placements[i].x - x;
-        const dz = placements[i].z - z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > farthest) continue;
-        // Far off, down (or up) onto the coarse ground with the terrain
-        let settle = 0;
-        if (this.settle && d2 > morphFrom) {
-          if (Number.isNaN(drops[i]))
-            drops[i] = this.settle(placements[i].x, placements[i].z);
-          settle = drops[i] * morphAt(Math.sqrt(d2));
-        }
-        for (let b = 0; b < ranges.length; b += 1) {
-          if (d2 < ranges[b][0] || d2 > ranges[b][1]) continue;
-          const batch = batches[b];
-          batch.matrices.set(
-            matrices.subarray(i * 16, i * 16 + 16),
-            batch.count * 16,
-          );
-          batch.matrices[batch.count * 16 + 13] += settle;
-          batch.count += 1;
-        }
+    const batches = this.batches.get(name)!;
+    for (const batch of batches) batch.count = 0;
+    for (let i = 0; i < placements.length; i += 1) {
+      const dx = placements[i].x - x;
+      const dz = placements[i].z - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > farthest) continue;
+      // Far off, down (or up) onto the coarse ground with the terrain
+      let settle = 0;
+      if (this.settle && d2 > morphFrom) {
+        if (Number.isNaN(drops[i]))
+          drops[i] = this.settle(placements[i].x, placements[i].z);
+        settle = drops[i] * morphAt(Math.sqrt(d2));
       }
-      for (const batch of batches)
-        for (const mesh of batch.meshes) {
-          mesh.instanceMatrix.array.set(
-            batch.matrices.subarray(0, batch.count * 16),
-          );
-          mesh.instanceMatrix.needsUpdate = true;
-          mesh.count = batch.count;
-          // Nothing to draw: no draw call at all
-          mesh.visible = batch.count > 0;
-        }
+      for (let b = 0; b < ranges.length; b += 1) {
+        if (d2 < ranges[b][0] || d2 > ranges[b][1]) continue;
+        const batch = batches[b];
+        batch.matrices.set(
+          matrices.subarray(i * 16, i * 16 + 16),
+          batch.count * 16,
+        );
+        batch.matrices[batch.count * 16 + 13] += settle;
+        batch.count += 1;
+      }
     }
+    for (const batch of batches)
+      for (const mesh of batch.meshes) {
+        mesh.instanceMatrix.array.set(
+          batch.matrices.subarray(0, batch.count * 16),
+        );
+        // Only what is drawn goes up to the GPU
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, batch.count * 16);
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.count = batch.count;
+        // Nothing to draw: no draw call at all
+        mesh.visible = batch.count > 0;
+      }
+    return placements.length;
   }
 
   setShadows(on: boolean) {

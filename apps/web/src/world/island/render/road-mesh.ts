@@ -6,6 +6,11 @@ import { type Ground, MORPH_GLSL } from '../ground';
 import { NODES } from '../plan';
 import { ROAD_HALF_WIDTH, type RoadSegment, junctions } from '../roads';
 import { withAtmosphere } from './atmosphere';
+import {
+  GROUND_TILE_SIZE,
+  SURFACE_GLSL,
+  withSurfaces,
+} from './ground-textures';
 import { NOISE_GLSL } from './shared';
 
 /**
@@ -43,7 +48,9 @@ const ROAD_GLSL = /* glsl */ `
 varying vec2 vRoadUv;
 varying vec4 vRoadInfo;
 varying vec3 vRoadWorld;
+vec3 islandRoadRelief = vec3(0.0);
 ${NOISE_GLSL}
+${SURFACE_GLSL}
 `;
 
 function roadMaterial(offset: number) {
@@ -57,6 +64,7 @@ function roadMaterial(offset: number) {
   });
   material.onBeforeCompile = (shader) => {
     withAtmosphere(shader);
+    withSurfaces(shader);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -81,6 +89,11 @@ vRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ROAD_GLSL}`)
       .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+normal = normalize(normal + (viewMatrix * vec4(islandRoadRelief, 0.0)).xyz);`,
+      )
+      .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 {
@@ -95,28 +108,28 @@ vRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
   // Inside a junction its own surface is drawn: the ribbons stop at its mouths
   if (!junction && mouth < -0.25) discard;
 
-  // The aggregate's grain, from the world: seamless from road to junction
-  float grain = islandNoise(w * 1.3) * 0.5 + islandNoise(w * 5.3) * 0.33 + islandNoise(w * 19.0) * 0.17;
-  vec3 tarmac = vec3(0.125, 0.13, 0.14) * (0.84 + 0.3 * grain);
-  // Stretches resurfaced at different times, from the world: seamless
-  tarmac *= 0.93 + 0.12 * islandNoise(w * 0.011);
+  // The asphalt's aggregate, from a painted texture: no aliasing at a
+  // grazing angle, seamless from road to junction
+  vec3 aggregate;
+  vec4 roadRelief = islandLayer(w / ${GROUND_TILE_SIZE[4].toFixed(2)}, 4.0, aggregate);
+  vec3 tarmac = vec3(0.13, 0.135, 0.145) * aggregate;
+  // Stretches resurfaced at different times: broad and soft
+  tarmac *= 0.92 + 0.14 * islandNoise(w * 0.011);
   // The road's own wear fades out into a junction, which has none of it
   float detail = junction ? 0.0 : smoothstep(0.0, 10.0, mouth);
-  // Repairs: rectangles of fresher, darker asphalt
-  vec2 cell = floor(vec2(u * 2.0, v / 7.0));
-  if (islandNoise(cell * 1.73 + 4.1) > 0.84) tarmac *= 1.0 - 0.09 * detail;
-  // Cracks, sealed with tar, where the road is old
-  float crack = 1.0 - smoothstep(0.0, 0.015, abs(islandNoise(w * 0.42) - 0.5));
-  tarmac *= 1.0 - crack * 0.18 * detail * smoothstep(0.62, 0.78, islandNoise(w * 0.04 + 9.0));
+  // Repairs: patches of darker, fresher asphalt with soft edges
+  float repair = smoothstep(0.62, 0.66, islandNoise(w * vec2(0.09, 0.09) + 3.7));
+  tarmac *= 1.0 - 0.14 * repair * detail;
   if (!junction) {
-    // Wheels polish two tracks a lane; engines drip between them
+    // Wheels polish two tracks a lane, paler; oil darkens the middle
     float lane = fract(u * 2.0);
-    float tracks = smoothstep(0.1, 0.0, abs(lane - 0.27)) + smoothstep(0.1, 0.0, abs(lane - 0.73));
-    float drip = smoothstep(0.07, 0.0, abs(lane - 0.5));
-    tarmac *= 1.0 + (tracks * 0.11 - drip * 0.12) * detail;
-    // Dust at the edges, where nothing drives
-    tarmac = mix(tarmac, vec3(0.3, 0.27, 0.22), smoothstep(0.12, 0.0, min(u, 1.0 - u)) * 0.35 * detail);
+    float tracks = smoothstep(0.14, 0.02, abs(lane - 0.27)) + smoothstep(0.14, 0.02, abs(lane - 0.73));
+    float drip = smoothstep(0.09, 0.0, abs(lane - 0.5));
+    tarmac *= 1.0 + (tracks * 0.14 - drip * 0.1) * detail;
+    // Dust and grit swept to the edges
+    tarmac = mix(tarmac, vec3(0.34, 0.31, 0.26) * aggregate, smoothstep(0.1, 0.0, min(u, 1.0 - u)) * 0.45 * detail);
   }
+  islandRoadRelief = vec3(roadRelief.r - 0.5, 0.0, roadRelief.g - 0.5) * 1.2;
   vec3 colour = tarmac;
 
   // The markings, a little worn
@@ -151,8 +164,16 @@ vRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
 
   // Gravel shoulders outside the tarmac; on a junction only its marked band
   float shoulder = junction ? entering : step(u, 0.0) + step(1.0, u);
-  vec3 gravel = vec3(0.44, 0.38, 0.27) * (0.78 + 0.42 * islandNoise(w * 2.7));
-  colour = mix(colour, gravel, clamp(shoulder, 0.0, 1.0));
+  if (shoulder > 0.0) {
+    vec3 stones;
+    vec4 gravelRelief = islandLayer(w / ${GROUND_TILE_SIZE[5].toFixed(2)}, 5.0, stones);
+    // A little grass creeping in at the outer edge
+    float outer = smoothstep(0.0, -0.15, min(u, 1.0 - u) );
+    vec3 gravel = vec3(0.47, 0.41, 0.31) * stones;
+    gravel = mix(gravel, vec3(0.3, 0.42, 0.16) * stones, outer * smoothstep(0.45, 0.7, islandNoise(w * 1.7)) * 0.8);
+    colour = mix(colour, gravel, clamp(shoulder, 0.0, 1.0));
+    islandRoadRelief = mix(islandRoadRelief, vec3(gravelRelief.r - 0.5, 0.0, gravelRelief.g - 0.5) * 2.0, clamp(shoulder, 0.0, 1.0));
+  }
   diffuseColor.rgb = colour;
 }`,
       );
@@ -655,10 +676,11 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
       const v0 = 1 - (word + 1) / rows;
       const v1 = 1 - word / rows;
       const quad = [
-        [corner(-1, -1), [0, v0]],
-        [corner(1, -1), [1, v0]],
-        [corner(1, 1), [1, v1]],
-        [corner(-1, 1), [0, v1]],
+        // Read from below: left to right is the rider's left to right
+        [corner(-1, -1), [1, v0]],
+        [corner(1, -1), [0, v0]],
+        [corner(1, 1), [0, v1]],
+        [corner(-1, 1), [1, v1]],
       ] as const;
       for (const i of [0, 1, 2, 0, 2, 3]) {
         positions.push(...quad[i][0]);

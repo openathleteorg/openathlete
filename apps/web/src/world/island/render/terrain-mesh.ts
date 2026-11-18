@@ -10,7 +10,11 @@ import {
   PARCEL_TEXEL_OFFSET,
 } from '../land';
 import { withAtmosphere } from './atmosphere';
-import { GROUND_TILE_SIZE, groundTextures } from './ground-textures';
+import {
+  GROUND_TILE_SIZE,
+  SURFACE_GLSL,
+  withSurfaces,
+} from './ground-textures';
 import { NOISE_GLSL, islandUniforms, linear } from './shared';
 
 /**
@@ -26,9 +30,9 @@ const GROUND = {
   seabed: linear(0xb9ab7a),
   sandWet: linear(0xd6c08c),
   sand: linear(0xf0dfae),
-  meadowLight: linear(0x9fcd52),
-  meadow: linear(0x7cb444),
-  valley: linear(0x5f9a38),
+  meadowLight: linear(0x8cc544),
+  meadow: linear(0x6aaa36),
+  valley: linear(0x4f9030),
   forestFloor: linear(0x47702c),
   pineFloor: linear(0x6b7438),
   garrigue: linear(0xa8a660),
@@ -95,7 +99,6 @@ function groundColour(
  */
 export function terrainMaterial(
   parcels: THREE.DataTexture,
-  surfaces: THREE.DataArrayTexture,
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -106,7 +109,7 @@ export function terrainMaterial(
     withAtmosphere(shader);
     shader.uniforms.uTime = islandUniforms.uTime;
     shader.uniforms.uParcels = { value: parcels };
-    shader.uniforms.uGround = { value: surfaces };
+    withSurfaces(shader);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -146,31 +149,13 @@ varying vec3 vSurface;
 varying vec3 vIslandWorld;
 varying vec3 vIslandNormal;
 uniform sampler2D uParcels;
-uniform highp sampler2DArray uGround;
 float islandRock = 0.0;
 float islandFarmSoil = 0.0;
 // The ground's relief under this pixel, world x and z: tilts the normal
 vec2 islandRelief = vec2(0.0);
 ${NOISE_GLSL}
 ${PARCEL_GLSL}
-/**
- * A ground layer, tiled without a visible repeat: the tile is shifted by
- * a different offset in each patch of a slow noise, two neighbouring
- * offsets blended (Quilez, "texture repetition"). Gradients are taken from
- * the unshifted coordinates, so the mipmaps stay continuous.
- */
-vec4 islandLayer(vec2 uv, float layer) {
-  vec2 gx = dFdx(uv);
-  vec2 gy = dFdy(uv);
-  float k = islandNoise(uv * 0.13) * 8.0;
-  float i = floor(k);
-  float f = fract(k);
-  vec2 a = sin(vec2(3.0, 7.0) * i);
-  vec2 b = sin(vec2(3.0, 7.0) * (i + 1.0));
-  vec4 ta = textureGrad(uGround, vec3(uv + a, layer), gx, gy);
-  vec4 tb = textureGrad(uGround, vec3(uv + b, layer), gx, gy);
-  return mix(ta, tb, smoothstep(0.2, 0.8, f - 0.1 * dot(ta - tb, vec4(1.0))));
-}
+${SURFACE_GLSL}
 
 // A row pattern: 1 on the rows, 0 between, blurred to its mean when too fine to see
 float islandRows(float across, float width) {
@@ -217,7 +202,7 @@ float islandOrchard(vec2 local, float spacing, float radius) {
         crop3 = mix(soil, vine, islandRows(local.y / 2.6, 0.42));
       } else if (crop == 2) {
         // Olives: grey-green crowns on a grid over dry grass
-        vec3 grass = vec3(0.66, 0.66, 0.42);
+        vec3 grass = vec3(0.47, 0.53, 0.27);
         vec3 crown = vec3(0.33, 0.39, 0.25);
         crop3 = mix(grass, crown, islandOrchard(local, 8.0, 2.4));
       } else if (crop == 3) {
@@ -241,7 +226,7 @@ float islandOrchard(vec2 local, float spacing, float radius) {
       }
       crop3 *= 0.93 + 0.12 * islandNoise(parcel.xy * 13.0 + p * 0.04);
       // Bare soil shows between vines, lavender, olives and in stubble
-      islandFarmSoil = crop == 1 || crop == 4 || crop == 7 ? 0.75 : crop == 2 ? 0.5 : crop == 3 ? 0.3 : 0.0;
+      islandFarmSoil = crop == 1 || crop == 4 ? 0.75 : crop == 7 ? 0.5 : crop == 2 ? 0.3 : crop == 3 ? 0.2 : 0.0;
       // The border: a hedge, a dry-stone wall, or a strip of grass
       vec3 edgeColour = border == 1 ? vec3(0.2, 0.36, 0.13) : border == 2 ? vec3(0.68, 0.64, 0.55) : vec3(0.55, 0.68, 0.3);
       float edgeWidth = border == 0 ? 0.9 : 1.4;
@@ -264,35 +249,34 @@ float islandOrchard(vec2 local, float spacing, float radius) {
     weights.x *= 1.0 - islandRock;
     weights.y *= 1.0 - islandRock;
     weights.w *= 1.0 - islandRock;
-    vec4 g = weights.x > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[0].toFixed(1)}, 0.0) : vec4(0.5, 0.5, 0.5, 0.0);
-    vec4 s = weights.y > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[1].toFixed(1)}, 1.0) : vec4(0.5, 0.5, 0.5, 0.0);
-    vec4 d = weights.w > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[3].toFixed(1)}, 3.0) : vec4(0.5, 0.5, 0.5, 0.0);
+    vec3 tg = vec3(1.0), ts = vec3(1.0), tr = vec3(1.0), td = vec3(1.0);
+    vec4 g = weights.x > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[0].toFixed(2)}, 0.0, tg) : vec4(0.5, 0.5, 0.5, 0.0);
+    vec4 s = weights.y > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[1].toFixed(2)}, 1.0, ts) : vec4(0.5, 0.5, 0.5, 0.0);
+    vec4 d = weights.w > 0.01 ? islandLayer(p / ${GROUND_TILE_SIZE[3].toFixed(2)}, 3.0, td) : vec4(0.5, 0.5, 0.5, 0.0);
     // Rock on cliffs: projected on the face it is, not stretched down it
     vec4 r = vec4(0.5, 0.5, 0.5, 0.0);
     if (weights.z > 0.01) {
       vec3 blend = pow(abs(vIslandNormal), vec3(4.0));
       blend /= blend.x + blend.y + blend.z;
-      vec3 w = vIslandWorld / ${GROUND_TILE_SIZE[2].toFixed(1)};
-      r = islandLayer(w.xz, 2.0) * blend.y + islandLayer(w.zy, 2.0) * blend.x + islandLayer(w.xy, 2.0) * blend.z;
+      vec3 w = vIslandWorld / ${GROUND_TILE_SIZE[2].toFixed(2)};
+      vec3 t1, t2, t3;
+      r = islandLayer(w.xz, 2.0, t1) * blend.y + islandLayer(w.zy, 2.0, t2) * blend.x + islandLayer(w.xy, 2.0, t3) * blend.z;
+      tr = t1 * blend.y + t2 * blend.x + t3 * blend.z;
     }
     // Height blending: where two meet, the higher relief wins
     vec4 h = vec4(g.a, s.a, r.a, d.a) + weights * 1.6;
-    float top = max(max(h.x, h.y), max(h.z, h.w)) - 0.45;
+    float top = max(max(h.x, h.y), max(h.z, h.w)) - 0.3;
     vec4 b = max(h - top, 0.0) * step(0.01, weights);
     b /= max(1e-4, b.x + b.y + b.z + b.w);
     vec4 surface = g * b.x + s * b.y + r * b.z + d * b.w;
-    // Tone: 0.5 leaves the painted colour as it is
-    diffuseColor.rgb *= mix(1.0, surface.b * 2.0, 0.85);
-    // Seen at a grazing angle the fine tufts average out: the same
-    // surfaces, much larger, mottle the meadows and the bare ground in
-    // patches greener or drier, lighter or darker
-    if (b.x + b.y > 0.05) {
-      vec4 broad = islandLayer(p / 17.0, b.x > b.y ? 0.0 : 1.0);
-      float patchTone = (broad.b - 0.5) * 2.0;
-      vec3 dry = diffuseColor.rgb * vec3(1.18, 1.08, 0.78);
-      diffuseColor.rgb = mix(diffuseColor.rgb, dry, clamp(-patchTone * 1.4, 0.0, 0.6) * b.x);
-      diffuseColor.rgb *= 1.0 + patchTone * 0.22 * (b.x + b.y);
-    }
+    vec3 tint = tg * b.x + ts * b.y + tr * b.z + td * b.w;
+    // The painted colour carries the surface's own detail, blade by blade
+    diffuseColor.rgb *= mix(vec3(1.0), tint, 0.9);
+    // Large soft patches, greener or drier: meadows are never one tone
+    float patches = islandFbm(p * 0.045);
+    vec3 dry = diffuseColor.rgb * vec3(1.16, 1.08, 0.8);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dry, smoothstep(0.55, 0.8, patches) * 0.4 * b.x);
+    diffuseColor.rgb *= 0.9 + 0.2 * smoothstep(0.25, 0.7, patches);
     islandRelief = (surface.rg - 0.5) * 2.0;
   }
 }`,
@@ -329,7 +313,6 @@ export class TerrainLod {
   readonly object = new THREE.Group();
   private readonly material: THREE.MeshStandardMaterial;
   private readonly parcels: THREE.DataTexture;
-  private readonly surfaces: THREE.DataArrayTexture;
   private readonly far = new Map<string, THREE.Mesh>();
   private readonly near = new Map<string, THREE.Mesh>();
   private readonly colour = new THREE.Color();
@@ -346,8 +329,7 @@ export class TerrainLod {
       THREE.RGBAFormat,
     );
     this.parcels.needsUpdate = true;
-    this.surfaces = groundTextures();
-    this.material = terrainMaterial(this.parcels, this.surfaces);
+    this.material = terrainMaterial(this.parcels);
     const { relief } = ground;
     const half = ((relief.size - 1) * relief.cell) / 2;
     for (let z = -half; z < half; z += BLOCK_SIZE)
@@ -365,7 +347,7 @@ export class TerrainLod {
    * Fine chunks in around the focus, a block of four at a time (a far block
    * is either all coarse or all fine), a few per frame.
    */
-  update(x: number, z: number, budget = 2) {
+  update(x: number, z: number, budget = 1) {
     const wanted = new Set<string>();
     const queue: { key: string; x: number; z: number; d: number }[] = [];
     const blocks = new Set<string>();
@@ -550,6 +532,5 @@ export class TerrainLod {
       mesh.geometry.dispose();
     this.material.dispose();
     this.parcels.dispose();
-    this.surfaces.dispose();
   }
 }

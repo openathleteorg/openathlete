@@ -66,8 +66,11 @@ void main() {
     vec3 s = viewPosition(vUv + offset * vec2(uResolution.y / uResolution.x, 1.0));
     vec3 v = s - p;
     float d = length(v);
-    // Rising over the horizon counts; far away in depth does not
-    float rise = max(0.0, dot(n, v / max(d, 1e-4)) - 0.05);
+    // Rising over the horizon counts; far away in depth does not. Steps
+    // smaller than the depth buffer's own (the road's depth offset, the
+    // seams between triangles at a grazing angle) do not either
+    float height = dot(n, v) - 0.04 - 0.01 * -p.z;
+    float rise = max(0.0, height / max(d, 1e-4));
     occlusion += rise * (1.0 - smoothstep(uRadius * 0.6, uRadius * 1.6, d));
   }
   occlusion /= float(SAMPLES);
