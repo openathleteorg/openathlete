@@ -293,9 +293,14 @@ export default function ModelCatalogue() {
             <p className="w-label">Dev · catalogue</p>
             <h1 className="w-display text-2xl font-bold">Les modèles</h1>
           </div>
-          <WorldButton asChild variant="secondary" size="sm">
-            <Link to="/world/explorer">Île</Link>
-          </WorldButton>
+          <div className="flex gap-1">
+            <WorldButton asChild variant="secondary" size="sm">
+              <Link to="/world/garage">Garage</Link>
+            </WorldButton>
+            <WorldButton asChild variant="secondary" size="sm">
+              <Link to="/world/explorer">Île</Link>
+            </WorldButton>
+          </div>
         </header>
         {families.map(([family, list]) => (
           <section key={family} className="grid gap-1">

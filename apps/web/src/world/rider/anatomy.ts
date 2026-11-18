@@ -1,0 +1,356 @@
+import * as THREE from 'three';
+
+import type { BikeFit } from './spec';
+
+/**
+ * The rider's skeleton and how it sits on a bike. Proportions follow a
+ * real cyclist's (thigh about a quarter of the height, the head a little
+ * large for a cartoon), scaled by height and filled out by build. Posing
+ * is inverse kinematics from the bike's contact points: the hips over the
+ * saddle, the feet on the pedals through the pedal stroke, the hands on
+ * the hoods, the torso leaning as far as the reach needs.
+ *
+ * Bones are flat (all children of the rider), each placed at its joint and
+ * turned from its rest frame to its posed frame, so a vertex's skinning is
+ * simply posed + rotation × (rest vertex − rest joint).
+ */
+
+export const BONES = [
+  'pelvis',
+  'chest',
+  'head',
+  'thighL',
+  'shinL',
+  'footL',
+  'thighR',
+  'shinR',
+  'footR',
+  'upperL',
+  'foreL',
+  'handL',
+  'upperR',
+  'foreR',
+  'handR',
+] as const;
+export type BoneName = (typeof BONES)[number];
+export const BONE = Object.fromEntries(
+  BONES.map((name, i) => [name, i]),
+) as Record<BoneName, number>;
+
+export interface Proportions {
+  height: number;
+  /** Girth, from slim to sturdy */
+  girth: number;
+  /** Scale of lengths from the 1.78 m reference */
+  s: number;
+  thigh: number;
+  shin: number;
+  upper: number;
+  fore: number;
+  /** Hip joint centre to the shoulder line, m */
+  torso: number;
+  hipHalf: number;
+  shoulderHalf: number;
+  /** Top of the head to the chin */
+  head: number;
+  /** Ankle joint to the pedal spindle, in the foot's frame (forward, up) */
+  ankleToSpindle: [number, number];
+  /** Wrist to the hood's grip point, in the hand's frame */
+  wristToGrip: [number, number];
+}
+
+export function proportions(height: number, build: number): Proportions {
+  const s = height / 1.78;
+  return {
+    height,
+    girth: 0.9 + 0.28 * build,
+    s,
+    thigh: 0.435 * s,
+    shin: 0.43 * s,
+    upper: 0.3 * s,
+    fore: 0.262 * s,
+    torso: 0.5 * s,
+    hipHalf: (0.085 + 0.012 * build) * s,
+    shoulderHalf: (0.178 + 0.02 * build) * s,
+    // A cartoon head: about a sixth of the height, a little more for small riders
+    head: 0.265 * Math.pow(s, 0.7),
+    ankleToSpindle: [0.112 * s, -0.098 * s],
+    wristToGrip: [0.085 * s, -0.035 * s],
+  };
+}
+
+/** A bone's pose: where its joint is, and its frame (forward, side) */
+export interface BonePose {
+  at: THREE.Vector3;
+  dir: THREE.Vector3;
+  side: THREE.Vector3;
+}
+
+export type Pose = BonePose[];
+
+/** Where the rider sits on the bike: worked out once per bike */
+export interface Seat {
+  hip: THREE.Vector3;
+  /** Spine direction, hip to shoulders, at rest */
+  spine: THREE.Vector3;
+  shoulders: [THREE.Vector3, THREE.Vector3];
+  wrists: [THREE.Vector3, THREE.Vector3];
+  handDir: THREE.Vector3;
+}
+
+const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+
+/** The foot's pitch through the stroke, rad: heel dropping at the front, toe down at the back */
+export const footPitch = (pedalAngle: number) =>
+  -0.24 + 0.15 * Math.cos(pedalAngle + 0.45);
+
+/** A pedal's centre for the crank angle (0 = forward, turning forward = down) */
+export function pedalAt(fit: BikeFit, angle: number, side: 1 | -1) {
+  return v3(
+    fit.bottomBracket.x + Math.cos(angle) * fit.crankLength,
+    fit.bottomBracket.y - Math.sin(angle) * fit.crankLength,
+    side * fit.pedalOffset,
+  );
+}
+
+/** The ankle over a pedal, the foot at its pitch */
+function ankleOver(body: Proportions, pedal: THREE.Vector3, pitch: number) {
+  const [f, u] = body.ankleToSpindle;
+  const c = Math.cos(pitch);
+  const s = Math.sin(pitch);
+  // The spindle sits at f along the foot and u below it: undo that
+  return v3(pedal.x - (f * c - u * s), pedal.y - (f * s + u * c), pedal.z);
+}
+
+/**
+ * Two-bone inverse kinematics: the middle joint for a chain from `a` to
+ * `c`, bending towards `pole`. Returns the joint and the bend's axis.
+ */
+export function twoBone(
+  a: THREE.Vector3,
+  c: THREE.Vector3,
+  l1: number,
+  l2: number,
+  pole: THREE.Vector3,
+) {
+  const ac = c.clone().sub(a);
+  const d = Math.min(
+    Math.max(ac.length(), Math.abs(l1 - l2) + 1e-4),
+    (l1 + l2) * 0.9995,
+  );
+  const u = ac.normalize();
+  const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const up = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+  const v = pole
+    .clone()
+    .sub(u.clone().multiplyScalar(pole.dot(u)))
+    .normalize();
+  const joint = a.clone().addScaledVector(u, along).addScaledVector(v, up);
+  const axis = u.clone().cross(v).normalize();
+  return { joint, axis, end: a.clone().addScaledVector(u, d) };
+}
+
+/** Where the rider sits for a bike: hips, lean, shoulders, hands */
+export function seat(body: Proportions, fit: BikeFit): Seat {
+  const { s } = body;
+  // The hip joints sit above and a little ahead of the saddle's nose-to-tail middle
+  const hip = fit.saddle.clone().add(v3(0.03 * s, 0.085 * s, 0));
+  // Lower the hips if the leg would have to straighten fully at the bottom
+  const reach = (h: THREE.Vector3) => {
+    let worst = 0;
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 12) {
+      const ankle = ankleOver(body, pedalAt(fit, a, 1), footPitch(a));
+      worst = Math.max(worst, ankle.distanceTo(v3(h.x, h.y, fit.pedalOffset)));
+    }
+    return worst;
+  };
+  const limit = 0.965 * (body.thigh + body.shin);
+  for (let i = 0; i < 40 && reach(hip) > limit; i += 1)
+    hip.add(v3(0.0035, -0.01, 0).multiplyScalar(s));
+
+  // The hands' grip and the wrists behind it
+  const handDir = v3(1, -0.32, 0).normalize();
+  const handUp = v3(0.32, 1, 0).normalize();
+  const wrists = fit.hoods.map((hood, i) => {
+    const side = i === 0 ? 1 : -1;
+    const [f, u] = body.wristToGrip;
+    return hood
+      .clone()
+      .addScaledVector(handDir, -f)
+      .addScaledVector(handUp, -u)
+      .add(v3(0, 0, -side * 0.012 * s));
+  }) as [THREE.Vector3, THREE.Vector3];
+
+  // The lean: as much as puts the shoulders an arm's comfortable reach,
+  // elbows a little bent, from the wrists
+  const arm = (body.upper + body.fore) * 0.9;
+  let low = 0.15;
+  let high = 1.35;
+  const shoulderAt = (angle: number, side: 1 | -1) =>
+    hip
+      .clone()
+      .add(v3(Math.cos(angle) * body.torso, Math.sin(angle) * body.torso, 0))
+      .setZ(side * body.shoulderHalf);
+  for (let i = 0; i < 40; i += 1) {
+    const mid = (low + high) / 2;
+    const d = shoulderAt(mid, 1).distanceTo(wrists[0]);
+    // Raising the torso moves the shoulders away from the bars
+    if (d > arm) high = mid;
+    else low = mid;
+  }
+  const lean = (low + high) / 2;
+  const spine = v3(Math.cos(lean), Math.sin(lean), 0);
+  return {
+    hip,
+    spine,
+    shoulders: [shoulderAt(lean, 1), shoulderAt(lean, -1)],
+    wrists,
+    handDir,
+  };
+}
+
+/** Small motions layered on the pose */
+export interface Life {
+  /** Torso roll, rad: side to side with the stroke */
+  roll: number;
+  /** Chest rise with the breath, m */
+  breath: number;
+  /** Head turn, rad */
+  look: number;
+  /** Extra lean forward with the effort, rad */
+  dig: number;
+}
+
+export const STILL: Life = { roll: 0, breath: 0, look: 0, dig: 0 };
+
+/**
+ * The whole pose for a crank angle. `legs` overrides each leg's own crank
+ * angle: the rest pose puts both feet at the same point of the stroke so
+ * the body is sculpted symmetrical.
+ */
+export function solve(
+  body: Proportions,
+  fit: BikeFit,
+  place: Seat,
+  crank: number,
+  life: Life = STILL,
+  legs?: [number, number],
+): Pose {
+  const { s } = body;
+  const lateral = v3(0, 0, 1);
+  // Pelvis and chest: rolled with the stroke, leaning with the effort
+  const roll = new THREE.Quaternion().setFromAxisAngle(place.spine, life.roll);
+  const dig = new THREE.Quaternion().setFromAxisAngle(lateral, -life.dig);
+  const spine = place.spine.clone().applyQuaternion(dig);
+  const pelvisSide = lateral
+    .clone()
+    .applyQuaternion(
+      new THREE.Quaternion().setFromAxisAngle(place.spine, life.roll * 0.4),
+    );
+  const chestSide = lateral.clone().applyQuaternion(roll);
+  const hip = place.hip.clone();
+  const chestAt = hip.clone().addScaledVector(spine, body.torso * 0.45);
+  const breathe = v3(-spine.y, spine.x, 0).multiplyScalar(life.breath);
+
+  const pose: Pose = [];
+  pose[BONE.pelvis] = { at: hip.clone(), dir: spine.clone(), side: pelvisSide };
+  pose[BONE.chest] = {
+    at: chestAt.clone().add(breathe),
+    dir: spine.clone(),
+    side: chestSide,
+  };
+
+  // Shoulders follow the chest's roll and breath
+  const shoulderOf = (i: 0 | 1) => {
+    const rest = place.shoulders[i].clone().sub(place.hip);
+    return hip
+      .clone()
+      .add(rest.applyQuaternion(dig).applyQuaternion(roll))
+      .add(breathe.clone().multiplyScalar(0.6));
+  };
+
+  // The head: above the shoulders' middle, looking down the road
+  const shoulderMid = shoulderOf(0).add(shoulderOf(1)).multiplyScalar(0.5);
+  const neckTop = shoulderMid
+    .clone()
+    .addScaledVector(spine, 0.05 * s)
+    .add(v3(0.045 * s, 0.075 * s, 0));
+  const lookDir = v3(Math.cos(life.look), 0, -Math.sin(life.look));
+  pose[BONE.head] = {
+    at: neckTop,
+    dir: lookDir,
+    side: v3(Math.sin(life.look), 0, Math.cos(life.look)),
+  };
+
+  // Legs: hip to ankle by IK, the foot pitched for the stroke
+  for (const [i, side] of [
+    [0, 1],
+    [1, -1],
+  ] as const) {
+    const angle = legs ? legs[i] : crank + (side === 1 ? Math.PI : 0);
+    const pedal = pedalAt(fit, angle, side);
+    const pitch = footPitch(angle);
+    const ankle = ankleOver(body, pedal, pitch);
+    const hipJoint = hip
+      .clone()
+      .add(pelvisSide.clone().multiplyScalar(side * body.hipHalf));
+    // Knees forward, a touch out: never knocking the top tube
+    const pole = v3(1, 0.25, side * 0.12);
+    const ik = twoBone(hipJoint, ankle, body.thigh, body.shin, pole);
+    const axis = ik.axis;
+    const thighDir = ik.joint.clone().sub(hipJoint).normalize();
+    const shinDir = ik.end.clone().sub(ik.joint).normalize();
+    const footDir = v3(Math.cos(pitch), Math.sin(pitch), 0);
+    const names =
+      side === 1
+        ? (['thighL', 'shinL', 'footL'] as const)
+        : (['thighR', 'shinR', 'footR'] as const);
+    pose[BONE[names[0]]] = { at: hipJoint, dir: thighDir, side: axis.clone() };
+    pose[BONE[names[1]]] = { at: ik.joint, dir: shinDir, side: axis.clone() };
+    pose[BONE[names[2]]] = { at: ik.end, dir: footDir, side: v3(0, 0, 1) };
+  }
+
+  // Arms: shoulder to wrist by IK, elbows bent a little, out and down
+  for (const [i, side] of [
+    [0, 1],
+    [1, -1],
+  ] as const) {
+    const shoulder = shoulderOf(i);
+    const wrist = place.wrists[i];
+    const pole = v3(-0.55, -0.65, side * 0.38);
+    const ik = twoBone(shoulder, wrist, body.upper, body.fore, pole);
+    const names =
+      side === 1
+        ? (['upperL', 'foreL', 'handL'] as const)
+        : (['upperR', 'foreR', 'handR'] as const);
+    pose[BONE[names[0]]] = {
+      at: shoulder,
+      dir: ik.joint.clone().sub(shoulder).normalize(),
+      side: ik.axis.clone(),
+    };
+    pose[BONE[names[1]]] = {
+      at: ik.joint,
+      dir: ik.end.clone().sub(ik.joint).normalize(),
+      side: ik.axis.clone(),
+    };
+    pose[BONE[names[2]]] = {
+      at: ik.end,
+      dir: place.handDir.clone(),
+      side: v3(0, 0, 1),
+    };
+  }
+  return pose;
+}
+
+/** A frame as a rotation: x along `dir`, z along `side` (made orthogonal) */
+export function frame(dir: THREE.Vector3, side: THREE.Vector3) {
+  const x = dir.clone().normalize();
+  const z = side
+    .clone()
+    .sub(x.clone().multiplyScalar(side.dot(x)))
+    .normalize();
+  const y = z.clone().cross(x);
+  return new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(x, y, z),
+  );
+}

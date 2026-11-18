@@ -22,6 +22,10 @@ const ModelCatalogue = import.meta.env.DEV
   ? lazy(() => import('@/world/island/explorer/model-catalogue'))
   : null;
 
+const Garage = import.meta.env.DEV
+  ? lazy(() => import('@/world/rider/garage'))
+  : null;
+
 /** World takes the whole screen, like the session player */
 export const worldRoutes: RouteObject[] = [
   {
@@ -53,6 +57,18 @@ export const worldRoutes: RouteObject[] = [
           element: (
             <Suspense fallback={<WorldFallback />}>
               <ModelCatalogue />
+            </Suspense>
+          ),
+        },
+      ]
+    : []),
+  ...(Garage
+    ? [
+        {
+          path: `${WORLD_PATH}/garage`,
+          element: (
+            <Suspense fallback={<WorldFallback />}>
+              <Garage />
             </Suspense>
           ),
         },
