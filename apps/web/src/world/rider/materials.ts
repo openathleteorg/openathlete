@@ -676,16 +676,19 @@ material.clearcoat *= 1.0 - clamp(vRegion.y + vRegion.z, 0.0, 1.0);
 
 /**
  * The road shoe, painted from its own shape so every edge is crisp: the
- * sole and the cleat under a line, the strap across the forefoot, a
- * stripe sweeping up the side, the heel's tab, the dial and its ring,
- * perforations over the toes. In the shoe's frame: x forward, y up.
+ * heel counter and a sweep up the outer side to the dial in the accent
+ * colour, the closure flap's edge across the instep, perforated panels,
+ * a reflective tab at the heel, the lined collar; the sole in carbon with
+ * an accent line along its rim; the dials, wires, cleat and pad dark. In
+ * the shoe's frame: x forward, y up, z out (the `side` attribute turns
+ * it for the right shoe, so the outer side is painted on both).
  */
 export function shoeMaterial(spec: RiderSpec, soleTop: number, s: number) {
-  // Synthetic leather: satin rather than glossy, a thin clear coat
+  // Microfibre upper: satin rather than glossy, a thin clear coat
   const material = new THREE.MeshPhysicalMaterial({
-    roughness: 0.55,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.35,
+    roughness: 0.5,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.4,
   });
   const uniforms = {
     uUpper: { value: colour(spec.shoes.colour) },
@@ -699,11 +702,21 @@ export function shoeMaterial(spec: RiderSpec, soleTop: number, s: number) {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 region;\nvarying vec4 vRegion;\nvarying vec3 vLocal;',
+        `#include <common>
+attribute vec4 region;
+attribute float side;
+varying vec4 vRegion;
+varying vec3 vLocal;
+varying vec3 vLocalNormal;
+varying float vSide;`,
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;',
+        `#include <begin_vertex>
+vRegion = region;
+vLocal = position;
+vLocalNormal = normal;
+vSide = side;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -712,6 +725,8 @@ export function shoeMaterial(spec: RiderSpec, soleTop: number, s: number) {
 ${COMMON}
 varying vec4 vRegion;
 varying vec3 vLocal;
+varying vec3 vLocalNormal;
+varying float vSide;
 uniform vec3 uUpper, uAccent, uSole;
 uniform float uSoleTop, uS;`,
       )
@@ -721,51 +736,75 @@ uniform float uSoleTop, uS;`,
 {
   // In the shoe's own frame, for a 1.78 m rider: x forward, y up, z out
   vec3 p = vLocal / uS;
+  float pz = p.z * sign(vSide);
   // Height over the sole's top, which springs up under the toe
   float spring = clamp((p.x - 0.13) / 0.085, 0.0, 1.0);
   float h = p.y - uSoleTop / uS - 0.014 * spring * spring;
   vec3 c = uUpper;
-  // Perforations: a panel over the toes and a vent on the outer side
-  vec2 cell = fract(vec2(p.x * 300.0, p.z * 300.0 + step(0.5, fract(p.x * 150.0)) * 0.5)) - 0.5;
-  float hole = 1.0 - smoothstep(0.2, 0.32, length(cell));
-  float toes = riderBand(p.x, 0.135, 0.2) * riderStep(0.022, h);
-  vec2 sideCell = fract(vec2(p.x * 200.0, p.y * 200.0 + step(0.5, fract(p.x * 100.0)) * 0.5)) - 0.5;
-  float sideHole = 1.0 - smoothstep(0.2, 0.32, length(sideCell));
-  float vent = riderBand(p.x, 0.0, 0.035) * riderBand(h, 0.02, 0.045) * riderStep(0.015, abs(p.z));
-  // Fine and faint: from a metre away they are a texture, not dots
-  c *= 1.0 - 0.16 * max(hole * toes, sideHole * vent);
-  // Straps and the heel cup in the accent colour, drawn exactly: bands
-  // across the instep (higher on the outer side, where the buckle is) and
-  // the counter round the heel, each with a darker stitched edge
-  float strapCut = riderStep(0.024 + 0.25 * p.z + 0.004, h);
-  float strap1 = riderBand(p.x + 0.45 * p.z, 0.102, 0.122);
-  float strap2 = riderBand(p.x + 0.3 * p.z, 0.045, 0.067);
-  float straps = max(strap1, strap2) * strapCut;
-  float stitch = (riderBand(p.x + 0.45 * p.z, 0.1035, 0.1045) + riderBand(p.x + 0.45 * p.z, 0.1195, 0.1205)
-    + riderBand(p.x + 0.3 * p.z, 0.0465, 0.0475) + riderBand(p.x + 0.3 * p.z, 0.0645, 0.0655)) * strapCut;
-  float heel = riderStep(0.052, -p.x) * (1.0 - riderStep(0.03 - 0.4 * (p.x + 0.052), h));
-  c = mix(c, uAccent, max(straps, heel));
-  c *= 1.0 - 0.3 * stitch;
-  // The sole: its own colour, a fine line where it meets the upper
-  vec3 sole = uSole * (0.92 + 0.08 * riderStep(-0.005, h));
-  sole = mix(sole, uAccent, riderBand(h, -0.0012, 0.0012) * 0.8);
-  // By height rather than by region: the sole's top edge is a clean line
-  c = mix(c, sole, max(vRegion.y * (1.0 - riderStep(0.012, h)), 1.0 - riderStep(0.0065, h)));
-  // Hardware: the dial (knurled ring, accent centre), the cleat, the pads
-  vec2 d = p.xz - vec2(0.056, 0.019);
-  // (the dial sits on the instep strap)
-  float dial = length(d);
-  float knurl = 0.75 + 0.25 * step(0.5, fract(atan(d.y, d.x) * 6.0));
-  vec3 hardware = vec3(0.075, 0.078, 0.085) * mix(1.0, knurl, riderStep(0.009, dial));
-  hardware = mix(hardware, uAccent, (1.0 - riderStep(0.0045, dial)) * riderStep(0.05, h));
-  // Only under the sole (cleat, pads) or up on the upper (dial, buckle):
-  // the sole's side keeps its own colour, its edge clean
-  float under = 1.0 - riderStep(-0.0118, h);
-  c = mix(c, hardware, vRegion.z * max(under, riderStep(0.018, h)));
-  // Inside the collar: dark padded mesh
-  c = mix(c, vec3(0.05, 0.05, 0.06), vRegion.w);
+  // Perforated panels over the toes and on both sides of the midfoot:
+  // fine and faint, from a metre away a texture rather than dots
+  vec2 cell = fract(vec2(p.x * 320.0, p.z * 320.0 + step(0.5, fract(p.x * 160.0)) * 0.5)) - 0.5;
+  float hole = 1.0 - smoothstep(0.18, 0.3, length(cell));
+  float toes = riderBand(p.x, 0.142, 0.205) * riderStep(0.016, h);
+  vec2 sideCell = fract(vec2(p.x * 260.0, p.y * 260.0 + step(0.5, fract(p.x * 130.0)) * 0.5)) - 0.5;
+  float sideHole = 1.0 - smoothstep(0.18, 0.3, length(sideCell));
+  float vent = riderBand(p.x, 0.07, 0.11) * riderBand(h, 0.012, 0.03) * riderStep(0.02, abs(p.z));
+  c *= 1.0 - 0.18 * max(hole * toes, sideHole * vent);
+  // The closure flap from the outer side, its edge across the instep,
+  // stitched, and its faint shadow on the tongue under it
+  float edge = -0.011 + 0.07 * (p.x - 0.05);
+  float instep = riderBand(p.x, 0.012, 0.15) * riderStep(0.02, h);
+  float flapLine = riderBand(pz, edge - 0.0007, edge + 0.0007) * instep;
+  float flapShade = riderBand(pz, edge - 0.005, edge) * instep * smoothstep(edge - 0.005, edge, pz);
+  float flapStitch = riderBand(pz, edge + 0.0025, edge + 0.0033) * instep * step(0.5, fract(p.x * 420.0));
+  c *= 1.0 - 0.45 * flapLine - 0.14 * flapShade - 0.2 * flapStitch;
+  // The heel counter, its edge rising towards the back, and a sweep up
+  // the outer side from the sole to the upper dial, both in the accent
+  float counterEdge = -0.024 - 0.32 * h;
+  float counter = (1.0 - riderStep(counterEdge, p.x)) * (1.0 - riderStep(0.072, h));
+  float u = p.x + 0.85 * h;
+  float sweep = riderBand(u, 0.098 - 0.06 * h, 0.12 - 0.12 * h) * riderStep(0.006, pz) * (1.0 - riderStep(0.064, h));
+  float sweepIn = riderBand(u, 0.104, 0.11) * riderStep(0.006, -pz) * (1.0 - riderStep(0.045, h));
+  c = mix(c, uAccent, max(max(counter, sweep), sweepIn));
+  float seams = riderBand(p.x, counterEdge + 0.0025, counterEdge + 0.0032) + riderBand(u, 0.1225 - 0.12 * h, 0.1232 - 0.12 * h) * riderStep(0.006, pz);
+  c *= 1.0 - 0.22 * seams * step(0.5, fract((p.y + p.x) * 420.0)) * (1.0 - riderStep(0.07, h));
+  // A reflective tab up the back of the heel
+  float tab = riderBand(p.z, -0.0065, 0.0065) * riderBand(h, 0.034, 0.068) * (1.0 - riderStep(-0.05, p.x));
+  c = mix(c, vec3(0.78, 0.8, 0.82), tab);
+  // Inside the collar: dark padded mesh, where the surface faces in
+  vec2 q = vec2((p.x + 0.014) / 0.042, p.z / 0.029);
+  // In the geometry's own frame: the right shoe's normals turned with it
+  vec2 nh = vLocalNormal.xz;
+  float inward = -dot(nh, normalize(q + 1e-5)) / max(length(nh), 1e-4);
+  float lining = smoothstep(0.1, 0.35, inward) * (1.0 - smoothstep(1.2, 1.45, length(q))) * smoothstep(0.035, 0.05, h);
+  c = mix(c, vec3(0.045, 0.047, 0.055), lining);
+  // The sole: carbon twill under a clear coat, an accent line on its rim
+  float twill = step(0.5, fract((p.x + p.z) * 240.0 + 0.5 * step(0.5, fract((p.x - p.z) * 240.0))));
+  float dark = 1.0 - smoothstep(0.15, 0.4, dot(uSole, vec3(0.3, 0.59, 0.11)));
+  vec3 sole = uSole * (1.0 + dark * (0.25 * twill - 0.1));
+  sole = mix(sole, uAccent, riderBand(h, 0.0003, 0.0019));
+  c = mix(c, sole, vRegion.y);
+  // Hardware: the dials and wires, the guides and pad dark; the cleat
+  // a lighter grey; its bolts bare metal; the dials' caps in the accent
+  float metal = vRegion.x * vRegion.z;
+  float cleat = riderBand(p.x, 0.05, 0.17) * (1.0 - riderStep(-0.008, h));
+  vec3 hardware = mix(vec3(0.05, 0.052, 0.058), vec3(0.17, 0.175, 0.185), cleat);
+  c = mix(c, hardware, vRegion.z * (1.0 - metal));
+  c = mix(c, vec3(0.72, 0.73, 0.75), metal);
+  c = mix(c, uAccent, vRegion.x * (1.0 - vRegion.z));
   diffuseColor.rgb = c;
 }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.32, vRegion.y);
+roughnessFactor = mix(roughnessFactor, 0.28, vRegion.x * vRegion.z);`,
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+metalnessFactor = vRegion.x * vRegion.z;`,
       );
   };
   return material;

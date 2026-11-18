@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  mergeGeometries,
+  mergeVertices,
+} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { meshTagged } from './head';
 import {
@@ -8,11 +12,9 @@ import {
   type Vec3,
   basisAlong,
   basisEuler,
-  capsule,
   ellipsoid,
   halfSpace,
   intersect,
-  roundBox,
   roundCone,
   sphere,
 } from './sdf';
@@ -301,27 +303,48 @@ export function sculptHand(s: number, gloved = true): Sculpture {
   return new Sculpture(steps);
 }
 
+/** The toe's spring off the ground, m, at x m along the shoe (for s = 1) */
+const toeSpring = (x: number) => {
+  const t = Math.min(1, Math.max(0, (x - 0.13) / 0.085));
+  return 0.014 * t * t;
+};
+
 /**
- * The left road shoe in the foot bone's frame (x forward along the sole,
- * y up, z out to the left: the outer side), the ankle at the origin, the
- * pedal's spindle under the ball of the foot. As a modern road shoe: a
- * last with a narrow heel, a broad forefoot and a toe box turning to the
- * big toe; a stiff sole a centimetre thick, its toe sprung up; an outer
- * heel cup; a strap over the forefoot and a dial on the instep; a padded
- * collar; a three-bolt cleat under the ball. About 28 cm long for a
- * 1.78 m rider.
+ * The last a road shoe is built round, in the foot bone's frame (x
+ * forward along the sole, y up, z out to the left: the outer side), the
+ * ankle at the origin, the sole's top at `T` m (for s = 1): a narrow heel,
+ * a broad forefoot and a low toe box turning towards the big toe. About
+ * 28 cm long for a 1.78 m rider.
+ */
+function shoeLast(s: number, T: number): Primitive {
+  const P = (x: number, y: number, z: number): Vec3 => [x * s, y * s, z * s];
+  return blend(
+    [
+      ellipsoid(P(-0.031, T + 0.044, 0.002), P(0.039, 0.049, 0.031)),
+      ellipsoid(P(0.045, T + 0.041, -0.002), P(0.075, 0.044, 0.036)),
+      ellipsoid(P(0.122, T + 0.023, -0.006), P(0.064, 0.025, 0.042)),
+      ellipsoid(
+        P(0.178, T + 0.014, -0.012),
+        P(0.046, 0.0145, 0.029),
+        basisEuler(0, 0.22, 0),
+      ),
+    ],
+    0.03 * s,
+  );
+}
+
+/**
+ * The left shoe's upper: the last above the sole, cut at the collar (high
+ * at the heel, lower over the instep), a low padded tongue, the opening
+ * round the ankle lined. Smooth on purpose: the straps, panels and seams
+ * are painted (`shoeMaterial`), the dials and wires are their own meshes,
+ * so nothing finer than the field's cells has to be sculpted.
  */
 export function sculptShoe(s: number, spindle: [number, number]): Sculpture {
   const steps: Step[] = [];
   const P = (x: number, y: number, z: number): Vec3 => [x * s, y * s, z * s];
-  const R = (x: number, y: number, z: number): Vec3 => [x * s, y * s, z * s];
-  const [fx] = spindle;
   const T = shoeSoleTop(spindle, s) / s;
-  // The toe springs up off the ground, over its last few centimetres
-  const spring = (x: number) => {
-    const t = Math.min(1, Math.max(0, (x / s - 0.13) / 0.085));
-    return 0.014 * s * t * t;
-  };
+  const spring = (x: number) => toeSpring(x / s) * s;
   const add = (shape: Primitive, k: number, tag: number = SHOE_REGION.upper) =>
     steps.push({ shape: lifted(shape, spring, 0.015 * s), k: k * s, tag });
   const carve = (shape: Primitive, k: number, tag: number) =>
@@ -331,172 +354,466 @@ export function sculptShoe(s: number, spindle: [number, number]): Sculpture {
       tag,
       carve: true,
     });
-  // The last: heel, midfoot, forefoot and toe, the big toe's side inside
-  const last = blend(
-    [
-      ellipsoid(P(-0.031, T + 0.044, 0.002), R(0.039, 0.049, 0.031)),
-      ellipsoid(P(0.045, T + 0.042, -0.002), R(0.075, 0.046, 0.037)),
-      ellipsoid(P(0.122, T + 0.025, -0.006), R(0.064, 0.027, 0.043)),
-      // The toe box: low and tapering, turned towards the big toe
-      ellipsoid(
-        P(0.176, T + 0.016, -0.012),
-        R(0.046, 0.016, 0.03),
-        basisEuler(0, 0.22, 0),
-      ),
-    ],
-    0.03 * s,
-  );
-  // The upper: the last above the sole, cut at the collar's line (high
-  // at the heel, lower over the instep where the tongue is)
   add(
     intersect(
       [
-        last,
-        halfSpace(P(0, T, 0), [0, -1, 0]),
+        shoeLast(s, T),
+        // Its bottom inside the sole, which wraps up over it
+        halfSpace(P(0, T + 0.003, 0), [0, -1, 0]),
         halfSpace(P(0, T + 0.08, 0), [0.14, 1, 0]),
       ],
       0.006 * s,
     ),
     0,
   );
-  // The tongue, padded, over the instep up to the ankle's front
+  // The tongue, filling the instep up to the ankle's front, flush
   add(
     ellipsoid(
-      P(0.046, T + 0.072, -0.002),
-      R(0.05, 0.016, 0.027),
+      P(0.048, T + 0.069, -0.002),
+      P(0.046, 0.012, 0.024),
       basisEuler(0, 0, 0.32),
     ),
-    0.008,
+    0.014,
   );
   // The opening round the ankle, its collar padded and lined
   carve(
-    ellipsoid(P(-0.014, T + 0.102, 0.0), R(0.042, 0.032, 0.029)),
+    ellipsoid(P(-0.014, T + 0.102, 0.0), P(0.042, 0.032, 0.029)),
     0.008,
     SHOE_REGION.lining,
   );
-  // The outer heel cup: a low, stiff counter round the back of the heel
-  add(
-    intersect(
-      [
-        ellipsoid(P(-0.032, T + 0.036, 0.002), R(0.042, 0.04, 0.034)),
-        halfSpace(P(-0.04, 0, 0), [1, 0, 0]),
-        halfSpace(P(0, T + 0.04, 0), [0.45, 1, 0]),
-        halfSpace(P(0, T, 0), [0, -1, 0]),
-      ],
-      0.004 * s,
-    ),
-    0.002,
-  );
-  // The straps: one across the forefoot, one over the instep carrying
-  // the dial. Each a solid band three millimetres proud of the upper,
-  // over the top from low on the inner side to its buckle on the outer
-  const proud: Primitive = {
-    centre: last.centre,
-    radius: last.radius + 0.004 * s,
-    distance: (x, y, z) => last.distance(x, y, z) - 0.0032 * s,
-  };
-  const strap = (x: number, width: number, lean: number): Primitive => {
-    const n: Vec3 = [1, 0, lean];
-    return intersect(
-      [
-        proud,
-        halfSpace(P(x + width / 2, 0, 0), n),
-        halfSpace(P(x - width / 2, 0, 0), [-n[0], -n[1], -n[2]]),
-        // Sewn in low on the inner side, ending mid-height on the outer
-        halfSpace(P(0, T + 0.024, 0), [0, -1, 0.25]),
-        halfSpace(P(0, T + 0.012, 0), [0, -1, 0]),
-      ],
-      0.0015 * s,
-    );
-  };
-  add(strap(0.112, 0.02, -0.45), 0.001, SHOE_REGION.upper);
-  add(strap(0.056, 0.022, -0.3), 0.001, SHOE_REGION.upper);
-  // The forefoot strap's buckle on the outer side
-  add(
-    roundBox(
-      P(0.104, T + 0.036, 0.04),
-      R(0.011, 0.006, 0.004),
-      0.002 * s,
-      basisEuler(0.75, 0.45, 0),
-    ),
-    0.001,
-    SHOE_REGION.hardware,
-  );
-  // The dial, a flat knurled disc on the instep strap's outer top
-  const dialAt: Vec3 = [0.056, T + 0.08, 0.019];
-  const dialOut: Vec3 = [0.12, 0.8, 0.55];
-  const dl = Math.hypot(...dialOut);
-  add(
-    roundCone(
-      P(...dialAt),
-      P(
-        dialAt[0] + (dialOut[0] / dl) * 0.005,
-        dialAt[1] + (dialOut[1] / dl) * 0.005,
-        dialAt[2] + (dialOut[2] / dl) * 0.005,
-      ),
-      0.0128 * s,
-      0.012 * s,
-    ),
-    0.001,
-    SHOE_REGION.hardware,
-  );
-  // The sole: the last's outline at its widest, a little proud of the
-  // upper all round, a centimetre thick
-  const outline: Primitive = {
-    centre: last.centre,
-    radius: last.radius + 0.01 * s,
-    // A prism with rounded edges: no stair-steps round its rim
-    distance: (x, y, z) => {
-      const r = 0.0055 * s;
-      const a = last.distance(x, T * s + 0.02 * s, z) - 0.0035 * s + r;
-      const b = Math.abs(y - (T - 0.0025) * s) - 0.0095 * s + r;
-      return (
-        Math.hypot(Math.max(a, 0), Math.max(b, 0)) +
-        Math.min(Math.max(a, b), 0) -
-        r
-      );
-    },
-  };
-  add(outline, 0.003, SHOE_REGION.sole);
-  // Rubber pads under the heel and the toe
-  add(
-    roundBox(P(-0.046, T - 0.011, 0.001), R(0.02, 0.0035, 0.022), 0.003 * s),
-    0.002,
-    SHOE_REGION.hardware,
-  );
-  add(
-    roundBox(P(0.19, T - 0.011, -0.01), R(0.012, 0.0035, 0.018), 0.003 * s),
-    0.002,
-    SHOE_REGION.hardware,
-  );
-  // A vent through the sole under the toes
-  carve(
-    capsule(
-      P(0.158, T - 0.012, -0.014),
-      P(0.158, T - 0.012, 0.004),
-      0.0035 * s,
-    ),
-    0.002,
-    SHOE_REGION.hardware,
-  );
-  // The cleat: a three-bolt triangle, point forward, on the ball
-  add(
-    intersect(
-      [
-        halfSpace(P(fx / s + 0.042, 0, 0), [1, 0, 0.62]),
-        halfSpace(P(fx / s + 0.042, 0, 0), [1, 0, -0.62]),
-        halfSpace(P(fx / s - 0.034, 0, 0), [-1, 0, 0]),
-        halfSpace(P(0, T - 0.01, 0), [0, 1, 0]),
-        halfSpace(P(0, T - 0.021, 0), [0, -1, 0]),
-        // Bounded, so the sculpture knows where it is
-        sphere(P(fx / s, T - 0.015, 0), 0.06 * s),
-      ],
-      0.004 * s,
-    ),
-    0.002,
-    SHOE_REGION.hardware,
-  );
   return new Sculpture(steps);
+}
+
+/** A region one-hot, as the shoe's shader reads it: accent, sole, hardware, lining */
+const SOLE_TAG: [number, number, number, number] = [0, 1, 0, 0];
+const HARDWARE_TAG: [number, number, number, number] = [0, 0, 1, 0];
+const ACCENT_TAG: [number, number, number, number] = [1, 0, 0, 0];
+/** Accent and hardware at once: bare metal (the cleat's bolts) */
+const METAL_TAG: [number, number, number, number] = [1, 0, 1, 0];
+
+/** A geometry keeping only position and normal, tagged with one region */
+function tagged(
+  g: THREE.BufferGeometry,
+  tag: [number, number, number, number],
+) {
+  const out = (g.index ? g : g.toNonIndexed()).clone();
+  for (const name of Object.keys(out.attributes))
+    if (name !== 'position' && name !== 'normal') out.deleteAttribute(name);
+  if (!out.index) {
+    const n = out.getAttribute('position').count;
+    out.setIndex(Array.from({ length: n }, (_, i) => i));
+  }
+  const n = out.getAttribute('position').count;
+  const region = new Float32Array(n * 4);
+  for (let v = 0; v < n; v += 1) region.set(tag, v * 4);
+  out.setAttribute('region', new THREE.BufferAttribute(region, 4));
+  return out;
+}
+
+/**
+ * The last's outline seen from above at one height, as a closed loop of
+ * `count` points evenly spaced along it, counter-clockwise in (x, z)
+ */
+function lastOutline(last: Primitive, y: number, s: number, count: number) {
+  const cx = 0.075 * s;
+  const cz = -0.004 * s;
+  const raw: [number, number][] = [];
+  const steps = 360;
+  for (let i = 0; i < steps; i += 1) {
+    const a = (i / steps) * Math.PI * 2;
+    const dx = Math.cos(a);
+    const dz = Math.sin(a);
+    let lo = 0;
+    let hi = 0.25 * s;
+    for (let k = 0; k < 32; k += 1) {
+      const mid = (lo + hi) / 2;
+      if (last.distance(cx + dx * mid, y, cz + dz * mid) < 0) lo = mid;
+      else hi = mid;
+    }
+    raw.push([cx + dx * lo, cz + dz * lo]);
+  }
+  // Even spacing along the loop: the toe and heel as finely as the sides
+  const lengths = [0];
+  for (let i = 1; i <= steps; i += 1) {
+    const a = raw[i - 1];
+    const b = raw[i % steps];
+    lengths.push(lengths[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  const total = lengths[steps];
+  const out: [number, number][] = [];
+  let j = 0;
+  for (let i = 0; i < count; i += 1) {
+    const at = (i / count) * total;
+    while (lengths[j + 1] < at) j += 1;
+    const t = (at - lengths[j]) / (lengths[j + 1] - lengths[j]);
+    const a = raw[j];
+    const b = raw[(j + 1) % steps];
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  return out;
+}
+
+/**
+ * The sole: a thin plate following the last's outline a few millimetres
+ * proud of the upper, its rim rounded, wrapping a little up over the
+ * upper's foot so the seam is a clean line; deeper under the heel, its
+ * toe sprung up with the upper's. Built as rings round the outline, not
+ * from the field, so its edges are exact.
+ */
+function soleGeometry(s: number, T: number) {
+  const last = shoeLast(s, T);
+  const N = 112;
+  const outline = lastOutline(last, (T + 0.012) * s, s, N);
+  const normals = outline.map((_, i) => {
+    const a = outline[(i + N - 1) % N];
+    const b = outline[(i + 1) % N];
+    const tx = b[0] - a[0];
+    const tz = b[1] - a[1];
+    const l = Math.hypot(tx, tz) || 1;
+    return [tz / l, -tx / l] as [number, number];
+  });
+  // Under the heel the sole is deeper: a stack of a few millimetres
+  const bottom = (x: number) => {
+    const t = Math.min(1, Math.max(0, (0.01 - x) / 0.05));
+    return T - 0.0085 - 0.006 * t * t * (3 - 2 * t);
+  };
+  // The rim's section, top to bottom: out from the outline (m) and height,
+  // `false` measured from the sole's top, `true` from its bottom
+  const section: [number, number, boolean][] = [
+    [-0.006, T + 0.0035, false],
+    [-0.001, T + 0.0047, false],
+    [0.0018, T + 0.0042, false],
+    [0.0031, T + 0.0025, false],
+    [0.0035, T + 0.0005, false],
+    [0.0035, 0.003, true],
+    [0.0028, 0.0011, true],
+    [0.0012, 0.0002, true],
+    [-0.002, 0, true],
+  ];
+  const positions: number[] = [];
+  const index: number[] = [];
+  for (const [o, y, fromBottom] of section)
+    for (let i = 0; i < N; i += 1) {
+      const x = outline[i][0] + normals[i][0] * o * s;
+      const z = outline[i][1] + normals[i][1] * o * s;
+      const h = fromBottom ? bottom(x / s) + y : y;
+      positions.push(x, h * s, z);
+    }
+  for (let j = 0; j + 1 < section.length; j += 1)
+    for (let i = 0; i < N; i += 1) {
+      const a = j * N + i;
+      const b = j * N + ((i + 1) % N);
+      const c = a + N;
+      const d = b + N;
+      index.push(a, c, b, b, c, d);
+    }
+  // The underside: rings drawn in towards the middle, following the
+  // heel's step down, so it is not one slanted fan
+  const rim = (section.length - 1) * N;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < N; i += 1) {
+    cx += positions[(rim + i) * 3] / N;
+    cz += positions[(rim + i) * 3 + 2] / N;
+  }
+  const under = positions.length / 3;
+  const rings = [1, 0.7, 0.4];
+  for (const k of rings)
+    for (let i = 0; i < N; i += 1) {
+      const x = cx + (positions[(rim + i) * 3] - cx) * k;
+      const z = cz + (positions[(rim + i) * 3 + 2] - cz) * k;
+      positions.push(x, bottom(x / s) * s, z);
+    }
+  const centre = positions.length / 3;
+  positions.push(cx, bottom(cx / s) * s, cz);
+  for (let j = 0; j + 1 < rings.length; j += 1)
+    for (let i = 0; i < N; i += 1) {
+      const a = under + j * N + i;
+      const b = under + j * N + ((i + 1) % N);
+      index.push(a, a + N, b, b, a + N, b + N);
+    }
+  const last5 = under + (rings.length - 1) * N;
+  for (let i = 0; i < N; i += 1)
+    index.push(last5 + i, centre, last5 + ((i + 1) % N));
+  for (let v = 0; v < positions.length; v += 3)
+    positions[v + 1] += toeSpring(positions[v] / s) * s;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  orientOutward(g, new THREE.Vector3(0.075 * s, T * s, -0.004 * s));
+  g.computeVertexNormals();
+  return g;
+}
+
+/**
+ * Turns a closed, consistently wound geometry's faces outward, if they
+ * were wound inward: judged by its faces' summed normals dotted with the
+ * way out from a point inside it
+ */
+function orientOutward(g: THREE.BufferGeometry, inside: THREE.Vector3) {
+  const p = g.getAttribute('position');
+  const index = g.getIndex()!;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  let sum = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    a.fromBufferAttribute(p, index.getX(i));
+    b.fromBufferAttribute(p, index.getX(i + 1));
+    c.fromBufferAttribute(p, index.getX(i + 2));
+    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    sum += n.dot(a.add(b).add(c).divideScalar(3).sub(inside));
+  }
+  if (sum >= 0) return;
+  const array = index.array;
+  for (let i = 0; i < array.length; i += 3) {
+    const t = array[i + 1];
+    array[i + 1] = array[i + 2];
+    array[i + 2] = t;
+  }
+}
+
+/**
+ * A solid of revolution round +y from a profile of (radius, height)
+ * points, its radius varied round it by `around(angle)`: a dial's knurl
+ */
+function revolve(
+  profile: [number, number][],
+  segments: number,
+  around: (angle: number) => number = () => 1,
+) {
+  const positions: number[] = [];
+  const index: number[] = [];
+  for (const [r, y] of profile)
+    for (let i = 0; i < segments; i += 1) {
+      const a = (i / segments) * Math.PI * 2;
+      const k = r > 0 ? around(a) : 1;
+      positions.push(Math.cos(a) * r * k, y, Math.sin(a) * r * k);
+    }
+  for (let j = 0; j + 1 < profile.length; j += 1)
+    for (let i = 0; i < segments; i += 1) {
+      const a = j * segments + i;
+      const b = j * segments + ((i + 1) % segments);
+      index.push(a, b, a + segments, b, b + segments, a + segments);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  orientOutward(g, new THREE.Vector3(0, profile[0][1], 0));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A point of a field's surface near `p`, `lift` m off it, and its normal */
+function onField(field: Sculpture, p: THREE.Vector3, lift = 0) {
+  const e = 0.0002;
+  const n = new THREE.Vector3();
+  for (let i = 0; i < 8; i += 1) {
+    const d = field.distance(p.x, p.y, p.z) - lift;
+    n.set(
+      field.distance(p.x + e, p.y, p.z) - field.distance(p.x - e, p.y, p.z),
+      field.distance(p.x, p.y + e, p.z) - field.distance(p.x, p.y - e, p.z),
+      field.distance(p.x, p.y, p.z + e) - field.distance(p.x, p.y, p.z - e),
+    ).normalize();
+    p.addScaledVector(n, -d);
+  }
+  return { at: p, normal: n };
+}
+
+/**
+ * A BOA-style dial: a low knurled drum on a base, its cap in the accent
+ * colour, standing on the upper along its normal
+ */
+function dialGeometry(s: number, at: THREE.Vector3, normal: THREE.Vector3) {
+  const r = 0.0118 * s;
+  const knurl = (a: number) => 1 + 0.045 * Math.pow(Math.cos(a * 8), 2);
+  const body = revolve(
+    [
+      [r * 1.04, -0.002 * s],
+      [r * 1.08, 0.0012 * s],
+      [r * 1.02, 0.0022 * s],
+      [r, 0.0028 * s],
+      [r, 0.0062 * s],
+      [r * 0.94, 0.0072 * s],
+      [r * 0.72, 0.0077 * s],
+      [r * 0.7, 0.0074 * s],
+    ],
+    48,
+    (a) => (a >= 0 ? knurl(a) : 1),
+  );
+  // The knurl only on the drum: the base and the cap's rim round
+  const p = body.getAttribute('position');
+  for (let v = 0; v < p.count; v += 1) {
+    const y = p.getY(v);
+    if (y < 0.0025 * s || y > 0.0065 * s) {
+      const x = p.getX(v);
+      const z = p.getZ(v);
+      const a = Math.atan2(z, x);
+      const k = 1 / knurl(a);
+      p.setXYZ(v, x * k, y, z * k);
+    }
+  }
+  body.computeVertexNormals();
+  const cap = revolve(
+    [
+      [r * 0.7, 0.0074 * s],
+      [r * 0.66, 0.0079 * s],
+      [r * 0.45, 0.0083 * s],
+      [0, 0.0084 * s],
+    ],
+    32,
+  );
+  const q = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    normal,
+  );
+  const parts = [tagged(body, HARDWARE_TAG), tagged(cap, ACCENT_TAG)];
+  for (const g of parts) {
+    g.applyQuaternion(q);
+    g.translate(at.x, at.y, at.z);
+  }
+  return parts;
+}
+
+/**
+ * The left shoe, whole: the upper from the field, the sole, the dials and
+ * their wires, the heel pad and the cleat with its bolts
+ */
+export function meshShoe(s: number, spindle: [number, number]) {
+  const T = shoeSoleTop(spindle, s) / s;
+  const [fx] = spindle;
+  const field = sculptShoe(s, spindle);
+  const upper = meshTagged(
+    field,
+    [-0.09 * s, (T - 0.01) * s, -0.07 * s],
+    [0.24 * s, 0.05 * s, 0.065 * s],
+    0.0041 * s,
+    2,
+  );
+  const parts: THREE.BufferGeometry[] = [upper];
+  parts.push(tagged(soleGeometry(s, T), SOLE_TAG));
+
+  // Two dials on the outer side of the instep, each pulling a wire
+  // across the tongue to two guides low on the inner side and back
+  const V = (x: number, y: number, z: number) =>
+    new THREE.Vector3(x * s, y * s, z * s);
+  const dials = [
+    { seed: V(0.052, T + 0.07, 0.03), x: 0.05, reach: 0.016, low: 0.052 },
+    { seed: V(0.118, T + 0.044, 0.036), x: 0.112, reach: 0.014, low: 0.034 },
+  ];
+  for (const d of dials) {
+    const { at, normal } = onField(field, d.seed.clone(), 0.0008 * s);
+    parts.push(...dialGeometry(s, at, normal));
+    const guides = [-1, 1].map(
+      (side) =>
+        onField(field, V(d.x + side * d.reach, T + d.low, -0.045), 0.0009 * s)
+          .at,
+    );
+    // Dial to the first guide, along the inner side to the second, back
+    const loop = [at, guides[0], guides[1], at];
+    for (let k = 0; k + 1 < loop.length; k += 1) {
+      const points: THREE.Vector3[] = [];
+      for (let i = 0; i <= 14; i += 1) {
+        const p = loop[k].clone().lerp(loop[k + 1], i / 14);
+        points.push(onField(field, p, 0.0009 * s).at);
+      }
+      const wire = new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3(points),
+        18,
+        0.0007 * s,
+        4,
+      );
+      parts.push(tagged(wire, HARDWARE_TAG));
+    }
+    // The guides: small moulded tabs the wire turns through
+    for (const g of guides) {
+      const { normal } = onField(field, g.clone(), 0);
+      const tab = new THREE.CapsuleGeometry(0.0022 * s, 0.006 * s, 3, 8);
+      tab.rotateZ(Math.PI / 2);
+      tab.scale(1, 1, 0.55);
+      tab.applyQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 0, 1),
+          normal,
+        ),
+      );
+      tab.translate(g.x, g.y, g.z);
+      parts.push(tagged(tab, HARDWARE_TAG));
+    }
+  }
+
+  // The heel pad, replaceable rubber under the deeper heel
+  const pad = new THREE.CylinderGeometry(0.0155 * s, 0.0155 * s, 0.003 * s, 28);
+  pad.scale(1.35, 1, 1);
+  pad.translate(-0.048 * s, (T - 0.0145 - 0.0008) * s, 0.001 * s);
+  parts.push(tagged(mergeVertices(pad), HARDWARE_TAG));
+
+  // The cleat: a three-bolt triangle, its point forward, on the ball
+  const cleat = new THREE.Shape();
+  const corners: [number, number][] = [
+    [0.04, 0],
+    [-0.028, 0.036],
+    [-0.028, -0.036],
+  ];
+  const round = 0.4;
+  for (let i = 0; i < 3; i += 1) {
+    const a = corners[(i + 2) % 3];
+    const b = corners[i];
+    const c = corners[(i + 1) % 3];
+    const from: [number, number] = [
+      b[0] + (a[0] - b[0]) * round * 0.5,
+      b[1] + (a[1] - b[1]) * round * 0.5,
+    ];
+    const to: [number, number] = [
+      b[0] + (c[0] - b[0]) * round * 0.5,
+      b[1] + (c[1] - b[1]) * round * 0.5,
+    ];
+    if (i === 0) cleat.moveTo(from[0] * s, from[1] * s);
+    else cleat.lineTo(from[0] * s, from[1] * s);
+    cleat.quadraticCurveTo(b[0] * s, b[1] * s, to[0] * s, to[1] * s);
+  }
+  cleat.closePath();
+  const depth = 0.0095 * s;
+  const bevel = 0.0016 * s;
+  const cleatGeometry = new THREE.ExtrudeGeometry(cleat, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  cleatGeometry.rotateX(Math.PI / 2);
+  cleatGeometry.translate(fx, (T - 0.0085 - 0.0005) * s - bevel, 0);
+  parts.push(tagged(mergeVertices(cleatGeometry), HARDWARE_TAG));
+  // Its three bolts, set into it
+  for (const [bx, bz] of [
+    [0.018, 0],
+    [-0.012, 0.0215],
+    [-0.012, -0.0215],
+  ]) {
+    const bolt = new THREE.CylinderGeometry(
+      0.0036 * s,
+      0.0038 * s,
+      0.0016 * s,
+      14,
+    );
+    bolt.translate(
+      fx + bx * s,
+      (T - 0.0085) * s - depth - 2 * bevel + 0.0006 * s,
+      bz * s,
+    );
+    parts.push(tagged(mergeVertices(bolt), METAL_TAG));
+  }
+
+  const geometry = mergeGeometries(parts)!;
+  // Which side is out: +1 here, turned by `mirrorZ` for the right shoe,
+  // so the shader paints the outer side's panels on both
+  const side = new Float32Array(geometry.getAttribute('position').count).fill(
+    1,
+  );
+  geometry.setAttribute('side', new THREE.BufferAttribute(side, 1));
+  return geometry;
 }
 
 /** Height of the sole's top over the ankle, m: the cleat clears the spindle */
@@ -507,6 +824,9 @@ export const shoeSoleTop = (spindle: [number, number], s: number) =>
 export function mirrorZ(geometry: THREE.BufferGeometry) {
   const g = geometry.clone();
   g.scale(1, 1, -1);
+  // A geometry that knows its outer side (the shoes) has it turned too
+  const side = g.getAttribute('side');
+  if (side) for (let v = 0; v < side.count; v += 1) side.setX(v, -side.getX(v));
   const index = g.getIndex()!;
   const array = index.array;
   for (let i = 0; i < array.length; i += 3) {
@@ -577,15 +897,4 @@ export function meshHand(s: number, gloved = true) {
     -WRIST_JOINT[2] * s,
   );
   return geometry;
-}
-
-export function meshShoe(s: number, spindle: [number, number]) {
-  return meshTagged(
-    sculptShoe(s, spindle),
-    [-0.09 * s, -0.1 * s, -0.07 * s],
-    [0.24 * s, 0.05 * s, 0.065 * s],
-    0.0044 * s,
-    // Relaxed twice: the sole's rim stays a curve, not stairs
-    2,
-  );
 }
