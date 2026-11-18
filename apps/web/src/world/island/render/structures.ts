@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 
 import type { Ground } from '../ground';
-import { HOUSE_VARIANTS, type HousePlacement } from '../places';
 import { NODES, type PlanNode } from '../plan';
 import { ROAD_HALF_WIDTH, type RoadSegment } from '../roads';
-import type { Placement } from '../scatter';
+import { type GradientMark, PLACE_NAMES, type Signpost } from '../roadside';
+import type { WallLine } from '../scatter';
+import type { Crossing } from '../streams';
+import { HOUSE_VARIANTS, type Square, type VillageSign } from '../villages';
 import {
+  GRAIN,
   boat,
   colSign,
   house,
@@ -13,11 +16,42 @@ import {
   inflatableArch,
   kmStone,
   lighthouse,
+  paint,
   quay,
   structureMaterial,
 } from './buildings';
 import type { NatureSet } from './kit';
-import { srgb } from './shapes';
+import {
+  beachHut,
+  beachParasol,
+  belvedere,
+  bench,
+  bridge,
+  busShelter,
+  cafeTerrace,
+  chapel,
+  chevronSignGeometry,
+  church,
+  fountain,
+  gate,
+  gradientSign,
+  guardrail,
+  harbourLight,
+  hayBale,
+  lampPost,
+  lavoir,
+  poleTurns,
+  refuge,
+  rowHouseSet,
+  signpost,
+  stoneWall,
+  sunbed,
+  trough,
+  utilityPole,
+  villageSign,
+  wires,
+} from './props';
+import { block, merge, srgb } from './shapes';
 
 /**
  * The island's built things, generated in the same low-poly language as its
@@ -46,16 +80,310 @@ export function houseSet(): NatureSet {
   return set;
 }
 
-/** Where the houses stand, as the scatter layer takes them */
-export const housePlacements = (houses: HousePlacement[]): Placement[] =>
-  houses.map((h) => ({
-    model: `House_${h.variant}`,
-    x: h.x,
-    y: h.y,
-    z: h.z,
-    rotation: h.rotation,
-    scale: 1,
-  }));
+/** The farms' instanced things: round bales */
+export function farmPropSet(): NatureSet {
+  const material = structureMaterial();
+  const bale = [{ geometry: hayBale(), material }];
+  return new Map([
+    ['Bale', { name: 'Bale', near: bale, mid: bale, far: bale }],
+  ]);
+}
+
+/** Wall regions, m: a mesh each, so the camera's frustum culls the rest */
+const WALL_REGION = 500;
+
+/** The farmland's dry-stone walls, merged by region */
+export function wallMeshes(walls: WallLine[]): THREE.Object3D {
+  const group = new THREE.Group();
+  group.name = 'walls';
+  const material = structureMaterial();
+  const regions = new Map<string, THREE.BufferGeometry[]>();
+  for (const line of walls) {
+    const [x, , z] = line[0];
+    const key = `${Math.floor(x / WALL_REGION)},${Math.floor(z / WALL_REGION)}`;
+    const list = regions.get(key) ?? [];
+    list.push(stoneWall(line, 0.85));
+    regions.set(key, list);
+  }
+  for (const parts of regions.values()) {
+    const mesh = new THREE.Mesh(merge(parts), material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+/**
+ * Every building the villages place, as one model set: the lone houses,
+ * the terraced houses, the churches, chapels and refuges. Landmarks keep
+ * their full model to the horizon: a bell tower is how a village is found.
+ */
+export function buildingSet(): NatureSet {
+  const material = structureMaterial();
+  const set: NatureSet = new Map([...houseSet(), ...rowHouseSet()]);
+  const landmark = (name: string, geometry: THREE.BufferGeometry) => {
+    const parts = [{ geometry, material }];
+    set.set(name, { name, near: parts, mid: parts, far: parts });
+  };
+  landmark('Church', church(3));
+  landmark('Chapel', chapel());
+  landmark('Refuge', refuge());
+  return set;
+}
+
+/** Street furniture, beach things, farm things: instanced */
+export function propSet(): NatureSet {
+  const material = structureMaterial();
+  const set: NatureSet = new Map();
+  const add = (name: string, geometry: THREE.BufferGeometry) => {
+    const parts = [{ geometry, material }];
+    set.set(name, { name, near: parts, mid: parts, far: parts });
+  };
+  add('Fountain', fountain());
+  add('Bench', bench());
+  add('Lamp', lampPost());
+  add('BusShelter', busShelter());
+  add('Trough', trough());
+  add('Lavoir', lavoir());
+  add('Belvedere', belvedere());
+  add('Gate', gate());
+  add('Bale', hayBale());
+  add('Pole', utilityPole());
+  add('Chevrons', chevronSignGeometry(1));
+  add('ChevronsLeft', chevronSignGeometry(-1));
+  add('Sunbed', sunbed());
+  add('HarbourLightRed', harbourLight('red'));
+  add('HarbourLightGreen', harbourLight('green'));
+  for (let v = 0; v < 3; v += 1) add(`Cafe_${v}`, cafeTerrace(300 + v));
+  for (let v = 0; v < 4; v += 1) {
+    add(`BeachHut_${v}`, beachHut(320 + v));
+    add(`Parasol_${v}`, beachParasol(340 + v));
+  }
+  return set;
+}
+
+/** The villages' squares: a paved slab with a kerb of dressed stone */
+export function squareMeshes(squares: Square[]): THREE.Object3D {
+  const group = new THREE.Group();
+  const material = structureMaterial();
+  for (const sq of squares) {
+    const parts = [
+      // The paving, its top 5 cm over the levelled ground
+      paint(block(sq.width, 0.5, sq.depth, 0, -0.45, 0), STONE, GRAIN.stone),
+    ];
+    // The kerb round it
+    for (const side of [-1, 1]) {
+      parts.push(
+        paint(
+          block(sq.width + 0.5, 0.22, 0.32, 0, -0.1, side * (sq.depth / 2)),
+          STONE_DARK,
+          GRAIN.stone,
+        ),
+      );
+      parts.push(
+        paint(
+          block(0.32, 0.22, sq.depth, side * (sq.width / 2), -0.1, 0),
+          STONE_DARK,
+          GRAIN.stone,
+        ),
+      );
+    }
+    const mesh = new THREE.Mesh(merge(parts), material);
+    mesh.position.set(sq.x, sq.y, sq.z);
+    // Its width along the street
+    mesh.rotation.y = Math.atan2(-sq.dz, sq.dx);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+/** Pavements along the terraces: a stone strip, its kerb to the road */
+export function pavementMesh(lines: [number, number, number][][]): THREE.Mesh {
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const width = 2;
+  const top = STONE.clone().multiplyScalar(0.95);
+  const kerb = STONE_DARK;
+  for (const line of lines)
+    for (let k = 0; k + 1 < line.length; k += 1) {
+      const [ax, ay, az] = line[k];
+      const [bx, by, bz] = line[k + 1];
+      const dx = bx - ax;
+      const dz = bz - az;
+      const length = Math.hypot(dx, dz) || 1;
+      const nx = -dz / length;
+      const nz = dx / length;
+      const quad = (p: number[][], c: THREE.Color) => {
+        for (const v of [p[0], p[1], p[2], p[0], p[2], p[3]]) {
+          positions.push(...v);
+          colours.push(c.r, c.g, c.b);
+        }
+      };
+      const h = width / 2;
+      // The strip's top, then a kerb face down each long edge
+      quad(
+        [
+          [ax - nx * h, ay, az - nz * h],
+          [ax + nx * h, ay, az + nz * h],
+          [bx + nx * h, by, bz + nz * h],
+          [bx - nx * h, by, bz - nz * h],
+        ],
+        top,
+      );
+      for (const side of [-1, 1])
+        quad(
+          side < 0
+            ? [
+                [ax - nx * h, ay - 0.3, az - nz * h],
+                [ax - nx * h, ay, az - nz * h],
+                [bx - nx * h, by, bz - nz * h],
+                [bx - nx * h, by - 0.3, bz - nz * h],
+              ]
+            : [
+                [ax + nx * h, ay, az + nz * h],
+                [ax + nx * h, ay - 0.3, az + nz * h],
+                [bx + nx * h, by - 0.3, bz + nz * h],
+                [bx + nx * h, by, bz + nz * h],
+              ],
+          kerb,
+        );
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  const mesh = new THREE.Mesh(
+    paint(geometry, top, GRAIN.stone),
+    structureMaterial(),
+  );
+  mesh.receiveShadow = true;
+  mesh.name = 'pavements';
+  return mesh;
+}
+
+/** The villages' name signs */
+export function signObjects(signs: VillageSign[]): THREE.Object3D {
+  const group = new THREE.Group();
+  for (const s of signs) {
+    const sign = villageSign(s.name, s.end);
+    sign.position.set(s.x, s.y, s.z);
+    sign.rotation.y = s.rotation;
+    sign.traverse((child) => {
+      child.castShadow = true;
+    });
+    group.add(sign);
+  }
+  return group;
+}
+
+/** The power lines' poles, each turned to its line */
+export function polePlacements(lines: [number, number, number][][]) {
+  return lines.flatMap((line) => {
+    const turns = poleTurns(line);
+    return line.map(([x, y, z], i) => ({
+      model: 'Pole',
+      x,
+      y,
+      z,
+      rotation: turns[i],
+      scale: 1,
+    }));
+  });
+}
+
+/** Region of a merged roadside mesh, m: the camera's frustum culls the rest */
+const ROADSIDE_REGION = 600;
+
+/** Merges many line-built geometries by region, one mesh each */
+function byRegion(
+  lines: [number, number, number][][],
+  build: (line: [number, number, number][]) => THREE.BufferGeometry,
+  name: string,
+  shadows: boolean,
+): THREE.Object3D {
+  const group = new THREE.Group();
+  group.name = name;
+  const material = structureMaterial();
+  const regions = new Map<string, THREE.BufferGeometry[]>();
+  for (const line of lines) {
+    const [x, , z] = line[0];
+    const key = `${Math.floor(x / ROADSIDE_REGION)},${Math.floor(z / ROADSIDE_REGION)}`;
+    const list = regions.get(key) ?? [];
+    list.push(build(line));
+    regions.set(key, list);
+  }
+  for (const parts of regions.values()) {
+    const mesh = new THREE.Mesh(merge(parts), material);
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+/** The roadside's lines: wires, retaining walls, guardrails */
+export function roadsideMeshes(roadside: {
+  lines: [number, number, number][][];
+  retaining: WallLine[];
+  guardrails: [number, number, number][][];
+  signposts: Signpost[];
+  gradients: GradientMark[];
+}): THREE.Object3D {
+  const group = new THREE.Group();
+  group.name = 'roadside';
+  group.add(byRegion(roadside.lines, wires, 'wires', false));
+  group.add(
+    byRegion(
+      roadside.retaining,
+      (line) => stoneWall(line, 1.5),
+      'retaining',
+      true,
+    ),
+  );
+  group.add(byRegion(roadside.guardrails, guardrail, 'guardrails', true));
+  for (const s of roadside.signposts) {
+    const sign = signpost(s.lines);
+    sign.position.set(s.x, s.y, s.z);
+    sign.rotation.y = s.rotation;
+    group.add(sign);
+  }
+  for (const g of roadside.gradients) {
+    const sign = gradientSign(g.percent);
+    sign.position.set(g.x, g.y, g.z);
+    sign.rotation.y = g.rotation;
+    group.add(sign);
+  }
+  group.traverse((child) => {
+    if (child instanceof THREE.Mesh && child.parent !== group)
+      child.castShadow = true;
+  });
+  return group;
+}
+
+/** Stone bridges where the streams pass under the roads */
+export function bridgeMeshes(crossings: Crossing[]): THREE.Object3D {
+  const group = new THREE.Group();
+  group.name = 'bridges';
+  const material = structureMaterial();
+  for (const c of crossings) {
+    if (c.kind !== 'bridge') continue;
+    const mesh = new THREE.Mesh(
+      bridge(c.span, 2 * (ROAD_HALF_WIDTH + 1.2), Math.max(1.5, c.y - c.bed)),
+      material,
+    );
+    mesh.position.set(c.x, c.y, c.z);
+    // Its length along the road
+    mesh.rotation.y = Math.atan2(-c.dz, c.dx);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
 
 /**
  * Every built model, by name, as the island builds them: the catalogue
@@ -246,24 +574,14 @@ function parapets(
   return mesh;
 }
 
-const COL_NAMES: Record<string, string> = {
-  'col-ouest': "Col de l'Ouest",
-  'col-pic': 'Col du Pic',
-  'col-est': "Col de l'Est",
-};
-
 export function buildStructures(
   ground: Ground,
   roads: RoadSegment[],
-  houses: HousePlacement[],
   nodeAt: (node: PlanNode) => [number, number],
 ): THREE.Object3D {
   const group = new THREE.Group();
   group.name = 'structures';
   const material = structureMaterial();
-
-  // Houses are drawn by the renderer's house layer, with their far version
-  void houses;
   group.add(parapets(ground, roads, material));
 
   // Kilometre stones up the climbs
@@ -290,14 +608,14 @@ export function buildStructures(
   for (const node of NODES) {
     const [x, z] = nodeAt(node);
     if (node.place === 'col' && node.height !== undefined) {
-      const sign = colSign(COL_NAMES[node.id] ?? node.id, node.height);
+      const sign = colSign(PLACE_NAMES[node.id] ?? node.id, node.height);
       sign.position.set(x + 8, ground.height(x + 8, z), z);
       sign.rotation.y = Math.PI * 0.15;
       group.add(sign);
       // A banner arch across the road at the top
       const top = inflatableArch(
         ROAD_HALF_WIDTH * 2 + 3,
-        COL_NAMES[node.id] ?? node.id,
+        PLACE_NAMES[node.id] ?? node.id,
       );
       top.position.set(x, ground.height(x, z), z);
       const road =
@@ -335,22 +653,44 @@ export function buildStructures(
         });
         group.add(start);
       }
-      // The quay: a stone mole into the sea, boats moored along it
-      const mole = new THREE.Mesh(quay(140), material);
-      mole.position.set(x - 120, 0, z + 150);
-      mole.rotation.y = 0.35;
-      mole.receiveShadow = true;
-      mole.castShadow = true;
-      group.add(mole);
-      const boats = Array.from({ length: 7 }, (_, i) => ({
-        x: x - 120 + Math.sin(0.35) * (i * 18 - 40) + 10,
-        y: -0.25,
-        z: z + 150 + Math.cos(0.35) * (i * 18 - 40),
-        rotation: 0.35 + Math.PI / 2 + (i % 2) * 0.15,
-      }));
-      boats.forEach((b, i) =>
-        group.add(instanced(boat(70 + i), material, [b])),
-      );
+      // The harbour lies below the town's cliff: find the shore nearest
+      // the town, and run the mole out to sea from there
+      const shore = ground.nearestShore(x, z);
+      if (shore) {
+        const length = 150;
+        const { dx, dz } = shore;
+        const mole = new THREE.Mesh(quay(length), material);
+        // Its root on the beach, its end out in the water
+        mole.position.set(
+          shore.x + dx * (length / 2 - 12),
+          0,
+          shore.z + dz * (length / 2 - 12),
+        );
+        mole.rotation.y = Math.atan2(dx, dz);
+        mole.receiveShadow = true;
+        mole.castShadow = true;
+        group.add(mole);
+        // The harbour light at its end
+        const light = new THREE.Mesh(harbourLight('red'), material);
+        light.position.set(
+          shore.x + dx * (length - 16),
+          1.15,
+          shore.z + dz * (length - 16),
+        );
+        light.castShadow = true;
+        group.add(light);
+        // Boats moored along its lee side, bows out
+        const side = { x: -dz, z: dx };
+        Array.from({ length: 7 }, (_, i) => {
+          const along = 22 + i * 16;
+          return {
+            x: shore.x + dx * along + side.x * 10,
+            y: -0.25,
+            z: shore.z + dz * along + side.z * 10,
+            rotation: Math.atan2(-dz, dx) + (i % 2 ? 0.08 : -0.06),
+          };
+        }).forEach((b, i) => group.add(instanced(boat(70 + i), material, [b])));
+      }
     }
   }
   return group;

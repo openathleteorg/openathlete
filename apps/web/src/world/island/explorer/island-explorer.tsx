@@ -21,6 +21,8 @@ const SEED = 20261117;
 
 declare global {
   interface Window {
+    /** The loaded island, to inspect from the console */
+    __island?: IslandData;
     __islandExplorer?: (step: {
       position?: [number, number, number];
       look?: [number, number, number];
@@ -167,7 +169,10 @@ export default function IslandExplorer() {
   const [island, setIsland] = useState<IslandData | null>(null);
   const [nature, setNature] = useState<NatureSet | null | 'loading'>('loading');
   useEffect(() => {
-    void loadIsland(SEED).then(setIsland);
+    void loadIsland(SEED).then((data) => {
+      window.__island = data;
+      setIsland(data);
+    });
   }, []);
   const view = useRef<IslandRenderer | null>(null);
   const controls = useRef<FlyControls | null>(null);

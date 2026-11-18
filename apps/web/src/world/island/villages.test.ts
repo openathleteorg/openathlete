@@ -1,0 +1,94 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+import { type BakedRoads, decodeRelief } from './baked';
+import { Ground } from './ground';
+import { Land } from './land';
+import { LAKE, NODES, type PlanNode } from './plan';
+import { roadsFromBaked } from './roads';
+import { PLACE_NAMES, planRoadside } from './roadside';
+import { findCrossings, streamsFromBaked } from './streams';
+import { VILLAGES, planVillages } from './villages';
+
+/** The island as baked, read from the app's static files */
+function bakedIsland() {
+  const base = new URL('../../../public/world/island/', import.meta.url);
+  const json = JSON.parse(
+    readFileSync(fileURLToPath(new URL('roads.json', base)), 'utf8'),
+  ) as BakedRoads;
+  const bin = readFileSync(fileURLToPath(new URL('relief.bin', base)));
+  const relief = decodeRelief(
+    bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength),
+    json,
+  );
+  const roads = roadsFromBaked(json.roads);
+  const streams = streamsFromBaked(json.streams ?? []);
+  const crossings = findCrossings(streams, roads);
+  const ground = new Ground(relief, roads, 20261117, streams, crossings);
+  const nodeAt = (node: PlanNode) => node.at;
+  return { roads, streams, crossings, ground, nodeAt };
+}
+
+describe('the villages and the roadside', () => {
+  const { roads, streams, crossings, ground, nodeAt } = bakedIsland();
+  const villages = planVillages(ground, roads, nodeAt, 20261117);
+
+  it('gives every village a square and a street of houses', () => {
+    expect(villages.squares).toHaveLength(Object.keys(VILLAGES).length);
+    for (const place of villages.places) {
+      const near = villages.buildings.filter(
+        (b) => Math.hypot(b.x - place.x, b.z - place.z) < place.radius,
+      );
+      expect(near.length).toBeGreaterThan(10);
+    }
+  });
+
+  it('keeps every building off the roads', () => {
+    for (const b of villages.buildings)
+      expect(ground.roadDistance(b.x, b.z)).toBeGreaterThan(9);
+  });
+
+  it('never builds two houses on the same spot', () => {
+    const houses = villages.buildings;
+    for (let a = 0; a < houses.length; a += 1)
+      for (let b = a + 1; b < houses.length; b += 1)
+        expect(
+          Math.hypot(houses[a].x - houses[b].x, houses[a].z - houses[b].z),
+        ).toBeGreaterThan(4.5);
+  });
+
+  it('names each village on the way in and on the way out', () => {
+    for (const { name } of Object.values(VILLAGES)) {
+      const signs = villages.signs.filter((s) => s.name === name);
+      expect(signs.filter((s) => s.end)).toHaveLength(
+        signs.filter((s) => !s.end).length,
+      );
+    }
+  });
+
+  it('signs the junctions with real places, and marks the hairpins', () => {
+    const land = new Land(ground, streams, villages.places, LAKE, 20261117);
+    const roadside = planRoadside(
+      ground,
+      land,
+      roads,
+      crossings,
+      nodeAt,
+      20261117,
+    );
+    const names = new Set(Object.values(PLACE_NAMES));
+    expect(roadside.signposts.length).toBeGreaterThan(10);
+    for (const post of roadside.signposts)
+      for (const line of post.lines) {
+        expect(names.has(line.name)).toBe(true);
+        expect(line.km).toBeGreaterThan(0);
+      }
+    expect(
+      roadside.props.filter((p) => p.model.startsWith('Chevrons')).length,
+    ).toBeGreaterThan(10);
+    // Every col is a place on the signs
+    for (const node of NODES)
+      if (node.place === 'col') expect(PLACE_NAMES[node.id]).toBeDefined();
+  });
+});

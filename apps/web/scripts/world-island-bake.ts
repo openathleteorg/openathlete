@@ -1,6 +1,7 @@
 /**
  * Bakes the island from its plan: the relief on a 20 m grid, shaped around
- * the roads, and every road's line and heights. Seconds of work, done when
+ * the roads, every road's line and heights, and the streams the relief
+ * drains into. Seconds of work, done when
  * the plan changes rather than on every load.
  *
  * Usage: pnpm --filter @openathlete/web exec tsx scripts/world-island-bake.ts
@@ -17,6 +18,7 @@ import {
 } from '../src/world/island/baked';
 import { ISLAND_HALF_SIZE, createRelief } from '../src/world/island/relief';
 import { buildRoads } from '../src/world/island/roads';
+import { traceStreams } from '../src/world/island/streams';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, '../public/world/island');
@@ -95,6 +97,9 @@ for (let j = 0; j < size; j += 1)
   }
 lap('shaped around the roads');
 
+const streams = traceStreams(heights, size, MACRO_CELL, origin, roads);
+lap(`${streams.length} streams`);
+
 writeFileSync(resolve(out, 'relief.bin'), encodeRelief(heights));
 const baked: BakedRoads = {
   size,
@@ -110,6 +115,7 @@ const baked: BakedRoads = {
       ]).flat(),
     ]),
   ),
+  streams,
 };
 writeFileSync(resolve(out, 'roads.json'), JSON.stringify(baked));
 lap('written');

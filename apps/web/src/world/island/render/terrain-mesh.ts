@@ -2,15 +2,23 @@ import * as THREE from 'three';
 
 import { smoothstep } from '../../scene/random';
 import type { Ground } from '../ground';
-import type { Biome } from '../scatter';
+import {
+  type Cover,
+  type Land,
+  PARCEL_GLSL,
+  PARCEL_GRID,
+  PARCEL_TEXEL_OFFSET,
+} from '../land';
 import { NOISE_GLSL, islandUniforms, linear } from './shared';
 
 /**
- * The ground of a Mediterranean island, painted rather than textured:
- * bright lowland meadows, lusher valley floors, golden dry slopes up high,
- * warm limestone where it is steep, pale sand on the beaches. Farmland is a
- * patchwork drawn by the shader (wheat, vines, lavender, pasture) with
- * hedges between the plots.
+ * The ground of a Mediterranean island, painted rather than textured, from
+ * the land's survey: bright meadows, dark leaf litter under the woods, the
+ * ochre and sage of the garrigue on the dry slopes, lusher green along the
+ * streams, golden alpine grass up high, warm limestone where it is steep,
+ * pale sand on the beaches. Farmland is drawn by the shader parcel by
+ * parcel (vines, olives, wheat, lavender, sunflowers, pasture) with hedges
+ * and dry-stone walls on the borders.
  */
 const GROUND = {
   seabed: linear(0xb9ab7a),
@@ -19,18 +27,22 @@ const GROUND = {
   meadowLight: linear(0x9fcd52),
   meadow: linear(0x7cb444),
   valley: linear(0x5f9a38),
-  forestFloor: linear(0x4f8231),
+  forestFloor: linear(0x47702c),
+  pineFloor: linear(0x6b7438),
+  garrigue: linear(0xa8a660),
+  garrigueSoil: linear(0xc4ad7c),
   alpine: linear(0xb6bf62),
   dry: linear(0xcdbb6c),
+  bank: linear(0x4f8f36),
   verge: linear(0xc7b487),
 };
 
-/** The colour of the ground at a vertex: height, aspect, forest, road, hollows */
+/** The colour of the ground at a vertex, from what covers it */
 function groundColour(
   out: THREE.Color,
   h: number,
   facingSouth: number,
-  forest: number,
+  cover: Cover,
   road: number,
   hollow: number,
   jitter: number,
@@ -38,20 +50,36 @@ function groundColour(
   if (h < 0.6)
     return out.copy(GROUND.seabed).lerp(GROUND.sandWet, smoothstep(-5, 0.6, h));
   out.copy(GROUND.meadowLight).lerp(GROUND.meadow, 0.35 + jitter * 0.4);
-  // Valley floors and hollows are lusher; crests drier
-  out.lerp(GROUND.valley, smoothstep(0, 6, hollow) * 0.7);
-  out.lerp(GROUND.forestFloor, forest * 0.7);
+  // Damp ground is lusher, crests drier
+  out.lerp(
+    GROUND.valley,
+    Math.max(smoothstep(0, 6, hollow), cover.moisture) * 0.6,
+  );
+  // Garrigue: sage green over pale soil, patchy
+  out.lerp(
+    jitter > 0.55 ? GROUND.garrigueSoil : GROUND.garrigue,
+    cover.scrub * 0.85,
+  );
+  // Leaf litter and needles under the woods
+  out.lerp(
+    cover.trees === 'fir' || cover.trees === 'pine'
+      ? GROUND.pineFloor
+      : GROUND.forestFloor,
+    smoothstep(0.25, 0.75, cover.wood) * 0.8,
+  );
   // Up high: alpine grass, gold where the sun hits all day
-  out.lerp(GROUND.alpine, smoothstep(380, 620, h) * 0.75);
+  out.lerp(GROUND.alpine, cover.alpine * 0.8);
   out.lerp(
     GROUND.dry,
-    smoothstep(160, 520, h) * facingSouth * 0.5 +
-      smoothstep(0, -6, hollow) * 0.25,
+    smoothstep(160, 520, h) * facingSouth * 0.4 +
+      smoothstep(0, -6, hollow) * 0.2,
   );
+  // Stream banks: deep green
+  out.lerp(GROUND.bank, (1 - smoothstep(6, 26, cover.stream)) * 0.7);
   // Worn verges along the roads
   out.lerp(GROUND.verge, (1 - smoothstep(4.4, 6.8, road)) * 0.8);
   // The beach
-  out.lerp(GROUND.sand, 1 - smoothstep(1.8, 5, h));
+  out.lerp(GROUND.sand, cover.sand);
   // Light and shade the sun cannot give: hollows darker, crests lighter
   return out.multiplyScalar(
     1 - Math.max(-0.12, Math.min(0.22, hollow * 0.035)),
@@ -63,7 +91,9 @@ function groundColour(
  * broken up per pixel, rock on every steep face (faceted, the low-poly way),
  * and the farmland patchwork where the `farm` attribute says so.
  */
-export function terrainMaterial(): THREE.MeshStandardMaterial {
+export function terrainMaterial(
+  parcels: THREE.DataTexture,
+): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.95,
@@ -71,6 +101,7 @@ export function terrainMaterial(): THREE.MeshStandardMaterial {
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = islandUniforms.uTime;
+    shader.uniforms.uParcels = { value: parcels };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -90,28 +121,23 @@ vIslandNormal = normalize(mat3(modelMatrix) * normal);`,
 varying float vFarm;
 varying vec3 vIslandWorld;
 varying vec3 vIslandNormal;
+uniform sampler2D uParcels;
 float islandRock = 0.0;
 ${NOISE_GLSL}
-vec2 islandHash2(vec2 p) {
-  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-  return fract(sin(p) * 43758.5453);
+${PARCEL_GLSL}
+// A row pattern: 1 on the rows, 0 between, blurred to its mean when too fine to see
+float islandRows(float across, float width) {
+  float rows = 1.0 - smoothstep(width * 0.5, width * 0.5 + 0.12, abs(fract(across) - 0.5));
+  float fade = clamp(1.6 - fwidth(across) * 2.2, 0.0, 1.0);
+  return mix(width, rows, fade);
 }
-// Voronoi: the plot a point is in, and how far it is from the plot's edge
-vec3 islandPlots(vec2 p) {
-  vec2 cell = floor(p);
-  vec2 f = fract(p);
-  float d1 = 8.0;
-  float d2 = 8.0;
-  vec2 id = vec2(0.0);
-  for (int j = -1; j <= 1; j++)
-    for (int i = -1; i <= 1; i++) {
-      vec2 o = vec2(float(i), float(j));
-      vec2 r = o + islandHash2(cell + o) * 0.8 + 0.1 - f;
-      float d = dot(r, r);
-      if (d < d1) { d2 = d1; d1 = d; id = cell + o; }
-      else if (d < d2) { d2 = d; }
-    }
-  return vec3(id, sqrt(d2) - sqrt(d1));
+// Tree crowns on a grid, seen from above: 1 under a crown
+float islandOrchard(vec2 local, float spacing, float radius) {
+  vec2 cell = fract(local / spacing) - 0.5;
+  float d = length(cell) * spacing;
+  float crowns = 1.0 - smoothstep(radius - 0.4, radius + 0.4, d);
+  float fade = clamp(1.6 - fwidth(local.x / spacing) * 6.0, 0.0, 1.0);
+  return mix(3.14 * radius * radius / (spacing * spacing), crowns, fade);
 }`,
       )
       .replace(
@@ -124,36 +150,56 @@ vec3 islandPlots(vec2 p) {
   diffuseColor.rgb *= 0.9 + 0.2 * macro;
   diffuseColor.rgb *= 0.97 + 0.06 * islandNoise(p * 0.9);
 
-  // Farmland: plots about 90 m across, each its own crop
+  // Farmland: the survey's parcels, each its own crop, rows along the contours
   if (vFarm > 0.01) {
-    // Warped, so plots follow no grid: some long, some small
-    vec2 warped = p + vec2(islandFbm(p * 0.004), islandFbm(p * 0.004 + 17.0)) * 160.0;
-    vec3 plot = islandPlots(warped / vec2(110.0, 70.0));
-    float pick = islandHash2(plot.xy).x;
-    float angle = islandHash2(plot.xy + 7.0).y * 3.1416;
-    vec2 along = vec2(cos(angle), sin(angle));
-    float across = dot(p, vec2(-along.y, along.x)) / 2.6;
-    float rows = abs(fract(across) - 0.5) * 2.0;
-    // Rows blur into their average colour when they get too small to see
-    float fade = clamp(1.5 - fwidth(across) * 2.0, 0.0, 1.0);
-    vec3 crop;
-    if (pick < 0.22) crop = vec3(0.86, 0.72, 0.30);
-    else if (pick < 0.40) {
-      vec3 soil = vec3(0.55, 0.42, 0.28);
-      vec3 vine = vec3(0.24, 0.42, 0.12);
-      crop = mix(vine, soil, mix(0.45, smoothstep(0.35, 0.6, rows), fade));
-    } else if (pick < 0.50) {
-      vec3 soil = vec3(0.45, 0.47, 0.30);
-      vec3 flower = vec3(0.47, 0.36, 0.74);
-      crop = mix(flower, soil, mix(0.4, smoothstep(0.4, 0.7, rows), fade));
-    } else if (pick < 0.66) crop = vec3(0.58, 0.74, 0.27);
-    else if (pick < 0.80) crop = vec3(0.72, 0.64, 0.38);
-    else crop = diffuseColor.rgb * 1.05;
-    crop *= 0.92 + 0.12 * islandNoise(plot.xy * 13.0 + p * 0.04);
-    // Hedges and tracks between the plots
-    float hedge = 1.0 - smoothstep(0.012, 0.03, plot.z);
-    crop = mix(crop, vec3(0.20, 0.36, 0.13), hedge);
-    diffuseColor.rgb = mix(diffuseColor.rgb, crop, vFarm);
+    vec3 parcel = islandParcel(p);
+    ivec2 id = ivec2(parcel.xy);
+    vec4 survey = texelFetch(uParcels, clamp(id + ${PARCEL_TEXEL_OFFSET}, 0, ${PARCEL_GRID - 1}), 0);
+    int crop = int(survey.r * 255.0 + 0.5);
+    if (crop > 0) {
+      float angle = survey.g * 3.14159;
+      int border = int(survey.b * 255.0 + 0.5);
+      vec2 along = vec2(cos(angle), sin(angle));
+      vec2 local = vec2(dot(p - islandParcelSeed(id), along), dot(p - islandParcelSeed(id), vec2(-along.y, along.x)));
+      float wobble = islandNoise(p * 0.05);
+      vec3 crop3;
+      if (crop == 1) {
+        // Vines: rows of leaves over bare, sun-baked soil
+        vec3 soil = vec3(0.56, 0.43, 0.29);
+        vec3 vine = vec3(0.25, 0.43, 0.13);
+        crop3 = mix(soil, vine, islandRows(local.y / 2.6, 0.42));
+      } else if (crop == 2) {
+        // Olives: grey-green crowns on a grid over dry grass
+        vec3 grass = vec3(0.66, 0.66, 0.42);
+        vec3 crown = vec3(0.33, 0.39, 0.25);
+        crop3 = mix(grass, crown, islandOrchard(local, 8.0, 2.4));
+      } else if (crop == 3) {
+        crop3 = mix(vec3(0.86, 0.72, 0.31), vec3(0.8, 0.64, 0.27), islandRows(local.y / 0.9, 0.5) * 0.6);
+      } else if (crop == 4) {
+        // Lavender: purple cushions in rows, pale earth between
+        vec3 soil = vec3(0.6, 0.55, 0.42);
+        vec3 bloom = vec3(0.49, 0.38, 0.76);
+        crop3 = mix(soil, bloom, islandRows(local.y / 2.6, 0.55));
+      } else if (crop == 5) {
+        crop3 = mix(vec3(0.42, 0.66, 0.24), vec3(0.52, 0.72, 0.28), wobble);
+      } else if (crop == 6) {
+        // Orchards: rounder, greener crowns on mown grass
+        crop3 = mix(vec3(0.5, 0.68, 0.3), vec3(0.22, 0.42, 0.14), islandOrchard(local, 7.0, 2.3));
+      } else if (crop == 7) {
+        // Stubble after the harvest, the combine's passes still showing
+        crop3 = mix(vec3(0.82, 0.74, 0.5), vec3(0.74, 0.65, 0.42), islandRows(local.y / 6.0, 0.5) * 0.7);
+      } else {
+        // Sunflowers: yellow heads in green rows
+        crop3 = mix(vec3(0.3, 0.45, 0.14), vec3(0.95, 0.76, 0.12), islandRows(local.y / 0.8, 0.7) * 0.85);
+      }
+      crop3 *= 0.93 + 0.12 * islandNoise(parcel.xy * 13.0 + p * 0.04);
+      // The border: a hedge, a dry-stone wall, or a strip of grass
+      vec3 edgeColour = border == 1 ? vec3(0.2, 0.36, 0.13) : border == 2 ? vec3(0.68, 0.64, 0.55) : vec3(0.55, 0.68, 0.3);
+      float edgeWidth = border == 0 ? 0.9 : 1.4;
+      float edge = 1.0 - smoothstep(edgeWidth - 0.3, edgeWidth + 0.3, parcel.z);
+      crop3 = mix(crop3, edgeColour, edge);
+      diffuseColor.rgb = mix(diffuseColor.rgb, crop3, vFarm);
+    }
   }
 
   // Limestone on the steepest faces: the mountains stay green, cliffs show
@@ -192,16 +238,25 @@ const SKIRT = 8;
  */
 export class TerrainLod {
   readonly object = new THREE.Group();
-  private readonly material = terrainMaterial();
+  private readonly material: THREE.MeshStandardMaterial;
+  private readonly parcels: THREE.DataTexture;
   private readonly far = new Map<string, THREE.Mesh>();
   private readonly near = new Map<string, THREE.Mesh>();
   private readonly colour = new THREE.Color();
 
   constructor(
     private readonly ground: Ground,
-    private readonly biome: Biome,
+    private readonly land: Land,
   ) {
     this.object.name = 'terrain';
+    this.parcels = new THREE.DataTexture(
+      land.parcelTexture(),
+      PARCEL_GRID,
+      PARCEL_GRID,
+      THREE.RGBAFormat,
+    );
+    this.parcels.needsUpdate = true;
+    this.material = terrainMaterial(this.parcels);
     const { relief } = ground;
     const half = ((relief.size - 1) * relief.cell) / 2;
     for (let z = -half; z < half; z += BLOCK_SIZE)
@@ -317,27 +372,16 @@ export class TerrainLod {
       const jitter = Math.abs(
         (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1,
       );
-      // How far the ground sits below its surroundings, 40 m round: hollows
-      const around =
-        (g.macro(x + 40, z) +
-          g.macro(x - 40, z) +
-          g.macro(x, z + 40) +
-          g.macro(x, z - 40)) /
-        4;
-      const hollow = around - g.macro(x, z);
+      const hollow = this.land.hollow(x, z);
       const road = fine ? g.roadDistance(x, z) : 99;
-      groundColour(
-        this.colour,
-        h,
-        facingSouth,
-        this.biome.forest(x, z),
-        road,
-        hollow,
-        jitter,
-      );
+      const cover = this.land.cover(x, z, h, slope);
+      groundColour(this.colour, h, facingSouth, cover, road, hollow, jitter);
       colours.set([this.colour.r, this.colour.g, this.colour.b], index * 3);
+      // Where a crop may grow: not on a verge, a stream's banks or a village's streets
       farm[index] =
-        this.biome.farmland(x, z, h, slope) * smoothstep(4.5, 9, road);
+        smoothstep(4.5, 9, road) *
+        smoothstep(4, 12, cover.stream) *
+        smoothstep(0.55, 0.75, this.land.villageReach(x, z));
     };
     for (let j = 0; j < n; j += 1)
       for (let i = 0; i < n; i += 1) put(j * n + i, i, j, 0);
@@ -378,5 +422,6 @@ export class TerrainLod {
     for (const mesh of [...this.far.values(), ...this.near.values()])
       mesh.geometry.dispose();
     this.material.dispose();
+    this.parcels.dispose();
   }
 }

@@ -22,6 +22,34 @@ export const SCENERY_BANDS: Band[] = [
   { detail: 'far', until: 3000, castShadow: false },
 ];
 
+/**
+ * Olive groves and orchards: their own bands, as there are tens of
+ * thousands; past the last band the terrain's shader paints their crowns.
+ */
+export const ORCHARD_BANDS: Band[] = [
+  { detail: 'near', until: 100, castShadow: true },
+  { detail: 'mid', until: 420, castShadow: false },
+  { detail: 'far', until: 1300, castShadow: false },
+];
+
+/** Vines, lavender and hedges: close by only, the shader's rows beyond */
+export const ROW_BANDS: Band[] = [
+  { detail: 'near', until: 75, castShadow: true },
+  { detail: 'mid', until: 260, castShadow: false },
+];
+
+/** Animals and people: close by, where they can be seen moving */
+export const LIFE_BANDS: Band[] = [
+  { detail: 'near', until: 70, castShadow: true },
+  { detail: 'mid', until: 320, castShadow: false },
+];
+
+/** Street furniture and the like: seen from the road, gone in the distance */
+export const PROP_BANDS: Band[] = [
+  { detail: 'near', until: 110, castShadow: true },
+  { detail: 'mid', until: 500, castShadow: false },
+];
+
 /** Houses: full detail through the villages, simple blocks beyond */
 export const HOUSE_BANDS: Band[] = [
   { detail: 'near', until: 160, castShadow: true },
@@ -95,6 +123,10 @@ export class ScatterLayer {
             );
             mesh.count = 0;
             mesh.castShadow = band.castShadow;
+            // Animated models cast the shadow of their animated shape
+            const depth = part.material.userData.depth as
+              THREE.Material | undefined;
+            if (depth) mesh.customDepthMaterial = depth;
             mesh.receiveShadow = band.detail !== 'far';
             // Instances spread over the island: the geometry's own bounds mean nothing
             mesh.frustumCulled = false;

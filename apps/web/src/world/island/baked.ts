@@ -1,3 +1,5 @@
+import type { BakedStream } from './streams';
+
 /**
  * The baked island: what scripts/world-island-bake.ts computes from the
  * plan (the relief shaped around the roads, the roads with their heights)
@@ -17,6 +19,8 @@ export interface BakedRoads {
   origin: number;
   /** Each road's samples, x, z and height interleaved, in metres */
   roads: Record<string, number[]>;
+  /** The streams, traced from the relief once it is shaped */
+  streams?: BakedStream[];
 }
 
 export interface BakedRelief {

@@ -3,26 +3,44 @@ import * as THREE from 'three';
 import { RiderModel } from '../../scene/rider-model';
 import type { RiderView, WorldView } from '../../scene/world-view';
 import type { IslandData } from '../island-data';
+import { NODES } from '../plan';
 import { ISLAND_HALF_SIZE } from '../relief';
 import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
+import { faunaSet, gullFlock } from './fauna';
 import { KIT, type NatureSet } from './kit';
 import { PostProcessing } from './post';
 import { roadMeshes } from './road-mesh';
 import {
   GrassLayer,
   HOUSE_BANDS,
+  LIFE_BANDS,
+  ORCHARD_BANDS,
+  PROP_BANDS,
+  ROW_BANDS,
   SCENERY_BANDS,
   ScatterLayer,
 } from './scatter-layers';
 import { islandUniforms } from './shared';
 import { SKY, skyDome, tintSky } from './sky';
-import { buildStructures, housePlacements, houseSet } from './structures';
+import {
+  bridgeMeshes,
+  buildStructures,
+  buildingSet,
+  farmPropSet,
+  pavementMesh,
+  polePlacements,
+  propSet,
+  roadsideMeshes,
+  signObjects,
+  squareMeshes,
+  wallMeshes,
+} from './structures';
 import { TerrainLod } from './terrain-mesh';
-import { lakeMesh, waterMesh } from './water';
+import { lakeMesh, streamMesh, waterMesh } from './water';
 
-const GRASS_MODELS = [...KIT.tuft, ...KIT.flowers];
+const GRASS_MODELS = [...KIT.tuft, ...KIT.flowers, ...KIT.reeds, ...KIT.shrub];
 
 /** Half the side of the box the sun's shadows are drawn in, m */
 const SHADOW_HALF = 110;
@@ -53,6 +71,8 @@ export class IslandRenderer implements WorldView {
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00008);
   private readonly scenery: ScatterLayer | null;
+  /** The farmland's trees and rows, and its bales */
+  private readonly farm: ScatterLayer[] = [];
   private readonly houses: ScatterLayer;
   private readonly terrain: TerrainLod;
   private readonly post: PostProcessing;
@@ -114,41 +134,83 @@ export class IslandRenderer implements WorldView {
 
     this.post = new PostProcessing(this.renderer, this.scene, this.camera);
     this.scene.add(skyDome(16000));
-    this.terrain = new TerrainLod(island.ground, island.biome);
+    this.terrain = new TerrainLod(island.ground, island.land);
     this.scene.add(this.terrain.object);
     this.scene.add(waterMesh(island.ground.relief, ISLAND_HALF_SIZE * 5));
     this.scene.add(lakeMesh(island.ground.relief));
+    this.scene.add(streamMesh(island.streams));
     this.scene.add(roadMeshes(island.roads));
     this.houses = new ScatterLayer(
-      houseSet(),
-      housePlacements(island.houses),
+      buildingSet(),
+      island.villages.buildings,
       HOUSE_BANDS,
     );
     this.scene.add(this.houses.object);
-    this.scene.add(
-      buildStructures(
-        island.ground,
-        island.roads,
-        island.houses,
-        island.nodeAt,
+    this.farm.push(
+      new ScatterLayer(
+        propSet(),
+        [
+          ...island.villages.props,
+          ...island.roadside.props,
+          ...polePlacements(island.roadside.lines),
+        ],
+        PROP_BANDS,
       ),
+    );
+    this.scene.add(
+      buildStructures(island.ground, island.roads, island.nodeAt),
+      squareMeshes(island.villages.squares),
+      pavementMesh(island.villages.pavements),
+      signObjects(island.villages.signs),
+      bridgeMeshes(island.crossings),
+      roadsideMeshes(island.roadside),
     );
     this.rider.object.traverse((child) => {
       child.castShadow = true;
     });
     this.scene.add(this.rider.object);
 
+    this.scene.add(
+      wallMeshes([...island.farmland.walls, ...island.villages.walls]),
+    );
+    this.farm.push(
+      new ScatterLayer(farmPropSet(), island.farmland.bales, ROW_BANDS),
+      new ScatterLayer(faunaSet(), island.life, LIFE_BANDS),
+    );
+    // Gulls over the harbour and the lighthouse's cape
+    for (const node of NODES) {
+      if (node.place !== 'harbour' && node.place !== 'lighthouse') continue;
+      const [x, z] = island.nodeAt(node);
+      const shore = island.ground.nearestShore(x, z) ?? { x, z, dx: 0, dz: 1 };
+      const flock = gullFlock(
+        new THREE.Vector3(
+          shore.x + shore.dx * 60,
+          Math.max(0, island.ground.height(x, z)) * 0.6 + 22,
+          shore.z + shore.dz * 60,
+        ),
+        80,
+        node.place === 'harbour' ? 16 : 9,
+        Math.abs(Math.round(node.at[0])),
+      );
+      flock.castShadow = false;
+      this.scene.add(flock);
+    }
     if (nature) {
       this.scenery = new ScatterLayer(nature, island.scenery, SCENERY_BANDS);
       this.scene.add(this.scenery.object);
+      this.farm.push(
+        new ScatterLayer(nature, island.farmland.trees, ORCHARD_BANDS),
+        new ScatterLayer(nature, island.farmland.rows, ROW_BANDS),
+      );
       this.grass = new GrassLayer(nature, GRASS_MODELS, GROUND_TILE, (tx, tz) =>
-        scatterGroundTile(island.ground, island.biome, island.seed, tx, tz),
+        scatterGroundTile(island.ground, island.land, island.seed, tx, tz),
       );
       this.scene.add(this.grass.object);
     } else {
       this.scenery = null;
       this.grass = null;
     }
+    for (const layer of this.farm) this.scene.add(layer.object);
   }
 
   /** Sun direction from its azimuth (rad, from the north, clockwise) and elevation (rad) */
@@ -179,6 +241,10 @@ export class IslandRenderer implements WorldView {
     this.options = { ...this.options, ...change };
     this.sun.castShadow = this.options.shadows;
     this.scenery?.setShadows(this.options.shadows);
+    for (const layer of this.farm) {
+      layer.setShadows(this.options.shadows);
+      layer.object.visible = this.options.scenery;
+    }
     this.houses.setShadows(this.options.shadows);
     if (this.scenery) this.scenery.object.visible = this.options.scenery;
     if (this.grass) this.grass.object.visible = this.options.grass;
@@ -319,7 +385,10 @@ export class IslandRenderer implements WorldView {
     this.sun.target.position.z = Math.round(focus.z / texel) * texel;
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
     this.terrain.update(focus.x, focus.z);
-    if (this.options.scenery) this.scenery?.update(focus.x, focus.z);
+    if (this.options.scenery) {
+      this.scenery?.update(focus.x, focus.z);
+      for (const layer of this.farm) layer.update(focus.x, focus.z);
+    }
     this.houses.update(focus.x, focus.z);
     if (this.options.grass) this.grass?.update(focus.x, focus.z);
     this.renderer.info.reset();
@@ -331,7 +400,9 @@ export class IslandRenderer implements WorldView {
     return {
       calls: info.calls,
       triangles: info.triangles,
-      trees: this.scenery?.drawn() ?? 0,
+      trees:
+        (this.scenery?.drawn() ?? 0) +
+        this.farm.reduce((total, layer) => total + layer.drawn(), 0),
       grass: this.grass?.drawn() ?? 0,
     };
   }

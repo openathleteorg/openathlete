@@ -1,12 +1,21 @@
-import { fbm, noise2d, rng, smoothstep } from '../scene/random';
+import { rng, smoothstep } from '../scene/random';
 import type { Ground } from './ground';
+import { BORDER, CROP, type Land, PARCEL_GRID, ParcelShape } from './land';
 import { KIT } from './render/kit';
 
 /**
- * Where the island's plants and rocks stand. Deterministic from the seed:
- * every rider sees the same tree at the same bend. Trees, bushes and rocks
- * are placed once for the whole island; grass and flowers, far too many to
- * keep, are placed tile by tile around the camera.
+ * Where the island's plants and rocks stand, from the land's survey.
+ * Deterministic from the seed: every rider sees the same tree at the same
+ * bend.
+ *
+ * The wild land is sown cell by cell from its cover: closed woods with a
+ * softer edge of smaller trees and bushes, garrigue scrub on the dry
+ * slopes, poplars along the streams, lone trees in the meadows, scree under
+ * the cliffs. The farmland is laid out parcel by parcel, as farmers plant:
+ * olives and fruit trees on a grid, vines and lavender in rows along the
+ * contours (the very rows the terrain's shader paints), hedges and
+ * dry-stone walls on the borders. Grass, flowers and small shrubs, far too
+ * many to keep, are placed tile by tile around the camera.
  */
 
 export interface Placement {
@@ -20,69 +29,32 @@ export interface Placement {
   scale: number;
 }
 
-const COMMON = KIT.broadleaf;
-const PINES = KIT.pine;
-/** Cypresses: the island's vertical touch, along the lowland roads */
-const TWISTED = KIT.cypress;
-const BUSHES = KIT.bush;
-const ROCKS = KIT.rock;
+/** A dry-stone wall: its line on the ground */
+export type WallLine = [number, number, number][];
 
 /** Trees keep this far from a road's centreline, m: the verge stays open */
 const TREE_ROAD_CLEARANCE = 11;
-/** Nothing grows on the harbour's square, kept for the town */
-export const HARBOUR = { x: 350, z: 2600, radius: 380 };
-
-export interface Biome {
-  /** 0 open meadow to 1 deep forest */
-  forest: (x: number, z: number) => number;
-  /** Where flowers gather in the meadows, 0 to 1 */
-  flowers: (x: number, z: number) => number;
-  /** Cultivated plots: lowland, gentle, out of the woods and the town; 0 to 1 */
-  farmland: (x: number, z: number, h: number, slope: number) => number;
-}
-
-export function createBiome(seed: number): Biome {
-  const forestNoise = noise2d(seed + 11);
-  const flowerNoise = noise2d(seed + 12);
-  const farmNoise = noise2d(seed + 13);
-  const forest = (x: number, z: number) =>
-    smoothstep(-0.05, 0.3, fbm(forestNoise, x / 650, z / 650, 4));
-  return {
-    farmland: (x, z, h, slope) => {
-      const town = smoothstep(
-        HARBOUR.radius,
-        HARBOUR.radius + 150,
-        Math.hypot(x - HARBOUR.x, z - HARBOUR.z),
-      );
-      const patchy = smoothstep(
-        -0.15,
-        0.1,
-        fbm(farmNoise, x / 900, z / 900, 3),
-      );
-      return (
-        smoothstep(3, 8, h) *
-        (1 - smoothstep(160, 260, h)) *
-        (1 - smoothstep(0.1, 0.2, slope)) *
-        (1 - smoothstep(0.3, 0.6, forest(x, z))) *
-        town *
-        patchy
-      );
-    },
-    forest: (x, z) =>
-      smoothstep(-0.05, 0.3, fbm(forestNoise, x / 650, z / 650, 4)),
-    flowers: (x, z) =>
-      smoothstep(0.25, 0.5, fbm(flowerNoise, x / 120, z / 120, 2)),
-  };
-}
 
 const pick = <T>(list: T[], r: number) =>
   list[Math.floor(r * list.length) % list.length];
 
+/** Turn that lays a model's x axis along (ax, az) */
+const along = (ax: number, az: number) => Math.atan2(-az, ax);
+
+/** Trees of a wood, by what it is made of */
+const WOODS: Record<'oak' | 'pine' | 'fir' | 'parasol', string[]> = {
+  oak: KIT.broadleaf,
+  pine: [...KIT.pine, ...KIT.broadleaf.slice(0, 2)],
+  fir: KIT.pine,
+  parasol: KIT.parasol,
+};
+
+/** The wild land: woods, scrub, stream banks, meadows, rock */
 export function scatterScenery(
   ground: Ground,
-  biome: Biome,
+  land: Land,
   seed: number,
-  /** Buildings: nothing grows on them */
+  /** Buildings and their gardens: nothing wild grows on them */
   obstacles: { x: number; z: number }[] = [],
 ): Placement[] {
   const blocked = new Set(
@@ -98,9 +70,16 @@ export function scatterScenery(
   );
   const random = rng(seed + 21);
   const placements: Placement[] = [];
-  const { relief } = ground;
-  const half = (relief.size - 1) * relief.cell * 0.5;
+  const half = (ground.relief.size - 1) * ground.relief.cell * 0.5;
   const step = 12;
+  const put = (
+    model: string,
+    x: number,
+    y: number,
+    z: number,
+    rotation: number,
+    scale: number,
+  ) => placements.push({ model, x, y, z, rotation, scale });
   for (let z = -half; z < half; z += step)
     for (let x = -half; x < half; x += step) {
       const px = x + random() * step;
@@ -108,117 +87,382 @@ export function scatterScenery(
       const r1 = random();
       const r2 = random();
       const r3 = random();
+      const r4 = random();
       // The sea first: most of the square is water, and that is cheap to see
-      if (ground.macro(px, pz) < 3.5) continue;
-      if (Math.hypot(px - HARBOUR.x, pz - HARBOUR.z) < HARBOUR.radius) continue;
+      if (ground.macro(px, pz) < 3) continue;
       if (blocked.has(`${Math.floor(px / 12)},${Math.floor(pz / 12)}`))
         continue;
-      const h = ground.height(px, pz);
-      const road = ground.roadDistance(px, pz);
-      const slope = ground.slope(px, pz);
-      const forest = biome.forest(px, pz);
-      // Rocks: scree on steep or high ground, a few in the fields
-      const rocky =
-        smoothstep(0.45, 0.9, slope) * 0.5 + smoothstep(220, 320, h) * 0.3;
-      if (road > 7 && r1 < rocky * 0.35 + 0.004) {
-        placements.push({
-          model: pick(ROCKS, r2),
-          x: px,
-          y: h,
-          z: pz,
-          rotation: r3 * 6.283,
-          scale: 0.6 + r2 * 1.4,
-        });
+      if (land.villageReach(px, pz) < 0.8) continue;
+      const { height: h, road, stream } = ground.probe(px, pz);
+      if (h < 2.5) continue;
+      // Not in the water, nor on its very edge
+      if (stream && stream.distance < stream.width / 2 + 1.5) continue;
+      const field = land.cropAt(px, pz, road, stream);
+      if (field.crop !== CROP.none) continue;
+      const slope = land.slope(px, pz);
+      const cover = land.cover(px, pz, h, slope);
+      const turn = r3 * 6.283;
+
+      // Hedgerow trees: an oak or a poplar now and then along a field's border
+      if (field.edge < 3 && land.cropOf(field.i, field.j) !== CROP.none) {
+        if (road > TREE_ROAD_CLEARANCE && r1 < 0.07)
+          put(
+            cover.moisture > 0.5
+              ? pick(KIT.poplar, r2)
+              : pick(KIT.broadleaf, r2),
+            px,
+            h - 0.2,
+            pz,
+            turn,
+            0.9 + r4 * 0.35,
+          );
         continue;
       }
-      if (slope > 0.75 || road < TREE_ROAD_CLEARANCE) {
-        // Hedges along the roads
-        if (road > 6.5 && road < 13 && r1 < 0.06 && slope < 0.6)
-          placements.push({
-            model: pick(BUSHES, r2),
-            x: px,
-            y: h,
-            z: pz,
-            rotation: r3 * 6.283,
-            scale: 0.8 + r2 * 0.6,
-          });
+
+      // Rock: scree under the cliffs and up high, a few boulders anywhere
+      const rocky = cover.rock * (road < 20 ? 0.3 : 1);
+      if (road > 7 && r1 < rocky * 0.32 + 0.003) {
+        put(pick(KIT.rock, r2), px, h, pz, turn, 0.6 + r2 * 1.5 + rocky * 0.8);
         continue;
       }
-      // Fields are kept clear; a few bushes mark their hedges
-      const farmed = biome.farmland(px, pz, h, slope);
-      if (farmed > 0.45) {
-        if (r1 < 0.012)
-          placements.push({
-            model: pick(TWISTED, r2),
-            x: px,
-            y: h,
-            z: pz,
-            rotation: r3 * 6.283,
-            scale: 0.9 + r2 * 0.3,
-          });
+      if (slope > 0.8) continue;
+
+      // Stream banks: poplars a few metres back, bushes at the water
+      const bank = stream
+        ? stream.distance - stream.width / 2
+        : cover.stream - 4;
+      if (bank < 22 && road > TREE_ROAD_CLEARANCE && h > 3) {
+        if (bank > 5 && r1 < 0.32) {
+          put(pick(KIT.poplar, r2), px, h - 0.2, pz, turn, 0.85 + r4 * 0.35);
+          continue;
+        }
+        if (r1 < 0.5) {
+          put(pick(KIT.bush, r2), px, h, pz, turn, 0.8 + r4 * 0.5);
+          continue;
+        }
+      }
+
+      if (road < TREE_ROAD_CLEARANCE) {
+        // Verges: a bush here and there, never on the tarmac's shoulder
+        if (road > 6.5 && r1 < 0.05 && slope < 0.6)
+          put(pick(KIT.bush, r2), px, h, pz, turn, 0.8 + r4 * 0.6);
         continue;
       }
-      // Fewer trees on the heights, none near the summit
-      const altitude = 1 - smoothstep(650, 850, h);
-      // Mountain flanks are wooded, as on any wet island; meadows stay open
-      const flank =
-        smoothstep(120, 300, h) * (1 - smoothstep(0.55, 0.8, slope));
-      // Woods come in masses, as on a real hillside: dense inside, a thin
-      // scatter of lone trees in the meadows
-      const wood = Math.max(forest, flank * 0.7);
-      const density = (0.012 + smoothstep(0.25, 0.6, wood) * 0.95) * altitude;
-      if (r1 > density) {
-        if (r1 < density + 0.03 * altitude)
-          placements.push({
-            model: pick(BUSHES, r2),
-            x: px,
-            y: h,
-            z: pz,
-            rotation: r3 * 6.283,
-            scale: 0.7 + r2 * 0.6,
-          });
+
+      // Woods: dense inside, a softer edge of young trees and bushes
+      const density = smoothstep(0.3, 0.7, cover.wood);
+      if (cover.wood > 0.3 && r1 < density * 0.92 + 0.05) {
+        const edge = 1 - smoothstep(0.35, 0.65, cover.wood);
+        if (r2 < edge * 0.45) {
+          put(pick(KIT.bush, r4), px, h, pz, turn, 0.8 + r4 * 0.6);
+          continue;
+        }
+        put(
+          pick(WOODS[cover.trees], r2),
+          px,
+          h - 0.2,
+          pz,
+          turn,
+          (1.05 + r4 * 0.5) * (1 - edge * 0.3),
+        );
         continue;
       }
-      // Pines higher up, broadleaves in the lowlands, a few twisted ones on the downs
-      const pine = smoothstep(160, 380, h) * 0.85 + (r3 < 0.15 ? 0.2 : 0);
-      // Umbrella pines on the low ground near the sea
-      const coastal = (1 - smoothstep(25, 90, h)) * 0.45;
-      if (r3 < coastal) {
-        placements.push({
-          model: pick(KIT.parasol, r2),
-          x: px,
-          y: h - 0.2,
-          z: pz,
-          rotation: r2 * 6.283,
-          scale: 0.9 + random() * 0.3,
-        });
+
+      // Garrigue: scrub, a stunted olive or holm oak, stones
+      if (cover.scrub > 0.2) {
+        if (r1 < cover.scrub * 0.28) {
+          put(pick(KIT.shrub, r2), px, h, pz, turn, 1 + r4 * 0.6);
+          continue;
+        }
+        if (r1 < cover.scrub * 0.33) {
+          put(
+            r2 < 0.5 ? pick(KIT.olive, r4) : KIT.broadleaf[3],
+            px,
+            h - 0.2,
+            pz,
+            turn,
+            0.7 + r4 * 0.3,
+          );
+          continue;
+        }
+        if (r1 < cover.scrub * 0.36) {
+          put(pick(KIT.rock, r2), px, h, pz, turn, 0.5 + r4 * 0.6);
+          continue;
+        }
+      }
+
+      // Dunes behind the beaches: umbrella pines and scrub
+      if (cover.sand > 0.05 && cover.sand < 0.6) {
+        if (r1 < 0.05)
+          put(pick(KIT.parasol, r2), px, h - 0.2, pz, turn, 0.85 + r4 * 0.3);
+        else if (r1 < 0.1) put(pick(KIT.shrub, r2), px, h, pz, turn, 1.1);
         continue;
       }
-      const model =
-        r2 < pine
-          ? pick(PINES, r3)
-          : forest < 0.3 && r3 < 0.12
-            ? pick(TWISTED, r2)
-            : pick(COMMON, r3);
-      placements.push({
-        model,
-        x: px,
-        y: h - 0.2,
-        z: pz,
-        rotation: r2 * 6.283,
-        scale: 1.05 + random() * 0.5,
-      });
+
+      // Alpine grass: stones and a stunted fir
+      if (cover.alpine > 0.4) {
+        if (r1 < 0.03) put(pick(KIT.rock, r2), px, h, pz, turn, 0.5 + r4);
+        else if (r1 < 0.04)
+          put(pick(KIT.pine, r2), px, h - 0.2, pz, turn, 0.7 + r4 * 0.3);
+        continue;
+      }
+
+      // Meadows: a lone tree, the odd one grown huge, a bush
+      if (r1 < 0.011)
+        put(
+          pick(cover.trees === 'parasol' ? KIT.parasol : KIT.broadleaf, r2),
+          px,
+          h - 0.2,
+          pz,
+          turn,
+          r4 < 0.2 ? 1.6 + r4 : 1.05 + r4 * 0.4,
+        );
+      else if (r1 < 0.03)
+        put(pick(KIT.bush, r2), px, h, pz, turn, 0.7 + r4 * 0.6);
     }
   return placements;
+}
+
+/** What the farmland adds: trees on grids, rows, borders */
+export interface Farmland {
+  /** Olive and fruit trees */
+  trees: Placement[];
+  /** Vines, lavender, hedges */
+  rows: Placement[];
+  /** Hay bales in the harvested fields */
+  bales: Placement[];
+  walls: WallLine[];
+}
+
+/** Parcels this far from a road get their rows and borders in 3D, m; the shader draws the rest */
+const ROWS_REACH = 140;
+const LAVENDER_REACH = 60;
+const BORDERS_REACH = 260;
+const TREES_REACH = 260;
+
+/** The farmland, parcel by parcel */
+export function scatterFarmland(
+  ground: Ground,
+  land: Land,
+  seed: number,
+  /** Buildings: fields stop short of them */
+  obstacles: { x: number; z: number }[] = [],
+): Farmland {
+  const out: Farmland = { trees: [], rows: [], bales: [], walls: [] };
+  const half = PARCEL_GRID / 2;
+  const blocked = new Set(
+    obstacles.flatMap((o) => {
+      const keys: string[] = [];
+      for (let dz = -1; dz <= 1; dz += 1)
+        for (let dx = -1; dx <= 1; dx += 1)
+          keys.push(
+            `${Math.floor(o.x / 12) + dx},${Math.floor(o.z / 12) + dz}`,
+          );
+      return keys;
+    }),
+  );
+  /** Ground a crop may stand on: not a verge, a bank, the sea, a yard */
+  const workable = (x: number, z: number, margin: number) => {
+    if (blocked.has(`${Math.floor(x / 12)},${Math.floor(z / 12)}`))
+      return false;
+    if (ground.roadDistance(x, z) < 6.5 + margin) return false;
+    const stream = ground.nearestStream(x, z);
+    if (stream && stream.distance < stream.width / 2 + 6 + margin) return false;
+    return ground.macro(x, z) > 3;
+  };
+  for (let j = -half; j < half; j += 1)
+    for (let i = -half; i < half; i += 1) {
+      const crop = land.cropOf(i, j);
+      if (crop === CROP.none) continue;
+      const shape = new ParcelShape(i, j);
+      const [sx, sz] = shape.seed;
+      const reach = land.roadReach(sx, sz);
+      if (reach > TREES_REACH) continue;
+      const random = rng(
+        (seed ^
+          Math.imul(i + 4096, 73856093) ^
+          Math.imul(j + 4096, 19349663)) >>>
+          0,
+      );
+      const angle = land.angleOf(i, j);
+      const ax = Math.cos(angle);
+      const az = Math.sin(angle);
+      const size = shape.radius();
+      // The parcel's frame: u along the rows, v across, from its seed
+      const at = (u: number, v: number): [number, number] => [
+        sx + ax * u - az * v,
+        sz + az * u + ax * v,
+      ];
+      const grid = (
+        spacing: number,
+        margin: number,
+        place: (x: number, z: number) => void,
+      ) => {
+        for (let v = -Math.ceil(size / spacing); v <= size / spacing; v += 1)
+          for (
+            let u = -Math.ceil(size / spacing);
+            u <= size / spacing;
+            u += 1
+          ) {
+            const [x, z] = at((u + 0.5) * spacing, (v + 0.5) * spacing);
+            if (shape.edge(x, z) < margin || !workable(x, z, 1)) continue;
+            place(x, z);
+          }
+      };
+      if (crop === CROP.olives)
+        grid(8, 3, (x, z) => {
+          const jx = x + (random() - 0.5) * 0.8;
+          const jz = z + (random() - 0.5) * 0.8;
+          out.trees.push({
+            model: pick(KIT.olive, random()),
+            x: jx,
+            y: ground.height(jx, jz) - 0.15,
+            z: jz,
+            rotation: random() * 6.283,
+            scale: 0.8 + random() * 0.35,
+          });
+        });
+      if (crop === CROP.orchard && reach < ROWS_REACH * 1.5)
+        grid(7, 3, (x, z) =>
+          out.trees.push({
+            model: KIT.broadleaf[Math.floor(random() * 3)],
+            x,
+            y: ground.height(x, z) - 0.1,
+            z,
+            rotation: random() * 6.283,
+            scale: 0.5 + random() * 0.12,
+          }),
+        );
+      const rows = (
+        spacing: number,
+        step: number,
+        margin: number,
+        place: (x: number, z: number) => void,
+      ) => {
+        for (let v = -Math.ceil(size / spacing); v <= size / spacing; v += 1)
+          for (let u = -Math.ceil(size / step); u <= size / step; u += 1) {
+            const [x, z] = at(u * step, (v + 0.5) * spacing);
+            if (shape.edge(x, z) < margin || !workable(x, z, 0)) continue;
+            place(x, z);
+          }
+      };
+      if (crop === CROP.vines && reach < ROWS_REACH)
+        rows(2.6, 6, 3.5, (x, z) =>
+          out.rows.push({
+            model: pick(KIT.vineRow, random()),
+            x,
+            y: ground.height(x, z),
+            z,
+            rotation: along(ax, az),
+            scale: 1,
+          }),
+        );
+      if (crop === CROP.lavender && reach < LAVENDER_REACH)
+        rows(2.6, 1.3, 2, (x, z) =>
+          out.rows.push({
+            model: pick(KIT.lavender, random()),
+            x,
+            y: ground.height(x, z),
+            z,
+            rotation: random() * 6.283,
+            scale: 0.85 + random() * 0.3,
+          }),
+        );
+      if (crop === CROP.stubble && random() < 0.6) {
+        // A few round bales where the baler dropped them, along its passes
+        const count = 3 + Math.floor(random() * 6);
+        for (let b = 0; b < count; b += 1) {
+          const [x, z] = at((random() - 0.5) * size, (random() - 0.5) * size);
+          if (shape.edge(x, z) < 5 || !workable(x, z, 2)) continue;
+          out.bales.push({
+            model: 'Bale',
+            x,
+            y: ground.height(x, z),
+            z,
+            rotation: along(ax, az) + (random() - 0.5) * 0.4,
+            scale: 1,
+          });
+        }
+      }
+      if (reach < BORDERS_REACH)
+        borders(ground, land, shape, random, workable, out);
+    }
+  return out;
+}
+
+/** Hedges and dry-stone walls along a parcel's sides */
+function borders(
+  ground: Ground,
+  land: Land,
+  shape: ParcelShape,
+  random: () => number,
+  workable: (x: number, z: number, margin: number) => boolean,
+  out: Farmland,
+) {
+  const own = land.borderOf(shape.i, shape.j);
+  for (let k = 0; k < shape.corners.length; k += 1) {
+    const [ni, nj] = shape.across[k];
+    if (!Number.isFinite(ni)) continue;
+    const other = land.cropOf(ni, nj);
+    // A side shared by two fields is drawn once, by the first of the two
+    if (
+      other !== CROP.none &&
+      (nj < shape.j || (nj === shape.j && ni < shape.i))
+    )
+      continue;
+    const kind = Math.max(own, other !== CROP.none ? land.borderOf(ni, nj) : 0);
+    if (kind === BORDER.grass) continue;
+    const [ax, az] = shape.corners[k];
+    const [bx, bz] = shape.corners[(k + 1) % shape.corners.length];
+    const length = Math.hypot(bx - ax, bz - az);
+    if (length < 4) continue;
+    const dx = (bx - ax) / length;
+    const dz = (bz - az) / length;
+    if (kind === BORDER.hedge) {
+      // Segments of 6 m laid a little overlapped, a gap for a gate now and then
+      const count = Math.max(1, Math.round(length / 5.5));
+      const spacing = length / count;
+      for (let s = 0; s < count; s += 1) {
+        const x = ax + dx * spacing * (s + 0.5);
+        const z = az + dz * spacing * (s + 0.5);
+        if (!workable(x, z, 1) || random() < 0.06) continue;
+        out.rows.push({
+          model: pick(KIT.hedge, random()),
+          x,
+          y: ground.height(x, z) - 0.1,
+          z,
+          rotation: along(dx, dz),
+          scale: spacing / 5.5,
+        });
+      }
+    } else {
+      // Walls run in stretches, broken where a road or a stream cuts them
+      let line: WallLine = [];
+      const flush = () => {
+        if (line.length > 1) out.walls.push(line);
+        line = [];
+      };
+      for (let t = 0; t <= length; t += 3) {
+        const x = ax + dx * t;
+        const z = az + dz * t;
+        if (!workable(x, z, 0.5) || ground.slope(x, z) > 0.5) {
+          flush();
+          continue;
+        }
+        line.push([x, ground.height(x, z), z]);
+      }
+      flush();
+    }
+  }
 }
 
 /** Side of a tile of grass, m */
 export const GROUND_TILE = 32;
 
-/** The grass and flowers of one tile, the same every time it is asked */
+/** The grass, flowers, small shrubs and reeds of one tile, the same every time it is asked */
 export function scatterGroundTile(
   ground: Ground,
-  biome: Biome,
+  land: Land,
   seed: number,
   tileX: number,
   tileZ: number,
@@ -230,6 +474,7 @@ export function scatterGroundTile(
   const step = 1.8;
   const x0 = tileX * GROUND_TILE;
   const z0 = tileZ * GROUND_TILE;
+  const lake = land.lake;
   for (let z = 0; z < GROUND_TILE; z += step)
     for (let x = 0; x < GROUND_TILE; x += step) {
       const px = x0 + x + random() * step;
@@ -237,19 +482,54 @@ export function scatterGroundTile(
       const r1 = random();
       const r2 = random();
       const r3 = random();
-      const h = ground.height(px, pz);
-      if (h < 3.2) continue;
-      if (ground.roadDistance(px, pz) < 5) continue;
-      const slope = ground.slope(px, pz);
+      const { height: h, road, stream } = ground.probe(px, pz);
+      if (h < 1.2) continue;
+      if (road < 5) continue;
+      const turn = r3 * 6.283;
+      // Reeds where the water meets the land: streams and the lake's shore
+      const wet = stream ? stream.distance - stream.width / 2 : 99;
+      const shore =
+        Math.hypot(px - lake.at[0], pz - lake.at[1]) < lake.radius * 1.8
+          ? h - lake.level
+          : 99;
+      if ((wet > -0.6 && wet < 2.2) || (shore > -0.3 && shore < 1.2)) {
+        if (r1 < 0.55)
+          placements.push({
+            model: pick(KIT.reeds, r2),
+            x: px,
+            y: h - 0.15,
+            z: pz,
+            rotation: turn,
+            scale: 0.8 + r2 * 0.5,
+          });
+        continue;
+      }
+      if (wet < -0.6 || h < 3.2) continue;
+      const slope = land.slope(px, pz);
       if (slope > 0.7) continue;
-      const forest = biome.forest(px, pz);
-      const meadow = (1 - forest * 0.6) * (1 - smoothstep(650, 850, h));
+      const cover = land.cover(px, pz, h, slope);
+      // The garrigue's small shrubs: rosemary, thyme, cistus
+      if (cover.scrub > 0.25 && r1 < cover.scrub * 0.16) {
+        if (land.cropAt(px, pz, road, stream).crop === CROP.none)
+          placements.push({
+            model: pick(KIT.shrub, r2),
+            x: px,
+            y: h,
+            z: pz,
+            rotation: turn,
+            scale: 0.5 + r2 * 0.5,
+          });
+        continue;
+      }
+      const meadow =
+        (1 - cover.wood * 0.6) * (1 - cover.scrub * 0.5) * (1 - cover.sand);
       // Thicker on the verges, where the mower never goes
-      const verge = 1 - smoothstep(6, 14, ground.roadDistance(px, pz));
-      if (r1 > meadow * (0.22 + verge * 0.5)) continue;
-      if (biome.farmland(px, pz, h, slope) > 0.5 && verge < 0.2) continue;
+      const verge = 1 - smoothstep(6, 14, road);
+      if (r1 > meadow * (0.2 + verge * 0.5)) continue;
+      if (verge < 0.2 && land.cropAt(px, pz, road, stream).crop !== CROP.none)
+        continue;
       const model =
-        r2 < biome.flowers(px, pz) * 0.45
+        r2 < land.flowers(px, pz) * 0.45 + verge * 0.12
           ? pick(KIT.flowers, r3)
           : pick(KIT.tuft, r3);
       placements.push({
@@ -257,27 +537,22 @@ export function scatterGroundTile(
         x: px,
         y: h,
         z: pz,
-        rotation: r3 * 6.283,
-        scale: 0.8 + r2 * 0.5,
+        rotation: turn,
+        scale: 0.5 + r2 * 0.35,
       });
     }
   return placements;
 }
 
-/** Roads lined with trees, as the lowland roads of the south are */
-const AVENUES: Record<string, 'plane' | 'cypress'> = {
-  'valley-road': 'plane',
-  'lake-road': 'plane',
-  'vineyard-road': 'cypress',
-  'downs-road': 'cypress',
-  'back-road': 'plane',
-  'pic-approach': 'cypress',
-};
-
+/**
+ * Roads into the villages lined with trees, as in the south: plane trees
+ * on the way into a village, cypresses where a road climbs to one.
+ */
 export function scatterAvenues(
   ground: Ground,
+  land: Land,
   roads: {
-    edge: { id: string };
+    edge: { id: string; profile?: string };
     xs: Float32Array;
     zs: Float32Array;
     distances: Float32Array;
@@ -285,32 +560,32 @@ export function scatterAvenues(
 ): Placement[] {
   const placements: Placement[] = [];
   for (const road of roads) {
-    const kind = AVENUES[road.edge.id];
-    if (!kind) continue;
-    const spacing = kind === 'plane' ? 17 : 11;
-    let next = 30;
+    let planted = 0;
     for (let k = 1; k + 1 < road.xs.length; k += 1) {
-      if (road.distances[k] < next) continue;
-      next += spacing;
+      if (road.distances[k] < planted) continue;
+      // Only on the approach: from 1.1 to 2.6 village radii out
+      const reach = land.villageReach(road.xs[k], road.zs[k]);
+      if (reach < 1.1 || reach > 2.6) continue;
+      const cypress = ground.slope(road.xs[k], road.zs[k]) > 0.08;
+      planted = road.distances[k] + (cypress ? 11 : 16);
       const tx = road.xs[k + 1] - road.xs[k - 1];
       const tz = road.zs[k + 1] - road.zs[k - 1];
       const length = Math.hypot(tx, tz) || 1;
       for (const side of [1, -1]) {
-        const x = road.xs[k] - (tz / length) * side * 8;
-        const z = road.zs[k] + (tx / length) * side * 8;
-        if (ground.roadDistance(x, z) < 7) continue;
+        const x = road.xs[k] - (tz / length) * side * 8.5;
+        const z = road.zs[k] + (tx / length) * side * 8.5;
+        if (ground.roadDistance(x, z) < 7.5) continue;
         const h = ground.height(x, z);
         if (h < 3) continue;
         placements.push({
-          model:
-            kind === 'plane'
-              ? KIT.broadleaf[k % KIT.broadleaf.length]
-              : KIT.cypress[k % KIT.cypress.length],
+          model: cypress
+            ? KIT.cypress[k % KIT.cypress.length]
+            : KIT.plane[k % KIT.plane.length],
           x,
           y: h - 0.2,
           z,
           rotation: k * 1.7,
-          scale: kind === 'plane' ? 1.3 : 1.05,
+          scale: cypress ? 1.0 + (k % 3) * 0.06 : 1.0 + (k % 4) * 0.05,
         });
       }
     }

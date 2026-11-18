@@ -1,26 +1,44 @@
 import { ISLAND_SEED, fetchBaked } from './baked';
 import { Ground } from './ground';
-import { type HousePlacement, placeHouses } from './places';
-import type { PlanNode } from './plan';
+import { Land } from './land';
+import { scatterFans, scatterHerds } from './life';
+import { LAKE, NODES, type PlanNode } from './plan';
 import { type RoadSegment, roadsFromBaked } from './roads';
+import { type Roadside, planRoadside } from './roadside';
 import { type IslandRoute, ROUTES, buildRoute } from './routes';
 import {
-  type Biome,
+  type Farmland,
   type Placement,
-  createBiome,
   scatterAvenues,
+  scatterFarmland,
   scatterScenery,
 } from './scatter';
+import {
+  type Crossing,
+  type Stream,
+  findCrossings,
+  streamsFromBaked,
+} from './streams';
+import { type Villages, planLandmarks, planVillages } from './villages';
 
 /** Everything the island is drawn and ridden from */
 export interface IslandData {
   seed: number;
   ground: Ground;
   roads: RoadSegment[];
+  streams: Stream[];
+  /** Where the streams pass under the roads */
+  crossings: Crossing[];
   routes: IslandRoute[];
-  biome: Biome;
+  land: Land;
   scenery: Placement[];
-  houses: HousePlacement[];
+  farmland: Farmland;
+  /** Herds in the fields, fans at the cols */
+  life: Placement[];
+  /** The villages: houses, squares, churches, signs */
+  villages: Villages;
+  /** Poles and wires, signs, walls, viewpoints */
+  roadside: Roadside;
   /** Where a junction is, as the baked roads put it */
   nodeAt: (node: PlanNode) => [number, number];
   /** ms spent on each stage, for the explorer */
@@ -53,20 +71,9 @@ export async function loadIsland(
   const roads = roadsFromBaked(baked.roads.roads);
   const segments = new Map(roads.map((road) => [road.edge.id, road]));
   const routes = ROUTES.map((route) => buildRoute(route, segments));
-  const ground = new Ground(baked.relief, roads, seed);
-  lap('roads');
-  onStage('hills');
-  await nextFrame();
-  const houses = placeHouses(ground, roads, seed);
-  lap('houses');
-  onStage('trees');
-  await nextFrame();
-  const biome = createBiome(seed);
-  const scenery = [
-    ...scatterScenery(ground, biome, seed, houses),
-    ...scatterAvenues(ground, roads),
-  ];
-  lap('scenery');
+  const streams = streamsFromBaked(baked.roads.streams ?? []);
+  const crossings = findCrossings(streams, roads);
+  const ground = new Ground(baked.relief, roads, seed, streams, crossings);
   const nodeAt = (node: PlanNode): [number, number] => {
     const start = roads.find((road) => road.edge.from === node.id);
     if (start) return [start.xs[0], start.zs[0]];
@@ -74,14 +81,60 @@ export async function loadIsland(
     if (end) return [end.xs[end.xs.length - 1], end.zs[end.zs.length - 1]];
     return node.at;
   };
+
+  lap('roads');
+  onStage('hills');
+  await nextFrame();
+  const villages = planVillages(ground, roads, nodeAt, seed);
+  const landmarks = planLandmarks(ground, nodeAt);
+  villages.buildings.push(...landmarks.buildings);
+  villages.pads.push(...landmarks.pads);
+  // The squares and the houses' footprints levelled into the ground
+  ground.addPads(villages.pads);
+  lap('villages');
+  onStage('trees');
+  await nextFrame();
+  const clearings = NODES.filter(
+    (node) => node.place === 'col' || node.place === 'lighthouse',
+  ).map((node) => {
+    const [x, z] = nodeAt(node);
+    return { x, z, radius: 130 };
+  });
+  const land = new Land(
+    ground,
+    streams,
+    villages.places,
+    LAKE,
+    seed,
+    clearings,
+  );
+  const roadside = planRoadside(ground, land, roads, crossings, nodeAt, seed);
+  ground.addPads(roadside.pads);
+  lap('land');
+  const scenery = [
+    ...scatterScenery(ground, land, seed, villages.buildings),
+    ...scatterAvenues(ground, land, roads),
+    ...villages.trees,
+  ];
+  const farmland = scatterFarmland(ground, land, seed, villages.buildings);
+  const life = [
+    ...scatterHerds(ground, land, seed),
+    ...scatterFans(ground, roads, nodeAt, seed),
+  ];
+  lap('scenery');
   return {
     seed,
     ground,
     roads,
+    streams,
+    crossings,
     routes,
-    biome,
+    land,
     scenery,
-    houses,
+    farmland,
+    life,
+    villages,
+    roadside,
     nodeAt,
     timings,
   };
