@@ -14,15 +14,14 @@ import {
 } from './anatomy';
 import { meshBody } from './body';
 import { meshHand, meshShoe, mirrorZ, shoeSoleTop } from './extremities';
+import { sculptGlasses, sculptHelmet } from './gear';
 import {
   eyeGeometry,
   eyes,
   meshHead,
   meshTagged,
   sculptFacialHair,
-  sculptGlasses,
   sculptHair,
-  sculptHelmet,
 } from './head';
 import {
   bodyLengths,
