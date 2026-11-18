@@ -288,6 +288,142 @@ function resample(dense: [number, number][], step: number) {
   return { xs, zs, distances, length };
 }
 
+/**
+ * A road never crosses itself: where its line loops over its own track (a
+ * lasso at a serpentine's end), the loop is cut out at the crossing.
+ */
+export function untangle(points: Point[]): Point[] {
+  let line = points;
+  for (let round = 0; round < 8; round += 1) {
+    let cut: { i: number; j: number; at: Point } | null = null;
+    // Coarse boxes first: most segment pairs are far apart
+    for (let i = 0; i + 1 < line.length && !cut; i += 1) {
+      const [ax, az] = line[i];
+      const [bx, bz] = line[i + 1];
+      for (let j = i + 2; j + 1 < line.length; j += 1) {
+        const [cx, cz] = line[j];
+        const [dx, dz] = line[j + 1];
+        if (
+          Math.max(cx, dx) < Math.min(ax, bx) ||
+          Math.min(cx, dx) > Math.max(ax, bx) ||
+          Math.max(cz, dz) < Math.min(az, bz) ||
+          Math.min(cz, dz) > Math.max(az, bz)
+        )
+          continue;
+        const rx = bx - ax;
+        const rz = bz - az;
+        const sx = dx - cx;
+        const sz = dz - cz;
+        const denominator = rx * sz - rz * sx;
+        if (Math.abs(denominator) < 1e-12) continue;
+        const t = ((cx - ax) * sz - (cz - az) * sx) / denominator;
+        const u = ((cx - ax) * rz - (cz - az) * rx) / denominator;
+        // Strictly inside both: a loop's ends touching is not a crossing
+        const e = 1e-6;
+        if (t <= e || t >= 1 - e || u <= e || u >= 1 - e) continue;
+        cut = { i, j, at: [ax + rx * t, az + rz * t] };
+        break;
+      }
+    }
+    if (!cut) return line;
+    line = [...line.slice(0, cut.i + 1), cut.at, ...line.slice(cut.j + 1)];
+  }
+  return line;
+}
+
+/** The tightest bend a road may take, m on its centreline: a hairpin's */
+export const MIN_RADIUS = 11;
+
+/**
+ * Fairs a road's line the way a surveyor would set it out: Taubin smoothing
+ * takes the small wobbles out without shrinking the bends (a pass in, a
+ * slightly stronger pass back out), then any bend tighter than MIN_RADIUS
+ * is eased open, spreading its turn over more road. The ends stay on their
+ * junctions.
+ */
+export function fair(xs: Float32Array, zs: Float32Array, step: number) {
+  const loose = untangle(Array.from(xs, (v, i) => [v, zs[i]] as Point));
+  let n = loose.length;
+  let x = Float64Array.from(loose, (p) => p[0]);
+  let z = Float64Array.from(loose, (p) => p[1]);
+  const relax = (weight: number) => {
+    const px = Float64Array.from(x);
+    const pz = Float64Array.from(z);
+    for (let i = 1; i < n - 1; i += 1) {
+      x[i] = px[i] + weight * ((px[i - 1] + px[i + 1]) / 2 - px[i]);
+      z[i] = pz[i] + weight * ((pz[i - 1] + pz[i + 1]) / 2 - pz[i]);
+    }
+  };
+  for (let pass = 0; pass < 12; pass += 1) {
+    relax(0.5);
+    relax(-0.53);
+  }
+  // Then bends tighter than MIN_RADIUS are opened. Along the line, by its
+  // heading: the turn a sample takes over its limit is passed on to its
+  // neighbours until none is over, the line rebuilt from the headings (so
+  // it cannot kink), and the end brought back onto its junction.
+  // Evenly spaced first: smoothing bunches samples up in the bends, and a
+  // turn allowed per sample is only a radius if samples are `step` apart
+  const even = resample(
+    Array.from(x, (v, i) => [v, z[i]] as [number, number]),
+    step,
+  );
+  const m = even.xs.length;
+  x = Float64Array.from(even.xs);
+  z = Float64Array.from(even.zs);
+  n = m;
+  const lengths = new Float64Array(n - 1);
+  const headings = new Float64Array(n - 1);
+  for (let i = 0; i + 1 < n; i += 1) {
+    lengths[i] = Math.hypot(x[i + 1] - x[i], z[i + 1] - z[i]);
+    headings[i] = Math.atan2(z[i + 1] - z[i], x[i + 1] - x[i]);
+  }
+  const turns = new Float64Array(Math.max(0, n - 2));
+  for (let i = 0; i < turns.length; i += 1) {
+    let d = headings[i + 1] - headings[i];
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    turns[i] = d;
+  }
+  const limit = step / MIN_RADIUS;
+  for (let pass = 0; pass < 100000; pass += 1) {
+    let over = false;
+    for (let i = 0; i < turns.length; i += 1) {
+      const excess = Math.abs(turns[i]) - limit;
+      if (excess <= 1e-6) continue;
+      over = true;
+      const e = Math.sign(turns[i]) * excess;
+      turns[i] -= e;
+      // Shared out; at the ends it all goes inwards
+      if (i === 0) turns[1] += e;
+      else if (i === turns.length - 1) turns[i - 1] += e;
+      else {
+        turns[i - 1] += e / 2;
+        turns[i + 1] += e / 2;
+      }
+    }
+    if (!over) break;
+  }
+  const end = [x[n - 1], z[n - 1]];
+  let heading = headings[0];
+  for (let i = 0; i + 1 < n; i += 1) {
+    if (i > 0) heading += turns[i - 1];
+    x[i + 1] = x[i] + Math.cos(heading) * lengths[i];
+    z[i + 1] = z[i] + Math.sin(heading) * lengths[i];
+  }
+  // The small drift that opening the bends left at the end, spread along
+  let total = 0;
+  const along = new Float64Array(n);
+  for (let i = 1; i < n; i += 1) along[i] = total += lengths[i - 1];
+  const ex = end[0] - x[n - 1];
+  const ez = end[1] - z[n - 1];
+  for (let i = 1; i < n; i += 1) {
+    x[i] += (ex * along[i]) / total;
+    z[i] += (ez * along[i]) / total;
+  }
+  return { xs: Float32Array.from(x), zs: Float32Array.from(z) };
+}
+
 /** A moving average over ±`radius` samples, the ends held */
 function smooth(values: Float32Array, radius: number): Float32Array {
   const out = new Float32Array(values.length);
@@ -344,7 +480,23 @@ export function buildRoads(relief: Relief): RoadSegment[] {
     edge: RoadEdge,
     heightOf?: (id: string, at: Point) => number,
   ) => {
-    const line = resample(centreline(edge, relief, nodes, heightOf), ROAD_STEP);
+    // Faired on a fine line, then set out at the road's step
+    const rough = resample(centreline(edge, relief, nodes, heightOf), 2);
+    // Opening a bend can bring a loop's legs back across: fair until clean
+    let faired = fair(rough.xs, rough.zs, 2);
+    for (let round = 0; round < 3; round += 1) {
+      const points = Array.from(
+        faired.xs,
+        (fx, i) => [fx, faired.zs[i]] as Point,
+      );
+      if (untangle(points).length === points.length) break;
+      const again = resample(untangle(points), 2);
+      faired = fair(again.xs, again.zs, 2);
+    }
+    const line = resample(
+      Array.from(faired.xs, (fx, i) => [fx, faired.zs[i]] as [number, number]),
+      ROAD_STEP,
+    );
     const ground = new Float32Array(line.xs.length);
     for (let i = 0; i < ground.length; i += 1)
       ground[i] = Math.max(
@@ -399,38 +551,296 @@ export function buildRoads(relief: Relief): RoadSegment[] {
     (edge) => byId.get(edge.id) ?? lineOf(edge, (id) => heights.get(id)!),
   );
 
-  return lines.map(({ edge, xs, zs, distances, length, smoothed }) => {
-    const h0 = heights.get(edge.from)!;
-    const h1 = heights.get(edge.to)!;
-    let ys: Float32Array;
-    if (edge.profile === 'graded') {
-      // An even climb, easing in and out over its first and last 300 m
-      ys = new Float32Array(xs.length);
-      const ramp = Math.min(0.2, 300 / length);
-      for (let i = 0; i < ys.length; i += 1) {
-        const t = distances[i] / length;
-        const eased =
-          t < ramp
-            ? (t * t) / (2 * ramp * (1 - ramp))
-            : t > 1 - ramp
-              ? 1 - ((1 - t) * (1 - t)) / (2 * ramp * (1 - ramp))
-              : (t - ramp / 2) / (1 - ramp);
-        ys[i] = h0 + (h1 - h0) * eased;
+  const segments = lines.map(
+    ({ edge, xs, zs, distances, length, smoothed }) => {
+      const h0 = heights.get(edge.from)!;
+      const h1 = heights.get(edge.to)!;
+      let ys: Float32Array;
+      if (edge.profile === 'graded') {
+        // An even climb, easing in and out over its first and last 300 m
+        ys = new Float32Array(xs.length);
+        const ramp = Math.min(0.2, 300 / length);
+        for (let i = 0; i < ys.length; i += 1) {
+          const t = distances[i] / length;
+          const eased =
+            t < ramp
+              ? (t * t) / (2 * ramp * (1 - ramp))
+              : t > 1 - ramp
+                ? 1 - ((1 - t) * (1 - t)) / (2 * ramp * (1 - ramp))
+                : (t - ramp / 2) / (1 - ramp);
+          ys[i] = h0 + (h1 - h0) * eased;
+        }
+      } else {
+        ys = Float32Array.from(smoothed);
+        ys[0] = h0;
+        ys[ys.length - 1] = h1;
       }
-    } else {
-      ys = Float32Array.from(smoothed);
-      ys[0] = h0;
-      ys[ys.length - 1] = h1;
+      return {
+        edge,
+        xs,
+        ys: limitGrade(ys, distances, edge.maxGrade),
+        zs,
+        distances,
+        length,
+      };
+    },
+  );
+  shapeJunctions(segments);
+  return segments;
+}
+
+/** How far back from a junction its arms are reshaped, m */
+const APPROACH = 60;
+/** A side road meets the main one at this angle at least, rad */
+const MIN_JUNCTION_ANGLE = (72 * Math.PI) / 180;
+
+/** Which roads meet at a junction, and how the main road runs through it */
+export interface JunctionArms {
+  node: string;
+  arms: { road: RoadSegment; atEnd: boolean; dx: number; dz: number }[];
+  /** The two arms the main road runs through, when there is one */
+  main: [number, number] | null;
+}
+
+/** An arm's way out of its junction, from the samples over its first 12 m */
+function armDirection(road: RoadSegment, atEnd: boolean): [number, number] {
+  const n = road.xs.length;
+  const k0 = atEnd ? n - 1 : 0;
+  const k1 = atEnd ? Math.max(0, n - 4) : Math.min(n - 1, 3);
+  const dx = road.xs[k1] - road.xs[k0];
+  const dz = road.zs[k1] - road.zs[k0];
+  const l = Math.hypot(dx, dz) || 1;
+  return [dx / l, dz / l];
+}
+
+/** The junctions: their arms, and the main road through each */
+export function junctions(roads: RoadSegment[]): JunctionArms[] {
+  return NODES.map((node) => {
+    const arms = roads.flatMap((road) => {
+      const out: JunctionArms['arms'] = [];
+      for (const atEnd of [false, true]) {
+        if ((atEnd ? road.edge.to : road.edge.from) !== node.id) continue;
+        const [dx, dz] = armDirection(road, atEnd);
+        out.push({ road, atEnd, dx, dz });
+      }
+      return out;
+    });
+    // The main road: the two arms most nearly in line, if near enough
+    let main: [number, number] | null = null;
+    // Two roads meeting are always one road carrying on
+    let straightest = arms.length === 2 ? 2 : -0.55;
+    // A climb is never the main road where it meets a valley or coast road
+    const climbs = (k: number) =>
+      arms[k].road.edge.profile === 'graded' &&
+      arms.some((other) => other.road.edge.profile !== 'graded');
+    for (let a = 0; a < arms.length; a += 1)
+      for (let b = a + 1; b < arms.length; b += 1) {
+        const dot =
+          arms[a].dx * arms[b].dx +
+          arms[a].dz * arms[b].dz +
+          (climbs(a) || climbs(b) ? 1 : 0);
+        if (dot < straightest) {
+          straightest = dot;
+          main = [a, b];
+        }
+      }
+    return { node: node.id, arms, main };
+  }).filter((junction) => junction.arms.length >= 2);
+}
+
+/**
+ * Bends an arm's last metres so it leaves its junction along `want` and
+ * rejoins its own line `APPROACH` metres out, on a cubic Hermite curve.
+ */
+function bendArm(
+  road: RoadSegment,
+  atEnd: boolean,
+  want: [number, number],
+  distance = APPROACH,
+) {
+  const n = road.xs.length;
+  const reach = Math.min(distance, road.length * 0.3);
+  const count = Math.max(2, Math.round(reach / ROAD_STEP));
+  if (count >= n - 1) return;
+  // Indices from the junction outwards
+  const index = (i: number) => (atEnd ? n - 1 - i : i);
+  const p0: Point = [road.xs[index(0)], road.zs[index(0)]];
+  const p1: Point = [road.xs[index(count)], road.zs[index(count)]];
+  const after = index(count + 1);
+  const t1 = [road.xs[after] - p1[0], road.zs[after] - p1[1]];
+  const l1 = Math.hypot(t1[0], t1[1]) || 1;
+  const span = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+  // Tangents of half the span: long enough to carry the direction, short
+  // enough not to overshoot where the road turns hard
+  const m0 = [want[0] * span * 0.8, want[1] * span * 0.8];
+  const m1 = [(t1[0] / l1) * span * 0.5, (t1[1] / l1) * span * 0.5];
+  for (let i = 1; i < count; i += 1) {
+    const t = i / count;
+    const h00 = 2 * t ** 3 - 3 * t ** 2 + 1;
+    const h10 = t ** 3 - 2 * t ** 2 + t;
+    const h01 = -2 * t ** 3 + 3 * t ** 2;
+    const h11 = t ** 3 - t ** 2;
+    road.xs[index(i)] = h00 * p0[0] + h10 * m0[0] + h01 * p1[0] + h11 * m1[0];
+    road.zs[index(i)] = h00 * p0[1] + h10 * m0[1] + h01 * p1[1] + h11 * m1[1];
+  }
+}
+
+/**
+ * Junctions laid out as an engineer would: where a road only carries on
+ * into the next, the two meet in line, with no kink; where roads cross, the
+ * main road runs straight through and every side road arrives at a proper
+ * angle (72° at the least), not grazing along it.
+ */
+function shapeJunctions(roads: RoadSegment[]) {
+  // Hairpins first: two arms leaving almost the same way are one climb
+  // turning back on itself at the junction. They are opened into a round
+  // hairpin, leaving the apex at right angles to the way they then go.
+  for (const junction of junctions(roads)) {
+    const { arms } = junction;
+    for (let a = 0; a < arms.length; a += 1)
+      for (let b = a + 1; b < arms.length; b += 1) {
+        const dot = arms[a].dx * arms[b].dx + arms[a].dz * arms[b].dz;
+        if (dot < Math.cos((40 * Math.PI) / 180)) continue;
+        // Only a climb turns back on itself; a coast road grazed by a climb
+        // is a side road to straighten, below
+        if (
+          arms[a].road.edge.profile !== 'graded' ||
+          arms[b].road.edge.profile !== 'graded'
+        )
+          continue;
+        let bx = arms[a].dx + arms[b].dx;
+        let bz = arms[a].dz + arms[b].dz;
+        const bl = Math.hypot(bx, bz) || 1;
+        bx /= bl;
+        bz /= bl;
+        // Each leg to its own side of the other, out until they stand a
+        // hairpin's width apart
+        const lateral = (arm: (typeof arms)[number], distance: number) => {
+          const n = arm.road.xs.length;
+          const steps = Math.min(
+            Math.round(distance / ROAD_STEP),
+            Math.floor(n * 0.3),
+          );
+          const k = arm.atEnd ? n - 1 - steps : steps;
+          const k0 = arm.atEnd ? n - 1 : 0;
+          return (
+            bx * (arm.road.zs[k] - arm.road.zs[k0]) -
+            bz * (arm.road.xs[k] - arm.road.xs[k0])
+          );
+        };
+        const side =
+          Math.sign(lateral(arms[a], 400) - lateral(arms[b], 400)) || 1;
+        let distance = 400;
+        for (let d = APPROACH; d <= 400; d += 20)
+          if (
+            (lateral(arms[a], d) - lateral(arms[b], d)) * side >=
+            4 * MIN_RADIUS
+          ) {
+            distance = d;
+            break;
+          }
+        bendArm(arms[a].road, arms[a].atEnd, [-bz * side, bx * side], distance);
+        bendArm(arms[b].road, arms[b].atEnd, [bz * side, -bx * side], distance);
+      }
+  }
+  for (const junction of junctions(roads)) {
+    const { arms, main } = junction;
+    if (main) {
+      const [a, b] = main;
+      // In line: both arms leave along the mean of their two ways
+      let mx = arms[a].dx - arms[b].dx;
+      let mz = arms[a].dz - arms[b].dz;
+      const ml = Math.hypot(mx, mz) || 1;
+      mx /= ml;
+      mz /= ml;
+      bendArm(arms[a].road, arms[a].atEnd, [mx, mz]);
+      bendArm(arms[b].road, arms[b].atEnd, [-mx, -mz]);
+      for (let k = 0; k < arms.length; k += 1) {
+        if (k === a || k === b) continue;
+        const arm = arms[k];
+        // Its angle from the main road's axis, on the side its line goes
+        const along = arm.dx * mx + arm.dz * mz;
+        const angle = Math.acos(Math.max(-1, Math.min(1, along)));
+        const clamped = Math.min(
+          Math.PI - MIN_JUNCTION_ANGLE,
+          Math.max(MIN_JUNCTION_ANGLE, angle),
+        );
+        if (Math.abs(clamped - angle) < 1e-3) continue;
+        // Out until it stands clear of the main road, not across it
+        const { distance, side } = clearance(
+          arm.road,
+          arm.atEnd,
+          offsetFrom([arms[a].road, arms[b].road], mx, mz),
+          30,
+        );
+        const c = Math.cos(clamped);
+        const s = Math.sin(clamped) * side;
+        bendArm(
+          arm.road,
+          arm.atEnd,
+          [mx * c - mz * s, mz * c + mx * s],
+          distance,
+        );
+      }
     }
-    return {
-      edge,
-      xs,
-      ys: limitGrade(ys, distances, edge.maxGrade),
-      zs,
-      distances,
-      length,
-    };
-  });
+  }
+  for (const road of roads) {
+    road.distances[0] = 0;
+    for (let k = 1; k < road.xs.length; k += 1)
+      road.distances[k] =
+        road.distances[k - 1] +
+        Math.hypot(road.xs[k] - road.xs[k - 1], road.zs[k] - road.zs[k - 1]);
+    road.length = road.distances[road.distances.length - 1];
+    // The bends changed a few lengths: grades held again
+    road.ys = limitGrade(road.ys, road.distances, road.edge.maxGrade);
+  }
+}
+
+/**
+ * How far out an arm must be reshaped for its line to stand `clear` metres
+ * to one side of the line `other` (lateral offsets measured from it, signed
+ * by the direction (ax, az)), and which side that is. The search goes on
+ * past any stretch where the arm runs alongside or across that line.
+ */
+function clearance(
+  road: RoadSegment,
+  atEnd: boolean,
+  other: (x: number, z: number) => number,
+  clear: number,
+) {
+  const n = road.xs.length;
+  const at = (distance: number) => {
+    const steps = Math.min(
+      Math.round(distance / ROAD_STEP),
+      Math.floor(n * 0.3),
+    );
+    const k = atEnd ? n - 1 - steps : steps;
+    return other(road.xs[k], road.zs[k]);
+  };
+  // The side the road ends up on, well away from the junction
+  const side = Math.sign(at(400)) || 1;
+  for (let distance = APPROACH; distance <= 400; distance += 20)
+    if (at(distance) * side >= clear) return { distance, side };
+  return { distance: 400, side };
+}
+
+/**
+ * Signed offset of a point from a road's line (positive to the left of
+ * (ax, az)), from its nearest sample
+ */
+function offsetFrom(roadsLine: RoadSegment[], ax: number, az: number) {
+  return (x: number, z: number) => {
+    let best = Infinity;
+    let lateral = 0;
+    for (const road of roadsLine)
+      for (let k = 0; k + 1 < road.xs.length; k += 1) {
+        const d = Math.hypot(road.xs[k] - x, road.zs[k] - z);
+        if (d >= best) continue;
+        best = d;
+        lateral = ax * (z - road.zs[k]) - az * (x - road.xs[k]);
+      }
+    return lateral;
+  };
 }
 
 /** The roads as baked: lines and heights read back, distances recomputed */

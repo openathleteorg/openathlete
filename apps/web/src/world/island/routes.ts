@@ -18,6 +18,8 @@ export interface IslandRoute extends Route {
   zs: Float32Array;
   ascentM: number;
   maxGrade: number;
+  /** Indices of the points where one leg hands over to the next: junctions */
+  joints: number[];
 }
 
 /** The legs, joined end to end, as one route */
@@ -30,7 +32,9 @@ export function buildRoute(
   const points: Route['points'] = [];
   let travelled = 0;
   let position: string | null = null;
+  const joints: number[] = [];
   for (const leg of definition.legs) {
+    if (points.length) joints.push(points.length - 1);
     const reverse = leg.endsWith('!');
     const id = reverse ? leg.slice(0, -1) : leg;
     const segment = segments.get(id);
@@ -81,5 +85,6 @@ export function buildRoute(
     zs: Float32Array.from(zs),
     ascentM,
     maxGrade,
+    joints,
   };
 }

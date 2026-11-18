@@ -3,7 +3,7 @@ import { Ground } from './ground';
 import { Land } from './land';
 import { scatterFans, scatterHerds } from './life';
 import { LAKE, NODES, type PlanNode } from './plan';
-import { type RoadSegment, roadsFromBaked } from './roads';
+import { type RoadSegment, junctions, roadsFromBaked } from './roads';
 import { type Roadside, planRoadside } from './roadside';
 import { type IslandRoute, ROUTES, buildRoute } from './routes';
 import {
@@ -85,6 +85,26 @@ export async function loadIsland(
   lap('roads');
   onStage('hills');
   await nextFrame();
+  // The junctions levelled: their rounded corners reach past the roads' beds
+  ground.addPads(
+    junctions(roads)
+      .filter((junction) => junction.arms.length >= 3)
+      .map((junction) => {
+        const [x, z] = nodeAt(NODES.find((node) => node.id === junction.node)!);
+        const arm = junction.arms[0];
+        const y = arm.road.ys[arm.atEnd ? arm.road.ys.length - 1 : 0];
+        return {
+          x,
+          z,
+          dx: 1,
+          dz: 0,
+          halfWidth: 16,
+          halfDepth: 16,
+          y: y - 0.12,
+          bank: 8,
+        };
+      }),
+  );
   const villages = planVillages(ground, roads, nodeAt, seed);
   const landmarks = planLandmarks(ground, nodeAt);
   villages.buildings.push(...landmarks.buildings);

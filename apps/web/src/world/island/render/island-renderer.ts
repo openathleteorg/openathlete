@@ -42,6 +42,9 @@ import { lakeMesh, streamMesh, waterMesh } from './water';
 
 const GRASS_MODELS = [...KIT.tuft, ...KIT.flowers, ...KIT.reeds, ...KIT.shrub];
 
+/** The most a rider leans into a bend, rad: about 30° */
+const MAX_LEAN = 0.52;
+
 /** Half the side of the box the sun's shadows are drawn in, m */
 const SHADOW_HALF = 110;
 
@@ -81,6 +84,11 @@ export class IslandRenderer implements WorldView {
   private readonly sunOffset = new THREE.Vector3();
   private route: IslandRoute | null = null;
   private orbit = 0;
+  /** The rider's eased heading, lean and pitch, rad */
+  private riderHeading: number | null = null;
+  private riderRoute: IslandRoute | null = null;
+  private riderLean = 0;
+  private riderPitch = 0;
   private cameraPlaced = false;
   private readonly look = new THREE.Vector3();
   fps = 0;
@@ -297,31 +305,70 @@ export class IslandRenderer implements WorldView {
   setRoute(route: IslandRoute) {
     this.route = route;
     this.cameraPlaced = false;
+    this.riderHeading = null;
   }
 
   setJersey(color: string) {
     this.rider.setJersey(new THREE.Color(color).getHex());
   }
 
-  /** The rider on the route, in the right-hand lane, leaning with the grade */
-  private placeRider(distanceM: number) {
-    const pose = poseOnRoute(this.route!, distanceM);
+  /**
+   * The rider on the route, in the right-hand lane. The heading eases after
+   * the line instead of snapping to it, the bike leans into the bends as a
+   * real one must (tan lean = v² × curvature / g) and pitches with the
+   * grade, both eased: nothing jerks, even where two roads meet.
+   */
+  placeRider(
+    distanceM: number,
+    speedMs: number,
+    dtS: number,
+    route: IslandRoute = this.route!,
+  ) {
+    // A new route starts the rider afresh
+    if (route !== this.riderRoute) {
+      this.riderRoute = route;
+      this.riderHeading = null;
+    }
+    const pose = poseOnRoute(route, distanceM);
+    const ease = (rate: number) => (dtS > 0 ? 1 - Math.exp(-dtS * rate) : 1);
+    if (this.riderHeading === null) {
+      this.riderHeading = pose.heading;
+      this.riderLean = 0;
+      this.riderPitch = Math.atan(pose.grade);
+    }
+    let turn = pose.heading - this.riderHeading;
+    turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+    this.riderHeading += turn * ease(9);
+    const lean = Math.max(
+      -MAX_LEAN,
+      Math.min(
+        MAX_LEAN,
+        Math.atan((speedMs * speedMs * pose.curvature) / 9.81),
+      ),
+    );
+    this.riderLean += (lean - this.riderLean) * ease(5);
+    this.riderPitch += (Math.atan(pose.grade) - this.riderPitch) * ease(4);
+    const dx = Math.cos(this.riderHeading);
+    const dz = Math.sin(this.riderHeading);
+    // The right-hand lane: right of a heading (dx, dz) is (-dz, dx)
     const x = pose.x - pose.dz * 1.6;
     const z = pose.z + pose.dx * 1.6;
     this.rider.object.position.set(x, pose.y + 0.06, z);
+    // Lean about the bike's own length, then pitch, then the heading
     this.rider.object.rotation.set(
-      0,
-      -Math.atan2(pose.dz, pose.dx),
-      Math.atan(pose.grade),
+      this.riderLean,
+      -this.riderHeading,
+      this.riderPitch,
+      'YZX',
     );
-    return { ...pose, x, z };
+    return { ...pose, x, z, dx, dz };
   }
 
   /** A frame of the ride: the chase camera follows like a motorbike would */
   frame(dtS: number, view: RiderView) {
     if (!this.route) return;
     if (dtS > 0) this.fps += (1 / dtS - this.fps) * 0.05;
-    const pose = this.placeRider(view.distanceM);
+    const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
     this.rider.update(dtS, view.cadenceRpm, view.speedMs);
     const desired = new THREE.Vector3(
       pose.x - pose.dx * 7,
@@ -353,7 +400,7 @@ export class IslandRenderer implements WorldView {
   idle(dtS: number, distanceM: number) {
     if (!this.route) return;
     this.orbit += dtS * 0.1;
-    const pose = this.placeRider(distanceM);
+    const pose = this.placeRider(distanceM, 0, dtS);
     this.rider.update(dtS, 0, 0);
     const angle = Math.atan2(pose.dz, pose.dx) + Math.PI + this.orbit;
     this.camera.position.set(

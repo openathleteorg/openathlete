@@ -13,7 +13,6 @@ import { ISLAND_HALF_SIZE } from '../relief';
 import { IslandRenderer, type RenderOptions } from '../render/island-renderer';
 import { buildKit } from '../render/kit';
 import type { NatureSet } from '../render/kit';
-import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { FlyControls } from './fly-controls';
 
@@ -242,15 +241,13 @@ export default function IslandExplorer() {
       let focus: THREE.Vector3;
       if (state.mode === 'ride' && state.route) {
         state.distance += (state.speed / 3.6) * dt;
-        const pose = poseOnRoute(state.route, state.distance);
-        const x = pose.x - pose.dz * 1.6;
-        const z = pose.z + pose.dx * 1.6;
-        renderer.rider.object.position.set(x, pose.y + 0.06, z);
-        renderer.rider.object.rotation.set(
-          0,
-          -Math.atan2(pose.dz, pose.dx),
-          Math.atan(pose.grade),
+        const pose = renderer.placeRider(
+          state.distance,
+          state.speed / 3.6,
+          dt,
+          state.route,
         );
+        const { x, z } = pose;
         renderer.rider.update(dt, 88, state.speed / 3.6);
         chase.set(x - pose.dx * 7, pose.y + 2.9, z - pose.dz * 7);
         const k = 1 - Math.exp(-dt * 3.5);

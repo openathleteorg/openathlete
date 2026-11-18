@@ -109,8 +109,9 @@ const baked: BakedRoads = {
     roads.map((road) => [
       road.edge.id,
       Array.from(road.xs, (x, k) => [
-        Math.round(x * 10) / 10,
-        Math.round(road.zs[k] * 10) / 10,
+        // To the centimetre: rounder, a road's line would wobble
+        Math.round(x * 100) / 100,
+        Math.round(road.zs[k] * 100) / 100,
         Math.round(road.ys[k] * 100) / 100,
       ]).flat(),
     ]),

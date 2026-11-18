@@ -1,87 +1,330 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { ROAD_HALF_WIDTH, type RoadSegment } from '../roads';
+import { rng } from '../../scene/random';
+import { NODES } from '../plan';
+import { ROAD_HALF_WIDTH, type RoadSegment, junctions } from '../roads';
 import { NOISE_GLSL } from './shared';
 
+/**
+ * The island's roads, as a rider looks at them for hours: tarmac with its
+ * grain, its repairs and cracks, the polished wheel tracks and the oil
+ * line between them; French markings (dashed edge lines on the lowland
+ * roads, solid ones in the mountains, the centre line's 3 m dashes);
+ * gravel shoulders. Where roads meet, a junction laid as one surface: the
+ * main road runs through with its lines, the side roads open into it on
+ * rounded corners, each with its give-way line and a solid centre line on
+ * the approach. On the last kilometres of the cols, the fans' words
+ * painted on the road.
+ */
+
 /** The gravel shoulder each side of the tarmac, m */
-const SHOULDER = 1.1;
+export const SHOULDER = 1.1;
 /** Above the ground under it, m: no z-fighting, no floating */
 const LIFT = 0.06;
+/** No junction near: the markings' distance to one is this */
+const FAR = 1e4;
 
-/**
- * Roads as ribbons following each road's samples, painted by their shader:
- * tarmac with a grain, white edge lines, a dashed centre line, gravel
- * shoulders. u runs across (0 and 1 at the tarmac's edges), v is metres
- * along, so the dashes keep their length whatever the road.
- */
-export function roadMeshes(roads: RoadSegment[]): THREE.Object3D {
+/** How a ribbon vertex stands to the junctions, for the shader */
+interface Info {
+  /** m before the junction's mouth (negative inside it) */
+  mouth: number;
+  /** The lane that gives way: +1 the u > 0.5 half, -1 the other, 0 none */
+  entering: number;
+  /** 0 a lowland road, 1 a mountain road; 2 a junction surface */
+  kind: number;
+  /** On a junction: 1 when the main road's left side opens into a side road, +2 for the right */
+  mouths: number;
+}
+
+const ROAD_GLSL = /* glsl */ `
+varying vec2 vRoadUv;
+varying vec4 vRoadInfo;
+varying vec3 vRoadWorld;
+${NOISE_GLSL}
+`;
+
+function roadMaterial(offset: number) {
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.9,
+    roughness: 0.88,
     metalness: 0,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    polygonOffsetFactor: offset,
+    polygonOffsetUnits: offset,
   });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec2 roadUv;\nvarying vec2 vRoadUv;',
+        `#include <common>
+attribute vec2 roadUv;
+attribute vec4 roadInfo;
+varying vec2 vRoadUv;
+varying vec4 vRoadInfo;
+varying vec3 vRoadWorld;`,
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvRoadUv = roadUv;',
+        `#include <begin_vertex>
+vRoadUv = roadUv;
+vRoadInfo = roadInfo;
+vRoadWorld = (modelMatrix * vec4(position, 1.0)).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>\nvarying vec2 vRoadUv;\n${NOISE_GLSL}`,
-      )
+      .replace('#include <common>', `#include <common>\n${ROAD_GLSL}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 {
   float u = vRoadUv.x;
   float v = vRoadUv.y;
-  float grain = islandNoise(vec2(u * 9.0, v * 1.4)) * 0.5 + islandNoise(vec2(u * 40.0, v * 6.0)) * 0.5;
-  vec3 tarmac = vec3(0.13, 0.135, 0.145) * (0.85 + 0.3 * grain);
-  // Lighter where the wheels go
-  float tracks = smoothstep(0.12, 0.0, abs(abs(u - 0.5) - 0.25));
-  tarmac *= 1.0 + tracks * 0.12;
+  float mouth = vRoadInfo.x;
+  float entering = vRoadInfo.y;
+  float kind = vRoadInfo.z;
+  float mouths = vRoadInfo.w;
+  vec2 w = vRoadWorld.xz;
+  bool junction = kind > 1.5;
+  // Inside a junction its own surface is drawn: the ribbons stop at its mouths
+  if (!junction && mouth < -0.25) discard;
+
+  // The aggregate's grain, from the world: seamless from road to junction
+  float grain = islandNoise(w * 1.3) * 0.5 + islandNoise(w * 5.3) * 0.33 + islandNoise(w * 19.0) * 0.17;
+  vec3 tarmac = vec3(0.125, 0.13, 0.14) * (0.84 + 0.3 * grain);
+  // Stretches resurfaced at different times, from the world: seamless
+  tarmac *= 0.93 + 0.12 * islandNoise(w * 0.011);
+  // The road's own wear fades out into a junction, which has none of it
+  float detail = junction ? 0.0 : smoothstep(0.0, 10.0, mouth);
+  // Repairs: rectangles of fresher, darker asphalt
+  vec2 cell = floor(vec2(u * 2.0, v / 7.0));
+  if (islandNoise(cell * 1.73 + 4.1) > 0.84) tarmac *= 1.0 - 0.09 * detail;
+  // Cracks, sealed with tar, where the road is old
+  float crack = 1.0 - smoothstep(0.0, 0.015, abs(islandNoise(w * 0.42) - 0.5));
+  tarmac *= 1.0 - crack * 0.18 * detail * smoothstep(0.62, 0.78, islandNoise(w * 0.04 + 9.0));
+  if (!junction) {
+    // Wheels polish two tracks a lane; engines drip between them
+    float lane = fract(u * 2.0);
+    float tracks = smoothstep(0.1, 0.0, abs(lane - 0.27)) + smoothstep(0.1, 0.0, abs(lane - 0.73));
+    float drip = smoothstep(0.07, 0.0, abs(lane - 0.5));
+    tarmac *= 1.0 + (tracks * 0.11 - drip * 0.12) * detail;
+    // Dust at the edges, where nothing drives
+    tarmac = mix(tarmac, vec3(0.3, 0.27, 0.22), smoothstep(0.12, 0.0, min(u, 1.0 - u)) * 0.35 * detail);
+  }
   vec3 colour = tarmac;
-  float edge = step(0.035, u) * step(u, 0.075) + step(0.925, u) * step(u, 0.965);
-  float dash = step(abs(u - 0.5), 0.014) * step(fract(v / 12.0), 0.45);
-  colour = mix(colour, vec3(0.85, 0.85, 0.82), clamp(edge + dash, 0.0, 1.0));
-  // Gravel shoulders outside the tarmac
-  float shoulder = step(u, 0.0) + step(1.0, u);
-  vec3 gravel = vec3(0.42, 0.36, 0.25) * (0.8 + 0.4 * islandNoise(vec2(u * 30.0, v * 3.0)));
-  colour = mix(colour, gravel, shoulder);
+
+  // The markings, a little worn
+  float paint = 0.0;
+  float inside = step(mouth, 0.0);
+  float edgeBand = step(0.035, u) * step(u, 0.075) + step(0.925, u) * step(u, 0.965);
+  if (junction) {
+    // The main road's lines carry on through, but on a side opening into a side road
+    float leftOpen = mod(mouths, 2.0);
+    float rightOpen = step(1.5, mouths);
+    float left = step(0.925, u) * step(u, 0.965) * (1.0 - leftOpen);
+    float right = step(0.035, u) * step(u, 0.075) * (1.0 - rightOpen);
+    float through = step(0.5, mouth) * step(abs(u - 0.5), 0.55);
+    paint += (left + right) * through;
+    paint += step(abs(u - 0.5), 0.014) * step(fract(v / 13.0), 0.23) * through;
+  } else {
+    // Edge lines: dashed on the lowland roads (3 m, 3.5 m), solid up the mountains
+    float edgeDash = kind > 0.5 ? 1.0 : step(fract(v / 6.5), 0.46);
+    paint += edgeBand * edgeDash * (1.0 - inside);
+    // Centre: 3 m dashes, 10 m gaps; solid on the approach to a give-way
+    float approach = step(abs(entering), 0.5) < 0.5 ? step(mouth, 22.0) : 0.0;
+    float dash = max(step(fract(v / 13.0), 0.23), approach);
+    paint += step(abs(u - 0.5), 0.014) * dash * (1.0 - inside);
+    // The give-way line: dashes across the lane that yields, at the mouth
+    if (abs(entering) > 0.5 && mouth > 0.1 && mouth < 0.6) {
+      float lane = entering > 0.0 ? step(0.5, u) * step(u, 0.95) : step(0.05, u) * step(u, 0.5);
+      paint += lane * step(fract(u * 6.4 / 1.0), 0.5);
+    }
+  }
+  paint = clamp(paint, 0.0, 1.0) * (0.8 + 0.2 * islandNoise(w * 3.0));
+  colour = mix(colour, vec3(0.86, 0.86, 0.82), paint);
+
+  // Gravel shoulders outside the tarmac; on a junction only its marked band
+  float shoulder = junction ? entering : step(u, 0.0) + step(1.0, u);
+  vec3 gravel = vec3(0.44, 0.38, 0.27) * (0.78 + 0.42 * islandNoise(w * 2.7));
+  colour = mix(colour, gravel, clamp(shoulder, 0.0, 1.0));
   diffuseColor.rgb = colour;
 }`,
       );
   };
+  return material;
+}
 
-  const group = new THREE.Group();
-  group.name = 'roads';
+/** A road's point, height and outward heading at `s` metres from one end */
+function pointAlong(road: RoadSegment, atEnd: boolean, s: number) {
+  const n = road.xs.length;
+  const d = atEnd ? road.length - s : s;
+  let k = 0;
+  while (k < n - 2 && road.distances[k + 1] < d) k += 1;
+  const t = Math.min(
+    1,
+    Math.max(
+      0,
+      (d - road.distances[k]) /
+        (road.distances[k + 1] - road.distances[k] || 1),
+    ),
+  );
+  const x = road.xs[k] + (road.xs[k + 1] - road.xs[k]) * t;
+  const z = road.zs[k] + (road.zs[k + 1] - road.zs[k]) * t;
+  const y = road.ys[k] + (road.ys[k + 1] - road.ys[k]) * t;
+  let tx = road.xs[k + 1] - road.xs[k];
+  let tz = road.zs[k + 1] - road.zs[k];
+  const l = Math.hypot(tx, tz) || 1;
+  tx /= l;
+  tz /= l;
+  // Outward: away from the junction
+  return atEnd ? { x, y, z, tx: -tx, tz: -tz } : { x, y, z, tx, tz };
+}
+
+interface Arm {
+  road: RoadSegment;
+  atEnd: boolean;
+  dx: number;
+  dz: number;
+  /** m from the junction to its mouth along this arm */
+  reach: number;
+  main: boolean;
+  /** For a side road: which lane gives way, in its ribbon's u */
+  entering: number;
+}
+
+/** An arm's edge, from the junction out to `length` m (its mouth by default), a metre apart */
+function armEdge(arm: Arm, side: 1 | -1, length = arm.reach) {
+  const points: { x: number; y: number; z: number }[] = [];
+  // A metre apart, and exactly at the mouth
+  const stops = Array.from({ length: Math.floor(length) + 1 }, (_, s) => s);
+  if (length - stops[stops.length - 1] > 1e-3) stops.push(length);
+  for (const s of stops) {
+    const p = pointAlong(arm.road, arm.atEnd, s);
+    // Right of an outward heading (tx, tz) is (-tz, tx): it faces the next arm
+    points.push({
+      x: p.x - p.tz * ROAD_HALF_WIDTH * side,
+      y: p.y,
+      z: p.z + p.tx * ROAD_HALF_WIDTH * side,
+    });
+  }
+  return points;
+}
+
+/** Where two edge lines first cross, as indices along each */
+function edgeCrossing(
+  a: { x: number; z: number }[],
+  b: { x: number; z: number }[],
+) {
+  for (let i = 0; i + 1 < a.length; i += 1)
+    for (let k = 0; k + 1 < b.length; k += 1) {
+      const rx = a[i + 1].x - a[i].x;
+      const rz = a[i + 1].z - a[i].z;
+      const sx = b[k + 1].x - b[k].x;
+      const sz = b[k + 1].z - b[k].z;
+      const den = rx * sz - rz * sx;
+      if (Math.abs(den) < 1e-9) continue;
+      const t = ((b[k].x - a[i].x) * sz - (b[k].z - a[i].z) * sx) / den;
+      const u = ((b[k].x - a[i].x) * rz - (b[k].z - a[i].z) * rx) / den;
+      if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return { i: i + t, k: k + u };
+    }
+  return null;
+}
+
+/** The junctions where three roads or more meet, with each arm's mouth */
+export function planJunctions(roads: RoadSegment[]) {
   const outer = ROAD_HALF_WIDTH + SHOULDER;
-  // Across: shoulder, tarmac edge, centre, tarmac edge, shoulder
+  return junctions(roads)
+    .filter((j) => j.arms.length >= 3)
+    .map((j) => {
+      const node = NODES.find((n) => n.id === j.node)!;
+      const main = j.main;
+      const axis = main ? j.arms[main[0]] : null;
+      const arms: Arm[] = j.arms.map((arm, k) => {
+        const isMain = !!main && (k === main[0] || k === main[1]);
+        // A side road opens where its edges clear the main road's
+        let reach = 9;
+        if (axis && !isMain) {
+          const sine = Math.max(
+            0.4,
+            Math.abs(axis.dx * arm.dz - axis.dz * arm.dx),
+          );
+          reach = outer / sine + 3;
+        }
+        // The lane that yields: the right-hand one riding in. Riding in on
+        // a ribbon drawn outwards is riding against it: its left, u > 0.5
+        const entering = isMain ? 0 : arm.atEnd ? -1 : 1;
+        return { ...arm, reach, main: isMain, entering };
+      });
+      // The main road's mouth reaches past the widest side road's corners
+      if (main)
+        for (const k of main)
+          arms[k].reach = Math.max(
+            9,
+            ...arms
+              .filter((a) => !a.main)
+              .map((a) => {
+                const sine = Math.max(
+                  0.4,
+                  Math.abs(axis!.dx * a.dz - axis!.dz * a.dx),
+                );
+                return outer / sine + 4;
+              }),
+          );
+      // Neighbouring arms leaving at a narrow angle overlap for a while:
+      // both mouths go out past where their facing edges part, and a corner
+      const sorted = [...arms].sort(
+        (a, b) => Math.atan2(a.dz, a.dx) - Math.atan2(b.dz, b.dx),
+      );
+      sorted.forEach((arm, i) => {
+        const next = sorted[(i + 1) % sorted.length];
+        const meet = edgeCrossing(armEdge(arm, 1, 70), armEdge(next, -1, 70));
+        if (!meet) return;
+        arm.reach = Math.max(arm.reach, meet.i + 7);
+        next.reach = Math.max(next.reach, meet.k + 7);
+      });
+      return { id: node.id, arms, main, axis };
+    });
+}
+
+/** The ribbons: one per road, its vertices told about the junctions */
+function ribbons(
+  roads: RoadSegment[],
+  planned: ReturnType<typeof planJunctions>,
+) {
+  const outer = ROAD_HALF_WIDTH + SHOULDER;
   const across = [-outer, -ROAD_HALF_WIDTH, 0, ROAD_HALF_WIDTH, outer];
+  const armOf = (road: RoadSegment, atEnd: boolean) => {
+    for (const j of planned)
+      for (const arm of j.arms)
+        if (arm.road === road && arm.atEnd === atEnd) return arm;
+    return null;
+  };
   const geometries: THREE.BufferGeometry[] = [];
   for (const road of roads) {
     const n = road.xs.length;
+    const start = armOf(road, false);
+    const end = armOf(road, true);
     const positions = new Float32Array(n * across.length * 3);
     const uvs = new Float32Array(n * across.length * 2);
+    const infos = new Float32Array(n * across.length * 4);
     for (let k = 0; k < n; k += 1) {
       const a = Math.max(0, k - 1);
       const b = Math.min(n - 1, k + 1);
       const tx = road.xs[b] - road.xs[a];
       const tz = road.zs[b] - road.zs[a];
       const length = Math.hypot(tx, tz) || 1;
-      // Left of the direction of travel
+      // Left of the direction the road is drawn in
       const lx = tz / length;
       const lz = -tx / length;
+      // The nearer junction mouth, and how this end yields
+      const fromStart = start ? road.distances[k] - start.reach : FAR;
+      const fromEnd = end ? road.length - road.distances[k] - end.reach : FAR;
+      const near = fromStart < fromEnd ? start : end;
+      const info: Info = {
+        mouth: Math.min(fromStart, fromEnd),
+        entering: near?.entering ?? 0,
+        kind: road.edge.profile === 'graded' ? 1 : 0,
+        mouths: 0,
+      };
       across.forEach((offset, c) => {
         const index = k * across.length + c;
         positions[index * 3] = road.xs[k] + lx * offset;
@@ -91,37 +334,371 @@ export function roadMeshes(roads: RoadSegment[]): THREE.Object3D {
         positions[index * 3 + 2] = road.zs[k] + lz * offset;
         uvs[index * 2] = (offset + ROAD_HALF_WIDTH) / (2 * ROAD_HALF_WIDTH);
         uvs[index * 2 + 1] = road.distances[k];
+        infos.set(
+          [info.mouth, info.entering, info.kind, info.mouths],
+          index * 4,
+        );
       });
     }
     const indices: number[] = [];
     for (let k = 0; k + 1 < n; k += 1)
       for (let c = 0; c + 1 < across.length; c += 1) {
         const a = k * across.length + c;
-        const b = a + 1;
-        const d = a + across.length;
-        const e = d + 1;
-        indices.push(a, b, d, b, e, d);
+        indices.push(
+          a,
+          a + 1,
+          a + across.length,
+          a + 1,
+          a + across.length + 1,
+          a + across.length,
+        );
       }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('roadUv', new THREE.BufferAttribute(uvs, 2));
+    geometries.push(surface(positions, uvs, infos, indices));
+  }
+  return geometries;
+}
+
+/** A geometry from its arrays, its faces turned to the sky */
+function surface(
+  positions: Float32Array,
+  uvs: Float32Array,
+  infos: Float32Array,
+  indices: number[],
+) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('roadUv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute('roadInfo', new THREE.BufferAttribute(infos, 4));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const normals = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  let up = 0;
+  for (let i = 0; i < normals.count; i += 1) up += normals.getY(i);
+  if (up < 0) {
+    for (let i = 0; i < indices.length; i += 3)
+      [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-    // Faces towards the sky, whichever way the road was drawn
-    if (
-      (geometry.getAttribute('normal') as THREE.BufferAttribute).getY(0) < 0
-    ) {
-      for (let i = 0; i < indices.length; i += 3)
-        [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
-      geometry.setIndex(indices);
-      geometry.computeVertexNormals();
-    }
-    geometries.push(geometry);
   }
-  // One mesh for the whole network: one draw call
-  const mesh = new THREE.Mesh(mergeGeometries(geometries)!, material);
+  return geometry;
+}
+
+/**
+ * A junction's surface: each arm cut square at its mouth, the corners
+ * between neighbouring arms rounded (a curve along both edges into the
+ * corner), the whole a fan from the junction's centre, a band of gravel
+ * round the corners. Painted in the main road's frame, so its lines run
+ * straight through.
+ */
+export function junctionRing(j: ReturnType<typeof planJunctions>[number]) {
+  const arms = [...j.arms].sort(
+    (a, b) => Math.atan2(a.dz, a.dx) - Math.atan2(b.dz, b.dx),
+  );
+  const first = j.arms[0];
+  const centre = pointAlong(first.road, first.atEnd, 0);
+  const axis = j.axis ?? { dx: 1, dz: 0 };
+  // The main road's frame: v along it, u across as on its ribbon
+  const frame = (x: number, z: number): [number, number] => {
+    const px = x - centre.x;
+    const pz = z - centre.z;
+    const lateral = px * axis.dz - pz * axis.dx;
+    return [
+      0.5 + lateral / (2 * ROAD_HALF_WIDTH),
+      1000 + px * axis.dx + pz * axis.dz,
+    ];
+  };
+  // Which sides of the main road open into side roads
+  let mouths = 0;
+  if (j.axis)
+    for (const arm of j.arms) {
+      if (arm.main) continue;
+      const left = arm.dx * axis.dz - arm.dz * axis.dx > 0;
+      mouths |= left ? 1 : 2;
+    }
+  const ring: { x: number; y: number; z: number; corner: boolean }[] = [];
+  arms.forEach((arm, i) => {
+    const next = arms[(i + 1) % arms.length];
+    const right = armEdge(arm, 1);
+    const nextLeft = armEdge(next, -1);
+    // The arm's mouth, across it
+    const cut = right.length - 1;
+    ring.push({ ...armEdge(arm, -1)[cut], corner: false });
+    ring.push({ ...right[cut], corner: false });
+    // Back along this arm's right edge and out along the next one's left,
+    // meeting where they cross; that corner rounded off over a few metres
+    const meet = edgeCrossing(right, nextLeft);
+    const turnAt = meet ? Math.floor(meet.i) : 0;
+    const outAt = meet ? Math.ceil(meet.k) : 0;
+    const round = 4;
+    const from = Math.min(cut, turnAt + round);
+    const to = Math.min(nextLeft.length - 1, outAt + round);
+    for (let k = cut - 1; k > from; k -= 1)
+      ring.push({ ...right[k], corner: true });
+    // The rounded corner: a curve between the two edges, through their meeting
+    const a = right[from];
+    const c = nextLeft[to];
+    const at = (line: typeof right, f: number) => {
+      const k = Math.min(line.length - 2, Math.floor(f));
+      const t = f - k;
+      return {
+        x: line[k].x + (line[k + 1].x - line[k].x) * t,
+        z: line[k].z + (line[k + 1].z - line[k].z) * t,
+      };
+    };
+    const control = meet
+      ? at(right, meet.i)
+      : { x: (a.x + c.x) / 2, z: (a.z + c.z) / 2 };
+    for (let s = 0; s <= 8; s += 1) {
+      const t = s / 8;
+      const q = (1 - t) * (1 - t);
+      const r = 2 * t * (1 - t);
+      const p = t * t;
+      ring.push({
+        x: q * a.x + r * control.x + p * c.x,
+        y: a.y + (c.y - a.y) * t,
+        z: q * a.z + r * control.z + p * c.z,
+        corner: true,
+      });
+    }
+    for (let k = to + 1; k < nextLeft.length - 1; k += 1)
+      ring.push({ ...nextLeft[k], corner: true });
+  });
+  return { ring, centre, frame, mouths };
+}
+
+function junctionSurface(j: ReturnType<typeof planJunctions>[number]) {
+  const { ring, centre, frame, mouths } = junctionRing(j);
+  // The surface: a fan from the centre
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const infos: number[] = [];
+  const kind = 2;
+  const push = (x: number, y: number, z: number, gravel = false) => {
+    positions.push(x, y, z);
+    const [u, v] = frame(x, z);
+    uvs.push(gravel ? -0.3 : u, v);
+    // With a main road, its lines run on through the junction; the second
+    // value marks the gravel band round the corners
+    infos.push(j.axis ? 1 : 0, gravel ? 1 : 0, kind, mouths);
+  };
+  // The surface: the ring triangulated as a polygon (ear clipping), so a
+  // junction of any shape is filled with no overlap and no gap
+  for (const p of ring) push(p.x, p.y + LIFT + 0.01, p.z);
+  // A fan from the centre when every corner of the ring can see it; the
+  // ring triangulated as a polygon otherwise
+  const turns = ring.map((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    return (
+      (p.x - centre.x) * (q.z - centre.z) - (p.z - centre.z) * (q.x - centre.x)
+    );
+  });
+  const star = turns.every((t) => t > 0) || turns.every((t) => t < 0);
+  let indices: number[];
+  if (star) {
+    push(centre.x, centre.y + LIFT + 0.01, centre.z);
+    const hub = ring.length;
+    indices = ring.flatMap((_, i) => [hub, i, (i + 1) % ring.length]);
+  } else
+    indices = THREE.ShapeUtils.triangulateShape(
+      ring.map((p) => new THREE.Vector2(p.x, p.z)),
+      [],
+    ).flat();
+  // Gravel round the corners
+  const base = positions.length / 3;
+  let pairs = 0;
+  // Each corner point's place in its run, for the band to taper at its ends
+  const place = ring.map(() => ({ index: 0, length: 0 }));
+  for (let i = 0; i < ring.length;) {
+    if (!ring[i].corner) {
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < ring.length && ring[j].corner) j += 1;
+    for (let k = i; k < j; k += 1)
+      place[k] = { index: k - i + 1, length: j - i + 1 };
+    i = j;
+  }
+  ring.forEach((p, i) => {
+    if (!p.corner) return;
+    const taper = Math.sin((place[i].index / place[i].length) * Math.PI);
+    // Outwards: square to the ring, on the side away from the centre
+    const prev = ring[(i - 1 + ring.length) % ring.length];
+    const following = ring[(i + 1) % ring.length];
+    let ox = -(following.z - prev.z);
+    let oz = following.x - prev.x;
+    if (ox * (p.x - centre.x) + oz * (p.z - centre.z) < 0) {
+      ox = -ox;
+      oz = -oz;
+    }
+    const l = Math.hypot(ox, oz) || 1;
+    push(p.x, p.y + LIFT + 0.009, p.z, true);
+    push(
+      p.x + (ox / l) * SHOULDER * taper,
+      p.y + LIFT - 0.08 * taper,
+      p.z + (oz / l) * SHOULDER * taper,
+      true,
+    );
+    const next = ring[(i + 1) % ring.length];
+    if (next.corner) {
+      const a = base + pairs * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    pairs += 1;
+  });
+  // The last corner point has no successor pair: drop a dangling quad
+  const count = positions.length / 3;
+  const safe = indices.filter((_, i, all) => {
+    const t = i - (i % 3);
+    return all[t] < count && all[t + 1] < count && all[t + 2] < count;
+  });
+  return surface(
+    new Float32Array(positions),
+    new Float32Array(uvs),
+    new Float32Array(infos),
+    safe,
+  );
+}
+
+/** Words fans paint on the climbs */
+const WORDS = [
+  'ALLEZ',
+  'ALLEZ !',
+  'COURAGE',
+  'VAS-Y',
+  'FORZA',
+  'VAMOS',
+  'HOP HOP',
+  'OA',
+];
+
+/** The fans' words: a texture of them, quads on the last 2 km of each col */
+function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const random = rng(808);
+  const rows = WORDS.length;
+  context.clearRect(0, 0, 1024, 1024);
+  WORDS.forEach((word, i) => {
+    context.save();
+    context.translate(512, (i + 0.5) * (1024 / rows));
+    context.font = '900 92px Fredoka, Geist, sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillStyle = i % 3 === 2 ? '#ffd23f' : '#f4f1ea';
+    context.fillText(word, 0, 0);
+    context.restore();
+  });
+  // Worn: the paint flaked where tyres pass
+  context.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < 2200; k += 1) {
+    context.fillStyle = `rgba(0,0,0,${0.3 + random() * 0.6})`;
+    const r = 1 + random() * 4;
+    context.beginPath();
+    context.arc(random() * 1024, random() * 1024, r, 0, Math.PI * 2);
+    context.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const random2 = rng(909);
+  for (const road of roads) {
+    const col = (id: string) =>
+      NODES.find((node) => node.id === id)?.place === 'col';
+    const toCol = col(road.edge.to);
+    const fromCol = col(road.edge.from);
+    if (!toCol && !fromCol) continue;
+    for (
+      let fromTop = 40;
+      fromTop < 2000;
+      fromTop += 30 + random2() * 60 + fromTop * 0.03
+    ) {
+      const s = toCol ? road.length - fromTop : fromTop;
+      if (s < 20 || s > road.length - 20) continue;
+      // Riding up: towards the col
+      const p = pointAlong(road, false, s);
+      const fx = toCol ? p.tx : -p.tx;
+      const fz = toCol ? p.tz : -p.tz;
+      // Right of the way up is (-fz, fx); words in either lane, mostly the right
+      const lane = random2() < 0.7 ? 1.5 : -1.5;
+      const cx = p.x - fz * lane;
+      const cz = p.z + fx * lane;
+      const word = Math.floor(random2() * WORDS.length);
+      const across = 2.6;
+      const along = 1.2;
+      // Corners: letters read from below, their tops towards the col
+      const corner = (a: number, b: number): [number, number, number] => [
+        cx - fz * a * across + fx * b * along,
+        p.y + LIFT + 0.02,
+        cz + fx * a * across + fz * b * along,
+      ];
+      const v0 = 1 - (word + 1) / rows;
+      const v1 = 1 - word / rows;
+      const quad = [
+        [corner(-1, -1), [0, v0]],
+        [corner(1, -1), [1, v0]],
+        [corner(1, 1), [1, v1]],
+        [corner(-1, 1), [0, v1]],
+      ] as const;
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        positions.push(...quad[i][0]);
+        uvs.push(...quad[i][1]);
+      }
+    }
+  }
+  if (!positions.length) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshStandardMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
-  mesh.name = 'roads';
-  group.add(mesh);
+  mesh.name = 'painted-words';
+  return mesh;
+}
+
+export function roadMeshes(roads: RoadSegment[]): THREE.Object3D {
+  const group = new THREE.Group();
+  group.name = 'roads';
+  const planned = planJunctions(roads);
+  // One mesh for the whole network: one draw call
+  const network = new THREE.Mesh(
+    mergeGeometries(ribbons(roads, planned))!,
+    roadMaterial(-2),
+  );
+  network.receiveShadow = true;
+  network.name = 'roads';
+  group.add(network);
+  // The junctions on top of the ribbons' ends
+  if (planned.length) {
+    const surfaces = new THREE.Mesh(
+      mergeGeometries(planned.map(junctionSurface))!,
+      roadMaterial(-4),
+    );
+    surfaces.receiveShadow = true;
+    surfaces.name = 'junctions';
+    group.add(surfaces);
+  }
+  const words = paintedWords(roads);
+  if (words) group.add(words);
   return group;
 }

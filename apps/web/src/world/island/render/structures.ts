@@ -150,6 +150,7 @@ export function propSet(): NatureSet {
   add('Gate', gate());
   add('Bale', hayBale());
   add('Pole', utilityPole());
+  add('Delineator', delineator());
   add('Chevrons', chevronSignGeometry(1));
   add('ChevronsLeft', chevronSignGeometry(-1));
   add('Sunbed', sunbed());
@@ -161,6 +162,22 @@ export function propSet(): NatureSet {
     add(`Parasol_${v}`, beachParasol(340 + v));
   }
   return set;
+}
+
+/**
+ * A roadside post, the French J6: white, a black band, a reflector facing
+ * each way (red on the right-hand side of the road, white on the left).
+ * Its reflectors face along x, the road.
+ */
+function delineator(): THREE.BufferGeometry {
+  const white = srgb(0xf2f0ea);
+  return merge([
+    paint(block(0.1, 1.0, 0.12, 0, -0.1, 0), white),
+    paint(block(0.105, 0.22, 0.125, 0, 0.62, 0), srgb(0x1c1d22)),
+    paint(block(0.11, 0.1, 0.05, 0, 0.69, 0), srgb(0xe33b2e)),
+    // A rounded cap
+    paint(block(0.1, 0.04, 0.12, 0, 0.9, 0), white),
+  ]);
 }
 
 /** The villages' squares: a paved slab with a kerb of dressed stone */

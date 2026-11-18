@@ -144,6 +144,29 @@ export function planRoadside(
       for (const line of feet) out.lines.push(line);
     }
 
+    // Delineator posts along both edges, every 50 m, out of the villages
+    // and clear of the junctions
+    for (let k = 6; k + 6 < n; k += 12)
+      for (const side of [1, -1]) {
+        if (road.distances[k] < 25 || road.length - road.distances[k] < 25)
+          continue;
+        const [tx, tz] = heading(road, k);
+        const offset = ROAD_HALF_WIDTH + 1.5;
+        const x = road.xs[k] - tz * side * offset;
+        const z = road.zs[k] + tx * side * offset;
+        if (land.villageReach(x, z) < 1.05) continue;
+        if (otherRoad(x, z, offset) || nearCrossing(x, z, 2)) continue;
+        out.props.push({
+          model: 'Delineator',
+          x,
+          y: ground.height(x, z),
+          z,
+          // Its reflectors along the road
+          rotation: Math.atan2(-tz, tx),
+          scale: 1,
+        });
+      }
+
     // Retaining walls where a mountain road is cut into the slope, and
     // guardrails where a coastal road runs above a drop
     for (const side of [1, -1]) {
