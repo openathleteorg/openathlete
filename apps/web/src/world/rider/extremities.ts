@@ -70,6 +70,16 @@ function blend(parts: Primitive[], k: number): Primitive {
   return { centre, radius, distance: (x, y, z) => sculpture.distance(x, y, z) };
 }
 
+/**
+ * Where the wrist joint is in the hand's sculpting frame, and the way up
+ * the forearm from it (with the forearm's front), as the rider sits on the
+ * hoods: the forearm comes down onto the hand from above, behind and a
+ * little outside. The hand mesh is moved so the joint is its origin.
+ */
+const WRIST_JOINT: Vec3 = [0, -0.012, 0.012];
+const FOREARM: Vec3 = [-0.775, 0.577, 0.259];
+const FOREARM_FRONT: Vec3 = [0.491, 0.807, -0.328];
+
 /** The fingers' layout on the hood, for a 1.78 m rider */
 const FINGERS = [
   { z: 0.006, back: 0.002, lengths: [0.039, 0.023, 0.018], r: 0.0092 },
@@ -155,7 +165,7 @@ function gloveCuts(): {
  * centred on z = 0.012, 2.7 cm wide; its peak at (0.122, -0.028); the
  * lever's blade dropping from (0.12, -0.06) to (0.145, -0.10).
  */
-export function sculptHand(s: number): Sculpture {
+export function sculptHand(s: number, gloved = true): Sculpture {
   const steps: Step[] = [];
   const add = (shape: Primitive, k: number, tag: number = HAND_REGION.glove) =>
     steps.push({ shape, k: k * s, tag });
@@ -165,13 +175,40 @@ export function sculptHand(s: number): Sculpture {
   // over its lever, the other three lined up outside it, the hand's back
   // above and a little outside the hood
   const zHand = 0.026;
-  // The wrist, running back into the forearm, and the glove's strap on it
-  add(ellipsoid(P(-0.012, -0.004, zHand - 0.01), R(0.03, 0.019, 0.028)), 0);
-  add(
-    ellipsoid(P(-0.004, -0.003, zHand - 0.01), R(0.013, 0.0212, 0.0302)),
-    0.003,
-    HAND_REGION.strap,
-  );
+  // The glove's cuff, round the wrist and on up the forearm's own axis
+  // (WRIST_JOINT, FOREARM), a flattened oval a little fuller than the
+  // forearm's end inside it, and the strap closing it. Bare, a skin
+  // cuff would read as a bracelet
+  const cuffBasis = basisAlong(FOREARM, FOREARM_FRONT);
+  const onForearm = (t: number) =>
+    P(
+      WRIST_JOINT[0] + FOREARM[0] * t,
+      WRIST_JOINT[1] + FOREARM[1] * t,
+      WRIST_JOINT[2] + FOREARM[2] * t,
+    );
+  if (gloved) {
+    // Cut square across, so the forearm comes out of a clean opening, a
+    // few millimetres clear all round, whatever the bike's reach does to
+    // the wrist's angle
+    const rim = halfSpace(onForearm(0.036), FOREARM);
+    add(
+      intersect(
+        [ellipsoid(onForearm(0.012), R(0.04, 0.0225, 0.028), cuffBasis), rim],
+        0.0015 * s,
+      ),
+      0,
+    );
+    add(
+      intersect(
+        [ellipsoid(onForearm(0.03), R(0.009, 0.0196, 0.0244), cuffBasis), rim],
+        0.0015 * s,
+      ),
+      0.002,
+      HAND_REGION.strap,
+    );
+  } else
+    // Bare, the wrist narrows to the forearm's own section and melts into it
+    add(ellipsoid(onForearm(0.012), R(0.04, 0.0172, 0.0228), cuffBasis), 0);
   // The back of the hand: broad and flat, a gentle arch across
   add(
     ellipsoid(
@@ -481,11 +518,11 @@ export function mirrorZ(geometry: THREE.BufferGeometry) {
   return g;
 }
 
-export function meshHand(s: number) {
+export function meshHand(s: number, gloved = true) {
   const geometry = meshTagged(
-    sculptHand(s),
+    sculptHand(s, gloved),
     [-0.05 * s, -0.095 * s, -0.045 * s],
-    [0.17 * s, 0.03 * s, 0.085 * s],
+    [0.17 * s, 0.045 * s, 0.085 * s],
     0.0036 * s,
   );
   // The glove's edges, exact: a vertex on a finger is bare by how far it
@@ -534,6 +571,11 @@ export function meshHand(s: number) {
     }
   }
   region.needsUpdate = true;
+  geometry.translate(
+    -WRIST_JOINT[0] * s,
+    -WRIST_JOINT[1] * s,
+    -WRIST_JOINT[2] * s,
+  );
   return geometry;
 }
 

@@ -211,9 +211,32 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
     add(
       roundCone(
         toVec(base),
-        toVec(base.clone().lerp(shoulder, 0.8)),
+        toVec(base.clone().lerp(shoulder, 0.92)),
         0.045 * s * g,
-        0.032 * s * g,
+        0.038 * s * g,
+      ),
+      0.06,
+      TAG.torso,
+    );
+  }
+
+  // The top of each shoulder: the trap's slope carried out over the
+  // joint, flat on top, so the deltoid hangs off its edge with no notch
+  // between the two and no knob above the line
+  for (const [i, z] of [
+    [0, 1],
+    [1, -1],
+  ] as const) {
+    const shoulder = rest[i === 0 ? BONE.upperL : BONE.upperR].at;
+    const centre = shoulder
+      .clone()
+      .addScaledVector(spine, 0.012 * s)
+      .addScaledVector(lateral, -z * 0.03 * s);
+    add(
+      ellipsoid(
+        toVec(centre),
+        [0.03 * s, 0.045 * s * g, 0.055 * s * g],
+        torsoBasis,
       ),
       0.05,
       TAG.torso,
@@ -335,6 +358,19 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
       0.03,
       tag,
     );
+    // The soleus under the calf, tapering straight down into the
+    // Achilles: without it the calf's belly ends in a dent above the
+    // tendon instead of running smoothly into it
+    add(
+      roundCone(
+        toVec(shin.point(L2 * 0.3, -0.028 * s)),
+        toVec(shin.point(L2 * 0.78, -0.022 * s)),
+        0.04 * s * g,
+        0.023 * s,
+      ),
+      0.04,
+      tag,
+    );
     add(sphere(toVec(shin.point(L2)), 0.034 * s), 0.03, tag);
     // Achilles down into the heel, inside the shoe
     add(
@@ -365,12 +401,16 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
     const L1 = body.upper;
     const L2 = body.fore;
     const out = side;
-    // Deltoid, capping the shoulder and tapering to its insertion on
-    // the outside of the arm
+    // Deltoid: beside the joint rather than over it, so the shoulder's
+    // top stays the torso's slope and the muscle rounds off the side of
+    // it, tapering to its insertion on the outside of the arm
+    const outward = new THREE.Vector3(0, 0, side)
+      .addScaledVector(upper.dir, -upper.dir.z * side)
+      .normalize();
     add(
       ellipsoid(
-        toVec(upper.point(0.03 * s, 0.004 * s, 0)),
-        [0.078 * s, 0.044 * s * g, 0.044 * s * g],
+        toVec(upper.point(0.065 * s).addScaledVector(outward, 0.006 * s)),
+        [0.08 * s, 0.037 * s * g, 0.039 * s * g],
         upper.basis,
       ),
       0,
@@ -378,7 +418,7 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
     );
     add(
       roundCone(
-        toVec(upper.point(0.02 * s)),
+        toVec(upper.point(0.05 * s)),
         toVec(upper.point(L1)),
         0.039 * s * g,
         0.03 * s * g,
@@ -414,7 +454,7 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
         toVec(fore.point(0)),
         toVec(fore.point(L2)),
         0.033 * s * g,
-        0.02 * s,
+        0.014 * s,
       ),
       0.03,
       tag,
@@ -439,11 +479,11 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
       0.025,
       tag,
     );
-    // The wrist runs on into the glove
+    // The wrist: flatter than deep, ending inside the glove's cuff
     add(
       ellipsoid(
-        toVec(fore.point(L2 + 0.01 * s)),
-        [0.02 * s, 0.014 * s, 0.024 * s],
+        toVec(fore.point(L2 - 0.015 * s)),
+        [0.04 * s, 0.0145 * s, 0.02 * s],
         fore.basis,
       ),
       0.02,
@@ -466,11 +506,11 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
       part: part(side === 1 ? TAG.armL : TAG.armR),
       tag: side === 1 ? TAG.armL : TAG.armR,
       anchor: rest[side === 1 ? BONE.upperL : BONE.upperR].at,
-      near: 0.05 * s,
+      near: 0.065 * s,
       far: 0.006 * s,
       // The deltoid melts into the shoulder; below it the armpit opens
-      from: 0.045 * s,
-      to: 0.11 * s,
+      from: 0.05 * s,
+      to: 0.12 * s,
     });
   }
   return new Body(part(TAG.torso), joins);

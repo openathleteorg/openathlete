@@ -48,29 +48,55 @@ interface Shell {
   thickness: number;
   /** Height of the rim straight ahead, at the sides, straight behind */
   rim: [number, number, number];
+  /** How far the crown's highest point sits forward: the top falls away behind */
+  slope: number;
+  /** The back drawn out into a tail: how far, m, and how much it drops */
+  tail: [number, number];
+  /** How bluntly the tail ends: 2 round, more a cut-off (Kamm) tail */
+  blunt: number;
+  /** The lower edge at the back flared out over the nape, m */
+  kick: number;
+  /** The sides drawn in towards the rim, as a fraction: no mushroom */
+  tuck: number;
 }
 
-/** A road helmet: long and low, its rim above the brows and down to the nape */
+/**
+ * A road helmet, as the current pro ones (MET Trenta, Giro Synthe,
+ * Specialized Prevail): long and low, its crown highest over the brow and
+ * falling away behind, its lower edge flicked out over the nape
+ */
 const ROAD: Shell = {
   c: [-0.012, 0.1, 0],
-  // Two and a half centimetres of foam over the brow, as real ones have
   front: 0.152,
-  back: 0.154,
-  up: 0.14,
-  side: 0.113,
+  back: 0.166,
+  up: 0.138,
+  side: 0.111,
   thickness: 0.016,
-  rim: [0.124, 0.104, 0.058],
+  rim: [0.122, 0.102, 0.058],
+  slope: 0.2,
+  tail: [0.022, 0.018],
+  blunt: 2,
+  kick: 0.012,
+  tuck: 0.035,
 };
 
-/** An aero helmet: smooth, fuller, drawn out into a short rounded tail */
+/**
+ * An aero helmet (Kask Utopia, Giro Aerohead, Specialized Evade): smooth
+ * and full, drawn out into a short tail cut off square
+ */
 const AERO: Shell = {
   c: [-0.02, 0.1, 0],
   front: 0.16,
-  back: 0.2,
-  up: 0.137,
-  side: 0.115,
+  back: 0.19,
+  up: 0.136,
+  side: 0.113,
   thickness: 0.015,
-  rim: [0.122, 0.1, 0.064],
+  rim: [0.12, 0.1, 0.064],
+  slope: 0.14,
+  tail: [0.03, 0.03],
+  blunt: 3.4,
+  kick: 0.004,
+  tuck: 0.03,
 };
 
 /** A cotton cap: close round the cranium, low over the forehead */
@@ -82,6 +108,11 @@ const CAP: Shell = {
   side: 0.097,
   thickness: 0.003,
   rim: [0.11, 0.074, 0.062],
+  slope: 0,
+  tail: [0, 0],
+  blunt: 2,
+  kick: 0,
+  tuck: 0,
 };
 
 /** The plan view's superellipse exponent: 2 an ellipse, more a squarer oval */
@@ -119,15 +150,34 @@ function shellPoint(s: Shell, a: number, b: number, out: THREE.Vector3) {
           1 / SQUARE,
         )
       : 1;
-  let x = s.c[0] + halfLength(s, qx) * qx * square;
-  let y = s.c[1] + s.up * qy;
-  // The aero tail: the back of the shell drawn down and out a little
-  if (s === AERO && qx < 0) {
-    const tail = qx * qx * Math.max(0, 1 - Math.abs(qz) * 1.6);
-    x -= 0.02 * tail;
-    y -= 0.03 * tail * Math.max(0, qy + 0.2);
-  }
-  return out.set(x, y, s.side * qz * square);
+  const behind = Math.max(0, -qx);
+  // A tail ends blunter than an ellipse: the back flattened to a face
+  const blunt =
+    behind > 0 && s.blunt > 2
+      ? Math.pow(
+          Math.pow(behind, s.blunt) + Math.pow(Math.hypot(qy, qz), s.blunt),
+          -1 / s.blunt,
+        ) *
+          Math.hypot(behind, qy, qz) *
+          smooth(0, 0.5, behind) +
+        (1 - smooth(0, 0.5, behind))
+      : 1;
+  let x = s.c[0] + halfLength(s, qx) * qx * square * blunt;
+  // The crown falls away behind its highest point, over the brow
+  let y = s.c[1] + s.up * qy * (1 - s.slope * behind * Math.max(0, qy));
+  let z = s.side * qz * square;
+  // The tail: drawn back and down, most along the middle
+  const tail = behind * behind * Math.max(0, 1 - Math.abs(qz) * 1.4);
+  x -= s.tail[0] * tail;
+  y -= s.tail[1] * tail * Math.max(0, qy + 0.2);
+  // The lower edge behind flicked out over the nape
+  const low = smooth(0.35, -0.25, qy);
+  x -= s.kick * low * behind * behind;
+  // The sides drawn in towards the rim: the shell hugs the temples
+  const tuck = 1 - s.tuck * low * (1 - 0.6 * behind);
+  x = s.c[0] + (x - s.c[0]) * (qx > 0 ? 1 - s.tuck * 0.4 * low : 1);
+  z *= tuck;
+  return out.set(x, y, z);
 }
 
 /** The rim's height at a point, from its angle round the head seen from above */
@@ -140,20 +190,90 @@ function rimHeight(s: Shell, x: number, z: number) {
     : side + (back - side) * Math.pow(-ahead, 1.4);
 }
 
+/**
+ * The shell's outside, as its distance from the centre along each
+ * direction: a table filled from the parametric surface, so the hair is
+ * carved to the shell exactly, whatever its tail and its tuck
+ */
+const RADIUS_TABLES = new Map<Shell, Float32Array>();
+const AZIMUTHS = 144;
+const ELEVATIONS = 72;
+
+function radiusTable(s: Shell) {
+  let table = RADIUS_TABLES.get(s);
+  if (table) return table;
+  const sum = new Float32Array(AZIMUTHS * ELEVATIONS);
+  const count = new Uint16Array(AZIMUTHS * ELEVATIONS);
+  const p = new THREE.Vector3();
+  for (let i = 0; i <= 720; i += 1)
+    for (let j = 0; j <= 360; j += 1) {
+      const a = -0.6 + (i / 720) * (Math.PI + 1.4);
+      const b = -Math.PI / 2 + (j / 360) * Math.PI;
+      shellPoint(s, a, b, p);
+      const dx = p.x - s.c[0];
+      const dy = p.y - s.c[1];
+      const r = Math.hypot(dx, dy, p.z);
+      const u = Math.floor(
+        ((Math.atan2(p.z, dx) / (2 * Math.PI) + 1) % 1) * AZIMUTHS,
+      );
+      const v = Math.min(
+        ELEVATIONS - 1,
+        Math.floor((Math.asin(dy / r) / Math.PI + 0.5) * ELEVATIONS),
+      );
+      sum[v * AZIMUTHS + u] += r;
+      count[v * AZIMUTHS + u] += 1;
+    }
+  table = new Float32Array(AZIMUTHS * ELEVATIONS);
+  for (let n = 0; n < table.length; n += 1)
+    table[n] = count[n] ? sum[n] / count[n] : 0;
+  // The few cells no sample fell in take their neighbours' mean
+  for (let pass = 0; pass < 4; pass += 1)
+    for (let v = 0; v < ELEVATIONS; v += 1)
+      for (let u = 0; u < AZIMUTHS; u += 1) {
+        if (table[v * AZIMUTHS + u]) continue;
+        let t = 0;
+        let c = 0;
+        for (const [du, dv] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const vv = v + dv;
+          if (vv < 0 || vv >= ELEVATIONS) continue;
+          const r = table[vv * AZIMUTHS + ((u + du + AZIMUTHS) % AZIMUTHS)];
+          if (r) {
+            t += r;
+            c += 1;
+          }
+        }
+        if (c) table[v * AZIMUTHS + u] = t / c;
+      }
+  RADIUS_TABLES.set(s, table);
+  return table;
+}
+
 /** Roughly how far outside the shell a point is (negative inside) */
 function shellDistance(s: Shell, x: number, y: number, z: number) {
+  const table = radiusTable(s);
   const dx = x - s.c[0];
   const dy = y - s.c[1];
-  const length = Math.hypot(dx, dy, z) || 1;
-  const rx = halfLength(s, dx / length);
-  const hx = Math.abs(dx / rx);
-  const hz = Math.abs(z / s.side);
-  const plan = Math.pow(
-    Math.pow(hx, SQUARE) + Math.pow(hz, SQUARE),
-    1 / SQUARE,
+  const r = Math.hypot(dx, dy, z) || 1e-6;
+  const fu = ((Math.atan2(z, dx) / (2 * Math.PI) + 1) % 1) * AZIMUTHS - 0.5;
+  const fv = Math.min(
+    ELEVATIONS - 1,
+    Math.max(0, (Math.asin(dy / r) / Math.PI + 0.5) * ELEVATIONS - 0.5),
   );
-  const q = Math.hypot(plan, dy / s.up);
-  return (q - 1) * Math.min(rx, s.up, s.side);
+  const u0 = Math.floor(fu);
+  const v0 = Math.floor(fv);
+  const tu = fu - u0;
+  const tv = fv - v0;
+  const at = (u: number, v: number) =>
+    table[Math.min(ELEVATIONS - 1, v) * AZIMUTHS + ((u + AZIMUTHS) % AZIMUTHS)];
+  const radius =
+    (at(u0, v0) * (1 - tu) + at(u0 + 1, v0) * tu) * (1 - tv) +
+    (at(u0, v0 + 1) * (1 - tu) + at(u0 + 1, v0 + 1) * tu) * tv;
+  return r - radius;
 }
 
 /**
@@ -168,7 +288,7 @@ export function helmetVolume(style: HelmetStyle, k: number): Primitive | null {
   const inset = s.thickness + 0.0075;
   return {
     centre: [s.c[0] * k, s.c[1] * k, 0],
-    radius: 0.26 * k,
+    radius: 0.27 * k,
     distance: (x, y, z) => {
       const ux = x / k;
       const uy = y / k;
@@ -295,6 +415,16 @@ interface Surface {
 }
 
 /**
+ * A line the outside's colour changes along, cut crisp; the side where
+ * `field` is positive stands `lift` proud of the other, with a step
+ * between them, as one shell moulded over another
+ */
+interface Band {
+  field: (p: Param) => number;
+  lift: number;
+}
+
+/**
  * A sheet with a thickness, cut out of a parametric surface: every grid
  * cell split along `keep` (cut away where negative), the kept part laid
  * on the outside and the inside, a wall along every cut. `region` says
@@ -310,14 +440,14 @@ function cutSheet(
     /** Only the outside: no inside, no walls (a sheet seen from one side) */
     single?: boolean;
     outer: (p: Param) => number;
-    /** A line the outside's colour changes along, cut crisp */
-    band?: (p: Param) => number;
+    bands?: Band[];
     inner: number;
     wall: (p: Param) => number;
   },
 ) {
   const [u0, u1, nu] = grid.u;
   const [v0, v1, nv] = grid.v;
+  const bands = regions.bands ?? [];
   const point = new THREE.Vector3();
   const normal = new THREE.Vector3();
   const cache = new Map<string, { p: THREE.Vector3; n: THREE.Vector3 }>();
@@ -331,16 +461,29 @@ function cutSheet(
     }
     return hit;
   };
+  const middle = (polygon: Param[]): Param => [
+    polygon.reduce((s, q) => s + q[0], 0) / polygon.length,
+    polygon.reduce((s, q) => s + q[1], 0) / polygon.length,
+  ];
+  const liftAt = (q: Param) =>
+    bands.reduce((sum, b) => sum + (b.field(q) >= 0 ? b.lift : 0), 0);
+  const lifted = new THREE.Vector3();
   const inner = new THREE.Vector3();
   const flipped = new THREE.Vector3();
-  const face = (polygon: Param[], outside: boolean, region: number) => {
+  const face = (
+    polygon: Param[],
+    outside: boolean,
+    region: number,
+    lift = 0,
+  ) => {
     for (let i = 1; i + 1 < polygon.length; i += 1) {
       const tri = outside
         ? [polygon[0], polygon[i], polygon[i + 1]]
         : [polygon[0], polygon[i + 1], polygon[i]];
       for (const q of tri) {
         const { p, n } = evaluate(q);
-        if (outside) builder.vertex(p, n, region);
+        if (outside)
+          builder.vertex(lifted.copy(p).addScaledVector(n, lift), n, region);
         else {
           inner.copy(p).addScaledVector(n, -surface.thickness);
           builder.vertex(inner, flipped.copy(n).negate(), region);
@@ -348,8 +491,40 @@ function cutSheet(
       }
     }
   };
+  // The steps between bands: a strip from the lower side's edge up to the
+  // higher's, facing the lower side
+  const step = (
+    a: Param,
+    b: Param,
+    low: number,
+    high: number,
+    toward: Param,
+    region: number,
+  ) => {
+    const A = evaluate(a);
+    const B = evaluate(b);
+    const n = new THREE.Vector3()
+      .subVectors(evaluate(toward).p, A.p.clone().add(B.p).multiplyScalar(0.5))
+      .normalize();
+    const al = A.p.clone().addScaledVector(A.n, low);
+    const ah = A.p.clone().addScaledVector(A.n, high);
+    const bl = B.p.clone().addScaledVector(B.n, low);
+    const bh = B.p.clone().addScaledVector(B.n, high);
+    const facing = new THREE.Vector3()
+      .subVectors(bl, al)
+      .cross(new THREE.Vector3().subVectors(ah, al));
+    const order: THREE.Vector3[] =
+      facing.dot(n) >= 0 ? [al, bl, ah, bl, bh, ah] : [al, ah, bl, bl, ah, bh];
+    for (const p of order) builder.vertex(p, n, region);
+  };
   // Walls: smooth across segments by averaging their normals at shared ends
-  const walls: { a: Param; b: Param; away: Param; region: number }[] = [];
+  const walls: {
+    a: Param;
+    b: Param;
+    away: Param;
+    region: number;
+    lift: number;
+  }[] = [];
   const du = (u1 - u0) / nu;
   const dv = (v1 - v0) / nv;
   for (let j = 0; j < nv; j += 1)
@@ -366,29 +541,58 @@ function cutSheet(
         if (!inside.length) continue;
         if (cut && !regions.single) {
           // The side the hole is on, to turn the wall towards it
-          const away: Param = [
-            outside.reduce((s, q) => s + q[0], 0) / outside.length,
-            outside.reduce((s, q) => s + q[1], 0) / outside.length,
-          ];
-          const mid: Param = [
-            (cut[0][0] + cut[1][0]) / 2,
-            (cut[0][1] + cut[1][1]) / 2,
-          ];
-          walls.push({ a: cut[0], b: cut[1], away, region: regions.wall(mid) });
+          const away = middle(outside);
+          const mid = middle(cut);
+          walls.push({
+            a: cut[0],
+            b: cut[1],
+            away,
+            region: regions.wall(mid),
+            lift: liftAt(mid),
+          });
         }
-        const pieces = regions.band
-          ? (() => {
-              const s = split(inside, regions.band!);
-              return [s.inside, s.outside].filter((p) => p.length);
-            })()
-          : [inside];
+        // Split by every band, each piece knowing its lift
+        let pieces: { polygon: Param[]; lift: number }[] = [
+          { polygon: inside, lift: 0 },
+        ];
+        for (const band of bands) {
+          const next: typeof pieces = [];
+          for (const piece of pieces) {
+            const s = split(piece.polygon, band.field);
+            if (s.inside.length)
+              next.push({ polygon: s.inside, lift: piece.lift + band.lift });
+            if (s.outside.length)
+              next.push({ polygon: s.outside, lift: piece.lift });
+            if (s.cut && s.inside.length && s.outside.length) {
+              const high = middle(s.inside);
+              const lowSide = middle(s.outside);
+              // The other bands' lift along this cut, the same both sides
+              const m = middle(s.cut);
+              const base = bands.reduce(
+                (sum, other) =>
+                  other === band || other.field(m) < 0 ? sum : sum + other.lift,
+                0,
+              );
+              step(
+                s.cut[0],
+                s.cut[1],
+                base,
+                base + band.lift,
+                lowSide,
+                regions.outer(high),
+              );
+            }
+          }
+          pieces = next;
+        }
         for (const piece of pieces) {
-          const mid: Param = [
-            piece.reduce((s, q) => s + q[0], 0) / piece.length,
-            piece.reduce((s, q) => s + q[1], 0) / piece.length,
-          ];
-          face(piece, true, regions.outer(mid));
-          if (!regions.single) face(piece, false, regions.inner);
+          face(
+            piece.polygon,
+            true,
+            regions.outer(middle(piece.polygon)),
+            piece.lift,
+          );
+          if (!regions.single) face(piece.polygon, false, regions.inner);
         }
       }
     }
@@ -409,32 +613,34 @@ function cutSheet(
     }
     return w;
   });
-  walls.forEach(({ a, b, region }, i) => {
+  walls.forEach(({ a, b, region, lift }, i) => {
     const A = evaluate(a);
     const B = evaluate(b);
     const na = (wallNormals.get(key(a)) ?? across[i]).clone().normalize();
     const nb = (wallNormals.get(key(b)) ?? across[i]).clone().normalize();
+    const Ao = A.p.clone().addScaledVector(A.n, lift);
+    const Bo = B.p.clone().addScaledVector(B.n, lift);
     const Ai = A.p.clone().addScaledVector(A.n, -surface.thickness);
     const Bi = B.p.clone().addScaledVector(B.n, -surface.thickness);
     // Wound to face the hole
     const quad = new THREE.Vector3()
-      .subVectors(B.p, A.p)
-      .cross(new THREE.Vector3().subVectors(Ai, A.p));
+      .subVectors(Bo, Ao)
+      .cross(new THREE.Vector3().subVectors(Ai, Ao));
     const flip = quad.dot(across[i]) < 0;
     const verts: [THREE.Vector3, THREE.Vector3][] = flip
       ? [
-          [A.p, na],
+          [Ao, na],
           [Ai, na],
-          [B.p, nb],
-          [B.p, nb],
+          [Bo, nb],
+          [Bo, nb],
           [Ai, na],
           [Bi, nb],
         ]
       : [
-          [A.p, na],
-          [B.p, nb],
+          [Ao, na],
+          [Bo, nb],
           [Ai, na],
-          [B.p, nb],
+          [Bo, nb],
           [Bi, nb],
           [Ai, na],
         ];
@@ -578,62 +784,163 @@ function pod(
 
 // Helmets -----------------------------------------------------------------------
 
-/** A vent: a slot along the shell at the side angle `b`, from `a0` to `a1` */
-interface Vent {
-  b: number;
-  a0: number;
-  a1: number;
-  /** Half its width, m */
-  half: number;
-  /** How far the slot fans out towards the ears as it runs back, rad */
-  fan?: number;
-}
+/**
+ * A vent's outline, in the shell's angles (`a` round from the brow over
+ * the top, `b` out towards the left ear), drawn on the left and mirrored
+ */
+type Outline = [number, number][];
 
 /**
- * The road helmet's vents, as on a Synthe: long slots raked back over the
- * top in rows, broad ribs between them, a wide port over the brow and
- * exhausts at the back
+ * The road helmet's vents, as on a MET Trenta or a Giro Synthe: long
+ * channels running from the brow back over the crown, between long fins,
+ * a bridge across each halfway, their ends raked; ports low at the back
+ * where the air leaves
  */
-const ROAD_VENTS: Vent[] = [
-  ...[1, -1].flatMap((side) => [
-    // Over the brow, the two big intakes either side of the centre rib
-    { b: side * 0.16, a0: 0.4, a1: 1.0, half: 0.0135, fan: side * 0.04 },
-    { b: side * 0.18, a0: 1.2, a1: 2.02, half: 0.0135, fan: side * 0.06 },
-    { b: side * 0.22, a0: 2.24, a1: 2.98, half: 0.012, fan: side * 0.08 },
-    { b: side * 0.52, a0: 0.46, a1: 1.12, half: 0.0125, fan: side * 0.05 },
-    { b: side * 0.57, a0: 1.34, a1: 2.18, half: 0.0125, fan: side * 0.07 },
-    { b: side * 0.64, a0: 2.4, a1: 3.02, half: 0.011, fan: side * 0.06 },
-    { b: side * 0.93, a0: 0.75, a1: 1.45, half: 0.0085, fan: side * 0.04 },
-    { b: side * 0.97, a0: 1.68, a1: 2.38, half: 0.0085, fan: side * 0.03 },
-  ]),
+const ROAD_VENTS: Outline[] = [
+  // Beside the middle fin: the big brow intake, then the crown channel,
+  // their ends raked back like the fins' between them
+  [
+    [0.29, 0.08],
+    [0.42, 0.27],
+    [1.26, 0.245],
+    [1.36, 0.08],
+  ],
+  [
+    [1.52, 0.08],
+    [1.62, 0.25],
+    [2.6, 0.22],
+    [2.74, 0.08],
+  ],
+  // The second row, over the temples
+  [
+    [0.4, 0.37],
+    [0.58, 0.6],
+    [1.3, 0.56],
+    [1.42, 0.36],
+  ],
+  [
+    [1.58, 0.36],
+    [1.7, 0.56],
+    [2.54, 0.52],
+    [2.68, 0.36],
+  ],
+  // The long slot low along the side
+  [
+    [0.66, 0.72],
+    [0.88, 0.93],
+    [2.2, 0.87],
+    [2.36, 0.71],
+  ],
+  // The exhausts at the back
+  [
+    [2.86, 0.09],
+    [2.88, 0.3],
+    [3.2, 0.33],
+    [3.24, 0.11],
+  ],
+  [
+    [2.8, 0.43],
+    [2.86, 0.63],
+    [3.12, 0.64],
+    [3.16, 0.45],
+  ],
 ];
 
-/** The aero helmet: two intakes at the brow, two exhausts low at the back */
-const AERO_VENTS: Vent[] = [1, -1].flatMap((side) => [
-  { b: side * 0.22, a0: 0.42, a1: 0.82, half: 0.012, fan: side * 0.05 },
-  { b: side * 0.55, a0: 0.6, a1: 0.95, half: 0.0085, fan: side * 0.04 },
-  // Exhausts high on the back, where the air leaves the tail
-  { b: side * 0.24, a0: 2.55, a1: 2.98, half: 0.011, fan: side * 0.06 },
-]);
+/**
+ * The aero helmet: big intakes at the brow either side of the middle, a
+ * smaller one over each temple, a slot over the crown, exhausts under the
+ * tail
+ */
+const AERO_VENTS: Outline[] = [
+  // The nostrils at the brow
+  [
+    [0.25, 0.07],
+    [0.3, 0.27],
+    [0.5, 0.25],
+    [0.58, 0.07],
+  ],
+  // The intake at the front of each side's scoop
+  [
+    [0.52, 0.9],
+    [0.66, 1.22],
+    [1.0, 1.26],
+    [1.06, 0.94],
+  ],
+  // Two slots over the crown
+  [
+    [1.02, 0.1],
+    [1.1, 0.2],
+    [1.6, 0.18],
+    [1.7, 0.1],
+  ],
+  // The exhausts under the tail
+  [
+    [2.86, 0.08],
+    [2.82, 0.4],
+    [3.18, 0.44],
+    [3.24, 0.08],
+  ],
+];
 
-/** How far a parameter point is from a vent's slot, m: negative inside it */
-function ventField(vents: Vent[], s: Shell) {
-  const scale = (s.up + s.side) / 2;
+/**
+ * The aero helmet's scoops, as on a Kask Utopia: a long hollow down each
+ * side from the brow's corner, tapering back and up towards the tail,
+ * sunk into the shell behind a crisp edge
+ */
+const AERO_SCOOP: Outline[] = [
+  [
+    [0.4, 0.84],
+    [0.56, 1.3],
+    [1.5, 1.4],
+    [2.4, 1.18],
+    [2.74, 0.92],
+    [2.2, 0.86],
+    [1.4, 0.86],
+  ],
+];
+
+/** The signed distance to a polygon, in its plane (Quilez) */
+function polygonDistance(v: [number, number][], x: number, y: number) {
+  let d = Infinity;
+  let sign = 1;
+  for (let i = 0, j = v.length - 1; i < v.length; j = i, i += 1) {
+    const ex = v[j][0] - v[i][0];
+    const ey = v[j][1] - v[i][1];
+    const wx = x - v[i][0];
+    const wy = y - v[i][1];
+    const t = Math.min(
+      1,
+      Math.max(0, (wx * ex + wy * ey) / (ex * ex + ey * ey)),
+    );
+    d = Math.min(d, Math.hypot(wx - ex * t, wy - ey * t));
+    const c1 = y >= v[i][1];
+    const c2 = y < v[j][1];
+    const c3 = ex * wy > ey * wx;
+    if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) sign = -sign;
+  }
+  return sign * d;
+}
+
+/** Rounding of the vents' corners, m */
+const VENT_ROUND = 0.0035;
+
+/** How far a parameter point is from the nearest vent, m: negative inside */
+function ventField(outlines: Outline[], s: Shell, round = VENT_ROUND) {
+  const along = (s.front + s.up) / 2;
+  const across = (s.up + s.side) / 2;
+  // Each outline in metres round the shell, both sides
+  const flat = (o: Outline, side: number) =>
+    o.map(
+      ([a, b]) =>
+        [a * along * Math.cos(b), side * b * across] as [number, number],
+    );
+  const polygons = outlines.flatMap((o) => [flat(o, 1), flat(o, -1)]);
   return ([a, b]: Param) => {
+    const x = a * along * Math.cos(b);
+    const y = b * across;
     let d = Infinity;
-    for (const v of vents) {
-      // Along the slot in metres round the shell, across it likewise
-      const t = Math.min(1, Math.max(0, (a - v.a0) / (v.a1 - v.a0)));
-      const centre = v.b + (v.fan ?? 0) * t;
-      const ring = Math.cos(centre) * scale;
-      const along = (a - Math.min(v.a1, Math.max(v.a0, a))) * ring;
-      const acrossM = (b - centre) * scale;
-      // Rounded ends, a little narrower at the front of each slot
-      const half =
-        v.half * (0.82 + 0.18 * Math.sin(Math.PI * Math.min(1, t * 1.6)));
-      d = Math.min(d, Math.hypot(along, acrossM) - half);
-    }
-    return d;
+    for (const p of polygons) d = Math.min(d, polygonDistance(p, x, y));
+    return d - round;
   };
 }
 
@@ -770,9 +1077,13 @@ function peak(builder: Builder, s: Shell) {
         .clone()
         .multiplyScalar(Math.cos(tilt))
         .add(new THREE.Vector3(0, Math.sin(tilt), 0));
+      // Long in the middle, rounded off towards the temples, ending there
+      // in a clean edge rather than a sliver
       const length =
-        0.048 * Math.pow(Math.cos((angle / 1.0) * (Math.PI / 2) * 0.98), 0.7);
+        0.052 * (0.3 + 0.7 * Math.pow(Math.max(0, Math.cos(angle * 1.7)), 0.6));
       point.copy(base).addScaledVector(dir, u * length);
+      // Curved across, as a peak is: its corners bent down
+      point.y -= 0.007 * u * (angle / 0.82) ** 2;
       // The peak's top faces up and back
       const sideways = new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle));
       normal.crossVectors(dir, sideways).normalize();
@@ -782,9 +1093,9 @@ function peak(builder: Builder, s: Shell) {
   cutSheet(
     builder,
     surface,
-    { u: [-0.06, 1.06, 12], v: [-1.04, 1.04, 44] },
+    { u: [-0.06, 1.06, 12], v: [-0.9, 0.9, 44] },
     // Cut inside the grid on every side: the peak's edges get their walls
-    ([u, v]) => Math.min(u + 0.02, 1 - u, 0.97 - Math.abs(v)),
+    ([u, v]) => Math.min(u + 0.02, 1 - u, 0.82 - Math.abs(v)),
     {
       outer: () => HELMET_REGION.shell,
       inner: HELMET_REGION.accent,
@@ -794,10 +1105,28 @@ function peak(builder: Builder, s: Shell) {
 }
 
 /**
+ * The lines a shell's colours change along, as a height over the rim that
+ * varies round the head (`ahead` 1 straight ahead, 0 at the ears, -1
+ * behind): the dark lower shell, then the accent's panel sweeping back and
+ * up from the temples, as on a Synthe
+ */
+const LINES = {
+  road: {
+    wrap: (ahead: number) =>
+      ahead >= 0 ? 0.01 - 0.005 * ahead : 0.01 - 0.01 * ahead,
+    panel: (ahead: number) => -0.01 + 0.058 * smooth(0.92, -0.9, ahead),
+  },
+  aero: {
+    wrap: (ahead: number) =>
+      ahead >= 0 ? 0.008 - 0.003 * ahead : 0.008 - 0.006 * ahead,
+  },
+};
+
+/**
  * A helmet's mesh, with the regions its shader colours: the shell, the
- * accent (a band low on the road helmet's sides, the dial's ring, the
- * cap's peak underneath), the foam inside, the straps. `head` keeps the
- * straps and the cradle off the face.
+ * accent (a panel sweeping back along the sides, the dial's ring, the
+ * cap's peak underneath), the foam (the matte lower shell, the liner, the
+ * inside), the straps. `head` keeps the straps and the cradle off the face.
  */
 export function helmetGeometry(
   style: HelmetStyle,
@@ -821,54 +1150,86 @@ export function helmetGeometry(
           0.09;
       })();
   const builder = new Builder();
-  const vents =
+  const outlines =
     style === 'aero' ? AERO_VENTS : style === 'road' ? ROAD_VENTS : [];
-  const vent = ventField(vents, s);
+  const vent = outlines.length ? ventField(outlines, s) : () => Infinity;
   const point = new THREE.Vector3();
+  const centre = new THREE.Vector3(...s.c);
+  // The fins between the vents crowned, their edges rolled down into the
+  // vents: the shell reads sculpted rather than drilled
+  const crown = outlines.length ? 0.002 : 0;
+  const outside = (a: number, b: number, out: THREE.Vector3) => {
+    shellPoint(s, a, b, out);
+    if (!crown) return out;
+    const lift = crown * smooth(-0.0005, 0.007, vent([a, b]));
+    const radial = out.clone().sub(centre).normalize();
+    return out.addScaledVector(radial, lift);
+  };
   const e = 1e-4;
   const pa = new THREE.Vector3();
   const pb = new THREE.Vector3();
   const surface: Surface = {
     thickness: s.thickness,
     at: ([a, b], out, normal) => {
-      shellPoint(s, a, b, out);
-      shellPoint(s, a + e, b, pa).sub(shellPoint(s, a - e, b, point));
-      shellPoint(s, a, b + e, pb).sub(shellPoint(s, a, b - e, point));
+      outside(a + e, b, pa).sub(outside(a - e, b, point));
+      outside(a, b + e, pb).sub(outside(a, b - e, point));
       normal.crossVectors(pb, pa).normalize();
+      outside(a, b, out);
+      if (normal.dot(point.copy(out).sub(centre)) < 0) normal.negate();
+    },
+  };
+  const above =
+    (line: (ahead: number) => number) =>
+    ([a, b]: Param) => {
       shellPoint(s, a, b, point);
-      if (normal.dot(point.clone().sub(new THREE.Vector3(...s.c))) < 0)
-        normal.negate();
-    },
-  };
-  const rimField = ([a, b]: Param) => {
-    shellPoint(s, a, b, point);
-    return point.y - rimHeight(s, point.x, point.z);
-  };
+      const ahead = Math.cos(Math.atan2(point.z, point.x - s.c[0]));
+      return point.y - rimHeight(s, point.x, point.z) - line(ahead);
+    };
+  const rimField = above(() => 0);
   const keep = (p: Param) => Math.min(rimField(p), vent(p));
-  const band = style === 'road' ? 0.014 : 0;
-  cutSheet(
-    builder,
-    surface,
-    {
-      u: [0.0, Math.PI + 0.75, style === 'classic' ? 84 : 112],
-      v: [-1.5707, 1.5707, style === 'classic' ? 44 : 54],
-    },
-    keep,
-    {
-      outer: (p) =>
-        band && rimField(p) < band ? HELMET_REGION.accent : HELMET_REGION.shell,
-      band: band ? (p) => rimField(p) - band : undefined,
-      inner: HELMET_REGION.foam,
-      // The rim shows the shell's edge, the vents the foam under it
-      wall: (p) =>
-        rimField(p) < vent(p)
-          ? band
-            ? HELMET_REGION.accent
-            : HELMET_REGION.shell
-          : HELMET_REGION.foam,
-    },
-  );
-  if (vents.length) {
+  const wrap = style === 'classic' ? null : above(LINES[style].wrap);
+  // The second colour: a panel sweeping back along the road helmet's
+  // sides, the hollow of the aero helmet's scoops
+  const panel =
+    style === 'road'
+      ? above(LINES.road.panel)
+      : style === 'aero'
+        ? ventField(AERO_SCOOP, s, 0.012)
+        : null;
+  const grid = {
+    u: [0.0, Math.PI + 0.75, style === 'classic' ? 84 : 108] as [
+      number,
+      number,
+      number,
+    ],
+    v: [-1.5707, 1.5707, style === 'classic' ? 44 : 52] as [
+      number,
+      number,
+      number,
+    ],
+  };
+  cutSheet(builder, surface, grid, keep, {
+    // The lower shell matte and dark, the accent over it, the shell over
+    // both, each a little proud of the one under it
+    outer: (p) =>
+      wrap && wrap(p) < 0
+        ? HELMET_REGION.foam
+        : panel && panel(p) < 0
+          ? HELMET_REGION.accent
+          : HELMET_REGION.shell,
+    bands:
+      wrap && panel
+        ? [
+            { field: wrap, lift: 0.0016 },
+            { field: panel, lift: style === 'aero' ? 0.004 : 0.0012 },
+          ]
+        : undefined,
+    inner: HELMET_REGION.foam,
+    // The rim and the vents show the foam under the shell
+    wall: () =>
+      style === 'classic' ? HELMET_REGION.shell : HELMET_REGION.foam,
+  });
+  if (outlines.length) {
     // The liner seen down every vent: dark foam a few millimetres under
     // the shell, its channels following the vents
     const depth = s.thickness + 0.004;
@@ -876,13 +1237,19 @@ export function helmetGeometry(
       thickness: 0.002,
       at: (p, out, normal) => {
         surface.at(p, out, normal);
-        out.addScaledVector(normal, -depth);
+        // Never closer than a couple of millimetres to the brow
+        const room = head(
+          out.x - normal.x * depth,
+          out.y - normal.y * depth,
+          out.z - normal.z * depth,
+        );
+        out.addScaledVector(normal, -depth - Math.min(0, room - 0.004));
       },
     };
     cutSheet(
       builder,
       floor,
-      { u: [0.0, Math.PI + 0.75, 112], v: [-1.5707, 1.5707, 54] },
+      grid,
       (p) => Math.min(rimField(p), 0.004 - vent(p)),
       {
         single: true,

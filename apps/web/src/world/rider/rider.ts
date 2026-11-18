@@ -280,8 +280,13 @@ export function buildRider(spec: RiderSpec): RiderModel {
   }
 
   // Hands on the hoods, shoes on the pedals
-  const hand = cached(`hand|${s.toFixed(3)}`, () => meshHand(s));
-  const handRight = cached(`handR|${s.toFixed(3)}`, () => mirrorZ(hand));
+  const gloved = spec.gloves !== null;
+  const hand = cached(`hand|${s.toFixed(3)}|${gloved}`, () =>
+    meshHand(s, gloved),
+  );
+  const handRight = cached(`handR|${s.toFixed(3)}|${gloved}`, () =>
+    mirrorZ(hand),
+  );
   // Nails: the skin, paler and pinker
   const nailOf = (hex: number) =>
     new THREE.Color()

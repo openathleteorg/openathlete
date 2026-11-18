@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { Proportions } from './anatomy';
-import { faceOf } from './head';
+import { MOUTH_HALF, MOUTH_LIFT, MOUTH_Y, faceOf } from './head';
 import type { JerseyPattern, RiderSpec } from './spec';
 
 /**
@@ -337,9 +337,9 @@ export function headMaterial(spec: RiderSpec, k: number) {
     // The mouth: its half-width, the lips' fullness, its height (k = 1)
     uMouth: {
       value: new THREE.Vector3(
-        0.0175 * faceOf(spec.face).mouth,
+        MOUTH_HALF * faceOf(spec.face).mouth,
         faceOf(spec.face).lips,
-        0.018,
+        MOUTH_Y,
       ),
     },
   };
@@ -374,7 +374,7 @@ float riderSkin = 1.0;`,
   vec3 c = uSkin;
   // Warmer, rosier cheeks, nose and ears: the blood under thin skin
   float blush = exp(-pow(length(vec2(p.x - 0.075, p.y - 0.05)) / 0.026, 2.0)) * smoothstep(0.02, 0.045, abs(p.z));
-  float noseTip = exp(-pow(length(vec2(p.x - 0.12, p.y - 0.046)) / 0.012, 2.0));
+  float noseTip = exp(-pow(length(vec2(p.x - 0.115, p.y - 0.046)) / 0.012, 2.0));
   c = mix(c, c * vec3(1.05, 0.86, 0.84), clamp(blush * 0.45 + noseTip * 0.25, 0.0, 1.0));
   // The lips, drawn from the mouth's line: the upper one a bow, the lower
   // one fuller, both soft at the edge where they meet the skin
@@ -389,13 +389,13 @@ float riderSkin = 1.0;`,
     float soft = 0.0007;
     float upper = smoothstep(top + soft, top - soft, p.y) * smoothstep(my - soft, my + soft * 0.3, p.y);
     float lower = smoothstep(bottom - soft, bottom + soft, p.y) * smoothstep(my + soft, my - soft * 0.3, p.y);
-    float mask = clamp(upper + lower, 0.0, 1.0) * smoothstep(0.088, 0.094, p.x) * (1.0 - smoothstep(w * 0.92, w * 1.05, abs(p.z)));
-    vec3 lip = uSkin * vec3(0.84, 0.52, 0.5);
-    // The lower lip a touch lighter, catching the light
-    lip *= 1.0 + lower * 0.06;
-    c = mix(c, lip, mask * 0.95);
+    float mask = clamp(upper + lower, 0.0, 1.0) * smoothstep(0.092, 0.098, p.x) * (1.0 - smoothstep(w * 0.92, w * 1.05, abs(p.z)));
+    vec3 lip = uSkin * vec3(0.88, 0.6, 0.6);
+    // The upper lip faces down, in shade; the lower one catches the light
+    lip *= 1.0 + lower * 0.08 - upper * 0.1;
+    c = mix(c, lip, mask * 0.85);
     // The line between them, dark and fine
-    float line = (1.0 - smoothstep(0.0, 0.0006, abs(p.y - my))) * smoothstep(0.094, 0.101, p.x) * (1.0 - smoothstep(w * 0.85, w * 1.02, abs(p.z)));
+    float line = (1.0 - smoothstep(0.0, 0.0006, abs(p.y - my - ${MOUTH_LIFT.toFixed(4)} * u))) * smoothstep(0.098, 0.105, p.x) * (1.0 - smoothstep(w * 0.85, w * 1.02, abs(p.z)));
     c = mix(c, uSkin * 0.42, line * 0.7);
   }
   // Painted shade where light hardly reaches: the eye sockets under the
@@ -403,24 +403,37 @@ float riderSkin = 1.0;`,
   // jaw's underside. The sculpt is soft; this gives it its depth
   {
     float socket = 0.0;
+    float crease = 0.0;
     for (int i = 0; i < 2; i++) {
-      vec3 e = vec3(0.075, 0.088, i == 0 ? 0.0335 : -0.0335);
+      vec3 e = vec3(0.0845, 0.088, i == 0 ? 0.035 : -0.035);
       vec3 d = (p - e) / vec3(0.028, 0.02, 0.026);
       socket = max(socket, exp(-dot(d, d) * 2.2));
+      // The upper lid's crease: an arc a few millimetres over the opening,
+      // the line that gives the eye its shape from a distance
+      vec3 q = p - e;
+      float r = length(vec2((abs(q.z) - 0.001) / 0.0172, (q.y - 0.0005) / 0.0114));
+      // The hollow between the inner corner and the nose's bridge
+      float side = e.z > 0.0 ? 1.0 : -1.0;
+      vec3 ic = (p - e - vec3(0.004, 0.0, -side * 0.02)) / vec3(0.008, 0.009, 0.006);
+      socket = max(socket, exp(-dot(ic, ic)) * 0.9);
+      crease = max(crease, (1.0 - smoothstep(0.0, 0.12, abs(r - 1.0))) * smoothstep(0.002, 0.005, q.y) * smoothstep(0.0, 0.006, q.x));
     }
-    float underNose = exp(-pow(length(vec2(p.x - 0.118, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
-    float underLip = exp(-pow(length(vec2(p.x - 0.096, p.y - uMouth.z + 0.012)) / 0.007, 2.0)) * (1.0 - smoothstep(0.01, 0.018, abs(p.z)));
+    // Contour: the hollow under the cheekbones, the temples
+    float hollow = exp(-pow(length(vec2(p.x - 0.07, p.y - 0.045)) / 0.018, 2.0)) * smoothstep(0.028, 0.05, abs(p.z));
+    c *= 1.0 - 0.12 * hollow - 0.28 * crease;
+    float underNose = exp(-pow(length(vec2(p.x - 0.113, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
+    float underLip = exp(-pow(length(vec2(p.x - 0.1, p.y - uMouth.z + 0.012)) / 0.007, 2.0)) * (1.0 - smoothstep(0.01, 0.018, abs(p.z)));
     float underJaw = smoothstep(0.0, -0.025, p.y - 0.25 * p.x) * smoothstep(-0.02, 0.03, p.x);
-    c *= 1.0 - 0.3 * socket - 0.12 * underNose - 0.14 * underLip - 0.22 * underJaw;
+    c *= 1.0 - 0.3 * socket - 0.12 * underNose - 0.14 * underLip - 0.3 * underJaw;
   }
-  // Brows, the ears' bowls, the nostrils and lashes: blended in by their weights
+  // Brows, the ears' bowls and nostrils, lashes: blended in by their weights
   c = mix(c, uHair * 0.8, vRegion.y);
   riderSkin = 1.0 - vRegion.y - vRegion.w;
   c = mix(c, uSkin * vec3(0.86, 0.74, 0.72), vRegion.z);
   c = mix(c, mix(uSkin * 0.18, uHair * 0.35, 0.5), vRegion.w);
   // Stubble: a shadow over the jaw, the chin and the upper lip
   float jaw = smoothstep(0.04, 0.02, p.y) * smoothstep(-0.005, 0.03, p.x);
-  float lip = smoothstep(0.019, 0.022, p.y) * smoothstep(0.034, 0.03, p.y) * smoothstep(0.094, 0.104, p.x);
+  float lip = smoothstep(uMouth.z + 0.001, uMouth.z + 0.004, p.y) * smoothstep(uMouth.z + 0.016, uMouth.z + 0.012, p.y) * smoothstep(0.098, 0.108, p.x);
   float grain = 0.65 + 0.35 * riderNoise(p.xz * 900.0 + p.y * 400.0);
   c = mix(c, uHair * 0.8, clamp(jaw + lip, 0.0, 1.0) * uStubble * 0.55 * grain);
   // Buzz cut: the scalp tinted above the hairline
@@ -474,19 +487,22 @@ export function eyeMaterial(iris: number) {
 {
   float a = acos(clamp(vEye.x, -1.0, 1.0));
   float w = max(fwidth(a), 1e-4);
-  vec3 sclera = vec3(0.96, 0.94, 0.92);
-  // Fibres radiating in the iris, darker at its rim
+  vec3 sclera = vec3(0.95, 0.93, 0.9);
+  // Fibres radiating in the iris, a lighter ring round the pupil, a dark
+  // limbal ring at its rim: what makes an iris read from a distance
   float spin = atan(vEye.z, vEye.y);
-  vec3 iris = uIris * (0.8 + 0.35 * riderNoise(vec2(spin * 9.0, a * 30.0)));
-  iris = mix(iris, uIris * 0.4, smoothstep(0.56, 0.68, a));
-  iris = mix(iris, uIris * 1.25, smoothstep(0.32, 0.22, a) * 0.5);
-  vec3 c = mix(iris, sclera, smoothstep(0.69 - w, 0.69 + w, a));
-  c = mix(vec3(0.02), c, smoothstep(0.27 - w, 0.27 + w, a));
+  vec3 iris = uIris * (0.95 + 0.45 * riderNoise(vec2(spin * 11.0, a * 34.0)));
+  iris = mix(iris, uIris * 1.7 + 0.05, smoothstep(0.34, 0.2, a) * 0.6);
+  iris = mix(iris, uIris * 0.3, smoothstep(0.48, 0.56, a));
+  vec3 c = mix(iris, sclera, smoothstep(0.56 - w, 0.56 + w, a));
+  c = mix(vec3(0.015), c, smoothstep(0.19 - w, 0.19 + w, a));
+  // The sclera greys towards its edges, never a flat white
+  c *= 1.0 - 0.25 * smoothstep(0.7, 1.3, a);
   // The upper lid's shadow over the eye, the corners' too: no eye is
   // evenly lit
-  float lid = smoothstep(0.05, 0.45, vEye.y);
-  float corners = smoothstep(0.55, 0.85, abs(vEye.z));
-  c *= 1.0 - 0.42 * lid - 0.25 * corners;
+  float lid = smoothstep(0.1, 0.5, vEye.y);
+  float corners = smoothstep(0.5, 0.85, abs(vEye.z));
+  c *= 1.0 - 0.45 * lid - 0.3 * corners;
   diffuseColor.rgb = c;
   // A catchlight, the same on both eyes: what makes an eye look alive
   float glint = smoothstep(0.9955, 0.998, dot(vEye, normalize(vec3(0.93, 0.3, 0.2))));

@@ -71,11 +71,13 @@ export function proportions(height: number, build: number): Proportions {
     fore: 0.262 * s,
     torso: 0.5 * s,
     hipHalf: (0.085 + 0.012 * build) * s,
-    shoulderHalf: (0.178 + 0.02 * build) * s,
+    shoulderHalf: (0.168 + 0.02 * build) * s,
     // A cartoon head: about a sixth of the height, a little more for small riders
     head: 0.265 * Math.pow(s, 0.7),
     ankleToSpindle: [0.112 * s, -0.098 * s],
-    wristToGrip: [0.085 * s, -0.035 * s],
+    // The wrist joint on the forearm's axis, where it enters the hand: the
+    // back of the hand then runs on from the forearm's, flush
+    wristToGrip: [0.085 * s, -0.023 * s],
   };
 }
 
@@ -171,19 +173,17 @@ export function seat(body: Proportions, fit: BikeFit): Seat {
   // The hands' grip and the wrists behind it
   const handDir = v3(1, -0.32, 0).normalize();
   const handUp = v3(0.32, 1, 0).normalize();
-  const wrists = fit.hoods.map((hood, i) => {
-    const side = i === 0 ? 1 : -1;
+  const wrists = fit.hoods.map((hood) => {
     const [f, u] = body.wristToGrip;
     return hood
       .clone()
       .addScaledVector(handDir, -f)
-      .addScaledVector(handUp, -u)
-      .add(v3(0, 0, -side * 0.012 * s));
+      .addScaledVector(handUp, -u);
   }) as [THREE.Vector3, THREE.Vector3];
 
   // The lean: as much as puts the shoulders an arm's comfortable reach,
   // elbows a little bent, from the wrists
-  const arm = (body.upper + body.fore) * 0.9;
+  const arm = (body.upper + body.fore) * 0.92;
   let low = 0.15;
   let high = 1.35;
   const shoulderAt = (angle: number, side: 1 | -1) =>
@@ -321,7 +321,7 @@ export function solve(
     const wrist = place.wrists[i];
     // Elbows bent down and a little out, as on the hoods: the bend shows
     // from the side, never a straight-armed prop
-    const pole = v3(-0.4, -0.85, side * 0.32);
+    const pole = v3(-0.05, -0.85, side * 0.35);
     const ik = twoBone(shoulder, wrist, body.upper, body.fore, pole);
     const names =
       side === 1

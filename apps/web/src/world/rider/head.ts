@@ -37,8 +37,10 @@ export const HEAD_REGION = {
   skin: 0,
   lips: 1,
   brow: 2,
+  /** The ears' bowls and the nostrils: skin in shade, a little rosier */
   earInner: 3,
-  nostril: 4,
+  /** Lashes (their own meshes): the darkest */
+  lash: 4,
 } as const;
 
 /**
@@ -190,8 +192,15 @@ export const FACE_COUNT = FACES.length;
 export const faceOf = (index: number) =>
   FACES[((index % FACES.length) + FACES.length) % FACES.length];
 
+/** Half the mouth's width, m, for a 0.265 m head */
+export const MOUTH_HALF = 0.0205;
+/** Height of the mouth's line over the neck's top, m */
+export const MOUTH_Y = 0.0205;
+/** How much the mouth's corners rise over its middle, m */
+export const MOUTH_LIFT = 0.0012;
+
 /** The eyeball's radius, m, for a 0.265 m head */
-const EYEBALL = 0.0145;
+const EYEBALL = 0.0158;
 
 /** Where the eyes are, and how big, for a face */
 export function eyes(index: number, k: number) {
@@ -200,7 +209,7 @@ export function eyes(index: number, k: number) {
   return {
     radius: r,
     centres: [1, -1].map(
-      (side) => new THREE.Vector3(0.075 * k, 0.088 * k, side * 0.0335 * k),
+      (side) => new THREE.Vector3(0.0845 * k, 0.088 * k, side * 0.035 * k),
     ) as [THREE.Vector3, THREE.Vector3],
   };
 }
@@ -231,9 +240,9 @@ export const scaled = (v: Vec3, k: number): Vec3 => [
  * the lower a little outwards, as real lids do.
  */
 export function eyeOpening(f: Face) {
-  const half = 0.0165 * (0.95 + 0.05 * f.eye);
-  const up = 0.0078 * f.eye;
-  const down = 0.0056 * f.eye;
+  const half = 0.0178 * (0.95 + 0.05 * f.eye);
+  const up = 0.0101 * f.eye;
+  const down = 0.0058 * f.eye;
   const tilt = 0.0016 * f.tilt;
   return {
     half,
@@ -269,25 +278,27 @@ export function sculptHead(
   add(forehead(k, 0), 0.03);
   // The face's mass, from the brow to the upper lip: no muzzle, its
   // front a gentle curve
-  add(ellipsoid(P(0.05, 0.062, 0), S(0.058, 0.064, 0.064 * f.cheek)), 0.03);
+  add(ellipsoid(P(0.05, 0.064, 0), S(0.058, 0.062, 0.057 * f.cheek)), 0.03);
+  // The muzzle: the dental arch under the lips, rounding the mouth forward
+  add(ellipsoid(P(0.083, 0.026, 0), S(0.019, 0.02, 0.026)), 0.02);
   // The jaw: its line from the ear's lobe to the chin, square at the
   // angles for some faces
   add(
     roundBox(
-      P(0.044, 0.018, 0),
-      S(0.048, 0.022, 0.04 * f.jaw),
+      P(0.044, 0.024, 0),
+      S(0.048, 0.022, 0.039 * f.jaw),
       0.022 * k,
       basisEuler(0, 0, -0.06),
     ),
     0.032,
   );
   // The chin: forward and down, its point a little flat
-  const chinX = 0.092 + 0.006 * (f.chin - 1);
-  const chinY = -0.01 - 0.006 * (f.chin - 1);
+  const chinX = 0.098 + 0.006 * (f.chin - 1);
+  const chinY = -0.002 - 0.006 * (f.chin - 1);
   add(
     roundBox(
       P(chinX - 0.008, chinY, 0),
-      S(0.013, 0.012, 0.017 * (0.85 + 0.15 * f.jaw)),
+      S(0.013, 0.012, 0.023 * (0.8 + 0.2 * f.jaw)),
       0.011 * k,
     ),
     0.03,
@@ -295,25 +306,36 @@ export function sculptHead(
   // The jaw's angles under each ear
   for (const z of [1, -1])
     add(
-      ellipsoid(P(0.004, 0.016, z * 0.046 * f.jaw), S(0.026, 0.026, 0.016)),
+      ellipsoid(P(0.004, 0.017, z * 0.043 * f.jaw), S(0.026, 0.026, 0.014)),
       0.028,
     );
   // Cheekbones, high under the outer corners of the eyes
   for (const z of [1, -1])
     add(
       ellipsoid(
-        P(0.072, 0.064, z * 0.046),
-        S(0.02, 0.012 * f.bones, 0.02),
+        P(0.071, 0.066, z * 0.048),
+        S(0.021, 0.012 * f.bones, 0.021),
         basisEuler(0, z * 0.5, 0),
       ),
       0.02,
     );
+  // The cheeks' flesh under them, down to the jaw: a full face, not a
+  // gaunt one, fuller on round faces
+  for (const z of [1, -1])
+    add(
+      ellipsoid(
+        P(0.064, 0.042, z * 0.04),
+        S(0.024, 0.024, 0.017 * f.cheek),
+        basisEuler(0, z * 0.45, 0),
+      ),
+      0.022,
+    );
   // The brow ridge, over both eyes, and the glabella between
   add(
-    capsule(P(0.091, 0.104, -0.036), P(0.091, 0.104, 0.036), 0.012 * k),
+    capsule(P(0.087, 0.105, -0.036), P(0.087, 0.105, 0.036), 0.012 * k),
     0.022,
   );
-  add(sphere(P(0.098, 0.1, 0), 0.01 * k), 0.016);
+  add(sphere(P(0.094, 0.101, 0), 0.01 * k), 0.016);
 
   // The eyes: a full lid over each, its opening carved as an almond; the
   // crisp edges are the lids' own meshes (see `eyeParts`)
@@ -321,17 +343,31 @@ export function sculptHead(
   const open = eyeOpening(f);
   for (const c of eye.centres) {
     const outward = Math.sign(c.z);
-    // The lids' mass, round over the eyeball
-    add(
+    // The socket: the face's mass hollowed back to the eyeball, so the
+    // lids lie on it rather than in front of it and the eye is not seen
+    // down a tunnel
+    carve(
       ellipsoid(
-        [c.x + 0.0025 * k, c.y + 0.0012 * k, c.z],
+        [c.x + 0.008 * k, c.y + 0.0015 * k, c.z],
         [
-          eye.radius + 0.002 * k,
-          eye.radius + 0.0018 * k,
-          eye.radius + 0.004 * k,
+          eye.radius + 0.006 * k,
+          eye.radius + 0.0035 * k,
+          eye.radius + 0.005 * k,
         ],
       ),
-      0.006,
+      0.01,
+    );
+    // The lids' mass, a thin shell round over the eyeball
+    add(
+      ellipsoid(
+        [c.x + 0.001 * k, c.y + 0.0008 * k, c.z],
+        [
+          eye.radius + 0.0022 * k,
+          eye.radius + 0.0022 * k,
+          eye.radius + 0.0035 * k,
+        ],
+      ),
+      0.012,
     );
     // The opening: from in front of the face back past the eyeball's
     // middle, so the skin stops at the almond and what is left behind it
@@ -347,20 +383,20 @@ export function sculptHead(
         ],
         basisEuler(outward * open.upper(1) * 9, 0, 0),
       ),
-      0.003,
+      0.0045,
     );
   }
 
   // The nose: a straight bridge from the brow, the tip, the wings, the
   // nostrils underneath
-  const tip = 0.127 + 0.006 * (f.nose - 1);
-  const base = 0.042 - 0.004 * (f.nose - 1);
+  const tip = 0.1215 + 0.006 * (f.nose - 1);
+  const base = 0.0405 - 0.004 * (f.nose - 1);
   add(
     roundCone(
-      P(0.102, 0.094, 0),
+      P(0.1015, 0.094, 0),
       P(tip, base + 0.012, 0),
-      0.0058 * k,
-      0.0072 * k * f.noseTip,
+      0.0048 * k,
+      0.0062 * k * f.noseTip,
     ),
     0.012,
   );
@@ -368,67 +404,68 @@ export function sculptHead(
     add(sphere(P(0.112, 0.074, 0), 0.0062 * k * (0.9 + 0.1 * f.hook)), 0.006);
   add(
     ellipsoid(
-      P(tip - 0.001, base + 0.0085, 0),
-      S(0.0088, 0.0082, 0.0092 * f.noseTip),
+      P(tip - 0.0015, base + 0.0085, 0),
+      S(0.0078, 0.0072, 0.0084 * f.noseTip),
     ),
     0.006,
   );
   for (const z of [1, -1]) {
     add(
       ellipsoid(
-        P(tip - 0.011, base + 0.007, z * 0.0105 * f.noseTip),
-        S(0.0068, 0.0058, 0.0052),
+        P(tip - 0.0115, base + 0.0065, z * 0.0106 * f.noseTip),
+        S(0.0066, 0.0056, 0.005),
+        basisEuler(0, z * 0.3, 0),
       ),
-      0.005,
+      0.008,
     );
     carve(
       ellipsoid(
-        P(tip - 0.0055, base + 0.0022, z * 0.0055 * f.noseTip),
-        S(0.0045, 0.0024, 0.0032),
+        P(tip - 0.0075, base + 0.0012, z * 0.0052 * f.noseTip),
+        S(0.0036, 0.0017, 0.0026),
       ),
       0.004,
-      HEAD_REGION.nostril,
+      // Not black: from the front they read as holes, from below the
+      // carve's own shade is enough
+      HEAD_REGION.earInner,
     );
   }
   // The mouth: thin, clean lips, their line a gentle bow; corners tucked.
   // Their colour is painted by the shader, not tagged
-  const mouthY = 0.018;
+  const mouthY = MOUTH_Y;
   const l = f.lips;
-  const w = 0.0175 * f.mouth;
+  const w = MOUTH_HALF * f.mouth;
   add(
     ellipsoid(
-      P(0.1005, mouthY + 0.0034 * l, 0),
-      S(0.0052, 0.0032 * l, w),
+      P(0.1045, mouthY + 0.0034 * l, 0),
+      S(0.0056, 0.0035 * l, w),
       basisEuler(0, 0, 0.35),
     ),
     0.004,
   );
   add(
     ellipsoid(
-      P(0.0975, mouthY - 0.0042 * l, 0),
+      P(0.1015, mouthY - 0.0042 * l, 0),
       S(0.0056, 0.004 * l, w * 0.86),
       basisEuler(0, 0, -0.3),
     ),
     0.004,
   );
-  carve(
-    capsule(
-      P(0.1045, mouthY, -w * 0.92),
-      P(0.1045, mouthY, w * 0.92),
-      0.0007 * k,
-    ),
-    0.0016,
-  );
+  // The line between them, rising a little to the corners: at rest, a
+  // face that is pleasant rather than glum
   for (const z of [1, -1])
     carve(
-      sphere(P(0.0995, mouthY + 0.0004, z * (w + 0.0012)), 0.0022 * k),
-      0.004,
+      capsule(
+        P(0.1085, mouthY, 0),
+        P(0.1045, mouthY + MOUTH_LIFT, z * w * 0.95),
+        0.0007 * k,
+      ),
+      0.0016,
     );
   // The fold under the lower lip, above the chin
   carve(
     capsule(
-      P(0.094, mouthY - 0.0125, -0.008),
-      P(0.094, mouthY - 0.0125, 0.008),
+      P(0.098, mouthY - 0.0125, -0.008),
+      P(0.098, mouthY - 0.0125, 0.008),
       0.0022 * k,
     ),
     0.006,
@@ -457,7 +494,7 @@ export function sculptHead(
       0.042 * k * girth,
       0.05 * k * girth,
     ),
-    0.03,
+    0.016,
   );
   return new Sculpture(steps);
 }
@@ -541,6 +578,8 @@ function ribbon(
 
 const SKIN_REGION: [number, number, number, number] = [0, 0, 0, 0];
 const BROW_REGION: [number, number, number, number] = [0, 1, 0, 0];
+/** The ears' inner colour, half way: the lower lid's wet rim */
+const LOWER_LID_REGION: [number, number, number, number] = [0, 0, 0.45, 0];
 /** Lashes and the lash line: the shader's darkest */
 const LASH_REGION: [number, number, number, number] = [0, 0, 0, 1];
 
@@ -557,7 +596,7 @@ export function faceParts(index: number, k: number, field: Sculpture) {
   const forward = new THREE.Vector3(1, 0, 0);
   for (const c of eye.centres) {
     const outward = Math.sign(c.z);
-    const R = eye.radius + 0.0008 * k;
+    const R = eye.radius + 0.0017 * k;
     const edge = (t: number, which: 'upper' | 'lower', out = 0) => {
       const dy = (which === 'upper' ? open.upper(t) : open.lower(t)) * k;
       const dz = outward * t * open.half * k;
@@ -578,26 +617,40 @@ export function faceParts(index: number, k: number, field: Sculpture) {
     parts.push(
       ribbon(
         line('upper', -1, 1, 0.0004 * k),
-        (t) => (0.0012 + 0.0012 * Math.sin(Math.PI * t)) * k,
+        (t) => (0.001 + 0.0004 * Math.sin(Math.PI * t)) * k,
         () => forward,
         SKIN_REGION,
         0.9,
       ),
     );
-    // The lower lid: a fine rim
+    // The lower lid: a fine rim, its wet inner edge pinker
     parts.push(
       ribbon(
         line('lower', -1, 1, 0.0002 * k),
-        (t) => (0.0008 + 0.0009 * Math.sin(Math.PI * t)) * k,
+        (t) => (0.0009 + 0.0004 * Math.sin(Math.PI * t)) * k,
         () => forward,
-        SKIN_REGION,
+        LOWER_LID_REGION,
         0.9,
       ),
     );
+    // The caruncle, pink in the inner corner
+    const caruncle = new THREE.SphereGeometry(0.0021 * k, 10, 8);
+    caruncle.scale(0.8, 1.15, 1);
+    const inner = edge(-1, 'upper').lerp(edge(-1, 'lower'), 0.5);
+    caruncle.translate(
+      inner.x - 0.0009 * k,
+      inner.y - 0.0003 * k,
+      inner.z + outward * 0.0012 * k,
+    );
+    const pink = new Float32Array(caruncle.getAttribute('position').count * 4);
+    for (let i = 0; i < pink.length; i += 4) pink[i + 2] = 1;
+    caruncle.setAttribute('region', new THREE.BufferAttribute(pink, 4));
+    caruncle.deleteAttribute('uv');
+    parts.push(caruncle);
     // The lash line: dark, along the upper edge, flicking out at the
     // outer corner
     // On the lower front of the upper lid, where lashes grow
-    const lash = line('upper', -0.85, 1, 0.0026 * k).map((q, i) =>
+    const lash = line('upper', -0.85, 1, 0.0021 * k).map((q, i) =>
       q.add(
         new THREE.Vector3(0, -0.0013 * k * Math.sin((Math.PI * i) / 24), 0),
       ),
@@ -611,8 +664,7 @@ export function faceParts(index: number, k: number, field: Sculpture) {
     parts.push(
       ribbon(
         lash,
-        (t) =>
-          (0.0009 + 0.0011 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * k,
+        (t) => (0.0013 + 0.0013 * Math.sin(Math.PI * Math.min(1, t * 1.1))) * k,
         () => new THREE.Vector3(0, 1, 0),
         LASH_REGION,
         0.55,
@@ -624,9 +676,9 @@ export function faceParts(index: number, k: number, field: Sculpture) {
     const brow: THREE.Vector3[] = [];
     for (let i = 0; i <= 20; i += 1) {
       const t = i / 20;
-      const z = c.z + outward * (-0.016 + 0.034 * t) * k;
+      const z = c.z + outward * (-0.016 + 0.039 * t) * k;
       const arch = Math.sin(Math.PI * Math.min(1, t * 1.25)) * 0.0045 * f.arch;
-      const y = c.y + (0.0175 + arch - 0.003 * t * t) * k;
+      const y = c.y + (0.0165 + arch - 0.0045 * t * t) * k;
       brow.push(
         ontoSurface(field, new THREE.Vector3(c.x + 0.03 * k, y, z), 0.0009 * k),
       );
@@ -634,7 +686,13 @@ export function faceParts(index: number, k: number, field: Sculpture) {
     parts.push(
       ribbon(
         brow,
-        (t) => (0.003 - 0.0019 * t) * k * f.brow + 0.0004 * k,
+        (t) =>
+          0.0036 *
+            Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.95)), 0.35) *
+            (1 - 0.6 * t) *
+            k *
+            f.brow +
+          0.0003 * k,
         () => forward,
         BROW_REGION,
         0.32,
@@ -1006,8 +1064,8 @@ export function sculptFacialHair(
   // The face alone, its neck no matter
   const face = sculptHead(index, k, [-0.03 * k, -0.09 * k, 0], 1);
   const P = (x: number, y: number, z: number): Vec3 => [x * k, y * k, z * k];
-  const mouthY = 0.018;
-  const w = 0.0175 * f.mouth;
+  const mouthY = MOUTH_Y;
+  const w = MOUTH_HALF * f.mouth;
   // Lifted by the hair's thickness, tufted: a lumpy surface, not a mask
   const grown = (t: number): Primitive => ({
     centre: P(0.06, 0.02, 0),
@@ -1032,7 +1090,7 @@ export function sculptFacialHair(
     },
   };
   const moustache = intersect(
-    [grown(0.0042), band, halfSpace(P(0.088, 0, 0), [-1, 0, 0])],
+    [grown(0.0042), band, halfSpace(P(0.092, 0, 0), [-1, 0, 0])],
     0.0025 * k,
   );
   steps.push({ shape: moustache, k: 0.002 * k, tag: 0 });
@@ -1055,7 +1113,7 @@ export function sculptFacialHair(
     // The lips clear, and a little round them
     steps.push({
       shape: ellipsoid(
-        P(0.106, mouthY - 0.0015, 0),
+        P(0.11, mouthY - 0.0015, 0),
         scaled([0.008, 0.0058, w + 0.0012], k),
       ),
       k: 0.002 * k,
