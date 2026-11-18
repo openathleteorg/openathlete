@@ -61,7 +61,21 @@ const STAND_IN_FIT: BikeFit = {
   wheelRadius: 0.35,
 };
 
-type View = 'both' | 'rider' | 'bike';
+type View = 'both' | 'rider' | 'bike' | 'face' | 'helmet' | 'glasses';
+
+/** The close-up views: the head or a piece of gear on its own */
+const CLOSE_PARTS: Partial<Record<View, string[]>> = {
+  face: ['head', 'eye', 'hair', 'beard'],
+  helmet: ['helmet'],
+  glasses: ['glasses'],
+};
+const HEAD_PARTS = ['head', 'eye', 'hair', 'beard'];
+/** Where a close-up stands, its face towards +x */
+const CLOSE_UP = new THREE.Vector3(0, 1.1, 0);
+const CLOSE_CAMERA = new THREE.Vector3(0.9, 1.32, 0.48);
+const CLOSE_TARGET = new THREE.Vector3(0.02, 1.25, 0);
+const WIDE_CAMERA = new THREE.Vector3(1.6, 1.45, -3.6);
+const WIDE_TARGET = new THREE.Vector3(0, 0.75, 0);
 
 interface GarageStep {
   rider?: Partial<RiderSpec>;
@@ -71,6 +85,8 @@ interface GarageStep {
   target?: [number, number, number];
   spin?: boolean;
   pedal?: boolean;
+  /** In the helmet and glasses close-ups, the head under them */
+  withHead?: boolean;
   crank?: number;
 }
 
@@ -303,6 +319,7 @@ export default function Garage() {
   const [pedal, setPedal] = useState(true);
   const [cadence, setCadence] = useState(85);
   const [turntable, setTurntable] = useState(false);
+  const [withHead, setWithHead] = useState(false);
   const [tab, setTab] = useState<'rider' | 'bike'>('rider');
   const [made, setMade] = useState<{ bike: boolean; rider: boolean }>({
     bike: false,
@@ -412,12 +429,12 @@ void main() {
 
     const camera = new THREE.PerspectiveCamera(30, 1, 0.02, 200);
     // The drive side, three-quarters front, as bikes are photographed
-    camera.position.set(1.6, 1.45, -3.6);
+    camera.position.copy(WIDE_CAMERA);
     const controls = new OrbitControls(camera, element);
     controls.enableDamping = true;
-    controls.target.set(0, 0.75, 0);
+    controls.target.copy(WIDE_TARGET);
     controls.maxPolarAngle = Math.PI * 0.49;
-    controls.minDistance = 0.25;
+    controls.minDistance = 0.12;
     controls.maxDistance = 12;
     const holder = new THREE.Group();
     holder.position.y = 0.06;
@@ -494,20 +511,56 @@ void main() {
       s.bike?.dispose();
       s.rider?.dispose();
       s.holder.clear();
-      s.bike = view !== 'rider' && build.bike ? build.bike(bike) : null;
+      const parts = CLOSE_PARTS[view];
+      s.bike =
+        !parts && view !== 'rider' && build.bike ? build.bike(bike) : null;
       const bikeMs = performance.now() - started;
-      s.rider = view !== 'bike' && build.rider ? build.rider(rider) : null;
+      // The face is reviewed bare, and the glasses on a head whose hair no
+      // helmet carved
+      const shown: RiderSpec =
+        view === 'face' || view === 'glasses'
+          ? {
+              ...rider,
+              helmet: { ...rider.helmet, style: 'none' },
+              glasses:
+                view === 'face'
+                  ? { ...rider.glasses, style: 'none' }
+                  : rider.glasses,
+            }
+          : rider;
+      s.rider = view !== 'bike' && build.rider ? build.rider(shown) : null;
       const riderMs = performance.now() - started - bikeMs;
       const fit =
         s.bike?.fit ?? (build.bike ? build.bike(bike).fit : STAND_IN_FIT);
       if (s.bike) s.holder.add(s.bike.object);
-      if (s.rider) {
-        s.rider.mount(fit);
-        s.holder.add(s.rider.object);
+      if (s.rider) s.rider.mount(fit);
+      if (s.rider && parts) {
+        // The head's parts, taken off the rider and stood on their own:
+        // the rider itself stays out of the scene
+        const wanted = withHead ? [...parts, ...HEAD_PARTS] : parts;
+        const bone = s.rider.object.children.find(
+          (child) => child instanceof THREE.Bone && child.name === 'head',
+        );
+        const group = new THREE.Group();
+        bone?.children.forEach((child) => {
+          if (!(child instanceof THREE.Mesh) || !wanted.includes(child.name))
+            return;
+          const part = new THREE.Mesh(child.geometry, child.material);
+          part.position.copy(child.position);
+          part.quaternion.copy(child.quaternion);
+          part.scale.copy(child.scale);
+          group.add(part);
+        });
+        group.position.copy(CLOSE_UP);
+        // Looking level ahead: the riding pose tips the head back a little
+        group.rotation.z = -0.08;
+        s.holder.add(group);
+      } else {
+        if (s.rider) s.holder.add(s.rider.object);
+        // The bike stands centred on the podium: rear axle at x = 0, front
+        // axle a wheelbase ahead
+        s.holder.children.forEach((child) => (child.position.x = -0.5));
       }
-      // The bike stands centred on the podium: rear axle at x = 0, front
-      // axle a wheelbase ahead
-      s.holder.children.forEach((child) => (child.position.x = -0.5));
       s.holder.traverse((child) => {
         if (child instanceof THREE.Mesh) {
           child.castShadow = true;
@@ -532,7 +585,16 @@ void main() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [rider, bike, view]);
+  }, [rider, bike, view, withHead]);
+
+  // Close-ups bring the camera to the head, the wide views take it back
+  const close = view in CLOSE_PARTS;
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    s.camera.position.copy(close ? CLOSE_CAMERA : WIDE_CAMERA);
+    s.controls.target.copy(close ? CLOSE_TARGET : WIDE_TARGET);
+  }, [close]);
 
   // The test hook
   useEffect(() => {
@@ -542,6 +604,7 @@ void main() {
       if (step.view) setView(step.view);
       if (step.spin !== undefined) setTurntable(step.spin);
       if (step.pedal !== undefined) setPedal(step.pedal);
+      if (step.withHead !== undefined) setWithHead(step.withHead);
       live.current.crank = step.crank ?? null;
       const s = stage.current;
       if (s && step.camera) s.camera.position.set(...step.camera);
@@ -584,9 +647,22 @@ void main() {
               ['both', 'Les deux'],
               ['rider', 'Cycliste'],
               ['bike', 'Vélo'],
+              ['face', 'Visage'],
+              ['helmet', 'Casque'],
+              ['glasses', 'Lunettes'],
             ]}
           />
         </Field>
+        {(view === 'helmet' || view === 'glasses') && (
+          <label className="flex items-center justify-between text-sm">
+            Avec la tête
+            <Switch
+              aria-label="Avec la tête"
+              checked={withHead}
+              onCheckedChange={setWithHead}
+            />
+          </label>
+        )}
         <label className="flex items-center justify-between text-sm">
           Pédaler
           <Switch

@@ -126,7 +126,10 @@ export function buildRider(spec: RiderSpec): RiderModel {
     materials.push(m);
     return m;
   };
-  const attach = (bone: number, mesh: THREE.Mesh) => {
+  // Parts are named, so the garage can show the head or a piece of gear
+  // on its own
+  const attach = (bone: number, mesh: THREE.Mesh, name = '') => {
+    mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     bones[bone].add(mesh);
@@ -166,14 +169,14 @@ export function buildRider(spec: RiderSpec): RiderModel {
   const head = cached(`head|${bodyKey(spec)}|${spec.face}`, () =>
     meshHead(spec.face, k, [neckBase.x, neckBase.y, neckBase.z], body.girth),
   );
-  attach(BONE.head, new THREE.Mesh(head, own(headMaterial(spec, k))));
+  attach(BONE.head, new THREE.Mesh(head, own(headMaterial(spec, k))), 'head');
   const eye = eyes(spec.face, k);
   const eyeShape = cached(`eye|${eye.radius.toFixed(5)}`, () =>
     eyeGeometry(eye.radius),
   );
   const eyeLook = own(eyeMaterial(spec.eyes));
   for (const c of eye.centres) {
-    const mesh = attach(BONE.head, new THREE.Mesh(eyeShape, eyeLook));
+    const mesh = attach(BONE.head, new THREE.Mesh(eyeShape, eyeLook), 'eye');
     mesh.position.copy(c);
     // Looking a touch inwards and up: down the road, not at infinity
     mesh.rotation.set(0, Math.sign(c.z) * 0.06, 0.04);
@@ -193,7 +196,7 @@ export function buildRider(spec: RiderSpec): RiderModel {
     },
   );
   const hairLook = own(hairMaterial(spec.hair.colour));
-  if (hair) attach(BONE.head, new THREE.Mesh(hair, hairLook));
+  if (hair) attach(BONE.head, new THREE.Mesh(hair, hairLook), 'hair');
   const beard = cached(
     `beard|${spec.facialHair}|${spec.face}|${k.toFixed(3)}`,
     () => {
@@ -203,7 +206,7 @@ export function buildRider(spec: RiderSpec): RiderModel {
         : null;
     },
   );
-  if (beard) attach(BONE.head, new THREE.Mesh(beard, hairLook));
+  if (beard) attach(BONE.head, new THREE.Mesh(beard, hairLook), 'beard');
 
   // The face the straps and the glasses are fitted to
   const headField = sculptHead(
@@ -247,6 +250,7 @@ export function buildRider(spec: RiderSpec): RiderModel {
           ),
         ),
       ),
+      'helmet',
     );
   }
 
@@ -272,10 +276,12 @@ export function buildRider(spec: RiderSpec): RiderModel {
           }),
         ),
       ),
+      'glasses',
     );
     attach(
       BONE.head,
       new THREE.Mesh(glasses.lens, own(lensMaterial(spec.glasses.lens))),
+      'glasses',
     );
   }
 
