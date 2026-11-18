@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { smoothstep } from '../../scene/random';
-import type { Ground } from '../ground';
+import { type Ground, MORPH_GLSL } from '../ground';
 import {
   type Cover,
   type Land,
@@ -105,14 +105,29 @@ export function terrainMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float farm;\nvarying float vFarm;\nvarying vec3 vIslandWorld;\nvarying vec3 vIslandNormal;',
+        `#include <common>
+attribute float farm;
+attribute float coarse;
+attribute vec3 coarseNormal;
+varying float vFarm;
+varying vec3 vIslandWorld;
+varying vec3 vIslandNormal;
+${MORPH_GLSL}`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+// Far off, the fine ground eases into the coarse one it hands over to
+float islandFar = islandMorph((modelMatrix * vec4(position, 1.0)).xz);
+objectNormal = normalize(mix(objectNormal, coarseNormal, islandFar));`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+transformed.y = mix(transformed.y, coarse, islandFar);
 vFarm = farm;
-vIslandWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-vIslandNormal = normalize(mat3(modelMatrix) * normal);`,
+vIslandWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vIslandNormal = normalize(mat3(modelMatrix) * objectNormal);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -347,6 +362,10 @@ export class TerrainLod {
     const normals = new Float32Array(count * 3);
     const colours = new Float32Array(count * 3);
     const farm = new Float32Array(count);
+    // The height and normal the coarse ground has here: the fine chunks
+    // morph into them with distance; the coarse blocks already are them
+    const coarse = new Float32Array(count);
+    const coarseNormals = new Float32Array(count * 3);
     const at = (i: number, j: number) => heights[(j + 1) * m + i + 1];
     const fine = step === NEAR_STEP;
     const g = this.ground;
@@ -364,6 +383,13 @@ export class TerrainLod {
       const length = Math.hypot(nx, ny, nz);
       positions.set([x, h - drop, z], index * 3);
       normals.set([nx / length, ny / length, nz / length], index * 3);
+      if (fine) {
+        coarse[index] = g.macro(x, z) - drop;
+        coarseNormals.set(g.coarseNormal(x, z), index * 3);
+      } else {
+        coarse[index] = h - drop;
+        coarseNormals.set([nx / length, ny / length, nz / length], index * 3);
+      }
       const slope = Math.hypot(hr - hl, hd - hu) / (2 * step);
       const facingSouth = Math.max(
         0,
@@ -410,6 +436,11 @@ export class TerrainLod {
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
     geometry.setAttribute('farm', new THREE.BufferAttribute(farm, 1));
+    geometry.setAttribute('coarse', new THREE.BufferAttribute(coarse, 1));
+    geometry.setAttribute(
+      'coarseNormal',
+      new THREE.BufferAttribute(coarseNormals, 3),
+    );
     geometry.setIndex(indices);
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, this.material);

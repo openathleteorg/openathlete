@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
+import { MORPH, morphAt } from '../ground';
 import type { Placement } from '../scatter';
 import type { ModelPart, NatureSet } from './kit';
+import { type FadeRange, fadedMaterial } from './lod-fade';
 
 /** One distance band: which detail to draw up to how far */
 export interface Band {
@@ -57,6 +59,37 @@ export const HOUSE_BANDS: Band[] = [
   { detail: 'far', until: 6000, castShadow: false },
 ];
 
+/** How wide a hand-over between two levels is, m: wider further out */
+const fadeWidth = (at: number) => Math.max(14, at * 0.14);
+
+/** Each band's fade: in from the previous band, out into the next or to nothing */
+export function bandFades(bands: Band[]): FadeRange[] {
+  return bands.map((band, b) => {
+    const previous = b > 0 ? bands[b - 1].until : 0;
+    const w0 = fadeWidth(previous);
+    const w1 = fadeWidth(band.until);
+    return {
+      inStart: b > 0 ? previous - w0 / 2 : 0,
+      inEnd: b > 0 ? previous + w0 / 2 : 0,
+      // The last band dissolves to nothing over its last stretch
+      outStart: b + 1 < bands.length ? band.until - w1 / 2 : band.until - w1,
+      outEnd: b + 1 < bands.length ? band.until + w1 / 2 : band.until,
+    };
+  });
+}
+
+/**
+ * Bands are sorted from the rider, the fades measured from the camera a
+ * few metres behind: instances are kept this much past their band's ends
+ */
+const MARGIN = 22;
+
+/** Shadow casters that fade as their model does */
+const depthFor = (range: FadeRange) => fadedMaterial(depthBase, range);
+const depthBase = new THREE.MeshDepthMaterial({
+  depthPacking: THREE.RGBADepthPacking,
+});
+
 /** Re-sort the instances after the camera moved this far, m */
 const RESORT_AFTER = 8;
 
@@ -87,16 +120,28 @@ export class ScatterLayer {
   readonly object = new THREE.Group();
   private readonly byModel = new Map<
     string,
-    { placements: Placement[]; matrices: Float32Array }
+    {
+      placements: Placement[];
+      matrices: Float32Array;
+      /** How far each sits above the coarse ground, m; NaN until asked */
+      drops: Float32Array;
+    }
   >();
   private readonly batches = new Map<string, Batch[]>();
   private last = new THREE.Vector2(Infinity, Infinity);
+  private readonly fades: FadeRange[];
 
   constructor(
     nature: NatureSet,
     placements: Placement[],
     private readonly bands: Band[],
+    /**
+     * How much lower the coarse ground is than the fine one at a point:
+     * far off, instances settle by it, as the ground does
+     */
+    private readonly settle: ((x: number, z: number) => number) | null = null,
   ) {
+    this.fades = bandFades(bands);
     const matrix = new THREE.Matrix4();
     const grouped = new Map<string, Placement[]>();
     for (const placement of placements) {
@@ -111,22 +156,28 @@ export class ScatterLayer {
       list.forEach((placement, i) =>
         matrixOf(placement, matrix).toArray(matrices, i * 16),
       );
-      this.byModel.set(name, { placements: list, matrices });
+      this.byModel.set(name, {
+        placements: list,
+        matrices,
+        drops: new Float32Array(list.length).fill(Number.NaN),
+      });
       this.batches.set(
         name,
-        bands.map((band) => ({
+        bands.map((band, b) => ({
           meshes: model[band.detail].map((part: ModelPart) => {
+            const material = fadedMaterial(part.material, this.fades[b]);
             const mesh = new THREE.InstancedMesh(
               part.geometry,
-              part.material,
+              material,
               list.length,
             );
             mesh.count = 0;
             mesh.castShadow = band.castShadow;
-            // Animated models cast the shadow of their animated shape
-            const depth = part.material.userData.depth as
-              THREE.Material | undefined;
-            if (depth) mesh.customDepthMaterial = depth;
+            // Animated models cast the shadow of their animated shape; every
+            // shadow fades with its model
+            mesh.customDepthMaterial =
+              (material.userData.depth as THREE.Material | undefined) ??
+              depthFor(this.fades[b]);
             mesh.receiveShadow = band.detail !== 'far';
             // Instances spread over the island: the geometry's own bounds mean nothing
             mesh.frustumCulled = false;
@@ -145,22 +196,39 @@ export class ScatterLayer {
     if (!force && this.last.distanceTo(new THREE.Vector2(x, z)) < RESORT_AFTER)
       return;
     this.last.set(x, z);
-    const limits = this.bands.map((band) => band.until * band.until);
-    for (const [name, { placements, matrices }] of this.byModel) {
+    // Each band takes the instances over its whole range, its fades and a
+    // margin included: across a hand-over an instance is in both
+    const ranges = this.fades.map((fade, b) => [
+      b > 0 ? Math.max(0, fade.inStart - MARGIN) ** 2 : -1,
+      (fade.outEnd + MARGIN) ** 2,
+    ]);
+    const farthest = ranges[ranges.length - 1][1];
+    const morphFrom = MORPH.start * MORPH.start;
+    for (const [name, { placements, matrices, drops }] of this.byModel) {
       const batches = this.batches.get(name)!;
       for (const batch of batches) batch.count = 0;
       for (let i = 0; i < placements.length; i += 1) {
         const dx = placements[i].x - x;
         const dz = placements[i].z - z;
         const d2 = dx * dx + dz * dz;
-        const band = limits.findIndex((limit) => d2 < limit);
-        if (band < 0) continue;
-        const batch = batches[band];
-        batch.matrices.set(
-          matrices.subarray(i * 16, i * 16 + 16),
-          batch.count * 16,
-        );
-        batch.count += 1;
+        if (d2 > farthest) continue;
+        // Far off, down (or up) onto the coarse ground with the terrain
+        let settle = 0;
+        if (this.settle && d2 > morphFrom) {
+          if (Number.isNaN(drops[i]))
+            drops[i] = this.settle(placements[i].x, placements[i].z);
+          settle = drops[i] * morphAt(Math.sqrt(d2));
+        }
+        for (let b = 0; b < ranges.length; b += 1) {
+          if (d2 < ranges[b][0] || d2 > ranges[b][1]) continue;
+          const batch = batches[b];
+          batch.matrices.set(
+            matrices.subarray(i * 16, i * 16 + 16),
+            batch.count * 16,
+          );
+          batch.matrices[batch.count * 16 + 13] += settle;
+          batch.count += 1;
+        }
       }
       for (const batch of batches)
         for (const mesh of batch.meshes) {
@@ -220,9 +288,16 @@ export class GrassLayer {
       this.meshes.set(
         name,
         model.near.map((part) => {
+          // Dissolving at the edge rather than shrinking: nothing grows
+          // out of the ground as the rider comes
           const mesh = new THREE.InstancedMesh(
             part.geometry,
-            part.material,
+            fadedMaterial(part.material, {
+              inStart: 0,
+              inEnd: 0,
+              outStart: GRASS_RADIUS - GRASS_FADE - 12,
+              outEnd: GRASS_RADIUS - 12,
+            }),
             GRASS_CAPACITY,
           );
           mesh.count = 0;
@@ -262,8 +337,7 @@ export class GrassLayer {
           if (!meshes) continue;
           const n = counts.get(p.model) ?? 0;
           if (n >= GRASS_CAPACITY) continue;
-          const fade = Math.min(1, (GRASS_RADIUS - d) / GRASS_FADE);
-          matrixOf({ ...p, scale: p.scale * fade }, matrix);
+          matrixOf(p, matrix);
           for (const mesh of meshes) mesh.setMatrixAt(n, matrix);
           counts.set(p.model, n + 1);
         }

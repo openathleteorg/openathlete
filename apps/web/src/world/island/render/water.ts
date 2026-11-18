@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import type { BakedRelief } from '../baked';
-import { Ground } from '../ground';
+import { Ground, MORPH_GLSL } from '../ground';
 import { LAKE } from '../plan';
 import { SEA_LEVEL } from '../relief';
 import type { Stream } from '../streams';
@@ -155,10 +155,12 @@ export function lakeMesh(field: BakedRelief): THREE.Mesh {
  * faster where it is steep, white where it tumbles (cascades) and along its
  * edges.
  */
-export function streamMesh(streams: Stream[]): THREE.Mesh {
+export function streamMesh(streams: Stream[], ground: Ground): THREE.Mesh {
   const positions: number[] = [];
   const uvs: number[] = [];
   const flows: number[] = [];
+  // Far off, the water lies on the coarse ground: a stripe, not a gap
+  const coarse: number[] = [];
   const indices: number[] = [];
   for (const stream of streams) {
     const n = stream.xs.length;
@@ -188,6 +190,8 @@ export function streamMesh(streams: Stream[]): THREE.Mesh {
         // u across (-1 to 1, the bed's edges at ±width/2 / half), v along in m
         uvs.push((side * half) / (width / 2), stream.distances[k]);
         flows.push(drop);
+        const p = positions.length - 3;
+        coarse.push(ground.macro(positions[p], positions[p + 2]) + 0.15);
       }
       if (k + 1 < n) {
         const i = first + k * 2;
@@ -202,6 +206,7 @@ export function streamMesh(streams: Stream[]): THREE.Mesh {
   );
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setAttribute('flow', new THREE.Float32BufferAttribute(flows, 1));
+  geometry.setAttribute('coarse', new THREE.Float32BufferAttribute(coarse, 1));
   geometry.setIndex(indices);
   geometry.computeBoundingSphere();
 
@@ -222,6 +227,8 @@ export function streamMesh(streams: Stream[]): THREE.Mesh {
     vertexShader: /* glsl */ `
 #include <fog_pars_vertex>
 attribute float flow;
+attribute float coarse;
+${MORPH_GLSL}
 varying vec2 vStream;
 varying float vFlow;
 varying vec3 vWorld;
@@ -229,6 +236,7 @@ void main() {
   vStream = uv;
   vFlow = flow;
   vec4 world = modelMatrix * vec4(position, 1.0);
+  world.y = mix(world.y, coarse, islandMorph(world.xz));
   vWorld = world.xyz;
   vec4 mvPosition = viewMatrix * world;
   gl_Position = projectionMatrix * mvPosition;

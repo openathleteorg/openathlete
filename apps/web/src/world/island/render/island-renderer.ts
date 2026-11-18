@@ -142,16 +142,20 @@ export class IslandRenderer implements WorldView {
 
     this.post = new PostProcessing(this.renderer, this.scene, this.camera);
     this.scene.add(skyDome(16000));
+    // Far instances settle onto the coarse ground with the terrain
+    const settle = (x: number, z: number) =>
+      island.ground.macro(x, z) - island.ground.height(x, z);
     this.terrain = new TerrainLod(island.ground, island.land);
     this.scene.add(this.terrain.object);
     this.scene.add(waterMesh(island.ground.relief, ISLAND_HALF_SIZE * 5));
     this.scene.add(lakeMesh(island.ground.relief));
-    this.scene.add(streamMesh(island.streams));
-    this.scene.add(roadMeshes(island.roads));
+    this.scene.add(streamMesh(island.streams, island.ground));
+    this.scene.add(roadMeshes(island.roads, island.ground));
     this.houses = new ScatterLayer(
       buildingSet(),
       island.villages.buildings,
       HOUSE_BANDS,
+      settle,
     );
     this.scene.add(this.houses.object);
     this.farm.push(
@@ -163,6 +167,7 @@ export class IslandRenderer implements WorldView {
           ...polePlacements(island.roadside.lines),
         ],
         PROP_BANDS,
+        settle,
       ),
     );
     this.scene.add(
@@ -182,8 +187,8 @@ export class IslandRenderer implements WorldView {
       wallMeshes([...island.farmland.walls, ...island.villages.walls]),
     );
     this.farm.push(
-      new ScatterLayer(farmPropSet(), island.farmland.bales, ROW_BANDS),
-      new ScatterLayer(faunaSet(), island.life, LIFE_BANDS),
+      new ScatterLayer(farmPropSet(), island.farmland.bales, ROW_BANDS, settle),
+      new ScatterLayer(faunaSet(), island.life, LIFE_BANDS, settle),
     );
     // Gulls over the harbour and the lighthouse's cape
     for (const node of NODES) {
@@ -204,11 +209,16 @@ export class IslandRenderer implements WorldView {
       this.scene.add(flock);
     }
     if (nature) {
-      this.scenery = new ScatterLayer(nature, island.scenery, SCENERY_BANDS);
+      this.scenery = new ScatterLayer(
+        nature,
+        island.scenery,
+        SCENERY_BANDS,
+        settle,
+      );
       this.scene.add(this.scenery.object);
       this.farm.push(
-        new ScatterLayer(nature, island.farmland.trees, ORCHARD_BANDS),
-        new ScatterLayer(nature, island.farmland.rows, ROW_BANDS),
+        new ScatterLayer(nature, island.farmland.trees, ORCHARD_BANDS, settle),
+        new ScatterLayer(nature, island.farmland.rows, ROW_BANDS, settle),
       );
       this.grass = new GrassLayer(nature, GRASS_MODELS, GROUND_TILE, (tx, tz) =>
         scatterGroundTile(island.ground, island.land, island.seed, tx, tz),

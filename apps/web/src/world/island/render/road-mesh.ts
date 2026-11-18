@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { rng } from '../../scene/random';
+import { type Ground, MORPH_GLSL } from '../ground';
 import { NODES } from '../plan';
 import { ROAD_HALF_WIDTH, type RoadSegment, junctions } from '../roads';
 import { NOISE_GLSL } from './shared';
@@ -60,6 +61,8 @@ function roadMaterial(offset: number) {
         `#include <common>
 attribute vec2 roadUv;
 attribute vec4 roadInfo;
+attribute float coarse;
+${MORPH_GLSL}
 varying vec2 vRoadUv;
 varying vec4 vRoadInfo;
 varying vec3 vRoadWorld;`,
@@ -67,9 +70,11 @@ varying vec3 vRoadWorld;`,
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+// Far off the road lies on the coarse ground, as the terrain does
+transformed.y = mix(transformed.y, coarse, islandMorph((modelMatrix * vec4(position, 1.0)).xz));
 vRoadUv = roadUv;
 vRoadInfo = roadInfo;
-vRoadWorld = (modelMatrix * vec4(position, 1.0)).xyz;`,
+vRoadWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${ROAD_GLSL}`)
@@ -369,6 +374,13 @@ function surface(
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('roadUv', new THREE.BufferAttribute(uvs, 2));
   geometry.setAttribute('roadInfo', new THREE.BufferAttribute(infos, 4));
+  // The coarse ground under each vertex, a little above it
+  const coarse = new Float32Array(positions.length / 3);
+  for (let i = 0; i < coarse.length; i += 1)
+    coarse[i] =
+      (coarseGround?.macro(positions[i * 3], positions[i * 3 + 2]) ??
+        positions[i * 3 + 1]) + 0.3;
+  geometry.setAttribute('coarse', new THREE.BufferAttribute(coarse, 1));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const normals = geometry.getAttribute('normal') as THREE.BufferAttribute;
@@ -676,7 +688,14 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
   return mesh;
 }
 
-export function roadMeshes(roads: RoadSegment[]): THREE.Object3D {
+/** The ground the roads ease onto far away, set while they are built */
+let coarseGround: Ground | null = null;
+
+export function roadMeshes(
+  roads: RoadSegment[],
+  ground: Ground,
+): THREE.Object3D {
+  coarseGround = ground;
   const group = new THREE.Group();
   group.name = 'roads';
   const planned = planJunctions(roads);

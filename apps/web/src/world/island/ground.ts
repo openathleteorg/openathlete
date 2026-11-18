@@ -68,6 +68,23 @@ export interface Pad {
   bank: number;
 }
 
+/**
+ * Far from the camera the ground is drawn coarse, from the baked relief
+ * alone. Between these distances, m, everything near the ground eases from
+ * its fine height to the coarse one, so the switch shows nothing.
+ */
+export const MORPH = { start: 380, end: 580 };
+
+/** How far into the morph a point at distance d is, 0 to 1 */
+export const morphAt = (d: number) => smoothstep(MORPH.start, MORPH.end, d);
+
+/** The same, for shaders: `islandMorph(worldXZ)` against the camera */
+export const MORPH_GLSL = /* glsl */ `
+float islandMorph(vec2 world) {
+  return smoothstep(${MORPH.start.toFixed(1)}, ${MORPH.end.toFixed(1)}, distance(world, cameraPosition.xz));
+}
+`;
+
 /** Streams reach this far from their centreline at most, m: the widest bed and its banks */
 const STREAM_REACH = 4.5 + STREAM_BANK_MAX;
 
@@ -189,6 +206,16 @@ export class Ground {
         best = { weight, y: pad.y };
     }
     return best;
+  }
+
+  /** The ground's normal as the coarse relief has it */
+  coarseNormal(x: number, z: number): [number, number, number] {
+    const e = 10;
+    const nx = this.macro(x - e, z) - this.macro(x + e, z);
+    const nz = this.macro(x, z - e) - this.macro(x, z + e);
+    const ny = 2 * e;
+    const l = Math.hypot(nx, ny, nz);
+    return [nx / l, ny / l, nz / l];
   }
 
   /** The baked relief alone, bicubic */
