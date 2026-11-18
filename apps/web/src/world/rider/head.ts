@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { helmetVolume } from './gear';
 import { meshField } from './mesher';
@@ -14,8 +15,8 @@ import {
   intersect,
   roundBox,
   roundCone,
-  shell,
   sphere,
+  torus,
 } from './sdf';
 import type { FacialHair, HairStyle, HelmetStyle } from './spec';
 
@@ -40,85 +41,146 @@ export const HEAD_REGION = {
   nostril: 4,
 } as const;
 
-/** One face: the shape of the jaw, the cheeks, the nose, the eyes */
-interface Face {
+/**
+ * One face. Each number scales a feature of the average face (1); the
+ * variants differ the way faces do (a broad jaw or a narrow one, a long
+ * straight nose or a short one, deep-set or wide-open eyes, full or thin
+ * lips, heavy or fine brows) yet keep the same proportions: the eyes
+ * halfway down the head, the face in three equal thirds from the hairline
+ * to the brow, the nose's base and the chin.
+ */
+export interface Face {
+  /** Width of the jaw at its angles */
   jaw: number;
+  /** How far the chin comes forward and down */
   chin: number;
+  /** Fullness of the cheeks */
   cheek: number;
+  /** Cheekbones: how much they stand out */
+  bones: number;
+  /** Length of the nose */
   nose: number;
+  /** Width of its tip and wings */
   noseTip: number;
+  /** A bump on the bridge */
+  hook: number;
+  /** Size of the eyes' opening */
   eye: number;
+  /** Tilt of the eyes, outer corners up */
+  tilt: number;
+  /** Fullness of the lips */
   lips: number;
+  /** Width of the mouth */
+  mouth: number;
+  /** Thickness of the brows */
   brow: number;
+  /** Arch of the brows */
+  arch: number;
   /** Forehead slope: 0 upright, 1 sloping */
   forehead: number;
 }
 
 const FACES: Face[] = [
+  // The average face
   {
     jaw: 1,
     chin: 1,
     cheek: 1,
+    bones: 1,
     nose: 1,
     noseTip: 1,
+    hook: 0,
     eye: 1,
+    tilt: 0.3,
     lips: 1,
+    mouth: 1,
     brow: 1,
+    arch: 0.5,
     forehead: 0.3,
   },
+  // Square and strong: a broad jaw, a prominent chin, heavy level brows
   {
-    jaw: 1.12,
-    chin: 1.15,
+    jaw: 1.14,
+    chin: 1.25,
     cheek: 0.9,
-    nose: 1.15,
-    noseTip: 0.9,
-    eye: 0.92,
+    bones: 1.2,
+    nose: 1.08,
+    noseTip: 1.05,
+    hook: 0.5,
+    eye: 0.9,
+    tilt: 0.1,
     lips: 0.85,
-    brow: 1.2,
+    mouth: 1.05,
+    brow: 1.3,
+    arch: 0.2,
     forehead: 0.5,
   },
+  // Fine and soft: a narrow jaw, full cheeks, big eyes, fine arched brows
   {
     jaw: 0.88,
     chin: 0.85,
     cheek: 1.12,
-    nose: 0.85,
-    noseTip: 1.1,
-    eye: 1.1,
+    bones: 0.85,
+    nose: 0.88,
+    noseTip: 0.92,
+    hook: 0,
+    eye: 1.14,
+    tilt: 0.55,
     lips: 1.15,
-    brow: 0.85,
+    mouth: 0.94,
+    brow: 0.75,
+    arch: 0.85,
     forehead: 0.15,
   },
+  // Broad: wide cheekbones and nose, full lips
   {
-    jaw: 1.05,
+    jaw: 1.06,
     chin: 0.95,
-    cheek: 1.18,
-    nose: 1.0,
-    noseTip: 1.25,
-    eye: 1.0,
-    lips: 1.1,
-    brow: 1.0,
-    forehead: 0.4,
-  },
-  {
-    jaw: 0.95,
-    chin: 1.2,
-    cheek: 0.95,
-    nose: 1.25,
-    noseTip: 0.85,
-    eye: 0.95,
-    lips: 0.9,
+    cheek: 1.08,
+    bones: 1.25,
+    nose: 0.95,
+    noseTip: 1.3,
+    hook: 0,
+    eye: 0.98,
+    tilt: 0.25,
+    lips: 1.25,
+    mouth: 1.08,
     brow: 1.1,
+    arch: 0.4,
+    forehead: 0.35,
+  },
+  // Long and lean: a long nose with a bump, hollow cheeks, a pointed chin
+  {
+    jaw: 0.94,
+    chin: 1.12,
+    cheek: 0.86,
+    bones: 1.1,
+    nose: 1.2,
+    noseTip: 0.9,
+    hook: 1,
+    eye: 0.94,
+    tilt: 0.15,
+    lips: 0.9,
+    mouth: 0.96,
+    brow: 1.05,
+    arch: 0.6,
     forehead: 0.6,
   },
+  // Round and young: a short nose, round cheeks, open eyes
   {
-    jaw: 0.92,
+    jaw: 0.97,
     chin: 0.9,
-    cheek: 1.05,
-    nose: 0.9,
-    noseTip: 1.0,
-    eye: 1.15,
+    cheek: 1.16,
+    bones: 0.9,
+    nose: 0.85,
+    noseTip: 1.05,
+    hook: 0,
+    eye: 1.08,
+    tilt: 0.4,
     lips: 1.05,
+    mouth: 0.92,
     brow: 0.9,
+    arch: 0.55,
     forehead: 0.2,
   },
 ];
@@ -128,29 +190,59 @@ export const FACE_COUNT = FACES.length;
 export const faceOf = (index: number) =>
   FACES[((index % FACES.length) + FACES.length) % FACES.length];
 
+/** The eyeball's radius, m, for a 0.265 m head */
+const EYEBALL = 0.0145;
+
 /** Where the eyes are, and how big, for a face */
 export function eyes(index: number, k: number) {
   const f = faceOf(index);
-  const r = 0.019 * k * f.eye;
+  const r = EYEBALL * k * (0.94 + 0.06 * f.eye);
   return {
     radius: r,
     centres: [1, -1].map(
-      (side) => new THREE.Vector3(0.089 * k, 0.081 * k, side * 0.035 * k),
+      (side) => new THREE.Vector3(0.075 * k, 0.088 * k, side * 0.0335 * k),
     ) as [THREE.Vector3, THREE.Vector3],
   };
 }
 
 /** The cranium: hair and helmets are shaped round it */
 export const cranium = (k: number): { c: Vec3; r: Vec3 } => ({
-  c: [-0.004 * k, 0.108 * k, 0],
-  r: [0.112 * k, 0.106 * k, 0.092 * k],
+  c: [-0.006 * k, 0.11 * k, 0],
+  r: [0.111 * k, 0.104 * k, 0.088 * k],
 });
+
+/** The forehead's front, flat between the temples, grown by `grow` m */
+const forehead = (k: number, grow: number) =>
+  ellipsoid(
+    [0.062 * k, 0.128 * k, 0],
+    [(0.04 + grow) * k, (0.05 + grow) * k, (0.07 + grow) * k],
+  );
 
 export const scaled = (v: Vec3, k: number): Vec3 => [
   v[0] * k,
   v[1] * k,
   v[2] * k,
 ];
+
+/**
+ * An eye's opening, the almond the lids leave: for t from -1 (inner
+ * corner) to 1 (outer), the upper and lower edges' heights over the eye's
+ * centre, m (k = 1). The upper lid peaks a little inwards of the middle,
+ * the lower a little outwards, as real lids do.
+ */
+export function eyeOpening(f: Face) {
+  const half = 0.0165 * (0.95 + 0.05 * f.eye);
+  const up = 0.0078 * f.eye;
+  const down = 0.0056 * f.eye;
+  const tilt = 0.0016 * f.tilt;
+  return {
+    half,
+    upper: (t: number) =>
+      up * Math.pow(Math.max(0, 1 - t * t), 0.75) * (1 - 0.12 * t) + tilt * t,
+    lower: (t: number) =>
+      -down * Math.pow(Math.max(0, 1 - t * t), 1.1) * (1 + 0.1 * t) + tilt * t,
+  };
+}
 
 export function sculptHead(
   index: number,
@@ -160,18 +252,8 @@ export function sculptHead(
 ): Sculpture {
   const f = faceOf(index);
   const steps: Step[] = [];
-  const add = (
-    shape: Primitive,
-    k0: number,
-    tag: number = HEAD_REGION.skin,
-    exact?: number,
-  ) =>
-    steps.push({
-      shape,
-      k: k0 * k,
-      tag,
-      exact: exact === undefined ? undefined : exact * k,
-    });
+  const add = (shape: Primitive, k0: number, tag: number = HEAD_REGION.skin) =>
+    steps.push({ shape, k: k0 * k, tag });
   const carve = (
     shape: Primitive,
     k0: number,
@@ -182,186 +264,385 @@ export function sculptHead(
 
   // The cranium, its forehead a little sloped for some faces
   const head = cranium(k);
-  add(ellipsoid(head.c, head.r, basisEuler(0, 0, f.forehead * 0.12)), 0);
-  // The face's mass, from the brow to the upper lip
-  add(ellipsoid(P(0.046, 0.064, 0), S(0.068, 0.078, 0.066 * f.cheek)), 0.03);
-  // The jaw, short and square-ish, and the chin
-  add(ellipsoid(P(0.05, 0.018, 0), S(0.058, 0.042, 0.054 * f.jaw)), 0.035);
+  add(ellipsoid(head.c, head.r, basisEuler(0, 0, f.forehead * 0.1)), 0);
+  // The forehead's front plane, flat between the temples
+  add(forehead(k, 0), 0.03);
+  // The face's mass, from the brow to the upper lip: no muzzle, its
+  // front a gentle curve
+  add(ellipsoid(P(0.05, 0.062, 0), S(0.058, 0.064, 0.064 * f.cheek)), 0.03);
+  // The jaw: its line from the ear's lobe to the chin, square at the
+  // angles for some faces
   add(
-    ellipsoid(
-      P(0.084 + 0.005 * (f.chin - 1), -0.012 - 0.004 * (f.chin - 1), 0),
-      S(0.026, 0.024 * f.chin, 0.03 * f.jaw),
+    roundBox(
+      P(0.044, 0.018, 0),
+      S(0.048, 0.022, 0.04 * f.jaw),
+      0.022 * k,
+      basisEuler(0, 0, -0.06),
     ),
+    0.032,
+  );
+  // The chin: forward and down, its point a little flat
+  const chinX = 0.092 + 0.006 * (f.chin - 1);
+  const chinY = -0.01 - 0.006 * (f.chin - 1);
+  add(
+    roundBox(
+      P(chinX - 0.008, chinY, 0),
+      S(0.013, 0.012, 0.017 * (0.85 + 0.15 * f.jaw)),
+      0.011 * k,
+    ),
+    0.03,
+  );
+  // The jaw's angles under each ear
+  for (const z of [1, -1])
+    add(
+      ellipsoid(P(0.004, 0.016, z * 0.046 * f.jaw), S(0.026, 0.026, 0.016)),
+      0.028,
+    );
+  // Cheekbones, high under the outer corners of the eyes
+  for (const z of [1, -1])
+    add(
+      ellipsoid(
+        P(0.072, 0.064, z * 0.046),
+        S(0.02, 0.012 * f.bones, 0.02),
+        basisEuler(0, z * 0.5, 0),
+      ),
+      0.02,
+    );
+  // The brow ridge, over both eyes, and the glabella between
+  add(
+    capsule(P(0.091, 0.104, -0.036), P(0.091, 0.104, 0.036), 0.012 * k),
     0.022,
   );
-  // The jaw's angle under each ear
-  for (const z of [1, -1])
-    add(
-      ellipsoid(P(0.006, 0.026, z * 0.054 * f.jaw), S(0.032, 0.034, 0.022)),
-      0.03,
-    );
-  // Cheekbones, high under the eyes
-  for (const z of [1, -1])
-    add(sphere(P(0.075, 0.057, z * 0.044), 0.024 * k * f.cheek), 0.028);
-  // Brow ridge
-  add(capsule(P(0.093, 0.104, -0.04), P(0.093, 0.104, 0.04), 0.018 * k), 0.028);
+  add(sphere(P(0.098, 0.1, 0), 0.01 * k), 0.016);
 
-  // The eyes in their sockets, lids over them
+  // The eyes: a full lid over each, its opening carved as an almond; the
+  // crisp edges are the lids' own meshes (see `eyeParts`)
   const eye = eyes(index, k);
+  const open = eyeOpening(f);
   for (const c of eye.centres) {
-    const centre: Vec3 = [c.x, c.y, c.z];
     const outward = Math.sign(c.z);
-    carve(sphere(centre, eye.radius + 0.0024 * k), 0.005);
-    // Upper lid: a cap of a sphere a little larger than the eye, above a
-    // line falling gently to the outer corner
+    // The lids' mass, round over the eyeball
     add(
-      intersect(
+      ellipsoid(
+        [c.x + 0.0025 * k, c.y + 0.0012 * k, c.z],
         [
-          sphere(centre, eye.radius + 0.0026 * k),
-          halfSpace(
-            [c.x, c.y + eye.radius * 0.58, c.z],
-            [-0.22, -1, outward * -0.1],
-          ),
+          eye.radius + 0.002 * k,
+          eye.radius + 0.0018 * k,
+          eye.radius + 0.004 * k,
         ],
-        0.0018 * k,
       ),
-      0.004,
+      0.006,
     );
-    // The crease above it
+    // The opening: from in front of the face back past the eyeball's
+    // middle, so the skin stops at the almond and what is left behind it
+    // is hidden by the eyeball
+    const mid = (open.upper(0) + open.lower(0)) / 2;
     carve(
-      intersect(
+      ellipsoid(
+        [c.x + 0.014 * k, c.y + mid * k, c.z + outward * 0.0004 * k],
         [
-          shell(
-            sphere(
-              [c.x - 0.002 * k, c.y + 0.003 * k, c.z],
-              eye.radius + 0.004 * k,
-            ),
-            0.0012 * k,
-          ),
-          halfSpace([c.x, c.y + eye.radius * 0.72, c.z], [0, -1, 0]),
+          0.024 * k,
+          ((open.upper(0) - open.lower(0)) / 2 - 0.0006) * k,
+          (open.half - 0.0008) * k,
         ],
-        0.001 * k,
-      ),
-      0.0015,
-    );
-    // Lower lid, a thin rim
-    add(
-      intersect(
-        [
-          sphere(centre, eye.radius + 0.0016 * k),
-          halfSpace([c.x, c.y - eye.radius * 0.76, c.z], [-0.25, 1, 0]),
-        ],
-        0.0015 * k,
+        basisEuler(outward * open.upper(1) * 9, 0, 0),
       ),
       0.003,
     );
-    // Brows: an arch on the brow ridge, thick at the inner end
-    const inner = c.z - outward * 0.017 * k;
-    const middle = c.z + outward * 0.004 * k;
-    const outer = c.z + outward * 0.021 * k;
-    const by = c.y + 0.026 * k * f.brow;
-    const bx = c.x + 0.0265 * k;
-    add(
-      roundCone(
-        [bx, by - 0.001 * k, inner],
-        [bx - 0.001 * k, by + 0.0035 * k, middle],
-        0.0042 * k,
-        0.0036 * k,
-      ),
-      0.0025,
-      HEAD_REGION.brow,
-      0.0011,
-    );
-    add(
-      roundCone(
-        [bx - 0.001 * k, by + 0.0035 * k, middle],
-        [bx - 0.009 * k, by - 0.002 * k, outer],
-        0.0036 * k,
-        0.0022 * k,
-      ),
-      0.0025,
-      HEAD_REGION.brow,
-      0.0011,
-    );
   }
 
-  // The nose: bridge, tip, wings, nostrils
-  const nx = 0.008 * (f.nose - 1);
+  // The nose: a straight bridge from the brow, the tip, the wings, the
+  // nostrils underneath
+  const tip = 0.127 + 0.006 * (f.nose - 1);
+  const base = 0.042 - 0.004 * (f.nose - 1);
   add(
     roundCone(
-      P(0.109, 0.092, 0),
-      P(0.13 + nx, 0.054, 0),
-      0.0075 * k,
-      0.0098 * k * f.noseTip,
+      P(0.102, 0.094, 0),
+      P(tip, base + 0.012, 0),
+      0.0058 * k,
+      0.0072 * k * f.noseTip,
     ),
     0.012,
   );
-  add(sphere(P(0.13 + nx, 0.051, 0), 0.0115 * k * f.noseTip), 0.007);
+  if (f.hook > 0)
+    add(sphere(P(0.112, 0.074, 0), 0.0062 * k * (0.9 + 0.1 * f.hook)), 0.006);
+  add(
+    ellipsoid(
+      P(tip - 0.001, base + 0.0085, 0),
+      S(0.0088, 0.0082, 0.0092 * f.noseTip),
+    ),
+    0.006,
+  );
   for (const z of [1, -1]) {
-    add(sphere(P(0.119, 0.046, z * 0.0122), 0.0082 * k), 0.006);
+    add(
+      ellipsoid(
+        P(tip - 0.011, base + 0.007, z * 0.0105 * f.noseTip),
+        S(0.0068, 0.0058, 0.0052),
+      ),
+      0.005,
+    );
     carve(
-      sphere(P(0.128 + nx, 0.0405, z * 0.0066), 0.0034 * k),
-      0.003,
+      ellipsoid(
+        P(tip - 0.0055, base + 0.0022, z * 0.0055 * f.noseTip),
+        S(0.0045, 0.0024, 0.0032),
+      ),
+      0.004,
       HEAD_REGION.nostril,
     );
   }
-
-  // The mouth: lips, the line between, the corners tucked in
+  // The mouth: thin, clean lips, their line a gentle bow; corners tucked.
+  // Their colour is painted by the shader, not tagged
+  const mouthY = 0.018;
   const l = f.lips;
+  const w = 0.0175 * f.mouth;
   add(
     ellipsoid(
-      P(0.108, 0.0285, 0),
-      S(0.0075, 0.0048 * l, 0.019),
-      basisEuler(0, 0, 0.3),
+      P(0.1005, mouthY + 0.0034 * l, 0),
+      S(0.0052, 0.0032 * l, w),
+      basisEuler(0, 0, 0.35),
     ),
-    0.005,
-    HEAD_REGION.lips,
+    0.004,
   );
   add(
     ellipsoid(
-      P(0.105, 0.0175, 0),
-      S(0.0082, 0.006 * l, 0.017),
-      basisEuler(0, 0, -0.25),
+      P(0.0975, mouthY - 0.0042 * l, 0),
+      S(0.0056, 0.004 * l, w * 0.86),
+      basisEuler(0, 0, -0.3),
     ),
-    0.005,
-    HEAD_REGION.lips,
+    0.004,
   );
   carve(
-    capsule(P(0.116, 0.0232, -0.017), P(0.116, 0.0232, 0.017), 0.0014 * k),
-    0.0025,
-    HEAD_REGION.lips,
+    capsule(
+      P(0.1045, mouthY, -w * 0.92),
+      P(0.1045, mouthY, w * 0.92),
+      0.0007 * k,
+    ),
+    0.0016,
   );
   for (const z of [1, -1])
-    carve(sphere(P(0.104, 0.0235, z * 0.021), 0.0028 * k), 0.005);
-  // The groove from the nose to the lip
-  carve(capsule(P(0.124, 0.034, 0), P(0.125, 0.043, 0), 0.0022 * k), 0.003);
-
-  // Ears: a shell with its bowl carved, the lobe below
-  for (const z of [1, -1]) {
-    const b = basisEuler(0, z * 0.35, 0.15);
-    add(
-      ellipsoid(P(-0.006, 0.072, z * 0.086), S(0.025, 0.033, 0.0095), b),
-      0.012,
-    );
     carve(
-      ellipsoid(P(-0.002, 0.074, z * 0.095), S(0.015, 0.021, 0.0075), b),
-      0.006,
+      sphere(P(0.0995, mouthY + 0.0004, z * (w + 0.0012)), 0.0022 * k),
+      0.004,
+    );
+  // The fold under the lower lip, above the chin
+  carve(
+    capsule(
+      P(0.094, mouthY - 0.0125, -0.008),
+      P(0.094, mouthY - 0.0125, 0.008),
+      0.0022 * k,
+    ),
+    0.006,
+  );
+
+  // Ears: a shell with its bowl carved, the rim rolled, the lobe below;
+  // between the brow and the nose's base, set back behind the jaw
+  for (const z of [1, -1]) {
+    const b = basisEuler(0, z * 0.32, 0.12);
+    add(ellipsoid(P(-0.012, 0.07, z * 0.081), S(0.023, 0.032, 0.008), b), 0.01);
+    carve(
+      ellipsoid(P(-0.009, 0.072, z * 0.0885), S(0.0145, 0.022, 0.006), b),
+      0.004,
       HEAD_REGION.earInner,
     );
-    add(sphere(P(0.0, 0.046, z * 0.086), 0.0075 * k), 0.006);
+    // The tragus, over the hole
+    add(sphere(P(0.004, 0.064, z * 0.08), 0.0045 * k), 0.004);
+    add(sphere(P(-0.008, 0.045, z * 0.083), 0.0068 * k), 0.006);
   }
 
   // The neck, down into the torso
   add(
     roundCone(
-      P(-0.02, 0.025, 0),
+      P(-0.022, 0.03, 0),
       neckBase,
-      0.044 * k * girth,
+      0.042 * k * girth,
       0.05 * k * girth,
     ),
     0.03,
   );
   return new Sculpture(steps);
+}
+
+/** A point moved onto a field's surface along its gradient */
+function ontoSurface(field: Sculpture, p: THREE.Vector3, lift = 0) {
+  const e = 0.0002;
+  for (let i = 0; i < 6; i += 1) {
+    const d = field.distance(p.x, p.y, p.z) - lift;
+    const g = new THREE.Vector3(
+      field.distance(p.x + e, p.y, p.z) - field.distance(p.x - e, p.y, p.z),
+      field.distance(p.x, p.y + e, p.z) - field.distance(p.x, p.y - e, p.z),
+      field.distance(p.x, p.y, p.z + e) - field.distance(p.x, p.y, p.z - e),
+    ).normalize();
+    p.addScaledVector(g, -d);
+  }
+  return p;
+}
+
+/**
+ * A tube along points, its radius varying along it and its section an
+ * ellipse (`flat` < 1 flattens it against `up`): lids, lashes, brows.
+ * Tagged with one region for the head's shader.
+ */
+function ribbon(
+  points: THREE.Vector3[],
+  radius: (t: number) => number,
+  up: (t: number) => THREE.Vector3,
+  region: [number, number, number, number],
+  flat = 1,
+  sides = 10,
+) {
+  const n = points.length;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const regions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const t = i / (n - 1);
+    const a = points[Math.max(0, i - 1)];
+    const b = points[Math.min(n - 1, i + 1)];
+    const tangent = b.clone().sub(a).normalize();
+    const u = up(t)
+      .clone()
+      .sub(tangent.clone().multiplyScalar(up(t).dot(tangent)))
+      .normalize();
+    const v = tangent.clone().cross(u).normalize();
+    const r = radius(t);
+    for (let j = 0; j < sides; j += 1) {
+      const angle = (j / sides) * Math.PI * 2;
+      const nu = Math.cos(angle) * flat;
+      const nv = Math.sin(angle);
+      const normal = u
+        .clone()
+        .multiplyScalar(Math.cos(angle) / Math.max(flat, 0.05))
+        .addScaledVector(v, nv)
+        .normalize();
+      const pos = points[i]
+        .clone()
+        .addScaledVector(u, nu * r)
+        .addScaledVector(v, nv * r);
+      positions.push(pos.x, pos.y, pos.z);
+      normals.push(normal.x, normal.y, normal.z);
+      regions.push(...region);
+    }
+  }
+  for (let i = 0; i + 1 < n; i += 1)
+    for (let j = 0; j < sides; j += 1) {
+      const a = i * sides + j;
+      const b = i * sides + ((j + 1) % sides);
+      // Wound so the outside faces out
+      indices.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute('region', new THREE.Float32BufferAttribute(regions, 4));
+  g.setIndex(indices);
+  return g;
+}
+
+const SKIN_REGION: [number, number, number, number] = [0, 0, 0, 0];
+const BROW_REGION: [number, number, number, number] = [0, 1, 0, 0];
+/** Lashes and the lash line: the shader's darkest */
+const LASH_REGION: [number, number, number, number] = [0, 0, 0, 1];
+
+/**
+ * The parts too fine for the field: each eye's lids rolled along the
+ * opening's edges, the lash line along the upper one, and the brows, laid
+ * on the sculpted skin. Built as tubes, so their edges stay crisp.
+ */
+export function faceParts(index: number, k: number, field: Sculpture) {
+  const f = faceOf(index);
+  const eye = eyes(index, k);
+  const open = eyeOpening(f);
+  const parts: THREE.BufferGeometry[] = [];
+  const forward = new THREE.Vector3(1, 0, 0);
+  for (const c of eye.centres) {
+    const outward = Math.sign(c.z);
+    const R = eye.radius + 0.0008 * k;
+    const edge = (t: number, which: 'upper' | 'lower', out = 0) => {
+      const dy = (which === 'upper' ? open.upper(t) : open.lower(t)) * k;
+      const dz = outward * t * open.half * k;
+      // On the eyeball, a little proud of it
+      const dx = Math.sqrt(Math.max(0, R * R - dy * dy - dz * dz));
+      return new THREE.Vector3(c.x + dx + out, c.y + dy, c.z + dz);
+    };
+    const line = (
+      which: 'upper' | 'lower',
+      from: number,
+      to: number,
+      out = 0,
+    ) =>
+      Array.from({ length: 25 }, (_, i) =>
+        edge(from + ((to - from) * i) / 24, which, out),
+      );
+    // The upper lid: thick, rolled over the eye
+    parts.push(
+      ribbon(
+        line('upper', -1, 1, 0.0004 * k),
+        (t) => (0.0012 + 0.0012 * Math.sin(Math.PI * t)) * k,
+        () => forward,
+        SKIN_REGION,
+        0.9,
+      ),
+    );
+    // The lower lid: a fine rim
+    parts.push(
+      ribbon(
+        line('lower', -1, 1, 0.0002 * k),
+        (t) => (0.0008 + 0.0009 * Math.sin(Math.PI * t)) * k,
+        () => forward,
+        SKIN_REGION,
+        0.9,
+      ),
+    );
+    // The lash line: dark, along the upper edge, flicking out at the
+    // outer corner
+    // On the lower front of the upper lid, where lashes grow
+    const lash = line('upper', -0.85, 1, 0.0026 * k).map((q, i) =>
+      q.add(
+        new THREE.Vector3(0, -0.0013 * k * Math.sin((Math.PI * i) / 24), 0),
+      ),
+    );
+    const corner = edge(1, 'upper', 0.001 * k);
+    lash.push(
+      corner
+        .clone()
+        .add(new THREE.Vector3(-0.001 * k, 0.0012 * k, outward * 0.0028 * k)),
+    );
+    parts.push(
+      ribbon(
+        lash,
+        (t) =>
+          (0.0009 + 0.0011 * Math.sin(Math.PI * Math.min(1, t * 1.15))) * k,
+        () => new THREE.Vector3(0, 1, 0),
+        LASH_REGION,
+        0.55,
+        8,
+      ),
+    );
+    // The brow: a tapered stroke over the ridge, thick at the inner end,
+    // its arch per face, laid on the skin
+    const brow: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i += 1) {
+      const t = i / 20;
+      const z = c.z + outward * (-0.016 + 0.034 * t) * k;
+      const arch = Math.sin(Math.PI * Math.min(1, t * 1.25)) * 0.0045 * f.arch;
+      const y = c.y + (0.0175 + arch - 0.003 * t * t) * k;
+      brow.push(
+        ontoSurface(field, new THREE.Vector3(c.x + 0.03 * k, y, z), 0.0009 * k),
+      );
+    }
+    parts.push(
+      ribbon(
+        brow,
+        (t) => (0.003 - 0.0019 * t) * k * f.brow + 0.0004 * k,
+        () => forward,
+        BROW_REGION,
+        0.32,
+        10,
+      ),
+    );
+  }
+  return parts;
 }
 
 /** A sculpture's mesh, each vertex tagged with its region */
@@ -396,16 +677,17 @@ export function meshHead(
   girth: number,
 ) {
   const sculpture = sculptHead(index, k, neckBase, girth);
-  return meshTagged(
+  const skin = meshTagged(
     sculpture,
     [
       Math.min(-0.14 * k, neckBase[0] - 0.08 * k),
       Math.min(-0.1 * k, neckBase[1] - 0.08 * k),
       -0.13 * k,
     ],
-    [0.18 * k, 0.23 * k, 0.13 * k],
-    0.0042 * k,
+    [0.17 * k, 0.23 * k, 0.13 * k],
+    0.003 * k,
   );
+  return mergeGeometries([skin, ...faceParts(index, k, sculpture)])!;
 }
 
 /** An eyeball, its pupil looking along +x */
@@ -418,8 +700,12 @@ export function eyeGeometry(radius: number) {
 // Hair --------------------------------------------------------------------
 
 /**
- * A hair style, sculpted round the cranium: a cap above the hairline and
- * clumps for its volume, cut back wherever a helmet sits
+ * A hair style, sculpted as hair is cut and combed: a thin layer over the
+ * scalp above the hairline, then locks laid on it, each a tapering strand
+ * of clumped hair following the skull from where it grows to where it
+ * ends, a little lifted, blended only lightly into its neighbours so the
+ * grooves between them stay. Curls are rings; a ponytail and a bun are
+ * gathered locks. Cut back wherever a helmet sits.
  */
 export function sculptHair(
   style: HairStyle,
@@ -438,94 +724,278 @@ export function sculptHair(
     random = (random * 9301 + 49297) % 233280;
     return random / 233280;
   };
-  const thick = style === 'curly' ? 0.024 : style === 'messy' ? 0.014 : 0.01;
-  // The cap: the cranium grown by the hair's thickness, above a hairline
-  // over the forehead, round the temples and above the ears
+  // A direction on the skull to the point that far out on it
+  const on = (d: THREE.Vector3, lift: number): Vec3 => {
+    const n = d.clone().normalize();
+    return [
+      head.c[0] + n.x * (head.r[0] + lift * k),
+      head.c[1] + n.y * (head.r[1] + lift * k),
+      head.c[2] + n.z * (head.r[2] + lift * k),
+    ];
+  };
+  /**
+   * A lock from direction `a` to `b` over the skull: segments along the
+   * arc, thick where it grows, thin at its tip, lifted off the scalp and
+   * then lying on it; `curl` bends its tip away from the skull
+   */
+  const lock = (
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    r0: number,
+    r1: number,
+    lift: number,
+    curl = 0,
+    blend = 0.004,
+  ) => {
+    const n = 5;
+    let previous: Vec3 | null = null;
+    let previousR = 0;
+    for (let i = 0; i <= n; i += 1) {
+      const t = i / n;
+      const d = a.clone().lerp(b, t);
+      const h = lift * (1 - 0.55 * t) + curl * t * t;
+      const p = on(d, h);
+      const r = (r0 + (r1 - r0) * t) * k;
+      if (previous) add(roundCone(previous, p, previousR, r), blend);
+      previous = p;
+      previousR = r;
+    }
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  // Directions on the skull: the crown, the hairline round the face
+  const crown = V(-0.45, 0.9, 0);
+  const hairline = (z: number) => V(0.9, 0.42 - 0.25 * z * z, z * 0.9);
+  const thick = style === 'curly' ? 0.017 : 0.0055;
+  // The layer over the scalp, under the locks: no scalp shows between them
   const cap = ellipsoid(head.c, [
     head.r[0] + thick * k,
     head.r[1] + thick * k,
     head.r[2] + thick * k,
   ]);
-  const hairline = halfSpace(P(0.0, 0.1, 0), [0.62, -1, 0]);
-  const nape = halfSpace(P(0, 0.025, 0), [0.3, -1, 0]);
-  add(intersect([cap, hairline, nape], 0.012 * k), 0);
-  // Volume: locks over the crown and sides
-  const clumps = style === 'curly' ? 60 : style === 'messy' ? 22 : 9;
-  for (let i = 0; i < clumps; i += 1) {
-    const u = rand() * Math.PI * 2;
-    const v = 0.15 + rand() * 0.75;
-    const dir = new THREE.Vector3(
-      Math.cos(u) * Math.sin(v * Math.PI * 0.6) * 0.95,
-      Math.cos(v * Math.PI * 0.6),
-      Math.sin(u) * Math.sin(v * Math.PI * 0.6),
-    );
-    // Not over the face
-    if (dir.x > 0.55 && dir.y < 0.75) continue;
-    const r =
-      (style === 'curly' ? 0.022 : style === 'messy' ? 0.026 : 0.03) *
-      k *
-      (0.8 + rand() * 0.4);
-    // Sunk into the cap: each clump only swells it, a lock not a lump
-    const sink = style === 'curly' ? thick * k * 0.4 : -r * 0.55;
-    const c: Vec3 = [
-      head.c[0] + dir.x * (head.r[0] + sink),
-      head.c[1] + dir.y * (head.r[1] + sink),
-      head.c[2] + dir.z * (head.r[2] + sink),
-    ];
-    if (c[1] < 0.06 * k && c[0] > -0.02 * k) continue;
-    add(sphere(c, r), style === 'curly' ? 0.006 : 0.03);
+  const front = halfSpace(P(0.0, 0.096, 0), [0.55, -1, 0]);
+  const nape = halfSpace(P(0, 0.03, 0), [0.32, -1, 0]);
+  // Over the ears the hairline rises, and the sideburns come down in front
+  const ears = (z: number) =>
+    ellipsoid(P(-0.005, 0.068, z * 0.088), scaled([0.032, 0.032, 0.03], k));
+  // The forehead stands proud of the cranium: the hair follows it there
+  add(intersect([cap, front, nape], 0.016 * k), 0);
+  add(intersect([forehead(k, thick), front], 0.012 * k), 0.02);
+  steps.push({ shape: ears(1), k: 0.01 * k, tag: 0, carve: true });
+  steps.push({ shape: ears(-1), k: 0.01 * k, tag: 0, carve: true });
+
+  if (style === 'short' || style === 'messy') {
+    // Combed forward and up from the crown, swept to the right, the
+    // fringe lifting into a quiff; the sides and back short and neat
+    const wild = style === 'messy' ? 1 : 0;
+    for (let i = 0; i < 26; i += 1) {
+      const z = -0.95 + (1.9 * i) / 25 + (rand() - 0.5) * 0.08;
+      const start = crown.clone().add(V(rand() * 0.15, 0, z * 0.25));
+      // Ending just behind the hairline, lifted: the fringe stands up and
+      // back, never over the forehead
+      const end = hairline(z).add(
+        V(-0.12, 0.2 + wild * rand() * 0.15, -0.15 * (1 - Math.abs(z))),
+      );
+      lock(
+        start,
+        end,
+        0.013 + rand() * 0.004,
+        0.007,
+        0.01 + rand() * 0.004 + wild * 0.006,
+        0.012 + wild * rand() * 0.012,
+      );
+    }
+    for (let i = 0; i < 22; i += 1) {
+      // Sides and back: from the crown down, short
+      const a = Math.PI * (0.25 + (1.5 * i) / 21);
+      const start = crown.clone().add(V(-0.1, 0, 0));
+      const end = V(
+        Math.cos(a) * 0.6 - 0.25,
+        -0.05 + wild * rand() * 0.1,
+        Math.sin(a) * 1.0,
+      );
+      if (end.x > 0.1) continue;
+      lock(
+        start,
+        end,
+        0.012,
+        0.005,
+        0.009 + wild * 0.004,
+        wild * rand() * 0.01,
+      );
+    }
   }
-  // A fringe swept to one side for the short and messy cuts
-  if (style === 'short' || style === 'messy')
-    add(
-      ellipsoid(
-        P(0.085, 0.165, 0.02),
-        scaled([0.04, 0.022, 0.06], k),
-        basisEuler(0.3, 0, -0.5),
-      ),
-      0.02,
-    );
-  if (style === 'ponytail') {
-    add(sphere(P(-0.105, 0.09, 0), 0.02 * k), 0.01);
-    add(
-      roundCone(P(-0.11, 0.085, 0), P(-0.16, -0.02, 0), 0.026 * k, 0.012 * k),
-      0.015,
-    );
-    add(
-      roundCone(P(-0.16, -0.02, 0), P(-0.15, -0.09, 0), 0.012 * k, 0.005 * k),
-      0.012,
-    );
-  }
-  if (style === 'bun') add(sphere(P(-0.112, 0.07, 0), 0.034 * k), 0.012);
-  if (style === 'long') {
-    // Falling behind the neck to the shoulders
-    add(
-      roundBox(
-        P(-0.085, -0.02, 0),
-        scaled([0.035, 0.1, 0.08], k),
-        0.03 * k,
-        basisEuler(0, 0, 0.35),
-      ),
-      0.04,
-    );
-    for (const z of [1, -1])
+
+  if (style === 'curly') {
+    // Tight coils all over, each a fat ring standing off the scalp, close
+    // enough to merge into a springy mass
+    for (let i = 0; i < 300; i += 1) {
+      const u = rand() * Math.PI * 2;
+      const v = Math.acos(1 - rand() * 1.35);
+      const d = V(
+        Math.sin(v) * Math.cos(u),
+        Math.cos(v),
+        Math.sin(v) * Math.sin(u),
+      );
+      // Not over the face, nor below the nape
+      if (d.x > 0.62 && d.y < 0.55) continue;
+      if (d.y < -0.05) continue;
+      // A coil seen end on: a plump ring whose hole is all but closed
+      const c = on(d, 0.016 + rand() * 0.006);
+      const R = (0.0052 + rand() * 0.0025) * k;
       add(
-        roundCone(
-          P(-0.03, 0.06, z * 0.088),
-          P(-0.07, -0.08, z * 0.07),
-          0.02 * k,
-          0.012 * k,
+        torus(c, R, R * 0.95, basisEuler(rand() * 3, rand() * 3, rand() * 3)),
+        0.0025,
+      );
+    }
+  }
+
+  // Under a helmet, ponytails and buns are tied low, below its rim
+  const covered = helmet !== 'none';
+  // Pulled back: every lock from the hairline over the skull to the tie
+  const pulledBack = (tie: THREE.Vector3) => {
+    // Under a helmet, only what shows below its rim at the back: the hair
+    // gathered from behind the ears down to the low tie
+    if (covered) {
+      for (let i = 0; i < 14; i += 1) {
+        const a = Math.PI * (0.72 + (0.56 * i) / 13);
+        const start = V(Math.cos(a) * 0.8, 0.15, Math.sin(a) * 0.9);
+        lock(start, tie, 0.011, 0.009, 0.007, 0, 0.006);
+      }
+      return;
+    }
+    for (let i = 0; i < 24; i += 1) {
+      const z = -1 + (2 * i) / 23;
+      const start = hairline(z).add(V(-0.08, 0, 0));
+      lock(
+        start,
+        tie.clone().add(V(0, 0, z * 0.12)),
+        0.011,
+        0.008,
+        0.007,
+        0,
+        0.005,
+      );
+    }
+    for (let i = 0; i < 12; i += 1) {
+      // Over the ears and the nape, up to the tie
+      const a = Math.PI * (0.55 + (0.9 * i) / 11);
+      const start = V(Math.cos(a) * 0.7, 0.05, Math.sin(a) * 1.1);
+      lock(start, tie, 0.011, 0.008, 0.006, 0, 0.005);
+    }
+  };
+
+  if (style === 'ponytail') {
+    const tie = covered ? V(-0.8, -0.9, 0) : V(-1, 0.12, 0);
+    pulledBack(tie);
+    // The band round the tie, then the tail: thick locks gathered there,
+    // falling and swinging out a little behind the neck
+    const root = on(tie, 0.012);
+    add(sphere(root, 0.019 * k), 0.004);
+    for (let i = 0; i < 9; i += 1) {
+      const a = (i / 9) * Math.PI * 2;
+      const dz = Math.cos(a) * 0.009;
+      const dx = Math.sin(a) * 0.006;
+      const start: Vec3 = [
+        root[0] - 0.01 * k + dx * k,
+        root[1],
+        root[2] + dz * k,
+      ];
+      const mid: Vec3 = [
+        root[0] - (0.04 + rand() * 0.008) * k,
+        root[1] - 0.06 * k,
+        root[2] + dz * 1.3 * k,
+      ];
+      const tip: Vec3 = [
+        root[0] - (0.035 + rand() * 0.02) * k,
+        root[1] - (0.15 + rand() * 0.03) * k,
+        root[2] + dz * 0.6 * k,
+      ];
+      add(roundCone(start, mid, 0.011 * k, 0.01 * k), 0.006);
+      add(roundCone(mid, tip, 0.01 * k, 0.003 * k), 0.006);
+    }
+  }
+
+  if (style === 'bun') {
+    const tie = covered ? V(-0.8, -0.85, 0) : V(-0.9, 0.42, 0);
+    pulledBack(tie);
+    // The bun: a coil of hair wound round itself, a fist's size
+    const c = on(tie, 0.036);
+    add(sphere(c, 0.026 * k), 0.006);
+    for (let i = 0; i < 4; i += 1)
+      add(
+        torus(
+          c,
+          (0.024 - i * 0.005) * k,
+          (0.009 - i * 0.0012) * k,
+          basisEuler(0.35 * i, 0.5 * i, 1.3 + i * 0.4),
         ),
-        0.03,
+        0.004,
       );
   }
+
+  if (style === 'long') {
+    // Parted on one side, falling past the ears to below the shoulders,
+    // tucked behind them, locks framing the face
+    const part = V(0.3, 1, 0.25);
+    for (let i = 0; i < 30; i += 1) {
+      const side = i % 2 ? 1 : -1;
+      const a = Math.PI * (0.15 + (0.85 * Math.floor(i / 2)) / 14);
+      const end = V(Math.cos(a) * 0.9 - 0.1, 0.0, side * Math.sin(a) * 1.05);
+      lock(part, end, 0.013, 0.011, 0.01, 0, 0.005);
+      // Then down from there, hanging and waving
+      const top = on(end, 0.008);
+      const bottom: Vec3 = [
+        top[0] - (0.03 + rand() * 0.02) * k,
+        top[1] - (0.16 + rand() * 0.04) * k,
+        top[2] + side * (0.004 + rand() * 0.01) * k,
+      ];
+      const mid: Vec3 = [
+        (top[0] + bottom[0]) / 2 - 0.006 * k,
+        (top[1] + bottom[1]) / 2,
+        (top[2] + bottom[2]) / 2 + side * 0.008 * k,
+      ];
+      if (top[0] > 0.02 * k) continue;
+      add(roundCone(top, mid, 0.012 * k, 0.01 * k), 0.006);
+      add(roundCone(mid, bottom, 0.01 * k, 0.003 * k), 0.006);
+    }
+  }
+
   const helmetShape = helmetVolume(helmet, k);
   if (helmetShape)
     steps.push({ shape: helmetShape, k: 0.003 * k, tag: 0, carve: true });
   return new Sculpture(steps);
 }
 
-/** Moustache or beard, the hair's colour */
+/** Smooth lumps about a centimetre across, -1 to 1: tufts of beard */
+function lumps(x: number, y: number, z: number) {
+  const f = 110;
+  const hash = (i: number, j: number, l: number) => {
+    const h = Math.sin(i * 127.1 + j * 311.7 + l * 74.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const [px, py, pz] = [x * f, y * f, z * f];
+  const [i, j, l] = [Math.floor(px), Math.floor(py), Math.floor(pz)];
+  const s = (t: number) => t * t * (3 - 2 * t);
+  const [u, v, w] = [s(px - i), s(py - j), s(pz - l)];
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const c = (a: number, b: number, d: number) => hash(i + a, j + b, l + d);
+  return (
+    lerp(
+      lerp(lerp(c(0, 0, 0), c(1, 0, 0), u), lerp(c(0, 1, 0), c(1, 1, 0), u), v),
+      lerp(lerp(c(0, 0, 1), c(1, 0, 1), u), lerp(c(0, 1, 1), c(1, 1, 1), u), v),
+      w,
+    ) *
+      2 -
+    1
+  );
+}
+
+/**
+ * Moustache or beard, the hair's colour, grown on the face itself: the
+ * skin's own surface lifted by the hair's thickness, kept to where a beard
+ * grows (the jaw, the chin, the upper lip, up the cheeks to a line from
+ * the sideburns), the lips left clear. It follows the face it grows on.
+ */
 export function sculptFacialHair(
   kind: FacialHair,
   index: number,
@@ -533,39 +1003,62 @@ export function sculptFacialHair(
 ): Sculpture | null {
   if (kind === 'none' || kind === 'stubble') return null;
   const f = faceOf(index);
-  const steps: Step[] = [];
-  const add = (shape: Primitive, k0: number) =>
-    steps.push({ shape, k: k0 * k, tag: 0 });
+  // The face alone, its neck no matter
+  const face = sculptHead(index, k, [-0.03 * k, -0.09 * k, 0], 1);
   const P = (x: number, y: number, z: number): Vec3 => [x * k, y * k, z * k];
-  // The moustache over the upper lip, thicker in the middle
-  add(
-    roundCone(P(0.122, 0.027, -0.025), P(0.13, 0.03, 0), 0.0055 * k, 0.008 * k),
-    0.006,
+  const mouthY = 0.018;
+  const w = 0.0175 * f.mouth;
+  // Lifted by the hair's thickness, tufted: a lumpy surface, not a mask
+  const grown = (t: number): Primitive => ({
+    centre: P(0.06, 0.02, 0),
+    radius: 0.12 * k,
+    distance: (x, y, z) => {
+      const tuft = lumps(x / k, y / k, z / k);
+      return face.distance(x, y, z) - (t + 0.0011 * tuft) * k;
+    },
+  });
+  const steps: Step[] = [];
+  // The moustache: a band over the upper lip, from under the nose to the
+  // lip's edge, thick in the middle, drooping past the corners
+  const band: Primitive = {
+    centre: P(0.1, mouthY, 0),
+    radius: Infinity,
+    distance: (_x, y, z) => {
+      const u = Math.min(1.4, Math.abs(z) / (w * k));
+      // Its lower edge droops past the corners, its upper edge thins there
+      const bottom = (mouthY + 0.0058 - 0.0055 * u * u) * k;
+      const top = (mouthY + 0.0165 - 0.006 * u * u) * k;
+      return Math.max(bottom - y, y - top, Math.abs(z) - (w + 0.005) * k);
+    },
+  };
+  const moustache = intersect(
+    [grown(0.0042), band, halfSpace(P(0.088, 0, 0), [-1, 0, 0])],
+    0.0025 * k,
   );
-  add(
-    roundCone(P(0.13, 0.03, 0), P(0.122, 0.027, 0.025), 0.008 * k, 0.0055 * k),
-    0.006,
-  );
+  steps.push({ shape: moustache, k: 0.002 * k, tag: 0 });
   if (kind === 'beard') {
-    // Round the jaw and the chin, leaving the lips clear
-    add(
-      ellipsoid(P(0.083, -0.025, 0), scaled([0.04, 0.035, 0.048 * f.jaw], k)),
-      0.012,
+    // Over the jaw and chin, up the cheeks to the line from the
+    // sideburns to the moustache, the throat's top under the jaw
+    const beard = intersect(
+      [
+        grown(0.006),
+        // Below the cheek line, rising towards the ears
+        halfSpace(P(0, 0.07, 0), [0.44, 1, 0]),
+        // In front of the ears, the sideburns slanting forward downwards
+        halfSpace(P(0.004, 0.05, 0), [-1, -0.35, 0]),
+        // Under the chin, but not far down the throat
+        halfSpace(P(0.05, -0.04, 0), [-0.5, -1, 0]),
+      ],
+      0.008 * k,
     );
-    for (const z of [1, -1])
-      add(
-        roundCone(
-          P(0.09, -0.01, z * 0.04),
-          P(0.015, 0.045, z * 0.068 * f.jaw),
-          0.016 * k,
-          0.012 * k,
-        ),
-        0.015,
-      );
-    // Clear the mouth
+    steps.push({ shape: beard, k: 0.004 * k, tag: 0 });
+    // The lips clear, and a little round them
     steps.push({
-      shape: ellipsoid(P(0.12, 0.012, 0), scaled([0.02, 0.016, 0.03], k)),
-      k: 0.004 * k,
+      shape: ellipsoid(
+        P(0.106, mouthY - 0.0015, 0),
+        scaled([0.008, 0.0058, w + 0.0012], k),
+      ),
+      k: 0.002 * k,
       tag: 0,
       carve: true,
     });

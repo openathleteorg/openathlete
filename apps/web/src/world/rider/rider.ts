@@ -14,7 +14,7 @@ import {
 } from './anatomy';
 import { meshBody } from './body';
 import { meshHand, meshShoe, mirrorZ, shoeSoleTop } from './extremities';
-import { sculptGlasses, sculptHelmet } from './gear';
+import { glassesGeometry, helmetGeometry } from './gear';
 import {
   eyeGeometry,
   eyes,
@@ -22,6 +22,7 @@ import {
   meshTagged,
   sculptFacialHair,
   sculptHair,
+  sculptHead,
 } from './head';
 import {
   bodyLengths,
@@ -29,6 +30,7 @@ import {
   eyeMaterial,
   hairMaterial,
   headMaterial,
+  helmetMaterial,
   lensMaterial,
   regionMaterial,
   shoeMaterial,
@@ -203,18 +205,19 @@ export function buildRider(spec: RiderSpec): RiderModel {
   );
   if (beard) attach(BONE.head, new THREE.Mesh(beard, hairLook));
 
-  const helmet = cached(`helmet|${spec.helmet.style}|${k.toFixed(3)}`, () => {
-    const sculpture = sculptHelmet(spec.helmet.style, k);
-    return sculpture
-      ? meshTagged(
-          sculpture,
-          [-0.26 * k, -0.08 * k, -0.15 * k],
-          [0.2 * k, 0.27 * k, 0.15 * k],
-          0.0045 * k,
-          0,
-        )
-      : null;
-  });
+  // The face the straps and the glasses are fitted to
+  const headField = sculptHead(
+    spec.face,
+    k,
+    [neckBase.x, neckBase.y, neckBase.z],
+    body.girth,
+  );
+  const fitTo = (x: number, y: number, z: number) =>
+    headField.distance(x, y, z);
+  const helmet = cached(
+    `helmet|${spec.helmet.style}|${spec.face}|${bodyKey(spec)}`,
+    () => helmetGeometry(spec.helmet.style, k, fitTo),
+  );
   if (helmet) {
     const colours = [
       spec.helmet.colour,
@@ -227,19 +230,19 @@ export function buildRider(spec: RiderSpec): RiderModel {
       new THREE.Mesh(
         helmet,
         own(
-          regionMaterial(
+          helmetMaterial(
             colours,
             spec.helmet.style === 'classic'
               ? {
-                  roughness: 0.85,
-                  sheen: 0.5,
+                  roughness: 0.88,
+                  sheen: 0.6,
+                  sheenRoughness: 0.6,
                   sheenColor: new THREE.Color(1, 1, 1),
                 }
-              : { roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.15 },
-            'helmet',
+              : { roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.08 },
             {
               colour: spec.helmet.accent,
-              width: (spec.helmet.style === 'classic' ? 0.012 : 0.007) * k,
+              width: (spec.helmet.style === 'classic' ? 0.012 : 0.006) * k,
             },
           ),
         ),
@@ -248,20 +251,8 @@ export function buildRider(spec: RiderSpec): RiderModel {
   }
 
   const glasses = cached(
-    `glasses|${spec.glasses.style}|${spec.face}|${k.toFixed(3)}`,
-    () => {
-      const sculpture = sculptGlasses(spec.glasses.style, spec.face, k);
-      if (!sculpture) return null;
-      return {
-        frame: meshTagged(
-          sculpture.frame,
-          headBox.min,
-          headBox.max,
-          0.0018 * k,
-        ),
-        lens: meshTagged(sculpture.lens, headBox.min, headBox.max, 0.0018 * k),
-      };
-    },
+    `glasses|${spec.glasses.style}|${spec.face}|${bodyKey(spec)}`,
+    () => glassesGeometry(spec.glasses.style, spec.face, k, fitTo),
   );
   if (glasses) {
     attach(
@@ -274,8 +265,10 @@ export function buildRider(spec: RiderSpec): RiderModel {
               spec.glasses.frame,
               THREE.SRGBColorSpace,
             ),
-            roughness: 0.3,
-            clearcoat: 1,
+            // Moulded nylon: satin, a soft clearcoat
+            roughness: 0.4,
+            clearcoat: 0.6,
+            clearcoatRoughness: 0.2,
           }),
         ),
       ),
@@ -289,23 +282,42 @@ export function buildRider(spec: RiderSpec): RiderModel {
   // Hands on the hoods, shoes on the pedals
   const hand = cached(`hand|${s.toFixed(3)}`, () => meshHand(s));
   const handRight = cached(`handR|${s.toFixed(3)}`, () => mirrorZ(hand));
+  // Nails: the skin, paler and pinker
+  const nailOf = (hex: number) =>
+    new THREE.Color()
+      .setHex(hex, THREE.SRGBColorSpace)
+      .lerp(new THREE.Color(1, 0.86, 0.84), 0.45)
+      .getHex(THREE.SRGBColorSpace);
+  // Glove, bare fingers, the palm's darker leather, the wrist strap, nails
+  const shade = (hex: number, by: number) =>
+    new THREE.Color()
+      .setHex(hex, THREE.SRGBColorSpace)
+      .multiplyScalar(by)
+      .getHex(THREE.SRGBColorSpace);
   const gloveColours = spec.gloves
     ? [
         spec.gloves.colour,
         spec.skin,
-        new THREE.Color()
-          .setHex(spec.gloves.colour, THREE.SRGBColorSpace)
-          .multiplyScalar(0.7)
-          .getHex(THREE.SRGBColorSpace),
+        shade(spec.gloves.colour, 0.55),
+        shade(spec.gloves.colour, 0.75),
+        nailOf(spec.skin),
       ]
-    : [spec.skin, spec.skin, spec.skin];
+    : [
+        spec.skin,
+        spec.skin,
+        shade(spec.skin, 0.94),
+        spec.skin,
+        nailOf(spec.skin),
+      ];
   const handLook = own(
     regionMaterial(
       gloveColours,
+      // Lycra and synthetic leather: matte, a soft sheen at grazing angles
       {
-        roughness: 0.6,
-        sheen: 0.4,
-        sheenColor: new THREE.Color(0.7, 0.7, 0.7),
+        roughness: 0.82,
+        sheen: 0.35,
+        sheenRoughness: 0.8,
+        sheenColor: new THREE.Color(0.55, 0.55, 0.55),
       },
       'hand',
     ),

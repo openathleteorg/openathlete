@@ -10,6 +10,7 @@ import {
   basisAlong,
   ellipsoid,
   roundCone,
+  smin,
   sphere,
 } from './sdf';
 
@@ -57,11 +58,109 @@ export interface BodyMesh {
   geometry: THREE.BufferGeometry;
 }
 
-export function sculptBody(body: Proportions, rest: Pose): Sculpture {
+/** A sculpture's bounding sphere, from its steps' own */
+function bounds(sculpture: Sculpture) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const { shape } of sculpture.steps)
+    for (let k = 0; k < 3; k += 1) {
+      min[k] = Math.min(min[k], shape.centre[k] - shape.radius);
+      max[k] = Math.max(max[k], shape.centre[k] + shape.radius);
+    }
+  const centre: Vec3 = [
+    (min[0] + max[0]) / 2,
+    (min[1] + max[1]) / 2,
+    (min[2] + max[2]) / 2,
+  ];
+  const radius =
+    Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+  return { centre, radius };
+}
+
+/** A limb joined to the torso: where, and how softly */
+interface Join {
+  part: Sculpture;
+  tag: number;
+  /** The joint the limb grows from */
+  anchor: THREE.Vector3;
+  /** Blend radius at the joint, and away from it */
+  near: number;
+  far: number;
+  /** Distances from the anchor over which the blend narrows, m */
+  from: number;
+  to: number;
+}
+
+/**
+ * The body as a torso with limbs joined on. Melting every part into the
+ * whole with one blend radius webs whatever comes close: the upper arm to
+ * the ribs under the armpit, the thigh to the belly. Here each limb melts
+ * into the torso only round its own joint (the deltoid's cap, the hip's
+ * crease) and stays apart from it everywhere else, as a real arm does.
+ */
+export class Body {
+  private readonly joinBounds;
+
+  constructor(
+    readonly torso: Sculpture,
+    readonly joins: Join[],
+  ) {
+    this.joinBounds = joins.map((j) => bounds(j.part));
+  }
+
+  private blendAt(join: Join, x: number, y: number, z: number) {
+    const d = Math.hypot(
+      x - join.anchor.x,
+      y - join.anchor.y,
+      z - join.anchor.z,
+    );
+    const t = Math.min(1, Math.max(0, (d - join.from) / (join.to - join.from)));
+    return join.near + (join.far - join.near) * t * t * (3 - 2 * t);
+  }
+
+  distance(x: number, y: number, z: number): number {
+    let d = this.torso.distance(x, y, z);
+    for (let i = 0; i < this.joins.length; i += 1) {
+      const join = this.joins[i];
+      const b = this.joinBounds[i];
+      const dx = x - b.centre[0];
+      const dy = y - b.centre[1];
+      const dz = z - b.centre[2];
+      const bound = Math.sqrt(dx * dx + dy * dy + dz * dz) - b.radius;
+      // The blend here, small away from the joint: it alone decides
+      // whether the limb can still touch the union
+      const k = this.blendAt(join, x, y, z);
+      if (bound > d + k) continue;
+      d = smin(d, join.part.distance(x, y, z), k);
+    }
+    return d;
+  }
+
+  /** The part a surface point is on: the nearest */
+  tag(x: number, y: number, z: number): number {
+    let best = Math.abs(this.torso.distance(x, y, z));
+    let tag: number = TAG.torso;
+    for (const join of this.joins) {
+      const d = Math.abs(join.part.distance(x, y, z));
+      if (d < best) {
+        best = d;
+        tag = join.tag;
+      }
+    }
+    return tag;
+  }
+}
+
+export function sculptBody(body: Proportions, rest: Pose): Body {
   const { s, girth: g } = body;
-  const steps: Step[] = [];
-  const add = (shape: Step['shape'], k: number, tag: number) =>
-    steps.push({ shape, k, tag });
+  // Each part sculpted on its own, joined at the end
+  const parts = new Map<number, Step[]>();
+  const add = (shape: Step['shape'], k: number, tag: number) => {
+    const steps = parts.get(tag) ?? [];
+    // The first shape of a part sets it: no blend with nothing
+    steps.push({ shape, k: steps.length ? k : 0, tag });
+    parts.set(tag, steps);
+  };
 
   // The torso, in the spine's frame: x up the spine, y the belly (forward
   // and down when leaning), z the left side
@@ -82,31 +181,39 @@ export function sculptBody(body: Proportions, rest: Pose): Sculpture {
     ellipsoid(c, [r[0] * s, r[1] * s * g, r[2] * s * g], torsoBasis);
   const R = body.torso / s;
 
-  add(E(T(0.02, -0.005, 0), [0.13, 0.1, 0.165]), 0, TAG.torso);
-  // Glutes: round, a cyclist's
+  // Pelvis and hips, narrower than the shoulders, the cyclist's small,
+  // firm glutes behind
+  add(E(T(0.02, -0.005, 0), [0.125, 0.084, 0.134]), 0, TAG.torso);
   for (const z of [-1, 1])
-    add(E(T(-0.005, -0.045, z * 0.07), [0.092, 0.072, 0.078]), 0.05, TAG.torso);
-  add(E(T(0.3 * R, 0.0, 0), [0.17, 0.098, 0.148]), 0.08, TAG.torso);
-  add(E(T(0.64 * R, 0.012, 0), [0.205, 0.118, 0.172]), 0.09, TAG.torso);
-  // The back: lats flaring under the shoulders, the traps up to the neck
+    add(E(T(0.0, -0.034, z * 0.052), [0.07, 0.05, 0.058]), 0.045, TAG.torso);
+  // Waist, then the ribcage tapering up into the shoulders: a lean
+  // athlete's torso, broader at the top than at the waist, not a box
+  add(E(T(0.3 * R, 0.0, 0), [0.17, 0.09, 0.128]), 0.08, TAG.torso);
+  add(E(T(0.62 * R, 0.008, 0), [0.2, 0.105, 0.148]), 0.09, TAG.torso);
+  // The shoulder girdle: wide, but thin top to bottom, so the shoulders
+  // slope down to the deltoids instead of squaring off
+  add(E(T(0.9 * R, -0.012, 0), [0.075, 0.072, 0.145]), 0.06, TAG.torso);
+  // The back: lats under the shoulder blades, kept inside the arms' line
   for (const z of [-1, 1])
-    add(E(T(0.7 * R, -0.035, z * 0.1), [0.15, 0.07, 0.085]), 0.06, TAG.torso);
-  add(E(T(0.9 * R, -0.05, 0), [0.11, 0.07, 0.15]), 0.07, TAG.torso);
-  // Chest
-  for (const z of [-1, 1])
-    add(E(T(0.8 * R, 0.07, z * 0.068), [0.08, 0.05, 0.078]), 0.05, TAG.torso);
-  // Neck base: the slope of the traps from the shoulders in
+    add(E(T(0.6 * R, -0.04, z * 0.075), [0.15, 0.055, 0.06]), 0.06, TAG.torso);
+  // Chest: flat and broad, a man's or a woman's under a tight jersey
+  add(E(T(0.8 * R, 0.055, 0), [0.085, 0.045, 0.118]), 0.05, TAG.torso);
+  // The traps' rise into the neck: the neck stands on a mound of muscle,
+  // never a stick out of the collar
+  add(E(T(0.985 * R, -0.018, 0), [0.07, 0.06, 0.075]), 0.05, TAG.torso);
+  // Neck base: the slope of the traps from the neck down to the shoulders
   for (const [i, z] of [
     [0, 1],
     [1, -1],
   ] as const) {
     const shoulder = rest[i === 0 ? BONE.upperL : BONE.upperR].at;
+    const base = new THREE.Vector3(...T(0.97 * R, -0.03, z * 0.04));
     add(
       roundCone(
-        T(0.97 * R, -0.03, z * 0.045),
-        toVec(shoulder),
-        0.05 * s * g,
-        0.05 * s * g,
+        toVec(base),
+        toVec(base.clone().lerp(shoulder, 0.8)),
+        0.045 * s * g,
+        0.032 * s * g,
       ),
       0.05,
       TAG.torso,
@@ -258,78 +365,115 @@ export function sculptBody(body: Proportions, rest: Pose): Sculpture {
     const L1 = body.upper;
     const L2 = body.fore;
     const out = side;
-    // Deltoid, capping the shoulder
+    // Deltoid, capping the shoulder and tapering to its insertion on
+    // the outside of the arm
     add(
       ellipsoid(
-        toVec(upper.point(0.03 * s, 0, 0)),
-        [0.085 * s, 0.058 * s * g, 0.062 * s * g],
+        toVec(upper.point(0.03 * s, 0.004 * s, 0)),
+        [0.078 * s, 0.044 * s * g, 0.044 * s * g],
         upper.basis,
       ),
-      0.06,
+      0,
       tag,
     );
     add(
       roundCone(
-        toVec(upper.point(0)),
+        toVec(upper.point(0.02 * s)),
         toVec(upper.point(L1)),
-        0.047 * s * g,
-        0.034 * s * g,
-      ),
-      0.04,
-      tag,
-    );
-    // Biceps and triceps
-    add(
-      ellipsoid(
-        toVec(upper.point(L1 * 0.55, 0.02 * s)),
-        [0.09 * s, 0.032 * s * g, 0.034 * s * g],
-        upper.basis,
-      ),
-      0.03,
-      tag,
-    );
-    add(
-      ellipsoid(
-        toVec(upper.point(L1 * 0.45, -0.022 * s)),
-        [0.1 * s, 0.034 * s * g, 0.036 * s * g],
-        upper.basis,
-      ),
-      0.03,
-      tag,
-    );
-    add(sphere(toVec(upper.point(L1)), 0.034 * s), 0.025, tag);
-    // Forearm: fuller near the elbow, slim at the wrist
-    add(
-      roundCone(
-        toVec(fore.point(0)),
-        toVec(fore.point(L2)),
-        0.038 * s * g,
-        0.024 * s,
+        0.039 * s * g,
+        0.03 * s * g,
       ),
       0.035,
       tag,
     );
+    // Biceps in front, triceps behind: long, lean
     add(
       ellipsoid(
-        toVec(fore.point(L2 * 0.27, 0.004 * s, out * 0.006 * s)),
-        [0.095 * s, 0.036 * s * g, 0.04 * s * g],
-        fore.basis,
+        toVec(upper.point(L1 * 0.56, 0.016 * s)),
+        [0.085 * s, 0.027 * s * g, 0.028 * s * g],
+        upper.basis,
+      ),
+      0.025,
+      tag,
+    );
+    add(
+      ellipsoid(
+        toVec(upper.point(L1 * 0.42, -0.02 * s)),
+        [0.1 * s, 0.03 * s * g, 0.031 * s * g],
+        upper.basis,
+      ),
+      0.025,
+      tag,
+    );
+    // The elbow: its point behind, narrow
+    add(sphere(toVec(upper.point(L1, -0.004 * s)), 0.03 * s), 0.02, tag);
+    // Forearm: a muscular belly just below the elbow, then lean to a
+    // flat wrist, wider across than deep
+    add(
+      roundCone(
+        toVec(fore.point(0)),
+        toVec(fore.point(L2)),
+        0.033 * s * g,
+        0.02 * s,
       ),
       0.03,
+      tag,
+    );
+    // Brachioradialis: the bulge on the thumb side, high on the forearm
+    add(
+      ellipsoid(
+        toVec(fore.point(L2 * 0.24, 0.012 * s, out * 0.012 * s)),
+        [0.085 * s, 0.026 * s * g, 0.03 * s * g],
+        fore.basis,
+      ),
+      0.025,
+      tag,
+    );
+    // Flexors underneath, a softer mass
+    add(
+      ellipsoid(
+        toVec(fore.point(L2 * 0.32, -0.012 * s, -out * 0.008 * s)),
+        [0.09 * s, 0.022 * s * g, 0.025 * s * g],
+        fore.basis,
+      ),
+      0.025,
       tag,
     );
     // The wrist runs on into the glove
     add(
       ellipsoid(
-        toVec(fore.point(L2 + 0.012 * s)),
-        [0.022 * s, 0.017 * s, 0.026 * s],
+        toVec(fore.point(L2 + 0.01 * s)),
+        [0.02 * s, 0.014 * s, 0.024 * s],
         fore.basis,
       ),
       0.02,
       tag,
     );
   }
-  return new Sculpture(steps);
+  const part = (tag: number) => new Sculpture(parts.get(tag) ?? []);
+  const joins: Join[] = [];
+  for (const side of [1, -1] as const) {
+    joins.push({
+      part: part(side === 1 ? TAG.legL : TAG.legR),
+      tag: side === 1 ? TAG.legL : TAG.legR,
+      anchor: rest[side === 1 ? BONE.thighL : BONE.thighR].at,
+      near: 0.07 * s,
+      far: 0.012 * s,
+      from: 0.1 * s,
+      to: 0.2 * s,
+    });
+    joins.push({
+      part: part(side === 1 ? TAG.armL : TAG.armR),
+      tag: side === 1 ? TAG.armL : TAG.armR,
+      anchor: rest[side === 1 ? BONE.upperL : BONE.upperR].at,
+      near: 0.05 * s,
+      far: 0.006 * s,
+      // The deltoid melts into the shoulder; below it the armpit opens
+      from: 0.045 * s,
+      to: 0.11 * s,
+    });
+  }
+  return new Body(part(TAG.torso), joins);
 }
 
 /** Distance along a chain of joints a point lies, and its parameter on the nearest bone */

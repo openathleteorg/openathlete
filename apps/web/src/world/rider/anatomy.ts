@@ -269,12 +269,14 @@ export function solve(
       .add(breathe.clone().multiplyScalar(0.6));
   };
 
-  // The head: above the shoulders' middle, looking down the road
+  // The head: the neck carries on the line of the back, forward of the
+  // shoulders rather than above them, the head tipped up to look down the
+  // road, as a rider's on the hoods
   const shoulderMid = shoulderOf(0).add(shoulderOf(1)).multiplyScalar(0.5);
   const neckTop = shoulderMid
     .clone()
-    .addScaledVector(spine, 0.05 * s)
-    .add(v3(0.045 * s, 0.075 * s, 0));
+    .addScaledVector(spine, 0.07 * s)
+    .add(v3(0.035 * s, 0.045 * s, 0));
   const lookDir = v3(Math.cos(life.look), 0, -Math.sin(life.look));
   pose[BONE.head] = {
     at: neckTop,
@@ -317,7 +319,9 @@ export function solve(
   ] as const) {
     const shoulder = shoulderOf(i);
     const wrist = place.wrists[i];
-    const pole = v3(-0.55, -0.65, side * 0.38);
+    // Elbows bent down and a little out, as on the hoods: the bend shows
+    // from the side, never a straight-armed prop
+    const pole = v3(-0.4, -0.85, side * 0.32);
     const ik = twoBone(shoulder, wrist, body.upper, body.fore, pole);
     const names =
       side === 1

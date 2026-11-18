@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { Proportions } from './anatomy';
+import { faceOf } from './head';
 import type { JerseyPattern, RiderSpec } from './spec';
 
 /**
@@ -96,12 +97,14 @@ export function bodyLengths(
 
 /** The body's material: skin and clothes from the vertices' places */
 export function bodyMaterial(spec: RiderSpec, lengths: BodyLengths) {
+  // Cloth is matte: a broad, soft sheen where it turns away from the eye
+  // (lycra's glow along a thigh's edge), no highlight of its own
   const material = new THREE.MeshPhysicalMaterial({
-    roughness: 0.5,
+    roughness: 0.9,
     metalness: 0,
-    sheen: 0.35,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(0.55, 0.55, 0.6),
+    sheen: 0.5,
+    sheenRoughness: 0.7,
+    sheenColor: new THREE.Color(0.42, 0.42, 0.46),
   });
   const uniforms = {
     uSkin: { value: colour(spec.skin) },
@@ -253,6 +256,14 @@ vec3 riderJersey(float t, float a) {
   float neckD = length(na - nb * nt);
   torsoColour = mix(torsoColour, uJersey2, riderBand(neckD, uNeckR * 0.6, uNeckR + 0.016) * step(uHem, vTorso.x));
   vec3 w = vLimb / max(1e-4, vLimb.x + vLimb.y + vLimb.z);
+  // Round the hips the jersey's hem crosses from the torso onto the tops
+  // of the thighs: there it is drawn from the height up the spine alone,
+  // a smooth line, not from which part each triangle belongs to
+  float hip = 1.0 - smoothstep(0.08, 0.14, vLeg);
+  float overHem = riderStep(uHem, vTorso.x) * hip * w.y;
+  legColour = mix(legColour, torsoColour, overHem);
+  legFabric = mix(legFabric, torsoFabric, overHem);
+  // Below the hem the torso wears the shorts, whatever the triangle
   vec3 c = torsoColour * w.x + legColour * w.y + armColour * w.z;
   riderFabric = dot(vec3(torsoFabric, legFabric, armFabric), w);
   riderSkin = w.y * (legFabric < 0.5 ? 1.0 : 0.0) + w.z * (armFabric < 0.5 ? 1.0 : 0.0);
@@ -264,8 +275,33 @@ vec3 riderJersey(float t, float a) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-// Shorts' lycra shines, the jersey less, socks are matt, skin in between
-roughnessFactor = mix(riderFabric < 1.5 ? 0.44 : riderFabric < 2.5 ? 0.46 : 0.82, 0.52, riderSkin);`,
+// Shorts' lycra a touch smoother than the jersey's knit, socks the
+// roughest; skin soft, its oil a faint broad sheen
+roughnessFactor = mix(riderFabric < 1.5 ? 0.8 : riderFabric < 2.5 ? 0.88 : 0.95, 0.6, riderSkin);`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  // The knit: a fine weave in the fabric that catches the light, fading
+  // out where it would be finer than a pixel; the seams pressed in
+  vec2 knitUv = vec2((vLeg + vArm) * 700.0 + vTorso.y * 90.0, vTorso.x * 700.0 + vRest.z * 300.0);
+  float fade = 1.0 - smoothstep(0.3, 1.2, length(fwidth(knitUv)));
+  vec2 knit = vec2(riderNoise(knitUv), riderNoise(knitUv + 17.3)) - 0.5;
+  float cloth = step(0.5, riderFabric) * (1.0 - riderSkin);
+  normal = normalize(normal + vec3(knit * 0.06 * fade * cloth, 0.0));
+}`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+// Fabric is no mirror: a quarter of the skin's reflectance; the sheen
+// is the cloth's alone
+material.specularColor *= mix(0.25, 1.0, riderSkin);
+material.specularF90 = mix(0.3, 1.0, riderSkin);
+#ifdef USE_SHEEN
+material.sheenColor *= 1.0 - riderSkin;
+#endif`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -281,11 +317,13 @@ totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.55, 0.45) * 0.07 * rider
 /** The face: skin, lips, brows, the inside of the ears, stubble or a buzz cut */
 export function headMaterial(spec: RiderSpec, k: number) {
   const material = new THREE.MeshPhysicalMaterial({
-    roughness: 0.5,
+    // Skin is not shiny: a broad soft highlight, a warm sheen at grazing
+    // angles for the light under the surface
+    roughness: 0.62,
     metalness: 0,
-    sheen: 0.2,
-    sheenColor: new THREE.Color(1, 0.8, 0.75),
-    sheenRoughness: 0.4,
+    sheen: 0.35,
+    sheenColor: new THREE.Color(1, 0.62, 0.5),
+    sheenRoughness: 0.55,
   });
   const uniforms = {
     uSkin: { value: colour(spec.skin) },
@@ -296,6 +334,14 @@ export function headMaterial(spec: RiderSpec, k: number) {
         spec.facialHair === 'stubble' || spec.facialHair === 'beard' ? 1 : 0,
     },
     uBuzz: { value: spec.hair.style === 'buzz' ? 1 : 0 },
+    // The mouth: its half-width, the lips' fullness, its height (k = 1)
+    uMouth: {
+      value: new THREE.Vector3(
+        0.0175 * faceOf(spec.face).mouth,
+        faceOf(spec.face).lips,
+        0.018,
+      ),
+    },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -317,6 +363,7 @@ varying vec4 vRegion;
 varying vec3 vLocal;
 uniform vec3 uSkin, uHair;
 uniform float uK, uStubble, uBuzz;
+uniform vec3 uMouth;
 float riderSkin = 1.0;`,
       )
       .replace(
@@ -325,25 +372,70 @@ float riderSkin = 1.0;`,
 {
   vec3 p = vLocal / uK;
   vec3 c = uSkin;
-  // Rosier cheeks and nose, a little
-  float blush = exp(-pow(length(vec2(p.x - 0.09, p.y - 0.045)) / 0.03, 2.0)) * smoothstep(0.02, 0.05, abs(p.z));
-  c = mix(c, c * vec3(1.06, 0.88, 0.86), blush * 0.5);
-  // Lips, brows, the ears' bowls, the nostrils: blended in by their weights
-  c = mix(c, uSkin * vec3(0.88, 0.62, 0.6), vRegion.x);
-  c = mix(c, uHair * 0.9, vRegion.y);
-  riderSkin = 1.0 - vRegion.y;
-  c = mix(c, uSkin * vec3(0.86, 0.78, 0.76), vRegion.z);
-  c = mix(c, uSkin * 0.35, vRegion.w);
+  // Warmer, rosier cheeks, nose and ears: the blood under thin skin
+  float blush = exp(-pow(length(vec2(p.x - 0.075, p.y - 0.05)) / 0.026, 2.0)) * smoothstep(0.02, 0.045, abs(p.z));
+  float noseTip = exp(-pow(length(vec2(p.x - 0.12, p.y - 0.046)) / 0.012, 2.0));
+  c = mix(c, c * vec3(1.05, 0.86, 0.84), clamp(blush * 0.45 + noseTip * 0.25, 0.0, 1.0));
+  // The lips, drawn from the mouth's line: the upper one a bow, the lower
+  // one fuller, both soft at the edge where they meet the skin
+  {
+    float w = uMouth.x;
+    float l = uMouth.y;
+    float my = uMouth.z;
+    float u = clamp(abs(p.z) / w, 0.0, 1.0);
+    float bow = -0.0007 * exp(-pow(p.z / 0.0035, 2.0)) + 0.0006 * exp(-pow((abs(p.z) - 0.0048) / 0.0035, 2.0));
+    float top = my + (0.0062 * l * sqrt(1.0 - u * u) + bow);
+    float bottom = my - 0.0078 * l * pow(1.0 - u * u, 0.6);
+    float soft = 0.0007;
+    float upper = smoothstep(top + soft, top - soft, p.y) * smoothstep(my - soft, my + soft * 0.3, p.y);
+    float lower = smoothstep(bottom - soft, bottom + soft, p.y) * smoothstep(my + soft, my - soft * 0.3, p.y);
+    float mask = clamp(upper + lower, 0.0, 1.0) * smoothstep(0.088, 0.094, p.x) * (1.0 - smoothstep(w * 0.92, w * 1.05, abs(p.z)));
+    vec3 lip = uSkin * vec3(0.84, 0.52, 0.5);
+    // The lower lip a touch lighter, catching the light
+    lip *= 1.0 + lower * 0.06;
+    c = mix(c, lip, mask * 0.95);
+    // The line between them, dark and fine
+    float line = (1.0 - smoothstep(0.0, 0.0006, abs(p.y - my))) * smoothstep(0.094, 0.101, p.x) * (1.0 - smoothstep(w * 0.85, w * 1.02, abs(p.z)));
+    c = mix(c, uSkin * 0.42, line * 0.7);
+  }
+  // Painted shade where light hardly reaches: the eye sockets under the
+  // brow, beside the nose's bridge, under the nose and the lower lip, the
+  // jaw's underside. The sculpt is soft; this gives it its depth
+  {
+    float socket = 0.0;
+    for (int i = 0; i < 2; i++) {
+      vec3 e = vec3(0.075, 0.088, i == 0 ? 0.0335 : -0.0335);
+      vec3 d = (p - e) / vec3(0.028, 0.02, 0.026);
+      socket = max(socket, exp(-dot(d, d) * 2.2));
+    }
+    float underNose = exp(-pow(length(vec2(p.x - 0.118, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
+    float underLip = exp(-pow(length(vec2(p.x - 0.096, p.y - uMouth.z + 0.012)) / 0.007, 2.0)) * (1.0 - smoothstep(0.01, 0.018, abs(p.z)));
+    float underJaw = smoothstep(0.0, -0.025, p.y - 0.25 * p.x) * smoothstep(-0.02, 0.03, p.x);
+    c *= 1.0 - 0.3 * socket - 0.12 * underNose - 0.14 * underLip - 0.22 * underJaw;
+  }
+  // Brows, the ears' bowls, the nostrils and lashes: blended in by their weights
+  c = mix(c, uHair * 0.8, vRegion.y);
+  riderSkin = 1.0 - vRegion.y - vRegion.w;
+  c = mix(c, uSkin * vec3(0.86, 0.74, 0.72), vRegion.z);
+  c = mix(c, mix(uSkin * 0.18, uHair * 0.35, 0.5), vRegion.w);
   // Stubble: a shadow over the jaw, the chin and the upper lip
-  float jaw = smoothstep(0.055, 0.035, p.y) * smoothstep(-0.005, 0.03, p.x) * (1.0 - vRegion.x);
-  float lip = smoothstep(0.022, 0.026, p.y) * smoothstep(0.036, 0.03, p.y) * smoothstep(0.1, 0.11, p.x);
+  float jaw = smoothstep(0.04, 0.02, p.y) * smoothstep(-0.005, 0.03, p.x);
+  float lip = smoothstep(0.019, 0.022, p.y) * smoothstep(0.034, 0.03, p.y) * smoothstep(0.094, 0.104, p.x);
   float grain = 0.65 + 0.35 * riderNoise(p.xz * 900.0 + p.y * 400.0);
   c = mix(c, uHair * 0.8, clamp(jaw + lip, 0.0, 1.0) * uStubble * 0.55 * grain);
   // Buzz cut: the scalp tinted above the hairline
   float scalp = riderStep(0.1, p.y - 0.62 * p.x) * riderStep(0.025, p.y - 0.3 * p.x) * step(abs(p.z), 0.12);
   c = mix(c, uHair * 0.85, scalp * uBuzz * (0.6 + 0.4 * grain));
+  // The brows' hairs: strokes along them, lighter and darker
+  c *= 1.0 - vRegion.y * 0.25 * riderNoise(vec2(p.z * 1400.0, p.y * 300.0));
   diffuseColor.rgb = c;
 }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+// Hair and lashes are matt, not skin
+roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w, 0.0, 1.0));`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -374,7 +466,7 @@ export function eyeMaterial(iris: number) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${COMMON}\nvarying vec3 vEye;\nuniform vec3 uIris;`,
+        `#include <common>\n${COMMON}\nvarying vec3 vEye;\nuniform vec3 uIris;\nfloat riderGlint = 0.0;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -386,12 +478,24 @@ export function eyeMaterial(iris: number) {
   // Fibres radiating in the iris, darker at its rim
   float spin = atan(vEye.z, vEye.y);
   vec3 iris = uIris * (0.8 + 0.35 * riderNoise(vec2(spin * 9.0, a * 30.0)));
-  iris = mix(iris, uIris * 0.45, smoothstep(0.5, 0.6, a));
+  iris = mix(iris, uIris * 0.4, smoothstep(0.56, 0.68, a));
   iris = mix(iris, uIris * 1.25, smoothstep(0.32, 0.22, a) * 0.5);
-  vec3 c = mix(iris, sclera, smoothstep(0.61 - w, 0.61 + w, a));
-  c = mix(vec3(0.02), c, smoothstep(0.24 - w, 0.24 + w, a));
+  vec3 c = mix(iris, sclera, smoothstep(0.69 - w, 0.69 + w, a));
+  c = mix(vec3(0.02), c, smoothstep(0.27 - w, 0.27 + w, a));
+  // The upper lid's shadow over the eye, the corners' too: no eye is
+  // evenly lit
+  float lid = smoothstep(0.05, 0.45, vEye.y);
+  float corners = smoothstep(0.55, 0.85, abs(vEye.z));
+  c *= 1.0 - 0.42 * lid - 0.25 * corners;
   diffuseColor.rgb = c;
+  // A catchlight, the same on both eyes: what makes an eye look alive
+  float glint = smoothstep(0.9955, 0.998, dot(vEye, normalize(vec3(0.93, 0.3, 0.2))));
+  riderGlint = glint;
 }`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(riderGlint) * 1.6;',
       );
   };
   material.customProgramCacheKey = () => 'rider-eye';
@@ -402,8 +506,8 @@ export function eyeMaterial(iris: number) {
 export function hairMaterial(hex: number) {
   const material = new THREE.MeshPhysicalMaterial({
     color: colour(hex),
-    roughness: 0.6,
-    sheen: 0.6,
+    roughness: 0.68,
+    sheen: 0.55,
     sheenColor: colour(hex).lerp(new THREE.Color(1, 1, 1), 0.35),
     sheenRoughness: 0.35,
   });
@@ -422,7 +526,16 @@ export function hairMaterial(hex: number) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-diffuseColor.rgb *= 0.82 + 0.3 * riderNoise(vec2(vLocal.z * 260.0, (vLocal.y + vLocal.x) * 40.0));`,
+{
+  // Strands: fine lines running from the crown outwards, as hair is
+  // combed, some lighter, some darker; clumps of them a shade apart
+  vec3 q = vLocal - vec3(-0.05, 0.2, 0.0);
+  float around = atan(q.z, q.x);
+  float along = length(q);
+  float strands = riderNoise(vec2(around * 90.0, along * 14.0));
+  float clumps = riderNoise(vec2(around * 14.0, along * 3.0));
+  diffuseColor.rgb *= 0.72 + 0.42 * strands * (0.7 + 0.6 * clumps);
+}`,
       );
   };
   material.customProgramCacheKey = () => 'rider-hair';
@@ -473,7 +586,13 @@ uniform float uStripeWidth;`,
   if (uStripeWidth > 0.0) c = mix(c, uStripe, riderBand(vLocal.z, -uStripeWidth, uStripeWidth));
   ${colours
     .slice(1, 5)
-    .map((_, i) => `c = mix(c, uColours[${i + 1}], vRegion.${'xyzw'[i]});`)
+    .map((_, i) =>
+      // The hand's bare skin comes as a smooth field: cut at its middle,
+      // the glove's edge is a crisp, straight line across the triangles
+      key === 'hand' && i === 0
+        ? `c = mix(c, uColours[1], riderStep(0.5, vRegion.x));`
+        : `c = mix(c, uColours[${i + 1}], vRegion.${'xyzw'[i]});`,
+    )
     .join('\n  ')}
   diffuseColor.rgb = c;
 }`,
@@ -484,17 +603,59 @@ uniform float uStripeWidth;`,
   return material;
 }
 
-/** Lenses: tinted, mirrored, the sky in them */
+/**
+ * Lenses: a mirror coating over a dark tint, the sky and the studio in
+ * them, iridescent at an angle; darker towards the top (the geometry's
+ * vertex colours carry the gradient)
+ */
 export function lensMaterial(hex: number) {
+  // The tint is the mirror's colour: a coloured metal, its reflections
+  // tinted; a thin clearcoat gives the white glints on top
   return new THREE.MeshPhysicalMaterial({
-    color: colour(hex),
-    metalness: 0.65,
+    color: colour(hex).multiplyScalar(1.3),
+    // The mirror's colour glows a little: in a dim studio a pure metal
+    // would only show what it reflects
+    emissive: colour(hex).multiplyScalar(0.18),
+    vertexColors: true,
+    metalness: 0.7,
     roughness: 0.06,
-    clearcoat: 1,
-    clearcoatRoughness: 0.02,
-    iridescence: 0.7,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.03,
+    iridescence: 0.25,
     iridescenceIOR: 1.6,
+    iridescenceThicknessRange: [300, 480],
+    envMapIntensity: 1.5,
   });
+}
+
+/**
+ * A helmet: the shell glossy (or the cap's cotton matte), the foam inside
+ * and the straps dull, with no clearcoat on them
+ */
+export function helmetMaterial(
+  colours: number[],
+  options: THREE.MeshPhysicalMaterialParameters,
+  stripe: { colour: number; width: number },
+) {
+  const material = regionMaterial(colours, options, 'helmet-v2', stripe);
+  const base = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    base.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.9, clamp(vRegion.y + vRegion.z, 0.0, 1.0));`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+#ifdef USE_CLEARCOAT
+material.clearcoat *= 1.0 - clamp(vRegion.y + vRegion.z, 0.0, 1.0);
+#endif`,
+      );
+  };
+  return material;
 }
 
 /**
@@ -504,10 +665,11 @@ export function lensMaterial(hex: number) {
  * perforations over the toes. In the shoe's frame: x forward, y up.
  */
 export function shoeMaterial(spec: RiderSpec, soleTop: number, s: number) {
+  // Synthetic leather: satin rather than glossy, a thin clear coat
   const material = new THREE.MeshPhysicalMaterial({
-    roughness: 0.32,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.18,
+    roughness: 0.55,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.35,
   });
   const uniforms = {
     uUpper: { value: colour(spec.shoes.colour) },
@@ -519,16 +681,20 @@ export function shoeMaterial(spec: RiderSpec, soleTop: number, s: number) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec4 region;\nvarying vec4 vRegion;\nvarying vec3 vLocal;',
+      )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLocal = position;',
+        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
 ${COMMON}
+varying vec4 vRegion;
 varying vec3 vLocal;
 uniform vec3 uUpper, uAccent, uSole;
 uniform float uSoleTop, uS;`,
@@ -537,33 +703,54 @@ uniform float uSoleTop, uS;`,
         '#include <color_fragment>',
         `#include <color_fragment>
 {
+  // In the shoe's own frame, for a 1.78 m rider: x forward, y up, z out
   vec3 p = vLocal / uS;
-  float top = uSoleTop / uS;
-  float h = p.y - top;
-  float side = abs(p.z);
+  // Height over the sole's top, which springs up under the toe
+  float spring = clamp((p.x - 0.13) / 0.085, 0.0, 1.0);
+  float h = p.y - uSoleTop / uS - 0.014 * spring * spring;
   vec3 c = uUpper;
-  // A stripe sweeping up from the toe to the heel's top, on each side
-  float swoosh = riderBand(h - 0.018 - 0.16 * (0.13 - p.x), -0.0035, 0.0035) * riderStep(0.026, side) * riderBand(p.x, -0.05, 0.13);
-  c = mix(c, uAccent, swoosh);
-  // The strap over the forefoot
-  c = mix(c, uAccent, riderBand(p.x, 0.074, 0.098) * riderStep(0.014, h));
-  // The heel's tab
-  c = mix(c, uAccent, riderStep(0.045, -p.x - 0.022) * riderBand(h, 0.012, 0.07) * (1.0 - riderStep(0.017, side)));
-  // Perforations over the toes
-  vec2 grid = fract(vec2(p.x, p.z) * 180.0) - 0.5;
-  float hole = 1.0 - smoothstep(0.18, 0.28, length(grid));
-  c *= 1.0 - 0.35 * hole * riderStep(0.13, p.x) * riderBand(h, 0.016, 0.04);
-  // The dial and its ring
-  float dial = length(vec2(p.x - 0.036, p.z - 0.01));
-  c = mix(c, vec3(0.08), riderStep(0.07, h) * (1.0 - riderStep(0.016, dial)));
-  c = mix(c, uAccent, riderStep(0.07, h) * riderBand(dial, 0.0095, 0.012));
-  // The sole and the cleat under it
-  c = mix(c, uSole, 1.0 - riderStep(0.0025, h));
-  c = mix(c, vec3(0.16, 0.17, 0.19), 1.0 - riderStep(-0.011, h));
+  // Perforations: a panel over the toes and a vent on the outer side
+  vec2 cell = fract(vec2(p.x * 300.0, p.z * 300.0 + step(0.5, fract(p.x * 150.0)) * 0.5)) - 0.5;
+  float hole = 1.0 - smoothstep(0.2, 0.32, length(cell));
+  float toes = riderBand(p.x, 0.135, 0.2) * riderStep(0.022, h);
+  vec2 sideCell = fract(vec2(p.x * 200.0, p.y * 200.0 + step(0.5, fract(p.x * 100.0)) * 0.5)) - 0.5;
+  float sideHole = 1.0 - smoothstep(0.2, 0.32, length(sideCell));
+  float vent = riderBand(p.x, 0.0, 0.035) * riderBand(h, 0.02, 0.045) * riderStep(0.015, abs(p.z));
+  // Fine and faint: from a metre away they are a texture, not dots
+  c *= 1.0 - 0.16 * max(hole * toes, sideHole * vent);
+  // Straps and the heel cup in the accent colour, drawn exactly: bands
+  // across the instep (higher on the outer side, where the buckle is) and
+  // the counter round the heel, each with a darker stitched edge
+  float strapCut = riderStep(0.024 + 0.25 * p.z + 0.004, h);
+  float strap1 = riderBand(p.x + 0.45 * p.z, 0.102, 0.122);
+  float strap2 = riderBand(p.x + 0.3 * p.z, 0.045, 0.067);
+  float straps = max(strap1, strap2) * strapCut;
+  float stitch = (riderBand(p.x + 0.45 * p.z, 0.1035, 0.1045) + riderBand(p.x + 0.45 * p.z, 0.1195, 0.1205)
+    + riderBand(p.x + 0.3 * p.z, 0.0465, 0.0475) + riderBand(p.x + 0.3 * p.z, 0.0645, 0.0655)) * strapCut;
+  float heel = riderStep(0.052, -p.x) * (1.0 - riderStep(0.03 - 0.4 * (p.x + 0.052), h));
+  c = mix(c, uAccent, max(straps, heel));
+  c *= 1.0 - 0.3 * stitch;
+  // The sole: its own colour, a fine line where it meets the upper
+  vec3 sole = uSole * (0.92 + 0.08 * riderStep(-0.005, h));
+  sole = mix(sole, uAccent, riderBand(h, -0.0012, 0.0012) * 0.8);
+  // By height rather than by region: the sole's top edge is a clean line
+  c = mix(c, sole, max(vRegion.y * (1.0 - riderStep(0.012, h)), 1.0 - riderStep(0.0065, h)));
+  // Hardware: the dial (knurled ring, accent centre), the cleat, the pads
+  vec2 d = p.xz - vec2(0.056, 0.019);
+  // (the dial sits on the instep strap)
+  float dial = length(d);
+  float knurl = 0.75 + 0.25 * step(0.5, fract(atan(d.y, d.x) * 6.0));
+  vec3 hardware = vec3(0.075, 0.078, 0.085) * mix(1.0, knurl, riderStep(0.009, dial));
+  hardware = mix(hardware, uAccent, (1.0 - riderStep(0.0045, dial)) * riderStep(0.05, h));
+  // Only under the sole (cleat, pads) or up on the upper (dial, buckle):
+  // the sole's side keeps its own colour, its edge clean
+  float under = 1.0 - riderStep(-0.0118, h);
+  c = mix(c, hardware, vRegion.z * max(under, riderStep(0.018, h)));
+  // Inside the collar: dark padded mesh
+  c = mix(c, vec3(0.05, 0.05, 0.06), vRegion.w);
   diffuseColor.rgb = c;
 }`,
       );
   };
-  material.customProgramCacheKey = () => 'rider-shoe';
   return material;
 }
