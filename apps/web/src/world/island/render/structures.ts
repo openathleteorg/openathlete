@@ -287,6 +287,61 @@ function colSign(name: string, height: number): THREE.Object3D {
   return group;
 }
 
+/** A kilometre stone: white with a red cap, as on French roads */
+function kmStone(): THREE.BufferGeometry {
+  return mergeGeometries([
+    box(0.45, 0.7, 0.25, srgb(0xf2efe6)),
+    box(0.47, 0.22, 0.27, srgb(0xc43d33), 0, 0.7, 0),
+  ])!;
+}
+
+/**
+ * Every built model, by name, as the island builds them: the catalogue
+ * shows these very functions, so a change here shows in both.
+ */
+export const STRUCTURE_MODELS: Record<
+  string,
+  { family: string; build: () => THREE.Object3D }
+> = {
+  ...Object.fromEntries(
+    Array.from({ length: HOUSE_VARIANTS }, (_, v) => [
+      `House_${v}`,
+      {
+        family: 'houses',
+        build: () => new THREE.Mesh(house(900 + v), structureMaterial()),
+      },
+    ]),
+  ),
+  Lighthouse: {
+    family: 'landmarks',
+    build: () => new THREE.Mesh(lighthouse(), structureMaterial()),
+  },
+  ...Object.fromEntries(
+    Array.from({ length: 7 }, (_, i) => [
+      `Boat_${i}`,
+      {
+        family: 'harbour',
+        build: () => new THREE.Mesh(boat(70 + i), structureMaterial()),
+      },
+    ]),
+  ),
+  Quay: {
+    family: 'harbour',
+    build: () =>
+      new THREE.Mesh(box(12, 3, 40, STONE, 0, -1.8, 0), structureMaterial()),
+  },
+  Arch: {
+    family: 'roadside',
+    build: () =>
+      new THREE.Mesh(arch(ROAD_HALF_WIDTH * 2 + 3), structureMaterial()),
+  },
+  ColSign: { family: 'roadside', build: () => colSign('Col du Pic', 660) },
+  KmStone: {
+    family: 'roadside',
+    build: () => new THREE.Mesh(kmStone(), structureMaterial()),
+  },
+};
+
 export function structureMaterial() {
   return new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -463,11 +518,8 @@ export function buildStructures(
   }
   group.add(parapets(ground, roads, material));
 
-  // Kilometre stones up the climbs, white with a red cap
-  const stone = mergeGeometries([
-    box(0.45, 0.7, 0.25, srgb(0xf2efe6)),
-    box(0.47, 0.22, 0.27, srgb(0xc43d33), 0, 0.7, 0),
-  ])!;
+  // Kilometre stones up the climbs
+  const stone = kmStone();
   const stones: { x: number; y: number; z: number; rotation: number }[] = [];
   for (const road of roads) {
     if (road.edge.profile !== 'graded') continue;

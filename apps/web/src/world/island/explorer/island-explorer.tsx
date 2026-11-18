@@ -1,6 +1,7 @@
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import * as THREE from 'three';
 
 import { formatKm } from '../../ui/format';
@@ -381,7 +382,12 @@ export default function IslandExplorer() {
       <aside className="absolute top-4 bottom-4 left-4 flex w-[330px] flex-col gap-4 overflow-y-auto rounded-[18px] bg-[var(--w-panel)] p-4">
         <header>
           <p className="w-label">Dev · island explorer</p>
-          <h1 className="w-display text-2xl font-bold">L'île</h1>
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="w-display text-2xl font-bold">L'île</h1>
+            <WorldButton asChild variant="secondary" size="sm">
+              <Link to="/world/catalogue">Modèles</Link>
+            </WorldButton>
+          </div>
           <p className="mt-1 text-xs text-[var(--w-mute)]">
             Seed {SEED} ·{' '}
             {Object.entries(island.timings)
