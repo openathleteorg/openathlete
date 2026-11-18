@@ -38,14 +38,14 @@ export function buildCatalogue(): CatalogueEntry[] {
   const kit = buildKit();
   const entries: CatalogueEntry[] = [];
   for (const [name, model] of kit) {
-    const family = /Broadleaf|Pine|Cypress/.test(name)
+    const family = /Broadleaf|Pine|Cypress|Parasol/.test(name)
       ? 'trees'
       : /Rock/.test(name)
         ? 'rocks'
         : 'plants';
     const hasFar =
       model.far[0]?.geometry !== model.near[0]?.geometry &&
-      /Broadleaf|Pine|Cypress/.test(name);
+      /Broadleaf|Pine|Cypress|Parasol/.test(name);
     entries.push({
       id: name,
       family,

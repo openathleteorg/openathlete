@@ -181,6 +181,19 @@ export function scatterScenery(
       }
       // Pines higher up, broadleaves in the lowlands, a few twisted ones on the downs
       const pine = smoothstep(160, 380, h) * 0.85 + (r3 < 0.15 ? 0.2 : 0);
+      // Umbrella pines on the low ground near the sea
+      const coastal = (1 - smoothstep(25, 90, h)) * 0.45;
+      if (r3 < coastal) {
+        placements.push({
+          model: pick(KIT.parasol, r2),
+          x: px,
+          y: h - 0.2,
+          z: pz,
+          rotation: r2 * 6.283,
+          scale: 0.9 + random() * 0.3,
+        });
+        continue;
+      }
       const model =
         r2 < pine
           ? pick(PINES, r3)

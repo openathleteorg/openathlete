@@ -234,7 +234,6 @@ function fir(seed: number, detail: Detail) {
   return merge([trunk, needles]);
 }
 
-/** A stone pine: a tall bare trunk, a flat umbrella of lumps on top */
 function stonePine(seed: number, detail: Detail) {
   const random = rng(seed);
   const height = 9 + random() * 2;
@@ -284,7 +283,7 @@ function cypress(seed: number, detail: Detail) {
     piece.scale(1, 1.55, 1);
     piece.translate(
       (random() - 0.5) * 0.18,
-      1.3 + f * (height - 3),
+      3.0 + f * (height - 4.4),
       (random() - 0.5) * 0.18,
     );
     parts.push(piece);
@@ -294,7 +293,7 @@ function cypress(seed: number, detail: Detail) {
     jitter: 0.06,
   });
   return merge([
-    bark(limb(v3(0, -0.3, 0), v3(0, 1.2, 0), 0.22, 0.18, 6), random),
+    bark(limb(v3(0, -0.3, 0), v3(0, 3.1, 0), 0.22, 0.14, 7), random),
     body,
   ]);
 }
@@ -328,8 +327,8 @@ function bush(seed: number, detail: Detail, blossom: THREE.Color | null) {
   const dots: THREE.BufferGeometry[] = [];
   const positions = leaves.getAttribute('position');
   for (let i = 0; i < positions.count; i += 1) {
-    if (positions.getY(i) < 0.75 || random() > 0.12) continue;
-    const dot = new THREE.IcosahedronGeometry(0.09 + random() * 0.05, 0);
+    if (positions.getY(i) < 0.7 || random() > 0.22) continue;
+    const dot = new THREE.IcosahedronGeometry(0.045 + random() * 0.025, 0);
     dot.translate(
       positions.getX(i),
       positions.getY(i) + 0.03,
@@ -340,32 +339,77 @@ function bush(seed: number, detail: Detail, blossom: THREE.Color | null) {
   return merge([leaves, ...dots]);
 }
 
-/** A rock: a faceted, dented stone, moss on its top faces */
+/**
+ * A rock: a weathered limestone boulder. A finely subdivided lump, cut by a
+ * few flat planes (the fractures that make a stone look like stone), its
+ * faces shaded grey to warm ochre, lichen and moss on what looks up.
+ */
 function rock(seed: number, detail: Detail = 2) {
   const random = rng(seed);
-  const stone = lump(1, detail === 2 ? 2 : 0, 0.32, random() * 20, 1.3);
-  stone.scale(1.1 + random() * 0.6, 0.6 + random() * 0.3, 1 + random() * 0.4);
-  stone.rotateY(random() * Math.PI);
-  stone.translate(0, 0.28, 0);
-  const painted = shade(facet(stone), srgb(0x6e6860), srgb(0xc7beb0), {
-    random,
-    jitter: 0.12,
-    perFace: true,
-    warm: 0.3,
+  const stone = lump(1, detail === 2 ? 3 : 1, 0.22, random() * 20, 1.8);
+  // Fractures: push every vertex beyond a plane back onto it
+  const positions = stone.getAttribute('position');
+  const cuts = Array.from({ length: 7 }, () => {
+    const n = new THREE.Vector3(
+      random() - 0.5,
+      random() * 0.9 - 0.15,
+      random() - 0.5,
+    ).normalize();
+    return { n, d: 0.5 + random() * 0.22 };
   });
-  // Moss on the faces that look up
+  const v = new THREE.Vector3();
+  for (let i = 0; i < positions.count; i += 1) {
+    v.fromBufferAttribute(positions, i);
+    for (const { n, d } of cuts) {
+      const over = v.dot(n) - d;
+      if (over > 0) v.addScaledVector(n, -over);
+    }
+    positions.setXYZ(i, v.x, v.y, v.z);
+  }
+  // Each fracture its own flat face: split the shared vertices, then
+  // average normals only within a face's plane
+  const split = stone.toNonIndexed();
+  split.computeVertexNormals();
+  const sn = split.getAttribute('normal');
+  const sp = split.getAttribute('position');
+  for (let i = 0; i < sp.count; i += 1) {
+    v.fromBufferAttribute(sp, i);
+    for (const { n, d } of cuts)
+      if (Math.abs(v.dot(n) - d) < 0.01) sn.setXYZ(i, n.x, n.y, n.z);
+  }
+  void stone;
+  const shaped = split;
+  shaped.scale(1.2 + random() * 0.5, 0.7 + random() * 0.3, 1 + random() * 0.4);
+  shaped.rotateY(random() * Math.PI);
+  shaped.translate(0, 0.25, 0);
+  // Smooth-shaded where worn, flat on the fractures
+  const painted = shade(shaped, srgb(0x3f3b37), srgb(0x857d71), {
+    random,
+    jitter: 0.06,
+    warm: 0.5,
+  });
   const normals = painted.getAttribute('normal');
+  const faces = painted.getAttribute('position');
   const colours = painted.getAttribute('color') as THREE.BufferAttribute;
-  const moss = srgb(0x6f9a3c);
+  const moss = srgb(0x5d8a35);
+  const lichen = srgb(0xb9b48a);
   const c = new THREE.Color();
-  for (let i = 0; i < normals.count; i += 3) {
-    if (normals.getY(i) < 0.75 || random() > 0.6) continue;
-    c.fromBufferAttribute(colours, i).lerp(moss, 0.75);
-    for (let k = 0; k < 3; k += 1) colours.setXYZ(i + k, c.r, c.g, c.b);
+  for (let i = 0; i < normals.count; i += 1) {
+    const up = normals.getY(i);
+    const patch =
+      Math.sin(faces.getX(i) * 3.1 + faces.getZ(i) * 2.3) * 0.5 + 0.5;
+    c.fromBufferAttribute(colours, i);
+    c.lerp(moss, Math.max(0, up - 0.55) * 2 * patch * 0.85);
+    c.lerp(lichen, (1 - Math.abs(up)) * (1 - patch) * 0.25);
+    colours.setXYZ(i, c.r, c.g, c.b);
   }
   return painted;
 }
 
+/**
+ * A stone pine, the umbrella pine of the Mediterranean coast: a tall bare
+ * trunk leaning seaward and a flat parasol of foliage.
+ */
 /** A blade of grass: a curved, tapering ribbon of three segments */
 function blade(random: Random, height: number): THREE.BufferGeometry {
   const lean = 0.25 + random() * 0.35;
@@ -554,19 +598,16 @@ export function buildKit(): NatureSet {
         (d) => olive(100 + v, d),
         (n) => farCrown(n, LEAVES.olive),
       );
-    // Three firs, the fourth a stone pine
-    if (v < 3)
-      add(
-        `Pine_${v}`,
-        (d) => fir(200 + v, d),
-        (n) => farCrown(n, LEAVES.fir, true),
-      );
-    else
-      add(
-        `Pine_${v}`,
-        (d) => stonePine(200 + v, d),
-        (n) => farCrown(n, LEAVES.stone),
-      );
+    add(
+      `Pine_${v}`,
+      (d) => fir(200 + v, d),
+      (n) => farCrown(n, LEAVES.fir, true),
+    );
+    add(
+      `Parasol_${v}`,
+      (d) => stonePine(250 + v, d),
+      (n) => farCrown(n, LEAVES.stone),
+    );
     add(
       `Cypress_${v}`,
       (d) => cypress(300 + v, d),
@@ -583,6 +624,7 @@ export function buildKit(): NatureSet {
 export const KIT = {
   broadleaf: Array.from({ length: VARIANTS }, (_, v) => `Broadleaf_${v}`),
   pine: Array.from({ length: VARIANTS }, (_, v) => `Pine_${v}`),
+  parasol: Array.from({ length: VARIANTS }, (_, v) => `Parasol_${v}`),
   cypress: Array.from({ length: VARIANTS }, (_, v) => `Cypress_${v}`),
   bush: Array.from({ length: VARIANTS }, (_, v) => `Bush_${v}`),
   rock: Array.from({ length: VARIANTS }, (_, v) => `Rock_${v}`),
