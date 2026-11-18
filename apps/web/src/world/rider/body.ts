@@ -183,9 +183,9 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
 
   // Pelvis and hips, narrower than the shoulders, the cyclist's small,
   // firm glutes behind
-  add(E(T(0.02, -0.005, 0), [0.125, 0.084, 0.134]), 0, TAG.torso);
+  add(E(T(0.02, 0.0, 0), [0.122, 0.072, 0.114]), 0, TAG.torso);
   for (const z of [-1, 1])
-    add(E(T(0.0, -0.034, z * 0.052), [0.07, 0.05, 0.058]), 0.045, TAG.torso);
+    add(E(T(0.0, -0.016, z * 0.044), [0.06, 0.04, 0.046]), 0.035, TAG.torso);
   // Waist, then the ribcage tapering up into the shoulders: a lean
   // athlete's torso, broader at the top than at the waist, not a box
   add(E(T(0.3 * R, 0.0, 0), [0.17, 0.09, 0.128]), 0.08, TAG.torso);
@@ -263,9 +263,9 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
     const lb = (f: ReturnType<typeof limbFrame>) => f.basis;
     add(
       roundCone(
-        toVec(thigh.point(-0.02 * s)),
+        toVec(thigh.point(0.01 * s)),
         toVec(thigh.point(L1)),
-        0.088 * s * g,
+        0.074 * s * g,
         0.052 * s * g,
       ),
       0.06,
