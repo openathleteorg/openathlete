@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 
 import { RiderModel } from '../../scene/rider-model';
+import { FAUNA_MODELS } from './fauna';
 import { type ModelPart, buildKit } from './kit';
+import { PROP_MODELS } from './props';
 import { STRUCTURE_MODELS } from './structures';
 
 /**
@@ -20,12 +22,21 @@ export const FAMILY_LABELS: Record<string, string> = {
   trees: 'Arbres',
   plants: 'Buissons, herbe, fleurs',
   rocks: 'Rochers',
+  crops: 'Cultures et haies',
   houses: 'Maisons',
+  village: 'Village',
   landmarks: 'Repères',
   harbour: 'Port',
   roadside: 'Bord de route',
+  farm: 'Ferme',
+  beach: 'Plage',
+  fauna: 'Animaux et gens',
   riders: 'Cyclistes',
 };
+
+/** Kit names by family */
+const TREES = /Broadleaf|Pine|Cypress|Parasol|Olive|Poplar|Plane/;
+const CROPS = /VineRow|Hedge|Lavender/;
 
 const asGroup = (parts: ModelPart[]) => {
   const group = new THREE.Group();
@@ -38,14 +49,16 @@ export function buildCatalogue(): CatalogueEntry[] {
   const kit = buildKit();
   const entries: CatalogueEntry[] = [];
   for (const [name, model] of kit) {
-    const family = /Broadleaf|Pine|Cypress|Parasol/.test(name)
+    const family = TREES.test(name)
       ? 'trees'
       : /Rock/.test(name)
         ? 'rocks'
-        : 'plants';
+        : CROPS.test(name)
+          ? 'crops'
+          : 'plants';
     const hasFar =
       model.far[0]?.geometry !== model.near[0]?.geometry &&
-      /Broadleaf|Pine|Cypress|Parasol/.test(name);
+      (TREES.test(name) || CROPS.test(name));
     entries.push({
       id: name,
       family,
@@ -54,13 +67,17 @@ export function buildCatalogue(): CatalogueEntry[] {
     });
   }
   // Variants together: Broadleaf 0 to 3, then the cypresses, the pines
-  const order = ['trees', 'plants', 'rocks'];
+  const order = ['trees', 'plants', 'crops', 'rocks'];
   entries.sort(
     (a, b) =>
       order.indexOf(a.family) - order.indexOf(b.family) ||
       a.id.localeCompare(b.id, 'en', { numeric: true }),
   );
-  for (const [id, { family, build, far }] of Object.entries(STRUCTURE_MODELS))
+  for (const [id, { family, build, far }] of Object.entries({
+    ...STRUCTURE_MODELS,
+    ...PROP_MODELS,
+    ...FAUNA_MODELS,
+  }))
     entries.push({ id, family, near: build, far });
   entries.push({
     id: 'Rider',

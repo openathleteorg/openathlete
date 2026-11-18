@@ -32,25 +32,27 @@ export const GRAIN = {
   stone: 2,
   tiles: 3,
   wood: 4,
+  /** Tiles on a roof whose ridge runs along z rather than x */
+  tilesAcross: 5,
 } as const;
-type Grain = (typeof GRAIN)[keyof typeof GRAIN];
+export type Grain = (typeof GRAIN)[keyof typeof GRAIN];
 
-const WALLS = [
+export const WALLS = [
   0xf4eee2, 0xf2dcae, 0xeec7a0, 0xf6e6c8, 0xe9b9a6, 0xdfe8ec, 0xf7f3ea,
 ].map(srgb);
-const ROOFS = [0xc6603a, 0xd2723f, 0xb9583a, 0xcf6a4a].map(srgb);
-const SHUTTERS = [
+export const ROOFS = [0xc6603a, 0xd2723f, 0xb9583a, 0xcf6a4a].map(srgb);
+export const SHUTTERS = [
   0x3f86b8, 0x4f9a6e, 0x6fb3c8, 0x8a64a8, 0x2f7397, 0xd98a3a,
 ].map(srgb);
-const STONE = srgb(0xddd0b4);
-const STONE_DARK = srgb(0xb9a988);
-const GLASS = srgb(0x2b3a52);
-const IRON = srgb(0x2a2c33);
-const WOOD = srgb(0x9a6a44);
-const TERRACOTTA = srgb(0xc56a43);
+export const STONE = srgb(0xddd0b4);
+export const STONE_DARK = srgb(0xb9a988);
+export const GLASS = srgb(0x2b3a52);
+export const IRON = srgb(0x2a2c33);
+export const WOOD = srgb(0x9a6a44);
+export const TERRACOTTA = srgb(0xc56a43);
 
 /** Colours and grain on a part, ready to merge */
-function paint(
+export function paint(
   geometry: THREE.BufferGeometry,
   colour: THREE.Color,
   grain: Grain = GRAIN.none,
@@ -75,17 +77,27 @@ function paint(
  * curved tiles in rows (the corrugation is geometry), a ridge of round
  * tiles, gable ends in the wall's colour.
  */
-function tiledRoof(
+export function tiledRoof(
   w: number,
   d: number,
   rise: number,
   roof: THREE.Color,
   wall: THREE.Color,
   y: number,
+  options: {
+    /** Overhang past the gable ends: none on a terrace, where roofs butt */
+    sideOverhang?: number;
+    /** The grain of the gable ends */
+    gable?: Grain;
+    /** Tiles' grain: across when the roof is turned to run along z */
+    tiles?: Grain;
+  } = {},
 ) {
   const overhang = 0.45;
+  const sideOverhang = options.sideOverhang ?? overhang;
+  const tiles = options.tiles ?? GRAIN.tiles;
   const parts: THREE.BufferGeometry[] = [];
-  const length = w + 2 * overhang;
+  const length = w + 2 * sideOverhang;
   const half = d / 2 + overhang;
   // The pitch is set by the walls: the slope passes exactly over the wall
   // tops (y at z = ±d/2) and runs on past them for the overhang
@@ -110,13 +122,19 @@ function tiledRoof(
     plane.rotateX(-Math.PI / 2);
     plane.rotateX(side * angle);
     plane.translate(0, centreY, (side * half) / 2);
-    parts.push(paint(plane, roof, GRAIN.tiles));
+    parts.push(paint(plane, roof, tiles));
   }
-  // Ridge tiles
-  const ridge = new THREE.CylinderGeometry(0.22, 0.22, length + 0.1, 10, 1);
+  // Ridge tiles, flush with the gables on a terrace
+  const ridge = new THREE.CylinderGeometry(
+    0.22,
+    0.22,
+    length + (sideOverhang > 0 ? 0.1 : 0),
+    10,
+    1,
+  );
   ridge.rotateZ(Math.PI / 2);
   ridge.translate(0, y + rise + 0.1, 0);
-  parts.push(paint(ridge, roof.clone().multiplyScalar(0.82), GRAIN.tiles));
+  parts.push(paint(ridge, roof.clone().multiplyScalar(0.82), tiles));
   // Gable ends
   for (const x of [-w / 2, w / 2]) {
     const gableEnd = new THREE.BufferGeometry();
@@ -131,7 +149,7 @@ function tiledRoof(
       ),
     );
     gableEnd.computeVertexNormals();
-    parts.push(paint(gableEnd, wall, GRAIN.plaster));
+    parts.push(paint(gableEnd, wall, options.gable ?? GRAIN.plaster));
   }
   // Eaves: a fascia board along each lower edge of the tiles
   const eave = y - Math.tan(angle) * overhang + 0.06;
@@ -147,7 +165,7 @@ function tiledRoof(
 }
 
 /** A window: stone frame, glass, a sill, louvred shutters folded open */
-function windowParts(
+export function windowParts(
   x: number,
   y: number,
   z: number,
@@ -228,6 +246,35 @@ function windowParts(
   return parts;
 }
 
+/** A front door: stone frame, two panels, a step, a lamp beside it */
+function doorParts(
+  dx: number,
+  front: number,
+  shutter: THREE.Color,
+  random: Random,
+) {
+  const doorColour =
+    random() < 0.5 ? shutter.clone().multiplyScalar(0.8) : WOOD;
+  return [
+    paint(block(1.5, 2.55, 0.12, dx, 0, front + 0.02), STONE, GRAIN.stone),
+    paint(block(1.15, 2.3, 0.12, dx, 0, front + 0.05), doorColour, GRAIN.wood),
+    paint(
+      block(0.04, 2.1, 0.14, dx, 0.1, front + 0.07),
+      doorColour.clone().multiplyScalar(0.7),
+    ),
+    paint(
+      block(1.7, 0.18, 0.6, dx, -0.05, front + 0.3),
+      STONE_DARK,
+      GRAIN.stone,
+    ),
+    paint(block(0.18, 0.28, 0.18, dx + 0.95, 2.4, front + 0.12), IRON),
+    paint(
+      block(0.12, 0.16, 0.12, dx + 0.95, 2.26, front + 0.12),
+      srgb(0xffd98a),
+    ),
+  ];
+}
+
 /** A house: walls, plinth, quoins, a tiled roof, windows, a door, and the charm */
 export function house(seed: number): THREE.BufferGeometry {
   const random = rng(seed);
@@ -301,36 +348,7 @@ export function house(seed: number): THREE.BufferGeometry {
   // The door: frame, two panels, a step, a lamp over it
   const dx = -w / 2 + ((doorColumn + 0.5) * w) / columns;
   const front = d / 2;
-  const doorColour =
-    random() < 0.5 ? shutter.clone().multiplyScalar(0.8) : WOOD;
-  parts.push(
-    paint(block(1.5, 2.55, 0.12, dx, 0, front + 0.02), STONE, GRAIN.stone),
-  );
-  parts.push(
-    paint(block(1.15, 2.3, 0.12, dx, 0, front + 0.05), doorColour, GRAIN.wood),
-  );
-  parts.push(
-    paint(
-      block(0.04, 2.1, 0.14, dx, 0.1, front + 0.07),
-      doorColour.clone().multiplyScalar(0.7),
-    ),
-  );
-  parts.push(
-    paint(
-      block(1.7, 0.18, 0.6, dx, -0.05, front + 0.3),
-      STONE_DARK,
-      GRAIN.stone,
-    ),
-  );
-  parts.push(
-    paint(block(0.18, 0.28, 0.18, dx + 0.95, 2.4, front + 0.12), IRON),
-  );
-  parts.push(
-    paint(
-      block(0.12, 0.16, 0.12, dx + 0.95, 2.26, front + 0.12),
-      srgb(0xffd98a),
-    ),
-  );
+  parts.push(...doorParts(dx, front, shutter, random));
 
   // A balcony with a wrought-iron rail over the door
   if (balcony) {
@@ -487,6 +505,352 @@ export function houseFar(seed: number): THREE.BufferGeometry {
     paint(slopes, roof, GRAIN.tiles),
   ]);
 }
+
+/** Ochres and limes of a village street: warmer than the lone houses */
+const STREET_WALLS = [
+  ...WALLS,
+  srgb(0xe8c68e),
+  srgb(0xdca57a),
+  srgb(0xf0d9a8),
+  srgb(0xe6b48f),
+];
+/** Terraced houses are this deep, front at +ROW_DEPTH / 2 */
+export const ROW_DEPTH = 8;
+const ROW_STOREY = 3;
+
+/** What a terraced house is made of, drawn in the same order by both builds */
+function rowHouseSpec(seed: number, floors: number) {
+  const random = rng(seed);
+  return {
+    random,
+    h: floors * ROW_STOREY + 0.3,
+    wall: STREET_WALLS[Math.floor(random() * STREET_WALLS.length)],
+    roof: ROOFS[Math.floor(random() * ROOFS.length)],
+    shutter: SHUTTERS[Math.floor(random() * SHUTTERS.length)],
+    rise: 1.4 + random() * 0.6,
+  };
+}
+
+/** Parts built facing +z at x = along, turned onto a side wall */
+function onSide(
+  parts: THREE.BufferGeometry[],
+  side: 1 | -1,
+  w: number,
+): THREE.BufferGeometry[] {
+  return parts.map((part) =>
+    part.rotateY((side * Math.PI) / 2).translate((side * w) / 2, 0, 0),
+  );
+}
+
+/**
+ * A terraced village house: a front of shutters and balconettes, a
+ * Provençal génoise under the eaves, a shop or a café on the ground floor
+ * for some. Party walls are blank and the roof stops flush with them, so
+ * neighbours butt with no gap; a corner house dresses its open side.
+ */
+export function rowHouse(
+  seed: number,
+  width: number,
+  floors: 2 | 3 | 4,
+  corner: 'left' | 'right' | null = null,
+): THREE.BufferGeometry {
+  const { random, h, wall, roof, shutter, rise } = rowHouseSpec(seed, floors);
+  const w = width;
+  const d = ROW_DEPTH;
+  const front = d / 2;
+  const trim = wall.clone().multiplyScalar(0.88);
+  const parts = [paint(block(w, h + 1, d, 0, -1, 0), wall, GRAIN.plaster)];
+  // Plinth, string courses: exactly the house's width, so terraces line up
+  // (a corner house's run on round its open side)
+  const open = corner === 'right' ? 1 : corner === 'left' ? -1 : 0;
+  const reach = (by: number) => [w + Math.abs(open) * by, open * by * 0.5];
+  const [plinthW, plinthX] = reach(0.07);
+  parts.push(
+    paint(
+      block(plinthW, 0.7, d + 0.14, plinthX, -0.2, 0),
+      STONE_DARK,
+      GRAIN.stone,
+    ),
+  );
+  const [courseW, courseX] = reach(0.04);
+  for (let f = 1; f < floors; f += 1)
+    parts.push(
+      paint(block(courseW, 0.14, d + 0.08, courseX, f * ROW_STOREY, 0), trim),
+    );
+  // The génoise: two courses of tiles stepping out under the eaves
+  for (const side of [1, -1]) {
+    parts.push(
+      paint(
+        block(w, 0.12, 0.3, 0, h - 0.42, side * (front + 0.07)),
+        TERRACOTTA,
+      ),
+      paint(block(w, 0.06, 0.34, 0, h - 0.3, side * (front + 0.09)), trim),
+      paint(
+        block(w, 0.12, 0.42, 0, h - 0.24, side * (front + 0.11)),
+        TERRACOTTA.clone().multiplyScalar(1.08),
+      ),
+    );
+  }
+  parts.push(tiledRoof(w, d, rise, roof, wall, h, { sideOverhang: 0 }));
+
+  const columns = Math.max(2, Math.floor(w / 2.3));
+  const doorColumn = Math.floor(random() * columns);
+  const shop = random() < 0.32;
+  const balconettes = random() < 0.45;
+  for (let f = 0; f < floors; f += 1)
+    for (let c = 0; c < columns; c += 1) {
+      const x = -w / 2 + ((c + 0.5) * w) / columns;
+      if (f === 0 && (shop || c === doorColumn)) continue;
+      const tall = balconettes && f >= 1 && f < floors - (floors > 2 ? 1 : 0);
+      const y = tall ? f * ROW_STOREY + 0.25 : f * ROW_STOREY + 0.95;
+      parts.push(...windowParts(x, y, front, 1, shutter, random, tall));
+      if (tall) {
+        // A balconette: a stone sill and a wrought-iron rail
+        parts.push(
+          paint(
+            block(1.5, 0.12, 0.42, x, y - 0.18, front + 0.21),
+            STONE,
+            GRAIN.stone,
+          ),
+          paint(block(1.5, 0.05, 0.05, x, y + 0.8, front + 0.4), IRON),
+        );
+        for (let r = 0; r <= 8; r += 1)
+          parts.push(
+            paint(
+              block(
+                0.035,
+                0.86,
+                0.035,
+                x - 0.72 + r * 0.18,
+                y - 0.06,
+                front + 0.4,
+              ),
+              IRON,
+            ),
+          );
+      }
+    }
+  // The back: windows upstairs only
+  for (let f = 1; f < floors; f += 1)
+    for (let c = 0; c < columns; c += 1)
+      if ((c + f) % 2 === 0 || columns <= 2)
+        parts.push(
+          ...windowParts(
+            -w / 2 + ((c + 0.5) * w) / columns,
+            f * ROW_STOREY + 0.95,
+            -front,
+            -1,
+            shutter,
+            random,
+          ),
+        );
+
+  if (shop) {
+    // A painted wooden shopfront: glass, a door, a fascia, an awning
+    const cafe = random() < 0.4;
+    const paintwork = cafe
+      ? srgb(0x7a2a2a)
+      : shutter.clone().multiplyScalar(0.75);
+    const sw = w - 1.0;
+    parts.push(
+      paint(block(sw, 2.75, 0.14, 0, 0.1, front + 0.03), paintwork, GRAIN.wood),
+      paint(block(sw - 0.4, 2.0, 0.1, 0, 0.45, front + 0.09), GLASS),
+      // The door, glazed above, at one end of the window
+      paint(
+        block(1.0, 2.25, 0.12, sw / 2 - 0.8, 0.1, front + 0.1),
+        paintwork.clone().multiplyScalar(0.8),
+        GRAIN.wood,
+      ),
+      paint(block(0.7, 1.1, 0.13, sw / 2 - 0.8, 1.05, front + 0.1), GLASS),
+      // Glazing bars
+      paint(block(0.06, 2.0, 0.13, -sw / 6, 0.45, front + 0.09), paintwork),
+      paint(block(0.06, 2.0, 0.13, sw / 10, 0.45, front + 0.09), paintwork),
+      // The fascia and its sign
+      paint(block(sw, 0.5, 0.2, 0, 2.3, front + 0.07), paintwork, GRAIN.wood),
+      paint(block(sw - 1.0, 0.32, 0.05, 0, 2.39, front + 0.18), srgb(0xf3e6c8)),
+      paint(
+        block(sw + 0.1, 0.18, 0.62, 0, -0.05, front + 0.3),
+        STONE_DARK,
+        GRAIN.stone,
+      ),
+    );
+    // A striped awning, tilted down over the pavement
+    const stripes = [srgb(0xf7f3ea), cafe ? srgb(0xc23a33) : shutter];
+    const count = Math.round((sw - 0.2) / 0.36);
+    const tilt = new THREE.Matrix4().makeRotationX(0.38);
+    for (let k = 0; k < count; k += 1) {
+      const sx = -(sw - 0.2) / 2 + ((k + 0.5) * (sw - 0.2)) / count;
+      const strip = block((sw - 0.2) / count, 0.04, 1.35, sx, 0, 0.675);
+      strip.applyMatrix4(tilt).translate(0, 2.22, front + 0.17);
+      parts.push(paint(strip, stripes[k % 2]));
+      // The scalloped valance
+      const drop = new THREE.CylinderGeometry(
+        (sw - 0.2) / count / 2,
+        (sw - 0.2) / count / 2,
+        0.03,
+        8,
+        1,
+        false,
+        Math.PI / 2,
+        Math.PI,
+      );
+      drop.rotateX(-Math.PI / 2);
+      parts.push(
+        paint(
+          drop.translate(
+            sx,
+            2.22 - 1.35 * Math.sin(0.38) + 0.03,
+            front + 0.17 + 1.35 * Math.cos(0.38),
+          ),
+          stripes[k % 2],
+        ),
+      );
+    }
+  } else {
+    const dx = -w / 2 + ((doorColumn + 0.5) * w) / columns;
+    parts.push(...doorParts(dx, front, shutter, random));
+    // The house number, blue enamel
+    parts.push(
+      paint(
+        block(0.22, 0.16, 0.03, dx - 0.95, 2.1, front + 0.01),
+        srgb(0x2f5f9e),
+      ),
+    );
+  }
+
+  // A zinc downpipe at one end of the front
+  const pipe = random() < 0.5 ? -1 : 1;
+  parts.push(
+    paint(
+      new THREE.CylinderGeometry(0.06, 0.06, h - 0.3, 6).translate(
+        pipe * (w / 2 - 0.08),
+        (h - 0.3) / 2,
+        front + 0.09,
+      ),
+      srgb(0x8f969c),
+    ),
+  );
+
+  // A corner house dresses its open side: quoins, windows
+  if (corner) {
+    const side = corner === 'right' ? 1 : -1;
+    for (const cz of [-d / 2, d / 2])
+      for (let q = 0; 0.5 + q * 0.55 + 0.46 <= h - 0.5; q += 1) {
+        const long = q % 2 === 0;
+        parts.push(
+          paint(
+            block(
+              long ? 0.7 : 0.4,
+              0.46,
+              long ? 0.4 : 0.7,
+              side * (w / 2 - (long ? 0.33 : 0.18)) + side * 0.02,
+              0.5 + q * 0.55,
+              cz - Math.sign(cz) * (long ? 0.18 : 0.33) + Math.sign(cz) * 0.02,
+            ),
+            STONE,
+            GRAIN.stone,
+          ),
+        );
+      }
+    for (let f = 0; f < floors; f += 1)
+      for (const along of [-1.6, 1.6])
+        if (f > 0 || along < 0)
+          parts.push(
+            ...onSide(
+              windowParts(along, f * ROW_STOREY + 0.95, 0, 1, shutter, random),
+              side,
+              w,
+            ),
+          );
+  }
+
+  // A chimney behind the ridge
+  if (random() < 0.6) {
+    const cx = (random() - 0.5) * (w - 1.6);
+    parts.push(
+      paint(block(0.7, 2.4, 0.7, cx, h, -d * 0.2), wall, GRAIN.plaster),
+      paint(block(0.9, 0.12, 0.9, cx, h + 2.4, -d * 0.2), STONE_DARK),
+      paint(block(0.48, 0.24, 0.48, cx, h + 2.52, -d * 0.2), roof, GRAIN.tiles),
+    );
+  }
+  return merge(parts);
+}
+
+/** The terraced house from afar: walls, roof, gables, the same colours */
+export function rowHouseFar(
+  seed: number,
+  width: number,
+  floors: 2 | 3 | 4,
+): THREE.BufferGeometry {
+  const { h, wall, roof, rise } = rowHouseSpec(seed, floors);
+  const w = width;
+  const z = ROW_DEPTH / 2 + 0.45;
+  // The far slopes run on to the eaves' overhang, as the near roof does
+  const drop = (rise / (ROW_DEPTH / 2)) * 0.45;
+  const top = h + rise + 0.06;
+  const low = h + 0.06 - drop;
+  const x0 = -w / 2;
+  const x1 = w / 2;
+  const slopes = new THREE.BufferGeometry();
+  slopes.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(
+      [
+        [x0, low, z],
+        [x1, low, z],
+        [x1, top, 0],
+        [x0, low, z],
+        [x1, top, 0],
+        [x0, top, 0],
+        [x1, low, -z],
+        [x0, low, -z],
+        [x0, top, 0],
+        [x1, low, -z],
+        [x0, top, 0],
+        [x1, top, 0],
+        [x0, h, -ROW_DEPTH / 2],
+        [x0, h, ROW_DEPTH / 2],
+        [x0, top, 0],
+        [x1, h, ROW_DEPTH / 2],
+        [x1, h, -ROW_DEPTH / 2],
+        [x1, top, 0],
+      ].flat(),
+      3,
+    ),
+  );
+  slopes.computeVertexNormals();
+  const colours = new Float32Array(18 * 3);
+  for (let i = 0; i < 18; i += 1) {
+    const c = i < 12 ? roof : wall;
+    colours.set([c.r, c.g, c.b], i * 3);
+  }
+  slopes.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return merge([
+    paint(block(w, h + 1, ROW_DEPTH, 0, -1, 0), wall, GRAIN.plaster),
+    paint(slopes, roof, GRAIN.tiles),
+  ]);
+}
+
+export interface RowVariant {
+  name: string;
+  width: number;
+  floors: 2 | 3 | 4;
+  corner: 'left' | 'right' | null;
+  seed: number;
+}
+
+/** The terraced houses a village street is built from, by name */
+export const ROW_VARIANTS: RowVariant[] = Array.from({ length: 20 }, (_, i) => {
+  const widths = [5.5, 6.5, 7.5];
+  const floors = ([2, 3, 2, 3, 4] as const)[i % 5];
+  return {
+    name: `Row_${i}`,
+    width: widths[i % 3],
+    floors,
+    corner: i >= 18 ? 'right' : i >= 16 ? 'left' : null,
+    seed: 1200 + i,
+  };
+});
 
 /** A tower of revolution: a lathe on a profile, painted in bands */
 function tower(
@@ -1022,7 +1386,7 @@ export function kmStone(): THREE.BufferGeometry {
 }
 
 /** A canvas painted by `draw`, as a texture */
-function canvasTexture(
+export function canvasTexture(
   width: number,
   height: number,
   draw: (context: CanvasRenderingContext2D) => void,
@@ -1351,12 +1715,13 @@ float bNoise(vec2 p) {
     vec2 f = fract(b);
     float mortar = smoothstep(0.0, 0.06, f.x) * smoothstep(1.0, 0.94, f.x) * smoothstep(0.0, 0.1, f.y) * smoothstep(1.0, 0.9, f.y);
     diffuseColor.rgb *= (0.86 + 0.18 * bHash(cell)) * mix(0.72, 1.0, mortar);
-  } else if (g > 2.5 && g < 3.5) {
+  } else if ((g > 2.5 && g < 3.5) || g > 4.5) {
     // Tiles: rows down the slope, each tile a little different
     // Along the slope, from the ridge down: the same on both sides
-    float row = abs(vLocal.z) * 3.6 + vLocal.y * 0.4;
+    vec2 roofPlan = g > 4.5 ? vLocal.zx : vLocal.xz;
+    float row = abs(roofPlan.y) * 3.6 + vLocal.y * 0.4;
     float edge = smoothstep(0.0, 0.12, fract(row));
-    vec2 cell = floor(vec2(vLocal.x * 3.1, row));
+    vec2 cell = floor(vec2(roofPlan.x * 3.1, row));
     diffuseColor.rgb *= (0.84 + 0.22 * bHash(cell)) * mix(0.7, 1.0, edge);
   } else if (g > 3.5) {
     // Wood: planks with a little grain

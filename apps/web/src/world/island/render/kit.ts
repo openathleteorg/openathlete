@@ -8,6 +8,8 @@ import {
   limb,
   lump,
   merge,
+  mergeVertices,
+  noise3,
   shade,
   srgb,
 } from './shapes';
@@ -47,6 +49,7 @@ const BARK = {
   dark: srgb(0x4a3326),
   light: srgb(0x8a6448),
   olive: srgb(0x8a8270),
+  poplar: srgb(0xa29e8e),
 };
 
 /** Crown palettes, dark (inside, below) to light (top, rim) */
@@ -54,12 +57,26 @@ const LEAVES = {
   spring: [srgb(0x2f6b25), srgb(0xa8d84e)],
   deep: [srgb(0x24561f), srgb(0x7fbe3e)],
   golden: [srgb(0x47681d), srgb(0xc9d65a)],
-  olive: [srgb(0x4b5e3f), srgb(0xb7c79a)],
+  olive: [srgb(0x44563a), srgb(0xa9bb8e)],
   fir: [srgb(0x163f2b), srgb(0x5f9f52)],
   stone: [srgb(0x2c5a2a), srgb(0x8fbf5a)],
   cypress: [srgb(0x163a24), srgb(0x4f8a3e)],
   bush: [srgb(0x2c6324), srgb(0x93c94a)],
+  holm: [srgb(0x1c4420), srgb(0x5e8f3c)],
+  poplar: [srgb(0x35612c), srgb(0xbcd47e)],
+  plane: [srgb(0x2c6526), srgb(0xa3d24e)],
+  hedge: [srgb(0x24561f), srgb(0x84c040)],
+  vine: [srgb(0x24501d), srgb(0x86b843)],
+  reeds: [srgb(0x3d6a2a), srgb(0xcfc77e)],
+  lavender: [srgb(0x3a5a36), srgb(0x8aac78)],
 };
+/** Garrigue scrub: rosemary, thyme, cistus, lentisk */
+const SCRUB = [
+  [srgb(0x34503a), srgb(0x93ab8c)],
+  [srgb(0x4f5a3c), srgb(0xa6a878)],
+  [srgb(0x3a5a2c), srgb(0x9cb86a)],
+  [srgb(0x2b4a26), srgb(0x7a9a52)],
+];
 const BLOSSOM = [srgb(0xe8508a), srgb(0xf5d33a), srgb(0xc06ad8)];
 const PETALS = [srgb(0xe2352c), srgb(0xfaf6ea), srgb(0xf4c430), srgb(0x9d7be0)];
 
@@ -147,37 +164,36 @@ function broadleaf(seed: number, detail: Detail, palette: THREE.Color[]) {
   return merge(parts);
 }
 
-/** An olive tree: a gnarled, leaning trunk and a flat, silvery crown */
-function olive(seed: number, detail: Detail) {
+/** A holm oak: a short stout trunk, a dense, dark, glossy evergreen dome */
+function holmOak(seed: number, detail: Detail) {
   const random = rng(seed);
+  const height = 6.5 + random() * 1.5;
+  const fork = height * 0.36;
   const segments = detail ? 8 : 5;
-  const lean = v3(0.6, 0, 0.3);
   const parts = [
     bark(
       limb(
         v3(0, -0.3, 0),
-        v3(0.5, 1.8, 0.2),
-        0.48,
-        0.32,
+        v3(0.1, fork, 0),
+        0.46,
+        0.34,
         segments,
-        v3(0.25, 0, -0.2),
+        v3(0.12, 0, 0),
       ),
       random,
-      BARK.olive,
     ),
   ];
   for (let b = 0; b < 4; b += 1) {
-    const angle = (b / 4) * Math.PI * 2 + random();
+    const angle = (b / 4) * Math.PI * 2 + random() * 0.6;
     const tip = v3(
-      Math.cos(angle) * 1.8 + lean.x,
-      3.2 + random() * 0.6,
-      Math.sin(angle) * 1.8 + lean.z,
+      Math.cos(angle) * 1.5,
+      height * 0.62 + random() * 0.6,
+      Math.sin(angle) * 1.5,
     );
     parts.push(
       bark(
-        limb(v3(0.5, 1.7, 0.2), tip, 0.22, 0.08, segments, v3(0, 0.4, 0)),
+        limb(v3(0.1, fork - 0.2, 0), tip, 0.24, 0.1, segments, v3(0, 0.25, 0)),
         random,
-        BARK.olive,
       ),
     );
   }
@@ -185,14 +201,223 @@ function olive(seed: number, detail: Detail) {
     crown(
       random,
       lower(detail),
-      v3(lean.x, 3.6, lean.z),
-      2.5,
-      detail ? 8 : 4,
-      LEAVES.olive,
-      0.62,
+      v3(0.1, height * 0.74, 0),
+      3 + random() * 0.4,
+      detail ? 9 : 5,
+      LEAVES.holm,
+      0.86,
     ),
   );
   return merge(parts);
+}
+
+/**
+ * A grove olive: a short, thick, twisted bole splitting into two or three
+ * stems, each carrying its own silvery clumps of foliage, with sky between
+ * them, as an old pruned olive has.
+ */
+function olive(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const segments = detail ? 7 : 5;
+  const height = 3.6 + random() * 1.3;
+  // Olive bark: grey, fissured, darker in the hollows of the twist
+  const grey = (g: THREE.BufferGeometry) =>
+    shade(facet(g), srgb(0x4a463c), srgb(0xa29b8a), {
+      random,
+      jitter: 0.18,
+      perFace: true,
+      warm: 0.2,
+    });
+  const base = v3((random() - 0.5) * 0.2, 0.7 + random() * 0.25, 0);
+  const parts = [
+    grey(limb(v3(0, -0.3, 0), base, 0.46, 0.34, segments, v3(0.14, 0, -0.1))),
+  ];
+  const leaves: THREE.BufferGeometry[] = [];
+  const clump = (at: THREE.Vector3, size: number) => {
+    const count = 2 + Math.floor(random() * 2);
+    for (let l = 0; l < count; l += 1) {
+      const piece = lump(
+        size * (l ? 0.62 + random() * 0.2 : 1),
+        Math.min(detail, 1) as Detail,
+        0.26,
+        random() * 60,
+        2,
+      );
+      piece.scale(1, 0.72, 1);
+      const a = random() * Math.PI * 2;
+      piece.translate(
+        at.x + (l ? Math.cos(a) * size * 0.7 : 0),
+        at.y + (l ? (random() - 0.6) * size * 0.6 : 0),
+        at.z + (l ? Math.sin(a) * size * 0.7 : 0),
+      );
+      leaves.push(piece);
+    }
+  };
+  const stems = 2 + Math.floor(random() * 2);
+  for (let s = 0; s < stems; s += 1) {
+    const angle = (s / stems) * Math.PI * 2 + random() * 0.8;
+    const spread = 0.5 + random() * 0.4;
+    const top = v3(
+      base.x + Math.cos(angle) * spread,
+      height * 0.45 + random() * 0.3,
+      Math.sin(angle) * spread,
+    );
+    // Each stem twists as it rises
+    parts.push(
+      grey(
+        limb(
+          v3(base.x, base.y - 0.15, base.z),
+          top,
+          0.26,
+          0.16,
+          segments,
+          v3(-Math.sin(angle) * 0.24, 0, Math.cos(angle) * 0.24),
+        ),
+      ),
+    );
+    // Clumps low and high along the stem's branches: a round, airy head
+    for (let c = 0; c < 2; c += 1) {
+      const a = angle + (c - 0.5) * 1.3 + (random() - 0.5) * 0.4;
+      const out = spread + 0.5 + random() * 0.6;
+      const tip = v3(
+        base.x + Math.cos(a) * out,
+        height * (c ? 0.62 : 0.78) + random() * 0.35,
+        Math.sin(a) * out,
+      );
+      parts.push(grey(limb(top, tip, 0.12, 0.05, Math.max(4, segments - 2))));
+      clump(tip, 0.78 + random() * 0.22);
+    }
+  }
+  clump(v3(base.x, height * 0.88, 0), 0.85);
+  parts.push(
+    shade(merge(leaves), LEAVES.olive[0], LEAVES.olive[1], {
+      random,
+      jitter: 0.1,
+    }),
+  );
+  return merge(parts);
+}
+
+/**
+ * A black poplar by the water: a straight grey trunk, a few low branches,
+ * a tall loose column of light, silvery foliage.
+ */
+function poplar(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const height = 14 + random() * 6;
+  const segments = detail ? 8 : 5;
+  const parts = [
+    bark(
+      limb(v3(0, -0.3, 0), v3(0.05, height * 0.55, 0), 0.4, 0.14, segments),
+      random,
+      BARK.poplar,
+    ),
+  ];
+  for (let b = 0; b < 3; b += 1) {
+    const angle = b * 2.1 + random();
+    const y = 2.6 + b * 0.9;
+    parts.push(
+      bark(
+        limb(
+          v3(0, y, 0),
+          v3(Math.cos(angle) * 0.9, y + 1.6, Math.sin(angle) * 0.9),
+          0.1,
+          0.04,
+          Math.max(4, segments - 3),
+        ),
+        random,
+        BARK.poplar,
+      ),
+    );
+  }
+  const lumps: THREE.BufferGeometry[] = [];
+  const count = detail ? 12 : 6;
+  for (let i = 0; i < count; i += 1) {
+    const f = i / (count - 1);
+    // Spindle-shaped: fullest a third of the way up, loose at the edges
+    const r =
+      (1.25 * Math.sin(Math.PI * (0.12 + f * 0.8)) * (1 - f * 0.3) + 0.35) *
+      (0.75 + random() * 0.3);
+    const piece = lump(r, lower(detail), 0.24, random() * 40);
+    piece.scale(1, 1.4, 1);
+    const angle = random() * Math.PI * 2;
+    const off = r * (0.25 + 0.45 * random());
+    piece.translate(
+      Math.cos(angle) * off,
+      5.2 + f * (height - 6.8) + (random() - 0.5) * 0.6,
+      Math.sin(angle) * off,
+    );
+    lumps.push(piece);
+  }
+  parts.push(
+    shade(merge(lumps), LEAVES.poplar[0], LEAVES.poplar[1], {
+      random,
+      jitter: 0.08,
+    }),
+  );
+  return merge(parts);
+}
+
+/** Plane tree bark: pale camouflage flakes over grey-green and olive */
+function camouflage(geometry: THREE.BufferGeometry, random: Random) {
+  const g = shade(facet(geometry), BARK.dark, BARK.light, {
+    random,
+    perFace: true,
+  });
+  const positions = g.getAttribute('position');
+  const colours = g.getAttribute('color') as THREE.BufferAttribute;
+  const cream = srgb(0xddd6bb);
+  const sage = srgb(0xa3a688);
+  const brown = srgb(0x7b7056);
+  const c = new THREE.Color();
+  for (let i = 0; i < positions.count; i += 3) {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    for (let k = 0; k < 3; k += 1) {
+      x += positions.getX(i + k) / 3;
+      y += positions.getY(i + k) / 3;
+      z += positions.getZ(i + k) / 3;
+    }
+    const n = noise3(x * 3.1, y * 1.6, z * 3.1);
+    c.copy(n > 0.18 ? cream : n > -0.22 ? sage : brown);
+    // Darker at the foot, where the soil splashes
+    c.multiplyScalar(0.72 + 0.28 * Math.min(1, Math.max(0, y / 2)));
+    for (let k = 0; k < 3; k += 1) colours.setXYZ(i + k, c.r, c.g, c.b);
+  }
+  return g;
+}
+
+/** A plane tree: a tall, clear, mottled trunk and a broad, high crown */
+function plane(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const height = 12 + random() * 3;
+  const top = v3(0.15, height * 0.44, 0);
+  const segments = detail ? 9 : 5;
+  const wood = [limb(v3(0, -0.3, 0), top, 0.6, 0.44, segments, v3(0.15, 0, 0))];
+  for (let b = 0; b < 4; b += 1) {
+    const angle = (b / 4) * Math.PI * 2 + random() * 0.7;
+    const tip = v3(
+      top.x + Math.cos(angle) * (2.4 + random() * 0.8),
+      height * 0.72 + random() * 0.8,
+      Math.sin(angle) * (2.4 + random() * 0.8),
+    );
+    wood.push(
+      limb(v3(top.x, top.y - 0.3, 0), tip, 0.32, 0.12, segments, v3(0, 0.5, 0)),
+    );
+  }
+  return merge([
+    camouflage(merge(wood), random),
+    crown(
+      random,
+      lower(detail),
+      v3(top.x, height * 0.74, 0),
+      4.6 + random() * 0.4,
+      detail ? 11 : 5,
+      LEAVES.plane,
+      0.8,
+    ),
+  ]);
 }
 
 /** A fir: drooping tiers, each a skirt with a wavy, downturned rim */
@@ -411,9 +636,14 @@ function rock(seed: number, detail: Detail = 2) {
  * trunk leaning seaward and a flat parasol of foliage.
  */
 /** A blade of grass: a curved, tapering ribbon of three segments */
-function blade(random: Random, height: number): THREE.BufferGeometry {
-  const lean = 0.25 + random() * 0.35;
-  const width = 0.05 + random() * 0.03;
+function blade(
+  random: Random,
+  height: number,
+  leanScale = 1,
+  widthScale = 1,
+): THREE.BufferGeometry {
+  const lean = (0.25 + random() * 0.35) * leanScale;
+  const width = (0.05 + random() * 0.03) * widthScale;
   const points: number[] = [];
   const segments = 3;
   for (let s = 0; s <= segments; s += 1) {
@@ -489,6 +719,435 @@ function flowers(seed: number, petal: THREE.Color) {
   return merge(parts);
 }
 
+/** Reeds: a clump of tall, straight blades and a few brown cattails */
+function reeds(seed: number) {
+  const random = rng(seed);
+  const blades: THREE.BufferGeometry[] = [];
+  const count = 14 + Math.floor(random() * 6);
+  for (let b = 0; b < count; b += 1) {
+    const g = blade(random, 1.1 + random() * 1.1, 0.22, 0.7);
+    g.rotateY(random() * Math.PI * 2);
+    g.translate((random() - 0.5) * 0.45, 0, (random() - 0.5) * 0.45);
+    blades.push(g);
+  }
+  const parts = [
+    shade(merge(blades), LEAVES.reeds[0], LEAVES.reeds[1], {
+      random,
+      jitter: 0.12,
+      warm: 0.2,
+    }),
+  ];
+  const tails = 2 + Math.floor(random() * 3);
+  for (let t = 0; t < tails; t += 1) {
+    const h = 1.5 + random() * 0.8;
+    const x = (random() - 0.5) * 0.35;
+    const z = (random() - 0.5) * 0.35;
+    parts.push(
+      fill(
+        new THREE.CylinderGeometry(0.01, 0.014, h, 4).translate(x, h / 2, z),
+        LEAVES.reeds[0],
+      ),
+      fill(
+        new THREE.CylinderGeometry(0.038, 0.038, 0.24, 6).translate(
+          x,
+          h - 0.22,
+          z,
+        ),
+        srgb(0x6b4126),
+      ),
+    );
+  }
+  return merge(parts);
+}
+
+/**
+ * Garrigue scrub: a low cushion of grey-green lumps, rosemary, thyme,
+ * cistus or lentisk; the thyme and the cistus in tiny flower.
+ */
+function shrub(seed: number, detail: Detail, kind: number) {
+  const random = rng(seed);
+  const size = 0.45 + random() * 0.5;
+  const palette = SCRUB[kind];
+  const parts: THREE.BufferGeometry[] = [];
+  // Many small faceted clumps: the low-poly read of a mass of little leaves
+  const count = detail ? 14 + Math.floor(random() * 4) : 6;
+  for (let i = 0; i < count; i += 1) {
+    const r = size * (detail ? 0.13 + random() * 0.09 : 0.24 + random() * 0.08);
+    const piece = lump(r, 0, 0.3, random() * 40, 3);
+    piece.scale(1, 0.9, 1);
+    const a = random() * Math.PI * 2;
+    const out = Math.sqrt(random()) * size * 0.42;
+    piece.translate(
+      Math.cos(a) * out,
+      r * 0.7 + (1 - out / (size * 0.42)) * size * 0.22,
+      Math.sin(a) * out,
+    );
+    parts.push(piece);
+  }
+  // Faceted shading: a scrub of small leaves, not a smooth stone
+  const leaves = shade(merge(parts), palette[0], palette[1], {
+    random,
+    jitter: 0.22,
+    perFace: true,
+  });
+  // Sprigs of needles and small leaves poking out: scrub, not a stone
+  const sprigs: THREE.BufferGeometry[] = [];
+  const sprigCount = detail ? 14 : 0;
+  for (let b = 0; b < sprigCount; b += 1) {
+    const g = blade(random, size * (0.16 + random() * 0.12), 0.6, 0.45);
+    const a = random() * Math.PI * 2;
+    const out = Math.sqrt(random()) * size * 0.38;
+    g.rotateY(random() * Math.PI * 2);
+    g.translate(
+      Math.cos(a) * out,
+      size * 0.18 + (1 - out / (size * 0.38)) * size * 0.2,
+      Math.sin(a) * out,
+    );
+    sprigs.push(g);
+  }
+  const body = sprigs.length
+    ? merge([
+        leaves,
+        shade(
+          merge(sprigs),
+          palette[0].clone().lerp(palette[1], 0.45),
+          palette[1],
+          {
+            random,
+            jitter: 0.1,
+          },
+        ),
+      ])
+    : leaves;
+  const flower =
+    kind === 1 ? srgb(0xd99ad0) : kind === 2 ? srgb(0xf8f4ec) : null;
+  if (!flower || !detail) return body;
+  const dots: THREE.BufferGeometry[] = [];
+  const positions = leaves.getAttribute('position');
+  leaves.computeBoundingBox();
+  const top = leaves.boundingBox!.max.y;
+  for (let i = 0; i < positions.count && dots.length < 22; i += 7) {
+    if (positions.getY(i) < top * 0.55 || random() > 0.6) continue;
+    const dot = new THREE.OctahedronGeometry(kind === 2 ? 0.032 : 0.02, 0);
+    if (kind === 2) dot.scale(1, 0.4, 1);
+    dot.translate(
+      positions.getX(i),
+      positions.getY(i) + 0.01,
+      positions.getZ(i),
+    );
+    dots.push(fill(dot, flower.clone().multiplyScalar(0.9 + random() * 0.15)));
+  }
+  return merge([body, ...dots]);
+}
+
+/**
+ * Lavender: a grey-green cushion bristling with purple spikes, each spike a
+ * single tapering ribbon (the material is double-sided). Cheap enough to
+ * plant by the thousand.
+ */
+function lavender(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const tufts: THREE.BufferGeometry[] = [];
+  const clumps = detail ? 7 : 1;
+  for (let t = 0; t < clumps; t += 1) {
+    const a = (t / (clumps - 1 || 1)) * Math.PI * 2 + random() * 0.5;
+    const ring = detail && t ? 0.2 : 0;
+    const piece = lump(
+      detail ? 0.13 + random() * 0.03 : 0.33,
+      0,
+      0.3,
+      random() * 30,
+      3,
+    );
+    piece.scale(1, 0.85, 1);
+    piece.translate(
+      Math.cos(a) * ring,
+      detail ? (t ? 0.11 : 0.19) : 0.14,
+      Math.sin(a) * ring,
+    );
+    tufts.push(piece);
+  }
+  const cushion = shade(merge(tufts), LEAVES.lavender[0], LEAVES.lavender[1], {
+    random,
+    jitter: 0.15,
+    perFace: true,
+  });
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const stem = srgb(0x6f8766);
+  const flower = srgb(0x9b80da);
+  const tip = srgb(0x7656c2);
+  const count = detail ? 30 : 12;
+  for (let k = 0; k < count; k += 1) {
+    const theta = random() * Math.PI * 2;
+    const phi = Math.sqrt(random()) * 0.95;
+    const start = v3(
+      Math.sin(phi) * Math.cos(theta) * 0.3,
+      0.15 + Math.cos(phi) * 0.17,
+      Math.sin(phi) * Math.sin(theta) * 0.3,
+    );
+    const dir = v3(
+      Math.sin(phi) * Math.cos(theta) * 0.7,
+      1,
+      Math.sin(phi) * Math.sin(theta) * 0.7,
+    ).normalize();
+    const length = 0.24 + random() * 0.1;
+    // The ribbon's width runs across the spike, square to a random side
+    const side = v3(Math.cos(theta + 1.7), 0, Math.sin(theta + 1.7))
+      .cross(dir)
+      .normalize();
+    const ring = [
+      { t: 0, w: 0.006, c: stem },
+      { t: 0.5, w: 0.006, c: stem },
+      { t: 0.56, w: 0.016, c: flower },
+      { t: 1, w: 0.004, c: tip },
+    ].map(({ t, w, c }) => {
+      const centre = start.clone().addScaledVector(dir, length * t);
+      return {
+        a: centre.clone().addScaledVector(side, -w),
+        b: centre.clone().addScaledVector(side, w),
+        c,
+      };
+    });
+    for (let s = 0; s < 3; s += 1) {
+      const p = ring[s];
+      const q = ring[s + 1];
+      for (const [v, c] of [
+        [p.a, p.c],
+        [p.b, p.c],
+        [q.b, q.c],
+        [p.a, p.c],
+        [q.b, q.c],
+        [q.a, q.c],
+      ] as const) {
+        positions.push(v.x, v.y, v.z);
+        colours.push(c.r, c.g, c.b);
+      }
+    }
+  }
+  const spikes = new THREE.BufferGeometry();
+  spikes.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  spikes.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  spikes.computeVertexNormals();
+  return merge([cushion, spikes]);
+}
+
+/**
+ * A continuous body of leaves along x: a box rounded in section, pushed in
+ * and out by noise, its ends drawn in a little past ±length / 2 so bays
+ * chained end to end overlap without a seam. Hedges and vine cordons.
+ */
+function leafyBand(
+  length: number,
+  height: number,
+  width: number,
+  seed: number,
+  detail: Detail,
+  wobble: number,
+): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(
+    length + 0.3,
+    height,
+    width,
+    detail ? Math.round(length * 2.2) : Math.round(length * 0.9),
+    detail ? 4 : 2,
+    detail ? 3 : 2,
+  );
+  const welded = mergeVertices(box);
+  const positions = welded.getAttribute('position');
+  const v = new THREE.Vector3();
+  for (let i = 0; i < positions.count; i += 1) {
+    v.fromBufferAttribute(positions, i);
+    // Round the section: a superellipse through the box's corners
+    const sy = v.y / (height / 2);
+    const sz = v.z / (width / 2);
+    const r = Math.hypot(sy, sz) || 1;
+    const k = Math.max(Math.abs(sy), Math.abs(sz)) / r;
+    v.y *= 0.55 + 0.45 * k;
+    v.z *= 0.55 + 0.45 * k;
+    // The flat bottom stays flat: it sits on the ground or on the stocks
+    if (sy < -0.99) v.y = -height / 2;
+    // Ends drawn in past the bay, so the joints overlap smoothly
+    const over = Math.max(0, Math.abs(v.x) - length / 2 + 0.05) / 0.2;
+    const taper = 1 - 0.35 * Math.min(1, over);
+    v.y = -height / 2 + (v.y + height / 2) * (0.85 + 0.15 * taper);
+    v.z *= taper;
+    // Lumpy: two octaves of noise along the normal-ish direction
+    const n =
+      noise3(v.x * 1.3 + seed, v.y * 1.6, v.z * 1.6) * 0.7 +
+      noise3(v.x * 3.1, v.y * 3.3 + seed, v.z * 3.3) * 0.3;
+    const out = 1 + n * wobble;
+    v.z *= out;
+    if (sy > -0.99)
+      v.y = -height / 2 + (v.y + height / 2) * (1 + n * wobble * 0.6);
+    positions.setXYZ(i, v.x, v.y, v.z);
+  }
+  welded.computeVertexNormals();
+  return welded;
+}
+
+/**
+ * A 6 m bay of a trained vine row, along x and centred so bays chain end to
+ * end: a post at its start, two wires, five gnarled stocks, the leafy
+ * cordon over them, grape bunches hanging under the leaves.
+ */
+function vineRow(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const wood = srgb(0x8b7a62);
+  const parts = [
+    shade(
+      limb(v3(-3, -0.4, 0), v3(-3, 1.75, 0), 0.055, 0.05, detail ? 6 : 4),
+      wood.clone().multiplyScalar(0.7),
+      wood,
+      { random, perFace: true },
+    ),
+  ];
+  for (const y of [0.74, 1.3])
+    parts.push(
+      fill(
+        new THREE.CylinderGeometry(0.007, 0.007, 6, 3, 1, true)
+          .rotateZ(Math.PI / 2)
+          .translate(0, y, 0),
+        srgb(0x8d9196),
+      ),
+    );
+  const leaves: THREE.BufferGeometry[] = [];
+  const grapes: THREE.BufferGeometry[] = [];
+  for (let s = 0; s < 5; s += 1) {
+    const x = -2.4 + s * 1.2;
+    const head = v3(x + (random() - 0.5) * 0.1, 0.72, 0);
+    // The stock: short and twisted, its arms hidden in the leaves
+    parts.push(
+      bark(
+        limb(
+          v3(x, -0.1, 0),
+          head,
+          0.06,
+          0.045,
+          3,
+          v3((random() - 0.5) * 0.14, 0, (random() - 0.5) * 0.1),
+        ),
+        random,
+      ),
+    );
+    if (detail && random() < 0.75) {
+      const bunch = lump(0.075, 0, 0.35, random() * 20, 4);
+      bunch.scale(1, 1.6, 1);
+      bunch.translate(
+        x + 0.3 + (random() - 0.5) * 0.3,
+        0.56,
+        (random() < 0.5 ? -1 : 1) * 0.16,
+      );
+      grapes.push(bunch);
+    }
+  }
+  leaves.push(
+    leafyBand(6, 1.0, 0.62, seed, detail, 0.42).translate(0, 1.12, 0),
+  );
+  parts.push(
+    shade(merge(leaves), LEAVES.vine[0], LEAVES.vine[1], {
+      random,
+      jitter: 0.1,
+    }),
+  );
+  if (grapes.length)
+    parts.push(
+      shade(merge(grapes), srgb(0x2a1838), srgb(0x6a4290), {
+        random,
+        perFace: true,
+      }),
+    );
+  return merge(parts);
+}
+
+/** A vine row from afar: one long, low strip of leaves */
+function vineRowFar() {
+  const g = lump(0.5, 0, 0.06, 7);
+  g.scale(6.2, 1, 0.58).translate(0, 1.1, 0);
+  return shade(g, LEAVES.vine[0], LEAVES.vine[1], { jitter: 0.04 });
+}
+
+/**
+ * A 6 m bay of hedge along x, centred, its ends full so bays chain into a
+ * continuous hedgerow: lumps of leaves, one variant in hawthorn blossom,
+ * one with a young tree growing out of it.
+ */
+function hedge(seed: number, detail: Detail, variant: number) {
+  const random = rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  parts.push(
+    leafyBand(6, 1.75, 1.15, seed, detail, 0.34).translate(0, 0.82, 0),
+  );
+  // A few crowns on top break the line, as on a hedge not cut for a while
+  for (let i = 0; i < 3; i += 1) {
+    const r = 0.45 + random() * 0.2;
+    const piece = lump(r, detail ? 1 : 0, 0.25, random() * 40, 1.9);
+    piece.scale(1.2, 0.8, 1);
+    piece.translate(
+      -2 + i * 2 + (random() - 0.5) * 0.8,
+      1.6,
+      (random() - 0.5) * 0.3,
+    );
+    parts.push(piece);
+  }
+  const leaves = shade(merge(parts), LEAVES.hedge[0], LEAVES.hedge[1], {
+    random,
+    jitter: 0.1,
+  });
+  const extra: THREE.BufferGeometry[] = [];
+  if (variant === 1) {
+    const positions = leaves.getAttribute('position');
+    const most = detail ? 90 : 30;
+    for (let i = 0; i < positions.count && extra.length < most; i += 5) {
+      if (positions.getY(i) < 0.9 || random() > 0.55) continue;
+      const dot = new THREE.OctahedronGeometry(0.04 + random() * 0.015, 0);
+      dot.translate(
+        positions.getX(i),
+        positions.getY(i) + 0.02,
+        positions.getZ(i),
+      );
+      extra.push(
+        fill(dot, srgb(0xf8f5ee).multiplyScalar(0.9 + random() * 0.1)),
+      );
+    }
+  }
+  if (variant === 2) {
+    extra.push(
+      bark(
+        limb(v3(0.8, 0.3, 0), v3(0.95, 3.4, 0.05), 0.16, 0.1, detail ? 7 : 5),
+        random,
+      ),
+      crown(
+        random,
+        lower(detail),
+        v3(0.95, 3.9, 0.05),
+        1.5,
+        detail ? 6 : 3,
+        LEAVES.spring,
+      ),
+    );
+  }
+  return merge([leaves, ...extra]);
+}
+
+/** A hedge from afar: one long lump, a lump on top for the tree */
+function hedgeFar(variant: number) {
+  const g = lump(0.5, 0, 0.1, 3 + variant);
+  g.scale(6.3, 1.85, 1.3).translate(0, 0.9, 0);
+  const parts = [shade(g, LEAVES.hedge[0], LEAVES.hedge[1], { jitter: 0.05 })];
+  if (variant === 2) {
+    const top = lump(1.4, 0, 0.1, 9);
+    top.scale(1, 0.85, 1).translate(0.95, 3.9, 0.05);
+    parts.push(
+      shade(top, LEAVES.spring[0], LEAVES.spring[1], { jitter: 0.05 }),
+    );
+  }
+  return merge(parts);
+}
+
 /**
  * A tree seen from a kilometre: one lump of the crown's size and colours,
  * the trunk gone. A few dozen triangles where the near model has thousands.
@@ -517,7 +1176,7 @@ function farCrown(
  * Light in the fragment shader: a little through the leaves, never black,
  * and a soft rim on the silhouettes, the cartoon outline.
  */
-function kitMaterial(): THREE.MeshStandardMaterial {
+function kitMaterial(stiff = false): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.85,
@@ -525,6 +1184,8 @@ function kitMaterial(): THREE.MeshStandardMaterial {
     // Grass blades and petals are single faces
     side: THREE.DoubleSide,
   });
+  // Posts and wires: no grass sway low down, only the leaves above lean
+  if (stiff) material.defines = { KIT_STIFF: '' };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = islandUniforms.uTime;
     shader.uniforms.uWind = islandUniforms.uWind;
@@ -544,7 +1205,9 @@ function kitMaterial(): THREE.MeshStandardMaterial {
   #endif
   float gust = sin(uTime * 1.2 + anchor.x * 0.02 + anchor.y * 0.015) * 0.6 + sin(uTime * 2.6 + anchor.x * 0.06) * 0.2;
   float bend = max(transformed.y - 1.5, 0.0) * 0.012;
+  #ifndef KIT_STIFF
   bend += smoothstep(0.1, 0.8, transformed.y) * (1.0 - smoothstep(0.9, 1.5, transformed.y)) * 0.12;
+  #endif
   transformed.x += gust * bend * uWind;
   transformed.z += gust * bend * 0.5 * uWind;
 }`,
@@ -567,25 +1230,27 @@ const VARIANTS = 4;
 /** The kit, as the nature set the scatter layers draw */
 export function buildKit(): NatureSet {
   const material = kitMaterial();
+  const stiff = kitMaterial(true);
   const set: NatureSet = new Map();
   const add = (
     name: string,
     make: (detail: Detail) => THREE.BufferGeometry,
     far?: (near: THREE.BufferGeometry) => THREE.BufferGeometry,
+    own = material,
   ) => {
     const nearGeometry = make(2);
     // The middle distance and beyond get the coarse build: lumps of 20 faces
     const midGeometry = make(0);
     set.set(name, {
       name,
-      near: [{ geometry: nearGeometry, material }],
-      mid: [{ geometry: midGeometry, material }],
-      far: [{ geometry: far ? far(nearGeometry) : midGeometry, material }],
+      near: [{ geometry: nearGeometry, material: own }],
+      mid: [{ geometry: midGeometry, material: own }],
+      far: [{ geometry: far ? far(nearGeometry) : midGeometry, material: own }],
     });
   };
   const broadleaves = [LEAVES.spring, LEAVES.deep, LEAVES.golden];
   for (let v = 0; v < VARIANTS; v += 1) {
-    // Three broadleaves, the fourth an olive tree
+    // Three broadleaves, the fourth a holm oak
     if (v < 3)
       add(
         `Broadleaf_${v}`,
@@ -595,9 +1260,14 @@ export function buildKit(): NatureSet {
     else
       add(
         `Broadleaf_${v}`,
-        (d) => olive(100 + v, d),
-        (n) => farCrown(n, LEAVES.olive),
+        (d) => holmOak(100 + v, d),
+        (n) => farCrown(n, LEAVES.holm),
       );
+    add(
+      `Olive_${v}`,
+      (d) => olive(150 + v, d),
+      (n) => farCrown(n, LEAVES.olive),
+    );
     add(
       `Pine_${v}`,
       (d) => fir(200 + v, d),
@@ -613,21 +1283,54 @@ export function buildKit(): NatureSet {
       (d) => cypress(300 + v, d),
       (n) => farCrown(n, LEAVES.cypress, true),
     );
+    add(
+      `Poplar_${v}`,
+      (d) => poplar(350 + v, d),
+      (n) => farCrown(n, LEAVES.poplar, true),
+    );
     add(`Bush_${v}`, (d) => bush(400 + v, d, v === 0 ? null : BLOSSOM[v - 1]));
+    add(`Shrub_${v}`, (d) => shrub(450 + v, d, v));
     add(`Rock_${v}`, (d) => rock(500 + v, d));
     add(`Tuft_${v}`, () => tuft(600 + v));
+    add(`Reeds_${v}`, () => reeds(650 + v));
     add(`Flowers_${v}`, () => flowers(700 + v, PETALS[v % PETALS.length]));
   }
+  for (let v = 0; v < 2; v += 1) {
+    add(
+      `Plane_${v}`,
+      (d) => plane(750 + v, d),
+      (n) => farCrown(n, LEAVES.plane),
+    );
+    add(`Lavender_${v}`, (d) => lavender(800 + v, d));
+    add(`VineRow_${v}`, (d) => vineRow(850 + v, d), vineRowFar, stiff);
+  }
+  for (let v = 0; v < 3; v += 1)
+    add(
+      `Hedge_${v}`,
+      (d) => hedge(900 + v, d, v),
+      () => hedgeFar(v),
+    );
   return set;
 }
 
+const variants = (name: string, count = VARIANTS) =>
+  Array.from({ length: count }, (_, v) => `${name}_${v}`);
+
 export const KIT = {
-  broadleaf: Array.from({ length: VARIANTS }, (_, v) => `Broadleaf_${v}`),
-  pine: Array.from({ length: VARIANTS }, (_, v) => `Pine_${v}`),
-  parasol: Array.from({ length: VARIANTS }, (_, v) => `Parasol_${v}`),
-  cypress: Array.from({ length: VARIANTS }, (_, v) => `Cypress_${v}`),
-  bush: Array.from({ length: VARIANTS }, (_, v) => `Bush_${v}`),
-  rock: Array.from({ length: VARIANTS }, (_, v) => `Rock_${v}`),
-  tuft: Array.from({ length: VARIANTS }, (_, v) => `Tuft_${v}`),
-  flowers: Array.from({ length: VARIANTS }, (_, v) => `Flowers_${v}`),
+  broadleaf: variants('Broadleaf'),
+  olive: variants('Olive'),
+  pine: variants('Pine'),
+  parasol: variants('Parasol'),
+  cypress: variants('Cypress'),
+  poplar: variants('Poplar'),
+  plane: variants('Plane', 2),
+  bush: variants('Bush'),
+  shrub: variants('Shrub'),
+  rock: variants('Rock'),
+  tuft: variants('Tuft'),
+  reeds: variants('Reeds'),
+  flowers: variants('Flowers'),
+  lavender: variants('Lavender', 2),
+  vineRow: variants('VineRow', 2),
+  hedge: variants('Hedge', 3),
 };
