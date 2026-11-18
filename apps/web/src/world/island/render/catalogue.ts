@@ -60,8 +60,8 @@ export function buildCatalogue(): CatalogueEntry[] {
       order.indexOf(a.family) - order.indexOf(b.family) ||
       a.id.localeCompare(b.id, 'en', { numeric: true }),
   );
-  for (const [id, { family, build }] of Object.entries(STRUCTURE_MODELS))
-    entries.push({ id, family, near: build });
+  for (const [id, { family, build, far }] of Object.entries(STRUCTURE_MODELS))
+    entries.push({ id, family, near: build, far });
   entries.push({
     id: 'Rider',
     family: 'riders',

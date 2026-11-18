@@ -10,10 +10,15 @@ import { GROUND_TILE, scatterGroundTile } from '../scatter';
 import { KIT, type NatureSet } from './kit';
 import { PostProcessing } from './post';
 import { roadMeshes } from './road-mesh';
-import { GrassLayer, SCENERY_BANDS, ScatterLayer } from './scatter-layers';
+import {
+  GrassLayer,
+  HOUSE_BANDS,
+  SCENERY_BANDS,
+  ScatterLayer,
+} from './scatter-layers';
 import { islandUniforms } from './shared';
 import { SKY, skyDome, tintSky } from './sky';
-import { buildStructures } from './structures';
+import { buildStructures, housePlacements, houseSet } from './structures';
 import { TerrainLod } from './terrain-mesh';
 import { lakeMesh, waterMesh } from './water';
 
@@ -48,6 +53,7 @@ export class IslandRenderer implements WorldView {
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00008);
   private readonly scenery: ScatterLayer | null;
+  private readonly houses: ScatterLayer;
   private readonly terrain: TerrainLod;
   private readonly post: PostProcessing;
   private readonly grass: GrassLayer | null;
@@ -113,6 +119,12 @@ export class IslandRenderer implements WorldView {
     this.scene.add(waterMesh(island.ground.relief, ISLAND_HALF_SIZE * 5));
     this.scene.add(lakeMesh(island.ground.relief));
     this.scene.add(roadMeshes(island.roads));
+    this.houses = new ScatterLayer(
+      houseSet(),
+      housePlacements(island.houses),
+      HOUSE_BANDS,
+    );
+    this.scene.add(this.houses.object);
     this.scene.add(
       buildStructures(
         island.ground,
@@ -167,6 +179,7 @@ export class IslandRenderer implements WorldView {
     this.options = { ...this.options, ...change };
     this.sun.castShadow = this.options.shadows;
     this.scenery?.setShadows(this.options.shadows);
+    this.houses.setShadows(this.options.shadows);
     if (this.scenery) this.scenery.object.visible = this.options.scenery;
     if (this.grass) this.grass.object.visible = this.options.grass;
     this.scene.fog = this.options.fog ? this.fog : null;
@@ -307,6 +320,7 @@ export class IslandRenderer implements WorldView {
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
     this.terrain.update(focus.x, focus.z);
     if (this.options.scenery) this.scenery?.update(focus.x, focus.z);
+    this.houses.update(focus.x, focus.z);
     if (this.options.grass) this.grass?.update(focus.x, focus.z);
     this.renderer.info.reset();
     this.post.render(this.scene, this.camera);

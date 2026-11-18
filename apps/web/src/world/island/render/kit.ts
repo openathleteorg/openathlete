@@ -1,15 +1,28 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import { rng } from '../../scene/random';
+import {
+  type Random,
+  facet,
+  fill,
+  limb,
+  lump,
+  merge,
+  shade,
+  srgb,
+} from './shapes';
 import { islandUniforms } from './shared';
 
 /**
- * World's own low-poly nature kit, generated: round broadleaf crowns, tiered
- * pines, cypresses, bushes, rocks. Faceted, coloured per vertex (light on
- * top, shade underneath, darker deep inside), no texture at all: one
- * material for the whole island, a few hundred triangles a tree, and a
- * family that is coherent because it is one generator.
+ * The island's nature kit, generated: a cartoon Mediterranean flora. Plump
+ * crowns built from soft lumps, branching trunks, drooping fir tiers, flame
+ * cypresses, olive and umbrella pines, flowering bushes, mossy rocks,
+ * curved grass and five-petal flowers. Coloured per vertex (shade below,
+ * light above, warm on the sun's side), one material for the lot, no
+ * texture: a coherent family because it is one generator.
+ *
+ * Three levels of detail per tree: near (subdivided, casting shadows), mid
+ * (the same, coarser), far (one lump in the crown's colours).
  */
 
 export interface ModelPart {
@@ -27,280 +40,446 @@ export interface NatureModel {
 
 export type NatureSet = Map<string, NatureModel>;
 
-const srgb = (hex: number) =>
-  new THREE.Color().setHex(hex, THREE.SRGBColorSpace);
+/** Detail: 0 far, 1 mid, 2 near */
+type Detail = 0 | 1 | 2;
 
-const PALETTE = {
-  trunk: srgb(0x6b4a33),
-  leafLight: [srgb(0x9fd14f), srgb(0x8cc640), srgb(0xb3d65a)],
-  leafDark: [srgb(0x3f7a2a), srgb(0x356f2c), srgb(0x4d7f22)],
-  pineLight: srgb(0x5f9a45),
-  pineDark: srgb(0x1f4f33),
-  cypressLight: srgb(0x4f8a3e),
-  cypressDark: srgb(0x1d4428),
-  rockLight: srgb(0xb9b2a6),
-  rockDark: srgb(0x6f6a66),
+const BARK = {
+  dark: srgb(0x4a3326),
+  light: srgb(0x8a6448),
+  olive: srgb(0x8a8270),
 };
 
-/** Paints a geometry from its height: shade at the bottom, light at the top */
-function paint(
+/** Crown palettes, dark (inside, below) to light (top, rim) */
+const LEAVES = {
+  spring: [srgb(0x2f6b25), srgb(0xa8d84e)],
+  deep: [srgb(0x24561f), srgb(0x7fbe3e)],
+  golden: [srgb(0x47681d), srgb(0xc9d65a)],
+  olive: [srgb(0x4b5e3f), srgb(0xb7c79a)],
+  fir: [srgb(0x163f2b), srgb(0x5f9f52)],
+  stone: [srgb(0x2c5a2a), srgb(0x8fbf5a)],
+  cypress: [srgb(0x163a24), srgb(0x4f8a3e)],
+  bush: [srgb(0x2c6324), srgb(0x93c94a)],
+};
+const BLOSSOM = [srgb(0xe8508a), srgb(0xf5d33a), srgb(0xc06ad8)];
+const PETALS = [srgb(0xe2352c), srgb(0xfaf6ea), srgb(0xf4c430), srgb(0x9d7be0)];
+
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** Crown lumps: subdivided twice up close, once in the middle distance */
+const lower = (detail: Detail) => detail as Detail;
+
+/** Bark: faceted, dark at the foot */
+function bark(
   geometry: THREE.BufferGeometry,
-  dark: THREE.Color,
-  light: THREE.Color,
-  random: () => number,
+  random: Random,
+  light = BARK.light,
 ) {
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox!;
-  const centre = box.getCenter(new THREE.Vector3());
-  const radius = box.getSize(new THREE.Vector3()).length() / 2;
-  const positions = geometry.getAttribute('position');
-  const colours = new Float32Array(positions.count * 3);
-  const colour = new THREE.Color();
-  const v = new THREE.Vector3();
-  for (let i = 0; i < positions.count; i += 3) {
-    // Per face: the low-poly look comes from flat colours
-    v.set(0, 0, 0);
-    for (let k = 0; k < 3; k += 1)
-      v.add(new THREE.Vector3().fromBufferAttribute(positions, i + k));
-    v.divideScalar(3);
-    const up = (v.y - box.min.y) / Math.max(1e-3, box.max.y - box.min.y);
-    const outward = v.clone().sub(centre).length() / radius;
-    const t = Math.min(
-      1,
-      Math.max(0, up * 0.7 + outward * 0.35 + (random() - 0.5) * 0.18),
-    );
-    colour.copy(dark).lerp(light, t);
-    for (let k = 0; k < 3; k += 1)
-      colours.set([colour.r, colour.g, colour.b], (i + k) * 3);
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
-  return geometry;
-}
-
-/** A sphere, its vertices pushed in and out: a lump of foliage or stone */
-function lump(
-  radius: number,
-  detail: number,
-  wobble: number,
-  random: () => number,
-) {
-  const geometry = new THREE.IcosahedronGeometry(radius, detail).toNonIndexed();
-  const positions = geometry.getAttribute('position');
-  // The same vertex in several faces must move together: key by position
-  const offsets = new Map<string, number>();
-  const v = new THREE.Vector3();
-  for (let i = 0; i < positions.count; i += 1) {
-    v.fromBufferAttribute(positions, i);
-    const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
-    let offset = offsets.get(key);
-    if (offset === undefined) {
-      offset = 1 + (random() - 0.5) * wobble;
-      offsets.set(key, offset);
-    }
-    v.multiplyScalar(offset);
-    positions.setXYZ(i, v.x, v.y, v.z);
-  }
-  return geometry;
-}
-
-function trunk(height: number, radius: number, random: () => number) {
-  const geometry = new THREE.CylinderGeometry(
-    radius * 0.65,
-    radius,
-    height,
-    5,
-    1,
-  ).toNonIndexed();
-  geometry.translate(0, height / 2, 0);
-  return paint(
-    geometry,
-    PALETTE.trunk.clone().multiplyScalar(0.7),
-    PALETTE.trunk,
+  return shade(facet(geometry), BARK.dark, light, {
     random,
-  );
-}
-
-function broadleaf(seed: number, detail: number): THREE.BufferGeometry {
-  const random = rng(seed);
-  const height = 5 + random() * 3;
-  const crown = 2.4 + random() * 1.2;
-  const variant = Math.floor(random() * PALETTE.leafLight.length);
-  const parts = [trunk(height * 0.55, 0.28, random)];
-  const blobs = 3 + Math.floor(random() * 3);
-  for (let b = 0; b < blobs; b += 1) {
-    const angle = random() * Math.PI * 2;
-    const spread = b === 0 ? 0 : crown * (0.45 + random() * 0.3);
-    const size = crown * (b === 0 ? 1 : 0.6 + random() * 0.3);
-    const blob = lump(size, detail, 0.28, random);
-    blob.translate(
-      Math.cos(angle) * spread,
-      height * 0.62 + (random() - 0.3) * crown * 0.5,
-      Math.sin(angle) * spread,
-    );
-    parts.push(blob);
-  }
-  const crownGeometry = paint(
-    mergeGeometries(parts.slice(1))!,
-    PALETTE.leafDark[variant],
-    PALETTE.leafLight[variant],
-    random,
-  );
-  return mergeGeometries([parts[0], crownGeometry])!;
-}
-
-function pine(seed: number, detail: number): THREE.BufferGeometry {
-  const random = rng(seed);
-  const height = 7 + random() * 5;
-  const tiers = 3 + Math.floor(random() * 2);
-  const parts: THREE.BufferGeometry[] = [];
-  for (let t = 0; t < tiers; t += 1) {
-    const f = t / tiers;
-    const radius = (2.2 + random() * 0.5) * (1 - f * 0.7);
-    const tierHeight = (height * 0.55) / tiers + 1.2;
-    const cone = new THREE.ConeGeometry(
-      radius,
-      tierHeight,
-      detail ? 7 : 5,
-      1,
-    ).toNonIndexed();
-    cone.rotateY(random() * Math.PI);
-    cone.translate(0, height * 0.28 + f * height * 0.62 + tierHeight / 2, 0);
-    parts.push(cone);
-  }
-  const crown = paint(
-    mergeGeometries(parts)!,
-    PALETTE.pineDark,
-    PALETTE.pineLight,
-    random,
-  );
-  return mergeGeometries([trunk(height * 0.35, 0.25, random), crown])!;
-}
-
-function cypress(seed: number, detail: number): THREE.BufferGeometry {
-  const random = rng(seed);
-  const height = 8 + random() * 4;
-  const body = lump(1, detail, 0.18, random);
-  body.scale(1.1, height * 0.45, 1.1);
-  body.translate(0, height * 0.5, 0);
-  const crown = paint(body, PALETTE.cypressDark, PALETTE.cypressLight, random);
-  return mergeGeometries([trunk(1.2, 0.2, random), crown])!;
-}
-
-function bush(seed: number, detail: number): THREE.BufferGeometry {
-  const random = rng(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  for (let b = 0; b < 3; b += 1) {
-    const blob = lump(0.7 + random() * 0.5, detail, 0.3, random);
-    blob.scale(1, 0.75, 1);
-    blob.translate((random() - 0.5) * 1.4, 0.5, (random() - 0.5) * 1.4);
-    parts.push(blob);
-  }
-  const variant = Math.floor(random() * PALETTE.leafLight.length);
-  return paint(
-    mergeGeometries(parts)!,
-    PALETTE.leafDark[variant],
-    PALETTE.leafLight[variant],
-    random,
-  );
-}
-
-function rock(seed: number): THREE.BufferGeometry {
-  const random = rng(seed);
-  const stone = lump(1, 0, 0.45, random);
-  stone.scale(1 + random() * 0.6, 0.55 + random() * 0.3, 1 + random() * 0.4);
-  stone.rotateY(random() * Math.PI);
-  stone.translate(0, 0.25, 0);
-  return paint(stone, PALETTE.rockDark, PALETTE.rockLight, random);
-}
-
-/** A tuft of grass: a few thin blades, darker at the foot */
-function tuft(seed: number): THREE.BufferGeometry {
-  const random = rng(seed);
-  const blades: THREE.BufferGeometry[] = [];
-  const count = 5 + Math.floor(random() * 4);
-  for (let b = 0; b < count; b += 1) {
-    const h = 0.35 + random() * 0.45;
-    const blade = new THREE.ConeGeometry(0.035, h, 3, 1).toNonIndexed();
-    blade.translate(0, h / 2, 0);
-    blade.rotateZ((random() - 0.5) * 0.7);
-    blade.rotateY(random() * Math.PI * 2);
-    blade.translate((random() - 0.5) * 0.35, 0, (random() - 0.5) * 0.35);
-    blades.push(blade);
-  }
-  const variant = Math.floor(random() * PALETTE.leafLight.length);
-  return paint(
-    mergeGeometries(blades)!,
-    PALETTE.leafDark[variant],
-    PALETTE.leafLight[variant],
-    random,
-  );
-}
-
-const PETALS = [srgb(0xd9342b), srgb(0xf5f1e4), srgb(0xf2c230), srgb(0x8f6fd0)];
-
-/** Wild flowers: a tuft with a few coloured heads (poppy, daisy, broom, lavender) */
-function flowers(seed: number, petal: THREE.Color): THREE.BufferGeometry {
-  const random = rng(seed);
-  const parts = [tuft(seed + 1)];
-  for (let f = 0; f < 3; f += 1) {
-    const h = 0.45 + random() * 0.3;
-    const x = (random() - 0.5) * 0.4;
-    const z = (random() - 0.5) * 0.4;
-    const stem = new THREE.CylinderGeometry(0.012, 0.012, h, 3).toNonIndexed();
-    stem.translate(x, h / 2, z);
-    parts.push(paint(stem, PALETTE.leafDark[0], PALETTE.leafDark[0], random));
-    const head = new THREE.IcosahedronGeometry(0.07, 0).toNonIndexed();
-    head.scale(1, 0.6, 1);
-    head.translate(x, h, z);
-    parts.push(paint(head, petal.clone().multiplyScalar(0.8), petal, random));
-  }
-  return mergeGeometries(parts)!;
+    jitter: 0.15,
+    perFace: true,
+    warm: 0.2,
+  });
 }
 
 /**
- * A tree seen from a kilometre: one lump of the right size and colour, the
- * trunk gone. A score of triangles where the near model has hundreds.
+ * A crown: lumps clustered around a centre, the biggest in the middle,
+ * squashed a little. Shaded as one so the gradient runs over the whole.
+ */
+function crown(
+  random: Random,
+  detail: Detail,
+  centre: THREE.Vector3,
+  radius: number,
+  lumps: number,
+  palette: THREE.Color[],
+  squash = 0.82,
+): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < lumps; i += 1) {
+    const angle = (i / lumps) * Math.PI * 2 + random() * 0.8;
+    const out = i === 0 ? 0 : radius * (0.45 + random() * 0.25);
+    const r = radius * (i === 0 ? 0.85 : 0.5 + random() * 0.22);
+    const piece = lump(r, detail, 0.18, random() * 50);
+    piece.scale(1, squash, 1);
+    piece.translate(
+      centre.x + Math.cos(angle) * out,
+      centre.y + (i === 0 ? 0 : (random() - 0.35) * radius * 0.6),
+      centre.z + Math.sin(angle) * out,
+    );
+    parts.push(piece);
+  }
+  return shade(merge(parts), palette[0], palette[1], { random, jitter: 0.08 });
+}
+
+/** A broadleaf: a trunk forking into branches, a plump crown over them */
+function broadleaf(seed: number, detail: Detail, palette: THREE.Color[]) {
+  const random = rng(seed);
+  const height = 6 + random() * 2.5;
+  const fork = height * 0.45;
+  const segments = detail ? 8 : 5;
+  const parts = [
+    bark(limb(v3(0, -0.3, 0), v3(0, fork, 0), 0.42, 0.3, segments), random),
+  ];
+  for (let b = 0; b < 3; b += 1) {
+    const angle = (b / 3) * Math.PI * 2 + random();
+    const tip = v3(
+      Math.cos(angle) * 1.6,
+      height * 0.72 + random() * 0.8,
+      Math.sin(angle) * 1.6,
+    );
+    parts.push(
+      bark(
+        limb(v3(0, fork - 0.2, 0), tip, 0.26, 0.12, segments, v3(0, 0.3, 0)),
+        random,
+      ),
+    );
+  }
+  parts.push(
+    crown(
+      random,
+      lower(detail),
+      v3(0, height * 0.8, 0),
+      2.7 + random() * 0.6,
+      detail ? 7 : 4,
+      palette,
+    ),
+  );
+  return merge(parts);
+}
+
+/** An olive tree: a gnarled, leaning trunk and a flat, silvery crown */
+function olive(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const segments = detail ? 8 : 5;
+  const lean = v3(0.6, 0, 0.3);
+  const parts = [
+    bark(
+      limb(
+        v3(0, -0.3, 0),
+        v3(0.5, 1.8, 0.2),
+        0.48,
+        0.32,
+        segments,
+        v3(0.25, 0, -0.2),
+      ),
+      random,
+      BARK.olive,
+    ),
+  ];
+  for (let b = 0; b < 4; b += 1) {
+    const angle = (b / 4) * Math.PI * 2 + random();
+    const tip = v3(
+      Math.cos(angle) * 1.8 + lean.x,
+      3.2 + random() * 0.6,
+      Math.sin(angle) * 1.8 + lean.z,
+    );
+    parts.push(
+      bark(
+        limb(v3(0.5, 1.7, 0.2), tip, 0.22, 0.08, segments, v3(0, 0.4, 0)),
+        random,
+        BARK.olive,
+      ),
+    );
+  }
+  parts.push(
+    crown(
+      random,
+      lower(detail),
+      v3(lean.x, 3.6, lean.z),
+      2.5,
+      detail ? 8 : 4,
+      LEAVES.olive,
+      0.62,
+    ),
+  );
+  return merge(parts);
+}
+
+/** A fir: drooping tiers, each a skirt with a wavy, downturned rim */
+function fir(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const height = 9 + random() * 4;
+  const tiers = 5 + Math.floor(random() * 2);
+  const segments = detail === 2 ? 14 : detail ? 10 : 6;
+  const trunk = bark(
+    limb(v3(0, -0.3, 0), v3(0, height * 0.4, 0), 0.32, 0.22, detail ? 7 : 5),
+    random,
+  );
+  const tierParts: THREE.BufferGeometry[] = [];
+  for (let t = 0; t < tiers; t += 1) {
+    const f = t / tiers;
+    const radius = (2.6 + random() * 0.4) * (1 - f * 0.78);
+    const tierHeight = (height * 0.62) / tiers + 1.3;
+    const cone = new THREE.ConeGeometry(radius, tierHeight, segments, 2, true);
+    const positions = cone.getAttribute('position');
+    for (let i = 0; i < positions.count; i += 1) {
+      const x = positions.getX(i);
+      const y = positions.getY(i);
+      const z = positions.getZ(i);
+      // The rim droops and waves, like branches hanging under their weight
+      if (y < -tierHeight / 2 + 1e-3) {
+        const wave = 1 + Math.sin(Math.atan2(z, x) * segments * 0.5) * 0.08;
+        positions.setXYZ(i, x * wave, y - 0.35 * wave, z * wave);
+      }
+    }
+    cone.computeVertexNormals();
+    cone.rotateY(random() * Math.PI);
+    cone.translate(0, height * 0.22 + f * height * 0.66 + tierHeight / 2, 0);
+    tierParts.push(cone);
+  }
+  const needles = shade(merge(tierParts), LEAVES.fir[0], LEAVES.fir[1], {
+    random,
+    jitter: 0.06,
+  });
+  return merge([trunk, needles]);
+}
+
+/** A stone pine: a tall bare trunk, a flat umbrella of lumps on top */
+function stonePine(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const height = 9 + random() * 2;
+  const segments = detail ? 8 : 5;
+  const top = v3(0.4, height * 0.75, 0);
+  const parts = [
+    bark(
+      limb(v3(0, -0.3, 0), top, 0.38, 0.22, segments, v3(0.4, 0, 0)),
+      random,
+    ),
+  ];
+  for (let b = 0; b < 3; b += 1) {
+    const angle = (b / 3) * Math.PI * 2;
+    const tip = v3(
+      0.4 + Math.cos(angle) * 2,
+      height * 0.88,
+      Math.sin(angle) * 2,
+    );
+    parts.push(bark(limb(top, tip, 0.16, 0.07, segments), random));
+  }
+  parts.push(
+    crown(
+      random,
+      lower(detail),
+      v3(0.4, height * 0.95, 0),
+      3.6,
+      detail ? 9 : 5,
+      LEAVES.stone,
+      0.42,
+    ),
+  );
+  return merge(parts);
+}
+
+/** A cypress: a flame of lumps, narrowing to a point */
+function cypress(seed: number, detail: Detail) {
+  const random = rng(seed);
+  const height = 9 + random() * 4;
+  const parts: THREE.BufferGeometry[] = [];
+  const count = detail ? 8 : 4;
+  for (let i = 0; i < count; i += 1) {
+    const f = i / (count - 1);
+    // Full low down, tapering to a soft point: the cypress flame
+    const r =
+      1.3 * Math.sin(Math.PI * (0.22 + f * 0.6)) * (1 - f * 0.55) + 0.18;
+    const piece = lump(r, lower(detail), 0.14, random() * 30);
+    piece.scale(1, 1.55, 1);
+    piece.translate(
+      (random() - 0.5) * 0.18,
+      1.3 + f * (height - 3),
+      (random() - 0.5) * 0.18,
+    );
+    parts.push(piece);
+  }
+  const body = shade(merge(parts), LEAVES.cypress[0], LEAVES.cypress[1], {
+    random,
+    jitter: 0.06,
+  });
+  return merge([
+    bark(limb(v3(0, -0.3, 0), v3(0, 1.2, 0), 0.22, 0.18, 6), random),
+    body,
+  ]);
+}
+
+/** A bush: a mound of lumps; some in flower */
+function bush(seed: number, detail: Detail, blossom: THREE.Color | null) {
+  const random = rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const count = 4 + Math.floor(random() * 2);
+  for (let i = 0; i < count; i += 1) {
+    const piece = lump(
+      0.7 + random() * 0.45,
+      detail ? 1 : 0,
+      0.22,
+      random() * 40,
+    );
+    piece.scale(1, 0.72, 1);
+    piece.translate(
+      (random() - 0.5) * 1.6,
+      0.5 + random() * 0.2,
+      (random() - 0.5) * 1.6,
+    );
+    parts.push(piece);
+  }
+  const leaves = shade(merge(parts), LEAVES.bush[0], LEAVES.bush[1], {
+    random,
+    jitter: 0.1,
+  });
+  if (!blossom) return leaves;
+  // Flowers dotted over the top of the mound
+  const dots: THREE.BufferGeometry[] = [];
+  const positions = leaves.getAttribute('position');
+  for (let i = 0; i < positions.count; i += 1) {
+    if (positions.getY(i) < 0.75 || random() > 0.12) continue;
+    const dot = new THREE.IcosahedronGeometry(0.09 + random() * 0.05, 0);
+    dot.translate(
+      positions.getX(i),
+      positions.getY(i) + 0.03,
+      positions.getZ(i),
+    );
+    dots.push(fill(dot, blossom.clone().multiplyScalar(0.85 + random() * 0.3)));
+  }
+  return merge([leaves, ...dots]);
+}
+
+/** A rock: a faceted, dented stone, moss on its top faces */
+function rock(seed: number, detail: Detail = 2) {
+  const random = rng(seed);
+  const stone = lump(1, detail === 2 ? 2 : 0, 0.32, random() * 20, 1.3);
+  stone.scale(1.1 + random() * 0.6, 0.6 + random() * 0.3, 1 + random() * 0.4);
+  stone.rotateY(random() * Math.PI);
+  stone.translate(0, 0.28, 0);
+  const painted = shade(facet(stone), srgb(0x6e6860), srgb(0xc7beb0), {
+    random,
+    jitter: 0.12,
+    perFace: true,
+    warm: 0.3,
+  });
+  // Moss on the faces that look up
+  const normals = painted.getAttribute('normal');
+  const colours = painted.getAttribute('color') as THREE.BufferAttribute;
+  const moss = srgb(0x6f9a3c);
+  const c = new THREE.Color();
+  for (let i = 0; i < normals.count; i += 3) {
+    if (normals.getY(i) < 0.75 || random() > 0.6) continue;
+    c.fromBufferAttribute(colours, i).lerp(moss, 0.75);
+    for (let k = 0; k < 3; k += 1) colours.setXYZ(i + k, c.r, c.g, c.b);
+  }
+  return painted;
+}
+
+/** A blade of grass: a curved, tapering ribbon of three segments */
+function blade(random: Random, height: number): THREE.BufferGeometry {
+  const lean = 0.25 + random() * 0.35;
+  const width = 0.05 + random() * 0.03;
+  const points: number[] = [];
+  const segments = 3;
+  for (let s = 0; s <= segments; s += 1) {
+    const t = s / segments;
+    const x = lean * t * t * height;
+    const w = width * (1 - t * 0.9);
+    points.push(x, height * t, -w, x, height * t, w);
+  }
+  const index: number[] = [];
+  for (let s = 0; s < segments; s += 1) {
+    const a = s * 2;
+    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(points, 3),
+  );
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** A tuft: a dozen curved blades, darker at the foot */
+function tuft(seed: number) {
+  const random = rng(seed);
+  const blades: THREE.BufferGeometry[] = [];
+  const count = 9 + Math.floor(random() * 5);
+  for (let b = 0; b < count; b += 1) {
+    const g = blade(random, 0.35 + random() * 0.4);
+    g.rotateY(random() * Math.PI * 2);
+    g.translate((random() - 0.5) * 0.3, 0, (random() - 0.5) * 0.3);
+    blades.push(g);
+  }
+  return shade(merge(blades), LEAVES.bush[0], srgb(0xb8dc5a), {
+    random,
+    jitter: 0.1,
+    warm: 0.2,
+  });
+}
+
+/** Wild flowers: a tuft and a few stems, each with a five-petal head */
+function flowers(seed: number, petal: THREE.Color) {
+  const random = rng(seed);
+  const parts = [tuft(seed + 1)];
+  for (let f = 0; f < 4; f += 1) {
+    const h = 0.45 + random() * 0.3;
+    const x = (random() - 0.5) * 0.45;
+    const z = (random() - 0.5) * 0.45;
+    parts.push(
+      fill(
+        new THREE.CylinderGeometry(0.012, 0.015, h, 4).translate(x, h / 2, z),
+        LEAVES.bush[0],
+      ),
+    );
+    for (let p = 0; p < 5; p += 1) {
+      const angle = (p / 5) * Math.PI * 2;
+      const leaf = new THREE.SphereGeometry(0.05, 5, 3);
+      leaf.scale(1, 0.35, 0.6);
+      leaf.rotateY(-angle);
+      leaf.translate(Math.cos(angle) * 0.05 + x, h, Math.sin(angle) * 0.05 + z);
+      parts.push(
+        fill(leaf, petal.clone().multiplyScalar(0.9 + random() * 0.15)),
+      );
+    }
+    parts.push(
+      fill(
+        new THREE.IcosahedronGeometry(0.03, 0).translate(x, h + 0.015, z),
+        srgb(0xf2b021),
+      ),
+    );
+  }
+  return merge(parts);
+}
+
+/**
+ * A tree seen from a kilometre: one lump of the crown's size and colours,
+ * the trunk gone. A few dozen triangles where the near model has thousands.
  */
 function farCrown(
-  seed: number,
-  kind: 'broadleaf' | 'pine' | 'cypress',
-): THREE.BufferGeometry {
-  const random = rng(seed);
-  const near =
-    kind === 'broadleaf'
-      ? broadleaf(seed, 0)
-      : kind === 'pine'
-        ? pine(seed, 0)
-        : cypress(seed, 0);
+  near: THREE.BufferGeometry,
+  palette: THREE.Color[],
+  cone = false,
+) {
   near.computeBoundingBox();
   const box = near.boundingBox!;
   const size = box.getSize(new THREE.Vector3());
-  const crown =
-    kind === 'pine'
-      ? new THREE.ConeGeometry(0.5, 1, 5, 1).toNonIndexed()
-      : new THREE.IcosahedronGeometry(0.5, 0).toNonIndexed();
-  const bottom =
-    kind === 'broadleaf'
-      ? box.min.y + size.y * 0.35
-      : box.min.y + size.y * 0.15;
-  crown.scale(size.x * 0.9, box.max.y - bottom, size.z * 0.9);
-  crown.translate(0, (box.max.y + bottom) / 2, 0);
-  const palette =
-    kind === 'pine'
-      ? [PALETTE.pineDark, PALETTE.pineLight]
-      : kind === 'cypress'
-        ? [PALETTE.cypressDark, PALETTE.cypressLight]
-        : [PALETTE.leafDark[seed % 3], PALETTE.leafLight[seed % 3]];
-  return paint(crown, palette[0], palette[1], random);
+  const centre = box.getCenter(new THREE.Vector3());
+  const geometry = cone
+    ? new THREE.ConeGeometry(0.5, 1, 7, 1)
+    : lump(0.5, 0, 0.1, 3);
+  const bottom = box.min.y + size.y * (cone ? 0.15 : 0.35);
+  geometry.scale(size.x * 0.9, box.max.y - bottom, size.z * 0.9);
+  geometry.translate(centre.x, (box.max.y + bottom) / 2, centre.z);
+  return shade(geometry, palette[0], palette[1], { jitter: 0.05 });
 }
 
-/** Sway with the wind, more the higher up the plant: crowns move, feet don't */
+/**
+ * Wind in the vertex shader: the whole plant leans with gusts that travel
+ * across the island, more the higher up; grass tips sway on their own.
+ * Light in the fragment shader: a little through the leaves, never black,
+ * and a soft rim on the silhouettes, the cartoon outline.
+ */
 function kitMaterial(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
-    roughness: 0.9,
+    roughness: 0.85,
     metalness: 0,
+    // Grass blades and petals are single faces
+    side: THREE.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = islandUniforms.uTime;
@@ -320,15 +499,20 @@ function kitMaterial(): THREE.MeshStandardMaterial {
   vec2 anchor = vec2(0.0);
   #endif
   float gust = sin(uTime * 1.2 + anchor.x * 0.02 + anchor.y * 0.015) * 0.6 + sin(uTime * 2.6 + anchor.x * 0.06) * 0.2;
-  float bend = max(transformed.y - 1.5, 0.0) * 0.012 * uWind;
-  transformed.x += gust * bend;
-  transformed.z += gust * bend * 0.5;
+  float bend = max(transformed.y - 1.5, 0.0) * 0.012;
+  bend += smoothstep(0.1, 0.8, transformed.y) * (1.0 - smoothstep(0.9, 1.5, transformed.y)) * 0.12;
+  transformed.x += gust * bend * uWind;
+  transformed.z += gust * bend * 0.5 * uWind;
 }`,
       );
-    // A little light through the crowns and under them: never black
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.12;',
+      `#include <emissivemap_fragment>
+{
+  totalEmissiveRadiance += diffuseColor.rgb * 0.1;
+  float rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * rim * 0.45;
+}`,
     );
   };
   return material;
@@ -342,32 +526,54 @@ export function buildKit(): NatureSet {
   const set: NatureSet = new Map();
   const add = (
     name: string,
-    make: (detail: number) => THREE.BufferGeometry,
-    makeFar: () => THREE.BufferGeometry = () => make(0),
+    make: (detail: Detail) => THREE.BufferGeometry,
+    far?: (near: THREE.BufferGeometry) => THREE.BufferGeometry,
   ) => {
-    const near: ModelPart[] = [{ geometry: make(1), material }];
-    const far: ModelPart[] = [{ geometry: makeFar(), material }];
-    const model: NatureModel = { name, near, mid: near, far };
-    set.set(name, model);
+    const nearGeometry = make(2);
+    // The middle distance and beyond get the coarse build: lumps of 20 faces
+    const midGeometry = make(0);
+    set.set(name, {
+      name,
+      near: [{ geometry: nearGeometry, material }],
+      mid: [{ geometry: midGeometry, material }],
+      far: [{ geometry: far ? far(nearGeometry) : midGeometry, material }],
+    });
   };
+  const broadleaves = [LEAVES.spring, LEAVES.deep, LEAVES.golden];
   for (let v = 0; v < VARIANTS; v += 1) {
-    add(
-      `Broadleaf_${v}`,
-      (detail) => broadleaf(100 + v, detail),
-      () => farCrown(100 + v, 'broadleaf'),
-    );
-    add(
-      `Pine_${v}`,
-      (detail) => pine(200 + v, detail),
-      () => farCrown(200 + v, 'pine'),
-    );
+    // Three broadleaves, the fourth an olive tree
+    if (v < 3)
+      add(
+        `Broadleaf_${v}`,
+        (d) => broadleaf(100 + v, d, broadleaves[v]),
+        (n) => farCrown(n, broadleaves[v]),
+      );
+    else
+      add(
+        `Broadleaf_${v}`,
+        (d) => olive(100 + v, d),
+        (n) => farCrown(n, LEAVES.olive),
+      );
+    // Three firs, the fourth a stone pine
+    if (v < 3)
+      add(
+        `Pine_${v}`,
+        (d) => fir(200 + v, d),
+        (n) => farCrown(n, LEAVES.fir, true),
+      );
+    else
+      add(
+        `Pine_${v}`,
+        (d) => stonePine(200 + v, d),
+        (n) => farCrown(n, LEAVES.stone),
+      );
     add(
       `Cypress_${v}`,
-      (detail) => cypress(300 + v, detail),
-      () => farCrown(300 + v, 'cypress'),
+      (d) => cypress(300 + v, d),
+      (n) => farCrown(n, LEAVES.cypress, true),
     );
-    add(`Bush_${v}`, (detail) => bush(400 + v, detail));
-    add(`Rock_${v}`, () => rock(500 + v));
+    add(`Bush_${v}`, (d) => bush(400 + v, d, v === 0 ? null : BLOSSOM[v - 1]));
+    add(`Rock_${v}`, (d) => rock(500 + v, d));
     add(`Tuft_${v}`, () => tuft(600 + v));
     add(`Flowers_${v}`, () => flowers(700 + v, PETALS[v % PETALS.length]));
   }
