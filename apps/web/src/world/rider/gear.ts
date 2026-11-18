@@ -1616,15 +1616,18 @@ export function glassesGeometry(
       );
   }
 
-  // The arms: back along the temples, over the ears, a little curve behind
+  // The arms: back along the temples, rising to rest in the crease over
+  // each ear's root (its top is about 1.5 cm over the eyes), then down
+  // behind it; level at the eyes they ran across the ear itself
   for (const start of temples) {
     const side = Math.sign(start.z);
     const raw = [
       start,
-      new THREE.Vector3(start.x - 0.03, yc + 0.012, side * 0.084),
-      new THREE.Vector3(0.03, yc + 0.006, side * 0.093),
-      new THREE.Vector3(-0.012, yc - 0.002, side * 0.097),
-      new THREE.Vector3(-0.034, yc - 0.022, side * 0.093),
+      new THREE.Vector3(start.x - 0.03, yc + 0.01, side * 0.084),
+      new THREE.Vector3(0.02, yc + 0.016, side * 0.087),
+      new THREE.Vector3(-0.008, yc + 0.017, side * 0.087),
+      new THREE.Vector3(-0.03, yc + 0.006, side * 0.085),
+      new THREE.Vector3(-0.044, yc - 0.016, side * 0.081),
     ];
     const path = clearOf(head, curve(raw, 40), 0.0035);
     frame.add(
