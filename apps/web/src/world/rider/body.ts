@@ -445,15 +445,26 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
       0.025,
       tag,
     );
-    // The elbow: its point behind, narrow
-    add(sphere(toVec(upper.point(L1, -0.004 * s)), 0.03 * s), 0.02, tag);
+    // The elbow: only its point shows, a small knob behind; a full ball
+    // here read as a lump wider than the arm on either side of it
+    add(
+      ellipsoid(
+        toVec(upper.point(L1 - 0.004 * s, -0.008 * s)),
+        [0.03 * s, 0.021 * s, 0.024 * s],
+        upper.basis,
+      ),
+      0.025,
+      tag,
+    );
     // Forearm: a muscular belly just below the elbow, then lean to a
     // flat wrist, wider across than deep
     add(
+      // From a little below the joint: its round end at the joint stood
+      // out behind the elbow as a knob once the arm bends
       roundCone(
-        toVec(fore.point(0)),
+        toVec(fore.point(0.025 * s)),
         toVec(fore.point(L2)),
-        0.033 * s * g,
+        0.03 * s * g,
         0.014 * s,
       ),
       0.03,
@@ -462,7 +473,7 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
     // Brachioradialis: the bulge on the thumb side, high on the forearm
     add(
       ellipsoid(
-        toVec(fore.point(L2 * 0.24, 0.012 * s, out * 0.012 * s)),
+        toVec(fore.point(L2 * 0.28, 0.011 * s, out * 0.011 * s)),
         [0.085 * s, 0.026 * s * g, 0.03 * s * g],
         fore.basis,
       ),
@@ -664,9 +675,10 @@ export function meshBody(body: Proportions, rest: Pose): THREE.BufferGeometry {
         p.clone().sub(rest[u].at).dot(rest[u].dir),
       );
       const elbowPlane = rest[u].dir.clone().add(rest[fo].dir).normalize();
+      // Over a wide band, so the bend rounds instead of creasing
       const wFore = smooth(
-        -0.03 * body.s,
-        0.03 * body.s,
+        -0.045 * body.s,
+        0.045 * body.s,
         p.clone().sub(elbow).dot(elbowPlane),
       );
       const wristPlane = rest[fo].dir.clone().add(rest[h].dir).normalize();
