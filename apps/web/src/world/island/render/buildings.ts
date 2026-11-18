@@ -735,6 +735,31 @@ function hull(
   return { geometry: paint(g, colour, GRAIN.wood), point, halfWidth };
 }
 
+/** A ring lifebuoy, red and white quarters, in the xy plane */
+function lifebuoy(): THREE.BufferGeometry {
+  const ring = new THREE.TorusGeometry(0.3, 0.075, 8, 24).toNonIndexed();
+  const positions = ring.getAttribute('position');
+  const colours = new Float32Array(positions.count * 3);
+  const red = srgb(0xe2432f);
+  const white = srgb(0xf7f3ea);
+  for (let i = 0; i < positions.count; i += 3) {
+    // One colour a face, from the angle of its middle around the ring
+    let x = 0;
+    let y = 0;
+    for (let k = 0; k < 3; k += 1) {
+      x += positions.getX(i + k);
+      y += positions.getY(i + k);
+    }
+    const quarter = Math.floor(
+      ((Math.atan2(y, x) + Math.PI * 2.25) / (Math.PI / 2)) % 4,
+    );
+    const c = quarter % 2 ? white : red;
+    for (let k = 0; k < 3; k += 1) colours.set([c.r, c.g, c.b], (i + k) * 3);
+  }
+  ring.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  return paint(ring, red);
+}
+
 /** A boat: a sailing boat, a pointu with its wheelhouse, or a dinghy */
 export function boat(seed: number): THREE.BufferGeometry {
   const random = rng(seed);
@@ -861,17 +886,17 @@ export function boat(seed: number): THREE.BufferGeometry {
         srgb(0xeee8dc),
       ),
     );
-    // Nets and a buoy on the foredeck
+    // Nets on the foredeck
     const nets = lump(0.55, 1, 0.3, random() * 9);
     nets.scale(1.2, 0.5, 1).translate(1.9, deck + 0.25, 0);
     parts.push(
       paint(shade(nets, srgb(0x2f5d7a), srgb(0x5f9fc0), { random }), WALLS[0]),
     );
+    // A lifebuoy hung on the back of the wheelhouse, clear of the hull
     parts.push(
-      paint(
-        new THREE.SphereGeometry(0.22, 10, 6).translate(2.4, deck + 0.3, 0.6),
-        srgb(0xf06a3a),
-      ),
+      lifebuoy()
+        .rotateY(Math.PI / 2)
+        .translate(-1.58, deck + 0.95, 0),
     );
   } else {
     // A dinghy: two thwarts and a pair of oars
