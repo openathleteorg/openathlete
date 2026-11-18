@@ -464,7 +464,7 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
       roundCone(
         toVec(fore.point(0.025 * s)),
         toVec(fore.point(L2)),
-        0.03 * s * g,
+        0.034 * s * g,
         0.014 * s,
       ),
       0.03,
@@ -473,8 +473,8 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
     // Brachioradialis: the bulge on the thumb side, high on the forearm
     add(
       ellipsoid(
-        toVec(fore.point(L2 * 0.28, 0.011 * s, out * 0.011 * s)),
-        [0.085 * s, 0.026 * s * g, 0.03 * s * g],
+        toVec(fore.point(L2 * 0.25, 0.012 * s, out * 0.011 * s)),
+        [0.095 * s, 0.03 * s * g, 0.033 * s * g],
         fore.basis,
       ),
       0.025,
@@ -483,8 +483,8 @@ export function sculptBody(body: Proportions, rest: Pose): Body {
     // Flexors underneath, a softer mass
     add(
       ellipsoid(
-        toVec(fore.point(L2 * 0.32, -0.012 * s, -out * 0.008 * s)),
-        [0.09 * s, 0.022 * s * g, 0.025 * s * g],
+        toVec(fore.point(L2 * 0.28, -0.012 * s, -out * 0.008 * s)),
+        [0.1 * s, 0.027 * s * g, 0.029 * s * g],
         fore.basis,
       ),
       0.025,
