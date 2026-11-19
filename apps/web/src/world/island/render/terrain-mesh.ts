@@ -40,7 +40,7 @@ const GROUND = {
   alpine: linear(0xb6bf62),
   dry: linear(0xcdbb6c),
   bank: linear(0x4f8f36),
-  verge: linear(0xc7b487),
+  verge: linear(0x9db35a),
 };
 
 /** The colour of the ground at a vertex, from what covers it */
@@ -510,7 +510,7 @@ export class TerrainLod {
         1,
         Math.max(
           shore,
-          verge * 0.9,
+          verge * 0.3,
           cover.scrub * 0.75,
           smoothstep(0.35, 0.8, cover.wood) * 0.7,
           smoothstep(0.1, 0.6, cover.rock) * 0.8,

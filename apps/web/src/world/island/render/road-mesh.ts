@@ -167,14 +167,27 @@ normal = normalize(normal + (viewMatrix * vec4(islandRoadRelief, 0.0)).xyz);`,
   // Gravel shoulders outside the tarmac; on a junction only its marked band
   float shoulder = junction ? entering : step(u, 0.0) + step(1.0, u);
   if (shoulder > 0.0) {
-    vec3 stones;
-    vec4 gravelRelief = islandLayer(w / ${GROUND_TILE_SIZE[5].toFixed(2)}, 5.0, stones);
-    // A little grass creeping in at the outer edge
-    float outer = smoothstep(0.0, -0.15, min(u, 1.0 - u) );
-    vec3 gravel = vec3(0.47, 0.41, 0.31) * stones;
-    gravel = mix(gravel, vec3(0.3, 0.42, 0.16) * stones, outer * smoothstep(0.45, 0.7, islandNoise(w * 1.7)) * 0.8);
+    // Drawn, not photographed: packed earth in one warm tone, a scatter
+    // of round pebbles, a dark lip where the tarmac stops, and the grass
+    // taking over in a clean wavy edge
+    float side = min(u, 1.0 - u);
+    vec2 cellAt = w * 2.6;
+    vec2 cell = floor(cellAt);
+    float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+    vec2 f = fract(cellAt) - 0.5 - (vec2(h, fract(h * 13.7)) - 0.5) * 0.5;
+    float pebble = smoothstep(0.2, 0.15, length(f)) * step(0.45, h);
+    vec3 earth = vec3(0.66, 0.59, 0.45) * (0.95 + 0.08 * islandNoise(w * 0.35));
+    vec3 gravel = mix(earth, earth * (h > 0.75 ? 1.18 : 0.82), pebble);
+    // The tarmac's lip
+    gravel *= 1.0 - 0.35 * smoothstep(-0.02, 0.0, side);
+    // The grass edge: a gentle wave along the road, sharp
+    float reach = -0.12 + 0.035 * sin(v * 0.9 + islandNoise(w * 0.2) * 6.0);
+    float grass = smoothstep(reach + 0.01, reach - 0.01, side);
+    vec3 green = vec3(0.36, 0.5, 0.2) * (0.95 + 0.1 * islandNoise(w * 0.5));
+    gravel = mix(gravel, green, grass);
     colour = mix(colour, gravel, clamp(shoulder, 0.0, 1.0));
-    islandRoadRelief = mix(islandRoadRelief, vec3(gravelRelief.r - 0.5, 0.0, gravelRelief.g - 0.5) * 2.0, clamp(shoulder, 0.0, 1.0));
+    // Barely any relief: a painted surface
+    islandRoadRelief *= 1.0 - clamp(shoulder, 0.0, 1.0);
   }
   diffuseColor.rgb = colour;
 }`,
