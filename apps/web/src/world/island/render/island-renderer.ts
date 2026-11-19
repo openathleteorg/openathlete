@@ -106,6 +106,9 @@ export class IslandRenderer implements WorldView {
   private riderPitch = 0;
   private cameraPlaced = false;
   private readonly look = new THREE.Vector3();
+  /** The chase camera's place and aim, from the rider */
+  private readonly cameraBack = new THREE.Vector3();
+  private readonly cameraAim = new THREE.Vector3();
   fps = 0;
   private options: RenderOptions = {
     shadows: true,
@@ -467,19 +470,37 @@ export class IslandRenderer implements WorldView {
       pose.y + 1.6,
       pose.z - pose.dz * 3.3,
     );
+    // The eye follows the road: up a climb it looks up the slope, down a
+    // descent it looks down to the next bend
+    const ahead = poseOnRoute(this.route, view.distanceM + 25);
+    const lift = Math.max(-2.5, Math.min(3, (ahead.y - pose.y) * 0.35));
     const target = new THREE.Vector3(
       pose.x + pose.dx * 3.5,
-      pose.y + 1.0,
+      pose.y + 1.0 + lift,
       pose.z + pose.dz * 3.5,
     );
+    // Wider as the speed grows: the verges stream past at 60 km/h
+    const fov = 62 + Math.min(10, Math.max(0, view.speedMs - 6) * 0.9);
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dtS * 1.5));
+      this.camera.updateProjectionMatrix();
+    }
+    // Eased: the camera's place and aim relative to the rider, not in the
+    // world. It swings round the bends as a motorbike would, but never
+    // drops back as the speed grows: the rider stays the same size
+    const at = new THREE.Vector3(pose.x, pose.y, pose.z);
+    desired.sub(at);
+    target.sub(at);
     if (!this.cameraPlaced) {
-      this.camera.position.copy(desired);
-      this.look.copy(target);
+      this.cameraBack.copy(desired);
+      this.cameraAim.copy(target);
       this.cameraPlaced = true;
     }
     const k = 1 - Math.exp(-dtS * 3.5);
-    this.camera.position.lerp(desired, k);
-    this.look.lerp(target, k);
+    this.cameraBack.lerp(desired, k);
+    this.cameraAim.lerp(target, k);
+    this.camera.position.copy(at).add(this.cameraBack);
+    this.look.copy(at).add(this.cameraAim);
     this.camera.position.y = Math.max(
       this.camera.position.y,
       this.ground(this.camera.position.x, this.camera.position.z) + 0.9,
@@ -492,6 +513,10 @@ export class IslandRenderer implements WorldView {
   idle(dtS: number, distanceM: number) {
     if (!this.route) return;
     this.orbit += dtS * 0.1;
+    if (this.camera.fov !== 62) {
+      this.camera.fov = 62;
+      this.camera.updateProjectionMatrix();
+    }
     // The hub turns round the rider: seen close, at the high detail, alone
     this.rider.setDetail('high');
     this.pack.object.visible = false;
