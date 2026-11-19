@@ -85,17 +85,18 @@ const ROAD: Shell = {
  * and full, drawn out into a short tail cut off square
  */
 const AERO: Shell = {
-  c: [-0.02, 0.1, 0],
-  front: 0.16,
-  back: 0.142,
-  up: 0.136,
-  side: 0.113,
+  c: [-0.024, 0.098, 0],
+  front: 0.162,
+  back: 0.168,
+  up: 0.13,
+  side: 0.112,
   thickness: 0.015,
-  rim: [0.12, 0.1, 0.064],
-  slope: 0.14,
-  tail: [0.012, 0.012],
-  blunt: 3.4,
-  kick: 0.004,
+  rim: [0.118, 0.098, 0.074],
+  // The crown well forward, the top running back down into the tail
+  slope: 0.3,
+  tail: [0.034, 0.03],
+  blunt: 4.2,
+  kick: 0.002,
   tuck: 0.03,
 };
 
@@ -852,36 +853,28 @@ const ROAD_VENTS: Outline[] = [
  * tail
  */
 const AERO_VENTS: Outline[] = [
-  // The nostrils at the brow
+  // A slim slot across the brow, either side of the middle
   [
-    [0.25, 0.07],
-    [0.3, 0.27],
-    [0.5, 0.25],
-    [0.58, 0.07],
+    [0.25, 0.05],
+    [0.27, 0.36],
+    [0.35, 0.33],
+    [0.34, 0.05],
   ],
-  // The intake at the front of each side's scoop
+  // A small intake at the front of each side's scoop
   [
-    [0.52, 0.9],
-    [0.66, 1.22],
-    [1.0, 1.26],
-    [1.06, 0.94],
+    [0.6, 1.0],
+    [0.66, 1.12],
+    [0.84, 1.12],
+    [0.86, 1.0],
   ],
-  // Two slots over the crown
+  // Two slim exhausts under the tail
   [
-    [1.02, 0.1],
-    [1.1, 0.2],
-    [1.6, 0.18],
-    [1.7, 0.1],
-  ],
-  // The exhausts under the tail
-  [
-    [2.86, 0.08],
-    [2.82, 0.4],
-    [3.18, 0.44],
-    [3.24, 0.08],
+    [2.96, 0.07],
+    [2.94, 0.28],
+    [3.1, 0.3],
+    [3.13, 0.07],
   ],
 ];
-
 /**
  * The aero helmet's scoops, as on a Kask Utopia: a long hollow down each
  * side from the brow's corner, tapering back and up towards the tail,
@@ -889,16 +882,16 @@ const AERO_VENTS: Outline[] = [
  */
 const AERO_SCOOP: Outline[] = [
   [
-    [0.4, 0.84],
-    [0.56, 1.3],
-    [1.5, 1.4],
-    [2.4, 1.18],
-    [2.74, 0.92],
-    [2.2, 0.86],
-    [1.4, 0.86],
+    [0.5, 0.92],
+    [0.6, 1.08],
+    [1.4, 1.12],
+    [2.3, 1.0],
+    [2.8, 0.82],
+    [2.5, 0.8],
+    [1.5, 0.9],
+    [0.8, 0.9],
   ],
 ];
-
 /** The signed distance to a polygon, in its plane (Quilez) */
 function polygonDistance(v: [number, number][], x: number, y: number) {
   let d = Infinity;
@@ -1052,20 +1045,39 @@ function straps(builder: Builder, s: Shell, head: HeadField) {
   );
 }
 
+/**
+ * The point of a shell's lower edge in a direction seen from above (angle
+ * from straight ahead towards the left ear): on its outside, at the rim
+ */
+function rimPoint(s: Shell, angle: number) {
+  // Down the shell's meridian at this angle, on its own parametric
+  // surface: the point at elevation e
+  const at = (e: number) => {
+    const h = Math.cos(e);
+    const b = Math.asin(h * Math.sin(angle));
+    const a = Math.atan2(Math.sin(e), h * Math.cos(angle));
+    return shellPoint(s, a, b, new THREE.Vector3());
+  };
+  let lo = -1.2;
+  let hi = 1.4;
+  for (let i = 0; i < 30; i += 1) {
+    const e = (lo + hi) / 2;
+    const q = at(e);
+    if (q.y > rimHeight(s, q.x, q.z)) hi = e;
+    else lo = e;
+  }
+  return at(hi);
+}
+
 /** The cap's peak: short, stiff, flicked up, its underside in the accent */
 function peak(builder: Builder, s: Shell) {
   const surface: Surface = {
-    thickness: 0.0045,
+    thickness: 0.005,
     at: ([u, v], point, normal) => {
       const angle = v;
-      const base = new THREE.Vector3(
-        s.c[0] + s.front * Math.cos(angle) * 0.985,
-        rimHeight(
-          s,
-          s.c[0] + s.front * Math.cos(angle),
-          s.side * Math.sin(angle),
-        ) + 0.001,
-        s.side * Math.sin(angle) * 0.985,
+      // Out of the cap's band itself, under its hem: one piece with it
+      const base = rimPoint(s, angle * 0.92).add(
+        new THREE.Vector3(0, 0.0008, 0),
       );
       const outward = new THREE.Vector3(
         Math.cos(angle),
@@ -1093,9 +1105,9 @@ function peak(builder: Builder, s: Shell) {
   cutSheet(
     builder,
     surface,
-    { u: [-0.06, 1.06, 12], v: [-0.9, 0.9, 44] },
+    { u: [-0.1, 1.06, 14], v: [-0.9, 0.9, 44] },
     // Cut inside the grid on every side: the peak's edges get their walls
-    ([u, v]) => Math.min(u + 0.02, 1 - u, 0.82 - Math.abs(v)),
+    ([u, v]) => Math.min(u + 0.08, 1 - u, 0.82 - Math.abs(v)),
     {
       outer: () => HELMET_REGION.shell,
       inner: HELMET_REGION.accent,
@@ -1197,16 +1209,20 @@ export function helmetGeometry(
         ? ventField(AERO_SCOOP, s, 0.012)
         : null;
   const grid = {
-    u: [0.0, Math.PI + 0.75, style === 'classic' ? 84 : 108] as [
+    // The cap comes down below the shell's middle at the temples: its
+    // grid reaches round under the front and the back to get there
+    u: (style === 'classic'
+      ? [-1.3, Math.PI + 1.3, 130]
+      : [0.0, Math.PI + 0.75, style === 'aero' ? 140 : 108]) as [
       number,
       number,
       number,
     ],
-    v: [-1.5707, 1.5707, style === 'classic' ? 44 : 52] as [
-      number,
-      number,
-      number,
-    ],
+    v: [
+      -1.5707,
+      1.5707,
+      style === 'classic' ? 44 : style === 'aero' ? 80 : 52,
+    ] as [number, number, number],
   };
   cutSheet(builder, surface, grid, keep, {
     // The lower shell matte and dark, the accent over it, the shell over
@@ -1221,7 +1237,7 @@ export function helmetGeometry(
       wrap && panel
         ? [
             { field: wrap, lift: 0.0016 },
-            { field: panel, lift: style === 'aero' ? 0.004 : 0.0012 },
+            { field: panel, lift: 0.0012 },
           ]
         : undefined,
     inner: HELMET_REGION.foam,
@@ -1261,6 +1277,27 @@ export function helmetGeometry(
   }
   if (style === 'classic') {
     peak(builder, s);
+    // The band's hem: a rolled edge all round the rim, over the peak's
+    // root, so the peak is sewn on rather than stuck to the edge
+    const hem: THREE.Vector3[] = [];
+    for (let n = 0; n <= 72; n += 1)
+      hem.push(rimPoint(s, (n / 72) * Math.PI * 2));
+    builder.add(
+      sweep(
+        hem,
+        (i, tangent) =>
+          new THREE.Vector3()
+            .subVectors(hem[i], new THREE.Vector3(...s.c))
+            .setY(0)
+            .cross(tangent)
+            .cross(tangent)
+            .negate(),
+        () => 0.0048,
+        () => 0.0034,
+        10,
+      ),
+      HELMET_REGION.shell,
+    );
     // Six panels sewn together: a raised seam from the band up to the button
     for (let n = 0; n < 6; n += 1) {
       const azimuth = (n / 6) * Math.PI * 2 + Math.PI / 6;
