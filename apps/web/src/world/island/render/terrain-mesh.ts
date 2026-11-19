@@ -44,7 +44,7 @@ const GROUND = {
 };
 
 /** The colour of the ground at a vertex, from what covers it */
-function groundColour(
+export function groundColour(
   out: THREE.Color,
   h: number,
   facingSouth: number,

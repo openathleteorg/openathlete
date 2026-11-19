@@ -606,6 +606,9 @@ export function scatterGroundTile(
         const b = c === 0 ? r3 : random();
         const flower = a < drift * 0.45 + verge * (0.2 + drift * 0.3);
         const tall = !flower && a < 0.2 + verge * 0.5;
+        // The short grass is the carpet's (see GrassField): here only
+        // what stands out of it
+        if (!flower && !tall) continue;
         placements.push({
           model: flower
             ? b < 0.75

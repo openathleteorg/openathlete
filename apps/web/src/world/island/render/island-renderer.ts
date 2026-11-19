@@ -13,6 +13,7 @@ import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
 import { installAtmosphere } from './atmosphere';
 import { FAUNA, faunaSet, gullFlock } from './fauna';
+import { GrassField } from './grass-field';
 import { KIT, type NatureSet } from './kit';
 import { Pack } from './pack';
 import { PostProcessing } from './post';
@@ -85,6 +86,8 @@ export class IslandRenderer implements WorldView {
   readonly rider: WorldRider;
   /** The other riders on the road */
   private readonly pack: Pack;
+  /** The grass carpet around the camera */
+  private readonly field: GrassField;
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00011);
@@ -209,6 +212,8 @@ export class IslandRenderer implements WorldView {
       child.castShadow = true;
     });
     this.scene.add(this.rider.object, this.pack.object);
+    this.field = new GrassField(island.ground, island.land);
+    this.scene.add(this.field.object);
 
     this.scene.add(
       wallMeshes([...island.farmland.walls, ...island.villages.walls]),
@@ -293,6 +298,7 @@ export class IslandRenderer implements WorldView {
     this.houses.setShadows(this.options.shadows);
     if (this.scenery) this.scenery.object.visible = this.options.scenery;
     if (this.grass) this.grass.object.visible = this.options.grass;
+    this.field.object.visible = this.options.grass;
     this.scene.fog = this.options.fog ? this.fog : null;
     // Occlusion, bloom and grade, or the scene straight to the screen
     this.post.enabled = this.options.post;
@@ -570,7 +576,10 @@ export class IslandRenderer implements WorldView {
       for (const layer of this.farm) layer.update(focus.x, focus.z);
     }
     this.houses.update(focus.x, focus.z);
-    if (this.options.grass) this.grass?.update(focus.x, focus.z);
+    if (this.options.grass) {
+      this.grass?.update(focus.x, focus.z);
+      this.field.update(this.camera.position.x, this.camera.position.z);
+    }
     this.renderer.info.reset();
     this.post.render(this.scene, this.camera);
   }
@@ -583,7 +592,7 @@ export class IslandRenderer implements WorldView {
       trees:
         (this.scenery?.drawn() ?? 0) +
         this.farm.reduce((total, layer) => total + layer.drawn(), 0),
-      grass: this.grass?.drawn() ?? 0,
+      grass: (this.grass?.drawn() ?? 0) + this.field.drawn(),
     };
   }
 
@@ -591,6 +600,7 @@ export class IslandRenderer implements WorldView {
     // The rider's other details, out of the scene, go too
     this.rider.dispose();
     this.pack.dispose();
+    this.field.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();
