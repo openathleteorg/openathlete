@@ -12,9 +12,9 @@ import {
   capsule,
   ellipsoid,
   halfSpace,
-  intersect,
   roundBox,
   roundCone,
+  smin,
   sphere,
   torus,
 } from './sdf';
@@ -227,6 +227,59 @@ export const cranium = (k: number): { c: Vec3; r: Vec3 } => ({
   r: [0.106 * k, 0.099 * k, 0.083 * k],
 });
 
+/**
+ * Where hair grows, round the head: for each angle seen from above, from
+ * straight ahead (0) round to the nape (π), the hairline's height and the
+ * height a faded cut's full length starts at (k = 1). The hairline runs
+ * straight across the forehead, turns down at the temples' corners into
+ * the sideburns, arches over the ears and drops to the nape; a fade keeps
+ * the sides and back short below the second line, longer above it.
+ */
+const HAIRLINE: [number, number, number][] = [
+  [0, 0.151, 0.151],
+  [0.45, 0.149, 0.149],
+  [0.62, 0.145, 0.145],
+  [0.82, 0.128, 0.136],
+  [1.05, 0.104, 0.134],
+  [1.17, 0.078, 0.136],
+  [1.33, 0.078, 0.134],
+  [1.41, 0.108, 0.134],
+  [1.55, 0.114, 0.134],
+  [1.9, 0.112, 0.134],
+  [2.05, 0.09, 0.132],
+  [2.4, 0.055, 0.124],
+  [Math.PI, 0.042, 0.114],
+];
+
+/** The hairline and the fade's top at a point (see HAIRLINE), k = 1 */
+export function hairlineAt(x: number, z: number): [number, number] {
+  const a = Math.atan2(Math.abs(z), x + 0.004);
+  let [line, top] = [HAIRLINE[0][1], HAIRLINE[0][2]];
+  for (let i = 1; i < HAIRLINE.length; i += 1) {
+    const [a0] = HAIRLINE[i - 1];
+    const [a1, l1, t1] = HAIRLINE[i];
+    const t = Math.min(1, Math.max(0, (a - a0) / (a1 - a0)));
+    line += (l1 - line) * t;
+    top += (t1 - top) * t;
+  }
+  return [line, top];
+}
+
+/** The same in GLSL, for the scalp's paint: `riderHairline(p)` */
+export const HAIRLINE_GLSL = `
+vec2 riderHairline(vec3 p) {
+  float a = atan(abs(p.z), p.x + 0.004);
+  vec2 h = vec2(${HAIRLINE[0][1].toFixed(4)}, ${HAIRLINE[0][2].toFixed(4)});
+${HAIRLINE.slice(1)
+  .map(
+    ([a1, l1, t1], i) =>
+      `  h = mix(h, vec2(${l1.toFixed(4)}, ${t1.toFixed(4)}), clamp((a - ${HAIRLINE[i][0].toFixed(4)}) / ${(a1 - HAIRLINE[i][0]).toFixed(4)}, 0.0, 1.0));`,
+  )
+  .join('\n')}
+  return h;
+}
+`;
+
 /** The forehead's front, flat between the temples, grown by `grow` m */
 const forehead = (k: number, grow: number) =>
   ellipsoid(
@@ -248,8 +301,8 @@ export const scaled = (v: Vec3, k: number): Vec3 => [
  */
 export function eyeOpening(f: Face) {
   const half = 0.0178 * (0.95 + 0.05 * f.eye);
-  const up = 0.0088 * f.eye;
-  const down = 0.0072 * f.eye;
+  const up = 0.008 * f.eye;
+  const down = 0.0064 * f.eye;
   const tilt = 0.0016 * f.tilt;
   return {
     half,
@@ -301,12 +354,12 @@ export function sculptHead(
     0.032,
   );
   // The chin: forward and down, its point a little flat
-  const chinX = 0.098 + 0.006 * (f.chin - 1);
+  const chinX = 0.101 + 0.006 * (f.chin - 1);
   const chinY = -0.006 - 0.006 * (f.chin - 1);
   add(
     roundBox(
       P(chinX - 0.008, chinY, 0),
-      S(0.013, 0.012, 0.027 * (0.8 + 0.2 * f.jaw)),
+      S(0.013, 0.0135, 0.027 * (0.8 + 0.2 * f.jaw)),
       0.011 * k,
     ),
     0.03,
@@ -314,7 +367,7 @@ export function sculptHead(
   // The jaw's angles under each ear
   for (const z of [1, -1])
     add(
-      ellipsoid(P(0.004, 0.014, z * 0.047 * f.jaw), S(0.024, 0.024, 0.012)),
+      ellipsoid(P(0.002, 0.01, z * 0.044 * f.jaw), S(0.024, 0.024, 0.012)),
       0.036,
     );
   // The face's sides, from the cheekbones down to the jaw's angles: one
@@ -323,7 +376,7 @@ export function sculptHead(
   for (const z of [1, -1])
     add(
       ellipsoid(
-        P(0.04, 0.034, z * 0.046 * (0.9 + 0.1 * f.jaw)),
+        P(0.04, 0.034, z * 0.043 * (0.9 + 0.1 * f.jaw)),
         S(0.034, 0.032, 0.014),
         basisEuler(0, z * 0.3, 0),
       ),
@@ -456,7 +509,7 @@ export function sculptHead(
   const w = MOUTH_HALF * f.mouth;
   add(
     ellipsoid(
-      P(0.1045, mouthY + 0.0034 * l, 0),
+      P(0.1062, mouthY + 0.0034 * l, 0),
       S(0.0056, 0.0035 * l, w),
       basisEuler(0, 0, 0.35),
     ),
@@ -464,7 +517,7 @@ export function sculptHead(
   );
   add(
     ellipsoid(
-      P(0.1015, mouthY - 0.0046 * l, 0),
+      P(0.1028, mouthY - 0.0046 * l, 0),
       S(0.0058, 0.0048 * l, w * 0.86),
       basisEuler(0, 0, -0.3),
     ),
@@ -475,8 +528,8 @@ export function sculptHead(
   for (const z of [1, -1])
     carve(
       capsule(
-        P(0.1085, mouthY, 0),
-        P(0.1045, mouthY + MOUTH_LIFT, z * w * 0.95),
+        P(0.11, mouthY, 0),
+        P(0.106, mouthY + MOUTH_LIFT, z * w * 0.95),
         0.0004 * k,
       ),
       0.0016,
@@ -891,7 +944,7 @@ export function faceParts(index: number, k: number, field: Sculpture) {
         t < ANGLE
           ? Math.sin((Math.PI / 2) * (t / ANGLE))
           : 1 - 1.7 * Math.pow((t - ANGLE) / (1 - ANGLE), 1.3);
-      const y = c.y + (0.0128 + 0.0036 * (0.4 + 0.6 * f.arch) * rise) * k;
+      const y = c.y + (0.0115 + 0.0036 * (0.4 + 0.6 * f.arch) * rise) * k;
       brow.push(
         ontoSurface(field, new THREE.Vector3(c.x + 0.03 * k, y, z), 0.0009 * k),
       );
@@ -917,14 +970,53 @@ export function faceParts(index: number, k: number, field: Sculpture) {
 }
 
 /** A sculpture's mesh, each vertex tagged with its region */
+/**
+ * Drops the pieces of a mesh smaller than `least` triangles: a heaped
+ * surface (curls, tufts) leaves specks floating off it where a noise peak
+ * closes on itself
+ */
+function dropSpecks(geometry: THREE.BufferGeometry, least: number) {
+  const index = geometry.getIndex();
+  if (!index) return geometry;
+  const count = geometry.getAttribute('position').count;
+  const parent = new Int32Array(count).map((_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  };
+  const ids = index.array;
+  for (let t = 0; t < ids.length; t += 3) {
+    const a = find(ids[t]);
+    parent[find(ids[t + 1])] = a;
+    parent[find(ids[t + 2])] = a;
+  }
+  const size = new Map<number, number>();
+  for (let t = 0; t < ids.length; t += 3) {
+    const r = find(ids[t]);
+    size.set(r, (size.get(r) ?? 0) + 1);
+  }
+  const kept: number[] = [];
+  for (let t = 0; t < ids.length; t += 3)
+    if ((size.get(find(ids[t])) ?? 0) >= least)
+      kept.push(ids[t], ids[t + 1], ids[t + 2]);
+  geometry.setIndex(kept);
+  return geometry;
+}
+
 export function meshTagged(
   sculpture: Sculpture,
   min: Vec3,
   max: Vec3,
   cell: number,
   relax = 1,
+  /** Pieces under this many triangles are dropped */
+  least = 0,
 ) {
   const geometry = meshField(sculpture, { min, max, cell, relax });
+  if (least > 0) dropSpecks(geometry, least);
   const position = geometry.getAttribute('position');
   // One-hot over regions 1 to 4 (0 is what is left): interpolated across a
   // triangle, a region's edge is a soft line rather than the grid's steps
@@ -1039,104 +1131,119 @@ export function sculptHair(
     }
   };
   const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  // Directions on the skull: the crown, the hairline round the face
-  const crown = V(-0.45, 0.9, 0);
+  // Directions on the skull: the hairline round the face
   const hairline = (z: number) => V(0.9, 0.42 - 0.25 * z * z, z * 0.9);
-  const thick = 0.0055;
-  // The layer over the scalp, under the locks: no scalp shows between them
-  const cap = ellipsoid(head.c, [
-    head.r[0] + thick * k,
-    head.r[1] + thick * k,
-    head.r[2] + thick * k,
-  ]);
-  const front = halfSpace(P(0.0, 0.096, 0), [0.55, -1, 0]);
-  const nape = halfSpace(P(0, 0.03, 0), [0.32, -1, 0]);
+  // The scalp the hair grows from: the cranium and the forehead's front
+  const skull = ellipsoid(head.c, head.r);
+  const brow = forehead(k, 0);
+  const scalp = (x: number, y: number, z: number) =>
+    smin(skull.distance(x, y, z), brow.distance(x, y, z), 0.03 * k);
+  /**
+   * Hair over the scalp from a line round the head (see HAIRLINE): for a
+   * fade, its full length's line (below it the cropped hair is painted on
+   * the skin), else the hairline itself. A `step` m thick at its edge, it
+   * swells to `crown` m more over the top; `tufts` m heaps its surface in
+   * clumps `scale` cm or so across, rounded with creases between them,
+   * breaking its outline
+   */
+  const hairMass = (o: {
+    crown: number;
+    step: number;
+    tufts: number;
+    fine: number;
+    scale?: number;
+    /** Clumps drawn out along x (front to back), as combed hair's are */
+    combed?: number;
+    fade?: boolean;
+  }): Primitive => ({
+    centre: head.c,
+    radius: Math.max(...head.r) + (o.crown + o.step + o.tufts + 0.03) * k,
+    distance: (x, y, z) => {
+      const [line, faded] = hairlineAt(x / k, z / k);
+      const top = o.fade === false ? line : faded;
+      const above = y / k - top;
+      // Hidden under the skin below the line, its step at it
+      const edge = smooth01((above + 0.008) / 0.02);
+      const swell = smooth01(above / 0.075);
+      const forward = 0.85 + 0.15 * Math.max(-1, Math.min(1, x / k / 0.06));
+      // Below -6 mm (see the shell below) there is no hair at all
+      const t = -0.008 + (o.step + 0.008) * edge + o.crown * swell * forward;
+      const sc = o.scale ?? 1.9;
+      const comb = o.combed ?? 1;
+      // Combed hair's clumps are soft ridges; curls' rounded heaps with
+      // creases between them
+      const n = lumps(
+        x / k / sc / comb,
+        y / k / sc,
+        (z / k / sc) * Math.sqrt(comb),
+      );
+      const a = comb > 1 ? n : 2 * Math.abs(n) - 1;
+      const b =
+        2 * Math.abs(lumps(x / k / 0.8 + 3.1, y / k / 0.8, z / k / 0.8)) - 1;
+      const heap = o.tufts * (0.35 + 0.65 * swell) * a + o.fine * b;
+      // Nothing well below the line: the forehead's shape there runs
+      // through the eye sockets
+      // A shell over the scalp, hollow inside: a solid would mesh a
+      // hidden copy of the head inside it
+      const d = scalp(x, y, z);
+      return Math.max(
+        d - (t + heap * edge) * k,
+        -d - 0.006 * k,
+        (top - 0.014) * k - y,
+      );
+    },
+  });
   // Over the ears the hairline rises, and the sideburns come down in front
   const ears = (z: number) =>
     ellipsoid(P(-0.015, 0.073, z * 0.085), scaled([0.028, 0.039, 0.03], k));
   if (style === 'curly') {
-    // Tight curls cut short at the sides and the back, left long on top:
-    // one springy mass whose thickness swells from a few millimetres over
-    // the ears to three centimetres over the crown, its surface heaped in
-    // clumps a centimetre or so across. The coils within the clumps are
-    // the shader's (see hairMaterial)
-    const [cx, cy, cz] = head.c;
-    const [rx, ry, rz] = head.r;
-    const mass: Primitive = {
-      centre: head.c,
-      radius: (Math.max(rx, ry, rz) + 0.05 * k) * 1.2,
-      distance: (x, y, z) => {
-        const qx = (x - cx) / rx;
-        const qy = (y - cy) / ry;
-        const qz = (z - cz) / rz;
-        const q = Math.hypot(qx, qy, qz);
-        const up = qy / Math.max(q, 1e-6);
-        const ahead = qx / Math.max(q, 1e-6);
-        // Thick on top, a little forward of the crown; faded at the sides
-        // From the temples up the mass swells steadily: a rounded crown,
-        // never a cap with straight sides
-        const top = smooth01((up + 0.05) / 1.0) * (0.85 + 0.15 * ahead);
-        const t = 0.004 + 0.028 * top;
-        const clumps =
-          lumps(x / k / 2.2, y / k / 2.2, z / k / 2.2) * 0.65 +
-          lumps(x / k / 1.1 + 3.1, y / k / 1.1, z / k / 1.1) * 0.35;
-        return (
-          (q - 1) * Math.min(rx, ry, rz) -
-          (t + (0.001 + 0.009 * top) * clumps) * k
-        );
-      },
-    };
-    add(intersect([mass, front, nape], 0.008 * k), 0);
-    add(intersect([forehead(k, thick), front], 0.012 * k), 0.02);
+    // Tight curls, faded at the sides and the back, a springy heap on top
+    // whose clumps break its outline. The coils within the clumps are the
+    // shader's (see hairMaterial)
+    add(hairMass({ crown: 0.022, step: 0.01, tufts: 0.009, fine: 0.003 }), 0);
+  } else if (style === 'short') {
+    // A textured crop: faded sides, a couple of centimetres on top in
+    // soft chunks, swept up at the front
+    add(
+      hairMass({
+        crown: 0.014,
+        step: 0.005,
+        tufts: 0.0035,
+        fine: 0.0008,
+        scale: 1.5,
+        combed: 3,
+      }),
+      0,
+    );
+  } else if (style === 'messy') {
+    // Longer on top, tousled: bigger chunks every which way
+    add(
+      hairMass({
+        crown: 0.02,
+        step: 0.007,
+        tufts: 0.0055,
+        fine: 0.001,
+        scale: 1.3,
+        combed: 2.6,
+      }),
+      0,
+    );
   } else {
-    // The forehead stands proud of the cranium: the hair follows it there
-    add(intersect([cap, front, nape], 0.016 * k), 0);
-    add(intersect([forehead(k, thick), front], 0.012 * k), 0.02);
+    // Long hair: a layer over the whole scalp down to the hairline, under
+    // the locks, so no scalp shows between them
+    add(
+      hairMass({
+        crown: 0.004,
+        step: 0.004,
+        tufts: 0.0015,
+        fine: 0.0006,
+        fade: false,
+      }),
+      0,
+    );
   }
   steps.push({ shape: ears(1), k: 0.01 * k, tag: 0, carve: true });
   steps.push({ shape: ears(-1), k: 0.01 * k, tag: 0, carve: true });
-
-  if (style === 'short' || style === 'messy') {
-    // Combed forward and up from the crown, swept to the right, the
-    // fringe lifting into a quiff; the sides and back short and neat
-    const wild = style === 'messy' ? 1 : 0;
-    for (let i = 0; i < 26; i += 1) {
-      const z = -0.95 + (1.9 * i) / 25 + (rand() - 0.5) * 0.08;
-      const start = crown.clone().add(V(rand() * 0.15, 0, z * 0.25));
-      // Ending just behind the hairline, lifted: the fringe stands up and
-      // back, never over the forehead
-      const end = hairline(z).add(
-        V(-0.12, 0.2 + wild * rand() * 0.15, -0.15 * (1 - Math.abs(z))),
-      );
-      lock(
-        start,
-        end,
-        0.013 + rand() * 0.004,
-        0.007,
-        0.01 + rand() * 0.004 + wild * 0.006,
-        0.012 + wild * rand() * 0.012,
-      );
-    }
-    for (let i = 0; i < 22; i += 1) {
-      // Sides and back: from the crown down, short
-      const a = Math.PI * (0.25 + (1.5 * i) / 21);
-      const start = crown.clone().add(V(-0.1, 0, 0));
-      const end = V(
-        Math.cos(a) * 0.6 - 0.25,
-        -0.05 + wild * rand() * 0.1,
-        Math.sin(a) * 1.0,
-      );
-      if (end.x > 0.1) continue;
-      lock(
-        start,
-        end,
-        0.012,
-        0.005,
-        0.009 + wild * 0.004,
-        wild * rand() * 0.01,
-      );
-    }
-  }
 
   // Under a helmet, ponytails and buns are tied low, below its rim
   const covered = helmet !== 'none';
@@ -1152,24 +1259,26 @@ export function sculptHair(
       }
       return;
     }
-    for (let i = 0; i < 24; i += 1) {
-      const z = -1 + (2 * i) / 23;
+    // Many fine locks rather than a few thick ones: they read as hair
+    // drawn back, not as rolls of clay
+    for (let i = 0; i < 40; i += 1) {
+      const z = -1 + (2 * i) / 39;
       const start = hairline(z).add(V(-0.08, 0, 0));
       lock(
         start,
         tie.clone().add(V(0, 0, z * 0.12)),
-        0.011,
-        0.008,
-        0.007,
-        0,
+        0.0075,
+        0.0055,
         0.005,
+        0,
+        0.003,
       );
     }
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 22; i += 1) {
       // Over the ears and the nape, up to the tie
-      const a = Math.PI * (0.55 + (0.9 * i) / 11);
+      const a = Math.PI * (0.55 + (0.9 * i) / 21);
       const start = V(Math.cos(a) * 0.7, 0.05, Math.sin(a) * 1.1);
-      lock(start, tie, 0.011, 0.008, 0.006, 0, 0.005);
+      lock(start, tie, 0.0075, 0.0055, 0.0045, 0, 0.003);
     }
   };
 
@@ -1228,8 +1337,14 @@ export function sculptHair(
     const part = V(0.3, 1, 0.25);
     for (let i = 0; i < 30; i += 1) {
       const side = i % 2 ? 1 : -1;
-      const a = Math.PI * (0.15 + (0.85 * Math.floor(i / 2)) / 14);
-      const end = V(Math.cos(a) * 0.9 - 0.1, 0.0, side * Math.sin(a) * 1.05);
+      // Swept back from the forehead over the temples, never hanging over
+      // the brows
+      const a = Math.PI * (0.34 + (0.66 * Math.floor(i / 2)) / 14);
+      const end = V(
+        Math.cos(a) * 0.9 - 0.1,
+        0.32 * Math.max(0, Math.cos(a)),
+        side * Math.sin(a) * 1.05,
+      );
       lock(part, end, 0.013, 0.011, 0.01, 0, 0.005);
       // Then down from there, hanging and waving
       const top = on(end, 0.008);
@@ -1299,65 +1414,90 @@ export function sculptFacialHair(
   if (kind === 'none' || kind === 'stubble') return null;
   const f = faceOf(index);
   // The face alone, its neck no matter
-  const face = sculptHead(index, k, [-0.03 * k, -0.09 * k, 0], 1);
+  const face = sculptHead(index, k, [-0.03 * k, -0.09 * k, 0], 1, false);
   const P = (x: number, y: number, z: number): Vec3 => [x * k, y * k, z * k];
   const mouthY = MOUTH_Y;
   const w = MOUTH_HALF * f.mouth;
-  // Lifted by the hair's thickness, tufted: a lumpy surface, not a mask
-  const grown = (t: number): Primitive => ({
-    centre: P(0.06, 0.02, 0),
-    radius: 0.12 * k,
+  /**
+   * Hair grown on the face: lifted off the skin by a thickness that
+   * tapers to nothing at the edges of where it grows (`where`, 0 to 1),
+   * so it thins out into the painted stubble instead of ending on a
+   * ledge; heaped in clumps, rounded with creases between them. Below a
+   * millimetre it sinks under the skin
+   */
+  const grown = (
+    where: (x: number, y: number, z: number) => number,
+    thickness: (x: number, y: number, z: number) => number,
+  ): Primitive => ({
+    centre: P(0.05, 0.02, 0),
+    radius: 0.13 * k,
     distance: (x, y, z) => {
-      const tuft = lumps(x / k, y / k, z / k);
-      return face.distance(x, y, z) - (t + 0.0011 * tuft) * k;
+      const [u, v, q] = [x / k, y / k, z / k];
+      const m = where(u, v, q);
+      const d = face.distance(x, y, z);
+      // A shell over the skin, hollow inside, and nothing where the
+      // thickness is under 4 mm less than nothing: a solid would mesh a
+      // hidden copy of the face
+      if (m <= 0) return Math.max(d + 0.002 * k, 0.003 * k);
+      // Tufts drawn out downwards, the way a beard grows
+      const clump = lumps(u / 1.2, v / 2.6, q / 1.2);
+      const fine = lumps(u / 0.5 + 7.3, v / 1.2, q / 0.5);
+      const t =
+        m * (thickness(u, v, q) + 0.004 + 0.0016 * clump + 0.0007 * fine);
+      return Math.max(d - (t - 0.0052) * k, -d - 0.003 * k);
     },
   });
   const steps: Step[] = [];
-  // The moustache: a band over the upper lip, from under the nose to the
-  // lip's edge, thick in the middle, drooping past the corners
-  const band: Primitive = {
-    centre: P(0.1, mouthY, 0),
-    radius: Infinity,
-    distance: (_x, y, z) => {
-      const u = Math.min(1.4, Math.abs(z) / (w * k));
-      // Its lower edge droops past the corners, its upper edge thins there
-      const bottom = (mouthY + 0.0058 - 0.0055 * u * u) * k;
-      const top = (mouthY + 0.0165 - 0.006 * u * u) * k;
-      return Math.max(bottom - y, y - top, Math.abs(z) - (w + 0.005) * k);
+  // The moustache: over the upper lip, from under the nose to the lip's
+  // edge, thick in the middle, drooping past the corners
+  const moustache = grown(
+    (u, v, q) => {
+      const a = Math.min(1.4, Math.abs(q) / w);
+      const bottom = mouthY + 0.0052 - 0.0055 * a * a;
+      const top = mouthY + 0.0165 - 0.006 * a * a;
+      const jag = 0.0012 * lumps(u * 3, v * 3, q * 3);
+      return (
+        smooth01((v - bottom + jag) / 0.002) *
+        smooth01((top - v + jag) / 0.003) *
+        smooth01((w + 0.006 - Math.abs(q)) / 0.004) *
+        smooth01((u - 0.088) / 0.006)
+      );
     },
-  };
-  const moustache = intersect(
-    [grown(0.0042), band, halfSpace(P(0.092, 0, 0), [-1, 0, 0])],
-    0.0025 * k,
+    (_u, _v, q) => 0.005 * (1 - 0.3 * Math.min(1, Math.abs(q) / w)),
   );
-  steps.push({ shape: moustache, k: 0.002 * k, tag: 0 });
+  steps.push({ shape: moustache, k: 0.002 * k, tag: 2 });
   if (kind === 'beard') {
-    // Over the jaw and chin, up the cheeks to the line from the
-    // sideburns to the moustache, the throat's top under the jaw
-    const beard = intersect(
-      [
-        grown(0.006),
-        // Below the cheek line, rising towards the ears
-        halfSpace(P(0, 0.07, 0), [0.44, 1, 0]),
-        // In front of the ears, the sideburns slanting forward downwards
-        halfSpace(P(0.004, 0.05, 0), [-1, -0.35, 0]),
-        // Under the chin, but not far down the throat
-        halfSpace(P(0.05, -0.04, 0), [-0.5, -1, 0]),
-      ],
-      0.008 * k,
+    // Over the jaw and chin, up the cheeks to a line from the sideburns
+    // (where the hair's fade comes down) to the moustache, and under the
+    // jaw to the throat's top; thickest under the chin
+    const beard = grown(
+      (u, v, q) => {
+        const jag = 0.006 * lumps(u * 2.2, v * 2.2, q * 2.2);
+        const cheek = 0.106 - 0.7 * u - v + jag;
+        const ear = u - 0.002 + 0.35 * (v - 0.05) + jag * 0.5;
+        const throat = v + 0.045 + 0.5 * (u - 0.05) + jag;
+        return (
+          smooth01(cheek / 0.018) *
+          smooth01(ear / 0.008) *
+          smooth01(throat / 0.014)
+        );
+      },
+      (u, v) =>
+        0.006 +
+        0.015 * smooth01((0.03 - v) / 0.05) * smooth01((u - 0.02) / 0.05),
     );
-    steps.push({ shape: beard, k: 0.004 * k, tag: 0 });
-    // The lips clear, and a little round them
-    steps.push({
-      shape: ellipsoid(
-        P(0.11, mouthY - 0.0015, 0),
-        scaled([0.008, 0.0058, w + 0.0012], k),
-      ),
-      k: 0.002 * k,
-      tag: 0,
-      carve: true,
-    });
+    steps.push({ shape: beard, k: 0.004 * k, tag: 2 });
   }
+  // The lips clear, and a little round them
+  steps.push({
+    shape: ellipsoid(
+      P(0.11, mouthY - 0.0015, 0),
+      scaled([0.009, 0.0058, w + 0.0012], k),
+    ),
+    k: 0.002 * k,
+    tag: 2,
+    carve: true,
+  });
   return new Sculpture(steps);
 }
 

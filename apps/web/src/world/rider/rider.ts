@@ -191,7 +191,20 @@ export function buildRider(spec: RiderSpec): RiderModel {
     () => {
       const sculpture = sculptHair(spec.hair.style, spec.helmet.style, k);
       return sculpture
-        ? meshTagged(sculpture, headBox.min, headBox.max, 0.0042 * k)
+        ? meshTagged(
+            sculpture,
+            headBox.min,
+            headBox.max,
+            // Curls' clumps are finer than locks: a finer grid for them;
+            // long hair's locks, many and broad, a coarser one
+            (spec.hair.style === 'curly'
+              ? 0.0037
+              : spec.hair.style === 'long'
+                ? 0.0048
+                : 0.0042) * k,
+            1,
+            40,
+          )
         : null;
     },
   );
@@ -202,7 +215,7 @@ export function buildRider(spec: RiderSpec): RiderModel {
     () => {
       const sculpture = sculptFacialHair(spec.facialHair, spec.face, k);
       return sculpture
-        ? meshTagged(sculpture, headBox.min, headBox.max, 0.0028 * k)
+        ? meshTagged(sculpture, headBox.min, headBox.max, 0.0028 * k, 1, 40)
         : null;
     },
   );

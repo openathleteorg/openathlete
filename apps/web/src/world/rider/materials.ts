@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import type { Proportions } from './anatomy';
 import {
+  HAIRLINE_GLSL,
   MOUTH_HALF,
   MOUTH_LIFT,
   MOUTH_Y,
@@ -336,11 +337,21 @@ export function headMaterial(spec: RiderSpec, k: number) {
     uSkin: { value: colour(spec.skin) },
     uHair: { value: colour(spec.hair.colour) },
     uK: { value: k },
+    // Stubble over the jaw and cheeks, and over the upper lip
     uStubble: {
-      value:
+      value: new THREE.Vector2(
         spec.facialHair === 'stubble' || spec.facialHair === 'beard' ? 1 : 0,
+        spec.facialHair === 'none' ? 0 : 1,
+      ),
     },
-    uBuzz: { value: spec.hair.style === 'buzz' ? 1 : 0 },
+    // Hair on the scalp, painted: none when bald; a fade on the sides
+    // and back for the short cuts
+    uScalp: { value: spec.hair.style === 'bald' ? 0 : 1 },
+    uFade: {
+      value: ['curly', 'short', 'messy', 'buzz'].includes(spec.hair.style)
+        ? 1
+        : 0,
+    },
     // The mouth: its half-width, the lips' fullness, its height (k = 1)
     uMouth: {
       value: new THREE.Vector3(
@@ -392,7 +403,9 @@ varying vec4 vRegion;
 varying vec3 vLocal;
 varying vec3 vLocalNormal;
 uniform vec3 uSkin, uHair;
-uniform float uK, uStubble, uBuzz;
+uniform float uK, uScalp, uFade;
+uniform vec2 uStubble;
+${HAIRLINE_GLSL}
 uniform vec3 uMouth, uNose;
 uniform vec4 uEye;
 float riderSkin = 1.0;
@@ -453,7 +466,7 @@ float riderLash = 0.0;`,
     }
     // Contour: the hollow under the cheekbones, the temples
     float hollow = exp(-pow(length(vec2(p.x - 0.07, p.y - 0.045)) / 0.018, 2.0)) * smoothstep(0.028, 0.05, abs(p.z));
-    c *= 1.0 - 0.12 * hollow - 0.16 * crease;
+    c *= 1.0 - 0.16 * crease;
     float underNose = exp(-pow(length(vec2(p.x - 0.113, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
     float underLip = exp(-pow(length(vec2(p.x - 0.1, p.y - uMouth.z + 0.012)) / 0.007, 2.0)) * (1.0 - smoothstep(0.01, 0.018, abs(p.z)));
     float underJaw = smoothstep(0.0, -0.025, p.y - 0.25 * p.x) * smoothstep(-0.02, 0.03, p.x);
@@ -471,15 +484,22 @@ float riderLash = 0.0;`,
     lit += exp(-pow(length(vec2(p.y - 0.075, p.z) / vec2(0.022, 0.005)), 2.0)) * smoothstep(0.1, 0.11, p.x);
     lit += exp(-pow(length(vec2(p.y - 0.07, abs(p.z) - 0.045) / vec2(0.008, 0.014)), 2.0)) * smoothstep(0.05, 0.07, p.x);
     lit += exp(-pow(length(vec2(p.y + 0.004, p.z) / vec2(0.008, 0.014)), 2.0)) * smoothstep(0.09, 0.1, p.x);
-    c *= 1.0 - 0.24 * turned - 0.18 * noseSide - 0.12 * hollow;
+    c *= 1.0 - 0.08 * turned - 0.18 * noseSide - 0.05 * hollow;
     c *= 1.0 + 0.14 * clamp(lit, 0.0, 1.0);
+    // A key light painted in, from above and in front, as a portrait is
+    // lit: whatever faces down (under the brows, the nose, the lower lip,
+    // the jaw) in shade, whatever faces up and forward lit, whatever the
+    // light of the scene. What gives the face its planes
+    float key = n.y * 0.65 + n.x * 0.45 - abs(n.z) * 0.15;
+    c *= mix(0.74, 1.07, smoothstep(-0.45, 0.6, key));
   }
   // The nostrils, under the nose: soft dark ovals either side of the
   // columella, seen from below and barely from the front; and the crease
   // round the back of each wing, where it leaves the cheek
   {
     float nt = uNose.z;
-    float under = smoothstep(uNose.y + 0.006, uNose.y + 0.0025, p.y);
+    // Only on the nose's underside: the lips below reach as far forward
+    float under = smoothstep(uNose.y + 0.006, uNose.y + 0.0025, p.y) * smoothstep(uNose.y - 0.004, uNose.y - 0.001, p.y);
     vec2 n = vec2((p.x - uNose.x + 0.0075) / 0.005, (abs(p.z) - 0.0058 * nt) / 0.0031);
     float nostril = (1.0 - smoothstep(0.45, 1.0, length(n))) * under;
     c = mix(c, uSkin * vec3(0.26, 0.16, 0.15), nostril * 0.92);
@@ -512,14 +532,46 @@ float riderLash = 0.0;`,
   // The ears' bowls and the lower lid's rim: skin in shade, rosier
   c = mix(c, uSkin * vec3(0.7, 0.56, 0.54), vRegion.z);
   c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), vRegion.w);
-  // Stubble: a shadow over the jaw, the chin and the upper lip
-  float jaw = smoothstep(0.04, 0.02, p.y) * smoothstep(-0.005, 0.03, p.x);
-  float lip = smoothstep(uMouth.z + 0.001, uMouth.z + 0.004, p.y) * smoothstep(uMouth.z + 0.016, uMouth.z + 0.012, p.y) * smoothstep(0.098, 0.108, p.x);
-  float grain = 0.65 + 0.35 * riderNoise(p.xz * 900.0 + p.y * 400.0);
-  c = mix(c, uHair * 0.8, clamp(jaw + lip, 0.0, 1.0) * uStubble * 0.55 * grain);
-  // Buzz cut: the scalp tinted above the hairline
-  float scalp = riderStep(0.1, p.y - 0.62 * p.x) * riderStep(0.025, p.y - 0.3 * p.x) * step(abs(p.z), 0.12);
-  c = mix(c, uHair * 0.85, scalp * uBuzz * (0.6 + 0.4 * grain) * (1.0 - vRegion.x));
+  // Stubble, and under a beard the skin it grows from: dots of cropped
+  // hair over where a beard grows (the same lines as sculptFacialHair:
+  // from the sideburns along the cheeks to the moustache, under the jaw
+  // to the throat), soft at its edges; the upper lip's band apart
+  {
+    // A ragged, soft edge up the cheeks: stubble thins out, it does not
+    // stop on a line
+    float jag = (riderNoise(vec2(p.z * 220.0, p.y * 220.0 + p.x * 160.0)) - 0.5) * 0.012;
+    float cheek = smoothstep(-0.004, 0.02, 0.106 - 0.7 * p.x - p.y + jag);
+    float ear = smoothstep(0.0, 0.006, p.x - 0.002 + 0.35 * (p.y - 0.05) + jag);
+    float throat = smoothstep(-0.004, 0.014, p.y + 0.045 + 0.5 * (p.x - 0.05));
+    float face = cheek * ear * throat;
+    float u = abs(p.z) / uMouth.x;
+    float band = smoothstep(uMouth.z + 0.0045, uMouth.z + 0.0075, p.y) * smoothstep(uMouth.z + 0.018, uMouth.z + 0.014, p.y - 0.0055 * u * u) * smoothstep(0.094, 0.102, p.x) * (1.0 - smoothstep(1.1, 1.4, u));
+    // Clear of the lips
+    float lips = 1.0 - smoothstep(0.0, 0.002, -abs(p.y - uMouth.z) + 0.0062) * (1.0 - smoothstep(0.9, 1.05, u)) * smoothstep(0.095, 0.1, p.x);
+    float dots = riderNoise(p.xz * 2600.0 + p.y * 1900.0);
+    float amount = max(face * uStubble.x, band * uStubble.y) * lips;
+    float patchy = 0.75 + 0.25 * riderNoise(p.zy * 160.0 + p.x * 90.0);
+    c = mix(c, uHair * (0.35 + 0.3 * dots), amount * patchy * (0.45 + 0.35 * dots));
+  }
+  // The scalp above the hairline, cropped hair painted on it: crisp along
+  // the forehead and the temples' corners; for a fade, thinning down the
+  // sides and the back to bare skin above the ears and at the nape. Under
+  // longer hair it keeps any gap between the locks from showing skin
+  {
+    vec2 hl = riderHairline(p);
+    float a = atan(abs(p.z), p.x + 0.004);
+    // The edge's own hairs: a ragged line, never a ruled one
+    float jag = (riderNoise(vec2(a * 160.0, p.y * 700.0)) - 0.5) * 0.003;
+    // Soft at the sides and the back, where clippers taper it
+    float sides = smoothstep(0.95, 1.35, a) * max(uFade, 0.5);
+    float soft = 0.0018 + 0.01 * sides;
+    float edge = smoothstep(hl.x - soft * 0.3, hl.x + soft, p.y + jag);
+    float rise = smoothstep(hl.x, max(hl.y - 0.012, hl.x + 0.002), p.y);
+    float density = edge * mix(1.0, 0.3 + 0.7 * sqrt(rise), uFade);
+    float dots = riderNoise(p.xz * 2600.0 + p.y * 1700.0);
+    vec3 cropped = uHair * (0.42 + 0.3 * dots);
+    c = mix(c, cropped, clamp(density * (0.88 + 0.2 * dots), 0.0, 1.0) * uScalp * (1.0 - vRegion.x));
+  }
   // The brows' hairs: strokes along them, lighter and darker
   c *= 1.0 - vRegion.y * 0.25 * riderNoise(vec2(p.z * 1400.0, p.y * 300.0));
   diffuseColor.rgb = c;
@@ -575,8 +627,8 @@ export function eyeMaterial(iris: number) {
   // A large iris, as stylised faces have: it fills the opening's height
   vec3 iris = uIris * (0.8 + 0.4 * riderNoise(vec2(spin * 11.0, a * 34.0)));
   iris = mix(iris, uIris * 1.6 + 0.04, smoothstep(0.38, 0.23, a) * 0.55);
-  iris = mix(iris, uIris * 0.25, smoothstep(0.52, 0.63, a));
-  vec3 c = mix(iris, sclera, smoothstep(0.63 - w, 0.63 + w, a));
+  iris = mix(iris, uIris * 0.25, smoothstep(0.55, 0.67, a));
+  vec3 c = mix(iris, sclera, smoothstep(0.67 - w, 0.67 + w, a));
   c = mix(vec3(0.012), c, smoothstep(0.22 - w, 0.22 + w, a));
   // The sclera greys towards its edges, never a flat white
   c *= 1.0 - 0.32 * smoothstep(0.7, 1.25, a);
@@ -619,11 +671,11 @@ export function hairMaterial(hex: number) {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 region;\nvarying vec3 vLocal;\nvarying float vCurl;',
+        '#include <common>\nattribute vec4 region;\nvarying vec3 vLocal;\nvarying float vCurl;\nvarying float vBeard;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLocal = position;\nvCurl = region.x;',
+        '#include <begin_vertex>\nvLocal = position;\nvCurl = region.x;\nvBeard = region.y;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -632,23 +684,32 @@ export function hairMaterial(hex: number) {
 ${COMMON}
 varying vec3 vLocal;
 varying float vCurl;
+varying float vBeard;
 float riderCoil = 0.0;
-// The coils: the distance to the nearest of a jittered lattice of points,
-// as springs packed side by side seen end on
+// The coils: ringlets packed side by side, each the cell of a jittered
+// lattice round its point. Dark in the gaps between ringlets, and in each
+// a spiral of lit strands winding round its axis
 float riderCoils(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
   float d1 = 8.0;
+  float d2 = 8.0;
+  vec3 near = vec3(0.0);
+  float seed = 0.0;
   for (int z = -1; z <= 1; z++)
   for (int y = -1; y <= 1; y++)
   for (int x = -1; x <= 1; x++) {
     vec3 g = vec3(float(x), float(y), float(z));
     vec3 h = fract(sin(vec3(dot(i + g, vec3(127.1, 311.7, 74.7)), dot(i + g, vec3(269.5, 183.3, 246.1)), dot(i + g, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
     vec3 r = g + h * 0.8 + 0.1 - f;
-    d1 = min(d1, dot(r, r));
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; near = r; seed = h.x; }
+    else if (d < d2) d2 = d;
   }
-  // 1 at a coil's top, 0 in the gaps between coils
-  return 1.0 - smoothstep(0.08, 0.6, d1);
+  float gap = smoothstep(0.0, 0.25, sqrt(d2) - sqrt(d1));
+  float turn = atan(near.y, near.x + 0.6 * near.z);
+  float spiral = 0.5 + 0.5 * sin(turn + length(near) * 13.0 + seed * 6.2832);
+  return gap * (0.45 + 0.55 * spiral) * (1.0 - 0.35 * smoothstep(0.2, 0.7, sqrt(d1)));
 }`,
       )
       .replace(
@@ -656,12 +717,20 @@ float riderCoils(vec3 p) {
         `#include <color_fragment>
 {
   if (vCurl > 0.5) {
-    // Coils about 4 mm across, with a finer twist in each
-    vec3 q = vLocal * 175.0;
+    // Coils about 7 mm across, with a finer twist in each
+    vec3 q = vLocal * 125.0;
     float coil = riderCoils(q);
-    float twist = riderNoise(vec2(q.x * 2.3 + q.z * 1.7, q.y * 2.9));
     riderCoil = coil;
-    diffuseColor.rgb *= 0.22 + 0.95 * coil * (0.75 + 0.35 * twist);
+    // The lit strands warmer: light through the hair's edges
+    diffuseColor.rgb *= 0.2 + 1.15 * coil;
+    diffuseColor.rgb += diffuseColor.rgb * vec3(0.25, 0.12, 0.0) * coil;
+  } else if (vBeard > 0.5) {
+    // A beard's hairs grow down and a little forward, in tufts: fine
+    // strands along them, the tufts a shade apart, darker at the roots
+    vec3 q = vLocal;
+    float strands = riderNoise(vec2(q.z * 1500.0 + q.x * 500.0, q.y * 160.0));
+    float tufts = riderNoise(vec2(q.z * 260.0 + q.x * 90.0, q.y * 60.0 + q.x * 40.0));
+    diffuseColor.rgb *= (0.55 + 0.55 * strands) * (0.75 + 0.45 * tufts);
   } else {
     // Strands: fine lines running from the crown outwards, as hair is
     // combed, some lighter, some darker; clumps of them a shade apart
@@ -694,25 +763,28 @@ if (vCurl > 0.5) {
   vec3 r2 = cross(normal, dpdx);
   float det = dot(dpdx, r1);
   vec3 grad = sign(det) * (bx * r1 + by * r2);
-  normal = normalize(abs(det) * normal - grad * 0.9 * step(0.5, vCurl));
+  normal = normalize(abs(det) * normal - grad * 0.6 * step(0.5, vCurl));
 }`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-// Curly hair is dry and matt: light scatters between the coils
-roughnessFactor = mix(roughnessFactor, 0.9, step(0.5, vCurl));`,
+// Curly hair and beards are dry and matt: light scatters between the hairs
+roughnessFactor = mix(roughnessFactor, 0.9, step(0.5, max(vCurl, vBeard)));`,
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
 #ifdef USE_SHEEN
 // Coils have no long strands to carry a sheen: it only greyed them
-material.sheenColor *= 1.0 - 0.85 * step(0.5, vCurl);
-#endif`,
+material.sheenColor *= 1.0 - 0.85 * step(0.5, max(vCurl, vBeard));
+#endif
+// Nor a glossy reflection: it greyed them blue under the sky
+material.specularColor *= 1.0 - 0.7 * step(0.5, max(vCurl, vBeard));
+material.specularF90 *= 1.0 - 0.7 * step(0.5, max(vCurl, vBeard));`,
       );
   };
-  material.customProgramCacheKey = () => 'rider-hair-2';
+  material.customProgramCacheKey = () => 'rider-hair-3';
   return material;
 }
 
