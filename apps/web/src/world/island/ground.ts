@@ -187,6 +187,24 @@ export class Ground {
     }
   }
 
+  /**
+   * Whether a point is on a pad's rectangle (a square, a house's footprint)
+   * or within `margin` m of it: paved or built, nothing grows there
+   */
+  onPad(x: number, z: number, margin = 0): boolean {
+    const list = this.padBuckets.get(
+      Math.floor(z / BUCKET) * 100003 + Math.floor(x / BUCKET),
+    );
+    if (!list) return false;
+    return list.some((pad) => {
+      const px = x - pad.x;
+      const pz = z - pad.z;
+      const u = Math.abs(px * pad.dx + pz * pad.dz);
+      const v = Math.abs(-px * pad.dz + pz * pad.dx);
+      return u < pad.halfWidth + margin && v < pad.halfDepth + margin;
+    });
+  }
+
   /** How much a pad holds this point, 0 to 1, and its level */
   private padAt(x: number, z: number): { weight: number; y: number } | null {
     const list = this.padBuckets.get(

@@ -9,6 +9,7 @@ import { scatterVillagers } from './life';
 import { LAKE, NODES, type PlanNode } from './plan';
 import { ROAD_HALF_WIDTH, roadsFromBaked } from './roads';
 import { PLACE_NAMES, planRoadside } from './roadside';
+import { GROUND_TILE, scatterGroundTile } from './scatter';
 import { findCrossings, streamsFromBaked } from './streams';
 import { VILLAGES, planVillages } from './villages';
 
@@ -109,5 +110,26 @@ describe('the villages and the roadside', () => {
       expect(ground.roadDistance(person.x, person.z)).toBeGreaterThan(
         ROAD_HALF_WIDTH + 1,
       );
+  });
+
+  it('grows no grass on the squares', () => {
+    ground.addPads(villages.pads);
+    const land = new Land(ground, streams, villages.places, LAKE, 20261117);
+    for (const square of villages.squares) {
+      const tx = Math.floor(square.x / GROUND_TILE);
+      const tz = Math.floor(square.z / GROUND_TILE);
+      for (let j = tz - 1; j <= tz + 1; j += 1)
+        for (let i = tx - 1; i <= tx + 1; i += 1)
+          for (const tuft of scatterGroundTile(ground, land, 20261117, i, j)) {
+            const u =
+              (tuft.x - square.x) * square.dx + (tuft.z - square.z) * square.dz;
+            const v =
+              -(tuft.x - square.x) * square.dz +
+              (tuft.z - square.z) * square.dx;
+            expect(
+              Math.abs(u) < square.width / 2 && Math.abs(v) < square.depth / 2,
+            ).toBe(false);
+          }
+    }
   });
 });

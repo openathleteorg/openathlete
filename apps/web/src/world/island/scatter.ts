@@ -538,6 +538,8 @@ export function scatterGroundTile(
       const { height: h, road, stream } = ground.probe(px, pz);
       if (h < 1.2) continue;
       if (road < 5) continue;
+      // Not on a square nor in a house
+      if (ground.onPad(px, pz, 0.3)) continue;
       const turn = r3 * 6.283;
       // Reeds where the water meets the land: streams and the lake's shore
       const wet = stream ? stream.distance - stream.width / 2 : 99;
