@@ -98,8 +98,25 @@ export function scatterScenery(
       // Not in the water, nor on its very edge
       if (stream && stream.distance < stream.width / 2 + 1.5) continue;
       const field = land.cropAt(px, pz, road, stream);
-      if (field.crop !== CROP.none) continue;
       const slope = land.slope(px, pz);
+      if (field.crop !== CROP.none) {
+        // Grazing land keeps its shade trees, the herd's shelter at noon
+        if (
+          field.crop === CROP.pasture &&
+          field.edge > 5 &&
+          road > TREE_ROAD_CLEARANCE &&
+          r1 < 0.008 + land.groves(px, pz) * 0.035
+        )
+          put(
+            pick(KIT.broadleaf, r2),
+            px,
+            h - 0.2,
+            pz,
+            r3 * 6.283,
+            r4 < 0.25 ? 1.5 + r4 : 1 + r4 * 0.4,
+          );
+        continue;
+      }
       const cover = land.cover(px, pz, h, slope);
       const turn = r3 * 6.283;
 
@@ -168,24 +185,30 @@ export function scatterScenery(
         continue;
       }
 
-      // Garrigue: scrub, a stunted olive or holm oak, stones
+      // Garrigue: scrub in clumps, holm oaks, olives gone wild and Aleppo
+      // pines, stones. Enough of it in trees that a dry hill reads as
+      // garrigue from across the valley, not as a lawn
       if (cover.scrub > 0.2) {
-        if (r1 < cover.scrub * 0.28) {
-          put(pick(KIT.shrub, r2), px, h, pz, turn, 1 + r4 * 0.6);
+        if (r1 < cover.scrub * 0.26) {
+          put(pick(KIT.shrub, r2), px, h, pz, turn, 1.2 + r4 * 0.9);
           continue;
         }
-        if (r1 < cover.scrub * 0.33) {
+        if (r1 < cover.scrub * 0.4) {
           put(
-            r2 < 0.5 ? pick(KIT.olive, r4) : KIT.broadleaf[3],
+            r2 < 0.4
+              ? KIT.broadleaf[3]
+              : r2 < 0.7
+                ? pick(KIT.olive, r4)
+                : pick(KIT.pine, r4),
             px,
             h - 0.2,
             pz,
             turn,
-            0.7 + r4 * 0.3,
+            0.65 + r4 * 0.4,
           );
           continue;
         }
-        if (r1 < cover.scrub * 0.36) {
+        if (r1 < cover.scrub * 0.43) {
           put(pick(KIT.rock, r2), px, h, pz, turn, 0.5 + r4 * 0.6);
           continue;
         }
@@ -207,8 +230,21 @@ export function scatterScenery(
         continue;
       }
 
-      // Meadows: a lone tree, the odd one grown huge, a bush
-      if (r1 < 0.011)
+      // Meadows: a lone tree, the odd one grown huge, a bush; groves where
+      // the trees gather
+      const grove = land.groves(px, pz);
+      if (r1 < grove * 0.16) {
+        put(
+          r2 < 0.25 ? pick(KIT.bush, r4) : pick(WOODS[cover.trees], r2),
+          px,
+          h - 0.2,
+          pz,
+          turn,
+          0.85 + r4 * 0.5,
+        );
+        continue;
+      }
+      if (r1 < 0.011 + grove * 0.16)
         put(
           pick(cover.trees === 'parasol' ? KIT.parasol : KIT.broadleaf, r2),
           px,
@@ -217,7 +253,7 @@ export function scatterScenery(
           turn,
           r4 < 0.2 ? 1.6 + r4 : 1.05 + r4 * 0.4,
         );
-      else if (r1 < 0.03)
+      else if (r1 < 0.03 + grove * 0.16)
         put(pick(KIT.bush, r2), px, h, pz, turn, 0.7 + r4 * 0.6);
     }
   return placements;

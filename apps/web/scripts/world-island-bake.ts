@@ -59,16 +59,24 @@ const buckets = new Map<
   string,
   { x: number; z: number; y: number; reach: number }[]
 >();
+/** The most a cutting or an embankment rises over its run: 1 in 2.6 */
+const BANK = 2.6;
+const MAX_REACH = 320;
 for (const road of roads) {
-  const reach = road.edge.profile === 'graded' ? REACH.graded : REACH.terrain;
+  const base = road.edge.profile === 'graded' ? REACH.graded : REACH.terrain;
   for (let k = 0; k < road.xs.length; k += 2) {
+    // Where the road runs well above or below the land, the land is
+    // shaped further out, so the bank is a slope and not a cliff
+    const natural = relief.height(road.xs[k], road.zs[k]);
+    const mismatch = Math.abs(road.ys[k] - natural);
+    const reach = Math.min(MAX_REACH, Math.max(base, FLAT + mismatch * BANK));
     const key = `${Math.floor(road.xs[k] / BUCKET)},${Math.floor(road.zs[k] / BUCKET)}`;
     const list = buckets.get(key) ?? [];
     list.push({ x: road.xs[k], z: road.zs[k], y: road.ys[k], reach });
     buckets.set(key, list);
   }
 }
-const span = Math.ceil(REACH.graded / BUCKET);
+const span = Math.ceil(MAX_REACH / BUCKET);
 for (let j = 0; j < size; j += 1)
   for (let i = 0; i < size; i += 1) {
     const x = origin + i * MACRO_CELL;

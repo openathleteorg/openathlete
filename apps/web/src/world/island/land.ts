@@ -388,8 +388,16 @@ export class Land {
     const altitude = 1 - smoothstep(720, 880, h);
     const steep = smoothstep(0.55, 0.85, slope);
     // Damp valleys and north flanks wooded; dry south faces left to scrub
+    // Lowland slopes too steep to plough are left to the woods, as in
+    // Provence: the hills wear oak and pine, the bottoms are farmed
+    const hillside =
+      smoothstep(0.1, 0.32, slope) * (1 - smoothstep(260, 420, h));
     const wooded =
-      smoothstep(0.08, 0.3, masses + moisture * 0.18 - sun * 0.15) *
+      smoothstep(
+        0.02,
+        0.26,
+        masses + moisture * 0.2 - sun * 0.12 + hillside * 0.22,
+      ) *
       altitude *
       (1 - steep * 0.8);
     // The mountains: pine forest on the flanks, thinning to the alpine
@@ -422,7 +430,7 @@ export class Land {
             : 'oak';
     const scrub =
       (1 - wood) *
-      smoothstep(0.08, 0.35, slope + sun * 0.25 - moisture * 0.3) *
+      smoothstep(0.04, 0.3, slope + sun * 0.3 - moisture * 0.3 + 0.04) *
       (1 - smoothstep(600, 760, h));
     const rock = Math.max(steep, smoothstep(780, 950, h) * 0.8);
     const alpine =
@@ -430,6 +438,18 @@ export class Land {
       (1 - wood);
     const sand = 1 - smoothstep(1.5, 5, h);
     return { wood, trees, scrub, rock, alpine, sand, moisture, stream };
+  }
+
+  /**
+   * Where lone trees gather into copses and groves in open meadows, 0 to 1:
+   * the countryside is never an even lawn
+   */
+  groves(x: number, z: number) {
+    return smoothstep(
+      0.04,
+      0.36,
+      fbm(this.woods, x / 170 + 31.7, z / 170 - 12.3, 3),
+    );
   }
 
   /** Where flowers gather in the meadows, 0 to 1 */
@@ -562,6 +582,17 @@ export class Land {
                     : pick < 0.88
                       ? CROP.pasture
                       : CROP.lavender;
+        // Tree crops only where their trees are planted in 3D (see
+        // scatterFarmland): painted crowns read as dots from afar
+        if ((crop === CROP.orchard || crop === CROP.olives) && reach > 220)
+          crop =
+            slope > 0.09
+              ? sun > 0.35 && h < 260
+                ? CROP.vines
+                : CROP.pasture
+              : [CROP.wheat, CROP.stubble, CROP.sunflowers, CROP.pasture][
+                  Math.floor(pick * 4)
+                ];
         this.crops[index] = crop;
         // Dry-stone walls on slopes and round olives and vines, hedges
         // in the damp lowlands, a grass strip elsewhere

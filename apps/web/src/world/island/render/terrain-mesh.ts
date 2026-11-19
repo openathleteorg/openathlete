@@ -165,11 +165,18 @@ float islandRows(float across, float width) {
 }
 // Tree crowns on a grid, seen from above: 1 under a crown
 float islandOrchard(vec2 local, float spacing, float radius) {
-  vec2 cell = fract(local / spacing) - 0.5;
+  vec2 id = floor(local / spacing);
+  // Each tree a little off the grid and its own size, as planted trees grow
+  float h = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 cell = fract(local / spacing) - 0.5 - (vec2(h, fract(h * 7.31)) - 0.5) * 0.18;
+  float r = radius * (0.8 + 0.35 * h);
   float d = length(cell) * spacing;
-  float crowns = 1.0 - smoothstep(radius - 0.4, radius + 0.4, d);
-  float fade = clamp(1.6 - fwidth(local.x / spacing) * 6.0, 0.0, 1.0);
-  return mix(3.14 * radius * radius / (spacing * spacing), crowns, fade);
+  float crowns = 1.0 - smoothstep(r - 0.5, r + 0.5, d);
+  // Fades to the canopy's mean well before the grid can shimmer or read as
+  // dots; the mean is mottled, as a hillside of trees is from afar
+  float fade = clamp(1.4 - fwidth(local.x / spacing) * 14.0, 0.0, 1.0);
+  float mean = 3.14 * radius * radius / (spacing * spacing);
+  return mix(mean * (0.75 + 0.5 * islandNoise(local * 0.05)), crowns, fade);
 }`,
       )
       .replace(
