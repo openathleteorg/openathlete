@@ -574,11 +574,17 @@ export function scatterGroundTile(
           });
         continue;
       }
+      // In a village the street is paved to the house fronts and the
+      // gardens are kept: no wild verge there
+      const village = land.villageReach(px, pz) < 0.85;
+      if (village && road < 13) continue;
       const meadow =
         (1 - cover.wood * 0.6) * (1 - cover.scrub * 0.5) * (1 - cover.sand);
       // Thicker on the verges, where the mower never goes: a band of tall
       // grass gone to seed past the mown shoulder, flowers in drifts
-      const verge = (1 - smoothstep(9, 16, road)) * smoothstep(5, 6.5, road);
+      const verge = village
+        ? 0
+        : (1 - smoothstep(9, 16, road)) * smoothstep(5, 6.5, road);
       if (r1 > meadow * (0.2 + verge * 0.75)) continue;
       if (verge < 0.2 && land.cropAt(px, pz, road, stream).crop !== CROP.none)
         continue;

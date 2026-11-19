@@ -1756,6 +1756,76 @@ export function lampPost(): THREE.BufferGeometry {
 }
 
 /** A café's terrace: bistro tables, cane chairs, two square parasols */
+/** The island's cars: small, rounded, in the colours of the south */
+export const CAR_COLOURS = [
+  0xf2f0ea, 0xc8372d, 0x2f6f9e, 0xe8c547, 0xb9bcc2, 0x2f5a3c,
+] as const;
+
+/**
+ * A small hatchback, parked: a rounded body, a glasshouse with dark
+ * windows and painted pillars, wheels in their arches, lamps front and
+ * back. Its nose to +z, its wheels on y = 0
+ */
+export function car(variant: number): THREE.BufferGeometry {
+  const body = srgb(CAR_COLOURS[variant % CAR_COLOURS.length]);
+  const glass = srgb(0x26323d);
+  const black = srgb(0x17181b);
+  const chrome = srgb(0xb8bcc2);
+  const length = 3.9;
+  const width = 1.72;
+  const parts: THREE.BufferGeometry[] = [
+    // The body, from the sills to the waist; the bonnet lower in front
+    paint(softBlock(width, 0.62, length, 0.12, 0, 0.3, 0), body),
+    paint(softBlock(width - 0.04, 0.12, 1.1, 0.05, 0, 0.88, 1.35), body),
+    // The glasshouse: the glass, then the roof over it
+    paint(softBlock(width - 0.16, 0.5, 2.05, 0.1, 0, 0.88, -0.35), glass),
+    paint(softBlock(width - 0.12, 0.08, 1.8, 0.04, 0, 1.36, -0.4), body),
+    // Pillars between the windows
+    ...[-1, 1].flatMap((side) => [
+      paint(block(0.05, 0.48, 0.1, side * (width / 2 - 0.1), 0.88, 0.25), body),
+      paint(block(0.05, 0.48, 0.1, side * (width / 2 - 0.1), 0.88, -1.0), body),
+    ]),
+    // Bumpers
+    paint(
+      softBlock(width + 0.02, 0.18, 0.16, 0.05, 0, 0.28, length / 2),
+      black,
+    ),
+    paint(
+      softBlock(width + 0.02, 0.18, 0.16, 0.05, 0, 0.28, -length / 2),
+      black,
+    ),
+    // Lamps: white in front, red behind
+    ...[-1, 1].flatMap((side) => [
+      paint(
+        block(0.32, 0.12, 0.04, side * 0.6, 0.66, length / 2 + 0.005),
+        srgb(0xf4f1e2),
+      ),
+      paint(
+        block(0.26, 0.14, 0.04, side * 0.64, 0.66, -length / 2 - 0.005),
+        srgb(0xb3241e),
+      ),
+    ]),
+    // The number plates
+    paint(block(0.52, 0.11, 0.02, 0, 0.42, length / 2 + 0.08), srgb(0xf2f0ea)),
+    paint(block(0.52, 0.11, 0.02, 0, 0.42, -length / 2 - 0.08), srgb(0xf2f0ea)),
+  ];
+  // Wheels: tyres and hubs, half in the body's shadow
+  for (const x of [-1, 1])
+    for (const z of [-1.25, 1.3]) {
+      const tyre = new THREE.CylinderGeometry(0.31, 0.31, 0.2, 14);
+      tyre.rotateZ(Math.PI / 2).translate(x * (width / 2 - 0.08), 0.31, z);
+      const hub = new THREE.CylinderGeometry(0.17, 0.17, 0.21, 10);
+      hub.rotateZ(Math.PI / 2).translate(x * (width / 2 - 0.07), 0.31, z);
+      parts.push(paint(tyre, black), paint(hub, chrome));
+    }
+  // Mirrors
+  for (const x of [-1, 1])
+    parts.push(
+      paint(block(0.14, 0.1, 0.08, x * (width / 2 + 0.05), 0.95, 0.6), body),
+    );
+  return merge(parts);
+}
+
 export function cafeTerrace(seed: number): THREE.BufferGeometry {
   const random = rng(seed);
   const canvas = [
@@ -2453,6 +2523,7 @@ export const PROP_MODELS: Record<
   BusShelter: { family: 'village', build: () => mesh(busShelter()) },
   LampPost: { family: 'village', build: () => mesh(lampPost()) },
   CafeTerrace: { family: 'village', build: () => mesh(cafeTerrace(3)) },
+  Car: { family: 'village', build: () => mesh(car(1)) },
   Lavoir: { family: 'village', build: () => mesh(lavoir()) },
   Refuge: { family: 'landmarks', build: () => mesh(refuge()) },
   HarbourLightRed: {

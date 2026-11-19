@@ -5,6 +5,7 @@ import { NODES, type PlanNode } from './plan';
 import { FAUNA } from './render/fauna';
 import { ROAD_HALF_WIDTH, type RoadSegment } from './roads';
 import type { Placement } from './scatter';
+import type { Villages } from './villages';
 
 /**
  * Who lives on the island: flocks of sheep in the pastures and on the
@@ -182,6 +183,87 @@ export function scatterFans(
           });
         }
       }
+    }
+  }
+  return out;
+}
+
+/**
+ * The villagers: out on the pavements, alone or two together, most of them
+ * turned to watch the riders go by, and a few more at the cafés'
+ * terraces. A street with people in it is a village; without, a set.
+ */
+export function scatterVillagers(
+  ground: Ground,
+  villages: Pick<Villages, 'pavements' | 'props'>,
+  seed: number,
+): Placement[] {
+  const out: Placement[] = [];
+  const random = rng(seed + 97);
+  const person = (x: number, z: number, rotation: number) => {
+    if (out.some((p) => Math.hypot(p.x - x, p.z - z) < 0.7)) return;
+    out.push({
+      model: FAUNA.spectator[Math.floor(random() * FAUNA.spectator.length)],
+      x,
+      y: ground.height(x, z),
+      z,
+      rotation,
+      scale: 0.92 + random() * 0.14,
+    });
+  };
+  for (const line of villages.pavements) {
+    let next = 2 + random() * 8;
+    let walked = 0;
+    for (let i = 0; i + 1 < line.length; i += 1) {
+      const [ax, , az] = line[i];
+      const [bx, , bz] = line[i + 1];
+      const span = Math.hypot(bx - ax, bz - az);
+      if (span < 1e-3) continue;
+      const tx = (bx - ax) / span;
+      const tz = (bz - az) / span;
+      // The pavement's side of the kerb: away from the road
+      let nx = -tz;
+      let nz = tx;
+      if (
+        ground.roadDistance(ax + nx, az + nz) <
+        ground.roadDistance(ax - nx, az - nz)
+      ) {
+        nx = -nx;
+        nz = -nz;
+      }
+      while (walked + span >= next) {
+        const t = (next - walked) / span;
+        const across = 0.7 + random() * 0.9;
+        const x = ax + (bx - ax) * t + nx * across;
+        const z = az + (bz - az) * t + nz * across;
+        // Most watch the road; some walk along, or talk in twos
+        const watching = random() < 0.65;
+        const along = Math.atan2(tx, tz) + (random() < 0.5 ? Math.PI : 0);
+        person(
+          x,
+          z,
+          watching ? Math.atan2(-nx, -nz) + (random() - 0.5) * 0.8 : along,
+        );
+        if (random() < 0.25) {
+          const fx = x + tx * 0.75;
+          const fz = z + tz * 0.75;
+          person(fx, fz, Math.atan2(x - fx, z - fz));
+        }
+        next += 5 + random() * 9;
+      }
+      walked += span;
+    }
+  }
+  // A few at each café's tables
+  for (const prop of villages.props) {
+    if (!prop.model.startsWith('Cafe_')) continue;
+    const count = 2 + Math.floor(random() * 3);
+    for (let n = 0; n < count; n += 1) {
+      const angle = random() * Math.PI * 2;
+      const r = 2 + random() * 2.5;
+      const x = prop.x + Math.cos(angle) * r;
+      const z = prop.z + Math.sin(angle) * r;
+      person(x, z, Math.atan2(prop.x - x, prop.z - z) + (random() - 0.5));
     }
   }
   return out;

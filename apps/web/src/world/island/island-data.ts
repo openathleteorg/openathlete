@@ -1,7 +1,7 @@
 import { ISLAND_SEED, fetchBaked } from './baked';
 import { Ground } from './ground';
 import { Land } from './land';
-import { scatterFans, scatterHerds } from './life';
+import { scatterFans, scatterHerds, scatterVillagers } from './life';
 import { LAKE, NODES, type PlanNode } from './plan';
 import { type RoadSegment, junctions, roadsFromBaked } from './roads';
 import { type Roadside, planRoadside } from './roadside';
@@ -140,6 +140,7 @@ export async function loadIsland(
   const life = [
     ...scatterHerds(ground, land, seed),
     ...scatterFans(ground, roads, nodeAt, seed),
+    ...scatterVillagers(ground, villages, seed),
   ];
   lap('scenery');
   return {

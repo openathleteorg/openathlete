@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { type BakedRoads, decodeRelief } from './baked';
 import { Ground } from './ground';
 import { Land } from './land';
+import { scatterVillagers } from './life';
 import { LAKE, NODES, type PlanNode } from './plan';
-import { roadsFromBaked } from './roads';
+import { ROAD_HALF_WIDTH, roadsFromBaked } from './roads';
 import { PLACE_NAMES, planRoadside } from './roadside';
 import { findCrossings, streamsFromBaked } from './streams';
 import { VILLAGES, planVillages } from './villages';
@@ -90,5 +91,23 @@ describe('the villages and the roadside', () => {
     // Every col is a place on the signs
     for (const node of NODES)
       if (node.place === 'col') expect(PLACE_NAMES[node.id]).toBeDefined();
+  });
+
+  it('parks the cars off the road', () => {
+    const cars = villages.props.filter((p) => p.model.startsWith('Car_'));
+    expect(cars.length).toBeGreaterThan(20);
+    for (const car of cars)
+      expect(ground.roadDistance(car.x, car.z)).toBeGreaterThan(
+        ROAD_HALF_WIDTH + 2,
+      );
+  });
+
+  it('puts villagers on the pavements and at the cafés, never on the road', () => {
+    const people = scatterVillagers(ground, villages, 20261117);
+    expect(people.length).toBeGreaterThan(150);
+    for (const person of people)
+      expect(ground.roadDistance(person.x, person.z)).toBeGreaterThan(
+        ROAD_HALF_WIDTH + 1,
+      );
   });
 });

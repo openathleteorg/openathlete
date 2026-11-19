@@ -3,7 +3,7 @@ import type { Ground, Pad } from './ground';
 import { NODES, type PlanNode } from './plan';
 import { ROW_VARIANTS } from './render/buildings';
 import { KIT } from './render/kit';
-import { CHURCH } from './render/props';
+import { CAR_COLOURS, CHURCH } from './render/props';
 import { ROAD_HALF_WIDTH, type RoadSegment } from './roads';
 import type { Placement, WallLine } from './scatter';
 
@@ -516,23 +516,44 @@ export function planVillages(
             wall2.push([wx, ground.height(wx, wz), wz]);
           }
           out.walls.push(wall2);
+          // The car, parked in the garden beside the house, nose to the
+          // road, more often than not
+          if (random() < 0.6) {
+            const u = (random() < 0.5 ? 1 : -1) * (10.6 + random() * 0.8);
+            const along = FRONT + 4.6 + random();
+            const vx = p.x + nx * along + p.tx * u;
+            const vz = p.z + nz * along + p.tz * u;
+            if (free(vx, vz, 2.4) && ground.slope(vx, vz) < 0.2) {
+              out.props.push({
+                model: `Car_${Math.floor(random() * CAR_COLOURS.length)}`,
+                x: vx,
+                y: ground.height(vx, vz),
+                z: vz,
+                rotation: facing(-nx, -nz) + (random() - 0.5) * 0.3,
+                scale: 1,
+              });
+              claim(vx, vz, 2.4);
+            }
+          }
           // A tree in the garden: an olive, a cypress or a fruit tree
           const gx = hx + p.tx * 8 * (random() < 0.5 ? 1 : -1) - nx * 2;
           const gz = hz + p.tz * 8 * (random() < 0.5 ? 1 : -1) - nz * 2;
           const pickTree = random();
-          out.trees.push({
-            model:
-              pickTree < 0.4
-                ? KIT.olive[Math.floor(random() * 4)]
-                : pickTree < 0.7
-                  ? KIT.cypress[Math.floor(random() * 4)]
-                  : KIT.broadleaf[Math.floor(random() * 3)],
-            x: gx,
-            y: ground.height(gx, gz) - 0.2,
-            z: gz,
-            rotation: random() * 6.28,
-            scale: pickTree >= 0.7 ? 0.55 : 0.85,
-          });
+          // Not through the car
+          if (free(gx, gz, 1.5))
+            out.trees.push({
+              model:
+                pickTree < 0.4
+                  ? KIT.olive[Math.floor(random() * 4)]
+                  : pickTree < 0.7
+                    ? KIT.cypress[Math.floor(random() * 4)]
+                    : KIT.broadleaf[Math.floor(random() * 3)],
+              x: gx,
+              y: ground.height(gx, gz) - 0.2,
+              z: gz,
+              rotation: random() * 6.28,
+              scale: pickTree >= 0.7 ? 0.55 : 0.85,
+            });
         }
       }
 

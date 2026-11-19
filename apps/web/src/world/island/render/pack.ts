@@ -79,7 +79,8 @@ export class Pack {
       hairColour: one(HAIR_COLOURS),
       beard:
         base.face === 0 || base.beard !== 'none' ? base.beard : one(BEARDS),
-      jersey: one(JERSEY_COLOURS),
+      // Not the orange: on a rider seen from afar it reads as bare skin
+      jersey: one(JERSEY_COLOURS.filter((colour) => colour !== 0xff8c5c)),
       design: one(JERSEY_DESIGNS),
       helmet: one(HELMET_COLOURS),
       bike: one(BIKE_COLOURS),

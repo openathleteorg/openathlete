@@ -22,6 +22,7 @@ import {
 } from './buildings';
 import type { NatureSet } from './kit';
 import {
+  CAR_COLOURS,
   beachHut,
   beachParasol,
   belvedere,
@@ -29,6 +30,7 @@ import {
   bridge,
   busShelter,
   cafeTerrace,
+  car,
   chapel,
   chevronSignGeometry,
   church,
@@ -157,6 +159,7 @@ export function propSet(): NatureSet {
   add('HarbourLightRed', harbourLight('red'));
   add('HarbourLightGreen', harbourLight('green'));
   for (let v = 0; v < 3; v += 1) add(`Cafe_${v}`, cafeTerrace(300 + v));
+  for (let v = 0; v < CAR_COLOURS.length; v += 1) add(`Car_${v}`, car(v));
   for (let v = 0; v < 4; v += 1) {
     add(`BeachHut_${v}`, beachHut(320 + v));
     add(`Parasol_${v}`, beachParasol(340 + v));
