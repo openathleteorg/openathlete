@@ -271,6 +271,11 @@ varying vec2 vWorldXZ;
 ${NOISE_GLSL}`,
       )
       .replace(
+        '#include <normal_fragment_begin>',
+        // Both faces lit as the ground is: a blade's back is not in shadow
+        '#include <normal_fragment_begin>\nnormal = normalize(vNormal);',
+      )
+      .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 {
