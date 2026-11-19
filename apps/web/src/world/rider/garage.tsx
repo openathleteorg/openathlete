@@ -96,6 +96,7 @@ declare global {
   interface Window {
     /** Drives the garage from a test script: specs, view, camera */
     __garage?: (step: GarageStep) => void;
+    __handAt?: () => [number, number, number] | null;
   }
 }
 
@@ -622,6 +623,16 @@ void main() {
 
   // The test hook
   useEffect(() => {
+    // Where the left hand is, for close-ups of it: the middle of its mesh
+    window.__handAt = () => {
+      const bone = stage.current?.rider?.object.children.find(
+        (child) => child instanceof THREE.Bone && child.name === 'handL',
+      );
+      const mesh = bone?.children.find((child) => child.visible);
+      if (!mesh) return null;
+      const box = new THREE.Box3().setFromObject(mesh);
+      return box.getCenter(new THREE.Vector3()).toArray();
+    };
     window.__garage = (step) => {
       if (step.rider) setRider((r) => ({ ...r, ...step.rider }));
       if (step.bike) setBike((b) => ({ ...b, ...step.bike }));
@@ -637,6 +648,7 @@ void main() {
     };
     return () => {
       delete window.__garage;
+      delete window.__handAt;
     };
   }, []);
 

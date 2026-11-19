@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import {
   BONE,
   BONES,
+  type GripName,
+  type HandMemory,
+  type HandMove,
   type Life,
   type Pose,
   type Proportions,
@@ -17,7 +20,15 @@ import {
   solve,
 } from './anatomy';
 import { meshBody } from './body';
-import { meshHand, meshShoe, mirrorZ, shoeSoleTop } from './extremities';
+import {
+  BAR_RADIUS,
+  FOREARM,
+  HOOD_RADIUS,
+  meshHand,
+  meshShoe,
+  mirrorZ,
+  shoeSoleTop,
+} from './extremities';
 import { facialHairCards } from './facial-hair';
 import { glassesGeometry, helmetGeometry } from './gear';
 import { cardGeometry, hairCardMaterial } from './hair';
@@ -320,14 +331,19 @@ export function buildRider(spec: RiderSpec): RiderModel {
     );
   }
 
-  // Hands on the hoods, shoes on the pedals
+  // Hands, one shape for each way of holding the bar: round the hoods, or
+  // round the bar itself (tops and drops); shoes on the pedals
   const gloved = spec.gloves !== null;
-  const hand = cached(`hand|${s.toFixed(3)}|${gloved}`, () =>
-    meshHand(s, gloved),
-  );
-  const handRight = cached(`handR|${s.toFixed(3)}|${gloved}`, () =>
-    mirrorZ(hand),
-  );
+  const handShapes = (['hoods', 'bar'] as const).map((kind) => {
+    const radius = kind === 'hoods' ? HOOD_RADIUS : BAR_RADIUS;
+    const left = cached(`hand|${kind}|${s.toFixed(3)}|${gloved}`, () =>
+      meshHand(s, gloved, radius),
+    );
+    const right = cached(`handR|${kind}|${s.toFixed(3)}|${gloved}`, () =>
+      mirrorZ(left),
+    );
+    return { kind, left, right };
+  });
   // Nails: the skin, paler and pinker
   const nailOf = (hex: number) =>
     new THREE.Color()
@@ -368,11 +384,50 @@ export function buildRider(spec: RiderSpec): RiderModel {
       'hand',
     ),
   );
-  attach(BONE.handL, new THREE.Mesh(inRest(hand, rest, BONE.handL), handLook));
-  attach(
-    BONE.handR,
-    new THREE.Mesh(inRest(handRight, rest, BONE.handR), handLook),
-  );
+  // Each hand's shapes, the one for what it holds shown. Skinned: the
+  // glove's cuff goes with the forearm, the rest with the hand, so the
+  // wrist bends between them instead of the cuff standing off the arm
+  const forearm = new THREE.Vector3(...FOREARM).normalize();
+  const skinnedHand = (
+    raw: THREE.BufferGeometry,
+    side: 1 | -1,
+    hand: number,
+    fore: number,
+  ) => {
+    const g = inRest(raw, rest, hand);
+    const position = raw.getAttribute('position');
+    const indices = new Uint16Array(position.count * 4);
+    const weights = new Float32Array(position.count * 4);
+    for (let v = 0; v < position.count; v += 1) {
+      // How far up the forearm, from the wrist joint (the origin)
+      const t =
+        (position.getX(v) * forearm.x +
+          position.getY(v) * forearm.y +
+          position.getZ(v) * forearm.z * side) /
+        s;
+      const toFore = THREE.MathUtils.smoothstep(t, -0.004, 0.022);
+      indices.set([hand, fore, 0, 0], v * 4);
+      weights.set([1 - toFore, toFore, 0, 0], v * 4);
+    }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    const mesh = new THREE.SkinnedMesh(g, handLook);
+    const at = rest[hand].at;
+    mesh.bind(skeleton, new THREE.Matrix4().makeTranslation(at.x, at.y, at.z));
+    mesh.frustumCulled = false;
+    return attach(hand, mesh);
+  };
+  const handMeshes = handShapes.map(({ kind, left, right }) => ({
+    kind,
+    meshes: [
+      skinnedHand(left, 1, BONE.handL, BONE.foreL),
+      skinnedHand(right, -1, BONE.handR, BONE.foreR),
+    ],
+  }));
+  const showHand = (i: 0 | 1, grip: GripName) => {
+    const kind = grip === 'hoods' ? 'hoods' : 'bar';
+    for (const h of handMeshes) h.meshes[i].visible = h.kind === kind;
+  };
 
   const shoe = cached(`shoe|${s.toFixed(3)}`, () =>
     meshShoe(s, body.ankleToSpindle),
@@ -404,6 +459,7 @@ export function buildRider(spec: RiderSpec): RiderModel {
   let stance: Stance = toStance;
   let time = 0;
   const ease = (t: number) => t * t * (3 - 2 * t);
+  const memory: HandMemory = new Map();
   const blendStance = (a: Stance, b: Stance, t: number): Stance => ({
     grip: t < 0.5 ? a.grip : b.grip,
     reach: a.reach + (b.reach - a.reach) * t,
@@ -427,7 +483,18 @@ export function buildRider(spec: RiderSpec): RiderModel {
       from = to = place = seat(body, fit, STANCES[posture]);
       fromStance = toStance = stance = STANCES[posture];
       progress = 1;
-      apply(solve(body, fit, place, 0));
+      memory.clear();
+      showHand(0, place.grip);
+      showHand(1, place.grip);
+      apply(
+        solve(body, fit, place, 0, undefined, undefined, {
+          moves: [
+            { from: place.grip, to: place.grip, t: 1 },
+            { from: place.grip, to: place.grip, t: 1 },
+          ],
+          memory,
+        }),
+      );
     },
     setPosture(next, instant = false) {
       if (next === posture && progress >= 1) return;
@@ -451,11 +518,23 @@ export function buildRider(spec: RiderSpec): RiderModel {
     pose(crank, dtS, effort = 0.3) {
       time += dtS;
       if (progress < 1) {
-        progress = Math.min(1, progress + dtS / 1.1);
+        progress = Math.min(1, progress + dtS / 1.6);
         const t = ease(progress);
         place = blendSeat(from, to, t);
         stance = blendStance(fromStance, toStance, t);
       }
+      // The hands one after the other: the left while the body starts to
+      // move, the right once the left holds again
+      const moves: [HandMove, HandMove] = [0, 1].map((i) => ({
+        from: from.grip,
+        to: to.grip,
+        t: Math.min(1, Math.max(0, (progress - (i ? 0.5 : 0.1)) / 0.38)),
+      })) as [HandMove, HandMove];
+      moves.forEach((m, i) => showHand(i as 0 | 1, m.t < 0.5 ? m.from : m.to));
+      // While a hand is off the bar the body leans onto the other arm
+      const off = moves.map((m) =>
+        m.from === m.to ? 0 : Math.sin(Math.PI * m.t),
+      );
       const e = Math.min(1, Math.max(0, Math.max(effort, stance.effort)));
       const up = stance.stand;
       const life: Life = {
@@ -484,7 +563,9 @@ export function buildRider(spec: RiderSpec): RiderModel {
         nod: stance.nod + 0.02 * (0.5 + e) * Math.sin(2 * crank + 0.6),
         tip: -0.12 * up,
       };
-      apply(solve(body, fit, place, crank, life));
+      life.roll += 0.07 * (off[1] - off[0]);
+      life.sway = (life.sway ?? 0) + 0.012 * s * (off[1] - off[0]);
+      apply(solve(body, fit, place, crank, life, undefined, { moves, memory }));
     },
     dispose() {
       // Geometries are cached for the next rider; only the materials go

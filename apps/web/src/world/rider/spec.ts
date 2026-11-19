@@ -92,11 +92,29 @@ export interface BikeFit {
   hoods: [THREE.Vector3, THREE.Vector3];
   /** The drops, for a lower position */
   drops: [THREE.Vector3, THREE.Vector3];
+  /**
+   * Where each hand holds the bar, left and right, for each way of holding
+   * it: the bar's axis there, a point on it under the hand's middle, its
+   * radius (the hoods' bodies count as one), and which way the back of the
+   * hand faces when held naturally
+   */
+  grips?: Record<'hoods' | 'tops' | 'drops', [Grip, Grip]>;
   bottomBracket: THREE.Vector3;
   crankLength: number;
   /** Half the distance between the pedals' centres (the Q-factor), m */
   pedalOffset: number;
   wheelRadius: number;
+}
+
+/** A piece of the bar a hand holds (see BikeFit.grips) */
+export interface Grip {
+  centre: THREE.Vector3;
+  /** Along the bar, unit */
+  axis: THREE.Vector3;
+  radius: number;
+  /** Out of the back of the hand, roughly: up off the hoods and the tops,
+   * up and out on the drops */
+  back: THREE.Vector3;
 }
 
 /** A built bike: its object, its fit, and the moving parts */

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+import { BAR_RADIUS, HOOD_RADIUS } from './extremities';
 import { meshField } from './mesher';
 import { Sculpture, type Step } from './sdf';
 import { type Solid, disc as discSolid, solid } from './solid';
-import type { BikeFit, BikeModel, BikeSpec } from './spec';
+import type { BikeFit, BikeModel, BikeSpec, Grip } from './spec';
 import {
   type Section,
   circle,
@@ -1403,6 +1404,11 @@ export function buildBike(spec: BikeSpec): BikeModel {
   }
   const hoods: THREE.Vector3[] = [];
   const drops: THREE.Vector3[] = [];
+  const grips: Record<'hoods' | 'tops' | 'drops', Grip[]> = {
+    hoods: [],
+    tops: [],
+    drops: [],
+  };
   for (const side of [1, -1] as const) {
     const path = barPath(lay, side);
     // The bar itself; flat, winged tops on the aero cockpit
@@ -1509,6 +1515,26 @@ export function buildBike(spec: BikeSpec): BikeModel {
       aero ? srgb(0x1b1c20) : undefined,
     );
     hoods.push(v3(c.x + 0.075, c.y + 0.035, side * w));
+    // Where the hands hold, as bars: round the hood's body behind its horn,
+    // on the taped tops beside the stem, round the drop's flat
+    grips.hoods.push({
+      centre: v3(c.x + 0.086, c.y + 0.006, side * w),
+      axis: v3(0, 0, 1),
+      radius: HOOD_RADIUS,
+      back: v3(-0.2, 1, 0).normalize(),
+    });
+    grips.tops.push({
+      centre: v3(c.x + 0.003, c.y, side * 0.135),
+      axis: v3(0, 0, 1),
+      radius: BAR_RADIUS,
+      back: v3(-0.35, 1, 0).normalize(),
+    });
+    grips.drops.push({
+      centre: v3(c.x + 0.005, c.y - 0.1265, side * (w + lay.flare)),
+      axis: v3(-1, -0.04, 0).normalize(),
+      radius: BAR_RADIUS,
+      back: v3(0, 0.6, side * 0.8).normalize(),
+    });
     drops.push(v3(c.x - 0.01, c.y - 0.128, side * (w + lay.flare)));
   }
 
@@ -2354,6 +2380,11 @@ export function buildBike(spec: BikeSpec): BikeModel {
     saddle: saddle.clone().add(v3(-0.03, 0)),
     hoods: [hoods[0], hoods[1]],
     drops: [drops[0], drops[1]],
+    grips: {
+      hoods: [grips.hoods[0], grips.hoods[1]],
+      tops: [grips.tops[0], grips.tops[1]],
+      drops: [grips.drops[0], grips.drops[1]],
+    },
     bottomBracket: bb.clone(),
     crankLength: lay.crank,
     pedalOffset,

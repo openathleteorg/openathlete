@@ -79,8 +79,12 @@ function blend(parts: Primitive[], k: number): Primitive {
  * little outside. The hand mesh is moved so the joint is its origin.
  */
 const WRIST_JOINT: Vec3 = [0, -0.012, 0.012];
-const FOREARM: Vec3 = [-0.775, 0.577, 0.259];
-const FOREARM_FRONT: Vec3 = [0.491, 0.807, -0.328];
+/** The hoods' bodies, as the bar a hand round them holds, m */
+export const HOOD_RADIUS = 0.019;
+/** The bar under its tape, on the tops and the drops, m */
+export const BAR_RADIUS = 0.0142;
+export const FOREARM: Vec3 = [-0.775, 0.577, 0.259];
+export const FOREARM_FRONT: Vec3 = [0.491, 0.807, -0.328];
 
 /** The fingers' layout on the hood, for a 1.78 m rider */
 const FINGERS = [
@@ -89,7 +93,6 @@ const FINGERS = [
   { z: 0.0425, back: 0.003, lengths: [0.041, 0.025, 0.019], r: 0.009 },
   { z: 0.0585, back: 0.011, lengths: [0.031, 0.019, 0.017], r: 0.008 },
 ];
-const FINGER_ANGLES = [-32, -92, -102].map((d) => (d * Math.PI) / 180);
 const THUMB: Vec3[] = [
   [0.02, -0.026, -0.022],
   [0.054, -0.042, -0.02],
@@ -98,23 +101,118 @@ const THUMB: Vec3[] = [
 ];
 const THUMB_R = [0.0118, 0.0102, 0.0092, 0.0082];
 
-/** Each finger's joints, knuckle to tip, for a 1.78 m rider */
-function fingerJoints(): Vec3[][] {
+/**
+ * The bar a hand holds, in the hand's frame (s = 1, before the wrist is
+ * moved to the origin): a cylinder along z of this radius, its axis under
+ * the palm a little behind the knuckles, the hand's middle on it
+ */
+export function gripCentre(radius: number): Vec3 {
+  return [0.072, -0.031 - radius, 0.032];
+}
+
+/** Where the wrist joint is in that frame */
+export const WRIST_AT: Vec3 = WRIST_JOINT;
+
+/**
+ * The next point round a circle (centre c, radius r, in xy) at a chord's
+ * length l from p, going round clockwise (`way` -1) or anticlockwise;
+ * from outside the circle, the first point the chord can reach it, else as
+ * far as it reaches towards the tangent
+ */
+function roundFrom(
+  p: [number, number],
+  c: [number, number],
+  r: number,
+  l: number,
+  way: 1 | -1,
+): [number, number] {
+  const dx = p[0] - c[0];
+  const dy = p[1] - c[1];
+  const d = Math.hypot(dx, dy);
+  const angle = Math.atan2(dy, dx);
+  if (Math.abs(d - r) < 1e-5) {
+    // On the circle: a chord of length l onwards
+    const step = 2 * Math.asin(Math.min(1, l / (2 * r)));
+    const a = angle + way * step;
+    return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r];
+  }
+  // Circle-circle intersection: around p of radius l, around c of radius r
+  const a = (l * l - r * r + d * d) / (2 * d);
+  const h2 = l * l - a * a;
+  if (d > r && h2 >= 0 && a <= d) {
+    const h = Math.sqrt(h2);
+    const mx = p[0] - (dx / d) * a;
+    const my = p[1] - (dy / d) * a;
+    const options: [number, number][] = [
+      [mx + (dy / d) * h, my - (dx / d) * h],
+      [mx - (dy / d) * h, my + (dx / d) * h],
+    ];
+    // The one met first going round the given way
+    const turn = (q: [number, number]) => {
+      let t = (Math.atan2(q[1] - c[1], q[0] - c[0]) - angle) * way;
+      while (t < 0) t += Math.PI * 2;
+      return t;
+    };
+    return turn(options[0]) < turn(options[1]) ? options[0] : options[1];
+  }
+  // Too far: towards the tangent point on that side
+  const t = Math.acos(Math.min(1, r / d));
+  const ta = angle + way * t;
+  const tx = c[0] + Math.cos(ta) * r - p[0];
+  const ty = c[1] + Math.sin(ta) * r - p[1];
+  const tl = Math.hypot(tx, ty) || 1;
+  return [p[0] + (tx / tl) * l, p[1] + (ty / tl) * l];
+}
+
+/**
+ * Each finger's joints, knuckle to tip, for a 1.78 m rider, wrapped round
+ * a bar of this radius (see gripCentre): over its top, down its front and
+ * under it, each phalanx touching it
+ */
+function fingerJoints(radius: number): Vec3[][] {
+  const [cx, cy] = gripCentre(radius);
   return FINGERS.map((f, i) => {
     // The little finger's knuckle lower: the knuckles follow the hand's arch
     const drop = i === 3 ? 0.006 : i === 2 ? 0.002 : 0;
     const joints: Vec3[] = [[0.108 - f.back, -0.006 - drop, f.z]];
+    // The finger's middle a radius off the bar, its pad on it
+    const r = radius + f.r * 0.92;
     for (let j = 0; j < 3; j += 1) {
       const at = joints[j];
-      joints.push([
-        at[0] + Math.cos(FINGER_ANGLES[j]) * f.lengths[j],
-        at[1] + Math.sin(FINGER_ANGLES[j]) * f.lengths[j],
-        at[2],
-      ]);
+      const [x, y] = roundFrom([at[0], at[1]], [cx, cy], r, f.lengths[j], -1);
+      joints.push([x, y, at[2]]);
     }
     return joints;
   });
 }
+
+/**
+ * The thumb's joints from its base, round the bar the other way: under it
+ * from behind, its tip coming up in front to meet the index finger
+ */
+function thumbJoints(radius: number): Vec3[] {
+  const [cx, cy] = gripCentre(radius);
+  const r = radius + THUMB_R[2];
+  const joints: Vec3[] = [THUMB[0]];
+  for (let j = 0; j < 3; j += 1) {
+    const at = joints[j];
+    const l = Math.hypot(
+      THUMB[j + 1][0] - THUMB[j][0],
+      THUMB[j + 1][1] - THUMB[j][1],
+      THUMB[j + 1][2] - THUMB[j][2],
+    );
+    const [x, y] =
+      j === 0
+        ? // The first bone, from the mound down the bar's back
+          roundFrom([at[0], at[1]], [cx, cy], r, l, 1)
+        : roundFrom([at[0], at[1]], [cx, cy], r, l, 1);
+    // Drawing in towards the index finger as it goes round
+    joints.push([x, y, lerpN(THUMB[0][2], -0.004, (j + 1) / 3)]);
+  }
+  return joints;
+}
+
+const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
  * Where a fingerless glove stops: on each finger halfway along its first
@@ -122,7 +220,7 @@ function fingerJoints(): Vec3[][] {
  * finger's direction there (bare beyond), how far round the finger it
  * reaches, and the finger's bone, to know which finger a point is on.
  */
-function gloveCuts(): {
+function gloveCuts(radius: number): {
   at: Vec3;
   along: Vec3;
   reach: number;
@@ -132,7 +230,8 @@ function gloveCuts(): {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1;
     return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l];
   };
-  const fingers = fingerJoints().map((joints, i) => ({
+  const thumbAt = thumbJoints(radius);
+  const fingers = fingerJoints(radius).map((joints, i) => ({
     at: [
       (joints[0][0] + joints[1][0]) / 2,
       (joints[0][1] + joints[1][1]) / 2,
@@ -143,12 +242,12 @@ function gloveCuts(): {
     bone: [0, 1, 2].map((j) => [joints[j], joints[j + 1]] as [Vec3, Vec3]),
   }));
   const thumb = {
-    at: THUMB[2],
-    along: unit(THUMB[2], THUMB[3]),
+    at: thumbAt[2],
+    along: unit(thumbAt[2], thumbAt[3]),
     reach: THUMB_R[2] * 1.8,
     bone: [
-      [THUMB[1], THUMB[2]] as [Vec3, Vec3],
-      [THUMB[2], THUMB[3]] as [Vec3, Vec3],
+      [thumbAt[1], thumbAt[2]] as [Vec3, Vec3],
+      [thumbAt[2], thumbAt[3]] as [Vec3, Vec3],
     ],
   };
   return [...fingers, thumb];
@@ -167,7 +266,11 @@ function gloveCuts(): {
  * centred on z = 0.012, 2.7 cm wide; its peak at (0.122, -0.028); the
  * lever's blade dropping from (0.12, -0.06) to (0.145, -0.10).
  */
-export function sculptHand(s: number, gloved = true): Sculpture {
+export function sculptHand(
+  s: number,
+  gloved = true,
+  radius = HOOD_RADIUS,
+): Sculpture {
   const steps: Step[] = [];
   const add = (shape: Primitive, k: number, tag: number = HAND_REGION.glove) =>
     steps.push({ shape, k: k * s, tag });
@@ -268,7 +371,7 @@ export function sculptHand(s: number, gloved = true): Sculpture {
       HAND_REGION.nail,
     );
   };
-  fingerJoints().forEach((joints, i) => {
+  fingerJoints(radius).forEach((joints, i) => {
     const f = FINGERS[i];
     const [k0] = joints;
     // The knuckle: a rounded bump on the back of the hand
@@ -289,12 +392,13 @@ export function sculptHand(s: number, gloved = true): Sculpture {
     nail(joints[2], joints[3], f.r * 0.73);
   });
   // The thumb: from its mound down the hood's inner side, the tip under it
-  nail(THUMB[2], THUMB[3], THUMB_R[3], [0, 0.5, -1]);
+  const thumb = thumbJoints(radius);
+  nail(thumb[2], thumb[3], THUMB_R[3], [0, 0, -1]);
   for (let j = 0; j < 3; j += 1)
     add(
       roundCone(
-        P(...THUMB[j]),
-        P(...THUMB[j + 1]),
+        P(...thumb[j]),
+        P(...thumb[j + 1]),
         THUMB_R[j] * s,
         THUMB_R[j + 1] * s,
       ),
@@ -793,7 +897,8 @@ export function meshShoe(s: number, spindle: [number, number]) {
     [-0.012, -0.0215],
   ]) {
     const bolt = new THREE.CylinderGeometry(
-      0.0036 * s,
+      // Fine enough for the glove's cuff to end on a clean edge
+      0.0027 * s,
       0.0038 * s,
       0.0016 * s,
       14,
@@ -838,17 +943,18 @@ export function mirrorZ(geometry: THREE.BufferGeometry) {
   return g;
 }
 
-export function meshHand(s: number, gloved = true) {
+export function meshHand(s: number, gloved = true, radius = HOOD_RADIUS) {
   const geometry = meshTagged(
-    sculptHand(s, gloved),
+    sculptHand(s, gloved, radius),
     [-0.05 * s, -0.095 * s, -0.045 * s],
     [0.17 * s, 0.045 * s, 0.085 * s],
-    0.0036 * s,
+    // Fine enough for the glove's cuff to end on a clean edge
+    0.0027 * s,
   );
   // The glove's edges, exact: a vertex on a finger is bare by how far it
   // is past that finger's cut, a smooth field whose middle is a clean line
   // across the triangles rather than their staircase
-  const cuts = gloveCuts();
+  const cuts = gloveCuts(radius);
   const position = geometry.getAttribute('position');
   const region = geometry.getAttribute('region') as THREE.BufferAttribute;
   // The ramp spans more than a cell: linear across each triangle

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import type { BikeFit, Posture } from './spec';
+import { BAR_RADIUS, FOREARM, WRIST_AT, gripCentre } from './extremities';
+import type { BikeFit, Grip, Posture } from './spec';
 
 /**
  * The rider's skeleton and how it sits on a bike. Proportions follow a
@@ -121,11 +122,13 @@ export interface Seat {
   /** Spine direction, hip to shoulders, at rest */
   spine: THREE.Vector3;
   shoulders: [THREE.Vector3, THREE.Vector3];
-  wrists: [THREE.Vector3, THREE.Vector3];
-  handDir: THREE.Vector3;
+  /** What the hands hold */
+  grip: GripName;
   /** 0 seated to 1 out of the saddle */
   stand: number;
 }
+
+export type GripName = 'hoods' | 'tops' | 'drops';
 
 /** A seat between two others, `t` of the way */
 export function blendSeat(a: Seat, b: Seat, t: number): Seat {
@@ -137,8 +140,7 @@ export function blendSeat(a: Seat, b: Seat, t: number): Seat {
       l(a.shoulders[0], b.shoulders[0]),
       l(a.shoulders[1], b.shoulders[1]),
     ],
-    wrists: [l(a.wrists[0], b.wrists[0]), l(a.wrists[1], b.wrists[1])],
-    handDir: l(a.handDir, b.handDir).normalize(),
+    grip: t < 0.5 ? a.grip : b.grip,
     stand: a.stand + (b.stand - a.stand) * t,
   };
 }
@@ -222,33 +224,10 @@ export function seat(
   for (let i = 0; i < 60 && reach(hip) > limit; i += 1)
     hip.add(v3(0.0035 * (1 - stance.stand), -0.01, 0).multiplyScalar(s));
 
-  // The hands' grip and the wrists behind it: on the hoods' bodies, the
-  // tops either side of the stem, or round the drops
-  const handDir =
-    stance.grip === 'hoods'
-      ? v3(1, -0.32, 0).normalize()
-      : stance.grip === 'drops'
-        ? v3(1, -0.08, 0).normalize()
-        : v3(1, -0.75, 0).normalize();
-  const handUp = v3(-handDir.y, handDir.x, 0);
-  const grips =
-    stance.grip === 'hoods'
-      ? fit.hoods
-      : stance.grip === 'drops'
-        ? fit.drops.map((d) => d.clone().add(v3(0.03, 0.004, 0)))
-        : fit.hoods.map((h) =>
-            h
-              .clone()
-              .add(v3(-0.07, -0.028, 0))
-              .setZ(Math.sign(h.z) * 0.1),
-          );
-  const wrists = grips.map((grip) => {
-    const [f, u] = body.wristToGrip;
-    return grip
-      .clone()
-      .addScaledVector(handDir, -f)
-      .addScaledVector(handUp, -u);
-  }) as [THREE.Vector3, THREE.Vector3];
+  // Roughly where the wrists will be, behind and above what the hands hold
+  const wrists = gripsOf(fit)[stance.grip].map((g) =>
+    g.centre.clone().add(v3(-0.075 * s, 0.03 * s, 0)),
+  ) as [THREE.Vector3, THREE.Vector3];
 
   // The lean: as much as puts the shoulders the stance's reach from the
   // wrists, elbows bent as much as it says
@@ -273,8 +252,7 @@ export function seat(
     hip,
     spine,
     shoulders: [shoulderAt(lean, 1), shoulderAt(lean, -1)],
-    wrists,
-    handDir,
+    grip: stance.grip,
     stand: stance.stand,
   };
 }
@@ -303,6 +281,154 @@ export interface Life {
 
 export const STILL: Life = { roll: 0, breath: 0, look: 0, dig: 0 };
 
+/** The fit's grips, or ones guessed from its hoods and drops */
+export function gripsOf(fit: BikeFit): Record<GripName, [Grip, Grip]> {
+  if (fit.grips) return fit.grips;
+  const pair = (make: (i: 0 | 1, side: 1 | -1) => Grip): [Grip, Grip] => [
+    make(0, 1),
+    make(1, -1),
+  ];
+  return {
+    hoods: pair((i) => ({
+      centre: fit.hoods[i].clone().add(v3(0.011, -0.029, 0)),
+      axis: v3(0, 0, 1),
+      radius: 0.019,
+      back: v3(-0.2, 1, 0).normalize(),
+    })),
+    tops: pair((i, side) => ({
+      centre: fit.hoods[i]
+        .clone()
+        .add(v3(-0.072, -0.035, 0))
+        .setZ(side * 0.135),
+      axis: v3(0, 0, 1),
+      radius: BAR_RADIUS,
+      back: v3(-0.35, 1, 0).normalize(),
+    })),
+    drops: pair((i, side) => ({
+      centre: fit.drops[i].clone().add(v3(0.015, 0.0015, 0)),
+      axis: v3(-1, -0.04, 0).normalize(),
+      radius: BAR_RADIUS,
+      back: v3(0, 0.6, side * 0.8).normalize(),
+    })),
+  };
+}
+
+/** A hand's pose: its wrist, the way along it, the way out of its little finger's side */
+export interface HandPose {
+  at: THREE.Vector3;
+  dir: THREE.Vector3;
+  side: THREE.Vector3;
+}
+
+/** How a hand sits on a grip: rolled round the bar, turned along it */
+export interface HandFit {
+  roll: number;
+  yaw: number;
+}
+
+const FOREARM_V = v3(...FOREARM).normalize();
+
+/**
+ * A hand on a grip: its fingers round the bar (see gripCentre), the
+ * knuckles along it, rolled round it and turned a little along it so the
+ * forearm comes into the wrist as straight as it can from the shoulder,
+ * as a rider's wrist settles. `fit` is the last frame's, refined from
+ */
+function handOn(
+  body: Proportions,
+  grip: Grip,
+  side: 1 | -1,
+  shoulder: THREE.Vector3,
+  pole: THREE.Vector3,
+  start: HandFit,
+): { pose: HandPose; fit: HandFit } {
+  const { s } = body;
+  // Across the knuckles: along the bar, pointing left on the hoods and the
+  // tops; on the drops, the thumb forward
+  const a = grip.axis.clone().normalize();
+  const z0 =
+    Math.abs(a.z) > 0.7
+      ? a.clone().multiplyScalar(Math.sign(a.z))
+      : a.clone().multiplyScalar(side);
+  const y0 = grip.back
+    .clone()
+    .addScaledVector(z0, -grip.back.dot(z0))
+    .normalize();
+  const c = gripCentre(grip.radius);
+  // The grip's centre from the wrist, in the hand's frame (the right hand
+  // is the left mirrored across z)
+  const local = v3(
+    (c[0] - WRIST_AT[0]) * s,
+    (c[1] - WRIST_AT[1]) * s,
+    (c[2] - WRIST_AT[2]) * s * side,
+  );
+  const reach = body.upper + body.fore;
+  const place = (f: HandFit) => {
+    const y = y0.clone().applyAxisAngle(z0, f.roll);
+    const z = z0.clone().applyAxisAngle(y, f.yaw);
+    const x = y.clone().cross(z).normalize();
+    const at = grip.centre
+      .clone()
+      .addScaledVector(x, -local.x)
+      .addScaledVector(y, -local.y)
+      .addScaledVector(z, -local.z);
+    return { at, x, y, z };
+  };
+  const cost = (f: HandFit) => {
+    const { at, x, y, z } = place(f);
+    const d = at.distanceTo(shoulder);
+    let e = d > reach * 0.995 ? (d - reach * 0.995) * 200 : 0;
+    const ik = twoBone(shoulder, at, body.upper, body.fore, pole);
+    const up = ik.joint.clone().sub(at).normalize();
+    const want = v3(FOREARM_V.x, FOREARM_V.y, FOREARM_V.z * side);
+    const got = v3(up.dot(x), up.dot(y), up.dot(z));
+    e += 1 - got.dot(want);
+    // The back of the hand where it naturally faces, the turn small
+    e += 0.25 * (1 - y.dot(grip.back)) + 0.3 * f.yaw * f.yaw;
+    return e;
+  };
+  // Refined from the last frame's: steady from one frame to the next
+  let best = { ...start };
+  let bestCost = cost(best);
+  for (let step = 0.16; step > 0.004; step /= 2)
+    for (let pass = 0; pass < 3; pass += 1) {
+      let moved = false;
+      for (const [dr, dy] of [
+        [step, 0],
+        [-step, 0],
+        [0, step],
+        [0, -step],
+      ]) {
+        const f = {
+          roll: Math.max(-1.2, Math.min(1.2, best.roll + dr)),
+          yaw: Math.max(-0.7, Math.min(0.7, best.yaw + dy)),
+        };
+        const e = cost(f);
+        if (e < bestCost - 1e-6) {
+          best = f;
+          bestCost = e;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  const { at, x, z } = place(best);
+  return { pose: { at, dir: x, side: z }, fit: best };
+}
+
+/**
+ * Where each hand is going, as the posture changes: from one grip to
+ * another, `t` of the way; lifted off the bar between them
+ */
+export interface HandMove {
+  from: GripName;
+  to: GripName;
+  t: number;
+}
+
+/** Each hand's fit on each grip, carried from frame to frame */
+export type HandMemory = Map<string, HandFit>;
+
 /**
  * The whole pose for a crank angle. `legs` overrides each leg's own crank
  * angle: the rest pose puts both feet at the same point of the stroke so
@@ -315,6 +441,7 @@ export function solve(
   crank: number,
   life: Life = STILL,
   legs?: [number, number],
+  hands?: { moves: [HandMove, HandMove]; memory: HandMemory },
 ): Pose {
   const { s } = body;
   const lateral = v3(0, 0, 1);
@@ -401,17 +528,52 @@ export function solve(
     pose[BONE[names[2]]] = { at: ik.end, dir: footDir, side: v3(0, 0, 1) };
   }
 
-  // Arms: shoulder to wrist by IK, elbows bent a little, out and down
+  // Arms: each hand on its grip (or on its way to the next), the arm from
+  // the shoulder to its wrist by IK, the elbow bent down and a little out
+  const grips = gripsOf(fit);
+  const memory = hands?.memory ?? new Map<string, HandFit>();
   for (const [i, side] of [
     [0, 1],
     [1, -1],
   ] as const) {
     const shoulder = shoulderOf(i);
-    const wrist = place.wrists[i];
-    // Elbows bent down and a little out, as on the hoods: the bend shows
-    // from the side, never a straight-armed prop
     const pole = v3(-0.05, -0.85, side * 0.35);
-    const ik = twoBone(shoulder, wrist, body.upper, body.fore, pole);
+    const move = hands?.moves[i] ?? { from: place.grip, to: place.grip, t: 1 };
+    const on = (name: GripName) => {
+      const key = `${i}|${name}`;
+      const { pose: held, fit: settled } = handOn(
+        body,
+        grips[name][i],
+        side,
+        shoulder,
+        pole,
+        memory.get(key) ?? { roll: 0, yaw: 0 },
+      );
+      memory.set(key, settled);
+      return held;
+    };
+    let hand: HandPose;
+    if (move.from === move.to || move.t >= 1) hand = on(move.to);
+    else if (move.t <= 0) hand = on(move.from);
+    else {
+      // Off one grip and onto the other: along a curve lifted off the bar,
+      // the hand turning on the way
+      const a = on(move.from);
+      const b = on(move.to);
+      const e = move.t * move.t * (3 - 2 * move.t);
+      const qa = frame(a.dir, a.side);
+      const qb = frame(b.dir, b.side);
+      const q = qa.clone().slerp(qb, e);
+      const lift = v3(-0.35, 1, 0)
+        .normalize()
+        .multiplyScalar(0.06 * s * Math.sin(Math.PI * move.t));
+      hand = {
+        at: a.at.clone().lerp(b.at, e).add(lift),
+        dir: v3(1, 0, 0).applyQuaternion(q),
+        side: v3(0, 0, 1).applyQuaternion(q),
+      };
+    }
+    const ik = twoBone(shoulder, hand.at, body.upper, body.fore, pole);
     const names =
       side === 1
         ? (['upperL', 'foreL', 'handL'] as const)
@@ -426,11 +588,7 @@ export function solve(
       dir: ik.end.clone().sub(ik.joint).normalize(),
       side: ik.axis.clone(),
     };
-    pose[BONE[names[2]]] = {
-      at: ik.end,
-      dir: place.handDir.clone(),
-      side: v3(0, 0, 1),
-    };
+    pose[BONE[names[2]]] = { at: ik.end, dir: hand.dir, side: hand.side };
   }
   return pose;
 }
