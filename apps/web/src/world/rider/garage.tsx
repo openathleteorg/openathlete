@@ -337,7 +337,12 @@ export default function Garage() {
     crank: number;
     wheels: number;
   } | null>(null);
-  const live = useRef({ pedal, cadence, turntable, crank: 0 as number | null });
+  const live = useRef({
+    pedal,
+    cadence,
+    turntable, // A crank angle the test hook pins the cranks at; null lets them turn
+    crank: null as number | null,
+  });
   live.current = { ...live.current, pedal, cadence, turntable };
 
   // The studio: a soft cyclorama, a key light, a rim light, an environment
