@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import type { BikeFit } from './spec';
+import type { BikeFit, Posture } from './spec';
 
 /**
  * The rider's skeleton and how it sits on a bike. Proportions follow a
@@ -91,6 +91,31 @@ export interface BonePose {
 export type Pose = BonePose[];
 
 /** Where the rider sits on the bike: worked out once per bike */
+/** What a posture changes: the grip, the arms' reach, standing, the effort */
+export interface Stance {
+  grip: 'hoods' | 'tops' | 'drops';
+  /** The arms' reach from shoulder to wrist, of their full length */
+  reach: number;
+  /** 0 seated to 1 out of the saddle */
+  stand: number;
+  /** The effort it is ridden with, 0 to 1 */
+  effort: number;
+  /** The head tipped up to look ahead, rad: more the lower the back */
+  nod: number;
+}
+
+export const STANCES: Record<Posture, Stance> = {
+  hoods: { grip: 'hoods', reach: 0.92, stand: 0, effort: 0.3, nod: 0 },
+  // Sitting up, hands either side of the stem, relaxed
+  tops: { grip: 'tops', reach: 0.96, stand: 0, effort: 0.15, nod: -0.05 },
+  // Low on the drops, elbows bent deep, the back flat
+  aero: { grip: 'drops', reach: 0.8, stand: 0, effort: 0.55, nod: 0.18 },
+  // Out of the saddle on the hoods, rocking the bike
+  climb: { grip: 'hoods', reach: 0.86, stand: 0.85, effort: 0.7, nod: 0.05 },
+  // Out of the saddle on the drops, everything into it
+  sprint: { grip: 'drops', reach: 0.9, stand: 1, effort: 1, nod: 0.2 },
+};
+
 export interface Seat {
   hip: THREE.Vector3;
   /** Spine direction, hip to shoulders, at rest */
@@ -98,6 +123,24 @@ export interface Seat {
   shoulders: [THREE.Vector3, THREE.Vector3];
   wrists: [THREE.Vector3, THREE.Vector3];
   handDir: THREE.Vector3;
+  /** 0 seated to 1 out of the saddle */
+  stand: number;
+}
+
+/** A seat between two others, `t` of the way */
+export function blendSeat(a: Seat, b: Seat, t: number): Seat {
+  const l = (p: THREE.Vector3, q: THREE.Vector3) => p.clone().lerp(q, t);
+  return {
+    hip: l(a.hip, b.hip),
+    spine: l(a.spine, b.spine).normalize(),
+    shoulders: [
+      l(a.shoulders[0], b.shoulders[0]),
+      l(a.shoulders[1], b.shoulders[1]),
+    ],
+    wrists: [l(a.wrists[0], b.wrists[0]), l(a.wrists[1], b.wrists[1])],
+    handDir: l(a.handDir, b.handDir).normalize(),
+    stand: a.stand + (b.stand - a.stand) * t,
+  };
 }
 
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -153,10 +196,18 @@ export function twoBone(
 }
 
 /** Where the rider sits for a bike: hips, lean, shoulders, hands */
-export function seat(body: Proportions, fit: BikeFit): Seat {
+export function seat(
+  body: Proportions,
+  fit: BikeFit,
+  stance: Stance = STANCES.hoods,
+): Seat {
   const { s } = body;
-  // The hip joints sit above and a little ahead of the saddle's nose-to-tail middle
-  const hip = fit.saddle.clone().add(v3(0.03 * s, 0.085 * s, 0));
+  // The hip joints sit above and a little ahead of the saddle's nose-to-tail
+  // middle; out of the saddle, well forward and up over the cranks
+  const hip = fit.saddle
+    .clone()
+    .add(v3(0.03 * s, 0.085 * s, 0))
+    .add(v3(0.2 * s, 0.13 * s, 0).multiplyScalar(stance.stand));
   // Lower the hips if the leg would have to straighten fully at the bottom
   const reach = (h: THREE.Vector3) => {
     let worst = 0;
@@ -166,24 +217,42 @@ export function seat(body: Proportions, fit: BikeFit): Seat {
     }
     return worst;
   };
-  const limit = 0.965 * (body.thigh + body.shin);
-  for (let i = 0; i < 40 && reach(hip) > limit; i += 1)
-    hip.add(v3(0.0035, -0.01, 0).multiplyScalar(s));
+  // Standing, the legs nearly straighten at the bottom of the stroke
+  const limit = (0.965 + 0.02 * stance.stand) * (body.thigh + body.shin);
+  for (let i = 0; i < 60 && reach(hip) > limit; i += 1)
+    hip.add(v3(0.0035 * (1 - stance.stand), -0.01, 0).multiplyScalar(s));
 
-  // The hands' grip and the wrists behind it
-  const handDir = v3(1, -0.32, 0).normalize();
-  const handUp = v3(0.32, 1, 0).normalize();
-  const wrists = fit.hoods.map((hood) => {
+  // The hands' grip and the wrists behind it: on the hoods' bodies, the
+  // tops either side of the stem, or round the drops
+  const handDir =
+    stance.grip === 'hoods'
+      ? v3(1, -0.32, 0).normalize()
+      : stance.grip === 'drops'
+        ? v3(1, -0.08, 0).normalize()
+        : v3(1, -0.75, 0).normalize();
+  const handUp = v3(-handDir.y, handDir.x, 0);
+  const grips =
+    stance.grip === 'hoods'
+      ? fit.hoods
+      : stance.grip === 'drops'
+        ? fit.drops.map((d) => d.clone().add(v3(0.03, 0.004, 0)))
+        : fit.hoods.map((h) =>
+            h
+              .clone()
+              .add(v3(-0.07, -0.028, 0))
+              .setZ(Math.sign(h.z) * 0.1),
+          );
+  const wrists = grips.map((grip) => {
     const [f, u] = body.wristToGrip;
-    return hood
+    return grip
       .clone()
       .addScaledVector(handDir, -f)
       .addScaledVector(handUp, -u);
   }) as [THREE.Vector3, THREE.Vector3];
 
-  // The lean: as much as puts the shoulders an arm's comfortable reach,
-  // elbows a little bent, from the wrists
-  const arm = (body.upper + body.fore) * 0.92;
+  // The lean: as much as puts the shoulders the stance's reach from the
+  // wrists, elbows bent as much as it says
+  const arm = (body.upper + body.fore) * stance.reach;
   let low = 0.15;
   let high = 1.35;
   const shoulderAt = (angle: number, side: 1 | -1) =>
@@ -206,6 +275,7 @@ export function seat(body: Proportions, fit: BikeFit): Seat {
     shoulders: [shoulderAt(lean, 1), shoulderAt(lean, -1)],
     wrists,
     handDir,
+    stand: stance.stand,
   };
 }
 
@@ -227,6 +297,8 @@ export interface Life {
   pull?: number;
   /** The head nodding, rad (+ up) */
   nod?: number;
+  /** Added to the feet's pitch, rad: the heels up when standing */
+  tip?: number;
 }
 
 export const STILL: Life = { roll: 0, breath: 0, look: 0, dig: 0 };
@@ -308,7 +380,7 @@ export function solve(
   ] as const) {
     const angle = legs ? legs[i] : crank + (side === 1 ? Math.PI : 0);
     const pedal = pedalAt(fit, angle, side);
-    const pitch = footPitch(angle);
+    const pitch = footPitch(angle) + (life.tip ?? 0);
     const ankle = ankleOver(body, pedal, pitch);
     const hipJoint = hip
       .clone()

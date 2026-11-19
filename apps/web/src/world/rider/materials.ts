@@ -405,7 +405,8 @@ export function headMaterial(spec: RiderSpec, k: number) {
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;\nvLocalNormal = objectNormal;',
+        // The head's own normal, before any skinning: its paint is in its frame
+        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;\nvLocalNormal = normal;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(

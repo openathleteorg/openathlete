@@ -13,6 +13,7 @@ import {
   type BikeSpec,
   DEFAULT_BIKE,
   DEFAULT_RIDER,
+  type Posture,
   type RiderModel,
   type RiderSpec,
 } from './spec';
@@ -88,6 +89,7 @@ interface GarageStep {
   /** In the helmet and glasses close-ups, the head under them */
   withHead?: boolean;
   crank?: number;
+  posture?: Posture;
 }
 
 declare global {
@@ -317,6 +319,9 @@ export default function Garage() {
   const [bike, setBike] = useState<BikeSpec>(DEFAULT_BIKE);
   const [view, setView] = useState<View>('both');
   const [pedal, setPedal] = useState(true);
+  const [posture, setPosture] = useState<Posture>('hoods');
+  const postureNow = useRef(posture);
+  postureNow.current = posture;
   const [cadence, setCadence] = useState(85);
   const [turntable, setTurntable] = useState(false);
   const [withHead, setWithHead] = useState(false);
@@ -482,7 +487,7 @@ void main() {
         // The wheels turn as fast as a 50 × 17 gear drives them
         if (moving && fixed === null)
           s.wheels += (rpm / 60) * Math.PI * 2 * dt * (50 / 17);
-        s.bike?.setCrank(s.crank);
+        s.bike?.setCrank(s.crank, s.rider?.pedalPitch(s.crank));
         s.bike?.setWheels(s.wheels);
         // Harder at a higher cadence: more rocking, more pull on the bar
         s.rider?.pose(
@@ -543,7 +548,11 @@ void main() {
       const fit =
         s.bike?.fit ?? (build.bike ? build.bike(bike).fit : STAND_IN_FIT);
       if (s.bike) s.holder.add(s.bike.object);
-      if (s.rider) s.rider.mount(fit);
+      if (s.rider) {
+        s.rider.mount(fit);
+        // A new rider takes the posture at once
+        s.rider.setPosture(postureNow.current, true);
+      }
       if (s.rider && parts) {
         // The head's parts, taken off the rider and stood on their own:
         // the rider itself stays out of the scene
@@ -597,6 +606,11 @@ void main() {
     };
   }, [rider, bike, view, withHead]);
 
+  // A new posture: the rider moves into it
+  useEffect(() => {
+    stage.current?.rider?.setPosture(posture);
+  }, [posture]);
+
   // Close-ups bring the camera to the head, the wide views take it back
   const close = view in CLOSE_PARTS;
   useEffect(() => {
@@ -614,6 +628,7 @@ void main() {
       if (step.view) setView(step.view);
       if (step.spin !== undefined) setTurntable(step.spin);
       if (step.pedal !== undefined) setPedal(step.pedal);
+      if (step.posture) setPosture(step.posture);
       if (step.withHead !== undefined) setWithHead(step.withHead);
       live.current.crank = step.crank ?? null;
       const s = stage.current;
@@ -681,6 +696,19 @@ void main() {
             onCheckedChange={setPedal}
           />
         </label>
+        <Field label="Position">
+          <Choices
+            value={posture}
+            onChange={setPosture}
+            options={[
+              ['hoods', 'Cocottes'],
+              ['tops', 'Haut du cintre'],
+              ['aero', 'Aéro'],
+              ['climb', 'Danseuse'],
+              ['sprint', 'Sprint'],
+            ]}
+          />
+        </Field>
         <Field label={`Cadence : ${cadence} tr/min`}>
           <Slider
             aria-label="Cadence"

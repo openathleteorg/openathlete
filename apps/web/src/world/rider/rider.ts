@@ -6,7 +6,11 @@ import {
   type Life,
   type Pose,
   type Proportions,
+  STANCES,
   type Seat,
+  type Stance,
+  blendSeat,
+  footPitch,
   frame,
   proportions,
   seat,
@@ -29,7 +33,7 @@ import {
   regionMaterial,
   shoeMaterial,
 } from './materials';
-import type { BikeFit, RiderModel, RiderSpec } from './spec';
+import type { BikeFit, Posture, RiderModel, RiderSpec } from './spec';
 
 /**
  * The rider: a cartoon cyclist sculpted from signed distance fields and
@@ -163,7 +167,35 @@ export function buildRider(spec: RiderSpec): RiderModel {
   const head = cached(`head|${bodyKey(spec)}|${spec.face}`, () =>
     meshHead(spec.face, k, [neckBase.x, neckBase.y, neckBase.z], body.girth),
   );
-  attach(BONE.head, new THREE.Mesh(head, own(headMaterial(spec, k))), 'head');
+  // Skinned: the head turns and nods on its own bone, but the neck's foot
+  // stays with the chest, so it never stands out of the collar when the
+  // head and the chest move apart
+  if (!head.getAttribute('skinIndex')) {
+    const position = head.getAttribute('position');
+    const indices = new Uint16Array(position.count * 4);
+    const weights = new Float32Array(position.count * 4);
+    const l2 = neckBase.lengthSq();
+    for (let v = 0; v < position.count; v += 1) {
+      const t =
+        (position.getX(v) * neckBase.x +
+          position.getY(v) * neckBase.y +
+          position.getZ(v) * neckBase.z) /
+        l2;
+      const toChest = THREE.MathUtils.smoothstep(t, 0.25, 0.85);
+      indices.set([BONE.head, BONE.chest, 0, 0], v * 4);
+      weights.set([1 - toChest, toChest, 0, 0], v * 4);
+    }
+    head.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
+    head.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+  }
+  const headSkin = new THREE.SkinnedMesh(head, own(headMaterial(spec, k)));
+  // The head's own frame is the head bone's at rest: bound there
+  headSkin.bind(
+    skeleton,
+    new THREE.Matrix4().makeTranslation(neckTop.x, neckTop.y, neckTop.z),
+  );
+  headSkin.frustumCulled = false;
+  attach(BONE.head, headSkin, 'head');
   const eye = eyes(spec.face, k);
   const eyeShape = cached(`eye|${eye.radius.toFixed(5)}`, () =>
     eyeGeometry(eye.radius),
@@ -358,10 +390,27 @@ export function buildRider(spec: RiderSpec): RiderModel {
     mesh.quaternion.copy(frame(rest[bone].dir, rest[bone].side));
   }
 
-  // Posing
+  // Posing. A posture changes the seat (where the hips, shoulders and hands
+  // are) and how the body moves; between two, both are blended over a
+  // second, eased in and out
   let fit = SCULPT_FIT;
-  let place: Seat = seat(body, fit);
+  let posture: Posture = 'hoods';
+  let from: Seat = seat(body, fit);
+  let to: Seat = from;
+  let fromStance: Stance = STANCES.hoods;
+  let toStance: Stance = STANCES.hoods;
+  let progress = 1;
+  let place: Seat = from;
+  let stance: Stance = toStance;
   let time = 0;
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const blendStance = (a: Stance, b: Stance, t: number): Stance => ({
+    grip: t < 0.5 ? a.grip : b.grip,
+    reach: a.reach + (b.reach - a.reach) * t,
+    stand: a.stand + (b.stand - a.stand) * t,
+    effort: a.effort + (b.effort - a.effort) * t,
+    nod: a.nod + (b.nod - a.nod) * t,
+  });
   const turn = new THREE.Quaternion();
   const apply = (pose: Pose) => {
     pose.forEach((b, i) => {
@@ -375,33 +424,65 @@ export function buildRider(spec: RiderSpec): RiderModel {
     object,
     mount(next) {
       fit = next;
-      place = seat(body, fit);
+      from = to = place = seat(body, fit, STANCES[posture]);
+      fromStance = toStance = stance = STANCES[posture];
+      progress = 1;
       apply(solve(body, fit, place, 0));
+    },
+    setPosture(next, instant = false) {
+      if (next === posture && progress >= 1) return;
+      posture = next;
+      // From wherever it is now, mid-way through a change or not
+      from = place;
+      fromStance = stance;
+      toStance = STANCES[next];
+      to = seat(body, fit, toStance);
+      progress = instant ? 1 : 0;
+      if (instant) {
+        place = to;
+        stance = toStance;
+      }
+    },
+    pedalPitch(crank) {
+      // Out of the saddle the heels come up: the toes point further down
+      const tip = -0.12 * stance.stand;
+      return [footPitch(crank + Math.PI) + tip, footPitch(crank) + tip];
     },
     pose(crank, dtS, effort = 0.3) {
       time += dtS;
-      const e = Math.min(1, Math.max(0, effort));
+      if (progress < 1) {
+        progress = Math.min(1, progress + dtS / 1.1);
+        const t = ease(progress);
+        place = blendSeat(from, to, t);
+        stance = blendStance(fromStance, toStance, t);
+      }
+      const e = Math.min(1, Math.max(0, Math.max(effort, stance.effort)));
+      const up = stance.stand;
       const life: Life = {
-        // Rocking with the pushing leg, more as the effort grows
-        roll: Math.sin(crank) * (0.02 + 0.06 * e * e),
+        // Rocking with the pushing leg, more as the effort grows, a lot
+        // more out of the saddle, the body swinging over the bike
+        roll: Math.sin(crank) * (0.02 + 0.06 * e * e + 0.12 * up),
         breath:
           0.004 *
           s *
           (0.6 + e) *
           Math.sin(time * Math.PI * 2 * (0.3 + 0.35 * e)),
-        // Now and then a glance aside
+        // Now and then a glance aside, never when going flat out
         look:
           0.22 *
+          (1 - e * 0.8) *
           Math.sin(time * 0.31) *
           Math.pow(Math.max(0, Math.sin(time * 0.13)), 3),
         dig: 0.1 * e,
-        // Twice a turn, with each leg's push: the hips settle into the
-        // saddle, shift a little towards the pushing side, the opposite
-        // hand pulls on the bar and the head nods with it
-        bob: -0.003 * s * (0.6 + e) * Math.cos(2 * crank),
-        sway: 0.004 * s * (0.5 + e) * Math.sin(crank),
-        pull: 0.005 * s * (0.5 + e) * Math.sin(crank),
-        nod: 0.02 * (0.5 + e) * Math.sin(2 * crank + 0.6),
+        // Twice a turn, with each leg's push: the hips settle (into the
+        // saddle, or down onto the pushing leg standing), shift a little
+        // towards the pushing side, the opposite hand pulls on the bar
+        // and the head nods with it
+        bob: -(0.003 + 0.012 * up) * s * (0.6 + e) * Math.cos(2 * crank),
+        sway: (0.004 + 0.02 * up) * s * (0.5 + e) * Math.sin(crank),
+        pull: (0.005 + 0.01 * up) * s * (0.5 + e) * Math.sin(crank),
+        nod: stance.nod + 0.02 * (0.5 + e) * Math.sin(2 * crank + 0.6),
+        tip: -0.12 * up,
       };
       apply(solve(body, fit, place, crank, life));
     },

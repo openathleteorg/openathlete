@@ -103,12 +103,22 @@ export interface BikeFit {
 export interface BikeModel {
   object: THREE.Group;
   fit: BikeFit;
-  /** Turns the cranks (rad, 0 = right crank forward, horizontal) */
-  setCrank(angle: number): void;
+  /**
+   * Turns the cranks (rad, 0 = right crank forward, horizontal), the pedals
+   * pitched as given, left and right (see RiderModel.pedalPitch)
+   */
+  setCrank(angle: number, pitch?: [number, number]): void;
   /** Turns the wheels by this angle, rad */
   setWheels(angle: number): void;
   dispose(): void;
 }
+
+/**
+ * How a rider sits on the bike: hands on the hoods; on the tops, sitting
+ * up; down on the drops, tucked low; out of the saddle on the hoods, as on
+ * a climb; out of the saddle on the drops, sprinting
+ */
+export type Posture = 'hoods' | 'tops' | 'aero' | 'climb' | 'sprint';
 
 /** A built rider, posed on a bike */
 export interface RiderModel {
@@ -121,6 +131,10 @@ export interface RiderModel {
    * turning now and then. `effort` 0 cruising to 1 sprinting
    */
   pose(crank: number, dtS: number, effort?: number): void;
+  /** Moves to a posture over the next second, or at once */
+  setPosture(posture: Posture, instant?: boolean): void;
+  /** The pedals' pitch for a crank angle in this pose, left and right, rad */
+  pedalPitch(crank: number): [number, number];
   dispose(): void;
 }
 

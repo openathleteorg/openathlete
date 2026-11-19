@@ -2334,8 +2334,11 @@ export function buildBike(spec: BikeSpec): BikeModel {
     return group;
   });
 
-  const setCrank = (angle: number) => {
+  const setCrank = (angle: number, pitch?: [number, number]) => {
     crankGroup.rotation.z = -angle;
+    // Tilted with the rider's feet when there is one, level otherwise
+    pedals[0].rotation.z = pitch ? pitch[0] : 0;
+    pedals[1].rotation.z = pitch ? pitch[1] : 0;
     // Pedals stay level on their spindles
     const dx = Math.cos(angle) * lay.crank;
     const dy = -Math.sin(angle) * lay.crank;
