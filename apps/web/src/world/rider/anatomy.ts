@@ -110,11 +110,11 @@ export const STANCES: Record<Posture, Stance> = {
   // Sitting up, hands either side of the stem, relaxed
   tops: { grip: 'tops', reach: 0.96, stand: 0, effort: 0.15, nod: -0.05 },
   // Low on the drops, elbows bent deep, the back flat
-  aero: { grip: 'drops', reach: 0.8, stand: 0, effort: 0.55, nod: 0.18 },
+  aero: { grip: 'drops', reach: 0.8, stand: 0, effort: 0.55, nod: -0.12 },
   // Out of the saddle on the hoods, rocking the bike
   climb: { grip: 'hoods', reach: 0.86, stand: 0.85, effort: 0.7, nod: 0.05 },
   // Out of the saddle on the drops, everything into it
-  sprint: { grip: 'drops', reach: 0.9, stand: 1, effort: 1, nod: 0.2 },
+  sprint: { grip: 'drops', reach: 0.9, stand: 1, effort: 1, nod: -0.1 },
 };
 
 export interface Seat {
@@ -484,10 +484,16 @@ export function solve(
   // shoulders rather than above them, the head tipped up to look down the
   // road, as a rider's on the hoods
   const shoulderMid = shoulderOf(0).add(shoulderOf(1)).multiplyScalar(0.5);
+  // The lower the back, the further the head is carried forward, out
+  // along the line of the back, rather than craned up over the shoulders
+  const low = Math.max(
+    0,
+    Math.min(1, (0.75 - Math.atan2(spine.y, spine.x)) / 0.45),
+  );
   const neckTop = shoulderMid
     .clone()
-    .addScaledVector(spine, 0.07 * s)
-    .add(v3(0.035 * s, 0.045 * s, 0));
+    .addScaledVector(spine, (0.07 + 0.03 * low) * s)
+    .add(v3((0.035 + 0.015 * low) * s, (0.045 - 0.02 * low) * s, 0));
   const nod = life.nod ?? 0;
   const lookDir = v3(
     Math.cos(life.look) * Math.cos(nod),
