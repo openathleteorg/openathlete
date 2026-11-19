@@ -121,7 +121,13 @@ void main() {
   float foam = foamBand * smoothstep(0.35, 0.6, islandNoise(vWorld.xz * 0.35 + uTime * 0.15));
   colour = mix(colour, vec3(0.97, 0.99, 1.0), clamp(foam + foamBand * 0.25, 0.0, 1.0));
 
-  gl_FragColor = vec4(colour, 1.0);
+  // The edge: a bright lip of foam where it laps the pebbles, then the
+  // water thins out to nothing over them
+  float edge = abs(across);
+  float lip = smoothstep(0.86, 0.98, edge) * (1.0 - smoothstep(1.02, 1.12, edge));
+  colour = mix(colour, vec3(0.92, 0.97, 0.98), lip * (0.45 + 0.35 * islandNoise(vStream * vec2(6.0, 1.3) - uTime * 0.3)));
+  float alpha = 1.0 - smoothstep(1.05, 1.32, edge);
+  gl_FragColor = vec4(colour, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -155,6 +161,58 @@ export function lakeMesh(field: BakedRelief): THREE.Mesh {
  * faster where it is steep, white where it tumbles (cascades) and along its
  * edges.
  */
+/**
+ * A stream resampled every `step` m along a Catmull-Rom curve through its
+ * samples: its bends round, its bed, width and distance interpolated
+ */
+function smoothStream(stream: Stream, step: number): Stream {
+  const n = stream.xs.length;
+  if (n < 3) return stream;
+  const total = stream.distances[n - 1] - stream.distances[0];
+  const count = Math.max(2, Math.ceil(total / step) + 1);
+  const out: Stream = {
+    xs: new Float32Array(count),
+    zs: new Float32Array(count),
+    beds: new Float32Array(count),
+    widths: new Float32Array(count),
+    distances: new Float32Array(count),
+  };
+  const cr = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+  let k = 0;
+  for (let i = 0; i < count; i += 1) {
+    const d = stream.distances[0] + (total * i) / (count - 1);
+    while (k < n - 2 && stream.distances[k + 1] < d) k += 1;
+    const span = stream.distances[k + 1] - stream.distances[k] || 1;
+    const t = Math.min(1, Math.max(0, (d - stream.distances[k]) / span));
+    const i0 = Math.max(0, k - 1);
+    const i3 = Math.min(n - 1, k + 2);
+    out.xs[i] = cr(
+      stream.xs[i0],
+      stream.xs[k],
+      stream.xs[k + 1],
+      stream.xs[i3],
+      t,
+    );
+    out.zs[i] = cr(
+      stream.zs[i0],
+      stream.zs[k],
+      stream.zs[k + 1],
+      stream.zs[i3],
+      t,
+    );
+    out.beds[i] = stream.beds[k] + (stream.beds[k + 1] - stream.beds[k]) * t;
+    out.widths[i] =
+      stream.widths[k] + (stream.widths[k + 1] - stream.widths[k]) * t;
+    out.distances[i] = d;
+  }
+  return out;
+}
+
 export function streamMesh(streams: Stream[], ground: Ground): THREE.Mesh {
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -162,7 +220,9 @@ export function streamMesh(streams: Stream[], ground: Ground): THREE.Mesh {
   // Far off, the water lies on the coarse ground: a stripe, not a gap
   const coarse: number[] = [];
   const indices: number[] = [];
-  for (const stream of streams) {
+  for (const raw of streams) {
+    // A smooth line through the stream's samples: no corners at its bends
+    const stream = smoothStream(raw, 2);
     const n = stream.xs.length;
     const first = positions.length / 3;
     for (let k = 0; k < n; k += 1) {
@@ -172,10 +232,11 @@ export function streamMesh(streams: Stream[], ground: Ground): THREE.Mesh {
       const tz = stream.zs[b] - stream.zs[a];
       const length = Math.hypot(tx, tz) || 1;
       const width = stream.widths[k];
-      // Past the bed's edge by a metre: the water's edge sinks into the bank
-      const half = width / 2 + 1;
+      // A little past the bed's edge, over the flat shore (see Ground):
+      // the last of it fades out over the wet pebbles
+      const half = width / 2 + 0.9;
       const y = Ground.waterLevel(stream.beds[k], width);
-      // How steeply the bed drops here, over ±2 samples
+      // How steeply the bed drops here, over ±4 m
       const a2 = Math.max(0, k - 2);
       const b2 = Math.min(n - 1, k + 2);
       const drop =
@@ -288,6 +349,7 @@ void main() {
   });
   material.uniforms.uTime = islandUniforms.uTime;
   material.uniforms.uSunDirection = islandUniforms.uSunDirection;
+  material.transparent = true;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'streams';
   return mesh;

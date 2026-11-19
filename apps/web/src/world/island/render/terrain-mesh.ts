@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { smoothstep } from '../../scene/random';
-import { type Ground, MORPH_GLSL } from '../ground';
+import { Ground, MORPH_GLSL } from '../ground';
 import {
   type Cover,
   type Land,
@@ -319,6 +319,9 @@ const BLOCK_SIZE = 800;
 /** Chunks this close to the focus get the fine mesh, m */
 const NEAR_RADIUS = 750;
 /** m between vertices: fine near the camera, the baked grid's beyond */
+/** A stream's shore: grey-brown pebbles, a little green between */
+const PEBBLES = new THREE.Color().setHex(0x9a917c, THREE.SRGBColorSpace);
+
 const NEAR_STEP = 4;
 const FAR_STEP = 20;
 /** Skirts hang this far down each chunk's edge: no crack between levels */
@@ -484,12 +487,29 @@ export class TerrainLod {
       groundColour(this.colour, h, facingSouth, cover, road, hollow, jitter);
       // Less sky, less light: the valleys and the feet of the slopes darken
       this.colour.multiplyScalar(0.62 + 0.38 * this.land.openness(x, z) ** 1.5);
+      // The stream's shore: wet grey pebbles from the water's edge to the
+      // grass, darker where the water laps them
+      const stream = fine ? g.nearestStream(x, z) : null;
+      const shore = stream
+        ? 1 -
+          smoothstep(
+            Ground.shore - 0.4,
+            Ground.shore + 1.4,
+            stream.distance - stream.width / 2,
+          )
+        : 0;
+      if (shore > 0) {
+        const wet =
+          1 - smoothstep(0, Ground.shore, stream!.distance - stream!.width / 2);
+        this.colour.lerp(PEBBLES, shore * 0.9).multiplyScalar(1 - wet * 0.3);
+      }
       colours.set([this.colour.r, this.colour.g, this.colour.b], index * 3);
       const verge = 1 - smoothstep(4.4, 7.5, road);
       const sand = cover.sand;
       const soil = Math.min(
         1,
         Math.max(
+          shore,
           verge * 0.9,
           cover.scrub * 0.75,
           smoothstep(0.35, 0.8, cover.wood) * 0.7,

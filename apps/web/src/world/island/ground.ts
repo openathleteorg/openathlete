@@ -55,6 +55,9 @@ interface StreamSegment extends Segment {
  * A level platform: a village square, a house's footprint. The ground is
  * flat at `y` over the rectangle and banks back to the land around it.
  */
+/** How far past the water's edge a stream's bed runs flat, m (see Ground.shore) */
+const STREAM_SHORE = 2.2;
+
 export interface Pad {
   x: number;
   z: number;
@@ -374,13 +377,11 @@ export class Ground {
       STREAM_BANK_MAX,
       Math.max(bank, (h - stream.bed) * STREAM_BANK_SLOPE),
     );
-    let carve =
-      1 -
-      smoothstep(
-        stream.width * 0.25,
-        stream.width / 2 + banks,
-        stream.distance,
-      );
+    // The bed runs flat a little past the water's edge: the ground's
+    // triangles stay under the water, whose own smooth edge then shows,
+    // not the jagged line where it would cut through them
+    const flat = stream.width / 2 + STREAM_SHORE;
+    let carve = 1 - smoothstep(flat, flat + banks, stream.distance);
     // The road's bed stays whole but over a bridge: elsewhere a culvert
     // takes the water under it
     if (road && !this.underBridge(x, z))
@@ -410,6 +411,9 @@ export class Ground {
     }
     return shore;
   }
+
+  /** How far past the water's edge a stream's bed runs flat, m */
+  static readonly shore = STREAM_SHORE;
 
   /** Height of a stream's water at a point of it, m */
   static waterLevel(bed: number, width: number) {
