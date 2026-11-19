@@ -10,7 +10,11 @@ import { LAKE, NODES, type PlanNode } from './plan';
 import { ROAD_HALF_WIDTH, roadsFromBaked } from './roads';
 import { PLACE_NAMES, planRoadside } from './roadside';
 import { GROUND_TILE, scatterGroundTile } from './scatter';
-import { findCrossings, streamsFromBaked } from './streams';
+import {
+  UNDER_ROAD_CLEARANCE,
+  findCrossings,
+  streamsFromBaked,
+} from './streams';
 import { VILLAGES, planVillages } from './villages';
 
 /** The island as baked, read from the app's static files */
@@ -131,5 +135,14 @@ describe('the villages and the roadside', () => {
             ).toBe(false);
           }
     }
+  });
+
+  it('runs every stream under the roads, never over them', () => {
+    expect(crossings.length).toBeGreaterThan(20);
+    for (const c of crossings)
+      expect(c.y - Ground.waterLevel(c.bed, c.width)).toBeGreaterThan(
+        // The bed is baked to the centimetre
+        UNDER_ROAD_CLEARANCE - 0.02,
+      );
   });
 });

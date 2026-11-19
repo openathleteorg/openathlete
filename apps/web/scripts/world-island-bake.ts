@@ -18,7 +18,7 @@ import {
 } from '../src/world/island/baked';
 import { ISLAND_HALF_SIZE, createRelief } from '../src/world/island/relief';
 import { buildRoads } from '../src/world/island/roads';
-import { traceStreams } from '../src/world/island/streams';
+import { clearUnderRoads, traceStreams } from '../src/world/island/streams';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(here, '../public/world/island');
@@ -109,7 +109,12 @@ for (let j = 0; j < size; j += 1)
   }
 lap('shaped around the roads');
 
-const streams = traceStreams(heights, size, MACRO_CELL, origin, roads);
+// Each stream under the roads, never over them: its bed dug down at
+// every crossing (see clearUnderRoads)
+const streams = clearUnderRoads(
+  traceStreams(heights, size, MACRO_CELL, origin, roads),
+  roads,
+);
 lap(`${streams.length} streams`);
 
 writeFileSync(resolve(out, 'relief.bin'), encodeRelief(heights));

@@ -655,3 +655,54 @@ export function findCrossings(
     }
   return crossings;
 }
+
+/** Water this far under a road at the least, m: under a bridge's arch */
+export const UNDER_ROAD_CLEARANCE = 2.4;
+
+/**
+ * Digs each stream's bed down where it passes under a road, so its water
+ * runs under the bridge's arch or into the culvert, never over the road:
+ * the bed lowered over the crossing and some way either side, easing back
+ * upstream at a few percent, and kept from rising anywhere downstream
+ */
+export function clearUnderRoads(
+  baked: BakedStream[],
+  roads: Parameters<typeof findCrossings>[1],
+): BakedStream[] {
+  const streams = streamsFromBaked(baked);
+  const crossings = findCrossings(streams, roads);
+  for (const c of crossings) {
+    // The stream and its sample at the crossing
+    let best = { s: -1, k: 0, d: Infinity };
+    streams.forEach((stream, s) => {
+      for (let k = 0; k < stream.xs.length; k += 1) {
+        const d = Math.hypot(stream.xs[k] - c.x, stream.zs[k] - c.z);
+        if (d < best.d) best = { s, k, d };
+      }
+    });
+    if (best.s < 0) continue;
+    const stream = streams[best.s];
+    const at = stream.distances[best.k];
+    const top = c.y - UNDER_ROAD_CLEARANCE;
+    const n = stream.xs.length;
+    for (let k = 0; k < n; k += 1) {
+      const level = top - 0.3 - stream.widths[k] * 0.03;
+      // Flat over the crossing and its banks, then rising upstream
+      const off = at - stream.distances[k];
+      const reach = c.span / 2 + 15;
+      const allowed = off > reach ? level + (off - reach) * 0.04 : level;
+      stream.beds[k] = Math.min(stream.beds[k], allowed);
+    }
+    for (let k = 1; k < n; k += 1)
+      stream.beds[k] = Math.min(stream.beds[k], stream.beds[k - 1]);
+  }
+  return streams.map((stream) => ({
+    // Rounded as traced (see traceStreams): Float32 noise stays out of the file
+    points: Array.from(stream.xs, (x, k) => [
+      Math.round(x * 10) / 10,
+      Math.round(stream.zs[k] * 10) / 10,
+      Math.round(stream.beds[k] * 100) / 100,
+      Math.round(stream.widths[k] * 10) / 10,
+    ]).flat(),
+  }));
+}
