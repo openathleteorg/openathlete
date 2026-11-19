@@ -56,7 +56,7 @@ export function strandAtlas(): THREE.DataTexture {
   const rand = seeded(7);
   // The dense column is nearly solid: the bottom layer of a head of hair,
   // which no scalp should show through
-  const counts = [46, 18, 9, 18];
+  const counts = [16, 10, 6, 10];
   for (let c = 0; c < VARIANTS; c += 1) {
     const x0 = c * column;
     for (let s = 0; s < counts[c]; s += 1) {
@@ -65,14 +65,15 @@ export function strandAtlas(): THREE.DataTexture {
       // All from the root: a late start is a fraction of a card's length,
       // centimetres on long hair, which left its parting bare
       const root = rand() * 0.008;
-      const width = c === 0 ? 1.1 + rand() * 0.8 : 0.7 + rand() * 0.7;
-      const bright = 0.62 + rand() * 0.38;
+      // Broad locks rather than fine strands: drawn, not photographed
+      const width = c === 0 ? 3.2 + rand() * 1.6 : 2.4 + rand() * 1.4;
+      const bright = 0.84 + rand() * 0.16;
       const drift = (rand() - 0.5) * 6;
       const wave = c === 3 ? 3 + rand() * 2.5 : 0.6 * rand();
       const cycles = c === 3 ? 2.2 + rand() * 0.8 : 1 + rand();
       const phase = rand() * Math.PI * 2;
       // Clumped: the strands gather towards the column's middle at the tip
-      const clump = c === 2 ? 0.15 : 0.3;
+      const clump = c === 2 ? 0.3 : 0.45;
       for (let y = Math.floor(root * ATLAS_H); y < length * ATLAS_H; y += 1) {
         const t = y / ATLAS_H;
         const u = (t - root) / Math.max(1e-3, length - root);
@@ -284,27 +285,46 @@ diffuseColor.rgb *= mix(vec3(0.62, 0.57, 0.53), vec3(1.0), smoothstep(0.0, 0.6, 
         `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0
 {
+  // Cel shaded: each light either reaches the hair or not, across a soft
+  // terminator, whatever the shadows already took away kept
+  vec3 albedo = BRDF_Lambert(diffuseColor.rgb);
+  vec3 expected = vec3(0.0);
+  vec3 toon = vec3(0.0);
+  float band = 0.0;
+  vec3 bandLight = vec3(0.0);
   vec3 T = normalize(vStrand);
-  float shift = (vShade.x - 0.5) * 0.35;
+  // A little apart from lock to lock: one band, its edge broken
+  float shift = (vShade.x - 0.5) * 0.12;
   for (int i = 0; i < NUM_DIR_LIGHTS; i++) {
     vec3 L = directionalLights[i].direction;
+    vec3 c = directionalLights[i].color;
+    float ndl = dot(normal, L);
+    expected += c * max(ndl, 0.0);
+    toon += c * (0.12 + 0.68 * smoothstep(-0.02, 0.16, ndl));
+    // The highlight as a crisp band across the locks, broken lock by
+    // lock (Kajiya and Kay's, stepped)
     vec3 H = normalize(L + geometryViewDir);
-    vec3 T1 = normalize(T + normal * (0.08 + shift));
-    vec3 T2 = normalize(T - normal * (0.12 - shift));
-    float h1 = dot(T1, H);
-    float h2 = dot(T2, H);
-    float s1 = pow(sqrt(max(0.0, 1.0 - h1 * h1)), 90.0);
-    float s2 = pow(sqrt(max(0.0, 1.0 - h2 * h2)), 30.0);
-    float lit = smoothstep(-0.1, 0.35, dot(normal, L));
+    vec3 T2 = normalize(T - normal * (0.1 - shift));
+    float h = dot(T2, H);
+    float s = pow(sqrt(max(0.0, 1.0 - h * h)), 24.0);
+    float lit = smoothstep(0.0, 0.2, ndl);
+    float b = smoothstep(0.7, 0.78, s) * lit;
     // The light's brightness, not its tint: a blue rim light turned the
     // whole back of the head blue
-    vec3 light = vec3(dot(directionalLights[i].color, vec3(0.3, 0.5, 0.2)));
-    // Strand by strand, as the texture's brightness: combed hair's
-    // tangents agree over whole patches, and an even highlight there
-    // read as a pale smear
-    float strands = sampledDiffuseColor.r * sampledDiffuseColor.r;
-    reflectedLight.directSpecular += light * lit * strands * (0.012 * s1 + 0.2 * s2 * uHairTint);
+    bandLight += vec3(dot(c, vec3(0.3, 0.5, 0.2))) * b;
+    band = max(band, b);
   }
+  vec3 actual = reflectedLight.directDiffuse;
+  float shadow = dot(actual, vec3(1.0)) / max(dot(expected * albedo, vec3(1.0)), 1e-4);
+  shadow = smoothstep(0.25, 0.6, shadow);
+  // A cast shadow is a tone down, not the sky's light alone: that turned
+  // fair hair olive
+  reflectedLight.directDiffuse = albedo * toon * mix(0.4, 1.0, shadow);
+  // The shade side warm and saturated, as a painter has it
+  reflectedLight.indirectDiffuse *= vec3(1.04, 0.97, 0.94);
+  // Only where the texture has a lock: none in its gaps
+  float locks = smoothstep(0.6, 0.85, sampledDiffuseColor.r);
+  reflectedLight.directSpecular += bandLight * shadow * locks * 0.06 * mix(uHairTint, vec3(1.0), 0.35);
 }
 #endif`,
       );
@@ -377,7 +397,15 @@ export function grow(root: THREE.Vector3, g: Growth) {
     // Lit, where it hangs free, as the outside of the fall of hair
     if (free > 0) {
       gradient(collide, p, c);
-      n.lerp(c, free).normalize();
+      // Out from the fall of hair, level: where the neck's, the ears' and
+      // the skull's surfaces meet, their normals turned it inwards and down
+      // into the shade
+      c.y = Math.max(c.y, 0);
+      c.x += 0.0001;
+      c.normalize();
+      n.lerp(c, free);
+      n.y = Math.max(n.y, -0.1);
+      n.normalize();
     }
     points.push(p.clone());
     normals.push(n.clone());

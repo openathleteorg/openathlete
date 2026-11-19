@@ -96,8 +96,8 @@ function crop(o: { length: number; chaos: number; stand: number }): ScalpHair {
     edge: { count: 260, length: 0.012 },
     layers: [
       {
-        count: 640,
-        width: 0.02,
+        count: 520,
+        width: 0.024,
         variant: () => 0,
         twist: 0.1,
         layer: 0.15,
@@ -115,8 +115,8 @@ function crop(o: { length: number; chaos: number; stand: number }): ScalpHair {
         },
       },
       {
-        count: 300,
-        width: 0.011,
+        count: 220,
+        width: 0.017,
         variant: (r) => (r() < 0.6 ? 1 : 2),
         twist: 0.35 + o.chaos * 0.4,
         layer: 1,
