@@ -121,13 +121,7 @@ void main() {
   float foam = foamBand * smoothstep(0.35, 0.6, islandNoise(vWorld.xz * 0.35 + uTime * 0.15));
   colour = mix(colour, vec3(0.97, 0.99, 1.0), clamp(foam + foamBand * 0.25, 0.0, 1.0));
 
-  // The edge: a bright lip of foam where it laps the pebbles, then the
-  // water thins out to nothing over them
-  float edge = abs(across);
-  float lip = smoothstep(0.86, 0.98, edge) * (1.0 - smoothstep(1.02, 1.12, edge));
-  colour = mix(colour, vec3(0.92, 0.97, 0.98), lip * (0.45 + 0.35 * islandNoise(vStream * vec2(6.0, 1.3) - uTime * 0.3)));
-  float alpha = 1.0 - smoothstep(1.05, 1.32, edge);
-  gl_FragColor = vec4(colour, alpha);
+  gl_FragColor = vec4(colour, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -341,7 +335,13 @@ void main() {
   float lap = smoothstep(0.9, 1.15, abs(across)) * smoothstep(0.5, 0.75, islandNoise(vStream * vec2(4.0, 0.9) + uTime * 0.4));
   colour = mix(colour, vec3(0.94, 0.97, 1.0), clamp(steep * (0.3 + streaks * 0.7) + lap * 0.45, 0.0, 1.0));
 
-  gl_FragColor = vec4(colour, 1.0);
+  // The edge: a bright lip of foam where it laps the pebbles, then the
+  // water thins out to nothing over them
+  float edge = abs(across);
+  float lip = smoothstep(0.86, 0.98, edge) * (1.0 - smoothstep(1.02, 1.12, edge));
+  colour = mix(colour, vec3(0.92, 0.97, 0.98), lip * (0.45 + 0.35 * islandNoise(vStream * vec2(6.0, 1.3) - uTime * 0.3)));
+  float alpha = 1.0 - smoothstep(1.05, 1.32, edge);
+  gl_FragColor = vec4(colour, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
