@@ -16,6 +16,7 @@ import { IslandRenderer, type RenderOptions } from '../render/island-renderer';
 import { buildKit } from '../render/kit';
 import type { NatureSet } from '../render/kit';
 import type { IslandRoute } from '../routes';
+import { capture } from './capture';
 import { FlyControls } from './fly-controls';
 
 const SEED = 20261117;
@@ -182,6 +183,10 @@ export default function IslandExplorer() {
   const [mode, setMode] = useState<'fly' | 'ride'>('fly');
   const [speedKmh, setSpeedKmh] = useState(32);
   const [hour, setHour] = useState(15.5);
+  const [captured, setCaptured] = useState<string | null>(null);
+  // Read by the capture, from the render loop's closure
+  const hourRef = useRef(hour);
+  hourRef.current = hour;
   const [options, setOptions] = useState<RenderOptions>({
     shadows: true,
     grass: true,
@@ -191,6 +196,8 @@ export default function IslandExplorer() {
     pixelRatio: 1.5,
     riders: 10,
   });
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   const [stats, setStats] = useState({
     fps: 0,
     calls: 0,
@@ -301,6 +308,47 @@ export default function IslandExplorer() {
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
+    // Captures for a review of the map: K takes one, N asks for a note
+    // first. Saved by the dev server (see scripts/world-capture-plugin.ts)
+    const onCaptureKey = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement).closest('input, select, textarea'))
+        return;
+      if (event.code !== 'KeyK' && event.code !== 'KeyN') return;
+      const note =
+        event.code === 'KeyN'
+          ? (window.prompt('Note for this capture') ?? '')
+          : '';
+      const state = ride.current;
+      const riding = state.mode === 'ride' && state.route;
+      const focus = riding
+        ? renderer.rider.object.position.clone()
+        : renderer.camera.position
+            .clone()
+            .setY(
+              renderer.ground(
+                renderer.camera.position.x,
+                renderer.camera.position.z,
+              ),
+            );
+      setCaptured('…');
+      capture({
+        renderer,
+        island,
+        canvas: element,
+        mode: state.mode,
+        route: riding
+          ? { id: state.route!.id, distanceM: Math.round(state.distance) }
+          : null,
+        hour: hourRef.current,
+        options: optionsRef.current,
+        note,
+        focus,
+      })
+        .then((file) => setCaptured(file))
+        .catch((error: unknown) => setCaptured(`Failed: ${String(error)}`));
+    };
+    window.addEventListener('keydown', onCaptureKey);
+
     // For scripted reviews: place the camera or start a ride from the console
     window.__islandExplorer = (step) => {
       if (step.position) {
@@ -333,6 +381,7 @@ export default function IslandExplorer() {
       }
     };
     return () => {
+      window.removeEventListener('keydown', onCaptureKey);
       delete window.__islandExplorer;
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -410,6 +459,14 @@ export default function IslandExplorer() {
               .join(' · ')}
           </p>
         </header>
+
+        <section className="grid gap-1 text-xs text-[var(--w-mute)]">
+          <p>
+            <kbd>K</kbd> capture the view for a review · <kbd>N</kbd> with a
+            note
+          </p>
+          {captured && <p className="break-all">{captured}</p>}
+        </section>
 
         <section className="grid gap-2">
           <p className="w-label">Routes</p>
