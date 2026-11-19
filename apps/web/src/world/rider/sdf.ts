@@ -112,7 +112,15 @@ export function ellipsoid(c: Vec3, r: Vec3, b: Basis = IDENTITY): Primitive {
       const lz = b[6] * dx + b[7] * dy + b[8] * dz;
       const k0 = length3(lx / r0, ly / r1, lz / r2);
       const k1 = length3(lx / (r0 * r0), ly / (r1 * r1), lz / (r2 * r2));
-      return k1 < 1e-9 ? -Math.min(r0, r1, r2) : (k0 * (k0 - 1)) / k1;
+      if (k1 < 1e-9) return -Math.min(r0, r1, r2);
+      // Off a flat ellipsoid's axes the bound falls short of the distance
+      // to its bounding sphere, which the sculpture's skipping relies on:
+      // never below it, or the blend jumps where the skipping starts and
+      // draws a stepped seam across the surface
+      return Math.max(
+        (k0 * (k0 - 1)) / k1,
+        length3(dx, dy, dz) - Math.max(r0, r1, r2),
+      );
     },
   };
 }

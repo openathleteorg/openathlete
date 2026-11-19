@@ -12,7 +12,6 @@ import {
   capsule,
   ellipsoid,
   halfSpace,
-  roundBox,
   roundCone,
   smin,
   sphere,
@@ -352,30 +351,33 @@ export function sculptHead(
   // The muzzle: the dental arch under the lips, rounding the mouth forward
   add(ellipsoid(P(0.083, 0.026, 0), S(0.019, 0.02, 0.026)), 0.02);
   // The chin: forward and down, its point a little flat
-  const chinX = 0.104 + 0.008 * (f.chin - 1);
-  const chinY = -0.006 - 0.02 * (f.chin - 1);
-  // The lower face's mass behind the mouth, between the jaw's two sides
-  add(ellipsoid(P(0.058, 0.022, 0), S(0.046, 0.028, 0.038 * f.jaw)), 0.025);
-  // The jaw: each side of the mandible a bar rising from the chin back up
-  // to its angle under the ear, so the jaw line slopes up to the ear as a
-  // face's does, instead of a box's flat underside making a shelf
+  const chinX = 0.1 + 0.005 * (f.chin - 1);
+  const chinY = -0.004 - 0.014 * (f.chin - 1);
+  // The lower face's mass behind the mouth, filling out to the jaw's two
+  // sides, so nothing sinks between the chin and the cheeks
+  add(ellipsoid(P(0.06, 0.018, 0), S(0.048, 0.032, 0.042 * f.jaw)), 0.03);
+  // The jaw: each side of the mandible one straight bar from its angle
+  // under the ear to the chin, both meeting there: a single line from ear
+  // to ear, with no chin standing out of it nor a notch on either side
+  const chinHalf = 0.016 * (0.6 + 0.4 * f.jaw);
   for (const z of [1, -1])
     add(
       roundCone(
         P(0.002, 0.02, z * 0.048 * f.jaw),
-        P(chinX - 0.015, chinY + 0.004, z * 0.02 * (0.8 + 0.2 * f.jaw)),
+        P(chinX - 0.012, chinY + 0.002, z * chinHalf),
         0.015 * k,
-        0.011 * k,
+        0.0135 * k,
       ),
-      0.02 + 0.03 * Math.max(0, 1 - f.jaw),
+      0.03 + 0.02 * Math.max(0, 1 - f.jaw),
     );
+  // The chin's front, a little flat across, at the bars' meeting
   add(
-    roundBox(
-      P(chinX - 0.008, chinY, 0),
-      S(0.012, 0.0145, 0.026 * (0.5 + 0.5 * f.jaw)),
-      (0.01 + 0.012 * Math.max(0, 1 - f.jaw)) * k,
+    capsule(
+      P(chinX - 0.012, chinY + 0.002, -chinHalf),
+      P(chinX - 0.012, chinY + 0.002, chinHalf),
+      0.0135 * k,
     ),
-    0.018 + 0.03 * Math.max(0, 1 - f.jaw),
+    0.024,
   );
   // The jaw's angles under each ear
   for (const z of [1, -1])
@@ -390,10 +392,10 @@ export function sculptHead(
     add(
       ellipsoid(
         P(0.04, 0.034 + 0.01 * (1 - f.jaw), z * 0.048 * (0.55 + 0.45 * f.jaw)),
-        S(0.034, 0.032, 0.014),
+        S(0.034, 0.032, 0.016),
         basisEuler(0, z * 0.3, 0),
       ),
-      0.03,
+      0.05,
     );
   // Cheekbones, high under the outer corners of the eyes, running back
   // to the ear as the zygomatic arch: a ridge, never a knob
@@ -411,11 +413,11 @@ export function sculptHead(
   for (const z of [1, -1])
     add(
       ellipsoid(
-        P(0.062, 0.042, z * 0.042),
-        S(0.024, 0.022, 0.008 * f.cheek),
+        P(0.062, 0.042, z * 0.039),
+        S(0.024, 0.022, 0.012 * f.cheek),
         basisEuler(0, z * 0.45, 0),
       ),
-      0.016,
+      0.03,
     );
   // The brow ridge, over both eyes, and the glabella between
   add(
