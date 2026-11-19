@@ -53,6 +53,8 @@ lap(`relief ${size}²`);
  */
 const REACH = { graded: 170, terrain: 70 };
 const BUCKET = 50;
+/** m either side of a road the land lies level with it */
+const FLAT = 24;
 const buckets = new Map<
   string,
   { x: number; z: number; y: number; reach: number }[]
@@ -86,7 +88,9 @@ for (let j = 0; j < size; j += 1)
           const w = 1 / (d * d + 100);
           weight += w;
           sum += w * s.y;
-          const t = d / s.reach;
+          // Level with the road for a few metres either side (a verge, a
+          // village's square), then easing back into the land
+          const t = Math.max(0, (d - FLAT) / (s.reach - FLAT));
           influence = Math.max(influence, 1 - t * t * (3 - 2 * t));
         }
       }

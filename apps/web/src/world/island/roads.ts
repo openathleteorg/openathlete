@@ -684,6 +684,29 @@ export function buildRoads(relief: Relief): RoadSegment[] {
         Math.max(MIN_ROAD_HEIGHT, relief.height(node.at[0], node.at[1])),
       );
 
+  // Every road must be able to climb from one junction to the other: where
+  // the land sets two ends further apart than it can, the junctions not
+  // set by the plan are drawn towards each other
+  for (let round = 0; round < 40; round += 1) {
+    let moved = false;
+    for (const line of terrainLines) {
+      const { from, to } = line.edge;
+      const a = heights.get(from)!;
+      const b = heights.get(to)!;
+      const room = line.edge.maxGrade * 1.1 * line.length;
+      const excess = Math.abs(b - a) - room;
+      if (excess <= 0.5) continue;
+      const fa = fixed.has(from);
+      const fb = fixed.has(to);
+      if (fa && fb) continue;
+      const toward = Math.sign(b - a);
+      const shareA = fa ? 0 : fb ? 1 : 0.5;
+      heights.set(from, a + toward * excess * shareA);
+      heights.set(to, b - toward * excess * (1 - shareA));
+      moved = true;
+    }
+    if (!moved) break;
+  }
   const byId = new Map(terrainLines.map((line) => [line.edge.id, line]));
   const lines = EDGES.map(
     (edge) => byId.get(edge.id) ?? lineOf(edge, (id) => heights.get(id)!),

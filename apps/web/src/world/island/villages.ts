@@ -31,9 +31,13 @@ export const VILLAGES: Record<
     street: ['seafront-east', 'seafront-west'],
   },
   beaches: { name: 'Les Salines', kind: 'seaside', street: ['beach-road'] },
-  west: { name: 'Sant-Elm', kind: 'village' },
+  west: { name: 'Sant-Elm', kind: 'village', street: ['west-coast-north'] },
   'north-west': { name: 'Roccasca', kind: 'village' },
   east: { name: 'Montaurel', kind: 'hill' },
+  'saint-pons': { name: 'Saint-Pons', kind: 'hill' },
+  'la-garde': { name: 'La Garde', kind: 'hill' },
+  'les-mas': { name: 'Les Mas', kind: 'village' },
+  'old-town': { name: 'Vièlha', kind: 'village' },
 };
 
 /** How many lone houses the kit generates: House_0 to House_13 */

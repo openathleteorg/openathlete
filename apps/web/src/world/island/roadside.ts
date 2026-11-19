@@ -27,6 +27,7 @@ export const PLACE_NAMES: Record<string, string> = {
   'col-pic': 'Col du Pic',
   'col-est': "Col de l'Est",
   lighthouse: 'Le Phare',
+  'col-croix': 'Col de la Croix',
 };
 
 export interface Signpost {

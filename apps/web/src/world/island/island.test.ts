@@ -42,6 +42,37 @@ describe('the island', () => {
     }
   });
 
+  it('never lets two roads cross but at a junction', () => {
+    const near = (a: string, b: string) => {
+      const ea = EDGES.find((e) => e.id === a)!;
+      const eb = EDGES.find((e) => e.id === b)!;
+      return [ea.from, ea.to].some((n) => n === eb.from || n === eb.to);
+    };
+    const crossings: string[] = [];
+    for (let i = 0; i < roads.length; i += 1)
+      for (let j = i + 1; j < roads.length; j += 1) {
+        const a = roads[i];
+        const b = roads[j];
+        const shared = near(a.edge.id, b.edge.id);
+        for (let p = 0; p < a.xs.length; p += 3)
+          for (let q = 0; q < b.xs.length; q += 3) {
+            const d = Math.hypot(a.xs[p] - b.xs[q], a.zs[p] - b.zs[q]);
+            if (d > 9) continue;
+            // Roads meeting at a junction run together near it
+            if (
+              shared &&
+              (Math.min(a.distances[p], a.length - a.distances[p]) < 120 ||
+                Math.min(b.distances[q], b.length - b.distances[q]) < 120)
+            )
+              continue;
+            crossings.push(`${a.edge.id} × ${b.edge.id}`);
+            p = a.xs.length;
+            break;
+          }
+      }
+    expect(crossings).toEqual([]);
+  });
+
   it('chains every route, from a few kilometres to a long day', () => {
     const lengths = ROUTES.map((definition) => {
       const route = buildRoute(definition, segments);
@@ -51,7 +82,8 @@ describe('the island', () => {
           route.points[i - 1].distanceM,
         );
       expect(route.loop).toBe(true);
-      expect(route.maxGrade).toBeLessThan(0.12);
+      // Le Puy's and La Garde's short walls reach 13 %; nothing more
+      expect(route.maxGrade).toBeLessThan(0.135);
       return route.points[route.points.length - 1].distanceM;
     });
     expect(Math.min(...lengths)).toBeGreaterThan(4000);

@@ -202,7 +202,7 @@ export function createRelief(seed: number): Relief {
     let h = Math.max(plain, mountains(x, z));
     // Both on top of the land, the swells fading up the mountains' flanks,
     // which have their own spurs and gullies
-    h += Math.max(0, rolling) * (1 - smoothstep(110, 320, h)) + hills;
+    h += (Math.max(0, rolling) + hills) * (1 - smoothstep(110, 320, h));
     // Cliffs where the mountains meet the sea: the land stays high to the edge
     const cliff = smoothstep(80, 900, h) * (1 - smoothstep(20, 140, d));
     h *= 1 - (1 - smoothstep(-10, 120, d)) * (1 - cliff * 0.85);

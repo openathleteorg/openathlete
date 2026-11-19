@@ -116,15 +116,15 @@ export interface Hill {
 
 export const HILLS: Hill[] = [
   // Saint-Pons, perched above the harbour's eastern bay
-  { at: [1750, 1650], height: 150, radius: 750 },
+  { at: [1750, 1650], height: 105, radius: 750 },
   // La Garde, on the western downs
-  { at: [-3450, 1650], height: 170, radius: 800 },
+  { at: [-3450, 1650], height: 115, radius: 800 },
   // Les Mas, the western hills
-  { at: [-3150, -450], height: 190, radius: 1100 },
+  { at: [-3150, -450], height: 140, radius: 1100 },
   // The old town's knoll
-  { at: [-1500, 1950], height: 95, radius: 600 },
+  { at: [-1500, 1950], height: 60, radius: 600 },
   // Le Puy, a round hill in the middle of the island
-  { at: [-150, -150], height: 230, radius: 900 },
+  { at: [-150, -150], height: 190, radius: 900 },
 ];
 
 /** A lake in the central valley, its surface this high */
@@ -147,6 +147,8 @@ export const NODES: PlanNode[] = [
   { id: 'harbour', at: [350, 2650], place: 'harbour' },
   { id: 'harbour-east', at: [1500, 2900] },
   { id: 'harbour-west', at: [-900, 2950] },
+  /** Behind the harbour, where the valley road leaves the back road */
+  { id: 'harbour-north', at: [300, 2370] },
   { id: 'beaches', at: [-2900, 2850], place: 'village' },
   { id: 'west', at: [-4550, 450], place: 'village' },
   { id: 'north-west', at: [-3500, -2250], place: 'village' },
@@ -168,6 +170,15 @@ export const NODES: PlanNode[] = [
   /** Halfway up the Col du Pic, where the Route des Crêtes arrives: set
    *  by the climb's fourth hairpin */
   { id: 'pic-balcony', at: [600, -600], height: 360, snapTo: 'pic-lower' },
+  // The villages perched on the lowland hills, the old town, Les Mas
+  { id: 'saint-pons', at: [1750, 1600], place: 'village' },
+  { id: 'la-garde', at: [-3450, 1600], place: 'village' },
+  { id: 'les-mas', at: [-3100, -500], place: 'village' },
+  { id: 'old-town', at: [-1500, 1950], place: 'village' },
+  /** Over Le Puy's western shoulder */
+  { id: 'puy-pass', at: [-600, -450] },
+  /** Col de la Croix, the low pass at the western end of the range */
+  { id: 'col-croix', at: [-3350, -1300], place: 'col' },
   { id: 'col-ouest', at: [-1150, -1450], height: 430, place: 'col' },
   { id: 'col-pic', at: [1250, -1600], height: 660, place: 'col' },
   { id: 'col-est', at: [3300, -1100], height: 400, place: 'col' },
@@ -233,15 +244,25 @@ export const EDGES: PlanEdge[] = [
     maxGrade: 0.03,
   },
   {
-    id: 'back-road',
+    id: 'back-road-east',
     from: 'harbour-east',
-    to: 'harbour-west',
-    via: [
-      [900, 2450],
-      [300, 2350],
-      [-500, 2550],
-    ],
+    to: 'harbour-north',
+    via: [[900, 2450]],
     maxGrade: 0.04,
+  },
+  {
+    id: 'back-road-west',
+    from: 'harbour-north',
+    to: 'harbour-west',
+    via: [[-500, 2550]],
+    maxGrade: 0.04,
+  },
+  {
+    id: 'harbour-climb',
+    from: 'harbour',
+    to: 'harbour-north',
+    via: [],
+    maxGrade: 0.06,
   },
   // The coast road, clockwise
   {
@@ -342,7 +363,7 @@ export const EDGES: PlanEdge[] = [
   // Inland: the valley, the lake, the vineyards
   {
     id: 'valley-road',
-    from: 'harbour',
+    from: 'harbour-north',
     to: 'valley',
     via: [[200, 1950]],
     maxGrade: 0.05,
@@ -536,6 +557,130 @@ export const EDGES: PlanEdge[] = [
     maxGrade: 0.09,
     ...graded,
   },
+  // The old town, between the harbour, the valley and the lake
+  {
+    id: 'old-harbour',
+    from: 'harbour-west',
+    to: 'old-town',
+    via: [[-1250, 2500]],
+    maxGrade: 0.07,
+  },
+  {
+    id: 'old-valley',
+    from: 'old-town',
+    to: 'valley',
+    via: [[-900, 1650]],
+    maxGrade: 0.07,
+  },
+  {
+    id: 'old-lake',
+    from: 'old-town',
+    to: 'lake-west',
+    via: [[-2000, 1450]],
+    maxGrade: 0.07,
+  },
+  // Saint-Pons on its hill: a road up from each side, short and steep
+  {
+    id: 'pons-south',
+    from: 'harbour-east',
+    to: 'saint-pons',
+    via: [[1650, 2300]],
+    maxGrade: 0.09,
+  },
+  {
+    id: 'pons-west',
+    from: 'saint-pons',
+    to: 'valley',
+    via: [
+      [900, 1700],
+      [300, 1450],
+    ],
+    maxGrade: 0.09,
+  },
+  {
+    id: 'pons-north',
+    from: 'saint-pons',
+    to: 'vineyards',
+    via: [[2000, 1000]],
+    maxGrade: 0.09,
+  },
+  {
+    id: 'pons-east',
+    from: 'saint-pons',
+    to: 'south-east',
+    via: [[2550, 2050]],
+    maxGrade: 0.08,
+  },
+  // Over Le Puy's shoulder, from the valley to the foot of the Pic
+  {
+    id: 'puy-south',
+    from: 'valley',
+    to: 'puy-pass',
+    via: [
+      [-350, 550],
+      [-650, 100],
+    ],
+    maxGrade: 0.1,
+  },
+  {
+    id: 'puy-north',
+    from: 'puy-pass',
+    to: 'pic-foot',
+    via: [[60, -230]],
+    maxGrade: 0.1,
+  },
+  // Les Mas, in the western hills, and the Col de la Croix behind it
+  {
+    id: 'mas-south',
+    from: 'lake-west',
+    to: 'les-mas',
+    via: [[-2700, 0]],
+    maxGrade: 0.08,
+  },
+  {
+    id: 'mas-west',
+    from: 'les-mas',
+    to: 'west',
+    via: [[-4000, -100]],
+    maxGrade: 0.08,
+  },
+  {
+    id: 'mas-croix',
+    from: 'les-mas',
+    to: 'col-croix',
+    via: [[-3250, -950]],
+    maxGrade: 0.09,
+  },
+  {
+    id: 'croix-north',
+    from: 'col-croix',
+    to: 'north-west',
+    via: [[-3450, -1800]],
+    maxGrade: 0.09,
+  },
+  // La Garde on the downs, and the gravel track back to the lake
+  {
+    id: 'garde-south',
+    from: 'beaches',
+    to: 'la-garde',
+    via: [[-3150, 2250]],
+    maxGrade: 0.09,
+  },
+  {
+    id: 'garde-west',
+    from: 'la-garde',
+    to: 'west',
+    via: [[-4050, 1100]],
+    maxGrade: 0.08,
+  },
+  {
+    id: 'garde-track',
+    from: 'la-garde',
+    to: 'lake-west',
+    via: [[-3000, 1000]],
+    maxGrade: 0.1,
+    surface: 'gravel',
+  },
   // La Route des Crêtes: from Col de l'Ouest along the range's southern
   // face, on its contours, to the Pic's balcony
   {
@@ -569,10 +714,143 @@ export interface PlanRoute {
 
 export const ROUTES: PlanRoute[] = [
   {
+    id: 'old-town',
+    nameKey: 'world_route_old_town',
+    kind: 'rolling',
+    legs: [
+      'seafront-west!',
+      'old-harbour',
+      'old-valley',
+      'valley-road!',
+      'harbour-climb!',
+    ],
+  },
+  {
+    id: 'saint-pons',
+    nameKey: 'world_route_saint_pons',
+    kind: 'climb',
+    legs: [
+      'seafront-east',
+      'pons-south',
+      'pons-west',
+      'valley-road!',
+      'harbour-climb!',
+    ],
+  },
+  {
+    id: 'le-puy',
+    nameKey: 'world_route_le_puy',
+    kind: 'climb',
+    legs: [
+      'harbour-climb',
+      'valley-road',
+      'puy-south',
+      'puy-north',
+      'pic-approach!',
+      'valley-road!',
+      'harbour-climb!',
+    ],
+  },
+  {
+    id: 'la-garde',
+    nameKey: 'world_route_la_garde',
+    kind: 'rolling',
+    legs: [
+      'seafront-west!',
+      'beach-road!',
+      'garde-south',
+      'garde-west',
+      'west-coast-south',
+      'beach-road',
+      'seafront-west',
+    ],
+  },
+  {
+    id: 'vineyard-hills',
+    nameKey: 'world_route_vineyard_hills',
+    kind: 'rolling',
+    legs: [
+      'seafront-east',
+      'pons-south',
+      'pons-north',
+      'vineyard-south',
+      'pons-east!',
+      'pons-west',
+      'valley-road!',
+      'harbour-climb!',
+    ],
+  },
+  {
+    id: 'col-croix',
+    nameKey: 'world_route_col_croix',
+    kind: 'climb',
+    legs: [
+      'harbour-climb',
+      'valley-road',
+      'old-valley!',
+      'old-lake',
+      'mas-south',
+      'mas-croix',
+      'croix-north',
+      'west-coast-north',
+      'lake-west-road!',
+      'old-lake!',
+      'old-harbour!',
+      'seafront-west',
+    ],
+  },
+  {
+    id: 'pinede',
+    nameKey: 'world_route_pinede',
+    kind: 'gravel',
+    legs: [
+      'seafront-west!',
+      'old-harbour',
+      'old-lake',
+      'garde-track!',
+      'garde-south!',
+      'beach-road',
+      'seafront-west',
+    ],
+  },
+  {
+    id: 'grand-tour',
+    nameKey: 'world_route_grand_tour',
+    kind: 'epic',
+    legs: [
+      'seafront-east',
+      'pons-south',
+      'pons-north',
+      'col-est-south',
+      'col-est-north',
+      'north-coast-east',
+      'col-pic-north!',
+      'pic-upper!',
+      'pic-lower!',
+      'puy-north!',
+      'puy-south!',
+      'old-valley!',
+      'old-lake',
+      'mas-south',
+      'mas-croix',
+      'croix-north',
+      'west-coast-north',
+      'garde-west!',
+      'garde-south!',
+      'beach-road',
+      'seafront-west',
+    ],
+  },
+  {
     id: 'harbour',
     nameKey: 'world_route_harbour',
     kind: 'flat',
-    legs: ['seafront-east', 'back-road', 'seafront-west'],
+    legs: [
+      'seafront-east',
+      'back-road-east',
+      'back-road-west',
+      'seafront-west',
+    ],
   },
   {
     id: 'beaches',
@@ -580,11 +858,13 @@ export const ROUTES: PlanRoute[] = [
     kind: 'rolling',
     legs: [
       'seafront-east',
-      'back-road',
+      'back-road-east',
+      'back-road-west',
       'beach-road!',
       'downs-road!',
       'lake-road!',
       'valley-road!',
+      'harbour-climb!',
     ],
   },
   {
@@ -592,11 +872,13 @@ export const ROUTES: PlanRoute[] = [
     nameKey: 'world_route_vineyards',
     kind: 'rolling',
     legs: [
+      'harbour-climb',
       'valley-road',
       'vineyard-road',
       'vineyard-south',
       'south-coast-east!',
-      'back-road',
+      'back-road-east',
+      'back-road-west',
       'seafront-west',
     ],
   },
@@ -605,6 +887,7 @@ export const ROUTES: PlanRoute[] = [
     nameKey: 'world_route_col_ouest',
     kind: 'climb',
     legs: [
+      'harbour-climb',
       'valley-road',
       'lake-road',
       'col-ouest-south',
@@ -621,6 +904,7 @@ export const ROUTES: PlanRoute[] = [
     nameKey: 'world_route_col_pic',
     kind: 'climb',
     legs: [
+      'harbour-climb',
       'valley-road',
       'pic-approach',
       'pic-lower',
@@ -631,6 +915,7 @@ export const ROUTES: PlanRoute[] = [
       'col-est-south!',
       'vineyard-road!',
       'valley-road!',
+      'harbour-climb!',
     ],
   },
   {
@@ -638,6 +923,7 @@ export const ROUTES: PlanRoute[] = [
     nameKey: 'world_route_col_est',
     kind: 'climb',
     legs: [
+      'harbour-climb',
       'valley-road',
       'vineyard-road',
       'col-est-south',
@@ -645,7 +931,8 @@ export const ROUTES: PlanRoute[] = [
       'east-corniche!',
       'east-coast!',
       'south-coast-east!',
-      'back-road',
+      'back-road-east',
+      'back-road-west',
       'seafront-west',
     ],
   },
@@ -654,6 +941,7 @@ export const ROUTES: PlanRoute[] = [
     nameKey: 'world_route_crests',
     kind: 'epic',
     legs: [
+      'harbour-climb',
       'valley-road',
       'lake-road',
       'col-ouest-south',
@@ -665,6 +953,7 @@ export const ROUTES: PlanRoute[] = [
       'col-ouest-south!',
       'lake-road!',
       'valley-road!',
+      'harbour-climb!',
     ],
   },
   {
@@ -698,6 +987,7 @@ export const ROUTES: PlanRoute[] = [
       'vineyard-east!',
       'vineyard-road!',
       'valley-road!',
+      'harbour-climb!',
     ],
   },
   {
@@ -705,6 +995,7 @@ export const ROUTES: PlanRoute[] = [
     nameKey: 'world_route_three_cols',
     kind: 'epic',
     legs: [
+      'harbour-climb',
       'valley-road',
       'lake-road',
       'col-ouest-south',
@@ -720,7 +1011,8 @@ export const ROUTES: PlanRoute[] = [
       'east-corniche!',
       'east-coast!',
       'south-coast-east!',
-      'back-road',
+      'back-road-east',
+      'back-road-west',
       'seafront-west',
     ],
   },
