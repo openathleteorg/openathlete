@@ -1505,48 +1505,52 @@ export function buildBike(spec: BikeSpec): BikeModel {
       ),
       accent,
     );
-    // The hood: lever body on the bar's forward bend, a peak, the blade
+    // The hood: the lever's body clamped over the bar where it turns down,
+    // long and a little waisted, rising to the horn at its front; the
+    // blade hanging from under the horn, following the drop down
     const c = lay.barClamp;
     const w = lay.barWidth / 2;
-    const hoodFrom = v3(c.x + 0.045, c.y + 0.004, side * w);
-    const hoodPeak = v3(c.x + 0.112, c.y + 0.03, side * w);
+    const at = (x: number, y: number, dz = 0) =>
+      v3(c.x + x, c.y + y, side * (w + dz));
+    const hoodColour = srgb(0x1a1b1f);
     frame.add(
       'black',
       sweep(
-        [hoodFrom, v3(c.x + 0.08, c.y + 0.02, side * w), hoodPeak],
-        (t) =>
-          rounded(
-            0.027,
-            lerp(0.03, 0.022, t) + 0.012 * Math.sin(t * Math.PI),
-            0.01,
-            4,
-          ),
-        { caps: true },
+        [at(0.05, -0.005), at(0.075, -0.001), at(0.1, 0.006), at(0.118, 0.013)],
+        (t) => {
+          // Wrapping the bar at its back, a waist for the hand, fuller at
+          // the front where the lever's mechanism is
+          const waist = 1 - 0.12 * Math.sin(Math.PI * Math.min(1, t * 1.6));
+          const height = lerp(0.032, 0.038, smooth(0.5, 1, t)) * waist;
+          const width = lerp(0.03, 0.026, t) * waist;
+          return rounded(width, height, Math.min(width, height) * 0.42, 5);
+        },
+        { caps: true, dome: 0.8 },
       ),
+      hoodColour,
     );
-    // The peak: the hood's horn, rounded off forward and up
+    // The horn: up and a little forward off the front, rounded off
     frame.add(
       'black',
       sweep(
-        [
-          hoodPeak.clone().add(v3(-0.006, -0.004)),
-          hoodPeak.clone().add(v3(0.002, 0.006)),
-          hoodPeak.clone().add(v3(0.004, 0.014)),
-        ],
-        (t) => rounded(lerp(0.024, 0.012, t), lerp(0.022, 0.01, t), 0.005, 3),
-        { caps: true },
+        [at(0.112, 0.016), at(0.124, 0.03), at(0.128, 0.039)],
+        (t) => rounded(lerp(0.022, 0.014, t), lerp(0.026, 0.012, t), 0.005, 4),
+        { caps: true, dome: 1 },
       ),
+      hoodColour,
     );
+    // The blade, from inside the body's front down along the drop
     frame.add(
       'alloy',
       sweep(
         [
-          v3(c.x + 0.1, c.y + 0.0, side * w),
-          v3(c.x + 0.112, c.y - 0.045, side * w),
-          v3(c.x + 0.098, c.y - 0.1, side * (w + lay.flare * 0.6)),
+          at(0.112, -0.002),
+          at(0.122, -0.03),
+          at(0.117, -0.065, lay.flare * 0.3),
+          at(0.1, -0.1, lay.flare * 0.6),
         ],
-        (t) => rounded(0.011, lerp(0.02, 0.014, t), 0.005, 3),
-        { caps: true },
+        (t) => rounded(lerp(0.012, 0.009, t), lerp(0.02, 0.013, t), 0.004, 4),
+        { caps: true, dome: 1 },
       ),
       aero ? srgb(0x1b1c20) : undefined,
     );
@@ -1570,11 +1574,11 @@ export function buildBike(spec: BikeSpec): BikeModel {
   const railY = saddle.y - 0.05;
   frame.add(
     'black',
-    box(0.054, 0.009, 0.054, 0.003).translate(postTop.x, railY - 0.0075, 0),
+    box(0.04, 0.008, 0.05, 0.0035).translate(postTop.x, railY - 0.007, 0),
   );
   frame.add(
     'black',
-    box(0.046, 0.0065, 0.054, 0.0025).translate(postTop.x, railY + 0.0058, 0),
+    box(0.034, 0.005, 0.05, 0.002).translate(postTop.x, railY + 0.0055, 0),
   );
   for (const dx of [-0.016, 0.016])
     frame.add(
@@ -1629,43 +1633,55 @@ export function buildBike(spec: BikeSpec): BikeModel {
       srgb(0x9a9da3),
     );
   }
-  // The shell: wide at the back, a long narrow nose, a dome on top
+  // The shell: a thin cambered shell, its back wide with rounded corners
+  // kicking up a little, a gentle dip where the sit bones go, the wings
+  // falling away at the sides, then a long narrow nose, level
   const saddleAt = (t: number) => {
     const x = saddle.x - 0.1 + t * 0.27;
-    const lift = 0.004 * (1 - t) - 0.006 * smooth(0.7, 1, t);
-    return v3(x, saddle.y - 0.014 + lift);
+    const kick = 0.006 * (1 - smooth(0, 0.3, t));
+    const dip =
+      -0.003 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.15) / 0.55)));
+    const tip = -0.004 * smooth(0.85, 1, t);
+    return v3(x, saddle.y - 0.014 + kick + dip + tip);
   };
   const saddleWidth = (t: number) =>
     t < 0.35
-      ? lerp(0.13, 0.142, smooth(0, 0.35, t))
-      : lerp(0.142, 0.034, smooth(0.35, 0.92, t));
+      ? lerp(0.1, 0.142, Math.sin((Math.PI / 2) * Math.min(1, t / 0.2)))
+      : lerp(0.142, 0.03, smooth(0.35, 0.92, t));
   frame.add(
     'saddle',
     sweep(
-      Array.from({ length: 12 }, (_, i) => saddleAt(i / 11)),
+      Array.from({ length: 16 }, (_, i) => saddleAt(i / 15)),
       (t) => {
-        const w = saddleWidth(t) * (t < 0.02 ? 0.92 : 1);
-        const h = lerp(0.03, 0.022, t);
-        return Array.from({ length: 24 }, (_, k) => {
-          const a = (k / 24) * Math.PI * 2;
+        const w = saddleWidth(t);
+        const h = lerp(0.022, 0.015, t);
+        // How far the sides fall away: most over the wide back
+        const wing = 0.007 * (1 - smooth(0.3, 0.75, t));
+        return Array.from({ length: 28 }, (_, k) => {
+          const a = (k / 28) * Math.PI * 2;
           const c = Math.cos(a);
           const s = Math.sin(a);
-          // Flat on top, rounded down at the sides, open below
-          return [
-            Math.sign(c) * Math.abs(c) ** 0.55 * (w / 2),
-            (Math.sign(s) * Math.abs(s) ** (s > 0 ? 0.45 : 0.9) * h) / 2,
-          ] as [number, number];
+          const x = Math.sign(c) * Math.abs(c) ** 0.45 * (w / 2);
+          const y =
+            s > 0
+              ? (s ** 0.4 * h) / 2 - wing * Math.abs(c) ** 3
+              : (-((-s) ** 1.6) * h) / 2 - wing * Math.abs(c) ** 3 * 0.6;
+          return [x, y] as [number, number];
         });
       },
-      { caps: true },
+      { caps: true, dome: 1 },
     ),
   );
   for (const side of [1, -1]) {
+    // Each rail's ends go up into the shell's underside, behind and in
+    // the nose
+    const back = saddleAt(0.1);
+    const nose = saddleAt(0.82);
     const rail = [
-      v3(saddle.x - 0.08, saddle.y - 0.024, side * 0.035),
+      v3(back.x, back.y - 0.002, side * 0.034),
       v3(saddle.x - 0.03, saddle.y - 0.05, side * 0.021),
       v3(saddle.x + 0.06, saddle.y - 0.05, side * 0.021),
-      v3(saddle.x + 0.13, saddle.y - 0.026, side * 0.012),
+      v3(nose.x, nose.y - 0.002, side * 0.01),
     ];
     frame.add(
       'alloy',
