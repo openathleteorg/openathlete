@@ -15,6 +15,8 @@ import {
 import { meshBody } from './body';
 import { meshHand, meshShoe, mirrorZ, shoeSoleTop } from './extremities';
 import { glassesGeometry, helmetGeometry } from './gear';
+import { cardGeometry, hairCardMaterial } from './hair';
+import { carded, hairCards } from './hair-styles';
 import {
   eyeGeometry,
   eyes,
@@ -186,9 +188,25 @@ export function buildRider(spec: RiderSpec): RiderModel {
     min: [-0.2 * k, -0.16 * k, -0.15 * k] as [number, number, number],
     max: [0.2 * k, 0.26 * k, 0.15 * k] as [number, number, number],
   };
+  // Styles drawn with cards (see hair-styles.ts), the others sculpted
+  if (carded(spec.hair.style)) {
+    const cards = cached(
+      `hair-cards|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}`,
+      () => cardGeometry(hairCards(spec.hair.style, spec.helmet.style), k),
+    );
+    const mesh = attach(
+      BONE.head,
+      new THREE.Mesh(cards, own(hairCardMaterial(spec.hair.colour))),
+      'hair',
+    );
+    // Its cards' shadows would be solid strips: the scalp's paint and
+    // the cards' own shading darken it enough
+    mesh.castShadow = false;
+  }
   const hair = cached(
     `hair|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}`,
     () => {
+      if (carded(spec.hair.style)) return null;
       const sculpture = sculptHair(spec.hair.style, spec.helmet.style, k);
       return sculpture
         ? meshTagged(

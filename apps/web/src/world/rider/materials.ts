@@ -356,6 +356,9 @@ export function headMaterial(spec: RiderSpec, k: number) {
         ? 1
         : 0,
     },
+    // Under hair with some length the scalp is in its shade: painted
+    // darker there, so it never shows lighter between the locks
+    uUnder: { value: ['bald', 'buzz'].includes(spec.hair.style) ? 0 : 1 },
     // The mouth: its half-width, the lips' fullness, its height (k = 1)
     uMouth: {
       value: new THREE.Vector3(
@@ -413,7 +416,7 @@ varying vec4 vRegion;
 varying vec3 vLocal;
 varying vec3 vLocalNormal;
 uniform vec3 uSkin, uHair;
-uniform float uK, uScalp, uFade;
+uniform float uK, uScalp, uFade, uUnder;
 uniform vec2 uStubble;
 ${HAIRLINE_GLSL}
 uniform vec3 uMouth, uNose;
@@ -422,7 +425,8 @@ uniform float uLash;
 uniform vec2 uBrow;
 float riderSkin = 1.0;
 float riderLash = 0.0;
-float riderBrow = 0.0;`,
+float riderBrow = 0.0;
+float riderUnder = 0.0;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -618,7 +622,12 @@ float riderBrow = 0.0;`,
     float density = edge * mix(1.0, 0.3 + 0.7 * sqrt(rise), uFade);
     float dots = riderNoise(p.xz * 2600.0 + p.y * 1700.0);
     vec3 cropped = uHair * (0.42 + 0.3 * dots);
-    c = mix(c, cropped, clamp(density * (0.88 + 0.2 * dots), 0.0, 1.0) * uScalp * (1.0 - vRegion.x));
+    float deep = mix(edge, smoothstep(hl.y - 0.008, hl.y + 0.014, p.y), uFade);
+    // Deep under the hair: the shade between its locks, solid
+    float under = uUnder * deep;
+    riderUnder = under * uScalp;
+    cropped = mix(cropped, uHair * 0.1, under);
+    c = mix(c, cropped, clamp(density * (0.88 + 0.2 * dots) + under, 0.0, 1.0) * uScalp * (1.0 - vRegion.x));
   }
   // The brows' hairs: strokes along them, lighter and darker
   c *= 1.0 - vRegion.y * 0.25 * riderNoise(vec2(p.z * 1400.0, p.y * 300.0));
@@ -629,7 +638,18 @@ float riderBrow = 0.0;`,
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 // Hair and lashes are matt, not skin
-roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w + riderLash + riderBrow, 0.0, 1.0));`,
+roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w + riderLash + riderBrow + riderUnder, 0.0, 1.0));`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+// The scalp under hair is the hair's shade, with no skin's shine: its
+// sheen showed pale between the locks
+material.specularColor *= 1.0 - riderUnder;
+material.specularF90 *= 1.0 - riderUnder;
+#ifdef USE_SHEEN
+material.sheenColor *= 1.0 - riderUnder;
+#endif`,
       )
       .replace(
         '#include <emissivemap_fragment>',

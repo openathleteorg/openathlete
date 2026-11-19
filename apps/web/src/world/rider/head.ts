@@ -295,6 +295,18 @@ const forehead = (k: number, grow: number) =>
     [(0.04 + grow) * k, (0.05 + grow) * k, (0.07 + grow) * k],
   );
 
+/**
+ * The scalp hair grows from, k = 1: the cranium and the forehead's front.
+ * Signed distance, m
+ */
+export function scalpDistance(): (x: number, y: number, z: number) => number {
+  const head = cranium(1);
+  const skull = ellipsoid(head.c, head.r);
+  const brow = forehead(1, 0);
+  return (x, y, z) =>
+    smin(skull.distance(x, y, z), brow.distance(x, y, z), 0.03);
+}
+
 export const scaled = (v: Vec3, k: number): Vec3 => [
   v[0] * k,
   v[1] * k,
