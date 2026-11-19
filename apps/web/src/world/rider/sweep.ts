@@ -121,6 +121,12 @@ export interface SweepOptions {
   lateral?: THREE.Vector3;
   /** Cap both ends */
   caps?: boolean;
+  /**
+   * How far the caps dome out, over the section's smaller half-size: 0 a
+   * flat cut, 1 a full half-round. Rounded by default: a part's end is
+   * moulded or machined, never sawn off
+   */
+  dome?: number;
   /** Colour of the surface at a fraction t along the path */
   colour?: (t: number) => THREE.Color;
   /** Fractions where the colour changes sharply: rings doubled there */
@@ -155,6 +161,41 @@ export function sweep(
     stations.push({ t: b, colourAt: b + 1e-4 });
   }
   stations.sort((a, b) => a.t - b.t || a.colourAt - b.colourAt);
+  // The domes: rings past each end, shrinking towards the axis
+  const dome = options.caps ? (options.dome ?? 0.45) : 0;
+  const ends: { scale: number; push: number }[] = stations.map(() => ({
+    scale: 1,
+    push: 0,
+  }));
+  if (dome > 0) {
+    const DOME = 5;
+    const halfOf = (t: number) => {
+      const sec = section(t);
+      let lo = Infinity;
+      for (const [x, y] of sec) lo = Math.min(lo, Math.hypot(x, y));
+      return lo;
+    };
+    const head: typeof stations = [];
+    const tail: typeof stations = [];
+    const headEnds: typeof ends = [];
+    const tailEnds: typeof ends = [];
+    const d0 = halfOf(0) * dome;
+    const d1 = halfOf(1) * dome;
+    for (let k = DOME; k >= 1; k -= 1) {
+      const a = (Math.PI / 2) * (k / (DOME + 0.35));
+      head.push({ t: 0, colourAt: 0 });
+      headEnds.push({ scale: Math.cos(a), push: -d0 * Math.sin(a) });
+    }
+    for (let k = 1; k <= DOME; k += 1) {
+      const a = (Math.PI / 2) * (k / (DOME + 0.35));
+      tail.push({ t: 1, colourAt: 1 });
+      tailEnds.push({ scale: Math.cos(a), push: d1 * Math.sin(a) });
+    }
+    stations.unshift(...head);
+    stations.push(...tail);
+    ends.unshift(...headEnds);
+    ends.push(...tailEnds);
+  }
   const lateral = options.lateral ?? new THREE.Vector3(0, 0, 1);
   // Sections may change shape along the way (round to airfoil): each is
   // resampled to the most points any of them has
@@ -171,9 +212,12 @@ export function sweep(
   const across = new THREE.Vector3();
   const square = new THREE.Vector3();
   const previous = new THREE.Vector3();
-  for (const station of stations) {
+  for (let si = 0; si < stations.length; si += 1) {
+    const station = stations[si];
+    const { scale, push } = ends[si];
     const p = curve.getPointAt(station.t);
     curve.getTangentAt(station.t, tangent);
+    p.addScaledVector(tangent, push);
     // The first ring faces `lateral`; each next one carries the previous
     // ring's frame along (parallel transport), so a tube that turns
     // towards `lateral` never flips or twists
@@ -189,7 +233,9 @@ export function sweep(
     ringStarts.push(positions.length / 3);
     // The seam point repeated: the uv wraps cleanly, normals are welded after
     for (let k = 0; k <= points; k += 1) {
-      const [a, b] = shape[k % points];
+      const [a0, b0] = shape[k % points];
+      const a = a0 * scale;
+      const b = b0 * scale;
       positions.push(
         p.x + across.x * a + square.x * b,
         p.y + across.y * a + square.y * b,
@@ -201,7 +247,11 @@ export function sweep(
   }
   const indices: number[] = [];
   for (let r = 0; r + 1 < stations.length; r += 1) {
-    if (stations[r + 1].t - stations[r].t < 1e-6) continue;
+    if (
+      stations[r + 1].t - stations[r].t < 1e-6 &&
+      ends[r + 1].push === ends[r].push
+    )
+      continue;
     const a0 = ringStarts[r];
     const b0 = ringStarts[r + 1];
     for (let k = 0; k < points; k += 1)
@@ -216,7 +266,7 @@ export function sweep(
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  weld(geometry, stations.length, points, ringStarts, stations);
+  weld(geometry, stations.length, points, ringStarts, stations, ends);
   if (options.caps)
     return addCaps(geometry, curve, stations, ringStarts, points);
   return geometry;
@@ -232,6 +282,7 @@ function weld(
   points: number,
   starts: number[],
   stations: { t: number }[],
+  ends: { push: number }[],
 ) {
   const normals = geometry.getAttribute('normal') as THREE.BufferAttribute;
   const n = new THREE.Vector3();
@@ -246,7 +297,10 @@ function weld(
   };
   for (let r = 0; r < rings; r += 1) join(starts[r], starts[r] + points);
   for (let r = 0; r + 1 < rings; r += 1)
-    if (stations[r + 1].t - stations[r].t < 1e-6)
+    if (
+      stations[r + 1].t - stations[r].t < 1e-6 &&
+      ends[r + 1].push === ends[r].push
+    )
       for (let k = 0; k <= points; k += 1)
         join(starts[r] + k, starts[r + 1] + k);
 }
@@ -267,7 +321,14 @@ function addCaps(
   for (const end of [0, stations.length - 1]) {
     const t = stations[end].t;
     const normal = curve.getTangentAt(t).multiplyScalar(end ? 1 : -1);
-    const centre = curve.getPointAt(t);
+    // The ring's own middle: past a dome, beyond the path's end
+    const centre = new THREE.Vector3();
+    for (let k = 0; k < points; k += 1) {
+      const v = (starts[end] + k) * 3;
+      centre.x += positions[v] / points;
+      centre.y += positions[v + 1] / points;
+      centre.z += positions[v + 2] / points;
+    }
     const first = positions.length / 3;
     positions.push(centre.x, centre.y, centre.z);
     normals.push(normal.x, normal.y, normal.z);
