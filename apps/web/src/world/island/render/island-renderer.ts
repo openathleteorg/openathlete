@@ -274,6 +274,8 @@ export class IslandRenderer implements WorldView {
     if (this.scenery) this.scenery.object.visible = this.options.scenery;
     if (this.grass) this.grass.object.visible = this.options.grass;
     this.scene.fog = this.options.fog ? this.fog : null;
+    // Occlusion, bloom and grade, or the scene straight to the screen
+    this.post.enabled = this.options.post;
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio, this.options.pixelRatio),
     );

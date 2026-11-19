@@ -381,9 +381,55 @@ function ribbons(
           a + across.length,
         );
       }
-    geometries.push(surface(positions, uvs, infos, indices));
+    const geometry = surface(positions, uvs, infos, indices);
+    smoothNormals(geometry, road, across.length);
+    geometries.push(geometry);
   }
   return geometries;
+}
+
+/** Half the length of road a row's slope is measured over, m */
+const SLOPE_REACH = 4;
+
+/**
+ * A ribbon's normals from its slope measured over several metres, the
+ * same across the road: the baked heights step a little from one sample
+ * to the next, and normals from the triangles tilted row by row, which a
+ * low sun drew as bands across the road
+ */
+function smoothNormals(
+  geometry: THREE.BufferGeometry,
+  road: RoadSegment,
+  columns: number,
+) {
+  const n = road.xs.length;
+  const normals = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const flip = normals.getY(0) < 0 ? -1 : 1;
+  let a = 0;
+  let b = 0;
+  const tangent = new THREE.Vector3();
+  const left = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  for (let k = 0; k < n; k += 1) {
+    const d = road.distances[k];
+    while (a < k && road.distances[a] < d - SLOPE_REACH) a += 1;
+    while (b < n - 1 && road.distances[b + 1] <= d + SLOPE_REACH) b += 1;
+    const i = Math.min(a, Math.max(0, k - 1));
+    const j = Math.max(b, Math.min(n - 1, k + 1));
+    tangent.set(
+      road.xs[j] - road.xs[i],
+      road.ys[j] - road.ys[i],
+      road.zs[j] - road.zs[i],
+    );
+    if (tangent.lengthSq() < 1e-8) continue;
+    tangent.normalize();
+    left.set(tangent.z, 0, -tangent.x).normalize();
+    normal.crossVectors(tangent, left).normalize();
+    if (normal.y * flip < 0) normal.negate();
+    for (let c = 0; c < columns; c += 1)
+      normals.setXYZ(k * columns + c, normal.x, normal.y, normal.z);
+  }
+  normals.needsUpdate = true;
 }
 
 /** A geometry from its arrays, its faces turned to the sky */
