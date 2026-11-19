@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { type Standing } from '../../rider/anatomy';
+import { reduce } from '../../rider/detail';
 import {
   BEARDS,
   FACES,
@@ -13,6 +14,7 @@ import {
 import { buildRider } from '../../rider/rider';
 import { rng } from '../../scene/random';
 import type { ModelPart, NatureSet } from './kit';
+import { islandUniforms } from './shared';
 
 /**
  * The people by the road (the fans on the cols, the villagers) drawn as the
@@ -26,14 +28,56 @@ import type { ModelPart, NatureSet } from './kit';
  * where each point stands now as `posed`, which the shader draws.
  */
 
-/** Figures: looks crossed with the ways of standing */
-const STANDS: Standing[] = ['cheer', 'clap', 'watch', 'wave', 'cheer', 'watch'];
+/** Figures: looks crossed with the ways of standing; 'flag' waves one */
+type Stand = Standing | 'flag';
+const STANDS: Stand[] = ['cheer', 'clap', 'flag', 'wave', 'cheer', 'flag'];
+
+/** The flags fans wave on the cols: France, Italy, Belgium, Spain, Basque Country */
+const FLAGS: [number, number, number, 'v' | 'h'][] = [
+  [0x1f3f9a, 0xf6f4ee, 0xd8323a, 'v'],
+  [0x1f8a46, 0xf6f4ee, 0xd8323a, 'v'],
+  [0x1c1d22, 0xf2c230, 0xd8323a, 'v'],
+  [0xc8202b, 0xf2c230, 0xc8202b, 'h'],
+];
 const FIGURES = 12;
 
 export const FAN_MODELS = Array.from({ length: FIGURES }, (_, i) => `Fan_${i}`);
 
+/**
+ * The fans' life, in the vertex shader, each fan on its own beat (from
+ * where it stands): raised arms swing about the shoulder, a flag with its
+ * pole, the cloth rippling on top; the cheering ones hop. Both the figure
+ * and its shadow move
+ */
+const FAN_MOTION = /* glsl */ `
+{
+  #ifdef USE_INSTANCING
+  vec2 at = instanceMatrix[3].xz;
+  #else
+  vec2 at = vec2(0.0);
+  #endif
+  float phase = fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453) * 6.283;
+  float t = uFanTime * 3.2 + phase;
+  // Raised arms: what is above the shoulders and out to the side
+  float arm = smoothstep(1.38, 1.62, posed.y) * smoothstep(0.13, 0.22, abs(posed.x));
+  vec2 pivot = vec2(sign(posed.x) * 0.19, 1.4);
+  float swing = sin(t) * 0.3 * arm;
+  vec2 d = transformed.xy - pivot;
+  float c = cos(swing);
+  float s = sin(swing);
+  transformed.xy = pivot + vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+  // The cloth: rippling more towards its free end
+  transformed.z += sin(t * 1.7 - posed.x * 6.0) * 0.07 * cloth;
+  // Hopping, the cheering ones (both arms up)
+  transformed.y += max(0.0, sin(t * 0.9)) * 0.06 * hop;
+}
+`;
+
 /** Draws a material's points where the figure stands, not at rest */
 function posed<M extends THREE.Material>(material: M): M {
+  // Once: a material the figure's two hands, feet or eyes share is met twice
+  if (material.userData.posed) return material;
+  material.userData.posed = true;
   const base = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
@@ -41,7 +85,7 @@ function posed<M extends THREE.Material>(material: M): M {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec3 posed;\nattribute vec3 posedNormal;',
+        '#include <common>\nattribute vec3 posed;\nattribute vec3 posedNormal;\nattribute float cloth;\nattribute float hop;',
       )
       .replace(
         '#include <defaultnormal_vertex>',
@@ -49,8 +93,15 @@ function posed<M extends THREE.Material>(material: M): M {
       )
       .replace(
         '#include <project_vertex>',
-        'transformed = posed;\n#include <project_vertex>',
+        `transformed = posed;
+${FAN_MOTION}
+#include <project_vertex>`,
       );
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      '#include <common>\nuniform float uFanTime;',
+    );
+    shader.uniforms.uFanTime = islandUniforms.uTime;
   };
   material.customProgramCacheKey = () => `${key}|posed`;
   return material;
@@ -62,16 +113,26 @@ function posedDepth(): THREE.MeshDepthMaterial {
     depthPacking: THREE.RGBADepthPacking,
   });
   depth.onBeforeCompile = (shader) => {
+    shader.uniforms.uFanTime = islandUniforms.uTime;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 posed;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 posed;\nattribute float cloth;\nattribute float hop;\nuniform float uFanTime;',
+      )
       .replace(
         '#include <project_vertex>',
-        'transformed = posed;\n#include <project_vertex>',
+        `transformed = posed;\n${FAN_MOTION}\n#include <project_vertex>`,
       );
   };
   depth.customProgramCacheKey = () => 'fan-depth';
   return depth;
 }
+
+/** Their tops: the riders' colours and everyday ones, each its own */
+const TOPS = [
+  0xe63946, 0x2a9d8f, 0xf4d35e, 0x3a6ea5, 0xf6f4ee, 0xf28c28, 0x16171c,
+  0x4cffa9, 0xd078f7, 0x8a9bb0, 0x2f7fe0, 0xc9b994,
+] as const;
 
 /** A figure's look: casual colours on the riders' sculpture */
 function lookFor(index: number) {
@@ -85,7 +146,7 @@ function lookFor(index: number) {
     hair,
     hairColour: one(HAIR_COLOURS),
     beard: one(BEARDS),
-    jersey: JERSEY_COLOURS[(index * 3) % JERSEY_COLOURS.length],
+    jersey: JERSEY_COLOURS[0],
     design: random() < 0.6 ? 'plain' : 'band',
     helmet: 0xf4f4f0,
     bike: 0x13205f,
@@ -94,6 +155,7 @@ function lookFor(index: number) {
   return {
     ...spec,
     helmet: { ...spec.helmet, style: 'none' as const },
+    jersey: { ...spec.jersey, primary: TOPS[index % TOPS.length] },
     glasses:
       random() < 0.3
         ? { ...spec.glasses, style: 'wrap' as const, lens: 0x1c1d22 }
@@ -104,20 +166,132 @@ function lookFor(index: number) {
       colour: [0x2f4a6e, 0x3d3d3d, 0x6b5b45, 0xc9b994][index % 4],
     },
     socks: { ...spec.socks, length: 'low' as const },
+    // Bare hands
+    gloves: null,
   };
 }
 
+/** A flag on its pole, held at `hand`, the cloth out to the side `side` */
+function flagGeometry(
+  hand: THREE.Vector3,
+  side: number,
+  colours: (typeof FLAGS)[number],
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const colour: number[] = [];
+  const cloths: number[] = [];
+  const push = (p: number[], c: THREE.Color, cloth: number) => {
+    positions.push(...p);
+    colour.push(c.r, c.g, c.b);
+    cloths.push(cloth);
+  };
+  // The pole: a thin square shaft from below the fist to well above it
+  const pole = new THREE.Color(0x8a6a48);
+  const r = 0.012;
+  const y0 = hand.y - 0.25;
+  const y1 = hand.y + 1.1;
+  const corners = [
+    [r, r],
+    [-r, r],
+    [-r, -r],
+    [r, -r],
+  ];
+  for (let c = 0; c < 4; c += 1) {
+    const [ax, az] = corners[c];
+    const [bx, bz] = corners[(c + 1) % 4];
+    const quad = [
+      [hand.x + ax, y0, hand.z + az],
+      [hand.x + bx, y0, hand.z + bz],
+      [hand.x + bx, y1, hand.z + bz],
+      [hand.x + ax, y1, hand.z + az],
+    ];
+    for (const i of [0, 1, 2, 0, 2, 3]) push(quad[i], pole, 0);
+  }
+  // The cloth: three bands, a grid so it can ripple
+  const [c0, c1, c2, way] = colours;
+  const bands = [c0, c1, c2].map((hex) => new THREE.Color(hex));
+  const width = 0.9;
+  const height = 0.6;
+  const columns = 9;
+  const rows = 3;
+  for (let i = 0; i < columns; i += 1)
+    for (let j = 0; j < rows; j += 1) {
+      const u0 = i / columns;
+      const u1 = (i + 1) / columns;
+      const v0 = j / rows;
+      const v1 = (j + 1) / rows;
+      const band =
+        way === 'v'
+          ? bands[Math.floor(u0 * 3 + 1e-6)]
+          : bands[j === 1 ? 1 : j === 0 ? 2 : 0];
+      const at = (u: number, v: number) => [
+        hand.x + side * u * width,
+        y1 - 0.02 - v * height,
+        hand.z,
+      ];
+      const quad = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+      const free = [u0, u1, u1, u0];
+      for (const k of [0, 1, 2, 0, 2, 3]) push(quad[k], band, free[k]);
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+  geometry.setAttribute('cloth', new THREE.Float32BufferAttribute(cloths, 1));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** The figure's flag material: plain colours, both faces */
+const flagMaterial = () =>
+  new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.85,
+    side: THREE.DoubleSide,
+  });
+
+/** The baked figure: its parts near, and the same far, reduced to a few hundred triangles */
+interface Baked {
+  near: ModelPart[];
+  far: ModelPart[];
+}
+
 /** One figure, baked: its parts, a geometry and a material each */
-function bakeFigure(index: number): ModelPart[] {
+function bakeFigure(index: number): Baked {
   const spec = lookFor(index);
   const rider = buildRider(spec as Parameters<typeof buildRider>[0], 'game');
-  rider.stand(STANDS[index % STANDS.length]);
+  const stand = STANDS[index % STANDS.length];
+  rider.stand(stand === 'flag' ? 'wave' : stand);
   rider.object.updateMatrixWorld(true);
   const depth = posedDepth();
-  const parts: ModelPart[] = [];
+  const near: ModelPart[] = [];
+  const far: ModelPart[] = [];
   const point = new THREE.Vector3();
+  const hop = stand === 'cheer' ? 1 : 0;
   // Turned to face +z, as the island's figures do (they face the road)
   const turn = new THREE.Matrix4().makeRotationY(-Math.PI / 2);
+  const finish = (geometry: THREE.BufferGeometry, count: number) => {
+    if (!geometry.getAttribute('cloth'))
+      geometry.setAttribute(
+        'cloth',
+        new THREE.BufferAttribute(new Float32Array(count), 1),
+      );
+    geometry.setAttribute(
+      'hop',
+      new THREE.BufferAttribute(new Float32Array(count).fill(hop), 1),
+    );
+    // Bounds where it stands, for the shadows' and the culling's sake
+    geometry.boundingSphere = new THREE.Sphere(
+      new THREE.Vector3(0, 1.1, 0),
+      1.6,
+    );
+    geometry.boundingBox = new THREE.Box3(
+      new THREE.Vector3(-1.2, 0, -0.8),
+      new THREE.Vector3(1.2, 3.2, 0.8),
+    );
+  };
   rider.object.traverse((child) => {
     if (!(child instanceof THREE.Mesh) || !child.visible) return;
     const source = child.geometry as THREE.BufferGeometry;
@@ -139,40 +313,67 @@ function bakeFigure(index: number): ModelPart[] {
     geometry.deleteAttribute('skinWeight');
     geometry.setAttribute('posed', new THREE.BufferAttribute(placed, 3));
     geometry.setAttribute('posedNormal', shape.getAttribute('normal'));
-    // Bounds where it stands, for the shadows' and the culling's sake
-    geometry.boundingSphere = new THREE.Sphere(
-      new THREE.Vector3(0, 0.9, 0),
-      1.2,
-    );
-    geometry.boundingBox = new THREE.Box3(
-      new THREE.Vector3(-0.8, 0, -0.8),
-      new THREE.Vector3(0.8, 2.2, 0.8),
-    );
+    finish(geometry, count);
     const materials = Array.isArray(child.material)
       ? child.material
       : [child.material];
+    // Far off, the eyes and the glasses are a pixel: left out
+    const small = child.name === 'eye' || child.name.startsWith('glasses');
+    const reduced = small
+      ? null
+      : reduce(geometry, {
+          triangles: Math.max(16, Math.round(triangles(geometry) * 0.06)),
+          error: 0.05,
+          sloppy: true,
+        });
     for (const m of materials) {
       const material = posed(m as THREE.Material);
       material.userData.depth = depth;
-      parts.push({ geometry, material });
+      near.push({ geometry, material });
+      if (reduced) far.push({ geometry: reduced, material });
     }
   });
-  return parts;
+  if (stand === 'flag') {
+    // In the raised (left) hand, the cloth flying outwards
+    const hand = rider.object.getObjectByName('handL');
+    if (hand) {
+      const at = new THREE.Vector3()
+        .setFromMatrixPosition(hand.matrixWorld)
+        .applyMatrix4(turn);
+      const geometry = flagGeometry(
+        at,
+        Math.sign(at.x) || 1,
+        FLAGS[index % FLAGS.length],
+      );
+      const count = geometry.getAttribute('position').count;
+      geometry.setAttribute('posed', geometry.getAttribute('position'));
+      geometry.setAttribute('posedNormal', geometry.getAttribute('normal'));
+      finish(geometry, count);
+      const material = posed(flagMaterial());
+      material.userData.depth = depth;
+      near.push({ geometry, material });
+      far.push({ geometry, material });
+    }
+  }
+  return { near, far };
 }
 
+const triangles = (g: THREE.BufferGeometry) =>
+  (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+
 /**
- * The figures, near only: the island's old, simpler fans take over in the
- * distance, where a face is a few pixels (see island-renderer)
+ * The figures: whole close by, reduced to a few hundred triangles in the
+ * distance, where a face is a few pixels
  */
 export function fanSet(): NatureSet {
   const set: NatureSet = new Map();
   for (let i = 0; i < FIGURES; i += 1) {
-    const parts = bakeFigure(i);
+    const { near, far } = bakeFigure(i);
     set.set(FAN_MODELS[i], {
       name: FAN_MODELS[i],
-      near: parts,
-      mid: parts,
-      far: [],
+      near,
+      mid: far,
+      far,
     });
   }
   return set;

@@ -422,24 +422,11 @@ export class IslandRenderer implements WorldView {
   /** Where the fans stand, x then z, for the crowd's sound */
   private fans: Float32Array | null = null;
 
-  /**
-   * The animals, and the people by the road: near, figures drawn as the
-   * riders are (see fans.ts); further off, where a face is a few pixels,
-   * the simpler figures of the fauna set take over
-   */
+  /** The animals, and the people by the road */
   private lifeLayers(settle: (x: number, z: number) => number) {
-    const fauna = faunaSet();
     const people = new Set<string>(FAUNA.spectator);
     const animals = this.island.life.filter((p) => !people.has(p.model));
     const fans = this.island.life.filter((p) => people.has(p.model));
-    // The far figures only: nothing in the near band
-    const far: NatureSet = new Map();
-    for (const name of people) {
-      const model = fauna.get(name);
-      if (model) far.set(name, { ...model, near: [] });
-    }
-    const near: NatureSet = new Map();
-    for (const [name, model] of fanSet()) near.set(name, { ...model, mid: [] });
     const figure = (x: number, z: number) =>
       FAN_MODELS[
         ((Math.imul(Math.round(x * 10), 73856093) ^
@@ -448,12 +435,12 @@ export class IslandRenderer implements WorldView {
           FAN_MODELS.length
       ];
     return [
-      new ScatterLayer(fauna, animals, LIFE_BANDS, settle),
-      new ScatterLayer(far, fans, PEOPLE_BANDS, settle),
+      new ScatterLayer(faunaSet(), animals, LIFE_BANDS, settle),
+      // The people drawn as the riders are, whole close by, reduced far
+      // off (see fans.ts). One body for all (a body takes a second to
+      // sculpt): heights vary with the scale
       new ScatterLayer(
-        near,
-        // One body for all (a body takes a second to sculpt): heights
-        // vary with the scale
+        fanSet(),
         fans.map((p) => ({ ...p, model: figure(p.x, p.z) })),
         PEOPLE_BANDS,
         settle,
