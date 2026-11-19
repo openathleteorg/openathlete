@@ -38,6 +38,11 @@ const TREE_ROAD_CLEARANCE = 11;
 const pick = <T>(list: T[], r: number) =>
   list[Math.floor(r * list.length) % list.length];
 
+/** A number 0 to 1 for a cell, the same every time */
+const hash2 = (i: number, j: number) =>
+  ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 0x5bd1e995) >>> 0) /
+  4294967296;
+
 /** Turn that lays a model's x axis along (ax, az) */
 const along = (ax: number, az: number) => Math.atan2(-az, ax);
 
@@ -160,9 +165,21 @@ export function scatterScenery(
       }
 
       if (road < TREE_ROAD_CLEARANCE) {
-        // Verges: a bush here and there, never on the tarmac's shoulder
-        if (road > 6.5 && r1 < 0.05 && slope < 0.6)
-          put(pick(KIT.bush, r2), px, h, pz, turn, 0.8 + r4 * 0.6);
+        // Verges: a bush here and there, broom and cistus on the dry
+        // ones, a stone kicked aside; never on the tarmac's shoulder
+        if (road > 6.5 && slope < 0.6) {
+          if (r1 < 0.06)
+            put(
+              cover.scrub > 0.3 ? pick(KIT.shrub, r2) : pick(KIT.bush, r2),
+              px,
+              h,
+              pz,
+              turn,
+              0.8 + r4 * 0.7,
+            );
+          else if (r1 < 0.075)
+            put(pick(KIT.rock, r2), px, h, pz, turn, 0.35 + r4 * 0.5);
+        }
         continue;
       }
 
@@ -559,23 +576,43 @@ export function scatterGroundTile(
       }
       const meadow =
         (1 - cover.wood * 0.6) * (1 - cover.scrub * 0.5) * (1 - cover.sand);
-      // Thicker on the verges, where the mower never goes
-      const verge = 1 - smoothstep(6, 14, road);
-      if (r1 > meadow * (0.2 + verge * 0.5)) continue;
+      // Thicker on the verges, where the mower never goes: a band of tall
+      // grass gone to seed past the mown shoulder, flowers in drifts
+      const verge = (1 - smoothstep(9, 16, road)) * smoothstep(5, 6.5, road);
+      if (r1 > meadow * (0.2 + verge * 0.75)) continue;
       if (verge < 0.2 && land.cropAt(px, pz, road, stream).crop !== CROP.none)
         continue;
-      const model =
-        r2 < land.flowers(px, pz) * 0.45 + verge * 0.12
-          ? pick(KIT.flowers, r3)
-          : pick(KIT.tuft, r3);
-      placements.push({
-        model,
-        x: px,
-        y: h,
-        z: pz,
-        rotation: turn,
-        scale: 0.5 + r2 * 0.35,
-      });
+      // Flowers come in drifts of one kind: poppies here, daisies further
+      const drift = land.flowers(px, pz);
+      const kind =
+        KIT.flowers[
+          Math.floor(
+            hash2(Math.floor(px / 23), Math.floor(pz / 23)) *
+              KIT.flowers.length,
+          )
+        ];
+      // The verge grows two or three clumps to a meadow's one
+      const clumps = 1 + Math.floor(verge * 2.4);
+      for (let c = 0; c < clumps; c += 1) {
+        const a = c === 0 ? r2 : random();
+        const b = c === 0 ? r3 : random();
+        const flower = a < drift * 0.45 + verge * (0.2 + drift * 0.3);
+        const tall = !flower && a < 0.2 + verge * 0.5;
+        placements.push({
+          model: flower
+            ? b < 0.75
+              ? kind
+              : pick(KIT.flowers, b * 4)
+            : tall
+              ? pick(KIT.meadow, b)
+              : pick(KIT.tuft, b),
+          x: c === 0 ? px : px + (random() - 0.5) * step,
+          y: h,
+          z: c === 0 ? pz : pz + (random() - 0.5) * step,
+          rotation: c === 0 ? turn : random() * 6.283,
+          scale: (0.5 + a * 0.35) * (1 + verge * 0.5),
+        });
+      }
     }
   return placements;
 }

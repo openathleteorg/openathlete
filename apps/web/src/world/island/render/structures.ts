@@ -507,51 +507,100 @@ function parapets(
 ): THREE.Mesh {
   const positions: number[] = [];
   const colours: number[] = [];
+  const grains: number[] = [];
   const offset = ROAD_HALF_WIDTH + 1.25;
   for (const road of roads) {
     if (road.edge.profile !== 'graded') continue;
     for (const side of [1, -1]) {
-      let run: [number, number, number][] = [];
+      let run: [number, number, number, number, number][] = [];
       const flush = () => {
         if (run.length < 3) {
           run = [];
           return;
         }
+        // Each sample: the wall's inner foot on the verge, and the way out
+        // across it (away from the road)
+        const quad = (p: number[][], c: THREE.Color, shade = [1, 1, 1, 1]) => {
+          const order = [0, 1, 2, 0, 2, 3];
+          for (const i of order) {
+            positions.push(...p[i]);
+            colours.push(c.r * shade[i], c.g * shade[i], c.b * shade[i]);
+            grains.push(GRAIN.stone);
+          }
+        };
+        const top = 0.8;
+        const thick = 0.45;
         for (let i = 0; i + 1 < run.length; i += 1) {
-          const [ax, ay, az] = run[i];
-          const [bx, by, bz] = run[i + 1];
-          const top = 0.75;
-          // Two faces and a top: enough for a wall seen from a bike
-          const quad = (p: number[][], c: THREE.Color) => {
-            for (const v of [p[0], p[1], p[2], p[0], p[2], p[3]]) {
-              positions.push(...v);
-              colours.push(c.r, c.g, c.b);
-            }
-          };
+          const [ax, ay, az, aox, aoz] = run[i];
+          const [bx, by, bz, box, boz] = run[i + 1];
+          // A section of wall, its own shade, as walls are rebuilt in parts
+          const tone = STONE.clone().lerp(
+            STONE_DARK,
+            0.25 + 0.5 * (((i * 2654435761) >>> 0) / 4294967296),
+          );
+          const out = (
+            x: number,
+            z: number,
+            ox: number,
+            oz: number,
+            d: number,
+          ) => [x + ox * d, z + oz * d] as const;
+          const [aOx, aOz] = out(ax, az, aox, aoz, thick);
+          const [bOx, bOz] = out(bx, bz, box, boz, thick);
+          // Dirt and lichen darken the foot: the wall stands in the ground
+          const foot = [0.72, 0.72, 1, 1];
+          // The face to the road
           quad(
             [
               [ax, ay - 0.6, az],
               [bx, by - 0.6, bz],
               [bx, by + top, bz],
               [ax, ay + top, az],
+            ],
+            tone,
+            foot,
+          );
+          // The face to the drop, deeper into the ground
+          quad(
+            [
+              [bOx, by - 2.5, bOz],
+              [aOx, ay - 2.5, aOz],
+              [aOx, ay + top, aOz],
+              [bOx, by + top, bOz],
+            ],
+            tone.clone().multiplyScalar(0.9),
+            foot,
+          );
+          // The coping: a lighter slab, a little proud of both faces
+          const [aIx, aIz] = out(ax, az, aox, aoz, -0.06);
+          const [bIx, bIz] = out(bx, bz, box, boz, -0.06);
+          const [aPx, aPz] = out(ax, az, aox, aoz, thick + 0.06);
+          const [bPx, bPz] = out(bx, bz, box, boz, thick + 0.06);
+          const cap = top + 0.12;
+          quad(
+            [
+              [aIx, ay + cap, aIz],
+              [bIx, by + cap, bIz],
+              [bPx, by + cap, bPz],
+              [aPx, ay + cap, aPz],
             ],
             STONE,
           );
           quad(
             [
-              [bx, by - 0.6, bz],
-              [ax, ay - 0.6, az],
-              [ax, ay + top, az],
-              [bx, by + top, bz],
+              [aIx, ay + top, aIz],
+              [bIx, by + top, bIz],
+              [bIx, by + cap, bIz],
+              [aIx, ay + cap, aIz],
             ],
-            STONE_DARK,
+            STONE,
           );
           quad(
             [
-              [ax, ay + top, az],
-              [bx, by + top, bz],
-              [bx, by + top + 0.05, bz],
-              [ax, ay + top + 0.05, az],
+              [bPx, by + top, bPz],
+              [aPx, ay + top, aPz],
+              [aPx, ay + cap, aPz],
+              [bPx, by + cap, bPz],
             ],
             STONE,
           );
@@ -568,7 +617,7 @@ function parapets(
             road.xs[k] - tz * side * (offset + 6),
             road.zs[k] + tx * side * (offset + 6),
           );
-        if (drop > 2.5) run.push([x, road.ys[k], z]);
+        if (drop > 2.5) run.push([x, road.ys[k], z, -tz * side, tx * side]);
         else flush();
       }
       flush();
@@ -582,6 +631,10 @@ function parapets(
   geometry.setAttribute(
     'color',
     new THREE.BufferAttribute(new Float32Array(colours), 3),
+  );
+  geometry.setAttribute(
+    'grain',
+    new THREE.BufferAttribute(new Float32Array(grains), 1),
   );
   geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(geometry, material);

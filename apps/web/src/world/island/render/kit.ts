@@ -719,6 +719,46 @@ function tuft(seed: number) {
   });
 }
 
+/**
+ * Tall wild grass, as on a verge the mower missed: long blades going to
+ * seed, green at the foot and straw at the tips, a few seed heads above
+ */
+function meadowGrass(seed: number) {
+  const random = rng(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const count = 16 + Math.floor(random() * 6);
+  for (let b = 0; b < count; b += 1) {
+    const g = blade(random, 0.55 + random() * 0.45, 0.7, 0.8);
+    g.rotateY(random() * Math.PI * 2);
+    g.translate((random() - 0.5) * 0.45, 0, (random() - 0.5) * 0.45);
+    parts.push(g);
+  }
+  const grass = shade(merge(parts), srgb(0x3f6424), srgb(0xd9cd84), {
+    random,
+    jitter: 0.12,
+    warm: 0.35,
+  });
+  const heads: THREE.BufferGeometry[] = [grass];
+  for (let f = 0; f < 4; f += 1) {
+    const h = 0.8 + random() * 0.35;
+    const x = (random() - 0.5) * 0.4;
+    const z = (random() - 0.5) * 0.4;
+    heads.push(
+      fill(
+        new THREE.CylinderGeometry(0.008, 0.012, h, 3).translate(x, h / 2, z),
+        srgb(0x8f9a4e),
+      ),
+      fill(
+        new THREE.SphereGeometry(0.03, 4, 3)
+          .scale(1, 3, 1)
+          .translate(x, h + 0.06, z),
+        srgb(0xc9b77a),
+      ),
+    );
+  }
+  return merge(heads);
+}
+
 /** Wild flowers: a tuft and a few stems, each with a five-petal head */
 function flowers(seed: number, petal: THREE.Color) {
   const random = rng(seed);
@@ -1327,6 +1367,7 @@ export function buildKit(): NatureSet {
     add(`Shrub_${v}`, (d) => shrub(450 + v, d, v));
     add(`Rock_${v}`, (d) => rock(500 + v, d));
     add(`Tuft_${v}`, () => tuft(600 + v));
+    add(`Meadow_${v}`, () => meadowGrass(620 + v));
     add(`Reeds_${v}`, () => reeds(650 + v));
     add(`Flowers_${v}`, () => flowers(700 + v, PETALS[v % PETALS.length]));
   }
@@ -1363,6 +1404,7 @@ export const KIT = {
   shrub: variants('Shrub'),
   rock: variants('Rock'),
   tuft: variants('Tuft'),
+  meadow: variants('Meadow'),
   reeds: variants('Reeds'),
   flowers: variants('Flowers'),
   lavender: variants('Lavender', 2),

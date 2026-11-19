@@ -42,7 +42,13 @@ import {
 import { TerrainLod } from './terrain-mesh';
 import { lakeMesh, streamMesh, waterMesh } from './water';
 
-const GRASS_MODELS = [...KIT.tuft, ...KIT.flowers, ...KIT.reeds, ...KIT.shrub];
+const GRASS_MODELS = [
+  ...KIT.tuft,
+  ...KIT.meadow,
+  ...KIT.flowers,
+  ...KIT.reeds,
+  ...KIT.shrub,
+];
 
 /** The most a rider leans into a bend, rad: about 30° */
 const MAX_LEAN = 0.52;
