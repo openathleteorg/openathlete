@@ -8,7 +8,7 @@ import { type Route, routeLength } from '../route/route';
 import type { WorldWorkout } from '../use-world-workout';
 import { formatDuration, formatKm } from './format';
 import { Chip, SessionBlocks, WorldButton } from './kit';
-import { ArrowIcon, GearIcon } from './kit/icons';
+import { ArrowIcon, GearIcon, UserIcon } from './kit/icons';
 import { routeKind, routeName, routeTone } from './route-name';
 import { SensorPills } from './sensor-pills';
 
@@ -86,8 +86,11 @@ export function HubScreen({
   onStart,
   onSensors,
   onSettings,
+  onRider,
   onExit,
 }: {
+  /** Opens the rider editor */
+  onRider: () => void;
   route: IslandRoute;
   /** Opens the route picker */
   onRoutes: () => void;
@@ -107,8 +110,16 @@ export function HubScreen({
         <WorldButton
           variant="secondary"
           size="sm"
-          icon
           className="ml-auto"
+          onClick={onRider}
+        >
+          <UserIcon />
+          {m.world_rider()}
+        </WorldButton>
+        <WorldButton
+          variant="secondary"
+          size="sm"
+          icon
           aria-label={m.world_settings()}
           onClick={onSettings}
         >

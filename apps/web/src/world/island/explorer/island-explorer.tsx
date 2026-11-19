@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as THREE from 'three';
 
+import { getSettings } from '../../settings';
 import { formatKm } from '../../ui/format';
 import { RouteSilhouette } from '../../ui/hub-screen';
 import { Segmented, Slider, Switch, WorldButton } from '../../ui/kit';
@@ -212,7 +213,12 @@ export default function IslandExplorer() {
   useEffect(() => {
     const element = canvas.current;
     if (!element || nature === 'loading' || !island) return;
-    const renderer = new IslandRenderer(element, island, nature);
+    const renderer = new IslandRenderer(
+      element,
+      island,
+      nature,
+      getSettings().look,
+    );
     view.current = renderer;
     const fly = new FlyControls(renderer.camera, element, (x, z) =>
       renderer.ground(x, z),
@@ -248,7 +254,7 @@ export default function IslandExplorer() {
           state.route,
         );
         const { x, z } = pose;
-        renderer.rider.update(dt, 88, state.speed / 3.6);
+        renderer.rider.update(dt, 88, state.speed / 3.6, pose.grade);
         chase.set(x - pose.dx * 7, pose.y + 2.9, z - pose.dz * 7);
         const k = 1 - Math.exp(-dt * 3.5);
         renderer.camera.position.lerp(chase, k);

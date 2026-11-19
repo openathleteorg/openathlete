@@ -11,6 +11,7 @@ import {
 } from './island/render/island-renderer';
 import { buildKit } from './island/render/kit';
 import type { IslandRoute } from './island/routes';
+import { prepareDetail } from './rider/detail';
 import type { WorldView } from './scene/world-view';
 import {
   type Light,
@@ -78,27 +79,40 @@ export function useWorldRenderer(
   useEffect(() => {
     const element = canvas.current;
     if (!element || !island || quality === null) return;
-    let instance: IslandRenderer;
-    try {
-      instance = new IslandRenderer(element, island, buildKit());
-    } catch {
-      setFailed(true);
-      return;
-    }
-    instance.setOptions(QUALITY[quality]);
-    const sun = SUN[getSettings().light];
-    instance.setSun(sun.azimuth, sun.elevation);
-    instance.setJersey(getSettings().jersey);
-    const resize = () =>
-      instance.setSize(element.clientWidth, element.clientHeight);
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(element);
-    setRenderer(instance);
+    let instance: IslandRenderer | null = null;
+    let observer: ResizeObserver | null = null;
+    let cancelled = false;
+    // The rider's meshes are reduced as they are built: the simplifier
+    // loads first (it never fails the world: without it they come whole)
+    void prepareDetail().then(() => {
+      if (cancelled) return;
+      try {
+        instance = new IslandRenderer(
+          element,
+          island,
+          buildKit(),
+          getSettings().look,
+        );
+      } catch {
+        setFailed(true);
+        return;
+      }
+      const made = instance;
+      made.setOptions(QUALITY[quality]);
+      const sun = SUN[getSettings().light];
+      made.setSun(sun.azimuth, sun.elevation);
+      const resize = () =>
+        made.setSize(element.clientWidth, element.clientHeight);
+      resize();
+      observer = new ResizeObserver(resize);
+      observer.observe(element);
+      setRenderer(made);
+    });
     return () => {
-      observer.disconnect();
+      cancelled = true;
+      observer?.disconnect();
       setRenderer(null);
-      instance.dispose();
+      instance?.dispose();
     };
   }, [canvas, island, quality]);
 

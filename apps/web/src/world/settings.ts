@@ -1,19 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 
+import { DEFAULT_LOOK, JERSEY_COLOURS, lookSchema } from './rider/look';
+
 /**
  * The rider's World settings, kept on this device: they describe a setup
  * (a trainer, a screen, a bike), not the athlete.
  */
-
-export const JERSEYS = [
-  '#2f7fe0',
-  '#4cffa9',
-  '#ff8c5c',
-  '#d078f7',
-  '#ffd166',
-  '#ffffff',
-] as const;
 
 export const QUALITIES = ['eco', 'standard', 'high'] as const;
 export type Quality = (typeof QUALITIES)[number];
@@ -24,7 +17,8 @@ const settingsSchema = z.object({
   bikeMassKg: z.number().min(5).max(20).catch(8),
   /** null until the first ride picks one from the device */
   quality: z.enum(QUALITIES).nullable().catch(null),
-  jersey: z.enum(JERSEYS).catch(JERSEYS[0]),
+  /** The rider and their bike, as chosen in the editor */
+  look: lookSchema.catch(DEFAULT_LOOK),
   sounds: z.boolean().catch(false),
   minimalHud: z.boolean().catch(false),
   /** The light of the ride: the sun's place in the sky */
@@ -41,7 +35,15 @@ const DEFAULTS = settingsSchema.parse({});
 function load(): WorldSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? settingsSchema.parse(JSON.parse(raw)) : DEFAULTS;
+    if (!raw) return DEFAULTS;
+    const stored = JSON.parse(raw) as Record<string, unknown>;
+    // Before the editor, only the jersey's colour was kept, as '#rrggbb'
+    if (!stored.look && typeof stored.jersey === 'string') {
+      const jersey = Number.parseInt(stored.jersey.slice(1), 16);
+      if ((JERSEY_COLOURS as readonly number[]).includes(jersey))
+        stored.look = { ...DEFAULT_LOOK, jersey };
+    }
+    return settingsSchema.parse(stored);
   } catch {
     return DEFAULTS;
   }

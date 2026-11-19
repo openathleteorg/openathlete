@@ -14,6 +14,7 @@ import { LoadingScreen } from './ui/loading-screen';
 import { PairingScreen } from './ui/pairing-screen';
 import { type RideOutcome, RideScreen } from './ui/ride-screen';
 import { RideSummary } from './ui/ride-summary';
+import { RiderEditor } from './ui/rider-editor';
 import { routeName } from './ui/route-name';
 import { RoutePicker } from './ui/route-picker';
 import { SettingsPanel } from './ui/settings-panel';
@@ -109,11 +110,12 @@ export function WorldPage() {
   );
   const [outcome, setOutcome] = useState<RideOutcome | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [riderOpen, setRiderOpen] = useState(false);
 
   useIdleCamera(renderer, phase !== 'riding');
   useEffect(() => {
-    renderer?.setJersey(settings.jersey);
-  }, [renderer, settings.jersey]);
+    renderer?.setLook(settings.look);
+  }, [renderer, settings.look]);
 
   const chooseSession = (id: number | null) =>
     setParams(
@@ -172,6 +174,7 @@ export function WorldPage() {
               onStart={start}
               onSensors={() => setPhase('pairing')}
               onSettings={() => setSettingsOpen(true)}
+              onRider={() => setRiderOpen(true)}
               onExit={exit}
             />
           )}
@@ -229,6 +232,15 @@ export function WorldPage() {
         onOpenChange={setSettingsOpen}
         container={root.current}
         riderMassKg={riderMassKg}
+        onEditRider={() => {
+          setSettingsOpen(false);
+          setRiderOpen(true);
+        }}
+      />
+      <RiderEditor
+        open={riderOpen}
+        onOpenChange={setRiderOpen}
+        container={root.current}
       />
       {DevPanel && (
         <Suspense fallback={null}>

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { RiderModel } from '../../scene/rider-model';
+import type { RiderLook } from '../../rider/look';
+import { WorldRider } from '../../scene/world-rider';
 import type { RiderView, WorldView } from '../../scene/world-view';
 import type { IslandData } from '../island-data';
 import { NODES } from '../plan';
@@ -70,7 +71,7 @@ export class IslandRenderer implements WorldView {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
-  readonly rider = new RiderModel();
+  readonly rider: WorldRider;
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00011);
@@ -106,7 +107,9 @@ export class IslandRenderer implements WorldView {
     canvas: HTMLCanvasElement,
     private readonly island: IslandData,
     nature: NatureSet | null,
+    look: RiderLook,
   ) {
+    this.rider = new WorldRider(look);
     // The clouds and the haze, in every material's shader
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
@@ -321,8 +324,9 @@ export class IslandRenderer implements WorldView {
     this.riderHeading = null;
   }
 
-  setJersey(color: string) {
-    this.rider.setJersey(new THREE.Color(color).getHex());
+  /** Dresses the rider as chosen in the editor */
+  setLook(look: RiderLook) {
+    this.rider.setLook(look);
   }
 
   /**
@@ -382,7 +386,7 @@ export class IslandRenderer implements WorldView {
     if (!this.route) return;
     if (dtS > 0) this.fps += (1 / dtS - this.fps) * 0.05;
     const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
-    this.rider.update(dtS, view.cadenceRpm, view.speedMs);
+    this.rider.update(dtS, view.cadenceRpm, view.speedMs, view.grade);
     const desired = new THREE.Vector3(
       pose.x - pose.dx * 7,
       pose.y + 2.9,
@@ -414,7 +418,7 @@ export class IslandRenderer implements WorldView {
     if (!this.route) return;
     this.orbit += dtS * 0.1;
     const pose = this.placeRider(distanceM, 0, dtS);
-    this.rider.update(dtS, 0, 0);
+    this.rider.update(dtS, 0, 0, 0);
     const angle = Math.atan2(pose.dz, pose.dx) + Math.PI + this.orbit;
     this.camera.position.set(
       pose.x + Math.cos(angle) * 9,

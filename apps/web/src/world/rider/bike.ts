@@ -2416,11 +2416,33 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
     pedalOffset,
     wheelRadius: lay.wheelRadius,
   };
+  // Repainting: every vertex in the frame's colour takes the new one; the
+  // accent, the stripes and the parts in other colours stay as they are
+  let painted = paint.clone();
+  const setFrameColour = (hex: number) => {
+    const next = srgb(hex);
+    object.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) || !child.name.endsWith(':paint'))
+        return;
+      const colour = child.geometry.getAttribute('color');
+      if (!colour) return;
+      for (let v = 0; v < colour.count; v += 1)
+        if (
+          Math.abs(colour.getX(v) - painted.r) < 1e-4 &&
+          Math.abs(colour.getY(v) - painted.g) < 1e-4 &&
+          Math.abs(colour.getZ(v) - painted.b) < 1e-4
+        )
+          colour.setXYZ(v, next.r, next.g, next.b);
+      colour.needsUpdate = true;
+    });
+    painted = next;
+  };
   return {
     object,
     fit,
     setCrank,
     setWheels,
+    setFrameColour,
     dispose() {
       object.traverse((child) => {
         if (child instanceof THREE.Mesh) child.geometry.dispose();

@@ -1,12 +1,10 @@
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
-import { cn } from '@/utils/shadcn';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
 import { type ReactNode, useId } from 'react';
 
 import {
-  JERSEYS,
   type Light,
   type Quality,
   type WorldSettings,
@@ -24,7 +22,6 @@ import {
   SparkIcon,
   UserIcon,
 } from './kit/icons';
-import { useRadioKeys } from './kit/radio-keys';
 
 /** A setting: what it is, what it changes, and its control */
 function Row({
@@ -157,41 +154,6 @@ function RideSettings({
   );
 }
 
-function JerseyPicker({
-  labelId,
-  value,
-}: {
-  labelId: string;
-  value: WorldSettings['jersey'];
-}) {
-  const select = (jersey: WorldSettings['jersey']) =>
-    updateSettings({ jersey });
-  const { onKeyDown, item } = useRadioKeys(JERSEYS, value, select);
-  return (
-    <div
-      role="radiogroup"
-      aria-labelledby={labelId}
-      className="flex flex-wrap gap-2.5"
-      onKeyDown={onKeyDown}
-    >
-      {JERSEYS.map((color, index) => (
-        <button
-          key={color}
-          type="button"
-          {...item(index)}
-          aria-label={m.world_setting_jersey_option({ number: index + 1 })}
-          className={cn(
-            'size-[30px] rounded-full transition-shadow',
-            value === color && 'shadow-[0_0_0_3px_var(--w-ink),0_0_0_5px_#fff]',
-          )}
-          style={{ background: color }}
-          onClick={() => select(color)}
-        />
-      ))}
-    </div>
-  );
-}
-
 /**
  * The settings, over the world (the ride pauses first). Each says what it
  * changes concretely; they stay on this device.
@@ -201,7 +163,10 @@ export function SettingsPanel({
   onOpenChange,
   container,
   riderMassKg,
+  onEditRider,
 }: {
+  /** Opens the rider editor, in the settings' place */
+  onEditRider: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The World root: the panel takes its colours */
@@ -317,12 +282,15 @@ export function SettingsPanel({
                 </Row>
               </Tabs.Content>
               <Tabs.Content value="avatar">
-                <Row
-                  title={m.world_setting_jersey()}
-                  detail={m.world_setting_jersey_detail()}
-                >
+                <Row title={m.world_rider()} detail={m.world_rider_detail()}>
                   {(labelId) => (
-                    <JerseyPicker labelId={labelId} value={settings.jersey} />
+                    <WorldButton
+                      variant="secondary"
+                      aria-describedby={labelId}
+                      onClick={onEditRider}
+                    >
+                      {m.world_rider_open()}
+                    </WorldButton>
                   )}
                 </Row>
               </Tabs.Content>

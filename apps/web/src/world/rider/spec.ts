@@ -128,6 +128,8 @@ export interface BikeModel {
   setCrank(angle: number, pitch?: [number, number]): void;
   /** Turns the wheels by this angle, rad */
   setWheels(angle: number): void;
+  /** Repaints the frame in another colour, without rebuilding it */
+  setFrameColour(hex: number): void;
   dispose(): void;
 }
 
