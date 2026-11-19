@@ -7,13 +7,13 @@ import { type GradientMark, PLACE_NAMES, type Signpost } from '../roadside';
 import type { WallLine } from '../scatter';
 import type { Crossing } from '../streams';
 import { HOUSE_VARIANTS, type Square, type VillageSign } from '../villages';
+import { raceArch } from './arches';
 import {
   GRAIN,
   boat,
   colSign,
   house,
   houseFar,
-  inflatableArch,
   kmStone,
   lighthouse,
   paint,
@@ -414,6 +414,51 @@ export function bridgeMeshes(
   return group;
 }
 
+/** The roads with a sprint, and the sprint's line */
+const SPRINT_ROADS = [
+  'valley-road',
+  'beach-road',
+  'vineyard-road',
+  'back-road-east',
+];
+
+/**
+ * Where the sprints finish: on each sprint road, the end of its longest
+ * level straight (under 2 % for 300 m, nearly straight), at least 400 m
+ * from a junction
+ */
+export function sprintArches(roads: RoadSegment[]) {
+  const out: { x: number; y: number; z: number; rotation: number }[] = [];
+  for (const id of SPRINT_ROADS) {
+    const road = roads.find((r) => r.edge.id === id);
+    if (!road || road.length < 900) continue;
+    let best: { k: number; score: number } | null = null;
+    for (let k = 0; k < road.xs.length; k += 1) {
+      const s = road.distances[k];
+      if (s < 400 || s > road.length - 400) continue;
+      const back = road.distances.findIndex((d) => d >= s - 300);
+      const rise = Math.abs(road.ys[k] - road.ys[back]) / 300;
+      if (rise > 0.02) continue;
+      // Straightness: the chord against the arc over those 300 m
+      const chord = Math.hypot(
+        road.xs[k] - road.xs[back],
+        road.zs[k] - road.zs[back],
+      );
+      const score = chord / 300 - rise * 4;
+      if (!best || score > best.score) best = { k, score };
+    }
+    if (!best || best.score < 0.93) continue;
+    const [tx, tz] = heading(road, best.k);
+    out.push({
+      x: road.xs[best.k],
+      y: road.ys[best.k],
+      z: road.zs[best.k],
+      rotation: Math.atan2(tx, tz),
+    });
+  }
+  return out;
+}
+
 /** The road whose centreline passes through a point, and how far along */
 function roadThrough(roads: RoadSegment[], x: number, z: number) {
   let best: { road: RoadSegment; s: number; d: number } | null = null;
@@ -526,7 +571,15 @@ export const STRUCTURE_MODELS: Record<
   },
   Arch: {
     family: 'roadside',
-    build: () => inflatableArch(ROAD_HALF_WIDTH * 2 + 3),
+    build: () => raceArch(ROAD_HALF_WIDTH * 2 + 3, 'kom'),
+  },
+  ArchSprint: {
+    family: 'roadside',
+    build: () => raceArch(ROAD_HALF_WIDTH * 2 + 3, 'sprint'),
+  },
+  ArchStart: {
+    family: 'roadside',
+    build: () => raceArch(ROAD_HALF_WIDTH * 2 + 3, 'start'),
   },
   ColSign: { family: 'roadside', build: () => colSign('Col du Pic', 660) },
   KmStone: {
@@ -762,16 +815,35 @@ export function buildStructures(
   }
   if (stones.length) group.add(instanced(stone, material, stones));
 
+  // Sprints on the flat: an arch at the end of a long, level straight
+  for (const at of sprintArches(roads)) {
+    const arch = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'sprint');
+    arch.position.set(at.x, at.y, at.z);
+    arch.rotation.y = at.rotation;
+    arch.traverse((child) => {
+      child.castShadow = true;
+    });
+    group.add(arch);
+  }
+
   for (const node of NODES) {
     const [x, z] = nodeAt(node);
-    if (node.place === 'col' && node.height !== undefined) {
-      const sign = colSign(PLACE_NAMES[node.id] ?? node.id, node.height);
+    if (node.place === 'col') {
+      // The plan's altitude, or the road's where the plan gives none
+      const altitude = Math.round(
+        node.height ?? ground.nearestRoad(x, z)?.height ?? ground.height(x, z),
+      );
+      const sign = colSign(PLACE_NAMES[node.id] ?? node.id, altitude);
       sign.position.set(x + 8, ground.height(x + 8, z), z);
       sign.rotation.y = Math.PI * 0.15;
       group.add(sign);
-      // An arch across the road at the top
-      const top = inflatableArch(ROAD_HALF_WIDTH * 2 + 3);
-      top.position.set(x, ground.height(x, z), z);
+      // The KOM's arch across the road at the top
+      const top = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'kom');
+      top.position.set(
+        x,
+        ground.nearestRoad(x, z)?.height ?? ground.height(x, z),
+        z,
+      );
       const road =
         roads.find((r) => r.edge.to === node.id) ??
         roads.find((r) => r.edge.from === node.id);
@@ -796,8 +868,8 @@ export function buildStructures(
       const road = roads.find((r) => r.edge.from === node.id);
       if (road) {
         const [tx, tz] = heading(road, 6);
-        const start = inflatableArch(ROAD_HALF_WIDTH * 2 + 3);
-        start.position.set(road.xs[6], road.ys[6] - 0.1, road.zs[6]);
+        const start = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'start');
+        start.position.set(road.xs[6], road.ys[6], road.zs[6]);
         start.rotation.y = Math.atan2(tx, tz);
         start.traverse((child) => {
           child.castShadow = true;

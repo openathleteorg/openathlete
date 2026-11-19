@@ -7,7 +7,7 @@ import { type BakedRoads, decodeRelief } from '../baked';
 import { Ground } from '../ground';
 import { ROAD_HALF_WIDTH, roadsFromBaked } from '../roads';
 import { findCrossings, streamsFromBaked } from '../streams';
-import { bridgeMeshes } from './structures';
+import { bridgeMeshes, sprintArches } from './structures';
 
 function bakedIsland() {
   const base = new URL('../../../../public/world/island/', import.meta.url);
@@ -45,6 +45,20 @@ describe('the bridges', () => {
         if (!road || Math.abs(y - road.height) > 1.2) continue;
         expect(road.distance).toBeLessThan(ROAD_HALF_WIDTH + 2.7);
       }
+    }
+  });
+});
+
+describe('the sprint arches', () => {
+  const { roads, ground } = bakedIsland();
+
+  it('stand on the road, at the end of level straights', () => {
+    const arches = sprintArches(roads);
+    expect(arches.length).toBeGreaterThanOrEqual(3);
+    for (const arch of arches) {
+      const road = ground.nearestRoad(arch.x, arch.z);
+      expect(road?.distance).toBeLessThan(0.5);
+      expect(Math.abs(road!.height - arch.y)).toBeLessThan(0.2);
     }
   });
 });
