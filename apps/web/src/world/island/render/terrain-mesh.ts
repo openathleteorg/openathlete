@@ -245,9 +245,22 @@ float islandOrchard(vec2 local, float spacing, float radius) {
 
   // Limestone on the steepest faces: the mountains stay green, cliffs show
   float edge = (islandNoise(p * 0.08) - 0.5) * 0.12;
-  islandRock = smoothstep(0.6, 0.47, vIslandNormal.y + edge) * step(1.0, vIslandWorld.y);
+  // Banks too steep for grass show their rock too: never a bare sheet of soil
+  islandRock = smoothstep(0.74, 0.5, vIslandNormal.y + edge) * step(1.0, vIslandWorld.y);
   float strata = islandNoise(vec2(p.x * 0.03 + p.y * 0.02, vIslandWorld.y * 0.32));
-  vec3 rock = mix(vec3(0.56, 0.5, 0.42), vec3(0.78, 0.72, 0.62), strata);
+  vec3 rock = mix(vec3(0.42, 0.38, 0.31), vec3(0.68, 0.61, 0.5), strata);
+  // Beds of limestone a few metres thick, their joints in shadow, tilted
+  // and wavering as real strata are
+  float bed = fract(vIslandWorld.y / 3.6 + islandNoise(p * 0.015) * 1.4 + (p.x + p.y) * 0.004);
+  rock *= 0.74 + 0.26 * smoothstep(0.0, 0.12, bed) * smoothstep(1.0, 0.85, bed);
+  // Rain streaks down the face, ochre stains, grey where it stays damp
+  float streak = islandNoise(vec2((p.x - p.y) * 0.35, vIslandWorld.y * 0.025));
+  rock *= 0.82 + 0.3 * streak;
+  float stain = smoothstep(0.55, 0.8, islandNoise(p * 0.02 + vIslandWorld.y * 0.01));
+  rock = mix(rock, rock * vec3(1.12, 0.95, 0.72), stain * 0.6);
+  // Scrub holds on the ledges, where the face eases
+  float ledge = smoothstep(0.3, 0.5, vIslandNormal.y + (islandNoise(p * 0.05) - 0.5) * 0.3) * smoothstep(0.35, 0.6, islandNoise(p * 0.12));
+  rock = mix(rock, vec3(0.2, 0.3, 0.13), ledge * 0.85);
   diffuseColor.rgb = mix(diffuseColor.rgb, rock, islandRock);
 
   // The surfaces: grass, soil, rock and sand, blended along their relief
