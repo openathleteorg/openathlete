@@ -109,8 +109,8 @@ export class IslandRenderer implements WorldView {
     nature: NatureSet | null,
     look: RiderLook,
   ) {
-    // Seen from the chase camera: the lightest rider (see detail.ts)
-    this.rider = new WorldRider(look, 'game');
+    // Looked at in the hub first; the lighter one is taken for the ride
+    this.rider = new WorldRider(look, 'high');
     // The clouds and the haze, in every material's shader
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
@@ -386,6 +386,8 @@ export class IslandRenderer implements WorldView {
   frame(dtS: number, view: RiderView) {
     if (!this.route) return;
     if (dtS > 0) this.fps += (1 / dtS - this.fps) * 0.05;
+    // Riding, seen from behind: the lightest rider (see detail.ts)
+    this.rider.setDetail('game');
     const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
     this.rider.update(dtS, view.cadenceRpm, view.speedMs, view.grade);
     // Close behind and a little above, as a game's chase camera: the rider
@@ -420,6 +422,8 @@ export class IslandRenderer implements WorldView {
   idle(dtS: number, distanceM: number) {
     if (!this.route) return;
     this.orbit += dtS * 0.1;
+    // The hub turns round the rider: seen close, at the high detail
+    this.rider.setDetail('high');
     const pose = this.placeRider(distanceM, 0, dtS);
     this.rider.update(dtS, 0, 0, 0);
     const angle = Math.atan2(pose.dz, pose.dx) + Math.PI + this.orbit;
@@ -475,6 +479,8 @@ export class IslandRenderer implements WorldView {
   }
 
   dispose() {
+    // The rider's other details, out of the scene, go too
+    this.rider.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();

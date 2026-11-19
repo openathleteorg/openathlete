@@ -59,6 +59,14 @@ export class WorldRider {
   private rider: RiderModel | null = null;
   private bike: BikeModel | null = null;
   private look: RiderLook | null = null;
+  /**
+   * The rider and the bike built at each detail used so far, for this
+   * look: switching back (the hub, then a ride, then the hub) is instant
+   */
+  private readonly built = new Map<
+    Detail,
+    { rider: RiderModel | null; bike: BikeModel }
+  >();
   private crank = 0;
   private wheel = 0;
   private wheelRadius = 0.34;
@@ -68,16 +76,27 @@ export class WorldRider {
 
   constructor(
     look: RiderLook,
-    private readonly detail: Detail = 'high',
+    private detail: Detail = 'high',
   ) {
     this.object.name = 'world-rider';
     this.setLook(look);
   }
 
   /**
-   * Dresses the rider: the rider is rebuilt (its meshes are cached, so
-   * only what changed is made again); the bike only when its own spec
-   * changes, a new colour repainting it in place
+   * Draws the rider at another detail: high where it is looked at (the
+   * hub's turn round it), the game's while riding. Built the first time,
+   * kept after
+   */
+  setDetail(detail: Detail) {
+    if (detail === this.detail) return;
+    this.detail = detail;
+    this.show();
+  }
+
+  /**
+   * Dresses the rider: rebuilt at the current detail (its meshes are
+   * cached, so only what changed is made again), the other details
+   * dropped; the bike kept and repainted when only its colour changes
    */
   setLook(look: RiderLook) {
     const previous = this.look;
@@ -88,34 +107,65 @@ export class WorldRider {
       previous !== null &&
       JSON.stringify({ ...bikeSpecOf(previous), frameColour: 0 }) ===
         JSON.stringify({ ...bikeSpecOf(look), frameColour: 0 });
-    if (this.bike && bikeSame) this.bike.setFrameColour(look.bike);
-    else {
-      this.bike?.dispose();
-      if (this.bike) this.object.remove(this.bike.object);
-      this.bike = buildBike(bikeSpecOf(look), this.detail);
-      this.wheelRadius = this.bike.fit.wheelRadius;
-      this.place(this.bike.object);
-      this.object.add(this.bike.object);
+    // The riders all go (one is rebuilt for the detail shown, the others
+    // when next shown); the bikes stay, repainted, unless they changed
+    for (const [detail, made] of this.built) {
+      if (made.rider) {
+        made.rider.dispose();
+        this.object.remove(made.rider.object);
+        made.rider = null;
+      }
+      if (bikeSame) made.bike.setFrameColour(look.bike);
+      else {
+        made.bike.dispose();
+        this.object.remove(made.bike.object);
+        this.built.delete(detail);
+      }
     }
-    if (this.rider) {
-      this.object.remove(this.rider.object);
-      this.rider.dispose();
-    }
-    this.rider = buildRider(riderSpecOf(look), this.detail);
-    this.rider.mount(this.bike!.fit);
-    this.rider.setPosture(this.posture, true);
-    this.place(this.rider.object);
-    this.object.add(this.rider.object);
-    this.object.traverse((child) => {
+    this.show();
+  }
+
+  private makeRider(bike: BikeModel) {
+    const rider = buildRider(riderSpecOf(this.look!), this.detail);
+    this.place(rider.object, bike);
+    rider.object.traverse((child) => {
       child.castShadow = true;
       child.receiveShadow = true;
     });
+    rider.mount(bike.fit);
+    rider.setPosture(this.posture, true);
+    return rider;
+  }
+
+  /** The current detail's rider and bike in the scene, built if need be */
+  private show() {
+    let made = this.built.get(this.detail);
+    if (!made) {
+      const bike = buildBike(bikeSpecOf(this.look!), this.detail);
+      this.place(bike.object, bike);
+      bike.object.traverse((child) => {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      });
+      made = { bike, rider: null };
+      this.built.set(this.detail, made);
+    }
+    made.rider ??= this.makeRider(made.bike);
+    for (const other of this.built.values()) {
+      this.object.remove(other.bike.object);
+      if (other.rider) this.object.remove(other.rider.object);
+    }
+    this.object.add(made.bike.object, made.rider.object);
+    this.bike = made.bike;
+    this.rider = made.rider;
+    this.rider.setPosture(this.posture, true);
+    this.wheelRadius = made.bike.fit.wheelRadius;
     this.update(0, 0, 0, 0);
   }
 
   /** The bike is built with its rear axle at x = 0: centred between them */
-  private place(child: THREE.Object3D) {
-    const front = this.bike?.object.getObjectByName('front-wheel');
+  private place(child: THREE.Object3D, bike: BikeModel) {
+    const front = bike.object.getObjectByName('front-wheel');
     child.position.x = -(front?.position.x ?? 1) / 2;
   }
 
@@ -144,7 +194,10 @@ export class WorldRider {
   }
 
   dispose() {
-    this.rider?.dispose();
-    this.bike?.dispose();
+    for (const made of this.built.values()) {
+      made.rider?.dispose();
+      made.bike.dispose();
+    }
+    this.built.clear();
   }
 }
