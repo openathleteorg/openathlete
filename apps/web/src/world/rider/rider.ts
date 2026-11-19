@@ -22,7 +22,9 @@ import {
 import { meshBody } from './body';
 import {
   type Budgeted,
+  CARDS,
   type Detail,
+  EYE_SEGMENTS,
   FINENESS,
   budgetOf,
   reduce,
@@ -38,7 +40,7 @@ import {
 } from './extremities';
 import { facialHairCards } from './facial-hair';
 import { glassesGeometry, helmetGeometry } from './gear';
-import { cardGeometry, hairCardMaterial } from './hair';
+import { cardGeometry, hairCardMaterial, thinCards } from './hair';
 import { hairCards } from './hair-styles';
 import { eyeGeometry, eyes, meshHead, sculptHead } from './head';
 import {
@@ -228,8 +230,8 @@ export function buildRider(
   headSkin.frustumCulled = false;
   attach(BONE.head, headSkin, 'head');
   const eye = eyes(spec.face, k);
-  const eyeShape = cached(`eye|${eye.radius.toFixed(5)}`, () =>
-    eyeGeometry(eye.radius),
+  const eyeShape = cached(`eye|${eye.radius.toFixed(5)}|${detail}`, () =>
+    eyeGeometry(eye.radius, EYE_SEGMENTS[detail]),
   );
   const eyeLook = own(eyeMaterial(spec.eyes));
   for (const c of eye.centres) {
@@ -241,9 +243,12 @@ export function buildRider(
 
   // Hair and facial hair, as cards (see hair-styles.ts, facial-hair.ts)
   const hair = cached(
-    `hair-cards|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}`,
+    `hair-cards|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}|${detail}`,
     () => {
-      const cards = hairCards(spec.hair.style, spec.helmet.style);
+      const cards = thinCards(
+        hairCards(spec.hair.style, spec.helmet.style),
+        CARDS[detail],
+      );
       return cards.length ? cardGeometry(cards, k) : null;
     },
   );
@@ -259,9 +264,12 @@ export function buildRider(
   }
   // Moustache and beard, as cards (see facial-hair.ts)
   const beard = cached(
-    `beard-cards|${spec.facialHair}|${spec.face}|${k.toFixed(3)}`,
+    `beard-cards|${spec.facialHair}|${spec.face}|${k.toFixed(3)}|${detail}`,
     () => {
-      const cards = facialHairCards(spec.facialHair, spec.face);
+      const cards = thinCards(
+        facialHairCards(spec.facialHair, spec.face),
+        CARDS[detail],
+      );
       return cards.length ? cardGeometry(cards, k, 9) : null;
     },
   );
@@ -285,7 +293,10 @@ export function buildRider(
     headField.distance(x, y, z);
   const helmet = cached(
     `helmet|${spec.helmet.style}|${spec.face}|${bodyKey(spec)}|${detail}`,
-    () => helmetGeometry(spec.helmet.style, k, fitTo, FINENESS[detail]),
+    () => {
+      const g = helmetGeometry(spec.helmet.style, k, fitTo, FINENESS[detail]);
+      return g && budget('helmet', g);
+    },
   );
   if (helmet) {
     const colours = [
@@ -322,14 +333,21 @@ export function buildRider(
 
   const glasses = cached(
     `glasses|${spec.glasses.style}|${spec.face}|${bodyKey(spec)}|${detail}`,
-    () =>
-      glassesGeometry(
+    () => {
+      const g = glassesGeometry(
         spec.glasses.style,
         spec.face,
         k,
         fitTo,
         FINENESS[detail],
-      ),
+      );
+      return (
+        g && {
+          frame: budget('glasses', g.frame),
+          lens: budget('glasses', g.lens),
+        }
+      );
+    },
   );
   if (glasses) {
     attach(

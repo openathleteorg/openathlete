@@ -719,6 +719,7 @@ void main() {
               ['full', 'Source'],
               ['high', 'Élevé'],
               ['low', 'Bas'],
+              ['game', 'Jeu'],
             ]}
           />
         </Field>

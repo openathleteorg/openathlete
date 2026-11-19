@@ -6,6 +6,47 @@ import { type RiderLook, bikeSpecOf, riderSpecOf } from '../rider/look';
 import { buildRider } from '../rider/rider';
 import type { BikeModel, Posture, RiderModel } from '../rider/spec';
 
+/** The least time spent in a posture before changing, s */
+const HOLD_S = 2.5;
+
+/**
+ * How a rider sits for the situation, as a real one would:
+ * - steep climbs (over 8 %) at a grinding cadence: out of the saddle;
+ * - steady climbs (over 4 %): sitting up, hands on the tops;
+ * - descending fast, or freewheeling down: tucked low on the drops;
+ * - flat out on the flat (high cadence, fast): sprinting on the drops;
+ * - fast on the flat: on the drops, aero;
+ * - otherwise: on the hoods.
+ * Each threshold is a little lower to stay in a posture than to enter it
+ */
+export function postureFor(
+  cadenceRpm: number,
+  speedMs: number,
+  grade: number,
+  current: Posture,
+): Posture {
+  const kmh = speedMs * 3.6;
+  const stay = (posture: Posture, enter: number, keep: number) =>
+    current === posture ? keep : enter;
+  if (kmh < 2) return 'hoods';
+  if (grade > stay('climb', 0.08, 0.065) && cadenceRpm > 0 && cadenceRpm < 82)
+    return 'climb';
+  if (grade > stay('tops', 0.04, 0.03) && cadenceRpm > 0) return 'tops';
+  if (
+    grade < -stay('aero', 0.03, 0.02) &&
+    (cadenceRpm < 20 || kmh > stay('aero', 45, 40))
+  )
+    return 'aero';
+  if (
+    cadenceRpm > stay('sprint', 108, 100) &&
+    kmh > stay('sprint', 42, 38) &&
+    Math.abs(grade) < 0.03
+  )
+    return 'sprint';
+  if (kmh > stay('aero', 38, 34) && grade < 0.02) return 'aero';
+  return 'hoods';
+}
+
 /**
  * The player's rider on their bike, as the world draws them: built from
  * their look, standing on y = 0, the bike's length along +x and centred
@@ -22,6 +63,8 @@ export class WorldRider {
   private wheel = 0;
   private wheelRadius = 0.34;
   private posture: Posture = 'hoods';
+  /** Seconds in the current posture */
+  private held = 0;
 
   constructor(
     look: RiderLook,
@@ -79,17 +122,13 @@ export class WorldRider {
   /** A frame: the cranks at the cadence, the wheels at the speed */
   update(dtS: number, cadenceRpm: number, speedMs: number, grade: number) {
     if (!this.rider || !this.bike) return;
-    // Out of the saddle up the steep pitches, back down as they ease
-    const next: Posture =
-      this.posture === 'climb'
-        ? grade > 0.05 && cadenceRpm > 0
-          ? 'climb'
-          : 'hoods'
-        : grade > 0.075 && cadenceRpm > 0
-          ? 'climb'
-          : 'hoods';
-    if (next !== this.posture) {
+    // The posture the situation calls for, held a while before another
+    // one is taken: no flicking between two at a threshold
+    this.held += dtS;
+    const next = postureFor(cadenceRpm, speedMs, grade, this.posture);
+    if (next !== this.posture && this.held > HOLD_S) {
       this.posture = next;
+      this.held = 0;
       this.rider.setPosture(next);
     }
     this.crank += (cadenceRpm / 60) * Math.PI * 2 * dtS;

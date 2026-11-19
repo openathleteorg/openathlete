@@ -142,6 +142,21 @@ export interface Card {
   fade?: number;
 }
 
+/**
+ * Fewer cards, each wider, covering the same: for a rider seen from afar.
+ * `keep` of them stay (evenly, so no patch goes bare)
+ */
+export function thinCards(cards: Card[], keep: number): Card[] {
+  if (keep >= 1) return cards;
+  const step = 1 / keep;
+  const out: Card[] = [];
+  for (let i = 0; i < cards.length; i += step) {
+    const card = cards[Math.floor(i)];
+    out.push({ ...card, width: card.width * Math.sqrt(step) });
+  }
+  return out;
+}
+
 /** The cards as one geometry, scaled by k */
 export function cardGeometry(cards: Card[], k: number, seed = 3) {
   const rand = seeded(seed);

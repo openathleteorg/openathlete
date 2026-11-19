@@ -1158,8 +1158,8 @@ function keepTriangles(
 }
 
 /** An eyeball, its pupil looking along +x */
-export function eyeGeometry(radius: number) {
-  const g = new THREE.SphereGeometry(radius, 40, 28);
+export function eyeGeometry(radius: number, [around, rings] = [40, 28]) {
+  const g = new THREE.SphereGeometry(radius, around, rings);
   g.rotateZ(-Math.PI / 2);
   // A little wider at its sides, well clear of the iris: the opening's
   // corners reach past a round eyeball's, which left a dark gap there

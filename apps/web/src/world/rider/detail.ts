@@ -10,27 +10,34 @@ import * as THREE from 'three';
  *
  * - `full`: the source as built, for working on the models (the garage's
  *   "Détail : source")
- * - `high`: close up, the garage and the rider's own view
- * - `low`: the other riders on the road
+ * - `high`: close up, the rider editor and the garage
+ * - `low`: a little further off
+ * - `game`: in the world, seen from the chase camera a few metres behind,
+ *   where the rider fills a corner of the screen: the lightest that still
+ *   reads as the same rider
  *
  * To work on a part: look at it in `full`, change its sculpture, then
  * check it in `high` and `low`; if a detail is lost, raise its budget here.
  */
-export type Detail = 'full' | 'high' | 'low';
+export type Detail = 'full' | 'high' | 'low' | 'game';
 
 /** Triangles each part may keep, at each detail */
 export const BUDGETS = {
   // The rider
-  head: { high: 22000, low: 7000 },
-  body: { high: 16000, low: 5000 },
-  hand: { high: 3000, low: 800 },
-  shoe: { high: 2500, low: 700 },
+  head: { high: 22000, low: 7000, game: 3200 },
+  body: { high: 16000, low: 5000, game: 3600 },
+  hand: { high: 3000, low: 800, game: 350 },
+  shoe: { high: 2500, low: 700, game: 300 },
+  // The gear is built coarser instead (see FINENESS), then reduced only in
+  // the world, where merging its pieces does not show
+  helmet: { high: Infinity, low: Infinity, game: 3000 },
+  glasses: { high: Infinity, low: Infinity, game: 900 },
   // The bike: the moulded frame and fork, each material's merged parts
-  frame: { high: 16000, low: 5000 },
-  fork: { high: 3500, low: 1200 },
-  tyre: { high: 3500, low: 1000 },
-  wheel: { high: 4000, low: 1500 },
-  parts: { high: 3500, low: 1200 },
+  frame: { high: 16000, low: 5000, game: 2600 },
+  fork: { high: 3500, low: 1200, game: 600 },
+  tyre: { high: 3500, low: 1000, game: 500 },
+  wheel: { high: 4000, low: 1500, game: 700 },
+  parts: { high: 3500, low: 1200, game: 500 },
 } as const satisfies Record<string, Record<Exclude<Detail, 'full'>, number>>;
 
 export type Budgeted = keyof typeof BUDGETS;
@@ -46,6 +53,7 @@ export const FINENESS: Record<Detail, { u: number; v: number }> = {
   full: { u: 1, v: 1 },
   high: { u: 0.45, v: 0.9 },
   low: { u: 0.3, v: 0.82 },
+  game: { u: 0.22, v: 0.55 },
 };
 
 /**
@@ -57,6 +65,24 @@ const MAX_ERROR: Record<Exclude<Detail, 'full'>, number> = {
   high: 0.004,
   // Seen from further off: more may go
   low: 0.012,
+  // A sprocket's teeth, a spoke's blade may go: they are a pixel or two
+  game: 0.03,
+};
+
+/** Of the hair's and the beard's cards, how many are kept */
+export const CARDS: Record<Detail, number> = {
+  full: 1,
+  high: 1,
+  low: 0.75,
+  game: 0.45,
+};
+
+/** An eyeball's rings and segments round it */
+export const EYE_SEGMENTS: Record<Detail, [number, number]> = {
+  full: [40, 28],
+  high: [32, 22],
+  low: [20, 14],
+  game: [12, 8],
 };
 
 let ready = false;
@@ -79,8 +105,12 @@ export function prepareDetail(): Promise<void> {
 /** The triangles a part may keep at a detail, or Infinity */
 export const budgetOf = (part: Budgeted, detail: Detail) =>
   detail === 'full'
-    ? { triangles: Infinity, error: 0 }
-    : { triangles: BUDGETS[part][detail], error: MAX_ERROR[detail] };
+    ? { triangles: Infinity, error: 0, sloppy: false }
+    : {
+        triangles: BUDGETS[part][detail],
+        error: MAX_ERROR[detail],
+        sloppy: detail === 'game',
+      };
 
 /**
  * A geometry reduced to a number of triangles, as faithfully as it can:
@@ -91,7 +121,20 @@ export const budgetOf = (part: Budgeted, detail: Detail) =>
  */
 export function reduce(
   geometry: THREE.BufferGeometry,
-  { triangles, error }: { triangles: number; error: number },
+  {
+    triangles,
+    error,
+    sloppy = false,
+  }: {
+    triangles: number;
+    error: number;
+    /**
+     * Past the careful reduction, still well over budget: merge what is
+     * left on a grid (a chain's links, a cassette's sprockets, many small
+     * closed pieces the careful one cannot take apart)
+     */
+    sloppy?: boolean;
+  },
 ): THREE.BufferGeometry {
   const position = geometry.getAttribute('position');
   if (!ready || !Number.isFinite(triangles)) return geometry;
@@ -173,20 +216,32 @@ export function reduce(
     : MeshoptSimplifier.simplify(indices, positions, 3, triangles * 3, error, [
         'LockBorder',
       ]);
+  let reduced = simplified;
+  if (sloppy && reduced.length / 3 > triangles * 1.5) {
+    const [merged] = MeshoptSimplifier.simplifySloppy(
+      reduced,
+      positions,
+      3,
+      null,
+      triangles * 3,
+      error * 2,
+    );
+    if (merged.length >= 3) reduced = merged;
+  }
   // Each corner back onto the twin whose normal best fits its triangle:
   // the sharp edges and the seams stay as they were
   const normal = geometry.getAttribute('normal');
-  const kept = new Uint32Array(simplified.length);
+  const kept = new Uint32Array(reduced.length);
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const c = new THREE.Vector3();
-  for (let t = 0; t < simplified.length; t += 3) {
-    a.fromBufferAttribute(position, simplified[t]);
-    b.fromBufferAttribute(position, simplified[t + 1]);
-    c.fromBufferAttribute(position, simplified[t + 2]);
+  for (let t = 0; t < reduced.length; t += 3) {
+    a.fromBufferAttribute(position, reduced[t]);
+    b.fromBufferAttribute(position, reduced[t + 1]);
+    c.fromBufferAttribute(position, reduced[t + 2]);
     const face = b.sub(a).cross(c.sub(a)).normalize();
     for (let k = 0; k < 3; k += 1) {
-      const options = twins.get(simplified[t + k]) ?? [simplified[t + k]];
+      const options = twins.get(reduced[t + k]) ?? [reduced[t + k]];
       let best = options[0];
       if (normal && options.length > 1) {
         let fit = -Infinity;

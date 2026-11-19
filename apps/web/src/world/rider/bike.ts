@@ -2334,7 +2334,12 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
   // paint's parts, merged with them, are left as they are
   object.add(
     frame.build(mats, 'frame', (m, g) =>
-      m === 'paint' ? g : budget('parts', g),
+      m !== 'paint'
+        ? budget('parts', g)
+        : // In the world, the paint as a whole: frame, fork and bands
+          detail === 'game'
+          ? budget('frame', g)
+          : g,
     ),
   );
   const crankGroup = crank.build(mats, 'cranks', shrinkParts);

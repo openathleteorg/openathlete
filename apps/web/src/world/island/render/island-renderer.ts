@@ -109,7 +109,8 @@ export class IslandRenderer implements WorldView {
     nature: NatureSet | null,
     look: RiderLook,
   ) {
-    this.rider = new WorldRider(look);
+    // Seen from the chase camera: the lightest rider (see detail.ts)
+    this.rider = new WorldRider(look, 'game');
     // The clouds and the haze, in every material's shader
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
@@ -387,15 +388,17 @@ export class IslandRenderer implements WorldView {
     if (dtS > 0) this.fps += (1 / dtS - this.fps) * 0.05;
     const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
     this.rider.update(dtS, view.cadenceRpm, view.speedMs, view.grade);
+    // Close behind and a little above, as a game's chase camera: the rider
+    // fills the lower third, the road ahead stays in view
     const desired = new THREE.Vector3(
-      pose.x - pose.dx * 7,
-      pose.y + 2.9,
-      pose.z - pose.dz * 7,
+      pose.x - pose.dx * 3.3,
+      pose.y + 1.6,
+      pose.z - pose.dz * 3.3,
     );
     const target = new THREE.Vector3(
-      pose.x + pose.dx * 5,
-      pose.y + 1.2,
-      pose.z + pose.dz * 5,
+      pose.x + pose.dx * 3.5,
+      pose.y + 1.0,
+      pose.z + pose.dz * 3.5,
     );
     if (!this.cameraPlaced) {
       this.camera.position.copy(desired);
@@ -407,7 +410,7 @@ export class IslandRenderer implements WorldView {
     this.look.lerp(target, k);
     this.camera.position.y = Math.max(
       this.camera.position.y,
-      this.ground(this.camera.position.x, this.camera.position.z) + 1.2,
+      this.ground(this.camera.position.x, this.camera.position.z) + 0.9,
     );
     this.camera.lookAt(this.look);
     this.render(dtS, this.rider.object.position);
@@ -421,15 +424,15 @@ export class IslandRenderer implements WorldView {
     this.rider.update(dtS, 0, 0, 0);
     const angle = Math.atan2(pose.dz, pose.dx) + Math.PI + this.orbit;
     this.camera.position.set(
-      pose.x + Math.cos(angle) * 9,
-      pose.y + 2.6,
-      pose.z + Math.sin(angle) * 9,
+      pose.x + Math.cos(angle) * 5.5,
+      pose.y + 1.9,
+      pose.z + Math.sin(angle) * 5.5,
     );
     this.camera.position.y = Math.max(
       this.camera.position.y,
       this.ground(this.camera.position.x, this.camera.position.z) + 1.5,
     );
-    this.camera.lookAt(pose.x, pose.y + 1, pose.z);
+    this.camera.lookAt(pose.x, pose.y + 0.9, pose.z);
     this.cameraPlaced = false;
     this.render(dtS, this.rider.object.position);
   }

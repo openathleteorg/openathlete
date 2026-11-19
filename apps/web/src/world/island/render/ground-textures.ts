@@ -295,15 +295,18 @@ const sand: Paint = (c, random) => {
 const asphalt: Paint = (c, random) => {
   c.fillStyle = '#3b3e44';
   c.fillRect(0, 0, SIZE, SIZE);
-  blotches(c, random, ['#33363c', '#45484e', '#3f4146'], 40, [40, 140], 0.5);
-  // The aggregate: thousands of chips, dark and light, a few pale stones
+  // Faint and small: seen flat ahead of the camera, large blotches were
+  // drawn out across the road into pale bands
+  blotches(c, random, ['#383b41', '#3e4147', '#3a3d43'], 60, [10, 30], 0.35);
+  // The aggregate: thousands of chips, close in tone, a few paler stones:
+  // brighter, they read as snow
   for (let i = 0; i < 26000; i += 1) {
-    const r = 0.6 + random() * 1.6;
-    const g = 40 + Math.floor(random() * 70);
-    c.fillStyle = `rgb(${g},${g + 2},${g + 6})`;
+    const r = 0.6 + random() * 1.4;
+    const g = 46 + Math.floor(random() * 38);
+    c.fillStyle = `rgb(${g},${g + 2},${g + 5})`;
     c.fillRect(random() * SIZE, random() * SIZE, r, r);
   }
-  stones(c, random, 500, [1, 2.4], ['#8c8a86', '#a19e98', '#77767a']);
+  stones(c, random, 260, [1, 2], ['#6d6c6a', '#77756f', '#626165']);
 };
 
 const gravel: Paint = (c, random) => {
