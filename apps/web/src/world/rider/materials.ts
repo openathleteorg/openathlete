@@ -376,6 +376,10 @@ export function headMaterial(spec: RiderSpec, k: number) {
     },
     // A woman's fuller, winged lashes
     uLash: { value: faceOf(spec.face).lashes },
+    // The brows: their thickness and arch
+    uBrow: {
+      value: new THREE.Vector2(faceOf(spec.face).brow, faceOf(spec.face).arch),
+    },
     // The nose: its tip, its base, the width of its tip and wings (k = 1)
     uNose: {
       value: new THREE.Vector3(
@@ -411,8 +415,10 @@ ${HAIRLINE_GLSL}
 uniform vec3 uMouth, uNose;
 uniform vec4 uEye;
 uniform float uLash;
+uniform vec2 uBrow;
 float riderSkin = 1.0;
-float riderLash = 0.0;`,
+float riderLash = 0.0;
+float riderBrow = 0.0;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -524,17 +530,46 @@ float riderLash = 0.0;`,
     float wing = max(0.0, t - 1.0);
     edge += wing * (0.006 + 0.004 * uLash);
     // The lid's own rim hides its first two millimetres
-    float width = (0.0012 + (0.0014 + 0.001 * uLash) * smoothstep(-0.6, 0.9, t)) * (1.0 - 0.75 * smoothstep(0.95, 1.12 + 0.12 * uLash, t));
+    float width = (0.0007 + (0.0006 + 0.0006 * uLash) * smoothstep(-0.6, 0.9, t)) * (1.0 - 0.75 * smoothstep(0.95, 1.12 + 0.12 * uLash, t));
     float d = p.y - edge + 0.0014;
     float lash = smoothstep(-0.0016, -0.0008, d) * (1.0 - smoothstep(width - 0.0003, width + 0.0002, d));
     lash *= smoothstep(-1.05, -0.9, t) * (1.0 - smoothstep(1.05 + 0.12 * uLash, 1.12 + 0.14 * uLash, t)) * smoothstep(0.075, 0.085, p.x);
     c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), lash * 0.95);
     riderLash = lash;
   }
+  // The brows, painted as hairs: a band over each eye from beside the
+  // bridge to past the outer corner, thick at the head, arching two thirds
+  // out and thinning to a tail. Its hairs stand up at the inner end and lie
+  // outwards along the rest; their tips make the edges, soft above and
+  // crisper below
+  {
+    float t = (abs(p.z) - 0.013) / 0.054;
+    float rise = t < 0.62 ? sin(1.5708 * max(t, 0.0) / 0.62) : 1.0 - 1.5 * pow((t - 0.62) / 0.38, 1.4);
+    float centre = 0.1035 + 0.0015 * uLash + 0.0042 * (0.4 + 0.6 * uBrow.y) * rise;
+    float thick = uBrow.x * (0.0034 + 0.0008 * smoothstep(0.0, 0.3, t) - 0.0025 * smoothstep(0.45, 1.0, t));
+    float along = t * 0.054;
+    float across = p.y - centre;
+    // The hairs' slant, from upright at the head to nearly level
+    float a = mix(1.35, 0.22, smoothstep(0.0, 0.4, t));
+    float s = along * sin(a) - across * cos(a);
+    float u = along * cos(a) + across * sin(a);
+    float hairs = riderNoise(vec2(s * 2600.0, u * 260.0));
+    float tips = riderNoise(vec2(s * 1800.0, 7.0));
+    float d = across / max(thick, 1e-4);
+    // Above, the tips straggle; below, the line is cleaner
+    float reach = d > 0.0 ? 0.75 + 0.5 * tips : 0.9 + 0.2 * tips;
+    float body = 1.0 - smoothstep(reach - 0.25, reach, abs(d));
+    float ends = smoothstep(-0.03, 0.12 + 0.1 * tips, t) * (1.0 - smoothstep(0.86 + 0.08 * tips, 1.0, t));
+    float brow = body * ends * smoothstep(0.05, 0.065, p.x) * (0.92 + 0.2 * hairs);
+    // A little warmer than the hair: fair brows read taupe, not olive
+    vec3 tone = mix(uHair * 0.42 * vec3(1.0, 0.9, 0.84), vec3(0.03, 0.024, 0.02), 0.5) * (0.75 + 0.5 * hairs);
+    c = mix(c, tone, clamp(brow, 0.0, 1.0) * 0.96);
+    riderBrow = clamp(brow, 0.0, 1.0);
+  }
   // Brows, the ears' bowls, lashes: blended in by their weights
   // Brows darker than the hair, never washed out on fair hair
   c = mix(c, mix(uHair * 0.6, vec3(0.045, 0.035, 0.03), 0.35), vRegion.y);
-  riderSkin = 1.0 - vRegion.y - vRegion.w - riderLash;
+  riderSkin = 1.0 - vRegion.y - vRegion.w - riderLash - riderBrow;
   // The ears' bowls and the lower lid's rim: skin in shade, rosier
   c = mix(c, uSkin * vec3(0.7, 0.56, 0.54), vRegion.z);
   c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), vRegion.w);
@@ -587,7 +622,7 @@ float riderLash = 0.0;`,
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 // Hair and lashes are matt, not skin
-roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w + riderLash, 0.0, 1.0));`,
+roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w + riderLash + riderBrow, 0.0, 1.0));`,
       )
       .replace(
         '#include <emissivemap_fragment>',

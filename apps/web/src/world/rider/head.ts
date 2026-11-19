@@ -795,21 +795,6 @@ export function earGeometry(k: number) {
   return [place(1), place(-1)];
 }
 
-/** A point moved onto a field's surface along its gradient */
-function ontoSurface(field: Sculpture, p: THREE.Vector3, lift = 0) {
-  const e = 0.0002;
-  for (let i = 0; i < 6; i += 1) {
-    const d = field.distance(p.x, p.y, p.z) - lift;
-    const g = new THREE.Vector3(
-      field.distance(p.x + e, p.y, p.z) - field.distance(p.x - e, p.y, p.z),
-      field.distance(p.x, p.y + e, p.z) - field.distance(p.x, p.y - e, p.z),
-      field.distance(p.x, p.y, p.z + e) - field.distance(p.x, p.y, p.z - e),
-    ).normalize();
-    p.addScaledVector(g, -d);
-  }
-  return p;
-}
-
 /**
  * A tube along points, its radius varying along it and its section an
  * ellipse (`flat` < 1 flattens it against `up`): lids, lashes, brows.
@@ -872,7 +857,6 @@ function ribbon(
   return g;
 }
 
-const BROW_REGION: [number, number, number, number] = [0, 1, 0, 0];
 /** The ears' inner colour, nearly: the lower lid's rim in shade */
 const LOWER_LID_REGION: [number, number, number, number] = [0, 0, 0.8, 0];
 /** Lashes and the lash line: the shader's darkest */
@@ -880,10 +864,10 @@ const LASH_REGION: [number, number, number, number] = [0, 0, 0, 1];
 
 /**
  * The parts too fine for the field: each eye's lids rolled along the
- * opening's edges, the lash line along the upper one, and the brows, laid
- * on the sculpted skin. Built as tubes, so their edges stay crisp.
+ * opening's edges, the lash line along the upper one, the caruncles.
+ * Built as tubes, so their edges stay crisp.
  */
-export function faceParts(index: number, k: number, field: Sculpture) {
+export function faceParts(index: number, k: number) {
   const f = faceOf(index);
   const eye = eyes(index, k);
   const open = eyeOpening(f);
@@ -915,9 +899,9 @@ export function faceParts(index: number, k: number, field: Sculpture) {
       ribbon(
         line('upper', -1, 1, 0.0004 * k),
         (t) =>
-          (0.0012 +
-            0.0005 * f.lashes +
-            0.0009 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85))) *
+          (0.0007 +
+            0.0003 * f.lashes +
+            0.0004 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85))) *
           // Tapering into the corners: blunt ends stood out past them
           Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.35) *
           k,
@@ -952,41 +936,8 @@ export function faceParts(index: number, k: number, field: Sculpture) {
     parts.push(caruncle);
     // The lashes themselves are painted on the lid (see headMaterial): a
     // ribbon of them standing out caught the light as a pale line
-    // The brow: a bold stroke close over the eye, nearly level from its
-    // square inner end, rising gently to an angle two thirds out, then
-    // tapering down: low, straight brows read calm and sure of themselves
-    const brow: THREE.Vector3[] = [];
-    const ANGLE = 0.66;
-    for (let i = 0; i <= 24; i += 1) {
-      const t = i / 24;
-      const z = c.z + outward * (-0.018 + 0.043 * t) * k;
-      const rise =
-        t < ANGLE
-          ? Math.sin((Math.PI / 2) * (t / ANGLE))
-          : 1 - 1.7 * Math.pow((t - ANGLE) / (1 - ANGLE), 1.3);
-      const y =
-        c.y +
-        (0.0132 + 0.002 * f.lashes + 0.0034 * (0.4 + 0.6 * f.arch) * rise) * k;
-      brow.push(
-        ontoSurface(field, new THREE.Vector3(c.x + 0.03 * k, y, z), 0.0005 * k),
-      );
-    }
-    parts.push(
-      ribbon(
-        brow,
-        (t) =>
-          0.0044 *
-            Math.pow(Math.sin(Math.PI * Math.min(1, 0.04 + t * 0.97)), 0.18) *
-            (1 - 0.55 * Math.pow(t, 1.5)) *
-            k *
-            f.brow +
-          0.0003 * k,
-        () => forward,
-        BROW_REGION,
-        0.2,
-        10,
-      ),
-    );
+    // The brows are painted (see headMaterial): a tube's hard silhouette
+    // read as a sticker, never as hair
   }
   return parts;
 }
@@ -1074,11 +1025,7 @@ export function meshHead(
     // details finer still (lids, brows, ears) are meshes of their own
     0.0031 * k,
   );
-  return mergeGeometries([
-    skin,
-    ...faceParts(index, k, sculpture),
-    ...earGeometry(k),
-  ])!;
+  return mergeGeometries([skin, ...faceParts(index, k), ...earGeometry(k)])!;
 }
 
 /** An eyeball, its pupil looking along +x */
