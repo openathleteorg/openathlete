@@ -40,7 +40,6 @@ const GROUND = {
   alpine: linear(0xb6bf62),
   dry: linear(0xcdbb6c),
   bank: linear(0x4f8f36),
-  verge: linear(0x9db35a),
 };
 
 /** The colour of the ground at a vertex, from what covers it */
@@ -49,7 +48,6 @@ export function groundColour(
   h: number,
   facingSouth: number,
   cover: Cover,
-  road: number,
   hollow: number,
   jitter: number,
 ) {
@@ -82,8 +80,8 @@ export function groundColour(
   );
   // Stream banks: deep green
   out.lerp(GROUND.bank, (1 - smoothstep(6, 26, cover.stream)) * 0.7);
-  // Worn verges along the roads
-  out.lerp(GROUND.verge, (1 - smoothstep(4.4, 6.8, road)) * 0.8);
+  // No band of another green along the roads: the meadow runs to the
+  // shoulder, where the road's own edge stops it
   // The beach
   out.lerp(GROUND.sand, cover.sand);
   // Light and shade the sun cannot give: hollows darker, crests lighter
@@ -484,7 +482,7 @@ export class TerrainLod {
       const hollow = this.land.hollow(x, z);
       const road = fine ? g.roadDistance(x, z) : 99;
       const cover = this.land.cover(x, z, h, slope);
-      groundColour(this.colour, h, facingSouth, cover, road, hollow, jitter);
+      groundColour(this.colour, h, facingSouth, cover, hollow, jitter);
       // Less sky, less light: the valleys and the feet of the slopes darken
       this.colour.multiplyScalar(0.62 + 0.38 * this.land.openness(x, z) ** 1.5);
       // The stream's shore: wet grey pebbles from the water's edge to the
@@ -504,13 +502,11 @@ export class TerrainLod {
         this.colour.lerp(PEBBLES, shore * 0.9).multiplyScalar(1 - wet * 0.3);
       }
       colours.set([this.colour.r, this.colour.g, this.colour.b], index * 3);
-      const verge = 1 - smoothstep(4.4, 7.5, road);
       const sand = cover.sand;
       const soil = Math.min(
         1,
         Math.max(
           shore,
-          verge * 0.3,
           cover.scrub * 0.75,
           smoothstep(0.35, 0.8, cover.wood) * 0.7,
           smoothstep(0.1, 0.6, cover.rock) * 0.8,

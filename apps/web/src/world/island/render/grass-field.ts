@@ -131,15 +131,7 @@ export function grassTile(
       const jitter = Math.abs(
         (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1,
       );
-      groundColour(
-        colour,
-        h,
-        0.5,
-        cover,
-        probe.road,
-        land.hollow(x, z),
-        jitter,
-      );
+      groundColour(colour, h, 0.5, cover, land.hollow(x, z), jitter);
       colour.multiplyScalar(0.62 + 0.38 * land.openness(x, z) ** 1.5);
       const grass =
         (1 - cover.wood * 0.75) *
@@ -175,7 +167,8 @@ export function grassTile(
       const cell = cells[cj * across + ci];
       if (random() > cell.grass) continue;
       const { height: h, road, stream } = ground.probe(px, pz);
-      if (h < 1.5 || road < 5.6) continue;
+      // Up to the shoulder's edge, the blades leaning over it
+      if (h < 1.5 || road < 4.25) continue;
       if (stream && stream.distance < stream.width / 2 + 2.6) continue;
       if (ground.onPad(px, pz, 0.4)) continue;
       // In a village the streets and yards are kept

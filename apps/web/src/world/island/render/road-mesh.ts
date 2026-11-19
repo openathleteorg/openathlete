@@ -180,11 +180,11 @@ normal = normalize(normal + (viewMatrix * vec4(islandRoadRelief, 0.0)).xyz);`,
     vec3 gravel = mix(earth, earth * (h > 0.75 ? 1.18 : 0.82), pebble);
     // The tarmac's lip
     gravel *= 1.0 - 0.35 * smoothstep(-0.02, 0.0, side);
-    // The grass edge: a gentle wave along the road, sharp
+    // The grass edge: a gentle wave along the road, cut sharp. Past it the
+    // ground's own grass shows, and its blades lean over the edge: one
+    // grass, not a painted strip beside the real one
     float reach = -0.12 + 0.035 * sin(v * 0.9 + islandNoise(w * 0.2) * 6.0);
-    float grass = smoothstep(reach + 0.01, reach - 0.01, side);
-    vec3 green = vec3(0.36, 0.5, 0.2) * (0.95 + 0.1 * islandNoise(w * 0.5));
-    gravel = mix(gravel, green, grass);
+    if (!junction && side < reach) discard;
     colour = mix(colour, gravel, clamp(shoulder, 0.0, 1.0));
     // Barely any relief: a painted surface
     islandRoadRelief *= 1.0 - clamp(shoulder, 0.0, 1.0);
