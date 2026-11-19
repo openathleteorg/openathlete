@@ -127,7 +127,7 @@ export interface RiderModel {
 export const DEFAULT_RIDER: RiderSpec = {
   build: 0.45,
   height: 1.78,
-  skin: 0xe8b894,
+  skin: 0xdcbaa0,
   face: 0,
   eyes: 0x5a4632,
   hair: { style: 'short', colour: 0x4a3222 },

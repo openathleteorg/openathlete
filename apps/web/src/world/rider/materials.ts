@@ -330,7 +330,7 @@ export function headMaterial(spec: RiderSpec, k: number) {
     roughness: 0.62,
     metalness: 0,
     sheen: 0.35,
-    sheenColor: new THREE.Color(1, 0.62, 0.5),
+    sheenColor: new THREE.Color(1, 0.76, 0.66),
     sheenRoughness: 0.55,
   });
   const uniforms = {
@@ -374,6 +374,8 @@ export function headMaterial(spec: RiderSpec, k: number) {
         );
       })(),
     },
+    // A woman's fuller, winged lashes
+    uLash: { value: faceOf(spec.face).lashes },
     // The nose: its tip, its base, the width of its tip and wings (k = 1)
     uNose: {
       value: new THREE.Vector3(
@@ -408,6 +410,7 @@ uniform vec2 uStubble;
 ${HAIRLINE_GLSL}
 uniform vec3 uMouth, uNose;
 uniform vec4 uEye;
+uniform float uLash;
 float riderSkin = 1.0;
 float riderLash = 0.0;`,
       )
@@ -419,9 +422,9 @@ float riderLash = 0.0;`,
   vec3 c = uSkin;
   // Warmer, rosier cheeks, nose and ears: the blood under thin skin
   float blush = exp(-pow(length(vec2(p.x - 0.075, p.y - 0.05)) / 0.026, 2.0)) * smoothstep(0.02, 0.045, abs(p.z));
-  float noseTip = exp(-pow(length(vec2(p.x - 0.115, p.y - 0.046)) / 0.012, 2.0));
+  float noseTip = exp(-pow(length(vec2(p.x - 0.115, p.y - 0.047)) / 0.014, 2.0));
   // The ears (vRegion.x) rosier still: thin, the light through them
-  c = mix(c, c * vec3(1.06, 0.84, 0.8), clamp(blush * 0.5 + noseTip * 0.6 + vRegion.x * 0.4, 0.0, 1.0));
+  c = mix(c, c * vec3(1.05, 0.88, 0.85), clamp(blush * 0.3 + noseTip * 0.85 + vRegion.x * 0.4, 0.0, 1.0));
   // The lips, drawn from the mouth's line: the upper one a bow, the lower
   // one fuller, both soft at the edge where they meet the skin
   {
@@ -430,15 +433,15 @@ float riderLash = 0.0;`,
     float my = uMouth.z;
     float u = clamp(abs(p.z) / w, 0.0, 1.0);
     float bow = -0.0007 * exp(-pow(p.z / 0.0035, 2.0)) + 0.0006 * exp(-pow((abs(p.z) - 0.0048) / 0.0035, 2.0));
-    float top = my + (0.0062 * l * sqrt(1.0 - u * u) + bow);
-    float bottom = my - 0.0078 * l * pow(1.0 - u * u, 0.6);
+    float top = my + (0.0068 * l * pow(1.0 - u * u, 0.8) + bow);
+    float bottom = my - 0.0088 * l * pow(1.0 - u * u, 0.85);
     float soft = 0.0007;
     float upper = smoothstep(top + soft, top - soft, p.y) * smoothstep(my - soft, my + soft * 0.3, p.y);
     float lower = smoothstep(bottom - soft, bottom + soft, p.y) * smoothstep(my + soft, my - soft * 0.3, p.y);
     float mask = clamp(upper + lower, 0.0, 1.0) * smoothstep(0.092, 0.098, p.x) * (1.0 - smoothstep(w * 0.92, w * 1.05, abs(p.z)));
     // Warmer, redder than the skin: the upper lip in shade, darker; the
     // lower one fuller, catching the light
-    vec3 lip = uSkin * mix(vec3(0.95, 0.66, 0.62) * 1.04, vec3(0.7, 0.45, 0.44), upper);
+    vec3 lip = uSkin * mix(vec3(0.98, 0.7, 0.68), vec3(0.72, 0.48, 0.48), upper);
     c = mix(c, lip, mask * 0.95);
     // The line between them, dark, a little wider at the corners
     float line = (1.0 - smoothstep(0.0, 0.0006 + 0.0003 * u, abs(p.y - my - ${MOUTH_LIFT.toFixed(4)} * u))) * smoothstep(0.098, 0.105, p.x) * (1.0 - smoothstep(w * 0.88, w * 1.04, abs(p.z)));
@@ -453,7 +456,8 @@ float riderLash = 0.0;`,
     for (int i = 0; i < 2; i++) {
       vec3 e = vec3(0.0845, 0.088, i == 0 ? 0.035 : -0.035);
       vec3 d = (p - e) / vec3(0.028, 0.02, 0.026);
-      socket = max(socket, exp(-dot(d, d) * 2.2));
+      // Under the brow, not under the eye: dark rings there read tired
+      socket = max(socket, exp(-dot(d, d) * 2.2) * smoothstep(-0.006, 0.004, p.y - e.y));
       // The upper lid's crease: an arc a few millimetres over the opening,
       // the line that gives the eye its shape from a distance
       vec3 q = p - e;
@@ -464,9 +468,7 @@ float riderLash = 0.0;`,
       socket = max(socket, exp(-dot(ic, ic)) * 0.9);
       crease = max(crease, (1.0 - smoothstep(0.0, 0.12, abs(r - 1.0))) * smoothstep(0.002, 0.005, q.y) * smoothstep(0.0, 0.006, q.x));
     }
-    // Contour: the hollow under the cheekbones, the temples
-    float hollow = exp(-pow(length(vec2(p.x - 0.07, p.y - 0.045)) / 0.018, 2.0)) * smoothstep(0.028, 0.05, abs(p.z));
-    c *= 1.0 - 0.16 * crease;
+    c *= 1.0 - 0.24 * crease;
     float underNose = exp(-pow(length(vec2(p.x - 0.113, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
     float underLip = exp(-pow(length(vec2(p.x - 0.1, p.y - uMouth.z + 0.012)) / 0.007, 2.0)) * (1.0 - smoothstep(0.01, 0.018, abs(p.z)));
     float underJaw = smoothstep(0.0, -0.025, p.y - 0.25 * p.x) * smoothstep(-0.02, 0.03, p.x);
@@ -482,9 +484,9 @@ float riderLash = 0.0;`,
     float lit = 0.0;
     lit += exp(-pow(length(vec2(p.y - 0.135, p.z) / vec2(0.03, 0.03)), 2.0)) * smoothstep(0.05, 0.08, p.x);
     lit += exp(-pow(length(vec2(p.y - 0.075, p.z) / vec2(0.022, 0.005)), 2.0)) * smoothstep(0.1, 0.11, p.x);
-    lit += exp(-pow(length(vec2(p.y - 0.07, abs(p.z) - 0.045) / vec2(0.008, 0.014)), 2.0)) * smoothstep(0.05, 0.07, p.x);
+    lit += 0.4 * exp(-pow(length(vec2(p.y - 0.07, abs(p.z) - 0.042) / vec2(0.016, 0.014)), 2.0)) * smoothstep(0.06, 0.08, p.x);
     lit += exp(-pow(length(vec2(p.y + 0.004, p.z) / vec2(0.008, 0.014)), 2.0)) * smoothstep(0.09, 0.1, p.x);
-    c *= 1.0 - 0.08 * turned - 0.18 * noseSide - 0.05 * hollow;
+    c *= 1.0 - 0.05 * turned - 0.14 * noseSide;
     c *= 1.0 + 0.14 * clamp(lit, 0.0, 1.0);
     // A key light painted in, from above and in front, as a portrait is
     // lit: whatever faces down (under the brows, the nose, the lower lip,
@@ -492,6 +494,10 @@ float riderLash = 0.0;`,
     // light of the scene. What gives the face its planes
     float key = n.y * 0.65 + n.x * 0.45 - abs(n.z) * 0.15;
     c *= mix(0.74, 1.07, smoothstep(-0.45, 0.6, key));
+    // The lower lid's bulge faces down: lifted, so the eyes never look
+    // ringed with tiredness
+    float bags = exp(-pow((p.y - 0.074) / 0.007, 2.0) - pow((abs(p.z) - 0.035) / 0.016, 2.0)) * smoothstep(0.07, 0.085, p.x);
+    c *= 1.0 + 0.12 * bags;
   }
   // The nostrils, under the nose: soft dark ovals either side of the
   // columella, seen from below and barely from the front; and the crease
@@ -500,7 +506,7 @@ float riderLash = 0.0;`,
     float nt = uNose.z;
     // Only on the nose's underside: the lips below reach as far forward
     float under = smoothstep(uNose.y + 0.006, uNose.y + 0.0025, p.y) * smoothstep(uNose.y - 0.004, uNose.y - 0.001, p.y);
-    vec2 n = vec2((p.x - uNose.x + 0.0075) / 0.005, (abs(p.z) - 0.0058 * nt) / 0.0031);
+    vec2 n = vec2((p.x - uNose.x + 0.0068) / 0.0058, (abs(p.z) - 0.0062 * nt) / 0.0036);
     float nostril = (1.0 - smoothstep(0.45, 1.0, length(n))) * under;
     c = mix(c, uSkin * vec3(0.26, 0.16, 0.15), nostril * 0.92);
     vec2 w = vec2((p.x - uNose.x + 0.0115) / 0.0068, (p.y - uNose.y - 0.0062) / 0.006);
@@ -516,12 +522,12 @@ float riderLash = 0.0;`,
     float tc = clamp(t, -1.0, 1.0);
     float edge = 0.088 + uEye.y * pow(max(0.0, 1.0 - tc * tc), 0.7) * (1.0 - 0.18 * tc) + uEye.w * tc;
     float wing = max(0.0, t - 1.0);
-    edge += wing * 0.004;
+    edge += wing * (0.006 + 0.004 * uLash);
     // The lid's own rim hides its first two millimetres
-    float width = 0.0026 + 0.0014 * smoothstep(-0.6, 0.9, t);
-    float d = p.y - edge + 0.0004;
+    float width = (0.0012 + (0.0014 + 0.001 * uLash) * smoothstep(-0.6, 0.9, t)) * (1.0 - 0.75 * smoothstep(0.95, 1.12 + 0.12 * uLash, t));
+    float d = p.y - edge + 0.0014;
     float lash = smoothstep(-0.0016, -0.0008, d) * (1.0 - smoothstep(width - 0.0003, width + 0.0002, d));
-    lash *= smoothstep(-1.05, -0.9, t) * (1.0 - smoothstep(1.12, 1.22, t)) * smoothstep(0.075, 0.085, p.x);
+    lash *= smoothstep(-1.05, -0.9, t) * (1.0 - smoothstep(1.05 + 0.12 * uLash, 1.12 + 0.14 * uLash, t)) * smoothstep(0.075, 0.085, p.x);
     c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), lash * 0.95);
     riderLash = lash;
   }
@@ -586,7 +592,7 @@ roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w + rider
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.55, 0.45) * 0.08 * riderSkin;`,
+totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.6) * 0.05 * riderSkin;`,
       );
   };
   material.customProgramCacheKey = () => 'rider-head';
@@ -620,16 +626,16 @@ export function eyeMaterial(iris: number) {
 {
   float a = acos(clamp(vEye.x, -1.0, 1.0));
   float w = max(fwidth(a), 1e-4);
-  vec3 sclera = vec3(0.9, 0.87, 0.84);
+  vec3 sclera = vec3(0.85, 0.83, 0.81);
   // Fibres radiating in the iris, a lighter ring round the pupil, a dark
   // limbal ring at its rim: what makes an iris read from a distance
   float spin = atan(vEye.z, vEye.y);
   // A large iris, as stylised faces have: it fills the opening's height
-  vec3 iris = uIris * (0.8 + 0.4 * riderNoise(vec2(spin * 11.0, a * 34.0)));
-  iris = mix(iris, uIris * 1.6 + 0.04, smoothstep(0.38, 0.23, a) * 0.55);
-  iris = mix(iris, uIris * 0.25, smoothstep(0.55, 0.67, a));
-  vec3 c = mix(iris, sclera, smoothstep(0.67 - w, 0.67 + w, a));
-  c = mix(vec3(0.012), c, smoothstep(0.22 - w, 0.22 + w, a));
+  vec3 iris = uIris * (0.62 + 0.32 * riderNoise(vec2(spin * 11.0, a * 34.0)));
+  iris = mix(iris, uIris * 1.25 + 0.02, smoothstep(0.34, 0.21, a) * 0.35);
+  iris = mix(iris, uIris * 0.25, smoothstep(0.5, 0.6, a));
+  vec3 c = mix(iris, sclera, smoothstep(0.6 - w, 0.6 + w, a));
+  c = mix(vec3(0.012), c, smoothstep(0.21 - w, 0.21 + w, a));
   // The sclera greys towards its edges, never a flat white
   c *= 1.0 - 0.32 * smoothstep(0.7, 1.25, a);
   // The upper lid's shadow over the eye, the corners' too: no eye is

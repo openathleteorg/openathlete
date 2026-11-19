@@ -81,6 +81,8 @@ export interface Face {
   arch: number;
   /** Forehead slope: 0 upright, 1 sloping */
   forehead: number;
+  /** Lashes: 0 a man's fine line, 1 a woman's fuller, winged one */
+  lashes: number;
 }
 
 const FACES: Face[] = [
@@ -100,91 +102,98 @@ const FACES: Face[] = [
     brow: 1,
     arch: 0.5,
     forehead: 0.3,
+    lashes: 0,
   },
   // Square and strong: a broad jaw, a prominent chin, heavy level brows
   {
-    jaw: 1.14,
-    chin: 1.25,
+    jaw: 1.2,
+    chin: 1.35,
     cheek: 0.9,
-    bones: 1.2,
-    nose: 1.08,
-    noseTip: 1.05,
+    bones: 1.25,
+    nose: 1.1,
+    noseTip: 1.08,
     hook: 0.5,
     eye: 0.9,
-    tilt: 0.1,
+    tilt: 0.05,
     lips: 0.85,
     mouth: 1.05,
-    brow: 1.3,
-    arch: 0.2,
+    brow: 1.35,
+    arch: 0.15,
     forehead: 0.5,
+    lashes: 0,
   },
-  // Fine and soft: a narrow jaw, full cheeks, big eyes, fine arched brows
+  // A woman's fine face: a narrow, soft jaw, a small nose, full lips,
+  // big eyes under fine arched brows
   {
-    jaw: 0.88,
-    chin: 0.85,
-    cheek: 1.12,
-    bones: 0.85,
-    nose: 0.88,
-    noseTip: 0.92,
+    jaw: 0.8,
+    chin: 0.78,
+    cheek: 1.04,
+    bones: 1.05,
+    nose: 0.8,
+    noseTip: 0.82,
     hook: 0,
-    eye: 1.14,
-    tilt: 0.55,
-    lips: 1.15,
-    mouth: 0.94,
-    brow: 0.75,
-    arch: 0.85,
-    forehead: 0.15,
+    eye: 1.1,
+    tilt: 0.6,
+    lips: 1.35,
+    mouth: 0.9,
+    brow: 0.6,
+    arch: 1,
+    forehead: 0.1,
+    lashes: 1,
   },
   // Broad: wide cheekbones and nose, full lips
   {
-    jaw: 1.06,
+    jaw: 1.1,
     chin: 0.95,
-    cheek: 1.08,
-    bones: 1.25,
+    cheek: 1.06,
+    bones: 1.3,
     nose: 0.95,
-    noseTip: 1.3,
+    noseTip: 1.4,
     hook: 0,
-    eye: 0.98,
-    tilt: 0.25,
-    lips: 1.25,
-    mouth: 1.08,
-    brow: 1.1,
-    arch: 0.4,
+    eye: 0.96,
+    tilt: 0.2,
+    lips: 1.35,
+    mouth: 1.1,
+    brow: 1.15,
+    arch: 0.35,
     forehead: 0.35,
+    lashes: 0,
   },
   // Long and lean: a long nose with a bump, hollow cheeks, a pointed chin
   {
-    jaw: 0.94,
-    chin: 1.12,
-    cheek: 0.86,
-    bones: 1.1,
-    nose: 1.2,
-    noseTip: 0.9,
+    jaw: 0.92,
+    chin: 1.2,
+    cheek: 0.8,
+    bones: 1.15,
+    nose: 1.25,
+    noseTip: 0.88,
     hook: 1,
-    eye: 0.94,
-    tilt: 0.15,
-    lips: 0.9,
+    eye: 0.92,
+    tilt: 0.1,
+    lips: 0.85,
     mouth: 0.96,
     brow: 1.05,
     arch: 0.6,
     forehead: 0.6,
+    lashes: 0,
   },
-  // Round and young: a short nose, round cheeks, open eyes
+  // A woman's round, young face: soft cheeks, a short nose, open eyes
   {
-    jaw: 0.97,
-    chin: 0.9,
-    cheek: 1.16,
-    bones: 0.9,
-    nose: 0.85,
-    noseTip: 1.05,
+    jaw: 0.85,
+    chin: 0.84,
+    cheek: 1.14,
+    bones: 0.95,
+    nose: 0.78,
+    noseTip: 0.95,
     hook: 0,
-    eye: 1.08,
-    tilt: 0.4,
-    lips: 1.05,
-    mouth: 0.92,
-    brow: 0.9,
-    arch: 0.55,
-    forehead: 0.2,
+    eye: 1.06,
+    tilt: 0.45,
+    lips: 1.3,
+    mouth: 0.94,
+    brow: 0.68,
+    arch: 0.75,
+    forehead: 0.15,
+    lashes: 1,
   },
 ];
 
@@ -195,12 +204,12 @@ export const faceOf = (index: number) =>
 
 /** The nose's tip, forward, and its base, its height, m, for a 0.265 m head */
 export const noseOf = (f: Face) => ({
-  tip: 0.1215 + 0.006 * (f.nose - 1),
-  base: 0.0405 - 0.004 * (f.nose - 1),
+  tip: 0.1215 + 0.008 * (f.nose - 1),
+  base: 0.0405 - 0.012 * (f.nose - 1),
 });
 
 /** Half the mouth's width, m, for a 0.265 m head */
-export const MOUTH_HALF = 0.0205;
+export const MOUTH_HALF = 0.0245;
 /** Height of the mouth's line over the neck's top, m */
 export const MOUTH_Y = 0.0205;
 /** How much the mouth's corners rise over its middle, m */
@@ -300,9 +309,9 @@ export const scaled = (v: Vec3, k: number): Vec3 => [
  * the lower a little outwards, as real lids do.
  */
 export function eyeOpening(f: Face) {
-  const half = 0.0178 * (0.95 + 0.05 * f.eye);
-  const up = 0.008 * f.eye;
-  const down = 0.0064 * f.eye;
+  const half = 0.0168 * (0.95 + 0.05 * f.eye);
+  const up = 0.0074 * f.eye;
+  const down = 0.0058 * f.eye;
   const tilt = 0.0016 * f.tilt;
   return {
     half,
@@ -339,36 +348,40 @@ export function sculptHead(
   add(forehead(k, 0), 0.03);
   // The face's mass, from the brow to the upper lip: no muzzle, its
   // front a gentle curve
-  add(ellipsoid(P(0.05, 0.064, 0), S(0.058, 0.062, 0.057 * f.cheek)), 0.03);
+  add(ellipsoid(P(0.05, 0.064, 0), S(0.058, 0.062, 0.054 * f.cheek)), 0.026);
   // The muzzle: the dental arch under the lips, rounding the mouth forward
   add(ellipsoid(P(0.083, 0.026, 0), S(0.019, 0.02, 0.026)), 0.02);
-  // The jaw: its line from the ear's lobe to the chin, square at the
-  // angles for some faces
-  add(
-    roundBox(
-      P(0.044, 0.021, 0),
-      S(0.05, 0.022, 0.045 * f.jaw),
-      0.022 * k,
-      basisEuler(0, 0, -0.06),
-    ),
-    0.032,
-  );
   // The chin: forward and down, its point a little flat
-  const chinX = 0.101 + 0.006 * (f.chin - 1);
-  const chinY = -0.006 - 0.006 * (f.chin - 1);
+  const chinX = 0.104 + 0.008 * (f.chin - 1);
+  const chinY = -0.006 - 0.02 * (f.chin - 1);
+  // The lower face's mass behind the mouth, between the jaw's two sides
+  add(ellipsoid(P(0.058, 0.022, 0), S(0.046, 0.028, 0.038 * f.jaw)), 0.025);
+  // The jaw: each side of the mandible a bar rising from the chin back up
+  // to its angle under the ear, so the jaw line slopes up to the ear as a
+  // face's does, instead of a box's flat underside making a shelf
+  for (const z of [1, -1])
+    add(
+      roundCone(
+        P(0.002, 0.02, z * 0.048 * f.jaw),
+        P(chinX - 0.015, chinY + 0.004, z * 0.02 * (0.8 + 0.2 * f.jaw)),
+        0.015 * k,
+        0.011 * k,
+      ),
+      0.02 + 0.03 * Math.max(0, 1 - f.jaw),
+    );
   add(
     roundBox(
       P(chinX - 0.008, chinY, 0),
-      S(0.013, 0.0135, 0.027 * (0.8 + 0.2 * f.jaw)),
-      0.011 * k,
+      S(0.012, 0.0145, 0.026 * (0.5 + 0.5 * f.jaw)),
+      (0.01 + 0.012 * Math.max(0, 1 - f.jaw)) * k,
     ),
-    0.03,
+    0.018 + 0.03 * Math.max(0, 1 - f.jaw),
   );
   // The jaw's angles under each ear
   for (const z of [1, -1])
     add(
-      ellipsoid(P(0.002, 0.01, z * 0.044 * f.jaw), S(0.024, 0.024, 0.012)),
-      0.036,
+      ellipsoid(P(0.002, 0.014, z * 0.048 * f.jaw), S(0.022, 0.022, 0.012)),
+      0.022,
     );
   // The face's sides, from the cheekbones down to the jaw's angles: one
   // flat plane over the masseter, so the jaw line runs straight from the
@@ -376,37 +389,38 @@ export function sculptHead(
   for (const z of [1, -1])
     add(
       ellipsoid(
-        P(0.04, 0.034, z * 0.043 * (0.9 + 0.1 * f.jaw)),
+        P(0.04, 0.034 + 0.01 * (1 - f.jaw), z * 0.048 * (0.55 + 0.45 * f.jaw)),
         S(0.034, 0.032, 0.014),
         basisEuler(0, z * 0.3, 0),
       ),
       0.03,
     );
-  // Cheekbones, high under the outer corners of the eyes
+  // Cheekbones, high under the outer corners of the eyes, running back
+  // to the ear as the zygomatic arch: a ridge, never a knob
   for (const z of [1, -1])
     add(
-      ellipsoid(
-        P(0.068, 0.066, z * 0.056),
-        S(0.022, 0.012 * f.bones, 0.022),
-        basisEuler(0, z * 0.5, 0),
+      capsule(
+        P(0.07, 0.064, z * 0.049),
+        P(0.018, 0.068, z * (0.064 + 0.004 * (f.bones - 1))),
+        (0.0075 + 0.0015 * (f.bones - 1)) * k,
       ),
-      0.026,
+      0.03,
     );
   // The cheeks' flesh under them, down to the jaw: a full face, not a
   // gaunt one, fuller on round faces
   for (const z of [1, -1])
     add(
       ellipsoid(
-        P(0.064, 0.042, z * 0.04),
-        S(0.024, 0.024, 0.017 * f.cheek),
+        P(0.062, 0.042, z * 0.042),
+        S(0.024, 0.022, 0.008 * f.cheek),
         basisEuler(0, z * 0.45, 0),
       ),
-      0.022,
+      0.016,
     );
   // The brow ridge, over both eyes, and the glabella between
   add(
-    capsule(P(0.087, 0.105, -0.036), P(0.087, 0.105, 0.036), 0.012 * k),
-    0.022,
+    capsule(P(0.0895, 0.104, -0.034), P(0.0895, 0.104, 0.034), 0.0125 * k),
+    0.016,
   );
   add(sphere(P(0.094, 0.101, 0), 0.01 * k), 0.016);
 
@@ -479,7 +493,7 @@ export function sculptHead(
   add(
     ellipsoid(
       P(tip - 0.002, base + 0.0088, 0),
-      S(0.0072, 0.0066, 0.0072 * f.noseTip),
+      S(0.0078, 0.0068, 0.0078 * f.noseTip),
     ),
     0.005,
   );
@@ -496,8 +510,8 @@ export function sculptHead(
   for (const z of [1, -1])
     add(
       ellipsoid(
-        P(tip - 0.0125, base + 0.006, z * 0.0104 * f.noseTip),
-        S(0.0068, 0.0055, 0.0048),
+        P(tip - 0.0125, base + 0.0058, z * 0.0128 * f.noseTip),
+        S(0.0075, 0.006, 0.0056),
         basisEuler(0, z * 0.35, 0),
       ),
       0.0085,
@@ -510,7 +524,7 @@ export function sculptHead(
   add(
     ellipsoid(
       P(0.1062, mouthY + 0.0034 * l, 0),
-      S(0.0056, 0.0035 * l, w),
+      S(0.0058, 0.004 * l, w),
       basisEuler(0, 0, 0.35),
     ),
     0.004,
@@ -518,7 +532,7 @@ export function sculptHead(
   add(
     ellipsoid(
       P(0.1028, mouthY - 0.0046 * l, 0),
-      S(0.0058, 0.0048 * l, w * 0.86),
+      S(0.006, 0.0056 * l, w * 0.86),
       basisEuler(0, 0, -0.3),
     ),
     0.004,
@@ -565,8 +579,8 @@ export function sculptHead(
     roundCone(
       P(-0.022, 0.03, 0),
       neckBase,
-      0.048 * k * girth,
-      0.054 * k * girth,
+      0.058 * k * girth * (1 - 0.14 * f.lashes),
+      0.064 * k * girth * (1 - 0.12 * f.lashes),
     ),
     0.016,
   );
@@ -899,7 +913,11 @@ export function faceParts(index: number, k: number, field: Sculpture) {
       ribbon(
         line('upper', -1, 1, 0.0004 * k),
         (t) =>
-          (0.0017 + 0.0008 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85))) *
+          (0.0012 +
+            0.0005 * f.lashes +
+            0.0009 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85))) *
+          // Tapering into the corners: blunt ends stood out past them
+          Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.35) *
           k,
         () => forward,
         LASH_REGION,
@@ -939,29 +957,31 @@ export function faceParts(index: number, k: number, field: Sculpture) {
     const ANGLE = 0.66;
     for (let i = 0; i <= 24; i += 1) {
       const t = i / 24;
-      const z = c.z + outward * (-0.017 + 0.04 * t) * k;
+      const z = c.z + outward * (-0.018 + 0.043 * t) * k;
       const rise =
         t < ANGLE
           ? Math.sin((Math.PI / 2) * (t / ANGLE))
           : 1 - 1.7 * Math.pow((t - ANGLE) / (1 - ANGLE), 1.3);
-      const y = c.y + (0.0115 + 0.0036 * (0.4 + 0.6 * f.arch) * rise) * k;
+      const y =
+        c.y +
+        (0.0132 + 0.002 * f.lashes + 0.0034 * (0.4 + 0.6 * f.arch) * rise) * k;
       brow.push(
-        ontoSurface(field, new THREE.Vector3(c.x + 0.03 * k, y, z), 0.0009 * k),
+        ontoSurface(field, new THREE.Vector3(c.x + 0.03 * k, y, z), 0.0005 * k),
       );
     }
     parts.push(
       ribbon(
         brow,
         (t) =>
-          0.0043 *
+          0.0044 *
             Math.pow(Math.sin(Math.PI * Math.min(1, 0.04 + t * 0.97)), 0.18) *
-            (1 - 0.6 * Math.pow(t, 1.6)) *
+            (1 - 0.55 * Math.pow(t, 1.5)) *
             k *
             f.brow +
           0.0003 * k,
         () => forward,
         BROW_REGION,
-        0.32,
+        0.2,
         10,
       ),
     );
@@ -1048,7 +1068,9 @@ export function meshHead(
       -0.13 * k,
     ],
     [0.17 * k, 0.23 * k, 0.13 * k],
-    0.003 * k,
+    // Fine enough for the jaw's and the cheekbones' crisp planes; the
+    // details finer still (lids, brows, ears) are meshes of their own
+    0.0031 * k,
   );
   return mergeGeometries([
     skin,
