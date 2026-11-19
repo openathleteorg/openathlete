@@ -577,28 +577,28 @@ function junctionSurface(j: ReturnType<typeof planJunctions>[number]) {
     // value marks the gravel band round the corners
     infos.push(j.axis ? 1 : 0, gravel ? 1 : 0, kind, mouths);
   };
-  // The surface: the ring triangulated as a polygon (ear clipping), so a
-  // junction of any shape is filled with no overlap and no gap
   for (const p of ring) push(p.x, p.y + LIFT + 0.01, p.z);
-  // A fan from the centre when every corner of the ring can see it; the
-  // ring triangulated as a polygon otherwise
-  const turns = ring.map((p, i) => {
-    const q = ring[(i + 1) % ring.length];
-    return (
-      (p.x - centre.x) * (q.z - centre.z) - (p.z - centre.z) * (q.x - centre.x)
-    );
-  });
-  const star = turns.every((t) => t > 0) || turns.every((t) => t < 0);
-  let indices: number[];
-  if (star) {
+  // Twice a triangle's area in plan, signed
+  const area2 = (a: number, b: number, c: number) => {
+    const [ax, az] = [positions[a * 3], positions[a * 3 + 2]];
+    const [bx, bz] = [positions[b * 3], positions[b * 3 + 2]];
+    const [cx, cz] = [positions[c * 3], positions[c * 3 + 2]];
+    return (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  };
+  const fan = () => {
     push(centre.x, centre.y + LIFT + 0.01, centre.z);
     const hub = ring.length;
-    indices = ring.flatMap((_, i) => [hub, i, (i + 1) % ring.length]);
-  } else
-    indices = THREE.ShapeUtils.triangulateShape(
-      ring.map((p) => new THREE.Vector2(p.x, p.z)),
-      [],
-    ).flat();
+    return ring.flatMap((_, i) => {
+      const next = (i + 1) % ring.length;
+      // Each facing up, whichever way round the ring turns there
+      return area2(hub, i, next) > 0 ? [hub, i, next] : [hub, next, i];
+    });
+  };
+  // A fan from the centre, every triangle turned to face up: a star-shaped
+  // ring is filled exactly; one that turns back on itself (six or seven
+  // roads meeting) is filled too, where a polygon's triangulation left
+  // holes, its overlaps unseen on one flat surface
+  const indices = fan();
   // Gravel round the corners
   const base = positions.length / 3;
   let pairs = 0;
