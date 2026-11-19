@@ -18,6 +18,7 @@ import {
   proportions,
   seat,
   solve,
+  standing,
 } from './anatomy';
 import { meshBody } from './body';
 import {
@@ -615,6 +616,9 @@ export function buildRider(
       life.roll += 0.07 * (off[1] - off[0]);
       life.sway = (life.sway ?? 0) + 0.012 * s * (off[1] - off[0]);
       apply(solve(body, fit, place, crank, life, undefined, { moves, memory }));
+    },
+    stand(kind) {
+      apply(standing(body, kind));
     },
     dispose() {
       // Geometries are cached for the next rider; only the materials go

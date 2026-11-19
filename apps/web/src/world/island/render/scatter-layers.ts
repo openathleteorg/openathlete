@@ -46,6 +46,15 @@ export const LIFE_BANDS: Band[] = [
   { detail: 'mid', until: 320, castShadow: false },
 ];
 
+/**
+ * People: the detailed figures close by (they cost as much as a rider),
+ * the simple ones from 45 m, where a face is a few pixels
+ */
+export const PEOPLE_BANDS: Band[] = [
+  { detail: 'near', until: 45, castShadow: true },
+  { detail: 'mid', until: 320, castShadow: false },
+];
+
 /** Street furniture and the like: seen from the road, gone in the distance */
 export const PROP_BANDS: Band[] = [
   { detail: 'near', until: 110, castShadow: true },

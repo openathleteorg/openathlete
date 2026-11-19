@@ -12,6 +12,7 @@ import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
 import { installAtmosphere } from './atmosphere';
+import { FAN_MODELS, fanSet } from './fans';
 import { FAUNA, faunaSet, gullFlock } from './fauna';
 import { GrassField } from './grass-field';
 import { KIT, type NatureSet } from './kit';
@@ -23,6 +24,7 @@ import {
   HOUSE_BANDS,
   LIFE_BANDS,
   ORCHARD_BANDS,
+  PEOPLE_BANDS,
   PROP_BANDS,
   ROW_BANDS,
   SCENERY_BANDS,
@@ -220,7 +222,7 @@ export class IslandRenderer implements WorldView {
     );
     this.farm.push(
       new ScatterLayer(farmPropSet(), island.farmland.bales, ROW_BANDS, settle),
-      new ScatterLayer(faunaSet(), island.life, LIFE_BANDS, settle),
+      ...this.lifeLayers(settle),
     );
     // Gulls over the harbour and the lighthouse's cape
     for (const node of NODES) {
@@ -419,6 +421,45 @@ export class IslandRenderer implements WorldView {
 
   /** Where the fans stand, x then z, for the crowd's sound */
   private fans: Float32Array | null = null;
+
+  /**
+   * The animals, and the people by the road: near, figures drawn as the
+   * riders are (see fans.ts); further off, where a face is a few pixels,
+   * the simpler figures of the fauna set take over
+   */
+  private lifeLayers(settle: (x: number, z: number) => number) {
+    const fauna = faunaSet();
+    const people = new Set<string>(FAUNA.spectator);
+    const animals = this.island.life.filter((p) => !people.has(p.model));
+    const fans = this.island.life.filter((p) => people.has(p.model));
+    // The far figures only: nothing in the near band
+    const far: NatureSet = new Map();
+    for (const name of people) {
+      const model = fauna.get(name);
+      if (model) far.set(name, { ...model, near: [] });
+    }
+    const near: NatureSet = new Map();
+    for (const [name, model] of fanSet()) near.set(name, { ...model, mid: [] });
+    const figure = (x: number, z: number) =>
+      FAN_MODELS[
+        ((Math.imul(Math.round(x * 10), 73856093) ^
+          Math.imul(Math.round(z * 10), 19349663)) >>>
+          0) %
+          FAN_MODELS.length
+      ];
+    return [
+      new ScatterLayer(fauna, animals, LIFE_BANDS, settle),
+      new ScatterLayer(far, fans, PEOPLE_BANDS, settle),
+      new ScatterLayer(
+        near,
+        // One body for all (a body takes a second to sculpt): heights
+        // vary with the scale
+        fans.map((p) => ({ ...p, model: figure(p.x, p.z) })),
+        PEOPLE_BANDS,
+        settle,
+      ),
+    ];
+  }
 
   /** What is around the rider now: fans, a village, woods */
   surroundings(): Surroundings {

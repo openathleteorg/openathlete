@@ -155,6 +155,11 @@ export interface RiderModel {
   setPosture(posture: Posture, instant?: boolean): void;
   /** The pedals' pitch for a crank angle in this pose, left and right, rad */
   pedalPitch(crank: number): [number, number];
+  /**
+   * Off the bike, on foot (see anatomy's standing): for the figures by the
+   * road. Undone by the next pose on the bike
+   */
+  stand(kind: 'watch' | 'cheer' | 'clap' | 'wave'): void;
   dispose(): void;
 }
 

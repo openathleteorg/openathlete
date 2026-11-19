@@ -611,3 +611,114 @@ export function frame(dir: THREE.Vector3, side: THREE.Vector3) {
     new THREE.Matrix4().makeBasis(x, y, z),
   );
 }
+
+/** How a figure stands by the road (see standing) */
+export type Standing = 'watch' | 'cheer' | 'clap' | 'wave';
+
+/**
+ * A pose on foot, off the bike, for the fans and the villagers: standing
+ * on y = 0, facing +x, as the riders face. Watching with the arms down,
+ * cheering with both fists up, clapping in front of the chest, or waving
+ * one arm high
+ */
+export function standing(body: Proportions, kind: Standing): Pose {
+  const { s } = body;
+  const lateral = v3(0, 0, 1);
+  const ankleY = 0.075 * s;
+  // The legs a touch bent, the weight back on the heels
+  const hip = v3(-0.01 * s, ankleY + 0.985 * (body.thigh + body.shin), 0);
+  const spine = v3(0.05, 1, 0).normalize();
+  const pose: Pose = [];
+  pose[BONE.pelvis] = { at: hip.clone(), dir: spine.clone(), side: lateral };
+  pose[BONE.chest] = {
+    at: hip.clone().addScaledVector(spine, body.torso * 0.45),
+    dir: spine.clone(),
+    side: lateral,
+  };
+  const shoulder = (side: 1 | -1) =>
+    hip
+      .clone()
+      .addScaledVector(spine, body.torso)
+      .add(v3(0, 0, side * body.shoulderHalf));
+  const shoulderMid = shoulder(1).add(shoulder(-1)).multiplyScalar(0.5);
+  // Cheering, the head up to the road; otherwise level
+  const nod = kind === 'cheer' ? 0.2 : 0.05;
+  pose[BONE.head] = {
+    at: shoulderMid
+      .clone()
+      .addScaledVector(spine, 0.075 * s)
+      .add(v3(0.02 * s, 0.035 * s, 0)),
+    dir: v3(Math.cos(nod), Math.sin(nod), 0),
+    side: lateral.clone(),
+  };
+  for (const side of [1, -1] as const) {
+    const hipJoint = hip.clone().add(v3(0, 0, side * body.hipHalf));
+    const ankle = v3(0.02 * s, ankleY, side * body.hipHalf * 1.15);
+    const ik = twoBone(
+      hipJoint,
+      ankle,
+      body.thigh,
+      body.shin,
+      v3(1, 0, side * 0.1),
+    );
+    const names =
+      side === 1
+        ? (['thighL', 'shinL', 'footL'] as const)
+        : (['thighR', 'shinR', 'footR'] as const);
+    pose[BONE[names[0]]] = {
+      at: hipJoint,
+      dir: ik.joint.clone().sub(hipJoint).normalize(),
+      side: ik.axis.clone(),
+    };
+    pose[BONE[names[1]]] = {
+      at: ik.joint,
+      dir: ik.end.clone().sub(ik.joint).normalize(),
+      side: ik.axis.clone(),
+    };
+    // Toes out a little
+    pose[BONE[names[2]]] = {
+      at: ik.end,
+      dir: v3(1, -0.05, side * 0.2).normalize(),
+      side: v3(-side * 0.2, 0, 1).normalize(),
+    };
+  }
+  const arm = body.upper + body.fore;
+  for (const side of [1, -1] as const) {
+    const at = shoulder(side);
+    const raised = kind === 'cheer' || (kind === 'wave' && side === 1);
+    let wrist: THREE.Vector3;
+    let pole: THREE.Vector3;
+    if (raised) {
+      wrist = at
+        .clone()
+        .add(
+          v3(0.08 * s, arm * 0.9, side * (kind === 'wave' ? 0.38 : 0.2) * s),
+        );
+      pole = v3(0.2, 0, side);
+    } else if (kind === 'clap') {
+      wrist = shoulderMid.clone().add(v3(0.3 * s, -0.12 * s, side * 0.05 * s));
+      pole = v3(-0.2, -1, side * 0.8);
+    } else {
+      wrist = at.clone().add(v3(0.04 * s, -arm * 0.96, side * 0.07 * s));
+      pole = v3(-1, 0, side * 0.3);
+    }
+    const ik = twoBone(at, wrist, body.upper, body.fore, pole);
+    const names =
+      side === 1
+        ? (['upperL', 'foreL', 'handL'] as const)
+        : (['upperR', 'foreR', 'handR'] as const);
+    const fore = ik.end.clone().sub(ik.joint).normalize();
+    pose[BONE[names[0]]] = {
+      at,
+      dir: ik.joint.clone().sub(at).normalize(),
+      side: ik.axis.clone(),
+    };
+    pose[BONE[names[1]]] = { at: ik.joint, dir: fore, side: ik.axis.clone() };
+    pose[BONE[names[2]]] = {
+      at: ik.end,
+      dir: fore.clone(),
+      side: ik.axis.clone(),
+    };
+  }
+  return pose;
+}
