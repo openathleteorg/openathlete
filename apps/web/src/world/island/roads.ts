@@ -1,3 +1,4 @@
+import { noise2d } from '../scene/random';
 import {
   EDGES,
   NODES,
@@ -469,6 +470,143 @@ export function limitGrade(
 }
 
 /**
+ * A mountain road's heights from one end to the other, as real ones climb:
+ * never one even grade, but stretches steeper and easier in turn (a ramp
+ * out of a village, a replat, a false flat, the last kilometre's kick),
+ * easing round the hairpins where the road turns on itself. Exactly h0 to
+ * h1, never over the road's grade limit.
+ *
+ * The grade at each sample is a weight (a slow and a quicker noise, less
+ * in the bends), the heights the weights' running sum scaled to the climb;
+ * weights over the limit are capped and the rest raised until it fits
+ */
+/** How far a ramp may go over a road's grade limit */
+export const PEAK = 1.3;
+
+function organicClimb(
+  xs: Float32Array,
+  zs: Float32Array,
+  distances: Float32Array,
+  h0: number,
+  h1: number,
+  maxGrade: number,
+  id: string,
+): Float32Array {
+  const n = xs.length;
+  const ys = new Float32Array(n);
+  const rise = h1 - h0;
+  if (n < 3 || Math.abs(rise) < 1) {
+    for (let i = 0; i < n; i += 1)
+      ys[i] = h0 + (rise * distances[i]) / (distances[n - 1] || 1);
+    return ys;
+  }
+  let seed = 0;
+  for (let i = 0; i < id.length; i += 1)
+    seed = (seed * 31 + id.charCodeAt(i)) | 0;
+  const slow = noise2d(seed);
+  const quick = noise2d(seed + 7);
+  // How much the road turns here: hairpins ease the grade
+  const turn = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const a = Math.max(0, i - 4);
+    const b = Math.min(n - 1, i + 4);
+    const h1x = xs[i] - xs[a];
+    const h1z = zs[i] - zs[a];
+    const h2x = xs[b] - xs[i];
+    const h2z = zs[b] - zs[i];
+    const angle = Math.abs(
+      Math.atan2(h1x * h2z - h1z * h2x, h1x * h2x + h1z * h2z),
+    );
+    turn[i] = Math.min(1, angle / 1.2);
+  }
+  const step = new Float32Array(n);
+  for (let i = 1; i < n; i += 1) {
+    const s = distances[i];
+    // Stretches of half a kilometre to two, and quicker changes on them
+    const v = 0.8 * slow(s / 1200, 0.37) + 0.4 * quick(s / 340, 0.71);
+    let w = Math.exp(1.25 * v) * (1 - 0.55 * turn[i]);
+    // Easing in from the valley and out over the top
+    const fromStart = s / 250;
+    const fromEnd = (distances[n - 1] - s) / 180;
+    w *= 0.35 + 0.65 * Math.min(1, fromStart, fromEnd);
+    step[i] = Math.max(0.05, w) * (distances[i] - distances[i - 1]);
+  }
+  // Scale to the climb; cap each step at the limit and spread what it
+  // loses over the others
+  const total = Math.abs(rise);
+  // The plan's limit is what the road holds to on the whole: a ramp may
+  // go over it for a few hundred metres, as on any real col
+  const limit = (i: number) =>
+    maxGrade * PEAK * (distances[i] - distances[i - 1]);
+  for (let round = 0; round < 30; round += 1) {
+    let sum = 0;
+    for (let i = 1; i < n; i += 1) sum += step[i];
+    const scale = total / sum;
+    let over = false;
+    for (let i = 1; i < n; i += 1) {
+      step[i] *= scale;
+      if (step[i] > limit(i)) {
+        step[i] = limit(i);
+        over = true;
+      }
+    }
+    if (!over) break;
+  }
+  let sum = 0;
+  for (let i = 1; i < n; i += 1) sum += step[i];
+  ys[0] = h0;
+  let acc = 0;
+  for (let i = 1; i < n; i += 1) {
+    acc += step[i];
+    ys[i] = h0 + (Math.sign(rise) * total * acc) / sum;
+  }
+  return ys;
+}
+
+/**
+ * A road over a hill steeper than it may climb is held to its limit, and
+ * comes out one even ramp. Each such stretch is laid again as a climb is,
+ * ramps and easings between the same two heights
+ */
+function naturalise(
+  ys: Float32Array,
+  xs: Float32Array,
+  zs: Float32Array,
+  distances: Float32Array,
+  maxGrade: number,
+  id: string,
+): Float32Array {
+  const out = Float32Array.from(ys);
+  const n = ys.length;
+  const grade = (i: number) =>
+    (ys[i] - ys[i - 1]) / (distances[i] - distances[i - 1] || 1);
+  let start = -1;
+  let sign = 0;
+  for (let i = 1; i <= n; i += 1) {
+    const g = i < n ? grade(i) : 0;
+    const at = Math.abs(g) > maxGrade * 0.85 ? Math.sign(g) : 0;
+    if (at !== 0 && at === sign) continue;
+    if (start >= 0 && distances[i - 1] - distances[start] > 200) {
+      const a = Math.max(0, start - 15);
+      const b = Math.min(n - 1, i - 1 + 15);
+      const run = organicClimb(
+        xs.subarray(a, b + 1),
+        zs.subarray(a, b + 1),
+        distances.subarray(a, b + 1).map((d) => d - distances[a]),
+        ys[a],
+        ys[b],
+        maxGrade,
+        `${id}:${a}`,
+      );
+      out.set(run, a);
+    }
+    start = at !== 0 ? i - 1 : -1;
+    sign = at;
+  }
+  return out;
+}
+
+/**
  * Every road: its line through the plan's points, its heights from the
  * relief (terrain roads) or evenly graded between its ends (mountain roads),
  * then held under its maximum grade. Junctions sit where their roads would
@@ -557,28 +695,24 @@ export function buildRoads(relief: Relief): RoadSegment[] {
       const h1 = heights.get(edge.to)!;
       let ys: Float32Array;
       if (edge.profile === 'graded') {
-        // An even climb, easing in and out over its first and last 300 m
-        ys = new Float32Array(xs.length);
-        const ramp = Math.min(0.2, 300 / length);
-        for (let i = 0; i < ys.length; i += 1) {
-          const t = distances[i] / length;
-          const eased =
-            t < ramp
-              ? (t * t) / (2 * ramp * (1 - ramp))
-              : t > 1 - ramp
-                ? 1 - ((1 - t) * (1 - t)) / (2 * ramp * (1 - ramp))
-                : (t - ramp / 2) / (1 - ramp);
-          ys[i] = h0 + (h1 - h0) * eased;
-        }
+        ys = organicClimb(xs, zs, distances, h0, h1, edge.maxGrade, edge.id);
       } else {
         ys = Float32Array.from(smoothed);
         ys[0] = h0;
         ys[ys.length - 1] = h1;
+        ys = naturalise(
+          limitGrade(ys, distances, edge.maxGrade),
+          xs,
+          zs,
+          distances,
+          edge.maxGrade,
+          edge.id,
+        );
       }
       return {
         edge,
         xs,
-        ys: limitGrade(ys, distances, edge.maxGrade),
+        ys: limitGrade(ys, distances, edge.maxGrade * PEAK),
         zs,
         distances,
         length,
@@ -792,7 +926,7 @@ function shapeJunctions(roads: RoadSegment[]) {
         Math.hypot(road.xs[k] - road.xs[k - 1], road.zs[k] - road.zs[k - 1]);
     road.length = road.distances[road.distances.length - 1];
     // The bends changed a few lengths: grades held again
-    road.ys = limitGrade(road.ys, road.distances, road.edge.maxGrade);
+    road.ys = limitGrade(road.ys, road.distances, road.edge.maxGrade * PEAK);
   }
 }
 

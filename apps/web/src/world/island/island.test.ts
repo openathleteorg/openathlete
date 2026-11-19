@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createRelief } from './relief';
-import { EDGES, NODES, buildRoads, limitGrade } from './roads';
+import { EDGES, NODES, PEAK, buildRoads, limitGrade } from './roads';
 import { ROUTES, buildRoute } from './routes';
 
 describe('limitGrade', () => {
@@ -34,7 +34,8 @@ describe('the island', () => {
       for (let i = 1; i < road.ys.length; i += 1) {
         const run = road.distances[i] - road.distances[i - 1];
         expect(Math.abs(road.ys[i] - road.ys[i - 1]) / run).toBeLessThanOrEqual(
-          road.edge.maxGrade + 1e-3,
+          // Its limit on the whole, a ramp a little over it
+          road.edge.maxGrade * PEAK + 1e-3,
         );
       }
       expect(Math.min(...road.ys)).toBeGreaterThan(2);

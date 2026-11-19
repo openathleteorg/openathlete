@@ -1,5 +1,5 @@
 import { fbm, noise2d, smoothstep } from '../scene/random';
-import { COAST, LAKE, type Point, RIDGES } from './plan';
+import { COAST, HILLS, LAKE, type Point, RIDGES } from './plan';
 import { centripetal } from './spline';
 
 /**
@@ -113,6 +113,7 @@ export function createRelief(seed: number): Relief {
   const shapeNoise = noise2d(seed + 2);
   const ridgeNoise = noise2d(seed + 3);
   const detailNoise = noise2d(seed + 4);
+  const rollNoise = noise2d(seed + 5);
   const coast = coastline();
   const coastGrid = new SegmentGrid(coast, 400);
 
@@ -178,7 +179,30 @@ export function createRelief(seed: number): Relief {
     const plain =
       smoothstep(0, 900, d) * 28 +
       fbm(shapeNoise, x / 1100, z / 1100, 4) * 18 * smoothstep(100, 900, d);
+    // The lowlands roll: long swells of a kilometre and more, and lesser
+    // ones on them, rising inland. No plain is ever flat
+    const rolling =
+      (fbm(rollNoise, x / 1300, z / 1300, 3) * 0.7 +
+        fbm(rollNoise, x / 420 + 17, z / 420, 3) * 0.3 +
+        0.35) *
+      48 *
+      smoothstep(150, 1400, d);
+    // The single hills, rounded at the top, their flanks wavering
+    let hills = 0;
+    for (const hill of HILLS) {
+      const r =
+        Math.hypot(x - hill.at[0], z - hill.at[1]) /
+        (hill.radius *
+          (0.85 + 0.3 * (fbm(shapeNoise, x / 400, z / 400, 2) + 0.5)));
+      if (r < 1) {
+        const u = 1 - r;
+        hills = Math.max(hills, hill.height * u * u * (3 - 2 * u));
+      }
+    }
     let h = Math.max(plain, mountains(x, z));
+    // Both on top of the land, the swells fading up the mountains' flanks,
+    // which have their own spurs and gullies
+    h += Math.max(0, rolling) * (1 - smoothstep(110, 320, h)) + hills;
     // Cliffs where the mountains meet the sea: the land stays high to the edge
     const cliff = smoothstep(80, 900, h) * (1 - smoothstep(20, 140, d));
     h *= 1 - (1 - smoothstep(-10, 120, d)) * (1 - cliff * 0.85);

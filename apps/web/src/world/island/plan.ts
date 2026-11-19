@@ -102,6 +102,31 @@ export const RIDGES: Ridge[] = [
   },
 ];
 
+/**
+ * Single hills rising from the lowlands, rounded, each with a village
+ * perched on it or a road over its shoulder: the short sharp climbs
+ * between the big cols
+ */
+export interface Hill {
+  at: Point;
+  height: number;
+  /** m from the top to the foot */
+  radius: number;
+}
+
+export const HILLS: Hill[] = [
+  // Saint-Pons, perched above the harbour's eastern bay
+  { at: [1750, 1650], height: 150, radius: 750 },
+  // La Garde, on the western downs
+  { at: [-3450, 1650], height: 170, radius: 800 },
+  // Les Mas, the western hills
+  { at: [-3150, -450], height: 190, radius: 1100 },
+  // The old town's knoll
+  { at: [-1500, 1950], height: 95, radius: 600 },
+  // Le Puy, a round hill in the middle of the island
+  { at: [-150, -150], height: 230, radius: 900 },
+];
+
 /** A lake in the central valley, its surface this high */
 export const LAKE = { at: [-900, 400] as Point, radius: 520, level: 62 };
 
