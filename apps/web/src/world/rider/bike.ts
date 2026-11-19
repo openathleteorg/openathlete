@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+import { type Budgeted, type Detail, budgetOf, reduce } from './detail';
 import { BAR_RADIUS, HOOD_RADIUS } from './extremities';
 import { meshField } from './mesher';
 import { Sculpture, type Step } from './sdf';
@@ -72,11 +73,22 @@ class Parts {
     this.lists.set(material, list);
   }
 
-  build(materials: Record<Material, THREE.Material>, name: string) {
+  build(
+    materials: Record<Material, THREE.Material>,
+    name: string,
+    /** Each material's merged parts reduced for the detail drawn */
+    shrink: (
+      material: Material,
+      g: THREE.BufferGeometry,
+    ) => THREE.BufferGeometry = (_m, g) => g,
+  ) {
     const group = new THREE.Group();
     group.name = name;
     for (const [material, list] of this.lists) {
-      const mesh = new THREE.Mesh(mergeGeometries(list)!, materials[material]);
+      const mesh = new THREE.Mesh(
+        shrink(material, mergeGeometries(list)!),
+        materials[material],
+      );
       mesh.name = `${name}:${material}`;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -312,12 +324,11 @@ function sprocket(teeth: number, thickness: number, inner: number) {
   const hole = new THREE.Path();
   hole.absarc(0, 0, inner, 0, Math.PI * 2, true);
   shape.holes.push(hole);
+  // No bevel: at a third of a millimetre it never showed, and it tripled
+  // the teeth's sides
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: thickness,
-    bevelEnabled: true,
-    bevelThickness: 0.0003,
-    bevelSize: 0.0003,
-    bevelSegments: 1,
+    bevelEnabled: false,
     curveSegments: 32,
   });
   g.translate(0, 0, -thickness / 2);
@@ -829,15 +840,17 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
     for (let k = 0; k < 18; k += 1) {
       const a = (k / 18) * Math.PI * 2;
       const r = front ? 0.072 : 0.062;
+      // Octagons: at 5.6 mm across they read round, and as arcs they
+      // were most of the wheel's triangles
       const hole = new THREE.Path();
-      hole.absarc(
-        Math.cos(a) * r,
-        Math.sin(a) * r,
-        0.0028,
-        0,
-        Math.PI * 2,
-        true,
-      );
+      for (let n = 0; n < 8; n += 1) {
+        const t = -(n / 8) * Math.PI * 2;
+        const x = Math.cos(a) * r + Math.cos(t) * 0.0028;
+        const y = Math.sin(a) * r + Math.sin(t) * 0.0028;
+        if (n === 0) hole.moveTo(x, y);
+        else hole.lineTo(x, y);
+      }
+      hole.closePath();
       shape.holes.push(hole);
     }
     const rotor = new THREE.ExtrudeGeometry(shape, {
@@ -932,7 +945,13 @@ function barPath(lay: Layout, side: 1 | -1) {
   ];
 }
 
-export function buildBike(spec: BikeSpec): BikeModel {
+export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
+  // Built at full detail (the source), each piece then reduced to its
+  // budget for this detail (see detail.ts)
+  const budget = (part: Budgeted, g: THREE.BufferGeometry) =>
+    reduce(g, budgetOf(part, detail));
+  const shrinkParts = (_m: Material, g: THREE.BufferGeometry) =>
+    budget('parts', g);
   const lay = layout(spec);
   const mats = materials(spec);
   const frame = new Parts();
@@ -2305,14 +2324,20 @@ export function buildBike(spec: BikeSpec): BikeModel {
 
   // The moulded frame and fork, fine enough for the stays' and the
   // blades' fillets
-  frame.add('paint', frameBody.mesh(0.0035));
-  frame.add('paint', forkBody.mesh(0.003));
+  frame.add('paint', budget('frame', frameBody.mesh(0.0035)));
+  frame.add('paint', budget('fork', forkBody.mesh(0.003)));
 
   // ---- Assemble
   const object = new THREE.Group();
   object.name = 'bike';
-  object.add(frame.build(mats, 'frame'));
-  const crankGroup = crank.build(mats, 'cranks');
+  // The moulded frame and fork are reduced on their own: the rest of the
+  // paint's parts, merged with them, are left as they are
+  object.add(
+    frame.build(mats, 'frame', (m, g) =>
+      m === 'paint' ? g : budget('parts', g),
+    ),
+  );
+  const crankGroup = crank.build(mats, 'cranks', shrinkParts);
   crankGroup.position.copy(bb);
   object.add(crankGroup);
   const pedals = [1, -1].map((side) => {
@@ -2354,6 +2379,7 @@ export function buildBike(spec: BikeSpec): BikeModel {
     const group = wheel({ front, spec, lay, disc }).build(
       mats,
       front ? 'front-wheel' : 'rear-wheel',
+      (m, g) => budget(m === 'rubber' ? 'tyre' : 'wheel', g),
     );
     group.position.copy(front ? frontAxle : rearAxle);
     object.add(group);

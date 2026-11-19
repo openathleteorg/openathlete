@@ -21,6 +21,13 @@ import {
 } from './anatomy';
 import { meshBody } from './body';
 import {
+  type Budgeted,
+  type Detail,
+  FINENESS,
+  budgetOf,
+  reduce,
+} from './detail';
+import {
   BAR_RADIUS,
   FOREARM,
   HOOD_RADIUS,
@@ -110,8 +117,18 @@ function inRest(geometry: THREE.BufferGeometry, rest: Pose, bone: number) {
   return g;
 }
 
-export function buildRider(spec: RiderSpec): RiderModel {
-  const { body, rest, restFrames, geometry } = skeletal(spec);
+export function buildRider(
+  spec: RiderSpec,
+  detail: Detail = 'high',
+): RiderModel {
+  const { body, rest, restFrames, geometry: source } = skeletal(spec);
+  // Each part built at full detail (its source), then reduced to its budget
+  // for this detail (see detail.ts)
+  const budget = (part: Budgeted, g: THREE.BufferGeometry) =>
+    reduce(g, budgetOf(part, detail));
+  const geometry = cached(`body|${bodyKey(spec)}|${detail}`, () =>
+    budget('body', source),
+  );
   const { s } = body;
   const k = body.head / 0.265;
   const object = new THREE.Group();
@@ -175,8 +192,11 @@ export function buildRider(spec: RiderSpec): RiderModel {
   skin.frustumCulled = false;
   object.add(skin);
 
-  const head = cached(`head|${bodyKey(spec)}|${spec.face}`, () =>
-    meshHead(spec.face, k, [neckBase.x, neckBase.y, neckBase.z], body.girth),
+  const head = cached(`head|${bodyKey(spec)}|${spec.face}|${detail}`, () =>
+    budget(
+      'head',
+      meshHead(spec.face, k, [neckBase.x, neckBase.y, neckBase.z], body.girth),
+    ),
   );
   // Skinned: the head turns and nods on its own bone, but the neck's foot
   // stays with the chest, so it never stands out of the collar when the
@@ -264,8 +284,8 @@ export function buildRider(spec: RiderSpec): RiderModel {
   const fitTo = (x: number, y: number, z: number) =>
     headField.distance(x, y, z);
   const helmet = cached(
-    `helmet|${spec.helmet.style}|${spec.face}|${bodyKey(spec)}`,
-    () => helmetGeometry(spec.helmet.style, k, fitTo),
+    `helmet|${spec.helmet.style}|${spec.face}|${bodyKey(spec)}|${detail}`,
+    () => helmetGeometry(spec.helmet.style, k, fitTo, FINENESS[detail]),
   );
   if (helmet) {
     const colours = [
@@ -301,8 +321,15 @@ export function buildRider(spec: RiderSpec): RiderModel {
   }
 
   const glasses = cached(
-    `glasses|${spec.glasses.style}|${spec.face}|${bodyKey(spec)}`,
-    () => glassesGeometry(spec.glasses.style, spec.face, k, fitTo),
+    `glasses|${spec.glasses.style}|${spec.face}|${bodyKey(spec)}|${detail}`,
+    () =>
+      glassesGeometry(
+        spec.glasses.style,
+        spec.face,
+        k,
+        fitTo,
+        FINENESS[detail],
+      ),
   );
   if (glasses) {
     attach(
@@ -336,11 +363,13 @@ export function buildRider(spec: RiderSpec): RiderModel {
   const gloved = spec.gloves !== null;
   const handShapes = (['hoods', 'bar'] as const).map((kind) => {
     const radius = kind === 'hoods' ? HOOD_RADIUS : BAR_RADIUS;
-    const left = cached(`hand|${kind}|${s.toFixed(3)}|${gloved}`, () =>
-      meshHand(s, gloved, radius),
+    const left = cached(
+      `hand|${kind}|${s.toFixed(3)}|${gloved}|${detail}`,
+      () => budget('hand', meshHand(s, gloved, radius)),
     );
-    const right = cached(`handR|${kind}|${s.toFixed(3)}|${gloved}`, () =>
-      mirrorZ(left),
+    const right = cached(
+      `handR|${kind}|${s.toFixed(3)}|${gloved}|${detail}`,
+      () => mirrorZ(left),
     );
     return { kind, left, right };
   });
@@ -429,10 +458,12 @@ export function buildRider(spec: RiderSpec): RiderModel {
     for (const h of handMeshes) h.meshes[i].visible = h.kind === kind;
   };
 
-  const shoe = cached(`shoe|${s.toFixed(3)}`, () =>
-    meshShoe(s, body.ankleToSpindle),
+  const shoe = cached(`shoe|${s.toFixed(3)}|${detail}`, () =>
+    budget('shoe', meshShoe(s, body.ankleToSpindle)),
   );
-  const shoeRight = cached(`shoeR|${s.toFixed(3)}`, () => mirrorZ(shoe));
+  const shoeRight = cached(`shoeR|${s.toFixed(3)}|${detail}`, () =>
+    mirrorZ(shoe),
+  );
   const shoeLook = own(
     shoeMaterial(spec, shoeSoleTop(body.ankleToSpindle, s), s),
   );

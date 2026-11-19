@@ -432,10 +432,27 @@ interface Band {
  * which region a kept piece of the outside is (by its middle); the inside
  * and the walls are `innerRegion` and `wallRegion`.
  */
+/**
+ * How finely the gear's sheets are cut, of their full resolution: set for
+ * the length of one helmetGeometry or glassesGeometry call (see `finely`)
+ */
+let fineness = 1;
+
+/** Builds with the sheets cut this finely (1 the source's resolution) */
+function finely<T>(f: number, build: () => T): T {
+  const before = fineness;
+  fineness = f;
+  try {
+    return build();
+  } finally {
+    fineness = before;
+  }
+}
+
 function cutSheet(
   builder: Builder,
   surface: Surface,
-  grid: { u: [number, number, number]; v: [number, number, number] },
+  fullGrid: { u: [number, number, number]; v: [number, number, number] },
   keep: (p: Param) => number,
   regions: {
     /** Only the outside: no inside, no walls (a sheet seen from one side) */
@@ -446,6 +463,18 @@ function cutSheet(
     wall: (p: Param) => number;
   },
 ) {
+  const grid = {
+    u: [
+      fullGrid.u[0],
+      fullGrid.u[1],
+      Math.max(4, Math.round(fullGrid.u[2] * fineness)),
+    ] as [number, number, number],
+    v: [
+      fullGrid.v[0],
+      fullGrid.v[1],
+      Math.max(4, Math.round(fullGrid.v[2] * fineness)),
+    ] as [number, number, number],
+  };
   const [u0, u1, nu] = grid.u;
   const [v0, v1, nv] = grid.v;
   const bands = regions.bands ?? [];
@@ -1144,6 +1173,16 @@ export function helmetGeometry(
   style: HelmetStyle,
   k: number,
   headScaled?: HeadField,
+  /** Of the sheets' full resolution: lower for a lighter mesh */
+  fine = 1,
+): THREE.BufferGeometry | null {
+  return finely(fine, () => buildHelmet(style, k, headScaled));
+}
+
+function buildHelmet(
+  style: HelmetStyle,
+  k: number,
+  headScaled?: HeadField,
 ): THREE.BufferGeometry | null {
   if (style === 'none') return null;
   const s = shellOf(style);
@@ -1417,6 +1456,17 @@ function mirroredOutline(
  * temples. `head` measures the face they sit on.
  */
 export function glassesGeometry(
+  style: GlassesStyle,
+  index: number,
+  k: number,
+  headScaled?: HeadField,
+  /** Of the sheets' full resolution: lower for a lighter mesh */
+  fine = 1,
+): { frame: THREE.BufferGeometry; lens: THREE.BufferGeometry } | null {
+  return finely(fine, () => buildGlasses(style, index, k, headScaled));
+}
+
+function buildGlasses(
   style: GlassesStyle,
   index: number,
   k: number,

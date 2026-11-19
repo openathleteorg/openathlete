@@ -7,6 +7,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 
 import { Slider, Switch, WorldButton } from '../ui/kit';
 import '../world.css';
+import { type Detail, prepareDetail } from './detail';
 import {
   type BikeFit,
   type BikeModel,
@@ -27,8 +28,8 @@ import {
  * written the page still opens, showing what exists.
  */
 
-type BuildBike = (spec: BikeSpec) => BikeModel;
-type BuildRider = (spec: RiderSpec) => RiderModel;
+type BuildBike = (spec: BikeSpec, detail?: Detail) => BikeModel;
+type BuildRider = (spec: RiderSpec, detail?: Detail) => RiderModel;
 
 const builders = import.meta.glob<{
   buildBike?: BuildBike;
@@ -37,6 +38,8 @@ const builders = import.meta.glob<{
 
 async function loadBuilders() {
   const loaded: { bike?: BuildBike; rider?: BuildRider } = {};
+  // The simplifier first: until it is loaded, models come out at full detail
+  await prepareDetail();
   for (const load of Object.values(builders)) {
     const module = await load();
     if (module.buildBike) loaded.bike = module.buildBike;
@@ -90,6 +93,7 @@ interface GarageStep {
   withHead?: boolean;
   crank?: number;
   posture?: Posture;
+  detail?: Detail;
 }
 
 declare global {
@@ -321,6 +325,8 @@ export default function Garage() {
   const [view, setView] = useState<View>('both');
   const [pedal, setPedal] = useState(true);
   const [posture, setPosture] = useState<Posture>('hoods');
+  // The models' detail: the source as sculpted, or reduced as in the game
+  const [detail, setDetail] = useState<Detail>('high');
   const postureNow = useRef(posture);
   postureNow.current = posture;
   const [cadence, setCadence] = useState(85);
@@ -529,7 +535,9 @@ void main() {
       s.holder.clear();
       const parts = CLOSE_PARTS[view];
       s.bike =
-        !parts && view !== 'rider' && build.bike ? build.bike(bike) : null;
+        !parts && view !== 'rider' && build.bike
+          ? build.bike(bike, detail)
+          : null;
       const bikeMs = performance.now() - started;
       // The face is reviewed bare, and the glasses on a head whose hair no
       // helmet carved
@@ -544,10 +552,12 @@ void main() {
                   : rider.glasses,
             }
           : rider;
-      s.rider = view !== 'bike' && build.rider ? build.rider(shown) : null;
+      s.rider =
+        view !== 'bike' && build.rider ? build.rider(shown, detail) : null;
       const riderMs = performance.now() - started - bikeMs;
       const fit =
-        s.bike?.fit ?? (build.bike ? build.bike(bike).fit : STAND_IN_FIT);
+        s.bike?.fit ??
+        (build.bike ? build.bike(bike, detail).fit : STAND_IN_FIT);
       if (s.bike) s.holder.add(s.bike.object);
       if (s.rider) {
         s.rider.mount(fit);
@@ -605,7 +615,7 @@ void main() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [rider, bike, view, withHead]);
+  }, [rider, bike, view, withHead, detail]);
 
   // A new posture: the rider moves into it
   useEffect(() => {
@@ -640,6 +650,7 @@ void main() {
       if (step.spin !== undefined) setTurntable(step.spin);
       if (step.pedal !== undefined) setPedal(step.pedal);
       if (step.posture) setPosture(step.posture);
+      if (step.detail) setDetail(step.detail);
       if (step.withHead !== undefined) setWithHead(step.withHead);
       live.current.crank = step.crank ?? null;
       const s = stage.current;
@@ -700,6 +711,17 @@ void main() {
             />
           </label>
         )}
+        <Field label="Détail">
+          <Choices
+            value={detail}
+            onChange={setDetail}
+            options={[
+              ['full', 'Source'],
+              ['high', 'Élevé'],
+              ['low', 'Bas'],
+            ]}
+          />
+        </Field>
         <label className="flex items-center justify-between text-sm">
           Pédaler
           <Switch

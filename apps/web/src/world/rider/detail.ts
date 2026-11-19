@@ -1,0 +1,234 @@
+import { MeshoptSimplifier } from 'meshoptimizer';
+import * as THREE from 'three';
+
+/**
+ * How much of the rider and the bike is drawn. The models are always
+ * built at full detail, from their sculptures and sweeps: that is their
+ * source, the one to improve. Each mesh is then reduced to its budget
+ * below, as the last step, so a better source gives a better reduced
+ * model with nothing to redo.
+ *
+ * - `full`: the source as built, for working on the models (the garage's
+ *   "Détail : source")
+ * - `high`: close up, the garage and the rider's own view
+ * - `low`: the other riders on the road
+ *
+ * To work on a part: look at it in `full`, change its sculpture, then
+ * check it in `high` and `low`; if a detail is lost, raise its budget here.
+ */
+export type Detail = 'full' | 'high' | 'low';
+
+/** Triangles each part may keep, at each detail */
+export const BUDGETS = {
+  // The rider
+  head: { high: 22000, low: 7000 },
+  body: { high: 16000, low: 5000 },
+  hand: { high: 3000, low: 800 },
+  shoe: { high: 2500, low: 700 },
+  // The bike: the moulded frame and fork, each material's merged parts
+  frame: { high: 16000, low: 5000 },
+  fork: { high: 3500, low: 1200 },
+  tyre: { high: 3500, low: 1000 },
+  wheel: { high: 4000, low: 1500 },
+  parts: { high: 3500, low: 1200 },
+} as const satisfies Record<string, Record<Exclude<Detail, 'full'>, number>>;
+
+export type Budgeted = keyof typeof BUDGETS;
+
+/**
+ * The gear's sheets (helmets, glasses) are cut and assembled pieces the
+ * simplifier cannot merge: they are built coarser instead, this fraction
+ * of their source's resolution
+ */
+export const FINENESS: Record<Detail, number> = {
+  full: 1,
+  high: 0.5,
+  low: 0.3,
+};
+
+/**
+ * The most a reduction may move the surface, of the mesh's size: past it,
+ * a part keeps more triangles than its budget rather than lose its shape
+ * (a spoke, a lens's rim, the lips)
+ */
+const MAX_ERROR: Record<Exclude<Detail, 'full'>, number> = {
+  high: 0.004,
+  // Seen from further off: more may go
+  low: 0.012,
+};
+
+let ready = false;
+let loading: Promise<void> | null = null;
+
+/**
+ * Loads the simplifier (WebAssembly). Until it is, models come out at full
+ * detail: reducing is an optimisation, never a requirement
+ */
+export function prepareDetail(): Promise<void> {
+  if (!loading)
+    loading = MeshoptSimplifier.supported
+      ? MeshoptSimplifier.ready.then(() => {
+          ready = true;
+        })
+      : Promise.resolve();
+  return loading;
+}
+
+/** The triangles a part may keep at a detail, or Infinity */
+export const budgetOf = (part: Budgeted, detail: Detail) =>
+  detail === 'full'
+    ? { triangles: Infinity, error: 0 }
+    : { triangles: BUDGETS[part][detail], error: MAX_ERROR[detail] };
+
+/**
+ * A geometry reduced to a number of triangles, as faithfully as it can:
+ * the shape first, then its normals, colours and paint regions, its open
+ * edges (where a part meets another, a seam, a cut) left where they are.
+ * Every attribute is kept, skinning included: the kept vertices are a
+ * subset of the source's
+ */
+export function reduce(
+  geometry: THREE.BufferGeometry,
+  { triangles, error }: { triangles: number; error: number },
+): THREE.BufferGeometry {
+  const position = geometry.getAttribute('position');
+  if (!ready || !Number.isFinite(triangles)) return geometry;
+  const index = geometry.getIndex();
+  const corners = index ? index.count : position.count;
+  if (corners / 3 <= triangles) return geometry;
+  const count = position.count;
+  const positions = new Float32Array(count * 3);
+  for (let v = 0; v < count; v += 1)
+    positions.set(
+      [position.getX(v), position.getY(v), position.getZ(v)],
+      v * 3,
+    );
+  // Welded by position: swept and extruded parts repeat a vertex where
+  // their shading is split (a seam, a sharp edge, a cap), and the
+  // simplifier would take each such split for an open edge it must keep
+  // (to a fiftieth of a millimetre: pieces cut and assembled apart, as the
+  // helmets' sheets are, meet only that closely). Never across a change of
+  // colour or of paint: that edge must stay where it is
+  const colour = geometry.getAttribute('color');
+  const region = geometry.getAttribute('region');
+  const snap = (x: number) => Math.round(x * 50000);
+  const keys = new Map<string, number>();
+  const weld = new Uint32Array(count);
+  for (let v = 0; v < count; v += 1) {
+    let key = `${snap(positions[v * 3])},${snap(positions[v * 3 + 1])},${snap(positions[v * 3 + 2])}`;
+    if (colour)
+      key += `|${Math.round(colour.getX(v) * 255)},${Math.round(colour.getY(v) * 255)},${Math.round(colour.getZ(v) * 255)}`;
+    if (region)
+      key += `|${Math.round(region.getX(v) * 20)},${Math.round(region.getY(v) * 20)},${Math.round(region.getZ(v) * 20)},${Math.round(region.getW(v) * 20)}`;
+    const first = keys.get(key);
+    if (first === undefined) {
+      keys.set(key, v);
+      weld[v] = v;
+    } else weld[v] = first;
+  }
+  const twins = new Map<number, number[]>();
+  for (let v = 0; v < count; v += 1) {
+    const list = twins.get(weld[v]);
+    if (list) list.push(v);
+    else twins.set(weld[v], [v]);
+  }
+  // What else should survive, weighted: the normals (the shading), the
+  // colours and the paint regions (their edges)
+  const extra: [string, number, number][] = [
+    ['normal', 3, 0.3],
+    ['color', 3, 0.5],
+    ['region', 4, 0.8],
+  ];
+  const present = extra.filter(([name]) => geometry.getAttribute(name));
+  const stride = present.reduce((sum, [, size]) => sum + size, 0);
+  const attributes = new Float32Array(Math.max(1, count * stride));
+  const weights: number[] = [];
+  for (const [, size, weight] of present)
+    for (let i = 0; i < size; i += 1) weights.push(weight);
+  for (let v = 0; v < count; v += 1) {
+    let at = v * stride;
+    for (const [name, size] of present) {
+      const a = geometry.getAttribute(name);
+      for (let i = 0; i < size; i += 1) attributes[at++] = a.getComponent(v, i);
+    }
+  }
+  const indices = new Uint32Array(corners);
+  for (let i = 0; i < corners; i += 1)
+    indices[i] = weld[index ? index.getX(i) : i];
+  const [simplified] = stride
+    ? MeshoptSimplifier.simplifyWithAttributes(
+        indices,
+        positions,
+        3,
+        attributes,
+        stride,
+        weights,
+        null,
+        triangles * 3,
+        error,
+        ['LockBorder'],
+      )
+    : MeshoptSimplifier.simplify(indices, positions, 3, triangles * 3, error, [
+        'LockBorder',
+      ]);
+  // Each corner back onto the twin whose normal best fits its triangle:
+  // the sharp edges and the seams stay as they were
+  const normal = geometry.getAttribute('normal');
+  const kept = new Uint32Array(simplified.length);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let t = 0; t < simplified.length; t += 3) {
+    a.fromBufferAttribute(position, simplified[t]);
+    b.fromBufferAttribute(position, simplified[t + 1]);
+    c.fromBufferAttribute(position, simplified[t + 2]);
+    const face = b.sub(a).cross(c.sub(a)).normalize();
+    for (let k = 0; k < 3; k += 1) {
+      const options = twins.get(simplified[t + k]) ?? [simplified[t + k]];
+      let best = options[0];
+      if (normal && options.length > 1) {
+        let fit = -Infinity;
+        for (const v of options) {
+          const d =
+            normal.getX(v) * face.x +
+            normal.getY(v) * face.y +
+            normal.getZ(v) * face.z;
+          if (d > fit) {
+            fit = d;
+            best = v;
+          }
+        }
+      }
+      kept[t + k] = best;
+    }
+  }
+  // Only the vertices still used, every attribute carried over
+  const remap = new Int32Array(count).fill(-1);
+  const order: number[] = [];
+  for (const v of kept)
+    if (remap[v] < 0) {
+      remap[v] = order.length;
+      order.push(v);
+    }
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(geometry.attributes)) {
+    const attribute = geometry.getAttribute(name) as THREE.BufferAttribute;
+    const size = attribute.itemSize;
+    const Typed = attribute.array.constructor as new (
+      n: number,
+    ) => THREE.TypedArray;
+    const data = new Typed(order.length * size);
+    for (let i = 0; i < order.length; i += 1)
+      for (let k = 0; k < size; k += 1)
+        data[i * size + k] = attribute.getComponent(order[i], k);
+    out.setAttribute(
+      name,
+      new THREE.BufferAttribute(data, size, attribute.normalized),
+    );
+  }
+  const reindexed = new Uint32Array(kept.length);
+  for (let i = 0; i < kept.length; i += 1) reindexed[i] = remap[kept[i]];
+  out.setIndex(new THREE.BufferAttribute(reindexed, 1));
+  out.computeBoundingSphere();
+  return out;
+}
