@@ -4,8 +4,12 @@ import {
   CROWN,
   type Card,
   type ScalpHair,
+  bezier,
+  bundle,
+  onScalp,
   scalpCards,
   scalpDistance,
+  spread,
 } from './hair';
 import { hairlineAt } from './head';
 import type { HairStyle, HelmetStyle } from './spec';
@@ -89,6 +93,7 @@ function crop(o: { length: number; chaos: number; stand: number }): ScalpHair {
   const L = o.length;
   return {
     above: aboveFade,
+    edge: { count: 260, length: 0.012 },
     layers: [
       {
         count: 640,
@@ -231,15 +236,18 @@ function long(): ScalpHair {
   });
   return {
     above: aboveLine,
+    edge: { count: 260, length: 0.014 },
     layers: [
       layer({
         count: 700,
         width: 0.022,
         variant: () => 0,
         twist: 0.05,
-        layer: 0.2,
+        // Nearly as light as the outer layer: where it ends, a darker
+        // band showed through on fair hair
+        layer: 0.6,
         lift: 0.006,
-        length: 0.27,
+        length: 0.29,
       }),
       layer({
         count: 420,
@@ -254,17 +262,257 @@ function long(): ScalpHair {
   };
 }
 
-const STYLES: Partial<Record<HairStyle, () => ScalpHair>> = {
+/** A point on the scalp in a direction from the skull's centre */
+const scalpPoint = (x: number, y: number, z: number) =>
+  onScalp(V(x, y, z).normalize());
+
+/** The outward normal of the scalp at a point */
+function scalpNormal(p: THREE.Vector3) {
+  const f = scalpDistance();
+  const e = 0.0004;
+  return V(
+    f(p.x + e, p.y, p.z) - f(p.x - e, p.y, p.z),
+    f(p.x, p.y + e, p.z) - f(p.x, p.y - e, p.z),
+    f(p.x, p.y, p.z + e) - f(p.x, p.y, p.z - e),
+  ).normalize();
+}
+
+/**
+ * Hair pulled back tight over the skull to a tie: every lock from where
+ * it grows straight to it along the scalp, lying close
+ */
+function pulledBack(
+  tie: THREE.Vector3,
+  extra: (rand: () => number) => Card[],
+): ScalpHair {
+  const surface = scalpDistance();
+  const comb = (p: THREE.Vector3) => tie.clone().sub(p);
+  const layer = (o: {
+    count: number;
+    width: number;
+    variant: (r: () => number) => number;
+    layer: number;
+    lift: number;
+  }) => ({
+    ...o,
+    twist: 0.05,
+    fade: 0.002,
+    growth: (root: THREE.Vector3, r: () => number) => ({
+      surface,
+      comb,
+      behind: 0.004,
+      // To the tie, a little short of it or past it
+      length: root.distanceTo(tie) * (1.05 + 0.15 * r()),
+      segments: 10,
+      lift: (t: number) => o.lift * (0.6 + 0.4 * t),
+    }),
+  });
+  return {
+    above: aboveLine,
+    edge: { count: 260, length: 0.012 },
+    layers: [
+      layer({
+        count: 520,
+        width: 0.02,
+        variant: () => 0,
+        layer: 0.25,
+        lift: 0.0022,
+      }),
+      layer({
+        count: 260,
+        width: 0.013,
+        variant: (r) => (r() < 0.7 ? 1 : 2),
+        layer: 1,
+        lift: 0.0042,
+      }),
+    ],
+    extra,
+  };
+}
+
+/** Tied at the back of the head, the tail hanging behind the neck */
+function ponytail(helmet: HelmetStyle): ScalpHair {
+  // Under a helmet it is tied low, below the rim
+  const tie =
+    helmet === 'none' ? scalpPoint(-1, 0.15, 0) : scalpPoint(-0.8, -0.72, 0);
+  const n = scalpNormal(tie);
+  const start = tie.clone().addScaledVector(n, 0.006);
+  const axis = bezier(
+    start,
+    start.clone().add(V(-0.035, 0.004, 0)),
+    start.clone().add(V(-0.055, -0.07, 0)),
+    start.clone().add(V(-0.04, -0.17, 0)),
+    16,
+  );
+  const radius = (t: number) =>
+    0.015 * (1 - 0.55 * t) + 0.007 * Math.sin(Math.PI * Math.min(1, t * 1.6));
+  return pulledBack(tie, (rand) => [
+    ...bundle({
+      axis,
+      radius,
+      count: 70,
+      width: 0.018,
+      variant: () => 0,
+      layer: 0.35,
+      depth: [0, 0.65],
+      rand,
+    }),
+    ...bundle({
+      axis,
+      radius,
+      count: 120,
+      width: 0.014,
+      variant: (r) => (r() < 0.6 ? 1 : 3),
+      layer: 1,
+      depth: [0.8, 1.05],
+      rand,
+    }),
+  ]);
+}
+
+/** Wound into a bun high at the back of the head */
+function bun(helmet: HelmetStyle): ScalpHair {
+  const tie =
+    helmet === 'none' ? scalpPoint(-0.75, 0.7, 0) : scalpPoint(-0.8, -0.72, 0);
+  const n = scalpNormal(tie);
+  const size = helmet === 'none' ? 0.025 : 0.019;
+  const centre = tie.clone().addScaledVector(n, size * 0.55);
+  // Locks wound round it, each a turn and more about its own axis
+  const wound = (
+    rand: () => number,
+    count: number,
+    depth: number,
+    width: number,
+    variant: (r: () => number) => number,
+    layer: number,
+  ): Card[] =>
+    Array.from({ length: count }, () => {
+      const axis = V(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize();
+      const e1 = V(1, 0, 0).cross(axis);
+      if (e1.lengthSq() < 0.01) e1.set(0, 1, 0).cross(axis);
+      e1.normalize();
+      const e2 = axis.clone().cross(e1);
+      const a0 = rand() * Math.PI * 2;
+      const turn = Math.PI * (1.3 + 0.5 * rand());
+      const r = size * depth * (0.92 + 0.08 * rand());
+      const points: THREE.Vector3[] = [];
+      const normals: THREE.Vector3[] = [];
+      for (let i = 0; i <= 14; i += 1) {
+        const a = a0 + (turn * i) / 14;
+        const out = e1
+          .clone()
+          .multiplyScalar(Math.cos(a))
+          .addScaledVector(e2, Math.sin(a));
+        points.push(centre.clone().addScaledVector(out, r));
+        normals.push(out);
+      }
+      return {
+        points,
+        normals,
+        width: width * (0.8 + 0.4 * rand()),
+        variant: variant(rand),
+        layer,
+        tip: 1,
+        fade: 0.002,
+      };
+    });
+  return pulledBack(tie, (rand) => [
+    ...wound(rand, 70, 0.8, 0.018, () => 0, 0.35),
+    ...wound(rand, 60, 0.92, 0.014, () => 0, 0.6),
+    ...wound(rand, 60, 1.02, 0.012, (r) => (r() < 0.6 ? 1 : 2), 1),
+  ]);
+}
+
+/**
+ * Tight curls, faded at the sides and the back: coils standing off the
+ * scalp, stacked into a springy heap on top, smaller down into the fade
+ */
+function curly(): ScalpHair {
+  const surface = scalpDistance();
+  const up = (root: THREE.Vector3) => smooth01((root.y - 0.14) / 0.05);
+  const grown = (root: THREE.Vector3) => smooth01(aboveFade(root) / 0.025);
+  const coils = (rand: () => number): Card[] => {
+    const cards: Card[] = [];
+    const layers = [
+      { count: 560, rise: 0.0015, size: 1, reach: 0 },
+      { count: 420, rise: 0.0075, size: 1.05, reach: 0.25 },
+      { count: 300, rise: 0.0135, size: 1.1, reach: 0.55 },
+    ];
+    layers.forEach((l, L) => {
+      for (const d of spread(Math.round(l.count * 2.6), rand)) {
+        const root = onScalp(d);
+        const above = aboveFade(root);
+        if (above < 0) continue;
+        const g = grown(root);
+        const u = up(root);
+        // The upper layers only where the heap is: on top, not the fade
+        if (L > 0 && (u * g < l.reach || rand() > u * g)) continue;
+        if (L === 0 && rand() > 0.3 + 0.7 * g) continue;
+        // Onto the scalp, then out to the layer's height
+        const n = scalpNormal(root);
+        const base = root
+          .clone()
+          .addScaledVector(n, -surface(root.x, root.y, root.z))
+          .addScaledVector(n, l.rise * (L === 0 ? 1 : u));
+        // Each coil leaning a little its own way
+        const axis = n
+          .clone()
+          .add(V(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.9))
+          .normalize();
+        const e1 = V(0, 1, 0).cross(axis);
+        if (e1.lengthSq() < 0.01) e1.set(1, 0, 0).cross(axis);
+        e1.normalize();
+        const e2 = axis.clone().cross(e1);
+        const scale = l.size * (0.45 + 0.55 * g);
+        const radius = 0.0042 * scale * (0.8 + 0.4 * rand());
+        const height = 0.011 * scale * (0.8 + 0.4 * rand());
+        const turns = 1.2 + 0.5 * rand();
+        const a0 = rand() * Math.PI * 2;
+        const points: THREE.Vector3[] = [];
+        const normals: THREE.Vector3[] = [];
+        const steps = 12;
+        for (let i = 0; i <= steps; i += 1) {
+          const t = i / steps;
+          const a = a0 + Math.PI * 2 * turns * t;
+          const out = e1
+            .clone()
+            .multiplyScalar(Math.cos(a))
+            .addScaledVector(e2, Math.sin(a));
+          points.push(
+            base
+              .clone()
+              .addScaledVector(axis, height * t)
+              .addScaledVector(out, radius * (0.7 + 0.3 * t)),
+          );
+          normals.push(n.clone().lerp(out, 0.45).normalize());
+        }
+        cards.push({
+          points,
+          normals,
+          width: 0.0055 * scale * (0.8 + 0.4 * rand()),
+          variant: L === 0 ? 0 : 3,
+          layer: 0.3 + 0.35 * L,
+          tip: 0.6,
+          fade: 0.001,
+        });
+      }
+    });
+    return cards;
+  };
+  return { above: aboveFade, layers: [], extra: coils };
+}
+
+const STYLES: Partial<Record<HairStyle, (helmet: HelmetStyle) => ScalpHair>> = {
   short,
   messy,
   long,
+  ponytail,
+  bun,
+  curly,
 };
 
 /** A style's cards, or none for the styles that are only painted */
 export function hairCards(style: HairStyle, helmet: HelmetStyle): Card[] {
   const make = STYLES[style];
-  return make ? scalpCards(make(), helmet) : [];
+  return make ? scalpCards(make(helmet), helmet) : [];
 }
-
-/** Whether a style is drawn with cards */
-export const carded = (style: HairStyle) => style in STYLES;

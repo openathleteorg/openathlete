@@ -267,8 +267,9 @@ varying float vAlong;`,
 }
 // Each card grows out of the hair under it rather than start on a line
 diffuseColor.a *= smoothstep(0.0, vShade.z, vAlong);
-// Darker at the roots and deep in the hair, each card a shade apart
-diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.6, vAlong)) * mix(0.62, 1.0, vShade.y) * (0.88 + 0.24 * vShade.x);`,
+// Darker at the roots and deep in the hair, each card a shade apart,
+// warmer in the shade: fair hair's darker parts are a warm brown, not olive
+diffuseColor.rgb *= mix(vec3(0.62, 0.57, 0.53), vec3(1.0), smoothstep(0.0, 0.6, vAlong)) * mix(vec3(0.62, 0.58, 0.55), vec3(1.0), vShade.y) * (0.88 + 0.24 * vShade.x);`,
       )
       .replace(
         '#include <normal_fragment_begin>',
@@ -468,6 +469,13 @@ export interface ScalpHair {
     fade?: number;
     growth: (root: THREE.Vector3, r: () => number) => Growth;
   }[];
+  /** Cards not rooted on the scalp: a ponytail's tail, a bun */
+  extra?: (rand: () => number) => Card[];
+  /**
+   * Fine short hairs along where the hair starts (the hairline, a fade's
+   * top), so it begins softly rather than on a line: how many, how long
+   */
+  edge?: { count: number; length: number };
 }
 
 /** Grows a style's cards over the scalp, cut back under a helmet */
@@ -499,7 +507,125 @@ export function scalpCards(
       });
     }
   }
+  if (style.edge && style.layers.length) {
+    const first = style.layers[0];
+    const tries = spread(style.edge.count * 40, rand);
+    let made = 0;
+    for (const d of tries) {
+      if (made >= style.edge.count) break;
+      const root = onScalp(d);
+      const above = style.above(root);
+      // From a little below where the hair starts to just above it
+      if (above < -0.003 || above > 0.006) continue;
+      const growth = first.growth(root, rand);
+      const length = style.edge.length * (0.6 + 0.8 * rand());
+      const guide = clipToHelmet(
+        grow(root, {
+          ...growth,
+          behind: 0,
+          length,
+          segments: 4,
+          lift: (t) => 0.0004 + 0.0012 * t,
+        }),
+        inside,
+      );
+      if (guide.points.length < 3) continue;
+      made += 1;
+      cards.push({
+        ...guide,
+        width: 0.009 * (0.7 + 0.6 * rand()),
+        variant: 2,
+        layer: 0.7,
+        fade: 0.001,
+      });
+    }
+  }
+  if (style.extra)
+    for (const card of style.extra(rand)) {
+      const guide = clipToHelmet(card, inside);
+      if (guide.points.length >= 3) cards.push({ ...card, ...guide });
+    }
   return cards;
 }
 
-export { CROWN, SKULL_C, SKULL_R, onScalp, smooth, scalpDistance };
+/**
+ * Cards round a curve, like hair gathered into a tail: each at an angle
+ * round it and a distance from it (`radius` along it), lying along it and
+ * lit as the outside of the bundle
+ */
+export function bundle(o: {
+  axis: THREE.Vector3[];
+  radius: (t: number) => number;
+  count: number;
+  width: number;
+  variant: (r: () => number) => number;
+  layer: number;
+  /** Spread off the axis, 0 to 1, varying from card to card */
+  depth: [number, number];
+  rand: () => number;
+}): Card[] {
+  const n = o.axis.length;
+  const tangent = (i: number) =>
+    o.axis[Math.min(n - 1, i + 1)]
+      .clone()
+      .sub(o.axis[Math.max(0, i - 1)])
+      .normalize();
+  // A frame carried along the axis without twisting
+  const frames: THREE.Vector3[][] = [];
+  let u = new THREE.Vector3(0, 0, 1);
+  for (let i = 0; i < n; i += 1) {
+    const t = tangent(i);
+    u = u.clone().addScaledVector(t, -u.dot(t)).normalize();
+    frames.push([u, new THREE.Vector3().crossVectors(t, u)]);
+  }
+  const cards: Card[] = [];
+  for (let c = 0; c < o.count; c += 1) {
+    const angle = o.rand() * Math.PI * 2;
+    const wobble = (o.rand() - 0.5) * 0.6;
+    const depth = o.depth[0] + (o.depth[1] - o.depth[0]) * o.rand();
+    const points: THREE.Vector3[] = [];
+    const normals: THREE.Vector3[] = [];
+    for (let i = 0; i < n; i += 1) {
+      const t = i / (n - 1);
+      const a = angle + wobble * t;
+      const [e1, e2] = frames[i];
+      const out = e1
+        .clone()
+        .multiplyScalar(Math.cos(a))
+        .addScaledVector(e2, Math.sin(a));
+      points.push(o.axis[i].clone().addScaledVector(out, o.radius(t) * depth));
+      normals.push(out);
+    }
+    cards.push({
+      points,
+      normals,
+      width: o.width * (0.8 + 0.4 * o.rand()),
+      variant: o.variant(o.rand),
+      layer: o.layer * (0.6 + 0.4 * depth),
+      fade: 0.002,
+    });
+  }
+  return cards;
+}
+
+/** Points along a cubic Bézier curve */
+export function bezier(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  c: THREE.Vector3,
+  d: THREE.Vector3,
+  count: number,
+) {
+  return Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1);
+    const s = 1 - t;
+    return a
+      .clone()
+      .multiplyScalar(s * s * s)
+      .addScaledVector(b, 3 * s * s * t)
+      .addScaledVector(c, 3 * s * t * t)
+      .addScaledVector(d, t * t * t);
+  });
+}
+
+export { CROWN, SKULL_C, SKULL_R, onScalp, smooth, scalpDistance, spread };

@@ -585,7 +585,7 @@ float riderUnder = 0.0;`,
   c = mix(c, uSkin * vec3(0.7, 0.56, 0.54), vRegion.z);
   c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), vRegion.w);
   // Stubble, and under a beard the skin it grows from: dots of cropped
-  // hair over where a beard grows (the same lines as sculptFacialHair:
+  // hair over where a beard grows (the same lines as facialHairCards:
   // from the sideburns along the cheeks to the moustache, under the jaw
   // to the throat), soft at its edges; the upper lip's band apart
   {
@@ -626,7 +626,9 @@ float riderUnder = 0.0;`,
     // Deep under the hair: the shade between its locks, solid
     float under = uUnder * deep;
     riderUnder = under * uScalp;
-    cropped = mix(cropped, uHair * 0.1, under);
+    // As dark as the hair's own roots, not darker: on fair hair a
+    // darker scalp showed through as olive patches
+    cropped = mix(cropped, uHair * vec3(0.32, 0.29, 0.27), under);
     c = mix(c, cropped, clamp(density * (0.88 + 0.2 * dots) + under, 0.0, 1.0) * uScalp * (1.0 - vRegion.x));
   }
   // The brows' hairs: strokes along them, lighter and darker
@@ -717,142 +719,6 @@ export function eyeMaterial(iris: number) {
       );
   };
   material.customProgramCacheKey = () => 'rider-eye';
-  return material;
-}
-
-/**
- * Hair: its colour, strands suggested by a grain, a soft sheen. Curls
- * (region.x, see sculptHair) are drawn as tight coils instead: a cellular
- * pattern of springs a few millimetres across, dark in the gaps between
- * them, each bulging the surface's normal, so the mass reads as hair at
- * any distance without the triangles of every coil
- */
-export function hairMaterial(hex: number) {
-  const material = new THREE.MeshPhysicalMaterial({
-    color: colour(hex),
-    roughness: 0.68,
-    sheen: 0.55,
-    sheenColor: colour(hex).lerp(new THREE.Color(1, 1, 1), 0.35),
-    sheenRoughness: 0.35,
-  });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute vec4 region;\nvarying vec3 vLocal;\nvarying float vCurl;\nvarying float vBeard;',
-      )
-      .replace(
-        '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLocal = position;\nvCurl = region.x;\nvBeard = region.y;',
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-${COMMON}
-varying vec3 vLocal;
-varying float vCurl;
-varying float vBeard;
-float riderCoil = 0.0;
-// The coils: ringlets packed side by side, each the cell of a jittered
-// lattice round its point. Dark in the gaps between ringlets, and in each
-// a spiral of lit strands winding round its axis
-float riderCoils(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  float d1 = 8.0;
-  float d2 = 8.0;
-  vec3 near = vec3(0.0);
-  float seed = 0.0;
-  for (int z = -1; z <= 1; z++)
-  for (int y = -1; y <= 1; y++)
-  for (int x = -1; x <= 1; x++) {
-    vec3 g = vec3(float(x), float(y), float(z));
-    vec3 h = fract(sin(vec3(dot(i + g, vec3(127.1, 311.7, 74.7)), dot(i + g, vec3(269.5, 183.3, 246.1)), dot(i + g, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
-    vec3 r = g + h * 0.8 + 0.1 - f;
-    float d = dot(r, r);
-    if (d < d1) { d2 = d1; d1 = d; near = r; seed = h.x; }
-    else if (d < d2) d2 = d;
-  }
-  float gap = smoothstep(0.0, 0.25, sqrt(d2) - sqrt(d1));
-  float turn = atan(near.y, near.x + 0.6 * near.z);
-  float spiral = 0.5 + 0.5 * sin(turn + length(near) * 13.0 + seed * 6.2832);
-  return gap * (0.45 + 0.55 * spiral) * (1.0 - 0.35 * smoothstep(0.2, 0.7, sqrt(d1)));
-}`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-{
-  if (vCurl > 0.5) {
-    // Coils about 7 mm across, with a finer twist in each
-    vec3 q = vLocal * 125.0;
-    float coil = riderCoils(q);
-    riderCoil = coil;
-    // The lit strands warmer: light through the hair's edges
-    diffuseColor.rgb *= 0.2 + 1.15 * coil;
-    diffuseColor.rgb += diffuseColor.rgb * vec3(0.25, 0.12, 0.0) * coil;
-  } else if (vBeard > 0.5) {
-    // A beard's hairs grow down and a little forward, in tufts: fine
-    // strands along them, the tufts a shade apart, darker at the roots
-    vec3 q = vLocal;
-    float strands = riderNoise(vec2(q.z * 1500.0 + q.x * 500.0, q.y * 160.0));
-    float tufts = riderNoise(vec2(q.z * 260.0 + q.x * 90.0, q.y * 60.0 + q.x * 40.0));
-    diffuseColor.rgb *= (0.55 + 0.55 * strands) * (0.75 + 0.45 * tufts);
-  } else {
-    // Strands: fine lines running from the crown outwards, as hair is
-    // combed, some lighter, some darker; clumps of them a shade apart
-    vec3 q = vLocal - vec3(-0.05, 0.2, 0.0);
-    float around = atan(q.z, q.x);
-    float along = length(q);
-    float strands = riderNoise(vec2(around * 90.0, along * 14.0));
-    float clumps = riderNoise(vec2(around * 14.0, along * 3.0));
-    diffuseColor.rgb *= 0.72 + 0.42 * strands * (0.7 + 0.6 * clumps);
-  }
-  // Depth: hair close to the scalp, in the partings between locks and the
-  // gaps between curls, gets less light than the tips (the head's size is
-  // near enough the same for every rider for this)
-  vec3 r = (vLocal - vec3(-0.004, 0.11, 0.0)) / vec3(0.106, 0.099, 0.083);
-  diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(1.02, 1.2, length(r)));
-}`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-if (vCurl > 0.5) {
-  // Each coil bulges the surface: the normal tilted by its slope across
-  // the screen, as a bump map would (strands are too fine for it: they
-  // only glittered)
-  vec3 dpdx = dFdx(-vViewPosition);
-  vec3 dpdy = dFdy(-vViewPosition);
-  float bx = dFdx(riderCoil);
-  float by = dFdy(riderCoil);
-  vec3 r1 = cross(dpdy, normal);
-  vec3 r2 = cross(normal, dpdx);
-  float det = dot(dpdx, r1);
-  vec3 grad = sign(det) * (bx * r1 + by * r2);
-  normal = normalize(abs(det) * normal - grad * 0.6 * step(0.5, vCurl));
-}`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-// Curly hair and beards are dry and matt: light scatters between the hairs
-roughnessFactor = mix(roughnessFactor, 0.9, step(0.5, max(vCurl, vBeard)));`,
-      )
-      .replace(
-        '#include <lights_physical_fragment>',
-        `#include <lights_physical_fragment>
-#ifdef USE_SHEEN
-// Coils have no long strands to carry a sheen: it only greyed them
-material.sheenColor *= 1.0 - 0.85 * step(0.5, max(vCurl, vBeard));
-#endif
-// Nor a glossy reflection: it greyed them blue under the sky
-material.specularColor *= 1.0 - 0.7 * step(0.5, max(vCurl, vBeard));
-material.specularF90 *= 1.0 - 0.7 * step(0.5, max(vCurl, vBeard));`,
-      );
-  };
-  material.customProgramCacheKey = () => 'rider-hair-3';
   return material;
 }
 

@@ -14,23 +14,15 @@ import {
 } from './anatomy';
 import { meshBody } from './body';
 import { meshHand, meshShoe, mirrorZ, shoeSoleTop } from './extremities';
+import { facialHairCards } from './facial-hair';
 import { glassesGeometry, helmetGeometry } from './gear';
 import { cardGeometry, hairCardMaterial } from './hair';
-import { carded, hairCards } from './hair-styles';
-import {
-  eyeGeometry,
-  eyes,
-  meshHead,
-  meshTagged,
-  sculptFacialHair,
-  sculptHair,
-  sculptHead,
-} from './head';
+import { hairCards } from './hair-styles';
+import { eyeGeometry, eyes, meshHead, sculptHead } from './head';
 import {
   bodyLengths,
   bodyMaterial,
   eyeMaterial,
-  hairMaterial,
   headMaterial,
   helmetMaterial,
   lensMaterial,
@@ -184,60 +176,40 @@ export function buildRider(spec: RiderSpec): RiderModel {
     mesh.rotation.set(0, Math.sign(c.z) * 0.06, 0.04);
   }
 
-  const headBox = {
-    min: [-0.2 * k, -0.16 * k, -0.15 * k] as [number, number, number],
-    max: [0.2 * k, 0.26 * k, 0.15 * k] as [number, number, number],
-  };
-  // Styles drawn with cards (see hair-styles.ts), the others sculpted
-  if (carded(spec.hair.style)) {
-    const cards = cached(
-      `hair-cards|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}`,
-      () => cardGeometry(hairCards(spec.hair.style, spec.helmet.style), k),
-    );
+  // Hair and facial hair, as cards (see hair-styles.ts, facial-hair.ts)
+  const hair = cached(
+    `hair-cards|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}`,
+    () => {
+      const cards = hairCards(spec.hair.style, spec.helmet.style);
+      return cards.length ? cardGeometry(cards, k) : null;
+    },
+  );
+  if (hair) {
     const mesh = attach(
       BONE.head,
-      new THREE.Mesh(cards, own(hairCardMaterial(spec.hair.colour))),
+      new THREE.Mesh(hair, own(hairCardMaterial(spec.hair.colour))),
       'hair',
     );
     // Its cards' shadows would be solid strips: the scalp's paint and
     // the cards' own shading darken it enough
     mesh.castShadow = false;
   }
-  const hair = cached(
-    `hair|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}`,
-    () => {
-      if (carded(spec.hair.style)) return null;
-      const sculpture = sculptHair(spec.hair.style, spec.helmet.style, k);
-      return sculpture
-        ? meshTagged(
-            sculpture,
-            headBox.min,
-            headBox.max,
-            // Curls' clumps are finer than locks: a finer grid for them;
-            // long hair's locks, many and broad, a coarser one
-            (spec.hair.style === 'curly'
-              ? 0.0037
-              : spec.hair.style === 'long'
-                ? 0.0048
-                : 0.0042) * k,
-            1,
-            40,
-          )
-        : null;
-    },
-  );
-  const hairLook = own(hairMaterial(spec.hair.colour));
-  if (hair) attach(BONE.head, new THREE.Mesh(hair, hairLook), 'hair');
+  // Moustache and beard, as cards (see facial-hair.ts)
   const beard = cached(
-    `beard|${spec.facialHair}|${spec.face}|${k.toFixed(3)}`,
+    `beard-cards|${spec.facialHair}|${spec.face}|${k.toFixed(3)}`,
     () => {
-      const sculpture = sculptFacialHair(spec.facialHair, spec.face, k);
-      return sculpture
-        ? meshTagged(sculpture, headBox.min, headBox.max, 0.0028 * k, 1, 40)
-        : null;
+      const cards = facialHairCards(spec.facialHair, spec.face);
+      return cards.length ? cardGeometry(cards, k, 9) : null;
     },
   );
-  if (beard) attach(BONE.head, new THREE.Mesh(beard, hairLook), 'beard');
+  if (beard) {
+    const mesh = attach(
+      BONE.head,
+      new THREE.Mesh(beard, own(hairCardMaterial(spec.hair.colour))),
+      'beard',
+    );
+    mesh.castShadow = false;
+  }
 
   // The face the straps and the glasses are fitted to
   const headField = sculptHead(
