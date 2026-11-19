@@ -64,7 +64,15 @@ export class Pack {
   private lookOf: RiderLook | null = null;
   private readonly random: () => number;
 
-  constructor(seed: number) {
+  constructor(
+    seed: number,
+    /** The tarmac's top at a point, else `fallback` (the profile's height) */
+    private readonly surface: (
+      x: number,
+      z: number,
+      fallback: number,
+    ) => number,
+  ) {
     this.object.name = 'pack';
     this.random = rng(seed + 404);
   }
@@ -220,11 +228,9 @@ export class Pack {
       let turn = at.heading - member.heading;
       turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
       member.heading += turn * (1 - Math.exp(-dtS * 20));
-      rider.object.position.set(
-        at.x + nx * member.side,
-        at.y + 0.06,
-        at.z + nz * member.side,
-      );
+      const px = at.x + nx * member.side;
+      const pz = at.z + nz * member.side;
+      rider.object.position.set(px, this.surface(px, pz, at.y), pz);
       rider.object.rotation.set(0, -member.heading, Math.atan(at.grade), 'YZX');
       const cadence =
         at.grade < -0.04 && member.speed > 13 ? 0 : member.cadence;

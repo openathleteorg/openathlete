@@ -16,7 +16,7 @@ import { FAUNA, faunaSet, gullFlock } from './fauna';
 import { KIT, type NatureSet } from './kit';
 import { Pack } from './pack';
 import { PostProcessing } from './post';
-import { roadMeshes } from './road-mesh';
+import { ROAD_LIFT, roadMeshes } from './road-mesh';
 import {
   GrassLayer,
   HOUSE_BANDS,
@@ -128,7 +128,9 @@ export class IslandRenderer implements WorldView {
   ) {
     // Looked at in the hub first; the lighter one is taken for the ride
     this.rider = new WorldRider(look, 'high');
-    this.pack = new Pack(island.seed);
+    this.pack = new Pack(island.seed, (x, z, fallback) =>
+      this.roadSurface(x, z, fallback),
+    );
     // The clouds and the haze, in every material's shader
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
@@ -200,7 +202,7 @@ export class IslandRenderer implements WorldView {
       squareMeshes(island.villages.squares),
       pavementMesh(island.villages.pavements),
       signObjects(island.villages.signs),
-      bridgeMeshes(island.crossings),
+      bridgeMeshes(island.crossings, island.roads),
       roadsideMeshes(island.roadside),
     );
     this.rider.object.traverse((child) => {
@@ -394,7 +396,11 @@ export class IslandRenderer implements WorldView {
     const dx = Math.cos(this.riderHeading);
     const dz = Math.sin(this.riderHeading);
     const { x, z } = pose;
-    this.rider.object.position.set(x, pose.y + 0.06, z);
+    // On the tarmac where the bike is: the road's own height there, not
+    // the profile's at the distance ridden (the riding line runs a little
+    // ahead or behind it, a few centimetres up or down on a climb)
+    const y = this.roadSurface(x, z, pose.y);
+    this.rider.object.position.set(x, y, z);
     // Lean about the bike's own length, then pitch, then the heading
     this.rider.object.rotation.set(
       this.riderLean,
@@ -402,7 +408,7 @@ export class IslandRenderer implements WorldView {
       this.riderPitch,
       'YZX',
     );
-    return { ...pose, x, z, dx, dz };
+    return { ...pose, x, y: y - ROAD_LIFT, z, dx, dz };
   }
 
   /** Where the fans stand, x then z, for the crowd's sound */
@@ -535,6 +541,13 @@ export class IslandRenderer implements WorldView {
     this.camera.lookAt(pose.x, pose.y + 0.9, pose.z);
     this.cameraPlaced = false;
     this.render(dtS, this.rider.object.position);
+  }
+
+  /** The top of the tarmac at a point on a road, else `fallback` */
+  roadSurface(x: number, z: number, fallback: number) {
+    return (
+      (this.island.ground.nearestRoad(x, z)?.height ?? fallback) + ROAD_LIFT
+    );
   }
 
   ground(x: number, z: number) {
