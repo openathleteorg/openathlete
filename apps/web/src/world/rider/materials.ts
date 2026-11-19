@@ -332,6 +332,10 @@ export function headMaterial(spec: RiderSpec, k: number) {
     sheen: 0.35,
     sheenColor: new THREE.Color(1, 0.76, 0.66),
     sheenRoughness: 0.55,
+    // Warm, and a little dimmer: the sky's cool grey on the nose's side
+    // read as a smear of make-up
+    specularColor: new THREE.Color(1, 0.82, 0.74),
+    specularIntensity: 0.8,
   });
   const uniforms = {
     uSkin: { value: colour(spec.skin) },
@@ -428,7 +432,7 @@ float riderBrow = 0.0;`,
   vec3 c = uSkin;
   // Warmer, rosier cheeks, nose and ears: the blood under thin skin
   float blush = exp(-pow(length(vec2(p.x - 0.075, p.y - 0.05)) / 0.026, 2.0)) * smoothstep(0.02, 0.045, abs(p.z));
-  float noseTip = exp(-pow(length(vec2(p.x - 0.115, p.y - 0.047)) / 0.014, 2.0));
+  float noseTip = exp(-pow(length(vec2(p.x - 0.119, p.y - 0.047)) / 0.014, 2.0));
   // The ears (vRegion.x) rosier still: thin, the light through them
   c = mix(c, c * vec3(1.05, 0.88, 0.85), clamp(blush * 0.3 + noseTip * 0.85 + vRegion.x * 0.4, 0.0, 1.0));
   // The lips, drawn from the mouth's line: the upper one a bow, the lower
@@ -460,7 +464,7 @@ float riderBrow = 0.0;`,
     float socket = 0.0;
     float crease = 0.0;
     for (int i = 0; i < 2; i++) {
-      vec3 e = vec3(0.0845, 0.088, i == 0 ? 0.035 : -0.035);
+      vec3 e = vec3(0.0835, 0.088, i == 0 ? 0.035 : -0.035);
       vec3 d = (p - e) / vec3(0.028, 0.02, 0.026);
       // Under the brow, not under the eye: dark rings there read tired
       socket = max(socket, exp(-dot(d, d) * 2.2) * smoothstep(-0.006, 0.004, p.y - e.y));
@@ -476,7 +480,7 @@ float riderBrow = 0.0;`,
       crease = max(crease, (1.0 - smoothstep(0.0, 0.12, abs(r - 1.0))) * smoothstep(0.002, 0.005, q.y) * smoothstep(0.0, 0.006, q.x) * (1.0 - smoothstep(0.011, 0.016, abs(q.z))));
     }
     c *= 1.0 - 0.24 * crease;
-    float underNose = exp(-pow(length(vec2(p.x - 0.113, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
+    float underNose = exp(-pow(length(vec2(p.x - 0.116, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
     float underLip = exp(-pow(length(vec2(p.x - 0.1, p.y - uMouth.z + 0.012)) / 0.007, 2.0)) * (1.0 - smoothstep(0.01, 0.018, abs(p.z)));
     float underJaw = smoothstep(0.0, -0.025, p.y - 0.25 * p.x) * smoothstep(-0.02, 0.03, p.x);
     c *= 1.0 - 0.3 * socket - 0.12 * underNose - 0.14 * underLip - 0.3 * underJaw;

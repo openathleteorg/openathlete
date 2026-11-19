@@ -203,7 +203,7 @@ export const faceOf = (index: number) =>
 
 /** The nose's tip, forward, and its base, its height, m, for a 0.265 m head */
 export const noseOf = (f: Face) => ({
-  tip: 0.1215 + 0.008 * (f.nose - 1),
+  tip: 0.1255 + 0.008 * (f.nose - 1),
   base: 0.0405 - 0.012 * (f.nose - 1),
 });
 
@@ -224,7 +224,7 @@ export function eyes(index: number, k: number) {
   return {
     radius: r,
     centres: [1, -1].map(
-      (side) => new THREE.Vector3(0.0845 * k, 0.088 * k, side * 0.035 * k),
+      (side) => new THREE.Vector3(0.0835 * k, 0.088 * k, side * 0.035 * k),
     ) as [THREE.Vector3, THREE.Vector3],
   };
 }
@@ -504,6 +504,16 @@ export function sculptHead(
     ),
     0.013,
   );
+  // The nose's sides, from the bridge down to the wings: filled out, so
+  // the tip, the wings and the bridge read as one nose rather than a
+  // ball with two more beside it and a hollow over each nostril
+  add(
+    ellipsoid(
+      P(tip - 0.011, base + 0.012, 0),
+      S(0.0105, 0.0125, 0.0092 * (0.6 + 0.4 * f.noseTip)),
+    ),
+    0.009,
+  );
   if (f.hook > 0)
     add(sphere(P(0.112, 0.074, 0), 0.0062 * k * (0.9 + 0.1 * f.hook)), 0.006);
   add(
@@ -526,11 +536,11 @@ export function sculptHead(
   for (const z of [1, -1])
     add(
       ellipsoid(
-        P(tip - 0.0125, base + 0.0058, z * 0.0128 * f.noseTip),
-        S(0.0075, 0.006, 0.0056),
-        basisEuler(0, z * 0.35, 0),
+        P(tip - 0.0135, base + 0.0056, z * 0.0122 * f.noseTip),
+        S(0.0085, 0.0056, 0.0052),
+        basisEuler(0, z * 0.3, 0),
       ),
-      0.0085,
+      0.0075,
     );
   // The mouth: thin, clean lips, their line a gentle bow; corners tucked.
   // Their colour is painted by the shader, not tagged
@@ -1052,14 +1062,25 @@ export function meshHead(
     // details finer still (lids, brows, ears) are meshes of their own
     0.0031 * k,
   );
-  // Round each eye, the skin meshed again three times finer: the lids'
-  // edges, the corners and the socket are too small for the face's cells,
-  // which left the opening ragged. Each patch overlaps what is left of the
+  // Round each eye and over the nose, the skin meshed again three times
+  // finer: the lids' edges, the eyes' corners, the nose's sides are too
+  // small for the face's cells, which left them ragged. Each patch overlaps what is left of the
   // coarse skin by a few millimetres, lifted a hair over it there so the
   // two never flicker
-  const patches = eyes(index, k).centres.map((c) => {
-    const min: Vec3 = [c.x - 0.006 * k, c.y - 0.017 * k, c.z - 0.027 * k];
-    const max: Vec3 = [c.x + 0.032 * k, c.y + 0.022 * k, c.z + 0.027 * k];
+  const { tip, base } = noseOf(faceOf(index));
+  const boxes: [Vec3, Vec3][] = [
+    ...eyes(index, k).centres.map((c): [Vec3, Vec3] => [
+      [c.x - 0.006 * k, c.y - 0.017 * k, c.z - 0.027 * k],
+      [c.x + 0.032 * k, c.y + 0.022 * k, c.z + 0.027 * k],
+    ]),
+    // And the nose, below the eyes' patches: narrow, it caught the light
+    // facet by facet
+    [
+      [(tip - 0.034) * k, (base - 0.012) * k, -0.026 * k],
+      [(tip + 0.008) * k, 0.07 * k, 0.026 * k],
+    ],
+  ];
+  const patches = boxes.map(([min, max]) => {
     const fine = meshTagged(sculpture, min, max, 0.001 * k);
     const margin = 0.0012 * k;
     const overlap = 0.004 * k;
@@ -1070,6 +1091,8 @@ export function meshHead(
     for (let v = 0; v < position.count; v += 1) {
       const p = new THREE.Vector3().fromBufferAttribute(position, v);
       const edge = Math.min(
+        p.x - min[0],
+        max[0] - p.x,
         p.y - min[1],
         max[1] - p.y,
         p.z - min[2],
