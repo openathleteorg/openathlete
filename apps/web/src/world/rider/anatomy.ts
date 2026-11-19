@@ -219,6 +219,14 @@ export interface Life {
   look: number;
   /** Extra lean forward with the effort, rad */
   dig: number;
+  /** The hips rising and settling on the saddle with the stroke, m */
+  bob?: number;
+  /** The hips shifting across the saddle, m (+ to the left) */
+  sway?: number;
+  /** The shoulders drawn forward and back as the arms pull, m */
+  pull?: number;
+  /** The head nodding, rad (+ up) */
+  nod?: number;
 }
 
 export const STILL: Life = { roll: 0, breath: 0, look: 0, dig: 0 };
@@ -248,7 +256,7 @@ export function solve(
       new THREE.Quaternion().setFromAxisAngle(place.spine, life.roll * 0.4),
     );
   const chestSide = lateral.clone().applyQuaternion(roll);
-  const hip = place.hip.clone();
+  const hip = place.hip.clone().add(v3(0, life.bob ?? 0, life.sway ?? 0));
   const chestAt = hip.clone().addScaledVector(spine, body.torso * 0.45);
   const breathe = v3(-spine.y, spine.x, 0).multiplyScalar(life.breath);
 
@@ -263,10 +271,14 @@ export function solve(
   // Shoulders follow the chest's roll and breath
   const shoulderOf = (i: 0 | 1) => {
     const rest = place.shoulders[i].clone().sub(place.hip);
-    return hip
-      .clone()
-      .add(rest.applyQuaternion(dig).applyQuaternion(roll))
-      .add(breathe.clone().multiplyScalar(0.6));
+    return (
+      hip
+        .clone()
+        .add(rest.applyQuaternion(dig).applyQuaternion(roll))
+        .add(breathe.clone().multiplyScalar(0.6))
+        // The pushing side's shoulder drawn back a little as that hand pulls
+        .add(v3((life.pull ?? 0) * (i === 0 ? 1 : -1), 0, 0))
+    );
   };
 
   // The head: the neck carries on the line of the back, forward of the
@@ -277,7 +289,12 @@ export function solve(
     .clone()
     .addScaledVector(spine, 0.07 * s)
     .add(v3(0.035 * s, 0.045 * s, 0));
-  const lookDir = v3(Math.cos(life.look), 0, -Math.sin(life.look));
+  const nod = life.nod ?? 0;
+  const lookDir = v3(
+    Math.cos(life.look) * Math.cos(nod),
+    Math.sin(nod),
+    -Math.sin(life.look) * Math.cos(nod),
+  );
   pose[BONE.head] = {
     at: neckTop,
     dir: lookDir,

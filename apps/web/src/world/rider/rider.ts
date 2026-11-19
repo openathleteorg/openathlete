@@ -395,6 +395,13 @@ export function buildRider(spec: RiderSpec): RiderModel {
           Math.sin(time * 0.31) *
           Math.pow(Math.max(0, Math.sin(time * 0.13)), 3),
         dig: 0.1 * e,
+        // Twice a turn, with each leg's push: the hips settle into the
+        // saddle, shift a little towards the pushing side, the opposite
+        // hand pulls on the bar and the head nods with it
+        bob: -0.003 * s * (0.6 + e) * Math.cos(2 * crank),
+        sway: 0.004 * s * (0.5 + e) * Math.sin(crank),
+        pull: 0.005 * s * (0.5 + e) * Math.sin(crank),
+        nod: 0.02 * (0.5 + e) * Math.sin(2 * crank + 0.6),
       };
       apply(solve(body, fit, place, crank, life));
     },

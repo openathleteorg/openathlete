@@ -345,8 +345,10 @@ function addCaps(
     for (let k = 0; k < points; k += 1) {
       const a = first + 1 + k;
       const b = first + 1 + ((k + 1) % points);
-      if (end) indices.push(first, a, b);
-      else indices.push(first, b, a);
+      // Facing out of the end: the rings run anticlockwise about the
+      // path, so a fan in their order faces back along it
+      if (end) indices.push(first, b, a);
+      else indices.push(first, a, b);
     }
   }
   const capped = new THREE.BufferGeometry();

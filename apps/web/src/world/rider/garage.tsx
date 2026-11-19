@@ -479,7 +479,12 @@ void main() {
           s.wheels += (rpm / 60) * Math.PI * 2 * dt * (50 / 17);
         s.bike?.setCrank(s.crank);
         s.bike?.setWheels(s.wheels);
-        s.rider?.pose(s.crank, dt, 0.3);
+        // Harder at a higher cadence: more rocking, more pull on the bar
+        s.rider?.pose(
+          s.crank,
+          dt,
+          moving ? Math.min(1, Math.max(0.2, (rpm - 50) / 70)) : 0.1,
+        );
         if (spin) holder.rotation.y += dt * 0.35;
       }
       controls.update();

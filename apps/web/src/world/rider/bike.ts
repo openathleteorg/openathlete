@@ -1609,7 +1609,10 @@ export function buildBike(spec: BikeSpec): BikeModel {
     }
     const nose = lerp(0.044, 0.04, smooth(0.78, 0.94, t));
     if (t < 0.94) return nose;
-    return Math.max(0.008, nose * Math.sqrt(1 - ((t - 0.94) / 0.06) ** 2));
+    return Math.max(
+      0.008,
+      nose * Math.sqrt(Math.max(0, 1 - ((t - 0.94) / 0.06) ** 2)),
+    );
   };
   // The relief channel's depth and half-width along the saddle
   const channel = (t: number) => {
@@ -1629,7 +1632,10 @@ export function buildBike(spec: BikeSpec): BikeModel {
         const h =
           lerp(0.024, 0.018, t) *
           (t > 0.94
-            ? Math.max(0.35, Math.sqrt(1 - ((t - 0.94) / 0.06) ** 2))
+            ? Math.max(
+                0.35,
+                Math.sqrt(Math.max(0, 1 - ((t - 0.94) / 0.06) ** 2)),
+              )
             : 1);
         // The wings fall away at the sides of the wide back
         const wing = 0.006 * (1 - smooth(0.25, 0.6, t));
