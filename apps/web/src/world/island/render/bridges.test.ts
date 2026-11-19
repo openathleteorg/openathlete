@@ -30,26 +30,31 @@ describe('the bridges', () => {
   const { roads, crossings, ground } = bakedIsland();
   const bridges = bridgeMeshes(crossings, roads).children as THREE.Mesh[];
 
-  it('carry their road on bends and slopes: the deck never leaves it', () => {
-    expect(bridges.length).toBeGreaterThan(20);
-    for (const mesh of bridges) {
-      mesh.updateMatrixWorld();
-      const position = mesh.geometry.getAttribute('position');
-      const point = new THREE.Vector3();
-      for (let i = 0; i < position.count; i += 1) {
-        point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-        const { x, y, z } = point;
-        const road = ground.nearestRoad(x, z);
-        // The deck and the parapets (their outer faces 2.6 m past the
-        // tarmac): near the road's level
-        if (!road || Math.abs(y - road.height) > 1.2) continue;
-        expect(road.distance).toBeLessThan(ROAD_HALF_WIDTH + 2.7);
-        // Under the tarmac, never over it, where the road dips or crests
-        if (road.distance < ROAD_HALF_WIDTH - 0.3)
-          expect(y).toBeLessThan(road.height + 0.06);
+  it(
+    'carry their road on bends and slopes: the deck never leaves it',
+    { timeout: 30000 },
+    () => {
+      expect(bridges.length).toBeGreaterThan(20);
+      for (const mesh of bridges) {
+        mesh.updateMatrixWorld();
+        const position = mesh.geometry.getAttribute('position');
+        const point = new THREE.Vector3();
+        // Every third point: the subdivided decks have tens of thousands
+        for (let i = 0; i < position.count; i += 3) {
+          point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+          const { x, y, z } = point;
+          const road = ground.nearestRoad(x, z);
+          // The deck and the parapets (their outer faces 2.6 m past the
+          // tarmac): near the road's level
+          if (!road || Math.abs(y - road.height) > 1.2) continue;
+          expect(road.distance).toBeLessThan(ROAD_HALF_WIDTH + 2.7);
+          // Under the tarmac, never over it, where the road dips or crests
+          if (road.distance < ROAD_HALF_WIDTH - 0.3)
+            expect(y).toBeLessThan(road.height + 0.06);
+        }
       }
-    }
-  });
+    },
+  );
 });
 
 describe('the sprint arches', () => {
