@@ -472,7 +472,8 @@ float riderBrow = 0.0;`,
       float side = e.z > 0.0 ? 1.0 : -1.0;
       vec3 ic = (p - e - vec3(0.004, 0.0, -side * 0.02)) / vec3(0.008, 0.009, 0.006);
       socket = max(socket, exp(-dot(ic, ic)) * 0.9);
-      crease = max(crease, (1.0 - smoothstep(0.0, 0.12, abs(r - 1.0))) * smoothstep(0.002, 0.005, q.y) * smoothstep(0.0, 0.006, q.x));
+      // Over the lid only: down past the corners it read as a streak
+      crease = max(crease, (1.0 - smoothstep(0.0, 0.12, abs(r - 1.0))) * smoothstep(0.002, 0.005, q.y) * smoothstep(0.0, 0.006, q.x) * (1.0 - smoothstep(0.011, 0.016, abs(q.z))));
     }
     c *= 1.0 - 0.24 * crease;
     float underNose = exp(-pow(length(vec2(p.x - 0.113, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
@@ -529,11 +530,13 @@ float riderBrow = 0.0;`,
     float edge = 0.088 + uEye.y * pow(max(0.0, 1.0 - tc * tc), 0.7) * (1.0 - 0.18 * tc) + uEye.w * tc;
     float wing = max(0.0, t - 1.0);
     edge += wing * (0.006 + 0.004 * uLash);
+    // Only a woman's lashes flick on past the corner
+    float past = mix(0.88, 0.98 + 0.06 * uLash, uLash);
     // The lid's own rim hides its first two millimetres
-    float width = (0.0007 + (0.0006 + 0.0006 * uLash) * smoothstep(-0.6, 0.9, t)) * (1.0 - 0.75 * smoothstep(0.95, 1.12 + 0.12 * uLash, t));
+    float width = (0.0009 + (0.0008 + 0.0006 * uLash) * smoothstep(-0.6, 0.9, t)) * (1.0 - 0.75 * smoothstep(0.95, 1.12 + 0.12 * uLash, t));
     float d = p.y - edge + 0.0014;
     float lash = smoothstep(-0.0016, -0.0008, d) * (1.0 - smoothstep(width - 0.0003, width + 0.0002, d));
-    lash *= smoothstep(-1.05, -0.9, t) * (1.0 - smoothstep(1.05 + 0.12 * uLash, 1.12 + 0.14 * uLash, t)) * smoothstep(0.075, 0.085, p.x);
+    lash *= smoothstep(-0.95, -0.82, t) * (1.0 - smoothstep(past, past + 0.07, t)) * smoothstep(0.075, 0.085, p.x);
     c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), lash * 0.95);
     riderLash = lash;
   }

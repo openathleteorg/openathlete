@@ -444,7 +444,7 @@ export function sculptHead(
           eye.radius + 0.005 * k,
         ],
       ),
-      0.01,
+      0.016,
     );
     // The lids' mass, a thin shell round over the eyeball
     add(
@@ -456,23 +456,37 @@ export function sculptHead(
           eye.radius + 0.0035 * k,
         ],
       ),
-      0.012,
+      0.016,
     );
     // The opening: from in front of the face back past the eyeball's
-    // middle, so the skin stops at the almond and what is left behind it
-    // is hidden by the eyeball
+    // middle, a little inside the almond, so the skin closes on the lids'
+    // rims (see `faceParts`) and no gap shows between them
     const mid = (open.upper(0) + open.lower(0)) / 2;
     carve(
       ellipsoid(
         [c.x + 0.014 * k, c.y + mid * k, c.z + outward * 0.0004 * k],
         [
           0.024 * k,
-          ((open.upper(0) - open.lower(0)) / 2 - 0.0006) * k,
-          (open.half - 0.0008) * k,
+          ((open.upper(0) - open.lower(0)) / 2 - 0.0011) * k,
+          (open.half - 0.0024) * k,
         ],
         basisEuler(outward * open.upper(1) * 9, 0, 0),
       ),
-      0.0045,
+      0.003,
+    );
+    // The outer corner, where the lids meet against the eyeball's side:
+    // without it the opening's point looked into the dark behind the eye
+    const corner = eyeOpening(f).upper(1);
+    add(
+      ellipsoid(
+        [
+          c.x + 0.0045 * k,
+          c.y + corner * k,
+          c.z + outward * (open.half + 0.0002) * k,
+        ],
+        [0.0042 * k, 0.0026 * k, 0.0032 * k],
+      ),
+      0.0025,
     );
   }
 
@@ -876,13 +890,21 @@ export function faceParts(index: number, k: number) {
   for (const c of eye.centres) {
     const outward = Math.sign(c.z);
     const R = eye.radius + 0.0017 * k;
-    const edge = (t: number, which: 'upper' | 'lower', out = 0) => {
-      const dy = (which === 'upper' ? open.upper(t) : open.lower(t)) * k;
-      const dz = outward * t * open.half * k;
-      // On the eyeball, a little proud of it
-      const dx = Math.sqrt(Math.max(0, R * R - dy * dy - dz * dz));
+    // The lids lie on the eyeball, a little proud of it, and wider than it
+    // across: the opening's corners wrap round its sides instead of
+    // falling back to its middle, where they left a deep notch
+    const Rz = Math.max(R, open.half * 1.04 * k);
+    const onLid = (dy: number, dz: number, out = 0) => {
+      const s = 1 - (dy / R) ** 2 - (dz / Rz) ** 2;
+      const dx = R * Math.sqrt(Math.max(0, s));
       return new THREE.Vector3(c.x + dx + out, c.y + dy, c.z + dz);
     };
+    const edge = (t: number, which: 'upper' | 'lower', out = 0) =>
+      onLid(
+        (which === 'upper' ? open.upper(t) : open.lower(t)) * k,
+        outward * t * open.half * k,
+        out,
+      );
     const line = (
       which: 'upper' | 'lower',
       from: number,
@@ -897,13 +919,14 @@ export function faceParts(index: number, k: number) {
     // front, this is what draws the eye
     parts.push(
       ribbon(
-        line('upper', -1, 1, 0.0004 * k),
+        line('upper', -0.9, 0.9, 0.0008 * k),
         (t) =>
-          (0.0007 +
+          (0.0009 +
             0.0003 * f.lashes +
-            0.0004 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85))) *
-          // Tapering into the corners: blunt ends stood out past them
-          Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.35) *
+            0.0005 * Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85))) *
+          // Tapering into the corners: blunt ends stood out past them,
+          // and a thick one hooked down at the outer corner
+          Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, t))), 0.6) *
           k,
         () => forward,
         LASH_REGION,
@@ -913,8 +936,12 @@ export function faceParts(index: number, k: number) {
     // The lower lid: a fine rim, its wet inner edge pinker
     parts.push(
       ribbon(
-        line('lower', -1, 1, 0.0002 * k),
-        (t) => (0.0006 + 0.0003 * Math.sin(Math.PI * t)) * k,
+        line('lower', -0.88, 0.88, 0.0007 * k),
+        (t) =>
+          (0.0004 + 0.0003 * Math.sin(Math.PI * t)) *
+          // Closing on the upper lid's at each corner
+          Math.pow(Math.sin(Math.PI * t), 0.4) *
+          k,
         () => forward,
         LOWER_LID_REGION,
         0.9,
@@ -925,7 +952,7 @@ export function faceParts(index: number, k: number) {
     caruncle.scale(0.8, 1.15, 1);
     const inner = edge(-1, 'upper').lerp(edge(-1, 'lower'), 0.5);
     caruncle.translate(
-      inner.x - 0.0009 * k,
+      inner.x + 0.0004 * k,
       inner.y - 0.0003 * k,
       inner.z + outward * 0.0012 * k,
     );
@@ -1025,13 +1052,92 @@ export function meshHead(
     // details finer still (lids, brows, ears) are meshes of their own
     0.0031 * k,
   );
-  return mergeGeometries([skin, ...faceParts(index, k), ...earGeometry(k)])!;
+  // Round each eye, the skin meshed again three times finer: the lids'
+  // edges, the corners and the socket are too small for the face's cells,
+  // which left the opening ragged. Each patch overlaps what is left of the
+  // coarse skin by a few millimetres, lifted a hair over it there so the
+  // two never flicker
+  const patches = eyes(index, k).centres.map((c) => {
+    const min: Vec3 = [c.x - 0.006 * k, c.y - 0.017 * k, c.z - 0.027 * k];
+    const max: Vec3 = [c.x + 0.032 * k, c.y + 0.022 * k, c.z + 0.027 * k];
+    const fine = meshTagged(sculpture, min, max, 0.001 * k);
+    const margin = 0.0012 * k;
+    const overlap = 0.004 * k;
+    keepTriangles(fine, (p) => inBox(p, min, max, margin));
+    keepTriangles(skin, (p) => !inBox(p, min, max, margin + overlap));
+    const position = fine.getAttribute('position');
+    const normal = fine.getAttribute('normal');
+    for (let v = 0; v < position.count; v += 1) {
+      const p = new THREE.Vector3().fromBufferAttribute(position, v);
+      const edge = Math.min(
+        p.y - min[1],
+        max[1] - p.y,
+        p.z - min[2],
+        max[2] - p.z,
+      );
+      const lift = 0.00015 * k * (1 - smooth01((edge - margin) / overlap));
+      position.setXYZ(
+        v,
+        p.x + normal.getX(v) * lift,
+        p.y + normal.getY(v) * lift,
+        p.z + normal.getZ(v) * lift,
+      );
+    }
+    return fine;
+  });
+  return mergeGeometries([
+    skin,
+    ...patches,
+    ...faceParts(index, k),
+    ...earGeometry(k),
+  ])!;
+}
+
+/** Whether a point is inside a box, at least `margin` from its sides */
+const inBox = (p: THREE.Vector3, min: Vec3, max: Vec3, margin: number) =>
+  p.x > min[0] + margin &&
+  p.x < max[0] - margin &&
+  p.y > min[1] + margin &&
+  p.y < max[1] - margin &&
+  p.z > min[2] + margin &&
+  p.z < max[2] - margin;
+
+/** Keeps only the triangles whose centre passes the test */
+function keepTriangles(
+  geometry: THREE.BufferGeometry,
+  keep: (centre: THREE.Vector3) => boolean,
+) {
+  const index = geometry.getIndex();
+  if (!index) return;
+  const position = geometry.getAttribute('position');
+  const kept: number[] = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const centre = new THREE.Vector3();
+  for (let i = 0; i < index.count; i += 3) {
+    const [i0, i1, i2] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    centre.fromBufferAttribute(position, i0);
+    a.fromBufferAttribute(position, i1);
+    b.fromBufferAttribute(position, i2);
+    centre.add(a).add(b).divideScalar(3);
+    if (keep(centre)) kept.push(i0, i1, i2);
+  }
+  geometry.setIndex(kept);
 }
 
 /** An eyeball, its pupil looking along +x */
 export function eyeGeometry(radius: number) {
   const g = new THREE.SphereGeometry(radius, 40, 28);
   g.rotateZ(-Math.PI / 2);
+  // A little wider at its sides, well clear of the iris: the opening's
+  // corners reach past a round eyeball's, which left a dark gap there
+  const position = g.getAttribute('position');
+  for (let v = 0; v < position.count; v += 1) {
+    const z = position.getZ(v);
+    const side = smooth01((Math.abs(z) / radius - 0.55) / 0.4);
+    position.setZ(v, z * (1 + 0.16 * side));
+  }
+  // Its normals kept round: recomputed, they split along the UV seam
   return g;
 }
 
