@@ -681,13 +681,14 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
   WORDS.forEach((word, i) => {
     context.save();
     context.translate(512, (i + 0.5) * (1024 / rows));
-    context.font = '900 92px Fredoka, Geist, sans-serif';
+    // Well inside its strip of the texture: nothing cut off top or bottom
+    context.font = '900 72px Fredoka, Geist, sans-serif';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = i % 3 === 2 ? '#ffd23f' : '#f4f1ea';
     // Each word fills its strip's width: short ones are painted broad
     const width = context.measureText(word).width;
-    context.scale(Math.min(2.6, 940 / width), 1.2);
+    context.scale(Math.min(2.2, 900 / width), 1);
     context.fillText(word, 0, 0);
     context.restore();
   });
@@ -731,8 +732,9 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
       const word = Math.floor(random2() * WORDS.length);
       // Stretched along the road, as painters do: seen at a grazing angle
       // from a bike, long letters read as square ones
-      const across = 2.7;
-      const along = 3.2;
+      // Half-widths: the word fills its lane, the edge line left clear
+      const across = 1.2;
+      const along = 2.4;
       // Corners: letters read from below, their tops towards the col
       const corner = (a: number, b: number): [number, number, number] => [
         cx - fz * a * across + fx * b * along,
