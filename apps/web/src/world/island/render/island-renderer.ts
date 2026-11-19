@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 
+import type { Surroundings } from '../../ambience';
 import type { RiderLook } from '../../rider/look';
+import { smoothstep } from '../../scene/random';
 import { WorldRider } from '../../scene/world-rider';
 import type { RiderView, WorldView } from '../../scene/world-view';
 import type { IslandData } from '../island-data';
@@ -10,7 +12,7 @@ import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
 import { installAtmosphere } from './atmosphere';
-import { faunaSet, gullFlock } from './fauna';
+import { FAUNA, faunaSet, gullFlock } from './fauna';
 import { KIT, type NatureSet } from './kit';
 import { Pack } from './pack';
 import { PostProcessing } from './post';
@@ -398,6 +400,35 @@ export class IslandRenderer implements WorldView {
       'YZX',
     );
     return { ...pose, x, z, dx, dz };
+  }
+
+  /** Where the fans stand, x then z, for the crowd's sound */
+  private fans: Float32Array | null = null;
+
+  /** What is around the rider now: fans, a village, woods */
+  surroundings(): Surroundings {
+    const { x, z } = this.rider.object.position;
+    if (!this.fans) {
+      const people = this.island.life.filter((p) =>
+        FAUNA.spectator.includes(p.model),
+      );
+      this.fans = new Float32Array(people.length * 2);
+      people.forEach((p, i) => this.fans!.set([p.x, p.z], i * 2));
+    }
+    let near = 0;
+    for (let i = 0; i < this.fans.length; i += 2) {
+      const dx = this.fans[i] - x;
+      const dz = this.fans[i + 1] - z;
+      if (dx * dx + dz * dz < 50 * 50) near += 1;
+    }
+    const land = this.island.land;
+    const village = 1 - smoothstep(0.55, 1.1, land.villageReach(x, z));
+    return {
+      // The villagers count too, but a village has its own sound
+      crowd: Math.min(1, near / 30) * (1 - village * 0.7),
+      village,
+      woods: land.cover(x, z).wood,
+    };
   }
 
   /** The other riders on the road, around the player at this distance */

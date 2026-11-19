@@ -2830,7 +2830,7 @@
   "world_setting_quality": "Qualità grafica",
   "world_setting_quality_detail": "Eco: 30 fps, meno alberi, senza antialiasing. Standard: 60 fps. Alta: piena risoluzione sugli schermi ad alta densità. Scelta in base al dispositivo al primo avvio.",
   "world_setting_sounds": "Suoni",
-  "world_setting_sounds_detail": "Tre bip leggeri prima di ogni blocco, un accordo quando un blocco finisce.",
+  "world_setting_sounds_detail": "Il suono dell'uscita: vento, pneumatici, cicale, uccelli e la folla sui passi. Tre bip leggeri prima di ogni blocco, un accordo alla fine.",
   "world_setting_weight": "Peso",
   "world_setting_weight_detail": "Il tuo viene dal profilo OpenAthlete; quello della bici si regola qui. Contano in salita.",
   "world_setting_weight_profile": "{weight} · profilo",

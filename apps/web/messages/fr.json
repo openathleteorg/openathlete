@@ -2830,7 +2830,7 @@
   "world_setting_quality": "Qualité graphique",
   "world_setting_quality_detail": "Éco : 30 images/s, moins d'arbres, sans lissage. Standard : 60 images/s. Élevé : pleine définition sur les écrans haute densité. Choisie selon l'appareil au premier lancement.",
   "world_setting_sounds": "Sons",
-  "world_setting_sounds_detail": "Trois bips doux avant chaque bloc, un accord quand un bloc se termine.",
+  "world_setting_sounds_detail": "Le son de la sortie : le vent, les pneus, les cigales, les oiseaux et la foule dans les cols. Trois bips doux avant chaque bloc, un accord à la fin.",
   "world_setting_weight": "Poids",
   "world_setting_weight_detail": "Le vôtre vient de votre profil OpenAthlete ; celui du vélo se règle ici. Ils comptent en montée.",
   "world_setting_weight_profile": "{weight} · profil",

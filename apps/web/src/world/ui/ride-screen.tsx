@@ -2,6 +2,7 @@ import { stepTypeLabel } from '@/components/session-builder/step-type-label';
 import { m } from '@/paraglide/messages';
 import { useEffect, useRef, useState } from 'react';
 
+import { Ambience } from '../ambience';
 import type { SensorSlot } from '../devices/sensor-hub';
 import { sensorHub, useHub } from '../hub';
 import type { RiderSetup } from '../physics/cycling-model';
@@ -171,6 +172,17 @@ export function RideScreen({
     }));
   };
 
+  // The ride's ambience: wind, tyres, cicadas, birds, the crowd
+  const ambience = useRef<Ambience | null>(null);
+  useEffect(() => {
+    const sound = new Ambience();
+    ambience.current = sound;
+    return () => {
+      sound.dispose();
+      ambience.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     let frame = 0;
     let last = performance.now();
@@ -229,6 +241,13 @@ export function RideScreen({
         cadenceRpm: paused.current ? 0 : (live.cadenceRpm ?? 0),
         grade: ride.current.grade,
       });
+      if (paused.current) ambience.current?.hush();
+      else if (rendererRef.current)
+        ambience.current?.update(
+          dt,
+          ride.current.speedMs,
+          rendererRef.current.surroundings(),
+        );
       sinceHud += dt;
       if (sinceHud >= 1 / HUD_HZ) {
         sinceHud = 0;
