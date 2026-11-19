@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 
 import type { Proportions } from './anatomy';
-import { MOUTH_HALF, MOUTH_LIFT, MOUTH_Y, faceOf, noseOf } from './head';
+import {
+  MOUTH_HALF,
+  MOUTH_LIFT,
+  MOUTH_Y,
+  eyeOpening,
+  faceOf,
+  noseOf,
+} from './head';
 import type { JerseyPattern, RiderSpec } from './spec';
 
 /**
@@ -342,6 +349,20 @@ export function headMaterial(spec: RiderSpec, k: number) {
         MOUTH_Y,
       ),
     },
+    // The eyes' opening (see eyeOpening): half its width, the upper and
+    // lower lids' heights over the eye's centre, the tilt (k = 1)
+    uEye: {
+      value: (() => {
+        const f = faceOf(spec.face);
+        const open = eyeOpening(f);
+        return new THREE.Vector4(
+          open.half,
+          open.upper(0),
+          -open.lower(0),
+          0.0016 * f.tilt,
+        );
+      })(),
+    },
     // The nose: its tip, its base, the width of its tip and wings (k = 1)
     uNose: {
       value: new THREE.Vector3(
@@ -356,11 +377,11 @@ export function headMaterial(spec: RiderSpec, k: number) {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 region;\nvarying vec4 vRegion;\nvarying vec3 vLocal;',
+        '#include <common>\nattribute vec4 region;\nvarying vec4 vRegion;\nvarying vec3 vLocal;\nvarying vec3 vLocalNormal;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;',
+        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;\nvLocalNormal = objectNormal;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -369,10 +390,13 @@ export function headMaterial(spec: RiderSpec, k: number) {
 ${COMMON}
 varying vec4 vRegion;
 varying vec3 vLocal;
+varying vec3 vLocalNormal;
 uniform vec3 uSkin, uHair;
 uniform float uK, uStubble, uBuzz;
 uniform vec3 uMouth, uNose;
-float riderSkin = 1.0;`,
+uniform vec4 uEye;
+float riderSkin = 1.0;
+float riderLash = 0.0;`,
       )
       .replace(
         '#include <color_fragment>',
@@ -384,7 +408,7 @@ float riderSkin = 1.0;`,
   float blush = exp(-pow(length(vec2(p.x - 0.075, p.y - 0.05)) / 0.026, 2.0)) * smoothstep(0.02, 0.045, abs(p.z));
   float noseTip = exp(-pow(length(vec2(p.x - 0.115, p.y - 0.046)) / 0.012, 2.0));
   // The ears (vRegion.x) rosier still: thin, the light through them
-  c = mix(c, c * vec3(1.05, 0.86, 0.84), clamp(blush * 0.45 + noseTip * 0.25 + vRegion.x * 0.35, 0.0, 1.0));
+  c = mix(c, c * vec3(1.06, 0.84, 0.8), clamp(blush * 0.5 + noseTip * 0.6 + vRegion.x * 0.4, 0.0, 1.0));
   // The lips, drawn from the mouth's line: the upper one a bow, the lower
   // one fuller, both soft at the edge where they meet the skin
   {
@@ -399,13 +423,13 @@ float riderSkin = 1.0;`,
     float upper = smoothstep(top + soft, top - soft, p.y) * smoothstep(my - soft, my + soft * 0.3, p.y);
     float lower = smoothstep(bottom - soft, bottom + soft, p.y) * smoothstep(my + soft, my - soft * 0.3, p.y);
     float mask = clamp(upper + lower, 0.0, 1.0) * smoothstep(0.092, 0.098, p.x) * (1.0 - smoothstep(w * 0.92, w * 1.05, abs(p.z)));
-    vec3 lip = uSkin * vec3(0.88, 0.6, 0.6);
-    // The upper lip faces down, in shade; the lower one catches the light
-    lip *= 1.0 + lower * 0.08 - upper * 0.1;
-    c = mix(c, lip, mask * 0.85);
-    // The line between them, dark and fine
-    float line = (1.0 - smoothstep(0.0, 0.0006, abs(p.y - my - ${MOUTH_LIFT.toFixed(4)} * u))) * smoothstep(0.098, 0.105, p.x) * (1.0 - smoothstep(w * 0.85, w * 1.02, abs(p.z)));
-    c = mix(c, uSkin * 0.42, line * 0.7);
+    // Warmer, redder than the skin: the upper lip in shade, darker; the
+    // lower one fuller, catching the light
+    vec3 lip = uSkin * mix(vec3(0.95, 0.66, 0.62) * 1.04, vec3(0.7, 0.45, 0.44), upper);
+    c = mix(c, lip, mask * 0.95);
+    // The line between them, dark, a little wider at the corners
+    float line = (1.0 - smoothstep(0.0, 0.0006 + 0.0003 * u, abs(p.y - my - ${MOUTH_LIFT.toFixed(4)} * u))) * smoothstep(0.098, 0.105, p.x) * (1.0 - smoothstep(w * 0.88, w * 1.04, abs(p.z)));
+    c = mix(c, uSkin * vec3(0.3, 0.2, 0.2), line * 0.85);
   }
   // Painted shade where light hardly reaches: the eye sockets under the
   // brow, beside the nose's bridge, under the nose and the lower lip, the
@@ -429,31 +453,65 @@ float riderSkin = 1.0;`,
     }
     // Contour: the hollow under the cheekbones, the temples
     float hollow = exp(-pow(length(vec2(p.x - 0.07, p.y - 0.045)) / 0.018, 2.0)) * smoothstep(0.028, 0.05, abs(p.z));
-    c *= 1.0 - 0.12 * hollow - 0.28 * crease;
+    c *= 1.0 - 0.12 * hollow - 0.16 * crease;
     float underNose = exp(-pow(length(vec2(p.x - 0.113, (p.y - uMouth.z - 0.018) * 1.6)) / 0.012, 2.0)) * (1.0 - smoothstep(0.008, 0.016, abs(p.z)));
     float underLip = exp(-pow(length(vec2(p.x - 0.1, p.y - uMouth.z + 0.012)) / 0.007, 2.0)) * (1.0 - smoothstep(0.01, 0.018, abs(p.z)));
     float underJaw = smoothstep(0.0, -0.025, p.y - 0.25 * p.x) * smoothstep(-0.02, 0.03, p.x);
     c *= 1.0 - 0.3 * socket - 0.12 * underNose - 0.14 * underLip - 0.3 * underJaw;
+    // The face's planes, as a painter blocks them in: what turns to the
+    // side in a half tone (the temples, the cheeks under the bones, the
+    // jaw's sides, the nose's sides), what faces forward lit (the
+    // forehead's middle, the bridge, the cheekbones' tops, the chin)
+    vec3 n = normalize(vLocalNormal);
+    float face = smoothstep(0.0, 0.05, p.x) * smoothstep(-0.03, 0.0, p.y);
+    float turned = smoothstep(0.35, 0.85, abs(n.z)) * face;
+    float noseSide = smoothstep(0.25, 0.7, abs(n.z)) * smoothstep(0.095, 0.105, p.x) * (1.0 - smoothstep(0.012, 0.02, abs(p.z))) * smoothstep(0.035, 0.05, p.y) * (1.0 - smoothstep(0.09, 0.1, p.y));
+    float lit = 0.0;
+    lit += exp(-pow(length(vec2(p.y - 0.135, p.z) / vec2(0.03, 0.03)), 2.0)) * smoothstep(0.05, 0.08, p.x);
+    lit += exp(-pow(length(vec2(p.y - 0.075, p.z) / vec2(0.022, 0.005)), 2.0)) * smoothstep(0.1, 0.11, p.x);
+    lit += exp(-pow(length(vec2(p.y - 0.07, abs(p.z) - 0.045) / vec2(0.008, 0.014)), 2.0)) * smoothstep(0.05, 0.07, p.x);
+    lit += exp(-pow(length(vec2(p.y + 0.004, p.z) / vec2(0.008, 0.014)), 2.0)) * smoothstep(0.09, 0.1, p.x);
+    c *= 1.0 - 0.24 * turned - 0.18 * noseSide - 0.12 * hollow;
+    c *= 1.0 + 0.14 * clamp(lit, 0.0, 1.0);
   }
   // The nostrils, under the nose: soft dark ovals either side of the
   // columella, seen from below and barely from the front; and the crease
   // round the back of each wing, where it leaves the cheek
   {
     float nt = uNose.z;
-    float under = smoothstep(uNose.y + 0.0048, uNose.y + 0.0018, p.y);
-    vec2 n = vec2((p.x - uNose.x + 0.0078) / 0.0036, (abs(p.z) - 0.0052 * nt) / 0.0023);
-    float nostril = (1.0 - smoothstep(0.55, 1.0, length(n))) * under;
-    c = mix(c, uSkin * vec3(0.32, 0.2, 0.19), nostril * 0.8);
+    float under = smoothstep(uNose.y + 0.006, uNose.y + 0.0025, p.y);
+    vec2 n = vec2((p.x - uNose.x + 0.0075) / 0.005, (abs(p.z) - 0.0058 * nt) / 0.0031);
+    float nostril = (1.0 - smoothstep(0.45, 1.0, length(n))) * under;
+    c = mix(c, uSkin * vec3(0.26, 0.16, 0.15), nostril * 0.92);
     vec2 w = vec2((p.x - uNose.x + 0.0115) / 0.0068, (p.y - uNose.y - 0.0062) / 0.006);
     float ring = 1.0 - smoothstep(0.0, 0.22, abs(length(w) - 1.0));
     float crease = ring * smoothstep(uNose.x - 0.0105, uNose.x - 0.0125, p.x) * smoothstep(0.006 * nt, 0.009 * nt, abs(p.z)) * smoothstep(0.022, 0.016, abs(p.z));
     c *= 1.0 - 0.22 * crease;
   }
+  // The lash line, painted on the upper lid's edge as an artist inks it:
+  // thin at the inner corner, thicker outwards, flicking past the outer
+  // corner. What gives the eye its shape and its look from a distance
+  {
+    float t = (abs(p.z) - 0.035) / uEye.x;
+    float tc = clamp(t, -1.0, 1.0);
+    float edge = 0.088 + uEye.y * pow(max(0.0, 1.0 - tc * tc), 0.7) * (1.0 - 0.18 * tc) + uEye.w * tc;
+    float wing = max(0.0, t - 1.0);
+    edge += wing * 0.004;
+    // The lid's own rim hides its first two millimetres
+    float width = 0.0026 + 0.0014 * smoothstep(-0.6, 0.9, t);
+    float d = p.y - edge + 0.0004;
+    float lash = smoothstep(-0.0016, -0.0008, d) * (1.0 - smoothstep(width - 0.0003, width + 0.0002, d));
+    lash *= smoothstep(-1.05, -0.9, t) * (1.0 - smoothstep(1.12, 1.22, t)) * smoothstep(0.075, 0.085, p.x);
+    c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), lash * 0.95);
+    riderLash = lash;
+  }
   // Brows, the ears' bowls, lashes: blended in by their weights
-  c = mix(c, uHair * 0.8, vRegion.y);
-  riderSkin = 1.0 - vRegion.y - vRegion.w;
-  c = mix(c, uSkin * vec3(0.86, 0.74, 0.72), vRegion.z);
-  c = mix(c, mix(uSkin * 0.18, uHair * 0.35, 0.5), vRegion.w);
+  // Brows darker than the hair, never washed out on fair hair
+  c = mix(c, mix(uHair * 0.6, vec3(0.045, 0.035, 0.03), 0.35), vRegion.y);
+  riderSkin = 1.0 - vRegion.y - vRegion.w - riderLash;
+  // The ears' bowls and the lower lid's rim: skin in shade, rosier
+  c = mix(c, uSkin * vec3(0.7, 0.56, 0.54), vRegion.z);
+  c = mix(c, mix(uSkin * 0.08, uHair * 0.2, 0.4), vRegion.w);
   // Stubble: a shadow over the jaw, the chin and the upper lip
   float jaw = smoothstep(0.04, 0.02, p.y) * smoothstep(-0.005, 0.03, p.x);
   float lip = smoothstep(uMouth.z + 0.001, uMouth.z + 0.004, p.y) * smoothstep(uMouth.z + 0.016, uMouth.z + 0.012, p.y) * smoothstep(0.098, 0.108, p.x);
@@ -471,7 +529,7 @@ float riderSkin = 1.0;`,
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 // Hair and lashes are matt, not skin
-roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w, 0.0, 1.0));`,
+roughnessFactor = mix(roughnessFactor, 0.95, clamp(vRegion.y + vRegion.w + riderLash, 0.0, 1.0));`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -510,17 +568,18 @@ export function eyeMaterial(iris: number) {
 {
   float a = acos(clamp(vEye.x, -1.0, 1.0));
   float w = max(fwidth(a), 1e-4);
-  vec3 sclera = vec3(0.95, 0.93, 0.9);
+  vec3 sclera = vec3(0.9, 0.87, 0.84);
   // Fibres radiating in the iris, a lighter ring round the pupil, a dark
   // limbal ring at its rim: what makes an iris read from a distance
   float spin = atan(vEye.z, vEye.y);
-  vec3 iris = uIris * (0.95 + 0.45 * riderNoise(vec2(spin * 11.0, a * 34.0)));
-  iris = mix(iris, uIris * 1.7 + 0.05, smoothstep(0.34, 0.2, a) * 0.6);
-  iris = mix(iris, uIris * 0.3, smoothstep(0.48, 0.56, a));
-  vec3 c = mix(iris, sclera, smoothstep(0.56 - w, 0.56 + w, a));
-  c = mix(vec3(0.015), c, smoothstep(0.19 - w, 0.19 + w, a));
+  // A large iris, as stylised faces have: it fills the opening's height
+  vec3 iris = uIris * (0.8 + 0.4 * riderNoise(vec2(spin * 11.0, a * 34.0)));
+  iris = mix(iris, uIris * 1.6 + 0.04, smoothstep(0.38, 0.23, a) * 0.55);
+  iris = mix(iris, uIris * 0.25, smoothstep(0.52, 0.63, a));
+  vec3 c = mix(iris, sclera, smoothstep(0.63 - w, 0.63 + w, a));
+  c = mix(vec3(0.012), c, smoothstep(0.22 - w, 0.22 + w, a));
   // The sclera greys towards its edges, never a flat white
-  c *= 1.0 - 0.25 * smoothstep(0.7, 1.3, a);
+  c *= 1.0 - 0.32 * smoothstep(0.7, 1.25, a);
   // The upper lid's shadow over the eye, the corners' too: no eye is
   // evenly lit
   float lid = smoothstep(0.1, 0.5, vEye.y);
@@ -541,7 +600,13 @@ export function eyeMaterial(iris: number) {
   return material;
 }
 
-/** Hair: its colour, strands suggested by a grain, a soft sheen */
+/**
+ * Hair: its colour, strands suggested by a grain, a soft sheen. Curls
+ * (region.x, see sculptHair) are drawn as tight coils instead: a cellular
+ * pattern of springs a few millimetres across, dark in the gaps between
+ * them, each bulging the surface's normal, so the mass reads as hair at
+ * any distance without the triangles of every coil
+ */
 export function hairMaterial(hex: number) {
   const material = new THREE.MeshPhysicalMaterial({
     color: colour(hex),
@@ -552,32 +617,102 @@ export function hairMaterial(hex: number) {
   });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec4 region;\nvarying vec3 vLocal;\nvarying float vCurl;',
+      )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLocal = position;',
+        '#include <begin_vertex>\nvLocal = position;\nvCurl = region.x;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${COMMON}\nvarying vec3 vLocal;`,
+        `#include <common>
+${COMMON}
+varying vec3 vLocal;
+varying float vCurl;
+float riderCoil = 0.0;
+// The coils: the distance to the nearest of a jittered lattice of points,
+// as springs packed side by side seen end on
+float riderCoils(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  float d1 = 8.0;
+  for (int z = -1; z <= 1; z++)
+  for (int y = -1; y <= 1; y++)
+  for (int x = -1; x <= 1; x++) {
+    vec3 g = vec3(float(x), float(y), float(z));
+    vec3 h = fract(sin(vec3(dot(i + g, vec3(127.1, 311.7, 74.7)), dot(i + g, vec3(269.5, 183.3, 246.1)), dot(i + g, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+    vec3 r = g + h * 0.8 + 0.1 - f;
+    d1 = min(d1, dot(r, r));
+  }
+  // 1 at a coil's top, 0 in the gaps between coils
+  return 1.0 - smoothstep(0.08, 0.6, d1);
+}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
 {
-  // Strands: fine lines running from the crown outwards, as hair is
-  // combed, some lighter, some darker; clumps of them a shade apart
-  vec3 q = vLocal - vec3(-0.05, 0.2, 0.0);
-  float around = atan(q.z, q.x);
-  float along = length(q);
-  float strands = riderNoise(vec2(around * 90.0, along * 14.0));
-  float clumps = riderNoise(vec2(around * 14.0, along * 3.0));
-  diffuseColor.rgb *= 0.72 + 0.42 * strands * (0.7 + 0.6 * clumps);
+  if (vCurl > 0.5) {
+    // Coils about 4 mm across, with a finer twist in each
+    vec3 q = vLocal * 175.0;
+    float coil = riderCoils(q);
+    float twist = riderNoise(vec2(q.x * 2.3 + q.z * 1.7, q.y * 2.9));
+    riderCoil = coil;
+    diffuseColor.rgb *= 0.22 + 0.95 * coil * (0.75 + 0.35 * twist);
+  } else {
+    // Strands: fine lines running from the crown outwards, as hair is
+    // combed, some lighter, some darker; clumps of them a shade apart
+    vec3 q = vLocal - vec3(-0.05, 0.2, 0.0);
+    float around = atan(q.z, q.x);
+    float along = length(q);
+    float strands = riderNoise(vec2(around * 90.0, along * 14.0));
+    float clumps = riderNoise(vec2(around * 14.0, along * 3.0));
+    diffuseColor.rgb *= 0.72 + 0.42 * strands * (0.7 + 0.6 * clumps);
+  }
+  // Depth: hair close to the scalp, in the partings between locks and the
+  // gaps between curls, gets less light than the tips (the head's size is
+  // near enough the same for every rider for this)
+  vec3 r = (vLocal - vec3(-0.004, 0.11, 0.0)) / vec3(0.106, 0.099, 0.083);
+  diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(1.02, 1.2, length(r)));
 }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+if (vCurl > 0.5) {
+  // Each coil bulges the surface: the normal tilted by its slope across
+  // the screen, as a bump map would (strands are too fine for it: they
+  // only glittered)
+  vec3 dpdx = dFdx(-vViewPosition);
+  vec3 dpdy = dFdy(-vViewPosition);
+  float bx = dFdx(riderCoil);
+  float by = dFdy(riderCoil);
+  vec3 r1 = cross(dpdy, normal);
+  vec3 r2 = cross(normal, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 grad = sign(det) * (bx * r1 + by * r2);
+  normal = normalize(abs(det) * normal - grad * 0.9 * step(0.5, vCurl));
+}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+// Curly hair is dry and matt: light scatters between the coils
+roughnessFactor = mix(roughnessFactor, 0.9, step(0.5, vCurl));`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+#ifdef USE_SHEEN
+// Coils have no long strands to carry a sheen: it only greyed them
+material.sheenColor *= 1.0 - 0.85 * step(0.5, vCurl);
+#endif`,
       );
   };
-  material.customProgramCacheKey = () => 'rider-hair';
+  material.customProgramCacheKey = () => 'rider-hair-2';
   return material;
 }
 
@@ -599,11 +734,11 @@ export function regionMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 region;\nvarying vec4 vRegion;\nvarying vec3 vLocal;',
+        '#include <common>\nattribute vec4 region;\nvarying vec4 vRegion;\nvarying vec3 vLocal;\nvarying vec3 vLocalNormal;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;',
+        '#include <begin_vertex>\nvRegion = region;\nvLocal = position;\nvLocalNormal = objectNormal;',
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
