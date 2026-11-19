@@ -169,6 +169,16 @@ export class WorldRider {
     child.position.x = -(front?.position.x ?? 1) / 2;
   }
 
+  /** The bike drawn now, to copy for the other riders (see cloneBike) */
+  get bikeModel(): BikeModel | null {
+    return this.bike;
+  }
+
+  /** The look worn now */
+  get currentLook(): RiderLook | null {
+    return this.look;
+  }
+
   /** A frame: the cranks at the cadence, the wheels at the speed */
   update(dtS: number, cadenceRpm: number, speedMs: number, grade: number) {
     if (!this.rider || !this.bike) return;

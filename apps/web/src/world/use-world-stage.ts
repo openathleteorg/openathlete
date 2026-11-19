@@ -53,9 +53,9 @@ export function useIsland() {
 
 /** What each quality spends on the GPU */
 const QUALITY: Record<Quality, Partial<RenderOptions>> = {
-  eco: { pixelRatio: 1, shadows: false, post: false, grass: false },
-  standard: { pixelRatio: 1.5, shadows: true, post: true },
-  high: { pixelRatio: 2, shadows: true, post: true },
+  eco: { pixelRatio: 1, shadows: false, post: false, grass: false, riders: 4 },
+  standard: { pixelRatio: 1.5, shadows: true, post: true, riders: 10 },
+  high: { pixelRatio: 2, shadows: true, post: true, riders: 14 },
 };
 
 /**

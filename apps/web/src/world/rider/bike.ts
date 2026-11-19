@@ -2424,6 +2424,7 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
   // Repainting: every vertex in the frame's colour takes the new one; the
   // accent, the stripes and the parts in other colours stay as they are
   let painted = paint.clone();
+  object.userData.paint = spec.frameColour;
   const setFrameColour = (hex: number) => {
     const next = srgb(hex);
     object.traverse((child) => {
@@ -2441,6 +2442,7 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
       colour.needsUpdate = true;
     });
     painted = next;
+    object.userData.paint = hex;
   };
   return {
     object,
@@ -2453,6 +2455,65 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
         if (child instanceof THREE.Mesh) child.geometry.dispose();
       });
       for (const material of Object.values(mats)) material.dispose();
+    },
+  };
+}
+
+/**
+ * Another bike like this one, in its own colour, at no cost: the same
+ * geometries and materials (a bike takes a second to build), only the
+ * painted pieces copied to be repainted. For the other riders on the road.
+ * The copy holds nothing of its own but those pieces: disposing of it
+ * leaves the source whole, and the source must outlive it
+ */
+export function cloneBike(source: BikeModel, frameColour: number): BikeModel {
+  const object = source.object.clone(true);
+  const { fit } = source;
+  const named = (name: string) => object.getObjectByName(name)!;
+  const crankGroup = named('cranks');
+  const pedals = [named('pedal-left'), named('pedal-right')];
+  const wheels = [named('front-wheel'), named('rear-wheel')];
+  const bb = fit.bottomBracket;
+  const owned: THREE.BufferGeometry[] = [];
+  // The source's paint, whatever it was repainted to since
+  const from = srgb(source.object.userData.paint as number);
+  const next = srgb(frameColour);
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh) || !child.name.endsWith(':paint'))
+      return;
+    child.geometry = child.geometry.clone();
+    owned.push(child.geometry);
+    const colour = child.geometry.getAttribute('color');
+    if (!colour) return;
+    for (let v = 0; v < colour.count; v += 1)
+      if (
+        Math.abs(colour.getX(v) - from.r) < 1e-4 &&
+        Math.abs(colour.getY(v) - from.g) < 1e-4 &&
+        Math.abs(colour.getZ(v) - from.b) < 1e-4
+      )
+        colour.setXYZ(v, next.r, next.g, next.b);
+  });
+  const setCrank = (angle: number, pitch?: [number, number]) => {
+    crankGroup.rotation.z = -angle;
+    pedals[0].rotation.z = pitch ? pitch[0] : 0;
+    pedals[1].rotation.z = pitch ? pitch[1] : 0;
+    const dx = Math.cos(angle) * fit.crankLength;
+    const dy = -Math.sin(angle) * fit.crankLength;
+    pedals[1].position.set(bb.x + dx, bb.y + dy, -fit.pedalOffset);
+    pedals[0].position.set(bb.x - dx, bb.y - dy, fit.pedalOffset);
+  };
+  return {
+    object,
+    fit,
+    setCrank,
+    setWheels: (angle: number) => {
+      for (const w of wheels) w.rotation.z = -angle;
+    },
+    setFrameColour: () => {
+      // Not needed for the riders it is made for: they keep their colour
+    },
+    dispose() {
+      for (const geometry of owned) geometry.dispose();
     },
   };
 }

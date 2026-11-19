@@ -12,6 +12,7 @@ import { GROUND_TILE, scatterGroundTile } from '../scatter';
 import { installAtmosphere } from './atmosphere';
 import { faunaSet, gullFlock } from './fauna';
 import { KIT, type NatureSet } from './kit';
+import { Pack } from './pack';
 import { PostProcessing } from './post';
 import { roadMeshes } from './road-mesh';
 import {
@@ -65,6 +66,8 @@ export interface RenderOptions {
   post: boolean;
   /** Device pixels per CSS pixel, capped */
   pixelRatio: number;
+  /** How many other riders share the road */
+  riders: number;
 }
 
 /**
@@ -78,6 +81,8 @@ export class IslandRenderer implements WorldView {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.3, 20000);
   readonly rider: WorldRider;
+  /** The other riders on the road */
+  private readonly pack: Pack;
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00011);
@@ -107,6 +112,7 @@ export class IslandRenderer implements WorldView {
     fog: true,
     post: true,
     pixelRatio: 1.5,
+    riders: 10,
   };
 
   constructor(
@@ -117,6 +123,7 @@ export class IslandRenderer implements WorldView {
   ) {
     // Looked at in the hub first; the lighter one is taken for the ride
     this.rider = new WorldRider(look, 'high');
+    this.pack = new Pack(island.seed);
     // The clouds and the haze, in every material's shader
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
@@ -194,7 +201,7 @@ export class IslandRenderer implements WorldView {
     this.rider.object.traverse((child) => {
       child.castShadow = true;
     });
-    this.scene.add(this.rider.object);
+    this.scene.add(this.rider.object, this.pack.object);
 
     this.scene.add(
       wallMeshes([...island.farmland.walls, ...island.villages.walls]),
@@ -282,6 +289,7 @@ export class IslandRenderer implements WorldView {
     this.scene.fog = this.options.fog ? this.fog : null;
     // Occlusion, bloom and grade, or the scene straight to the screen
     this.post.enabled = this.options.post;
+    this.pack.count = this.options.riders;
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio, this.options.pixelRatio),
     );
@@ -392,6 +400,26 @@ export class IslandRenderer implements WorldView {
     return { ...pose, x, z, dx, dz };
   }
 
+  /** The other riders on the road, around the player at this distance */
+  ridePack(
+    dtS: number,
+    route: IslandRoute,
+    distanceM: number,
+    speedMs: number,
+  ) {
+    const look = this.rider.currentLook;
+    this.pack.object.visible = true;
+    if (look)
+      this.pack.update(
+        dtS,
+        route,
+        distanceM,
+        speedMs,
+        look,
+        this.rider.bikeModel,
+      );
+  }
+
   /** A frame of the ride: the chase camera follows like a motorbike would */
   frame(dtS: number, view: RiderView) {
     if (!this.route) return;
@@ -400,6 +428,7 @@ export class IslandRenderer implements WorldView {
     this.rider.setDetail('game');
     const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
     this.rider.update(dtS, view.cadenceRpm, view.speedMs, view.grade);
+    this.ridePack(dtS, this.route, view.distanceM, view.speedMs);
     // Close behind and a little above, as a game's chase camera: the rider
     // fills the lower third, the road ahead stays in view
     const desired = new THREE.Vector3(
@@ -432,8 +461,9 @@ export class IslandRenderer implements WorldView {
   idle(dtS: number, distanceM: number) {
     if (!this.route) return;
     this.orbit += dtS * 0.1;
-    // The hub turns round the rider: seen close, at the high detail
+    // The hub turns round the rider: seen close, at the high detail, alone
     this.rider.setDetail('high');
+    this.pack.object.visible = false;
     const pose = this.placeRider(distanceM, 0, dtS);
     this.rider.update(dtS, 0, 0, 0);
     const angle = Math.atan2(pose.dz, pose.dx) + Math.PI + this.orbit;
@@ -491,6 +521,7 @@ export class IslandRenderer implements WorldView {
   dispose() {
     // The rider's other details, out of the scene, go too
     this.rider.dispose();
+    this.pack.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.geometry.dispose();

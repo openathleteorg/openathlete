@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as THREE from 'three';
 
+import { prepareDetail } from '../../rider/detail';
 import { getSettings } from '../../settings';
 import { formatKm } from '../../ui/format';
 import { RouteSilhouette } from '../../ui/hub-screen';
@@ -169,7 +170,8 @@ export default function IslandExplorer() {
   const [island, setIsland] = useState<IslandData | null>(null);
   const [nature, setNature] = useState<NatureSet | null | 'loading'>('loading');
   useEffect(() => {
-    void loadIsland(SEED).then((data) => {
+    // The rider's simplifier first, as the game loads it: reduced riders
+    void Promise.all([loadIsland(SEED), prepareDetail()]).then(([data]) => {
       window.__island = data;
       setIsland(data);
     });
@@ -187,6 +189,7 @@ export default function IslandExplorer() {
     fog: true,
     post: true,
     pixelRatio: 1.5,
+    riders: 10,
   });
   const [stats, setStats] = useState({
     fps: 0,
@@ -247,6 +250,9 @@ export default function IslandExplorer() {
       let focus: THREE.Vector3;
       if (state.mode === 'ride' && state.route) {
         state.distance += (state.speed / 3.6) * dt;
+        // The rider as the game draws them in a ride: the pack's riders are
+        // copies of theirs, and the stats are the ride's
+        renderer.rider.setDetail('game');
         const pose = renderer.placeRider(
           state.distance,
           state.speed / 3.6,
@@ -255,6 +261,7 @@ export default function IslandExplorer() {
         );
         const { x, z } = pose;
         renderer.rider.update(dt, 88, state.speed / 3.6, pose.grade);
+        renderer.ridePack(dt, state.route, state.distance, state.speed / 3.6);
         chase.set(x - pose.dx * 7, pose.y + 2.9, z - pose.dz * 7);
         const k = 1 - Math.exp(-dt * 3.5);
         renderer.camera.position.lerp(chase, k);
@@ -358,7 +365,7 @@ export default function IslandExplorer() {
   };
 
   const toggle = (
-    key: keyof Omit<RenderOptions, 'pixelRatio'>,
+    key: keyof Omit<RenderOptions, 'pixelRatio' | 'riders'>,
     label: string,
   ) => (
     <label className="flex items-center justify-between gap-3 text-sm">
