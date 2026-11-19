@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+import { meshField } from './mesher';
+import { Sculpture, type Step } from './sdf';
+import { type Solid, disc as discSolid, solid } from './solid';
 import type { BikeFit, BikeModel, BikeSpec } from './spec';
 import {
   type Section,
@@ -79,6 +82,73 @@ class Parts {
       group.add(mesh);
     }
     return group;
+  }
+}
+
+/**
+ * The ellipse a section fits in, grown by `grow` m: the shape the moulded
+ * tubes are measured as (see solid.ts), for what is laid over them
+ */
+function fittedEllipse(section: Section, grow: number): Section {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [x, y] of section) {
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+  }
+  const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const [rx, ry] = [(x1 - x0) / 2 + grow, (y1 - y0) / 2 + grow];
+  return Array.from({ length: 28 }, (_, i) => {
+    const a = (i / 28) * Math.PI * 2;
+    return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry];
+  });
+}
+
+/**
+ * Solids moulded together into one piece (see solid.ts), each blended into
+ * what is already there over its own fillet, and painted afterwards point
+ * by point by the solid it belongs to and where along it the point lies
+ */
+class Moulded {
+  private readonly steps: Step[] = [];
+  private readonly parts: {
+    solid: Solid;
+    colour: (t: number) => THREE.Color;
+  }[] = [];
+
+  add(shape: Solid, colour: (t: number) => THREE.Color, fillet: number) {
+    this.steps.push({ shape, k: fillet, tag: this.parts.length });
+    this.parts.push({ solid: shape, colour });
+  }
+
+  /** The piece's surface, `cell` m fine, with its paint as vertex colours */
+  mesh(cell: number) {
+    const sculpture = new Sculpture(this.steps);
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const { solid: s } of this.parts)
+      for (let i = 0; i < 3; i += 1) {
+        // A fillet's reach beyond them
+        min[i] = Math.min(min[i], s.bounds.min[i] - 0.01);
+        max[i] = Math.max(max[i], s.bounds.max[i] + 0.01);
+      }
+    const geometry = meshField(sculpture, {
+      min: [min[0], min[1], min[2]],
+      max: [max[0], max[1], max[2]],
+      cell,
+      relax: 1,
+    });
+    const position = geometry.getAttribute('position');
+    const colours = new Float32Array(position.count * 3);
+    for (let v = 0; v < position.count; v += 1) {
+      const [x, y, z] = [position.getX(v), position.getY(v), position.getZ(v)];
+      const part = this.parts[sculpture.tag(x, y, z)];
+      const c = part.colour(part.solid.locate(x, y, z));
+      colours.set([c.r, c.g, c.b], v * 3);
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    return geometry;
   }
 }
 
@@ -220,20 +290,6 @@ function tyreProfile(rimHalf: number, width: number) {
   return { profile, radius: centre + b };
 }
 
-/** A section scaled up near both ends of a tube: a fillet into what it meets */
-function flared(
-  section: (t: number) => Section,
-  length: number,
-  amount: number,
-  reach = 0.035,
-) {
-  return (t: number) => {
-    const d = Math.min(t, 1 - t) * length;
-    const s = 1 + amount * (1 - smooth(0, reach, d));
-    return section(t).map(([a, b]) => [a * s, b * s] as [number, number]);
-  };
-}
-
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** A sprocket or chainring: a toothed ring, `thickness` thick, centred on z = 0 */
@@ -290,95 +346,6 @@ function box(w: number, h: number, d: number, radius: number) {
     curveSegments: 3,
   });
   g.translate(0, 0, -(d - 2 * bevel) / 2);
-  return g;
-}
-
-/**
- * A lug in the bike's plane: a boss round `centre` with arms reaching out
- * along `arms` (unit directions in xy), each `length` long and `half`
- * wide, the outline flowing round from one arm to the next, extruded
- * `depth` thick about z = 0 with rounded edges. Dropouts and fork ends:
- * one moulded piece the tubes grow out of, not a plate they stop on
- */
-function lug(
-  radius: number,
-  arms: { dir: THREE.Vector3; length: number; half: number }[],
-  depth: number,
-) {
-  const sorted = arms
-    .map((a) => ({ ...a, angle: Math.atan2(a.dir.y, a.dir.x) }))
-    .sort((a, b) => a.angle - b.angle);
-  const shape = new THREE.Shape();
-  const n = sorted.length;
-  const point = (angle: number, r: number) =>
-    new THREE.Vector2(Math.cos(angle) * r, Math.sin(angle) * r);
-  for (let i = 0; i < n; i += 1) {
-    const a = sorted[i];
-    const next = sorted[(i + 1) % n];
-    const d = new THREE.Vector2(a.dir.x, a.dir.y).normalize();
-    const side = new THREE.Vector2(-d.y, d.x);
-    // Along the arm out to its end, rounded across it, back along its far
-    // side towards the boss
-    const outA = d
-      .clone()
-      .multiplyScalar(a.length)
-      .addScaledVector(side, -a.half);
-    const outB = d
-      .clone()
-      .multiplyScalar(a.length)
-      .addScaledVector(side, a.half);
-    const tip = d.clone().multiplyScalar(a.length + a.half * 0.6);
-    if (i === 0) shape.moveTo(outA.x, outA.y);
-    else shape.lineTo(outA.x, outA.y);
-    shape.quadraticCurveTo(tip.x, tip.y, outB.x, outB.y);
-    // Round the boss to the next arm, the corner between them filled
-    let gap = next.angle - a.angle;
-    if (gap <= 0) gap += Math.PI * 2;
-    const from = a.angle + Math.atan2(a.half, radius);
-    const to = a.angle + gap - Math.atan2(next.half, radius);
-    const nd = new THREE.Vector2(next.dir.x, next.dir.y).normalize();
-    const nextStart = nd
-      .clone()
-      .multiplyScalar(next.length)
-      .addScaledVector(new THREE.Vector2(-nd.y, nd.x), -next.half);
-    if (to - from > 0.3) {
-      const steps = Math.max(2, Math.round((to - from) / 0.35));
-      const near = d
-        .clone()
-        .multiplyScalar(radius * 0.9)
-        .addScaledVector(side, a.half);
-      shape.quadraticCurveTo(
-        near.x,
-        near.y,
-        point(from, radius).x,
-        point(from, radius).y,
-      );
-      for (let k = 1; k <= steps; k += 1) {
-        const p = point(from + ((to - from) * k) / steps, radius);
-        shape.lineTo(p.x, p.y);
-      }
-      const farNear = nd
-        .clone()
-        .multiplyScalar(radius * 0.9)
-        .addScaledVector(new THREE.Vector2(-nd.y, nd.x), -next.half);
-      shape.quadraticCurveTo(farNear.x, farNear.y, nextStart.x, nextStart.y);
-    } else {
-      // Arms close together: a web between them
-      const mid = point(a.angle + gap / 2, radius * 1.05);
-      shape.quadraticCurveTo(mid.x, mid.y, nextStart.x, nextStart.y);
-    }
-  }
-  shape.closePath();
-  const bevel = Math.min(depth * 0.3, 0.0025);
-  const g = new THREE.ExtrudeGeometry(shape, {
-    depth: depth - 2 * bevel,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 3,
-    curveSegments: 6,
-  });
-  g.translate(0, 0, -(depth - 2 * bevel) / 2);
   return g;
 }
 
@@ -976,36 +943,57 @@ export function buildBike(spec: BikeSpec): BikeModel {
   const paint = srgb(spec.frameColour);
   const accent = srgb(spec.accent);
   const carbon = !classic;
-  const fillet = carbon ? 0.2 : 0;
 
-  // ---- The frame's tubes
+  // ---- The frame and the fork, each moulded as one piece: every tube a
+  // solid, blended into the next with a fillet (a carbon frame's moulded
+  // junctions, a steel one's brazed ones), so no tube stops on or goes
+  // through another. Meshed together; painted after by where each point
+  // lies along its tube (the head tube's band, the down tube's stripes,
+  // the tips)
+  const moulded = carbon ? 0.012 : 0.005;
+  const frameBody = new Moulded();
+  const forkBody = new Moulded();
   const tube = (
     from: THREE.Vector3,
     to: THREE.Vector3,
     section: (t: number) => Section,
     options: {
       through?: THREE.Vector3[];
-      colour?: (t: number) => THREE.Color;
-      breaks?: number[];
-      flare?: number;
-      caps?: boolean;
+      /** Bands of colour, from and to a fraction along */
+      bands?: [number, number, THREE.Color][];
+      fillet?: number;
+      lateral?: THREE.Vector3;
+      body?: Moulded;
     } = {},
   ) => {
     const path = [from, ...(options.through ?? []), to];
-    let length = 0;
-    for (let i = 1; i < path.length; i += 1)
-      length += path[i].distanceTo(path[i - 1]);
-    frame.add(
-      'paint',
-      sweep(path, flared(section, length, options.flare ?? fillet), {
-        colour: options.colour ?? (() => paint),
-        breaks: options.breaks,
-        caps: options.caps ?? true,
-        // The main tubes end inside the tubes they join: a dome there
-        // would only stand out of them
-        dome: 0,
-      }),
+    (options.body ?? frameBody).add(
+      solid(path, section, { lateral: options.lateral }),
+      () => paint,
+      options.fillet ?? moulded,
     );
+    // Bands of another colour: thin sleeves over the moulded tube, their
+    // edges crisp where vertex colours on its cells would be ragged
+    for (const [a, b, colour] of options.bands ?? []) {
+      const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
+      const count = Math.max(
+        2,
+        Math.ceil(((b - a) * curve.getLength()) / 0.008) + 1,
+      );
+      const sub = Array.from({ length: count }, (_, i) =>
+        curve.getPointAt(a + ((b - a) * i) / (count - 1)),
+      );
+      frame.add(
+        'paint',
+        sweep(sub, (t) => fittedEllipse(section(a + (b - a) * t), 0.0004), {
+          caps: true,
+          dome: 0,
+          lateral: options.lateral,
+          rings: count,
+          colour: () => colour,
+        }),
+      );
+    }
   };
   const lerpV = (a: THREE.Vector3, b: THREE.Vector3, t: number) =>
     a.clone().lerp(b, t);
@@ -1037,39 +1025,49 @@ export function buildBike(spec: BikeSpec): BikeModel {
   };
   const { bb, headTop, headBottom, steer, seatTop, rearAxle, frontAxle } = lay;
 
-  // Head tube: tapered, a teardrop on the aero frame; an accent band
-  const headPath = [
+  // Head tube: tapered, a teardrop on the aero frame; an accent band. On
+  // the carbon frames it flares at its foot into the bearing's cover over
+  // the fork's crown
+  tube(
     headTop.clone().addScaledVector(steer, -0.012),
-    headBottom.clone().addScaledVector(steer, 0.012),
-  ];
-  frame.add(
-    'paint',
-    sweep(
-      headPath,
-      (t) =>
-        aero
-          ? kamm(0.048 + t * 0.006, 0.075, 1)
-          : classic
-            ? circle(0.0165, 24)
-            : circle(lerp(0.024, 0.03, t), 24),
-      {
-        colour: (t) => (t > 0.2 && t < 0.32 ? accent : paint),
-        breaks: [0.2, 0.32],
-        caps: true,
-        dome: 0,
-      },
-    ),
+    classic
+      ? headBottom.clone().addScaledVector(steer, 0.012)
+      : headBottom.clone().addScaledVector(steer, 0.014),
+    (t) =>
+      aero
+        ? kamm(lerp(0.048, 0.056, t), lerp(0.075, 0.076, t), 1)
+        : classic
+          ? circle(0.0165, 24)
+          : circle(lerp(0.024, 0.03, t) + 0.003 * smooth(0.8, 1, t), 24),
+    { bands: [[0.2, 0.32, accent]] },
   );
+  // The lower headset's cover, between the head tube's foot and the fork's
+  // crown: the gap the fork turns in, closed by a dark seal
+  {
+    const foot = classic
+      ? headBottom.clone().addScaledVector(steer, 0.012)
+      : headBottom.clone().addScaledVector(steer, 0.014);
+    const end = aero
+      ? kamm(0.056, 0.076, 1)
+      : classic
+        ? circle(0.0165, 24)
+        : circle(0.033, 24);
+    frame.add(
+      'black',
+      sweep(
+        [
+          foot.clone().addScaledVector(steer, -0.003),
+          foot.clone().addScaledVector(steer, 0.004),
+        ],
+        () => fittedEllipse(end, 0.0012),
+        { caps: true, dome: 0.2 },
+      ),
+      srgb(0x1b1c20),
+    );
+  }
   // Down tube: wide, the echo stripes near the bottom bracket
   const downTop = headBottom.clone().addScaledVector(steer, -0.035);
   const stripes = [0.1, 0.13, 0.135, 0.165, 0.17, 0.2, 0.205, 0.235];
-  const downColour = (t: number) => {
-    for (let k = 0; k < 4; k += 1)
-      if (t >= stripes[k * 2] && t < stripes[k * 2 + 1]) return ECHO[k];
-    // A thin accent pinstripe further up
-    if (t > 0.62 && t < 0.635) return accent;
-    return paint;
-  };
   tube(
     bb,
     downTop,
@@ -1079,7 +1077,17 @@ export function buildBike(spec: BikeSpec): BikeModel {
         : classic
           ? circle(0.0145, 22)
           : ellipse(lerp(0.058, 0.046, t), lerp(0.05, 0.044, t), 26),
-    { colour: downColour, breaks: [...stripes, 0.62, 0.635] },
+    {
+      bands: [
+        ...[0, 1, 2, 3].map((k): [number, number, THREE.Color] => [
+          stripes[k * 2],
+          stripes[k * 2 + 1],
+          ECHO[k],
+        ]),
+        [0.62, 0.635, accent],
+      ],
+      fillet: moulded * 1.4,
+    },
   );
   // Seat tube: an airfoil hugging the wheel on the aero frame
   const seatPath = aero
@@ -1098,7 +1106,7 @@ export function buildBike(spec: BikeSpec): BikeModel {
   );
   // Top tube
   const topEnd = headTop.clone().addScaledVector(steer, 0.03);
-  tube(seatTop.clone().addScaledVector(lay.seatDir, -0.012), topEnd, (t) =>
+  tube(seatTop.clone().addScaledVector(lay.seatDir, 0.012), topEnd, (t) =>
     aero
       ? ellipse(lerp(0.036, 0.042, t), 0.03, 24)
       : classic
@@ -1106,17 +1114,11 @@ export function buildBike(spec: BikeSpec): BikeModel {
         : ellipse(lerp(0.03, 0.036, t), lerp(0.028, 0.032, t), 24),
   );
   // Bottom bracket shell, across
-  frame.add(
-    'paint',
-    sweep(
-      [v3(bb.x, bb.y, -0.044), v3(bb.x, bb.y, 0.044)],
-      () => circle(classic ? 0.019 : 0.024, 28),
-      {
-        lateral: v3(1, 0, 0),
-        caps: true,
-        colour: () => paint,
-      },
-    ),
+  tube(
+    v3(bb.x, bb.y, -0.044),
+    v3(bb.x, bb.y, 0.044),
+    () => circle(classic ? 0.019 : 0.024, 28),
+    { lateral: v3(1, 0, 0) },
   );
   // The bottom bracket's cups, dark, either side of the shell
   for (const side of [1, -1])
@@ -1138,80 +1140,53 @@ export function buildBike(spec: BikeSpec): BikeModel {
     ? lerpV(bb, seatTop, 0.72)
     : seatTop.clone().addScaledVector(lay.seatDir, -0.03);
   for (const side of [1, -1]) {
-    // The stays end inside the dropout, whose outer face the axle's head
-    // bears on
-    const dropout = v3(
-      rearAxle.x,
-      rearAxle.y,
-      side * (lay.rearSpacing - 0.005),
-    );
-    const chainFrom = v3(bb.x - 0.02, bb.y + 0.004, side * 0.034);
+    // The dropout: a boss round the axle the stays grow out of
+    const dropoutZ = side * (lay.rearSpacing - 0.0035);
+    const dropout = v3(rearAxle.x, rearAxle.y, dropoutZ);
+    const chainFrom = v3(bb.x - 0.01, bb.y + 0.004, side * 0.03);
     const chainMid = v3(
       lerp(bb.x, rearAxle.x, 0.45),
       lerp(bb.y, rearAxle.y, 0.45) - (style === 'endurance' ? 0.006 : 0),
       side * (lay.tyreWidth / 2 + 0.017),
     );
-    frame.add(
-      'paint',
-      sweep(
-        [chainFrom, chainMid, dropout.clone().add(v3(0.008, 0.004))],
-        flared(
-          (t) => ellipse(lerp(0.022, 0.013, t), lerp(0.03, 0.016, t), 18),
-          0.4,
-          fillet,
-        ),
-        {
-          colour: () => paint,
-          caps: true,
-        },
-      ),
+    tube(
+      chainFrom,
+      dropout.clone().add(v3(0.004, 0.002)),
+      (t) => ellipse(lerp(0.022, 0.011, t), lerp(0.03, 0.015, t), 18),
+      { through: [chainMid], fillet: moulded * 0.8 },
     );
-    const seatFrom = v3(stayTop.x - 0.008, stayTop.y, side * 0.012);
+    const seatFrom = v3(stayTop.x - 0.006, stayTop.y, side * 0.012);
     const seatMid = v3(
       lerp(stayTop.x, rearAxle.x, 0.5) + (style === 'endurance' ? 0.012 : 0),
       lerp(stayTop.y, rearAxle.y, 0.5),
       side * (lay.tyreWidth / 2 + 0.02),
     );
-    frame.add(
-      'paint',
-      sweep(
-        [seatFrom, seatMid, dropout.clone().add(v3(-0.004, 0.014))],
-        flared(
-          (t) =>
-            aero
-              ? kamm(0.014, lerp(0.026, 0.016, t), 1)
-              : ellipse(lerp(0.016, 0.012, t), lerp(0.018, 0.012, t), 16),
-          0.4,
-          fillet * 0.6,
-        ),
-        {
-          colour: (t) => (t > 0.9 ? accent : paint),
-          breaks: [0.9],
-          caps: true,
-        },
-      ),
+    tube(
+      seatFrom,
+      dropout.clone().add(v3(-0.002, 0.006)),
+      (t) =>
+        aero
+          ? kamm(0.014, lerp(0.026, 0.015, t), 1)
+          : ellipse(lerp(0.016, 0.011, t), lerp(0.018, 0.012, t), 16),
+      {
+        through: [seatMid],
+        bands: [[0.88, 0.95, accent]],
+        fillet: moulded * 0.7,
+      },
     );
-    // The dropout: a boss round the axle the two stays grow out of, and
-    // on the drive side the derailleur's hanger reaching down behind it
-    const toChain = chainMid.clone().sub(dropout).setZ(0).normalize();
-    const toSeat = seatMid.clone().sub(dropout).setZ(0).normalize();
-    const dropoutLug = lug(
-      0.0135,
-      [
-        { dir: toChain, length: 0.032, half: 0.0085 },
-        { dir: toSeat, length: 0.03, half: 0.0075 },
-        ...(side < 0
-          ? [{ dir: v3(-0.4, -1).normalize(), length: 0.03, half: 0.0065 }]
-          : []),
-      ],
-      0.009,
+    frameBody.add(
+      discSolid(dropout, 0.0125, 0.0045, 0.0025),
+      () => paint,
+      0.006,
     );
-    dropoutLug.translate(
-      rearAxle.x,
-      rearAxle.y,
-      side * (lay.rearSpacing - 0.0035),
-    );
-    frame.add('paint', dropoutLug, paint);
+    // On the drive side the derailleur's hanger, down behind the axle
+    if (side < 0)
+      tube(
+        dropout.clone().add(v3(-0.002, -0.004)),
+        dropout.clone().add(v3(-0.012, -0.03)),
+        (t) => rounded(0.007, lerp(0.016, 0.012, t), 0.003, 3),
+        { fillet: 0.004 },
+      );
   }
   // Classic lugs: sleeves round the joints, in the accent colour
   if (classic) {
@@ -1224,7 +1199,7 @@ export function buildBike(spec: BikeSpec): BikeModel {
             centre.clone().addScaledVector(dir, 0.022),
           ],
           (t) => circle(radius * (1 + 0.12 * Math.sin(t * Math.PI)), 20),
-          { caps: true, colour: () => accent },
+          { caps: true, dome: 0.3, colour: () => accent },
         ),
       );
     lug(headTop.clone().addScaledVector(steer, 0.02), steer, 0.0175);
@@ -1235,12 +1210,10 @@ export function buildBike(spec: BikeSpec): BikeModel {
       0.0155,
     );
   }
-  // Fork: a crown under the head tube, two blades raked to the axle
+  // Fork: a crown under the head tube, two blades raked to the axle, all
+  // one moulded piece
   const crownCentre = headBottom.clone().addScaledVector(steer, 0.018);
   const legs = lay.tyreWidth / 2 + 0.014;
-  // The crown: a smooth arch from one blade's shoulder over the tyre to the
-  // other, its middle tucked up under the head tube; each blade then grows
-  // straight out of its shoulder, so the fork reads as one moulded piece
   {
     const lean = v3(Math.sin(deg(73)), Math.cos(deg(73)));
     const at = (z: number) => {
@@ -1251,82 +1224,63 @@ export function buildBike(spec: BikeSpec): BikeModel {
         .addScaledVector(steer, 0.012 * f * f)
         .setZ(z);
     };
-    frame.add(
-      'paint',
-      sweep(
-        // Over each blade's top, rounded off into a shoulder
-        Array.from({ length: 9 }, (_, i) =>
-          at(lerp(-legs - 0.002, legs + 0.002, i / 8)),
+    tube(
+      at(-legs),
+      at(legs),
+      // A fat rounded section, deep fore and aft, fuller at the middle
+      // where it meets the head tube's bottom bearing
+      (t) => {
+        const centre = Math.sin(Math.PI * t);
+        const depth =
+          (aero ? 0.07 : classic ? 0.032 : 0.052) * (0.7 + 0.3 * centre);
+        const height = (aero ? 0.036 : 0.03) * (0.85 + 0.35 * centre);
+        return ellipse(height, depth, 24);
+      },
+      {
+        through: Array.from({ length: 7 }, (_, i) =>
+          at(lerp(-legs, legs, (i + 1) / 8)),
         ),
-        // A fat rounded section, deep fore and aft, fuller at the middle
-        // where it meets the head tube's bottom bearing
-        (t) => {
-          const centre = Math.sin(Math.PI * t);
-          const depth =
-            (aero ? 0.07 : classic ? 0.032 : 0.052) * (0.7 + 0.3 * centre);
-          const height = (aero ? 0.036 : 0.03) * (0.85 + 0.35 * centre);
-          return ellipse(height, depth, 24);
-        },
-        { lateral: lean, caps: true, dome: 1, colour: () => paint },
-      ),
+        lateral: lean,
+        body: forkBody,
+      },
     );
-    if (!classic)
-      // The bearing's cover: the head tube flaring down into the crown
-      frame.add(
-        'paint',
-        sweep(
-          [
-            headBottom.clone().addScaledVector(steer, -0.01),
-            crownCentre.clone().addScaledVector(steer, -0.004),
-          ],
-          (t) =>
-            aero
-              ? kamm(lerp(0.054, 0.06, t), lerp(0.075, 0.074, t), 1)
-              : circle(lerp(0.03, 0.033, t), 24),
-          { caps: true, dome: 0, colour: () => paint },
-        ),
-      );
   }
   for (const side of [1, -1]) {
     const top = crownCentre
       .clone()
-      .addScaledVector(steer, 0.01)
+      .addScaledVector(steer, 0.006)
       .setZ(side * legs);
     const end = v3(frontAxle.x, frontAxle.y + 0.004, side * 0.05);
     const mid = lerpV(top, end, 0.5).addScaledVector(
       v3(Math.sin(deg(73)), Math.cos(deg(73))),
       classic ? 0.012 : 0.004,
     );
-    // The fork's end: a boss round the axle the blade grows out of
-    const forkEnd = lug(
-      0.012,
-      [
-        {
-          dir: top.clone().sub(end).setZ(0).normalize(),
-          length: 0.03,
-          half: 0.0095,
-        },
-      ],
-      0.009,
+    tube(
+      top,
+      end,
+      (t) =>
+        aero
+          ? kamm(lerp(0.026, 0.016, t), lerp(0.05, 0.026, t), 1)
+          : classic
+            ? ellipse(lerp(0.02, 0.012, t), lerp(0.028, 0.014, t), 16)
+            : kamm(lerp(0.024, 0.015, t), lerp(0.036, 0.02, t), 1),
+      {
+        through: [mid],
+        bands: [[0.84, 0.94, accent]],
+        body: forkBody,
+        fillet: moulded * 1.2,
+      },
     );
-    forkEnd.translate(frontAxle.x, frontAxle.y, side * 0.05);
-    frame.add('paint', forkEnd, accent);
-    frame.add(
-      'paint',
-      sweep(
-        [top, mid, end],
-        (t) =>
-          aero
-            ? kamm(lerp(0.026, 0.016, t), lerp(0.05, 0.026, t), 1)
-            : classic
-              ? ellipse(lerp(0.02, 0.012, t), lerp(0.028, 0.014, t), 16)
-              : kamm(lerp(0.024, 0.015, t), lerp(0.036, 0.02, t), 1),
-        {
-          colour: (t) => (t > 0.86 ? accent : paint),
-          breaks: [0.86],
-          caps: true,
-        },
+    // The fork's end: a boss round the axle the blade grows out of
+    forkBody.add(
+      discSolid(
+        v3(frontAxle.x, frontAxle.y, side * 0.05),
+        0.0115,
+        0.0045,
+        0.0025,
       ),
+      () => paint,
+      0.006,
     );
   }
 
@@ -1633,50 +1587,76 @@ export function buildBike(spec: BikeSpec): BikeModel {
       srgb(0x9a9da3),
     );
   }
-  // The shell: a thin cambered shell, its back wide with rounded corners
-  // kicking up a little, a gentle dip where the sit bones go, the wings
-  // falling away at the sides, then a long narrow nose, level
+  // The shell, after a short-nosed race saddle (245 by 143 mm): seen from
+  // above, a near-straight back with rounded corners, the full width held
+  // over the sit bones, the sides then curving in (concave) to a short,
+  // broad nose rounded at its tip; a relief channel down the middle. Seen
+  // from the side, thin, the back kicked up a little, level to the nose
+  const LENGTH = 0.245;
   const saddleAt = (t: number) => {
-    const x = saddle.x - 0.1 + t * 0.27;
-    const kick = 0.006 * (1 - smooth(0, 0.3, t));
-    const dip =
-      -0.003 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.15) / 0.55)));
-    const tip = -0.004 * smooth(0.85, 1, t);
-    return v3(x, saddle.y - 0.014 + kick + dip + tip);
+    const x = saddle.x - 0.1 + t * LENGTH;
+    const kick = 0.005 * (1 - smooth(0, 0.25, t));
+    const tip = -0.003 * smooth(0.8, 1, t);
+    return v3(x, saddle.y - 0.013 + kick + tip);
   };
-  const saddleWidth = (t: number) =>
-    t < 0.35
-      ? lerp(0.1, 0.142, Math.sin((Math.PI / 2) * Math.min(1, t / 0.2)))
-      : lerp(0.142, 0.03, smooth(0.35, 0.92, t));
+  const saddleWidth = (t: number) => {
+    if (t < 0.07)
+      return 0.143 * (0.84 + 0.16 * Math.sin((Math.PI / 2) * (t / 0.07)));
+    if (t < 0.2) return 0.143;
+    if (t < 0.78) {
+      const u = (t - 0.2) / 0.58;
+      return 0.044 + 0.099 * (1 - u) ** 1.7;
+    }
+    const nose = lerp(0.044, 0.04, smooth(0.78, 0.94, t));
+    if (t < 0.94) return nose;
+    return Math.max(0.008, nose * Math.sqrt(1 - ((t - 0.94) / 0.06) ** 2));
+  };
+  // The relief channel's depth and half-width along the saddle
+  const channel = (t: number) => {
+    const s = Math.max(
+      0,
+      Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 0.28) / 0.46))),
+    );
+    return { depth: 0.007 * Math.sqrt(s), half: 0.004 + 0.008 * Math.sqrt(s) };
+  };
   frame.add(
     'saddle',
     sweep(
-      Array.from({ length: 16 }, (_, i) => saddleAt(i / 15)),
+      Array.from({ length: 24 }, (_, i) => saddleAt(i / 23)),
       (t) => {
         const w = saddleWidth(t);
-        const h = lerp(0.022, 0.015, t);
-        // How far the sides fall away: most over the wide back
-        const wing = 0.007 * (1 - smooth(0.3, 0.75, t));
-        return Array.from({ length: 28 }, (_, k) => {
-          const a = (k / 28) * Math.PI * 2;
+        // Rounded off at the nose's tip, in height as in width
+        const h =
+          lerp(0.024, 0.018, t) *
+          (t > 0.94
+            ? Math.max(0.35, Math.sqrt(1 - ((t - 0.94) / 0.06) ** 2))
+            : 1);
+        // The wings fall away at the sides of the wide back
+        const wing = 0.006 * (1 - smooth(0.25, 0.6, t));
+        const { depth, half } = channel(t);
+        return Array.from({ length: 44 }, (_, k) => {
+          const a = (k / 44) * Math.PI * 2;
           const c = Math.cos(a);
           const s = Math.sin(a);
-          const x = Math.sign(c) * Math.abs(c) ** 0.45 * (w / 2);
-          const y =
-            s > 0
-              ? (s ** 0.4 * h) / 2 - wing * Math.abs(c) ** 3
-              : (-((-s) ** 1.6) * h) / 2 - wing * Math.abs(c) ** 3 * 0.6;
-          return [x, y] as [number, number];
+          const x = Math.sign(c) * Math.abs(c) ** 0.4 * (w / 2);
+          const fall = wing * Math.abs(c) ** 3;
+          if (s <= 0)
+            return [x, (-((-s) ** 1.6) * h) / 2 - fall * 0.6] as [
+              number,
+              number,
+            ];
+          const groove = depth * Math.exp(-((x / half) ** 4));
+          return [x, (s ** 0.35 * h) / 2 - fall - groove] as [number, number];
         });
       },
-      { caps: true, dome: 1 },
+      { caps: true, dome: 1, rings: 90 },
     ),
   );
   for (const side of [1, -1]) {
     // Each rail's ends go up into the shell's underside, behind and in
     // the nose
     const back = saddleAt(0.1);
-    const nose = saddleAt(0.82);
+    const nose = saddleAt(0.8);
     const rail = [
       v3(back.x, back.y - 0.002, side * 0.034),
       v3(saddle.x - 0.03, saddle.y - 0.05, side * 0.021),
@@ -1916,13 +1896,8 @@ export function buildBike(spec: BikeSpec): BikeModel {
     const along =
       bridge.distanceTo(stayTop) / Math.max(1e-4, rearAxle.distanceTo(stayTop));
     const stayZ = lerp(0.012, lay.tyreWidth / 2 + 0.02, Math.min(1, along * 2));
-    frame.add(
-      'paint',
-      sweep(
-        [bridge.clone().setZ(-stayZ), bridge.clone().setZ(stayZ)],
-        () => circle(0.006, 12),
-        { caps: true, dome: 0, colour: () => paint },
-      ),
+    tube(bridge.clone().setZ(-stayZ), bridge.clone().setZ(stayZ), () =>
+      circle(0.006, 12),
     );
   }
 
@@ -2141,12 +2116,11 @@ export function buildBike(spec: BikeSpec): BikeModel {
   }
   // Its body, on a tab brazed to the seat tube, reaching over to the cage
   const fdTab = bb.clone().addScaledVector(lay.seatDir, bigPitch + 0.03);
-  frame.add(
-    'paint',
-    box(0.022, 0.03, 0.008, 0.003)
-      .rotateZ(Math.atan2(lay.seatDir.y, lay.seatDir.x))
-      .translate(fdTab.x, fdTab.y, -0.012),
-    paint,
+  tube(
+    fdTab.clone().addScaledVector(lay.seatDir, -0.013).setZ(-0.012),
+    fdTab.clone().addScaledVector(lay.seatDir, 0.013).setZ(-0.012),
+    () => rounded(0.008, 0.02, 0.003, 3),
+    { fillet: 0.004 },
   );
   const fdAt = bb
     .clone()
@@ -2296,6 +2270,11 @@ export function buildBike(spec: BikeSpec): BikeModel {
       );
     }
   }
+
+  // The moulded frame and fork, fine enough for the stays' and the
+  // blades' fillets
+  frame.add('paint', frameBody.mesh(0.0035));
+  frame.add('paint', forkBody.mesh(0.003));
 
   // ---- Assemble
   const object = new THREE.Group();

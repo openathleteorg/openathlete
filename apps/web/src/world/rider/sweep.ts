@@ -21,7 +21,7 @@ const area = (section: Section) => {
   return sum / 2;
 };
 
-const anticlockwise = (section: Section) =>
+export const anticlockwise = (section: Section) =>
   area(section) < 0 ? [...section].reverse() : section;
 
 export function circle(radius: number, n = 20): Section {
@@ -84,7 +84,7 @@ export function rounded(width: number, height: number, radius: number, n = 6) {
  * starting from the point at angle 0: sections of different makes then
  * line up around the tube
  */
-function resample(section: Section, count: number): Section {
+export function resample(section: Section, count: number): Section {
   if (section.length === count) return section;
   // Start at the point most along the first axis
   let start = 0;
