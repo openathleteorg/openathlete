@@ -436,10 +436,10 @@ interface Band {
  * How finely the gear's sheets are cut, of their full resolution: set for
  * the length of one helmetGeometry or glassesGeometry call (see `finely`)
  */
-let fineness = 1;
+let fineness = { u: 1, v: 1 };
 
 /** Builds with the sheets cut this finely (1 the source's resolution) */
-function finely<T>(f: number, build: () => T): T {
+function finely<T>(f: { u: number; v: number }, build: () => T): T {
   const before = fineness;
   fineness = f;
   try {
@@ -467,12 +467,12 @@ function cutSheet(
     u: [
       fullGrid.u[0],
       fullGrid.u[1],
-      Math.max(4, Math.round(fullGrid.u[2] * fineness)),
+      Math.max(4, Math.round(fullGrid.u[2] * fineness.u)),
     ] as [number, number, number],
     v: [
       fullGrid.v[0],
       fullGrid.v[1],
-      Math.max(4, Math.round(fullGrid.v[2] * fineness)),
+      Math.max(4, Math.round(fullGrid.v[2] * fineness.v)),
     ] as [number, number, number],
   };
   const [u0, u1, nu] = grid.u;
@@ -1174,7 +1174,7 @@ export function helmetGeometry(
   k: number,
   headScaled?: HeadField,
   /** Of the sheets' full resolution: lower for a lighter mesh */
-  fine = 1,
+  fine = { u: 1, v: 1 },
 ): THREE.BufferGeometry | null {
   return finely(fine, () => buildHelmet(style, k, headScaled));
 }
@@ -1461,7 +1461,7 @@ export function glassesGeometry(
   k: number,
   headScaled?: HeadField,
   /** Of the sheets' full resolution: lower for a lighter mesh */
-  fine = 1,
+  fine = { u: 1, v: 1 },
 ): { frame: THREE.BufferGeometry; lens: THREE.BufferGeometry } | null {
   return finely(fine, () => buildGlasses(style, index, k, headScaled));
 }

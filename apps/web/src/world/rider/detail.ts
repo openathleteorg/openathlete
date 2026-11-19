@@ -37,13 +37,15 @@ export type Budgeted = keyof typeof BUDGETS;
 
 /**
  * The gear's sheets (helmets, glasses) are cut and assembled pieces the
- * simplifier cannot merge: they are built coarser instead, this fraction
- * of their source's resolution
+ * simplifier cannot reduce well: they are built coarser instead, this
+ * fraction of their source's resolution, front to back (u) and across
+ * (v). Across stays finer: the fins between a road helmet's vents run
+ * front to back and are only a few cells wide
  */
-export const FINENESS: Record<Detail, number> = {
-  full: 1,
-  high: 0.5,
-  low: 0.3,
+export const FINENESS: Record<Detail, { u: number; v: number }> = {
+  full: { u: 1, v: 1 },
+  high: { u: 0.45, v: 0.9 },
+  low: { u: 0.3, v: 0.82 },
 };
 
 /**

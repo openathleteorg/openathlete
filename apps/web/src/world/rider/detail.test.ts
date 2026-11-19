@@ -41,14 +41,14 @@ describe('detail', () => {
     for (const detail of ['high', 'low'] as const) {
       const rider = buildRider(DEFAULT_RIDER, detail);
       const bike = buildBike(DEFAULT_BIKE, detail);
-      // Head, body, hands and shoes at their budgets; gear, hair and eyes
-      // on top of them
+      // Head, body, hands and shoes at their budgets; gear (a road
+      // helmet's fins keep it near 21k), hair and eyes on top of them
       const parts =
         BUDGETS.head[detail] +
         BUDGETS.body[detail] +
         2 * BUDGETS.hand[detail] +
         2 * BUDGETS.shoe[detail];
-      expect(triangles(rider.object)).toBeLessThan(parts + 40000);
+      expect(triangles(rider.object)).toBeLessThan(parts + 46000);
       expect(triangles(bike.object)).toBeLessThan(
         detail === 'high' ? 110000 : 75000,
       );
