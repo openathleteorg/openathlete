@@ -44,6 +44,9 @@ describe('the bridges', () => {
         // tarmac): near the road's level
         if (!road || Math.abs(y - road.height) > 1.2) continue;
         expect(road.distance).toBeLessThan(ROAD_HALF_WIDTH + 2.7);
+        // Under the tarmac, never over it, where the road dips or crests
+        if (road.distance < ROAD_HALF_WIDTH - 0.3)
+          expect(y).toBeLessThan(road.height + 0.06);
       }
     }
   });

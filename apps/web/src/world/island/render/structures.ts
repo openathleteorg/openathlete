@@ -399,9 +399,11 @@ export function bridgeMeshes(
       2 * (ROAD_HALF_WIDTH + 1.2),
       Math.max(1.5, c.y - c.bed),
     );
-    const along = roadThrough(roads, c.x, c.z);
-    if (along) bendAlong(geometry, along.road, along.s);
-    const mesh = new THREE.Mesh(geometry, material);
+    const along = roadThrough(roads, c);
+    const mesh = new THREE.Mesh(
+      along ? bendAlong(geometry, along.road, along.s) : geometry,
+      material,
+    );
     if (!along) {
       // No road found under it (never on the island): laid straight
       mesh.position.set(c.x, c.y, c.z);
@@ -459,8 +461,15 @@ export function sprintArches(roads: RoadSegment[]) {
   return out;
 }
 
-/** The road whose centreline passes through a point, and how far along */
-function roadThrough(roads: RoadSegment[], x: number, z: number) {
+/**
+ * The crossing's road, and how far along it the crossing is: the road
+ * through the point at the crossing's height and heading (near a junction
+ * another road passes close by, at another height)
+ */
+function roadThrough(
+  roads: RoadSegment[],
+  c: { x: number; y: number; z: number; dx: number; dz: number },
+) {
   let best: { road: RoadSegment; s: number; d: number } | null = null;
   for (const road of roads)
     for (let k = 0; k + 1 < road.xs.length; k += 1) {
@@ -469,8 +478,14 @@ function roadThrough(roads: RoadSegment[], x: number, z: number) {
       const ex = road.xs[k + 1] - ax;
       const ez = road.zs[k + 1] - az;
       const l2 = ex * ex + ez * ez || 1;
-      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
-      const d = Math.hypot(ax + ex * t - x, az + ez * t - z);
+      const t = Math.max(
+        0,
+        Math.min(1, ((c.x - ax) * ex + (c.z - az) * ez) / l2),
+      );
+      const d = Math.hypot(ax + ex * t - c.x, az + ez * t - c.z);
+      const y = road.ys[k] + (road.ys[k + 1] - road.ys[k]) * t;
+      const along = Math.abs((ex * c.dx + ez * c.dz) / Math.sqrt(l2));
+      if (Math.abs(y - c.y) > 0.6 || along < 0.8) continue;
       if (!best || d < best.d)
         best = {
           road,
@@ -511,10 +526,13 @@ function roadPoint(road: RoadSegment, s: number) {
  * road, its parapets on the road's edges, never out over the verge
  */
 function bendAlong(
-  geometry: THREE.BufferGeometry,
+  source: THREE.BufferGeometry,
   road: RoadSegment,
   s: number,
-) {
+): THREE.BufferGeometry {
+  // Long faces cut short first: bent at their corners only, a 20 m deck
+  // would stay straight above a road dipping to the stream
+  const geometry = subdivideAlongX(source, 1.5);
   const position = geometry.getAttribute('position');
   for (let i = 0; i < position.count; i += 1) {
     const u = position.getX(i);
@@ -532,6 +550,64 @@ function bendAlong(
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   geometry.computeBoundingBox();
+  return geometry;
+}
+
+/**
+ * The same surface in triangles no longer than `step` m along x: each
+ * triangle split at the middle of its longest edge, every attribute
+ * interpolated, until short enough
+ */
+function subdivideAlongX(
+  source: THREE.BufferGeometry,
+  step: number,
+): THREE.BufferGeometry {
+  const flat = source.index ? source.toNonIndexed() : source;
+  const names = Object.keys(flat.attributes);
+  const attributes = names.map((name) => flat.getAttribute(name));
+  const position = names.indexOf('position');
+  const out: number[][] = names.map(() => []);
+  type Vertex = number[][];
+  const vertex = (i: number): Vertex =>
+    attributes.map((a) =>
+      Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c)),
+    );
+  const xOf = (v: Vertex) => v[position][0];
+  const mid = (a: Vertex, b: Vertex): Vertex =>
+    a.map((values, k) => values.map((x, c) => (x + b[k][c]) / 2));
+  const emit = (a: Vertex, b: Vertex, c: Vertex) => {
+    const ab = Math.abs(xOf(a) - xOf(b));
+    const bc = Math.abs(xOf(b) - xOf(c));
+    const ca = Math.abs(xOf(c) - xOf(a));
+    const longest = Math.max(ab, bc, ca);
+    if (longest <= step) {
+      for (const v of [a, b, c])
+        v.forEach((values, k) => out[k].push(...values));
+    } else if (longest === ab) {
+      const m = mid(a, b);
+      emit(a, m, c);
+      emit(m, b, c);
+    } else if (longest === bc) {
+      const m = mid(b, c);
+      emit(a, b, m);
+      emit(a, m, c);
+    } else {
+      const m = mid(c, a);
+      emit(a, b, m);
+      emit(m, b, c);
+    }
+  };
+  const count = flat.getAttribute('position').count;
+  for (let i = 0; i + 2 < count; i += 3)
+    emit(vertex(i), vertex(i + 1), vertex(i + 2));
+  const result = new THREE.BufferGeometry();
+  names.forEach((name, k) =>
+    result.setAttribute(
+      name,
+      new THREE.Float32BufferAttribute(out[k], attributes[k].itemSize),
+    ),
+  );
+  return result;
 }
 
 /**
