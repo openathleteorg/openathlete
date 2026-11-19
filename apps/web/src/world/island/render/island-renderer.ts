@@ -351,14 +351,18 @@ export class IslandRenderer implements WorldView {
     }
     const pose = poseOnRoute(route, distanceM);
     const ease = (rate: number) => (dtS > 0 ? 1 - Math.exp(-dtS * rate) : 1);
+    // The pose is on the riding line, already in the lane (see
+    // route-follower.ts): the bike points along it
+    const travel = pose.heading;
     if (this.riderHeading === null) {
-      this.riderHeading = pose.heading;
+      this.riderHeading = travel;
       this.riderLean = 0;
       this.riderPitch = Math.atan(pose.grade);
     }
-    let turn = pose.heading - this.riderHeading;
+    let turn = travel - this.riderHeading;
     turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
-    this.riderHeading += turn * ease(9);
+    // Barely eased: only what the line's samples leave of a kink
+    this.riderHeading += turn * ease(30);
     const lean = Math.max(
       -MAX_LEAN,
       Math.min(
@@ -370,9 +374,7 @@ export class IslandRenderer implements WorldView {
     this.riderPitch += (Math.atan(pose.grade) - this.riderPitch) * ease(4);
     const dx = Math.cos(this.riderHeading);
     const dz = Math.sin(this.riderHeading);
-    // The right-hand lane: right of a heading (dx, dz) is (-dz, dx)
-    const x = pose.x - pose.dz * 1.6;
-    const z = pose.z + pose.dx * 1.6;
+    const { x, z } = pose;
     this.rider.object.position.set(x, pose.y + 0.06, z);
     // Lean about the bike's own length, then pitch, then the heading
     this.rider.object.rotation.set(

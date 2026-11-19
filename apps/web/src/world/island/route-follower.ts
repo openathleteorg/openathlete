@@ -17,9 +17,99 @@ interface Line {
   headings: Float64Array;
   /** Curvature at each sample, 1/m: positive turning towards +z from +x */
   curvatures: Float64Array;
+  /** Distance along the line itself to each sample, m */
+  lengths: Float64Array;
 }
 
 const lines = new WeakMap<IslandRoute, Line>();
+
+/** The riding line's spacing once resampled, m */
+const FINE = 0.5;
+
+/**
+ * The line resampled every half metre along itself, then smoothed a
+ * little: taken between the route's samples, a few metres apart and
+ * spaced unevenly where the line cuts a bend, the rider moved on chords,
+ * turning at each sample and changing pace from one chord to the next
+ */
+function resample(xs: Float32Array, zs: Float32Array, round: boolean): Line {
+  const n = xs.length;
+  const cumulative = new Float64Array(n);
+  for (let i = 1; i < n; i += 1)
+    cumulative[i] =
+      cumulative[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
+  const total = cumulative[n - 1];
+  const m = Math.max(2, Math.round(total / FINE) + 1);
+  let fx = new Float32Array(m);
+  let fz = new Float32Array(m);
+  let k = 0;
+  for (let j = 0; j < m; j += 1) {
+    const s = (j / (m - 1)) * total;
+    while (k < n - 2 && cumulative[k + 1] < s) k += 1;
+    const span = cumulative[k + 1] - cumulative[k] || 1;
+    const t = Math.min(1, Math.max(0, (s - cumulative[k]) / span));
+    fx[j] = xs[k] + (xs[k + 1] - xs[k]) * t;
+    fz[j] = zs[k] + (zs[k + 1] - zs[k]) * t;
+  }
+  // The chords' corners rounded off over a couple of metres
+  const SIGMA = 4;
+  const radius = SIGMA * 3;
+  const weights = Array.from({ length: radius * 2 + 1 }, (_, i) =>
+    Math.exp(-(((i - radius) / SIGMA) ** 2) / 2),
+  );
+  const at = (j: number) =>
+    round
+      ? ((j % (m - 1)) + (m - 1)) % (m - 1)
+      : Math.min(m - 1, Math.max(0, j));
+  const sx = new Float32Array(m);
+  const sz = new Float32Array(m);
+  for (let j = 0; j < m; j += 1) {
+    let x = 0;
+    let z = 0;
+    let w = 0;
+    for (let i = -radius; i <= radius; i += 1) {
+      x += fx[at(j + i)] * weights[i + radius];
+      z += fz[at(j + i)] * weights[i + radius];
+      w += weights[i + radius];
+    }
+    sx[j] = x / w;
+    sz[j] = z / w;
+  }
+  if (!round) {
+    sx[0] = fx[0];
+    sz[0] = fz[0];
+    sx[m - 1] = fx[m - 1];
+    sz[m - 1] = fz[m - 1];
+  }
+  fx = sx;
+  fz = sz;
+  const headings = new Float64Array(m);
+  for (let j = 0; j < m; j += 1) {
+    const a = at(j - 1);
+    const b = at(j + 1);
+    const h = Math.atan2(fz[b] - fz[a], fx[b] - fx[a]);
+    // Unwrapped, so blending two neighbours never spins the long way round
+    if (j === 0) headings[j] = h;
+    else {
+      let d = h - headings[j - 1];
+      d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
+      headings[j] = headings[j - 1] + d;
+    }
+  }
+  const curvatures = new Float64Array(m);
+  for (let j = 1; j + 1 < m; j += 1) {
+    const ds = Math.hypot(fx[j + 1] - fx[j - 1], fz[j + 1] - fz[j - 1]) || 1;
+    curvatures[j] = (headings[j + 1] - headings[j - 1]) / ds;
+  }
+  const lengths = new Float64Array(m);
+  for (let j = 1; j < m; j += 1)
+    lengths[j] =
+      lengths[j - 1] + Math.hypot(fx[j] - fx[j - 1], fz[j] - fz[j - 1]);
+  return { xs: fx, zs: fz, headings, curvatures, lengths };
+}
+
+/** The riding lane: this far right of the road's middle, m */
+export const LANE = 1.6;
 
 /** Smoothing strengths tried, σ in samples (4 m each): light to strong */
 const LEVELS = [0.8, 1.6, 2.8, 4.5, 7];
@@ -49,6 +139,20 @@ function ridingLine(route: IslandRoute): Line {
     round
       ? ((i % (n - 1)) + (n - 1)) % (n - 1)
       : Math.min(n - 1, Math.max(0, i));
+  // The lane, before any smoothing: the line is drawn in it, so the
+  // rider keeps an even pace along it and points along it. Offset after
+  // smoothing, it was squeezed and stretched in the tight corners
+  const raw = { xs: new Float32Array(n), zs: new Float32Array(n) };
+  for (let i = 0; i < n; i += 1) {
+    const a = wrap(i - 1);
+    const b = wrap(i + 1);
+    const tx = route.xs[b] - route.xs[a];
+    const tz = route.zs[b] - route.zs[a];
+    const l = Math.hypot(tx, tz) || 1;
+    // Right of the direction ridden (dx, dz) is (-dz, dx)
+    raw.xs[i] = route.xs[i] - (tz / l) * LANE;
+    raw.zs[i] = route.zs[i] + (tx / l) * LANE;
+  }
   /** The route's line, Gaussian-smoothed at σ samples */
   const smoothed = (sigma: number) => {
     const radius = Math.ceil(sigma * 3);
@@ -64,8 +168,8 @@ function ridingLine(route: IslandRoute): Line {
       for (let k = -radius; k <= radius; k += 1) {
         const j = wrap(i + k);
         const w = weights[k + radius];
-        x += route.xs[j] * w;
-        z += route.zs[j] * w;
+        x += raw.xs[j] * w;
+        z += raw.zs[j] * w;
         total += w;
       }
       xs[i] = x / total;
@@ -116,8 +220,8 @@ function ridingLine(route: IslandRoute): Line {
     let level = 0;
     for (let l = 1; l < LEVELS.length; l += 1) {
       const stray = Math.hypot(
-        candidates[l].xs[i] - route.xs[i],
-        candidates[l].zs[i] - route.zs[i],
+        candidates[l].xs[i] - raw.xs[i],
+        candidates[l].zs[i] - raw.zs[i],
       );
       if (stray > limit[i]) break;
       level = l;
@@ -154,30 +258,12 @@ function ridingLine(route: IslandRoute): Line {
   }
   // A line that starts and ends at the route's own ends
   if (!round) {
-    xs[0] = route.xs[0];
-    zs[0] = route.zs[0];
-    xs[n - 1] = route.xs[n - 1];
-    zs[n - 1] = route.zs[n - 1];
+    xs[0] = raw.xs[0];
+    zs[0] = raw.zs[0];
+    xs[n - 1] = raw.xs[n - 1];
+    zs[n - 1] = raw.zs[n - 1];
   }
-  const headings = new Float64Array(n);
-  for (let i = 0; i < n; i += 1) {
-    const a = wrap(i - 1);
-    const b = wrap(i + 1);
-    const h = Math.atan2(zs[b] - zs[a], xs[b] - xs[a]);
-    // Unwrapped, so blending two neighbours never spins the long way round
-    if (i === 0) headings[i] = h;
-    else {
-      let d = h - headings[i - 1];
-      d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI;
-      headings[i] = headings[i - 1] + d;
-    }
-  }
-  const curvatures = new Float64Array(n);
-  for (let i = 1; i + 1 < n; i += 1) {
-    const ds = Math.hypot(xs[i + 1] - xs[i - 1], zs[i + 1] - zs[i - 1]) || 1;
-    curvatures[i] = (headings[i + 1] - headings[i - 1]) / ds;
-  }
-  const line = { xs, zs, headings, curvatures };
+  const line = resample(xs, zs, round);
   lines.set(route, line);
   return line;
 }
@@ -188,22 +274,44 @@ export function poseOnRoute(route: IslandRoute, distanceM: number) {
   const d = route.loop
     ? ((distanceM % length) + length) % length
     : Math.min(distanceM, length);
-  let low = 0;
-  let high = points.length - 2;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (points[mid].distanceM <= d) low = mid;
-    else high = mid - 1;
-  }
-  const a = points[low];
-  const b = points[low + 1] ?? a;
+  /** The sample at or before `value` in an increasing list, and how far past */
+  const locate = (
+    value: number,
+    at: (i: number) => number,
+    count = points.length,
+  ) => {
+    let low = 0;
+    let high = count - 2;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (at(mid) <= value) low = mid;
+      else high = mid - 1;
+    }
+    const span = at(low + 1) - at(low) || 1;
+    return { low, t: Math.min(1, Math.max(0, (value - at(low)) / span)) };
+  };
+  // The height and the grade from the road, at the distance ridden
+  const road = locate(d, (i) => points[i].distanceM);
+  const a = points[road.low];
+  const b = points[road.low + 1] ?? a;
   const span = b.distanceM - a.distanceM || 1;
-  const t = Math.min(1, Math.max(0, (d - a.distanceM) / span));
+  const y = a.elevationM + (b.elevationM - a.elevationM) * road.t;
+  // Where on the riding line: as far along the line as the distance
+  // ridden is along the road, so the rider moves at an even pace on
+  // screen. Taken at the road's samples it slowed where the line cuts a
+  // bend and lurched where it sweeps across a junction
   const line = ridingLine(route);
-  const next = Math.min(points.length - 1, low + 1);
+  const total = line.lengths[line.lengths.length - 1];
+  const along = locate(
+    (d / length) * total,
+    (i) => line.lengths[i],
+    line.lengths.length,
+  );
+  const low = along.low;
+  const t = along.t;
+  const next = Math.min(line.xs.length - 1, low + 1);
   const x = line.xs[low] + (line.xs[next] - line.xs[low]) * t;
   const z = line.zs[low] + (line.zs[next] - line.zs[low]) * t;
-  const y = a.elevationM + (b.elevationM - a.elevationM) * t;
   const heading =
     line.headings[low] + (line.headings[next] - line.headings[low]) * t;
   return {
