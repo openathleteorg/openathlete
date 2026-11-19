@@ -385,24 +385,108 @@ export function roadsideMeshes(roadside: {
 }
 
 /** Stone bridges where the streams pass under the roads */
-export function bridgeMeshes(crossings: Crossing[]): THREE.Object3D {
+export function bridgeMeshes(
+  crossings: Crossing[],
+  roads: RoadSegment[],
+): THREE.Object3D {
   const group = new THREE.Group();
   group.name = 'bridges';
   const material = structureMaterial();
   for (const c of crossings) {
     if (c.kind !== 'bridge') continue;
-    const mesh = new THREE.Mesh(
-      bridge(c.span, 2 * (ROAD_HALF_WIDTH + 1.2), Math.max(1.5, c.y - c.bed)),
-      material,
+    const geometry = bridge(
+      c.span,
+      2 * (ROAD_HALF_WIDTH + 1.2),
+      Math.max(1.5, c.y - c.bed),
     );
-    mesh.position.set(c.x, c.y, c.z);
-    // Its length along the road
-    mesh.rotation.y = Math.atan2(-c.dz, c.dx);
+    const along = roadThrough(roads, c.x, c.z);
+    if (along) bendAlong(geometry, along.road, along.s);
+    const mesh = new THREE.Mesh(geometry, material);
+    if (!along) {
+      // No road found under it (never on the island): laid straight
+      mesh.position.set(c.x, c.y, c.z);
+      mesh.rotation.y = Math.atan2(-c.dz, c.dx);
+    }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
   return group;
+}
+
+/** The road whose centreline passes through a point, and how far along */
+function roadThrough(roads: RoadSegment[], x: number, z: number) {
+  let best: { road: RoadSegment; s: number; d: number } | null = null;
+  for (const road of roads)
+    for (let k = 0; k + 1 < road.xs.length; k += 1) {
+      const ax = road.xs[k];
+      const az = road.zs[k];
+      const ex = road.xs[k + 1] - ax;
+      const ez = road.zs[k + 1] - az;
+      const l2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / l2));
+      const d = Math.hypot(ax + ex * t - x, az + ez * t - z);
+      if (!best || d < best.d)
+        best = {
+          road,
+          s:
+            road.distances[k] + (road.distances[k + 1] - road.distances[k]) * t,
+          d,
+        };
+    }
+  return best && best.d < 2 ? best : null;
+}
+
+/** A road's centreline at arc length s: its point and height */
+function roadPoint(road: RoadSegment, s: number) {
+  const n = road.xs.length;
+  const d = Math.max(0, Math.min(road.length, s));
+  let k = 0;
+  while (k < n - 2 && road.distances[k + 1] < d) k += 1;
+  const t = Math.min(
+    1,
+    Math.max(
+      0,
+      (d - road.distances[k]) /
+        (road.distances[k + 1] - road.distances[k] || 1),
+    ),
+  );
+  return {
+    x: road.xs[k] + (road.xs[k + 1] - road.xs[k]) * t,
+    y: road.ys[k] + (road.ys[k + 1] - road.ys[k]) * t,
+    z: road.zs[k] + (road.zs[k + 1] - road.zs[k]) * t,
+  };
+}
+
+/**
+ * Lays a model built straight along x (its deck at y = 0 under the road)
+ * along the road itself from arc length s: each point goes as far along
+ * the road as it was along x, as far across as it was across, and rises
+ * and falls with the road. A bridge on a bend or a slope stays under its
+ * road, its parapets on the road's edges, never out over the verge
+ */
+function bendAlong(
+  geometry: THREE.BufferGeometry,
+  road: RoadSegment,
+  s: number,
+) {
+  const position = geometry.getAttribute('position');
+  for (let i = 0; i < position.count; i += 1) {
+    const u = position.getX(i);
+    const p = roadPoint(road, s + u);
+    // The heading from a few metres either side: smooth over the samples
+    const a = roadPoint(road, s + u - 3);
+    const b = roadPoint(road, s + u + 3);
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const tx = (b.x - a.x) / l;
+    const tz = (b.z - a.z) / l;
+    const v = position.getZ(i);
+    position.setXYZ(i, p.x - tz * v, p.y + position.getY(i), p.z + tx * v);
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  geometry.computeBoundingBox();
 }
 
 /**
