@@ -1,15 +1,14 @@
 import * as THREE from 'three';
 
 /**
- * The arches over the road, as a race's are: a gantry of two pylons and a
- * beam, lit. What the arch marks shows in its colours, from afar:
- * - the top of a col (KOM): white with red polka dots, red light;
- * - a sprint: green, white chevrons running across;
- * - the start and finish: OpenAthlete's night blue, cyan and mint light,
- *   a chequered band.
- * The banner glows (the bloom catches it), its pattern scrolls; light
- * strips run up the pylons and under the beam, and a line of light lies
- * across the road below.
+ * The arches over the road, in the world's own cartoon style: two rounded,
+ * painted pillars, a thick printed banner across, a string of pennants
+ * under it, and a line painted on the road. What the arch marks shows in
+ * its colours, from afar:
+ * - the top of a col (KOM): white with red polka dots;
+ * - a sprint: green with white chevrons;
+ * - the start and finish: OpenAthlete's night blue, cyan, chequers.
+ * Nothing glows: it is lit by the sun like the rest of the island.
  */
 export type ArchKind = 'kom' | 'sprint' | 'start';
 
@@ -21,7 +20,9 @@ const STYLE: Record<
     ink: string;
     pattern: 'dots' | 'chevrons' | 'chequers';
     patternColour: string;
+    /** The pennants' second colour and the line on the road */
     light: number;
+    /** The pillars' paint */
     body: number;
   }
 > = {
@@ -31,8 +32,8 @@ const STYLE: Record<
     ink: '#d7262f',
     pattern: 'dots',
     patternColour: '#e33a42',
-    light: 0xff3b47,
-    body: 0x1b1c24,
+    light: 0xd8323a,
+    body: 0xf6f4ee,
   },
   sprint: {
     label: 'SPRINT',
@@ -40,8 +41,8 @@ const STYLE: Record<
     ink: '#ffffff',
     pattern: 'chevrons',
     patternColour: '#48e889',
-    light: 0x3dff8a,
-    body: 0x14241b,
+    light: 0xf6f4ee,
+    body: 0x1f8a46,
   },
   start: {
     label: 'OPENATHLETE',
@@ -50,7 +51,7 @@ const STYLE: Record<
     pattern: 'chequers',
     patternColour: '#6ec1fc',
     light: 0x6ec1fc,
-    body: 0x10183f,
+    body: 0x13205f,
   },
 };
 
@@ -149,12 +150,58 @@ function roundRect(
   c.closePath();
 }
 
-/** A light: unlit, brighter than white, so the bloom halos it */
-const glow = (colour: number, power: number) =>
-  new THREE.MeshBasicMaterial({
-    color: new THREE.Color(colour).multiplyScalar(power),
-    toneMapped: false,
+/**
+ * The banner's face, whole: its pattern from end to end, the word on a
+ * plate at the middle. `aspect` is its length over its height
+ */
+function bannerTexture(kind: ArchKind, aspect: number) {
+  const { patternTexture, wordTexture } = bannerTextures(kind);
+  const height = 256;
+  const width = Math.round(height * aspect);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const c = canvas.getContext('2d')!;
+  const tile = patternTexture.image as HTMLCanvasElement;
+  for (let x = 0; x < width; x += tile.width * (height / tile.height))
+    c.drawImage(tile, x, 0, tile.width * (height / tile.height), height);
+  const word = wordTexture.image as HTMLCanvasElement;
+  const w = Math.min(width * 0.6, height * 4);
+  c.drawImage(word, (width - w) / 2, 0, w, w / 4);
+  patternTexture.dispose();
+  wordTexture.dispose();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** A box with rounded edges, its base at y = 0 */
+function rounded(w: number, h: number, d: number, r: number) {
+  const shape = new THREE.Shape();
+  const x = w / 2 - r;
+  const z = d / 2 - r;
+  shape.moveTo(-x, -d / 2);
+  shape.lineTo(x, -d / 2);
+  shape.quadraticCurveTo(w / 2, -d / 2, w / 2, -z);
+  shape.lineTo(w / 2, z);
+  shape.quadraticCurveTo(w / 2, d / 2, x, d / 2);
+  shape.lineTo(-x, d / 2);
+  shape.quadraticCurveTo(-w / 2, d / 2, -w / 2, z);
+  shape.lineTo(-w / 2, -z);
+  shape.quadraticCurveTo(-w / 2, -d / 2, -x, -d / 2);
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: h,
+    bevelEnabled: true,
+    bevelThickness: r * 0.6,
+    bevelSize: r * 0.6,
+    bevelSegments: 3,
+    curveSegments: 4,
   });
+  // Extruded along z: stood up, its base on the ground
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
+}
 
 /**
  * An arch over a road `span` m wide, its middle at the origin on the road,
@@ -164,137 +211,107 @@ export function raceArch(span: number, kind: ArchKind): THREE.Group {
   const style = STYLE[kind];
   const group = new THREE.Group();
   group.name = `arch:${kind}`;
-  const body = new THREE.MeshStandardMaterial({
-    color: style.body,
-    roughness: 0.45,
-    metalness: 0.3,
-  });
-  const light = glow(style.light, 2.6);
-  const clearance = 5.4;
-  const beamH = 1.5;
-  const beamD = 0.8;
-  const pylonW = 0.9;
-  const pylonD = 1.0;
-  const half = span / 2 + pylonW / 2 + 0.3;
-  const box = (
-    w: number,
-    h: number,
-    d: number,
-    x: number,
-    y: number,
-    z: number,
-    material: THREE.Material,
+  const paint = (colour: number, roughness = 0.6) =>
+    new THREE.MeshStandardMaterial({ color: colour, roughness });
+  const pillarPaint = paint(style.body);
+  const trim = paint(kind === 'kom' ? 0xd8323a : 0xf6f4ee);
+  const stone = paint(0xbfb39a, 0.9);
+  const clearance = 5.2;
+  const bannerH = 1.5;
+  const pillarW = 0.9;
+  const half = span / 2 + pillarW / 2 + 0.3;
+  const add = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material | THREE.Material[],
   ) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-    mesh.position.set(x, y, z);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     group.add(mesh);
     return mesh;
   };
-  const top = clearance + beamH;
+  const top = clearance + bannerH;
   for (const side of [-1, 1]) {
     const x = side * half;
-    // The pylon, slightly tapered: a wider foot, its base plate
-    const pylon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.5, 0.62, top + 0.4, 4, 1),
-      body,
-    );
-    pylon.rotation.y = Math.PI / 4;
-    pylon.scale.set(pylonW / 0.9, 1, pylonD / 0.9);
-    pylon.position.set(x, (top + 0.4) / 2, 0);
-    group.add(pylon);
-    box(1.5, 0.2, 1.5, x, 0.1, 0, body);
-    // Light strips up the faces to the road, front and back
-    for (const face of [-1, 1])
-      box(0.1, top - 0.6, 0.06, x - side * 0.36, top / 2, face * 0.5, light);
-    // A crown of light on the pylon's top
-    box(1.0, 0.08, 1.1, x, top + 0.44, 0, light);
-  }
-  // The beam
-  box(half * 2 + pylonW, beamH, beamD, 0, clearance + beamH / 2, 0, body);
-  // Light along its underside and its top edges, both faces
-  box(half * 2 - 0.6, 0.08, 0.5, 0, clearance - 0.02, 0, light);
-  for (const face of [-1, 1]) {
-    box(
-      half * 2 + pylonW,
-      0.07,
-      0.07,
+    // A stone footing, the painted pillar, a band of trim, a round cap
+    add(rounded(1.3, 0.35, 1.3, 0.12), stone).position.set(x, 0, 0);
+    add(rounded(pillarW, top + 0.2, pillarW, 0.16), pillarPaint).position.set(
+      x,
+      0.35,
       0,
-      top - 0.02,
-      face * (beamD / 2),
-      light,
     );
-    box(
-      half * 2 + pylonW,
-      0.07,
-      0.07,
+    add(rounded(pillarW + 0.12, 0.22, pillarW + 0.12, 0.1), trim).position.set(
+      x,
+      top + 0.35,
       0,
-      clearance + 0.02,
-      face * (beamD / 2),
-      light,
     );
+    const cap = add(new THREE.SphereGeometry(0.42, 16, 10), trim);
+    cap.position.set(x, top + 0.95, 0);
+    cap.scale.set(1, 0.85, 1);
   }
-
-  // The banner, both faces: the pattern scrolling, the word over it
-  const { patternTexture, wordTexture } = bannerTextures(kind);
-  const length = half * 2 - 0.4;
-  patternTexture.repeat.set(length / (beamH * 2) / 1.0, 1);
-  // Lit from within: a dark banner glows brighter than a light one, which
-  // would only blow out to white
-  const lit = kind === 'kom' ? 0.95 : 1.25;
-  const pattern = new THREE.MeshBasicMaterial({
-    map: patternTexture,
-    color: new THREE.Color(lit, lit, lit),
-    toneMapped: false,
+  // The banner: a thick printed board between the pillars, both faces
+  const length = half * 2 - pillarW;
+  const texture = bannerTexture(kind, length / bannerH);
+  const face = new THREE.MeshStandardMaterial({
+    map: texture,
+    roughness: 0.75,
+    // A touch of its own light: it reads in a valley's shade
+    emissive: 0xffffff,
+    emissiveMap: texture,
+    emissiveIntensity: 0.12,
   });
-  const word = new THREE.MeshBasicMaterial({
-    map: wordTexture,
-    transparent: true,
-    color: new THREE.Color(lit, lit, lit),
-    toneMapped: false,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  });
-  const wordLength = Math.min(length, beamH * 1.15 * 4);
-  for (const face of [-1, 1]) {
-    const banner = new THREE.Mesh(
-      new THREE.PlaneGeometry(length, beamH * 0.84),
-      pattern,
+  const board = new THREE.BoxGeometry(length, bannerH, 0.28);
+  add(board, [
+    paint(style.body),
+    paint(style.body),
+    paint(style.body),
+    paint(style.body),
+    face,
+    face,
+  ]).position.set(0, clearance + bannerH / 2, 0);
+  // A rim round the board, in the trim's colour
+  for (const y of [clearance, clearance + bannerH])
+    add(rounded(length + 0.1, 0.12, 0.36, 0.05), trim).position.set(
+      0,
+      y - 0.06,
+      0,
     );
-    banner.position.set(0, clearance + beamH / 2, face * (beamD / 2 + 0.01));
-    if (face < 0) banner.rotation.y = Math.PI;
-    group.add(banner);
-    const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(wordLength, wordLength / 4),
-      word,
-    );
-    label.position.set(0, clearance + beamH / 2, face * (beamD / 2 + 0.02));
-    if (face < 0) label.rotation.y = Math.PI;
-    group.add(label);
-  }
-  // The pattern runs across, as on a race's LED boards
-  const start = performance.now();
-  const scroller = group.children.find(
-    (child) => (child as THREE.Mesh).material === pattern,
+  // Pennants on a cord under the banner, sagging a little
+  const pennant = new THREE.BufferGeometry();
+  pennant.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([-0.22, 0, 0, 0.22, 0, 0, 0, -0.5, 0], 3),
   );
-  if (scroller)
-    scroller.onBeforeRender = () => {
-      patternTexture.offset.x = -((performance.now() - start) / 4000) % 1;
-    };
-
-  // The line across the road, lit
-  const lineMaterial = glow(style.light, 1.6);
-  // Over the tarmac drawn at the same height
-  lineMaterial.polygonOffset = true;
-  lineMaterial.polygonOffsetFactor = -6;
-  lineMaterial.polygonOffsetUnits = -6;
+  pennant.computeVertexNormals();
+  const colours = [
+    paint(kind === 'kom' ? 0xd8323a : style.body),
+    paint(style.light),
+    paint(0xf2c230),
+  ];
+  const count = Math.floor(length / 0.62);
+  for (let i = 0; i < count; i += 1) {
+    const t = (i + 0.5) / count;
+    const x = -length / 2 + t * length;
+    const sag = 0.35 * Math.sin(Math.PI * t);
+    const material = colours[i % colours.length].clone();
+    material.side = THREE.DoubleSide;
+    const mesh = add(pennant, material);
+    mesh.position.set(x, clearance - 0.15 - sag, 0);
+  }
+  // The line painted on the road, a little worn
   const line = new THREE.Mesh(
-    new THREE.PlaneGeometry(span + 0.4, 0.6),
-    lineMaterial,
+    new THREE.PlaneGeometry(span + 0.4, 0.5),
+    new THREE.MeshStandardMaterial({
+      color: style.light === 0xf6f4ee ? 0xf6f4ee : style.light,
+      roughness: 0.8,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    }),
   );
   line.rotation.x = -Math.PI / 2;
   line.position.set(0, 0.09, 0);
+  line.receiveShadow = true;
   group.add(line);
   return group;
 }
