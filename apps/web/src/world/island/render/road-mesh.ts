@@ -28,7 +28,9 @@ import { NOISE_GLSL } from './shared';
 /** The gravel shoulder each side of the tarmac, m */
 export const SHOULDER = 1.1;
 /** Above the ground under it, m: no z-fighting, no floating */
-const LIFT = 0.06;
+/** The tarmac's top above the road's line, m: what a wheel stands on */
+export const ROAD_LIFT = 0.06;
+const LIFT = ROAD_LIFT;
 /** No junction near: the markings' distance to one is this */
 const FAR = 1e4;
 
@@ -670,6 +672,9 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = i % 3 === 2 ? '#ffd23f' : '#f4f1ea';
+    // Each word fills its strip's width: short ones are painted broad
+    const width = context.measureText(word).width;
+    context.scale(Math.min(2.6, 940 / width), 1.2);
     context.fillText(word, 0, 0);
     context.restore();
   });
@@ -711,8 +716,10 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
       const cx = p.x - fz * lane;
       const cz = p.z + fx * lane;
       const word = Math.floor(random2() * WORDS.length);
-      const across = 2.6;
-      const along = 1.2;
+      // Stretched along the road, as painters do: seen at a grazing angle
+      // from a bike, long letters read as square ones
+      const across = 2.7;
+      const along = 3.2;
       // Corners: letters read from below, their tops towards the col
       const corner = (a: number, b: number): [number, number, number] => [
         cx - fz * a * across + fx * b * along,
@@ -722,11 +729,13 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
       const v0 = 1 - (word + 1) / rows;
       const v1 = 1 - word / rows;
       const quad = [
-        // Read from below: left to right is the rider's left to right
-        [corner(-1, -1), [1, v0]],
-        [corner(1, -1), [0, v0]],
-        [corner(1, 1), [0, v1]],
-        [corner(-1, 1), [1, v1]],
+        // Read from below: the text's left (u = 0) on the rider's left
+        // (a = -1; a = +1 is their right, along (-fz, fx)), its tops towards
+        // the col
+        [corner(-1, -1), [0, v0]],
+        [corner(1, -1), [1, v0]],
+        [corner(1, 1), [1, v1]],
+        [corner(-1, 1), [0, v1]],
       ] as const;
       for (const i of [0, 1, 2, 0, 2, 3]) {
         positions.push(...quad[i][0]);
