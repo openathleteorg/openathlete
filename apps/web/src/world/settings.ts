@@ -8,7 +8,8 @@ import { DEFAULT_LOOK, JERSEY_COLOURS, lookSchema } from './rider/look';
  * (a trainer, a screen, a bike), not the athlete.
  */
 
-export const QUALITIES = ['eco', 'standard', 'high'] as const;
+/** `flat`: no 3D at all, the ride followed on a map and a profile */
+export const QUALITIES = ['flat', 'eco', 'standard', 'high'] as const;
 export type Quality = (typeof QUALITIES)[number];
 
 const settingsSchema = z.object({

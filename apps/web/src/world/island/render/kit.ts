@@ -1414,7 +1414,10 @@ kitTexture(diffuseColor.rgb, vKitPos, normalize(vKitNormal), length(vViewPositio
 const VARIANTS = 4;
 
 /** The kit, as the nature set the scatter layers draw */
-export function buildKit(): NatureSet {
+export function buildKit(
+  /** Only these models (the menu's small scene); all by default */
+  only?: ReadonlySet<string>,
+): NatureSet {
   const material = kitMaterial();
   const stiff = kitMaterial(true);
   const set: NatureSet = new Map();
@@ -1424,6 +1427,7 @@ export function buildKit(): NatureSet {
     far?: (near: THREE.BufferGeometry) => THREE.BufferGeometry,
     own = material,
   ) => {
+    if (only && !only.has(name)) return;
     const nearGeometry = make(2);
     // The middle distance and beyond get the coarse build: lumps of 20 faces
     const midGeometry = make(0);

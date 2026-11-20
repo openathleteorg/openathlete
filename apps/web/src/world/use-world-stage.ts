@@ -4,6 +4,7 @@ import {
   type IslandData,
   type IslandStage,
   loadIsland,
+  loadRoutes,
 } from './island/island-data';
 import {
   IslandRenderer,
@@ -12,6 +13,7 @@ import {
 import { buildKit } from './island/render/kit';
 import type { IslandRoute } from './island/routes';
 import { prepareDetail } from './rider/detail';
+import type { RiderLook } from './rider/look';
 import type { WorldView } from './scene/world-view';
 import {
   type Light,
@@ -21,6 +23,7 @@ import {
   getSettings,
   updateSettings,
 } from './settings';
+import { ShowcaseStage } from './showcase/showcase-stage';
 
 /** What the loading screen tells: the island's stages, then the GPU's */
 export type LoadingStage = IslandStage;
@@ -31,11 +34,28 @@ export const LOADING_STAGES: LoadingStage[] = [
   'tyres',
 ];
 
-/** The island, loaded once for the page, with the stage it is at */
-export function useIsland() {
+/** The routes alone: the hub's list, and a ride without the 3D world */
+export function useRoutes() {
+  const [routes, setRoutes] = useState<IslandRoute[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadRoutes().then((list) => !cancelled && setRoutes(list));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return routes;
+}
+
+/**
+ * The island, loaded once for the page when it is wanted (not for a ride
+ * without the 3D world), with the stage it is at
+ */
+export function useIsland(wanted: boolean) {
   const [stage, setStage] = useState<LoadingStage>('road');
   const [island, setIsland] = useState<IslandData | null>(null);
   useEffect(() => {
+    if (!wanted || island) return;
     let cancelled = false;
     void loadIsland(undefined, (next) => !cancelled && setStage(next)).then(
       (data) => {
@@ -47,12 +67,14 @@ export function useIsland() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [wanted, island]);
   return { island, stage };
 }
 
 /** What each quality spends on the GPU */
 const QUALITY: Record<Quality, Partial<RenderOptions>> = {
+  // No world drawn at all: never used to build one
+  flat: { pixelRatio: 1, shadows: false, post: false, grass: false, riders: 0 },
   eco: { pixelRatio: 1, shadows: false, post: false, grass: false, riders: 4 },
   standard: { pixelRatio: 1.5, shadows: true, post: true, riders: 10 },
   high: { pixelRatio: 2, shadows: true, post: true, riders: 14 },
@@ -123,8 +145,65 @@ export function useWorldRenderer(
   return { renderer, ready: renderer !== null || failed };
 }
 
+/**
+ * The menu's own small world: on its canvas while the rider is not riding,
+ * gone during the ride. Null when WebGL is missing: the menu goes on over
+ * the plain background
+ */
+export function useShowcase(
+  canvas: RefObject<HTMLCanvasElement | null>,
+  quality: Quality | null,
+  look: RiderLook,
+  active: boolean,
+) {
+  const [stage, setStage] = useState<ShowcaseStage | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element || quality === null || !active) return;
+    let instance: ShowcaseStage | null = null;
+    let observer: ResizeObserver | null = null;
+    let cancelled = false;
+    void prepareDetail().then(() => {
+      if (cancelled) return;
+      try {
+        instance = new ShowcaseStage(
+          element,
+          getSettings().look,
+          quality === 'high' ? 2 : quality === 'standard' ? 1.5 : 1,
+        );
+      } catch {
+        setFailed(true);
+        return;
+      }
+      const made = instance;
+      const sun = SUN[getSettings().light];
+      made.setSun(sun.azimuth, sun.elevation);
+      const resize = () =>
+        made.setSize(element.clientWidth, element.clientHeight);
+      resize();
+      observer = new ResizeObserver(resize);
+      observer.observe(element);
+      setStage(made);
+    });
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+      setStage(null);
+      instance?.dispose();
+    };
+  }, [canvas, quality, active]);
+  useEffect(() => {
+    stage?.setLook(look);
+  }, [stage, look]);
+  return { stage, ready: stage !== null || failed };
+}
+
 /** The sun follows the light setting, live */
-export function useLight(renderer: IslandRenderer | null, light: Light) {
+export function useLight(
+  renderer: { setSun(azimuth: number, elevation: number): void } | null,
+  light: Light,
+) {
   useEffect(() => {
     if (!renderer) return;
     renderer.setSun(SUN[light].azimuth, SUN[light].elevation);

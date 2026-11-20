@@ -270,6 +270,7 @@ export function SettingsPanel({
                         updateSettings({ quality: value })
                       }
                       options={[
+                        { value: 'flat', label: m.world_quality_flat() },
                         { value: 'eco', label: m.world_quality_eco() },
                         {
                           value: 'standard',

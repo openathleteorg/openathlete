@@ -55,7 +55,7 @@ ${NOISE_GLSL}
 ${SURFACE_GLSL}
 `;
 
-function roadMaterial(offset: number) {
+export function roadMaterial(offset: number) {
   const material = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.88,
@@ -401,6 +401,62 @@ function ribbons(
     geometries.push(geometry);
   }
   return geometries;
+}
+
+/**
+ * One road's ribbon from its centreline alone, no junction at either end:
+ * the menu's small scene lays its mountain road with it, drawn by
+ * `roadMaterial` as the island's are
+ */
+export function roadRibbon(
+  xs: ArrayLike<number>,
+  ys: ArrayLike<number>,
+  zs: ArrayLike<number>,
+): THREE.BufferGeometry {
+  const outer = ROAD_HALF_WIDTH + SHOULDER;
+  const across = [-outer, -ROAD_HALF_WIDTH, 0, ROAD_HALF_WIDTH, outer];
+  const n = xs.length;
+  const positions = new Float32Array(n * across.length * 3);
+  const uvs = new Float32Array(n * across.length * 2);
+  const infos = new Float32Array(n * across.length * 4);
+  let distance = 0;
+  for (let k = 0; k < n; k += 1) {
+    if (k > 0) distance += Math.hypot(xs[k] - xs[k - 1], zs[k] - zs[k - 1]);
+    const a = Math.max(0, k - 1);
+    const b = Math.min(n - 1, k + 1);
+    const length = Math.hypot(xs[b] - xs[a], zs[b] - zs[a]) || 1;
+    const lx = (zs[b] - zs[a]) / length;
+    const lz = -(xs[b] - xs[a]) / length;
+    across.forEach((offset, c) => {
+      const index = k * across.length + c;
+      positions[index * 3] = xs[k] + lx * offset;
+      positions[index * 3 + 1] =
+        ys[k] + LIFT - (Math.abs(offset) > ROAD_HALF_WIDTH ? 0.08 : 0);
+      positions[index * 3 + 2] = zs[k] + lz * offset;
+      uvs[index * 2] = (offset + ROAD_HALF_WIDTH) / (2 * ROAD_HALF_WIDTH);
+      uvs[index * 2 + 1] = distance;
+      infos.set([FAR, 0, 1, 0], index * 4);
+    });
+  }
+  const indices: number[] = [];
+  for (let k = 0; k + 1 < n; k += 1)
+    for (let c = 0; c + 1 < across.length; c += 1) {
+      const a = k * across.length + c;
+      indices.push(
+        a,
+        a + 1,
+        a + across.length,
+        a + 1,
+        a + across.length + 1,
+        a + across.length,
+      );
+    }
+  const geometry = surface(positions, uvs, infos, indices);
+  // Its own heights as the coarse ones: nothing to morph into
+  const coarse = geometry.getAttribute('coarse') as THREE.BufferAttribute;
+  for (let i = 0; i < coarse.count; i += 1)
+    coarse.setX(i, positions[i * 3 + 1]);
+  return geometry;
 }
 
 /** Half the length of road a row's slope is measured over, m */

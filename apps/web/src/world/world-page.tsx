@@ -22,6 +22,8 @@ import {
   useIdleCamera,
   useIsland,
   useLight,
+  useRoutes,
+  useShowcase,
   useWorldRenderer,
 } from './use-world-stage';
 import { useFtp, useTodaySession, useWorldWorkout } from './use-world-workout';
@@ -60,28 +62,64 @@ function useLogoShown() {
 export function WorldPage() {
   const navigate = useNavigate();
   const root = useRef<HTMLDivElement>(null);
+  /** The island's canvas, for the ride; the menu's small world's */
   const canvas = useRef<HTMLCanvasElement>(null);
+  const showcaseCanvas = useRef<HTMLCanvasElement>(null);
   const settings = useSettings();
+  /** No 3D at all: the ride followed on a map and a profile */
+  const flat = settings.quality === 'flat';
 
-  /** The same island for everyone: baked once, the same on every screen */
-  const { island, stage } = useIsland();
+  // The routes come first and alone: the hub lists them, a ride without
+  // the 3D world follows them
+  const routes = useRoutes();
   const route = useMemo(
     () =>
-      island?.routes.find((r) => r.id === settings.routeId) ??
-      island?.routes.find((r) => r.id === 'island-tour') ??
+      routes?.find((r) => r.id === settings.routeId) ??
+      routes?.find((r) => r.id === 'island-tour') ??
       null,
-    [island, settings.routeId],
+    [routes, settings.routeId],
   );
-  const { renderer, ready } = useWorldRenderer(
+  // Arriving from a session goes straight to the sensors, the session pinned
+  const [params, setParams] = useSearchParams();
+  const eventParam = Number(params.get('event'));
+  const eventId =
+    Number.isInteger(eventParam) && eventParam > 0 ? eventParam : null;
+  const [phase, setPhase] = useState<Phase>(() =>
+    eventId !== null ? 'pairing' : 'hub',
+  );
+  // The menu shows its own small world; the island is built (in the
+  // background, once) and drawn only for the ride, and never without 3D
+  const showcase = useShowcase(
+    showcaseCanvas,
+    settings.quality,
+    settings.look,
+    phase !== 'riding' && !flat,
+  );
+  const { island, stage } = useIsland(
+    settings.quality !== null && !flat && showcase.ready,
+  );
+  const [rodeOnce, setRodeOnce] = useState(false);
+  useEffect(() => {
+    if (phase === 'pairing' || phase === 'riding') setRodeOnce(true);
+  }, [phase]);
+  const { renderer } = useWorldRenderer(
     canvas,
-    island,
+    rodeOnce && !flat ? island : null,
     settings.quality,
     route,
   );
   const [routesOpen, setRoutesOpen] = useState(false);
   useLight(renderer, settings.light);
+  useLight(showcase.stage, settings.light);
   const logoShown = useLogoShown();
-  const loaded = ready && logoShown;
+  // Once loaded, loaded for good: the menu's world goes during the ride
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (routes !== null && (flat || showcase.ready) && logoShown)
+      setLoaded(true);
+  }, [routes, flat, showcase.ready, logoShown]);
+  // Riding in 3D before the island is drawn: the loading screen again
+  const worldPending = phase === 'riding' && !flat && renderer === null;
   const [loadingGone, setLoadingGone] = useState(false);
   useEffect(() => {
     if (!loaded) return;
@@ -89,10 +127,6 @@ export function WorldPage() {
     return () => clearTimeout(timer);
   }, [loaded]);
 
-  const [params, setParams] = useSearchParams();
-  const eventParam = Number(params.get('event'));
-  const eventId =
-    Number.isInteger(eventParam) && eventParam > 0 ? eventParam : null;
   const { workout, isLoading } = useWorldWorkout(eventId);
   const todayId = useTodaySession();
   const { workout: today } = useWorldWorkout(todayId);
@@ -104,15 +138,11 @@ export function WorldPage() {
     [riderMassKg, settings.bikeMassKg],
   );
 
-  // Arriving from a session goes straight to the sensors, the session pinned
-  const [phase, setPhase] = useState<Phase>(() =>
-    eventId !== null ? 'pairing' : 'hub',
-  );
   const [outcome, setOutcome] = useState<RideOutcome | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [riderOpen, setRiderOpen] = useState(false);
 
-  useIdleCamera(renderer, phase !== 'riding');
+  useIdleCamera(showcase.stage, phase !== 'riding');
   useEffect(() => {
     renderer?.setLook(settings.look);
   }, [renderer, settings.look]);
@@ -160,8 +190,27 @@ export function WorldPage() {
         key={settings.quality ?? 'pending'}
         ref={canvas}
         className="absolute inset-0 size-full"
+        style={{ visibility: phase === 'riding' ? 'visible' : 'hidden' }}
         aria-hidden
       />
+      {phase !== 'riding' && flat && (
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(120% 90% at 70% 20%, #17236a 0%, #0b1440 55%, #050c34 100%)',
+          }}
+          aria-hidden
+        />
+      )}
+      {phase !== 'riding' && !flat && (
+        <canvas
+          key={`showcase-${settings.quality ?? 'pending'}`}
+          ref={showcaseCanvas}
+          className="absolute inset-0 size-full"
+          aria-hidden
+        />
+      )}
 
       {loaded && !isLoading && route && (
         <>
@@ -188,10 +237,11 @@ export function WorldPage() {
               onBack={backToHub}
             />
           )}
-          {phase === 'riding' && (
+          {phase === 'riding' && !worldPending && (
             <RideScreen
               route={route}
               renderer={renderer}
+              flat={flat}
               rider={rider}
               workout={workout}
               ftpW={ftpW}
@@ -214,15 +264,21 @@ export function WorldPage() {
       )}
 
       {!loadingGone && (
-        <LoadingScreen stage={stage} leaving={loaded && !isLoading} />
+        <LoadingScreen
+          stage={loaded ? 'tyres' : 'road'}
+          leaving={loaded && !isLoading}
+        />
+      )}
+      {loadingGone && worldPending && (
+        <LoadingScreen stage={island ? 'tyres' : stage} leaving={false} />
       )}
 
-      {island && (
+      {routes && (
         <RoutePicker
           open={routesOpen}
           onOpenChange={setRoutesOpen}
           container={root.current}
-          routes={island.routes}
+          routes={routes}
           selected={route?.id ?? ''}
           onSelect={(routeId) => updateSettings({ routeId })}
         />

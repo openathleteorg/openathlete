@@ -104,7 +104,7 @@ export function HubScreen({
 }) {
   const plan = todayWorkout?.plan;
   return (
-    <div className="absolute inset-0 z-10 flex flex-col overflow-y-auto bg-[rgb(5_12_52/0.35)] px-[clamp(16px,2.4vw,40px)] pt-[calc(var(--safe-top)+20px)] pb-[calc(var(--safe-bottom)+20px)]">
+    <div className="absolute inset-0 z-10 flex flex-col overflow-y-auto bg-[linear-gradient(to_top,rgb(5_12_52/0.72),rgb(5_12_52/0.25)_45%,rgb(5_12_52/0.05)_75%)] px-[clamp(16px,2.4vw,40px)] pt-[calc(var(--safe-top)+20px)] pb-[calc(var(--safe-bottom)+20px)]">
       <header className="flex items-center gap-3">
         <WorldLogo variant="horizontal" className="w-[min(240px,52vw)]" />
         <WorldButton

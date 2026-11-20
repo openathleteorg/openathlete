@@ -1,4 +1,4 @@
-import { ISLAND_SEED, fetchBaked } from './baked';
+import { type BakedRoads, ISLAND_SEED, fetchBaked } from './baked';
 import { Ground } from './ground';
 import { Land } from './land';
 import { scatterFans, scatterHerds, scatterVillagers } from './life';
@@ -50,6 +50,21 @@ export type IslandStage = 'road' | 'hills' | 'trees' | 'tyres';
 
 const nextFrame = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+/**
+ * The routes alone, from the roads' file: what the hub lists and a ride
+ * without the 3D world follows. Quick, and nothing of the land is built
+ */
+export async function loadRoutes(
+  base = '/world/island',
+): Promise<IslandRoute[]> {
+  const json = (await fetch(`${base}/roads.json`).then((r) =>
+    r.json(),
+  )) as BakedRoads;
+  const roads = roadsFromBaked(json.roads);
+  const segments = new Map(roads.map((road) => [road.edge.id, road]));
+  return ROUTES.map((route) => buildRoute(route, segments));
+}
 
 /**
  * The baked island, read back and dressed: routes chained, houses and trees

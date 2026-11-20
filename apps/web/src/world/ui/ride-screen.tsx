@@ -27,6 +27,7 @@ import {
   targetPower,
   timeLeft,
 } from '../workout/erg-session';
+import { FlatRideView } from './flat-ride-view';
 import { formatClock, formatGrade, formatKm, formatKmh } from './format';
 import { Countdown } from './hud/countdown';
 import { MetricsPanel } from './hud/metrics';
@@ -80,6 +81,7 @@ function isForTheHud(event: KeyboardEvent): boolean {
 export function RideScreen({
   route,
   renderer,
+  flat = false,
   rider,
   workout,
   ftpW,
@@ -89,6 +91,8 @@ export function RideScreen({
   route: Route;
   /** Draws the world; null without WebGL, the HUD goes on alone */
   renderer: WorldView | null;
+  /** No 3D: the road ahead and the map drawn flat behind the HUD */
+  flat?: boolean;
   rider: RiderSetup;
   /** A structured session to ride in ERG; none for a free ride */
   workout: { name: string; plan: ErgPlan } | null;
@@ -376,223 +380,226 @@ export function RideScreen({
       : m.world_countdown_next_free();
 
   return (
-    <div className="w-hud">
-      <h1 className="sr-only">{workout?.name ?? m.world_free_ride()}</h1>
+    <>
+      {flat && <FlatRideView route={route} distanceM={hud.ride.distanceM} />}
+      <div className="w-hud">
+        <h1 className="sr-only">{workout?.name ?? m.world_free_ride()}</h1>
 
-      {minimalHud ? (
-        <>
-          <MetricsPanel
-            className="absolute top-[calc(var(--safe-top)+2.4vh)] left-1/2 -translate-x-1/2"
-            metrics={[
-              {
-                label: m.world_hud_power(),
-                value: hud.power3sW ?? '–',
-                unit: 'W',
-              },
-              {
-                label: m.world_hud_speed(),
-                value: formatKmh(hud.ride.speedMs),
-                unit: 'km/h',
-              },
-            ]}
-          />
-          <Chip
-            tone={ergActive ? 'mint' : 'sky'}
-            dot
-            className="absolute bottom-[calc(var(--safe-bottom)+2.4vh)] left-[2.4vw] bg-[var(--w-panel)]"
-          >
-            {mode}
-          </Chip>
-        </>
-      ) : (
-        <>
-          <div className="flex items-start justify-between gap-[1em]">
+        {minimalHud ? (
+          <>
             <MetricsPanel
+              className="absolute top-[calc(var(--safe-top)+2.4vh)] left-1/2 -translate-x-1/2"
               metrics={[
                 {
-                  label: m.world_hud_time(),
-                  value: formatClock(hud.ride.elapsedS),
+                  label: m.world_hud_power(),
+                  value: hud.power3sW ?? '–',
+                  unit: 'W',
                 },
-                {
-                  label: m.world_hud_distance(),
-                  value: formatKm(hud.ride.distanceM, 1),
-                  unit: 'km',
-                },
-              ]}
-            />
-            <MetricsPanel
-              metrics={[
                 {
                   label: m.world_hud_speed(),
                   value: formatKmh(hud.ride.speedMs),
                   unit: 'km/h',
                 },
-                {
-                  label: m.world_hud_cadence(),
-                  value:
-                    metrics.cadenceRpm !== null
-                      ? Math.round(metrics.cadenceRpm)
-                      : '–',
-                  unit: 'rpm',
-                },
-                {
-                  label: m.world_hud_heart_rate(),
-                  value: metrics.heartRateBpm ?? '–',
-                  unit: 'bpm',
-                  tone: 'var(--w-rose)',
-                },
               ]}
             />
-          </div>
+            <Chip
+              tone={ergActive ? 'mint' : 'sky'}
+              dot
+              className="absolute bottom-[calc(var(--safe-bottom)+2.4vh)] left-[2.4vw] bg-[var(--w-panel)]"
+            >
+              {mode}
+            </Chip>
+          </>
+        ) : (
+          <>
+            <div className="flex items-start justify-between gap-[1em]">
+              <MetricsPanel
+                metrics={[
+                  {
+                    label: m.world_hud_time(),
+                    value: formatClock(hud.ride.elapsedS),
+                  },
+                  {
+                    label: m.world_hud_distance(),
+                    value: formatKm(hud.ride.distanceM, 1),
+                    unit: 'km',
+                  },
+                ]}
+              />
+              <MetricsPanel
+                metrics={[
+                  {
+                    label: m.world_hud_speed(),
+                    value: formatKmh(hud.ride.speedMs),
+                    unit: 'km/h',
+                  },
+                  {
+                    label: m.world_hud_cadence(),
+                    value:
+                      metrics.cadenceRpm !== null
+                        ? Math.round(metrics.cadenceRpm)
+                        : '–',
+                    unit: 'rpm',
+                  },
+                  {
+                    label: m.world_hud_heart_rate(),
+                    value: metrics.heartRateBpm ?? '–',
+                    unit: 'bpm',
+                    tone: 'var(--w-rose)',
+                  },
+                ]}
+              />
+            </div>
 
-          <div className="absolute top-[calc(var(--safe-top)+1.6vh)] left-1/2 grid -translate-x-1/2 justify-items-center gap-[0.6em]">
-            <PowerRing powerW={hud.power3sW} band={hud.band} ftpW={ftpW} />
-            {reconnecting && (
-              <Chip tone="mango" dot className="bg-[var(--w-panel)]">
-                {m.world_reconnecting()}
-              </Chip>
-            )}
-          </div>
-
-          <div className="mt-[1.4em] flex items-start justify-between gap-[1em]">
-            <div>
-              {workout && plan && state && (
-                <SessionCard
-                  name={workout.name}
-                  plan={plan}
-                  state={state}
-                  ftpW={ftpW}
-                  erg={!!control?.erg}
-                  onSkip={() => updateSession(skipInterval)}
-                  onPrevious={() => updateSession(previousInterval)}
-                  onBias={(delta) =>
-                    updateSession((_, s) => adjustBias(s, delta))
-                  }
-                />
+            <div className="absolute top-[calc(var(--safe-top)+1.6vh)] left-1/2 grid -translate-x-1/2 justify-items-center gap-[0.6em]">
+              <PowerRing powerW={hud.power3sW} band={hud.band} ftpW={ftpW} />
+              {reconnecting && (
+                <Chip tone="mango" dot className="bg-[var(--w-panel)]">
+                  {m.world_reconnecting()}
+                </Chip>
               )}
             </div>
-            <div className="grid justify-items-end gap-[0.8em]">
-              <Chip
-                tone="panel"
-                className="w-display px-[0.9em] py-[0.5em] text-[1.05em]"
-                aria-label={`${m.world_hud_grade()} ${climbing ? '' : '−'}${formatGrade(hud.ride.grade)}`}
-              >
-                <span aria-hidden>{climbing ? '▲' : '▼'}</span>
-                {formatGrade(hud.ride.grade)}
-              </Chip>
-              <MomentStack moments={moments} />
-            </div>
-          </div>
 
-          <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] left-[2.4vw] flex items-end gap-[0.8em]">
-            <div className="min-w-0 flex-1">
-              <RouteProfile route={route} distanceM={hud.ride.distanceM} />
+            <div className="mt-[1.4em] flex items-start justify-between gap-[1em]">
+              <div>
+                {workout && plan && state && (
+                  <SessionCard
+                    name={workout.name}
+                    plan={plan}
+                    state={state}
+                    ftpW={ftpW}
+                    erg={!!control?.erg}
+                    onSkip={() => updateSession(skipInterval)}
+                    onPrevious={() => updateSession(previousInterval)}
+                    onBias={(delta) =>
+                      updateSession((_, s) => adjustBias(s, delta))
+                    }
+                  />
+                )}
+              </div>
+              <div className="grid justify-items-end gap-[0.8em]">
+                <Chip
+                  tone="panel"
+                  className="w-display px-[0.9em] py-[0.5em] text-[1.05em]"
+                  aria-label={`${m.world_hud_grade()} ${climbing ? '' : '−'}${formatGrade(hud.ride.grade)}`}
+                >
+                  <span aria-hidden>{climbing ? '▲' : '▼'}</span>
+                  {formatGrade(hud.ride.grade)}
+                </Chip>
+                <MomentStack moments={moments} />
+              </div>
             </div>
-          </div>
-        </>
-      )}
 
-      <div
-        className={
-          minimalHud
-            ? 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] flex gap-[0.5em]'
-            : 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh+6.4em)] flex gap-[0.5em]'
-        }
-      >
-        <WorldButton
-          variant="panel"
-          size="sm"
-          icon
-          aria-label={isPaused ? m.world_resume() : m.world_pause()}
-          aria-keyshortcuts="Space"
-          onClick={() => setPause(!isPaused)}
+            <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] left-[2.4vw] flex items-end gap-[0.8em]">
+              <div className="min-w-0 flex-1">
+                <RouteProfile route={route} distanceM={hud.ride.distanceM} />
+              </div>
+            </div>
+          </>
+        )}
+
+        <div
+          className={
+            minimalHud
+              ? 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] flex gap-[0.5em]'
+              : 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh+6.4em)] flex gap-[0.5em]'
+          }
         >
-          {isPaused ? <PlayIcon /> : <PauseIcon />}
-        </WorldButton>
-      </div>
-
-      {count !== null && interval && !minimalHud && (
-        <Countdown seconds={count} next={nextLabel} />
-      )}
-
-      {isPaused && (
-        <div className="pointer-events-auto absolute inset-0 grid place-items-center bg-[rgb(5_12_52/0.45)] p-6">
-          <div
-            className="w-panel grid w-[min(26em,100%)] gap-[1.2em] p-[1.4em]"
-            role="group"
-            aria-labelledby="world-paused"
+          <WorldButton
+            variant="panel"
+            size="sm"
+            icon
+            aria-label={isPaused ? m.world_resume() : m.world_pause()}
+            aria-keyshortcuts="Space"
+            onClick={() => setPause(!isPaused)}
           >
-            {confirmEnd ? (
-              <>
-                <div>
-                  <h2
-                    id="world-paused"
-                    className="w-display text-[1.6em] font-bold"
-                  >
-                    {m.world_end_confirm_title()}
-                  </h2>
-                  <p className="mt-[0.3em] text-[0.95em] text-[var(--w-text-soft)]">
-                    {m.world_end_confirm_detail()}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-[0.6em]">
-                  <WorldButton variant="danger" onClick={end} autoFocus>
-                    {m.world_end_ride()}
-                  </WorldButton>
-                  <WorldButton
-                    variant="secondary"
-                    onClick={() => setPause(false)}
-                  >
-                    {m.world_keep_riding()}
-                  </WorldButton>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center gap-[0.9em]">
-                  <IconTile color="#fff" size="sm">
-                    <PauseIcon />
-                  </IconTile>
-                  <div className="min-w-0 flex-1">
+            {isPaused ? <PlayIcon /> : <PauseIcon />}
+          </WorldButton>
+        </div>
+
+        {count !== null && interval && !minimalHud && (
+          <Countdown seconds={count} next={nextLabel} />
+        )}
+
+        {isPaused && (
+          <div className="pointer-events-auto absolute inset-0 grid place-items-center bg-[rgb(5_12_52/0.45)] p-6">
+            <div
+              className="w-panel grid w-[min(26em,100%)] gap-[1.2em] p-[1.4em]"
+              role="group"
+              aria-labelledby="world-paused"
+            >
+              {confirmEnd ? (
+                <>
+                  <div>
                     <h2
                       id="world-paused"
-                      className="w-display text-[1.25em] font-semibold"
+                      className="w-display text-[1.6em] font-bold"
                     >
-                      {m.world_paused()}
+                      {m.world_end_confirm_title()}
                     </h2>
-                    <p className="text-[0.85em] text-[var(--w-mute)]">
-                      {plan
-                        ? m.world_paused_detail_session()
-                        : m.world_paused_detail()}
+                    <p className="mt-[0.3em] text-[0.95em] text-[var(--w-text-soft)]">
+                      {m.world_end_confirm_detail()}
                     </p>
                   </div>
-                  <WorldButton
-                    variant="secondary"
-                    size="sm"
-                    icon
-                    aria-label={m.world_settings()}
-                    onClick={onSettings}
-                  >
-                    <GearIcon />
-                  </WorldButton>
-                </div>
-                <div className="flex flex-wrap gap-[0.6em]">
-                  <WorldButton onClick={() => setPause(false)} autoFocus>
-                    <PlayIcon />
-                    {m.world_resume()}
-                  </WorldButton>
-                  <WorldButton
-                    variant="danger"
-                    onClick={() => setConfirmEnd(true)}
-                  >
-                    {m.world_end_ride()}
-                  </WorldButton>
-                </div>
-              </>
-            )}
+                  <div className="flex flex-wrap gap-[0.6em]">
+                    <WorldButton variant="danger" onClick={end} autoFocus>
+                      {m.world_end_ride()}
+                    </WorldButton>
+                    <WorldButton
+                      variant="secondary"
+                      onClick={() => setPause(false)}
+                    >
+                      {m.world_keep_riding()}
+                    </WorldButton>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-[0.9em]">
+                    <IconTile color="#fff" size="sm">
+                      <PauseIcon />
+                    </IconTile>
+                    <div className="min-w-0 flex-1">
+                      <h2
+                        id="world-paused"
+                        className="w-display text-[1.25em] font-semibold"
+                      >
+                        {m.world_paused()}
+                      </h2>
+                      <p className="text-[0.85em] text-[var(--w-mute)]">
+                        {plan
+                          ? m.world_paused_detail_session()
+                          : m.world_paused_detail()}
+                      </p>
+                    </div>
+                    <WorldButton
+                      variant="secondary"
+                      size="sm"
+                      icon
+                      aria-label={m.world_settings()}
+                      onClick={onSettings}
+                    >
+                      <GearIcon />
+                    </WorldButton>
+                  </div>
+                  <div className="flex flex-wrap gap-[0.6em]">
+                    <WorldButton onClick={() => setPause(false)} autoFocus>
+                      <PlayIcon />
+                      {m.world_resume()}
+                    </WorldButton>
+                    <WorldButton
+                      variant="danger"
+                      onClick={() => setConfirmEnd(true)}
+                    >
+                      {m.world_end_ride()}
+                    </WorldButton>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 }
