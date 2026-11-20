@@ -226,7 +226,12 @@ export class IslandRenderer implements WorldView {
     );
     // Gulls over the harbour and the lighthouse's cape
     for (const node of NODES) {
-      if (node.place !== 'harbour' && node.place !== 'lighthouse') continue;
+      if (
+        node.place !== 'harbour' &&
+        node.place !== 'lighthouse' &&
+        node.place !== 'cove'
+      )
+        continue;
       const [x, z] = island.nodeAt(node);
       const shore = island.ground.nearestShore(x, z) ?? { x, z, dx: 0, dz: 1 };
       const flock = gullFlock(

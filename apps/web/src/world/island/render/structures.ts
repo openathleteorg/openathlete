@@ -704,6 +704,60 @@ function instanced(
 
 /** Where a road heads at sample k, as a unit vector */
 /**
+ * A mole run out to sea from the shore nearest (x, z), its light at the
+ * end, boats moored along its lee side, bows out
+ */
+function harbourMole(
+  group: THREE.Group,
+  ground: Ground,
+  x: number,
+  z: number,
+  length: number,
+  boats: number,
+  colour: Parameters<typeof harbourLight>[0],
+  material: THREE.Material,
+  seed = 0,
+) {
+  const shore = ground.nearestShore(x, z);
+  if (!shore) return;
+  const { dx, dz } = shore;
+  const mole = new THREE.Mesh(quay(length), material);
+  // Its root on the beach, its end out in the water
+  mole.position.set(
+    shore.x + dx * (length / 2 - 12),
+    0,
+    shore.z + dz * (length / 2 - 12),
+  );
+  mole.rotation.y = Math.atan2(dx, dz);
+  mole.receiveShadow = true;
+  mole.castShadow = true;
+  group.add(mole);
+  const light = new THREE.Mesh(harbourLight(colour), material);
+  light.position.set(
+    shore.x + dx * (length - 16),
+    1.15,
+    shore.z + dz * (length - 16),
+  );
+  light.castShadow = true;
+  group.add(light);
+  const side = { x: -dz, z: dx };
+  const spacing = (length - 30) / boats;
+  for (let i = 0; i < boats; i += 1) {
+    const along = 22 + i * spacing;
+    group.add(
+      instanced(boat(70 + seed * 10 + i), material, [
+        {
+          x: shore.x + dx * along + side.x * 10,
+          y: -0.25,
+          z: shore.z + dz * along + side.z * 10,
+          rotation: Math.atan2(-dz, dx) + (i % 2 ? 0.08 : -0.06),
+        },
+      ]),
+    );
+  }
+}
+
+/**
  * A point `metres` from a node along one of its roads, and the heading
  * there towards the node. `climb`: the road that rises most over its last
  * 2 km into the node, the one the riders come up; else the first leaving it
@@ -986,45 +1040,12 @@ export function buildStructures(
         start.rotation.y = Math.atan2(at.tx, at.tz);
         group.add(start);
       }
-      // The harbour lies below the town's cliff: find the shore nearest
-      // the town, and run the mole out to sea from there
-      const shore = ground.nearestShore(x, z);
-      if (shore) {
-        const length = 150;
-        const { dx, dz } = shore;
-        const mole = new THREE.Mesh(quay(length), material);
-        // Its root on the beach, its end out in the water
-        mole.position.set(
-          shore.x + dx * (length / 2 - 12),
-          0,
-          shore.z + dz * (length / 2 - 12),
-        );
-        mole.rotation.y = Math.atan2(dx, dz);
-        mole.receiveShadow = true;
-        mole.castShadow = true;
-        group.add(mole);
-        // The harbour light at its end
-        const light = new THREE.Mesh(harbourLight('red'), material);
-        light.position.set(
-          shore.x + dx * (length - 16),
-          1.15,
-          shore.z + dz * (length - 16),
-        );
-        light.castShadow = true;
-        group.add(light);
-        // Boats moored along its lee side, bows out
-        const side = { x: -dz, z: dx };
-        Array.from({ length: 7 }, (_, i) => {
-          const along = 22 + i * 16;
-          return {
-            x: shore.x + dx * along + side.x * 10,
-            y: -0.25,
-            z: shore.z + dz * along + side.z * 10,
-            rotation: Math.atan2(-dz, dx) + (i % 2 ? 0.08 : -0.06),
-          };
-        }).forEach((b, i) => group.add(instanced(boat(70 + i), material, [b])));
-      }
+      // The harbour lies below the town's cliff: its mole and boats
+      harbourMole(group, ground, x, z, 150, 7, 'red', material);
     }
+    // A fishing port at the head of its cove: a short mole, a few boats
+    if (node.place === 'cove')
+      harbourMole(group, ground, x, z, 70, 4, 'green', material, 3);
   }
   return group;
 }

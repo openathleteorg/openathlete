@@ -1,5 +1,5 @@
 import { fbm, noise2d, smoothstep } from '../scene/random';
-import { COAST, HILLS, LAKE, type Point, RIDGES } from './plan';
+import { COAST, COVES, HILLS, LAKE, type Point, RIDGES } from './plan';
 import { centripetal } from './spline';
 
 /**
@@ -122,7 +122,13 @@ export function createRelief(seed: number): Relief {
     const wx = x + fbm(warpNoise, x / 900, z / 900, 3) * 260;
     const wz = z + fbm(warpNoise, x / 900 + 31, z / 900, 3) * 260;
     const d = coastGrid.distance(wx, wz, 2400);
-    return inside(coast, wx, wz) ? d : -d;
+    let signed = inside(coast, wx, wz) ? d : -d;
+    // The coves' bays: the coast drawn in, a rounded inlet
+    for (const cove of COVES) {
+      const r = Math.hypot(x - cove.at[0], z - cove.at[1]);
+      signed -= cove.bay * (1 - smoothstep(cove.bay * 0.6, cove.bay * 2.4, r));
+    }
+    return signed;
   };
 
   /** The ridges' height here, merged with a smooth maximum */
@@ -207,6 +213,15 @@ export function createRelief(seed: number): Relief {
     const cliff = smoothstep(80, 900, h) * (1 - smoothstep(20, 140, d));
     h *= 1 - (1 - smoothstep(-10, 120, d)) * (1 - cliff * 0.85);
     h += fbm(detailNoise, x / 110, z / 110, 3) * 3 * smoothstep(0, 200, d);
+    // Round a cove the land comes down to the water, gently: a small
+    // valley a road can wind down into, the port at its head
+    for (const cove of COVES) {
+      const r = Math.hypot(x - cove.at[0], z - cove.at[1]);
+      if (r > cove.radius) continue;
+      const low = 1.2 + Math.max(0, r - cove.bay) * 0.06;
+      const w = 1 - smoothstep(cove.radius * 0.45, cove.radius, r);
+      h = Math.min(h, h + (low - h) * w);
+    }
     // The lake's basin
     const lake = Math.hypot(x - LAKE.at[0], z - LAKE.at[1]) / LAKE.radius;
     if (lake < 1.6)

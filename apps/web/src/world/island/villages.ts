@@ -17,7 +17,7 @@ import type { Placement, WallLine } from './scatter';
  * stands on every road in and out.
  */
 
-export type VillageKind = 'port' | 'seaside' | 'village' | 'hill';
+export type VillageKind = 'port' | 'seaside' | 'village' | 'hill' | 'cove';
 
 /** The villages' names and characters, by plan node */
 export const VILLAGES: Record<
@@ -38,6 +38,17 @@ export const VILLAGES: Record<
   'la-garde': { name: 'La Garde', kind: 'hill' },
   'les-mas': { name: 'Les Mas', kind: 'village' },
   'old-town': { name: 'Vièlha', kind: 'village' },
+  // The fishing ports at the head of their coves
+  'port-ouest': {
+    name: 'Cala Bianca',
+    kind: 'cove',
+    street: ['west-corniche', 'west-shore'],
+  },
+  'port-est': {
+    name: 'Port-Merle',
+    kind: 'cove',
+    street: ['east-shore-south', 'east-shore-north'],
+  },
 };
 
 /** How many lone houses the kit generates: House_0 to House_13 */
@@ -49,6 +60,7 @@ const REACH: Record<VillageKind, { core: number; outskirts: number }> = {
   seaside: { core: 110, outskirts: 220 },
   village: { core: 95, outskirts: 190 },
   hill: { core: 90, outskirts: 180 },
+  cove: { core: 80, outskirts: 160 },
 };
 
 /** A paved square, level, for the renderer to lay */
@@ -198,21 +210,39 @@ export function planVillages(
       return true;
     };
 
-    // The square, on whichever side of the street has room for it
-    const at = roadAt(main, mainS);
+    // The square, on whichever side of the street has room for it; a
+    // little further along it if neither has (a cove's port, between the
+    // water and the slope)
     const square = { width: 30, depth: 22 };
     let squareSide = 0;
-    for (const side of [1, -1]) {
-      const nx = -at.tz * side;
-      const nz = at.tx * side;
-      const sx = at.x + nx * (KERB + square.depth / 2);
-      const sz = at.z + nz * (KERB + square.depth / 2);
-      const level =
-        Math.abs(ground.macro(sx, sz) - at.y) < 6 &&
-        clear(sx, sz, at.tx, at.tz, square.width / 2, square.depth / 2 - 2, 4);
-      if (level) {
-        squareSide = side;
-        break;
+    let at = roadAt(main, mainS);
+    const streetLength = main.distances[main.distances.length - 1];
+    search: for (const off of [0, 30, -30, 60, -60, 90, -90, 120, -120]) {
+      const s = mainS + off;
+      if (s < 40 || s > streetLength - 40) continue;
+      const here = roadAt(main, s);
+      for (const side of [1, -1]) {
+        const nx = -here.tz * side;
+        const nz = here.tx * side;
+        const sx = here.x + nx * (KERB + square.depth / 2);
+        const sz = here.z + nz * (KERB + square.depth / 2);
+        const level =
+          Math.abs(ground.macro(sx, sz) - here.y) < 6 &&
+          clear(
+            sx,
+            sz,
+            here.tx,
+            here.tz,
+            square.width / 2,
+            square.depth / 2 - 2,
+            4,
+          );
+        if (level) {
+          squareSide = side;
+          at = here;
+          mainS = s;
+          break search;
+        }
       }
     }
     if (squareSide) {

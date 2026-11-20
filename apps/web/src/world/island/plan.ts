@@ -127,6 +127,26 @@ export const HILLS: Hill[] = [
   { at: [-150, -150], height: 190, radius: 900 },
 ];
 
+/**
+ * Coves where the cliffs open onto the sea: the coast drawn in as a small
+ * bay, the land sloping gently down to the water around it, a fishing
+ * port at its head. `at` is on the coast as drawn; the bay reaches
+ * `bay` m inland of it, the land is lowered within `radius`
+ */
+export interface Cove {
+  id: string;
+  at: Point;
+  bay: number;
+  radius: number;
+}
+
+export const COVES: Cove[] = [
+  // Cala Bianca, under the western cliffs
+  { id: 'port-ouest', at: [-5010, 1240], bay: 130, radius: 650 },
+  // Port-Merle, between the south-east and the lighthouse's cape
+  { id: 'port-est', at: [4300, 1990], bay: 120, radius: 620 },
+];
+
 /** A lake in the central valley, its surface this high */
 export const LAKE = { at: [-900, 400] as Point, radius: 520, level: 62 };
 
@@ -138,7 +158,7 @@ export interface PlanNode {
   /** Height of the road here, m; from the relief when not set */
   height?: number;
   /** A town or a landmark here, for the scenery and the names */
-  place?: 'harbour' | 'village' | 'col' | 'lighthouse';
+  place?: 'harbour' | 'village' | 'col' | 'lighthouse' | 'cove';
   /** Placed at the end of this edge's serpentine rather than at `at` */
   snapTo?: string;
 }
@@ -182,6 +202,9 @@ export const NODES: PlanNode[] = [
   { id: 'col-ouest', at: [-1150, -1450], height: 430, place: 'col' },
   { id: 'col-pic', at: [1250, -1600], height: 660, place: 'col' },
   { id: 'col-est', at: [3300, -1100], height: 400, place: 'col' },
+  // The fishing ports at the head of the coves, down by the water
+  { id: 'port-ouest', at: [-4800, 1210], place: 'cove' },
+  { id: 'port-est', at: [4140, 1880], place: 'cove' },
 ];
 
 export interface PlanEdge {
@@ -359,6 +382,49 @@ export const EDGES: PlanEdge[] = [
     via: [[5350, -250]],
     maxGrade: 0.08,
     surface: 'gravel',
+  },
+  // The shore roads: along the cliff tops, down into the coves and their
+  // ports, and up again
+  {
+    id: 'west-corniche',
+    from: 'west',
+    to: 'port-ouest',
+    via: [
+      [-4930, 560],
+      [-4990, 920],
+    ],
+    maxGrade: 0.07,
+  },
+  {
+    id: 'west-shore',
+    from: 'port-ouest',
+    to: 'beaches',
+    via: [
+      [-4640, 1640],
+      [-4330, 2020],
+      [-3800, 2560],
+      [-3350, 2880],
+    ],
+    maxGrade: 0.07,
+  },
+  {
+    id: 'east-shore-south',
+    from: 'south-east',
+    to: 'port-est',
+    via: [[3820, 2300]],
+    maxGrade: 0.07,
+  },
+  {
+    id: 'east-shore-north',
+    from: 'port-est',
+    to: 'lighthouse',
+    via: [
+      [4460, 1480],
+      [4760, 1000],
+      [5000, 640],
+      [5300, 480],
+    ],
+    maxGrade: 0.07,
   },
   // Inland: the valley, the lake, the vineyards
   {
@@ -988,6 +1054,35 @@ export const ROUTES: PlanRoute[] = [
       'vineyard-road!',
       'valley-road!',
       'harbour-climb!',
+    ],
+  },
+  {
+    id: 'cote-sauvage',
+    nameKey: 'world_route_cote_sauvage',
+    kind: 'rolling',
+    legs: [
+      'seafront-west!',
+      'beach-road!',
+      'west-shore!',
+      'west-corniche!',
+      'west-coast-south',
+      'beach-road',
+      'seafront-west',
+    ],
+  },
+  {
+    id: 'criques',
+    nameKey: 'world_route_criques',
+    kind: 'rolling',
+    legs: [
+      'seafront-east',
+      'south-coast-east',
+      'east-shore-south',
+      'east-shore-north',
+      'cape-south!',
+      'east-coast!',
+      'south-coast-east!',
+      'seafront-east!',
     ],
   },
   {
