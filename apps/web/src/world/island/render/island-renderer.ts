@@ -29,9 +29,11 @@ import {
   ROW_BANDS,
   SCENERY_BANDS,
   ScatterLayer,
+  UNDERGROWTH_BANDS,
 } from './scatter-layers';
 import { islandUniforms } from './shared';
 import { SKY, skyDome, tintSky } from './sky';
+import { offNode } from './structures';
 import {
   bridgeMeshes,
   buildStructures,
@@ -92,7 +94,9 @@ export class IslandRenderer implements WorldView {
   private readonly field: GrassField;
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
-  private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00011);
+  // A light haze, thicker low down: the far ranges blue in it, and the
+  // far crowns, hazed out, stop at 2.4 km (see scatter-layers.ts)
+  private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00026);
   private readonly scenery: ScatterLayer | null;
   /** The farmland's trees and rows, and its bales */
   private readonly farm: ScatterLayer[] = [];
@@ -248,14 +252,23 @@ export class IslandRenderer implements WorldView {
       this.scene.add(flock);
     }
     if (nature) {
+      // The undergrowth (bushes, shrubs, stones) on its own bands: a few
+      // metres across, it is lost in the distance long before the trees
+      const small = (model: string) => /^(Bush|Shrub|Rock)/.test(model);
       this.scenery = new ScatterLayer(
         nature,
-        island.scenery,
+        island.scenery.filter((p) => !small(p.model)),
         SCENERY_BANDS,
         settle,
       );
       this.scene.add(this.scenery.object);
       this.farm.push(
+        new ScatterLayer(
+          nature,
+          island.scenery.filter((p) => small(p.model)),
+          UNDERGROWTH_BANDS,
+          settle,
+        ),
         new ScatterLayer(nature, island.farmland.trees, ORCHARD_BANDS, settle),
         new ScatterLayer(nature, island.farmland.rows, ROW_BANDS, settle),
       );
@@ -554,7 +567,33 @@ export class IslandRenderer implements WorldView {
     this.render(dtS, this.rider.object.position);
   }
 
-  /** Before the ride: the rider waits at the start, the camera circles */
+  /**
+   * Where the rider waits before the ride: on the start line, under the
+   * start arch on the harbour's seafront, the crowd both sides, in the
+   * right-hand lane, facing out of the town
+   */
+  private startLine() {
+    if (this.startPose) return this.startPose;
+    const at = offNode(this.island.roads, 'harbour', 37, false);
+    if (!at) return null;
+    // offNode heads towards the harbour: the riders leave it
+    const dx = -at.tx;
+    const dz = -at.tz;
+    const x = at.x - dz * 1.4;
+    const z = at.z + dx * 1.4;
+    this.startPose = { x, y: this.roadSurface(x, z, at.y), z, dx, dz };
+    return this.startPose;
+  }
+
+  private startPose: {
+    x: number;
+    y: number;
+    z: number;
+    dx: number;
+    dz: number;
+  } | null = null;
+
+  /** Before the ride: the rider waits on the start line, the camera circles */
   idle(dtS: number, distanceM: number) {
     if (!this.route) return;
     this.orbit += dtS * 0.1;
@@ -565,7 +604,21 @@ export class IslandRenderer implements WorldView {
     // The hub turns round the rider: seen close, at the high detail, alone
     this.rider.setDetail('high');
     this.pack.object.visible = false;
-    const pose = this.placeRider(distanceM, 0, dtS);
+    const start = this.startLine();
+    const pose = start
+      ? { ...start, y: start.y - ROAD_LIFT }
+      : this.placeRider(distanceM, 0, dtS);
+    if (start) {
+      this.rider.object.position.set(start.x, start.y, start.z);
+      this.rider.object.rotation.set(
+        0,
+        -Math.atan2(start.dz, start.dx),
+        0,
+        'YZX',
+      );
+      // A new ride starts the rider afresh on its route
+      this.riderRoute = null;
+    }
     this.rider.update(dtS, 0, 0, 0);
     const angle = Math.atan2(pose.dz, pose.dx) + Math.PI + this.orbit;
     this.camera.position.set(
@@ -584,9 +637,12 @@ export class IslandRenderer implements WorldView {
 
   /** The top of the tarmac at a point on a road, else `fallback` */
   roadSurface(x: number, z: number, fallback: number) {
-    return (
-      (this.island.ground.nearestRoad(x, z)?.height ?? fallback) + ROAD_LIFT
-    );
+    const road =
+      (this.island.ground.nearestRoad(x, z)?.height ?? fallback) + ROAD_LIFT;
+    // On a junction its own surface, which follows each arm's slope, and
+    // lies a centimetre over the roads' ends: the wheels sank into it
+    const paved = this.island.ground.pavedAt(x, z, 0);
+    return paved === null ? road : Math.max(road, paved + ROAD_LIFT + 0.01);
   }
 
   ground(x: number, z: number) {

@@ -185,6 +185,50 @@ export function scatterFans(
       }
     }
   }
+  // The start, on the harbour's seafront: a crowd both sides of the road
+  // round the start arch (see structures.ts, 40 m out), thickest at it
+  const start = roads.find(
+    (road) => road.edge.from === 'harbour' || road.edge.to === 'harbour',
+  );
+  if (start) {
+    const n = start.xs.length;
+    const fromHarbour = (k: number) =>
+      start.edge.from === 'harbour'
+        ? start.distances[k]
+        : start.distances[n - 1] - start.distances[k];
+    for (let k = 1; k + 1 < n; k += 1) {
+      const s = fromHarbour(k);
+      if (s < 16 || s > 110) continue;
+      // Clear of the arch's feet and guy ropes
+      if (Math.abs(s - 40) < 4) continue;
+      const density = 0.95 - smoothstep(45, 110, s) * 0.6;
+      const tx = start.xs[k + 1] - start.xs[k - 1];
+      const tz = start.zs[k + 1] - start.zs[k - 1];
+      const length = Math.hypot(tx, tz) || 1;
+      for (const side of [1, -1])
+        for (let row = 0; row < 2; row += 1) {
+          if (random() > density * (row ? 0.6 : 1)) continue;
+          const nx = (-tz / length) * side;
+          const nz = (tx / length) * side;
+          const offset = ROAD_HALF_WIDTH + 1.5 + row * 1.1 + random() * 0.6;
+          const along = (random() - 0.5) * 2;
+          const x = start.xs[k] + nx * offset + (tx / length) * along;
+          const z = start.zs[k] + nz * offset + (tz / length) * along;
+          if (ground.macro(x, z) < 1.5 || ground.slope(x, z) > 0.4) continue;
+          if (ground.onPad(x, z, 0.3)) continue;
+          if (out.some((p) => Math.hypot(p.x - x, p.z - z) < 0.9)) continue;
+          out.push({
+            model:
+              FAUNA.spectator[Math.floor(random() * FAUNA.spectator.length)],
+            x,
+            y: ground.height(x, z),
+            z,
+            rotation: Math.atan2(-nx, -nz) + (random() - 0.5) * 0.7,
+            scale: 0.94 + random() * 0.12,
+          });
+        }
+    }
+  }
   return out;
 }
 
