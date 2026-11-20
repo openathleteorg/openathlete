@@ -273,6 +273,30 @@ export function scatterScenery(
       else if (r1 < 0.03 + grove * 0.16)
         put(pick(KIT.bush, r2), px, h, pz, turn, 0.7 + r4 * 0.6);
     }
+  // Boulders round each spring's pool, mostly on its uphill side, where
+  // the water comes out from under them
+  for (const stream of ground.streams) {
+    if (stream.xs.length < 3) continue;
+    const x0 = stream.xs[0];
+    const z0 = stream.zs[0];
+    const flow = Math.atan2(stream.zs[2] - z0, stream.xs[2] - x0);
+    const r = stream.widths[0] / 2 + 1.6;
+    for (let b = 0; b < 6; b += 1) {
+      // Spread over the back half, away from where the water runs off
+      const angle = flow + Math.PI + (b / 5 - 0.5) * Math.PI * 1.3;
+      const d = r + random() * 1.4;
+      const px = x0 + Math.cos(angle) * d;
+      const pz = z0 + Math.sin(angle) * d;
+      put(
+        pick(KIT.rock, random()),
+        px,
+        ground.height(px, pz) - 0.2,
+        pz,
+        random() * Math.PI * 2,
+        0.9 + random() * 1.3 + (b % 3 === 1 ? 0.9 : 0),
+      );
+    }
+  }
   return placements;
 }
 
@@ -321,6 +345,8 @@ export function scatterFarmland(
     if (ground.roadDistance(x, z) < 6.5 + margin) return false;
     const stream = ground.nearestStream(x, z);
     if (stream && stream.distance < stream.width / 2 + 6 + margin) return false;
+    // Nor down the sides of a stream's valley
+    if (ground.inStreamValley(x, z, margin)) return false;
     return ground.macro(x, z) > 3;
   };
   for (let j = -half; j < half; j += 1)

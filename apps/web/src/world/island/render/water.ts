@@ -228,9 +228,7 @@ export function streamMesh(streams: Stream[], ground: Ground): THREE.Mesh {
       const width = stream.widths[k];
       // A little past the bed's edge, over the flat shore (see Ground):
       // the last of it fades out over the wet pebbles
-      // Drawn to a point at the spring
-      const tip = Math.min(1, stream.distances[k] / 10);
-      const half = (width / 2 + 0.9) * (0.1 + 0.9 * tip);
+      const half = width / 2 + 0.9;
       const y = Ground.waterLevel(stream.beds[k], width);
       // How steeply the bed drops here, over ±4 m
       const a2 = Math.max(0, k - 2);
@@ -254,6 +252,29 @@ export function streamMesh(streams: Stream[], ground: Ground): THREE.Mesh {
         const i = first + k * 2;
         indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
       }
+    }
+    // The spring's pool: a disc rounding off the ribbon's square head,
+    // still water (no flow), its rim the bed's edge
+    const r = stream.widths[0] / 2 + 0.9;
+    const y = Ground.waterLevel(stream.beds[0], stream.widths[0]);
+    const centre = positions.length / 3;
+    const pushPoint = (x: number, z: number, u: number) => {
+      positions.push(x, y, z);
+      uvs.push(u, stream.distances[0]);
+      flows.push(0);
+      coarse.push(ground.macro(x, z) + 0.15);
+    };
+    pushPoint(stream.xs[0], stream.zs[0], 0);
+    const rim = 24;
+    for (let a = 0; a <= rim; a += 1) {
+      const angle = (a / rim) * Math.PI * 2;
+      pushPoint(
+        stream.xs[0] + Math.cos(angle) * r,
+        stream.zs[0] + Math.sin(angle) * r,
+        r / (stream.widths[0] / 2),
+      );
+      // Wound to face up
+      if (a > 0) indices.push(centre, centre + a + 1, centre + a);
     }
   }
   const geometry = new THREE.BufferGeometry();

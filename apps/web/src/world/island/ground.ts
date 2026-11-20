@@ -324,6 +324,22 @@ export class Ground {
     return best;
   }
 
+  /**
+   * Whether a point is in a stream's channel or on the banks it cut, or
+   * within `margin` m of them: no place to build or park, the ground
+   * falling away into the valley
+   */
+  inStreamValley(x: number, z: number, margin = 0): boolean {
+    const stream = this.nearestStream(x, z);
+    if (!stream) return false;
+    const depth = Math.max(0, this.macro(x, z) - stream.bed);
+    const banks = Math.min(
+      STREAM_BANK_MAX,
+      Math.max(streamBank(stream.width), depth * STREAM_BANK_SLOPE),
+    );
+    return stream.distance < stream.width / 2 + STREAM_SHORE + banks + margin;
+  }
+
   /** The ground's normal as the coarse relief has it */
   coarseNormal(x: number, z: number): [number, number, number] {
     const e = 10;

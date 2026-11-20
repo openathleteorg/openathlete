@@ -205,6 +205,7 @@ export function planVillages(
           const { height, road, stream } = ground.probe(px, pz);
           if (road < street) return false;
           if (stream && stream.distance < stream.width / 2 + 8) return false;
+          if (ground.inStreamValley(px, pz, 2)) return false;
           if (ground.macro(px, pz) < 1.5 || height < 1.2) return false;
         }
       return true;
@@ -553,7 +554,11 @@ export function planVillages(
             const along = FRONT + 4.6 + random();
             const vx = p.x + nx * along + p.tx * u;
             const vz = p.z + nz * along + p.tz * u;
-            if (free(vx, vz, 2.4) && ground.slope(vx, vz) < 0.2) {
+            if (
+              free(vx, vz, 2.4) &&
+              ground.slope(vx, vz) < 0.2 &&
+              !ground.inStreamValley(vx, vz, 3)
+            ) {
               out.props.push({
                 model: `Car_${Math.floor(random() * CAR_COLOURS.length)}`,
                 x: vx,

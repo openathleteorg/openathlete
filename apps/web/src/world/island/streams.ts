@@ -323,13 +323,17 @@ export function traceStreams(
         heights[(j + 1) * size + i + 1] * u * v;
       const drained = area[cells[Math.min(cells.length - 1, k)]];
       // Wider as the catchment grows: 3.5 m at the source, 9 m at the
-      // mouth; a trickle at the spring itself, widening over 40 m (it
-      // began full width, cut square across)
+      // mouth. At the spring, a round pool the water wells up into, then
+      // a trickle out of it, widening over 40 m (it began full width, cut
+      // square across)
       const along = (points.length / 4) * SPACING;
-      const spring = 0.3 + 0.7 * Math.min(1, along / 40) ** 0.8;
+      const trickle = 0.3 + 0.7 * Math.min(1, along / 40) ** 0.8;
+      const pool = 1 - Math.min(1, Math.max(0, (along - 3) / 11)) ** 2;
       const width =
         Math.min(9, 3.5 + 2.6 * Math.sqrt((drained * cell * cell) / 1e6)) *
-        spring;
+          trickle *
+          (1 - pool) +
+        SPRING_POOL * pool;
       bed = Math.min(bed, h - 0.9 - width * 0.12);
       points.push(
         Math.round(x * 10) / 10,
@@ -527,6 +531,52 @@ function clearOfRoads(line: [number, number][], roads: RoadIndex) {
     const entry = before?.side ?? after?.side ?? 1;
     const exit = after?.side ?? entry;
     const middle = Math.floor((start + end) / 2);
+    // Crossing over: straight across, square to the road where the line
+    // met it. Pushed aside up to the crossing, it ran along the road's
+    // bank, buried in it, and turned under it at a right angle
+    if (entry !== exit && start > 0 && end < line.length) {
+      let cross = middle;
+      let least = Infinity;
+      for (let i = start; i < end; i += 1) {
+        const near = roads.nearest(line[i][0], line[i][1]);
+        if (near && near.d < least) {
+          least = near.d;
+          cross = i;
+        }
+      }
+      const near = roads.nearest(line[cross][0], line[cross][1])!;
+      const a: [number, number] = [
+        near.fx + near.nx * entry * ROAD_CLEARANCE,
+        near.fz + near.nz * entry * ROAD_CLEARANCE,
+      ];
+      const b: [number, number] = [
+        near.fx + near.nx * exit * ROAD_CLEARANCE,
+        near.fz + near.nz * exit * ROAD_CLEARANCE,
+      ];
+      const path = [line[start - 1], a, b, line[end]];
+      const lengths = [0];
+      for (let i = 1; i < path.length; i += 1)
+        lengths.push(
+          lengths[i - 1] +
+            Math.hypot(
+              path[i][0] - path[i - 1][0],
+              path[i][1] - path[i - 1][1],
+            ),
+        );
+      const total = lengths[lengths.length - 1];
+      for (let i = start; i < end; i += 1) {
+        const want = ((i - start + 1) / (end - start + 1)) * total;
+        let seg = 1;
+        while (seg < path.length - 1 && lengths[seg] < want) seg += 1;
+        const t =
+          (want - lengths[seg - 1]) / (lengths[seg] - lengths[seg - 1] || 1);
+        out[i] = [
+          path[seg - 1][0] + (path[seg][0] - path[seg - 1][0]) * t,
+          path[seg - 1][1] + (path[seg][1] - path[seg - 1][1]) * t,
+        ];
+      }
+      continue;
+    }
     for (let i = start; i < end; i += 1) {
       const near = roads.nearest(line[i][0], line[i][1]);
       if (!near) continue;
@@ -565,9 +615,11 @@ export const streamBank = (width: number) => 1.5 + width * 0.35;
 /**
  * A bed cut deeper than its banks allow opens into a small valley instead:
  * banks this many metres wide per metre of depth, up to STREAM_BANK_MAX
+ * (wide enough that a stream cutting 20 m through a rise runs in a valley
+ * with sloping sides, not down a shaft)
  */
 export const STREAM_BANK_SLOPE = 1.5;
-export const STREAM_BANK_MAX = 18;
+export const STREAM_BANK_MAX = 40;
 
 export function findCrossings(
   streams: Stream[],
@@ -661,6 +713,9 @@ export function findCrossings(
 
 /** How steeply a lowered bed climbs back to its own upstream, m per m */
 const UPSTREAM_CLIMB = 0.3;
+
+/** The pool at a stream's spring, m across */
+export const SPRING_POOL = 5.5;
 
 /** Water this far under a road at the least, m: under a bridge's arch */
 export const UNDER_ROAD_CLEARANCE = 2.4;
