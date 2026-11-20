@@ -219,6 +219,20 @@ export function SettingsPanel({
             </Tabs.List>
             <div className="min-h-0 flex-1 overflow-y-auto px-[clamp(18px,3vw,30px)] py-2">
               <Tabs.Content value="ride">
+                <Row
+                  title={m.world_setting_others()}
+                  detail={m.world_setting_others_detail()}
+                >
+                  {(labelId) => (
+                    <Switch
+                      aria-labelledby={labelId}
+                      checked={settings.rideWithOthers}
+                      onCheckedChange={(rideWithOthers) =>
+                        updateSettings({ rideWithOthers })
+                      }
+                    />
+                  )}
+                </Row>
                 <RideSettings settings={settings} riderMassKg={riderMassKg} />
               </Tabs.Content>
               <Tabs.Content value="display">

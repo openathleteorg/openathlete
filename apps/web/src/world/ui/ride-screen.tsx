@@ -6,12 +6,14 @@ import { Ambience } from '../ambience';
 import type { SensorSlot } from '../devices/sensor-hub';
 import { sensorHub, useHub } from '../hub';
 import type { RoadLine } from '../island/island-data';
+import { WorldNet } from '../net/world-net';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideRecord, RideRecorder } from '../record/recorder';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { RollingAverage, TargetTally } from '../ride/ride-stats';
+import { Traffic } from '../ride/traffic';
 import { TrainerDirector } from '../ride/trainer-director';
-import type { Route } from '../route/route';
+import { type Route, routeLength } from '../route/route';
 import type { WorldView } from '../scene/world-view';
 import { getSettings, updateSettings, useSettings } from '../settings';
 import { playBlockDone, playCountdown } from '../sounds';
@@ -66,6 +68,10 @@ interface HudState {
   power3sW: number | null;
   session: ErgSessionState | null;
   band: [number, number] | null;
+  /** The share of drag the riders ahead take away, 0 to 0.35 */
+  draft: number;
+  /** Real riders on the route */
+  others: number;
 }
 
 /** Keys the HUD answers, unless the rider is typing or in a dialog */
@@ -83,6 +89,7 @@ function isForTheHud(event: KeyboardEvent): boolean {
  */
 export function RideScreen({
   route,
+  routeId,
   roads,
   renderer,
   flat = false,
@@ -93,6 +100,8 @@ export function RideScreen({
   onEnd,
 }: {
   route: Route;
+  /** Its id: the riders on it meet */
+  routeId: string;
   /** The island's roads, for the map of what lies ahead */
   roads: RoadLine[];
   /** Draws the world; null without WebGL, the HUD goes on alone */
@@ -107,7 +116,29 @@ export function RideScreen({
   onEnd: (outcome: RideOutcome) => void;
 }) {
   const { metrics, control, slots } = useHub();
-  const { minimalHud } = useSettings();
+  const { minimalHud, rideWithOthers, look } = useSettings();
+
+  // The other riders on the route, on the instance's own server
+  const net = useRef<WorldNet | null>(null);
+  const lookRef = useRef(look);
+  lookRef.current = look;
+  useEffect(() => {
+    if (!rideWithOthers) return;
+    const link = new WorldNet(routeId, lookRef.current);
+    net.current = link;
+    // For scripted reviews of riding together
+    if (import.meta.env.DEV)
+      (window as { __worldNet?: WorldNet }).__worldNet = link;
+    return () => {
+      link.dispose();
+      net.current = null;
+    };
+  }, [routeId, rideWithOthers]);
+  useEffect(() => {
+    net.current?.setLook(look);
+  }, [look]);
+  /** The road shared without the 3D world: the draft from real riders */
+  const flatTraffic = useRef(new Traffic());
   const plan = workout?.plan ?? null;
 
   const ride = useRef<RideState>(initialRide());
@@ -131,6 +162,8 @@ export function RideScreen({
     power3sW: null,
     session: session.current,
     band: null,
+    draft: 0,
+    others: 0,
   }));
   const [isPaused, setPaused] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -218,10 +251,44 @@ export function RideScreen({
           second = { energy: 0, time: 0 };
         }
       }
+      const others = net.current?.riders() ?? [];
+      // The draft: from the 3D world's road, everyone on it; without it,
+      // from the real riders alone
+      let drag = rendererRef.current?.draftFactor?.();
+      if (drag === undefined) {
+        const traffic = flatTraffic.current;
+        traffic.setLap(route.loop ? routeLength(route) : null);
+        traffic.update(
+          [
+            {
+              id: 'player',
+              kind: 'player',
+              distance: ride.current.distanceM,
+              speed: ride.current.speedMs,
+              home: 0,
+            },
+            ...others.map((other) => ({
+              id: other.id,
+              kind: 'remote' as const,
+              distance: other.distance,
+              speed: other.speed,
+              home: 0,
+            })),
+          ],
+          dt,
+        );
+        drag = traffic.draft('player');
+      }
       if (!paused.current) {
         const power = live.powerW ?? 0;
         const before = ride.current.distanceM;
-        ride.current = advanceRide(ride.current, route, rider, power, dt);
+        ride.current = advanceRide(ride.current, route, rider, power, dt, drag);
+        net.current?.send(
+          ride.current.distanceM,
+          ride.current.speedMs,
+          power,
+          live.cadenceRpm ?? 0,
+        );
         power3s.current.push(dt, power);
         let band: [number, number] | null = null;
         if (plan && session.current) {
@@ -262,6 +329,7 @@ export function RideScreen({
         speedMs: paused.current ? 0 : ride.current.speedMs,
         cadenceRpm: paused.current ? 0 : (live.cadenceRpm ?? 0),
         grade: ride.current.grade,
+        others,
       });
       if (paused.current) ambience.current?.hush();
       else if (rendererRef.current)
@@ -279,6 +347,8 @@ export function RideScreen({
           session: session.current,
           band:
             plan && session.current ? targetBand(plan, session.current) : null,
+          draft: 1 - drag,
+          others: others.length,
         });
       }
       frame = requestAnimationFrame(loop);
@@ -535,6 +605,22 @@ export function RideScreen({
                     </span>
                   </div>
                 </div>
+                {(hud.draft > 0.03 || hud.others > 0) && (
+                  <div className="flex flex-wrap justify-end gap-[0.5em]">
+                    {hud.draft > 0.03 && (
+                      <Chip tone="mint" dot className="bg-[var(--w-panel)]">
+                        {m.world_hud_draft({
+                          percent: Math.round(hud.draft * 100),
+                        })}
+                      </Chip>
+                    )}
+                    {hud.others > 0 && (
+                      <Chip tone="sky" className="bg-[var(--w-panel)]">
+                        {m.world_hud_riders({ count: hud.others })}
+                      </Chip>
+                    )}
+                  </div>
+                )}
                 <MomentStack moments={moments} />
               </div>
             </div>

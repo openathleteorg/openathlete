@@ -22,6 +22,8 @@ const settingsSchema = z.object({
   look: lookSchema.catch(DEFAULT_LOOK),
   sounds: z.boolean().catch(false),
   minimalHud: z.boolean().catch(false),
+  /** Ride with the others on the same route, and be seen by them */
+  rideWithOthers: z.boolean().catch(true),
   /** The light of the ride: the sun's place in the sky */
   light: z.enum(['morning', 'afternoon', 'evening']).catch('afternoon'),
   /** The island route ridden, as chosen in the hub */

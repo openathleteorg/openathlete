@@ -243,6 +243,7 @@ export function WorldPage() {
           {phase === 'riding' && !worldPending && (
             <RideScreen
               route={route}
+              routeId={route.definition.id}
               roads={network?.roads ?? []}
               renderer={renderer}
               flat={flat}

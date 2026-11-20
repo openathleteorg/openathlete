@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import type { Surroundings } from '../../ambience';
+import type { RemoteRider } from '../../net/world-net';
 import type { RiderLook } from '../../rider/look';
 import { smoothstep } from '../../scene/random';
 import { WorldRider } from '../../scene/world-rider';
@@ -409,7 +410,9 @@ export class IslandRenderer implements WorldView {
     const ease = (rate: number) => (dtS > 0 ? 1 - Math.exp(-dtS * rate) : 1);
     // The pose is on the riding line, already in the lane (see
     // route-follower.ts): the bike points along it
-    const travel = pose.heading;
+    // Turned a little the way the player drifts across the road, passing
+    const drift = this.pack.playerDrift();
+    const travel = pose.heading + Math.atan2(drift, Math.max(1.5, speedMs));
     if (this.riderHeading === null) {
       this.riderHeading = travel;
       this.riderLean = 0;
@@ -430,7 +433,10 @@ export class IslandRenderer implements WorldView {
     this.riderPitch += (Math.atan(pose.grade) - this.riderPitch) * ease(4);
     const dx = Math.cos(this.riderHeading);
     const dz = Math.sin(this.riderHeading);
-    const { x, z } = pose;
+    // Across the riding line by the player's place on the road (see traffic)
+    const across = this.pack.playerOffset();
+    const x = pose.x - Math.sin(pose.heading) * across;
+    const z = pose.z + Math.cos(pose.heading) * across;
     // On the tarmac where the bike is: the road's own height there, not
     // the profile's at the distance ridden (the riding line runs a little
     // ahead or behind it, a few centimetres up or down on a climb)
@@ -507,6 +513,7 @@ export class IslandRenderer implements WorldView {
     route: IslandRoute,
     distanceM: number,
     speedMs: number,
+    others: RemoteRider[] = [],
   ) {
     const look = this.rider.currentLook;
     this.pack.object.visible = true;
@@ -518,6 +525,8 @@ export class IslandRenderer implements WorldView {
         speedMs,
         look,
         this.rider.bikeModel,
+        others,
+        this.camera,
       );
   }
 
@@ -529,7 +538,7 @@ export class IslandRenderer implements WorldView {
     this.rider.setDetail('game');
     const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
     this.rider.update(dtS, view.cadenceRpm, view.speedMs, view.grade);
-    this.ridePack(dtS, this.route, view.distanceM, view.speedMs);
+    this.ridePack(dtS, this.route, view.distanceM, view.speedMs, view.others);
     // Close behind and a little above, as a game's chase camera: the rider
     // fills the lower third, the road ahead stays in view
     const desired = new THREE.Vector3(
@@ -642,6 +651,11 @@ export class IslandRenderer implements WorldView {
     this.camera.lookAt(pose.x, pose.y + 0.9, pose.z);
     this.cameraPlaced = false;
     this.render(dtS, this.rider.object.position);
+  }
+
+  /** The drag left to the player by the riders ahead: 1 riding alone */
+  draftFactor() {
+    return this.pack.playerDraft();
   }
 
   /** The top of the tarmac at a point on a road, else `fallback` */
