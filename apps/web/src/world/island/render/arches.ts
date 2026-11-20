@@ -4,220 +4,115 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { islandUniforms } from './shared';
 
 /**
- * The arches over the road, as at a real race: inflatable. One fat tube of
- * printed fabric up a leg, round a soft corner, across the road and down
- * the other leg, pinched at the seams between its chambers, its feet held
- * by ballast bags and guy ropes, swaying a little in the wind. What it
- * marks shows in its colours, from afar:
+ * The arches over the road, as at a real race: inflatable. One round tube
+ * of fabric up a leg, across a cut corner, along the beam and down the
+ * other leg, standing in black ballast blocks, held by guy ropes, swaying
+ * a little in the wind. Its words are printed on it sharp, each on its own
+ * decal following the tube's curve: the beam's, the corners', the legs'.
+ * What it marks shows in its colours, from afar:
  * - the top of a col (KOM): white with red polka dots;
- * - a sprint: green, white chevrons;
+ * - a sprint: green;
  * - the start: race yellow, night-blue lettering.
  */
 export type ArchKind = 'kom' | 'sprint' | 'start';
 
-const STYLE: Record<
-  ArchKind,
-  {
-    /** On the beam, both faces */
-    label: string;
-    /** Up the legs */
-    side: string;
-    fabric: string;
-    ink: string;
-    pattern: 'dots' | 'chevrons' | 'none';
-    patternColour: string;
-    /** The ballast bags and the line on the road */
-    base: number;
-    line: number;
-  }
-> = {
+interface ArchStyle {
+  /** On the beam and the cut corners, both faces */
+  label: string;
+  /** Along the legs */
+  side: string;
+  fabric: string;
+  ink: string;
+  /** Behind the words, where the fabric is patterned */
+  plate: string | null;
+  dots: string | null;
+  line: number;
+}
+
+const STYLE: Record<ArchKind, ArchStyle> = {
   kom: {
     label: 'KOM',
     side: 'MEILLEUR GRIMPEUR',
-    fabric: '#fbf9f4',
+    fabric: '#f7f5ef',
     ink: '#d4202c',
-    pattern: 'dots',
-    patternColour: '#e2343f',
-    base: 0x2a2a30,
+    plate: '#f7f5ef',
+    dots: '#dd2b35',
     line: 0xd4202c,
   },
   sprint: {
     label: 'SPRINT',
     side: 'OPENATHLETE',
-    fabric: '#1fae55',
+    fabric: '#1c9e4e',
     ink: '#ffffff',
-    pattern: 'chevrons',
-    patternColour: '#3cc96f',
-    base: 0x23262c,
+    plate: null,
+    dots: null,
     line: 0xf6f4ee,
   },
   start: {
     label: 'START',
     side: 'OPENATHLETE',
-    fabric: '#f7c815',
-    ink: '#13205f',
-    pattern: 'none',
-    patternColour: '#f7c815',
-    base: 0x23262c,
+    fabric: '#f6c512',
+    ink: '#14205c',
+    plate: null,
+    dots: null,
     line: 0xf6f4ee,
   },
 };
 
-/** The tube's centre line: up the left leg, across, down the right one */
-function centreLine(half: number, height: number, corner: number) {
-  const path = new THREE.CurvePath<THREE.Vector2>();
-  const v = (x: number, y: number) => new THREE.Vector2(x, y);
-  path.add(new THREE.LineCurve(v(-half, 0), v(-half, height - corner)));
-  path.add(
-    new THREE.QuadraticBezierCurve(
-      v(-half, height - corner),
-      v(-half, height),
-      v(-half + corner, height),
-    ),
-  );
-  path.add(
-    new THREE.LineCurve(v(-half + corner, height), v(half - corner, height)),
-  );
-  path.add(
-    new THREE.QuadraticBezierCurve(
-      v(half - corner, height),
-      v(half, height),
-      v(half, height - corner),
-    ),
-  );
-  path.add(new THREE.LineCurve(v(half, height - corner), v(half, 0)));
-  return path;
-}
+/** The tube's radius, m */
+const RADIUS = 0.6;
+/** The beam's centre line above the road, m */
+const HEIGHT = 6.4;
+/** How much of the legs and the beam the cut corners take, m */
+const CORNER = 1.5;
+/** The short bends where the straight pieces meet, m either side */
+const BEND = 0.45;
 
 /**
- * The printed fabric, unrolled: u along the tube (from the left foot), v
- * round it from its inner side; the front faces +z at v = 0.25, the back
- * at v = 0.75
+ * The tube's centre line: up the left leg, across the cut corner, along
+ * the beam, the other corner, down the right leg, a short bend at each
+ * joint. Its straight pieces, as [start, end] in metres along it
  */
-function fabricTexture(
-  kind: ArchKind,
-  length: number,
-  around: number,
-  legLength: number,
-) {
-  const style = STYLE[kind];
-  const width = 4096;
-  const height = Math.round((width / length) * around);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const c = canvas.getContext('2d')!;
-  const perMetre = width / length;
-  c.fillStyle = style.fabric;
-  c.fillRect(0, 0, width, height);
-  // The pattern all over
-  c.fillStyle = style.patternColour;
-  if (style.pattern === 'dots') {
-    // A row down the middle of each face, never across an edge
-    const step = 0.9 * perMetre;
-    for (const [k, face] of [0, 0.25, 0.5, 0.75, 1].entries())
-      for (let x = (k % 2) * step * 0.5; x < width + step; x += step) {
-        c.beginPath();
-        c.arc(
-          x,
-          face * height,
-          Math.min(step * 0.24, height * 0.04),
-          0,
-          Math.PI * 2,
-        );
-        c.fill();
-      }
-  } else if (style.pattern === 'chevrons') {
-    const step = 0.9 * perMetre;
-    c.globalAlpha = 0.8;
-    for (let x = -step; x < width + step; x += step) {
-      c.beginPath();
-      c.moveTo(x, 0);
-      c.lineTo(x + step * 0.35, 0);
-      c.lineTo(x + step * 0.75, height / 2);
-      c.lineTo(x + step * 0.35, height);
-      c.lineTo(x, height);
-      c.lineTo(x + step * 0.4, height / 2);
-      c.closePath();
-      c.fill();
-    }
-    c.globalAlpha = 1;
+function centreLine(half: number) {
+  const v = (x: number, y: number) => new THREE.Vector2(x, y);
+  const corners = [
+    v(-half, 0),
+    v(-half, HEIGHT - CORNER),
+    v(-half + CORNER, HEIGHT),
+    v(half - CORNER, HEIGHT),
+    v(half, HEIGHT - CORNER),
+    v(half, 0),
+  ];
+  const path = new THREE.CurvePath<THREE.Vector2>();
+  const straights: [number, number][] = [];
+  let from = corners[0];
+  let s = 0;
+  for (let i = 1; i < corners.length; i += 1) {
+    const at = corners[i];
+    const last = i === corners.length - 1;
+    const into = at
+      .clone()
+      .sub(corners[i - 1])
+      .normalize();
+    const a = last ? at : at.clone().addScaledVector(into, -BEND);
+    const line = new THREE.LineCurve(from, a);
+    path.add(line);
+    straights.push([s, s + line.getLength()]);
+    s += line.getLength();
+    if (last) break;
+    const out = corners[i + 1].clone().sub(at).normalize();
+    const b = at.clone().addScaledVector(out, BEND);
+    const bend = new THREE.QuadraticBezierCurve(a, at, b);
+    path.add(bend);
+    s += bend.getLength();
+    from = b;
   }
-  // A plate under each word, so it reads over the pattern
-  const plate = (x: number, y: number, w: number, h: number) => {
-    c.fillStyle = style.fabric;
-    c.beginPath();
-    c.roundRect(x - w / 2, y - h / 2, w, h, h * 0.3);
-    c.fill();
-  };
-  const word = (
-    text: string,
-    x: number,
-    y: number,
-    size: number,
-    maxWidth: number,
-    turn: number,
-  ) => {
-    c.save();
-    c.translate(x, y);
-    c.rotate(turn);
-    c.font = `900 ${size}px Fredoka, Geist, sans-serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    const w = c.measureText(text).width;
-    const squeeze = Math.min(1, maxWidth / w);
-    if (style.pattern !== 'none')
-      plate(0, 0, w * squeeze + size * 0.6, size * 1.15);
-    c.scale(squeeze, 1);
-    c.fillStyle = style.ink;
-    c.fillText(text, 0, size * 0.04);
-    c.restore();
-  };
-  // The words run along the tube, their tops to the arch's outside: up
-  // the left leg, across, down the right one. Seen from behind, u runs
-  // the other way and the outside is up the canvas: turned half round
-  // Big: the words fill the faces, as on a real race's arch
-  const size = Math.min(height * 0.2, 1.2 * perMetre);
-  const legSize = Math.min(height * 0.16, 0.85 * perMetre);
-  const beam = (length - 2 * legLength) * perMetre;
-  for (const [y, turn] of [
-    [height * 0.25, 0],
-    [height * 0.75, Math.PI],
-  ] as const) {
-    word(style.label, width / 2, y, size, beam * 0.8, turn);
-    for (const x of [
-      legLength * 0.5 * perMetre,
-      width - legLength * 0.5 * perMetre,
-    ])
-      word(style.side, x, y, legSize, legLength * 0.8 * perMetre, turn);
-  }
-  // The welded seams along the edges between the faces
-  c.strokeStyle = 'rgba(0, 0, 0, 0.12)';
-  c.lineWidth = Math.max(2, perMetre * 0.025);
-  for (const y of [
-    height / 8,
-    (height * 3) / 8,
-    (height * 5) / 8,
-    (height * 7) / 8,
-  ]) {
-    c.beginPath();
-    c.moveTo(0, y);
-    c.lineTo(width, y);
-    c.stroke();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  texture.wrapT = THREE.RepeatWrapping;
-  // The canvas's rows are v as laid out above, not turned upside down
-  texture.flipY = false;
-  return texture;
+  return { path, straights };
 }
 
 /** The fabric sways: the higher, the more, each arch at its own phase */
 const SWAY = /* glsl */ `
 {
-  vec4 placed = modelMatrix * vec4(transformed, 1.0);
   float lift = clamp(transformed.y / 6.5, 0.0, 1.0);
   float phase = modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.21;
   float sway = sin(uArchTime * 1.3 + phase) * 0.6 + sin(uArchTime * 2.9 + phase * 1.7) * 0.4;
@@ -226,12 +121,7 @@ const SWAY = /* glsl */ `
 }
 `;
 
-function fabricMaterial(map: THREE.Texture) {
-  const material = new THREE.MeshStandardMaterial({
-    map,
-    roughness: 0.62,
-    metalness: 0,
-  });
+function swaying(material: THREE.MeshStandardMaterial, key: string) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uArchTime = islandUniforms.uTime;
     shader.vertexShader = shader.vertexShader
@@ -241,99 +131,210 @@ function fabricMaterial(map: THREE.Texture) {
       )
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}`);
   };
-  material.customProgramCacheKey = () => 'arch-fabric';
+  material.customProgramCacheKey = () => key;
   return material;
 }
 
+/** The fabric's own print: plain, or polka dots; u along, v round */
+function fabricTexture(style: ArchStyle, length: number) {
+  const perMetre = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(length * perMetre);
+  canvas.height = Math.round(2 * Math.PI * RADIUS * perMetre);
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = style.fabric;
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  if (style.dots) {
+    c.fillStyle = style.dots;
+    const step = 0.85 * perMetre;
+    const rows = Math.max(1, Math.round(canvas.height / step));
+    const dy = canvas.height / rows;
+    for (let r = 0; r < rows; r += 1)
+      for (let x = (r % 2) * step * 0.5; x < canvas.width + step; x += step) {
+        c.beginPath();
+        c.arc(x, (r + 0.5) * dy, step * 0.2, 0, Math.PI * 2);
+        c.fill();
+      }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.flipY = false;
+  return texture;
+}
+
 /**
- * The tube: a boxy section with rounded edges, wider across the road than
- * deep, smooth and taut, swept along the centre line
+ * A point on the tube's surface `s` m along it, `angle` round from the
+ * arch's outside (towards the front, +z, at a quarter turn)
  */
-function tube(path: THREE.CurvePath<THREE.Vector2>, legLength: number) {
-  const length = path.getLength();
-  const along = Math.ceil(length / 0.12);
-  const round = 64;
+function onTube(
+  path: THREE.CurvePath<THREE.Vector2>,
+  length: number,
+  s: number,
+  angle: number,
+  radius: number,
+  out: THREE.Vector3,
+) {
+  const t = Math.min(1, Math.max(0, s / length));
+  const point = path.getPointAt(t);
+  const tangent = path.getTangentAt(t);
+  // In the arch's plane, square to the line: its outside
+  const nx = -tangent.y;
+  const ny = tangent.x;
+  const cos = Math.cos(angle) * radius;
+  return out.set(
+    point.x + nx * cos,
+    point.y + ny * cos,
+    Math.sin(angle) * radius,
+  );
+}
+
+/**
+ * A strip of the tube's surface, from `s0` to `s1` m along it and from
+ * angle `a0` to `a1` round it, `lift` m outside it; u along, v round
+ */
+function sweep(
+  path: THREE.CurvePath<THREE.Vector2>,
+  length: number,
+  s0: number,
+  s1: number,
+  a0: number,
+  a1: number,
+  lift: number,
+  step: number,
+  round: number,
+) {
+  const along = Math.max(2, Math.ceil((s1 - s0) / step));
   const positions: number[] = [];
+  const normals: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const point = new THREE.Vector2();
-  const tangent = new THREE.Vector2();
-  // The section's points evenly spaced round it, as on the beam: printed
-  // shapes keep their proportions, where even angles crowded the flat
-  // faces and stretched what was printed on them
-  const section = (angle: number, a: number, b: number) => {
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    // A superellipse: flat faces, rounded edges
-    return [
-      Math.sign(cos) * Math.abs(cos) ** 0.3 * a,
-      Math.sign(sin) * Math.abs(sin) ** 0.3 * b,
-    ];
-  };
-  const fine = 720;
-  const lengths = [0];
-  for (let k = 1; k <= fine; k += 1) {
-    const [x0, y0] = section(((k - 1) / fine) * Math.PI * 2, 0.95, 0.6);
-    const [x1, y1] = section((k / fine) * Math.PI * 2, 0.95, 0.6);
-    lengths.push(lengths[k - 1] + Math.hypot(x1 - x0, y1 - y0));
-  }
-  const perimeter = lengths[fine];
-  const angles = Array.from({ length: round + 1 }, (_, j) => {
-    const want = (j / round) * perimeter;
-    let k = 1;
-    while (k < fine && lengths[k] < want) k += 1;
-    const t = (want - lengths[k - 1]) / (lengths[k] - lengths[k - 1] || 1);
-    return ((k - 1 + t) / fine) * Math.PI * 2;
-  });
+  const p = new THREE.Vector3();
+  const centre = new THREE.Vector3();
   for (let i = 0; i <= along; i += 1) {
-    const t = i / along;
-    path.getPointAt(t, point);
-    path.getTangentAt(t, tangent);
-    const s = t * length;
-    // Thicker across the beam than up the legs
-    const beam =
-      THREE.MathUtils.smoothstep(s, legLength - 1, legLength + 1) *
-      THREE.MathUtils.smoothstep(length - s, legLength - 1, legLength + 1);
-    const a = 0.8 + 0.15 * beam;
-    const b = 0.6;
-    // In the arch's plane, square to the line, towards its inside
-    const nx = -tangent.y;
-    const ny = tangent.x;
+    const s = s0 + ((s1 - s0) * i) / along;
+    onTube(path, length, s, 0, 0, centre);
     for (let j = 0; j <= round; j += 1) {
-      const v = j / round;
-      const [fx, fz] = section(angles[j], a, b);
-      positions.push(point.x + nx * fx, point.y + ny * fx, fz);
-      uvs.push(t, v);
+      onTube(path, length, s, a0 + ((a1 - a0) * j) / round, RADIUS + lift, p);
+      positions.push(p.x, p.y, p.z);
+      const n = p.clone().sub(centre).normalize();
+      normals.push(n.x, n.y, n.z);
+      uvs.push(i / along, j / round);
     }
   }
   for (let i = 0; i < along; i += 1)
     for (let j = 0; j < round; j += 1) {
-      const p = i * (round + 1) + j;
-      const q = p + round + 1;
-      indices.push(p, q, p + 1, q, q + 1, p + 1);
+      const a = i * (round + 1) + j;
+      const b = a + round + 1;
+      indices.push(a, a + 1, b, b, a + 1, b + 1);
     }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(
     'position',
     new THREE.Float32BufferAttribute(positions, 3),
   );
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  // Facing out: flip if the sweep turned it inside out
-  const normals = geometry.getAttribute('normal');
-  const first = new THREE.Vector3().fromBufferAttribute(
-    normals,
-    Math.floor(round / 4),
-  );
-  if (first.z < 0) {
+  // Facing out, whichever way the sweep turned: the first triangle,
+  // (a, a + 1, b), against the surface's outward normal there
+  const at = (k: number) =>
+    new THREE.Vector3(
+      positions[k * 3],
+      positions[k * 3 + 1],
+      positions[k * 3 + 2],
+    );
+  const a = at(0);
+  const face = at(1)
+    .sub(a)
+    .cross(at(round + 1).sub(a))
+    .dot(new THREE.Vector3(normals[0], normals[1], normals[2]));
+  if (face < 0) {
     for (let k = 0; k < indices.length; k += 3)
       [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
     geometry.setIndex(indices);
-    geometry.computeVertexNormals();
   }
-  // The texture's height in metres: once round the beam
-  return { geometry, length, around: perimeter };
+  return geometry;
+}
+
+/**
+ * A word printed on the tube, sharp: its own texture on a strip of the
+ * surface, from `s0` to `s1` m along it and `spread` radians either side
+ * of `angle`. Its letters' tops to the arch's outside. On the back the
+ * line runs the other way under the reader's eyes: the word drawn half
+ * round
+ */
+function decal(
+  path: THREE.CurvePath<THREE.Vector2>,
+  length: number,
+  s0: number,
+  s1: number,
+  angle: number,
+  spread: number,
+  text: string,
+  style: ArchStyle,
+  back: boolean,
+) {
+  const perMetre = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round((s1 - s0) * perMetre);
+  canvas.height = Math.round(2 * spread * RADIUS * perMetre);
+  const c = canvas.getContext('2d')!;
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  if (back) {
+    c.translate(canvas.width, canvas.height);
+    c.rotate(Math.PI);
+  }
+  const size = canvas.height * 0.86;
+  c.font = `900 ${size}px Geist, "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const measured = c.measureText(text).width;
+  const squeeze = Math.min(1, (canvas.width * 0.9) / measured);
+  if (style.plate) {
+    const w = measured * squeeze + size * 0.7;
+    const h = canvas.height * 0.94;
+    c.fillStyle = style.plate;
+    c.beginPath();
+    c.roundRect((canvas.width - w) / 2, (canvas.height - h) / 2, w, h, h * 0.3);
+    c.fill();
+  }
+  c.translate(canvas.width / 2, canvas.height / 2 + size * 0.05);
+  c.scale(squeeze, 1);
+  c.fillStyle = style.ink;
+  c.fillText(text, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.flipY = false;
+  // v = 0 at angle - spread: the arch's outside on the front, its inside
+  // on the back, where the word is drawn half round
+  const geometry = sweep(
+    path,
+    length,
+    s0,
+    s1,
+    angle - spread,
+    angle + spread,
+    0.006,
+    0.1,
+    12,
+  );
+  const material = swaying(
+    new THREE.MeshStandardMaterial({
+      map: texture,
+      transparent: true,
+      roughness: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    'arch-decal',
+  );
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 /**
@@ -345,40 +346,62 @@ export function raceArch(span: number, kind: ArchKind): THREE.Group {
   const group = new THREE.Group();
   group.name = `arch:${kind}`;
   const half = span / 2 + 0.9;
-  const height = 6.6;
-  const corner = 0.95;
-  const path = centreLine(half, height, corner);
-  const legLength = height - corner + corner * 0.8;
-  const { geometry, length, around } = tube(path, legLength);
+  const { path, straights } = centreLine(half);
+  const length = path.getLength();
   const fabric = new THREE.Mesh(
-    geometry,
-    fabricMaterial(fabricTexture(kind, length, around, legLength)),
+    sweep(path, length, 0, length, 0, Math.PI * 2, 0, 0.1, 40),
+    swaying(
+      new THREE.MeshStandardMaterial({
+        map: fabricTexture(style, length),
+        roughness: 0.55,
+      }),
+      'arch-fabric',
+    ),
   );
   fabric.castShadow = true;
   fabric.receiveShadow = true;
   group.add(fabric);
 
+  // The words, on the front (+z) and the back: along the legs (clear of
+  // the feet), on both cut corners and along the beam
+  const [leftLeg, leftCorner, beam, rightCorner, rightLeg] = straights;
+  const pieces: [number, number, string][] = [
+    [leftLeg[0] + 1.2, leftLeg[1] - 0.1, style.side],
+    [leftCorner[0], leftCorner[1], style.label],
+    [beam[0] + 0.2, beam[1] - 0.2, style.label],
+    [rightCorner[0], rightCorner[1], style.label],
+    [rightLeg[0] + 0.1, rightLeg[1] - 1.2, style.side],
+  ];
+  for (const [s0, s1, text] of pieces) {
+    group.add(
+      decal(path, length, s0, s1, Math.PI / 2, 1.0, text, style, false),
+    );
+    group.add(
+      decal(path, length, s0, s1, (Math.PI * 3) / 2, 1.0, text, style, true),
+    );
+  }
+
   const dark = new THREE.MeshStandardMaterial({
-    color: style.base,
-    roughness: 0.85,
+    color: 0x1d1f24,
+    roughness: 0.8,
   });
   for (const side of [-1, 1]) {
     const x = side * half;
-    // The foot: a dark, soft plinth the leg stands in
-    const bag = new THREE.Mesh(
-      new RoundedBoxGeometry(2.1, 0.5, 1.5, 3, 0.18),
+    // The foot: a black ballast block the leg stands in
+    const foot = new THREE.Mesh(
+      new RoundedBoxGeometry(1.7, 0.55, 1.5, 3, 0.16),
       dark,
     );
-    bag.position.set(x, 0.25, 0);
-    bag.castShadow = true;
-    bag.receiveShadow = true;
-    group.add(bag);
-    // Guy ropes from the top of the leg to pegs on the verge, fore and aft
+    foot.position.set(x, 0.27, 0);
+    foot.castShadow = true;
+    foot.receiveShadow = true;
+    group.add(foot);
+    // Guy ropes from high on the leg to pegs on the verge, fore and aft
     for (const fore of [-1, 1]) {
-      const from = new THREE.Vector3(x, height - 1.1, fore * 0.55);
+      const from = new THREE.Vector3(x, HEIGHT - CORNER - 0.6, fore * 0.5);
       const to = new THREE.Vector3(x + side * 1.6, 0.02, fore * 3.2);
       const rope = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.015, 0.015, from.distanceTo(to), 4),
+        new THREE.CylinderGeometry(0.012, 0.012, from.distanceTo(to), 4),
         dark,
       );
       rope.position.copy(from).add(to).multiplyScalar(0.5);
