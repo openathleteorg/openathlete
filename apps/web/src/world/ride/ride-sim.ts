@@ -55,6 +55,8 @@ export function advanceRide(
   rider: RiderSetup,
   powerW: number,
   dtS: number,
+  /** The drag left by riders ahead (see traffic.ts): 1 riding alone */
+  dragFactor = 1,
 ): RideState {
   const at = wrapDistance(route, state.distanceM);
   const grade = gradeAt(route, at);
@@ -62,6 +64,7 @@ export function advanceRide(
   const speed = step(state.speedMs, powerW, dtS, rider, {
     grade,
     airDensity: airDensity(elevation),
+    dragFactor,
   });
   const distance = state.distanceM + ((state.speedMs + speed) / 2) * dtS;
   const nextElevation = elevationAt(route, wrapDistance(route, distance));

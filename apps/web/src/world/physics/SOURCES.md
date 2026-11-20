@@ -51,3 +51,24 @@ gas law, `air.ts`. Tested against the 1976 tables at 0, 1000, 2000 and 3000 m.
 | Default drag area, hoods | 0.32 m² | **Assumption.** Martin 1998 measured 0.255–0.269 m² in the time-trial position only. To source: a wind-tunnel value for the hoods/drops (Defraeye et al. 2010, _J. Biomech._ 43:1262, has upright/dropped/TT) |
 | Default bike mass        | 8 kg    | **Assumption**, above the UCI minimum of 6.8 kg (UCI Regulations 1.3.019)                                                                                                                                     |
 | Drafting                 | not yet | To implement from Blocken et al. (2018), _J. Wind Eng. Ind. Aerodyn._ 179:319 (peloton CFD and wind tunnel)                                                                                                   |
+
+## Drafting
+
+`dragFactor` (in `cycling-model.ts` and `integrator.ts`) scales the rider's
+drag area by the shelter of the riders ahead; `ride/traffic.ts` sets it.
+
+**Blocken, Defraeye, Koninckx, Carmeliet & Hespel (2013)**, "CFD simulations
+of the aerodynamic drag of two drafting cyclists", _Computers & Fluids_ 71,
+435–445, [doi:10.1016/j.compfluid.2012.11.012](https://doi.org/10.1016/j.compfluid.2012.11.012).
+The trailing cyclist's drag fell by up to about 27 % right behind the leader,
+less in other positions.
+
+| Value                          | Used                   | Source                                                   |
+| ------------------------------ | ---------------------- | -------------------------------------------------------- |
+| Shelter right behind one rider | 27 % of the drag       | Blocken 2013 (its largest reduction)                     |
+| Fade with the gap              | e^−(gap − 0.4 m)/2.6 m | **Assumption**: about 10 % left 3 m back, none past 12 m |
+| Fade sideways                  | gone at 0.9 m offset   | **Assumption**: a bike's width                           |
+| Each further rider in the line | half its own shelter   | **Assumption**                                           |
+| Most shelter                   | 35 %                   | **Assumption**: a small group, not deep in a peloton     |
+
+`traffic.test.ts` holds these.
