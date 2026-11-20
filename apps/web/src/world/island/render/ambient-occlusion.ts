@@ -57,10 +57,13 @@ void main() {
   // the side nearer in depth: across an edge it keeps to the surface. The
   // screen's own derivatives, taken at half resolution, stepped from row
   // to row on a road seen flat and drew bands across it
-  vec3 left = viewPosition(vUv - vec2(uDepthTexel.x, 0.0));
-  vec3 right = viewPosition(vUv + vec2(uDepthTexel.x, 0.0));
-  vec3 down = viewPosition(vUv - vec2(0.0, uDepthTexel.y));
-  vec3 up = viewPosition(vUv + vec2(0.0, uDepthTexel.y));
+  // Four texels apart: from one texel to the next the depth's own steps
+  // tilted the normal row by row, and the ground occluded itself in bands
+  vec2 baseline = uDepthTexel * 4.0;
+  vec3 left = viewPosition(vUv - vec2(baseline.x, 0.0));
+  vec3 right = viewPosition(vUv + vec2(baseline.x, 0.0));
+  vec3 down = viewPosition(vUv - vec2(0.0, baseline.y));
+  vec3 up = viewPosition(vUv + vec2(0.0, baseline.y));
   vec3 dx = abs(right.z - p.z) < abs(p.z - left.z) ? right - p : p - left;
   vec3 dy = abs(up.z - p.z) < abs(p.z - down.z) ? up - p : p - down;
   vec3 n = normalize(cross(dx, dy));
