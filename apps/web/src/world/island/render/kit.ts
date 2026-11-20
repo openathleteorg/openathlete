@@ -1245,6 +1245,84 @@ function farCrown(
 }
 
 /**
+ * The plants' surfaces, textured as the ground is with its grass: in the
+ * world's metres, so a big crown and a small one show leaves of one size.
+ * The foliage (the green of it) in clumps of leaves, lit at their middles,
+ * shadowed in the hollows between them, a fine grain of single leaves over
+ * them, the tips warmer; the wood in streaks of bark. It fades out with
+ * distance, where it would only shimmer.
+ */
+const KIT_TEXTURE_GLSL = /* glsl */ `
+float kitHash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+vec3 kitHash3(vec3 p) {
+  return vec3(kitHash(p), kitHash(p + 17.13), kitHash(p + 41.71));
+}
+float kitNoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(kitHash(i), kitHash(i + vec3(1, 0, 0)), u.x),
+        mix(kitHash(i + vec3(0, 1, 0)), kitHash(i + vec3(1, 1, 0)), u.x), u.y),
+    mix(mix(kitHash(i + vec3(0, 0, 1)), kitHash(i + vec3(1, 0, 1)), u.x),
+        mix(kitHash(i + vec3(0, 1, 1)), kitHash(i + vec3(1, 1, 1)), u.x), u.y),
+    u.z);
+}
+/**
+ * Distances to the nearest and the second nearest of the points scattered
+ * one per cell: the cells, and the creases between them
+ */
+vec2 kitCells(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  float first = 8.0;
+  float second = 8.0;
+  for (int z = -1; z <= 1; z++)
+    for (int y = -1; y <= 1; y++)
+      for (int x = -1; x <= 1; x++) {
+        vec3 cell = vec3(float(x), float(y), float(z));
+        vec3 d = cell + kitHash3(i + cell) * 0.8 + 0.1 - f;
+        float d2 = dot(d, d);
+        if (d2 < first) {
+          second = first;
+          first = d2;
+        } else if (d2 < second) second = d2;
+      }
+  return sqrt(vec2(first, second));
+}
+void kitTexture(inout vec3 colour, vec3 p, vec3 n, float distance) {
+  float near = 1.0 - smoothstep(60.0, 140.0, distance);
+  if (near <= 0.0) return;
+  float leafy = smoothstep(0.015, 0.08, colour.g - max(colour.r, colour.b));
+  if (leafy > 0.0) {
+    // Clumps of leaves some 30 cm across, crisp creases between them,
+    // each clump lit on its top, the single leaves' grain over them; the
+    // creases soften away with distance, where they would alias
+    vec2 cells = kitCells(p * 3.2);
+    float crease = 1.0 - smoothstep(0.0, 0.12 + distance * 0.004, cells.y - cells.x);
+    float dome = 1.0 - smoothstep(0.1, 0.75, cells.x);
+    float grain = kitNoise(p * 13.0);
+    float light = (0.8 + 0.32 * dome) * (1.0 - 0.38 * crease) * (0.9 + 0.2 * grain);
+    vec3 leafed = colour * light;
+    // The clumps' tops warmer, as in the sun
+    leafed = mix(leafed, leafed * vec3(1.1, 1.08, 0.8), dome * 0.3 * max(n.y, 0.0));
+    colour = mix(colour, leafed, leafy * near);
+  }
+  // The rest, bark and stone: streaks up the wood, a fine grain
+  float wood = (1.0 - leafy) * near;
+  if (wood > 0.0) {
+    float streak = kitNoise(vec3(p.x * 9.0, p.y * 1.4, p.z * 9.0));
+    float grain = kitNoise(p * 14.0);
+    colour *= mix(1.0, (0.78 + 0.32 * streak) * (0.9 + 0.16 * grain), wood);
+  }
+}
+`;
+
+/**
  * Wind in the vertex shader: the whole plant leans with gusts that travel
  * across the island, more the higher up; grass tips sway on their own.
  * Light in the fragment shader: a little through the leaves, never black,
@@ -1267,11 +1345,25 @@ function kitMaterial(stiff = false): THREE.MeshStandardMaterial {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float uTime;\nuniform float uWind;',
+        '#include <common>\nuniform float uTime;\nuniform float uWind;\nvarying vec3 vKitPos;\nvarying vec3 vKitNormal;',
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+{
+  // Where this point is in the world, before the wind: the leaves' and
+  // the bark's pattern stays on the plant as it sways
+  vec4 kitWorld = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  kitWorld = instanceMatrix * kitWorld;
+  #endif
+  vKitPos = (modelMatrix * kitWorld).xyz;
+  vec3 kitNormal = objectNormal;
+  #ifdef USE_INSTANCING
+  kitNormal = mat3(instanceMatrix) * kitNormal;
+  #endif
+  vKitNormal = mat3(modelMatrix) * kitNormal;
+}
 {
   #ifdef USE_INSTANCING
   vec2 anchor = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
@@ -1287,15 +1379,28 @@ function kitMaterial(stiff = false): THREE.MeshStandardMaterial {
   transformed.z += gust * bend * 0.5 * uWind;
 }`,
       );
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vKitPos;
+varying vec3 vKitNormal;
+${KIT_TEXTURE_GLSL}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+kitTexture(diffuseColor.rgb, vKitPos, normalize(vKitNormal), length(vViewPosition));`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
 {
   totalEmissiveRadiance += diffuseColor.rgb * 0.1;
   float rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
   totalEmissiveRadiance += diffuseColor.rgb * rim * 0.45;
 }`,
-    );
+      );
   };
   return material;
 }
