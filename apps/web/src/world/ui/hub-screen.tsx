@@ -8,7 +8,7 @@ import { type Route, routeLength } from '../route/route';
 import type { WorldWorkout } from '../use-world-workout';
 import { formatDuration, formatKm } from './format';
 import { Chip, SessionBlocks, WorldButton } from './kit';
-import { ArrowIcon, GearIcon, UserIcon } from './kit/icons';
+import { ArrowIcon, CloseIcon, GearIcon, UserIcon } from './kit/icons';
 import { routeKind, routeName, routeTone } from './route-name';
 import { SensorPills } from './sensor-pills';
 
@@ -105,16 +105,31 @@ export function HubScreen({
   const plan = todayWorkout?.plan;
   return (
     <div className="absolute inset-0 z-10 flex flex-col overflow-y-auto bg-[linear-gradient(to_top,rgb(5_12_52/0.72),rgb(5_12_52/0.25)_45%,rgb(5_12_52/0.05)_75%)] px-[clamp(16px,2.4vw,40px)] pt-[calc(var(--safe-top)+20px)] pb-[calc(var(--safe-bottom)+20px)]">
-      <header className="flex items-center gap-3">
-        <WorldLogo variant="horizontal" className="w-[min(240px,52vw)]" />
+      <header className="flex items-center gap-2 sm:gap-3">
+        {/* The mark alone on a phone: the buttons keep their room */}
+        <WorldLogo variant="mark" className="w-9 sm:hidden" />
+        <WorldLogo
+          variant="horizontal"
+          className="w-[min(240px,40vw)] max-sm:hidden"
+        />
         <WorldButton
           variant="secondary"
           size="sm"
-          className="ml-auto"
+          className="ml-auto max-sm:hidden"
           onClick={onRider}
         >
           <UserIcon />
           {m.world_rider()}
+        </WorldButton>
+        <WorldButton
+          variant="secondary"
+          size="sm"
+          icon
+          className="ml-auto sm:hidden"
+          aria-label={m.world_rider()}
+          onClick={onRider}
+        >
+          <UserIcon />
         </WorldButton>
         <WorldButton
           variant="secondary"
@@ -125,8 +140,23 @@ export function HubScreen({
         >
           <GearIcon />
         </WorldButton>
-        <WorldButton variant="secondary" size="sm" onClick={onExit}>
+        <WorldButton
+          variant="secondary"
+          size="sm"
+          className="max-sm:hidden"
+          onClick={onExit}
+        >
           {m.world_exit()}
+        </WorldButton>
+        <WorldButton
+          variant="secondary"
+          size="sm"
+          icon
+          className="sm:hidden"
+          aria-label={m.world_exit()}
+          onClick={onExit}
+        >
+          <CloseIcon />
         </WorldButton>
       </header>
 

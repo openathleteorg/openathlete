@@ -210,7 +210,7 @@ export function SettingsPanel({
                 <Tabs.Trigger
                   key={section.value}
                   value={section.value}
-                  className="flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-[15px] font-semibold whitespace-nowrap text-[var(--w-mute)] transition-colors hover:text-[var(--w-text)] data-[state=active]:bg-[var(--w-surface)] data-[state=active]:text-white [&_svg]:size-[18px]"
+                  className="flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-[15px] font-semibold whitespace-nowrap max-md:flex-1 max-md:flex-col max-md:gap-1 max-md:px-1 max-md:py-2 max-md:text-[12px] text-[var(--w-mute)] transition-colors hover:text-[var(--w-text)] data-[state=active]:bg-[var(--w-surface)] data-[state=active]:text-white [&_svg]:size-[18px]"
                 >
                   {section.icon}
                   {section.label()}
