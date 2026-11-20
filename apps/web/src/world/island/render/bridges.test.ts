@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 
 import { type BakedRoads, decodeRelief } from '../baked';
 import { Ground } from '../ground';
+import { NODES } from '../plan';
 import { ROAD_HALF_WIDTH, roadsFromBaked } from '../roads';
 import { findCrossings, streamsFromBaked } from '../streams';
-import { bridgeMeshes, sprintArches } from './structures';
+import { junctionRing, planJunctions } from './road-mesh';
+import { bridgeMeshes, offNode, sprintArches } from './structures';
 
 function bakedIsland() {
   const base = new URL('../../../../public/world/island/', import.meta.url);
@@ -69,4 +71,75 @@ describe('the sprint arches', () => {
       expect(Math.abs(road!.height - arch.y)).toBeLessThan(0.2);
     }
   });
+});
+
+describe('the KOM and start arches', () => {
+  const { roads, ground } = bakedIsland();
+  const planned = planJunctions(roads).map(junctionRing);
+
+  it('stand on their road, clear of every junction', () => {
+    const places = NODES.filter(
+      (node) => node.place === 'col' || node.place === 'harbour',
+    ).map((node) =>
+      offNode(
+        roads,
+        node.id,
+        node.place === 'col' ? 34 : 40,
+        node.place === 'col',
+      ),
+    );
+    expect(places.length).toBeGreaterThanOrEqual(3);
+    for (const at of places) {
+      expect(at).not.toBeNull();
+      const road = ground.nearestRoad(at!.x, at!.z);
+      expect(road!.distance).toBeLessThan(0.5);
+      // Neither leg (6 m either side) on a junction's surface
+      for (const side of [-1, 1]) {
+        const x = at!.x + at!.tz * 6 * side;
+        const z = at!.z - at!.tx * 6 * side;
+        for (const { ring } of planned) {
+          let inside = false;
+          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++)
+            if (
+              ring[i].z > z !== ring[j].z > z &&
+              x <
+                ((ring[j].x - ring[i].x) * (z - ring[i].z)) /
+                  (ring[j].z - ring[i].z) +
+                  ring[i].x
+            )
+              inside = !inside;
+          expect(inside).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe('the junctions', () => {
+  it(
+    'keep the ground under their tarmac, however the arms slope',
+    { timeout: 30000 },
+    () => {
+      const { roads, ground } = bakedIsland();
+      const surfaces = planJunctions(roads).map(junctionRing);
+      ground.addPaved(surfaces);
+      for (const { ring, centre } of surfaces)
+        // Along each fan triangle's middle, and at its outer corners
+        ring.forEach((b, i) => {
+          const c = ring[(i + 1) % ring.length];
+          for (const [l1, l2] of [
+            [0.34, 0.33],
+            [0.1, 0.45],
+            [0.02, 0.96],
+          ]) {
+            const l3 = 1 - l1 - l2;
+            const x = centre.x * l1 + b.x * l2 + c.x * l3;
+            const z = centre.z * l1 + b.z * l2 + c.z * l3;
+            const y = centre.y * l1 + b.y * l2 + c.y * l3;
+            // The tarmac is drawn 6 cm over the road's line
+            expect(ground.height(x, z)).toBeLessThan(y + 0.06 - 0.05);
+          }
+        });
+    },
+  );
 });

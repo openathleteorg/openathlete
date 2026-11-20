@@ -703,6 +703,52 @@ function instanced(
 }
 
 /** Where a road heads at sample k, as a unit vector */
+/**
+ * A point `metres` from a node along one of its roads, and the heading
+ * there towards the node. `climb`: the road that rises most over its last
+ * 2 km into the node, the one the riders come up; else the first leaving it
+ */
+export function offNode(
+  roads: RoadSegment[],
+  node: string,
+  metres: number,
+  climb: boolean,
+) {
+  const ends = roads.flatMap((road) => [
+    ...(road.edge.from === node ? [{ road, atEnd: false }] : []),
+    ...(road.edge.to === node ? [{ road, atEnd: true }] : []),
+  ]);
+  if (!ends.length) return null;
+  const rise = ({ road, atEnd }: (typeof ends)[number]) => {
+    const n = road.xs.length;
+    const top = atEnd ? road.ys[n - 1] : road.ys[0];
+    const s = atEnd ? road.length - 2000 : 2000;
+    const k = road.distances.findIndex((d) => d >= s);
+    return top - road.ys[k < 0 ? (atEnd ? 0 : n - 1) : k];
+  };
+  const { road, atEnd } = climb
+    ? ends.reduce((a, b) => (rise(b) > rise(a) ? b : a))
+    : ends[0];
+  const target = atEnd ? road.length - metres : metres;
+  const k = Math.max(
+    1,
+    Math.min(
+      road.xs.length - 2,
+      road.distances.findIndex((d) => d >= target),
+    ),
+  );
+  const [hx, hz] = heading(road, k);
+  // Towards the node: along the road drawn into it, against one drawn out
+  const sense = atEnd ? 1 : -1;
+  return {
+    x: road.xs[k],
+    y: road.ys[k],
+    z: road.zs[k],
+    tx: hx * sense,
+    tz: hz * sense,
+  };
+}
+
 function heading(road: RoadSegment, k: number): [number, number] {
   const a = Math.max(0, k - 1);
   const b = Math.min(road.xs.length - 1, k + 1);
@@ -909,29 +955,21 @@ export function buildStructures(
       const altitude = Math.round(
         node.height ?? ground.nearestRoad(x, z)?.height ?? ground.height(x, z),
       );
-      const sign = colSign(PLACE_NAMES[node.id] ?? node.id, altitude);
-      sign.position.set(x + 8, ground.height(x + 8, z), z);
-      sign.rotation.y = Math.PI * 0.15;
-      group.add(sign);
-      // The KOM's arch across the road at the top
-      const top = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'kom');
-      top.position.set(
-        x,
-        ground.nearestRoad(x, z)?.height ?? ground.height(x, z),
-        z,
-      );
-      const road =
-        roads.find((r) => r.edge.to === node.id) ??
-        roads.find((r) => r.edge.from === node.id);
-      if (road) {
-        const k = road.edge.to === node.id ? road.xs.length - 2 : 1;
-        const [tx, tz] = heading(road, k);
-        top.rotation.y = Math.atan2(tx, tz);
+      // The KOM's arch across the climb, clear of the junction at the top,
+      // the col's sign on the verge beside it
+      const at = offNode(roads, node.id, 34, true);
+      if (at) {
+        const top = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'kom');
+        top.position.set(at.x, at.y, at.z);
+        top.rotation.y = Math.atan2(at.tx, at.tz);
+        group.add(top);
+        const sx = at.x + at.tz * (ROAD_HALF_WIDTH + 4) - at.tx * 6;
+        const sz = at.z - at.tx * (ROAD_HALF_WIDTH + 4) - at.tz * 6;
+        const sign = colSign(PLACE_NAMES[node.id] ?? node.id, altitude);
+        sign.position.set(sx, ground.height(sx, sz), sz);
+        sign.rotation.y = Math.atan2(at.tx, at.tz) + Math.PI;
+        group.add(sign);
       }
-      top.traverse((child) => {
-        child.castShadow = true;
-      });
-      group.add(top);
     }
     if (node.place === 'lighthouse') {
       const mesh = new THREE.Mesh(lighthouse(), material);
@@ -940,16 +978,12 @@ export function buildStructures(
       group.add(mesh);
     }
     if (node.place === 'harbour') {
-      // The start arch on the seafront
-      const road = roads.find((r) => r.edge.from === node.id);
-      if (road) {
-        const [tx, tz] = heading(road, 6);
+      // The start arch on the seafront, clear of the junction
+      const at = offNode(roads, node.id, 40, false);
+      if (at) {
         const start = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'start');
-        start.position.set(road.xs[6], road.ys[6], road.zs[6]);
-        start.rotation.y = Math.atan2(tx, tz);
-        start.traverse((child) => {
-          child.castShadow = true;
-        });
+        start.position.set(at.x, at.y, at.z);
+        start.rotation.y = Math.atan2(at.tx, at.tz);
         group.add(start);
       }
       // The harbour lies below the town's cliff: find the shore nearest

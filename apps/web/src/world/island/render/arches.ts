@@ -1,308 +1,380 @@
 import * as THREE from 'three';
 
+import { islandUniforms } from './shared';
+
 /**
- * The arches over the road, in the world's own cartoon style: two rounded,
- * painted pillars, a thick printed banner across, a string of pennants
- * under it, and a line painted on the road. What the arch marks shows in
- * its colours, from afar:
+ * The arches over the road, as at a real race: inflatable. One fat tube of
+ * printed fabric up a leg, round a soft corner, across the road and down
+ * the other leg, pinched at the seams between its chambers, its feet held
+ * by ballast bags and guy ropes, swaying a little in the wind. What it
+ * marks shows in its colours, from afar:
  * - the top of a col (KOM): white with red polka dots;
- * - a sprint: green with white chevrons;
- * - the start and finish: OpenAthlete's night blue, cyan, chequers.
- * Nothing glows: it is lit by the sun like the rest of the island.
+ * - a sprint: green, white chevrons;
+ * - the start: race yellow, night-blue lettering.
  */
 export type ArchKind = 'kom' | 'sprint' | 'start';
 
 const STYLE: Record<
   ArchKind,
   {
+    /** On the beam, both faces */
     label: string;
-    banner: string;
+    /** Up the legs */
+    side: string;
+    fabric: string;
     ink: string;
-    pattern: 'dots' | 'chevrons' | 'chequers';
+    pattern: 'dots' | 'chevrons' | 'none';
     patternColour: string;
-    /** The pennants' second colour and the line on the road */
-    light: number;
-    /** The pillars' paint */
-    body: number;
+    /** The ballast bags and the line on the road */
+    base: number;
+    line: number;
   }
 > = {
   kom: {
     label: 'KOM',
-    banner: '#fbf8f1',
-    ink: '#d7262f',
+    side: 'MEILLEUR GRIMPEUR',
+    fabric: '#fbf9f4',
+    ink: '#d4202c',
     pattern: 'dots',
-    patternColour: '#e33a42',
-    light: 0xd8323a,
-    body: 0xf6f4ee,
+    patternColour: '#e2343f',
+    base: 0x2a2a30,
+    line: 0xd4202c,
   },
   sprint: {
     label: 'SPRINT',
-    banner: '#17b85a',
+    side: 'OPENATHLETE',
+    fabric: '#1fae55',
     ink: '#ffffff',
     pattern: 'chevrons',
-    patternColour: '#48e889',
-    light: 0xf6f4ee,
-    body: 0x1f8a46,
+    patternColour: '#3cc96f',
+    base: 0x23262c,
+    line: 0xf6f4ee,
   },
   start: {
-    label: 'OPENATHLETE',
-    banner: '#13205f',
-    ink: '#ffffff',
-    pattern: 'chequers',
-    patternColour: '#6ec1fc',
-    light: 0x6ec1fc,
-    body: 0x13205f,
+    label: 'START',
+    side: 'OPENATHLETE',
+    fabric: '#f7c815',
+    ink: '#13205f',
+    pattern: 'none',
+    patternColour: '#f7c815',
+    base: 0x23262c,
+    line: 0xf6f4ee,
   },
 };
 
-/** The banner's face: its pattern on a strip that scrolls, its word fixed */
-function bannerTextures(kind: ArchKind) {
-  const style = STYLE[kind];
-  // The pattern: tiles along the banner, scrolled by its texture's offset
-  const pattern = document.createElement('canvas');
-  pattern.width = 256;
-  pattern.height = 128;
-  const p = pattern.getContext('2d')!;
-  p.fillStyle = style.banner;
-  p.fillRect(0, 0, 256, 128);
-  p.fillStyle = style.patternColour;
-  if (style.pattern === 'dots') {
-    for (let row = 0; row < 3; row += 1)
-      for (let col = 0; col < 5; col += 1) {
-        p.beginPath();
-        p.arc(
-          col * 56 + (row % 2) * 28 + 14,
-          row * 44 + 20,
-          13,
-          0,
-          Math.PI * 2,
-        );
-        p.fill();
-      }
-  } else if (style.pattern === 'chevrons') {
-    for (let c = -1; c < 5; c += 1) {
-      const x = c * 64;
-      p.beginPath();
-      p.moveTo(x, 0);
-      p.lineTo(x + 28, 0);
-      p.lineTo(x + 60, 64);
-      p.lineTo(x + 28, 128);
-      p.lineTo(x, 128);
-      p.lineTo(x + 32, 64);
-      p.closePath();
-      p.fill();
-    }
-  } else {
-    // Two rows of chequers along the bottom, a light band along the top
-    for (let c = 0; c < 16; c += 1)
-      for (let r = 0; r < 2; r += 1)
-        if ((c + r) % 2 === 0) p.fillRect(c * 16, 96 + r * 16, 16, 16);
-    p.fillRect(0, 0, 256, 6);
-  }
-  const patternTexture = new THREE.CanvasTexture(pattern);
-  patternTexture.colorSpace = THREE.SRGBColorSpace;
-  patternTexture.wrapS = THREE.RepeatWrapping;
-  patternTexture.anisotropy = 8;
-
-  // The word, on a panel at the banner's middle
-  const word = document.createElement('canvas');
-  word.width = 1024;
-  word.height = 256;
-  const w = word.getContext('2d')!;
-  w.clearRect(0, 0, 1024, 256);
-  w.font = '900 168px Fredoka, Geist, sans-serif';
-  w.textAlign = 'center';
-  w.textBaseline = 'middle';
-  const width = w.measureText(style.label).width;
-  const plate = Math.min(1000, width + 120);
-  w.fillStyle = style.banner;
-  roundRect(w, 512 - plate / 2, 22, plate, 212, 40);
-  w.fill();
-  w.lineWidth = 10;
-  w.strokeStyle = style.ink;
-  w.stroke();
-  w.fillStyle = style.ink;
-  w.save();
-  w.translate(512, 132);
-  w.scale(Math.min(1, 900 / width), 1);
-  w.fillText(style.label, 0, 0);
-  w.restore();
-  const wordTexture = new THREE.CanvasTexture(word);
-  wordTexture.colorSpace = THREE.SRGBColorSpace;
-  wordTexture.anisotropy = 8;
-  return { patternTexture, wordTexture };
+/** The tube's centre line: up the left leg, across, down the right one */
+function centreLine(half: number, height: number, corner: number) {
+  const path = new THREE.CurvePath<THREE.Vector2>();
+  const v = (x: number, y: number) => new THREE.Vector2(x, y);
+  path.add(new THREE.LineCurve(v(-half, 0), v(-half, height - corner)));
+  path.add(
+    new THREE.QuadraticBezierCurve(
+      v(-half, height - corner),
+      v(-half, height),
+      v(-half + corner, height),
+    ),
+  );
+  path.add(
+    new THREE.LineCurve(v(-half + corner, height), v(half - corner, height)),
+  );
+  path.add(
+    new THREE.QuadraticBezierCurve(
+      v(half - corner, height),
+      v(half, height),
+      v(half, height - corner),
+    ),
+  );
+  path.add(new THREE.LineCurve(v(half, height - corner), v(half, 0)));
+  return path;
 }
 
-function roundRect(
-  c: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
-  c.beginPath();
-  c.moveTo(x + r, y);
-  c.arcTo(x + w, y, x + w, y + h, r);
-  c.arcTo(x + w, y + h, x, y + h, r);
-  c.arcTo(x, y + h, x, y, r);
-  c.arcTo(x, y, x + w, y, r);
-  c.closePath();
-}
+/** Metres of tube between two seams */
+const CHAMBER = 1.6;
 
 /**
- * The banner's face, whole: its pattern from end to end, the word on a
- * plate at the middle. `aspect` is its length over its height
+ * The printed fabric, unrolled: u along the tube (from the left foot), v
+ * round it from its inner side; the front faces +z at v = 0.25, the back
+ * at v = 0.75
  */
-function bannerTexture(kind: ArchKind, aspect: number) {
-  const { patternTexture, wordTexture } = bannerTextures(kind);
-  const height = 256;
-  const width = Math.round(height * aspect);
+function fabricTexture(
+  kind: ArchKind,
+  length: number,
+  around: number,
+  legLength: number,
+) {
+  const style = STYLE[kind];
+  const width = 4096;
+  const height = Math.round((width / length) * around);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const c = canvas.getContext('2d')!;
-  const tile = patternTexture.image as HTMLCanvasElement;
-  for (let x = 0; x < width; x += tile.width * (height / tile.height))
-    c.drawImage(tile, x, 0, tile.width * (height / tile.height), height);
-  const word = wordTexture.image as HTMLCanvasElement;
-  const w = Math.min(width * 0.6, height * 4);
-  c.drawImage(word, (width - w) / 2, 0, w, w / 4);
-  patternTexture.dispose();
-  wordTexture.dispose();
+  const perMetre = width / length;
+  c.fillStyle = style.fabric;
+  c.fillRect(0, 0, width, height);
+  // The pattern all over
+  c.fillStyle = style.patternColour;
+  if (style.pattern === 'dots') {
+    const step = 0.55 * perMetre;
+    for (let y = 0, row = 0; y < height + step; y += step * 0.86, row += 1)
+      for (let x = (row % 2) * step * 0.5; x < width + step; x += step) {
+        c.beginPath();
+        c.arc(x, y, step * 0.2, 0, Math.PI * 2);
+        c.fill();
+      }
+  } else if (style.pattern === 'chevrons') {
+    const step = 0.9 * perMetre;
+    c.globalAlpha = 0.8;
+    for (let x = -step; x < width + step; x += step) {
+      c.beginPath();
+      c.moveTo(x, 0);
+      c.lineTo(x + step * 0.35, 0);
+      c.lineTo(x + step * 0.75, height / 2);
+      c.lineTo(x + step * 0.35, height);
+      c.lineTo(x, height);
+      c.lineTo(x + step * 0.4, height / 2);
+      c.closePath();
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+  // A plate under each word, so it reads over the pattern
+  const plate = (x: number, y: number, w: number, h: number) => {
+    c.fillStyle = style.fabric;
+    c.beginPath();
+    c.roundRect(x - w / 2, y - h / 2, w, h, h * 0.3);
+    c.fill();
+  };
+  const word = (
+    text: string,
+    x: number,
+    y: number,
+    size: number,
+    maxWidth: number,
+    turn: number,
+  ) => {
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    c.font = `900 ${size}px Fredoka, Geist, sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const w = c.measureText(text).width;
+    const squeeze = Math.min(1, maxWidth / w);
+    if (style.pattern !== 'none')
+      plate(0, 0, w * squeeze + size * 0.6, size * 1.15);
+    c.scale(squeeze, 1);
+    c.fillStyle = style.ink;
+    c.fillText(text, 0, size * 0.04);
+    c.restore();
+  };
+  // The words run along the tube, their tops to the arch's outside: up
+  // the left leg, across, down the right one. Seen from behind, u runs
+  // the other way and the outside is up the canvas: turned half round
+  const size = Math.min(height * 0.3, 0.95 * perMetre);
+  const legSize = size * 0.6;
+  const beam = (length - 2 * legLength) * perMetre;
+  for (const [y, turn] of [
+    [height * 0.25, 0],
+    [height * 0.75, Math.PI],
+  ] as const) {
+    word(style.label, width / 2, y, size, beam * 0.8, turn);
+    for (const x of [
+      legLength * 0.5 * perMetre,
+      width - legLength * 0.5 * perMetre,
+    ])
+      word(style.side, x, y, legSize, legLength * 0.8 * perMetre, turn);
+  }
+  // The seams between the chambers, and the two along the sides
+  c.strokeStyle = 'rgba(0, 0, 0, 0.16)';
+  c.lineWidth = Math.max(2, perMetre * 0.03);
+  for (let s = CHAMBER; s < length; s += CHAMBER) {
+    c.beginPath();
+    c.moveTo(s * perMetre, 0);
+    c.lineTo(s * perMetre, height);
+    c.stroke();
+  }
+  for (const y of [0, height / 2]) {
+    c.beginPath();
+    c.moveTo(0, y);
+    c.lineTo(width, y);
+    c.stroke();
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
+  texture.wrapT = THREE.RepeatWrapping;
+  // The canvas's rows are v as laid out above, not turned upside down
+  texture.flipY = false;
   return texture;
 }
 
-/** A box with rounded edges, its base at y = 0 */
-function rounded(w: number, h: number, d: number, r: number) {
-  const shape = new THREE.Shape();
-  const x = w / 2 - r;
-  const z = d / 2 - r;
-  shape.moveTo(-x, -d / 2);
-  shape.lineTo(x, -d / 2);
-  shape.quadraticCurveTo(w / 2, -d / 2, w / 2, -z);
-  shape.lineTo(w / 2, z);
-  shape.quadraticCurveTo(w / 2, d / 2, x, d / 2);
-  shape.lineTo(-x, d / 2);
-  shape.quadraticCurveTo(-w / 2, d / 2, -w / 2, z);
-  shape.lineTo(-w / 2, -z);
-  shape.quadraticCurveTo(-w / 2, -d / 2, -x, -d / 2);
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: h,
-    bevelEnabled: true,
-    bevelThickness: r * 0.6,
-    bevelSize: r * 0.6,
-    bevelSegments: 3,
-    curveSegments: 4,
+/** The fabric sways: the higher, the more, each arch at its own phase */
+const SWAY = /* glsl */ `
+{
+  vec4 placed = modelMatrix * vec4(transformed, 1.0);
+  float lift = clamp(transformed.y / 6.5, 0.0, 1.0);
+  float phase = modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.21;
+  float sway = sin(uArchTime * 1.3 + phase) * 0.6 + sin(uArchTime * 2.9 + phase * 1.7) * 0.4;
+  transformed.z += sway * 0.07 * lift * lift;
+  transformed.y += sin(uArchTime * 0.8 + phase) * 0.015 * lift;
+}
+`;
+
+function fabricMaterial(map: THREE.Texture) {
+  const material = new THREE.MeshStandardMaterial({
+    map,
+    roughness: 0.5,
+    metalness: 0,
   });
-  // Extruded along z: stood up, its base on the ground
-  geometry.rotateX(-Math.PI / 2);
-  return geometry;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uArchTime = islandUniforms.uTime;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nuniform float uArchTime;',
+      )
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY}`);
+  };
+  material.customProgramCacheKey = () => 'arch-fabric';
+  return material;
+}
+
+/**
+ * The tube: a rounded square section (wider across the road than deep)
+ * swept along the centre line, puffed between the seams
+ */
+function tube(path: THREE.CurvePath<THREE.Vector2>, legLength: number) {
+  const length = path.getLength();
+  const along = Math.ceil(length / 0.12);
+  const round = 28;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const point = new THREE.Vector2();
+  const tangent = new THREE.Vector2();
+  for (let i = 0; i <= along; i += 1) {
+    const t = i / along;
+    path.getPointAt(t, point);
+    path.getTangentAt(t, tangent);
+    const s = t * length;
+    // Thicker across the beam than up the legs
+    const beam =
+      THREE.MathUtils.smoothstep(s, legLength - 1, legLength + 1) *
+      THREE.MathUtils.smoothstep(length - s, legLength - 1, legLength + 1);
+    const a = 0.6 + 0.16 * beam;
+    const b = 0.5;
+    // Pinched at the seams, puffed between
+    const seam = Math.abs(((s + CHAMBER / 2) % CHAMBER) - CHAMBER / 2);
+    const puff = 1 - 0.07 * Math.exp(-((seam / 0.12) ** 2));
+    // In the arch's plane, square to the line, towards its inside
+    const nx = -tangent.y;
+    const ny = tangent.x;
+    for (let j = 0; j <= round; j += 1) {
+      const v = j / round;
+      const angle = v * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      // A superellipse: flat-ish faces, round edges
+      const fx = Math.sign(cos) * Math.abs(cos) ** 0.6;
+      const fz = Math.sign(sin) * Math.abs(sin) ** 0.6;
+      positions.push(
+        point.x + nx * fx * a * puff,
+        point.y + ny * fx * a * puff,
+        fz * b * puff,
+      );
+      uvs.push(t, v);
+    }
+  }
+  for (let i = 0; i < along; i += 1)
+    for (let j = 0; j < round; j += 1) {
+      const p = i * (round + 1) + j;
+      const q = p + round + 1;
+      indices.push(p, q, p + 1, q, q + 1, p + 1);
+    }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  // Facing out: flip if the sweep turned it inside out
+  const normals = geometry.getAttribute('normal');
+  const first = new THREE.Vector3().fromBufferAttribute(
+    normals,
+    Math.floor(round / 4),
+  );
+  if (first.z < 0) {
+    for (let k = 0; k < indices.length; k += 3)
+      [indices[k + 1], indices[k + 2]] = [indices[k + 2], indices[k + 1]];
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+  }
+  return { geometry, length, around: 2 * Math.PI * 0.56 };
 }
 
 /**
  * An arch over a road `span` m wide, its middle at the origin on the road,
- * the road along its local z (the beam along x)
+ * the road along its local z (the tube across along x)
  */
 export function raceArch(span: number, kind: ArchKind): THREE.Group {
   const style = STYLE[kind];
   const group = new THREE.Group();
   group.name = `arch:${kind}`;
-  const paint = (colour: number, roughness = 0.6) =>
-    new THREE.MeshStandardMaterial({ color: colour, roughness });
-  const pillarPaint = paint(style.body);
-  const trim = paint(kind === 'kom' ? 0xd8323a : 0xf6f4ee);
-  const stone = paint(0xbfb39a, 0.9);
-  const clearance = 5.2;
-  const bannerH = 1.5;
-  const pillarW = 0.9;
-  const half = span / 2 + pillarW / 2 + 0.3;
-  const add = (
-    geometry: THREE.BufferGeometry,
-    material: THREE.Material | THREE.Material[],
-  ) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    return mesh;
-  };
-  const top = clearance + bannerH;
+  const half = span / 2 + 0.7;
+  const height = 6.4;
+  const corner = 1.5;
+  const path = centreLine(half, height, corner);
+  const legLength = height - corner + corner * 0.8;
+  const { geometry, length, around } = tube(path, legLength);
+  const fabric = new THREE.Mesh(
+    geometry,
+    fabricMaterial(fabricTexture(kind, length, around, legLength)),
+  );
+  fabric.castShadow = true;
+  fabric.receiveShadow = true;
+  group.add(fabric);
+
+  const dark = new THREE.MeshStandardMaterial({
+    color: style.base,
+    roughness: 0.85,
+  });
   for (const side of [-1, 1]) {
     const x = side * half;
-    // A stone footing, the painted pillar, a band of trim, a round cap
-    add(rounded(1.3, 0.35, 1.3, 0.12), stone).position.set(x, 0, 0);
-    add(rounded(pillarW, top + 0.2, pillarW, 0.16), pillarPaint).position.set(
-      x,
-      0.35,
-      0,
+    // The ballast bag the foot stands in: a squat, soft block
+    const bag = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.42, 0.9, 6, 12),
+      dark,
     );
-    add(rounded(pillarW + 0.12, 0.22, pillarW + 0.12, 0.1), trim).position.set(
-      x,
-      top + 0.35,
-      0,
-    );
-    const cap = add(new THREE.SphereGeometry(0.42, 16, 10), trim);
-    cap.position.set(x, top + 0.95, 0);
-    cap.scale.set(1, 0.85, 1);
+    bag.rotation.z = Math.PI / 2;
+    bag.scale.set(0.75, 1, 1.25);
+    bag.position.set(x, 0.3, 0);
+    bag.castShadow = true;
+    bag.receiveShadow = true;
+    group.add(bag);
+    // Guy ropes from the top of the leg to pegs on the verge, fore and aft
+    for (const fore of [-1, 1]) {
+      const from = new THREE.Vector3(x, height - 0.9, fore * 0.45);
+      const to = new THREE.Vector3(x + side * 1.6, 0.02, fore * 3.2);
+      const rope = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.015, from.distanceTo(to), 4),
+        dark,
+      );
+      rope.position.copy(from).add(to).multiplyScalar(0.5);
+      rope.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        to.clone().sub(from).normalize(),
+      );
+      group.add(rope);
+    }
   }
-  // The banner: a thick printed board between the pillars, both faces
-  const length = half * 2 - pillarW;
-  const texture = bannerTexture(kind, length / bannerH);
-  const face = new THREE.MeshStandardMaterial({
-    map: texture,
-    roughness: 0.75,
-    // A touch of its own light: it reads in a valley's shade
-    emissive: 0xffffff,
-    emissiveMap: texture,
-    emissiveIntensity: 0.12,
-  });
-  const board = new THREE.BoxGeometry(length, bannerH, 0.28);
-  add(board, [
-    paint(style.body),
-    paint(style.body),
-    paint(style.body),
-    paint(style.body),
-    face,
-    face,
-  ]).position.set(0, clearance + bannerH / 2, 0);
-  // A rim round the board, in the trim's colour
-  for (const y of [clearance, clearance + bannerH])
-    add(rounded(length + 0.1, 0.12, 0.36, 0.05), trim).position.set(
-      0,
-      y - 0.06,
-      0,
-    );
-  // Pennants on a cord under the banner, sagging a little
-  const pennant = new THREE.BufferGeometry();
-  pennant.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute([-0.22, 0, 0, 0.22, 0, 0, 0, -0.5, 0], 3),
-  );
-  pennant.computeVertexNormals();
-  const colours = [
-    paint(kind === 'kom' ? 0xd8323a : style.body),
-    paint(style.light),
-    paint(0xf2c230),
-  ];
-  const count = Math.floor(length / 0.62);
-  for (let i = 0; i < count; i += 1) {
-    const t = (i + 0.5) / count;
-    const x = -length / 2 + t * length;
-    const sag = 0.35 * Math.sin(Math.PI * t);
-    const material = colours[i % colours.length].clone();
-    material.side = THREE.DoubleSide;
-    const mesh = add(pennant, material);
-    mesh.position.set(x, clearance - 0.15 - sag, 0);
-  }
-  // The line painted on the road, a little worn
+  // The line painted on the road under it
   const line = new THREE.Mesh(
-    new THREE.PlaneGeometry(span + 0.4, 0.5),
+    new THREE.PlaneGeometry(span - 0.6, 0.5),
     new THREE.MeshStandardMaterial({
-      color: style.light === 0xf6f4ee ? 0xf6f4ee : style.light,
+      color: style.line,
       roughness: 0.8,
       polygonOffset: true,
       polygonOffsetFactor: -6,
