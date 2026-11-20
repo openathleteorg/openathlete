@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 import { islandUniforms } from './shared';
 
@@ -88,9 +89,6 @@ function centreLine(half: number, height: number, corner: number) {
   return path;
 }
 
-/** Metres of tube between two seams */
-const CHAMBER = 1.6;
-
 /**
  * The printed fabric, unrolled: u along the tube (from the left foot), v
  * round it from its inner side; the front faces +z at v = 0.25, the back
@@ -115,11 +113,18 @@ function fabricTexture(
   // The pattern all over
   c.fillStyle = style.patternColour;
   if (style.pattern === 'dots') {
-    const step = 0.55 * perMetre;
-    for (let y = 0, row = 0; y < height + step; y += step * 0.86, row += 1)
-      for (let x = (row % 2) * step * 0.5; x < width + step; x += step) {
+    // A row down the middle of each face, never across an edge
+    const step = 0.9 * perMetre;
+    for (const [k, face] of [0, 0.25, 0.5, 0.75, 1].entries())
+      for (let x = (k % 2) * step * 0.5; x < width + step; x += step) {
         c.beginPath();
-        c.arc(x, y, step * 0.2, 0, Math.PI * 2);
+        c.arc(
+          x,
+          face * height,
+          Math.min(step * 0.24, height * 0.04),
+          0,
+          Math.PI * 2,
+        );
         c.fill();
       }
   } else if (style.pattern === 'chevrons') {
@@ -171,8 +176,9 @@ function fabricTexture(
   // The words run along the tube, their tops to the arch's outside: up
   // the left leg, across, down the right one. Seen from behind, u runs
   // the other way and the outside is up the canvas: turned half round
-  const size = Math.min(height * 0.3, 0.95 * perMetre);
-  const legSize = size * 0.6;
+  // Big: the words fill the faces, as on a real race's arch
+  const size = Math.min(height * 0.2, 1.2 * perMetre);
+  const legSize = Math.min(height * 0.16, 0.85 * perMetre);
   const beam = (length - 2 * legLength) * perMetre;
   for (const [y, turn] of [
     [height * 0.25, 0],
@@ -185,16 +191,15 @@ function fabricTexture(
     ])
       word(style.side, x, y, legSize, legLength * 0.8 * perMetre, turn);
   }
-  // The seams between the chambers, and the two along the sides
-  c.strokeStyle = 'rgba(0, 0, 0, 0.16)';
-  c.lineWidth = Math.max(2, perMetre * 0.03);
-  for (let s = CHAMBER; s < length; s += CHAMBER) {
-    c.beginPath();
-    c.moveTo(s * perMetre, 0);
-    c.lineTo(s * perMetre, height);
-    c.stroke();
-  }
-  for (const y of [0, height / 2]) {
+  // The welded seams along the edges between the faces
+  c.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+  c.lineWidth = Math.max(2, perMetre * 0.025);
+  for (const y of [
+    height / 8,
+    (height * 3) / 8,
+    (height * 5) / 8,
+    (height * 7) / 8,
+  ]) {
     c.beginPath();
     c.moveTo(0, y);
     c.lineTo(width, y);
@@ -224,7 +229,7 @@ const SWAY = /* glsl */ `
 function fabricMaterial(map: THREE.Texture) {
   const material = new THREE.MeshStandardMaterial({
     map,
-    roughness: 0.5,
+    roughness: 0.62,
     metalness: 0,
   });
   material.onBeforeCompile = (shader) => {
@@ -241,18 +246,45 @@ function fabricMaterial(map: THREE.Texture) {
 }
 
 /**
- * The tube: a rounded square section (wider across the road than deep)
- * swept along the centre line, puffed between the seams
+ * The tube: a boxy section with rounded edges, wider across the road than
+ * deep, smooth and taut, swept along the centre line
  */
 function tube(path: THREE.CurvePath<THREE.Vector2>, legLength: number) {
   const length = path.getLength();
   const along = Math.ceil(length / 0.12);
-  const round = 28;
+  const round = 64;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
   const point = new THREE.Vector2();
   const tangent = new THREE.Vector2();
+  // The section's points evenly spaced round it, as on the beam: printed
+  // shapes keep their proportions, where even angles crowded the flat
+  // faces and stretched what was printed on them
+  const section = (angle: number, a: number, b: number) => {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    // A superellipse: flat faces, rounded edges
+    return [
+      Math.sign(cos) * Math.abs(cos) ** 0.3 * a,
+      Math.sign(sin) * Math.abs(sin) ** 0.3 * b,
+    ];
+  };
+  const fine = 720;
+  const lengths = [0];
+  for (let k = 1; k <= fine; k += 1) {
+    const [x0, y0] = section(((k - 1) / fine) * Math.PI * 2, 0.95, 0.6);
+    const [x1, y1] = section((k / fine) * Math.PI * 2, 0.95, 0.6);
+    lengths.push(lengths[k - 1] + Math.hypot(x1 - x0, y1 - y0));
+  }
+  const perimeter = lengths[fine];
+  const angles = Array.from({ length: round + 1 }, (_, j) => {
+    const want = (j / round) * perimeter;
+    let k = 1;
+    while (k < fine && lengths[k] < want) k += 1;
+    const t = (want - lengths[k - 1]) / (lengths[k] - lengths[k - 1] || 1);
+    return ((k - 1 + t) / fine) * Math.PI * 2;
+  });
   for (let i = 0; i <= along; i += 1) {
     const t = i / along;
     path.getPointAt(t, point);
@@ -262,27 +294,15 @@ function tube(path: THREE.CurvePath<THREE.Vector2>, legLength: number) {
     const beam =
       THREE.MathUtils.smoothstep(s, legLength - 1, legLength + 1) *
       THREE.MathUtils.smoothstep(length - s, legLength - 1, legLength + 1);
-    const a = 0.6 + 0.16 * beam;
-    const b = 0.5;
-    // Pinched at the seams, puffed between
-    const seam = Math.abs(((s + CHAMBER / 2) % CHAMBER) - CHAMBER / 2);
-    const puff = 1 - 0.07 * Math.exp(-((seam / 0.12) ** 2));
+    const a = 0.8 + 0.15 * beam;
+    const b = 0.6;
     // In the arch's plane, square to the line, towards its inside
     const nx = -tangent.y;
     const ny = tangent.x;
     for (let j = 0; j <= round; j += 1) {
       const v = j / round;
-      const angle = v * Math.PI * 2;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      // A superellipse: flat-ish faces, round edges
-      const fx = Math.sign(cos) * Math.abs(cos) ** 0.6;
-      const fz = Math.sign(sin) * Math.abs(sin) ** 0.6;
-      positions.push(
-        point.x + nx * fx * a * puff,
-        point.y + ny * fx * a * puff,
-        fz * b * puff,
-      );
+      const [fx, fz] = section(angles[j], a, b);
+      positions.push(point.x + nx * fx, point.y + ny * fx, fz);
       uvs.push(t, v);
     }
   }
@@ -312,7 +332,8 @@ function tube(path: THREE.CurvePath<THREE.Vector2>, legLength: number) {
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
   }
-  return { geometry, length, around: 2 * Math.PI * 0.56 };
+  // The texture's height in metres: once round the beam
+  return { geometry, length, around: perimeter };
 }
 
 /**
@@ -323,9 +344,9 @@ export function raceArch(span: number, kind: ArchKind): THREE.Group {
   const style = STYLE[kind];
   const group = new THREE.Group();
   group.name = `arch:${kind}`;
-  const half = span / 2 + 0.7;
-  const height = 6.4;
-  const corner = 1.5;
+  const half = span / 2 + 0.9;
+  const height = 6.6;
+  const corner = 0.95;
   const path = centreLine(half, height, corner);
   const legLength = height - corner + corner * 0.8;
   const { geometry, length, around } = tube(path, legLength);
@@ -343,20 +364,18 @@ export function raceArch(span: number, kind: ArchKind): THREE.Group {
   });
   for (const side of [-1, 1]) {
     const x = side * half;
-    // The ballast bag the foot stands in: a squat, soft block
+    // The foot: a dark, soft plinth the leg stands in
     const bag = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.42, 0.9, 6, 12),
+      new RoundedBoxGeometry(2.1, 0.5, 1.5, 3, 0.18),
       dark,
     );
-    bag.rotation.z = Math.PI / 2;
-    bag.scale.set(0.75, 1, 1.25);
-    bag.position.set(x, 0.3, 0);
+    bag.position.set(x, 0.25, 0);
     bag.castShadow = true;
     bag.receiveShadow = true;
     group.add(bag);
     // Guy ropes from the top of the leg to pegs on the verge, fore and aft
     for (const fore of [-1, 1]) {
-      const from = new THREE.Vector3(x, height - 0.9, fore * 0.45);
+      const from = new THREE.Vector3(x, height - 1.1, fore * 0.55);
       const to = new THREE.Vector3(x + side * 1.6, 0.02, fore * 3.2);
       const rope = new THREE.Mesh(
         new THREE.CylinderGeometry(0.015, 0.015, from.distanceTo(to), 4),
