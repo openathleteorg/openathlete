@@ -81,6 +81,34 @@ export class AccountExportService {
     write('clubs', await this.clubs(userId, athleteId));
     write('templates', await this.templates(userId));
     write('messages', await this.messages(userId));
+    // World: the Sparks, the items owned, the routes ridden in full, the
+    // segment times
+    write('world', {
+      wallet: await this.prisma.worldWallet.findUnique({
+        where: { userId },
+        select: { sparks: true, lifetime: true, createdAt: true },
+      }),
+      items: await this.prisma.worldPurchase.findMany({
+        where: { userId },
+        select: { itemId: true, price: true, createdAt: true },
+        orderBy: { worldPurchaseId: 'asc' },
+      }),
+      badges: await this.prisma.worldBadge.findMany({
+        where: { userId },
+        select: { routeId: true, earnedAt: true },
+        orderBy: { worldBadgeId: 'asc' },
+      }),
+      efforts: await this.prisma.worldEffort.findMany({
+        where: { userId },
+        select: {
+          segmentId: true,
+          timeMs: true,
+          avgPowerW: true,
+          createdAt: true,
+        },
+        orderBy: { worldEffortId: 'asc' },
+      }),
+    });
     // Messages the user wrote to send later
     write(
       'scheduledMessages',

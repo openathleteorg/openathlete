@@ -118,6 +118,10 @@ model User {
   clubInvitationsSent       ClubInvitation[]
   clubSessionsCreated       ClubSession[]
   clubSessionAttendance     ClubSessionAttendance[]
+  worldWallet               WorldWallet?
+  worldPurchases            WorldPurchase[]
+  worldBadges               WorldBadge[]
+  worldEfforts              WorldEffort[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

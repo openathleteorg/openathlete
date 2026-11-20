@@ -150,6 +150,7 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       coach_note: 1,
       coach_notebook: 1,
       stored_file: 1,
+      world_badge: 1,
     });
 
     const coach = await prisma.user.findUnique({

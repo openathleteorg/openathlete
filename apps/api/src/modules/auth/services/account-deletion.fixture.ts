@@ -124,4 +124,10 @@ export const accountFixtureSql = [
   `INSERT INTO agent_thread (thread_id, user_id, updated_at) VALUES (6001, 1001, ${now})`,
   `INSERT INTO agent_message (message_id, role, thread_id, updated_at) VALUES (6101, 'USER', 6001, ${now})`,
   `INSERT INTO agent_message_block (type, "order", content, message_id, updated_at) VALUES ('TEXT', 0, 'hi', 6101, ${now})`,
+
+  // World: Sparks, items, badges, segment times; the coach keeps a badge
+  `INSERT INTO world_wallet (user_id, sparks, lifetime, updated_at) VALUES (1001, 120, 400, ${now})`,
+  `INSERT INTO world_purchase (user_id, item_id, price) VALUES (1001, 'frame:climber', 4000)`,
+  `INSERT INTO world_badge (user_id, route_id) VALUES (1001, 'harbour'), (1002, 'harbour')`,
+  `INSERT INTO world_effort (user_id, segment_id, time_ms, avg_power_w) VALUES (1001, 'sprint:seafront-east:f:0', 31200, 640)`,
 ];
