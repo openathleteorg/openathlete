@@ -6,3 +6,4 @@ export * from './mcp';
 export * from './message';
 export * from './seo';
 export * from './subscription';
+export * from './world';
