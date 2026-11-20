@@ -1,6 +1,7 @@
 import type { TrainerControl } from '../devices/drivers';
 import { airDensity } from '../physics/air';
 import type { RiderSetup } from '../physics/cycling-model';
+import { NEUTRAL_GEAR, geared } from './gears';
 
 /**
  * Default share of the road's grade the trainer is asked to feel, as the
@@ -26,6 +27,8 @@ export interface DirectorInput {
   urgent: boolean;
   grade: number;
   elevationM: number;
+  /** The virtual gear (see gears.ts); a shift goes out at once */
+  gear?: number;
 }
 
 /**
@@ -37,6 +40,7 @@ export class TrainerDirector {
   private sinceSim = SIM_INTERVAL_S;
   private sinceErg = ERG_INTERVAL_S;
   private sentGrade: number | null = null;
+  private sentGear = NEUTRAL_GEAR;
   private sentTarget: number | null = null;
   private sentIndex = -1;
 
@@ -65,18 +69,28 @@ export class TrainerDirector {
       }
       return;
     }
-    if (!control.simulation || this.sinceSim < SIM_INTERVAL_S) return;
+    const gear = input.gear ?? NEUTRAL_GEAR;
+    const shifted = gear !== this.sentGear;
+    if (!control.simulation || (this.sinceSim < SIM_INTERVAL_S && !shifted))
+      return;
     this.sinceSim = 0;
     this.sentTarget = null;
     const grade = Math.round(input.grade * this.difficulty() * 1000) / 10;
-    if (grade === this.sentGrade) return;
+    if (grade === this.sentGrade && !shifted) return;
     this.sentGrade = grade;
-    control.setSimulation({
-      windSpeedMs: 0,
-      gradePercent: grade,
-      crr: this.rider.crr,
-      // ½ρCdA, the factor of V² in the drag force (FTMS 4.16.2.18)
-      windResistanceKgM: 0.5 * airDensity(input.elevationM) * this.rider.cda,
-    });
+    this.sentGear = gear;
+    control.setSimulation(
+      geared(
+        {
+          windSpeedMs: 0,
+          gradePercent: grade,
+          crr: this.rider.crr,
+          // ½ρCdA, the factor of V² in the drag force (FTMS 4.16.2.18)
+          windResistanceKgM:
+            0.5 * airDensity(input.elevationM) * this.rider.cda,
+        },
+        gear,
+      ),
+    );
   }
 }

@@ -1,3 +1,4 @@
+import { simulatedForce } from '../ride/gears';
 import { ByteReader, ByteWriter } from './bytes';
 import { CHARACTERISTIC, SERVICE } from './gatt';
 import { FTMS_OP, FTMS_RESULT } from './parsers/ftms';
@@ -88,6 +89,8 @@ export interface VirtualTrainerState {
   targetPowerW: number | null;
   /** Grade the last SIM command asked for, % */
   gradePercent: number;
+  /** The last SIM command's rolling and air resistance, null before one */
+  sim: { crr: number; windResistanceKgM: number } | null;
   /** Every control point command received, for the tests */
   commands: number[];
 }
@@ -103,6 +106,7 @@ export class VirtualTrainer {
     heartRateBpm: 120,
     targetPowerW: null,
     gradePercent: 0,
+    sim: null,
     commands: [],
   };
   private readonly bikeData = new VirtualCharacteristic(
@@ -181,6 +185,10 @@ export class VirtualTrainer {
     } else if (op === FTMS_OP.SET_INDOOR_BIKE_SIMULATION) {
       reader.sint16(); // wind
       this.state.gradePercent = reader.sint16() / 100;
+      this.state.sim = {
+        crr: reader.uint8() / 10000,
+        windResistanceKgM: reader.uint8() / 100,
+      };
       this.state.targetPowerW = null;
     } else if (
       op !== FTMS_OP.REQUEST_CONTROL &&
@@ -194,12 +202,31 @@ export class VirtualTrainer {
     );
   }
 
+  /**
+   * In simulation, the legs keep their cadence and push against what the
+   * trainer resists: `powerW` is their effort on the flat in the neutral
+   * gear, a climb or a bigger gear asks for more, as on a real trainer
+   */
+  private legs() {
+    const { sim } = this.state;
+    if (!sim) return this.state.powerW;
+    // The flywheel at the cadence through a 50 × 15 on a 2.1 m wheel
+    const speed = (this.state.cadenceRpm / 60) * (50 / 15) * 2.1;
+    const flat = simulatedForce(
+      { windSpeedMs: 0, gradePercent: 0, crr: 0.004, windResistanceKgM: 0.19 },
+      speed,
+    );
+    const now = simulatedForce(
+      { windSpeedMs: 0, gradePercent: this.state.gradePercent, ...sim },
+      speed,
+    );
+    return this.state.powerW * Math.min(4, Math.max(0.2, now / flat));
+  }
+
   /** Advances the trainer and sends what it measures, as at 4 Hz on a real one */
   tick(dtS: number) {
     const wanted =
-      this.state.cadenceRpm > 0
-        ? (this.state.targetPowerW ?? this.state.powerW)
-        : 0;
+      this.state.cadenceRpm > 0 ? (this.state.targetPowerW ?? this.legs()) : 0;
     // First-order response, time constant 0.5 s
     this.appliedPowerW +=
       (wanted - this.appliedPowerW) * Math.min(1, dtS / 0.5);

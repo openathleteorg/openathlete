@@ -711,3 +711,22 @@
     clip-path: inset(100% 0 0 0);
   }
 }
+
+/* A shift: the gear's number pops */
+@keyframes w-gear-pop {
+  0% {
+    transform: scale(1.45);
+    color: #4cffa9;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.w-gear-pop {
+  animation: w-gear-pop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .w-gear-pop {
+    animation: none;
+  }
+}

@@ -11,6 +11,7 @@ import type { GateView } from '../island/render/workout-gates';
 import { WorldNet } from '../net/world-net';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideRecord, RideRecorder } from '../record/recorder';
+import { GEAR_COUNT, NEUTRAL_GEAR, clampGear } from '../ride/gears';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { RollingAverage, TargetTally } from '../ride/ride-stats';
 import { Traffic } from '../ride/traffic';
@@ -49,9 +50,11 @@ import { Chip, IconTile, WorldButton } from './kit';
 import {
   CheckIcon,
   GearIcon,
+  MinusIcon,
   PauseIcon,
   PlayIcon,
   PlugIcon,
+  PlusIcon,
 } from './kit/icons';
 
 /** HUD refreshes, Hz: the numbers need not move at the frame rate */
@@ -175,6 +178,77 @@ function DraftBar({ draft }: { draft: number }) {
   );
 }
 
+/**
+ * The virtual gears: the gear's number on a little cog, a notch scale of
+ * all of them, buttons either side. The number pops on each shift
+ */
+function GearShifter({
+  gear,
+  onShift,
+}: {
+  gear: number;
+  onShift: (delta: number) => void;
+}) {
+  return (
+    <div
+      className="w-panel pointer-events-auto flex items-center gap-[0.5em] rounded-full p-[0.3em]"
+      role="group"
+      aria-label={m.world_gears()}
+    >
+      <WorldButton
+        variant="panel"
+        size="sm"
+        icon
+        aria-label={m.world_gear_down()}
+        aria-keyshortcuts="Minus"
+        disabled={gear <= 1}
+        onClick={() => onShift(-1)}
+      >
+        <MinusIcon />
+      </WorldButton>
+      <div className="grid justify-items-center px-[0.2em]">
+        <span
+          key={gear}
+          className="w-display w-gear-pop text-[1.35em] leading-none font-bold tabular-nums"
+          aria-live="polite"
+        >
+          {gear}
+        </span>
+        {/* Every gear a notch, the ones engaged lit */}
+        <span
+          className="mt-[0.3em] flex h-[0.45em] items-end gap-[1.5px]"
+          aria-hidden
+        >
+          {Array.from({ length: GEAR_COUNT }, (_, i) => (
+            <span
+              key={i}
+              className="w-[2px] rounded-full transition-colors duration-200"
+              style={{
+                height: `${35 + (i / (GEAR_COUNT - 1)) * 65}%`,
+                background: i < gear ? '#4cffa9' : 'rgb(238 242 255 / 0.22)',
+              }}
+            />
+          ))}
+        </span>
+        <span className="mt-[0.15em] text-[0.55em] font-semibold tracking-[0.12em] text-[var(--w-mute)] uppercase">
+          {m.world_gear()}
+        </span>
+      </div>
+      <WorldButton
+        variant="panel"
+        size="sm"
+        icon
+        aria-label={m.world_gear_up()}
+        aria-keyshortcuts="Plus"
+        disabled={gear >= GEAR_COUNT}
+        onClick={() => onShift(1)}
+      >
+        <PlusIcon />
+      </WorldButton>
+    </div>
+  );
+}
+
 /** Keys the HUD answers, unless the rider is typing or in a dialog */
 function isForTheHud(event: KeyboardEvent): boolean {
   const target = event.target as HTMLElement | null;
@@ -271,6 +345,14 @@ export function RideScreen({
     others: 0,
   }));
   const [isPaused, setPaused] = useState(false);
+  /** The virtual gear (see gears.ts): the loop reads the ref */
+  const [gear, setGear] = useState(NEUTRAL_GEAR);
+  const gearRef = useRef(NEUTRAL_GEAR);
+  const shift = (delta: number) => {
+    const next = clampGear(gearRef.current + delta);
+    gearRef.current = next;
+    setGear(next);
+  };
   const [confirmEnd, setConfirmEnd] = useState(false);
   const { moments, show } = useMoments();
   const showRef = useRef(show);
@@ -433,6 +515,7 @@ export function RideScreen({
           urgent: sendNow.current,
           grade: ride.current.grade,
           elevationM: ride.current.elevationM,
+          gear: gearRef.current,
         });
         sendNow.current = false;
       }
@@ -544,6 +627,15 @@ export function RideScreen({
         return act(() => updateSession(skipInterval));
       case 'ArrowLeft':
         return act(() => updateSession(previousInterval));
+      // Shifting: + / ] up, − / [ down
+      case '+':
+      case '=':
+      case ']':
+        return act(() => shift(1));
+      case '-':
+      case '_':
+      case '[':
+        return act(() => shift(-1));
       case 'h':
       case 'H':
         return act(() =>
@@ -799,6 +891,12 @@ export function RideScreen({
           </>
         )}
 
+        {/* Shifting, whenever the trainer rides the road (not in ERG) */}
+        {!!control?.simulation && !ergActive && !minimalHud && (
+          <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+max(4.5em,min(13vh,9em))+1.4em)] [@media(max-height:500px)]:bottom-[calc(var(--safe-bottom)+3.6em)]">
+            <GearShifter gear={gear} onShift={shift} />
+          </div>
+        )}
         {minimalHud && (
           <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)]">
             {pauseButton}
