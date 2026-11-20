@@ -23,7 +23,16 @@ const LEVEL = 0.5;
 export class Ambience {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private wind: { filter: BiquadFilterNode; gain: GainNode } | null = null;
+  /** The wind at each ear: its own gusts, its own colour */
+  private wind: { filter: BiquadFilterNode; gain: GainNode }[] = [];
+  /** The low buffeting of the air on the helmet and the ears */
+  private buffet: { filter: BiquadFilterNode; gain: GainNode } | null = null;
+  /** The thin whistle of fast air past the helmet's vents */
+  private whistle: { filter: BiquadFilterNode; gain: GainNode } | null = null;
+  private brown: AudioBuffer | null = null;
+  private nextGust = 0;
+  /** Each ear's gust now, 0.5 to 1.3 */
+  private gusts = [1, 1];
   private hum: GainNode | null = null;
   private cicadas: GainNode | null = null;
   private crowd: { gain: GainNode; filter: BiquadFilterNode } | null = null;
@@ -54,15 +63,57 @@ export class Ambience {
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
 
-      // Wind: noise through a low-pass that opens with the speed
-      const windFilter = ctx.createBiquadFilter();
-      windFilter.type = 'lowpass';
-      windFilter.frequency.value = 300;
-      windFilter.Q.value = 0.4;
-      const windGain = ctx.createGain();
-      windGain.gain.value = 0;
-      this.loop().connect(windFilter).connect(windGain).connect(this.master);
-      this.wind = { filter: windFilter, gain: windGain };
+      // Brown noise (white, integrated): the deep rush of moving air,
+      // most of its energy low, as a microphone in the wind hears it
+      this.brown = ctx.createBuffer(1, length, ctx.sampleRate);
+      const brown = this.brown.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < length; i += 1) {
+        last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+        brown[i] = last * 3.5;
+      }
+
+      // The wind at each ear: a rush through a low-pass that opens with
+      // the speed, each side gusting on its own
+      for (const side of [-0.7, 0.7]) {
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 300;
+        filter.Q.value = 0.3;
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = side;
+        this.loop(this.brown)
+          .connect(filter)
+          .connect(gain)
+          .connect(pan)
+          .connect(this.master);
+        this.wind.push({ filter, gain });
+      }
+      // The buffeting: the lowest of it, fluttering
+      const buffetFilter = ctx.createBiquadFilter();
+      buffetFilter.type = 'lowpass';
+      buffetFilter.frequency.value = 110;
+      const buffetGain = ctx.createGain();
+      buffetGain.gain.value = 0;
+      this.loop(this.brown)
+        .connect(buffetFilter)
+        .connect(buffetGain)
+        .connect(this.master);
+      this.buffet = { filter: buffetFilter, gain: buffetGain };
+      // The whistle: a narrow band of hiss, wandering a little
+      const whistleFilter = ctx.createBiquadFilter();
+      whistleFilter.type = 'bandpass';
+      whistleFilter.frequency.value = 2800;
+      whistleFilter.Q.value = 4;
+      const whistleGain = ctx.createGain();
+      whistleGain.gain.value = 0;
+      this.loop()
+        .connect(whistleFilter)
+        .connect(whistleGain)
+        .connect(this.master);
+      this.whistle = { filter: whistleFilter, gain: whistleGain };
 
       // The tyres: a low rumble
       const humFilter = ctx.createBiquadFilter();
@@ -112,9 +163,9 @@ export class Ambience {
   }
 
   /** A looping source of the noise, started now */
-  private loop(): AudioBufferSourceNode {
+  private loop(buffer = this.noise): AudioBufferSourceNode {
     const source = this.ctx!.createBufferSource();
-    source.buffer = this.noise;
+    source.buffer = buffer;
     source.loop = true;
     // Each from its own point in the buffer: no two sound the same
     source.start(0, Math.random() * 2);
@@ -167,7 +218,13 @@ export class Ambience {
   }
 
   /** A frame of the ride: the sound follows the speed and the place */
-  update(dtS: number, speedMs: number, around: Surroundings) {
+  update(
+    dtS: number,
+    speedMs: number,
+    around: Surroundings,
+    /** The drag left by riders ahead: in a wheel the wind is gentler */
+    dragFactor = 1,
+  ) {
     const on = getSettings().sounds;
     if (!on) {
       if (this.ctx && this.master)
@@ -191,11 +248,34 @@ export class Ambience {
     this.since = 0;
     ease(this.master!.gain, LEVEL, 0.5);
 
-    // Wind and tyres: nothing standing still, a rush at 50 km/h
-    const v = Math.min(1, speedMs / 16);
-    ease(this.wind!.gain.gain, 0.02 + v * v * 0.5);
-    ease(this.wind!.filter.frequency, 250 + v * 1400);
-    ease(this.hum!.gain, v * 0.12);
+    // Wind: nothing standing still, a roar at 50 km/h. Air noise grows
+    // faster than the speed; in a wheel, sheltered, it drops
+    const v = Math.min(1.2, speedMs / 14);
+    const air = v * v * (0.55 + 0.45 * dragFactor);
+    // Gusts: each ear its own, new ones every half second or so, eased
+    // in and out over a few tenths: the wind is never steady
+    if (this.clock > this.nextGust) {
+      this.gusts = this.gusts.map(
+        (gust) => gust * 0.4 + (0.5 + Math.random() * 0.8) * 0.6,
+      );
+      this.nextGust = this.clock + 0.25 + Math.random() * 0.9;
+    }
+    this.wind.forEach(({ gain, filter }, ear) => {
+      const gust = this.gusts[ear];
+      ease(gain.gain, 0.015 + air * 0.42 * gust, 0.25);
+      ease(filter.frequency, 220 + v * 900 * (0.75 + gust * 0.35), 0.3);
+    });
+    // Buffeting, fluttering fast at speed
+    const flutter = 0.6 + Math.random() * 0.8;
+    ease(this.buffet!.gain.gain, air * 0.5 * flutter, 0.08);
+    // The whistle only once fast, wandering in pitch
+    ease(this.whistle!.gain.gain, Math.max(0, v - 0.55) * 0.05 * dragFactor);
+    ease(
+      this.whistle!.filter.frequency,
+      2400 + v * 1200 + Math.random() * 300,
+      0.6,
+    );
+    ease(this.hum!.gain, Math.min(1, v) * 0.1);
 
     // Cicadas in the open country, in swells, hushed in the villages
     if (this.clock > this.nextSwell) {
