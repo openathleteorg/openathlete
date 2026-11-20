@@ -322,11 +322,14 @@ export function traceStreams(
         heights[(j + 1) * size + i] * (1 - u) * v +
         heights[(j + 1) * size + i + 1] * u * v;
       const drained = area[cells[Math.min(cells.length - 1, k)]];
-      // Wider as the catchment grows: 3.5 m at the source, 9 m at the mouth
-      const width = Math.min(
-        9,
-        3.5 + 2.6 * Math.sqrt((drained * cell * cell) / 1e6),
-      );
+      // Wider as the catchment grows: 3.5 m at the source, 9 m at the
+      // mouth; a trickle at the spring itself, widening over 40 m (it
+      // began full width, cut square across)
+      const along = (points.length / 4) * SPACING;
+      const spring = 0.3 + 0.7 * Math.min(1, along / 40) ** 0.8;
+      const width =
+        Math.min(9, 3.5 + 2.6 * Math.sqrt((drained * cell * cell) / 1e6)) *
+        spring;
       bed = Math.min(bed, h - 0.9 - width * 0.12);
       points.push(
         Math.round(x * 10) / 10,
@@ -656,14 +659,19 @@ export function findCrossings(
   return crossings;
 }
 
+/** How steeply a lowered bed climbs back to its own upstream, m per m */
+const UPSTREAM_CLIMB = 0.3;
+
 /** Water this far under a road at the least, m: under a bridge's arch */
 export const UNDER_ROAD_CLEARANCE = 2.4;
 
 /**
  * Digs each stream's bed down where it passes under a road, so its water
  * runs under the bridge's arch or into the culvert, never over the road:
- * the bed lowered over the crossing and some way either side, easing back
- * upstream at a few percent, and kept from rising anywhere downstream
+ * the bed lowered over the crossing and some way either side, climbing
+ * back upstream as steeply as a mountain stream falls (a gentler climb
+ * dug trenches a kilometre long down the slopes), and kept from rising
+ * anywhere downstream
  */
 export function clearUnderRoads(
   baked: BakedStream[],
@@ -690,7 +698,8 @@ export function clearUnderRoads(
       // Flat over the crossing and its banks, then rising upstream
       const off = at - stream.distances[k];
       const reach = c.span / 2 + 15;
-      const allowed = off > reach ? level + (off - reach) * 0.04 : level;
+      const allowed =
+        off > reach ? level + (off - reach) * UPSTREAM_CLIMB : level;
       stream.beds[k] = Math.min(stream.beds[k], allowed);
     }
     for (let k = 1; k < n; k += 1)

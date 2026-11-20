@@ -228,7 +228,9 @@ export function streamMesh(streams: Stream[], ground: Ground): THREE.Mesh {
       const width = stream.widths[k];
       // A little past the bed's edge, over the flat shore (see Ground):
       // the last of it fades out over the wet pebbles
-      const half = width / 2 + 0.9;
+      // Drawn to a point at the spring
+      const tip = Math.min(1, stream.distances[k] / 10);
+      const half = (width / 2 + 0.9) * (0.1 + 0.9 * tip);
       const y = Ground.waterLevel(stream.beds[k], width);
       // How steeply the bed drops here, over ±4 m
       const a2 = Math.max(0, k - 2);
