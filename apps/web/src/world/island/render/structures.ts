@@ -5,6 +5,7 @@ import { NODES, type PlanNode } from '../plan';
 import { ROAD_HALF_WIDTH, type RoadSegment } from '../roads';
 import { type GradientMark, PLACE_NAMES, type Signpost } from '../roadside';
 import type { WallLine } from '../scatter';
+import type { RoadMark } from '../segments';
 import type { Crossing } from '../streams';
 import { HOUSE_VARIANTS, type Square, type VillageSign } from '../villages';
 import { raceArch } from './arches';
@@ -414,51 +415,6 @@ export function bridgeMeshes(
     group.add(mesh);
   }
   return group;
-}
-
-/** The roads with a sprint, and the sprint's line */
-const SPRINT_ROADS = [
-  'valley-road',
-  'beach-road',
-  'vineyard-road',
-  'back-road-east',
-];
-
-/**
- * Where the sprints finish: on each sprint road, the end of its longest
- * level straight (under 2 % for 300 m, nearly straight), at least 400 m
- * from a junction
- */
-export function sprintArches(roads: RoadSegment[]) {
-  const out: { x: number; y: number; z: number; rotation: number }[] = [];
-  for (const id of SPRINT_ROADS) {
-    const road = roads.find((r) => r.edge.id === id);
-    if (!road || road.length < 900) continue;
-    let best: { k: number; score: number } | null = null;
-    for (let k = 0; k < road.xs.length; k += 1) {
-      const s = road.distances[k];
-      if (s < 400 || s > road.length - 400) continue;
-      const back = road.distances.findIndex((d) => d >= s - 300);
-      const rise = Math.abs(road.ys[k] - road.ys[back]) / 300;
-      if (rise > 0.02) continue;
-      // Straightness: the chord against the arc over those 300 m
-      const chord = Math.hypot(
-        road.xs[k] - road.xs[back],
-        road.zs[k] - road.zs[back],
-      );
-      const score = chord / 300 - rise * 4;
-      if (!best || score > best.score) best = { k, score };
-    }
-    if (!best || best.score < 0.93) continue;
-    const [tx, tz] = heading(road, best.k);
-    out.push({
-      x: road.xs[best.k],
-      y: road.ys[best.k],
-      z: road.zs[best.k],
-      rotation: Math.atan2(tx, tz),
-    });
-  }
-  return out;
 }
 
 /**
@@ -964,6 +920,8 @@ export function buildStructures(
   ground: Ground,
   roads: RoadSegment[],
   nodeAt: (node: PlanNode) => [number, number],
+  /** The timed sprints' lines (see sprintMarks) */
+  sprints: RoadMark[],
 ): THREE.Object3D {
   const group = new THREE.Group();
   group.name = 'structures';
@@ -991,8 +949,8 @@ export function buildStructures(
   }
   if (stones.length) group.add(instanced(stone, material, stones));
 
-  // Sprints on the flat: an arch at the end of a long, level straight
-  for (const at of sprintArches(roads)) {
+  // The timed sprints: an arch at each line, start and finish
+  for (const at of sprints) {
     const arch = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'sprint');
     arch.position.set(at.x, at.y, at.z);
     arch.rotation.y = at.rotation;

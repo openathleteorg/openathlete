@@ -1,4 +1,8 @@
 import { useGetLatestMetricsQuery } from '@/api/metric';
+import {
+  useWorldProgressQuery,
+  useWorldStartMutation,
+} from '@/api/world/world.hooks';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
@@ -7,11 +11,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { METRIC_TYPE } from '@openathlete/shared';
 
 import { sensorHub } from './hub';
+import { lookItems } from './progress/shop';
 import { riderSetup } from './ride/ride-sim';
 import { updateSettings, useSettings } from './settings';
 import { HubScreen } from './ui/hub-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PairingScreen } from './ui/pairing-screen';
+import { BadgesPanel } from './ui/progress/hub-progress';
 import { type RideOutcome, RideScreen } from './ui/ride-screen';
 import { RideSummary } from './ui/ride-summary';
 import { RiderEditor } from './ui/rider-editor';
@@ -144,6 +150,18 @@ export function WorldPage() {
   const [outcome, setOutcome] = useState<RideOutcome | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [riderOpen, setRiderOpen] = useState(false);
+  const [badgesOpen, setBadgesOpen] = useState(false);
+
+  // The first visit opens the wallet: the welcome Sparks, and what the
+  // rider wears already theirs
+  const { data: progress } = useWorldProgressQuery();
+  const { mutate: startProgress } = useWorldStartMutation();
+  const startAsked = useRef(false);
+  useEffect(() => {
+    if (!progress || progress.started || startAsked.current) return;
+    startAsked.current = true;
+    startProgress(lookItems(settings.look).map((item) => item.id));
+  }, [progress, settings.look, startProgress]);
 
   useIdleCamera(showcase.stage, phase !== 'riding');
   useEffect(() => {
@@ -237,6 +255,8 @@ export function WorldPage() {
               onSettings={() => setSettingsOpen(true)}
               onRider={() => setRiderOpen(true)}
               onExit={exit}
+              routes={routes ?? []}
+              onBadges={() => setBadgesOpen(true)}
             />
           )}
           {phase === 'pairing' && !worldPending && (
@@ -271,6 +291,8 @@ export function WorldPage() {
               outcome={outcome}
               workout={workout}
               routeName={routeName(route)}
+              routeKind={route.definition.kind}
+              onShop={() => setRiderOpen(true)}
               onDone={backToHub}
             />
           )}
@@ -295,6 +317,15 @@ export function WorldPage() {
           routes={routes}
           selected={route?.id ?? ''}
           onSelect={(routeId) => updateSettings({ routeId })}
+        />
+      )}
+      {routes && (
+        <BadgesPanel
+          open={badgesOpen}
+          onOpenChange={setBadgesOpen}
+          container={root.current}
+          routes={routes}
+          onRide={(routeId) => updateSettings({ routeId })}
         />
       )}
       <SettingsPanel

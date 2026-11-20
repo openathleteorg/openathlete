@@ -5,7 +5,7 @@ import { scatterFans, scatterHerds, scatterVillagers } from './life';
 import { LAKE, NODES, type PlanNode } from './plan';
 import { junctionRing, planJunctions } from './render/road-mesh';
 import { type RoadSegment, junctions, roadsFromBaked } from './roads';
-import { type Roadside, planRoadside } from './roadside';
+import { PLACE_NAMES, type Roadside, planRoadside } from './roadside';
 import { type IslandRoute, ROUTES, buildRoute } from './routes';
 import {
   type Farmland,
@@ -14,6 +14,7 @@ import {
   scatterFarmland,
   scatterScenery,
 } from './scatter';
+import { type Place, roadSegments } from './segments';
 import {
   type Crossing,
   type Stream,
@@ -55,6 +56,20 @@ const nextFrame = () =>
  * The routes alone, from the roads' file: what the hub lists and a ride
  * without the 3D world follows. Quick, and nothing of the land is built
  */
+/** The named places riders know, where the roads reach them */
+export function placesOf(roads: RoadSegment[]): Place[] {
+  return NODES.filter((node) => PLACE_NAMES[node.id]).map((node) => {
+    const start = roads.find((road) => road.edge.from === node.id);
+    const end = roads.find((road) => road.edge.to === node.id);
+    const [x, z] = start
+      ? [start.xs[0], start.zs[0]]
+      : end
+        ? [end.xs[end.xs.length - 1], end.zs[end.zs.length - 1]]
+        : node.at;
+    return { x, z, name: PLACE_NAMES[node.id], col: node.place === 'col' };
+  });
+}
+
 /** A road's line on the island, for the ride's map */
 export interface RoadLine {
   xs: Float32Array;
@@ -69,8 +84,9 @@ export async function loadRoutes(
   )) as BakedRoads;
   const roads = roadsFromBaked(json.roads);
   const segments = new Map(roads.map((road) => [road.edge.id, road]));
+  const timed = roadSegments(roads, placesOf(roads));
   return {
-    routes: ROUTES.map((route) => buildRoute(route, segments)),
+    routes: ROUTES.map((route) => buildRoute(route, segments, timed)),
     roads: roads.map((road) => ({ xs: road.xs, zs: road.zs })),
   };
 }
@@ -95,7 +111,8 @@ export async function loadIsland(
   lap('fetch');
   const roads = roadsFromBaked(baked.roads.roads);
   const segments = new Map(roads.map((road) => [road.edge.id, road]));
-  const routes = ROUTES.map((route) => buildRoute(route, segments));
+  const timed = roadSegments(roads, placesOf(roads));
+  const routes = ROUTES.map((route) => buildRoute(route, segments, timed));
   const streams = streamsFromBaked(baked.roads.streams ?? []);
   const crossings = findCrossings(streams, roads);
   const ground = new Ground(baked.relief, roads, seed, streams, crossings);

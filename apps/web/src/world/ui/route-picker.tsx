@@ -8,6 +8,8 @@ import { formatKm } from './format';
 import { RouteSilhouette } from './hub-screen';
 import { Chip, WorldButton } from './kit';
 import { CheckIcon, CloseIcon } from './kit/icons';
+import { BadgeMedal } from './progress/badge-medal';
+import { useBadges } from './progress/use-badges';
 import { routeKind, routeName, routeTone } from './route-name';
 
 /**
@@ -29,6 +31,7 @@ export function RoutePicker({
   selected: string;
   onSelect: (id: string) => void;
 }) {
+  const badges = useBadges();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal container={container}>
@@ -78,8 +81,14 @@ export function RoutePicker({
                     <span className="flex items-center gap-2">
                       <Chip tone={routeTone(route)}>{routeKind(route)}</Chip>
                       {active && (
-                        <CheckIcon className="ml-auto size-5 text-[var(--w-mint)]" />
+                        <CheckIcon className="size-5 text-[var(--w-mint)]" />
                       )}
+                      {/* Its badge: won, or still to win */}
+                      <BadgeMedal
+                        kind={route.definition.kind}
+                        won={badges.has(route.definition.id)}
+                        className="ml-auto w-7"
+                      />
                     </span>
                     <span className="w-display text-lg font-bold">
                       {routeName(route)}

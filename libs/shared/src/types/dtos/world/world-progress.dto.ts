@@ -23,8 +23,8 @@ export const SPARKS_CREDIT_WINDOW_MIN = 30;
 export const SPARKS_SEGMENT_RECORD = 25;
 /** A route ridden in full for the first time: its badge */
 export const SPARKS_ROUTE_BADGE = 150;
-/** The first visit: the bar never starts empty */
-export const SPARKS_WELCOME = 50;
+/** The first visit: enough for a first colour at once, a win to start */
+export const SPARKS_WELCOME = 100;
 
 /** Sparks a minute at a power, for an FTP */
 export function sparksPerMinute(powerW: number, ftpW: number): number {

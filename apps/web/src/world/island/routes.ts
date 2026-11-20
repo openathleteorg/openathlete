@@ -1,6 +1,11 @@
 import type { Route } from '../route/route';
 import { type PlanRoute, ROUTES } from './plan';
 import type { RoadSegment } from './roads';
+import {
+  type RouteSegment,
+  type roadSegments,
+  routeSegments,
+} from './segments';
 
 /**
  * The routes a rider picks in the hub: chains of roads, from the short flat
@@ -20,12 +25,16 @@ export interface IslandRoute extends Route {
   maxGrade: number;
   /** Indices of the points where one leg hands over to the next: junctions */
   joints: number[];
+  /** The climbs and sprints it rides, in order (see segments.ts) */
+  segments: RouteSegment[];
 }
 
 /** The legs, joined end to end, as one route */
 export function buildRoute(
   definition: RouteDefinition,
   segments: Map<string, RoadSegment>,
+  /** The roads' climbs and sprints; none by default */
+  timed?: ReturnType<typeof roadSegments>,
 ): IslandRoute {
   const xs: number[] = [];
   const zs: number[] = [];
@@ -86,5 +95,6 @@ export function buildRoute(
     ascentM,
     maxGrade,
     joints,
+    segments: timed ? routeSegments(definition, segments, timed) : [],
   };
 }

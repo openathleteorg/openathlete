@@ -157,8 +157,8 @@ describe('World progress (PostgreSQL)', () => {
   it('sells an item for its price, once, never on credit', async () => {
     const me = await rider('Ana');
     await world.start(me, []);
-    // 50 welcome Sparks: a 90 jersey is out of reach
-    await expect(world.purchase(me, 'jersey:ff8c5c')).rejects.toThrow(
+    // 100 welcome Sparks: a 120 jersey is out of reach
+    await expect(world.purchase(me, 'jersey:e2432f')).rejects.toThrow(
       'Not enough',
     );
     await prisma.worldWallet.update({

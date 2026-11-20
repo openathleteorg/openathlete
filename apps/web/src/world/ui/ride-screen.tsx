@@ -8,6 +8,7 @@ import { sensorHub, useHub } from '../hub';
 import { islandToLatLon, placeOnRoute } from '../island/geo';
 import type { RoadLine } from '../island/island-data';
 import type { GateView } from '../island/render/workout-gates';
+import type { IslandRoute } from '../island/routes';
 import { WorldNet } from '../net/world-net';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideRecord, RideRecorder } from '../record/recorder';
@@ -16,7 +17,7 @@ import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { RollingAverage, TargetTally } from '../ride/ride-stats';
 import { Traffic } from '../ride/traffic';
 import { TrainerDirector } from '../ride/trainer-director';
-import { type Route, routeLength } from '../route/route';
+import { routeLength } from '../route/route';
 import type { WorldView } from '../scene/world-view';
 import { getSettings, updateSettings, useSettings } from '../settings';
 import { playBlockDone, playCountdown } from '../sounds';
@@ -56,6 +57,14 @@ import {
   PlugIcon,
   PlusIcon,
 } from './kit/icons';
+import { BadgeCelebration } from './progress/celebrations';
+import { SegmentPanel, SegmentResult } from './progress/segment-panel';
+import { SparksTicker } from './progress/spark';
+import {
+  type RideProgressSummary,
+  useRideProgress,
+} from './progress/use-ride-progress';
+import { routeName } from './route-name';
 
 /** HUD refreshes, Hz: the numbers need not move at the frame rate */
 const HUD_HZ = 10;
@@ -68,6 +77,8 @@ export interface RideOutcome {
   record: RideRecord;
   /** Time on target over the session; null for a free ride */
   inTargetShare: number | null;
+  /** The Sparks, records and badge the ride earned */
+  progress: RideProgressSummary;
 }
 
 interface HudState {
@@ -79,6 +90,8 @@ interface HudState {
   draft: number;
   /** Real riders on the route */
   others: number;
+  /** The segment ahead or under way, the Sparks */
+  progress: ReturnType<ReturnType<typeof useRideProgress>['view']>;
 }
 
 /** The zones' colours, as the World's tokens (--w-z1 to --w-z7) */
@@ -274,7 +287,7 @@ export function RideScreen({
   onSettings,
   onEnd,
 }: {
-  route: Route;
+  route: IslandRoute;
   /** Its id: the riders on it meet */
   routeId: string;
   /** The island's roads, for the map of what lies ahead */
@@ -292,6 +305,10 @@ export function RideScreen({
 }) {
   const { metrics, control, slots } = useHub();
   const { minimalHud, rideWithOthers, look } = useSettings();
+  // Segments timed, Sparks earned, the route's badge: fed by the loop
+  const progress = useRideProgress(route, ftpW);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
 
   // The other riders on the route, on the instance's own server
   const net = useRef<WorldNet | null>(null);
@@ -343,6 +360,7 @@ export function RideScreen({
     band: null,
     draft: 0,
     others: 0,
+    progress: { segment: null, sparks: { balance: 0, earned: 0, rate: 0 } },
   }));
   const [isPaused, setPaused] = useState(false);
   /** The virtual gear (see gears.ts): the loop reads the ref */
@@ -472,7 +490,30 @@ export function RideScreen({
       if (!paused.current) {
         const power = live.powerW ?? 0;
         const before = ride.current.distanceM;
-        ride.current = advanceRide(ride.current, route, rider, power, dt, drag);
+        // Development only: `__worldWarp = n` rides n times as fast, to try
+        // a whole route's segments and badge in a few minutes
+        const warp = import.meta.env.DEV
+          ? Math.max(1, (window as { __worldWarp?: number }).__worldWarp ?? 1)
+          : 1;
+        for (let i = 0; i < warp; i++) {
+          const fromM = ride.current.distanceM;
+          const fromS = ride.current.elapsedS;
+          ride.current = advanceRide(
+            ride.current,
+            route,
+            rider,
+            power,
+            dt,
+            drag,
+          );
+          progressRef.current.step(
+            fromM,
+            ride.current.distanceM,
+            fromS,
+            ride.current.elapsedS,
+            power,
+          );
+        }
         net.current?.send(
           ride.current.distanceM,
           ride.current.speedMs,
@@ -577,6 +618,12 @@ export function RideScreen({
             plan && session.current ? targetBand(plan, session.current) : null,
           draft: 1 - drag,
           others: others.length,
+          progress: progressRef.current.view(
+            ride.current.distanceM,
+            ride.current.elapsedS,
+            ride.current.speedMs,
+            power3s.current.value ?? 0,
+          ),
         });
       }
       frame = requestAnimationFrame(loop);
@@ -598,6 +645,7 @@ export function RideScreen({
     onEnd({
       record: recorder.current.finish(),
       inTargetShare: plan ? sessionTally.current.inBandShare : null,
+      progress: progress.finish(),
     });
 
   // Closing the tab mid-ride would lose it: the browser asks first
@@ -839,6 +887,21 @@ export function RideScreen({
                     }
                   />
                 )}
+                {/* A finish shows its result; else the segment ahead */}
+                {progress.outcome ? (
+                  <SegmentResult
+                    key={progress.outcome.key}
+                    outcome={progress.outcome}
+                    onDone={progress.dismissOutcome}
+                  />
+                ) : (
+                  hud.progress.segment && (
+                    <SegmentPanel
+                      key={`${hud.progress.segment.phase}-${hud.progress.segment.placed.segment.id}-${hud.progress.segment.placed.startM}`}
+                      hud={hud.progress.segment}
+                    />
+                  )
+                )}
               </div>
               {/* What lies ahead: the roads at a slant, the route's profile */}
               <div className="grid w-[clamp(15em,24vw,24em)] shrink-0 justify-items-end gap-[0.8em] max-sm:w-[54vw] [@media(max-height:500px)]:w-[13em]">
@@ -867,15 +930,14 @@ export function RideScreen({
                     </span>
                   </div>
                 </div>
-                {hud.others > 0 && (
-                  <div className="flex flex-wrap justify-end gap-[0.5em]">
-                    {hud.others > 0 && (
-                      <Chip tone="sky" className="bg-[var(--w-panel)]">
-                        {m.world_hud_riders({ count: hud.others })}
-                      </Chip>
-                    )}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center justify-end gap-[0.5em]">
+                  {hud.others > 0 && (
+                    <Chip tone="sky" className="bg-[var(--w-panel)]">
+                      {m.world_hud_riders({ count: hud.others })}
+                    </Chip>
+                  )}
+                  <SparksTicker {...hud.progress.sparks} />
+                </div>
                 <MomentStack moments={moments} />
               </div>
             </div>
@@ -903,6 +965,14 @@ export function RideScreen({
           </div>
         )}
 
+        {progress.badge && (
+          <BadgeCelebration
+            kind={route.definition.kind}
+            name={routeName(route)}
+            sparks={progress.badge.sparks}
+            onDone={progress.dismissBadge}
+          />
+        )}
         {count !== null && interval && !minimalHud && (
           <Countdown seconds={count} next={nextLabel} />
         )}

@@ -1,19 +1,41 @@
+import {
+  useWorldProgressQuery,
+  useWorldPurchaseMutation,
+} from '@/api/world/world.hooks';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import * as Dialog from '@radix-ui/react-dialog';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { toast } from 'sonner';
 
+import {
+  SPARKS_PER_MINUTE_AT_FTP,
+  type WorldItem,
+  type WorldItemKind,
+} from '@openathlete/shared';
+
+import { LOOK_KEY, itemFor, keepOwned, owns, triedOn } from '../progress/shop';
 import {
   BEARDS,
   BIKE_COLOURS,
   FACES,
+  FRAMES,
   HAIRS,
   HAIR_COLOURS,
   HELMET_COLOURS,
+  HELMET_STYLES,
   JERSEY_COLOURS,
   JERSEY_DESIGNS,
   type RiderLook,
   SKINS,
+  WHEELS,
   randomLook,
 } from '../rider/look';
 import type { RiderPreview } from '../rider/preview';
@@ -21,17 +43,88 @@ import { updateSettings, useSettings } from '../settings';
 import { Segmented, WorldButton } from './kit';
 import { CloseIcon } from './kit/icons';
 import { useRadioKeys } from './kit/radio-keys';
+import { Confetti } from './progress/celebrations';
+import {
+  DESIGN_LABELS,
+  FRAME_LABELS,
+  HELMET_STYLE_LABELS,
+  WHEEL_LABELS,
+  itemName,
+} from './progress/item-labels';
+import { ItemThumb } from './progress/item-thumb';
+import { SparkIcon, Sparks } from './progress/spark';
+import { useRolling } from './progress/use-rolling';
 
 const hex = (colour: number) => `#${colour.toString(16).padStart(6, '0')}`;
 
-/** A choice among colours: round swatches, a ring round the chosen one */
+/** What the shop knows of the rider: what they have, what they can spend */
+interface Shop {
+  owned: ReadonlySet<string>;
+  balance: number | null;
+}
+
+/** A lock and the price, on what is not owned yet; gold for the dreams */
+function PriceTag({ item, shop }: { item: WorldItem; shop: Shop }) {
+  const affordable = shop.balance !== null && shop.balance >= item.price;
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-[3px] rounded-full px-1.5 py-px text-[10.5px] leading-[15px] font-bold tabular-nums',
+        item.dream
+          ? 'bg-[linear-gradient(90deg,#d4af37,#ffd166)] text-[#3b2a00]'
+          : affordable
+            ? 'bg-[rgb(76_255_169/0.16)] text-[var(--w-mint)]'
+            : 'bg-[rgb(238_242_255/0.1)] text-[var(--w-mute)]',
+      )}
+    >
+      <LockIcon />
+      {item.price.toLocaleString()}
+    </span>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 12 12" className="size-[9px]" aria-hidden>
+      <path
+        d="M3.5 5V3.8a2.5 2.5 0 0 1 5 0V5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <rect x="2" y="5" width="8" height="6" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The label of a choice that may be for sale: its name, and its price */
+const choiceLabel = (
+  shop: Shop,
+  kind: WorldItemKind,
+  value: number | string,
+) => {
+  const item = itemFor(kind, value);
+  if (!item || owns(shop.owned, item)) return '';
+  return ` · ${m.world_shop_locked({ price: item.price })}`;
+};
+
+/**
+ * A choice among colours: round swatches, a ring round the chosen one.
+ * Those not owned yet wear a lock and their price; they can still be
+ * picked, to be tried on
+ */
 function Swatches<T extends number>({
   labelId,
+  kind,
+  shop,
   values,
   value,
   onChange,
 }: {
   labelId: string;
+  /** The shop's kind of item, when these are sold */
+  kind?: WorldItemKind;
+  shop: Shop;
   values: readonly T[];
   value: T;
   onChange: (value: T) => void;
@@ -41,24 +134,96 @@ function Swatches<T extends number>({
     <div
       role="radiogroup"
       aria-labelledby={labelId}
-      className="flex flex-wrap gap-2.5"
+      className="flex flex-wrap gap-x-2.5 gap-y-2"
       onKeyDown={onKeyDown}
     >
-      {values.map((colour, index) => (
-        <button
-          key={colour}
-          type="button"
-          {...item(index)}
-          aria-label={m.world_rider_colour_option({ number: index + 1 })}
-          className={cn(
-            'size-[34px] rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] transition-shadow',
-            value === colour &&
-              'shadow-[0_0_0_3px_var(--w-ink),0_0_0_5px_#fff]',
-          )}
-          style={{ background: hex(colour) }}
-          onClick={() => onChange(colour)}
-        />
-      ))}
+      {values.map((colour, index) => {
+        const forSale = kind ? itemFor(kind, colour) : null;
+        const locked = forSale && !owns(shop.owned, forSale) ? forSale : null;
+        return (
+          <span
+            key={colour}
+            className="flex w-[38px] flex-col items-center gap-1"
+          >
+            <button
+              type="button"
+              {...item(index)}
+              aria-label={
+                m.world_rider_colour_option({ number: index + 1 }) +
+                (kind ? choiceLabel(shop, kind, colour) : '')
+              }
+              className={cn(
+                'relative size-[34px] rounded-full shadow-[inset_0_0_0_1px_rgb(255_255_255/0.18)] transition-[box-shadow,transform] active:scale-95',
+                value === colour &&
+                  'shadow-[0_0_0_3px_var(--w-ink),0_0_0_5px_#fff]',
+                locked?.dream &&
+                  value !== colour &&
+                  'shadow-[0_0_0_2px_var(--w-ink),0_0_0_3.5px_#d4af37]',
+              )}
+              style={{ background: hex(colour) }}
+              onClick={() => onChange(colour)}
+            />
+            {locked && <PriceTag item={locked} shop={shop} />}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * A choice among styles: cards with their name, and the lock and price of
+ * those for sale
+ */
+function Styles<T extends string>({
+  labelId,
+  kind,
+  shop,
+  values,
+  labels,
+  value,
+  onChange,
+}: {
+  labelId: string;
+  kind: WorldItemKind;
+  shop: Shop;
+  values: readonly T[];
+  labels: Record<T, () => string>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { onKeyDown, item } = useRadioKeys(values, value, onChange);
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={labelId}
+      className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+      onKeyDown={onKeyDown}
+    >
+      {values.map((style, index) => {
+        const forSale = itemFor(kind, style);
+        const locked = forSale && !owns(shop.owned, forSale) ? forSale : null;
+        const chosen = value === style;
+        return (
+          <button
+            key={style}
+            type="button"
+            {...item(index)}
+            aria-label={labels[style]() + choiceLabel(shop, kind, style)}
+            className={cn(
+              'flex min-h-[52px] flex-col items-start justify-center gap-1 rounded-[12px] px-3 py-2 text-left text-[13.5px] font-semibold transition-[background,box-shadow,transform] active:scale-[0.98]',
+              chosen
+                ? 'bg-[var(--w-sky)] text-[var(--w-night)]'
+                : 'bg-[var(--w-surface)] hover:bg-[rgb(238_242_255/0.12)]',
+              locked?.dream && !chosen && 'shadow-[inset_0_0_0_1.5px_#d4af37]',
+            )}
+            onClick={() => onChange(style)}
+          >
+            {labels[style]()}
+            {locked && <PriceTag item={locked} shop={shop} />}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -82,6 +247,111 @@ function Pick({
   );
 }
 
+/**
+ * What the rider is trying on and does not have yet, above the done
+ * button: each item, its price, the button to buy it or how far off it is.
+ * A purchase pops; closing takes off what was not bought
+ */
+function TryOn({
+  items,
+  shop,
+  onKeep,
+}: {
+  items: WorldItem[];
+  shop: Shop;
+  onKeep: () => void;
+}) {
+  const purchase = useWorldPurchaseMutation();
+  const [bought, setBought] = useState<string | null>(null);
+  useEffect(() => {
+    if (!bought) return;
+    const timer = window.setTimeout(() => setBought(null), 1800);
+    return () => window.clearTimeout(timer);
+  }, [bought]);
+  if (!items.length && !bought) return null;
+  return (
+    <div className="relative grid gap-2 border-t border-[var(--w-line)] px-6 pt-3 max-md:gap-1.5 max-md:pt-2">
+      {bought && (
+        <p
+          className="w-display w-record-pop relative flex items-center gap-2 text-[15px] font-bold text-[var(--w-mint)]"
+          role="status"
+        >
+          <Confetti count={18} />
+          {m.world_shop_bought()}
+        </p>
+      )}
+      {items.length > 0 && (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="w-label text-[var(--w-mango)]">
+              {m.world_shop_trying()}
+            </span>
+            <button
+              type="button"
+              className="text-[12.5px] font-semibold text-[var(--w-mute)] underline underline-offset-2 hover:text-white"
+              onClick={onKeep}
+            >
+              {m.world_shop_keep()}
+            </button>
+          </div>
+          <ul className="grid gap-1.5">
+            {items.map((item) => {
+              const short =
+                shop.balance === null ? null : item.price - shop.balance;
+              return (
+                <li key={item.id} className="flex items-center gap-2.5">
+                  <ItemThumb item={item} />
+                  <span className="min-w-0 flex-1 truncate text-[13.5px]">
+                    {itemName(item)}
+                  </span>
+                  {short !== null && short > 0 ? (
+                    <span className="flex items-center gap-1 text-[12px] text-[var(--w-mute)] tabular-nums">
+                      {m.world_shop_short({ sparks: short.toLocaleString() })}
+                      <SparkIcon />
+                    </span>
+                  ) : (
+                    <WorldButton
+                      size="sm"
+                      disabled={shop.balance === null || purchase.isPending}
+                      onClick={() =>
+                        purchase.mutate(item.id, {
+                          onSuccess: () => setBought(item.id),
+                          onError: () => toast.error(m.world_shop_failed()),
+                        })
+                      }
+                    >
+                      {m.world_shop_buy()}
+                      <Sparks amount={item.price} />
+                    </WorldButton>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-[11.5px] text-[var(--w-mute)] max-md:hidden">
+            {m.world_shop_unsaved()}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** The wallet in the editor's header, rolling as it is spent */
+function Wallet({ balance }: { balance: number }) {
+  const shown = useRolling(balance);
+  return (
+    <span
+      className="w-display flex items-center gap-1.5 rounded-full bg-[var(--w-surface)] px-3 py-1 text-[15px] font-bold tabular-nums"
+      title={m.world_sparks_explain({ rate: SPARKS_PER_MINUTE_AT_FTP })}
+    >
+      <SparkIcon className="w-spark-spin size-[1.1em]" />
+      {shown.toLocaleString()}
+      <span className="sr-only">{m.world_sparks()}</span>
+    </span>
+  );
+}
+
 type Tab = 'head' | 'kit' | 'bike';
 
 /**
@@ -99,6 +369,14 @@ export function RiderEditor({
   container: HTMLElement | null;
 }) {
   const settings = useSettings();
+  const { data: progress } = useWorldProgressQuery();
+  const shop = useMemo<Shop>(
+    () => ({
+      owned: new Set(progress?.owned ?? []),
+      balance: progress?.sparks ?? null,
+    }),
+    [progress],
+  );
   const [look, setLook] = useState<RiderLook>(settings.look);
   const [tab, setTab] = useState<Tab>('head');
   const [busy, setBusy] = useState(true);
@@ -163,8 +441,14 @@ export function RiderEditor({
 
   const change = (part: Partial<RiderLook>) =>
     setLook((current) => ({ ...current, ...part }));
-  const close = (keep: boolean) => {
-    if (keep) updateSettings({ look });
+  // Only what is owned is kept: what is tried on goes back as it was
+  const keep = (next: RiderLook) => keepOwned(next, settings.look, shop.owned);
+  // What was worn before the shop stays worn, bought or not
+  const trying = triedOn(look, shop.owned).filter(
+    (item) => look[LOOK_KEY[item.kind]] !== settings.look[LOOK_KEY[item.kind]],
+  );
+  const close = (save: boolean) => {
+    if (save) updateSettings({ look: keep(look) });
     onOpenChange(false);
   };
 
@@ -173,18 +457,23 @@ export function RiderEditor({
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-[rgb(5_12_52/0.6)] motion-safe:animate-in motion-safe:fade-in-0" />
         <Dialog.Content
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[min(94dvh,640px)] w-full max-w-[1040px] flex-col overflow-hidden rounded-t-[24px] bg-[var(--w-ink)] text-[var(--w-text)] outline-none md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-[24px] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.98]"
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[94dvh] md:h-[min(94dvh,640px)] w-full max-w-[1040px] flex-col overflow-hidden rounded-t-[24px] bg-[var(--w-ink)] text-[var(--w-text)] outline-none md:top-1/2 md:bottom-auto md:-translate-y-1/2 md:rounded-[24px] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-[0.98]"
           aria-describedby={undefined}
         >
           <header className="flex items-center gap-3 border-b border-[var(--w-line)] px-6 py-4">
             <Dialog.Title className="w-display text-xl font-bold">
               {m.world_rider()}
             </Dialog.Title>
+            {shop.balance !== null && (
+              <span className="ml-auto">
+                <Wallet balance={shop.balance} />
+              </span>
+            )}
             <WorldButton
               variant="secondary"
               size="sm"
-              className="ml-auto"
-              onClick={() => setLook(randomLook())}
+              className={cn(shop.balance === null && 'ml-auto')}
+              onClick={() => setLook(keepOwned(randomLook(), look, shop.owned))}
             >
               {m.world_rider_random()}
             </WorldButton>
@@ -199,7 +488,7 @@ export function RiderEditor({
             </WorldButton>
           </header>
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-            <div className="relative h-[38%] shrink-0 bg-[radial-gradient(circle_at_50%_40%,var(--w-surface),var(--w-night))] md:h-auto md:flex-1">
+            <div className="relative h-[30%] shrink-0 bg-[radial-gradient(circle_at_50%_40%,var(--w-surface),var(--w-night))] md:h-auto md:flex-1">
               <canvas
                 ref={canvas}
                 className="absolute inset-0 size-full cursor-grab active:cursor-grabbing"
@@ -235,6 +524,7 @@ export function RiderEditor({
                       {(id) => (
                         <Swatches
                           labelId={id}
+                          shop={shop}
                           values={SKINS}
                           value={look.skin}
                           onChange={(skin) => change({ skin })}
@@ -276,6 +566,7 @@ export function RiderEditor({
                         {(id) => (
                           <Swatches
                             labelId={id}
+                            shop={shop}
                             values={HAIR_COLOURS}
                             value={look.hairColour}
                             onChange={(hairColour) => change({ hairColour })}
@@ -304,6 +595,8 @@ export function RiderEditor({
                       {(id) => (
                         <Swatches
                           labelId={id}
+                          shop={shop}
+                          kind="jersey"
                           values={JERSEY_COLOURS}
                           value={look.jersey}
                           onChange={(jersey) => change({ jersey })}
@@ -312,15 +605,14 @@ export function RiderEditor({
                     </Pick>
                     <Pick title={m.world_rider_design()}>
                       {(id) => (
-                        <Segmented<RiderLook['design']>
-                          aria-labelledby={id}
-                          className="flex-wrap"
+                        <Styles
+                          labelId={id}
+                          kind="design"
+                          shop={shop}
+                          values={JERSEY_DESIGNS}
+                          labels={DESIGN_LABELS}
                           value={look.design}
-                          onValueChange={(design) => change({ design })}
-                          options={JERSEY_DESIGNS.map((design) => ({
-                            value: design,
-                            label: DESIGN_LABELS[design](),
-                          }))}
+                          onChange={(design) => change({ design })}
                         />
                       )}
                     </Pick>
@@ -328,27 +620,77 @@ export function RiderEditor({
                       {(id) => (
                         <Swatches
                           labelId={id}
+                          shop={shop}
+                          kind="helmet"
                           values={HELMET_COLOURS}
                           value={look.helmet}
                           onChange={(helmet) => change({ helmet })}
                         />
                       )}
                     </Pick>
+                    <Pick title={m.world_rider_helmet_style()}>
+                      {(id) => (
+                        <Styles
+                          labelId={id}
+                          kind="helmetStyle"
+                          shop={shop}
+                          values={HELMET_STYLES}
+                          labels={HELMET_STYLE_LABELS}
+                          value={look.helmetStyle}
+                          onChange={(helmetStyle) => change({ helmetStyle })}
+                        />
+                      )}
+                    </Pick>
                   </>
                 )}
                 {tab === 'bike' && (
-                  <Pick title={m.world_rider_frame()}>
-                    {(id) => (
-                      <Swatches
-                        labelId={id}
-                        values={BIKE_COLOURS}
-                        value={look.bike}
-                        onChange={(bike) => change({ bike })}
-                      />
-                    )}
-                  </Pick>
+                  <>
+                    <Pick title={m.world_rider_paint()}>
+                      {(id) => (
+                        <Swatches
+                          labelId={id}
+                          shop={shop}
+                          kind="bike"
+                          values={BIKE_COLOURS}
+                          value={look.bike}
+                          onChange={(bike) => change({ bike })}
+                        />
+                      )}
+                    </Pick>
+                    <Pick title={m.world_rider_frame()}>
+                      {(id) => (
+                        <Styles
+                          labelId={id}
+                          kind="frame"
+                          shop={shop}
+                          values={FRAMES}
+                          labels={FRAME_LABELS}
+                          value={look.frame}
+                          onChange={(frame) => change({ frame })}
+                        />
+                      )}
+                    </Pick>
+                    <Pick title={m.world_rider_wheels()}>
+                      {(id) => (
+                        <Styles
+                          labelId={id}
+                          kind="wheels"
+                          shop={shop}
+                          values={WHEELS}
+                          labels={WHEEL_LABELS}
+                          value={look.wheels}
+                          onChange={(wheels) => change({ wheels })}
+                        />
+                      )}
+                    </Pick>
+                  </>
                 )}
               </div>
+              <TryOn
+                items={trying}
+                shop={shop}
+                onKeep={() => setLook(keep(look))}
+              />
               <footer className="border-t border-[var(--w-line)] px-6 py-4">
                 <WorldButton className="w-full" onClick={() => close(true)}>
                   {m.world_rider_done()}
@@ -375,11 +717,4 @@ const BEARD_LABELS: Record<RiderLook['beard'], () => string> = {
   none: m.world_rider_beard_none,
   stubble: m.world_rider_beard_stubble,
   beard: m.world_rider_beard_full,
-};
-
-const DESIGN_LABELS: Record<RiderLook['design'], () => string> = {
-  plain: m.world_rider_design_plain,
-  band: m.world_rider_design_band,
-  stripes: m.world_rider_design_stripes,
-  sash: m.world_rider_design_sash,
 };

@@ -2,15 +2,20 @@ import * as THREE from 'three';
 
 import type { RemoteRider } from '../../net/world-net';
 import { Traffic, type TrafficRider } from '../../ride/traffic';
+import { buildBike } from '../../rider/bike';
 import type { RiderLook } from '../../rider/look';
 import {
   BEARDS,
   BIKE_COLOURS,
+  FRAMES,
   HAIR_COLOURS,
   HELMET_COLOURS,
+  HELMET_STYLES,
   JERSEY_COLOURS,
   JERSEY_DESIGNS,
   SKINS,
+  WHEELS,
+  bikeSpecOf,
 } from '../../rider/look';
 import type { BikeModel } from '../../rider/spec';
 import { NpcRider } from '../../scene/npc-rider';
@@ -156,7 +161,31 @@ export class Pack {
       design: one(JERSEY_DESIGNS),
       helmet: one(HELMET_COLOURS),
       bike: one(BIKE_COLOURS),
+      // The shop's bikes on the road: riders see what they may ride
+      helmetStyle: one(HELMET_STYLES),
+      frame: one(FRAMES),
+      wheels: one(WHEELS),
     };
+  }
+
+  /** Bikes of each frame and wheels, built once, copied for each rider */
+  private readonly bikes = new Map<string, BikeModel>();
+
+  /**
+   * The bike to copy for a look: the player's if it is the same, else one
+   * built for its frame and wheels the first time it is needed
+   */
+  private sourceFor(look: RiderLook, player: BikeModel): BikeModel {
+    const mine = this.lookOf;
+    if (mine && mine.frame === look.frame && mine.wheels === look.wheels)
+      return player;
+    const key = `${look.frame}/${look.wheels}`;
+    let bike = this.bikes.get(key);
+    if (!bike) {
+      bike = buildBike(bikeSpecOf(look), 'game');
+      this.bikes.set(key, bike);
+    }
+    return bike;
   }
 
   private dropRemote(id: string) {
@@ -360,7 +389,11 @@ export class Pack {
         continue;
       }
       if (!bot.rider) {
-        bot.rider = new NpcRider(bot.look, source, this.random() * 6.28);
+        bot.rider = new NpcRider(
+          bot.look,
+          this.sourceFor(bot.look, source),
+          this.random() * 6.28,
+        );
         this.object.add(bot.rider.object);
       }
       bot.rider.object.visible = true;
@@ -388,7 +421,11 @@ export class Pack {
       }
       if (!remote) {
         remote = {
-          rider: new NpcRider(other.look, source, this.random() * 6.28),
+          rider: new NpcRider(
+            other.look,
+            this.sourceFor(other.look, source),
+            this.random() * 6.28,
+          ),
           tag: nameTag(other.name),
           look: other.look,
           heading: null,
@@ -438,5 +475,7 @@ export class Pack {
 
   dispose() {
     this.reset();
+    for (const bike of this.bikes.values()) bike.dispose();
+    this.bikes.clear();
   }
 }

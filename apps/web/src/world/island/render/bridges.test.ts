@@ -4,12 +4,16 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 
 import { type BakedRoads, decodeRelief } from '../baked';
+import { placeOnRoute } from '../geo';
 import { Ground } from '../ground';
+import { placesOf } from '../island-data';
 import { NODES } from '../plan';
 import { ROAD_HALF_WIDTH, roadsFromBaked } from '../roads';
+import { ROUTES, buildRoute } from '../routes';
+import { roadSegments, sprintMarks } from '../segments';
 import { findCrossings, streamsFromBaked } from '../streams';
 import { junctionRing, planJunctions } from './road-mesh';
-import { bridgeMeshes, offNode, sprintArches } from './structures';
+import { bridgeMeshes, offNode } from './structures';
 
 function bakedIsland() {
   const base = new URL('../../../../public/world/island/', import.meta.url);
@@ -62,9 +66,29 @@ describe('the bridges', () => {
 describe('the sprint arches', () => {
   const { roads, ground } = bakedIsland();
 
-  it('stand on the road, at the end of level straights', () => {
-    const arches = sprintArches(roads);
-    expect(arches.length).toBeGreaterThanOrEqual(3);
+  it('stand on the road, at both lines of every timed sprint', () => {
+    const timed = roadSegments(roads, placesOf(roads));
+    const byId = new Map(roads.map((road) => [road.edge.id, road]));
+    const routes = ROUTES.map((route) => buildRoute(route, byId, timed));
+    const arches = sprintMarks(roads, routes);
+    const sprints = new Set(
+      routes
+        .flatMap((r) => r.segments.filter((s) => s.segment.kind === 'sprint'))
+        .map((s) => s.segment.id),
+    );
+    expect(arches.length).toBeGreaterThanOrEqual(sprints.size);
+    // Each route's sprint starts and ends under an arch
+    for (const route of routes)
+      for (const placed of route.segments) {
+        if (placed.segment.kind !== 'sprint') continue;
+        for (const d of [placed.startM, placed.endM]) {
+          const [x, z] = placeOnRoute(route, d)!;
+          const gap = Math.min(
+            ...arches.map((a) => Math.hypot(a.x - x, a.z - z)),
+          );
+          expect(gap, `${route.id} ${placed.segment.id}`).toBeLessThan(31);
+        }
+      }
     for (const arch of arches) {
       const road = ground.nearestRoad(arch.x, arch.z);
       expect(road?.distance).toBeLessThan(0.5);

@@ -11,6 +11,7 @@ import type { WorldWorkout } from '../use-world-workout';
 import { formatDuration, formatKm } from './format';
 import { Chip, SessionBlocks, WorldButton } from './kit';
 import { ArrowIcon, CloseIcon, GearIcon, UserIcon } from './kit/icons';
+import { HubProgress } from './progress/hub-progress';
 import { routeKind, routeName, routeTone } from './route-name';
 import { SensorPills } from './sensor-pills';
 
@@ -90,7 +91,12 @@ export function HubScreen({
   onSettings,
   onRider,
   onExit,
+  routes,
+  onBadges,
 }: {
+  /** Every route, for the badges */
+  routes: IslandRoute[];
+  onBadges: () => void;
   /** Opens the rider editor */
   onRider: () => void;
   route: IslandRoute;
@@ -164,6 +170,7 @@ export function HubScreen({
 
       <div className="mt-auto pt-10">
         <h1 className="sr-only">{m.world_hub_heading()}</h1>
+        <HubProgress routes={routes} onShop={onRider} onBadges={onBadges} />
         <div
           className={cn(
             'grid gap-4 md:items-stretch',

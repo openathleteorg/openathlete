@@ -139,6 +139,15 @@ export const routes = {
     update: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
     delete: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
   },
+  world: {
+    progress: '/world/progress',
+    start: '/world/progress/start',
+    sparks: '/world/sparks',
+    leaderboards: '/world/leaderboards',
+    efforts: '/world/efforts',
+    badges: '/world/badges',
+    purchase: '/world/shop/purchase',
+  },
   metric: {
     getMetrics: '/metric',
     getLatestMetrics: '/metric/latest',

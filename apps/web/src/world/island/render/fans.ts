@@ -150,6 +150,9 @@ function lookFor(index: number) {
     design: random() < 0.6 ? 'plain' : 'band',
     helmet: 0xf4f4f0,
     bike: 0x13205f,
+    helmetStyle: 'road',
+    frame: 'aero',
+    wheels: 'deep',
   });
   // On foot: no helmet, sunglasses now and then, everyday shorts
   return {

@@ -9,12 +9,14 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { WorldLogo } from '../brand/world-logo';
+import type { RouteDefinition } from '../island/routes';
 import { encodeRideFit } from '../record/fit';
 import { summarize } from '../record/summary';
 import type { WorldWorkout } from '../use-world-workout';
 import { formatClock, formatKm } from './format';
 import { Notice, WorldButton } from './kit';
 import { AlertIcon, ArrowIcon, CheckIcon } from './kit/icons';
+import { RideEarnings } from './progress/ride-earnings';
 import type { RideOutcome } from './ride-screen';
 
 /** Shorter rides are not worth an activity, and look like a false start */
@@ -64,8 +66,13 @@ export function RideSummary({
   outcome,
   workout,
   routeName,
+  routeKind,
+  onShop,
   onDone,
 }: {
+  routeKind: RouteDefinition['kind'];
+  /** Opens the shop, over the summary */
+  onShop: () => void;
   outcome: RideOutcome;
   workout: WorldWorkout | null;
   routeName: string;
@@ -193,6 +200,12 @@ export function RideSummary({
             <Stat key={stat.label} {...stat} />
           ))}
         </dl>
+
+        <RideEarnings
+          progress={outcome.progress}
+          kind={routeKind}
+          onShop={onShop}
+        />
 
         {saved ? (
           <div className="grid gap-4">

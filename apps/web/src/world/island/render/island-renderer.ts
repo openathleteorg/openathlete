@@ -12,6 +12,7 @@ import { ISLAND_HALF_SIZE } from '../relief';
 import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
+import { sprintMarks } from '../segments';
 import { installAtmosphere } from './atmosphere';
 import { FAN_MODELS, fanSet } from './fans';
 import { FAUNA, faunaSet, gullFlock } from './fauna';
@@ -215,7 +216,12 @@ export class IslandRenderer implements WorldView {
       ),
     );
     this.scene.add(
-      buildStructures(island.ground, island.roads, island.nodeAt),
+      buildStructures(
+        island.ground,
+        island.roads,
+        island.nodeAt,
+        sprintMarks(island.roads, island.routes),
+      ),
       squareMeshes(island.villages.squares),
       pavementMesh(island.villages.pavements),
       signObjects(island.villages.signs),

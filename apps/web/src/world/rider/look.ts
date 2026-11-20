@@ -4,9 +4,12 @@ import {
   type BikeSpec,
   DEFAULT_BIKE,
   DEFAULT_RIDER,
+  type FrameStyle,
   type HairStyle,
+  type HelmetStyle,
   type JerseyPattern,
   type RiderSpec,
+  type WheelStyle,
 } from './spec';
 
 /**
@@ -42,7 +45,7 @@ export const BEARDS = ['none', 'stubble', 'beard'] as const;
 /** The jersey's colours: World's palette */
 export const JERSEY_COLOURS = [
   0x2f7fe0, 0x4cffa9, 0xff8c5c, 0xd078f7, 0xffd166, 0xffffff, 0x13205f,
-  0x16171c,
+  0x16171c, 0xe2432f, 0x1f8a46, 0xff7ab6, 0x00b3a4, 0xd4af37,
 ] as const;
 
 export const JERSEY_DESIGNS = [
@@ -50,15 +53,43 @@ export const JERSEY_DESIGNS = [
   'band',
   'stripes',
   'sash',
+  'hoops',
+  'dots',
+  'gradient',
+  'panels',
 ] as const satisfies readonly JerseyPattern[];
 
 export const HELMET_COLOURS = [
-  0xf4f4f0, 0x16171c, 0x13205f, 0x6ec1fc, 0x4cffa9, 0xff8c5c,
+  0xf4f4f0, 0x16171c, 0x13205f, 0x6ec1fc, 0x4cffa9, 0xff8c5c, 0xe2432f,
+  0xd4af37,
 ] as const;
 
+export const HELMET_STYLES = [
+  'road',
+  'classic',
+  'aero',
+] as const satisfies readonly HelmetStyle[];
+
 export const BIKE_COLOURS = [
-  0x13205f, 0x16171c, 0xf6f4ee, 0xe2432f, 0x6ec1fc, 0xf1c232,
+  0x13205f, 0x16171c, 0xf6f4ee, 0xe2432f, 0x6ec1fc, 0xf1c232, 0x1f8a46,
+  0xff7ab6, 0xd078f7, 0xd4af37,
 ] as const;
+
+export const FRAMES = [
+  'aero',
+  'endurance',
+  'classic',
+  'gravel',
+  'climber',
+] as const satisfies readonly FrameStyle[];
+
+export const WHEELS = [
+  'deep',
+  'shallow',
+  'mid',
+  'spoked',
+  'disc',
+] as const satisfies readonly WheelStyle[];
 
 /** One of these values; anything else (missing, removed) falls back */
 const pick = <T extends readonly (string | number)[]>(
@@ -79,6 +110,10 @@ export const lookSchema = z.object({
   design: pick(JERSEY_DESIGNS, 'band'),
   helmet: pick(HELMET_COLOURS),
   bike: pick(BIKE_COLOURS),
+  // From the shop: a look from before it has the bike and helmet it had
+  helmetStyle: pick(HELMET_STYLES),
+  frame: pick(FRAMES),
+  wheels: pick(WHEELS),
 });
 
 export type RiderLook = z.infer<typeof lookSchema>;
@@ -99,6 +134,9 @@ export function randomLook(random: () => number = Math.random): RiderLook {
     design: one(JERSEY_DESIGNS),
     helmet: one(HELMET_COLOURS),
     bike: one(BIKE_COLOURS),
+    helmetStyle: one(HELMET_STYLES),
+    frame: one(FRAMES),
+    wheels: one(WHEELS),
   };
 }
 
@@ -128,7 +166,7 @@ export function riderSpecOf(look: RiderLook): RiderSpec {
     hair: { style: look.hair, colour: look.hairColour },
     facialHair: look.beard,
     helmet: {
-      style: 'road',
+      style: look.helmetStyle,
       colour: look.helmet,
       accent: contrast(look.helmet) === 0x13205f ? look.jersey : second,
     },
@@ -146,10 +184,18 @@ export function riderSpecOf(look: RiderLook): RiderSpec {
 }
 
 /**
- * The bike for a look: World's aero bike in the chosen colour. Only the
- * frame's colour follows the look, so changing it repaints the bike rather
- * than rebuilding it (see BikeModel.setFrameColour)
+ * The bike for a look: its frame and wheels as chosen, in the chosen
+ * colour. A change of colour alone repaints the bike rather than
+ * rebuilding it (see BikeModel.setFrameColour); a gravel frame rolls on
+ * gravel tyres
  */
 export function bikeSpecOf(look: RiderLook): BikeSpec {
-  return { ...DEFAULT_BIKE, frameColour: look.bike };
+  return {
+    ...DEFAULT_BIKE,
+    frameColour: look.bike,
+    frame: look.frame,
+    wheels: look.wheels,
+    ...(look.frame === 'gravel' && { tyre: 'gravel', tyreWidth: 40 }),
+    ...(look.frame === 'classic' && { tanWall: true }),
+  };
 }
