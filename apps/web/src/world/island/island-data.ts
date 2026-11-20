@@ -55,15 +55,24 @@ const nextFrame = () =>
  * The routes alone, from the roads' file: what the hub lists and a ride
  * without the 3D world follows. Quick, and nothing of the land is built
  */
+/** A road's line on the island, for the ride's map */
+export interface RoadLine {
+  xs: Float32Array;
+  zs: Float32Array;
+}
+
 export async function loadRoutes(
   base = '/world/island',
-): Promise<IslandRoute[]> {
+): Promise<{ routes: IslandRoute[]; roads: RoadLine[] }> {
   const json = (await fetch(`${base}/roads.json`).then((r) =>
     r.json(),
   )) as BakedRoads;
   const roads = roadsFromBaked(json.roads);
   const segments = new Map(roads.map((road) => [road.edge.id, road]));
-  return ROUTES.map((route) => buildRoute(route, segments));
+  return {
+    routes: ROUTES.map((route) => buildRoute(route, segments)),
+    roads: roads.map((road) => ({ xs: road.xs, zs: road.zs })),
+  };
 }
 
 /**

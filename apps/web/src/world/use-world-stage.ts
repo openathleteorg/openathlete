@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useState } from 'react';
 import {
   type IslandData,
   type IslandStage,
+  type RoadLine,
   loadIsland,
   loadRoutes,
 } from './island/island-data';
@@ -36,10 +37,13 @@ export const LOADING_STAGES: LoadingStage[] = [
 
 /** The routes alone: the hub's list, and a ride without the 3D world */
 export function useRoutes() {
-  const [routes, setRoutes] = useState<IslandRoute[] | null>(null);
+  const [routes, setRoutes] = useState<{
+    routes: IslandRoute[];
+    roads: RoadLine[];
+  } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void loadRoutes().then((list) => !cancelled && setRoutes(list));
+    void loadRoutes().then((data) => !cancelled && setRoutes(data));
     return () => {
       cancelled = true;
     };

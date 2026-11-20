@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ambience } from '../ambience';
 import type { SensorSlot } from '../devices/sensor-hub';
 import { sensorHub, useHub } from '../hub';
+import type { RoadLine } from '../island/island-data';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideRecord, RideRecorder } from '../record/recorder';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
@@ -31,7 +32,9 @@ import { FlatRideView } from './flat-ride-view';
 import { formatClock, formatGrade, formatKm, formatKmh } from './format';
 import { Countdown } from './hud/countdown';
 import { MetricsPanel } from './hud/metrics';
+import { MiniMap } from './hud/mini-map';
 import { MomentStack } from './hud/moments';
+import { PowerGraph } from './hud/power-graph';
 import { PowerRing } from './hud/power-ring';
 import { RouteProfile } from './hud/route-profile';
 import { SessionCard } from './hud/session-card';
@@ -80,6 +83,7 @@ function isForTheHud(event: KeyboardEvent): boolean {
  */
 export function RideScreen({
   route,
+  roads,
   renderer,
   flat = false,
   rider,
@@ -89,6 +93,8 @@ export function RideScreen({
   onEnd,
 }: {
   route: Route;
+  /** The island's roads, for the map of what lies ahead */
+  roads: RoadLine[];
   /** Draws the world; null without WebGL, the HUD goes on alone */
   renderer: WorldView | null;
   /** No 3D: the road ahead and the map drawn flat behind the HUD */
@@ -113,6 +119,8 @@ export function RideScreen({
     plan ? initialSession(plan) : null,
   );
   const paused = useRef(false);
+  /** The watts ridden, a figure a second, for the power graph */
+  const powerHistory = useRef<number[]>([]);
   /** Set when the rider changed the session: send its target now */
   const sendNow = useRef(false);
   const rendererRef = useRef(renderer);
@@ -191,6 +199,7 @@ export function RideScreen({
     let frame = 0;
     let last = performance.now();
     let sinceHud = Infinity;
+    let second = { energy: 0, time: 0 };
     const director = new TrainerDirector(
       rider,
       () => getSettings().trainerDifficulty,
@@ -200,6 +209,15 @@ export function RideScreen({
       const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       const live = sensorHub.metrics();
+      // Averaged over each second ridden (none while paused)
+      if (!paused.current) {
+        second.energy += (live.powerW ?? 0) * dt;
+        second.time += dt;
+        if (second.time >= 1) {
+          powerHistory.current.push(Math.round(second.energy / second.time));
+          second = { energy: 0, time: 0 };
+        }
+      }
       if (!paused.current) {
         const power = live.powerW ?? 0;
         const before = ride.current.distanceM;
@@ -412,7 +430,7 @@ export function RideScreen({
           </>
         ) : (
           <>
-            <div className="flex items-start justify-between gap-[1em]">
+            <div className="flex items-start justify-between gap-[1em] max-sm:gap-[0.5em] max-sm:text-[0.78em]">
               <MetricsPanel
                 metrics={[
                   {
@@ -451,7 +469,8 @@ export function RideScreen({
               />
             </div>
 
-            <div className="absolute top-[calc(var(--safe-top)+1.6vh)] left-1/2 grid -translate-x-1/2 justify-items-center gap-[0.6em]">
+            {/* The power, at the top's middle; on a phone, under the metrics */}
+            <div className="absolute top-[calc(var(--safe-top)+1.6vh)] left-1/2 grid -translate-x-1/2 justify-items-center gap-[0.6em] max-sm:hidden">
               <PowerRing powerW={hud.power3sW} band={hud.band} ftpW={ftpW} />
               {reconnecting && (
                 <Chip tone="mango" dot className="bg-[var(--w-panel)]">
@@ -460,8 +479,20 @@ export function RideScreen({
               )}
             </div>
 
-            <div className="mt-[1.4em] flex items-start justify-between gap-[1em]">
-              <div>
+            <div className="mt-[1.2em] flex items-start justify-between gap-[1em]">
+              <div className="grid min-w-0 justify-items-start gap-[0.8em]">
+                <div className="grid justify-items-center gap-[0.5em] text-[0.8em] sm:hidden">
+                  <PowerRing
+                    powerW={hud.power3sW}
+                    band={hud.band}
+                    ftpW={ftpW}
+                  />
+                  {reconnecting && (
+                    <Chip tone="mango" dot className="bg-[var(--w-panel)]">
+                      {m.world_reconnecting()}
+                    </Chip>
+                  )}
+                </div>
                 {workout && plan && state && (
                   <SessionCard
                     name={workout.name}
@@ -477,23 +508,44 @@ export function RideScreen({
                   />
                 )}
               </div>
-              <div className="grid justify-items-end gap-[0.8em]">
-                <Chip
-                  tone="panel"
-                  className="w-display px-[0.9em] py-[0.5em] text-[1.05em]"
-                  aria-label={`${m.world_hud_grade()} ${climbing ? '' : '−'}${formatGrade(hud.ride.grade)}`}
-                >
-                  <span aria-hidden>{climbing ? '▲' : '▼'}</span>
-                  {formatGrade(hud.ride.grade)}
-                </Chip>
+              {/* What lies ahead: the roads at a slant, the route's profile */}
+              <div className="grid w-[clamp(15em,24vw,24em)] shrink-0 justify-items-end gap-[0.8em] max-sm:w-[54vw] [@media(max-height:500px)]:w-[13em]">
+                <div className="w-panel w-full overflow-hidden rounded-[1.1em]">
+                  <MiniMap
+                    route={route}
+                    roads={roads}
+                    distanceM={hud.ride.distanceM}
+                  />
+                  <div className="flex items-center gap-[0.6em] border-t border-[var(--w-line)] px-[0.8em] py-[0.5em]">
+                    <div className="min-w-0 flex-1">
+                      <RouteProfile
+                        route={route}
+                        distanceM={hud.ride.distanceM}
+                        bare
+                      />
+                    </div>
+                    <span
+                      className="w-display shrink-0 text-[1em] font-semibold whitespace-nowrap"
+                      aria-label={`${m.world_hud_grade()} ${climbing ? '' : '−'}${formatGrade(hud.ride.grade)}`}
+                    >
+                      <span aria-hidden className="mr-[0.25em] text-[0.8em]">
+                        {climbing ? '▲' : '▼'}
+                      </span>
+                      {formatGrade(hud.ride.grade)}
+                    </span>
+                  </div>
+                </div>
                 <MomentStack moments={moments} />
               </div>
             </div>
 
-            <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] left-[2.4vw] flex items-end gap-[0.8em]">
-              <div className="min-w-0 flex-1">
-                <RouteProfile route={route} distanceM={hud.ride.distanceM} />
-              </div>
+            {/* The watts ridden along the bottom, by zone */}
+            <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] left-[2.4vw]">
+              <PowerGraph
+                samples={powerHistory.current}
+                ftpW={ftpW}
+                powerW={hud.power3sW}
+              />
             </div>
           </>
         )}
@@ -502,7 +554,7 @@ export function RideScreen({
           className={
             minimalHud
               ? 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] flex gap-[0.5em]'
-              : 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh+6.4em)] flex gap-[0.5em]'
+              : 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh+6.6em)] flex gap-[0.5em] max-sm:bottom-[calc(var(--safe-bottom)+2.4vh+5.6em)]'
           }
         >
           <WorldButton

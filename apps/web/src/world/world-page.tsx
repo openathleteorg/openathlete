@@ -71,7 +71,8 @@ export function WorldPage() {
 
   // The routes come first and alone: the hub lists them, a ride without
   // the 3D world follows them
-  const routes = useRoutes();
+  const network = useRoutes();
+  const routes = network?.routes ?? null;
   const route = useMemo(
     () =>
       routes?.find((r) => r.id === settings.routeId) ??
@@ -242,6 +243,7 @@ export function WorldPage() {
           {phase === 'riding' && !worldPending && (
             <RideScreen
               route={route}
+              roads={network?.roads ?? []}
               renderer={renderer}
               flat={flat}
               rider={rider}

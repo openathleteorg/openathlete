@@ -12,9 +12,12 @@ const HEIGHT = 50;
 export function RouteProfile({
   route,
   distanceM,
+  bare = false,
 }: {
   route: Route;
   distanceM: number;
+  /** Inside another panel: no panel of its own, lower */
+  bare?: boolean;
 }) {
   const { points, line, area } = useMemo(() => {
     const elevations = route.points.map((point) => point.elevationM);
@@ -43,8 +46,8 @@ export function RouteProfile({
   const y = b.x === a.x ? a.y : a.y + ((x - a.x) / (b.x - a.x)) * (b.y - a.y);
 
   return (
-    <div className="w-panel rounded-[1.1em] px-[1em] py-[0.7em]">
-      <div className="relative h-[3.6em]">
+    <div className={bare ? '' : 'w-panel rounded-[1.1em] px-[1em] py-[0.7em]'}>
+      <div className={bare ? 'relative h-[2.2em]' : 'relative h-[3.6em]'}>
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
           preserveAspectRatio="none"

@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 
-import { COAST } from '../island/plan';
 import {
   type Route,
   elevationAt,
@@ -20,28 +19,10 @@ function gradeColour(grade: number) {
   return '#ff4e5b';
 }
 
-/** The coast as a smooth closed path, in the map's frame */
-function coastPath(project: (x: number, z: number) => [number, number]) {
-  const p = COAST.map(([x, z]) => project(x, z));
-  const n = p.length;
-  let d = '';
-  for (let i = 0; i < n; i += 1) {
-    const a = p[i];
-    const b = p[(i + 1) % n];
-    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    d += i === 0 ? `M${mid[0]} ${mid[1]}` : '';
-    const c = p[(i + 1) % n];
-    const e = p[(i + 2) % n];
-    d += ` Q${c[0]} ${c[1]} ${(c[0] + e[0]) / 2} ${(c[1] + e[1]) / 2}`;
-  }
-  return `${d} Z`;
-}
-
 /**
  * The ride without the 3D world, for a machine that cannot draw it: the
- * road ahead as a big profile coloured by its grade, the rider on it, and
- * the island's map with the route and where the rider is. The HUD sits on
- * top as in the world.
+ * road ahead as a big profile coloured by its grade, the rider on it, at
+ * one scale for the whole route. The HUD's map shows the roads around.
  */
 export function FlatRideView({
   route,
@@ -53,29 +34,10 @@ export function FlatRideView({
   const length = routeLength(route);
   const d = wrapDistance(route, distanceM);
 
-  // The map: the island fitted in its box, the route over it
-  const map = useMemo(() => {
-    const size = 600;
-    const scale = size / 11800;
-    const project = (x: number, z: number): [number, number] => [
-      +(size / 2 + x * scale).toFixed(1),
-      +(size / 2 + z * scale - 40).toFixed(1),
-    ];
-    const line =
-      route.xs && route.zs
-        ? Array.from(route.xs, (x, i) => project(x, route.zs![i]))
-            .map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`)
-            .join(' ')
-        : '';
-    return { size, project, coast: coastPath(project), line };
+  const extent = useMemo(() => {
+    const heights = route.points.map((p) => p.elevationM);
+    return { low: Math.min(...heights), high: Math.max(...heights) };
   }, [route]);
-  const here = (() => {
-    if (!route.xs || !route.zs) return null;
-    const points = route.points;
-    let k = 0;
-    while (k < points.length - 2 && points[k + 1].distanceM < d) k += 1;
-    return map.project(route.xs[k], route.zs[k]);
-  })();
 
   // The big profile: the road from a little behind to 3 km ahead
   const profile = useMemo(() => {
@@ -90,10 +52,10 @@ export function FlatRideView({
         y: elevationAt(route, inside ? s : Math.min(Math.max(s, 0), length)),
       });
     }
-    const low = Math.min(...samples.map((p) => p.y));
-    const high = Math.max(...samples.map((p) => p.y));
-    // At least 60 m tall: a flat road stays flat on the screen
-    const span = Math.max(60, high - low);
+    // The whole route's heights set the scale, once: the road ahead keeps
+    // its shape as the window slides, a climb never flattens nor swells
+    const { low, high } = extent;
+    const span = Math.max(80, high - low);
     const base = low - (span - (high - low)) / 2;
     const W = 1000;
     const H = 300;
@@ -124,7 +86,7 @@ export function FlatRideView({
     };
     // Rebuilt every 10 m ridden: smooth enough at a ride's speed
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, length, Math.round(d / 10)]);
+  }, [route, extent, length, Math.round(d / 10)]);
 
   return (
     <div
@@ -135,7 +97,8 @@ export function FlatRideView({
       }}
       aria-hidden
     >
-      <div className="absolute top-[18vh] right-[3vw] bottom-[22vh] left-[3vw] flex items-center gap-[3vw]">
+      {/* Between the HUD's top panels and its power graph, left of the map */}
+      <div className="absolute top-[26vh] right-[calc(clamp(15em,24vw,24em)+4.8vw)] bottom-[20vh] left-[2.4vw] flex items-center text-[clamp(11px,1.55vh,22px)] max-sm:top-[46vh] max-sm:right-[2.4vw] max-sm:bottom-[17vh]">
         <div className="relative h-full min-w-0 flex-[2]">
           <svg
             viewBox={`0 0 ${profile.W} ${profile.H}`}
@@ -190,36 +153,6 @@ export function FlatRideView({
             }}
           />
         </div>
-        <svg
-          viewBox={`0 0 ${map.size} ${map.size * 0.62}`}
-          className="hidden h-full max-h-[46vh] flex-1 md:block"
-        >
-          <path
-            d={map.coast}
-            fill="#1e2a66"
-            stroke="#6ec1fc"
-            strokeOpacity={0.4}
-          />
-          <path
-            d={map.line}
-            fill="none"
-            stroke="#6ec1fc"
-            strokeWidth={3}
-            strokeLinejoin="round"
-          />
-          {here && (
-            <>
-              <circle
-                cx={here[0]}
-                cy={here[1]}
-                r={11}
-                fill="#4cffa9"
-                opacity={0.3}
-              />
-              <circle cx={here[0]} cy={here[1]} r={5.5} fill="#eef2ff" />
-            </>
-          )}
-        </svg>
       </div>
     </div>
   );
