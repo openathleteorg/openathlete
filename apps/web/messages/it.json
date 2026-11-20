@@ -2790,6 +2790,8 @@
   "world_hub_go": "Si parte",
   "world_hub_heading": "Cosa vuoi pedalare?",
   "world_hub_route": "Percorso",
+  "world_hub_no_ftp": "Nessuna FTP impostata: zone di potenza e colori delle sessioni sono approssimativi.",
+  "world_hub_set_ftp": "Imposta la mia FTP",
   "world_hub_sensors": "Gestisci sensori",
   "world_hub_today": "Seduta del giorno",
   "world_hud_watts_3s": "WATT · 3 S",

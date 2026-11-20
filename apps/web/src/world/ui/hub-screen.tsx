@@ -1,6 +1,8 @@
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
 import { type ReactNode, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 
 import { WorldLogo } from '../brand/world-logo';
 import type { IslandRoute } from '../island/routes';
@@ -241,6 +243,26 @@ export function HubScreen({
             </WorldButton>
           </HubCard>
         </div>
+
+        {ftpW === null && (
+          // Without an FTP the zones, the gates' colours and the ERG
+          // targets in % of FTP are guessed: a word, and where to set it
+          <div
+            className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 self-start rounded-[12px] border border-[rgb(255_209_102/0.35)] bg-[rgb(255_209_102/0.1)] px-3 py-2 text-[13.5px]"
+            role="note"
+          >
+            <span className="flex items-center gap-2 text-[#ffd166]">
+              <span aria-hidden>⚠</span>
+              {m.world_hub_no_ftp()}
+            </span>
+            <Link
+              to={getPath(['dashboard', 'metrics'])}
+              className="font-semibold text-white underline underline-offset-2"
+            >
+              {m.world_hub_set_ftp()}
+            </Link>
+          </div>
+        )}
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <SensorPills />

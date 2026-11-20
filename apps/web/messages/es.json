@@ -2790,6 +2790,8 @@
   "world_hub_go": "¡Vamos!",
   "world_hub_heading": "¿Qué quieres rodar?",
   "world_hub_route": "Ruta",
+  "world_hub_no_ftp": "Sin FTP: las zonas de potencia y los colores de las sesiones son aproximados.",
+  "world_hub_set_ftp": "Indicar mi FTP",
   "world_hub_sensors": "Gestionar sensores",
   "world_hub_today": "Sesión del día",
   "world_hud_watts_3s": "VATIOS · 3 S",

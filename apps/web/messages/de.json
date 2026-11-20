@@ -2790,6 +2790,8 @@
   "world_hub_go": "Los geht's",
   "world_hub_heading": "Was möchten Sie fahren?",
   "world_hub_route": "Strecke",
+  "world_hub_no_ftp": "Keine FTP hinterlegt: Leistungszonen und Farben der Einheiten sind nur ungefähr.",
+  "world_hub_set_ftp": "Meine FTP eintragen",
   "world_hub_sensors": "Sensoren verwalten",
   "world_hub_today": "Heutige Einheit",
   "world_hud_watts_3s": "WATT · 3 S",

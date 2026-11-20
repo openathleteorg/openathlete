@@ -2790,6 +2790,8 @@
   "world_hub_go": "Let's go",
   "world_hub_heading": "What do you want to ride?",
   "world_hub_route": "Route",
+  "world_hub_no_ftp": "No FTP set: power zones and session colours are approximate.",
+  "world_hub_set_ftp": "Set my FTP",
   "world_hub_sensors": "Manage sensors",
   "world_hub_today": "Today's session",
   "world_hud_watts_3s": "WATTS · 3 S",

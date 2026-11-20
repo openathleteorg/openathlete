@@ -2790,6 +2790,8 @@
   "world_hub_go": "C'est parti",
   "world_hub_heading": "Que voulez-vous rouler ?",
   "world_hub_route": "Route",
+  "world_hub_no_ftp": "Aucune FTP renseignée : les zones de puissance et les couleurs des séances sont approximatives.",
+  "world_hub_set_ftp": "Renseigner ma FTP",
   "world_hub_sensors": "Gérer les capteurs",
   "world_hub_today": "Séance du jour",
   "world_hud_watts_3s": "WATTS · 3 S",

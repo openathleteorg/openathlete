@@ -170,8 +170,17 @@ export function WorldPage() {
     setPhase(canRide ? 'riding' : 'pairing');
   };
 
+  // Where World was entered in the history (React Router numbers its
+  // entries): leaving goes back to the page before it, however many of
+  // World's own (a session, the sensors) came after
+  const entered = useRef<number | null>(
+    (window.history.state as { idx?: number } | null)?.idx ?? null,
+  );
   const exit = () => {
-    if (window.history.length > 1) navigate(-1);
+    const now = (window.history.state as { idx?: number } | null)?.idx;
+    const from = entered.current;
+    if (from !== null && from > 0 && now !== undefined)
+      navigate(-(now - from + 1));
     else navigate(getPath(['dashboard', 'calendar']), { replace: true });
   };
 
