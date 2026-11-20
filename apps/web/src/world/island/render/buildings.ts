@@ -1014,7 +1014,8 @@ export function lighthouse(): THREE.BufferGeometry {
     [5, -7, 20, 0.5],
     [15, 0, 0.5, 14],
   ] as const)
-    parts.push(paint(block(w, 1.1, d, x, 0, z), white, GRAIN.plaster));
+    // Its footing down into the ground, where the yard's edge slopes away
+    parts.push(paint(block(w, 2.1, d, x, -1, z), white, GRAIN.plaster));
   return merge(parts);
 }
 

@@ -3,6 +3,7 @@ import { Ground } from './ground';
 import { Land } from './land';
 import { scatterFans, scatterHerds, scatterVillagers } from './life';
 import { LAKE, NODES, type PlanNode } from './plan';
+import { junctionRing, planJunctions } from './render/road-mesh';
 import { type RoadSegment, junctions, roadsFromBaked } from './roads';
 import { type Roadside, planRoadside } from './roadside';
 import { type IslandRoute, ROUTES, buildRoute } from './routes';
@@ -105,6 +106,25 @@ export async function loadIsland(
         };
       }),
   );
+  // The lighthouse's yard levelled: the tower, the keeper's house and the
+  // yard's wall stand on one level (see structures.ts, 40 m off the cape)
+  ground.addPads(
+    NODES.filter((node) => node.place === 'lighthouse').map((node) => {
+      const [x, z] = nodeAt(node);
+      return {
+        x: x + 45.5,
+        z: z + 10,
+        dx: 1,
+        dz: 0,
+        halfWidth: 11,
+        halfDepth: 8.5,
+        y: ground.height(x + 40, z + 10),
+        bank: 12,
+      };
+    }),
+  );
+  // Under the junctions' tarmac, which follows each arm's slope
+  ground.addPaved(planJunctions(roads).map(junctionRing));
   const villages = planVillages(ground, roads, nodeAt, seed);
   const landmarks = planLandmarks(ground, nodeAt);
   villages.buildings.push(...landmarks.buildings);

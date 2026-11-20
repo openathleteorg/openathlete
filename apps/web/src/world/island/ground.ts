@@ -23,6 +23,8 @@ const BANK = 9;
 /** Ground just under the tarmac: no z-fighting */
 const UNDER_ROAD = 0.12;
 const BUCKET = 32;
+/** How far past a paved surface's edge the ground stays under it, m */
+const PAVED_REACH = 4.5;
 
 /** Catmull-Rom weights: smooth slopes between the baked samples */
 function cubic(p0: number, p1: number, p2: number, p3: number, t: number) {
@@ -57,6 +59,12 @@ interface StreamSegment extends Segment {
  */
 /** How far past the water's edge a stream's bed runs flat, m (see Ground.shore) */
 const STREAM_SHORE = 2.2;
+
+interface PavedTriangle {
+  a: { x: number; y: number; z: number };
+  b: { x: number; y: number; z: number };
+  c: { x: number; y: number; z: number };
+}
 
 export interface Pad {
   x: number;
@@ -125,6 +133,7 @@ export class Ground {
   private readonly buckets = new Map<number, Segment[]>();
   private readonly streamBuckets = new Map<number, StreamSegment[]>();
   private readonly padBuckets = new Map<number, Pad[]>();
+  private readonly pavedBuckets = new Map<number, PavedTriangle[]>();
   private readonly detail: (x: number, y: number) => number;
 
   constructor(
@@ -188,6 +197,92 @@ export class Ground {
           this.padBuckets.set(key, list);
         }
     }
+  }
+
+  /**
+   * Surfaces laid over the ground that it must stay under: the junctions,
+   * whose tarmac follows each road's slope where a pad would be flat. Each
+   * is a ring round a centre, filled as a fan. The ground stays under it
+   * `PAVED_REACH` m past its edge too: the terrain's mesh is 4 m across,
+   * and a vertex outside, higher, would tilt its triangle up through it
+   */
+  addPaved(
+    surfaces: {
+      centre: { x: number; y: number; z: number };
+      ring: { x: number; y: number; z: number }[];
+    }[],
+  ) {
+    for (const { centre, ring } of surfaces)
+      ring.forEach((b, i) => {
+        const c = ring[(i + 1) % ring.length];
+        const triangle: PavedTriangle = { a: centre, b, c };
+        const r = PAVED_REACH;
+        const minX = Math.min(centre.x, b.x, c.x) - r;
+        const maxX = Math.max(centre.x, b.x, c.x) + r;
+        const minZ = Math.min(centre.z, b.z, c.z) - r;
+        const maxZ = Math.max(centre.z, b.z, c.z) + r;
+        for (
+          let bz = Math.floor(minZ / BUCKET);
+          bz <= Math.floor(maxZ / BUCKET);
+          bz += 1
+        )
+          for (
+            let bx = Math.floor(minX / BUCKET);
+            bx <= Math.floor(maxX / BUCKET);
+            bx += 1
+          ) {
+            const key = bz * 100003 + bx;
+            const list = this.pavedBuckets.get(key) ?? [];
+            list.push(triangle);
+            this.pavedBuckets.set(key, list);
+          }
+      });
+  }
+
+  /**
+   * The paved surface's height over a point, or at its nearest edge within
+   * `reach` m; null away from it
+   */
+  pavedAt(x: number, z: number, reach = PAVED_REACH): number | null {
+    const list = this.pavedBuckets.get(
+      Math.floor(z / BUCKET) * 100003 + Math.floor(x / BUCKET),
+    );
+    if (!list) return null;
+    let top: number | null = null;
+    const keep = (y: number) => {
+      // Overlapping triangles (a ring turning back on itself): the lowest
+      if (top === null || y < top) top = y;
+    };
+    for (const { a, b, c } of list) {
+      const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+      if (Math.abs(d) < 1e-9) continue;
+      const l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+      const l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+      const l3 = 1 - l1 - l2;
+      if (l1 >= 0 && l2 >= 0 && l3 >= 0) {
+        keep(l1 * a.y + l2 * b.y + l3 * c.y);
+        continue;
+      }
+      // Outside: the nearest point of its edges, if near enough
+      for (const [p, q] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ] as const) {
+        const ex = q.x - p.x;
+        const ez = q.z - p.z;
+        const t = Math.max(
+          0,
+          Math.min(
+            1,
+            ((x - p.x) * ex + (z - p.z) * ez) / (ex * ex + ez * ez || 1),
+          ),
+        );
+        if (Math.hypot(p.x + ex * t - x, p.z + ez * t - z) < reach)
+          keep(p.y + (q.y - p.y) * t);
+      }
+    }
+    return top;
   }
 
   /**
@@ -370,6 +465,8 @@ export class Ground {
       const w = 1 - smoothstep(BED, BED + BANK, road.distance);
       h += (road.height - UNDER_ROAD - h) * w;
     }
+    const paved = this.pavedAt(x, z);
+    if (paved !== null) h = Math.min(h, paved - UNDER_ROAD);
     if (!stream || stream.bed >= h) return h;
     // The channel: a flat bed, banks rising back to the land; the deeper
     // the cut, the wider the banks, so a gorge is a small valley, not a trench
