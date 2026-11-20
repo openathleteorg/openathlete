@@ -114,6 +114,11 @@ export async function encodeRideFit(
       enhancedSpeed: sample.speedMs,
       distance: sample.distanceM,
       altitude: sample.altitudeM,
+      // The track, in the FIT's semicircles: the island on the sea
+      ...(sample.position && {
+        positionLat: Math.round((sample.position.latitude * 2 ** 31) / 180),
+        positionLong: Math.round((sample.position.longitude * 2 ** 31) / 180),
+      }),
       enhancedAltitude: sample.altitudeM,
       ...(heartRate && { heartRate: heartRate[i] }),
       ...(cadence && { cadence: cadence[i] }),

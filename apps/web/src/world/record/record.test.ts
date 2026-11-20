@@ -1,6 +1,7 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { describe, expect, it } from 'vitest';
 
+import { ISLAND_ORIGIN, islandToLatLon } from '../island/geo';
 import { encodeRideFit } from './fit';
 import { type RideRecord, RideRecorder } from './recorder';
 import { filledChannel, normalizedPower, summarize } from './summary';
@@ -32,6 +33,8 @@ function ride(
       speedMs: 8,
       distanceM: distance,
       altitudeM: 100 + t / 10,
+      // Riding east from the island's origin
+      position: islandToLatLon(distance, 0),
     });
   }
   return recorder.finish();
@@ -181,6 +184,28 @@ describe('FIT file', () => {
       expect(recordMesgs.every((r) => typeof r[field] === 'number')).toBe(true);
     expect(recordMesgs[104].heartRate).toBe(150);
     expect(lapMesgs.map((l) => l.avgPower)).toEqual([200, 300]);
+  });
+
+  it('draws the ride on the map, at its true distances', async () => {
+    const { recordMesgs } = decode(
+      await encodeRideFit(record, { productName: 'OpenAthlete World' }),
+    );
+    const degrees = (semicircles: unknown) =>
+      ((semicircles as number) * 180) / 2 ** 31;
+    const first = recordMesgs[0];
+    const last = recordMesgs[recordMesgs.length - 1];
+    expect(degrees(first.positionLat)).toBeCloseTo(ISLAND_ORIGIN.latitude, 3);
+    // 8 m/s east for 300 s: 2.4 km of longitude at 39.6° N
+    const metres =
+      ((degrees(last.positionLong) - degrees(first.positionLong)) *
+        Math.PI *
+        6371008.8 *
+        Math.cos((ISLAND_ORIGIN.latitude * Math.PI) / 180)) /
+      180;
+    expect(metres).toBeCloseTo(
+      (last.distance as number) - (first.distance as number),
+      -1,
+    );
   });
 
   it('leaves out a channel no sensor gave', async () => {

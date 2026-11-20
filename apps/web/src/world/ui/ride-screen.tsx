@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Ambience } from '../ambience';
 import type { SensorSlot } from '../devices/sensor-hub';
 import { sensorHub, useHub } from '../hub';
+import { islandToLatLon, placeOnRoute } from '../island/geo';
 import type { RoadLine } from '../island/island-data';
 import type { GateView } from '../island/render/workout-gates';
 import { WorldNet } from '../net/world-net';
@@ -419,6 +420,10 @@ export function RideScreen({
           speedMs: ride.current.speedMs,
           distanceM: ride.current.distanceM,
           altitudeM: ride.current.elevationM,
+          position: (() => {
+            const at = placeOnRoute(route, ride.current.distanceM);
+            return at ? islandToLatLon(at[0], at[1]) : null;
+          })(),
         });
         director.update(sensorHub.getSnapshot().control, {
           dtS: dt,
@@ -607,6 +612,19 @@ export function RideScreen({
         })
       : m.world_countdown_next_free();
 
+  const pauseButton = (
+    <WorldButton
+      variant="panel"
+      size="sm"
+      icon
+      aria-label={isPaused ? m.world_resume() : m.world_pause()}
+      aria-keyshortcuts="Space"
+      onClick={() => setPause(!isPaused)}
+    >
+      {isPaused ? <PlayIcon /> : <PauseIcon />}
+    </WorldButton>
+  );
+
   return (
     <>
       {flat && (
@@ -647,19 +665,23 @@ export function RideScreen({
         ) : (
           <>
             <div className="flex items-start justify-between gap-[1em] max-sm:gap-[0.5em] max-sm:text-[0.78em]">
-              <MetricsPanel
-                metrics={[
-                  {
-                    label: m.world_hud_time(),
-                    value: formatClock(hud.ride.elapsedS),
-                  },
-                  {
-                    label: m.world_hud_distance(),
-                    value: formatKm(hud.ride.distanceM, 1),
-                    unit: 'km',
-                  },
-                ]}
-              />
+              {/* Pause beside the clock: the screen's foot is the graph's */}
+              <div className="flex items-start gap-[0.5em]">
+                {pauseButton}
+                <MetricsPanel
+                  metrics={[
+                    {
+                      label: m.world_hud_time(),
+                      value: formatClock(hud.ride.elapsedS),
+                    },
+                    {
+                      label: m.world_hud_distance(),
+                      value: formatKm(hud.ride.distanceM, 1),
+                      unit: 'km',
+                    },
+                  ]}
+                />
+              </div>
               <MetricsPanel
                 metrics={[
                   {
@@ -777,24 +799,11 @@ export function RideScreen({
           </>
         )}
 
-        <div
-          className={
-            minimalHud
-              ? 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] flex gap-[0.5em]'
-              : 'absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh+6.6em)] flex gap-[0.5em] max-sm:bottom-[calc(var(--safe-bottom)+2.4vh+5.6em)]'
-          }
-        >
-          <WorldButton
-            variant="panel"
-            size="sm"
-            icon
-            aria-label={isPaused ? m.world_resume() : m.world_pause()}
-            aria-keyshortcuts="Space"
-            onClick={() => setPause(!isPaused)}
-          >
-            {isPaused ? <PlayIcon /> : <PauseIcon />}
-          </WorldButton>
-        </div>
+        {minimalHud && (
+          <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)]">
+            {pauseButton}
+          </div>
+        )}
 
         {count !== null && interval && !minimalHud && (
           <Countdown seconds={count} next={nextLabel} />

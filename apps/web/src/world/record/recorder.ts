@@ -12,6 +12,8 @@ export interface RideSample {
   speedMs: number;
   distanceM: number;
   altitudeM: number;
+  /** Where on the Earth the island puts the rider (see island/geo.ts) */
+  position: { latitude: number; longitude: number } | null;
 }
 
 export interface RideLap {
@@ -41,6 +43,7 @@ export interface SampleInput {
   speedMs: number;
   distanceM: number;
   altitudeM: number;
+  position?: { latitude: number; longitude: number } | null;
 }
 
 export class RideRecorder {
@@ -71,6 +74,7 @@ export class RideRecorder {
         speedMs: input.speedMs,
         distanceM: input.distanceM,
         altitudeM: input.altitudeM,
+        position: input.position ?? null,
       });
     }
   }
