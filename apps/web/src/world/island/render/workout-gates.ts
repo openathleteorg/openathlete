@@ -210,6 +210,8 @@ void main() {
     text.userData.base = 1;
     const label = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.875), text);
     label.position.y = HEIGHT + 0.75;
+    // The gate faces the way the rider goes: the words turned to them
+    label.rotation.y = Math.PI;
     group.add(label);
     group.renderOrder = 3;
     group.traverse((child) => {
