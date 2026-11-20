@@ -56,18 +56,22 @@ function ahead(a: number, b: number, lap: number | null) {
  * The draft a rider gets from those ahead, as the share of the drag left
  * (1: none). Right behind one rider the drag falls by about 27 % (Blocken
  * et al., 2013, "CFD simulations of the aerodynamic drag of two drafting
- * cyclists", Computers & Fluids 71); the shelter fades with the gap
- * (2.6 m decay, ours) and with the sideways offset (gone at a bike's
- * width). A line of riders shelters more: each further one adds half its
+ * cyclists", Computers & Fluids 71), the wheels almost touching; the
+ * shelter fades as the gap between the wheels opens (2.6 m decay, ours)
+ * and with the sideways offset (gone at a bike's width). Gaps are between
+ * the riders' middles: a bike's length apart, the wheels touch. A line of riders shelters more: each further one adds half its
  * own, to 35 % at most. See physics/SOURCES.md.
  */
+/** A bike's length, m */
+const BIKE = 1.75;
+
 export function draftFactor(gaps: { gap: number; offset: number }[]): number {
   const shelters = gaps
-    .filter(({ gap }) => gap > 0.3 && gap < 12)
+    .filter(({ gap }) => gap > 0.5 && gap < 14)
     .map(
       ({ gap, offset }) =>
         0.27 *
-        Math.exp(-Math.max(0, gap - 0.4) / 2.6) *
+        Math.exp(-Math.max(0, gap - BIKE - 0.15) / 2.6) *
         Math.max(0, 1 - Math.abs(offset) / 0.9),
     )
     .filter((shelter) => shelter > 0.005)
@@ -79,8 +83,8 @@ export function draftFactor(gaps: { gap: number; offset: number }[]): number {
   return 1 - Math.min(0.35, saving);
 }
 
-/** In a wheel: m behind it, and the speed that closes in to it, gently */
-const WHEEL = 0.9;
+/** In a wheel: m behind it, between the middles (wheels ~35 cm apart), and the speed that closes in to it, gently */
+const WHEEL = 2.1;
 const follow = (speed: number, gap: number) =>
   Math.max(0, speed + Math.max(-1, Math.min(2, (gap - WHEEL) * 0.6)));
 
@@ -168,8 +172,10 @@ export class Traffic {
       for (const other of riders) {
         if (other.id === rider.id) continue;
         const gap = ahead(rider.distance, other.distance, this.lap);
-        // Far enough to see coming: more the faster the closing
-        const look = 5 + Math.max(0, rider.speed - other.speed) * 4;
+        // Out at the last moment it is safe: a lane change clears a bike's
+        // width in about 1.3 s, so the gap must outlast it at the closing
+        // speed. Until then the rider sits in the wheel, in its draft
+        const look = 2.2 + Math.max(0, rider.speed - other.speed) * 1.5;
         if (gap <= 0.2 || gap > look || gap >= blockerGap) continue;
         if (Math.abs(this.offset(other.id) - lane.offset) > WIDTH) continue;
         blocker = other;
@@ -208,7 +214,7 @@ export class Traffic {
           lane.target = inside;
           lane.passing = blocker.id;
         }
-      } else if (blocker && rider.kind === 'bot' && blockerGap < 1.2) {
+      } else if (blocker && rider.kind === 'bot' && blockerGap < 2.4) {
         // Sitting in: not into the wheel ahead
         this.caps.set(rider.id, follow(blocker.speed, blockerGap));
       } else if (!lane.passing && lane.target !== rider.home) {

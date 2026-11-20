@@ -25,7 +25,7 @@ describe('the traffic on the road', () => {
       id: 'fast',
       kind: 'player',
       distance: 0,
-      speed: 10,
+      speed: 8,
       home: 0,
     };
     const slow: TrafficRider = {
@@ -38,7 +38,9 @@ describe('the traffic on the road', () => {
     let widest = 0;
     let fastestSideways = 0;
     let closest = Infinity;
-    ride(traffic, [fast, slow], 25, () => {
+    let sheltered = 1;
+    ride(traffic, [fast, slow], 50, () => {
+      sheltered = Math.min(sheltered, traffic.draft('fast'));
       widest = Math.min(widest, traffic.offset('fast'));
       fastestSideways = Math.max(
         fastestSideways,
@@ -48,6 +50,8 @@ describe('the traffic on the road', () => {
       const across = Math.abs(traffic.offset('fast') - traffic.offset('slow'));
       if (gap < 2) closest = Math.min(closest, across);
     });
+    // In the wheel before pulling out: the draft is felt
+    expect(sheltered).toBeLessThan(0.9);
     // Out to the left, by about a bike's width and more
     expect(widest).toBeLessThan(-1.1);
     // Never through the other rider
@@ -88,8 +92,8 @@ describe('the traffic on the road', () => {
     ride(traffic, [bot, slow, beside], 10);
     const gap = slow.distance - bot.distance;
     // Closed in to the wheel, and held there
-    expect(gap).toBeGreaterThan(0.6);
-    expect(gap).toBeLessThan(1.3);
+    expect(gap).toBeGreaterThan(1.8);
+    expect(gap).toBeLessThan(2.6);
     expect(traffic.cap('bot')).toBeCloseTo(7, 0);
   });
 
@@ -118,25 +122,26 @@ describe('the traffic on the road', () => {
 
 describe('the draft', () => {
   it('shelters most right behind, less with the gap and sideways', () => {
-    const close = draftFactor([{ gap: 0.5, offset: 0 }]);
-    const far = draftFactor([{ gap: 5, offset: 0 }]);
-    const aside = draftFactor([{ gap: 0.5, offset: 0.6 }]);
+    // Wheels a few centimetres apart: centres a bike's length and a bit
+    const close = draftFactor([{ gap: 1.9, offset: 0 }]);
+    const far = draftFactor([{ gap: 6, offset: 0 }]);
+    const aside = draftFactor([{ gap: 1.9, offset: 0.6 }]);
     expect(close).toBeCloseTo(0.73, 1);
     expect(far).toBeGreaterThan(close);
     expect(aside).toBeGreaterThan(close);
-    expect(draftFactor([{ gap: 0.5, offset: 1 }])).toBe(1);
+    expect(draftFactor([{ gap: 1.9, offset: 1 }])).toBe(1);
     // Nobody ahead, or behind only
     expect(draftFactor([])).toBe(1);
     expect(draftFactor([{ gap: -1, offset: 0 }])).toBe(1);
   });
 
   it('shelters more in a line, never past 35 %', () => {
-    const one = draftFactor([{ gap: 0.6, offset: 0 }]);
+    const one = draftFactor([{ gap: 2, offset: 0 }]);
     const line = draftFactor([
-      { gap: 0.6, offset: 0 },
-      { gap: 2.6, offset: 0 },
-      { gap: 4.6, offset: 0 },
-      { gap: 6.6, offset: 0 },
+      { gap: 2, offset: 0 },
+      { gap: 4, offset: 0 },
+      { gap: 6, offset: 0 },
+      { gap: 8, offset: 0 },
     ]);
     expect(line).toBeLessThan(one);
     expect(line).toBeGreaterThanOrEqual(0.65);

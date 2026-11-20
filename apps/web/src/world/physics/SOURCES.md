@@ -63,12 +63,12 @@ of the aerodynamic drag of two drafting cyclists", _Computers & Fluids_ 71,
 The trailing cyclist's drag fell by up to about 27 % right behind the leader,
 less in other positions.
 
-| Value                          | Used                   | Source                                                   |
-| ------------------------------ | ---------------------- | -------------------------------------------------------- |
-| Shelter right behind one rider | 27 % of the drag       | Blocken 2013 (its largest reduction)                     |
-| Fade with the gap              | e^−(gap − 0.4 m)/2.6 m | **Assumption**: about 10 % left 3 m back, none past 12 m |
-| Fade sideways                  | gone at 0.9 m offset   | **Assumption**: a bike's width                           |
-| Each further rider in the line | half its own shelter   | **Assumption**                                           |
-| Most shelter                   | 35 %                   | **Assumption**: a small group, not deep in a peloton     |
+| Value                          | Used                          | Source                                                                                                        |
+| ------------------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Shelter right behind one rider | 27 % of the drag              | Blocken 2013 (its largest reduction)                                                                          |
+| Fade with the gap              | e^−(wheel gap − 0.15 m)/2.6 m | **Assumption**: wheel gap = the gap between the riders' middles − 1.75 m (a bike); about 10 % left 2.5 m back |
+| Fade sideways                  | gone at 0.9 m offset          | **Assumption**: a bike's width                                                                                |
+| Each further rider in the line | half its own shelter          | **Assumption**                                                                                                |
+| Most shelter                   | 35 %                          | **Assumption**: a small group, not deep in a peloton                                                          |
 
 `traffic.test.ts` holds these.
