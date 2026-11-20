@@ -326,10 +326,19 @@ function bakeFigure(index: number): Baked {
           error: 0.05,
           sloppy: true,
         });
+    // Close by, simplified carefully down towards a third (as far as the
+    // posed shape allows): a col's crowd of whole figures, each as costly
+    // as a rider, was two million triangles
+    const close = small
+      ? geometry
+      : reduce(geometry, {
+          triangles: Math.max(32, Math.round(triangles(geometry) * 0.3)),
+          error: 0.01,
+        });
     for (const m of materials) {
       const material = posed(m as THREE.Material);
       material.userData.depth = depth;
-      near.push({ geometry, material });
+      near.push({ geometry: close, material });
       if (reduced) far.push({ geometry: reduced, material });
     }
   });

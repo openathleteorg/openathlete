@@ -19,9 +19,19 @@ export interface Band {
  * where the haze softens them.
  */
 export const SCENERY_BANDS: Band[] = [
-  { detail: 'near', until: 150, castShadow: true },
+  { detail: 'near', until: 120, castShadow: true },
   { detail: 'mid', until: 340, castShadow: false },
-  { detail: 'far', until: 3000, castShadow: false },
+  { detail: 'far', until: 2400, castShadow: false },
+];
+
+/**
+ * Bushes, shrubs and stones: a few metres across, less than a pixel past a
+ * kilometre, where the haze has the hillsides anyway
+ */
+export const UNDERGROWTH_BANDS: Band[] = [
+  { detail: 'near', until: 100, castShadow: true },
+  { detail: 'mid', until: 280, castShadow: false },
+  { detail: 'far', until: 1100, castShadow: false },
 ];
 
 /**
@@ -47,11 +57,11 @@ export const LIFE_BANDS: Band[] = [
 ];
 
 /**
- * People: the detailed figures close by (they cost as much as a rider),
- * the simple ones from 45 m, where a face is a few pixels
+ * People: the detailed figures close by (a third of a rider's triangles,
+ * see fans.ts), the simple ones from 30 m, where a face is a few pixels
  */
 export const PEOPLE_BANDS: Band[] = [
-  { detail: 'near', until: 45, castShadow: true },
+  { detail: 'near', until: 30, castShadow: true },
   { detail: 'mid', until: 320, castShadow: false },
 ];
 

@@ -25,6 +25,8 @@ declare global {
   interface Window {
     /** The loaded island, to inspect from the console */
     __island?: IslandData;
+    /** Its renderer, to measure what each part of the scene costs */
+    __islandRenderer?: IslandRenderer;
     __islandExplorer?: (step: {
       position?: [number, number, number];
       look?: [number, number, number];
@@ -349,6 +351,7 @@ export default function IslandExplorer() {
     };
     window.addEventListener('keydown', onCaptureKey);
 
+    window.__islandRenderer = renderer;
     // For scripted reviews: place the camera or start a ride from the console
     window.__islandExplorer = (step) => {
       if (step.position) {
@@ -383,6 +386,7 @@ export default function IslandExplorer() {
     return () => {
       window.removeEventListener('keydown', onCaptureKey);
       delete window.__islandExplorer;
+      delete window.__islandRenderer;
       cancelAnimationFrame(frame);
       observer.disconnect();
       fly.dispose();
