@@ -648,57 +648,189 @@ function junctionSurface(j: ReturnType<typeof planJunctions>[number]) {
     const t = i - (i % 3);
     return all[t] < count && all[t + 1] < count && all[t + 2] < count;
   });
-  return surface(
+  const geometry = surface(
     new Float32Array(positions),
     new Float32Array(uvs),
     new Float32Array(infos),
     safe,
   );
+  // One normal over the whole junction, its tarmac's mean slope: the fan's
+  // triangles, each tilted its own way between the centre and the ring,
+  // were shaded as facets with creases between them
+  const n = ring.length;
+  let sx = 0;
+  let sz = 0;
+  let sxx = 0;
+  let szz = 0;
+  let sxz = 0;
+  let sxy = 0;
+  let szy = 0;
+  let sy = 0;
+  for (const p of ring) {
+    const x = p.x - centre.x;
+    const z = p.z - centre.z;
+    const y = p.y - centre.y;
+    sx += x;
+    sz += z;
+    sy += y;
+    sxx += x * x;
+    szz += z * z;
+    sxz += x * z;
+    sxy += x * y;
+    szy += z * y;
+  }
+  // Least squares y = a x + b z + c, centred
+  const cxx = sxx - (sx * sx) / n;
+  const czz = szz - (sz * sz) / n;
+  const cxz = sxz - (sx * sz) / n;
+  const cxy = sxy - (sx * sy) / n;
+  const czy = szy - (sz * sy) / n;
+  const det = cxx * czz - cxz * cxz;
+  const a = Math.abs(det) > 1e-6 ? (cxy * czz - czy * cxz) / det : 0;
+  const b = Math.abs(det) > 1e-6 ? (czy * cxx - cxy * cxz) / det : 0;
+  const normal = new THREE.Vector3(-a, 1, -b).normalize();
+  const normals = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  for (let i = 0; i < normals.count; i += 1)
+    normals.setXYZ(i, normal.x, normal.y, normal.z);
+  return geometry;
 }
 
-/** Words fans paint on the climbs */
-const WORDS = [
-  'ALLEZ',
-  'ALLEZ !',
-  'COURAGE',
-  'VAS-Y',
-  'FORZA',
-  'VAMOS',
-  'HOP HOP',
-  'OA',
+/**
+ * What fans paint on the climbs, each in its own colours: the paint, and
+ * the outline round it (null: none). `wide` ones span the whole road
+ */
+const WORDS: {
+  text: string;
+  paint: string;
+  outline: string | null;
+  wide?: boolean;
+}[] = [
+  { text: 'ALLEZ', paint: '#f6f3ea', outline: null },
+  { text: 'ALLEZ !', paint: '#ffd23f', outline: '#1d2a6b' },
+  { text: 'COURAGE', paint: '#f6f3ea', outline: '#d4202c' },
+  { text: 'VAS-Y', paint: '#ff5a4e', outline: null },
+  { text: 'FORZA', paint: '#5fd0ff', outline: '#f6f3ea' },
+  { text: 'VAMOS', paint: '#ffd23f', outline: null },
+  { text: 'HOP HOP', paint: '#f6f3ea', outline: '#1f8a46' },
+  { text: 'OA', paint: '#5fd0ff', outline: '#13205f' },
+  { text: 'GO GO GO', paint: '#f6f3ea', outline: null },
+  { text: 'ALLEZ ALLEZ', paint: '#f6f3ea', outline: '#d4202c', wide: true },
+  { text: 'FORZA OA', paint: '#ffd23f', outline: '#13205f', wide: true },
+  { text: '♥', paint: '#ff5a4e', outline: '#f6f3ea' },
+  { text: '•••', paint: '#e2343f', outline: '#f6f3ea' },
+  { text: 'BRAVO', paint: '#f6f3ea', outline: '#13205f', wide: true },
+  { text: 'ALÉ', paint: '#ff8a3d', outline: null },
+  { text: 'DAJE', paint: '#f6f3ea', outline: '#1f8a46' },
 ];
 
-/** The fans' words: a texture of them, quads on the last 2 km of each col */
+/** The words' texture: one strip each, 4 times as wide as tall */
+const WORD_STRIP = 256;
+
+/**
+ * A word as a fan paints it with a brush and a spray can: letters each a
+ * little turned, raised or larger than the last, a mist of overspray, an
+ * outline in a second colour, the paint worn where tyres pass
+ */
+function paintWord(
+  context: CanvasRenderingContext2D,
+  word: (typeof WORDS)[number],
+  top: number,
+  random: () => number,
+) {
+  const width = context.canvas.width;
+  const h = WORD_STRIP;
+  const size = h * 0.56;
+  context.save();
+  context.font = `900 ${size}px Fredoka, Geist, sans-serif`;
+  context.textBaseline = 'middle';
+  context.textAlign = 'left';
+  const letters = [...word.text];
+  const widths = letters.map((l) => context.measureText(l).width * 1.04);
+  const total = widths.reduce((a, b) => a + b, 0);
+  // The whole word inside the strip, a margin all round: never cropped
+  const scale = Math.min(1.6, (width * 0.86) / total);
+  let x = (width - total * scale) / 2;
+  const centre = top + h / 2;
+  const placed = letters.map((letter, i) => {
+    const w = widths[i] * scale;
+    const at = {
+      letter,
+      x: x + w / 2,
+      y: centre + (random() - 0.5) * h * 0.08,
+      turn: (random() - 0.5) * 0.22,
+      grow: 0.9 + random() * 0.2,
+    };
+    x += w;
+    return at;
+  });
+  const draw = (fill: boolean, line: number) => {
+    for (const p of placed) {
+      context.save();
+      context.translate(p.x, p.y);
+      context.rotate(p.turn);
+      context.scale(scale * p.grow, p.grow);
+      context.textAlign = 'center';
+      if (fill) context.fillText(p.letter, 0, 0);
+      else {
+        context.lineWidth = line;
+        context.strokeText(p.letter, 0, 0);
+      }
+      context.restore();
+    }
+  };
+  // The overspray: a soft mist of the paint round the letters
+  context.shadowColor = word.paint;
+  context.shadowBlur = h * 0.08;
+  context.fillStyle = word.paint;
+  context.globalAlpha = 0.35;
+  draw(true, 0);
+  context.shadowBlur = 0;
+  context.globalAlpha = 1;
+  if (word.outline) {
+    context.strokeStyle = word.outline;
+    context.lineJoin = 'round';
+    draw(false, h * 0.09);
+  }
+  context.fillStyle = word.paint;
+  draw(true, 0);
+  // Brush strokes: lighter streaks along the letters
+  context.globalCompositeOperation = 'source-atop';
+  for (let k = 0; k < 40; k += 1) {
+    context.strokeStyle = `rgba(255,255,255,${0.05 + random() * 0.1})`;
+    context.lineWidth = 2 + random() * 6;
+    const y = top + h * (0.2 + random() * 0.6);
+    context.beginPath();
+    context.moveTo(random() * width, y);
+    context.lineTo(random() * width, y + (random() - 0.5) * 10);
+    context.stroke();
+  }
+  context.restore();
+}
+
+/** The fans' words: a texture of them, painted on the last 2 km of each col */
 function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
+  canvas.width = WORD_STRIP * 4;
+  canvas.height = WORD_STRIP * WORDS.length;
   const context = canvas.getContext('2d');
   if (!context) return null;
   const random = rng(808);
   const rows = WORDS.length;
-  context.clearRect(0, 0, 1024, 1024);
-  WORDS.forEach((word, i) => {
-    context.save();
-    context.translate(512, (i + 0.5) * (1024 / rows));
-    // Well inside its strip of the texture: nothing cut off top or bottom
-    context.font = '900 72px Fredoka, Geist, sans-serif';
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillStyle = i % 3 === 2 ? '#ffd23f' : '#f4f1ea';
-    // Each word fills its strip's width: short ones are painted broad
-    const width = context.measureText(word).width;
-    context.scale(Math.min(2.2, 900 / width), 1);
-    context.fillText(word, 0, 0);
-    context.restore();
-  });
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  WORDS.forEach((word, i) => paintWord(context, word, i * WORD_STRIP, random));
   // Worn: the paint flaked where tyres pass
   context.globalCompositeOperation = 'destination-out';
-  for (let k = 0; k < 2200; k += 1) {
+  for (let k = 0; k < 9000; k += 1) {
     context.fillStyle = `rgba(0,0,0,${0.3 + random() * 0.6})`;
     const r = 1 + random() * 4;
     context.beginPath();
-    context.arc(random() * 1024, random() * 1024, r, 0, Math.PI * 2);
+    context.arc(
+      random() * canvas.width,
+      random() * canvas.height,
+      r,
+      0,
+      Math.PI * 2,
+    );
     context.fill();
   }
   const texture = new THREE.CanvasTexture(canvas);
@@ -707,54 +839,58 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
 
   const positions: number[] = [];
   const uvs: number[] = [];
+  const indices: number[] = [];
   const random2 = rng(909);
+  const col = (id: string) =>
+    NODES.find((node) => node.id === id)?.place === 'col';
   for (const road of roads) {
-    const col = (id: string) =>
-      NODES.find((node) => node.id === id)?.place === 'col';
     const toCol = col(road.edge.to);
     const fromCol = col(road.edge.from);
     if (!toCol && !fromCol) continue;
     for (
       let fromTop = 40;
       fromTop < 2000;
-      fromTop += 30 + random2() * 60 + fromTop * 0.03
+      fromTop += 26 + random2() * 50 + fromTop * 0.03
     ) {
       const s = toCol ? road.length - fromTop : fromTop;
-      if (s < 20 || s > road.length - 20) continue;
-      // Riding up: towards the col
-      const p = pointAlong(road, false, s);
-      const fx = toCol ? p.tx : -p.tx;
-      const fz = toCol ? p.tz : -p.tz;
-      // Right of the way up is (-fz, fx); words in either lane, mostly the right
-      const lane = random2() < 0.7 ? 1.5 : -1.5;
-      const cx = p.x - fz * lane;
-      const cz = p.z + fx * lane;
-      const word = Math.floor(random2() * WORDS.length);
-      // Stretched along the road, as painters do: seen at a grazing angle
-      // from a bike, long letters read as square ones
-      // Half-widths: the word fills its lane, the edge line left clear
-      const across = 1.2;
-      const along = 2.4;
-      // Corners: letters read from below, their tops towards the col
-      const corner = (a: number, b: number): [number, number, number] => [
-        cx - fz * a * across + fx * b * along,
-        p.y + LIFT + 0.02,
-        cz + fx * a * across + fz * b * along,
-      ];
-      const v0 = 1 - (word + 1) / rows;
-      const v1 = 1 - word / rows;
-      const quad = [
-        // Read from below: the text's left (u = 0) on the rider's left
-        // (a = -1; a = +1 is their right, along (-fz, fx)), its tops towards
-        // the col
-        [corner(-1, -1), [0, v0]],
-        [corner(1, -1), [1, v0]],
-        [corner(1, 1), [1, v1]],
-        [corner(-1, 1), [0, v1]],
-      ] as const;
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        positions.push(...quad[i][0]);
-        uvs.push(...quad[i][1]);
+      if (s < 25 || s > road.length - 25) continue;
+      const index = Math.floor(random2() * WORDS.length);
+      const word = WORDS[index];
+      // Half-widths: a lane's word fills it, the edge line left clear; a
+      // wide one spans the road. Stretched along it, as painters do: seen
+      // at a grazing angle from a bike, long letters read as square ones
+      const across = word.wide ? 2.85 : 1.2;
+      const along = word.wide ? 3.6 : 2.5;
+      // Words in either lane, mostly the right; a little askew
+      const lane = word.wide ? 0 : random2() < 0.7 ? 1.5 : -1.5;
+      const skew = (random2() - 0.5) * 0.5;
+      const v0 = 1 - (index + 1) / rows;
+      const v1 = 1 - index / rows;
+      // Laid on the road row by row, following its slope and its bends:
+      // a flat quad sank its far end into the tarmac on a climb
+      const steps = 8;
+      const base = positions.length / 3;
+      for (let r = 0; r <= steps; r += 1) {
+        const b = -1 + (2 * r) / steps;
+        // Riding up: towards the col; the letters' tops towards it
+        const p = pointAlong(road, false, s + (toCol ? b : -b) * along);
+        const fx = toCol ? p.tx : -p.tx;
+        const fz = toCol ? p.tz : -p.tz;
+        for (const a of [-1, 1]) {
+          // Right of the way up is (-fz, fx)
+          const offset = lane + a * across + b * skew;
+          positions.push(
+            p.x - fz * offset,
+            p.y + LIFT + 0.02,
+            p.z + fx * offset,
+          );
+          // Read from below: the text's left (u = 0) on the rider's left
+          uvs.push(a < 0 ? 0 : 1, v0 + ((b + 1) / 2) * (v1 - v0));
+        }
+      }
+      for (let r = 0; r < steps; r += 1) {
+        const k = base + r * 2;
+        indices.push(k, k + 1, k + 3, k, k + 3, k + 2);
       }
     }
   }
@@ -765,6 +901,7 @@ function paintedWords(roads: RoadSegment[]): THREE.Mesh | null {
     new THREE.Float32BufferAttribute(positions, 3),
   );
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({
     map: texture,
