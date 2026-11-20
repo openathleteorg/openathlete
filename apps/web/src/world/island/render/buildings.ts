@@ -378,6 +378,22 @@ export function house(seed: number): THREE.BufferGeometry {
         ),
       );
     parts.push(paint(block(2.6, 0.06, 0.08, dx, by + 1.0, front + 0.86), IRON));
+    // The sides too, back to the wall: a balcony is closed on three sides
+    for (const side of [-1, 1])
+      for (let r = 1; r <= 4; r += 1)
+        parts.push(
+          paint(
+            block(
+              0.04,
+              0.95,
+              0.04,
+              dx + side * 1.25,
+              by + 0.06,
+              front + 0.86 - r * 0.19,
+            ),
+            IRON,
+          ),
+        );
     for (const side of [-1, 1])
       parts.push(
         paint(
@@ -625,6 +641,22 @@ export function rowHouse(
           ),
           paint(block(1.5, 0.05, 0.05, x, y + 0.8, front + 0.4), IRON),
         );
+        // Its sides, back to the wall: a rail and two bars each
+        for (const side of [-1, 1]) {
+          parts.push(
+            paint(
+              block(0.05, 0.05, 0.4, x + side * 0.72, y + 0.8, front + 0.2),
+              IRON,
+            ),
+          );
+          for (const z of [0.13, 0.27])
+            parts.push(
+              paint(
+                block(0.035, 0.86, 0.035, x + side * 0.72, y - 0.06, front + z),
+                IRON,
+              ),
+            );
+        }
         for (let r = 0; r <= 8; r += 1)
           parts.push(
             paint(
