@@ -118,8 +118,10 @@ export function WorldPage() {
     if (routes !== null && (flat || showcase.ready) && logoShown)
       setLoaded(true);
   }, [routes, flat, showcase.ready, logoShown]);
-  // Riding in 3D before the island is drawn: the loading screen again
-  const worldPending = phase === 'riding' && !flat && renderer === null;
+  // Off to ride in 3D (the sensors, then the ride) before the island is
+  // ready: the loading screen again, until everything is loaded and drawn
+  const worldPending =
+    (phase === 'pairing' || phase === 'riding') && !flat && renderer === null;
   const [loadingGone, setLoadingGone] = useState(false);
   useEffect(() => {
     if (!loaded) return;
@@ -227,7 +229,7 @@ export function WorldPage() {
               onExit={exit}
             />
           )}
-          {phase === 'pairing' && (
+          {phase === 'pairing' && !worldPending && (
             <PairingScreen
               workout={workout}
               workoutUnavailable={

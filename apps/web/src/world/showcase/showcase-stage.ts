@@ -4,6 +4,7 @@ import type { Surroundings } from '../ambience';
 import { raceArch } from '../island/render/arches';
 import { installAtmosphere } from '../island/render/atmosphere';
 import { colSign, kmStone } from '../island/render/buildings';
+import { type Patch, grassCarpet } from '../island/render/grass-field';
 import { buildKit } from '../island/render/kit';
 import {
   ROAD_LIFT,
@@ -12,6 +13,7 @@ import {
 } from '../island/render/road-mesh';
 import { islandUniforms } from '../island/render/shared';
 import { SKY, skyDome, tintSky } from '../island/render/sky';
+import { buildingSet } from '../island/render/structures';
 import { groundColour, terrainMaterial } from '../island/render/terrain-mesh';
 import { ROAD_HALF_WIDTH } from '../island/roads';
 import type { RiderLook } from '../rider/look';
@@ -48,9 +50,8 @@ function nearHeight(x: number, z: number) {
   // Uphill to the north at 30 %, downhill to the south at 40 % into the
   // valley, a little relief all over
   const up = Math.max(0, -off - 6) * 0.3;
-  const down = Math.min(1, Math.max(0, off - 6) / 95);
-  const fall =
-    down * down * (3 - 2 * down) * 48 + Math.max(0, off - 101) * 0.03;
+  const down = Math.min(1, Math.max(0, off - 6) / 70);
+  const fall = down * down * (3 - 2 * down) * 48 + Math.max(0, off - 76) * 0.03;
   const bumps =
     fbm(detail, x / 40, z / 40, 3) * 2.2 * smoothstep(8, 20, Math.abs(off));
   return road - 0.12 + up - fall + bumps;
@@ -75,7 +76,13 @@ function farHeight(x: number, z: number) {
 const grove = (x: number, z: number) =>
   smoothstep(-0.02, 0.22, fbm(detail, x / 260 + 5, z / 260, 3));
 
-const height = (x: number, z: number) => {
+/**
+ * The little town across the valley, perched on its knoll as the island's
+ * villages are: a little below the road, seen over the meadow's edge
+ */
+const TOWN = { x: -112, z: 156, radius: 48, y: -16 };
+
+const baseHeight = (x: number, z: number) => {
   const r = Math.hypot(x, z);
   const w = smoothstep(FINE - 70, FINE, r);
   return w > 0
@@ -83,6 +90,79 @@ const height = (x: number, z: number) => {
         Math.max(nearHeight(x, z), farHeight(x, z)) * w
     : nearHeight(x, z);
 };
+
+const height = (x: number, z: number) => {
+  const d = Math.hypot(x - TOWN.x, z - TOWN.z);
+  const h = baseHeight(x, z);
+  if (d > TOWN.radius * 2.4) return h;
+  // Level on top, its flanks falling away to the valley
+  const w = 1 - smoothstep(TOWN.radius * 0.85, TOWN.radius * 2.4, d);
+  return h + (TOWN.y - h) * w * w * (3 - 2 * w);
+};
+
+/**
+ * The town: a street of houses across the valley, a church on its little
+ * square, plane trees along it; laid once from a fixed seed
+ */
+function town() {
+  const random = rng(777);
+  const out = new Map<string, THREE.Matrix4[]>();
+  const put = (
+    model: string,
+    x: number,
+    z: number,
+    turn: number,
+    scale = 1,
+  ) => {
+    const list = out.get(model) ?? [];
+    list.push(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(x, height(x, z), z),
+        new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(0, 1, 0),
+          turn,
+        ),
+        new THREE.Vector3(scale, scale, scale),
+      ),
+    );
+    out.set(model, list);
+  };
+  // The street runs east-west, houses both sides facing it
+  for (let i = 0; i < 9; i += 1)
+    for (const side of [-1, 1]) {
+      if (random() < 0.15) continue;
+      const x = TOWN.x - 44 + i * 11 + (random() - 0.5) * 2;
+      const z = TOWN.z + side * (9 + random() * 2);
+      // The square, in front of the church
+      if (Math.abs(x - TOWN.x) < 9 && side < 0) continue;
+      put(
+        random() < 0.45
+          ? `Row_${Math.floor(random() * 16)}`
+          : `House_${Math.floor(random() * 14)}`,
+        x,
+        z,
+        side > 0 ? Math.PI : 0,
+      );
+    }
+  // A looser row behind
+  for (let i = 0; i < 7; i += 1) {
+    const side = random() < 0.5 ? -1 : 1;
+    const x = TOWN.x - 34 + i * 11 + (random() - 0.5) * 4;
+    const z = TOWN.z + side * (26 + random() * 4);
+    put(`House_${Math.floor(random() * 14)}`, x, z, side > 0 ? Math.PI : 0);
+  }
+  put('Church', TOWN.x, TOWN.z - 16, 0);
+  // Trees along the street
+  for (let i = 0; i < 10; i += 1)
+    put(
+      `Broadleaf_${i % 3}`,
+      TOWN.x - 48 + i * 10.5,
+      TOWN.z + (i % 2 ? 4.5 : -4.5),
+      random() * 6,
+      0.7,
+    );
+  return out;
+}
 
 const cover = (rock: number, wood: number, alpine: number) => ({
   wood,
@@ -231,6 +311,8 @@ function planting() {
     scale: number,
     sink = 0,
   ) => {
+    // Nothing wild grows in the town: its gardens are its own
+    if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.radius * 1.2) return;
     const list = out.get(model) ?? [];
     list.push(
       new THREE.Matrix4().compose(
@@ -323,11 +405,49 @@ function planting() {
     // Kept low by the road, where the camera passes: no wall of stems
     const short = 0.45 + 0.4 * smoothstep(6, 14, off);
     const r = random();
-    if (r < 0.55) put(pick('Meadow'), x, z, short * (0.8 + random() * 0.4));
+    // The valley side kept low: the view down to the town stays open
+    const valley = z > roadZ(x);
+    if (r < 0.55)
+      put(
+        pick('Meadow'),
+        x,
+        z,
+        short * (valley ? 0.6 : 1) * (0.8 + random() * 0.4),
+      );
     else if (r < 0.88) put(pick('Flowers'), x, z, 0.8 + random() * 0.4);
+    else if (valley) continue;
     else if (r < 0.96) put(pick('Rock'), x, z, 0.4 + random() * 0.6, 0.15);
     else if (off > 8) put(pick('Bush'), x, z, 0.7 + random() * 0.4);
   }
+  return out;
+}
+
+/** Tufts of grass from the road's shoulder out, thick by the rider */
+function grassPatches(): Patch[] {
+  const random = rng(99);
+  const out: Patch[] = [];
+  const step = 0.85;
+  for (let x = -55; x < 55; x += step)
+    for (let o = -38; o < 38; o += step) {
+      const px = x + (random() - 0.5) * step * 0.6;
+      const off = o + (random() - 0.5) * step * 0.6;
+      // Up to the shoulder's edge, the blades leaning over it
+      if (Math.abs(off) < ROAD_HALF_WIDTH + 1.05) continue;
+      const pz = roadZ(px) + off;
+      const d = Math.hypot(px, pz - roadZ(0));
+      if (d > 55 || random() > 1 - smoothstep(30, 55, d)) continue;
+      const jitter = random();
+      out.push({
+        x: px,
+        y: height(px, pz) - 0.02,
+        z: pz,
+        turn: random() * Math.PI * 2,
+        height: 0.2 + random() * 0.12,
+        r: 0.2 + jitter * 0.06,
+        g: 0.42 + jitter * 0.08,
+        b: 0.1,
+      });
+    }
   return out;
 }
 
@@ -347,6 +467,11 @@ export class ShowcaseStage implements WorldView {
   private readonly rider: WorldRider;
   private readonly pose: { x: number; y: number; z: number; heading: number };
   private orbit = 0.6;
+  /** Set from the console in development: a fixed camera, for reviews */
+  view: {
+    position: [number, number, number];
+    look: [number, number, number];
+  } | null = null;
   fps = 60;
 
   constructor(canvas: HTMLCanvasElement, look: RiderLook, pixelRatio = 1.5) {
@@ -454,11 +579,35 @@ export class ShowcaseStage implements WorldView {
       }
     }
 
+    // The town in the valley
+    const buildings = buildingSet();
+    for (const [name, matrices] of town()) {
+      const model = buildings.get(name) ?? kit.get(name);
+      if (!model) continue;
+      for (const part of model.near) {
+        const mesh = new THREE.InstancedMesh(
+          part.geometry,
+          part.material,
+          matrices.length,
+        );
+        matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.computeBoundingSphere();
+        this.scene.add(mesh);
+      }
+    }
+
+    // The grass carpet from the road's shoulder, as on the island's verges
+    this.scene.add(grassCarpet(grassPatches(), { x: 0, z: roadZ(0) }));
+
     // The rider, on the right of the road, riding up it
     const at = along(RIDER_X, 1, 1.4);
     this.pose = {
       x: at.x,
-      y: roadY(at.x) + ROAD_LIFT,
+      // Pitched up the 6.5 % grade about its middle, the rear wheel dipped
+      // into the tarmac: the bike stands that much higher
+      y: roadY(at.x) + ROAD_LIFT + 0.05,
       z: at.z,
       heading: at.heading,
     };
@@ -531,6 +680,12 @@ export class ShowcaseStage implements WorldView {
       this.camera.position.y,
       height(this.camera.position.x, this.camera.position.z) + 1,
     );
+    if (this.view) {
+      this.camera.position.set(...this.view.position);
+      this.camera.lookAt(...this.view.look);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     this.camera.lookAt(x, y + 1.2, z);
     this.renderer.render(this.scene, this.camera);
   }

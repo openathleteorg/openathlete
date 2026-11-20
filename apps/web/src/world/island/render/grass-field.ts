@@ -89,7 +89,7 @@ function patchGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-interface Patch {
+export interface Patch {
   x: number;
   y: number;
   z: number;
@@ -285,6 +285,42 @@ ${NOISE_GLSL}`,
       );
   };
   return material;
+}
+
+/**
+ * A fixed carpet of patches, laid once: the menu's small scene, where the
+ * camera stays by the rider. `centre`: where it fades out from
+ */
+export function grassCarpet(
+  patches: Patch[],
+  centre: { x: number; z: number },
+): THREE.InstancedMesh {
+  const geometry = patchGeometry();
+  const place = new Float32Array(patches.length * 4);
+  const colour = new Float32Array(patches.length * 4);
+  patches.forEach((p, i) => {
+    place.set([p.x, p.y, p.z, p.turn], i * 4);
+    colour.set([p.r, p.g, p.b, p.height], i * 4);
+  });
+  geometry.setAttribute('iPlace', new THREE.InstancedBufferAttribute(place, 4));
+  geometry.setAttribute(
+    'iColour',
+    new THREE.InstancedBufferAttribute(colour, 4),
+  );
+  const material = grassMaterial();
+  const set = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    set.call(material, shader, renderer);
+    (shader.uniforms.uFieldCentre.value as THREE.Vector2).set(
+      centre.x,
+      centre.z,
+    );
+  };
+  const mesh = new THREE.InstancedMesh(geometry, material, patches.length);
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  mesh.name = 'grass-field';
+  return mesh;
 }
 
 /**

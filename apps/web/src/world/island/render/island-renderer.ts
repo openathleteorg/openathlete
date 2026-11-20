@@ -374,6 +374,15 @@ export class IslandRenderer implements WorldView {
     this.riderHeading = null;
   }
 
+  /**
+   * Draws a few frames at the route's start, unseen: every shader compiled,
+   * the scenery's nearby tiles laid, the textures on the GPU
+   */
+  warm(route: IslandRoute) {
+    this.setRoute(route);
+    for (let i = 0; i < 4; i += 1) this.idle(1 / 30, 0);
+  }
+
   /** Dresses the rider as chosen in the editor */
   setLook(look: RiderLook) {
     this.rider.setLook(look);

@@ -105,8 +105,14 @@ export function useWorldRenderer(
     let observer: ResizeObserver | null = null;
     let cancelled = false;
     // The rider's meshes are reduced as they are built: the simplifier
-    // loads first (it never fails the world: without it they come whole)
-    void prepareDetail().then(() => {
+    // loads first (it never fails the world: without it they come whole).
+    // Two frames first: the loading screen is on the screen before the
+    // build holds the page for a moment
+    const painted = () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    void Promise.all([prepareDetail(), painted()]).then(() => {
       if (cancelled) return;
       try {
         instance = new IslandRenderer(
@@ -128,6 +134,9 @@ export function useWorldRenderer(
       resize();
       observer = new ResizeObserver(resize);
       observer.observe(element);
+      // Everything compiled and on the GPU behind the loading screen: the
+      // ride's first seconds would stutter with it
+      if (route) made.warm(route);
       setRenderer(made);
     });
     return () => {
@@ -136,6 +145,8 @@ export function useWorldRenderer(
       setRenderer(null);
       instance?.dispose();
     };
+    // The route is set on its own below: a new one needs no new renderer
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvas, island, quality]);
 
   useEffect(() => {
@@ -185,6 +196,9 @@ export function useShowcase(
       observer = new ResizeObserver(resize);
       observer.observe(element);
       setStage(made);
+      // For scripted reviews of the menu's world
+      if (import.meta.env.DEV)
+        (window as { __showcase?: ShowcaseStage }).__showcase = made;
     });
     return () => {
       cancelled = true;
