@@ -50,6 +50,7 @@ import {
 } from './structures';
 import { TerrainLod } from './terrain-mesh';
 import { lakeMesh, streamMesh, waterMesh } from './water';
+import { WorkoutGates } from './workout-gates';
 
 const GRASS_MODELS = [
   ...KIT.tuft,
@@ -91,6 +92,8 @@ export class IslandRenderer implements WorldView {
   readonly rider: WorldRider;
   /** The other riders on the road */
   private readonly pack: Pack;
+  /** The session's gates, the rider's own */
+  private readonly gates: WorkoutGates;
   /** The grass carpet around the camera */
   private readonly field: GrassField;
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
@@ -141,6 +144,10 @@ export class IslandRenderer implements WorldView {
     this.pack = new Pack(island.seed, (x, z, fallback) =>
       this.roadSurface(x, z, fallback),
     );
+    this.gates = new WorkoutGates((x, z, fallback) =>
+      this.roadSurface(x, z, fallback),
+    );
+    this.scene.add(this.gates.object);
     // The clouds and the haze, in every material's shader
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
@@ -539,6 +546,7 @@ export class IslandRenderer implements WorldView {
     const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
     this.rider.update(dtS, view.cadenceRpm, view.speedMs, view.grade);
     this.ridePack(dtS, this.route, view.distanceM, view.speedMs, view.others);
+    this.gates.update(this.route, view.gates ?? [], view.distanceM, dtS);
     // Close behind and a little above, as a game's chase camera: the rider
     // fills the lower third, the road ahead stays in view
     const desired = new THREE.Vector3(

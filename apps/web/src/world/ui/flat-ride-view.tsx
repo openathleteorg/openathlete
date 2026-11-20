@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import type { GateView } from '../island/render/workout-gates';
 import {
   type Route,
   elevationAt,
@@ -27,9 +28,12 @@ function gradeColour(grade: number) {
 export function FlatRideView({
   route,
   distanceM,
+  gates = [],
 }: {
   route: Route & { xs?: ArrayLike<number>; zs?: ArrayLike<number> };
   distanceM: number;
+  /** The session's changes of step ahead, as the 3D world's gates */
+  gates?: GateView[];
 }) {
   const length = routeLength(route);
   const d = wrapDistance(route, distanceM);
@@ -144,6 +148,30 @@ export function FlatRideView({
               vectorEffect="non-scaling-stroke"
             />
           </svg>
+          {/* The session's gates: a line of the coming step's colour */}
+          {gates.map((gate, i) => {
+            const at = (BEHIND + gate.distanceM - distanceM) / (AHEAD + BEHIND);
+            if (at < 0 || at > 1) return null;
+            return (
+              <div
+                key={gate.key}
+                className="absolute top-0 bottom-0 w-[2px] -translate-x-1/2"
+                style={{
+                  left: `${at * 100}%`,
+                  background: `linear-gradient(to top, ${gate.colour}, transparent)`,
+                  boxShadow: `0 0 0.8em ${gate.colour}`,
+                }}
+              >
+                <span
+                  className="w-display absolute left-1/2 -translate-x-1/2 rounded-full px-[0.6em] py-[0.15em] text-[0.8em] font-bold whitespace-nowrap text-[#050c34]"
+                  // Three rows, so tight intervals' labels do not cover each other
+                  style={{ background: gate.colour, top: `${(i % 3) * 1.9}em` }}
+                >
+                  {gate.label}
+                </span>
+              </div>
+            );
+          })}
           {/* The rider: a round dot, outside the stretched SVG */}
           <span
             className="absolute size-[1.4em] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#4cffa9] shadow-[0_0_1.2em_#4cffa9] text-[clamp(11px,1.55vh,22px)]"

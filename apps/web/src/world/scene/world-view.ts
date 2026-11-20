@@ -1,4 +1,5 @@
 import type { Surroundings } from '../ambience';
+import type { GateView } from '../island/render/workout-gates';
 import type { RemoteRider } from '../net/world-net';
 import type { RiderLook } from '../rider/look';
 
@@ -10,6 +11,8 @@ export interface RiderView {
   grade: number;
   /** The real riders on the route (see world-net) */
   others?: RemoteRider[];
+  /** The session's changes of step ahead, drawn for this rider only */
+  gates?: GateView[];
 }
 
 /**

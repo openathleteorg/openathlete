@@ -6,6 +6,7 @@ import { Ambience } from '../ambience';
 import type { SensorSlot } from '../devices/sensor-hub';
 import { sensorHub, useHub } from '../hub';
 import type { RoadLine } from '../island/island-data';
+import type { GateView } from '../island/render/workout-gates';
 import { WorldNet } from '../net/world-net';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideRecord, RideRecorder } from '../record/recorder';
@@ -17,7 +18,7 @@ import { type Route, routeLength } from '../route/route';
 import type { WorldView } from '../scene/world-view';
 import { getSettings, updateSettings, useSettings } from '../settings';
 import { playBlockDone, playCountdown } from '../sounds';
-import type { ErgPlan } from '../workout/erg-plan';
+import type { ErgInterval, ErgPlan } from '../workout/erg-plan';
 import {
   type ErgSessionState,
   adjustBias,
@@ -30,6 +31,8 @@ import {
   targetPower,
   timeLeft,
 } from '../workout/erg-session';
+import { type Gate, projectGates } from '../workout/gates';
+import { powerZone } from '../workout/zones';
 import { FlatRideView } from './flat-ride-view';
 import { formatClock, formatGrade, formatKm, formatKmh } from './format';
 import { Countdown } from './hud/countdown';
@@ -72,6 +75,103 @@ interface HudState {
   draft: number;
   /** Real riders on the route */
   others: number;
+}
+
+/** The zones' colours, as the World's tokens (--w-z1 to --w-z7) */
+const ZONE_HEX = [
+  '#9aa4d6',
+  '#6ec1fc',
+  '#4cffa9',
+  '#ffd166',
+  '#ff8c5c',
+  '#d078f7',
+  '#8b5cff',
+] as const;
+
+/** A step's power and length, as a gate writes it */
+function gateLabel(interval: ErgInterval, bias: number, ftpW: number | null) {
+  const length =
+    interval.end.type === 'time'
+      ? formatClock(interval.end.seconds)
+      : interval.end.type === 'distance'
+        ? `${formatKm(interval.end.meters, interval.end.meters < 1000 ? 2 : 1)} km`
+        : null;
+  if (interval.target.kind !== 'power')
+    return [m.world_mode_free(), length].filter(Boolean).join(' · ');
+  const watts = Math.round(
+    ((interval.target.startW + interval.target.endW) / 2) * (1 + bias),
+  );
+  const zone = ftpW ? `Z${powerZone(watts, ftpW)}` : null;
+  return [zone, `${watts} W`, length].filter(Boolean).join(' · ');
+}
+
+function gateViews(
+  gates: Gate[],
+  bias: number,
+  ftpW: number | null,
+  plan: ErgPlan,
+): GateView[] {
+  // Without an FTP, the colours of the session's own effort: its hardest
+  // step about threshold and a half
+  let hardest = 0;
+  for (const interval of plan.intervals)
+    if (interval.target.kind === 'power')
+      hardest = Math.max(hardest, interval.target.startW, interval.target.endW);
+  const scale = ftpW ?? (hardest > 0 ? hardest / 1.25 : null);
+  return gates.map((gate) => {
+    const target = gate.interval.target;
+    const watts =
+      target.kind === 'power'
+        ? ((target.startW + target.endW) / 2) * (1 + bias)
+        : null;
+    return {
+      key: gate.index,
+      distanceM: gate.distanceM,
+      colour:
+        watts !== null && scale
+          ? ZONE_HEX[powerZone(watts, scale) - 1]
+          : '#6ec1fc',
+      label: gateLabel(gate.interval, bias, ftpW),
+    };
+  });
+}
+
+/**
+ * How much the riders ahead shelter the player: a thin bar under the
+ * power, fuller the closer in the wheel, gone out of it. The most there
+ * is (35 %, a line of riders) fills it
+ */
+function DraftBar({ draft }: { draft: number }) {
+  const shown = draft > 0.01;
+  const fill = Math.min(1, draft / 0.35);
+  return (
+    <div
+      className="flex items-center gap-[0.45em] transition-opacity duration-500"
+      style={{ opacity: shown ? 1 : 0 }}
+      role="meter"
+      aria-label={m.world_hud_draft({ percent: Math.round(draft * 100) })}
+      aria-valuemin={0}
+      aria-valuemax={35}
+      aria-valuenow={Math.round(draft * 100)}
+      aria-hidden={!shown}
+    >
+      {/* Three lines of air, the draft's sign */}
+      <svg viewBox="0 0 16 12" className="w-[1em] text-[#4cffa9]" aria-hidden>
+        <path
+          d="M1 3h9M1 6h13M1 9h7"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+        />
+      </svg>
+      <div className="h-[0.38em] w-[6.5em] overflow-hidden rounded-full bg-[rgb(238_242_255/0.18)] shadow-[0_0_0_1px_rgb(5_12_52/0.35)]">
+        <div
+          className="h-full rounded-full bg-[#4cffa9] shadow-[0_0_0.6em_#4cffa9] transition-[width] duration-300 ease-out"
+          style={{ width: `${fill * 100}%` }}
+        />
+      </div>
+    </div>
+  );
 }
 
 /** Keys the HUD answers, unless the rider is typing or in a dialog */
@@ -137,6 +237,10 @@ export function RideScreen({
   useEffect(() => {
     net.current?.setLook(look);
   }, [look]);
+  const ftpRef = useRef(ftpW);
+  ftpRef.current = ftpW;
+  /** The gates as last projected, for the flat view */
+  const gatesRef = useRef<GateView[]>([]);
   /** The road shared without the 3D world: the draft from real riders */
   const flatTraffic = useRef(new Traffic());
   const plan = workout?.plan ?? null;
@@ -233,6 +337,9 @@ export function RideScreen({
     let last = performance.now();
     let sinceHud = Infinity;
     let second = { energy: 0, time: 0 };
+    /** The session's gates ahead, projected four times a second */
+    let gates: GateView[] = [];
+    let sinceGates = Infinity;
     const director = new TrainerDirector(
       rider,
       () => getSettings().trainerDifficulty,
@@ -324,19 +431,52 @@ export function RideScreen({
         });
         sendNow.current = false;
       }
+      sinceGates += dt;
+      if (sinceGates > 0.25) {
+        sinceGates = 0;
+        gates =
+          plan && session.current
+            ? gateViews(
+                projectGates(
+                  plan,
+                  session.current,
+                  route,
+                  rider,
+                  ride.current.distanceM,
+                  ride.current.speedMs,
+                ),
+                session.current.bias,
+                ftpRef.current,
+                plan,
+              )
+            : [];
+        gatesRef.current = gates;
+        if (import.meta.env.DEV)
+          (window as { __worldGates?: unknown }).__worldGates = {
+            at: ride.current.distanceM,
+            gates,
+          };
+      }
       rendererRef.current?.frame(paused.current ? 0 : dt, {
         distanceM: ride.current.distanceM,
         speedMs: paused.current ? 0 : ride.current.speedMs,
         cadenceRpm: paused.current ? 0 : (live.cadenceRpm ?? 0),
         grade: ride.current.grade,
         others,
+        gates,
       });
       if (paused.current) ambience.current?.hush();
-      else if (rendererRef.current)
+      else
+        // Without the 3D world, the wind and the tyres alone
         ambience.current?.update(
           dt,
           ride.current.speedMs,
-          rendererRef.current.surroundings(),
+          rendererRef.current?.surroundings() ?? {
+            crowd: 0,
+            village: 0,
+            woods: 0,
+          },
+          drag,
         );
       sinceHud += dt;
       if (sinceHud >= 1 / HUD_HZ) {
@@ -469,7 +609,13 @@ export function RideScreen({
 
   return (
     <>
-      {flat && <FlatRideView route={route} distanceM={hud.ride.distanceM} />}
+      {flat && (
+        <FlatRideView
+          route={route}
+          distanceM={hud.ride.distanceM}
+          gates={gatesRef.current}
+        />
+      )}
       <div className="w-hud">
         <h1 className="sr-only">{workout?.name ?? m.world_free_ride()}</h1>
 
@@ -542,6 +688,7 @@ export function RideScreen({
             {/* The power, at the top's middle; on a phone, under the metrics */}
             <div className="absolute top-[calc(var(--safe-top)+1.6vh)] left-1/2 grid -translate-x-1/2 justify-items-center gap-[0.6em] max-sm:hidden">
               <PowerRing powerW={hud.power3sW} band={hud.band} ftpW={ftpW} />
+              <DraftBar draft={hud.draft} />
               {reconnecting && (
                 <Chip tone="mango" dot className="bg-[var(--w-panel)]">
                   {m.world_reconnecting()}
@@ -557,6 +704,7 @@ export function RideScreen({
                     band={hud.band}
                     ftpW={ftpW}
                   />
+                  <DraftBar draft={hud.draft} />
                   {reconnecting && (
                     <Chip tone="mango" dot className="bg-[var(--w-panel)]">
                       {m.world_reconnecting()}
@@ -605,15 +753,8 @@ export function RideScreen({
                     </span>
                   </div>
                 </div>
-                {(hud.draft > 0.03 || hud.others > 0) && (
+                {hud.others > 0 && (
                   <div className="flex flex-wrap justify-end gap-[0.5em]">
-                    {hud.draft > 0.03 && (
-                      <Chip tone="mint" dot className="bg-[var(--w-panel)]">
-                        {m.world_hud_draft({
-                          percent: Math.round(hud.draft * 100),
-                        })}
-                      </Chip>
-                    )}
                     {hud.others > 0 && (
                       <Chip tone="sky" className="bg-[var(--w-panel)]">
                         {m.world_hud_riders({ count: hud.others })}
@@ -626,7 +767,7 @@ export function RideScreen({
             </div>
 
             {/* The watts ridden along the bottom, by zone */}
-            <div className="absolute right-[2.4vw] bottom-[calc(var(--safe-bottom)+2.4vh)] left-[2.4vw]">
+            <div className="absolute right-0 bottom-0 left-0 pb-[var(--safe-bottom)]">
               <PowerGraph
                 samples={powerHistory.current}
                 ftpW={ftpW}
