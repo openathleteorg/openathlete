@@ -1299,17 +1299,23 @@ void kitTexture(inout vec3 colour, vec3 p, vec3 n, float distance) {
   if (near <= 0.0) return;
   float leafy = smoothstep(0.015, 0.08, colour.g - max(colour.r, colour.b));
   if (leafy > 0.0) {
-    // Clumps of leaves some 30 cm across, crisp creases between them,
-    // each clump lit on its top, the single leaves' grain over them; the
-    // creases soften away with distance, where they would alias
-    vec2 cells = kitCells(p * 3.2);
-    float crease = 1.0 - smoothstep(0.0, 0.12 + distance * 0.004, cells.y - cells.x);
-    float dome = 1.0 - smoothstep(0.1, 0.75, cells.x);
-    float grain = kitNoise(p * 13.0);
-    float light = (0.8 + 0.32 * dome) * (1.0 - 0.38 * crease) * (0.9 + 0.2 * grain);
+    // Painted foliage: soft swells of light over the crown, no lines; a
+    // sprinkle of small leaves catching the sun, a few darker ones in the
+    // shade between, a light grain. Textured, never busy
+    float swell = smoothstep(0.25, 0.75, kitNoise(p * 2.6));
+    float grain = kitNoise(p * 12.0);
+    float light = (0.9 + 0.2 * swell) * (0.95 + 0.1 * grain);
     vec3 leafed = colour * light;
-    // The clumps' tops warmer, as in the sun
-    leafed = mix(leafed, leafed * vec3(1.1, 1.08, 0.8), dome * 0.3 * max(n.y, 0.0));
+    float detail = 1.0 - smoothstep(18.0, 45.0, distance);
+    if (detail > 0.0) {
+      float up = max(n.y, 0.0);
+      float bright = 1.0 - smoothstep(0.14, 0.24, kitCells(p * 5.0).x);
+      float dark = 1.0 - smoothstep(0.12, 0.2, kitCells(p * 4.5 + 11.3).x);
+      leafed = mix(leafed, leafed * vec3(1.2, 1.18, 0.92), bright * (0.55 + 0.35 * up) * (0.4 + 0.6 * swell) * detail);
+      leafed *= 1.0 - dark * 0.18 * (1.0 - 0.5 * swell) * detail;
+    }
+    // The tops a touch warmer, as in the sun
+    leafed = mix(leafed, leafed * vec3(1.06, 1.05, 0.9), swell * 0.25 * max(n.y, 0.0));
     colour = mix(colour, leafed, leafy * near);
   }
   // The rest, bark and stone: streaks up the wood, a fine grain
@@ -1317,7 +1323,7 @@ void kitTexture(inout vec3 colour, vec3 p, vec3 n, float distance) {
   if (wood > 0.0) {
     float streak = kitNoise(vec3(p.x * 9.0, p.y * 1.4, p.z * 9.0));
     float grain = kitNoise(p * 14.0);
-    colour *= mix(1.0, (0.78 + 0.32 * streak) * (0.9 + 0.16 * grain), wood);
+    colour *= mix(1.0, (0.86 + 0.2 * streak) * (0.94 + 0.1 * grain), wood);
   }
 }
 `;
