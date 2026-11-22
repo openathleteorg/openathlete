@@ -21,7 +21,7 @@ import { TrainerDirector } from '../ride/trainer-director';
 import { routeLength } from '../route/route';
 import type { WorldView } from '../scene/world-view';
 import { getSettings, updateSettings, useSettings } from '../settings';
-import { playBlockDone, playCountdown } from '../sounds';
+import { playBlockDone, playCountdown, playShift } from '../sounds';
 import type { ErgInterval, ErgPlan } from '../workout/erg-plan';
 import {
   type ErgSessionState,
@@ -395,6 +395,7 @@ export function RideScreen({
   const gearRef = useRef(NEUTRAL_GEAR);
   const shift = (delta: number) => {
     const next = clampGear(gearRef.current + delta);
+    if (next !== gearRef.current) playShift(next > gearRef.current);
     gearRef.current = next;
     setGear(next);
   };
@@ -635,6 +636,7 @@ export function RideScreen({
             woods: 0,
           },
           drag,
+          live.cadenceRpm,
         );
       sinceHud += dt;
       if (sinceHud >= 1 / HUD_HZ) {

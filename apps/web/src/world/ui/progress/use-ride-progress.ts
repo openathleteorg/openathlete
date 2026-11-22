@@ -15,6 +15,12 @@ import type { IslandRoute } from '../../island/routes';
 import { SegmentTimer, projectedTimeS } from '../../ride/segment-timer';
 import { SparksMeter } from '../../ride/sparks';
 import { routeLength } from '../../route/route';
+import {
+  playRecord,
+  playSegmentFinish,
+  playSegmentStart,
+  playSparks,
+} from '../../sounds';
 import type { SegmentHud, SegmentOutcome } from './segment-panel';
 
 /** A segment's card shows this far ahead of it, m */
@@ -77,6 +83,8 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
   const [outcome, setOutcome] = useState<SegmentOutcome | null>(null);
   const [badge, setBadge] = useState<{ sparks: number } | null>(null);
   const riding = useRef<Riding>({ ...NO_RIDING });
+  /** The segment under way, as last seen: its start is heard once */
+  const started = useRef<string | null>(null);
   /** Lifetime Sparks, as last known: the level comes from it */
   const lifetime = useRef<number | null>(null);
   const lifetimeAtStart = useRef<number | null>(null);
@@ -159,6 +167,7 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
     void WorldAPI.credit({ sparks: due, ...ridden })
       .then((result) => {
         wallet.current = result.sparks;
+        if (result.credited > 0) playSparks();
         queryClient.setQueryData(
           [worldKeys.progress],
           (old: typeof progress) =>
@@ -196,6 +205,7 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
         result: null,
       };
       setOutcome(shown);
+      playSegmentFinish();
       void WorldAPI.effort({
         segmentId: placed.segment.id,
         timeMs,
@@ -209,7 +219,10 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
           const done = { ...shown, result };
           bonus.current += result.sparksAwarded;
           earned({ paid: result.sparksAwarded, completed: result.completed });
-          if (result.record) records.current.set(placed.segment.id, done);
+          if (result.record) {
+            records.current.set(placed.segment.id, done);
+            playRecord();
+          }
           setOutcome((current) => (current?.key === key ? done : current));
         })
         .catch(() =>
@@ -280,6 +293,12 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
   const view = useCallback(
     (distanceM: number, timeS: number, speedMs: number, powerW: number) => {
       const live = timer.current.current();
+      // A segment just begun: the start's call, once
+      const liveKey = live ? `${live.placed.segment.id}@${live.startM}` : null;
+      if (liveKey !== started.current) {
+        if (liveKey) playSegmentStart();
+        started.current = liveKey;
+      }
       let segment: SegmentHud | null = null;
       if (live) {
         const elapsedS = timeS - live.startS;

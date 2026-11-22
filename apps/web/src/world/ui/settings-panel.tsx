@@ -11,6 +11,7 @@ import {
   updateSettings,
   useSettings,
 } from '../settings';
+import { playChallenge, playShift } from '../sounds';
 import { Chip, Segmented, Slider, Switch, WorldButton } from './kit';
 import {
   BikeIcon,
@@ -318,10 +319,45 @@ export function SettingsPanel({
                     <Switch
                       aria-labelledby={labelId}
                       checked={settings.sounds}
-                      onCheckedChange={(sounds) => updateSettings({ sounds })}
+                      onCheckedChange={(sounds) => {
+                        updateSettings({ sounds });
+                        // Heard at once: the level it will be
+                        if (sounds) playChallenge();
+                      }}
                     />
                   )}
                 </Row>
+                {settings.sounds && (
+                  <Row
+                    title={m.world_setting_volume()}
+                    detail={m.world_setting_volume_detail()}
+                  >
+                    {(labelId) => (
+                      <>
+                        <p
+                          className="w-display mb-1 text-right text-base font-semibold"
+                          aria-hidden
+                        >
+                          {Math.round(settings.volume * 100)} %
+                        </p>
+                        <Slider
+                          aria-labelledby={labelId}
+                          aria-valuetext={`${Math.round(settings.volume * 100)} %`}
+                          value={Math.round(settings.volume * 100)}
+                          min={0}
+                          max={100}
+                          step={5}
+                          onValueChange={(value) =>
+                            updateSettings({ volume: value / 100 })
+                          }
+                          // A click at the new level, to hear it
+                          onPointerUp={() => playShift(true)}
+                          onKeyUp={() => playShift(true)}
+                        />
+                      </>
+                    )}
+                  </Row>
+                )}
               </Tabs.Content>
             </div>
           </Tabs.Root>

@@ -21,6 +21,8 @@ const settingsSchema = z.object({
   /** The rider and their bike, as chosen in the editor */
   look: lookSchema.catch(DEFAULT_LOOK),
   sounds: z.boolean().catch(false),
+  /** The sounds' loudness, 0 to 1: the ambience and the moments alike */
+  volume: z.number().min(0).max(1).catch(0.8),
   minimalHud: z.boolean().catch(false),
   /** Ride with the others on the same route, and be seen by them */
   rideWithOthers: z.boolean().catch(true),

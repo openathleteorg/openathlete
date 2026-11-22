@@ -13,6 +13,21 @@ export interface Surroundings {
 /** The ambience's loudness at full, before the rider's own volume */
 const LEVEL = 0.5;
 
+/** A 700×28 road wheel, m round */
+const WHEEL_M = 2.13;
+/** Engagement points of a common rear hub */
+const PAWL_POINTS = 24;
+/** Past this, clicks blur into a buzz anyway: no more are scheduled */
+const MAX_TICKS_PER_S = 90;
+
+/**
+ * The freewheel's clicks a second at a speed: the hub's engagement points
+ * at each turn of the wheel (a buzz past 30 km/h, as on a real bike)
+ */
+export function freewheelRate(speedMs: number): number {
+  return Math.max(1, (Math.max(0, speedMs) / WHEEL_M) * PAWL_POINTS);
+}
+
 /**
  * The ride's sound, synthesised (nothing to download, nothing sent): the
  * wind growing with the speed and the tyres' hum on the tarmac, cicadas in
@@ -36,6 +51,8 @@ export class Ambience {
   private hum: GainNode | null = null;
   private cicadas: GainNode | null = null;
   private crowd: { gain: GainNode; filter: BiquadFilterNode } | null = null;
+  /** When the freewheel's next click is due, in the audio clock */
+  private nextTick = 0;
   private noise: AudioBuffer | null = null;
   private nextBird = 2;
   private nextCheer = 4;
@@ -155,6 +172,7 @@ export class Ambience {
       crowdGain.gain.value = 0;
       this.loop().connect(crowdFilter).connect(crowdGain).connect(this.master);
       this.crowd = { gain: crowdGain, filter: crowdFilter };
+
       return true;
     } catch {
       this.ctx = null;
@@ -217,6 +235,22 @@ export class Ambience {
     source.start(t, Math.random() * 1.9, 0.09);
   }
 
+  /** A pawl's click: a few milliseconds of bright noise */
+  private tick(at: number, level: number) {
+    const ctx = this.ctx!;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 4200 + Math.random() * 600;
+    filter.Q.value = 3;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(level, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.012);
+    source.connect(filter).connect(gain).connect(this.master!);
+    source.start(at, Math.random() * 1.9, 0.015);
+  }
+
   /** A frame of the ride: the sound follows the speed and the place */
   update(
     dtS: number,
@@ -224,9 +258,11 @@ export class Ambience {
     around: Surroundings,
     /** The drag left by riders ahead: in a wheel the wind is gentler */
     dragFactor = 1,
+    /** Not pedalling, the freewheel ticks */
+    cadenceRpm: number | null = null,
   ) {
-    const on = getSettings().sounds;
-    if (!on) {
+    const { sounds: on, volume } = getSettings();
+    if (!on || volume <= 0) {
       if (this.ctx && this.master)
         this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
       return;
@@ -244,9 +280,20 @@ export class Ambience {
       this.clap(0.05 + around.crowd * 0.12);
       this.nextClap = this.clock + 0.06 + (Math.random() * 0.25) / around.crowd;
     }
+    // Coasting: the hub's pawls at each turn of the wheel, each click
+    // scheduled ahead on the audio clock so none comes late
+    const coasting = cadenceRpm !== null && cadenceRpm < 15 && speedMs > 1;
+    if (coasting) {
+      const gap = 1 / Math.min(MAX_TICKS_PER_S, freewheelRate(speedMs));
+      this.nextTick = Math.max(this.nextTick, ctx.currentTime);
+      while (this.nextTick < ctx.currentTime + 0.12) {
+        this.tick(this.nextTick, 0.05 + Math.min(1, speedMs / 12) * 0.05);
+        this.nextTick += gap * (0.96 + Math.random() * 0.08);
+      }
+    }
     if (this.since < 0.1) return;
     this.since = 0;
-    ease(this.master!.gain, LEVEL, 0.5);
+    ease(this.master!.gain, LEVEL * volume, 0.5);
 
     // Wind: nothing standing still, a roar at 50 km/h. Air noise grows
     // faster than the speed; in a wheel, sheltered, it drops

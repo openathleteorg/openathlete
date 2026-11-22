@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react';
 import type { WorldCompleted, WorldItem } from '@openathlete/shared';
 
 import type { RouteDefinition } from '../../island/routes';
+import { playBadge, playChallenge, playLevelUp } from '../../sounds';
 import { CalendarIcon, StarIcon } from '../kit/icons';
 import { BadgeMedal } from './badge-medal';
 import { CHALLENGE_LOOK, challengeLabel } from './challenge-look';
@@ -78,6 +79,7 @@ export function BadgeCelebration({
     const timer = setTimeout(onDone, 6500);
     return () => clearTimeout(timer);
   }, [onDone]);
+  useEffect(playBadge, []);
   return (
     <div
       className="pointer-events-none absolute inset-0 z-20 grid place-items-center"
@@ -135,6 +137,7 @@ export function LevelUpCelebration({
     const timer = setTimeout(onDone, 6000);
     return () => clearTimeout(timer);
   }, [onDone]);
+  useEffect(playLevelUp, []);
   return (
     <div
       className="pointer-events-none absolute inset-0 z-20 grid place-items-center"
@@ -198,6 +201,7 @@ export function GoalToast({
     const timer = setTimeout(onDone, 4500);
     return () => clearTimeout(timer);
   }, [onDone]);
+  useEffect(playChallenge, []);
   const { kind } = goal;
   const week = kind === 'week';
   const look =

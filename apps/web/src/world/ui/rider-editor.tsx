@@ -41,6 +41,7 @@ import {
 } from '../rider/look';
 import type { RiderPreview } from '../rider/preview';
 import { updateSettings, useSettings } from '../settings';
+import { playPurchase } from '../sounds';
 import { Segmented, WorldButton } from './kit';
 import { CloseIcon } from './kit/icons';
 import { useRadioKeys } from './kit/radio-keys';
@@ -335,7 +336,10 @@ function TryOn({
                       disabled={shop.balance === null || purchase.isPending}
                       onClick={() =>
                         purchase.mutate(item.id, {
-                          onSuccess: () => setBought(item.id),
+                          onSuccess: () => {
+                            setBought(item.id);
+                            playPurchase();
+                          },
                           onError: () => toast.error(m.world_shop_failed()),
                         })
                       }
