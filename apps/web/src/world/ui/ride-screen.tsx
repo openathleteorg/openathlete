@@ -12,6 +12,7 @@ import type { IslandRoute } from '../island/routes';
 import { WorldNet } from '../net/world-net';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideRecord, RideRecorder } from '../record/recorder';
+import { type RideBackup, rideBackups } from '../record/ride-backup';
 import { GEAR_COUNT, NEUTRAL_GEAR, clampGear } from '../ride/gears';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { RollingAverage, TargetTally } from '../ride/ride-stats';
@@ -70,6 +71,8 @@ import { routeName } from './route-name';
 const HUD_HZ = 10;
 /** s before a block when the countdown starts */
 const COUNTDOWN_S = 3;
+/** ms between two backups of the ride under way */
+const BACKUP_EVERY_MS = 15_000;
 /** A block shorter than this ends without a moment */
 const MOMENT_MIN_S = 20;
 
@@ -284,6 +287,8 @@ export function RideScreen({
   rider,
   workout,
   ftpW,
+  eventId,
+  resumeFrom,
   onSettings,
   onEnd,
 }: {
@@ -300,6 +305,10 @@ export function RideScreen({
   /** A structured session to ride in ERG; none for a free ride */
   workout: { name: string; plan: ErgPlan } | null;
   ftpW: number | null;
+  /** The planned session ridden, written down with the ride */
+  eventId: number | null;
+  /** A ride the app lost (crash, battery), taken up where it was */
+  resumeFrom: RideBackup | null;
   onSettings: () => void;
   onEnd: (outcome: RideOutcome) => void;
 }) {
@@ -337,17 +346,31 @@ export function RideScreen({
   const flatTraffic = useRef(new Traffic());
   const plan = workout?.plan ?? null;
 
-  const ride = useRef<RideState>(initialRide());
-  const recorder = useRef(new RideRecorder());
+  // Taken up after a crash: where the rider was, what was recorded
+  const [resumed] = useState(() => resumeFrom);
+  const ride = useRef<RideState>(
+    resumed ? { ...resumed.ride, speedMs: 0 } : initialRide(),
+  );
+  const recorder = useRef(
+    resumed ? RideRecorder.restore(resumed.recorder) : new RideRecorder(),
+  );
   const power3s = useRef(new RollingAverage(3));
-  const sessionTally = useRef(new TargetTally());
+  const sessionTally = useRef(
+    Object.assign(new TargetTally(), resumed?.tally ?? {}),
+  );
   const intervalTally = useRef(new TargetTally());
   const session = useRef<ErgSessionState | null>(
-    plan ? initialSession(plan) : null,
+    plan
+      ? resumed?.session && resumed.session.index < plan.intervals.length
+        ? resumed.session
+        : initialSession(plan)
+      : null,
   );
   const paused = useRef(false);
   /** The watts ridden, a figure a second, for the power graph */
-  const powerHistory = useRef<number[]>([]);
+  const powerHistory = useRef<number[]>(
+    resumed?.recorder.samples.map((sample) => sample.powerW) ?? [],
+  );
   /** Set when the rider changed the session: send its target now */
   const sendNow = useRef(false);
   const rendererRef = useRef(renderer);
@@ -637,16 +660,55 @@ export function RideScreen({
     paused.current = value;
     if (value) recorder.current.pause();
     else recorder.current.resume();
+    // The rider may well leave it there: written down now
+    if (value) backup.current(false);
     setPaused(value);
     if (!value) setConfirmEnd(false);
   };
 
-  const end = () =>
+  // Written down as it goes: lost with the app, the ride comes back
+  const backup = useRef<(ended: boolean) => void>(() => {});
+  backup.current = (ended) => {
+    void rideBackups.save({
+      routeId,
+      eventId,
+      ended,
+      ride: ride.current,
+      session: session.current,
+      tally: plan
+        ? {
+            targetS: sessionTally.current.targetS,
+            inBandS: sessionTally.current.inBandS,
+          }
+        : null,
+      recorder: recorder.current.snapshot(),
+    });
+  };
+  useEffect(() => {
+    const save = () => backup.current(false);
+    const timer = setInterval(save, BACKUP_EVERY_MS);
+    // A phone in the background may be killed without a word: save first
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', save);
+    };
+  }, []);
+
+  const end = () => {
+    // Kept until the summary saves or discards it
+    backup.current(true);
     onEnd({
       record: recorder.current.finish(),
       inTargetShare: plan ? sessionTally.current.inBandShare : null,
       progress: progress.finish(),
     });
+  };
 
   // Closing the tab mid-ride would lose it: the browser asks first
   useEffect(() => {

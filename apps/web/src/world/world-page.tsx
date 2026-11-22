@@ -12,6 +12,8 @@ import { METRIC_TYPE } from '@openathlete/shared';
 
 import { sensorHub } from './hub';
 import { lookItems } from './progress/shop';
+import { RideRecorder } from './record/recorder';
+import { type RideBackup, rideBackups } from './record/ride-backup';
 import { riderSetup } from './ride/ride-sim';
 import { updateSettings, useSettings } from './settings';
 import { DeviceChooserSheet } from './ui/device-chooser';
@@ -19,6 +21,7 @@ import { HubScreen } from './ui/hub-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PairingScreen } from './ui/pairing-screen';
 import { BadgesPanel } from './ui/progress/hub-progress';
+import { RideRecovery } from './ui/ride-recovery';
 import { type RideOutcome, RideScreen } from './ui/ride-screen';
 import { RideSummary } from './ui/ride-summary';
 import { RiderEditor } from './ui/rider-editor';
@@ -150,6 +153,18 @@ export function WorldPage() {
   );
 
   const [outcome, setOutcome] = useState<RideOutcome | null>(null);
+  // A ride lost with the app, offered back once World is open
+  const [lost, setLost] = useState<RideBackup | null>(null);
+  const [resumeFrom, setResumeFrom] = useState<RideBackup | null>(null);
+  useEffect(() => {
+    let live = true;
+    void rideBackups.load().then((backup) => {
+      if (live) setLost(backup);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [riderOpen, setRiderOpen] = useState(false);
   const [badgesOpen, setBadgesOpen] = useState(false);
@@ -210,7 +225,38 @@ export function WorldPage() {
   const backToHub = () => {
     chooseSession(null);
     setOutcome(null);
+    setResumeFrom(null);
     setPhase('hub');
+  };
+
+  const resumeLost = (backup: RideBackup) => {
+    setLost(null);
+    setResumeFrom(backup);
+    updateSettings({ routeId: backup.routeId });
+    start(backup.eventId);
+  };
+
+  // Straight to the summary, as if the rider had ended it there
+  const saveLost = (backup: RideBackup) => {
+    setLost(null);
+    chooseSession(backup.eventId);
+    const tally = backup.tally;
+    setOutcome({
+      record: RideRecorder.restore(
+        backup.recorder,
+        () => backup.recorder.pausedAt ?? backup.savedAt,
+      ).finish(),
+      inTargetShare:
+        tally && tally.targetS > 0 ? tally.inBandS / tally.targetS : null,
+      // Already credited minute by minute while it was ridden
+      progress: { sparks: 0, records: [], badge: false },
+    });
+    setPhase('summary');
+  };
+
+  const discardLost = () => {
+    setLost(null);
+    void rideBackups.clear();
   };
 
   return (
@@ -284,6 +330,8 @@ export function WorldPage() {
               rider={rider}
               workout={workout}
               ftpW={ftpW}
+              eventId={workout?.eventId ?? null}
+              resumeFrom={resumeFrom}
               onSettings={() => setSettingsOpen(true)}
               onEnd={(result) => {
                 setOutcome(result);
@@ -298,7 +346,11 @@ export function WorldPage() {
               routeName={routeName(route)}
               routeKind={route.definition.kind}
               onShop={() => setRiderOpen(true)}
-              onDone={backToHub}
+              onDone={() => {
+                // Saved or let go: nothing left to offer back
+                void rideBackups.clear();
+                backToHub();
+              }}
             />
           )}
         </>
@@ -333,6 +385,19 @@ export function WorldPage() {
           onRide={(routeId) => updateSettings({ routeId })}
         />
       )}
+      {lost &&
+        loaded &&
+        !isLoading &&
+        (phase === 'hub' || phase === 'pairing') && (
+          <RideRecovery
+            backup={lost}
+            route={routes?.find((r) => r.id === lost.routeId) ?? null}
+            container={root.current}
+            onResume={() => resumeLost(lost)}
+            onSave={() => saveLost(lost)}
+            onDiscard={discardLost}
+          />
+        )}
       <DeviceChooserSheet container={root.current} />
       <SettingsPanel
         open={settingsOpen}

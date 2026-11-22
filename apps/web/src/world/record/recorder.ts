@@ -46,15 +46,55 @@ export interface SampleInput {
   position?: { latitude: number; longitude: number } | null;
 }
 
+/** The recorder as it stands, to be written down and taken up again */
+export interface RecorderSnapshot {
+  startedAt: number | null;
+  pausedAt: number | null;
+  samples: RideSample[];
+  laps: RideLap[];
+  pauses: RidePause[];
+}
+
 export class RideRecorder {
-  private readonly samples: RideSample[] = [];
-  private readonly laps: RideLap[] = [{ startIndex: 0, name: null }];
-  private readonly pauses: RidePause[] = [];
+  private samples: RideSample[] = [];
+  private laps: RideLap[] = [{ startIndex: 0, name: null }];
+  private pauses: RidePause[] = [];
   private startedAt: number | null = null;
   private pausedAt: number | null = null;
   private recordedS = 0;
 
   constructor(private readonly now: () => number = Date.now) {}
+
+  /**
+   * Takes up a ride written down before the app went: the time it was gone
+   * counts as a pause, from its last second (or its own pause) to now, and
+   * the seconds ridden go on from the last sample.
+   */
+  static restore(snapshot: RecorderSnapshot, now: () => number = Date.now) {
+    const recorder = new RideRecorder(now);
+    recorder.samples = [...snapshot.samples];
+    recorder.laps = snapshot.laps.length
+      ? snapshot.laps.map((lap) => ({ ...lap }))
+      : [{ startIndex: 0, name: null }];
+    recorder.pauses = [...snapshot.pauses];
+    recorder.startedAt = snapshot.startedAt;
+    recorder.recordedS = snapshot.samples.length;
+    const gone = snapshot.pausedAt ?? snapshot.samples.at(-1)?.at ?? null;
+    if (gone !== null && now() > gone)
+      recorder.pauses.push({ from: gone, to: now() });
+    return recorder;
+  }
+
+  /** A copy of what is recorded, the recorder left as it is */
+  snapshot(): RecorderSnapshot {
+    return {
+      startedAt: this.startedAt,
+      pausedAt: this.pausedAt,
+      samples: [...this.samples],
+      laps: this.laps.map((lap) => ({ ...lap })),
+      pauses: [...this.pauses],
+    };
+  }
 
   /**
    * Called every frame with the seconds ridden so far (pauses left out):
