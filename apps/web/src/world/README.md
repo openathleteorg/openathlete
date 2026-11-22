@@ -10,7 +10,7 @@ Multiplayer comes next.
 | Path                   | What                                                                                      |
 | ---------------------- | ----------------------------------------------------------------------------------------- |
 | `devices/`             | Bluetooth: GATT numbers, protocol parsers, drivers, sensor hub                            |
-| `devices/transport.ts` | The seam: Web Bluetooth, the virtual devices, later a native plugin for iOS               |
+| `devices/transport.ts` | The seam: Web Bluetooth, the native plugin (iOS, Android), the virtual devices            |
 | `devices/virtual.ts`   | In-memory FTMS trainer and HRM, byte for byte: dev mode and tests                         |
 | `physics/`             | Martin et al. (1998) power model, ISA air density. Every constant in `physics/SOURCES.md` |
 | `route/`               | Routes as a 1D elevation profile; the world is drawn around them                          |
@@ -40,6 +40,21 @@ Multiplayer comes next.
 
 Speed always comes from the physics, never from the trainer: every trainer
 gives the same speed for the same power and weight.
+
+## In the iOS and Android apps
+
+Their web views have no Web Bluetooth: `devices/native-bluetooth.ts` speaks
+to `@capacitor-community/bluetooth-le` instead, under the same drivers.
+There is no browser chooser either, so the transport scans for the role's
+services and fills World's own sheet (`devices/chooser.ts`,
+`ui/device-chooser.tsx`), strongest first, with what to do when Bluetooth
+is off or refused. During a ride the screen stays on (`use-awake.ts`), and
+the iPhone app, held in portrait elsewhere, lets World turn.
+
+To see it in the iOS simulator, which has no Bluetooth, point
+`server.url` in `capacitor.config.ts` at the dev server for a while and
+ride the dev panel's virtual trainer; a real phone is needed for real
+devices.
 
 ## Running it next to main
 

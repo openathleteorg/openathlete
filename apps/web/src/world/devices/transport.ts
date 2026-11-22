@@ -2,8 +2,8 @@
  * What the device drivers need from Bluetooth, and nothing more. Web
  * Bluetooth implements it in the browser; the virtual devices of the dev
  * mode and the tests implement it in memory, with the same bytes, so every
- * driver runs the same code whether a trainer is there or not. A native
- * Capacitor plugin will implement it for iOS.
+ * driver runs the same code whether a trainer is there or not. The
+ * Capacitor plugin implements it in the iOS and Android apps.
  */
 
 export interface Characteristic {
@@ -32,8 +32,8 @@ export interface Peripheral {
 export type SensorRole = 'trainer' | 'power' | 'cadence' | 'heartRate';
 
 export interface Transport {
-  readonly kind: 'web-bluetooth' | 'virtual';
+  readonly kind: 'web-bluetooth' | 'native' | 'virtual';
   isAvailable(): Promise<boolean>;
-  /** Lets the user pick a device for that role (the browser's chooser) */
+  /** Lets the user pick a device for that role (the browser's chooser, or World's) */
   request(role: SensorRole): Promise<Peripheral>;
 }

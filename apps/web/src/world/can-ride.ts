@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 import { SPORT_TYPE } from '@openathlete/shared';
 
 /** Sessions that can be ridden on a trainer */
@@ -9,11 +11,13 @@ const RIDE_SPORTS = new Set<SPORT_TYPE>([
 ]);
 
 /**
- * Whether this browser can talk to trainers: Web Bluetooth (Chrome, Edge,
- * Opera, Android; not Safari, Firefox or iOS yet).
+ * Whether World can talk to trainers here: the iOS and Android apps through
+ * their Bluetooth plugin, browsers with Web Bluetooth (Chrome, Edge, Opera;
+ * not Safari or Firefox).
  */
 export const isWorldAvailable = () =>
-  typeof navigator !== 'undefined' && 'bluetooth' in navigator;
+  Capacitor.isNativePlatform() ||
+  (typeof navigator !== 'undefined' && 'bluetooth' in navigator);
 
 /** A ride with steps: World can drive it */
 export const isRideableSession = (sport: SPORT_TYPE, stepCount: number) =>

@@ -71,6 +71,8 @@
     </dict>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>OpenAthlete World connects to your smart trainer, power meter, cadence sensor and heart rate strap over Bluetooth.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>OpenAthlete needs access to your microphone to record audio feedback for your
       activities.</string>
@@ -105,9 +107,12 @@
     <array>
       <string>armv7</string>
     </array>
+    <!-- The app is held in portrait at start; World lets the phone turn -->
     <key>UISupportedInterfaceOrientations</key>
     <array>
       <string>UIInterfaceOrientationPortrait</string>
+      <string>UIInterfaceOrientationLandscapeLeft</string>
+      <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>UISupportedInterfaceOrientations~ipad</key>
     <array>

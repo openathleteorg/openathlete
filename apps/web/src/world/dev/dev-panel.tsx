@@ -1,8 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { VirtualTrainer, VirtualTransport } from '../devices/virtual';
-import { WebBluetoothTransport } from '../devices/web-bluetooth';
-import { sensorHub } from '../hub';
+import { platformTransport, sensorHub } from '../hub';
 
 /**
  * Dev mode, in development builds only (the page imports this file behind
@@ -31,7 +30,7 @@ function setVirtual(on: boolean) {
       changed();
     }, 250);
   } else {
-    sensorHub.setTransport(new WebBluetoothTransport());
+    sensorHub.setTransport(platformTransport());
   }
   changed();
 }

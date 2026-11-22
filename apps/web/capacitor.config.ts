@@ -39,12 +39,15 @@ const config: CapacitorConfig = {
     // nothing, and that plugin would add Google Play Billing and its
     // permission. Add new plugins here too.
     includePlugins: [
+      '@capacitor-community/bluetooth-le',
+      '@capacitor-community/keep-awake',
       '@capacitor-community/safe-area',
       '@capacitor-firebase/authentication',
       '@capacitor/app',
       '@capacitor/browser',
       '@capacitor/haptics',
       '@capacitor/push-notifications',
+      '@capacitor/screen-orientation',
       '@capacitor/status-bar',
       'capacitor-voice-recorder',
     ],

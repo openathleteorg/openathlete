@@ -532,6 +532,13 @@
     min-width: 6.4em;
     padding: 0.7em 1.1em;
   }
+  /* A phone upright: five figures across its width */
+  @media (max-width: 639px) {
+    .w-metric {
+      min-width: 5.4em;
+      padding: 0.7em 0.8em;
+    }
+  }
   .w-metric + .w-metric {
     border-left: 1px solid rgb(255 255 255 / 0.08);
   }
@@ -890,6 +897,29 @@
 .w-medal-shine {
   animation: w-medal-shine 3.5s ease-in-out infinite;
 }
+/* The device chooser: up from the bottom, its rings going out */
+@keyframes w-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+.w-sheet-in {
+  animation: w-sheet-in 0.4s cubic-bezier(0.2, 1, 0.3, 1);
+}
+@keyframes w-radar {
+  from {
+    transform: scale(0.45);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.w-radar {
+  animation: w-radar 1.65s ease-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .w-spark-spin,
   .w-spark-pop,
@@ -899,7 +929,9 @@
   .w-confetti,
   .w-badge-rays,
   .w-badge-medal,
-  .w-medal-shine {
+  .w-medal-shine,
+  .w-sheet-in,
+  .w-radar {
     animation: none;
   }
   .w-badge-in {

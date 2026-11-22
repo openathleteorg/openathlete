@@ -40,6 +40,8 @@ function slotError(slot: SensorSlot): string {
   if (slot.error === 'tacx-fec') return m.world_unsupported_tacx();
   if (slot.error === 'no-service') return m.world_unsupported_device();
   if (slot.error === 'disconnected') return m.world_sensor_lost();
+  if (slot.error === 'unsupported')
+    return m.world_bluetooth_unsupported_title();
   return m.world_connect_failed();
 }
 
@@ -247,10 +249,14 @@ export function PairingScreen({
       {available === false ? (
         <div className="w-panel max-w-xl p-5">
           <p className="w-display text-lg font-semibold">
-            {m.world_bluetooth_unavailable_title()}
+            {sensorHub.transportKind === 'native'
+              ? m.world_bluetooth_unsupported_title()
+              : m.world_bluetooth_unavailable_title()}
           </p>
           <p className="mt-1 text-sm text-[var(--w-text-soft)]">
-            {m.world_bluetooth_unavailable()}
+            {sensorHub.transportKind === 'native'
+              ? m.world_bluetooth_unsupported()
+              : m.world_bluetooth_unavailable()}
           </p>
         </div>
       ) : (

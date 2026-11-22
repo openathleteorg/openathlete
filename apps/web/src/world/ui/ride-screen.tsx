@@ -904,8 +904,8 @@ export function RideScreen({
                 )}
               </div>
               {/* What lies ahead: the roads at a slant, the route's profile */}
-              <div className="grid w-[clamp(15em,24vw,24em)] shrink-0 justify-items-end gap-[0.8em] max-sm:w-[54vw] [@media(max-height:500px)]:w-[13em]">
-                <div className="w-panel w-full overflow-hidden rounded-[1.1em]">
+              <div className="grid w-[clamp(15em,24vw,24em)] shrink-0 grid-cols-[minmax(0,1fr)] justify-items-end gap-[0.8em] max-sm:w-[54vw] [@media(max-height:500px)]:w-[13em]">
+                <div className="w-panel w-full min-w-0 overflow-hidden rounded-[1.1em]">
                   <MiniMap
                     route={route}
                     roads={roads}

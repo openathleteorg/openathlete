@@ -14,6 +14,7 @@ import { sensorHub } from './hub';
 import { lookItems } from './progress/shop';
 import { riderSetup } from './ride/ride-sim';
 import { updateSettings, useSettings } from './settings';
+import { DeviceChooserSheet } from './ui/device-chooser';
 import { HubScreen } from './ui/hub-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PairingScreen } from './ui/pairing-screen';
@@ -24,6 +25,7 @@ import { RiderEditor } from './ui/rider-editor';
 import { routeName } from './ui/route-name';
 import { RoutePicker } from './ui/route-picker';
 import { SettingsPanel } from './ui/settings-panel';
+import { useFreeOrientation, useKeepAwake } from './use-awake';
 import {
   useIdleCamera,
   useIsland,
@@ -164,6 +166,9 @@ export function WorldPage() {
   }, [progress, settings.look, startProgress]);
 
   useIdleCamera(showcase.stage, phase !== 'riding');
+  // On the trainer: the screen stays on, and the phone may turn
+  useKeepAwake(phase === 'pairing' || phase === 'riding');
+  useFreeOrientation();
   useEffect(() => {
     renderer?.setLook(settings.look);
   }, [renderer, settings.look]);
@@ -328,6 +333,7 @@ export function WorldPage() {
           onRide={(routeId) => updateSettings({ routeId })}
         />
       )}
+      <DeviceChooserSheet container={root.current} />
       <SettingsPanel
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
