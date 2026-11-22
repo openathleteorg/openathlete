@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import type {
   WorldBadgeDto,
   WorldBadgeResult,
+  WorldCreditDto,
   WorldCreditResult,
   WorldEffortDto,
   WorldEffortResult,
@@ -20,8 +21,9 @@ export class WorldAPI {
     return (await client.post(routes.world.start, { wearing })).data;
   }
 
-  static async credit(sparks: number): Promise<WorldCreditResult> {
-    return (await client.post(routes.world.sparks, { sparks })).data;
+  /** The Sparks earned, and what was ridden for them since the last */
+  static async credit(credit: WorldCreditDto): Promise<WorldCreditResult> {
+    return (await client.post(routes.world.sparks, credit)).data;
   }
 
   static async leaderboards(segmentIds: string[]): Promise<WorldLeaderboard[]> {

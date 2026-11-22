@@ -1,7 +1,12 @@
 import {
   SPARKS_ROUTE_BADGE,
   SPARKS_SEGMENT_RECORD,
+  SPARKS_WEEK_GOAL,
   SPARKS_WELCOME,
+  dayOf,
+  levelFloor,
+  weekChallenges,
+  weekStart,
 } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -22,6 +27,15 @@ const sprint = (timeMs: number) => ({
   gainM: 0,
   avgPowerW: 800,
 });
+
+const credit = (sparks: number, riding = {}) => ({
+  sparks,
+  ridingS: 0,
+  distanceM: 0,
+  ascentM: 0,
+  ...riding,
+});
+const DAY_MS = 86_400_000;
 
 describe('World progress (PostgreSQL)', () => {
   let prisma: PrismaService;
@@ -79,12 +93,12 @@ describe('World progress (PostgreSQL)', () => {
     const me = await rider('Ana');
     await world.start(me, []);
     // Just started: no time ridden yet
-    expect((await world.credit(me, 500)).credited).toBe(0);
+    expect((await world.credit(me, credit(500))).credited).toBe(0);
     await prisma.worldWallet.update({
       where: { userId: me },
       data: { lastCreditAt: new Date(Date.now() - 10 * 60000) },
     });
-    const result = await world.credit(me, 500);
+    const result = await world.credit(me, credit(500));
     expect(result.credited).toBe(150);
     expect(result.sparks).toBe(SPARKS_WELCOME + result.credited);
   });
@@ -190,5 +204,110 @@ describe('World progress (PostgreSQL)', () => {
     );
     // Free items need no purchase
     expect((await world.purchase(me, 'frame:aero')).sparks).toBe(after.sparks);
+  });
+
+  /** As if the last credit was this long ago, minutes */
+  const lastCreditAgo = (userId: number, minutes: number) =>
+    prisma.worldWallet.update({
+      where: { userId },
+      data: { lastCreditAt: new Date(Date.now() - minutes * 60000) },
+    });
+
+  it('counts the riding toward the week, held to what the time allows', async () => {
+    const me = await rider('Ana');
+    await world.start(me, []);
+    await lastCreditAgo(me, 10);
+    // Claims an hour, 99 km and 3 km of climbing in ten minutes
+    await world.credit(
+      me,
+      credit(100, { ridingS: 3600, distanceM: 99_000, ascentM: 2999 }),
+    );
+    const [day] = await prisma.worldRideDay.findMany({ where: { userId: me } });
+    expect(day.ridingS).toBeGreaterThanOrEqual(599);
+    expect(day.ridingS).toBeLessThanOrEqual(601);
+    expect(day.distanceM).toBeLessThanOrEqual(601 * 25);
+    expect(day.ascentM).toBeLessThanOrEqual(Math.ceil((601 / 3600) * 2600));
+    // Ten minutes: not yet a day that counts
+    expect((await world.progress(me)).week.days).toBe(0);
+  });
+
+  it('pays each of the week’s goals once, when reached', async () => {
+    const me = await rider('Ana');
+    await world.start(me, []);
+    const now = new Date();
+    const monday = weekStart(now).getTime();
+    // Three days of riding this week, more than any challenge asks, and
+    // climbs and sprints to spare
+    await prisma.worldRideDay.createMany({
+      data: [0, 1, 2].map((i) => ({
+        userId: me,
+        day: dayOf(new Date(monday + i * DAY_MS)),
+        ridingS: 3 * 3600,
+        distanceM: 100_000,
+        ascentM: 1500,
+      })),
+    });
+    await prisma.worldEffort.createMany({
+      data: Array.from({ length: 12 }, (_, i) => [
+        { userId: me, segmentId: `climb:col-${i}:f:0`, timeMs: 600000 },
+        { userId: me, segmentId: `sprint:quay-${i}:f:0`, timeMs: 30000 },
+      ]).flat(),
+    });
+    await lastCreditAgo(me, 1);
+    const result = await world.credit(me, credit(10, { ridingS: 60 }));
+    const challenges = weekChallenges(now);
+    const paid =
+      challenges.reduce((sum, c) => sum + c.sparks, 0) + SPARKS_WEEK_GOAL;
+    expect(result.completed.map((c) => c.id).sort()).toEqual(
+      [
+        ...challenges.map((c) => c.id),
+        `${challenges[0].id.split(':')[0]}:week`,
+      ].sort(),
+    );
+    expect(result.sparks).toBe(SPARKS_WELCOME + result.credited + paid);
+
+    // Reached already: nothing more
+    await lastCreditAgo(me, 1);
+    const again = await world.credit(me, credit(0, { ridingS: 60 }));
+    expect(again.completed).toEqual([]);
+    const progress = await world.progress(me);
+    expect(progress.week.challenges.every((c) => c.done)).toBe(true);
+    expect(progress.week.days).toBe(3);
+    expect(progress.level.level).toBeGreaterThan(1);
+  });
+
+  it('keeps the streak of weeks with two days ridden', async () => {
+    const me = await rider('Ana');
+    await world.start(me, []);
+    const monday = weekStart(new Date()).getTime();
+    // The three weeks before this one, twice each
+    const days = [1, 2, 3].flatMap((weeks) => [
+      new Date(monday - weeks * 7 * DAY_MS),
+      new Date(monday - weeks * 7 * DAY_MS + 2 * DAY_MS),
+    ]);
+    await prisma.worldRideDay.createMany({
+      data: days.map((day) => ({ userId: me, day, ridingS: 1800 })),
+    });
+    expect((await world.progress(me)).week.streak).toBe(3);
+  });
+
+  it('sells an item only from its level on', async () => {
+    const me = await rider('Ana');
+    await world.start(me, []);
+    // Level 11: the gravel frame opens at 12
+    await prisma.worldWallet.update({
+      where: { userId: me },
+      data: { sparks: 10_000, lifetime: levelFloor(11) },
+    });
+    await expect(world.purchase(me, 'frame:gravel')).rejects.toThrow(
+      'Level too low',
+    );
+    await prisma.worldWallet.update({
+      where: { userId: me },
+      data: { lifetime: levelFloor(12) },
+    });
+    const after = await world.purchase(me, 'frame:gravel');
+    expect(after.owned).toContain('frame:gravel');
+    expect(after.level.level).toBe(12);
   });
 });

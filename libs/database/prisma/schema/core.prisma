@@ -122,6 +122,8 @@ model User {
   worldPurchases            WorldPurchase[]
   worldBadges               WorldBadge[]
   worldEfforts              WorldEffort[]
+  worldRideDays             WorldRideDay[]
+  worldGoals                WorldGoal[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

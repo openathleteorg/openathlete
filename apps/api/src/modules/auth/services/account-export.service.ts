@@ -82,7 +82,7 @@ export class AccountExportService {
     write('templates', await this.templates(userId));
     write('messages', await this.messages(userId));
     // World: the Sparks, the items owned, the routes ridden in full, the
-    // segment times
+    // segment times, the days ridden and the week's goals reached
     write('world', {
       wallet: await this.prisma.worldWallet.findUnique({
         where: { userId },
@@ -107,6 +107,16 @@ export class AccountExportService {
           createdAt: true,
         },
         orderBy: { worldEffortId: 'asc' },
+      }),
+      days: await this.prisma.worldRideDay.findMany({
+        where: { userId },
+        select: { day: true, ridingS: true, distanceM: true, ascentM: true },
+        orderBy: { day: 'asc' },
+      }),
+      goals: await this.prisma.worldGoal.findMany({
+        where: { userId },
+        select: { goalId: true, sparks: true, reachedAt: true },
+        orderBy: { worldGoalId: 'asc' },
       }),
     });
     // Messages the user wrote to send later

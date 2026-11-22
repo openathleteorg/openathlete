@@ -16,7 +16,7 @@ Multiplayer comes next.
 | `route/`               | Routes as a 1D elevation profile; the world is drawn around them                          |
 | `ride/`                | The ride simulation: watts to speed along the route                                       |
 | `workout/`             | Planned sessions as ERG plans, the session state machine, Coggan's power zones            |
-| `record/`              | 1 s recording, summary (normalized power), FIT file via Garmin's SDK                      |
+| `record/`              | 1 s recording, summary (normalized power), FIT file, the ride's backup in IndexedDB       |
 | `island/`              | The island: its plan, relief, baked data, streams, land survey, villages, roadside, life  |
 | `island/render/`       | Its renderer: terrain LOD, sky, water, roads, generated low-poly kit, buildings, post     |
 | `island/explorer/`     | `/world/explorer`, development builds only: fly anywhere, ride any route, read the costs  |
@@ -45,6 +45,21 @@ against fakes: they still need a ride on a real Flux and an old KICKR.
 
 Speed always comes from the physics, never from the trainer: every trainer
 gives the same speed for the same power and weight.
+
+## Progress
+
+Rules and numbers live in `libs/shared` (`world-progress.dto.ts`,
+`world-goals.ts`); the API decides, the game shows.
+
+- **Sparks**: earned by effort (10 a minute at FTP), records and badges;
+  credited every minute, capped by the time since the last credit.
+- **Level**: from the lifetime Sparks, 1 to 50. Some items open at a
+  level, and each of a dozen levels gives a colour no Spark buys.
+- **Week** (ISO weeks, UTC): two days of 15 minutes or more keep the streak
+  and pay the week's goal; three challenges a week, the same for everyone
+  (how much, where, how often), paid once. Riding time, distance and
+  climbing come with each credit, held to what that time allows; climbs and
+  sprints come from the segment times.
 
 ## In the iOS and Android apps
 

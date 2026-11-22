@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { WorldCompleted, WorldLevel, WorldWeek } from './world-goals';
+
 /**
  * OpenAthlete World's progress: Sparks, a cosmetic-only currency earned by
  * effort (never sold), the shop they buy from, a badge per route ridden in
@@ -53,6 +55,11 @@ export interface WorldItem {
   price: number;
   /** One to save for: shown apart in the shop */
   dream?: boolean;
+  /**
+   * The level it opens at: before, it cannot be bought; free at a level,
+   * it is that level's reward
+   */
+  level?: number;
 }
 
 const colour = (
@@ -60,25 +67,32 @@ const colour = (
   hex: number,
   price: number,
   dream = false,
+  level?: number,
 ): WorldItem => ({
   id: `${kind}:${hex.toString(16).padStart(6, '0')}`,
   kind,
   value: hex,
   price,
   ...(dream && { dream }),
+  ...(level && { level }),
 });
 const style = (
   kind: WorldItemKind,
   name: string,
   price: number,
   dream = false,
+  level?: number,
 ): WorldItem => ({
   id: `${kind}:${name}`,
   kind,
   value: name,
   price,
   ...(dream && { dream }),
+  ...(level && { level }),
 });
+/** Given for reaching a level: free, and only from then on */
+const reward = (kind: WorldItemKind, hex: number, level: number) =>
+  colour(kind, hex, 0, false, level);
 
 /** Everything the shop holds, in the order it shows them */
 export const WORLD_CATALOGUE: WorldItem[] = [
@@ -95,15 +109,15 @@ export const WORLD_CATALOGUE: WorldItem[] = [
   colour('jersey', 0x1f8a46, 120),
   colour('jersey', 0xff7ab6, 120),
   colour('jersey', 0x00b3a4, 120),
-  colour('jersey', 0xd4af37, 2500, true),
+  colour('jersey', 0xd4af37, 2500, true, 15),
   style('design', 'plain', 0),
   style('design', 'band', 0),
   style('design', 'stripes', 250),
   style('design', 'sash', 300),
   style('design', 'hoops', 350),
   style('design', 'dots', 400),
-  style('design', 'gradient', 500),
-  style('design', 'panels', 600),
+  style('design', 'gradient', 500, false, 6),
+  style('design', 'panels', 600, false, 8),
   // Helmets
   colour('helmet', 0xf4f4f0, 0),
   colour('helmet', 0x16171c, 0),
@@ -112,10 +126,10 @@ export const WORLD_CATALOGUE: WorldItem[] = [
   colour('helmet', 0x4cffa9, 70),
   colour('helmet', 0xff8c5c, 70),
   colour('helmet', 0xe2432f, 90),
-  colour('helmet', 0xd4af37, 900, true),
+  colour('helmet', 0xd4af37, 900, true, 10),
   style('helmetStyle', 'road', 0),
   style('helmetStyle', 'classic', 400),
-  style('helmetStyle', 'aero', 600),
+  style('helmetStyle', 'aero', 600, false, 10),
   // Bikes: the paint, the frame, the wheels
   colour('bike', 0x13205f, 0),
   colour('bike', 0x16171c, 0),
@@ -126,27 +140,52 @@ export const WORLD_CATALOGUE: WorldItem[] = [
   colour('bike', 0x1f8a46, 140),
   colour('bike', 0xff7ab6, 140),
   colour('bike', 0xd078f7, 140),
-  colour('bike', 0xd4af37, 6000, true),
+  colour('bike', 0xd4af37, 6000, true, 25),
   style('frame', 'aero', 0),
   style('frame', 'endurance', 1500),
   style('frame', 'classic', 2500),
-  style('frame', 'gravel', 3000),
-  style('frame', 'climber', 4000, true),
+  style('frame', 'gravel', 3000, false, 12),
+  style('frame', 'climber', 4000, true, 20),
   style('wheels', 'deep', 0),
   style('wheels', 'shallow', 700),
   style('wheels', 'mid', 900),
   style('wheels', 'spoked', 1200),
-  style('wheels', 'disc', 3500, true),
+  style('wheels', 'disc', 3500, true, 18),
+  // The levels' rewards: colours no Spark buys
+  reward('jersey', 0x8b5cff, 2),
+  reward('helmet', 0xffd166, 3),
+  reward('bike', 0x00b3a4, 4),
+  reward('jersey', 0x0b6e4f, 5),
+  reward('helmet', 0xff7ab6, 7),
+  reward('jersey', 0x7a1f3d, 9),
+  reward('bike', 0xff8c5c, 11),
+  reward('jersey', 0x3a86ff, 13),
+  reward('helmet', 0x8b5cff, 16),
+  reward('bike', 0x0b1440, 22),
+  reward('jersey', 0xc0c6d6, 30),
+  reward('bike', 0xc0c6d6, 40),
+  reward('jersey', 0x101010, 50),
 ];
 
 export const worldItem = (id: string) =>
   WORLD_CATALOGUE.find((item) => item.id === id) ?? null;
+
+/** Open at the rider's level: buyable, or theirs if it is free */
+export const unlocked = (item: WorldItem, level: number) =>
+  (item.level ?? 0) <= level;
 
 /** A segment's id: its kind, its road, the way it is ridden, its rank on the road */
 export const WORLD_SEGMENT_ID = /^(sprint|climb):[a-z0-9-]{1,40}:[fr]:\d{1,2}$/;
 
 export const worldCreditDtoSchema = z.object({
   sparks: z.number().int().min(0).max(1000),
+  /**
+   * What was ridden since the last credit, for the week's challenges: the
+   * server holds each to what the time since allows
+   */
+  ridingS: z.number().min(0).max(3600).default(0),
+  distanceM: z.number().min(0).max(100_000).default(0),
+  ascentM: z.number().min(0).max(3000).default(0),
 });
 export type WorldCreditDto = z.infer<typeof worldCreditDtoSchema>;
 
@@ -194,6 +233,9 @@ export interface WorldProgress {
   lifetime: number;
   owned: string[];
   badges: { routeId: string; earnedAt: string }[];
+  /** From the lifetime Sparks */
+  level: WorldLevel;
+  week: WorldWeek;
 }
 
 export interface WorldLeaderboardRow {
@@ -224,6 +266,8 @@ export interface WorldEffortResult {
   sparksAwarded: number;
   sparks: number;
   leaderboard: WorldLeaderboard;
+  /** Challenges this effort completed, already paid */
+  completed: WorldCompleted[];
 }
 
 export interface WorldBadgeResult {
@@ -237,4 +281,6 @@ export interface WorldCreditResult {
   credited: number;
   sparks: number;
   lifetime: number;
+  /** The week's goal and challenges this riding completed, already paid */
+  completed: WorldCompleted[];
 }

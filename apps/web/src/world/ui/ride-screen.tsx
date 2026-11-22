@@ -58,7 +58,11 @@ import {
   PlugIcon,
   PlusIcon,
 } from './kit/icons';
-import { BadgeCelebration } from './progress/celebrations';
+import {
+  BadgeCelebration,
+  GoalToast,
+  LevelUpCelebration,
+} from './progress/celebrations';
 import { SegmentPanel, SegmentResult } from './progress/segment-panel';
 import { SparksTicker } from './progress/spark';
 import {
@@ -521,6 +525,7 @@ export function RideScreen({
         for (let i = 0; i < warp; i++) {
           const fromM = ride.current.distanceM;
           const fromS = ride.current.elapsedS;
+          const fromAscent = ride.current.ascentM;
           ride.current = advanceRide(
             ride.current,
             route,
@@ -535,6 +540,7 @@ export function RideScreen({
             fromS,
             ride.current.elapsedS,
             power,
+            ride.current.ascentM - fromAscent,
           );
         }
         net.current?.send(
@@ -1033,6 +1039,22 @@ export function RideScreen({
             name={routeName(route)}
             sparks={progress.badge.sparks}
             onDone={progress.dismissBadge}
+          />
+        )}
+        {/* One at a time, and never over a badge */}
+        {!progress.badge && progress.celebration?.kind === 'level' && (
+          <LevelUpCelebration
+            key={progress.celebration.key}
+            level={progress.celebration.level}
+            rewards={progress.celebration.rewards}
+            onDone={progress.dismissCelebration}
+          />
+        )}
+        {!progress.badge && progress.celebration?.kind === 'goal' && (
+          <GoalToast
+            key={progress.celebration.key}
+            goal={progress.celebration.goal}
+            onDone={progress.dismissCelebration}
           />
         )}
         {count !== null && interval && !minimalHud && (

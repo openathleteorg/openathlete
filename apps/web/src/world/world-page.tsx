@@ -21,6 +21,7 @@ import { HubScreen } from './ui/hub-screen';
 import { LoadingScreen } from './ui/loading-screen';
 import { PairingScreen } from './ui/pairing-screen';
 import { BadgesPanel } from './ui/progress/hub-progress';
+import { WeekPanel } from './ui/progress/week-progress';
 import { RideRecovery } from './ui/ride-recovery';
 import { type RideOutcome, RideScreen } from './ui/ride-screen';
 import { RideSummary } from './ui/ride-summary';
@@ -168,6 +169,7 @@ export function WorldPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [riderOpen, setRiderOpen] = useState(false);
   const [badgesOpen, setBadgesOpen] = useState(false);
+  const [weekOpen, setWeekOpen] = useState(false);
 
   // The first visit opens the wallet: the welcome Sparks, and what the
   // rider wears already theirs
@@ -249,7 +251,14 @@ export function WorldPage() {
       inTargetShare:
         tally && tally.targetS > 0 ? tally.inBandS / tally.targetS : null,
       // Already credited minute by minute while it was ridden
-      progress: { sparks: 0, records: [], badge: false },
+      progress: {
+        sparks: 0,
+        records: [],
+        badge: false,
+        goals: [],
+        lifetimeBefore: null,
+        lifetimeAfter: null,
+      },
     });
     setPhase('summary');
   };
@@ -308,6 +317,7 @@ export function WorldPage() {
               onExit={exit}
               routes={routes ?? []}
               onBadges={() => setBadgesOpen(true)}
+              onWeek={() => setWeekOpen(true)}
             />
           )}
           {phase === 'pairing' && !worldPending && (
@@ -398,6 +408,11 @@ export function WorldPage() {
             onDiscard={discardLost}
           />
         )}
+      <WeekPanel
+        open={weekOpen}
+        onOpenChange={setWeekOpen}
+        container={root.current}
+      />
       <DeviceChooserSheet container={root.current} />
       <SettingsPanel
         open={settingsOpen}

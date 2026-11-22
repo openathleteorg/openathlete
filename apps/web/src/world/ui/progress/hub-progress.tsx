@@ -21,6 +21,7 @@ import { ItemThumb } from './item-thumb';
 import { SparkIcon } from './spark';
 import { useBadges } from './use-badges';
 import { useRolling } from './use-rolling';
+import { LevelRing, WeekCard } from './week-progress';
 
 /**
  * The hub's progress, above the cards: the Sparks and the next thing to
@@ -31,26 +32,29 @@ export function HubProgress({
   routes,
   onShop,
   onBadges,
+  onWeek,
 }: {
   routes: IslandRoute[];
   onShop: () => void;
   onBadges: () => void;
+  onWeek: () => void;
 }) {
   const { data: progress } = useWorldProgressQuery();
   const badges = useBadges();
   const balance = useRolling(progress?.sparks ?? 0, 900);
   if (!progress) return null;
-  const goal = nextGoal(new Set(progress.owned));
+  const goal = nextGoal(new Set(progress.owned), progress.level.level);
   const left = goal ? Math.max(0, goal.price - progress.sparks) : 0;
   const share = goal ? Math.min(1, progress.sparks / goal.price) : 1;
   return (
-    <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)]">
       <button
         type="button"
         onClick={onShop}
         className="w-panel group flex items-center gap-3 rounded-[18px] p-3 text-left transition-transform hover:-translate-y-px active:scale-[0.99]"
         title={m.world_sparks_explain({ rate: SPARKS_PER_MINUTE_AT_FTP })}
       >
+        <LevelRing level={progress.level} lifetime={progress.lifetime} />
         <span className="w-display flex shrink-0 items-center gap-1.5 text-[22px] font-bold tabular-nums">
           <SparkIcon className="w-spark-spin size-[1.1em]" />
           {balance.toLocaleString()}
@@ -101,6 +105,7 @@ export function HubProgress({
           </span>
         )}
       </button>
+      <WeekCard onOpen={onWeek} />
       <button
         type="button"
         onClick={onBadges}

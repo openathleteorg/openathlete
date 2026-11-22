@@ -2,6 +2,7 @@ import {
   WORLD_CATALOGUE,
   type WorldItem,
   type WorldItemKind,
+  unlocked,
   worldItem,
 } from '@openathlete/shared';
 
@@ -30,22 +31,32 @@ export function lookItems(look: RiderLook): WorldItem[] {
     .filter((item): item is WorldItem => item !== null);
 }
 
-/** Whether the rider has an item: free, or bought */
-export const owns = (owned: ReadonlySet<string>, item: WorldItem) =>
-  item.price === 0 || owned.has(item.id);
+/**
+ * Whether the rider has an item: bought, or free (a level's reward from
+ * that level on)
+ */
+export const owns = (
+  owned: ReadonlySet<string>,
+  item: WorldItem,
+  level: number,
+) => owned.has(item.id) || (item.price === 0 && unlocked(item, level));
 
 /** The items a look wears that the rider does not have: tried on only */
-export const triedOn = (look: RiderLook, owned: ReadonlySet<string>) =>
-  lookItems(look).filter((item) => !owns(owned, item));
+export const triedOn = (
+  look: RiderLook,
+  owned: ReadonlySet<string>,
+  level: number,
+) => lookItems(look).filter((item) => !owns(owned, item, level));
 
 /** A look with what is only tried on put back as it was */
 export function keepOwned(
   look: RiderLook,
   before: RiderLook,
   owned: ReadonlySet<string>,
+  level: number,
 ): RiderLook {
   const kept = { ...look };
-  for (const item of triedOn(look, owned)) {
+  for (const item of triedOn(look, owned, level)) {
     const key = LOOK_KEY[item.kind];
     (kept as Record<string, unknown>)[key] = before[key];
   }
@@ -57,12 +68,17 @@ export const itemFor = (kind: WorldItemKind, value: number | string) =>
   worldItem(itemId(kind, value));
 
 /**
- * The next thing to save for: the cheapest item not yet owned that is
- * no dream, else the cheapest dream
+ * The next thing to save for: the cheapest item not yet owned, open at the
+ * rider's level and bought with Sparks, that is no dream, else the
+ * cheapest dream
  */
-export function nextGoal(owned: ReadonlySet<string>): WorldItem | null {
-  const missing = WORLD_CATALOGUE.filter((item) => !owns(owned, item)).sort(
-    (a, b) => a.price - b.price,
-  );
+export function nextGoal(
+  owned: ReadonlySet<string>,
+  level: number,
+): WorldItem | null {
+  const missing = WORLD_CATALOGUE.filter(
+    (item) =>
+      item.price > 0 && unlocked(item, level) && !owns(owned, item, level),
+  ).sort((a, b) => a.price - b.price);
   return missing.find((item) => !item.dream) ?? missing[0] ?? null;
 }

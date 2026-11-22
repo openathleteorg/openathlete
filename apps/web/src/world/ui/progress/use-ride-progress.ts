@@ -3,7 +3,13 @@ import { useWorldProgressQuery, worldKeys } from '@/api/world/world.hooks';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { WorldLeaderboard } from '@openathlete/shared';
+import {
+  WORLD_CATALOGUE,
+  type WorldCompleted,
+  type WorldItem,
+  type WorldLeaderboard,
+  levelOf,
+} from '@openathlete/shared';
 
 import type { IslandRoute } from '../../island/routes';
 import { SegmentTimer, projectedTimeS } from '../../ride/segment-timer';
@@ -21,7 +27,25 @@ export interface RideProgressSummary {
   sparks: number;
   records: SegmentOutcome[];
   badge: boolean;
+  /** The week's goals the ride reached */
+  goals: WorldCompleted[];
+  /** Lifetime Sparks at the start and the end: the level's bar moving */
+  lifetimeBefore: number | null;
+  lifetimeAfter: number | null;
 }
+
+/** What comes up over the ride, one at a time */
+export type Celebration =
+  | { kind: 'level'; key: number; level: number; rewards: WorldItem[] }
+  | { kind: 'goal'; key: number; goal: WorldCompleted };
+
+/** Riding not yet sent with a credit: for the week's challenges */
+interface Riding {
+  ridingS: number;
+  distanceM: number;
+  ascentM: number;
+}
+const NO_RIDING: Riding = { ridingS: 0, distanceM: 0, ascentM: 0 };
 
 /**
  * The ride's progress, as it goes: the segments timed and sent, the
@@ -52,8 +76,63 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
   const badgeWon = useRef(false);
   const [outcome, setOutcome] = useState<SegmentOutcome | null>(null);
   const [badge, setBadge] = useState<{ sparks: number } | null>(null);
+  const riding = useRef<Riding>({ ...NO_RIDING });
+  /** Lifetime Sparks, as last known: the level comes from it */
+  const lifetime = useRef<number | null>(null);
+  const lifetimeAtStart = useRef<number | null>(null);
+  const level = useRef<number | null>(null);
+  const goals = useRef<WorldCompleted[]>([]);
+  const [celebrations, setCelebrations] = useState<Celebration[]>([]);
 
   if (wallet.current === null && progress) wallet.current = progress.sparks;
+  if (lifetime.current === null && progress) {
+    lifetime.current = progress.lifetime;
+    lifetimeAtStart.current = progress.lifetime;
+    level.current = progress.level.level;
+  }
+
+  /**
+   * Sparks earned (or paid) and goals reached, as the server said: a level
+   * crossed comes up with what it opens, each goal with its Sparks
+   */
+  const earned = useCallback(
+    (result: {
+      lifetime?: number;
+      paid?: number;
+      completed?: WorldCompleted[];
+    }) => {
+      if (lifetime.current === null) return;
+      const completed = result.completed ?? [];
+      lifetime.current =
+        result.lifetime ??
+        lifetime.current +
+          (result.paid ?? 0) +
+          completed.reduce((sum, goal) => sum + goal.sparks, 0);
+      const now = levelOf(lifetime.current).level;
+      const shown: Celebration[] = completed.map((goal) => ({
+        kind: 'goal',
+        key: performance.now() + Math.random(),
+        goal,
+      }));
+      goals.current.push(...completed);
+      if (level.current !== null && now > level.current) {
+        const from = level.current;
+        shown.unshift({
+          kind: 'level',
+          key: performance.now(),
+          level: now,
+          rewards: WORLD_CATALOGUE.filter(
+            (item) => item.level && item.level > from && item.level <= now,
+          ),
+        });
+      }
+      level.current = now;
+      if (shown.length) setCelebrations((queue) => [...queue, ...shown]);
+      if (completed.length || shown.length)
+        void queryClient.invalidateQueries({ queryKey: [worldKeys.progress] });
+    },
+    [queryClient],
+  );
 
   // The leaderboards of every segment on the route, once at the start
   useEffect(() => {
@@ -73,22 +152,38 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
 
   const credit = useCallback(() => {
     const due = meter.current.take();
-    if (due <= 0) return;
+    const ridden = riding.current;
+    if (due <= 0 && ridden.ridingS <= 0) return;
+    riding.current = { ...NO_RIDING };
     inFlight.current += due;
-    void WorldAPI.credit(due)
+    void WorldAPI.credit({ sparks: due, ...ridden })
       .then((result) => {
         wallet.current = result.sparks;
         queryClient.setQueryData(
           [worldKeys.progress],
           (old: typeof progress) =>
-            old && { ...old, sparks: result.sparks, lifetime: result.lifetime },
+            old && {
+              ...old,
+              sparks: result.sparks,
+              lifetime: result.lifetime,
+              level: levelOf(result.lifetime),
+            },
         );
+        earned({ lifetime: result.lifetime, completed: result.completed });
       })
-      .catch(() => meter.current.giveBack(due))
+      .catch(() => {
+        meter.current.giveBack(due);
+        // Counted with the next credit
+        riding.current = {
+          ridingS: riding.current.ridingS + ridden.ridingS,
+          distanceM: riding.current.distanceM + ridden.distanceM,
+          ascentM: riding.current.ascentM + ridden.ascentM,
+        };
+      })
       .finally(() => {
         inFlight.current -= due;
       });
-  }, [queryClient]);
+  }, [earned, queryClient]);
 
   const sendEffort = useCallback(
     (placed: SegmentOutcome['placed'], timeMs: number, avgPowerW: number) => {
@@ -113,6 +208,7 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
           wallet.current = result.sparks;
           const done = { ...shown, result };
           bonus.current += result.sparksAwarded;
+          earned({ paid: result.sparksAwarded, completed: result.completed });
           if (result.record) records.current.set(placed.segment.id, done);
           setOutcome((current) => (current?.key === key ? done : current));
         })
@@ -122,15 +218,28 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
           ),
         );
     },
-    [],
+    [earned],
   );
 
-  /** A frame of riding: from (d0, t0) to (d1, t1) at a power */
+  /**
+   * A frame of riding: from (d0, t0) to (d1, t1) at a power, climbing
+   * `climbedM` meanwhile
+   */
   const step = useCallback(
-    (d0: number, d1: number, t0: number, t1: number, powerW: number) => {
+    (
+      d0: number,
+      d1: number,
+      t0: number,
+      t1: number,
+      powerW: number,
+      climbedM: number,
+    ) => {
       const dt = t1 - t0;
       if (dt <= 0) return;
       meter.current.add(dt, powerW, ftpW);
+      riding.current.ridingS += dt;
+      riding.current.distanceM += Math.max(0, d1 - d0);
+      riding.current.ascentM += Math.max(0, climbedM);
       for (const finish of timer.current.update(d0, d1, t0, t1, powerW))
         sendEffort(finish.placed, finish.timeMs, finish.avgPowerW);
       sinceCredit.current += dt;
@@ -153,6 +262,7 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
             if (!result.earned) return;
             badgeWon.current = true;
             bonus.current += result.sparksAwarded;
+            earned({ paid: result.sparksAwarded });
             setBadge({ sparks: result.sparksAwarded });
             void queryClient.invalidateQueries({
               queryKey: [worldKeys.progress],
@@ -163,7 +273,7 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
           });
       }
     },
-    [credit, ftpW, queryClient, route, sendEffort],
+    [credit, earned, ftpW, queryClient, route, sendEffort],
   );
 
   /** The HUD's view now: the segment card, the Sparks */
@@ -219,10 +329,18 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
   /** The ride ends: what is left of the Sparks goes now */
   const finish = useCallback((): RideProgressSummary => {
     credit();
+    const goalSparks = goals.current.reduce((sum, g) => sum + g.sparks, 0);
     return {
-      sparks: meter.current.total + bonus.current,
+      sparks: meter.current.total + bonus.current + goalSparks,
       records: [...records.current.values()],
       badge: badgeWon.current,
+      goals: [...goals.current],
+      lifetimeBefore: lifetimeAtStart.current,
+      // What the last credit, on its way, will bring
+      lifetimeAfter:
+        lifetime.current === null
+          ? null
+          : lifetime.current + meter.current.unsent + inFlight.current,
     };
   }, [credit]);
 
@@ -234,5 +352,10 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
     dismissOutcome: useCallback(() => setOutcome(null), []),
     badge,
     dismissBadge: useCallback(() => setBadge(null), []),
+    celebration: celebrations[0] ?? null,
+    dismissCelebration: useCallback(
+      () => setCelebrations((queue) => queue.slice(1)),
+      [],
+    ),
   };
 }

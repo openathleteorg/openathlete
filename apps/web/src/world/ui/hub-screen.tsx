@@ -93,10 +93,13 @@ export function HubScreen({
   onExit,
   routes,
   onBadges,
+  onWeek,
 }: {
   /** Every route, for the badges */
   routes: IslandRoute[];
   onBadges: () => void;
+  /** Opens the week: streak, challenges, level */
+  onWeek: () => void;
   /** Opens the rider editor */
   onRider: () => void;
   route: IslandRoute;
@@ -170,7 +173,12 @@ export function HubScreen({
 
       <div className="mt-auto pt-10">
         <h1 className="sr-only">{m.world_hub_heading()}</h1>
-        <HubProgress routes={routes} onShop={onRider} onBadges={onBadges} />
+        <HubProgress
+          routes={routes}
+          onShop={onRider}
+          onBadges={onBadges}
+          onWeek={onWeek}
+        />
         <div
           className={cn(
             'grid gap-4 md:items-stretch',

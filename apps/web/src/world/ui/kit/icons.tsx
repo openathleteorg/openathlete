@@ -159,3 +159,70 @@ export const ChevronRightIcon = (props: IconProps) => (
     <path d="m9.5 6 6 6-6 6" {...stroke} strokeWidth={2.4} />
   </Icon>
 );
+export const FlameIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path
+      d="M12 21.5c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.4 3.6-8.3.4 1.8 1.4 3 2.6 3.6-.2-3.3 1.2-6 3.6-8.1.3 3 1.4 4.7 2.6 6.4 1 1.5 1.6 3 1.6 5 0 4-3.2 7.6-7.5 7.6z"
+      {...stroke}
+    />
+    <path
+      d="M12 21.5c-1.7 0-3-1.3-3-3 0-1.8 1.6-2.7 2.3-4.4 1.6 1.1 3.7 2.4 3.7 4.5 0 1.6-1.3 2.9-3 2.9z"
+      {...stroke}
+    />
+  </Icon>
+);
+export const MountainIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M2.5 19.5 9 8l3.6 6.2L15 10.5l6.5 9z" {...stroke} />
+    <path d="m7.4 10.8 1.6 1.4 1.4-1.6" {...stroke} />
+  </Icon>
+);
+export const ClockIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <g {...stroke}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </g>
+  </Icon>
+);
+export const RoadIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <g {...stroke}>
+      <path d="M8 3 4 21M16 3l4 18" />
+      <path d="M12 4v3M12 10.5v3M12 17v3" />
+    </g>
+  </Icon>
+);
+export const CalendarIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <g {...stroke}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+      <path d="m9 15 2 2 4-4" />
+    </g>
+  </Icon>
+);
+export const FlagIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <g {...stroke}>
+      <path d="M5 21V4" />
+      <path d="M5 4.5c4-2 7 2 13 0v9c-6 2-9-2-13 0" />
+    </g>
+  </Icon>
+);
+export const LockIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <g {...stroke}>
+      <rect x="5" y="10.5" width="14" height="10" rx="2.5" />
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+    </g>
+  </Icon>
+);
+export const StarIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path
+      d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"
+      {...stroke}
+    />
+  </Icon>
+);

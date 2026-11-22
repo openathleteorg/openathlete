@@ -2,6 +2,7 @@ import { SPARKS_MAX_PER_MINUTE } from '@openathlete/shared';
 
 import {
   creditCap,
+  heldRiding,
   plausibleEffort,
   plausibleRoute,
   rankOf,
@@ -61,5 +62,30 @@ describe('World rules', () => {
   it('shows riders by first name and initial', () => {
     expect(riderName(' Tristan ', 'Bouillot')).toBe('Tristan B.');
     expect(riderName('Ana', '')).toBe('Ana');
+  });
+
+  it('counts no more riding than the time since the last credit', () => {
+    const now = new Date('2026-11-22T10:00:00Z');
+    const ago = (minutes: number) => new Date(now.getTime() - minutes * 60000);
+    const claim = { ridingS: 600, distanceM: 6000, ascentM: 100 };
+    expect(heldRiding(claim, ago(10), now)).toEqual(claim);
+    // Five minutes since: five minutes of riding, and what they allow
+    expect(heldRiding(claim, ago(5), now)).toEqual({
+      ridingS: 300,
+      distanceM: 6000,
+      ascentM: 100,
+    });
+    expect(
+      heldRiding(
+        { ridingS: 600, distanceM: 90_000, ascentM: 2000 },
+        ago(10),
+        now,
+      ),
+    ).toEqual({ ridingS: 600, distanceM: 15_000, ascentM: 433 });
+    // Never more than the window, nothing before a first credit
+    expect(heldRiding({ ...claim, ridingS: 3600 }, ago(600), now).ridingS).toBe(
+      1800,
+    );
+    expect(heldRiding(claim, null, now).ridingS).toBe(0);
   });
 });

@@ -92,3 +92,45 @@ model WorldEffort {
   @@index([userId, segmentId])
   @@map("world_effort")
 }
+
+/// What a day of riding in World added up to (UTC days), for the weekly
+/// streak and challenges: credited minute by minute, held by the server to
+/// what the time allows
+model WorldRideDay {
+  // fields
+  userId    Int      @map("user_id")
+  day       DateTime @db.Date
+  ridingS   Int      @default(0) @map("riding_s")
+  distanceM Int      @default(0) @map("distance_m")
+  ascentM   Int      @default(0) @map("ascent_m")
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([userId, day])
+  @@map("world_ride_day")
+}
+
+/// A goal reached and paid, once: a challenge of a week, or a week's goal
+model WorldGoal {
+  // primary key
+  worldGoalId Int @id @default(autoincrement()) @map("world_goal_id")
+
+  // fields
+  userId Int    @map("user_id")
+  /// The challenge's id (week:kind:target), or week:<index> for the goal
+  goalId String @map("goal_id")
+  sparks Int
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  reachedAt DateTime @default(now()) @map("reached_at")
+
+  @@unique([userId, goalId])
+  @@map("world_goal")
+}

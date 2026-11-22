@@ -19,6 +19,7 @@ import {
   SPARKS_PER_MINUTE_AT_FTP,
   type WorldItem,
   type WorldItemKind,
+  unlocked,
 } from '@openathlete/shared';
 
 import { LOOK_KEY, itemFor, keepOwned, owns, triedOn } from '../progress/shop';
@@ -61,11 +62,22 @@ const hex = (colour: number) => `#${colour.toString(16).padStart(6, '0')}`;
 interface Shop {
   owned: ReadonlySet<string>;
   balance: number | null;
+  level: number;
 }
 
-/** A lock and the price, on what is not owned yet; gold for the dreams */
+/**
+ * A lock and the price, on what is not owned yet; gold for the dreams; the
+ * level instead, on what the rider's level does not open yet
+ */
 function PriceTag({ item, shop }: { item: WorldItem; shop: Shop }) {
   const affordable = shop.balance !== null && shop.balance >= item.price;
+  if (!unlocked(item, shop.level))
+    return (
+      <span className="inline-flex items-center gap-[3px] rounded-full bg-[rgb(255_209_102/0.16)] px-1.5 py-px text-[10.5px] leading-[15px] font-bold text-[var(--w-sun)] tabular-nums">
+        <LockIcon />
+        {m.world_level_short({ level: item.level! })}
+      </span>
+    );
   return (
     <span
       className={cn(
@@ -104,7 +116,9 @@ const choiceLabel = (
   value: number | string,
 ) => {
   const item = itemFor(kind, value);
-  if (!item || owns(shop.owned, item)) return '';
+  if (!item || owns(shop.owned, item, shop.level)) return '';
+  if (!unlocked(item, shop.level))
+    return ` · ${m.world_level_label({ level: item.level! })}`;
   return ` · ${m.world_shop_locked({ price: item.price })}`;
 };
 
@@ -139,7 +153,8 @@ function Swatches<T extends number>({
     >
       {values.map((colour, index) => {
         const forSale = kind ? itemFor(kind, colour) : null;
-        const locked = forSale && !owns(shop.owned, forSale) ? forSale : null;
+        const locked =
+          forSale && !owns(shop.owned, forSale, shop.level) ? forSale : null;
         return (
           <span
             key={colour}
@@ -202,7 +217,8 @@ function Styles<T extends string>({
     >
       {values.map((style, index) => {
         const forSale = itemFor(kind, style);
-        const locked = forSale && !owns(shop.owned, forSale) ? forSale : null;
+        const locked =
+          forSale && !owns(shop.owned, forSale, shop.level) ? forSale : null;
         const chosen = value === style;
         return (
           <button
@@ -304,7 +320,11 @@ function TryOn({
                   <span className="min-w-0 flex-1 truncate text-[13.5px]">
                     {itemName(item)}
                   </span>
-                  {short !== null && short > 0 ? (
+                  {!unlocked(item, shop.level) ? (
+                    <span className="text-[12px] font-semibold text-[var(--w-sun)]">
+                      {m.world_shop_level({ level: item.level! })}
+                    </span>
+                  ) : short !== null && short > 0 ? (
                     <span className="flex items-center gap-1 text-[12px] text-[var(--w-mute)] tabular-nums">
                       {m.world_shop_short({ sparks: short.toLocaleString() })}
                       <SparkIcon />
@@ -374,6 +394,7 @@ export function RiderEditor({
     () => ({
       owned: new Set(progress?.owned ?? []),
       balance: progress?.sparks ?? null,
+      level: progress?.level.level ?? 1,
     }),
     [progress],
   );
@@ -442,9 +463,10 @@ export function RiderEditor({
   const change = (part: Partial<RiderLook>) =>
     setLook((current) => ({ ...current, ...part }));
   // Only what is owned is kept: what is tried on goes back as it was
-  const keep = (next: RiderLook) => keepOwned(next, settings.look, shop.owned);
+  const keep = (next: RiderLook) =>
+    keepOwned(next, settings.look, shop.owned, shop.level);
   // What was worn before the shop stays worn, bought or not
-  const trying = triedOn(look, shop.owned).filter(
+  const trying = triedOn(look, shop.owned, shop.level).filter(
     (item) => look[LOOK_KEY[item.kind]] !== settings.look[LOOK_KEY[item.kind]],
   );
   const close = (save: boolean) => {
@@ -473,7 +495,9 @@ export function RiderEditor({
               variant="secondary"
               size="sm"
               className={cn(shop.balance === null && 'ml-auto')}
-              onClick={() => setLook(keepOwned(randomLook(), look, shop.owned))}
+              onClick={() =>
+                setLook(keepOwned(randomLook(), look, shop.owned, shop.level))
+              }
             >
               {m.world_rider_random()}
             </WorldButton>

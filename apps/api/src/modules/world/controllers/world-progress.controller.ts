@@ -68,14 +68,14 @@ export class WorldProgressController {
   @ApiOperation({
     summary: 'Credit the Sparks earned riding',
     description:
-      'Credited up to what the time since the last credit can have earned at most (15 a minute, 30 minutes at most).',
+      "Credited up to what the time since the last credit can have earned at most (15 a minute, 30 minutes at most). The riding time, distance and climbing sent with it count toward the week's streak and challenges, held to what that time allows; goals reached are paid at once and listed.",
   })
   @ApiResponse({ status: 201 })
   credit(
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(worldCreditDtoSchema)) body: WorldCreditDto,
   ): Promise<WorldCreditResult> {
-    return this.world.credit(user.userId, body.sparks);
+    return this.world.credit(user.userId, body);
   }
 
   @Get('leaderboards')
