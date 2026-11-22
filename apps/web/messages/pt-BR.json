@@ -2690,7 +2690,6 @@
   "world_disconnect": "Desconectar",
   "world_reconnecting": "Reconectando…",
   "world_connect_failed": "Falha na conexão",
-  "world_unsupported_tacx": "Este rolo só usa Tacx FE-C, ainda não compatível.",
   "world_unsupported_device": "Este dispositivo não oferece o serviço Bluetooth esperado.",
   "world_ride": "Pedalar",
   "world_rider": "Meu ciclista",

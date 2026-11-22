@@ -88,6 +88,7 @@ export class TrainerDirector {
           // ½ρCdA, the factor of V² in the drag force (FTMS 4.16.2.18)
           windResistanceKgM:
             0.5 * airDensity(input.elevationM) * this.rider.cda,
+          massKg: this.rider.massKg,
         },
         gear,
       ),

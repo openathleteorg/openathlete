@@ -1,8 +1,16 @@
 import { CHARACTERISTIC, PROPRIETARY, SERVICE } from './gatt';
+import { CommandPacer } from './pacer';
 import {
   parseCscMeasurement,
   parseCyclingPowerMeasurement,
 } from './parsers/cycling-power';
+import {
+  FecStream,
+  fecTargetPower,
+  fecTrackResistance,
+  fecUserConfiguration,
+  fecWindResistance,
+} from './parsers/fec';
 import {
   FTMS_RESULT,
   type FitnessMachineFeatures,
@@ -18,6 +26,14 @@ import {
   parseSupportedPowerRange,
 } from './parsers/ftms';
 import { parseHeartRateMeasurement } from './parsers/heart-rate';
+import {
+  parseWahooResponse,
+  wahooErg,
+  wahooGrade,
+  wahooSim,
+  wahooUnlock,
+  wahooWindSpeed,
+} from './parsers/wahoo';
 import { crankRate } from './revolutions';
 import type { Characteristic, Peripheral, SensorRole } from './transport';
 
@@ -28,7 +44,8 @@ export interface Reading {
   heartRateBpm?: number;
 }
 
-export type Protocol = 'ftms' | 'cycling-power' | 'csc' | 'heart-rate';
+export type Protocol =
+  'ftms' | 'fe-c' | 'wahoo' | 'cycling-power' | 'csc' | 'heart-rate';
 
 export interface TrainerControl {
   readonly erg: boolean;
@@ -50,7 +67,7 @@ export interface Device {
 }
 
 export class UnsupportedDeviceError extends Error {
-  constructor(readonly reason: 'no-service' | 'tacx-fec') {
+  constructor(readonly reason: 'no-service') {
     super(reason);
   }
 }
@@ -212,6 +229,136 @@ export class FtmsTrainer extends BaseDevice {
   }
 }
 
+/** Typical rider and bike, kg, until the ride says otherwise */
+const DEFAULT_MASS_KG = 84;
+
+/** ms between two FE-C commands: Tacx trainers take about four a second */
+export const FEC_COMMAND_GAP_MS = 250;
+
+/**
+ * Tacx trainers from before FTMS (Flux, Neo, Vortex, Bushido... on older
+ * firmware): ANT+ FE-C pages through Tacx's BLE service, data and control
+ * alike. They do not answer commands over BLE, so they are paced instead.
+ */
+export class FecTrainer extends BaseDevice {
+  private readonly stream = new FecStream();
+  /** Air, rider weight: sent again only when they change */
+  private sentAir = '';
+  private sentMass = 0;
+
+  constructor(peripheral: Peripheral) {
+    super('trainer', 'fe-c', peripheral);
+  }
+
+  async start() {
+    const char = (uuid: string) =>
+      this.peripheral.characteristic(PROPRIETARY.TACX_FEC, uuid);
+    await this.listen(await char(PROPRIETARY.TACX_FEC_NOTIFY), (v) => {
+      for (const reading of this.stream.push(v)) this.readings.emit(reading);
+    });
+    const write = await char(PROPRIETARY.TACX_FEC_WRITE);
+    if (!write) return;
+    const pacer = new CommandPacer(
+      (command) => write.write(command),
+      FEC_COMMAND_GAP_MS,
+    );
+    this.cleanups.push(() => pacer.stop());
+    this.control = {
+      erg: true,
+      simulation: true,
+      powerRange: null,
+      setTargetPower: (watts) => {
+        // Back to SIM later: the air goes out again then
+        this.sentAir = '';
+        pacer.send('road', fecTargetPower(watts));
+      },
+      setSimulation: (params) => {
+        const mass = Math.round(params.massKg ?? DEFAULT_MASS_KG);
+        if (mass !== this.sentMass) {
+          this.sentMass = mass;
+          pacer.send('rider', fecUserConfiguration(mass));
+        }
+        const air = `${params.windResistanceKgM.toFixed(3)}/${params.windSpeedMs.toFixed(1)}`;
+        if (air !== this.sentAir) {
+          this.sentAir = air;
+          pacer.send(
+            'air',
+            fecWindResistance(params.windResistanceKgM, params.windSpeedMs),
+          );
+        }
+        pacer.send('road', fecTrackResistance(params.gradePercent, params.crr));
+      },
+    };
+  }
+}
+
+/**
+ * KICKRs and other Wahoo trainers from before FTMS: Cycling Power for the
+ * data, Wahoo's own characteristic inside it for ERG and SIM. It answers
+ * each command, so the next one waits for the answer.
+ */
+export class WahooTrainer extends BaseDevice {
+  private readonly cadence = crankRate();
+  private sentSim = '';
+
+  constructor(
+    peripheral: Peripheral,
+    private readonly clock: Clock = defaultClock,
+  ) {
+    super('trainer', 'wahoo', peripheral);
+  }
+
+  async start() {
+    const char = (uuid: string) =>
+      this.peripheral.characteristic(SERVICE.CYCLING_POWER, uuid);
+    await this.listen(
+      await char(CHARACTERISTIC.CYCLING_POWER_MEASUREMENT),
+      (v) => {
+        const data = parseCyclingPowerMeasurement(v);
+        const reading: Reading = { powerW: data.powerW };
+        if (data.crank)
+          reading.cadenceRpm = this.cadence.push(data.crank, this.clock()) * 60;
+        this.readings.emit(reading);
+      },
+    );
+    const control = await char(PROPRIETARY.WAHOO_TRAINER);
+    if (!control) return;
+    const pacer = new CommandPacer((command) => control.write(command), 1000);
+    this.cleanups.push(() => pacer.stop());
+    // Answers come as notifications: they must be on before the first write
+    this.cleanups.push(
+      await control.subscribe((v) => {
+        if (parseWahooResponse(v)) pacer.answered();
+      }),
+    );
+    pacer.sendFirst(wahooUnlock());
+    this.control = {
+      erg: true,
+      simulation: true,
+      powerRange: null,
+      setTargetPower: (watts) => {
+        this.sentSim = '';
+        pacer.send('road', wahooErg(watts));
+      },
+      setSimulation: (params) => {
+        const sim = wahooSim(
+          params.massKg ?? DEFAULT_MASS_KG,
+          params.crr,
+          params.windResistanceKgM,
+        );
+        const key = sim.join(',');
+        // The mode switch, then the road inside it
+        if (key !== this.sentSim) {
+          this.sentSim = key;
+          pacer.sendFirst(sim);
+          pacer.send('wind', wahooWindSpeed(params.windSpeedMs));
+        }
+        pacer.send('road', wahooGrade(params.gradePercent));
+      },
+    };
+  }
+}
+
 /** Cycling Power: power, and cadence from the crank revolutions */
 export class PowerMeter extends BaseDevice {
   private readonly cadence = crankRate();
@@ -290,8 +437,9 @@ export class HeartRateMonitor extends BaseDevice {
 
 /**
  * Picks the protocol a device speaks for the role it was chosen for. A
- * trainer prefers FTMS, the only standard with control; one with Cycling
- * Power alone is read-only until its proprietary protocol is supported.
+ * trainer prefers FTMS, the standard; then Tacx's FE-C and Wahoo's own
+ * control, for the trainers from before it; Cycling Power alone is read
+ * only.
  */
 export async function createDevice(
   role: SensorRole,
@@ -299,17 +447,31 @@ export async function createDevice(
   clock: Clock = defaultClock,
 ): Promise<Device> {
   const has = (service: string) => peripheral.hasService(service);
-  let device: FtmsTrainer | PowerMeter | CadenceSensor | HeartRateMonitor;
+  let device:
+    | FtmsTrainer
+    | FecTrainer
+    | WahooTrainer
+    | PowerMeter
+    | CadenceSensor
+    | HeartRateMonitor;
   if (role === 'heartRate') {
     device = new HeartRateMonitor(peripheral);
   } else if (role === 'trainer' && (await has(SERVICE.FITNESS_MACHINE))) {
     device = new FtmsTrainer(peripheral);
+  } else if (role === 'trainer' && (await has(PROPRIETARY.TACX_FEC))) {
+    device = new FecTrainer(peripheral);
+  } else if (
+    role === 'trainer' &&
+    (await peripheral.characteristic(
+      SERVICE.CYCLING_POWER,
+      PROPRIETARY.WAHOO_TRAINER,
+    ))
+  ) {
+    device = new WahooTrainer(peripheral, clock);
   } else if (role === 'cadence' && (await has(SERVICE.CYCLING_SPEED_CADENCE))) {
     device = new CadenceSensor(peripheral, clock);
   } else if (await has(SERVICE.CYCLING_POWER)) {
     device = new PowerMeter(role, peripheral, clock);
-  } else if (role === 'trainer' && (await has(PROPRIETARY.TACX_FEC))) {
-    throw new UnsupportedDeviceError('tacx-fec');
   } else {
     throw new UnsupportedDeviceError('no-service');
   }

@@ -2690,7 +2690,6 @@
   "world_disconnect": "Trennen",
   "world_reconnecting": "Verbinde erneut…",
   "world_connect_failed": "Verbindung fehlgeschlagen",
-  "world_unsupported_tacx": "Dieser Trainer spricht nur Tacx FE-C, das noch nicht unterstützt wird.",
   "world_unsupported_device": "Dieses Gerät bietet den erwarteten Bluetooth-Dienst nicht.",
   "world_ride": "Losfahren",
   "world_rider": "Mein Fahrer",

@@ -30,13 +30,18 @@ Multiplayer comes next.
 
 ## Protocols
 
-| Protocol                                 | Status                                     |
-| ---------------------------------------- | ------------------------------------------ |
-| FTMS (0x1826): data, ERG, SIM            | Done                                       |
-| Cycling Power (0x1818)                   | Done (read-only for trainers without FTMS) |
-| Cycling Speed and Cadence (0x1816)       | Cadence done                               |
-| Heart Rate (0x180D)                      | Done                                       |
-| Wahoo legacy control, Tacx FE-C over BLE | Detected, not driven yet                   |
+| Protocol                                       | Status                                               |
+| ---------------------------------------------- | ---------------------------------------------------- |
+| FTMS (0x1826): data, ERG, SIM                  | Done                                                 |
+| Tacx FE-C over BLE (6E40FEC1): data, ERG, SIM  | Done, paced at 4 commands a second (no answers)      |
+| Wahoo control (A026E005, inside Cycling Power) | Done: ERG and SIM, for KICKRs from before FTMS       |
+| Cycling Power (0x1818)                         | Done (read-only for trainers with none of the above) |
+| Cycling Speed and Cadence (0x1816)             | Cadence done                                         |
+| Heart Rate (0x180D)                            | Done                                                 |
+
+A trainer prefers FTMS, then FE-C, then Wahoo's control. FE-C and Wahoo
+were written from their published or long-used byte layouts and tested
+against fakes: they still need a ride on a real Flux and an old KICKR.
 
 Speed always comes from the physics, never from the trainer: every trainer
 gives the same speed for the same power and weight.

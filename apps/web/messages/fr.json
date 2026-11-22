@@ -2690,7 +2690,6 @@
   "world_disconnect": "Déconnecter",
   "world_reconnecting": "Reconnexion…",
   "world_connect_failed": "Échec de la connexion",
-  "world_unsupported_tacx": "Ce home trainer ne parle que Tacx FE-C, pas encore pris en charge.",
   "world_unsupported_device": "Cet appareil ne propose pas le service Bluetooth attendu.",
   "world_ride": "Rouler",
   "world_rider": "Mon cycliste",

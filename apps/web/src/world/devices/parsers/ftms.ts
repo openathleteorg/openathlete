@@ -167,6 +167,11 @@ export interface SimulationParameters {
    * squared air speed in the drag force (FTMS 4.16.2.18)
    */
   windResistanceKgM: number;
+  /**
+   * Rider and bike, kg: FTMS leaves the weight to the trainer, the older
+   * protocols ask for it
+   */
+  massKg?: number;
 }
 
 /**

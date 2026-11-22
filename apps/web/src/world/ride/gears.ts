@@ -1,3 +1,5 @@
+import type { SimulationParameters } from '../devices/parsers/ftms';
+
 /**
  * Virtual gears, as Zwift's and Wahoo's virtual shifting: the rider shifts
  * on the screen or the keyboard, and the trainer resists as if the bike's
@@ -29,12 +31,7 @@ export function gearRatio(gear: number): number {
 export const clampGear = (gear: number) =>
   Math.min(GEAR_COUNT, Math.max(1, Math.round(gear)));
 
-export interface SimulationParameters {
-  windSpeedMs: number;
-  gradePercent: number;
-  crr: number;
-  windResistanceKgM: number;
-}
+export type { SimulationParameters };
 
 /** What the trainer is told in a gear (see above); grades held to ±25 % */
 export function geared(

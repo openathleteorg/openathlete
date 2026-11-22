@@ -36,8 +36,16 @@ const CARDS: {
   },
 ];
 
+/** The control protocols, named: the rider knows then their trainer is driven */
+const PROTOCOL_NAMES: Partial<
+  Record<NonNullable<SensorSlot['protocol']>, string>
+> = {
+  ftms: 'FTMS',
+  'fe-c': 'FE-C',
+  wahoo: 'Wahoo',
+};
+
 function slotError(slot: SensorSlot): string {
-  if (slot.error === 'tacx-fec') return m.world_unsupported_tacx();
   if (slot.error === 'no-service') return m.world_unsupported_device();
   if (slot.error === 'disconnected') return m.world_sensor_lost();
   if (slot.error === 'unsupported')
@@ -81,7 +89,7 @@ function SensorCard({ role, icon, color, unit }: (typeof CARDS)[number]) {
 
   let who: ReactNode;
   if (connected)
-    who = [slot.name, slot.protocol === 'ftms' ? 'FTMS' : null]
+    who = [slot.name, slot.protocol && PROTOCOL_NAMES[slot.protocol]]
       .filter(Boolean)
       .join(' · ');
   else if (searching) who = m.world_searching_hint();

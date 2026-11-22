@@ -41,13 +41,14 @@ export const CHARACTERISTIC = {
 /**
  * Proprietary services, listed so the browser lets us reach them
  * (Web Bluetooth only exposes services named in `optionalServices`).
- * Their protocols come in later steps; they are only detected for now.
  */
 export const PROPRIETARY = {
   /** Tacx FE-C over BLE: ANT+ FE-C pages through a Nordic UART-like service */
   TACX_FEC: '6e40fec1-b5a3-f393-e0a9-e50e24dcca9e',
-  TACX_FEC_RX: '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e',
-  TACX_FEC_TX: '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e',
+  /** The trainer's pages, notified */
+  TACX_FEC_NOTIFY: '6e40fec2-b5a3-f393-e0a9-e50e24dcca9e',
+  /** Commands, written */
+  TACX_FEC_WRITE: '6e40fec3-b5a3-f393-e0a9-e50e24dcca9e',
   /** Wahoo trainer control, a characteristic inside Cycling Power */
   WAHOO_TRAINER: 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b',
 } as const;

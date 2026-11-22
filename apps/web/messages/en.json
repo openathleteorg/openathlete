@@ -2690,7 +2690,6 @@
   "world_disconnect": "Disconnect",
   "world_reconnecting": "Reconnecting…",
   "world_connect_failed": "Connection failed",
-  "world_unsupported_tacx": "This trainer only speaks Tacx FE-C, which is not supported yet.",
   "world_unsupported_device": "This device does not offer the expected Bluetooth service.",
   "world_ride": "Ride",
   "world_rider": "My rider",
