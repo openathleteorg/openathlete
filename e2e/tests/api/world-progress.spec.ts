@@ -42,8 +42,6 @@ test('opens the wallet, sells, ranks and awards a badge', async ({
   const effort = await post('efforts', {
     segmentId: SPRINT,
     timeMs: 31_000,
-    distanceM: 300,
-    gainM: 0,
     avgPowerW: 420,
   });
   expect(effort.status(), await effort.text()).toBe(201);
@@ -54,8 +52,6 @@ test('opens the wallet, sells, ranks and awards a badge', async ({
       await post('efforts', {
         segmentId: SPRINT,
         timeMs: 10_000,
-        distanceM: 300,
-        gainM: 0,
         avgPowerW: 420,
       })
     ).status(),
@@ -72,7 +68,6 @@ test('opens the wallet, sells, ranks and awards a badge', async ({
   // The harbour loop ridden in full: its badge, once
   const ride = {
     routeId: 'harbour',
-    lengthM: 5300,
     distanceM: 5310,
     movingS: 600,
   };

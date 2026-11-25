@@ -1,8 +1,14 @@
+import {
+  useWorldProgressQuery,
+  useWorldRenameMutation,
+} from '@/api/world/world.hooks';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useId, useState } from 'react';
+
+import { WORLD_NICKNAME_MAX, worldNameDtoSchema } from '@openathlete/shared';
 
 import {
   type Light,
@@ -47,6 +53,66 @@ function Row({
       </div>
       <div className="min-w-0">{children(id)}</div>
     </div>
+  );
+}
+
+/**
+ * The name the other riders read, on the road and the leaderboards: the
+ * first name and the initial of the last unless the rider writes another
+ */
+function NameRow() {
+  const { data } = useWorldProgressQuery();
+  const rename = useWorldRenameMutation();
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? data?.nickname ?? '';
+  const typed = value.trim();
+  const valid =
+    typed === '' || worldNameDtoSchema.safeParse({ nickname: typed }).success;
+  const changed = typed !== (data?.nickname ?? '');
+  const save = () => {
+    if (!valid || !changed) return;
+    rename.mutate(typed === '' ? null : typed, {
+      onSuccess: () => setDraft(null),
+    });
+  };
+  return (
+    <Row
+      title={m.world_setting_name()}
+      detail={
+        rename.isError
+          ? m.world_setting_name_failed()
+          : m.world_setting_name_detail({ name: data?.name ?? '' })
+      }
+    >
+      {(labelId) => (
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <input
+            aria-labelledby={labelId}
+            aria-invalid={!valid}
+            value={value}
+            maxLength={WORLD_NICKNAME_MAX}
+            placeholder={m.world_setting_name_placeholder()}
+            autoComplete="off"
+            onChange={(event) => setDraft(event.target.value)}
+            className="min-w-0 flex-1 rounded-full border-2 border-transparent bg-[var(--w-surface-2)] px-4 py-2 text-sm font-semibold text-[var(--w-text)] outline-none placeholder:font-normal placeholder:text-[var(--w-mute)] focus:border-[var(--w-sky)] aria-[invalid=true]:border-[var(--w-coral)]"
+          />
+          <WorldButton
+            type="submit"
+            variant="secondary"
+            size="sm"
+            disabled={!valid || !changed || rename.isPending}
+          >
+            {m.world_setting_name_save()}
+          </WorldButton>
+        </form>
+      )}
+    </Row>
   );
 }
 
@@ -298,6 +364,7 @@ export function SettingsPanel({
                 </Row>
               </Tabs.Content>
               <Tabs.Content value="avatar">
+                <NameRow />
                 <Row title={m.world_rider()} detail={m.world_rider_detail()}>
                   {(labelId) => (
                     <WorldButton

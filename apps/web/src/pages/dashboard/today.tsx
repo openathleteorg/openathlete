@@ -41,6 +41,7 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
 import { WorldTodayCard } from '@/world/brand/world-today-card';
 import { isRideableSession, isWorldAvailable } from '@/world/can-ride';
 import {
@@ -163,6 +164,7 @@ const List = ({ children }: { children: React.ReactNode }) => (
 
 /** What matters now: today's session, form, the week and the next race. */
 function TodayScreen() {
+  const world = useWorldEntry();
   const { data: me } = useGetMeQuery();
   const { data: athlete } = useGetMyAthleteQuery();
   const athleteId = athlete?.athleteId;
@@ -209,13 +211,14 @@ function TodayScreen() {
   );
   const todayEvents = shown.filter((event) => isSameDay(event.startDate, now));
   // Bike days, where the browser can reach a trainer: World is one tap away
-  const ride = isWorldAvailable()
-    ? todayEvents.find(
-        (event): event is TrainingEvent =>
-          event.type === EVENT_TYPE.TRAINING &&
-          isRideableSession(event.sport, event.workout?.steps.length ?? 0),
-      )
-    : undefined;
+  const ride =
+    world.open && isWorldAvailable()
+      ? todayEvents.find(
+          (event): event is TrainingEvent =>
+            event.type === EVENT_TYPE.TRAINING &&
+            isRideableSession(event.sport, event.workout?.steps.length ?? 0),
+        )
+      : undefined;
   const coming = shown
     .filter(
       (event) =>

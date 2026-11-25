@@ -1,4 +1,5 @@
-import { type RefObject, useEffect, useState } from 'react';
+import { reportError } from '@/utils/error-monitoring';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 import {
   type IslandData,
@@ -93,6 +94,29 @@ const QUALITY: Record<Quality, Partial<RenderOptions>> = {
 };
 
 /**
+ * A canvas whose WebGL context the browser took back (the tab slept, the
+ * graphics driver restarted, the memory ran out): the picture is frozen
+ * for good unless everything is built again. The world goes on without 3D
+ * instead, the ride untouched.
+ */
+function useContextLoss(
+  canvas: RefObject<HTMLCanvasElement | null>,
+  broken: RefObject<(() => void) | undefined>,
+) {
+  useEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const lost = (event: Event) => {
+      event.preventDefault();
+      reportError(new Error('World: WebGL context lost'));
+      broken.current?.();
+    };
+    element.addEventListener('webglcontextlost', lost);
+    return () => element.removeEventListener('webglcontextlost', lost);
+  });
+}
+
+/**
  * The island's renderer on the page's canvas, for every screen: the hub and
  * the pairing show the world too. Rebuilt when the quality changes; null
  * when WebGL is missing, and the screens go on over the plain background.
@@ -102,9 +126,14 @@ export function useWorldRenderer(
   island: IslandData | null,
   quality: Quality | null,
   route: IslandRoute | null,
+  /** The 3D cannot be drawn (no WebGL, or its context lost): go on without */
+  onBroken?: () => void,
 ) {
   const [renderer, setRenderer] = useState<IslandRenderer | null>(null);
   const [failed, setFailed] = useState(false);
+  const broken = useRef(onBroken);
+  broken.current = onBroken;
+  useContextLoss(canvas, broken);
 
   useEffect(() => {
     if (quality === null) updateSettings({ quality: defaultQuality() });
@@ -133,8 +162,10 @@ export function useWorldRenderer(
           buildKit(),
           getSettings().look,
         );
-      } catch {
+      } catch (error) {
+        reportError(error);
         setFailed(true);
+        broken.current?.();
         return;
       }
       const made = instance;
@@ -184,9 +215,14 @@ export function useShowcase(
   quality: Quality | null,
   look: RiderLook,
   active: boolean,
+  /** The 3D cannot be drawn (no WebGL, or its context lost): go on without */
+  onBroken?: () => void,
 ) {
   const [stage, setStage] = useState<ShowcaseStage | null>(null);
   const [failed, setFailed] = useState(false);
+  const broken = useRef(onBroken);
+  broken.current = onBroken;
+  useContextLoss(canvas, broken);
   useEffect(() => {
     const element = canvas.current;
     if (!element || quality === null || !active) return;
@@ -202,8 +238,10 @@ export function useShowcase(
           getSettings().look,
           quality === 'high' ? 2 : quality === 'standard' ? 1.5 : 1,
         );
-      } catch {
+      } catch (error) {
+        reportError(error);
         setFailed(true);
+        broken.current?.();
         return;
       }
       const made = instance;

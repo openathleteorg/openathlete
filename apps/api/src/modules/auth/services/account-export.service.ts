@@ -90,7 +90,12 @@ export class AccountExportService {
     write('world', {
       wallet: await this.prisma.worldWallet.findUnique({
         where: { userId },
-        select: { sparks: true, lifetime: true, createdAt: true },
+        select: {
+          sparks: true,
+          lifetime: true,
+          nickname: true,
+          createdAt: true,
+        },
       }),
       items: await this.prisma.worldPurchase.findMany({
         where: { userId },

@@ -8,8 +8,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import {
+  Feature,
   type WorldBadgeDto,
   type WorldBadgeResult,
   type WorldCreditDto,
@@ -17,6 +19,7 @@ import {
   type WorldEffortDto,
   type WorldEffortResult,
   type WorldLeaderboard,
+  type WorldNameDto,
   type WorldProgress,
   type WorldPurchaseDto,
   type WorldStartDto,
@@ -24,18 +27,23 @@ import {
   worldCreditDtoSchema,
   worldEffortDtoSchema,
   worldLeaderboardQuerySchema,
+  worldNameDtoSchema,
   worldPurchaseDtoSchema,
   worldStartDtoSchema,
 } from '@openathlete/shared';
 
+import { RATE_LIMITS } from 'src/common/security/rate-limits';
 import { JwtUser } from 'src/modules/auth/decorators';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 
+import { RequireFeature } from '../../subscription/decorators/require-feature.decorator';
+import { FeatureAccessGuard } from '../../subscription/guards/feature-access.guard';
 import { WorldProgressService } from '../services/world-progress.service';
 
 @ApiTags('World')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(AuthGuard('jwt'), FeatureAccessGuard)
+@RequireFeature(Feature.WORLD)
 @Controller('world')
 export class WorldProgressController {
   constructor(private readonly world: WorldProgressService) {}
@@ -51,6 +59,7 @@ export class WorldProgressController {
   }
 
   @Post('progress/start')
+  @Throttle(RATE_LIMITS.worldProgress)
   @ApiOperation({
     summary: 'Set up World progress on the first visit',
     description:
@@ -64,7 +73,23 @@ export class WorldProgressController {
     return this.world.start(user.userId, body.wearing);
   }
 
+  @Post('name')
+  @Throttle(RATE_LIMITS.worldProgress)
+  @ApiOperation({
+    summary: 'Choose the name shown to the other riders',
+    description:
+      'On the road and the leaderboards, in place of the first name and the initial of the last. Null goes back to that default.',
+  })
+  @ApiResponse({ status: 201 })
+  rename(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(worldNameDtoSchema)) body: WorldNameDto,
+  ): Promise<WorldProgress> {
+    return this.world.rename(user.userId, body.nickname);
+  }
+
   @Post('sparks')
+  @Throttle(RATE_LIMITS.worldProgress)
   @ApiOperation({
     summary: 'Credit the Sparks earned riding',
     description:
@@ -94,6 +119,7 @@ export class WorldProgressController {
   }
 
   @Post('efforts')
+  @Throttle(RATE_LIMITS.worldProgress)
   @ApiOperation({
     summary: 'Record a segment ridden',
     description:
@@ -109,6 +135,7 @@ export class WorldProgressController {
   }
 
   @Post('badges')
+  @Throttle(RATE_LIMITS.worldProgress)
   @ApiOperation({
     summary: "Claim a route's badge",
     description: 'Once per route ridden in full; the first time earns Sparks.',
@@ -122,6 +149,7 @@ export class WorldProgressController {
   }
 
   @Post('shop/purchase')
+  @Throttle(RATE_LIMITS.worldProgress)
   @ApiOperation({
     summary: 'Buy an item of the World shop with Sparks',
   })

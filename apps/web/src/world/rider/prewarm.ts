@@ -10,9 +10,15 @@ import { buildRider } from './rider';
  * loading screen, twelve seconds of it on a first visit.
  *
  * One model at a time, each when the page is at rest, so the menu stays
- * alive between them. Returns how to stop: the ride has begun, the look
- * has changed.
+ * alive between them; and never while the rider is using the menu (a
+ * model holds the page for up to a second: a click in that second would
+ * feel stuck), only once their hand has been still for a moment. Returns
+ * how to stop: the ride has begun, the look has changed.
  */
+/** A model is built only this long after the last click, key or scroll, ms */
+const QUIET_MS = 1200;
+const INPUTS = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const;
+
 export function prewarmModels(look: RiderLook): () => void {
   const spec = riderSpecOf(look);
   const bike = bikeSpecOf(look);
@@ -31,6 +37,13 @@ export function prewarmModels(look: RiderLook): () => void {
   ];
   let stopped = false;
   let handle = 0;
+  let waiting = 0;
+  let lastInput = -Infinity;
+  const touched = () => {
+    lastInput = performance.now();
+  };
+  for (const type of INPUTS)
+    window.addEventListener(type, touched, { passive: true });
   const idle =
     typeof requestIdleCallback === 'function'
       ? (run: () => void) => requestIdleCallback(run, { timeout: 2500 })
@@ -39,10 +52,21 @@ export function prewarmModels(look: RiderLook): () => void {
     typeof cancelIdleCallback === 'function'
       ? cancelIdleCallback
       : window.clearTimeout;
+  const done = () => {
+    for (const type of INPUTS) window.removeEventListener(type, touched);
+  };
   const next = () => {
     if (stopped) return;
-    const task = tasks.shift();
-    if (!task) return;
+    if (!tasks.length) return done();
+    // The rider is busy with the menu: later
+    const quietFor = performance.now() - lastInput;
+    if (quietFor < QUIET_MS) {
+      waiting = window.setTimeout(() => {
+        handle = idle(next);
+      }, QUIET_MS - quietFor);
+      return;
+    }
+    const task = tasks.shift()!;
     try {
       task();
     } catch {
@@ -54,5 +78,7 @@ export function prewarmModels(look: RiderLook): () => void {
   return () => {
     stopped = true;
     cancel(handle);
+    window.clearTimeout(waiting);
+    done();
   };
 }

@@ -4,6 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  SPARKS_CREDIT_WINDOW_MIN,
+  SPARKS_MAX_PER_MINUTE,
   WORLD_CATALOGUE,
   type WorldCompleted,
   type WorldItem,
@@ -27,6 +29,9 @@ import type { SegmentHud, SegmentOutcome } from './segment-panel';
 const AHEAD_M = 800;
 /** Sparks go to the server this often, s */
 const CREDIT_EVERY_S = 60;
+/** What one credit carries at most: the server's window */
+const CREDIT_MAX_RIDING_S = SPARKS_CREDIT_WINDOW_MIN * 60;
+const CREDIT_MAX_SPARKS = SPARKS_CREDIT_WINDOW_MIN * SPARKS_MAX_PER_MINUTE;
 
 /** What the ride earned, for its summary */
 export interface RideProgressSummary {
@@ -159,10 +164,24 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
   }, [route]);
 
   const credit = useCallback(() => {
-    const due = meter.current.take();
-    const ridden = riding.current;
+    // No more than the server takes at once: after a while offline the
+    // rest goes with the next credits, instead of being refused whole
+    const taken = meter.current.take();
+    const due = Math.min(taken, CREDIT_MAX_SPARKS);
+    meter.current.giveBack(taken - due);
+    const all = riding.current;
+    const share = Math.min(1, CREDIT_MAX_RIDING_S / Math.max(all.ridingS, 1));
+    const ridden = {
+      ridingS: all.ridingS * share,
+      distanceM: all.distanceM * share,
+      ascentM: all.ascentM * share,
+    };
     if (due <= 0 && ridden.ridingS <= 0) return;
-    riding.current = { ...NO_RIDING };
+    riding.current = {
+      ridingS: all.ridingS - ridden.ridingS,
+      distanceM: all.distanceM - ridden.distanceM,
+      ascentM: all.ascentM - ridden.ascentM,
+    };
     inFlight.current += due;
     void WorldAPI.credit({ sparks: due, ...ridden })
       .then((result) => {
@@ -209,8 +228,6 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
       void WorldAPI.effort({
         segmentId: placed.segment.id,
         timeMs,
-        distanceM: placed.segment.lengthM,
-        gainM: placed.segment.gainM,
         avgPowerW,
       })
         .then((result) => {
@@ -250,7 +267,9 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
       const dt = t1 - t0;
       if (dt <= 0) return;
       meter.current.add(dt, powerW, ftpW);
-      riding.current.ridingS += dt;
+      // Riding is pedalling or rolling: a bike left standing counts for
+      // nothing toward the week
+      if (powerW > 0 || d1 > d0) riding.current.ridingS += dt;
       riding.current.distanceM += Math.max(0, d1 - d0);
       riding.current.ascentM += Math.max(0, climbedM);
       for (const finish of timer.current.update(d0, d1, t0, t1, powerW))
@@ -268,7 +287,6 @@ export function useRideProgress(route: IslandRoute, ftpW: number | null) {
           routeId: route.definition.id,
           distanceM: d1,
           movingS: t1,
-          lengthM: length,
         })
           .then((result) => {
             wallet.current = result.sparks;

@@ -17,6 +17,7 @@ import {
 } from '@nestjs/websockets';
 
 import {
+  Feature,
   WORLD_TICK_MS,
   worldJoinDtoSchema,
   worldStateDtoSchema,
@@ -24,12 +25,15 @@ import {
 
 import { corsOriginValidator } from 'src/common/utils/cors.util';
 import { WsJwtAuthGuard } from 'src/modules/messages/guards/ws-jwt-auth.guard';
-import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { FeatureAccessService } from '../../subscription/services/feature-access.service';
 import { WebSocketRedisService } from '../../websocket/websocket-redis.service';
+import { WorldProgressService } from '../services/world-progress.service';
 import { WorldRooms } from '../services/world-rooms';
 
 const room = (routeId: string) => `world:${routeId}`;
+/** A rider changes route at most this often, ms: each join reads the database */
+const JOIN_EVERY_MS = 2000;
 
 /**
  * OpenAthlete World's riders seeing each other. A rider joins a route's
@@ -60,7 +64,8 @@ export class WorldGateway
 
   constructor(
     private readonly webSocketRedisService: WebSocketRedisService,
-    private readonly prisma: PrismaService,
+    private readonly progress: WorldProgressService,
+    private readonly features: FeatureAccessService,
   ) {}
 
   onModuleInit() {
@@ -95,15 +100,14 @@ export class WorldGateway
     const parsed = worldJoinDtoSchema.safeParse(body);
     const user = client.data.user as { userId: number } | undefined;
     if (!parsed.success || !user) return { ok: false };
-    const person = await this.prisma.user.findUnique({
-      where: { userId: user.userId },
-      select: { firstName: true, lastName: true },
-    });
-    if (!person) return { ok: false };
-    const name = [person.firstName.trim(), person.lastName.trim().charAt(0)]
-      .filter(Boolean)
-      .join(' ')
-      .concat(person.lastName.trim() ? '.' : '');
+    const now = Date.now();
+    const lastJoin = (client.data.worldJoinAt as number | undefined) ?? 0;
+    if (now - lastJoin < JOIN_EVERY_MS) return { ok: false };
+    client.data.worldJoinAt = now;
+    if (!(await this.features.can(user.userId, Feature.WORLD)))
+      return { ok: false };
+    const name = await this.progress.shownName(user.userId);
+    if (name === null) return { ok: false };
     for (const joined of client.rooms)
       if (joined.startsWith('world:')) await client.leave(joined);
     const id = randomUUID().slice(0, 8);

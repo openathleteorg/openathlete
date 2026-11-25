@@ -1,7 +1,12 @@
+import { LockedPanel } from '@/components/supporter-perks/locks';
 import { AuthGuard } from '@/guards';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldErrorBoundary } from '@/world/brand/world-error';
 import { WorldFallback } from '@/world/brand/world-fallback';
-import { Suspense, lazy } from 'react';
-import type { RouteObject } from 'react-router-dom';
+import { type ReactNode, Suspense, lazy } from 'react';
+import { Navigate, type RouteObject } from 'react-router-dom';
+
+import { Feature } from '@openathlete/shared';
 
 import { WORLD_PATH } from '../paths';
 
@@ -26,15 +31,41 @@ const Garage = import.meta.env.DEV
   ? lazy(() => import('@/world/rider/garage'))
   : null;
 
+/**
+ * World's door: shut on phones, tablets and in the apps (a link kept from
+ * a computer leads home), locked with its paywall for who may not ride yet
+ */
+function WorldDoor({ children }: { children: ReactNode }) {
+  const entry = useWorldEntry();
+  if (!entry.shown) return <Navigate to="/" replace />;
+  // The rights are the API's to say: no world flashing before a lock
+  if (entry.isLoading) return <WorldFallback />;
+  if (entry.locked)
+    return (
+      <main className="flex min-h-dvh items-center justify-center p-6">
+        <LockedPanel
+          feature={Feature.WORLD}
+          place="world_page"
+          className="max-w-md"
+        />
+      </main>
+    );
+  return <>{children}</>;
+}
+
 /** World takes the whole screen, like the session player */
 export const worldRoutes: RouteObject[] = [
   {
     path: WORLD_PATH,
     element: (
       <AuthGuard>
-        <Suspense fallback={<WorldFallback />}>
-          <WorldPage />
-        </Suspense>
+        <WorldDoor>
+          <WorldErrorBoundary>
+            <Suspense fallback={<WorldFallback />}>
+              <WorldPage />
+            </Suspense>
+          </WorldErrorBoundary>
+        </WorldDoor>
       </AuthGuard>
     ),
   },

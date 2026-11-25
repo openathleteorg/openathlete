@@ -53,7 +53,17 @@ Rules and numbers live in `libs/shared` (`world-progress.dto.ts`,
 `world-goals.ts`); the API decides, the game shows.
 
 - **Sparks**: earned by effort (10 a minute at FTP), records and badges;
-  credited every minute, capped by the time since the last credit.
+  credited every minute, capped by the time since the last credit and by
+  the day (4000). A badge pays by its route's length (100 to 600); a record
+  already held pays again only when beaten by 1 %.
+- **What the server knows of the island**: each route's length and each
+  segment's length and gain, in `world-catalogue.generated.ts`, written by
+  `scripts/world-catalogue.ts` from the baked roads. A route or a segment
+  not in it earns nothing, and a time is judged against these lengths,
+  never a client's. Run the script after a bake; a test fails otherwise.
+- **The pace** (simulated for 1, 3, 6 and 10 hours a week): a first colour
+  at once, something every week or two at 3 hours a week, the dream items
+  in one to three months, the whole shop in about half a year.
 - **Level**: from the lifetime Sparks, 1 to 50. Some items open at a
   level, and each of a dozen levels gives a colour no Spark buys.
 - **Week** (ISO weeks, UTC): two days of 15 minutes or more keep the streak
@@ -62,7 +72,17 @@ Rules and numbers live in `libs/shared` (`world-progress.dto.ts`,
   climbing come with each credit, held to what that time allows; climbs and
   sprints come from the segment times.
 
+## Who sees World
+
+A desktop beta. `can-ride.ts` hides it on phones, tablets and in the iOS
+and Android apps (`isWorldHidden`); elsewhere `Feature.WORLD` decides
+(`brand/use-world-entry.ts`): Supporters first on an instance that sells
+subscriptions, everyone on one that does not. The API holds the same line
+on `/world/*` and on joining a route's room.
+
 ## In the iOS and Android apps
+
+Hidden for now (see above); what follows is ready for the day it opens.
 
 Their web views have no Web Bluetooth: `devices/native-bluetooth.ts` speaks
 to `@capacitor-community/bluetooth-le` instead, under the same drivers.

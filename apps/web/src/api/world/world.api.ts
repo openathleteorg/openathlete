@@ -21,6 +21,11 @@ export class WorldAPI {
     return (await client.post(routes.world.start, { wearing })).data;
   }
 
+  /** The name shown to the other riders; null for the default */
+  static async rename(nickname: string | null): Promise<WorldProgress> {
+    return (await client.post(routes.world.name, { nickname })).data;
+  }
+
   /** The Sparks earned, and what was ridden for them since the last */
   static async credit(credit: WorldCreditDto): Promise<WorldCreditResult> {
     return (await client.post(routes.world.sparks, credit)).data;

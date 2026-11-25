@@ -1,5 +1,6 @@
 import { stepTypeLabel } from '@/components/session-builder/step-type-label';
 import { m } from '@/paraglide/messages';
+import { reportError } from '@/utils/error-monitoring';
 import { useEffect, useRef, useState } from 'react';
 
 import { Ambience } from '../ambience';
@@ -288,6 +289,7 @@ export function RideScreen({
   roads,
   renderer,
   flat = false,
+  onViewError,
   rider,
   workout,
   ftpW,
@@ -305,6 +307,8 @@ export function RideScreen({
   renderer: WorldView | null;
   /** No 3D: the road ahead and the map drawn flat behind the HUD */
   flat?: boolean;
+  /** A frame of the 3D threw: the ride goes on, the world is asked to go flat */
+  onViewError?: () => void;
   rider: RiderSetup;
   /** A structured session to ride in ERG; none for a free ride */
   workout: { name: string; plan: ErgPlan } | null;
@@ -379,6 +383,9 @@ export function RideScreen({
   const sendNow = useRef(false);
   const rendererRef = useRef(renderer);
   rendererRef.current = renderer;
+  const onViewErrorRef = useRef(onViewError);
+  onViewErrorRef.current = onViewError;
+  const viewFailed = useRef(false);
 
   const [hud, setHud] = useState<HudState>(() => ({
     ride: ride.current,
@@ -616,14 +623,24 @@ export function RideScreen({
             gates,
           };
       }
-      rendererRef.current?.frame(paused.current ? 0 : dt, {
-        distanceM: ride.current.distanceM,
-        speedMs: paused.current ? 0 : ride.current.speedMs,
-        cadenceRpm: paused.current ? 0 : (live.cadenceRpm ?? 0),
-        grade: ride.current.grade,
-        others,
-        gates,
-      });
+      // The picture never takes the ride down with it: this loop also
+      // moves the rider, records and drives the trainer
+      try {
+        rendererRef.current?.frame(paused.current ? 0 : dt, {
+          distanceM: ride.current.distanceM,
+          speedMs: paused.current ? 0 : ride.current.speedMs,
+          cadenceRpm: paused.current ? 0 : (live.cadenceRpm ?? 0),
+          grade: ride.current.grade,
+          others,
+          gates,
+        });
+      } catch (error) {
+        if (!viewFailed.current) {
+          viewFailed.current = true;
+          reportError(error);
+          onViewErrorRef.current?.();
+        }
+      }
       if (paused.current) ambience.current?.hush();
       else
         // Without the 3D world, the wind and the tyres alone

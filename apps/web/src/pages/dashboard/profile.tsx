@@ -15,6 +15,7 @@ import {
   SETTINGS_TAB_ICONS,
   useSettingsTabs,
 } from '@/views/dashboard/settings-view/use-settings-tabs';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
 import { WorldPortal } from '@/world/brand/world-portal';
 import { isWorldAvailable } from '@/world/can-ride';
 import {
@@ -128,6 +129,7 @@ function NotificationsRow() {
 
 /** The Me tab: who is signed in, and everything that is set up once. */
 function MeScreen() {
+  const world = useWorldEntry();
   const { user, logout } = useAuthContext();
   const roles = useUserRoles();
   const { space, setSpace } = useSpaceContext();
@@ -173,7 +175,7 @@ function MeScreen() {
         </Tabs>
       )}
 
-      {space === 'ATHLETE' && (
+      {space === 'ATHLETE' && world.open && (
         <WorldPortal
           to={WORLD_PATH}
           meta={m.world_portal_free_meta()}

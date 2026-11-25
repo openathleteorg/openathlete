@@ -6,6 +6,7 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { playerPath, worldPath } from '@/routes/paths';
 import { getDateLocale } from '@/utils/locales';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
 import { WorldPortal } from '@/world/brand/world-portal';
 import { isRideableSession, isWorldAvailable } from '@/world/can-ride';
 import { Play } from 'lucide-react';
@@ -46,6 +47,7 @@ interface P {
 }
 
 export function TrainingCompetitionDetails({ event }: P) {
+  const world = useWorldEntry();
   const setRelatedActivityMutation = useSetRelatedActivityMutation();
   const unsetRelatedActivityMutation = useUnsetRelatedActivityMutation();
   const { events, openEventDetails } = useCalendarContext();
@@ -96,7 +98,7 @@ export function TrainingCompetitionDetails({ event }: P) {
   return (
     <>
       <div className="space-y-4">
-        {rideable && (
+        {rideable && world.open && (
           <WorldPortal
             to={worldPath(event.eventId)}
             meta={m.world_portal_session_meta()}

@@ -5,7 +5,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 
 import {
   SPARKS_PER_MINUTE_AT_FTP,
-  SPARKS_ROUTE_BADGE,
+  WORLD_ROUTE_LENGTHS,
+  routeBadgeSparks,
 } from '@openathlete/shared';
 
 import type { IslandRoute } from '../../island/routes';
@@ -22,6 +23,12 @@ import { SparkIcon } from './spark';
 import { useBadges } from './use-badges';
 import { useRolling } from './use-rolling';
 import { LevelRing, WeekCard } from './week-progress';
+
+/** What a badge pays, from the shortest route to the longest: "100–600" */
+const BADGE_SPARKS = (() => {
+  const worth = Object.keys(WORLD_ROUTE_LENGTHS).map(routeBadgeSparks);
+  return `${Math.min(...worth)}–${Math.max(...worth)}`;
+})();
 
 /**
  * The hub's progress, above the cards: the Sparks and the next thing to
@@ -171,7 +178,7 @@ export function BadgesPanel({
                 </span>
               </Dialog.Title>
               <Dialog.Description className="text-[13px] text-[var(--w-mute)]">
-                {m.world_badges_detail({ sparks: SPARKS_ROUTE_BADGE })}
+                {m.world_badges_detail({ sparks: BADGE_SPARKS })}
               </Dialog.Description>
             </div>
             <Dialog.Close asChild>

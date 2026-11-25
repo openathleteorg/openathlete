@@ -18,6 +18,8 @@ model WorldWallet {
   /// Every Spark ever earned, spent or not
   lifetime     Int       @default(0)
   lastCreditAt DateTime? @map("last_credit_at")
+  /// Shown to the other riders in place of the first name and initial
+  nickname     String?   @db.VarChar(20)
 
   // relationships
   user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
@@ -103,6 +105,8 @@ model WorldRideDay {
   ridingS   Int      @default(0) @map("riding_s")
   distanceM Int      @default(0) @map("distance_m")
   ascentM   Int      @default(0) @map("ascent_m")
+  /// Sparks credited for riding that day, held to SPARKS_MAX_PER_DAY
+  sparks    Int      @default(0)
 
   // relationships
   user User @relation(fields: [userId], references: [userId], onDelete: Cascade)

@@ -24,6 +24,11 @@ export const useWorldStartMutation = () => {
   return useMutation({ mutationFn: WorldAPI.start, onSuccess: set });
 };
 
+export const useWorldRenameMutation = () => {
+  const set = useSetWorldProgress();
+  return useMutation({ mutationFn: WorldAPI.rename, onSuccess: set });
+};
+
 export const useWorldPurchaseMutation = () => {
   const set = useSetWorldProgress();
   return useMutation({ mutationFn: WorldAPI.purchase, onSuccess: set });

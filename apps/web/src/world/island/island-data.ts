@@ -2,10 +2,11 @@ import { type BakedRoads, ISLAND_SEED, fetchBaked } from './baked';
 import { Ground } from './ground';
 import { Land } from './land';
 import { scatterFans, scatterHerds, scatterVillagers } from './life';
+import { placesOf } from './places';
 import { LAKE, NODES, type PlanNode } from './plan';
 import { junctionRing, planJunctions } from './render/road-mesh';
 import { type RoadSegment, junctions, roadsFromBaked } from './roads';
-import { PLACE_NAMES, type Roadside, planRoadside } from './roadside';
+import { type Roadside, planRoadside } from './roadside';
 import { type IslandRoute, ROUTES, buildRoute } from './routes';
 import {
   type Farmland,
@@ -14,7 +15,7 @@ import {
   scatterFarmland,
   scatterScenery,
 } from './scatter';
-import { type Place, roadSegments } from './segments';
+import { roadSegments } from './segments';
 import {
   type Crossing,
   type Stream,
@@ -56,20 +57,6 @@ const nextFrame = () =>
  * The routes alone, from the roads' file: what the hub lists and a ride
  * without the 3D world follows. Quick, and nothing of the land is built
  */
-/** The named places riders know, where the roads reach them */
-export function placesOf(roads: RoadSegment[]): Place[] {
-  return NODES.filter((node) => PLACE_NAMES[node.id]).map((node) => {
-    const start = roads.find((road) => road.edge.from === node.id);
-    const end = roads.find((road) => road.edge.to === node.id);
-    const [x, z] = start
-      ? [start.xs[0], start.zs[0]]
-      : end
-        ? [end.xs[end.xs.length - 1], end.zs[end.zs.length - 1]]
-        : node.at;
-    return { x, z, name: PLACE_NAMES[node.id], col: node.place === 'col' };
-  });
-}
-
 /** A road's line on the island, for the ride's map */
 export interface RoadLine {
   xs: Float32Array;
@@ -221,3 +208,5 @@ export async function loadIsland(
     timings,
   };
 }
+
+export { placesOf };

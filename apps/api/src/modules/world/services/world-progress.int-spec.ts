@@ -1,5 +1,4 @@
 import {
-  SPARKS_ROUTE_BADGE,
   SPARKS_SEGMENT_RECORD,
   SPARKS_WEEK_GOAL,
   SPARKS_WELCOME,
@@ -23,8 +22,6 @@ const SPRINT = 'sprint:seafront-east:f:0';
 const sprint = (timeMs: number) => ({
   segmentId: SPRINT,
   timeMs,
-  distanceM: 350,
-  gainM: 0,
   avgPowerW: 800,
 });
 
@@ -75,18 +72,18 @@ describe('World progress (PostgreSQL)', () => {
   it('starts once, with the welcome Sparks and what the rider wears', async () => {
     const me = await rider('Ana');
     const first = await world.start(me, [
-      'frame:climber',
-      'frame:gravel',
+      'design:stripes',
+      'design:sash',
       'jersey:2f7fe0',
       'nothing:at-all',
     ]);
     expect(first.started).toBe(true);
     expect(first.sparks).toBe(SPARKS_WELCOME);
     // One per kind, priced items only: the free ones are everyone's
-    expect(first.owned).toEqual(['frame:climber']);
-    const again = await world.start(me, ['wheels:disc']);
+    expect(first.owned).toEqual(['design:stripes']);
+    const again = await world.start(me, ['wheels:shallow']);
     expect(again.sparks).toBe(SPARKS_WELCOME);
-    expect(again.owned).toEqual(['frame:climber']);
+    expect(again.owned).toEqual(['design:stripes']);
   });
 
   it('credits no more than the time since the last credit can earn', async () => {
@@ -121,12 +118,22 @@ describe('World progress (PostgreSQL)', () => {
     expect(first.sparksAwarded).toBe(SPARKS_SEGMENT_RECORD);
     expect(first.sparks).toBe(SPARKS_WELCOME + SPARKS_SEGMENT_RECORD);
 
+    // Riding it again takes going round: the next times come later
+    const later = () =>
+      prisma.worldEffort.updateMany({
+        where: { userId: ana },
+        data: { createdAt: new Date(Date.now() - 600_000) },
+      });
+    await expect(world.effort(ana, sprint(32000))).rejects.toThrow('too soon');
+    await later();
+
     // Slower: no record, no Sparks, the best kept
     const slower = await world.effort(ana, sprint(36000));
     expect(slower.record).toBe(false);
     expect(slower.sparksAwarded).toBe(0);
     expect(slower.leaderboard.myBestMs).toBe(33000);
 
+    await later();
     // Faster than everyone: first, up from second
     const best = await world.effort(ana, sprint(29000));
     expect(best).toMatchObject({ record: true, previousRank: 2, rank: 1 });
@@ -144,6 +151,45 @@ describe('World progress (PostgreSQL)', () => {
     expect(await prisma.worldEffort.count()).toBe(0);
   });
 
+  it('pays the same minutes once to two credits at once', async () => {
+    const me = await rider('Ana');
+    await world.start(me, []);
+    await prisma.worldWallet.update({
+      where: { userId: me },
+      data: { lastCreditAt: new Date(Date.now() - 10 * 60000) },
+    });
+    const results = await Promise.all([
+      world.credit(me, credit(500)),
+      world.credit(me, credit(500)),
+    ]);
+    expect(results.reduce((sum, r) => sum + r.credited, 0)).toBe(150);
+    expect((await world.progress(me)).sparks).toBe(SPARKS_WELCOME + 150);
+  });
+
+  it('pays nothing for a route or a segment not on the island', async () => {
+    const me = await rider('Ana');
+    await world.start(me, []);
+    await expect(
+      world.badge(me, { routeId: 'made-up', distanceM: 9000, movingS: 900 }),
+    ).rejects.toThrow();
+    await expect(
+      world.effort(me, { ...sprint(30000), segmentId: 'sprint:made-up:f:0' }),
+    ).rejects.toThrow('Implausible');
+    expect((await world.progress(me)).sparks).toBe(SPARKS_WELCOME);
+  });
+
+  it('keeps from a first visit what the free editor offered, no more', async () => {
+    const me = await rider('Ana');
+    const progress = await world.start(me, [
+      'jersey:e2432f',
+      // To save for, and a level's: never given for saying one wears them
+      'bike:d4af37',
+      'frame:climber',
+      'wheels:disc',
+    ]);
+    expect(progress.owned).toEqual(['jersey:e2432f']);
+  });
+
   it('gives a route its badge once', async () => {
     const me = await rider('Ana');
     await world.start(me, []);
@@ -151,12 +197,12 @@ describe('World progress (PostgreSQL)', () => {
       routeId: 'harbour',
       distanceM: 5200,
       movingS: 600,
-      lengthM: 5150,
     };
     const first = await world.badge(me, route);
     expect(first).toMatchObject({
       earned: true,
-      sparksAwarded: SPARKS_ROUTE_BADGE,
+      // The harbour loop: a short route
+      sparksAwarded: 100,
     });
     const again = await world.badge(me, route);
     expect(again).toMatchObject({ earned: false, sparksAwarded: 0 });

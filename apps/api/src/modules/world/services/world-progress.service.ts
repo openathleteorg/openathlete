@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 
 import {
-  SPARKS_ROUTE_BADGE,
   SPARKS_SEGMENT_RECORD,
   SPARKS_WEEK_GOAL,
   SPARKS_WELCOME,
@@ -26,6 +25,7 @@ import {
   challengeProgress,
   dayOf,
   levelOf,
+  routeBadgeSparks,
   streakOf,
   unlocked,
   weekChallenges,
@@ -39,9 +39,11 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import {
   creditCap,
   heldRiding,
+  paidRecord,
   plausibleEffort,
   plausibleRoute,
   rankOf,
+  replayedEffort,
   riderName,
 } from './world-rules';
 
@@ -52,6 +54,8 @@ const AROUND = 2;
 /** How far back the streak is looked for, weeks */
 const STREAK_WEEKS = 104;
 const DAY_MS = 86_400_000;
+/** The dearest item a first visit keeps from what the rider wears */
+const START_KEEPS_UP_TO = 600;
 
 type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 
@@ -65,8 +69,38 @@ type Tx = Parameters<Parameters<PrismaService['$transaction']>[0]>[0];
 export class WorldProgressService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** A rider as the others see them: their nickname, else first name and initial */
+  async shownName(userId: number): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { userId },
+      select: {
+        firstName: true,
+        lastName: true,
+        worldWallet: { select: { nickname: true } },
+      },
+    });
+    if (!user) return null;
+    return (
+      user.worldWallet?.nickname ?? riderName(user.firstName, user.lastName)
+    );
+  }
+
+  /** Chooses the name shown to the others, or goes back to the default */
+  async rename(
+    userId: number,
+    nickname: string | null,
+  ): Promise<WorldProgress> {
+    // After the first visit's start, which makes the wallet
+    const { count } = await this.prisma.worldWallet.updateMany({
+      where: { userId },
+      data: { nickname },
+    });
+    if (count === 0) throw new ConflictException('World not started');
+    return this.progress(userId);
+  }
+
   async progress(userId: number): Promise<WorldProgress> {
-    const [wallet, purchases, badges, week] = await Promise.all([
+    const [wallet, purchases, badges, week, name] = await Promise.all([
       this.prisma.worldWallet.findUnique({ where: { userId } }),
       this.prisma.worldPurchase.findMany({
         where: { userId },
@@ -78,9 +112,12 @@ export class WorldProgressService {
         orderBy: { earnedAt: 'asc' },
       }),
       this.week(this.prisma, userId, new Date()),
+      this.shownName(userId),
     ]);
     return {
       started: wallet !== null,
+      name: name ?? '',
+      nickname: wallet?.nickname ?? null,
       sparks: wallet?.sparks ?? 0,
       lifetime: wallet?.lifetime ?? 0,
       owned: purchases.map((p) => p.itemId),
@@ -197,7 +234,16 @@ export class WorldProgressService {
     const kept = new Map<string, string>();
     for (const id of wearing) {
       const item = worldItem(id);
-      if (item && item.price > 0 && !kept.has(item.kind))
+      // What the free editor of before the shop offered: never an item
+      // of a level or one to save for, whatever a client says it wears
+      if (
+        item &&
+        item.price > 0 &&
+        item.price <= START_KEEPS_UP_TO &&
+        !item.level &&
+        !item.dream &&
+        !kept.has(item.kind)
+      )
         kept.set(item.kind, item.id);
     }
     await this.prisma.$transaction(async (tx) => {
@@ -236,35 +282,55 @@ export class WorldProgressService {
       const now = new Date();
       const wallet = await tx.worldWallet.findUnique({ where: { userId } });
       if (!wallet) {
+        // Riding before the first visit's start: the welcome all the same
         const created = await tx.worldWallet.create({
-          data: { userId, lastCreditAt: now },
+          data: {
+            userId,
+            sparks: SPARKS_WELCOME,
+            lifetime: SPARKS_WELCOME,
+            lastCreditAt: now,
+          },
         });
         return {
           credited: 0,
           sparks: created.sparks,
-          lifetime: 0,
+          lifetime: created.lifetime,
           completed: [],
         };
       }
+      const day = dayOf(now);
+      const today = await tx.worldRideDay.findUnique({
+        where: { userId_day: { userId, day } },
+        select: { sparks: true },
+      });
       const credited = Math.min(
         dto.sparks,
-        creditCap(wallet.lastCreditAt, now),
+        creditCap(wallet.lastCreditAt, now, today?.sparks ?? 0),
       );
-      const riding = heldRiding(dto, wallet.lastCreditAt, now);
-      await tx.worldWallet.update({
-        where: { userId },
+      const riding = heldRiding(dto, wallet.lastCreditAt, now, credited);
+      // Only if no other credit took this time meanwhile: two requests at
+      // once would each be paid the same minutes
+      const { count } = await tx.worldWallet.updateMany({
+        where: { userId, lastCreditAt: wallet.lastCreditAt },
         data: {
           sparks: { increment: credited },
           lifetime: { increment: credited },
           lastCreditAt: now,
         },
       });
-      if (riding.ridingS > 0) {
-        const day = dayOf(now);
+      if (count === 0)
+        return {
+          credited: 0,
+          sparks: wallet.sparks,
+          lifetime: wallet.lifetime,
+          completed: [],
+        };
+      if (riding.ridingS > 0 || credited > 0) {
         await tx.worldRideDay.upsert({
           where: { userId_day: { userId, day } },
-          create: { userId, day, ...riding },
+          create: { userId, day, ...riding, sparks: credited },
           update: {
+            sparks: { increment: credited },
             ridingS: { increment: riding.ridingS },
             distanceM: { increment: riding.distanceM },
             ascentM: { increment: riding.ascentM },
@@ -288,7 +354,12 @@ export class WorldProgressService {
   private async award(tx: Tx, userId: number, sparks: number): Promise<number> {
     const wallet = await tx.worldWallet.upsert({
       where: { userId },
-      create: { userId, sparks, lifetime: sparks, lastCreditAt: new Date() },
+      create: {
+        userId,
+        sparks: sparks + SPARKS_WELCOME,
+        lifetime: sparks + SPARKS_WELCOME,
+        lastCreditAt: new Date(),
+      },
       update: {
         sparks: { increment: sparks },
         lifetime: { increment: sparks },
@@ -328,10 +399,18 @@ export class WorldProgressService {
     const indices = [...shown].sort((a, b) => a - b);
     const users = await this.prisma.user.findMany({
       where: { userId: { in: indices.map((i) => bests[i].userId) } },
-      select: { userId: true, firstName: true, lastName: true },
+      select: {
+        userId: true,
+        firstName: true,
+        lastName: true,
+        worldWallet: { select: { nickname: true } },
+      },
     });
     const names = new Map(
-      users.map((u) => [u.userId, riderName(u.firstName, u.lastName)]),
+      users.map((u) => [
+        u.userId,
+        u.worldWallet?.nickname ?? riderName(u.firstName, u.lastName),
+      ]),
     );
     return {
       segmentId,
@@ -362,10 +441,18 @@ export class WorldProgressService {
     userId: number,
     effort: WorldEffortDto,
   ): Promise<WorldEffortResult> {
-    if (!plausibleEffort(effort))
+    if (!plausibleEffort(effort.segmentId, effort.timeMs))
       throw new UnprocessableEntityException('Implausible segment time');
+    const last = await this.prisma.worldEffort.findFirst({
+      where: { userId, segmentId: effort.segmentId },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    if (replayedEffort(effort.timeMs, last?.createdAt ?? null, new Date()))
+      throw new UnprocessableEntityException('Segment ridden too soon again');
     const before = await this.leaderboard(userId, effort.segmentId);
     const record = before.myBestMs === null || effort.timeMs < before.myBestMs;
+    const paid = record && paidRecord(effort.timeMs, before.myBestMs);
     const { sparks, completed } = await this.prisma.$transaction(async (tx) => {
       await tx.worldEffort.create({
         data: {
@@ -376,7 +463,7 @@ export class WorldProgressService {
             effort.avgPowerW === null ? null : Math.round(effort.avgPowerW),
         },
       });
-      if (record) await this.award(tx, userId, SPARKS_SEGMENT_RECORD);
+      if (paid) await this.award(tx, userId, SPARKS_SEGMENT_RECORD);
       // A climb or a sprint may complete one of the week's challenges
       const completed = await this.settle(tx, userId, new Date());
       const wallet = await tx.worldWallet.findUnique({ where: { userId } });
@@ -389,7 +476,7 @@ export class WorldProgressService {
       previousRank: before.myRank,
       rank: rankOf(after.times, effort.timeMs),
       riders: after.riders,
-      sparksAwarded: record ? SPARKS_SEGMENT_RECORD : 0,
+      sparksAwarded: paid ? SPARKS_SEGMENT_RECORD : 0,
       sparks,
       leaderboard: after,
       completed,
@@ -398,7 +485,7 @@ export class WorldProgressService {
 
   /** A route ridden in full: its badge once, and its Sparks */
   async badge(userId: number, dto: WorldBadgeDto): Promise<WorldBadgeResult> {
-    if (!plausibleRoute(dto.distanceM, dto.movingS, dto.lengthM))
+    if (!plausibleRoute(dto.routeId, dto.distanceM, dto.movingS))
       throw new UnprocessableEntityException('Route not ridden in full');
     return this.prisma.$transaction(async (tx) => {
       const existing = await tx.worldBadge.findUnique({
@@ -409,8 +496,9 @@ export class WorldProgressService {
         return { earned: false, sparksAwarded: 0, sparks: wallet?.sparks ?? 0 };
       }
       await tx.worldBadge.create({ data: { userId, routeId: dto.routeId } });
-      const sparks = await this.award(tx, userId, SPARKS_ROUTE_BADGE);
-      return { earned: true, sparksAwarded: SPARKS_ROUTE_BADGE, sparks };
+      const worth = routeBadgeSparks(dto.routeId);
+      const sparks = await this.award(tx, userId, worth);
+      return { earned: true, sparksAwarded: worth, sparks };
     });
   }
 

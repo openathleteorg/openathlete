@@ -10,14 +10,32 @@ const RIDE_SPORTS = new Set<SPORT_TYPE>([
   SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
 ]);
 
+/** A phone or a tablet, whatever its browser says of its screen */
+function isHandheld(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const hinted = (navigator as { userAgentData?: { mobile?: boolean } })
+    .userAgentData?.mobile;
+  if (hinted) return true;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return true;
+  // An iPad asking for the desktop site calls itself a Mac
+  return /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+}
+
 /**
- * Whether World can talk to trainers here: the iOS and Android apps through
- * their Bluetooth plugin, browsers with Web Bluetooth (Chrome, Edge, Opera;
- * not Safari or Firefox).
+ * World is a desktop beta for now: the iOS and Android apps and the
+ * browsers of phones and tablets do not show it at all. Their Bluetooth
+ * code stays (see devices/native-bluetooth.ts), ready for the day it opens.
+ */
+export const isWorldHidden = () => Capacitor.isNativePlatform() || isHandheld();
+
+/**
+ * Whether World can talk to trainers here: a computer's browser with Web
+ * Bluetooth (Chrome, Edge, Opera; not Safari or Firefox).
  */
 export const isWorldAvailable = () =>
-  Capacitor.isNativePlatform() ||
-  (typeof navigator !== 'undefined' && 'bluetooth' in navigator);
+  !isWorldHidden() &&
+  typeof navigator !== 'undefined' &&
+  'bluetooth' in navigator;
 
 /** A ride with steps: World can drive it */
 export const isRideableSession = (sport: SPORT_TYPE, stepCount: number) =>

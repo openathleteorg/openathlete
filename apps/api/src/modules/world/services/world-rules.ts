@@ -1,8 +1,12 @@
 import {
   SPARKS_CREDIT_WINDOW_MIN,
+  SPARKS_MAX_PER_DAY,
   SPARKS_MAX_PER_MINUTE,
+  SPARKS_MIN_PER_RIDING_MINUTE,
+  SPARKS_RECORD_MIN_GAIN,
+  WORLD_ROUTE_LENGTHS,
+  WORLD_SEGMENTS,
   type WorldCreditDto,
-  type WorldEffortDto,
 } from '@openathlete/shared';
 
 /**
@@ -15,13 +19,32 @@ import {
  * credit can have earned at most (held to a window). A client claiming
  * more gets this much
  */
-export function creditCap(lastCreditAt: Date | null, now: Date): number {
+export function creditCap(
+  lastCreditAt: Date | null,
+  now: Date,
+  /** Sparks riding already earned today */
+  today = 0,
+): number {
   if (!lastCreditAt) return 0;
   const minutes = Math.min(
     SPARKS_CREDIT_WINDOW_MIN,
     Math.max(0, (now.getTime() - lastCreditAt.getTime()) / 60000),
   );
-  return Math.floor(minutes * SPARKS_MAX_PER_MINUTE);
+  return Math.max(
+    0,
+    Math.min(
+      Math.floor(minutes * SPARKS_MAX_PER_MINUTE),
+      SPARKS_MAX_PER_DAY - today,
+    ),
+  );
+}
+
+/**
+ * Whether a time under the rider's best earns Sparks: the first on a
+ * segment does, a later one only when it beats the best by a real margin
+ */
+export function paidRecord(timeMs: number, bestMs: number | null): boolean {
+  return bestMs === null || timeMs <= bestMs * (1 - SPARKS_RECORD_MIN_GAIN);
 }
 
 /** Fastest a ride's average can be over a minute or more, m/s (90 km/h) */
@@ -31,20 +54,27 @@ const RIDE_MAX_VAM = 2600;
 
 /**
  * What a credit's riding may count for the week: no more riding than the
- * time since the last credit (held to the window), no more distance and
- * climbing than that riding allows
+ * time since the last credit (held to the window) and than the Sparks
+ * credited with it stand for (a bike left standing earns none, and counts
+ * for nothing), no more distance and climbing than that riding allows
  */
 export function heldRiding(
   dto: Pick<WorldCreditDto, 'ridingS' | 'distanceM' | 'ascentM'>,
   lastCreditAt: Date | null,
   now: Date,
+  /** Sparks credited with this riding; all of it counts when left out */
+  credited = Infinity,
 ): { ridingS: number; distanceM: number; ascentM: number } {
   if (!lastCreditAt) return { ridingS: 0, distanceM: 0, ascentM: 0 };
   const since = Math.min(
     SPARKS_CREDIT_WINDOW_MIN * 60,
     Math.max(0, (now.getTime() - lastCreditAt.getTime()) / 1000),
   );
-  const ridingS = Math.min(dto.ridingS, since);
+  const ridingS = Math.min(
+    dto.ridingS,
+    since,
+    (credited / SPARKS_MIN_PER_RIDING_MINUTE) * 60,
+  );
   return {
     ridingS: Math.round(ridingS),
     distanceM: Math.round(Math.min(dto.distanceM, ridingS * RIDE_MAX_MS)),
@@ -58,25 +88,46 @@ const SPRINT_MAX_MS = 22;
 const CLIMB_MAX_MS = 16;
 const CLIMB_MAX_VAM = 2600;
 
-/** Whether a segment's time is one a rider could have ridden */
-export function plausibleEffort(effort: WorldEffortDto): boolean {
-  const seconds = effort.timeMs / 1000;
-  const speed = effort.distanceM / seconds;
-  if (effort.segmentId.startsWith('sprint:')) return speed <= SPRINT_MAX_MS;
-  const vam = (Math.max(0, effort.gainM) / seconds) * 3600;
+/**
+ * Whether a segment's time is one a rider could have ridden. The segment
+ * is the island's (its length and gain are the server's, never the
+ * client's): a made-up one is refused
+ */
+export function plausibleEffort(segmentId: string, timeMs: number): boolean {
+  const known = WORLD_SEGMENTS[segmentId];
+  if (!known) return false;
+  const [lengthM, gainM] = known;
+  const seconds = timeMs / 1000;
+  const speed = lengthM / seconds;
+  if (segmentId.startsWith('sprint:')) return speed <= SPRINT_MAX_MS;
+  const vam = (Math.max(0, gainM) / seconds) * 3600;
   return speed <= CLIMB_MAX_MS && vam <= CLIMB_MAX_VAM;
 }
 
 /**
- * A badge is a route ridden in full: all its length, at a speed a rider
- * holds (90 km/h on average at the very most)
+ * A segment is ridden one way: riding it again takes at least its time
+ * and the way back. A second time sooner than the first took is a replay
+ */
+export function replayedEffort(
+  timeMs: number,
+  lastAt: Date | null,
+  now: Date,
+): boolean {
+  return lastAt !== null && now.getTime() - lastAt.getTime() < timeMs;
+}
+
+/**
+ * A badge is one of the island's routes ridden in full: all its length,
+ * at a speed a rider holds (90 km/h on average at the very most)
  */
 export function plausibleRoute(
+  routeId: string,
   distanceM: number,
   movingS: number,
-  lengthM: number,
 ): boolean {
-  return distanceM >= lengthM * 0.98 && movingS >= lengthM / 25;
+  const lengthM = WORLD_ROUTE_LENGTHS[routeId];
+  if (!lengthM) return false;
+  return distanceM >= lengthM * 0.98 && movingS >= lengthM / RIDE_MAX_MS;
 }
 
 /** A time's rank among the riders' bests (fastest first): 1 + those faster */

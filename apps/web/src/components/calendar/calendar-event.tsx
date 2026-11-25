@@ -16,6 +16,7 @@ import {
   getSportColor,
 } from '@/utils/color';
 import { cn } from '@/utils/shadcn';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
 import { WorldCalendarMark } from '@/world/brand/world-calendar-mark';
 import { canRideInWorld } from '@/world/can-ride';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
@@ -217,6 +218,7 @@ function CommentBadge({
 
 export function CalendarEvent({ event, wrapped, detailed = false }: P) {
   const posthog = usePostHog();
+  const world = useWorldEntry();
   const bulk = useBulkWorkoutSelection();
   const selectable = !!bulk?.selecting && bulk.eligible.has(event.eventId);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -517,6 +519,7 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                 {!compact &&
                   event.type === EVENT_TYPE.TRAINING &&
                   !event.relatedActivity &&
+                  world.open &&
                   canRideInWorld(
                     event.sport,
                     event.workout?.steps.length ?? 0,

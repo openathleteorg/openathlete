@@ -1,3 +1,4 @@
+import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
 import {
   SidebarMenu,
   SidebarMenuItem,
@@ -10,10 +11,14 @@ import {
 } from '@/components/ui/tooltip';
 import { m } from '@/paraglide/messages';
 import { WORLD_PATH } from '@/routes/paths';
+import { Lock } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { Feature } from '@openathlete/shared';
+
 import { riseCurtain } from './curtain';
+import { useWorldEntry } from './use-world-entry';
 import './world-brand.css';
 import { WorldLogo } from './world-logo';
 
@@ -25,12 +30,19 @@ export function WorldNavLink() {
   const navigate = useNavigate();
   const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === 'collapsed' && !isMobile;
+  const entry = useWorldEntry();
+  const paywall = useFeaturePaywall();
+  if (!entry.shown) return null;
 
   const open = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
       return;
     event.preventDefault();
     if (isMobile) setOpenMobile(false);
+    if (entry.locked) {
+      paywall.open(Feature.WORLD, 'sidebar');
+      return;
+    }
     riseCurtain(event.currentTarget, () => navigate(WORLD_PATH));
   };
 
@@ -48,7 +60,17 @@ export function WorldNavLink() {
       ) : (
         <>
           <WorldLogo variant="wordmark" className="w-16" decorative />
-          <span className="ml-auto">{m.world_beta()}</span>
+          <span className="ml-auto inline-flex items-center gap-1">
+            {entry.locked && (
+              <Lock
+                role="img"
+                aria-label={m.feature_lock_label()}
+                data-supporter-lock
+                className="size-3"
+              />
+            )}
+            {m.world_beta()}
+          </span>
         </>
       )}
     </Link>

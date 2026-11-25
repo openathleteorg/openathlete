@@ -106,6 +106,52 @@ a.w-portal:hover .w-portal-go {
   background: #050c34;
 }
 
+/* World broke (world-error.tsx): what happened, and the way back in */
+.w-error {
+  padding: 24px;
+  color: #eef2ff;
+  text-align: center;
+}
+.w-error > div {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 440px;
+}
+.w-error h1 {
+  margin-top: 10px;
+  font-size: 24px;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.w-error p {
+  color: #9aa4d6;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.w-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.w-error-actions > * {
+  padding: 11px 22px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: #eef2ff;
+  background: #17236a;
+}
+.w-error-actions > button {
+  color: #050c34;
+  background: #6ec1fc;
+}
+.w-error-actions > *:focus-visible {
+  outline: 2px solid #eef2ff;
+  outline-offset: 2px;
+}
+
 /*
  * World's loader (world-loader.tsx): transforms and opacities only, which
  * the browser animates off the main thread, so it never freezes while the

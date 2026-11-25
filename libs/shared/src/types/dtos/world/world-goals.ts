@@ -86,22 +86,22 @@ export interface WorldChallengeDef {
  */
 const POOLS: WorldChallengeDef[][] = [
   [
-    { kind: 'distance', target: 60_000, sparks: 250 },
-    { kind: 'time', target: 2 * 3600, sparks: 200 },
-    { kind: 'distance', target: 100_000, sparks: 350 },
-    { kind: 'time', target: 3 * 3600, sparks: 300 },
+    { kind: 'distance', target: 60_000, sparks: 150 },
+    { kind: 'time', target: 2 * 3600, sparks: 120 },
+    { kind: 'distance', target: 100_000, sparks: 250 },
+    { kind: 'time', target: 3 * 3600, sparks: 200 },
   ],
   [
-    { kind: 'ascent', target: 600, sparks: 200 },
-    { kind: 'climbs', target: 4, sparks: 200 },
-    { kind: 'ascent', target: 1200, sparks: 350 },
-    { kind: 'climbs', target: 8, sparks: 300 },
-    { kind: 'ascent', target: 900, sparks: 280 },
+    { kind: 'ascent', target: 600, sparks: 120 },
+    { kind: 'climbs', target: 4, sparks: 120 },
+    { kind: 'ascent', target: 1200, sparks: 250 },
+    { kind: 'climbs', target: 8, sparks: 200 },
+    { kind: 'ascent', target: 900, sparks: 180 },
   ],
   [
-    { kind: 'days', target: 3, sparks: 250 },
-    { kind: 'sprints', target: 6, sparks: 200 },
-    { kind: 'sprints', target: 12, sparks: 300 },
+    { kind: 'days', target: 3, sparks: 150 },
+    { kind: 'sprints', target: 6, sparks: 120 },
+    { kind: 'sprints', target: 12, sparks: 200 },
   ],
 ];
 

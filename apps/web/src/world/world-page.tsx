@@ -5,7 +5,15 @@ import {
 } from '@/api/world/world.hooks';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { METRIC_TYPE } from '@openathlete/shared';
@@ -18,6 +26,8 @@ import { riderSetup } from './ride/ride-sim';
 import { updateSettings, useSettings } from './settings';
 import { DeviceChooserSheet } from './ui/device-chooser';
 import { HubScreen } from './ui/hub-screen';
+import { Notice } from './ui/kit';
+import { EyeIcon } from './ui/kit/icons';
 import { LoadingScreen } from './ui/loading-screen';
 import { PairingScreen } from './ui/pairing-screen';
 import { BadgesPanel } from './ui/progress/hub-progress';
@@ -78,8 +88,14 @@ export function WorldPage() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const showcaseCanvas = useRef<HTMLCanvasElement>(null);
   const settings = useSettings();
+  /**
+   * The 3D gave up on this device (no WebGL, its context lost, a frame
+   * that threw): the visit goes on without it, the setting untouched
+   */
+  const [broken, setBroken] = useState(false);
+  const onBroken = useCallback(() => setBroken(true), []);
   /** No 3D at all: the ride followed on a map and a profile */
-  const flat = settings.quality === 'flat';
+  const flat = settings.quality === 'flat' || broken;
 
   // The routes come first and alone: the hub lists them, a ride without
   // the 3D world follows them
@@ -107,6 +123,7 @@ export function WorldPage() {
     settings.quality,
     settings.look,
     phase !== 'riding' && !flat,
+    onBroken,
   );
   const { island, stage } = useIsland(
     settings.quality !== null && !flat && showcase.ready,
@@ -120,6 +137,7 @@ export function WorldPage() {
     rodeOnce && !flat ? island : null,
     settings.quality,
     route,
+    onBroken,
   );
   const [routesOpen, setRoutesOpen] = useState(false);
   useLight(renderer, settings.light);
@@ -337,6 +355,7 @@ export function WorldPage() {
               roads={network?.roads ?? []}
               renderer={renderer}
               flat={flat}
+              onViewError={onBroken}
               rider={rider}
               workout={workout}
               ftpW={ftpW}
@@ -393,6 +412,15 @@ export function WorldPage() {
           container={root.current}
           routes={routes}
           onRide={(routeId) => updateSettings({ routeId })}
+        />
+      )}
+      {broken && (
+        <Notice
+          className="absolute top-4 left-1/2 z-30 w-[min(92vw,460px)] -translate-x-1/2"
+          icon={<EyeIcon />}
+          color="var(--w-mango)"
+          title={m.world_3d_lost_title()}
+          detail={m.world_3d_lost_detail()}
         />
       )}
       {lost &&
