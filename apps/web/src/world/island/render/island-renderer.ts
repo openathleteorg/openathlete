@@ -18,6 +18,7 @@ import { FAN_MODELS, fanSet } from './fans';
 import { FAUNA, faunaSet, gullFlock } from './fauna';
 import { GrassField } from './grass-field';
 import { KIT, type NatureSet } from './kit';
+import { lodEye } from './lod-fade';
 import { NearShadow } from './near-shadow';
 import { Pack } from './pack';
 import { PostProcessing } from './post';
@@ -743,6 +744,7 @@ export class IslandRenderer implements WorldView {
       this.grass?.update(focus.x, focus.z);
       this.field.update(this.camera.position.x, this.camera.position.z);
     }
+    lodEye.value.copy(this.camera.position);
     this.renderer.info.reset();
     if (this.options.shadows)
       this.nearShadow.render(

@@ -8,7 +8,14 @@ import * as THREE from 'three';
  * with no frame where either pops. The far end of the last level fades
  * out the same way. Distances are measured on the ground from the camera
  * to each instance's origin, so a model fades as a whole.
+ *
+ * "The camera" is the rider's view, given in `lodEye`, never the shader's
+ * own cameraPosition: while the sun's shadows are drawn that is the sun,
+ * hundreds of metres away, and every tree would fade out of its own shadow.
  */
+
+/** Where the view is, for every faded material: set before each frame */
+export const lodEye = { value: new THREE.Vector3() };
 
 export interface FadeRange {
   /** Fully drawn from `inEnd`, fading in from `inStart` (no fade in: both 0) */
@@ -22,6 +29,7 @@ export interface FadeRange {
 /** The fade a part of a model needs, prepended to whatever shader it has */
 const VERTEX = /* glsl */ `
 varying float vLodDistance;
+uniform vec3 uLodEye;
 `;
 const VERTEX_BODY = /* glsl */ `
 {
@@ -30,7 +38,7 @@ const VERTEX_BODY = /* glsl */ `
   #else
   vec3 lodOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   #endif
-  vLodDistance = distance(lodOrigin.xz, cameraPosition.xz);
+  vLodDistance = distance(lodOrigin.xz, uLodEye.xz);
 }
 `;
 const FRAGMENT = /* glsl */ `
@@ -57,6 +65,7 @@ function inject(
   fade: THREE.Vector4,
 ) {
   shader.uniforms.uLodFade = { value: fade };
+  shader.uniforms.uLodEye = lodEye;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${VERTEX}`)
     .replace(
