@@ -77,6 +77,11 @@ export class WorldRider {
   constructor(
     look: RiderLook,
     private detail: Detail = 'high',
+    /**
+     * Each mesh as it is built, for the stage to make its own: the island
+     * puts them in its air and under its own shadows
+     */
+    private readonly finish?: (mesh: THREE.Mesh) => void,
   ) {
     this.object.name = 'world-rider';
     this.setLook(look);
@@ -131,6 +136,7 @@ export class WorldRider {
     rider.object.traverse((child) => {
       child.castShadow = true;
       child.receiveShadow = true;
+      if (child instanceof THREE.Mesh) this.finish?.(child);
     });
     rider.mount(bike.fit);
     rider.setPosture(this.posture, true);
@@ -146,6 +152,7 @@ export class WorldRider {
       bike.object.traverse((child) => {
         child.castShadow = true;
         child.receiveShadow = true;
+        if (child instanceof THREE.Mesh) this.finish?.(child);
       });
       made = { bike, rider: null };
       this.built.set(this.detail, made);

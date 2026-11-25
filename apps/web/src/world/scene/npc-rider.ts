@@ -26,7 +26,13 @@ export class NpcRider {
   private posture: Posture = 'hoods';
   private held = 0;
 
-  constructor(look: RiderLook, source: BikeModel, phase: number) {
+  constructor(
+    look: RiderLook,
+    source: BikeModel,
+    phase: number,
+    /** Each mesh as it is built (see WorldRider) */
+    finish?: (mesh: THREE.Mesh) => void,
+  ) {
     this.bike = cloneBike(source, look.bike);
     this.rider = buildRider(riderSpecOf(look), 'game');
     // Centred between the axles, as the player's (see WorldRider.place)
@@ -36,11 +42,11 @@ export class NpcRider {
     this.rider.object.position.x = shift;
     this.rider.mount(this.bike.fit);
     this.rider.setPosture(this.posture, true);
-    // Shadows from the riders close by only: they are small
+    this.object.add(this.bike.object, this.rider.object);
     this.object.traverse((child) => {
       child.castShadow = true;
+      if (child instanceof THREE.Mesh) finish?.(child);
     });
-    this.object.add(this.bike.object, this.rider.object);
     this.crank = phase;
   }
 

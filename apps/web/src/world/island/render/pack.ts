@@ -126,6 +126,8 @@ export class Pack {
       z: number,
       fallback: number,
     ) => number,
+    /** Each rider's meshes as they are built (see WorldRider) */
+    private readonly finish?: (mesh: THREE.Mesh) => void,
   ) {
     this.object.name = 'pack';
     this.random = rng(seed + 404);
@@ -393,6 +395,7 @@ export class Pack {
           bot.look,
           this.sourceFor(bot.look, source),
           this.random() * 6.28,
+          this.finish,
         );
         this.object.add(bot.rider.object);
       }
@@ -425,6 +428,7 @@ export class Pack {
             other.look,
             this.sourceFor(other.look, source),
             this.random() * 6.28,
+            this.finish,
           ),
           tag: nameTag(other.name),
           look: other.look,

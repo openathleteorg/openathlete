@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 
+import {
+  NEAR_SHADOW_LIGHT_GLSL,
+  NEAR_SHADOW_PARS_GLSL,
+  withNearShadow,
+} from './near-shadow';
 import { NOISE_GLSL, islandUniforms } from './shared';
 
 /**
@@ -56,11 +61,14 @@ float islandCloudShadow(vec3 world) {
   // Even a thin cloud takes most of the sun: soft edges, a full shadow inside
   return 1.0 - 0.6 * smoothstep(0.02, 0.3, islandCloud(at, uCloudTime));
 }
-`;
+${NEAR_SHADOW_PARS_GLSL}`;
   chunk.lights_fragment_begin = chunk.lights_fragment_begin.replace(
     'getDirectionalLightInfo( directionalLight, directLight );',
     `getDirectionalLightInfo( directionalLight, directLight );
-		directLight.color *= islandCloudShadow( ( inverse( viewMatrix ) * vec4( geometryPosition, 1.0 ) ).xyz );`,
+		{
+		vec3 islandWorld = ( inverse( viewMatrix ) * vec4( geometryPosition, 1.0 ) ).xyz;
+		directLight.color *= islandCloudShadow( islandWorld );${NEAR_SHADOW_LIGHT_GLSL}
+		}`,
   );
 
   // Haze by height (Quilez, "better fog"): thick low down, thin above
@@ -100,10 +108,45 @@ uniform float fogFar;
 #endif`;
 }
 
-/** Gives a shader the uniforms the atmosphere reads */
+/**
+ * Gives a shader the uniforms the atmosphere reads, and the riders'
+ * shadows (see near-shadow.ts)
+ */
 export function withAtmosphere(shader: {
   uniforms: Record<string, THREE.IUniform>;
+  fragmentShader: string;
 }) {
   shader.uniforms.uCloudTime = islandUniforms.uTime;
   shader.uniforms.uCloudSun = islandUniforms.uSunDirection;
+  withNearShadow(shader);
+}
+
+const inAir = new WeakSet<THREE.Material>();
+
+/**
+ * Puts a material made elsewhere (a rider's, a bike's) in the island's
+ * air: under its clouds and in the riders' shadows, as the island's own
+ * materials are. Whatever the material's shader already does is kept
+ */
+export function inIslandAir(material: THREE.Material) {
+  if (inAir.has(material)) return;
+  inAir.add(material);
+  const compile = material.onBeforeCompile;
+  // Read before the hook changes: by default the key is the hook's text
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    compile.call(material, shader, renderer);
+    withAtmosphere(shader);
+    // The sky's map (see sky-environment.ts) is for reflections only:
+    // the sky's light is the island's own, not counted twice
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_maps>',
+      THREE.ShaderChunk.lights_fragment_maps.replace(
+        'iblIrradiance += getIBLIrradiance( geometryNormal );',
+        '',
+      ),
+    );
+  };
+  material.customProgramCacheKey = () => `${key}|island-air`;
+  material.needsUpdate = true;
 }

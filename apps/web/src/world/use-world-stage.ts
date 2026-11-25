@@ -75,6 +75,13 @@ export function useIsland(wanted: boolean) {
   return { island, stage };
 }
 
+declare global {
+  interface Window {
+    /** Development only: the draws and triangles of the last frame */
+    __worldStats?: () => Record<string, number>;
+  }
+}
+
 /** What each quality spends on the GPU */
 const QUALITY: Record<Quality, Partial<RenderOptions>> = {
   // No world drawn at all: never used to build one
@@ -141,6 +148,9 @@ export function useWorldRenderer(
       // Everything compiled and on the GPU behind the loading screen: the
       // ride's first seconds would stutter with it
       if (route) made.warm(route);
+      // Development: what a frame costs, for a script to read
+      if (import.meta.env.DEV)
+        window.__worldStats = () => ({ ...made.stats(), fps: made.fps });
       setRenderer(made);
     });
     return () => {

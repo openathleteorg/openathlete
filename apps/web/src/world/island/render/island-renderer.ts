@@ -13,11 +13,12 @@ import { poseOnRoute } from '../route-follower';
 import type { IslandRoute } from '../routes';
 import { GROUND_TILE, scatterGroundTile } from '../scatter';
 import { sprintMarks } from '../segments';
-import { installAtmosphere } from './atmosphere';
+import { inIslandAir, installAtmosphere } from './atmosphere';
 import { FAN_MODELS, fanSet } from './fans';
 import { FAUNA, faunaSet, gullFlock } from './fauna';
 import { GrassField } from './grass-field';
 import { KIT, type NatureSet } from './kit';
+import { NearShadow } from './near-shadow';
 import { Pack } from './pack';
 import { PostProcessing } from './post';
 import { ROAD_LIFT, roadMeshes } from './road-mesh';
@@ -35,6 +36,7 @@ import {
 } from './scatter-layers';
 import { islandUniforms } from './shared';
 import { SKY, skyDome, tintSky } from './sky';
+import { SkyEnvironment } from './sky-environment';
 import { offNode } from './structures';
 import {
   bridgeMeshes,
@@ -108,6 +110,9 @@ export class IslandRenderer implements WorldView {
   private readonly houses: ScatterLayer;
   private readonly terrain: TerrainLod;
   private readonly post: PostProcessing;
+  private skyEnvironment: SkyEnvironment | null = null;
+  /** The riders' own shadows */
+  private readonly nearShadow = new NearShadow();
   private readonly grass: GrassLayer | null;
   private routeLine: THREE.Mesh | null = null;
   private readonly sunOffset = new THREE.Vector3();
@@ -140,10 +145,22 @@ export class IslandRenderer implements WorldView {
     nature: NatureSet | null,
     look: RiderLook,
   ) {
+    // The riders are in the island's air, and cast their shadows in a
+    // map of their own (see near-shadow.ts), never in the sun's large one
+    const inAir = (mesh: THREE.Mesh) => {
+      mesh.castShadow = false;
+      const materials = Array.isArray(mesh.material)
+        ? mesh.material
+        : [mesh.material];
+      materials.forEach(inIslandAir);
+      this.reflectSky(mesh);
+    };
     // Looked at in the hub first; the lighter one is taken for the ride
-    this.rider = new WorldRider(look, 'high');
-    this.pack = new Pack(island.seed, (x, z, fallback) =>
-      this.roadSurface(x, z, fallback),
+    this.rider = new WorldRider(look, 'high', inAir);
+    this.pack = new Pack(
+      island.seed,
+      (x, z, fallback) => this.roadSurface(x, z, fallback),
+      inAir,
     );
     this.gates = new WorkoutGates((x, z, fallback) =>
       this.roadSurface(x, z, fallback),
@@ -228,9 +245,6 @@ export class IslandRenderer implements WorldView {
       bridgeMeshes(island.crossings, island.roads),
       roadsideMeshes(island.roadside),
     );
-    this.rider.object.traverse((child) => {
-      child.castShadow = true;
-    });
     this.scene.add(this.rider.object, this.pack.object);
     this.field = new GrassField(island.ground, island.land);
     this.scene.add(this.field.object);
@@ -297,6 +311,24 @@ export class IslandRenderer implements WorldView {
     for (const layer of this.farm) this.scene.add(layer.object);
   }
 
+  /** The sky in a rider's glossy materials (see sky-environment.ts) */
+  private reflectSky(object: THREE.Object3D) {
+    const sky = this.skyEnvironment?.texture ?? null;
+    if (!sky) return;
+    object.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(child.material)
+        ? child.material
+        : [child.material];
+      for (const material of materials) {
+        if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+        if (!material.envMap) material.needsUpdate = true;
+        material.envMap = sky;
+        material.envMapIntensity = 1;
+      }
+    });
+  }
+
   /** Sun direction from its azimuth (rad, from the north, clockwise) and elevation (rad) */
   setSun(azimuth: number, elevation: number) {
     const direction = new THREE.Vector3(
@@ -319,6 +351,11 @@ export class IslandRenderer implements WorldView {
       0.93 - low * 0.2,
     );
     this.sun.intensity = 2.5 - low * 0.7;
+    // The riders reflect this sky
+    this.skyEnvironment ??= new SkyEnvironment(this.renderer);
+    this.skyEnvironment.update(direction);
+    this.reflectSky(this.rider.object);
+    this.reflectSky(this.pack.object);
   }
 
   setOptions(change: Partial<RenderOptions>) {
@@ -707,6 +744,15 @@ export class IslandRenderer implements WorldView {
       this.field.update(this.camera.position.x, this.camera.position.z);
     }
     this.renderer.info.reset();
+    if (this.options.shadows)
+      this.nearShadow.render(
+        this.renderer,
+        this.scene,
+        [this.rider.object, this.pack.object],
+        focus,
+        islandUniforms.uSunDirection.value,
+      );
+    else this.nearShadow.off();
     this.post.render(this.scene, this.camera);
   }
 
@@ -737,6 +783,8 @@ export class IslandRenderer implements WorldView {
       }
     });
     this.post.dispose();
+    this.nearShadow.dispose();
+    this.skyEnvironment?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }

@@ -21,6 +21,7 @@ Multiplayer comes next.
 | `island/render/`       | Its renderer: terrain LOD, sky, water, roads, generated low-poly kit, buildings, post     |
 | `island/explorer/`     | `/world/explorer`, development builds only: fly anywhere, ride any route, read the costs  |
 | `scene/`               | The rider model and the view interface the screens draw through                           |
+| `rider/`               | The rider and the bike, generated: sculptures, sweeps, materials, details, the garage     |
 | `ui/`                  | Loading, hub, pairing, HUD (`ui/hud/`), summary and settings screens                      |
 | `ui/kit/`              | World's components: buttons, chips, switch, slider, segmented control, session blocks     |
 | `brand/`               | Logo files and World's doors in the app (portal, sidebar entry); light, loaded by the app |
@@ -98,6 +99,41 @@ never sits on controls under 32 px, where it reads as a gradient.
 
 HUD keys: Space pause, ↑/↓ intensity ±5 %, ←/→ previous or next block,
 H minimal mode, Escape end of ride (with a confirmation).
+
+## The rider and the bike
+
+Both are generated (`rider/`): the body, the head, the hands and the shoes
+are sculpted as distance fields and meshed, the helmet and the glasses cut
+from parametric sheets, the bike swept and turned from sections
+(`sweep.ts`), its frame moulded in one piece. `/world/garage` (development
+builds) shows them in a studio, every choice at hand, at each detail.
+
+A model is drawn at one of four details (`detail.ts`): `full` is the
+source, `high` the hub and the editor, `game` the ride, where the rider is
+seen from a few metres behind, and every other rider on the road is drawn
+too.
+
+- **Sculpted parts** (body, head, frame) are reduced to a budget of
+  triangles.
+- **Built parts** (wheels, tubes, cranks, chain) are _built_ lighter
+  instead: `withTolerance` sets how far a surface may stray from its shape
+  (1.5 mm in a ride) and every sweep and turn takes only the sides and
+  rings it needs. A wheel stays round with 33 sides; reduced from its fine
+  mesh, it came out torn.
+- **Draws**: in a ride the bike's plain materials (metal, plastic, leather)
+  are one, their colour and finish in the vertices: 13 draws a bike, 27 a
+  rider on it.
+- **Dress**: the body is one mesh in one material, its shader drawing the
+  jersey, the shorts and the socks from where each vertex is
+  (`materials.ts`); the folds' shade is worked out once from the sculpture
+  (`occlusion` in `mesher.ts`).
+
+In the island the riders cast their shadows in a small map of their own
+(`island/render/near-shadow.ts`, a centimetre a texel, read by everything
+the island draws) and reflect the sky (`sky-environment.ts`); they are left
+out of the sun's large map, whose texels are wider than a bike's tubes.
+`window.__worldStats()` gives the last frame's draws and triangles in
+development.
 
 ## The island
 
