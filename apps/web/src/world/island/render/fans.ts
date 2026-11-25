@@ -261,6 +261,30 @@ interface Baked {
   far: ModelPart[];
 }
 
+/**
+ * Gives a normal to the vertices that have none. A vertex whose every
+ * triangle is flat (a reduced mesh has a few) is left without one when
+ * the normals are worked out again from the posed points: it would be lit
+ * by nothing a number can say, and the bloom makes a flare of that pixel.
+ * It takes its own, from before the pose
+ */
+export function mendNormals(
+  normals: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  own?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+) {
+  for (let v = 0; v < normals.count; v += 1) {
+    const length = Math.hypot(
+      normals.getX(v),
+      normals.getY(v),
+      normals.getZ(v),
+    );
+    if (length > 0.5) continue;
+    if (own && Math.hypot(own.getX(v), own.getY(v), own.getZ(v)) > 0.5)
+      normals.setXYZ(v, own.getX(v), own.getY(v), own.getZ(v));
+    else normals.setXYZ(v, 0, 1, 0);
+  }
+}
+
 /** One figure, baked: its parts, a geometry and a material each */
 function bakeFigure(index: number): Baked {
   const spec = lookFor(index);
@@ -311,6 +335,7 @@ function bakeFigure(index: number): Baked {
     shape.setAttribute('position', new THREE.BufferAttribute(placed, 3));
     if (source.index) shape.setIndex(source.index);
     shape.computeVertexNormals();
+    mendNormals(shape.getAttribute('normal'), source.getAttribute('normal'));
     const geometry = source.clone();
     geometry.deleteAttribute('skinIndex');
     geometry.deleteAttribute('skinWeight');

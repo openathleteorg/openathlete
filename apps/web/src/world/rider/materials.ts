@@ -82,6 +82,9 @@ export interface BodyLengths {
   shortsEnd: number;
   sockStart: number;
   torso: number;
+  /** m along the leg and the arm where the knee and the elbow are */
+  knee: number;
+  elbow: number;
 }
 
 /** Where the clothes end, for a spec and a body */
@@ -113,6 +116,8 @@ export function bodyLengths(
           : 0.045) *
         s,
     torso: body.torso,
+    knee: body.thigh,
+    elbow: body.upper,
   };
 }
 
@@ -142,6 +147,8 @@ export function bodyMaterial(spec: RiderSpec, lengths: BodyLengths) {
     uShortsEnd: { value: lengths.shortsEnd },
     uSockStart: { value: lengths.sockStart },
     uTorso: { value: lengths.torso },
+    uKnee: { value: lengths.knee },
+    uElbow: { value: lengths.elbow },
     uNeckA: { value: lengths.neck[0] },
     uNeckB: { value: lengths.neck[1] },
     uNeckR: { value: lengths.neck[2] },
@@ -188,9 +195,12 @@ varying float vOpen;
 uniform vec3 uNeckA, uNeckB;
 uniform float uNeckR;
 uniform vec3 uSkin, uJersey0, uJersey1, uJersey2, uShorts, uShortsAccent, uSock, uSockAccent;
-uniform float uPattern, uHem, uSleeve, uShortsEnd, uSockStart, uTorso;
+uniform float uPattern, uHem, uSleeve, uShortsEnd, uSockStart, uTorso, uKnee, uElbow;
 float riderSkin = 0.0;
 float riderFabric = 0.0;
+// The clothes' relief, m: cloth lies over the skin, a gripper's band over
+// the cloth, the jersey gathers in folds where the rider bends
+float riderRelief = 0.0;
 // Round the torso: 0 the front, 1 the sides, 2 the back
 float riderSide = 0.0;
 // The logo's four colours, the echo on the back
@@ -313,6 +323,31 @@ vec3 riderJersey(float t, float a, float side) {
   riderSkin = w.y * (legFabric < 0.5 ? 1.0 : 0.0) + w.z * (armFabric < 0.5 ? 1.0 : 0.0);
   // A faint knit: cloth is never a flat colour
   if (riderFabric > 0.5) c *= 0.97 + 0.05 * riderNoise(vec2((vLeg + vArm) * 90.0, riderSide * 60.0));
+  // Skin is never one colour either: redder over the knees and the
+  // elbows, where it is thin over the bone, and faintly mottled
+  float joints = w.y * exp(-pow((vLeg - uKnee) / 0.05, 2.0)) + w.z * exp(-pow((vArm - uElbow) / 0.04, 2.0));
+  vec3 flush = c * vec3(1.05, 0.86, 0.84);
+  float mottle = riderNoise(vec2((vLeg + vArm) * 34.0 + vRest.z * 21.0, vRest.y * 30.0 + vRest.x * 17.0));
+  c = mix(c, flush, riderSkin * clamp(joints * 0.55 + (mottle - 0.5) * 0.16, 0.0, 1.0));
+  // The relief. Cloth stands a millimetre proud of the skin at each of
+  // its ends, the grippers and the cuffs a little more
+  float edge = 0.0025;
+  float sleeve = 1.0 - smoothstep(uSleeve - edge, uSleeve, vArm);
+  float shorts = 1.0 - smoothstep(uShortsEnd - edge, uShortsEnd, vLeg);
+  float sock = smoothstep(uSockStart, uSockStart + edge, vLeg);
+  riderRelief = 0.0011 * (w.z * sleeve + w.y * (shorts + sock) + w.x);
+  riderRelief += 0.0005 * (w.z * sleeve * smoothstep(uSleeve - 0.03, uSleeve - 0.028, vArm)
+    + w.y * shorts * smoothstep(uShortsEnd - 0.032, uShortsEnd - 0.03, vLeg));
+  // The pockets' mouths and the hem's band on the back
+  riderRelief += 0.0006 * w.x * step(uHem, vTorso.x) * (smoothstep(1.5, 1.56, riderSide) * (1.0 - smoothstep(0.268, 0.272, t)) + (1.0 - smoothstep(uHem + 0.016, uHem + 0.018, vTorso.x)));
+  // The jersey gathered across the belly and under the arms of a rider
+  // bent over the bar: soft folds running round the body
+  float gather = w.x * step(uHem, vTorso.x) * (1.0 - smoothstep(0.5, 1.25, riderSide)) * smoothstep(0.08, 0.22, t) * (1.0 - smoothstep(0.42, 0.62, t));
+  float fold = sin(t * 44.0 + 7.0 * riderNoise(vec2(riderSide * 1.7, t * 5.0)));
+  // Sharper valleys than crests, as cloth folds
+  fold = 1.0 - 2.0 * pow(0.5 - 0.5 * fold, 1.6);
+  riderRelief += 0.0022 * gather * fold;
+  c *= 1.0 - 0.07 * gather * (0.5 - 0.5 * fold);
   // In a fold less of everything arrives, the sun's light too
   diffuseColor.rgb = c * mix(1.0, vOpen, 0.4);
 }`,
@@ -335,6 +370,15 @@ roughnessFactor = mix(riderFabric < 1.5 ? 0.8 : riderFabric < 2.5 ? 0.88 : 0.95,
   vec2 knit = vec2(riderNoise(knitUv), riderNoise(knitUv + 17.3)) - 0.5;
   float cloth = step(0.5, riderFabric) * (1.0 - riderSkin);
   normal = normalize(normal + vec3(knit * 0.06 * fade * cloth, 0.0));
+  // The relief lit: the surface's gradient from its height (Mikkelsen)
+  vec3 dpdx = dFdx(-vViewPosition);
+  vec3 dpdy = dFdy(-vViewPosition);
+  vec2 dh = vec2(dFdx(riderRelief), dFdy(riderRelief));
+  vec3 r1 = cross(dpdy, normal);
+  vec3 r2 = cross(normal, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
+  normal = normalize(abs(det) * normal - grad);
 }`,
       )
       .replace(
