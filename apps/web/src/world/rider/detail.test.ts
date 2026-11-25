@@ -56,4 +56,32 @@ describe('detail', () => {
       bike.dispose();
     }
   }, 120000);
+
+  it("builds the world's bike light: round wheels, few draws", () => {
+    const bike = buildBike(DEFAULT_BIKE, 'game');
+    expect(triangles(bike.object)).toBeLessThan(20000);
+    const meshes: THREE.Mesh[] = [];
+    bike.object.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) meshes.push(child as THREE.Mesh);
+    });
+    // The plain materials drawn as one per moving group
+    expect(meshes.length).toBeLessThanOrEqual(13);
+    expect(meshes.filter((m) => m.name.endsWith(':hardware'))).toHaveLength(6);
+    // A tyre built round, not reduced out of round: every vertex of its
+    // tread on the wheel's circle, to the tolerance
+    const tyre = meshes.find((m) => m.name === 'rear-wheel:rubber')!;
+    const p = tyre.geometry.getAttribute('position');
+    let crown = 0;
+    for (let v = 0; v < p.count; v += 1)
+      crown = Math.max(crown, Math.hypot(p.getX(v), p.getY(v)));
+    expect(crown).toBeCloseTo(bike.fit.wheelRadius, 2);
+    const rim = new Set<number>();
+    for (let v = 0; v < p.count; v += 1)
+      if (Math.hypot(p.getX(v), p.getY(v)) > crown - 1e-5)
+        rim.add(Math.round(Math.atan2(p.getY(v), p.getX(v)) * 1000));
+    expect(rim.size).toBeGreaterThanOrEqual(32);
+    // The paint can still be told from the rest, to repaint it
+    expect(meshes.some((m) => m.name === 'frame:paint')).toBe(true);
+    bike.dispose();
+  }, 60000);
 });

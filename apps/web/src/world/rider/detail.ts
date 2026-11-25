@@ -24,17 +24,20 @@ export type Detail = 'full' | 'high' | 'low' | 'game';
 /** Triangles each part may keep, at each detail */
 export const BUDGETS = {
   // The rider
-  head: { high: 22000, low: 7000, game: 3200 },
-  body: { high: 16000, low: 5000, game: 3600 },
-  hand: { high: 3000, low: 800, game: 350 },
-  shoe: { high: 2500, low: 700, game: 300 },
+  // In the world the rider is seen from behind: the head is mostly under
+  // the helmet; the back, the legs, the shoes and the helmet's shell are
+  // what is looked at
+  head: { high: 22000, low: 7000, game: 2200 },
+  body: { high: 16000, low: 6000, game: 5000 },
+  hand: { high: 3000, low: 800, game: 500 },
+  shoe: { high: 2500, low: 900, game: 700 },
   // The gear is built coarser instead (see FINENESS), then reduced only in
   // the world, where merging its pieces does not show
-  helmet: { high: Infinity, low: Infinity, game: 3000 },
+  helmet: { high: Infinity, low: Infinity, game: 3800 },
   glasses: { high: Infinity, low: Infinity, game: 900 },
   // The bike: the moulded frame and fork, each material's merged parts
-  frame: { high: 16000, low: 5000, game: 2600 },
-  fork: { high: 3500, low: 1200, game: 600 },
+  frame: { high: 16000, low: 5000, game: 2200 },
+  fork: { high: 3500, low: 1200, game: 500 },
   tyre: { high: 3500, low: 1000, game: 500 },
   wheel: { high: 4000, low: 1500, game: 700 },
   parts: { high: 3500, low: 1200, game: 500 },
@@ -69,12 +72,25 @@ const MAX_ERROR: Record<Exclude<Detail, 'full'>, number> = {
   game: 0.03,
 };
 
+/**
+ * How far the bike's built parts may stray from their shape as written,
+ * m (see sweep.ts): its wheels, tubes and cranks are built light for the
+ * distance they are seen from, their outlines clean, rather than reduced
+ * afterwards. A wheel stays round at 1.5 mm: 33 sides
+ */
+export const TOLERANCE: Record<Detail, number> = {
+  full: 0,
+  high: 0,
+  low: 0.0006,
+  game: 0.0015,
+};
+
 /** Of the hair's and the beard's cards, how many are kept */
 export const CARDS: Record<Detail, number> = {
   full: 1,
   high: 1,
   low: 0.75,
-  game: 0.45,
+  game: 0.38,
 };
 
 /** An eyeball's rings and segments round it */

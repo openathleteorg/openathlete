@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { BONE, type Pose, type Proportions } from './anatomy';
-import { meshField } from './mesher';
+import { meshField, occlusion } from './mesher';
 import {
   type Basis,
   Sculpture,
@@ -592,9 +592,11 @@ export function meshBody(body: Proportions, rest: Pose): THREE.BufferGeometry {
   // continuous across the body, so no seam ever reads a wrong length
   const legAlong = new Float32Array(count);
   const armAlong = new Float32Array(count);
-  // Torso: height up the spine (m), angle round it (0 front, ±1 the sides,
-  // ±2 the back), and which side
-  const torso = new Float32Array(count * 2);
+  // Torso: height up the spine (m), and which way round it the vertex is
+  // (m to the front, m to the left). Not the angle itself: it wraps at the
+  // middle of the back, and a triangle across the wrap would be drawn with
+  // every angle in between, the front's zip down the spine
+  const torso = new Float32Array(count * 3);
 
   const p = new THREE.Vector3();
   const spine = rest[BONE.pelvis].dir;
@@ -608,8 +610,9 @@ export function meshBody(body: Proportions, rest: Pose): THREE.BufferGeometry {
     const up = rel.dot(spine);
     const front = rel.dot(belly);
     const lat = rel.z;
-    torso[v * 2] = up;
-    torso[v * 2 + 1] = Math.atan2(lat, front) / (Math.PI / 2);
+    torso[v * 3] = up;
+    torso[v * 3 + 1] = front;
+    torso[v * 3 + 2] = lat;
     const leftSide = p.z > 0;
     const [lt, lk, lf] = leftSide
       ? [BONE.thighL, BONE.shinL, BONE.footL]
@@ -713,6 +716,11 @@ export function meshBody(body: Proportions, rest: Pose): THREE.BufferGeometry {
   geometry.setAttribute('limb', new THREE.BufferAttribute(limb, 3));
   geometry.setAttribute('legAlong', new THREE.BufferAttribute(legAlong, 1));
   geometry.setAttribute('armAlong', new THREE.BufferAttribute(armAlong, 1));
-  geometry.setAttribute('torso', new THREE.BufferAttribute(torso, 2));
+  geometry.setAttribute('torso', new THREE.BufferAttribute(torso, 3));
+  // The folds' own shade: between the thighs, under the arms, at the neck
+  geometry.setAttribute(
+    'open',
+    new THREE.BufferAttribute(occlusion(sculpture, geometry, 0.07 * body.s), 1),
+  );
   return geometry;
 }

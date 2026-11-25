@@ -457,6 +457,11 @@ function cutSheet(
   regions: {
     /** Only the outside: no inside, no walls (a sheet seen from one side) */
     single?: boolean;
+    /**
+     * The inside is against the head or behind a liner: left out when the
+     * sheet is cut coarse, for the world, where it is never seen
+     */
+    hidden?: boolean;
     outer: (p: Param) => number;
     bands?: Band[];
     inner: number;
@@ -622,7 +627,8 @@ function cutSheet(
             regions.outer(middle(piece.polygon)),
             piece.lift,
           );
-          if (!regions.single) face(piece.polygon, false, regions.inner);
+          if (!regions.single && !(regions.hidden && fineness.u < 0.3))
+            face(piece.polygon, false, regions.inner);
         }
       }
     }
@@ -1280,6 +1286,7 @@ function buildHelmet(
           ]
         : undefined,
     inner: HELMET_REGION.foam,
+    hidden: true,
     // The rim and the vents show the foam under the shell
     wall: () =>
       style === 'classic' ? HELMET_REGION.shell : HELMET_REGION.foam,

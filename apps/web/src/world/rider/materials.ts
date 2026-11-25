@@ -54,11 +54,24 @@ float riderBand(float x, float a, float b) {
   float w = max(fwidth(x), 1e-4);
   return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x));
 }
+float riderBandW(float x, float a, float b, float w) {
+  return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x));
+}
 float riderStep(float edge, float x) {
   float w = max(fwidth(x), 1e-4);
   return smoothstep(edge - w, edge + w, x);
 }
 `;
+
+/**
+ * The sky on the rider's edges: where the surface turns away from the
+ * eye it catches the light of the whole sky behind it. It lifts the rider
+ * off the road and the hills, as a rim light lifts an actor off the set
+ */
+const RIM = /* glsl */ `{
+  float rim = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(0.75, 0.86, 1.0), 0.35) * rim * rim * rim * 0.2;
+}`;
 
 export interface BodyLengths {
   /** The neck's axis in the rest pose, and its radius: the collar rings it */
@@ -142,12 +155,14 @@ export function bodyMaterial(spec: RiderSpec, lengths: BodyLengths) {
 attribute vec3 limb;
 attribute float legAlong;
 attribute float armAlong;
-attribute vec2 torso;
+attribute vec3 torso;
+attribute float open;
+varying float vOpen;
 varying vec3 vRest;
 varying vec3 vLimb;
 varying float vLeg;
 varying float vArm;
-varying vec2 vTorso;`,
+varying vec3 vTorso;`,
       )
       .replace(
         '#include <begin_vertex>',
@@ -156,7 +171,8 @@ vRest = position;
 vLimb = limb;
 vLeg = legAlong;
 vArm = armAlong;
-vTorso = torso;`,
+vTorso = torso;
+vOpen = open;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -167,35 +183,45 @@ varying vec3 vRest;
 varying vec3 vLimb;
 varying float vLeg;
 varying float vArm;
-varying vec2 vTorso;
+varying vec3 vTorso;
+varying float vOpen;
 uniform vec3 uNeckA, uNeckB;
 uniform float uNeckR;
 uniform vec3 uSkin, uJersey0, uJersey1, uJersey2, uShorts, uShortsAccent, uSock, uSockAccent;
 uniform float uPattern, uHem, uSleeve, uShortsEnd, uSockStart, uTorso;
 float riderSkin = 0.0;
 float riderFabric = 0.0;
-// The jersey's pattern at a height t (0 hem, 1 collar) and an angle a
-// round the body (0 the front, 1 the sides, 2 the back)
-vec3 riderJersey(float t, float a) {
+// Round the torso: 0 the front, 1 the sides, 2 the back
+float riderSide = 0.0;
+// The logo's four colours, the echo on the back
+const vec3 ECHO0 = vec3(0.156, 0.533, 0.972);
+const vec3 ECHO1 = vec3(0.631, 0.187, 0.930);
+const vec3 ECHO2 = vec3(1.0, 0.262, 0.107);
+const vec3 ECHO3 = vec3(0.072, 1.0, 0.397);
+// The jersey's pattern at a height t (0 hem, 1 collar) and round the
+// body: side from 0 (the front) to 2 (the back), a the same, signed
+// (left positive). Everything but the sash is drawn from side: it is
+// continuous down the back, where a jumps from 2 to -2
+vec3 riderJersey(float t, float a, float side) {
   float p = uPattern;
-  float side = abs(a);
   vec3 c = uJersey0;
   if (p < 0.5) {
   } else if (p < 1.5) {
     c = mix(c, uJersey1, riderBand(t, 0.48, 0.66));
     c = mix(c, uJersey2, riderBand(t, 0.455, 0.48) + riderBand(t, 0.66, 0.685));
   } else if (p < 2.5) {
-    c = mix(c, uJersey1, riderStep(0.5, fract(a * 2.5 + 0.25)));
+    c = mix(c, uJersey1, riderStep(0.5, fract(side * 2.5 + 0.25)));
   } else if (p < 3.5) {
     c = mix(c, uJersey1, riderStep(0.5, fract(t * 4.5)));
   } else if (p < 4.5) {
     float d = t - 0.62 + a * 0.32;
-    c = mix(c, uJersey1, riderBand(d, -0.1, 0.1));
-    c = mix(c, uJersey2, riderBand(d, 0.1, 0.13) + riderBand(d, -0.13, -0.1));
+    float w = max(fwidth(t) + fwidth(side) * 0.32, 1e-4);
+    c = mix(c, uJersey1, riderBandW(d, -0.1, 0.1, w));
+    c = mix(c, uJersey2, riderBandW(d, 0.1, 0.13, w) + riderBandW(d, -0.13, -0.1, w));
   } else if (p < 5.5) {
     c = mix(uJersey0, uJersey1, smoothstep(0.15, 1.0, t));
   } else if (p < 6.5) {
-    vec2 g = vec2(a * 3.2, t * 7.0);
+    vec2 g = vec2(side * 3.2, t * 7.0);
     vec2 cell = fract(g) - 0.5;
     float r = length(cell);
     float w = max(fwidth(r), 1e-4);
@@ -205,12 +231,20 @@ vec3 riderJersey(float t, float a) {
     c = mix(c, uJersey2, riderBand(t, 0.86, 0.95) * (1.0 - riderBand(side, 0.62, 1.38)));
   }
   // The zip down the front
-  float zip = riderBand(a, -0.016, 0.016) * riderStep(0.45, t);
+  float zip = (1.0 - riderStep(0.016, side)) * riderStep(0.45, t);
   c = mix(c, vec3(0.12), zip * 0.85);
-  // Back pockets: three, their tops a darker seam
+  // Back pockets: three, their elastic tops a darker seam, the cloth
+  // below a touch darker where each pocket's mouth stands off the back
   float back = riderStep(1.55, side);
-  float pocket = riderBand(t, 0.27, 0.295) + (riderBand(side, 1.68, 1.7) + riderBand(side, 1.86, 1.88)) * riderBand(t, 0.05, 0.28);
-  c *= 1.0 - 0.28 * pocket * back;
+  float pocket = riderBand(t, 0.268, 0.296) + (riderBand(side, 1.68, 1.7) + riderBand(side, 1.86, 1.88)) * riderBand(t, 0.05, 0.28);
+  c *= 1.0 - 0.34 * pocket * back;
+  c *= 1.0 - 0.1 * back * riderBand(t, 0.2, 0.268) * smoothstep(0.2, 0.268, t);
+  // The echo between the shoulder blades: the logo's four colours
+  float mark = riderStep(1.87, side);
+  c = mix(c, ECHO0, mark * riderBand(t, 0.700, 0.714));
+  c = mix(c, ECHO1, mark * riderBand(t, 0.722, 0.736));
+  c = mix(c, ECHO2, mark * riderBand(t, 0.744, 0.758));
+  c = mix(c, ECHO3, mark * riderBand(t, 0.766, 0.780));
   // Side seams
   c *= 1.0 - 0.18 * riderBand(side, 0.985, 1.015);
   return c;
@@ -221,6 +255,8 @@ vec3 riderJersey(float t, float a) {
         `#include <color_fragment>
 {
   float t = vTorso.x / uTorso;
+  riderSide = atan(abs(vTorso.z), vTorso.y) / 1.5707963;
+  float around = vTorso.z < 0.0 ? -riderSide : riderSide;
   // Each part's dress, blended by how much the fragment is on it
   vec3 torsoColour;
   float torsoFabric;
@@ -228,7 +264,7 @@ vec3 riderJersey(float t, float a) {
     torsoColour = uShorts;
     torsoFabric = 1.0;
   } else {
-    torsoColour = riderJersey(t, vTorso.y);
+    torsoColour = riderJersey(t, around, riderSide);
     // The hem's gripper
     torsoColour = mix(torsoColour, uJersey2, riderBand(vTorso.x, uHem, uHem + 0.018) * 0.6);
     torsoFabric = 2.0;
@@ -276,8 +312,9 @@ vec3 riderJersey(float t, float a) {
   riderFabric = dot(vec3(torsoFabric, legFabric, armFabric), w);
   riderSkin = w.y * (legFabric < 0.5 ? 1.0 : 0.0) + w.z * (armFabric < 0.5 ? 1.0 : 0.0);
   // A faint knit: cloth is never a flat colour
-  if (riderFabric > 0.5) c *= 0.97 + 0.05 * riderNoise(vec2((vLeg + vArm) * 90.0, vTorso.y * 60.0));
-  diffuseColor.rgb = c;
+  if (riderFabric > 0.5) c *= 0.97 + 0.05 * riderNoise(vec2((vLeg + vArm) * 90.0, riderSide * 60.0));
+  // In a fold less of everything arrives, the sun's light too
+  diffuseColor.rgb = c * mix(1.0, vOpen, 0.4);
 }`,
       )
       .replace(
@@ -293,7 +330,7 @@ roughnessFactor = mix(riderFabric < 1.5 ? 0.8 : riderFabric < 2.5 ? 0.88 : 0.95,
 {
   // The knit: a fine weave in the fabric that catches the light, fading
   // out where it would be finer than a pixel; the seams pressed in
-  vec2 knitUv = vec2((vLeg + vArm) * 700.0 + vTorso.y * 90.0, vTorso.x * 700.0 + vRest.z * 300.0);
+  vec2 knitUv = vec2((vLeg + vArm) * 700.0 + riderSide * 90.0, vTorso.x * 700.0 + vRest.z * 300.0);
   float fade = 1.0 - smoothstep(0.3, 1.2, length(fwidth(knitUv)));
   vec2 knit = vec2(riderNoise(knitUv), riderNoise(knitUv + 17.3)) - 0.5;
   float cloth = step(0.5, riderFabric) * (1.0 - riderSkin);
@@ -315,7 +352,15 @@ material.sheenColor *= 1.0 - riderSkin;
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 // Skin's warmth: light that went in and came out reddened
-totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.55, 0.45) * 0.07 * riderSkin;`,
+totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.55, 0.45) * 0.07 * riderSkin;
+${RIM}`,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+// A fold sees little of the sky: its shade (see mesher.ts)
+reflectedLight.indirectDiffuse *= vOpen;
+reflectedLight.indirectSpecular *= vOpen;`,
       );
   };
   material.customProgramCacheKey = () => 'rider-body';

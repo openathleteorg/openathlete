@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-import { type Budgeted, type Detail, budgetOf, reduce } from './detail';
+import {
+  type Budgeted,
+  type Detail,
+  TOLERANCE,
+  budgetOf,
+  reduce,
+} from './detail';
 import { BAR_RADIUS, HOOD_RADIUS } from './extremities';
 import { meshField } from './mesher';
 import { Sculpture, type Step } from './sdf';
@@ -9,13 +15,16 @@ import { type Solid, disc as discSolid, solid } from './solid';
 import type { BikeFit, BikeModel, BikeSpec, Grip } from './spec';
 import {
   type Section,
+  builtWithin,
   circle,
   ellipse,
   kamm,
   prepare,
   revolve,
   rounded,
+  sidesFor,
   sweep,
+  withTolerance,
 } from './sweep';
 
 /**
@@ -57,7 +66,50 @@ type Material =
   | 'rubber'
   | 'tape'
   | 'saddle'
-  | 'bottle';
+  | 'bottle'
+  | 'lamp';
+
+/** The materials that differ only by a colour, a roughness and a metalness */
+const PLAIN: Material[] = ['alloy', 'black', 'steel', 'saddle', 'bottle'];
+/** What a lamp's lens or a screen gives off, of its own colour */
+const GLOW = 2.4;
+
+/**
+ * One material for all the plain ones: the colour in the vertices, the
+ * roughness, the metalness and the glow in their `finish`. A bike seen
+ * from the road is then 13 draws, not 24. The lamps (the rear light's
+ * lens, the computer's screen) are always drawn with it: they are what
+ * glows
+ */
+function hardwareMaterial() {
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 finish;\nvarying vec3 vFinish;',
+      )
+      .replace(
+        '#include <uv_vertex>',
+        '#include <uv_vertex>\nvFinish = finish;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFinish;')
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+roughnessFactor = vFinish.x;
+metalnessFactor = vFinish.y;`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+totalEmissiveRadiance += diffuseColor.rgb * vFinish.z;`,
+      );
+  };
+  material.customProgramCacheKey = () => 'bike-hardware';
+  return material;
+}
 
 /** Geometries sorted by material, merged into one mesh each */
 class Parts {
@@ -81,19 +133,52 @@ class Parts {
       material: Material,
       g: THREE.BufferGeometry,
     ) => THREE.BufferGeometry = (_m, g) => g,
+    /** The one material the lamps are drawn with */
+    hardware: THREE.Material,
+    /** The plain ones too, seen from the road */
+    merged = false,
   ) {
     const group = new THREE.Group();
     group.name = name;
-    for (const [material, list] of this.lists) {
-      const mesh = new THREE.Mesh(
-        shrink(material, mergeGeometries(list)!),
-        materials[material],
-      );
-      mesh.name = `${name}:${material}`;
+    const add = (
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      as: string,
+    ) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = `${name}:${as}`;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);
+    };
+    // Seen from the road, the plain materials (metal, plastic, leather)
+    // are drawn as one: each part's colour and finish go into its vertices
+    const plain: THREE.BufferGeometry[] = [];
+    for (const [material, list] of this.lists) {
+      const geometry = shrink(material, mergeGeometries(list)!);
+      const lamp = material === 'lamp';
+      if (!lamp && !(merged && PLAIN.includes(material))) {
+        add(geometry, materials[material], material);
+        continue;
+      }
+      const { color, roughness, metalness } = materials[
+        material
+      ] as THREE.MeshPhysicalMaterial;
+      const colours = geometry.getAttribute('color');
+      const finish = new Float32Array(colours.count * 3);
+      for (let v = 0; v < colours.count; v += 1) {
+        colours.setXYZ(
+          v,
+          colours.getX(v) * color.r,
+          colours.getY(v) * color.g,
+          colours.getZ(v) * color.b,
+        );
+        finish.set([roughness, metalness, lamp ? GLOW : 0], v * 3);
+      }
+      geometry.setAttribute('finish', new THREE.BufferAttribute(finish, 3));
+      plain.push(geometry);
     }
+    if (plain.length) add(mergeGeometries(plain)!, hardware, 'hardware');
     return group;
   }
 }
@@ -310,7 +395,9 @@ function sprocket(teeth: number, thickness: number, inner: number) {
   const pitch = 0.0127 / (2 * Math.sin(Math.PI / teeth));
   const root = pitch - 0.0042;
   const tip = pitch + 0.0034;
-  const per = 8;
+  // Built light: a tooth is a point, then (from further off) a notch
+  const within = builtWithin();
+  const per = within >= 0.001 ? 2 : within > 0 ? 4 : 8;
   const shape = new THREE.Shape();
   for (let k = 0; k < teeth * per; k += 1) {
     const f = (k % per) / per;
@@ -329,7 +416,7 @@ function sprocket(teeth: number, thickness: number, inner: number) {
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: thickness,
     bevelEnabled: false,
-    curveSegments: 32,
+    curveSegments: sidesFor(inner, 32, 8),
   });
   g.translate(0, 0, -thickness / 2);
   return { geometry: g, pitch };
@@ -337,6 +424,9 @@ function sprocket(teeth: number, thickness: number, inner: number) {
 
 /** A rounded box, centred */
 function box(w: number, h: number, d: number, radius: number) {
+  const within = builtWithin();
+  // A corner rounder than can be seen: a plain box
+  if (within > 0 && radius < within * 2) return new THREE.BoxGeometry(w, h, d);
   const shape = new THREE.Shape();
   const r = Math.min(radius, w / 2 - 1e-4, h / 2 - 1e-4);
   shape.moveTo(-w / 2 + r, -h / 2);
@@ -354,8 +444,8 @@ function box(w: number, h: number, d: number, radius: number) {
     bevelEnabled: true,
     bevelThickness: bevel,
     bevelSize: bevel,
-    bevelSegments: 2,
-    curveSegments: 3,
+    bevelSegments: within > 0 ? 1 : 2,
+    curveSegments: within > 0 ? 1 : 3,
   });
   g.translate(0, 0, -(d - 2 * bevel) / 2);
   return g;
@@ -371,7 +461,7 @@ function rod(a: THREE.Vector3, b: THREE.Vector3, radius: number, sides = 8) {
     radius,
     radius,
     a.distanceTo(b),
-    sides,
+    sidesFor(radius, sides),
     1,
   );
   g.translate(0, a.distanceTo(b) / 2, 0);
@@ -543,6 +633,7 @@ diffuseColor.rgb *= 0.78 + 0.22 * bikeTread;`,
       clearcoatRoughness: 0.4,
     }),
     bottle: physical({ roughness: 0.32, clearcoat: 0.5 }),
+    lamp: physical({ roughness: 0.22 }),
   };
 }
 
@@ -640,7 +731,11 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
         segments: 128,
         closed: true,
         colour: rimColour,
-        breaks: [0.01, 0.11, 0.89, 0.99, 0.254, 0.266, 0.734, 0.746],
+        // Only where the paint does change: each break doubles a ring
+        breaks: [
+          ...(brakeTrack ? [0.01, 0.11, 0.89, 0.99] : []),
+          ...(depth >= 0.045 ? [0.254, 0.266, 0.734, 0.746] : []),
+        ],
       }),
     );
   // The tyre
@@ -654,7 +749,9 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
       colour: (v) => (spec.tanWall && Math.abs(v - 0.5) > 0.24 ? tan : rubber),
     }),
   );
-  if (spec.tyre === 'gravel') {
+  const tol = builtWithin();
+  // From the road the knobs are a texture (see the rubber's shader)
+  if (spec.tyre === 'gravel' && tol < 0.001) {
     // Knobs: a centre row and staggered shoulder rows
     const knobs: THREE.BufferGeometry[] = [];
     const rows: [number, number, number, number][] = [
@@ -665,7 +762,7 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
       [0.3, 0.006, 0.008, 0.0038],
       [0.7, 0.006, 0.008, 0.0038],
     ];
-    const n = 132;
+    const n = tol > 0 ? 66 : 132;
     rows.forEach(([v, w, l, h], row) => {
       const i = Math.round(v * (profile.length - 1));
       const [r, z] = profile[i];
@@ -800,13 +897,20 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
       );
       const b = v3(Math.cos(rimAngle) * nipple, Math.sin(rimAngle) * nipple, 0);
       const length = a.distanceTo(b);
-      const spoke = bladed
-        ? box(0.0034, length, 0.0011, 0.0005).translate(0, length / 2, 0)
-        : new THREE.CylinderGeometry(0.001, 0.001, length, 5, 1).translate(
-            0,
-            length / 2,
-            0,
-          );
+      // Built light: a blade is a flat diamond, a wire three sides, a
+      // little wider than true so it does not flicker a pixel wide
+      const spoke =
+        tol > 0
+          ? new THREE.CylinderGeometry(1, 1, length, bladed ? 4 : 3, 1, true)
+              .scale(bladed ? 0.002 : 0.0012, 1, bladed ? 0.0008 : 0.0012)
+              .translate(0, length / 2, 0)
+          : bladed
+            ? box(0.0034, length, 0.0011, 0.0005).translate(0, length / 2, 0)
+            : new THREE.CylinderGeometry(0.001, 0.001, length, 5, 1).translate(
+                0,
+                length / 2,
+                0,
+              );
       // The blade faces the wind: its flat side across the wheel's plane
       const dir = b.clone().sub(a).normalize();
       const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), dir);
@@ -836,8 +940,8 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
     const inner = new THREE.Path();
     inner.absarc(0, 0, front ? 0.064 : 0.054, 0, Math.PI * 2, true);
     shape.holes.push(inner);
-    // Cooling holes round the braking band
-    for (let k = 0; k < 18; k += 1) {
+    // Cooling holes round the braking band: too small to see from the road
+    for (let k = 0; k < (tol >= 0.001 ? 0 : 18); k += 1) {
       const a = (k / 18) * Math.PI * 2;
       const r = front ? 0.072 : 0.062;
       // Octagons: at 5.6 mm across they read round, and as arcs they
@@ -856,7 +960,7 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
     const rotor = new THREE.ExtrudeGeometry(shape, {
       depth: 0.0018,
       bevelEnabled: false,
-      curveSegments: 32,
+      curveSegments: sidesFor(0.07, 32, 8),
     });
     rotor.translate(0, 0, ROTOR_Z - 0.0009);
     parts.add('steel', rotor, srgb(0xb9bcc2));
@@ -915,11 +1019,23 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
       spec.frame === 'gravel'
         ? [11, 12, 13, 14, 16, 18, 20, 22, 25, 28, 34]
         : [11, 12, 13, 14, 15, 17, 19, 21, 24, 27, 30];
-    teeth.forEach((t, k) => {
-      const { geometry } = sprocket(t, 0.0018, 0.017);
-      geometry.translate(0, 0, -0.0635 + k * 0.0037);
-      parts.add('steel', geometry, k % 2 ? srgb(0xa8abb1) : srgb(0x8e9197));
-    });
+    if (tol >= 0.001) {
+      // From the road: a stepped cone, every other sprocket a step
+      const steps = teeth.filter((_, k) => k % 2 === 0);
+      const profile: [number, number][] = [[0.017, -0.0645]];
+      steps.forEach((t, i) => {
+        const r = 0.0127 / (2 * Math.sin(Math.PI / t)) + 0.002;
+        const z = -0.0645 + i * 0.0074;
+        profile.push([r, z], [r, z + 0.0074]);
+      });
+      profile.push([0.017, -0.0645 + steps.length * 0.0074]);
+      parts.add('steel', revolve(profile, { segments: 24 }), srgb(0x9a9da3));
+    } else
+      teeth.forEach((t, k) => {
+        const { geometry } = sprocket(t, 0.0018, 0.017);
+        geometry.translate(0, 0, -0.0635 + k * 0.0037);
+        parts.add('steel', geometry, k % 2 ? srgb(0xa8abb1) : srgb(0x8e9197));
+      });
     parts.add('black', rod(v3(0, 0, -0.024), v3(0, 0, -0.066), 0.017, 24));
   }
   return parts;
@@ -946,14 +1062,24 @@ function barPath(lay: Layout, side: 1 | -1) {
 }
 
 export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
-  // Built at full detail (the source), each piece then reduced to its
-  // budget for this detail (see detail.ts)
+  return withTolerance(TOLERANCE[detail], () => assemble(spec, detail));
+}
+
+function assemble(spec: BikeSpec, detail: Detail): BikeModel {
+  // Close up, built as written (the source) and each piece reduced to its
+  // budget (see detail.ts). Further off, the parts are built light
+  // instead (see TOLERANCE) and only the moulded frame and fork, sculpted
+  // surfaces a reduction keeps well, are reduced
+  const light = builtWithin() > 0;
   const budget = (part: Budgeted, g: THREE.BufferGeometry) =>
-    reduce(g, budgetOf(part, detail));
+    light && part !== 'frame' && part !== 'fork'
+      ? g
+      : reduce(g, budgetOf(part, detail));
   const shrinkParts = (_m: Material, g: THREE.BufferGeometry) =>
     budget('parts', g);
   const lay = layout(spec);
   const mats = materials(spec);
+  const hardware = hardwareMaterial();
   const frame = new Parts();
   const crank = new Parts();
   const { frame: style } = spec;
@@ -1005,13 +1131,23 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
       );
       frame.add(
         'paint',
-        sweep(sub, (t) => fittedEllipse(section(a + (b - a) * t), 0.0004), {
-          caps: true,
-          dome: 0,
-          lateral: options.lateral,
-          rings: count,
-          colour: () => colour,
-        }),
+        sweep(
+          sub,
+          // Built light, the sleeve has few sides and the tube under it
+          // is reduced: prouder, so it never dips into the tube
+          (t) =>
+            fittedEllipse(
+              section(a + (b - a) * t),
+              0.0004 + builtWithin() * 1.6,
+            ),
+          {
+            caps: true,
+            dome: 0,
+            lateral: options.lateral,
+            rings: count,
+            colour: () => colour,
+          },
+        ),
       );
     }
   };
@@ -1557,6 +1693,35 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
     drops.push(v3(c.x - 0.01, c.y - 0.128, side * (w + lay.flare)));
   }
 
+  // The computer, out in front of the bar on its mount: a dark unit, its
+  // screen lit
+  {
+    const c = lay.barClamp;
+    const unit = v3(c.x + 0.062, c.y + 0.006);
+    frame.add(
+      'black',
+      sweep(
+        [v3(c.x + 0.012, c.y - 0.012), v3(c.x + 0.04, c.y - 0.01), unit],
+        () => rounded(0.016, 0.006, 0.002, 2),
+        { caps: true },
+      ),
+    );
+    const tilt = -0.14;
+    frame.add(
+      'black',
+      box(0.082, 0.013, 0.05, 0.006)
+        .rotateZ(tilt)
+        .translate(unit.x, unit.y + 0.008, 0),
+    );
+    frame.add(
+      'lamp',
+      box(0.062, 0.003, 0.04, 0.0015)
+        .rotateZ(tilt)
+        .translate(unit.x - 0.001, unit.y + 0.0152, 0),
+      srgb(0x12445a),
+    );
+  }
+
   // ---- Seatpost and saddle
   const saddle = lay.saddle;
   const postTop = saddle.clone().addScaledVector(lay.seatDir, -0.055);
@@ -1590,6 +1755,24 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
       ),
       srgb(0x9a9da3),
     );
+  // The rear light on the post, under the saddle: what the rider behind
+  // sees first. A dark body strapped to the post, its lens glowing red
+  {
+    const back = v3(-lay.seatDir.y, lay.seatDir.x);
+    const at = lerpV(seatTop, postTop, 0.74).addScaledVector(
+      back,
+      (aero ? 0.026 : 0.0136) + 0.009,
+    );
+    const turn = Math.atan2(lay.seatDir.y, lay.seatDir.x) - Math.PI / 2;
+    const place = (g: THREE.BufferGeometry, out: number) =>
+      g.rotateZ(turn).translate(at.x + back.x * out, at.y + back.y * out, 0);
+    frame.add('black', place(box(0.018, 0.05, 0.026, 0.006), 0));
+    frame.add(
+      'lamp',
+      place(box(0.006, 0.04, 0.019, 0.003), 0.0085),
+      srgb(0xe8100a),
+    );
+  }
   // Where the post enters the frame: a clamp collar round the seat tube,
   // its bolt at the back; a rubber wedge cover on the aero frame; a binder
   // bolt through the classic's lug
@@ -1986,8 +2169,8 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
       bevelEnabled: true,
       bevelThickness: 0.0012,
       bevelSize: 0.0012,
-      bevelSegments: 2,
-      curveSegments: 6,
+      bevelSegments: builtWithin() > 0 ? 1 : 2,
+      curveSegments: builtWithin() > 0 ? 2 : 6,
     });
     arm.rotateZ(a).translate(0, 0, -0.0515);
     crank.add('alloy', arm, crankColour);
@@ -2210,27 +2393,37 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
   );
   const links = Math.round(chainCurve.getLength() / 0.0127);
   const plates: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < links; i += 1) {
-    const t = i / links;
-    const p = chainCurve.getPointAt(t);
-    const tangent = chainCurve.getTangentAt(t);
-    const angle = Math.atan2(tangent.y, tangent.x);
-    const outer = i % 2 === 0;
-    for (const side of [1, -1]) {
-      const plate = chip(0.0165, outer ? 0.0072 : 0.0068, 0.0008);
-      plate
-        .rotateZ(angle)
-        .translate(p.x, p.y, chainZ + side * (outer ? 0.0048 : 0.0036));
-      plates.push(plate);
-    }
-    const pin = rod(
-      v3(p.x, p.y, chainZ - 0.0045),
-      v3(p.x, p.y, chainZ + 0.0045),
-      0.0032,
-      8,
+  // Built light: one band round the loop, the links too small to tell
+  if (builtWithin() > 0)
+    plates.push(
+      sweep(
+        [...chainCurve.getSpacedPoints(96)],
+        () => rounded(0.0096, 0.0068, 0.0012, 1),
+        { lateral: v3(0, 0, 1) },
+      ),
     );
-    plates.push(pin);
-  }
+  else
+    for (let i = 0; i < links; i += 1) {
+      const t = i / links;
+      const p = chainCurve.getPointAt(t);
+      const tangent = chainCurve.getTangentAt(t);
+      const angle = Math.atan2(tangent.y, tangent.x);
+      const outer = i % 2 === 0;
+      for (const side of [1, -1]) {
+        const plate = chip(0.0165, outer ? 0.0072 : 0.0068, 0.0008);
+        plate
+          .rotateZ(angle)
+          .translate(p.x, p.y, chainZ + side * (outer ? 0.0048 : 0.0036));
+        plates.push(plate);
+      }
+      const pin = rod(
+        v3(p.x, p.y, chainZ - 0.0045),
+        v3(p.x, p.y, chainZ + 0.0045),
+        0.0032,
+        8,
+      );
+      plates.push(pin);
+    }
   frame.add(
     'steel',
     mergeGeometries(plates.map((g) => prepare(g)))!,
@@ -2331,18 +2524,18 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
   const object = new THREE.Group();
   object.name = 'bike';
   // The moulded frame and fork are reduced on their own: the rest of the
-  // paint's parts, merged with them, are left as they are
+  // paint's parts (the bands, crisp sleeves over the tubes), merged with
+  // them, are left as they are
   object.add(
-    frame.build(mats, 'frame', (m, g) =>
-      m !== 'paint'
-        ? budget('parts', g)
-        : // In the world, the paint as a whole: frame, fork and bands
-          detail === 'game'
-          ? budget('frame', g)
-          : g,
+    frame.build(
+      mats,
+      'frame',
+      (m, g) => (m === 'paint' ? g : budget('parts', g)),
+      hardware,
+      light,
     ),
   );
-  const crankGroup = crank.build(mats, 'cranks', shrinkParts);
+  const crankGroup = crank.build(mats, 'cranks', shrinkParts, hardware, light);
   crankGroup.position.copy(bb);
   object.add(crankGroup);
   const pedals = [1, -1].map((side) => {
@@ -2360,8 +2553,8 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
       bevelEnabled: true,
       bevelThickness: 0.003,
       bevelSize: 0.003,
-      bevelSegments: 2,
-      curveSegments: 8,
+      bevelSegments: builtWithin() > 0 ? 1 : 2,
+      curveSegments: builtWithin() > 0 ? 3 : 8,
     });
     platform.rotateX(-Math.PI / 2).translate(0, -0.006, 0);
     parts.add('black', platform);
@@ -2375,7 +2568,13 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
       rod(v3(0, 0, -side * 0.035), v3(0, 0, 0.012 * side), 0.0055, 12),
       srgb(0x8e9197),
     );
-    const group = parts.build(mats, side > 0 ? 'pedal-left' : 'pedal-right');
+    const group = parts.build(
+      mats,
+      side > 0 ? 'pedal-left' : 'pedal-right',
+      undefined,
+      hardware,
+      light,
+    );
     object.add(group);
     return group;
   });
@@ -2385,6 +2584,8 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
       mats,
       front ? 'front-wheel' : 'rear-wheel',
       (m, g) => budget(m === 'rubber' ? 'tyre' : 'wheel', g),
+      hardware,
+      light,
     );
     group.position.copy(front ? frontAxle : rearAxle);
     object.add(group);
@@ -2455,6 +2656,7 @@ export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
         if (child instanceof THREE.Mesh) child.geometry.dispose();
       });
       for (const material of Object.values(mats)) material.dispose();
+      hardware.dispose();
     },
   };
 }

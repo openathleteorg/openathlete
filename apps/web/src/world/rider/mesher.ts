@@ -19,6 +19,41 @@ export interface Field {
   distance(x: number, y: number, z: number): number;
 }
 
+/**
+ * How open to the sky each vertex of a field's mesh is, 1 in the open to
+ * about 0.3 deep in a fold: the field is read a little way out along the
+ * normal, and where it has not grown as far as the step taken, something
+ * else is close by (the other thigh, the arm against the chest). Soft
+ * shade for the folds no light of the scene would give them, worked out
+ * once and carried in the vertices
+ */
+export function occlusion(
+  field: Field,
+  geometry: THREE.BufferGeometry,
+  reach: number,
+): Float32Array {
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const open = new Float32Array(position.count);
+  const steps = [0.12, 0.3, 0.6, 1];
+  for (let v = 0; v < position.count; v += 1) {
+    const [x, y, z] = [position.getX(v), position.getY(v), position.getZ(v)];
+    const [nx, ny, nz] = [normal.getX(v), normal.getY(v), normal.getZ(v)];
+    let shade = 0;
+    let weight = 0;
+    steps.forEach((step, i) => {
+      const h = step * reach;
+      const d = field.distance(x + nx * h, y + ny * h, z + nz * h);
+      // The nearer steps count for more: a fold is dark at its bottom
+      const w = 1 / (i + 1);
+      shade += w * Math.min(1, Math.max(0, (h - d) / h));
+      weight += w;
+    });
+    open[v] = 1 - 0.7 * Math.min(1, (shade / weight) * 1.6);
+  }
+  return open;
+}
+
 export interface MeshOptions {
   min: Vec3;
   max: Vec3;

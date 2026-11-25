@@ -101,6 +101,8 @@ declare global {
     /** Drives the garage from a test script: specs, view, camera */
     __garage?: (step: GarageStep) => void;
     __handAt?: () => [number, number, number] | null;
+    /** Each mesh drawn and its triangles, for budgeting the details */
+    __garageStats?: () => Record<string, number>;
   }
 }
 
@@ -643,6 +645,18 @@ void main() {
       const box = new THREE.Box3().setFromObject(mesh);
       return box.getCenter(new THREE.Vector3()).toArray();
     };
+    window.__garageStats = () => {
+      const stats: Record<string, number> = {};
+      stage.current?.holder.traverse((child) => {
+        if (!(child instanceof THREE.Mesh) || !child.visible) return;
+        const g = child.geometry;
+        const name = child.name || child.parent?.name || 'mesh';
+        stats[name] =
+          (stats[name] ?? 0) +
+          (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+      });
+      return stats;
+    };
     window.__garage = (step) => {
       if (step.rider) setRider((r) => ({ ...r, ...step.rider }));
       if (step.bike) setBike((b) => ({ ...b, ...step.bike }));
@@ -660,6 +674,7 @@ void main() {
     return () => {
       delete window.__garage;
       delete window.__handAt;
+      delete window.__garageStats;
     };
   }, []);
 

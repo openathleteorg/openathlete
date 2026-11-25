@@ -10,6 +10,86 @@ import * as THREE from 'three';
 
 export type Section = [number, number][];
 
+/**
+ * How far a built surface may stray from the shape as written, m. At 0
+ * everything is built as fine as written (the source, looked at close
+ * up); above, a circle takes only the sides it needs to stay within it, a
+ * straight tube only its two ends, a profile only its corners. A part is
+ * then *built* light for the distance it is seen from, its outline clean,
+ * where reducing its fine mesh afterwards tears it (a tyre, a chainring)
+ */
+let tolerance = 0;
+
+/** Builds with this tolerance, m (see above) */
+export function withTolerance<T>(value: number, build: () => T): T {
+  const before = tolerance;
+  tolerance = value;
+  try {
+    return build();
+  } finally {
+    tolerance = before;
+  }
+}
+
+/** The tolerance being built with, m: 0 for the source */
+export const builtWithin = () => tolerance;
+
+/**
+ * The sides a circle of this radius is drawn with: `most` as written,
+ * fewer when the tolerance allows, never under `least`
+ */
+export function sidesFor(radius: number, most: number, least = 5) {
+  if (tolerance <= 0) return most;
+  const r = Math.max(radius, tolerance);
+  const n = Math.ceil(Math.PI / Math.acos(Math.max(0, 1 - tolerance / r)));
+  return Math.min(most, Math.max(least, n));
+}
+
+/**
+ * Of a polyline's points (in any number of dimensions), those that
+ * matter: the others lie within `within` of the line through the kept
+ * ones (Douglas-Peucker). `locked` points are always kept
+ */
+function thin(points: number[][], within: number, locked?: boolean[]) {
+  const keep = points.map((_, i) => i === 0 || i === points.length - 1);
+  if (locked) locked.forEach((lock, i) => lock && (keep[i] = true));
+  const off = (p: number[], a: number[], b: number[]) => {
+    let ab = 0;
+    let ap = 0;
+    for (let k = 0; k < p.length; k += 1) {
+      ab += (b[k] - a[k]) ** 2;
+      ap += (p[k] - a[k]) * (b[k] - a[k]);
+    }
+    const f = ab > 0 ? Math.min(1, Math.max(0, ap / ab)) : 0;
+    let d = 0;
+    for (let k = 0; k < p.length; k += 1)
+      d += (p[k] - a[k] - (b[k] - a[k]) * f) ** 2;
+    return Math.sqrt(d);
+  };
+  const split = (from: number, to: number) => {
+    let worst = within;
+    let at = -1;
+    for (let i = from + 1; i < to; i += 1) {
+      const d = off(points[i], points[from], points[to]);
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
+    }
+    if (at < 0) return;
+    keep[at] = true;
+    split(from, at);
+    split(at, to);
+  };
+  let from = 0;
+  for (let i = 1; i < points.length; i += 1)
+    if (keep[i]) {
+      split(from, i);
+      from = i;
+    }
+  return keep;
+}
+
 /** Signed area of a section: positive when its points turn anticlockwise */
 const area = (section: Section) => {
   let sum = 0;
@@ -151,7 +231,24 @@ export function sweep(
   const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
   const length = curve.getLength();
   const count = Math.max(options.rings ?? 2, Math.ceil(length / 0.008) + 1);
-  const ts = Array.from({ length: count }, (_, i) => i / (count - 1));
+  let ts = Array.from({ length: count }, (_, i) => i / (count - 1));
+  if (tolerance > 0 && count > 2) {
+    // Only the rings that matter: where the path bends, the section
+    // changes size, or the paint changes
+    const samples = ts.map((t) => {
+      const p = curve.getPointAt(t);
+      let [w, h] = [0, 0];
+      for (const [x, y] of section(t)) {
+        w = Math.max(w, Math.abs(x));
+        h = Math.max(h, Math.abs(y));
+      }
+      const c = options.colour?.(t) ?? WHITE;
+      const paint = tolerance * 4;
+      return [p.x, p.y, p.z, w, h, c.r * paint, c.g * paint, c.b * paint];
+    });
+    const keep = thin(samples, tolerance);
+    ts = ts.filter((_, i) => keep[i]);
+  }
   // Doubled rings where the paint changes: a crisp edge
   const breaks = (options.breaks ?? []).filter((b) => b > 0 && b < 1);
   const stations: { t: number; colourAt: number }[] = [];
@@ -168,7 +265,8 @@ export function sweep(
     push: 0,
   }));
   if (dome > 0) {
-    const DOME = 5;
+    // Built light, a dome is a chamfer and a tip
+    const DOME = tolerance > 0 ? 2 : 5;
     const halfOf = (t: number) => {
       const sec = section(t);
       let lo = Infinity;
@@ -199,11 +297,18 @@ export function sweep(
   const lateral = options.lateral ?? new THREE.Vector3(0, 0, 1);
   // Sections may change shape along the way (round to airfoil): each is
   // resampled to the most points any of them has
-  const points = Math.max(
+  let points = Math.max(
     section(0).length,
     section(0.5).length,
     section(1).length,
   );
+  if (tolerance > 0) {
+    let reach = 0;
+    for (const t of [0, 0.5, 1])
+      for (const [x, y] of section(t))
+        reach = Math.max(reach, Math.hypot(x, y));
+    points = sidesFor(reach, points);
+  }
   const positions: number[] = [];
   const uvs: number[] = [];
   const colours: number[] = [];
@@ -381,7 +486,8 @@ export function revolve(
   profile: [number, number][],
   options: RevolveOptions = {},
 ): THREE.BufferGeometry {
-  const segments = options.segments ?? 96;
+  const reach = profile.reduce((most, [r]) => Math.max(most, Math.abs(r)), 0);
+  const segments = sidesFor(reach, options.segments ?? 96, 6);
   const closed = options.closed ?? false;
   let line = closed ? [...profile, profile[0]] : profile;
   let lengths = [0];
@@ -423,6 +529,25 @@ export function revolve(
     lengths = at;
     sides.length = 0;
     sides.push(...vs);
+  }
+  if (tolerance > 0 && line.length > 2) {
+    // Only the profile's corners, and the edges of its paint; each keeps
+    // its place along the profile as written, which the shaders count on
+    const locked = line.map(
+      (p, i) =>
+        (i > 0 && line[i - 1] === p) ||
+        (i + 1 < line.length && line[i + 1] === p),
+    );
+    const keep = thin(
+      line.map(([r, z]) => [r, z]),
+      tolerance * 0.6,
+      locked,
+    );
+    line = line.filter((_, i) => keep[i]);
+    lengths = lengths.filter((_, i) => keep[i]);
+    const kept = sides.filter((_, i) => keep[i]);
+    sides.length = 0;
+    sides.push(...kept);
   }
   const positions: number[] = [];
   const uvs: number[] = [];
