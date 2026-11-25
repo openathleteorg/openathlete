@@ -86,16 +86,16 @@ const ROAD: Shell = {
  */
 const AERO: Shell = {
   c: [-0.024, 0.098, 0],
-  front: 0.162,
-  back: 0.168,
-  up: 0.13,
-  side: 0.112,
+  front: 0.16,
+  back: 0.176,
+  up: 0.127,
+  side: 0.111,
   thickness: 0.015,
   rim: [0.118, 0.098, 0.074],
   // The crown well forward, the top running back down into the tail
-  slope: 0.3,
-  tail: [0.034, 0.03],
-  blunt: 4.2,
+  slope: 0.34,
+  tail: [0.042, 0.034],
+  blunt: 5.4,
   kick: 0.002,
   tuck: 0.03,
 };
@@ -888,12 +888,27 @@ const ROAD_VENTS: Outline[] = [
  * tail
  */
 const AERO_VENTS: Outline[] = [
-  // A slim slot across the brow, either side of the middle
+  // Three intakes each side of the middle, as on the current aero road
+  // helmets (Specialized Evade, Kask Utopia): two long slots over the
+  // brow running back, the inner one the longer
   [
-    [0.25, 0.05],
-    [0.27, 0.36],
-    [0.35, 0.33],
-    [0.34, 0.05],
+    [0.27, 0.06],
+    [0.3, 0.2],
+    [0.6, 0.17],
+    [0.64, 0.06],
+  ],
+  [
+    [0.33, 0.31],
+    [0.38, 0.47],
+    [0.66, 0.42],
+    [0.66, 0.29],
+  ],
+  // A channel over the crown, feeding the exhausts
+  [
+    [0.98, 0.09],
+    [1.0, 0.24],
+    [1.5, 0.21],
+    [1.54, 0.09],
   ],
   // A small intake at the front of each side's scoop
   [
@@ -902,12 +917,18 @@ const AERO_VENTS: Outline[] = [
     [0.84, 1.12],
     [0.86, 1.0],
   ],
-  // Two slim exhausts under the tail
+  // The exhausts in the tail: two each side, tall, where the air leaves
   [
-    [2.96, 0.07],
-    [2.94, 0.28],
-    [3.1, 0.3],
-    [3.13, 0.07],
+    [2.5, 0.08],
+    [2.48, 0.3],
+    [2.92, 0.32],
+    [2.96, 0.08],
+  ],
+  [
+    [2.46, 0.46],
+    [2.48, 0.68],
+    [2.8, 0.66],
+    [2.82, 0.46],
   ],
 ];
 /**

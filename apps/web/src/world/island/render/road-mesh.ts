@@ -167,17 +167,49 @@ normal = normalize(normal + (viewMatrix * vec4(islandRoadRelief, 0.0)).xyz);`,
   // Gravel shoulders outside the tarmac; on a junction only its marked band
   float shoulder = junction ? entering : step(u, 0.0) + step(1.0, u);
   if (shoulder > 0.0) {
-    // Drawn, not photographed: packed earth in one warm tone, a scatter
-    // of round pebbles, a dark lip where the tarmac stops, and the grass
-    // taking over in a clean wavy edge
+    // Drawn, not photographed: packed earth with its grit, stones of two
+    // sizes lying on it (each its own grey or ochre, turned its own way,
+    // lit from one side, a little shade under it), a dark lip where the
+    // tarmac stops, and the grass taking over in a clean wavy edge
     float side = min(u, 1.0 - u);
-    vec2 cellAt = w * 2.6;
-    vec2 cell = floor(cellAt);
-    float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-    vec2 f = fract(cellAt) - 0.5 - (vec2(h, fract(h * 13.7)) - 0.5) * 0.5;
-    float pebble = smoothstep(0.2, 0.15, length(f)) * step(0.45, h);
-    vec3 earth = vec3(0.66, 0.59, 0.45) * (0.95 + 0.08 * islandNoise(w * 0.35));
-    vec3 gravel = mix(earth, earth * (h > 0.75 ? 1.18 : 0.82), pebble);
+    // The grain's own coordinates, kept small: kilometres from the
+    // island's middle a hash of the world's would come out in stripes
+    vec2 g = mod(w, 64.0);
+    vec3 earth = vec3(0.6, 0.53, 0.41) * (0.9 + 0.16 * islandNoise(w * 0.35));
+    // Grit: the grain that still reads from the saddle, where the stones
+    // themselves are too small to tell apart
+    float grit = islandNoise(g * 16.0);
+    float grain = islandNoise(g * 41.0 + 3.1);
+    earth *= 0.8 + 0.4 * grit;
+    earth = mix(earth, vec3(0.8, 0.77, 0.69), smoothstep(0.66, 0.8, grain) * 0.75);
+    earth = mix(earth, vec3(0.3, 0.27, 0.22), smoothstep(0.34, 0.2, grain) * 0.6);
+    vec3 gravel = earth;
+    for (int layer = 0; layer < 2; layer += 1) {
+      // Coarse stones, then small ones between them
+      vec2 at = g * (layer == 0 ? 5.5 : 13.0) + float(layer) * 17.3;
+      vec2 cell = floor(at);
+      float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+      float h2 = fract(h * 57.31);
+      vec2 f = fract(at) - 0.5 - (vec2(h, fract(h * 13.7)) - 0.5) * 0.5;
+      float turn = h2 * 6.2832;
+      f = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * f;
+      f.x *= 1.0 + 0.7 * h2;
+      float d = length(f) / mix(0.13, 0.27, fract(h * 91.7));
+      // Too far to tell a stone from the next: the earth's tone alone
+      float seen = clamp(2.2 - (fwidth(at.x) + fwidth(at.y)) * 1.4, 0.0, 1.0);
+      float soft = max(fwidth(d), 0.02);
+      float stone = (1.0 - smoothstep(1.0 - soft, 1.0 + soft, d)) * step(layer == 0 ? 0.16 : 0.1, h) * seen;
+      vec3 tone = mix(vec3(0.5, 0.49, 0.47), vec3(0.72, 0.63, 0.47), fract(h * 7.13));
+      tone = mix(tone, vec3(0.84, 0.82, 0.76), step(0.86, fract(h * 3.37)));
+      // Rounded: brighter towards the sun's side, its crown the brightest
+      float crown = clamp(1.0 - d * d, 0.0, 1.0);
+      float lit = 0.84 + 0.22 * crown + 0.07 * dot(f, vec2(-0.7, 0.7)) / max(length(f), 1e-3) * min(d, 1.0);
+      float shade = smoothstep(1.5, 1.0, length(f + vec2(0.03, -0.03) * (1.0 + 0.7 * h2)) / mix(0.13, 0.27, fract(h * 91.7))) * step(layer == 0 ? 0.16 : 0.1, h) * seen;
+      gravel *= 1.0 - 0.3 * shade * (1.0 - stone);
+      gravel = mix(gravel, tone * lit, stone);
+    }
+    // Dust swept off the tarmac lies along its edge
+    gravel = mix(gravel, earth * 1.08, smoothstep(-0.03, 0.0, side) * 0.5);
     // The tarmac's lip
     gravel *= 1.0 - 0.35 * smoothstep(-0.02, 0.0, side);
     // The grass edge: a gentle wave along the road, cut sharp. Past it the

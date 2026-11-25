@@ -13,6 +13,7 @@ import {
 } from '../../rider/look';
 import { buildRider } from '../../rider/rider';
 import { rng } from '../../scene/random';
+import { withoutFlares } from './atmosphere';
 import type { ModelPart, NatureSet } from './kit';
 import { islandUniforms } from './shared';
 
@@ -102,6 +103,8 @@ ${FAN_MOTION}
       '#include <common>\nuniform float uFanTime;',
     );
     shader.uniforms.uFanTime = islandUniforms.uTime;
+    // Small and far, their glossy parts are a pixel wide
+    withoutFlares(shader);
   };
   material.customProgramCacheKey = () => `${key}|posed`;
   return material;

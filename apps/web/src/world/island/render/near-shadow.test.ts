@@ -79,7 +79,8 @@ describe('a material put in the island’s air', () => {
     const shader = {
       uniforms: {} as Record<string, THREE.IUniform>,
       vertexShader: 'void main() {}',
-      fragmentShader: '#include <lights_fragment_maps>\nvoid main() {}',
+      fragmentShader:
+        '#include <lights_fragment_maps>\nvoid main() {\n#include <opaque_fragment>\n}',
     };
     material.onBeforeCompile(
       shader as unknown as THREE.WebGLProgramParametersWithUniforms,
@@ -109,6 +110,9 @@ describe('a material put in the island’s air', () => {
       '#include <lights_fragment_maps>',
     );
     expect(shader.fragmentShader).not.toContain('getIBLIrradiance');
+    // Its light is held: no pixel burns into a flare
+    expect(shader.fragmentShader).toContain('min(outgoingLight, vec3(3.0))');
+    expect(shader.fragmentShader.match(/islandNoFlare/g)).toHaveLength(1);
     expect(material.customProgramCacheKey()).toBe('own|island-air');
   });
 

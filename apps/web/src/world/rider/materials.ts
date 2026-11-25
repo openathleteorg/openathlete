@@ -69,7 +69,7 @@ float riderStep(float edge, float x) {
  * off the road and the hills, as a rim light lifts an actor off the set
  */
 const RIM = /* glsl */ `{
-  float rim = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  float rim = 1.0 - clamp(dot(normal, normalize(vViewPosition + 1e-6)), 0.0, 1.0);
   totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(0.75, 0.86, 1.0), 0.35) * rim * rim * rim * 0.2;
 }`;
 
@@ -265,18 +265,22 @@ vec3 riderJersey(float t, float a, float side) {
         `#include <color_fragment>
 {
   float t = vTorso.x / uTorso;
-  riderSide = atan(abs(vTorso.z), vTorso.y) / 1.5707963;
+  // (Never atan(0, 0): it has no value, and one such pixel is a flare)
+  riderSide = atan(abs(vTorso.z) + 1e-6, vTorso.y) / 1.5707963;
   float around = vTorso.z < 0.0 ? -riderSide : riderSide;
+  // The hem: cut higher at the front, as a jersey made for the bars is,
+  // so it ends on the belly, clear of the crease where a thigh comes up
+  float hem = uHem * (1.0 + 0.9 * (1.0 - smoothstep(0.25, 1.0, riderSide)));
   // Each part's dress, blended by how much the fragment is on it
   vec3 torsoColour;
   float torsoFabric;
-  if (vTorso.x < uHem) {
+  if (vTorso.x < hem) {
     torsoColour = uShorts;
     torsoFabric = 1.0;
   } else {
     torsoColour = riderJersey(t, around, riderSide);
     // The hem's gripper
-    torsoColour = mix(torsoColour, uJersey2, riderBand(vTorso.x, uHem, uHem + 0.018) * 0.6);
+    torsoColour = mix(torsoColour, uJersey2, riderBand(vTorso.x, hem, hem + 0.018) * 0.6);
     torsoFabric = 2.0;
   }
   vec3 legColour;
@@ -308,13 +312,24 @@ vec3 riderJersey(float t, float a, float side) {
   vec3 nb = uNeckB - uNeckA;
   float nt = clamp(dot(na, nb) / dot(nb, nb), 0.0, 1.0);
   float neckD = length(na - nb * nt);
-  torsoColour = mix(torsoColour, uJersey2, riderBand(neckD, uNeckR * 0.6, uNeckR + 0.016) * step(uHem, vTorso.x));
+  torsoColour = mix(torsoColour, uJersey2, riderBand(neckD, uNeckR * 0.6, uNeckR + 0.016) * step(hem, vTorso.x));
   vec3 w = vLimb / max(1e-4, vLimb.x + vLimb.y + vLimb.z);
   // Round the hips the jersey's hem crosses from the torso onto the tops
   // of the thighs: there it is drawn from the height up the spine alone,
   // a smooth line, not from which part each triangle belongs to
-  float hip = 1.0 - smoothstep(0.08, 0.14, vLeg);
-  float overHem = riderStep(uHem, vTorso.x) * hip * w.y;
+  // Only on the sides and the back: at the front the hem lies on the
+  // belly, and the top of a raised thigh, though higher up the spine
+  // than the hem, wears the shorts. It ends on a line, not in a fade:
+  // the jersey ran down the thighs in a gradient
+  float hip = 1.0 - riderStep(0.11, vLeg);
+  float overHem = riderStep(hem, vTorso.x) * hip * smoothstep(0.75, 1.05, riderSide);
+  // Where the belly meets a thigh the two parts' shares cross over a few
+  // centimetres: the jersey and the shorts are not mixed across them, one
+  // ends where the other begins, in the crease
+  float both = w.x + w.y;
+  float onLeg = riderStep(0.5, w.y / max(both, 1e-4));
+  w.y = both * onLeg;
+  w.x = both - w.y;
   legColour = mix(legColour, torsoColour, overHem);
   legFabric = mix(legFabric, torsoFabric, overHem);
   // Below the hem the torso wears the shorts, whatever the triangle
@@ -339,13 +354,13 @@ vec3 riderJersey(float t, float a, float side) {
   riderRelief += 0.0005 * (w.z * sleeve * smoothstep(uSleeve - 0.03, uSleeve - 0.028, vArm)
     + w.y * shorts * smoothstep(uShortsEnd - 0.032, uShortsEnd - 0.03, vLeg));
   // The pockets' mouths and the hem's band on the back
-  riderRelief += 0.0006 * w.x * step(uHem, vTorso.x) * (smoothstep(1.5, 1.56, riderSide) * (1.0 - smoothstep(0.268, 0.272, t)) + (1.0 - smoothstep(uHem + 0.016, uHem + 0.018, vTorso.x)));
+  riderRelief += 0.0006 * w.x * step(hem, vTorso.x) * (smoothstep(1.5, 1.56, riderSide) * (1.0 - smoothstep(0.268, 0.272, t)) + (1.0 - smoothstep(hem + 0.016, hem + 0.018, vTorso.x)));
   // The jersey gathered across the belly and under the arms of a rider
   // bent over the bar: soft folds running round the body
-  float gather = w.x * step(uHem, vTorso.x) * (1.0 - smoothstep(0.5, 1.25, riderSide)) * smoothstep(0.08, 0.22, t) * (1.0 - smoothstep(0.42, 0.62, t));
+  float gather = w.x * step(hem, vTorso.x) * (1.0 - smoothstep(0.5, 1.25, riderSide)) * smoothstep(0.08, 0.22, t) * (1.0 - smoothstep(0.42, 0.62, t));
   float fold = sin(t * 44.0 + 7.0 * riderNoise(vec2(riderSide * 1.7, t * 5.0)));
   // Sharper valleys than crests, as cloth folds
-  fold = 1.0 - 2.0 * pow(0.5 - 0.5 * fold, 1.6);
+  fold = 1.0 - 2.0 * pow(clamp(0.5 - 0.5 * fold, 0.0, 1.0), 1.6);
   riderRelief += 0.0022 * gather * fold;
   c *= 1.0 - 0.07 * gather * (0.5 - 0.5 * fold);
   // In a fold less of everything arrives, the sun's light too
@@ -378,7 +393,10 @@ roughnessFactor = mix(riderFabric < 1.5 ? 0.8 : riderFabric < 2.5 ? 0.88 : 0.95,
   vec3 r2 = cross(normal, dpdx);
   float det = dot(dpdx, r1);
   vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
-  normal = normalize(abs(det) * normal - grad);
+  // A triangle smaller than a pixel has no gradient to speak of: its
+  // normal is left alone, never normalised from nothing
+  vec3 bumped = abs(det) * normal - grad;
+  if (dot(bumped, bumped) > 1e-16) normal = normalize(bumped);
 }`,
       )
       .replace(

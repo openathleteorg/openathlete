@@ -121,6 +121,24 @@ export function withAtmosphere(shader: {
   withNearShadow(shader);
 }
 
+/**
+ * Keeps a material's light within what a surface can give back. A glossy
+ * part a pixel wide (a far rider's lens, a fan's helmet) catches the sun
+ * on one burning pixel, or has no value at all where its triangle is
+ * flat: the bloom makes a white flare of either, metres wide. Its light
+ * is held to a few times white, and what is not a number is black
+ */
+export function withoutFlares(shader: { fragmentShader: string }) {
+  if (shader.fragmentShader.includes('islandNoFlare')) return;
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    `// islandNoFlare
+outgoingLight = min(outgoingLight, vec3(3.0));
+if (!(outgoingLight.r >= 0.0 && outgoingLight.g >= 0.0 && outgoingLight.b >= 0.0)) outgoingLight = vec3(0.0);
+#include <opaque_fragment>`,
+  );
+}
+
 const inAir = new WeakSet<THREE.Material>();
 
 /**
@@ -137,6 +155,7 @@ export function inIslandAir(material: THREE.Material) {
   material.onBeforeCompile = (shader, renderer) => {
     compile.call(material, shader, renderer);
     withAtmosphere(shader);
+    withoutFlares(shader);
     // The sky's map (see sky-environment.ts) is for reflections only:
     // the sky's light is the island's own, not counted twice
     shader.fragmentShader = shader.fragmentShader.replace(
