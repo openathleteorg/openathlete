@@ -8,6 +8,7 @@ import { localePath } from '@/utils/locales';
 import { cn } from '@/utils/shadcn';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Bike,
   BookA,
   BookOpen,
   Bot,
@@ -86,6 +87,13 @@ function useMenus(): { groups: MenuGroup[]; links: MenuItem[] } {
             label: m.site_nav_integrations({}, { locale: ml }),
             description: m.site_nav_integrations_desc({}, { locale: ml }),
             icon: <Plug />,
+          },
+          {
+            href: p('/world'),
+            label: m.site_nav_world({}, { locale: ml }),
+            description: m.site_nav_world_desc({}, { locale: ml }),
+            icon: <Bike />,
+            badge: m.site_nav_new({}, { locale: ml }),
           },
           {
             href: p('/mobile'),
