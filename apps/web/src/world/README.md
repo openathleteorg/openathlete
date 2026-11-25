@@ -128,6 +128,14 @@ too.
   (`materials.ts`); the folds' shade is worked out once from the sculpture
   (`occlusion` in `mesher.ts`).
 
+Sculpting takes seconds, so the meshes are kept: on the device, in
+IndexedDB (`model-cache.ts`; nothing leaves it), and ahead of the ride, built
+one at a time while the menu is looked at (`prewarm.ts`). Entering the world
+went from twelve seconds to one or two. A stored mesh is only as good as the
+code that made it: `MODEL_VERSION` empties the store, and a test fails when
+a model's source changes without it being raised. In development nothing is
+kept unless `localStorage['world.modelCache'] = '1'`.
+
 In the island the riders cast their shadows in a small map of their own
 (`island/render/near-shadow.ts`, a centimetre a texel, read by everything
 the island draws) and reflect the sky (`sky-environment.ts`); they are left

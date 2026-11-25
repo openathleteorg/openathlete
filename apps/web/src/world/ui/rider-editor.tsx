@@ -22,6 +22,7 @@ import {
   unlocked,
 } from '@openathlete/shared';
 
+import { WorldLoader } from '../brand/world-loader';
 import { LOOK_KEY, itemFor, keepOwned, owns, triedOn } from '../progress/shop';
 import {
   BEARDS,
@@ -522,15 +523,20 @@ export function RiderEditor({
                 className="absolute inset-0 size-full cursor-grab active:cursor-grabbing"
                 aria-hidden
               />
-              <p
+              <div
                 className={cn(
-                  'pointer-events-none absolute inset-x-0 bottom-4 text-center text-[13px] text-[var(--w-mute)] transition-opacity',
+                  'pointer-events-none absolute inset-x-0 bottom-3 grid justify-items-center gap-1 transition-opacity duration-300',
                   busy ? 'opacity-100' : 'opacity-0',
                 )}
-                aria-live="polite"
               >
-                {busy ? m.world_rider_building() : ''}
-              </p>
+                <WorldLoader small />
+                <p
+                  className="text-center text-[13px] text-[var(--w-mute)]"
+                  aria-live="polite"
+                >
+                  {busy ? m.world_rider_building() : ''}
+                </p>
+              </div>
             </div>
             <div className="flex min-h-0 flex-col md:w-[380px] md:border-l md:border-[var(--w-line)]">
               <div className="px-6 pt-4">

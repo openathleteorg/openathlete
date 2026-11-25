@@ -101,7 +101,191 @@ a.w-portal:hover .w-portal-go {
 .w-fallback {
   position: fixed;
   inset: 0;
+  display: grid;
+  place-items: center;
   background: #050c34;
+}
+
+/*
+ * World's loader (world-loader.tsx): transforms and opacities only, which
+ * the browser animates off the main thread, so it never freezes while the
+ * 3D world is being built.
+ */
+.w-loader {
+  --w-loader-size: 1;
+  position: relative;
+  width: calc(240px * var(--w-loader-size));
+  height: calc(112px * var(--w-loader-size));
+  overflow: hidden;
+  color: #eef2ff;
+  /* Fades at both ends: the road comes from nowhere and goes on */
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 22%,
+    #000 78%,
+    transparent
+  );
+}
+.w-loader-small {
+  --w-loader-size: 0.6;
+}
+.w-loader-bike {
+  position: absolute;
+  bottom: calc(10px * var(--w-loader-size));
+  left: 50%;
+  width: calc(160px * var(--w-loader-size));
+  height: calc(96px * var(--w-loader-size));
+  margin-left: calc(-80px * var(--w-loader-size));
+  animation: w-loader-ride 1.1s ease-in-out infinite;
+  will-change: transform;
+}
+.w-loader-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #4cffa9;
+}
+.w-loader-wheel {
+  position: absolute;
+  top: calc(36px * var(--w-loader-size));
+  width: calc(56px * var(--w-loader-size));
+  height: calc(56px * var(--w-loader-size));
+  border: calc(4px * var(--w-loader-size)) solid currentColor;
+  border-radius: 50%;
+  /* Spokes: thin, every 45°, the hub at their middle */
+  background:
+    radial-gradient(circle, currentColor 0 9%, transparent 10%),
+    repeating-conic-gradient(
+      rgb(238 242 255 / 0.5) 0 3deg,
+      transparent 3deg 45deg
+    );
+  animation: w-loader-spin 0.7s linear infinite;
+  will-change: transform;
+}
+.w-loader-rear {
+  left: calc(6px * var(--w-loader-size));
+}
+.w-loader-front {
+  left: calc(98px * var(--w-loader-size));
+}
+/* The logo's echo, streaming off the rider's back */
+.w-loader-streaks span {
+  position: absolute;
+  left: 0;
+  width: calc(54px * var(--w-loader-size));
+  height: calc(4px * var(--w-loader-size));
+  border-radius: 99px;
+  opacity: 0;
+  animation: w-loader-streak 1.1s linear infinite;
+  will-change: transform, opacity;
+}
+.w-loader-streaks span:nth-child(1) {
+  top: calc(26px * var(--w-loader-size));
+  background: #6ec1fc;
+}
+.w-loader-streaks span:nth-child(2) {
+  top: calc(40px * var(--w-loader-size));
+  background: #d078f7;
+  animation-delay: -0.28s;
+}
+.w-loader-streaks span:nth-child(3) {
+  top: calc(54px * var(--w-loader-size));
+  background: #ff8c5c;
+  animation-delay: -0.62s;
+}
+.w-loader-streaks span:nth-child(4) {
+  top: calc(68px * var(--w-loader-size));
+  background: #4cffa9;
+  animation-delay: -0.9s;
+}
+.w-loader-road {
+  position: absolute;
+  right: 0;
+  bottom: calc(9px * var(--w-loader-size));
+  left: 0;
+  height: calc(4px * var(--w-loader-size));
+  overflow: hidden;
+}
+/* Dashes 24 px long every 48: slid by one period, the loop has no seam */
+.w-loader-road span {
+  position: absolute;
+  inset: 0 calc(-48px * var(--w-loader-size)) 0 0;
+  border-radius: 99px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(238 242 255 / 0.45) 0 calc(24px * var(--w-loader-size)),
+    transparent calc(24px * var(--w-loader-size))
+      calc(48px * var(--w-loader-size))
+  );
+  animation: w-loader-road 0.45s linear infinite;
+  will-change: transform;
+}
+@keyframes w-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes w-loader-ride {
+  50% {
+    transform: translateY(calc(-3px * var(--w-loader-size)));
+  }
+}
+@keyframes w-loader-road {
+  to {
+    transform: translateX(calc(-48px * var(--w-loader-size)));
+  }
+}
+@keyframes w-loader-streak {
+  0% {
+    transform: translateX(calc(110px * var(--w-loader-size))) scaleX(0.3);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(calc(-30px * var(--w-loader-size))) scaleX(1);
+    opacity: 0;
+  }
+}
+/* The bar that follows the real stages: a sheen runs along it meanwhile */
+.w-loader-bar {
+  position: relative;
+  overflow: hidden;
+}
+.w-loader-bar::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.55),
+    transparent
+  );
+  content: '';
+  animation: w-loader-sheen 1.3s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes w-loader-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+/* Still, for who asks: the bike stands on its road, the bar still fills */
+@media (prefers-reduced-motion: reduce) {
+  .w-loader *,
+  .w-loader-bar::after {
+    animation: none !important;
+  }
+  .w-loader-streaks span {
+    opacity: 0.8;
+    transform: translateX(calc(20px * var(--w-loader-size)));
+  }
 }
 
 /* The World entry of the sidebar: its one dark item */

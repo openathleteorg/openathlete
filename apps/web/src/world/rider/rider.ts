@@ -54,6 +54,7 @@ import {
   regionMaterial,
   shoeMaterial,
 } from './materials';
+import { modelCache } from './model-cache';
 import type { BikeFit, Posture, RiderModel, RiderSpec } from './spec';
 
 /**
@@ -89,7 +90,8 @@ interface Skeletal {
   rest: Pose;
   /** Each bone's rest frame, inverted: posed frame × this = the bone's turn */
   restFrames: THREE.Quaternion[];
-  geometry: THREE.BufferGeometry;
+  /** The body's source mesh, sculpted when first asked for */
+  source: () => THREE.BufferGeometry;
 }
 
 const cache = new Map<string, unknown>();
@@ -97,6 +99,10 @@ function cached<T>(key: string, make: () => T): T {
   if (!cache.has(key)) cache.set(key, make());
   return cache.get(key) as T;
 }
+
+/** A mesh, built once per device (see model-cache.ts) */
+const kept = (key: string, build: () => THREE.BufferGeometry) =>
+  cached(key, () => modelCache.geometry(key, build));
 
 /** Height and build to a millimetre and a hundredth: nearly equal riders share meshes */
 const bodyKey = (spec: RiderSpec) =>
@@ -109,7 +115,13 @@ function skeletal(spec: RiderSpec): Skeletal {
     // Both feet at the same point of the stroke: a symmetrical sculpture
     const rest = solve(body, SCULPT_FIT, place, 0, undefined, [0.2, 0.2]);
     const restFrames = rest.map((b) => frame(b.dir, b.side).invert());
-    return { body, rest, restFrames, geometry: meshBody(body, rest) };
+    let source: THREE.BufferGeometry | null = null;
+    return {
+      body,
+      rest,
+      restFrames,
+      source: () => (source ??= meshBody(body, rest)),
+    };
   });
 }
 
@@ -124,13 +136,13 @@ export function buildRider(
   spec: RiderSpec,
   detail: Detail = 'high',
 ): RiderModel {
-  const { body, rest, restFrames, geometry: source } = skeletal(spec);
+  const { body, rest, restFrames, source } = skeletal(spec);
   // Each part built at full detail (its source), then reduced to its budget
   // for this detail (see detail.ts)
   const budget = (part: Budgeted, g: THREE.BufferGeometry) =>
     reduce(g, budgetOf(part, detail));
-  const geometry = cached(`body|${bodyKey(spec)}|${detail}`, () =>
-    budget('body', source),
+  const geometry = kept(`body|${bodyKey(spec)}|${detail}`, () =>
+    budget('body', source()),
   );
   const { s } = body;
   const k = body.head / 0.265;
@@ -195,7 +207,7 @@ export function buildRider(
   skin.frustumCulled = false;
   object.add(skin);
 
-  const head = cached(`head|${bodyKey(spec)}|${spec.face}|${detail}`, () =>
+  const head = kept(`head|${bodyKey(spec)}|${spec.face}|${detail}`, () =>
     budget(
       'head',
       meshHead(spec.face, k, [neckBase.x, neckBase.y, neckBase.z], body.girth),
@@ -382,9 +394,8 @@ export function buildRider(
   const gloved = spec.gloves !== null;
   const handShapes = (['hoods', 'bar'] as const).map((kind) => {
     const radius = kind === 'hoods' ? HOOD_RADIUS : BAR_RADIUS;
-    const left = cached(
-      `hand|${kind}|${s.toFixed(3)}|${gloved}|${detail}`,
-      () => budget('hand', meshHand(s, gloved, radius)),
+    const left = kept(`hand|${kind}|${s.toFixed(3)}|${gloved}|${detail}`, () =>
+      budget('hand', meshHand(s, gloved, radius)),
     );
     const right = cached(
       `handR|${kind}|${s.toFixed(3)}|${gloved}|${detail}`,
@@ -477,7 +488,7 @@ export function buildRider(
     for (const h of handMeshes) h.meshes[i].visible = h.kind === kind;
   };
 
-  const shoe = cached(`shoe|${s.toFixed(3)}|${detail}`, () =>
+  const shoe = kept(`shoe|${s.toFixed(3)}|${detail}`, () =>
     budget('shoe', meshShoe(s, body.ankleToSpindle)),
   );
   const shoeRight = cached(`shoeR|${s.toFixed(3)}|${detail}`, () =>

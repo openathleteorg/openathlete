@@ -10,6 +10,7 @@ import {
 } from './detail';
 import { BAR_RADIUS, HOOD_RADIUS } from './extremities';
 import { meshField } from './mesher';
+import { modelCache } from './model-cache';
 import { Sculpture, type Step } from './sdf';
 import { type Solid, disc as discSolid, solid } from './solid';
 import type { BikeFit, BikeModel, BikeSpec, Grip } from './spec';
@@ -583,7 +584,8 @@ diffuseColor.rgb *= 0.78 + 0.22 * bikeTread;`,
   vec3 r2 = cross(normal, dpdx);
   float det = dot(dpdx, r1);
   vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
-  normal = normalize(abs(det) * normal - grad);
+  vec3 bumped = abs(det) * normal - grad;
+  if (dot(bumped, bumped) > 1e-16) normal = normalize(bumped);
 }`,
       );
   };
@@ -2517,8 +2519,26 @@ function assemble(spec: BikeSpec, detail: Detail): BikeModel {
 
   // The moulded frame and fork, fine enough for the stays' and the
   // blades' fillets
-  frame.add('paint', budget('frame', frameBody.mesh(0.0035)));
-  frame.add('paint', budget('fork', forkBody.mesh(0.003)));
+  // Kept on the device once moulded (see model-cache.ts), by what shapes
+  // it: a mould is one colour all over, so the same frame in another
+  // paint is a copy repainted, not a second of moulding again
+  const mouldKey = JSON.stringify([
+    spec.frame,
+    spec.size,
+    spec.tyreWidth,
+    detail,
+  ]);
+  const moulding = (part: 'frame' | 'fork', body: Moulded, cell: number) => {
+    const g = modelCache
+      .geometry(`${part}|${mouldKey}`, () => budget(part, body.mesh(cell)))
+      .clone();
+    const colours = g.getAttribute('color');
+    for (let v = 0; v < colours.count; v += 1)
+      colours.setXYZ(v, paint.r, paint.g, paint.b);
+    return g;
+  };
+  frame.add('paint', moulding('frame', frameBody, 0.0035));
+  frame.add('paint', moulding('fork', forkBody, 0.003));
 
   // ---- Assemble
   const object = new THREE.Group();

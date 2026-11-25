@@ -1,6 +1,8 @@
 import { MeshoptSimplifier } from 'meshoptimizer';
 import * as THREE from 'three';
 
+import { modelCache } from './model-cache';
+
 /**
  * How much of the rider and the bike is drawn. The models are always
  * built at full detail, from their sculptures and sweeps: that is their
@@ -110,11 +112,15 @@ let loading: Promise<void> | null = null;
  */
 export function prepareDetail(): Promise<void> {
   if (!loading)
-    loading = MeshoptSimplifier.supported
-      ? MeshoptSimplifier.ready.then(() => {
-          ready = true;
-        })
-      : Promise.resolve();
+    loading = Promise.all([
+      MeshoptSimplifier.supported
+        ? MeshoptSimplifier.ready.then(() => {
+            ready = true;
+          })
+        : Promise.resolve(),
+      // The meshes built before, read back (see model-cache.ts)
+      modelCache.prepare(),
+    ]).then(() => undefined);
   return loading;
 }
 
@@ -125,7 +131,10 @@ export const budgetOf = (part: Budgeted, detail: Detail) =>
     : {
         triangles: BUDGETS[part][detail],
         error: MAX_ERROR[detail],
-        sloppy: detail === 'game',
+        // Never the helmet: merged on a grid its shell comes out torn, and
+        // it is the nearest thing to the camera all ride long. It keeps
+        // what its coarser sheets give (see FINENESS), some 12,000
+        sloppy: detail === 'game' && part !== 'helmet',
       };
 
 /**

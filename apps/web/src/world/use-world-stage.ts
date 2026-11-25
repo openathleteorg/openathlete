@@ -15,6 +15,7 @@ import { buildKit } from './island/render/kit';
 import type { IslandRoute } from './island/routes';
 import { prepareDetail } from './rider/detail';
 import type { RiderLook } from './rider/look';
+import { prewarmModels } from './rider/prewarm';
 import type { WorldView } from './scene/world-view';
 import {
   type Light,
@@ -149,8 +150,11 @@ export function useWorldRenderer(
       // ride's first seconds would stutter with it
       if (route) made.warm(route);
       // Development: what a frame costs, for a script to read
-      if (import.meta.env.DEV)
+      if (import.meta.env.DEV) {
         window.__worldStats = () => ({ ...made.stats(), fps: made.fps });
+        // For scripted reviews of the world, as the menu's has
+        (window as { __world?: IslandRenderer }).__world = made;
+      }
       setRenderer(made);
     });
     return () => {
@@ -188,6 +192,7 @@ export function useShowcase(
     if (!element || quality === null || !active) return;
     let instance: ShowcaseStage | null = null;
     let observer: ResizeObserver | null = null;
+    let stopPrewarm: (() => void) | null = null;
     let cancelled = false;
     void prepareDetail().then(() => {
       if (cancelled) return;
@@ -210,12 +215,15 @@ export function useShowcase(
       observer = new ResizeObserver(resize);
       observer.observe(element);
       setStage(made);
+      // The ride's models, made while the menu is looked at
+      stopPrewarm = prewarmModels(getSettings().look);
       // For scripted reviews of the menu's world
       if (import.meta.env.DEV)
         (window as { __showcase?: ShowcaseStage }).__showcase = made;
     });
     return () => {
       cancelled = true;
+      stopPrewarm?.();
       observer?.disconnect();
       setStage(null);
       instance?.dispose();

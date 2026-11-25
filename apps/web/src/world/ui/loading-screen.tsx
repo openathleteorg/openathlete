@@ -1,6 +1,7 @@
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 
+import { WorldLoader } from '../brand/world-loader';
 import { WorldLogo } from '../brand/world-logo';
 import { LOADING_STAGES, type LoadingStage } from '../use-world-stage';
 
@@ -12,8 +13,9 @@ const MESSAGES: Record<LoadingStage, () => string> = {
 };
 
 /**
- * While the world builds: the logo opens its echoes, and the bar follows
- * the real generation, stage by stage, with what is being done.
+ * While the world builds: the logo opens its echoes, a bike rolls under
+ * it (it never stops: see WorldLoader), and the bar follows the real
+ * generation, stage by stage, with what is being done.
  */
 export function LoadingScreen({
   stage,
@@ -33,14 +35,18 @@ export function LoadingScreen({
       role="status"
       aria-live="polite"
     >
-      <div className="grid w-full max-w-md justify-items-center gap-8 px-8">
-        <WorldLogo variant="stacked-animated" className="w-[min(320px,70vw)]" />
+      <div className="grid w-full max-w-md justify-items-center gap-7 px-8">
+        <WorldLogo variant="stacked-animated" className="w-[min(280px,64vw)]" />
+        <WorldLoader />
         <div className="grid w-[min(240px,60vw)] justify-items-center gap-4">
           {/* The only gradient of the interface: it moves */}
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--w-surface-2)]">
             <div
-              className="h-full rounded-full bg-[linear-gradient(90deg,var(--w-sky),var(--w-lilac),var(--w-sun),var(--w-mint))] transition-[width] duration-300 ease-out"
-              style={{ width: `${(done / LOADING_STAGES.length) * 100}%` }}
+              className="w-loader-bar h-full rounded-full bg-[linear-gradient(90deg,var(--w-sky),var(--w-lilac),var(--w-sun),var(--w-mint))] transition-[width] duration-500 ease-out"
+              // Never empty: the first stage is under way from the start
+              style={{
+                width: `${((done + 0.5) / (LOADING_STAGES.length + 0.5)) * 100}%`,
+              }}
             />
           </div>
           <p className="text-sm text-[var(--w-mute)]">{MESSAGES[stage]()}</p>
