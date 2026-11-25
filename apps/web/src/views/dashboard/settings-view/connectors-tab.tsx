@@ -15,6 +15,7 @@ import {
 } from '@/components/connectors';
 import { CorosRegionDialog } from '@/components/connectors/coros-region-dialog';
 import { ImportFitDialog } from '@/components/import-fit-dialog/import-fit-dialog';
+import { ImportIcsPlanDialog } from '@/components/import-ics-plan-dialog/import-ics-plan-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Collapsible,
@@ -408,8 +409,10 @@ export function ConnectorsTab() {
                             ` ${m.full_import_garmin_hint()}`}
                           {fullImportCompleted
                             ? ` ${m.full_import_completed()}`
-                            : !providerDetails.importActivitiesEnabled &&
-                              ` ${m.full_import_disabled()}`}
+                            : !providerDetails.historyShared
+                              ? ` ${m.full_import_garmin_history_not_shared()}`
+                              : !providerDetails.importActivitiesEnabled &&
+                                ` ${m.full_import_disabled()}`}
                         </>
                       }
                     >
@@ -420,7 +423,8 @@ export function ConnectorsTab() {
                           disabled={
                             fullImportInProgress ||
                             isImportingThisProvider ||
-                            !providerDetails.importActivitiesEnabled
+                            !providerDetails.importActivitiesEnabled ||
+                            !providerDetails.historyShared
                           }
                           onClick={() =>
                             importAllActivitiesMutation.mutate(provider)
@@ -463,6 +467,15 @@ export function ConnectorsTab() {
           description={m.fit_import_help()}
         >
           <ImportFitDialog />
+        </SettingsSection>
+      )}
+
+      {roles?.includes('ATHLETE') && (
+        <SettingsSection
+          title={m.plan_import_title()}
+          description={m.plan_import_help()}
+        >
+          <ImportIcsPlanDialog />
         </SettingsSection>
       )}
 

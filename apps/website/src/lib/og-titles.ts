@@ -26,6 +26,10 @@ const TITLES: Record<string, Candidates> = {
   '/features/ai-coach': ['features_ai_h1', 'features_ai_seo_title'],
   '/features/mcp-server': ['features_mcp_h1', 'features_mcp_seo_title'],
   '/features/watch-sync': ['features_sync_h1', 'features_sync_seo_title'],
+  '/features/athlete-questionnaires': [
+    'features_quest_h1',
+    'features_quest_seo_title',
+  ],
   '/athletes': [
     ['athletes_hero_title_1', 'athletes_hero_title_2'],
     'athletes_seo_title',
@@ -37,6 +41,7 @@ const TITLES: Record<string, Candidates> = {
   '/clubs': ['clubspage_hero_title', 'clubspage_seo_title'],
   '/pricing': ['pricing_page_hero_title', 'pricing_page_seo_title'],
   '/open-source': ['opensource_hero_title', 'opensource_seo_title'],
+  '/transparency': ['transparency_hero_title', 'transparency_seo_title'],
   '/self-hosting': [
     'selfhost_hero_title',
     'selfhosting_hero_title',
@@ -81,6 +86,7 @@ const SECTIONS: Record<string, string> = {
   clubs: 'site_nav_clubs',
   pricing: 'site_nav_pricing',
   'open-source': 'site_nav_open_source',
+  transparency: 'site_nav_transparency',
   compare: 'site_nav_compare',
   connect: 'site_nav_integrations',
   mobile: 'site_nav_mobile',

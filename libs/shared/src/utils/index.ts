@@ -5,6 +5,7 @@ export * from './geoposition';
 export * from './date';
 export * from './metric-unit.map';
 export * from './ftp-model';
+export * from './running-economy';
 export * from './metric-calculation.map';
 export * from './metric-category.map';
 export * from './metric-registry';
@@ -12,6 +13,8 @@ export * from './sport-config';
 export * from './time-in-zones';
 export * from './cycle-colors';
 export * from './provider-import';
+export * from './year-review';
+export * from './units';
 export {
   calculateWorkoutDuration,
   calculateWorkoutDistance,
@@ -53,3 +56,6 @@ export * from './image-refs';
 export * from './signup-attribution';
 export * from './workout-text';
 export * from './strength';
+export * from './questionnaire';
+export * from './critical-model';
+export * from './capacity-profile';

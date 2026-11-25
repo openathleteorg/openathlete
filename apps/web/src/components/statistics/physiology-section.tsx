@@ -147,7 +147,11 @@ export function PhysiologySection(props: P) {
       id="physiology"
       title={m.statistics_capacity_physiology()}
     >
-      {(visible) => <CostData {...props} visible={visible} />}
+      {(visible) => (
+        <div className="space-y-4">
+          <CostData {...props} visible={visible} />
+        </div>
+      )}
     </StatSection>
   );
 }

@@ -5,6 +5,7 @@ import { Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 
 import { MetricType, SportType } from '@openathlete/database';
 import {
+  AiErrorCode,
   AiTask,
   TrainingZone,
   mapPrismaWorkoutToDto,
@@ -15,7 +16,10 @@ import {
   trimpEstimationOutputSchema,
 } from 'src/mastra/agents';
 import { AiModelResolverService, AiService } from 'src/modules/ai';
-import { isRetryableAiError } from 'src/modules/ai/ai.errors';
+import {
+  AiProviderException,
+  isRetryableAiError,
+} from 'src/modules/ai/ai.errors';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { reportJobFailure } from 'src/modules/analytics/job-failure';
 import {
@@ -323,6 +327,24 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
       );
       return result.trimp;
     } catch (error) {
+      // The athlete's own key is out of credit or revoked, or the model they
+      // picked cannot answer in the expected structure (small models like
+      // groq/allam-2-7b): the session gets the duration and RPE estimate.
+      // Settings > AI shows the key's error or warns about the model.
+      // Reporting it would only repeat, on every session saved, what they
+      // must fix in their settings, and retrying would spend their credit
+      if (
+        model.source === 'own_key' &&
+        error instanceof AiProviderException &&
+        (error.code === AiErrorCode.QUOTA_EXCEEDED ||
+          error.code === AiErrorCode.CREDENTIAL_REJECTED ||
+          error.code === AiErrorCode.INVALID_OUTPUT)
+      ) {
+        this.logger.warn(
+          `Training load of a session of athlete ${athleteId} estimated without AI: ${error.message}`,
+        );
+        return null;
+      }
       if (!isRetryableAiError(error)) {
         throw new UnrecoverableError(
           error instanceof Error ? error.message : String(error),

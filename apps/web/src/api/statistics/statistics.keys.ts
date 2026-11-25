@@ -7,9 +7,11 @@ export const statisticsKeys = {
   recovery: 'StatisticsAPI.recovery',
   terrain: 'StatisticsAPI.terrain',
   cardiacCost: 'StatisticsAPI.cardiacCost',
+  efficiency: 'StatisticsAPI.efficiency',
   durability: 'StatisticsAPI.durability',
   longRuns: 'StatisticsAPI.longRuns',
   intensity: 'StatisticsAPI.intensity',
   trends: 'StatisticsAPI.trends',
+  labTeaser: 'StatisticsAPI.labTeaser',
   load: 'StatisticsAPI.load',
 } as const;

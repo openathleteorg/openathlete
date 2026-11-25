@@ -11,6 +11,7 @@ export const SHIFTABLE_TYPES = [
   EventType.TRAINING,
   EventType.COMPETITION,
   EventType.NOTE,
+  EventType.QUESTIONNAIRE,
 ];
 
 const WORKOUT_INCLUDE = {
@@ -27,6 +28,7 @@ export const SOURCE_INCLUDE = {
   training: { include: { workout: { include: WORKOUT_INCLUDE } } },
   competition: true,
   note: true,
+  questionnaire: { select: { questionnaireId: true, clubId: true } },
   athlete: { select: { user: { select: { timeZone: true } } } },
 } satisfies Prisma.EventInclude;
 
@@ -51,11 +53,13 @@ export function shiftedDates(event: SourceEvent, offsetDays: number) {
 export function copyOf(
   event: SourceEvent,
   offsetDays: number,
+  createdById: number,
 ): Prisma.EventCreateInput {
   return copyTo(event, {
     athleteId: event.athleteId,
     ...shiftedDates(event, offsetDays),
     keepLoad: true,
+    createdById,
   });
 }
 
@@ -77,6 +81,8 @@ export type CopyTarget = {
   keepLoad: boolean;
   /** Shared by the copies of one operation, to undo them together */
   batchId?: string;
+  /** Who makes the copy, its author; none for club sessions */
+  createdById?: number;
 };
 
 /** A copy of the plan into any calendar, at the given dates. */
@@ -90,6 +96,9 @@ export function copyTo(
     startDate: target.startDate,
     endDate: target.endDate,
     ...(target.batchId && { batchId: target.batchId }),
+    ...(target.createdById && {
+      createdBy: { connect: { userId: target.createdById } },
+    }),
     ...(target.athleteId && {
       athlete: { connect: { athleteId: target.athleteId } },
     }),
@@ -133,6 +142,23 @@ export function copyTo(
   if (event.note) {
     const { eventNoteId: _id, eventId: _eventId, ...note } = event.note;
     return { ...base, note: { create: note } };
+  }
+  if (event.questionnaire) {
+    // The questionnaire, not its answers: the copy is still to answer
+    const { questionnaireId, clubId } = event.questionnaire;
+    return {
+      ...base,
+      questionnaire: {
+        create: {
+          questionnaire: { connect: { questionnaireId } },
+          // The club only reads the answers of its own athletes
+          ...(clubId &&
+            target.athleteId === event.athleteId && {
+              club: { connect: { clubId } },
+            }),
+        },
+      },
+    };
   }
   return base;
 }

@@ -32,7 +32,8 @@ Activities recorded elsewhere can be imported from their FIT, GPX or TCX files:
 4. Click **Import**
 
 Each activity appears in your calendar on its original date and is processed like
-a synced one. Importing the same file again does not duplicate it, and a file whose
+a synced one. Activities of the last 7 days also get the weather, the AI summary and
+questions, and your coach's notice; older ones are imported as history. Importing the same file again does not duplicate it, and a file whose
 start time matches an existing activity is refused.
 
 - **FIT** keeps all the data the device recorded (heart rate, power, laps...) and its
@@ -48,6 +49,10 @@ start time matches an existing activity is refused.
 The same imports are available to scripts at `POST /activity-import/fit`,
 `POST /activity-import/gpx` and `POST /activity-import/tcx` (see the
 [API reference](/docs/api)).
+
+Open an activity from the calendar to see its GPS track. The map connects nearby
+points recorded up to 10 seconds apart. A timer pause, a longer gap or an
+implausible jump breaks the line. An isolated GPS point appears as a dot.
 
 ## Explore Your Dashboard
 

@@ -57,6 +57,8 @@ export const routes = {
     search: '/event/search',
     getEvent: (eventId: Event['eventId']) => `/event/${eventId}`,
     getEventStream: (eventId: Event['eventId']) => `/event/${eventId}/stream`,
+    getEventGpx: (eventId: Event['eventId']) => `/event/${eventId}/gpx`,
+    getEventFit: (eventId: Event['eventId']) => `/event/${eventId}/fit`,
     activityCorrections: (eventId: Event['eventId']) =>
       `/event/${eventId}/activity/corrections`,
     getEventWeather: (eventId: Event['eventId']) => `/event/${eventId}/weather`,
@@ -109,6 +111,7 @@ export const routes = {
     getRecords: '/record',
     getRecordSports: '/record/sports',
     getModeledMetrics: '/record/modeled-metrics',
+    getRunningEconomy: '/record/running-economy',
     getRecordHistory: '/record/history',
     getRecordEfforts: '/record/efforts',
     getRecordExclusions: '/record/exclusions',
@@ -131,6 +134,21 @@ export const routes = {
   files: {
     uploadImage: '/files/images',
     get: (fileId: string) => `/files/${fileId}`,
+  },
+  questionnaire: {
+    list: '/questionnaires',
+    create: '/questionnaires',
+    pending: '/questionnaires/pending',
+    responses: '/questionnaires/responses',
+    get: (questionnaireId: number) => `/questionnaires/${questionnaireId}`,
+    update: (questionnaireId: number) => `/questionnaires/${questionnaireId}`,
+    remove: (questionnaireId: number) => `/questionnaires/${questionnaireId}`,
+    archive: (questionnaireId: number) =>
+      `/questionnaires/${questionnaireId}/archive`,
+    restore: (questionnaireId: number) =>
+      `/questionnaires/${questionnaireId}/restore`,
+    ofEvent: (eventId: number) => `/questionnaires/events/${eventId}`,
+    answers: (eventId: number) => `/questionnaires/events/${eventId}/answers`,
   },
   coachNote: {
     notebook: '/coach-notes/notebook',
@@ -206,12 +224,14 @@ export const routes = {
     recovery: '/statistics/recovery',
     terrain: '/statistics/terrain',
     cardiacCost: '/statistics/cardiac-cost',
+    efficiency: '/statistics/efficiency',
     durability: '/statistics/durability',
     longRuns: '/statistics/long-runs',
     intensity: '/statistics/intensity',
     trends: '/statistics/trends',
     load: '/statistics/load',
   },
+  yearReview: '/year-review',
   coach: {
     dashboard: (start?: string, end?: string, compare?: boolean) => {
       const params = new URLSearchParams();
@@ -225,6 +245,8 @@ export const routes = {
     },
     thresholds: '/coach/thresholds',
     threshold: (id: number) => `/coach/thresholds/${id}`,
+    calendarExport: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/calendar-export`,
     getPendingInvitations: '/coach/invitations/pending',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,
@@ -346,6 +368,9 @@ export const routes = {
   subscription: {
     current: '/subscription/current',
     supporters: '/subscription/supporters',
+    wall: '/subscription/wall',
+    badge: '/subscription/badge',
+    badges: '/subscription/badges',
     checkout: '/subscription/checkout',
     cancel: '/subscription/cancel',
     resume: '/subscription/resume',

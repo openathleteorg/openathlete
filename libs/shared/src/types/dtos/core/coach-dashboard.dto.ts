@@ -46,6 +46,8 @@ export type CoachAlertDto = z.infer<typeof coachAlertSchema>;
 
 export const coachDashboardAthleteRowSchema = z.object({
   athleteId: z.number(),
+  /** For the Supporter badge; null for an athlete without an account */
+  userId: z.number().nullable().optional(),
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
   email: z.string().email().nullable(),
@@ -83,6 +85,15 @@ export const coachDashboardAthleteRowSchema = z.object({
   ),
   /** The same figures over the period before, when asked for */
   previous: periodTotalsSchema.nullable(),
+  /**
+   * The coach's questionnaires due over the period (opened by now), how
+   * many were answered, and the day of the latest one answered
+   */
+  questionnaires: z.object({
+    due: z.number(),
+    answered: z.number(),
+    lastAnsweredAt: z.string().nullable(),
+  }),
 });
 
 export const coachDashboardResponseSchema = z.object({

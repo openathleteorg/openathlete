@@ -248,6 +248,71 @@ export type StatisticsCardiacCostDto = z.infer<
   typeof statisticsCardiacCostSchema
 >;
 
+/** The efficiency of each run of the period, oldest first */
+export const statisticsEfficiencySchema = z.object({
+  runs: z.array(
+    z.object({
+      eventId: z.number(),
+      name: z.string(),
+      date: z.coerce.date(),
+      /**
+       * Steady and aerobic (40 minutes or more, 80 % of the time below the
+       * first threshold): the runs efficiency is compared on
+       */
+      steady: z.boolean(),
+      /** Efficiency factor: grade-adjusted metres a minute per beat a minute */
+      factor: z.number().nullable(),
+      /** Efficiency factor of power: watts per beat a minute */
+      powerFactor: z.number().nullable(),
+      /** Running effectiveness: m/s per W/kg on the flat, in kg/N */
+      effectiveness: z.number().nullable(),
+      /** Efficiency lost from the first half to the second, in percent */
+      decoupling: z.number().nullable(),
+    }),
+  ),
+  /** False when no weight is known: running effectiveness needs it */
+  hasWeight: z.boolean(),
+});
+export type StatisticsEfficiencyDto = z.infer<
+  typeof statisticsEfficiencySchema
+>;
+
+/**
+ * The one figure of the Lab a non-Supporter sees: the capacity of the
+ * profile that progressed the most over the last twelve months against the
+ * twelve before, real and computed for the athlete. Null without progress.
+ */
+export const labTeaserSchema = z
+  .object({
+    axis: z.enum(['climb', 'descent', 'critical', 'cost']),
+    /** m/h (climb, descent), m/s or W (critical), bpm (cost) */
+    value: z.number(),
+    /** Progress in percent, positive: better */
+    change: z.number(),
+    /** What critical output or cardiac cost is read against */
+    unit: z.enum(['speed', 'power']).nullable(),
+    /** Cardiac cost: the speed (km/h) or power (W) it is read at */
+    reference: z.number().nullable(),
+  })
+  .nullable();
+export type LabTeaserDto = z.infer<typeof labTeaserSchema>;
+
+/** What a Lab endpoint answers a user who does not have the Lab */
+export const lockedStatisticsSchema = z.object({
+  locked: z.literal(true),
+  teaser: labTeaserSchema,
+});
+export type LockedStatisticsDto = z.infer<typeof lockedStatisticsSchema>;
+
+/** A Lab answer: the data, or the teaser when locked */
+export type LabResponse<T> = T | LockedStatisticsDto;
+
+export function isLockedStatistics<T extends object>(
+  data: LabResponse<T> | undefined,
+): data is LockedStatisticsDto {
+  return !!data && 'locked' in data && data.locked === true;
+}
+
 export const statisticsDurabilitySchema = z.object({
   /** How much the output dropped and the heart rate rose, by outing length */
   series: z.array(

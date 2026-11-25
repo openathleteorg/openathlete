@@ -65,7 +65,7 @@ export function PricingPlans({
   const intl = DATE_LOCALES[locale];
   const [period, setPeriod] = useState<Period>('yearly');
   // Tiers have the same content: the one picked only sets the amount shown
-  const [tier, setTier] = useState(SUPPORTER_FEATURED_TIER);
+  const [tier, setTier] = useState(0);
 
   const choose = (next: Period) => {
     setPeriod(next);
@@ -234,6 +234,7 @@ export function PricingPlans({
           <ul className="relative mt-3 grid gap-3 [&_svg]:text-mint">
             <Feature>{m.plans_supporter_1({}, { locale: ml })}</Feature>
             <Feature>{m.plans_supporter_2({}, { locale: ml })}</Feature>
+            <Feature>{m.plans_supporter_5({}, { locale: ml })}</Feature>
             <Feature>{m.plans_supporter_3({}, { locale: ml })}</Feature>
             <Feature>{m.plans_supporter_4({}, { locale: ml })}</Feature>
           </ul>

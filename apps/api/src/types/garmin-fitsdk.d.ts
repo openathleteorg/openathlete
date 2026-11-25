@@ -17,11 +17,18 @@ declare module '@garmin/fitsdk' {
         recordMesgs?: Array<Record<string, unknown>>;
         sessionMesgs?: Array<Record<string, unknown>>;
         lapMesgs?: Array<Record<string, unknown>>;
+        eventMesgs?: Array<Record<string, unknown>>;
         [key: string]: unknown;
       };
       errors?: unknown[];
     };
     decode(): unknown;
+  }
+
+  export class Encoder {
+    constructor(options?: { fieldDescriptions?: unknown });
+    onMesg(mesgNum: number, mesg: Record<string, unknown>): this;
+    close(): Uint8Array;
   }
 
   export class Stream {
