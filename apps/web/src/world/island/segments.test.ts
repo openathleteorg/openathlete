@@ -8,7 +8,19 @@ import { type BakedRoads } from './baked';
 import { placesOf } from './island-data';
 import { roadsFromBaked } from './roads';
 import { ROUTES, buildRoute } from './routes';
-import { roadSegments } from './segments';
+import {
+  SPRINT_CLEAR_OF_JUNCTION,
+  roadSegments,
+  sprintMarks,
+} from './segments';
+
+function roads() {
+  const base = new URL('../../../public/world/island/', import.meta.url);
+  const json = JSON.parse(
+    readFileSync(fileURLToPath(new URL('roads.json', base)), 'utf8'),
+  ) as BakedRoads;
+  return roadsFromBaked(json.roads);
+}
 
 function island() {
   const base = new URL('../../../public/world/island/', import.meta.url);
@@ -78,5 +90,27 @@ describe("the island's segments", () => {
     expect(
       pic.segments.some((s) => s.segment.summit && s.segment.gainM > 250),
     ).toBe(true);
+  });
+
+  it('never stand an arch at a junction', () => {
+    const all = roads();
+    const marks = sprintMarks(all, routes);
+    expect(marks.length).toBeGreaterThan(4);
+    for (const mark of marks) {
+      // Roads within reach of the arch: only the one it stands on
+      const reach = SPRINT_CLEAR_OF_JUNCTION - 15;
+      const close = all.filter((road) =>
+        Array.from(road.xs).some(
+          (x, i) => Math.hypot(x - mark.x, road.zs[i] - mark.z) < reach,
+        ),
+      );
+      expect(close).toHaveLength(1);
+      const [road] = close;
+      const last = road.xs.length - 1;
+      for (const end of [0, last])
+        expect(
+          Math.hypot(road.xs[end] - mark.x, road.zs[end] - mark.z),
+        ).toBeGreaterThanOrEqual(reach);
+    }
   });
 });

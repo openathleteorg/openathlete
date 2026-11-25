@@ -53,6 +53,11 @@ const SPRINT_LENGTH = 300;
 const SPRINT_CLEAR_OF_START = 2500;
 /** A route's sprints at least this far apart, m */
 const SPRINT_SPACING = 1500;
+/**
+ * A sprint's lines stand this far from any junction, m: an arch spans
+ * the road at each, and must never stand across a crossing
+ */
+export const SPRINT_CLEAR_OF_JUNCTION = 70;
 /** Villages count for a sprint within this far, m */
 const VILLAGE_REACH = 600;
 
@@ -174,6 +179,24 @@ export function roadSegments(
   places: Place[],
 ): Map<string, { f: WaySegments; r: WaySegments }> {
   const out = new Map<string, { f: WaySegments; r: WaySegments }>();
+  // Where the roads run, to keep the sprints' lines off the junctions
+  const lines = roads.map((road) => ({ road, way: way(road, false) }));
+  const atJunction = (road: RoadSegment, w: Way, i: number) => {
+    const last = w.xs.length - 1;
+    // The road's own ends are junctions
+    if (Math.min(i, last - i) * STEP < SPRINT_CLEAR_OF_JUNCTION) return true;
+    // And wherever another road comes close
+    for (const other of lines) {
+      if (other.road === road) continue;
+      for (let j = 0; j < other.way.xs.length; j += 1)
+        if (
+          Math.hypot(other.way.xs[j] - w.xs[i], other.way.zs[j] - w.zs[i]) <
+          SPRINT_CLEAR_OF_JUNCTION
+        )
+          return true;
+    }
+    return false;
+  };
   for (const road of roads) {
     const entry: { f: WaySegments; r: WaySegments } = { f: [], r: [] };
     for (const reverse of [false, true]) {
@@ -212,6 +235,12 @@ export function roadSegments(
       for (const candidate of sprintsOf(w, places)) {
         if (chosen.length >= (w.length > 4000 ? 2 : 1)) break;
         if (chosen.some((at) => Math.abs(at - candidate.at) * STEP < 2000))
+          continue;
+        // Neither line at a junction: an arch stands on each
+        if (
+          atJunction(road, w, candidate.at) ||
+          atJunction(road, w, candidate.at + SPRINT_LENGTH / STEP)
+        )
           continue;
         // Not on a climb
         const from = candidate.at * STEP;
