@@ -337,6 +337,30 @@ describe('World progress (PostgreSQL)', () => {
     expect((await world.progress(me)).week.streak).toBe(3);
   });
 
+  it('counts a ride on the day it is on the rider’s own clock', async () => {
+    // 25 hours apart: never the same date, whenever the test runs
+    const zones = ['Pacific/Kiritimati', 'Pacific/Pago_Pago'];
+    const days: string[] = [];
+    for (const [index, timeZone] of zones.entries()) {
+      const me = await rider(`Zoe${index}`);
+      await prisma.user.update({ where: { userId: me }, data: { timeZone } });
+      await world.start(me, []);
+      await lastCreditAgo(me, 20);
+      await world.credit(me, credit(100, { ridingS: 1200 }));
+      const [day] = await prisma.worldRideDay.findMany({
+        where: { userId: me },
+      });
+      const local = new Intl.DateTimeFormat('en-CA', { timeZone }).format(
+        new Date(),
+      );
+      expect(day.day.toISOString().slice(0, 10)).toBe(local);
+      // Twenty minutes: a day that counts, in the week that is theirs
+      expect((await world.progress(me)).week.days).toBe(1);
+      days.push(local);
+    }
+    expect(days[0]).not.toBe(days[1]);
+  });
+
   it('sells an item only from its level on', async () => {
     const me = await rider('Ana');
     await world.start(me, []);

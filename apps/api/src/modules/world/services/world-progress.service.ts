@@ -34,6 +34,11 @@ import {
   worldItem,
 } from '@openathlete/shared';
 
+import {
+  startOfZonedDay,
+  validTimeZone,
+  zonedClock,
+} from 'src/common/utils/time-zone';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
@@ -54,6 +59,16 @@ const AROUND = 2;
 /** How far back the streak is looked for, weeks */
 const STREAK_WEEKS = 104;
 const DAY_MS = 86_400_000;
+
+interface RiderClock {
+  /** The rider's IANA time zone, UTC when unknown */
+  zone: string;
+  /**
+   * Their wall clock read as if it were UTC: the shared week and day
+   * functions count in UTC, and so count in the rider's time
+   */
+  local: Date;
+}
 /** The dearest item a first visit keeps from what the rider wears */
 const START_KEEPS_UP_TO = 600;
 
@@ -130,10 +145,37 @@ export class WorldProgressService {
     };
   }
 
+  /**
+   * The rider's own time: their days start at their midnight and their
+   * weeks on their Monday, wherever the server is. A late ride in Paris or
+   * Montréal counts for the day it was ridden on
+   */
+  private async clock(
+    db: Tx | PrismaService,
+    userId: number,
+    now: Date,
+  ): Promise<RiderClock> {
+    const user = await db.user.findUnique({
+      where: { userId },
+      select: { timeZone: true },
+    });
+    const zone = validTimeZone(user?.timeZone);
+    const { date, hour } = zonedClock(now, zone);
+    return {
+      zone,
+      local: new Date(Date.parse(`${date}T00:00:00Z`) + hour * 3_600_000),
+    };
+  }
+
   /** What the week's riding adds up to, and the days that count, so far */
-  private async tally(db: Tx | PrismaService, userId: number, now: Date) {
-    const start = weekStart(now);
+  private async tally(db: Tx | PrismaService, userId: number, at: RiderClock) {
+    // Days are kept by their local date: the week's are found as such.
+    // Efforts are kept by their instant: the week's own bounds, in time
+    const start = weekStart(at.local);
     const end = new Date(start.getTime() + 7 * DAY_MS);
+    const key = (day: Date) => day.toISOString().slice(0, 10);
+    const from = startOfZonedDay(key(start), at.zone);
+    const until = startOfZonedDay(key(end), at.zone);
     const [days, efforts] = await Promise.all([
       db.worldRideDay.findMany({
         where: {
@@ -142,7 +184,7 @@ export class WorldProgressService {
         },
       }),
       db.worldEffort.findMany({
-        where: { userId, createdAt: { gte: start, lt: end } },
+        where: { userId, createdAt: { gte: from, lt: until } },
         select: { segmentId: true },
       }),
     ]);
@@ -156,7 +198,7 @@ export class WorldProgressService {
       sprints: efforts.filter((e) => e.segmentId.startsWith('sprint:')).length,
       days: counted.filter((d) => d.day >= start && d.day < end).length,
     };
-    return { tally, counted: counted.map((d) => d.day), end };
+    return { tally, counted: counted.map((d) => d.day), end: until };
   }
 
   /** The week as the hub shows it: streak, days, the three challenges */
@@ -165,10 +207,11 @@ export class WorldProgressService {
     userId: number,
     now: Date,
   ): Promise<WorldWeek> {
+    const at = await this.clock(db, userId, now);
     const [{ tally, counted, end }, goals] = await Promise.all([
-      this.tally(db, userId, now),
+      this.tally(db, userId, at),
       db.worldGoal.findMany({
-        where: { userId, goalId: { startsWith: `${weekIndex(now)}:` } },
+        where: { userId, goalId: { startsWith: `${weekIndex(at.local)}:` } },
         select: { goalId: true },
       }),
     ]);
@@ -177,8 +220,8 @@ export class WorldProgressService {
       endsAt: end.toISOString(),
       days: tally.days,
       goalDays: STREAK_DAYS_PER_WEEK,
-      streak: streakOf(counted, now),
-      challenges: weekChallenges(now).map((challenge) => ({
+      streak: streakOf(counted, at.local),
+      challenges: weekChallenges(at.local).map((challenge) => ({
         ...challenge,
         progress: challengeProgress(challenge.kind, tally),
         done: reached.has(challenge.id),
@@ -193,11 +236,11 @@ export class WorldProgressService {
   private async settle(
     tx: Tx,
     userId: number,
-    now: Date,
+    at: RiderClock,
   ): Promise<WorldCompleted[]> {
-    const { tally } = await this.tally(tx, userId, now);
-    const index = weekIndex(now);
-    const due: WorldCompleted[] = weekChallenges(now)
+    const { tally } = await this.tally(tx, userId, at);
+    const index = weekIndex(at.local);
+    const due: WorldCompleted[] = weekChallenges(at.local)
       .filter((c) => challengeProgress(c.kind, tally) >= c.target)
       .map((c) => ({
         id: c.id,
@@ -298,7 +341,8 @@ export class WorldProgressService {
           completed: [],
         };
       }
-      const day = dayOf(now);
+      const at = await this.clock(tx, userId, now);
+      const day = dayOf(at.local);
       const today = await tx.worldRideDay.findUnique({
         where: { userId_day: { userId, day } },
         select: { sparks: true },
@@ -337,7 +381,7 @@ export class WorldProgressService {
           },
         });
       }
-      const completed = await this.settle(tx, userId, now);
+      const completed = await this.settle(tx, userId, at);
       const after = await tx.worldWallet.findUniqueOrThrow({
         where: { userId },
       });
@@ -465,7 +509,11 @@ export class WorldProgressService {
       });
       if (paid) await this.award(tx, userId, SPARKS_SEGMENT_RECORD);
       // A climb or a sprint may complete one of the week's challenges
-      const completed = await this.settle(tx, userId, new Date());
+      const completed = await this.settle(
+        tx,
+        userId,
+        await this.clock(tx, userId, new Date()),
+      );
       const wallet = await tx.worldWallet.findUnique({ where: { userId } });
       return { sparks: wallet?.sparks ?? 0, completed };
     });

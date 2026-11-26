@@ -3,7 +3,9 @@
  * with every Spark ever earned (riding, records, badges: effort, never
  * money), a weekly streak, and three challenges a week, the same for
  * everyone. Shared so the server decides with the very numbers the game
- * shows. Weeks are ISO weeks in UTC: Monday 00:00 to Monday 00:00.
+ * shows. Weeks run Monday 00:00 to Monday 00:00, and the functions here
+ * count them in UTC: the server hands them the rider's wall clock read as
+ * UTC, so each rider's days and weeks are those of their own time zone.
  */
 
 export const MAX_LEVEL = 50;
