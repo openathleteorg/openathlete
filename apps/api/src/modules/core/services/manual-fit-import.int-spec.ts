@@ -1,13 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+
+import { ConnectorProvider } from '@openathlete/database';
+import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { GarminProviderService } from 'src/modules/providers-sync/providers/garmin.provider.service';
+import { StravaProviderService } from 'src/modules/providers-sync/providers/strava.provider.service';
 import { QueueService } from 'src/modules/queue/queue.service';
 
+import { lockActivityImport } from '../helpers/activity-duplicates';
 import { ActivityDuplicateService } from './activity-duplicate.service';
 import { EventService } from './event.service';
 import { ManualFitImportService } from './manual-fit-import.service';
@@ -35,6 +42,7 @@ const user = (i: number) => ({ userId: 6000 + i }) as AuthUser;
 describe('manual imports at the same moment (PostgreSQL)', () => {
   let prisma: PrismaService;
   let service: ManualFitImportService;
+  let duplicates: ActivityDuplicateService;
   const queue = {
     addActivityProcessingJob: jest.fn().mockResolvedValue(undefined),
   };
@@ -52,10 +60,11 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
       {} as never,
       {} as never,
     );
+    duplicates = new ActivityDuplicateService(prisma, events, {} as never);
     service = new ManualFitImportService(
       prisma,
       queue as unknown as QueueService,
-      new ActivityDuplicateService(prisma, events, {} as never),
+      duplicates,
       emitter as unknown as EventEmitter2,
     );
   });
@@ -111,6 +120,60 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
     ]);
     expect(await prisma.event.count({ where: { athleteId: 7000 } })).toBe(1);
   });
+
+  it.each([ConnectorProvider.GARMIN, ConnectorProvider.STRAVA])(
+    '%s rechecks for the manual file after waiting on the import lock',
+    async (provider) => {
+      const account = await prisma.providerAccount.create({
+        data: { athleteId: 7000, provider, accessToken: 'fixture' },
+      });
+      const config = new ConfigService<ApiEnvSchemaType, true>();
+      const importer =
+        provider === ConnectorProvider.GARMIN
+          ? new GarminProviderService(prisma, config, {} as never, {} as never)
+          : new StravaProviderService(prisma, config, {} as never);
+      const activity = {
+        externalId: '123',
+        name: 'Recorded run',
+        sport: 'RUNNING',
+        startDate: new Date('2024-05-02T07:00:00Z'),
+        endDate: new Date('2024-05-02T07:10:00Z'),
+        raw: {
+          id: 123,
+          manual: true,
+          sport_type: 'Run',
+          activityType: 'RUNNING',
+        },
+      };
+      // The manual import has acquired the lock when it reaches findDuplicate.
+      let markManualLocked!: () => void;
+      let markProviderReady!: () => void;
+      const manualHasLock = new Promise<void>((resolve) => {
+        markManualLocked = resolve;
+      });
+      const providerAtLock = new Promise<void>((resolve) => {
+        markProviderReady = resolve;
+      });
+      const find = duplicates.findDuplicate.bind(duplicates);
+      jest
+        .spyOn(duplicates, 'findDuplicate')
+        .mockImplementationOnce(async (...args) => {
+          markManualLocked();
+          await providerAtLock;
+          return find(...args);
+        });
+      const manual = service.importGpx(user(0), file(), 'Morning run');
+      await manualHasLock;
+      const synced = importer.importActivity(account, activity, async (tx) => {
+        markProviderReady();
+        await lockActivityImport(tx, account.athleteId);
+        return find(account.athleteId, { ...activity, source: provider }, tx);
+      });
+      const [original, copy] = await Promise.all([manual, synced]);
+      expect(copy).toMatchObject({ duplicate: { eventId: original.eventId } });
+      expect(await prisma.event.count({ where: { athleteId: 7000 } })).toBe(1);
+    },
+  );
 
   // The fixture's run starts on 2024-05-02 at 07:00 UTC
   const processedAs = () =>

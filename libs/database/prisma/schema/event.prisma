@@ -202,6 +202,8 @@ model EventActivity {
   /// Rate of Perceived Exertion (0.0-1.0 scale)
   rpe                    Float?
   /// External ID from the provider (for deduplication and webhook matching)
+  /// Pending webhook queue submission, preserving its original bulk processing mode.
+  pendingWebhookBulkImport Boolean? @map("pending_webhook_bulk_import")
   externalId             String             @map("external_id")
   /// Sport type
   sport                  SportType

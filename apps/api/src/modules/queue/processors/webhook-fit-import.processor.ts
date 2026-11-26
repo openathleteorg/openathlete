@@ -40,6 +40,7 @@ export class WebhookFitImportProcessor extends WorkerHost {
           originalname: 'activity.fit',
         },
         upload.name,
+        'webhook',
       );
       if (!result.processingQueued)
         throw new Error('Activity processing unavailable');
@@ -58,7 +59,7 @@ export class WebhookFitImportProcessor extends WorkerHost {
       ))
         throw new Error('Queued FIT import failed');
     }
-    await this.cleanup(uploadId);
+    await this.cleanup(uploadId, userId);
   }
 
   @OnWorkerEvent('failed')
@@ -69,11 +70,13 @@ export class WebhookFitImportProcessor extends WorkerHost {
       (error instanceof UnrecoverableError ||
         job.attemptsMade >= (job.opts.attempts ?? 1))
     )
-      await this.cleanup(job.data.uploadId);
+      await this.cleanup(job.data.uploadId, job.data.userId);
   }
 
-  private async cleanup(uploadId: string) {
+  private async cleanup(uploadId: string, userId: number) {
     // An unreachable Redis still expires the staged file when it comes back.
-    await this.queue.deleteWebhookFitUpload(uploadId).catch(() => undefined);
+    await this.queue
+      .deleteWebhookFitUpload(uploadId, userId)
+      .catch(() => undefined);
   }
 }

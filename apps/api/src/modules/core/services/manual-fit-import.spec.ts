@@ -147,7 +147,7 @@ function setup() {
       create: jest.fn().mockImplementation(async ({ data }) => ({
         eventId: 90,
         ...data,
-        activity: { eventActivityId: 80, eventId: 90 },
+        activity: { ...data.activity.create, eventActivityId: 80, eventId: 90 },
       })),
     },
     $transaction: jest.fn(),
@@ -437,6 +437,47 @@ describe('Manual FIT ownership and persistence', () => {
     );
     expect(db.event.create).not.toHaveBeenCalled();
   });
+  test('retries a pending webhook submission with its original mode and ignores later replays', async () => {
+    const { db, queue, service } = setup();
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2020-01-02T18:00:00Z'));
+    const deliver = () =>
+      service.import(athlete, fixture(), 'RunGap', 'webhook');
+    queue.addActivityProcessingJob.mockRejectedValueOnce(
+      new Error('queue unavailable'),
+    );
+    expect((await deliver()).processingQueued).toBe(false);
+    expect(
+      db.event.create.mock.calls[0][0].data.activity.create
+        .pendingWebhookBulkImport,
+    ).toBe(false);
+    expect(db.eventActivity.update).not.toHaveBeenCalled();
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2020-02-01T18:00:00Z'));
+    const saved = {
+      eventActivityId: 80,
+      eventId: 90,
+      event: { name: 'RunGap', startDate: new Date('2020-01-02T09:00:00Z') },
+    };
+    db.eventActivity.findUnique.mockResolvedValue({
+      ...saved,
+      pendingWebhookBulkImport: false,
+    });
+    expect((await deliver()).processingQueued).toBe(true);
+    expect(queue.addActivityProcessingJob.mock.calls).toEqual([
+      [80, 90, false, 'webhook-fit-80'],
+      [80, 90, false, 'webhook-fit-80'],
+    ]);
+    expect(db.eventActivity.update).toHaveBeenCalledWith({
+      where: { eventActivityId: 80 },
+      data: { pendingWebhookBulkImport: null },
+    });
+    db.eventActivity.findUnique.mockResolvedValue({
+      ...saved,
+      pendingWebhookBulkImport: null,
+    });
+    expect((await deliver()).alreadyImported).toBe(true);
+    expect(queue.addActivityProcessingJob).toHaveBeenCalledTimes(2);
+  });
+
   test('same-file retry reuses existing activity and can retry queue submission', async () => {
     const { db, queue, service } = setup();
     db.eventActivity.findUnique.mockResolvedValue({

@@ -158,6 +158,7 @@ export class EventService {
             | 'powerEfficiencyFactor'
             | 'originalStream'
             | 'originalSummary'
+            | 'pendingWebhookBulkImport'
           > & {
             segments?: ActivitySegment[];
             trainingLoadEntries?: Array<{ value: number }>;
@@ -1950,6 +1951,7 @@ export class EventService {
         | 'powerEfficiencyFactor'
         | 'originalStream'
         | 'originalSummary'
+        | 'pendingWebhookBulkImport'
       > | null;
     },
   ): Promise<boolean> {

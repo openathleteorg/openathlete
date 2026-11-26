@@ -158,7 +158,17 @@ test('queues raw FIT with a bearer token and enforces the file size cap', async 
   request,
 }) => {
   const { accessToken } = await createAthlete(request);
-  const { token, passkey } = await generate(request, accessToken, 'generic');
+  const { url, token, passkey } = await generate(
+    request,
+    accessToken,
+    'generic',
+  );
+  expect(url).toBe(uploadUrl);
+  for (const headers of [{}, rawDelivery(token).headers]) {
+    expect(
+      (await request.post(`${url}/${token}`, { headers, data: FIT })).status(),
+    ).toBe(401);
+  }
   expect(passkey).toBeNull();
 
   for (const size of [20 * 1024 * 1024 + 1, 22 * 1024 * 1024]) {
@@ -234,4 +244,31 @@ test('rate limits the upload endpoint', async ({ request }) => {
   expect((await request.post(url, { headers: apiHeaders(ip) })).status()).toBe(
     429,
   );
+});
+
+test('shares a credential budget across IPs and isolates credentials on one IP', async ({
+  request,
+}) => {
+  const { accessToken } = await createAthlete(request);
+  const first = await generate(request, accessToken, 'rungap');
+  const second = await generate(request, accessToken, 'generic');
+  const endpoint = `${API_URL}/activity-import/webhook/upload`;
+  const signedEndpoint = `${endpoint}/${first.token}`;
+  // Unsigned requests exercise throttling without staging files.
+  for (let i = 0; i < 30; i++)
+    expect(
+      (await request.post(signedEndpoint, { headers: apiHeaders() })).status(),
+    ).toBe(401);
+  const ip = randomClientIp();
+  expect(
+    (await request.post(signedEndpoint, { headers: apiHeaders(ip) })).status(),
+  ).toBe(429);
+  expect(
+    (
+      await request.post(endpoint, {
+        ...rawDelivery(second.token),
+        headers: { ...rawDelivery(second.token).headers, ...apiHeaders(ip) },
+      })
+    ).status(),
+  ).toBe(200);
 });

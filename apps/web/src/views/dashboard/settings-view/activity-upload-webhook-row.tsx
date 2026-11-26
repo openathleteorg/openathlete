@@ -9,6 +9,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -77,7 +85,11 @@ export function ActivityUploadWebhookRow({
         </CollapsibleTrigger>
       </SettingsRow>
       <CollapsibleContent className="border-t bg-muted/30">
-        <WebhookUploadOptions connector={connector} query={query} />
+        <WebhookUploadOptions
+          connector={connector}
+          title={title}
+          query={query}
+        />
       </CollapsibleContent>
     </Collapsible>
   );
@@ -86,7 +98,9 @@ export function ActivityUploadWebhookRow({
 function WebhookUploadOptions({
   connector,
   query,
+  title,
 }: {
+  title: string;
   connector: WebhookConnector;
   query: ReturnType<typeof useActivityUploadWebhookQuery>;
 }) {
@@ -97,6 +111,24 @@ function WebhookUploadOptions({
     setCredentials,
   );
   const revoke = useRevokeActivityUploadWebhookMutation(connector);
+  const [action, setAction] = useState<'replace' | 'revoke' | null>(null);
+  const generateToken = () =>
+    generate.mutate(undefined, {
+      onError: () => toast.error(m.failed_to_initiate_connection()),
+    });
+  const confirm = () => {
+    if (action === 'replace') generateToken();
+    if (action === 'revoke')
+      revoke.mutate(undefined, {
+        onSuccess: () => setCredentials(null),
+        onError: () => toast.error(m.failed_to_disconnect()),
+      });
+    setAction(null);
+  };
+  const actionLabel =
+    action === 'revoke'
+      ? m.webhook_upload_revoke()
+      : m.webhook_upload_replace();
   const pending = generate.isPending || revoke.isPending;
 
   if (query.isPending) return <Skeleton className="m-4 h-9 w-40" />;
@@ -127,11 +159,7 @@ function WebhookUploadOptions({
           </p>
           <CredentialField
             label={m.webhook_upload_url()}
-            value={
-              connector === 'generic'
-                ? credentials.url.replace(`/${credentials.token}`, '')
-                : credentials.url
-            }
+            value={credentials.url}
           />
           {credentials.passkey ? (
             <CredentialField
@@ -153,11 +181,7 @@ function WebhookUploadOptions({
         <Button
           variant="outline"
           disabled={pending}
-          onClick={() =>
-            generate.mutate(undefined, {
-              onError: () => toast.error(m.failed_to_initiate_connection()),
-            })
-          }
+          onClick={() => (enabled ? setAction('replace') : generateToken())}
         >
           {enabled ? m.webhook_upload_replace() : m.webhook_upload_generate()}
         </Button>
@@ -165,17 +189,35 @@ function WebhookUploadOptions({
           <Button
             variant="outline"
             disabled={pending}
-            onClick={() =>
-              revoke.mutate(undefined, {
-                onSuccess: () => setCredentials(null),
-                onError: () => toast.error(m.failed_to_disconnect()),
-              })
-            }
+            onClick={() => setAction('revoke')}
           >
             {m.webhook_upload_revoke()}
           </Button>
         )}
       </div>
+      <Dialog
+        open={action !== null}
+        onOpenChange={(open) => {
+          if (!open) setAction(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{actionLabel}</DialogTitle>
+            <DialogDescription>
+              {m.webhook_upload_confirm({ connector: title })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAction(null)}>
+              {m.cancel()}
+            </Button>
+            <Button variant="destructive" disabled={pending} onClick={confirm}>
+              {actionLabel}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

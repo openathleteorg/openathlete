@@ -8,7 +8,7 @@ In OpenAthlete, open **Settings → Connectors**. Each webhook has its own crede
 ## RunGap
 
 1. Open **Webhook – RunGap** and select **Generate upload token**. Copy the webhook URL and passkey while they are visible.
-2. Open the Webhook destination in RunGap and paste the URL and passkey into their respective fields.
+2. Open the Webhook destination in RunGap and fill in **URL** and **Passkey**, and select **FIT** as the export format.
 3. Share a completed activity to Webhook. Its FIT file is queued for import and appears in your OpenAthlete calendar after processing.
 
 ## Other webhook clients
@@ -26,7 +26,9 @@ On a typical self-hosted instance the base URL is
 `https://<your domain>/api/activity-import/webhook/upload`. If you run your own
 reverse proxy, exclude token-bearing RunGap URLs from request logs.
 
-Each file can be up to 20 MB. A `200` with `{"queued":true}` confirms
+Each file can be up to 20 MB. Each credential allows 30 requests per minute.
+An account can have three uploads waiting or being imported across both connectors.
+If you receive a `429`, wait before sending the file again. A `200` with `{"queued":true}` confirms
 acceptance for background import. A workout already saved by a connected
 provider or an earlier delivery is skipped.
 

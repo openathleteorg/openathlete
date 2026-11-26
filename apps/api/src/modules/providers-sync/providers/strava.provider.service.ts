@@ -454,25 +454,28 @@ export class StravaProviderService
       account,
       activity.raw as StravaSummaryActivity,
     );
-    return this.prisma.$transaction(async (tx) => {
-      const duplicate = await checkCopy(tx);
-      if (duplicate) return { duplicate };
-      const saved = await tx.eventActivity.create({
-        data: {
-          ...details,
-          event: {
-            create: {
-              athleteId: athlete.athleteId,
-              name: activity.name,
-              type: EventType.ACTIVITY,
-              startDate: activity.startDate,
-              endDate: activity.endDate,
+    return this.prisma.$transaction(
+      async (tx) => {
+        const duplicate = await checkCopy(tx);
+        if (duplicate) return { duplicate };
+        const saved = await tx.eventActivity.create({
+          data: {
+            ...details,
+            event: {
+              create: {
+                athleteId: athlete.athleteId,
+                name: activity.name,
+                type: EventType.ACTIVITY,
+                startDate: activity.startDate,
+                endDate: activity.endDate,
+              },
             },
           },
-        },
-      });
-      return { activity: saved, created: true };
-    });
+        });
+        return { activity: saved, created: true };
+      },
+      { timeout: 15000 },
+    );
   }
 
   /**

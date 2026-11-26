@@ -52,8 +52,12 @@ describe('WebhookFitImportProcessor', () => {
         originalname: 'activity.fit',
       },
       'Morning run',
+      'webhook',
     );
-    expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith('staged-upload');
+    expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith(
+      'staged-upload',
+      17,
+    );
   });
 
   it('acknowledges a provider or same-start duplicate without retrying', async () => {
@@ -62,7 +66,10 @@ describe('WebhookFitImportProcessor', () => {
       new ConflictException('FIT_DUPLICATE_TIME'),
     );
     await expect(processor.process(job)).resolves.toBeUndefined();
-    expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith('staged-upload');
+    expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith(
+      'staged-upload',
+      17,
+    );
   });
 
   it.each([new BadRequestException(), new ForbiddenException()])(
@@ -79,6 +86,7 @@ describe('WebhookFitImportProcessor', () => {
       );
       expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith(
         'staged-upload',
+        17,
       );
       expect(analytics.captureException).not.toHaveBeenCalled();
     },
@@ -93,6 +101,9 @@ describe('WebhookFitImportProcessor', () => {
     await processor.onFailed(job, new Error('Queued FIT import failed'));
     expect(queue.deleteWebhookFitUpload).not.toHaveBeenCalled();
     await processor.process(job);
-    expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith('staged-upload');
+    expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith(
+      'staged-upload',
+      17,
+    );
   });
 });

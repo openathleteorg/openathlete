@@ -8,6 +8,7 @@ import { trackPageProblems } from '../../support/page-health';
 test('shows webhook credentials once and lets the athlete replace or revoke them', async ({
   page,
 }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const problems = trackPageProblems(page);
   await page.goto('/dashboard/settings?tab=connectors');
   const section = page.locator('[data-connector-provider="rungap"]');
@@ -26,7 +27,13 @@ test('shows webhook credentials once and lets the athlete replace or revoke them
   const passkey = section.getByText('Passkey', { exact: true });
   // A previous failed run may have left the shared athlete's token active.
   await expect(generate.or(revoke)).toBeVisible();
-  if (await revoke.isVisible()) await revoke.click();
+  const dialog = page.getByRole('dialog');
+  const confirm = (name: string) =>
+    dialog.getByRole('button', { name, exact: true }).click();
+  if (await revoke.isVisible()) {
+    await revoke.click();
+    await confirm('Revoke upload token');
+  }
 
   await expect(section.getByText('Inactive', { exact: true })).toBeVisible();
   await generate.click();
@@ -63,6 +70,13 @@ test('shows webhook credentials once and lets the athlete replace or revoke them
   await expect(generic.getByText('Passkey', { exact: true })).toHaveCount(0);
   await expect(generic.getByText('Last upload received:')).toHaveCount(0);
   const token = await generic.getByText(/^oa_upload_[\w-]{43}$/).innerText();
+  const copy = generic.getByRole('button', { name: 'Copy', exact: true });
+  await copy.first().click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `${WEB_URL}/api/activity-import/webhook/upload`,
+  );
+  await copy.last().click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(token);
   const delivery = await page.request.post(
     `${WEB_URL}/api/activity-import/webhook/upload`,
     {
@@ -77,8 +91,17 @@ test('shows webhook credentials once and lets the athlete replace or revoke them
   );
   expect(delivery.status(), await delivery.text()).toBe(200);
   await replace.click();
+  await expect(dialog).toContainText('Webhook – RunGap');
+  await confirm('Cancel');
+  await expect(passkey).toHaveCount(0);
+  await replace.click();
+  await confirm('Replace upload token');
   await expect(passkey).toBeVisible();
   await revoke.click();
+  await confirm('Cancel');
+  await expect(passkey).toBeVisible();
+  await revoke.click();
+  await confirm('Revoke upload token');
   await expect(generate).toBeVisible();
   await expect(url).toHaveCount(0);
   await expect(section.getByText('Inactive', { exact: true })).toBeVisible();
@@ -93,6 +116,8 @@ test('shows webhook credentials once and lets the athlete replace or revoke them
     .getByRole('button', { name: 'Webhook – Generic', exact: true })
     .click();
   await generic.getByRole('button', { name: 'Revoke upload token' }).click();
+  await expect(dialog).toContainText('Webhook – Generic');
+  await confirm('Revoke upload token');
   await expect(
     generic.getByRole('button', { name: 'Generate upload token' }),
   ).toBeVisible();

@@ -1,9 +1,4 @@
-import {
-  createHash,
-  createHmac,
-  randomBytes,
-  timingSafeEqual,
-} from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import {
   BadRequestException,
@@ -15,6 +10,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ThrottlerException } from '@nestjs/throttler';
 
 import {
   ActivityUploadWebhookCredentialsDto,
@@ -24,14 +20,16 @@ import {
   WebhookConnector,
 } from '@openathlete/shared';
 
+import {
+  UPLOAD_TOKEN_FORMAT,
+  UPLOAD_TOKEN_PREFIX,
+  hashUploadToken,
+} from '../../../common/security/activity-upload-token';
 import { ACTIVITY_WEBHOOK_UPLOAD_PATH } from '../../../common/security/payload-limits';
 import { AiCredentialCipher } from '../../ai/services/ai-credential-cipher';
 import { mcpUrls } from '../../mcp/mcp-urls';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
-
-const TOKEN_PREFIX = 'oa_upload_';
-const TOKEN_FORMAT = /^oa_upload_[A-Za-z0-9_-]{43}$/;
 
 @Injectable()
 export class ActivityUploadWebhookService {
@@ -73,11 +71,11 @@ export class ActivityUploadWebhookService {
     });
     if (!athlete) throw new ForbiddenException();
 
-    const token = TOKEN_PREFIX + randomBytes(32).toString('base64url');
+    const token = UPLOAD_TOKEN_PREFIX + randomBytes(32).toString('base64url');
     const passkey =
       connector === 'rungap' ? randomBytes(32).toString('base64url') : null;
     const credential = {
-      tokenHash: hashToken(token),
+      tokenHash: hashUploadToken(token),
       encryptedPasskey: passkey ? this.cipher.encrypt(passkey) : null,
     };
     await this.prisma.activityUploadWebhook.upsert({
@@ -85,8 +83,9 @@ export class ActivityUploadWebhookService {
       create: { userId, connector, ...credential },
       update: credential,
     });
+    const endpoint = `${mcpUrls(this.config).issuer}${ACTIVITY_WEBHOOK_UPLOAD_PATH}`;
     return {
-      url: `${mcpUrls(this.config).issuer}${ACTIVITY_WEBHOOK_UPLOAD_PATH}/${token}`,
+      url: passkey ? `${endpoint}/${token}` : endpoint,
       token,
       passkey,
     };
@@ -103,16 +102,21 @@ export class ActivityUploadWebhookService {
     body: unknown,
     contentType: string | undefined,
     signature: string | undefined,
+    tokenInPath = false,
   ): Promise<{ queued: true }> {
-    if (!token || !TOKEN_FORMAT.test(token)) throw new UnauthorizedException();
+    if (!token || !UPLOAD_TOKEN_FORMAT.test(token))
+      throw new UnauthorizedException();
 
-    const tokenHash = hashToken(token);
+    const tokenHash = hashUploadToken(token);
     const webhook = await this.prisma.activityUploadWebhook.findUnique({
       where: { tokenHash },
       select: { userId: true, encryptedPasskey: true },
     });
-    if (!webhook) throw new UnauthorizedException();
+    if (!webhook || (tokenInPath && !webhook.encryptedPasskey))
+      throw new UnauthorizedException();
 
+    // RunGap signs without a timestamp. The importer identifies exact replays
+    // by the athlete and file hash in the activity's externalId.
     if (webhook.encryptedPasskey) {
       if (
         !Buffer.isBuffer(body) ||
@@ -154,7 +158,8 @@ export class ActivityUploadWebhookService {
         upload.file,
         upload.name,
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof ThrottlerException) throw error;
       throw new ServiceUnavailableException('Could not queue the FIT upload');
     }
 
@@ -173,10 +178,6 @@ export class ActivityUploadWebhookService {
     }
     return { queued: true };
   }
-}
-
-function hashToken(token: string): string {
-  return createHash('sha256').update(token).digest('hex');
 }
 
 async function readMultipartFit(body: Buffer, contentType: string) {

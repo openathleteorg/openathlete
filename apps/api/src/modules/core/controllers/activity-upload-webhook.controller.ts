@@ -24,6 +24,7 @@ import { Throttle } from '@nestjs/throttler';
 
 import { WebhookConnector, webhookConnectorSchema } from '@openathlete/shared';
 
+import { bearerUploadToken } from '../../../common/security/activity-upload-token';
 import { RATE_LIMITS } from '../../../common/security/rate-limits';
 import { JwtUser, UserTypeGuard } from '../../auth';
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -93,10 +94,11 @@ export class ActivityUploadWebhookController {
     @Headers('x-rungap-hmac-sha256') signature?: string,
   ) {
     return this.service.receive(
-      token ?? /^Bearer (\S+)$/i.exec(authorization ?? '')?.[1],
+      token ?? bearerUploadToken(authorization),
       body,
       contentType,
       signature,
+      token !== undefined,
     );
   }
 }
