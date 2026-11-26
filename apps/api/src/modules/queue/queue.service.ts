@@ -26,6 +26,7 @@ const stageWebhookFit = {
     local now = redis.call('TIME')
     local ms = now[1] * 1000 + math.floor(now[2] / 1000)
     redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ms)
+    if redis.call('ZSCORE', KEYS[1], ARGV[3]) then return 1 end
     if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
     redis.call('SET', KEYS[2], ARGV[4], 'EX', ARGV[2])
     redis.call('ZADD', KEYS[1], ms + ARGV[2] * 1000, ARGV[3])
@@ -147,27 +148,46 @@ export class QueueService {
   async addWebhookFitImportJob(userId: number, file: Buffer, name: string) {
     const uploadId = randomUUID();
     const redis = await this.webhookFitClient();
-    const accepted = await redis.runCommand('stageWebhookFit', [
-      this.webhookFitReservationsKey(userId),
-      this.webhookFitUploadKey(uploadId),
-      WEBHOOK_FIT_UPLOAD_LIMIT,
-      WEBHOOK_FIT_UPLOAD_TTL,
-      uploadId,
-      JSON.stringify({ name, file: file.toString('base64') }),
-    ]);
+    const stagedUpload = JSON.stringify({
+      name,
+      file: file.toString('base64'),
+    });
+    let accepted: number;
+    try {
+      accepted = await redis.runCommand('stageWebhookFit', [
+        this.webhookFitReservationsKey(userId),
+        this.webhookFitUploadKey(uploadId),
+        WEBHOOK_FIT_UPLOAD_LIMIT,
+        WEBHOOK_FIT_UPLOAD_TTL,
+        uploadId,
+        stagedUpload,
+      ]);
+    } catch (error) {
+      // A staging reply can be lost after Redis has reserved the slot.
+      await this.deleteWebhookFitUpload(uploadId, userId).catch(
+        () => undefined,
+      );
+      throw error;
+    }
     if (!accepted)
       throw new ThrottlerException('Too many outstanding FIT uploads');
     try {
       await this.webhookFitImportQueue.add(
         'import',
         { uploadId, userId },
-        { jobId: uploadId },
+        {
+          jobId: uploadId,
+          // Keep recent completion records for lost enqueue acknowledgements.
+          removeOnComplete: { age: 600, count: 1000 },
+        },
       );
     } catch (error) {
-      // A lost Redis reply can mean the worker already has the job.
+      // A retained job confirms acceptance even if the client missed the reply.
       const job = await this.webhookFitImportQueue.getJob(uploadId);
       if (!job) {
-        await this.deleteWebhookFitUpload(uploadId, userId);
+        await this.deleteWebhookFitUpload(uploadId, userId).catch(
+          () => undefined,
+        );
         throw error;
       }
     }
@@ -610,18 +630,13 @@ export class QueueService {
     eventActivityId: number,
     eventId: number,
     bulkImport = false,
-    jobId?: string,
   ): Promise<void> {
     try {
-      await this.activityProcessingQueue.add(
-        'process',
-        {
-          eventActivityId,
-          eventId,
-          bulkImport,
-        },
-        { jobId },
-      );
+      await this.activityProcessingQueue.add('process', {
+        eventActivityId,
+        eventId,
+        bulkImport,
+      });
     } catch (error) {
       this.logger.error(
         `Failed to add activity processing job for eventActivityId ${eventActivityId}: ${error instanceof Error ? error.message : String(error)}`,

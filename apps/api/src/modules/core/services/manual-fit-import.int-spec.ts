@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -160,6 +161,8 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
         .mockImplementationOnce(async (...args) => {
           markManualLocked();
           await providerAtLock;
+          // Keep the lock past Prisma’s default five-second transaction timeout.
+          await setTimeout(5250);
           return find(...args);
         });
       const manual = service.importGpx(user(0), file(), 'Morning run');
@@ -173,6 +176,7 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
       expect(copy).toMatchObject({ duplicate: { eventId: original.eventId } });
       expect(await prisma.event.count({ where: { athleteId: 7000 } })).toBe(1);
     },
+    20000,
   );
 
   // The fixture's run starts on 2024-05-02 at 07:00 UTC

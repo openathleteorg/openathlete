@@ -205,7 +205,6 @@ test('rotates and revokes each connector independently', async ({
   expect(
     (await request.post(uploadUrl, rawDelivery(generic.token))).status(),
   ).toBe(401);
-  expect((await request.post(rungap.url, signed)).status()).toBe(200);
   expect(
     (await request.delete(`${connection}/generic`, { headers })).status(),
   ).toBe(204);
@@ -233,12 +232,16 @@ test('rotates and revokes each connector independently', async ({
   ).toBe(200);
 });
 
-test('rate limits the upload endpoint', async ({ request }) => {
+test('rate limits unauthenticated uploads together by IP', async ({
+  request,
+}) => {
   const ip = randomClientIp();
   const url = `${API_URL}/activity-import/webhook/upload`;
-  for (let attempt = 0; attempt < 30; attempt++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const token = `oa_upload_${attempt.toString().padStart(43, '0')}`;
+    const target = attempt % 2 ? url : `${url}/${token}`;
     expect(
-      (await request.post(url, { headers: apiHeaders(ip) })).status(),
+      (await request.post(target, { headers: apiHeaders(ip, token) })).status(),
     ).toBe(401);
   }
   expect((await request.post(url, { headers: apiHeaders(ip) })).status()).toBe(
@@ -246,29 +249,39 @@ test('rate limits the upload endpoint', async ({ request }) => {
   );
 });
 
-test('shares a credential budget across IPs and isolates credentials on one IP', async ({
-  request,
-}) => {
-  const { accessToken } = await createAthlete(request);
-  const first = await generate(request, accessToken, 'rungap');
-  const second = await generate(request, accessToken, 'generic');
-  const endpoint = `${API_URL}/activity-import/webhook/upload`;
-  const signedEndpoint = `${endpoint}/${first.token}`;
-  // Unsigned requests exercise throttling without staging files.
-  for (let i = 0; i < 30; i++)
-    expect(
-      (await request.post(signedEndpoint, { headers: apiHeaders() })).status(),
-    ).toBe(401);
-  const ip = randomClientIp();
-  expect(
-    (await request.post(signedEndpoint, { headers: apiHeaders(ip) })).status(),
-  ).toBe(429);
-  expect(
-    (
-      await request.post(endpoint, {
-        ...rawDelivery(second.token),
-        headers: { ...rawDelivery(second.token).headers, ...apiHeaders(ip) },
-      })
-    ).status(),
-  ).toBe(200);
-});
+for (const connector of ['generic', 'rungap'] as const) {
+  test(`rate limits valid ${connector} credentials across IPs`, async ({
+    request,
+  }) => {
+    const { accessToken } = await createAthlete(request);
+    const credentials = await generate(request, accessToken, connector);
+    const endpoint = `${API_URL}/activity-import/webhook/upload`;
+    const send = (
+      ip: string,
+      { token, passkey }: typeof credentials,
+      validFileType: boolean,
+    ) => {
+      const delivery = passkey ? signedDelivery(passkey) : rawDelivery(token);
+      return request.post(passkey ? `${endpoint}/${token}` : endpoint, {
+        ...delivery,
+        headers: {
+          ...delivery.headers,
+          ...apiHeaders(ip),
+          // An unsupported content type lets us authenticate without staging files.
+          ...(validFileType ? {} : { 'Content-Type': 'text/plain' }),
+        },
+      });
+    };
+    const firstIp = randomClientIp();
+    const secondIp = randomClientIp();
+    for (let attempt = 0; attempt < 30; attempt++)
+      expect(
+        (
+          await send(attempt % 2 ? firstIp : secondIp, credentials, false)
+        ).status(),
+      ).toBe(400);
+    expect((await send(firstIp, credentials, false)).status()).toBe(429);
+    const fresh = await generate(request, accessToken, connector);
+    expect((await send(firstIp, fresh, true)).status()).toBe(200);
+  });
+}

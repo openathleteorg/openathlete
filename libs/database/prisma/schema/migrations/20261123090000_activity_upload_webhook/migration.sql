@@ -18,5 +18,3 @@ CREATE UNIQUE INDEX "activity_upload_webhook_token_hash_key" ON "activity_upload
 
 -- AddForeignKey
 ALTER TABLE "activity_upload_webhook" ADD CONSTRAINT "activity_upload_webhook_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "user"("user_id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
-ALTER TABLE "event_activity" ADD COLUMN "pending_webhook_bulk_import" BOOLEAN;

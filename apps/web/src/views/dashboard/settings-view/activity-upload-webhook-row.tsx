@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { CheckCircle2, ChevronDown, Link2 } from 'lucide-react';
-import { useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -36,6 +36,7 @@ export function ActivityUploadWebhookRow({
 }: {
   connector: WebhookConnector;
 }) {
+  const optionsButton = useRef<HTMLButtonElement>(null);
   const query = useActivityUploadWebhookQuery(connector);
   const lastUploadAt = query.data?.lastUploadAt;
   const title =
@@ -75,6 +76,7 @@ export function ActivityUploadWebhookRow({
       >
         <CollapsibleTrigger asChild>
           <Button
+            ref={optionsButton}
             variant="ghost"
             size="icon"
             aria-label={title}
@@ -89,6 +91,7 @@ export function ActivityUploadWebhookRow({
           connector={connector}
           title={title}
           query={query}
+          optionsButton={optionsButton}
         />
       </CollapsibleContent>
     </Collapsible>
@@ -99,8 +102,10 @@ function WebhookUploadOptions({
   connector,
   query,
   title,
+  optionsButton,
 }: {
   title: string;
+  optionsButton: RefObject<HTMLButtonElement | null>;
   connector: WebhookConnector;
   query: ReturnType<typeof useActivityUploadWebhookQuery>;
 }) {
@@ -112,6 +117,7 @@ function WebhookUploadOptions({
   );
   const revoke = useRevokeActivityUploadWebhookMutation(connector);
   const [action, setAction] = useState<'replace' | 'revoke' | null>(null);
+  const dialogTrigger = useRef<HTMLButtonElement>(null);
   const generateToken = () =>
     generate.mutate(undefined, {
       onError: () => toast.error(m.failed_to_initiate_connection()),
@@ -181,7 +187,11 @@ function WebhookUploadOptions({
         <Button
           variant="outline"
           disabled={pending}
-          onClick={() => (enabled ? setAction('replace') : generateToken())}
+          onClick={(event) => {
+            if (!enabled) return generateToken();
+            dialogTrigger.current = event.currentTarget;
+            setAction('replace');
+          }}
         >
           {enabled ? m.webhook_upload_replace() : m.webhook_upload_generate()}
         </Button>
@@ -189,7 +199,10 @@ function WebhookUploadOptions({
           <Button
             variant="outline"
             disabled={pending}
-            onClick={() => setAction('revoke')}
+            onClick={(event) => {
+              dialogTrigger.current = event.currentTarget;
+              setAction('revoke');
+            }}
           >
             {m.webhook_upload_revoke()}
           </Button>
@@ -201,7 +214,14 @@ function WebhookUploadOptions({
           if (!open) setAction(null);
         }}
       >
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = dialogTrigger.current;
+            if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+            else optionsButton.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{actionLabel}</DialogTitle>
             <DialogDescription>

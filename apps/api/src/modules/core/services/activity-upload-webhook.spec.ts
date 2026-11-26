@@ -57,10 +57,14 @@ function setup() {
     HASH_PEPPER: 'pepper-for-the-test-instance',
     APP_URL: 'https://app.example',
   });
+  const throttler = {
+    increment: jest.fn().mockResolvedValue({ isBlocked: false }),
+  };
   const service = new ActivityUploadWebhookService(
     prisma as unknown as PrismaService,
     config,
     queue as unknown as QueueService,
+    throttler,
   );
   return { service, webhook, queue };
 }

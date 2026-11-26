@@ -10,7 +10,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ThrottlerException } from '@nestjs/throttler';
+import {
+  InjectThrottlerStorage,
+  ThrottlerException,
+  type ThrottlerStorage,
+} from '@nestjs/throttler';
 
 import {
   ActivityUploadWebhookCredentialsDto,
@@ -26,6 +30,7 @@ import {
   hashUploadToken,
 } from '../../../common/security/activity-upload-token';
 import { ACTIVITY_WEBHOOK_UPLOAD_PATH } from '../../../common/security/payload-limits';
+import { WEBHOOK_CREDENTIAL_RATE } from '../../../common/security/rate-limits';
 import { AiCredentialCipher } from '../../ai/services/ai-credential-cipher';
 import { mcpUrls } from '../../mcp/mcp-urls';
 import { PrismaService } from '../../prisma/services/prisma.service';
@@ -40,6 +45,7 @@ export class ActivityUploadWebhookService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<ApiEnvSchemaType, true>,
     private readonly queue: QueueService,
+    @InjectThrottlerStorage() private readonly throttler: ThrottlerStorage,
   ) {
     this.cipher = new AiCredentialCipher(
       this.config.getOrThrow('HASH_PEPPER'),
@@ -134,6 +140,16 @@ export class ActivityUploadWebhookService {
       if (!timingSafeEqual(expected, Buffer.from(signature, 'hex')))
         throw new UnauthorizedException();
     }
+
+    const { limit, ttl } = WEBHOOK_CREDENTIAL_RATE;
+    const { isBlocked } = await this.throttler.increment(
+      `activity-upload:${tokenHash}`,
+      ttl,
+      limit,
+      ttl,
+      'activity-upload',
+    );
+    if (isBlocked) throw new ThrottlerException();
 
     if (!Buffer.isBuffer(body) || !body.length || !contentType)
       throw new BadRequestException('Expected a FIT upload');

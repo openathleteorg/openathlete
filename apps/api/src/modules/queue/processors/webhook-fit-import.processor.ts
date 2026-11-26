@@ -40,7 +40,6 @@ export class WebhookFitImportProcessor extends WorkerHost {
           originalname: 'activity.fit',
         },
         upload.name,
-        'webhook',
       );
       if (!result.processingQueued)
         throw new Error('Activity processing unavailable');

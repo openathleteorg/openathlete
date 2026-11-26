@@ -52,7 +52,6 @@ describe('WebhookFitImportProcessor', () => {
         originalname: 'activity.fit',
       },
       'Morning run',
-      'webhook',
     );
     expect(queue.deleteWebhookFitUpload).toHaveBeenCalledWith(
       'staged-upload',

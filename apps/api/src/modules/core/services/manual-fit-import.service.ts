@@ -84,7 +84,6 @@ export class ManualFitImportService {
     user: Pick<AuthUser, 'userId'>,
     file: ManualFitFile | undefined,
     name: string,
-    source: 'manual' | 'webhook' = 'manual',
   ) {
     const athlete = await this.ownAthlete(user);
     this.checkFile(file, 'FIT');
@@ -99,7 +98,7 @@ export class ManualFitImportService {
       if (error instanceof BadRequestException) throw error;
       throw new BadRequestException('FIT_INVALID');
     }
-    return this.save(athlete, fit, file, name, 'FIT', source);
+    return this.save(athlete, fit, file, name, 'FIT');
   }
 
   /**
@@ -157,7 +156,6 @@ export class ManualFitImportService {
     file: ManualFitFile,
     name: string,
     format: FileFormat,
-    source: 'manual' | 'webhook' = 'manual',
   ) {
     const externalId = `${format.toLowerCase()}-manual:${athlete.athleteId}:${createHash('sha256').update(file.buffer).digest('hex')}`;
     const findExisting = () =>
@@ -235,10 +233,6 @@ export class ManualFitImportService {
                 create: {
                   ...fit.activity,
                   externalId,
-                  pendingWebhookBulkImport:
-                    source === 'webhook'
-                      ? !isRecentActivity(fit.startDate)
-                      : null,
                   provider: null,
                   stream: fit.details
                     .stream as unknown as Prisma.InputJsonObject,
@@ -285,28 +279,12 @@ export class ManualFitImportService {
       );
     let processingQueued = true;
     try {
-      const { eventActivityId, eventId, pendingWebhookBulkImport } =
-        saved.activity;
-      if (pendingWebhookBulkImport != null) {
-        // Concurrent deliveries can both observe the pending state. The stable
-        // job ID also covers a crash between enqueue and clearing the flag.
-        await this.queue.addActivityProcessingJob(
-          eventActivityId,
-          eventId,
-          pendingWebhookBulkImport,
-          `webhook-fit-${eventActivityId}`,
-        );
-        await this.prisma.eventActivity.update({
-          where: { eventActivityId },
-          data: { pendingWebhookBulkImport: null },
-        });
-      } else if (source === 'manual') {
-        await this.queue.addActivityProcessingJob(
-          eventActivityId,
-          eventId,
-          !isNew,
-        );
-      }
+      // Reimporting an identical file can retry queue submission without duplicating data.
+      await this.queue.addActivityProcessingJob(
+        saved.activity.eventActivityId,
+        saved.activity.eventId,
+        !isNew,
+      );
     } catch {
       processingQueued = false;
     }

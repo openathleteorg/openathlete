@@ -26,7 +26,7 @@ On a typical self-hosted instance the base URL is
 `https://<your domain>/api/activity-import/webhook/upload`. If you run your own
 reverse proxy, exclude token-bearing RunGap URLs from request logs.
 
-Each file can be up to 20 MB. Each credential allows 30 requests per minute.
+Each file can be up to 20 MB. Each credential allows 30 requests per minute per API instance. A separate limit applies per IP address.
 An account can have three uploads waiting or being imported across both connectors.
 If you receive a `429`, wait before sending the file again. A `200` with `{"queued":true}` confirms
 acceptance for background import. A workout already saved by a connected

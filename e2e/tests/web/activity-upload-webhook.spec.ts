@@ -90,15 +90,18 @@ test('shows webhook credentials once and lets the athlete replace or revoke them
     },
   );
   expect(delivery.status(), await delivery.text()).toBe(200);
-  await replace.click();
+  await replace.focus();
+  await page.keyboard.press('Enter');
   await expect(dialog).toContainText('Webhook – RunGap');
-  await confirm('Cancel');
+  await page.keyboard.press('Escape');
+  await expect(replace).toBeFocused();
   await expect(passkey).toHaveCount(0);
   await replace.click();
   await confirm('Replace upload token');
   await expect(passkey).toBeVisible();
   await revoke.click();
   await confirm('Cancel');
+  await expect(revoke).toBeFocused();
   await expect(passkey).toBeVisible();
   await revoke.click();
   await confirm('Revoke upload token');

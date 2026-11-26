@@ -76,7 +76,7 @@ export class ActivityUploadWebhookController {
   }
 
   @Post(['upload', 'upload/:token'])
-  @Throttle(RATE_LIMITS.activityFile)
+  @Throttle(RATE_LIMITS.webhookUpload)
   @HttpCode(200)
   @ApiOperation({ summary: 'Queue a FIT activity for import' })
   @ApiConsumes('application/octet-stream', 'multipart/form-data')
