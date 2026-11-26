@@ -1,4 +1,4 @@
-import { LockedPanel } from '@/components/supporter-perks/locks';
+import { FeaturePaywallProvider } from '@/components/supporter-perks/feature-paywall-context';
 import { AuthGuard } from '@/guards';
 import { useWorldEntry } from '@/world/brand/use-world-entry';
 import { WorldErrorBoundary } from '@/world/brand/world-error';
@@ -6,11 +6,12 @@ import { WorldFallback } from '@/world/brand/world-fallback';
 import { type ReactNode, Suspense, lazy } from 'react';
 import { Navigate, type RouteObject } from 'react-router-dom';
 
-import { Feature } from '@openathlete/shared';
-
 import { WORLD_PATH } from '../paths';
 
 // Its own chunk: the rest of the app never downloads the world
+// Its own small chunk too: only who meets the lock downloads its picture
+const WorldLocked = lazy(() => import('@/world/brand/world-locked'));
+
 const WorldPage = lazy(() =>
   import('@/world/world-page').then((module) => ({
     default: module.WorldPage,
@@ -40,15 +41,14 @@ function WorldDoor({ children }: { children: ReactNode }) {
   if (!entry.shown) return <Navigate to="/" replace />;
   // The rights are the API's to say: no world flashing before a lock
   if (entry.isLoading) return <WorldFallback />;
+  // Outside the dashboard, whose paywall this is: the door brings its own
   if (entry.locked)
     return (
-      <main className="flex min-h-dvh items-center justify-center p-6">
-        <LockedPanel
-          feature={Feature.WORLD}
-          place="world_page"
-          className="max-w-md"
-        />
-      </main>
+      <FeaturePaywallProvider>
+        <Suspense fallback={<WorldFallback />}>
+          <WorldLocked />
+        </Suspense>
+      </FeaturePaywallProvider>
     );
   return <>{children}</>;
 }
