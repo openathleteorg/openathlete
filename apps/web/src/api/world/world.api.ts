@@ -44,6 +44,14 @@ export class WorldAPI {
     return (await client.post(routes.world.efforts, effort)).data;
   }
 
+  /** Queues the ride's FIT file for the rider's own Strava */
+  static async sendToStrava(file: File, name: string): Promise<void> {
+    const body = new FormData();
+    body.append('file', file);
+    body.append('name', name);
+    await client.post(routes.world.strava, body);
+  }
+
   static async badge(badge: WorldBadgeDto): Promise<WorldBadgeResult> {
     return (await client.post(routes.world.badges, badge)).data;
   }

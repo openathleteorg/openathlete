@@ -166,6 +166,7 @@ export const routes = {
     efforts: '/world/efforts',
     badges: '/world/badges',
     purchase: '/world/shop/purchase',
+    strava: '/world/strava',
   },
   metric: {
     getMetrics: '/metric',

@@ -341,3 +341,9 @@ export interface WorldCreditResult {
   /** The week's goal and challenges this riding completed, already paid */
   completed: WorldCompleted[];
 }
+
+/** A ride sent to the rider's Strava: its name there (the file is a part) */
+export const worldStravaUploadDtoSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+});
+export type WorldStravaUploadDto = z.infer<typeof worldStravaUploadDtoSchema>;

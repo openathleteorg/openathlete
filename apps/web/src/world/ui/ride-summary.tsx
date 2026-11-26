@@ -1,5 +1,7 @@
 import { useImportFitMutation } from '@/api/activity-import';
 import { useSetRelatedActivityMutation } from '@/api/event';
+import { useGetConnectedProvidersQuery } from '@/api/provider';
+import { WorldAPI } from '@/api/world/world.api';
 import { errorText } from '@/components/import-fit-dialog/import-error-text';
 import { m } from '@/paraglide/messages';
 import { activityPath } from '@/routes/paths';
@@ -12,9 +14,10 @@ import { WorldLogo } from '../brand/world-logo';
 import type { RouteDefinition } from '../island/routes';
 import { encodeRideFit } from '../record/fit';
 import { summarize } from '../record/summary';
+import { updateSettings, useSettings } from '../settings';
 import type { WorldWorkout } from '../use-world-workout';
 import { formatClock, formatKm } from './format';
-import { Notice, WorldButton } from './kit';
+import { Notice, Switch, WorldButton } from './kit';
 import { AlertIcon, ArrowIcon, CheckIcon } from './kit/icons';
 import { RideEarnings } from './progress/ride-earnings';
 import type { RideOutcome } from './ride-screen';
@@ -25,6 +28,8 @@ const MIN_SAVE_SECONDS = 60;
 type Saved = {
   activityId: number;
   link: 'linked' | 'already-done' | 'failed' | null;
+  /** Sent on to Strava, when the rider asked: queued there, or refused */
+  strava: 'queued' | 'failed' | null;
 };
 
 function Stat({
@@ -89,6 +94,13 @@ export function RideSummary({
   const importFit = useImportFitMutation();
   const link = useSetRelatedActivityMutation();
   const tooShort = summary.timerS < MIN_SAVE_SECONDS;
+  // Strava, when it is connected: with the right to upload, the rider
+  // chooses; connected before that right was asked, they are told how
+  const { strava: toStrava } = useSettings();
+  const strava = useGetConnectedProvidersQuery().data?.find(
+    (account) => account.provider === 'STRAVA',
+  );
+  const mayUpload = !!strava?.activityDescriptionAuthorized;
 
   const save = async () => {
     setSaving(true);
@@ -104,10 +116,17 @@ export function RideSummary({
         `openathlete-world-${stamp}.fit`,
         { type: 'application/octet-stream' },
       );
-      const result = await importFit.mutateAsync({
-        file,
-        name: name.trim().slice(0, 100) || m.world_default_activity_name(),
-      });
+      const title =
+        name.trim().slice(0, 100) || m.world_default_activity_name();
+      const result = await importFit.mutateAsync({ file, name: title });
+      // After the activity is saved: Strava's copy, when it comes back, is
+      // then known as this ride and not saved a second time
+      const sent =
+        mayUpload && toStrava
+          ? await WorldAPI.sendToStrava(file, title)
+              .then(() => 'queued' as const)
+              .catch(() => 'failed' as const)
+          : null;
       let linked: Saved['link'] = null;
       if (workout) {
         if (workout.done) linked = 'already-done';
@@ -120,7 +139,7 @@ export function RideSummary({
             .then(() => 'linked' as const)
             .catch(() => 'failed' as const);
       }
-      setSaved({ activityId: result.eventId, link: linked });
+      setSaved({ activityId: result.eventId, link: linked, strava: sent });
     } catch (error) {
       toast.error(errorText(error, 'fit'));
     } finally {
@@ -215,11 +234,20 @@ export function RideSummary({
               color="var(--w-mint)"
               title={m.world_summary_saved()}
               detail={
-                saved.link === 'already-done'
-                  ? m.world_summary_already_done()
-                  : saved.link === 'failed'
-                    ? m.world_summary_link_failed()
-                    : undefined
+                [
+                  saved.link === 'already-done'
+                    ? m.world_summary_already_done()
+                    : saved.link === 'failed'
+                      ? m.world_summary_link_failed()
+                      : null,
+                  saved.strava === 'queued'
+                    ? m.world_summary_strava_sent()
+                    : saved.strava === 'failed'
+                      ? m.world_summary_strava_failed()
+                      : null,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
               }
             />
             <div className="flex flex-wrap gap-2.5">
@@ -261,6 +289,32 @@ export function RideSummary({
               <p className="text-sm text-[var(--w-mango)]">
                 {m.world_summary_too_short()}
               </p>
+            )}
+            {strava && !tooShort && (
+              <div
+                className="flex items-center gap-3 text-sm"
+                data-world-strava
+              >
+                {mayUpload ? (
+                  <>
+                    <Switch
+                      id="world-strava"
+                      checked={toStrava}
+                      disabled={saving}
+                      onCheckedChange={(checked) =>
+                        updateSettings({ strava: checked })
+                      }
+                    />
+                    <label htmlFor="world-strava">
+                      {m.world_summary_strava()}
+                    </label>
+                  </>
+                ) : (
+                  <p className="text-[var(--w-mute)]">
+                    {m.world_summary_strava_reconnect()}
+                  </p>
+                )}
+              </div>
             )}
             <div className="flex flex-wrap items-center gap-2.5">
               <WorldButton
