@@ -1,3 +1,5 @@
+import { WORLD_SEGMENT_VERSIONS, worldSegmentId } from '@openathlete/shared';
+
 import type { RoadSegment } from './roads';
 import type { RouteDefinition } from './routes';
 
@@ -16,7 +18,10 @@ import type { RouteDefinition } from './routes';
 export type SegmentKind = 'sprint' | 'climb';
 
 export interface Segment {
-  /** kind:road:way:n, the leaderboard's key (see WORLD_SEGMENT_ID) */
+  /**
+   * kind:road:way:n, then :vN once a bake has moved it: the leaderboard's
+   * key (see WORLD_SEGMENT_ID)
+   */
   id: string;
   kind: SegmentKind;
   /** The place it is named after: the col, the village */
@@ -45,6 +50,14 @@ export interface Place {
   name: string;
   col: boolean;
 }
+
+/**
+ * The id of a segment as it lies today: its version is the server's (see
+ * world-catalogue.generated.ts), so the game and the server name the same
+ * leaderboard
+ */
+const versioned = (base: string) =>
+  worldSegmentId(base, WORLD_SEGMENT_VERSIONS[base]?.[0] ?? 1);
 
 /** The profile is read every this many m */
 const STEP = 10;
@@ -212,7 +225,7 @@ export function roadSegments(
             : nearest(places, w.xs[top], w.zs[top])!.place;
         list.push({
           segment: {
-            id: `climb:${road.edge.id}:${key}:${n}`,
+            id: versioned(`climb:${road.edge.id}:${key}:${n}`),
             kind: 'climb',
             place: named.name,
             summit,
@@ -258,7 +271,7 @@ export function roadSegments(
         if (!place) continue;
         list.push({
           segment: {
-            id: `sprint:${road.edge.id}:${key}:${chosen.length - 1}`,
+            id: versioned(`sprint:${road.edge.id}:${key}:${chosen.length - 1}`),
             kind: 'sprint',
             place: place.name,
             summit: false,

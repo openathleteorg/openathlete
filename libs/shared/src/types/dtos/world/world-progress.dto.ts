@@ -204,8 +204,18 @@ export const worldItem = (id: string) =>
 export const unlocked = (item: WorldItem, level: number) =>
   (item.level ?? 0) <= level;
 
-/** A segment's id: its kind, its road, the way it is ridden, its rank on the road */
-export const WORLD_SEGMENT_ID = /^(sprint|climb):[a-z0-9-]{1,40}:[fr]:\d{1,2}$/;
+/**
+ * A segment's id: its kind, its road, the way it is ridden, its rank on the
+ * road, and its version once a new bake of the island has moved it. The
+ * times of a version are a leaderboard of their own: a changed segment
+ * starts a new one, the old times stay with the old segment
+ */
+export const WORLD_SEGMENT_ID =
+  /^(sprint|climb):[a-z0-9-]{1,40}:[fr]:\d{1,2}(:v\d{1,3})?$/;
+
+/** The id of a version of a segment: the first has none in its id */
+export const worldSegmentId = (base: string, version: number) =>
+  version > 1 ? `${base}:v${version}` : base;
 
 export const worldCreditDtoSchema = z.object({
   sparks: z.number().int().min(0).max(1000),

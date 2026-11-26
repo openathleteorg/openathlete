@@ -1,7 +1,9 @@
 /**
  * Writes what the server must know of the baked island to refuse made-up
- * feats: each route's length and each segment's length and gain. Run after
- * a bake; a test fails when the file no longer matches the island.
+ * feats: each route's length, each segment's length and gain, and each
+ * segment's version. A segment the bake moved gets a new version, and so a
+ * new leaderboard (see islandCatalogue). Run after a bake; a test fails
+ * when the file no longer matches the island.
  *
  * Usage: pnpm --filter @openathlete/web exec tsx scripts/world-catalogue.ts
  */
@@ -10,6 +12,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { WORLD_SEGMENT_VERSIONS } from '../../../libs/shared/src/types/dtos/world/world-catalogue.generated';
 import type { BakedRoads } from '../src/world/island/baked';
 import { islandCatalogue } from '../src/world/island/catalogue';
 
@@ -17,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const baked = JSON.parse(
   readFileSync(resolve(here, '../public/world/island/roads.json'), 'utf8'),
 ) as BakedRoads;
-const catalogue = islandCatalogue(baked);
+const catalogue = islandCatalogue(baked, WORLD_SEGMENT_VERSIONS);
 
 const lines = (entries: Record<string, unknown>) =>
   Object.entries(entries)
@@ -42,9 +45,38 @@ ${lines(catalogue.routes)}
 export const WORLD_SEGMENTS: Record<string, [number, number]> = {
 ${lines(catalogue.segments)}
 };
+
+/** [version, start x, start z, end x, end z, length m, gain m] */
+export type WorldSegmentVersion = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
+/**
+ * Each segment's version, by its id without one, and where it lay when
+ * that version began. A bake that moves a segment gives it the next
+ * version: its id changes, and its leaderboard starts again
+ */
+export const WORLD_SEGMENT_VERSIONS: Record<string, WorldSegmentVersion> = {
+${lines(catalogue.versions)}
+};
 `,
 );
 execFileSync('pnpm', ['exec', 'prettier', '--write', target]);
+// The game and the API read the catalogue from the library's build
+execFileSync('pnpm', ['--filter', '@openathlete/shared', 'build'], {
+  stdio: 'inherit',
+});
+const bumped = Object.entries(catalogue.versions).filter(
+  ([id, version]) => version[0] !== (WORLD_SEGMENT_VERSIONS[id]?.[0] ?? 1),
+);
 console.log(
   `${Object.keys(catalogue.routes).length} routes, ${Object.keys(catalogue.segments).length} segments`,
 );
+for (const [id, version] of bumped)
+  console.log(`new version, new leaderboard: ${id} is now v${version[0]}`);
