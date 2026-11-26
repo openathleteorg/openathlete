@@ -20,7 +20,7 @@ import { GrassField } from './grass-field';
 import { KIT, type NatureSet } from './kit';
 import { lodEye } from './lod-fade';
 import { NearShadow } from './near-shadow';
-import { Pack } from './pack';
+import { Pack, TAG_LAYER } from './pack';
 import { PostProcessing } from './post';
 import { ROAD_LIFT, roadMeshes } from './road-mesh';
 import {
@@ -146,6 +146,7 @@ export class IslandRenderer implements WorldView {
     nature: NatureSet | null,
     look: RiderLook,
   ) {
+    this.camera.layers.enable(TAG_LAYER);
     // The riders are in the island's air, and cast their shadows in a
     // map of their own (see near-shadow.ts), never in the sun's large one
     const inAir = (mesh: THREE.Mesh) => {

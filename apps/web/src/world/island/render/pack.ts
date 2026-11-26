@@ -30,6 +30,12 @@ const REACH = 290;
 const RESPAWN = [245, 280] as const;
 /** Name tags over the real riders this close, m */
 const TAGGED = 110;
+/**
+ * The layer the name tags are drawn on: the game's camera sees it, the
+ * cameras that draw the shadows do not, or each tag would lay a dark
+ * diamond on the road beside its rider
+ */
+export const TAG_LAYER = 1;
 
 /**
  * A rider's speed on a grade, m/s, from their speed on the flat: a climb
@@ -92,6 +98,7 @@ function nameTag(name: string): THREE.Sprite {
   );
   sprite.userData.aspect = width / 64;
   sprite.renderOrder = 2;
+  sprite.layers.set(TAG_LAYER);
   return sprite;
 }
 
