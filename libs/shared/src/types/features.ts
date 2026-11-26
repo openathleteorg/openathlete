@@ -111,11 +111,12 @@ export const FEATURES: Record<Feature, FeatureRule> = {
     teaser: 'locked-entry',
     serverEnforced: true,
   },
-  // Free for everyone in the end: Supporters ride it first, while it is a
-  // beta. Set `since` to the day it reaches the hosted instance
+  // Free for everyone in the end: Supporters ride it first, for the three
+  // months of the beta (2 December 2026 to 2 March 2027). `since` is the
+  // day planned for the hosted instance: move it if the deploy moves
   [Feature.WORLD]: {
     perk: 'everyone',
-    earlyAccess: { since: '2026-11-25' },
+    earlyAccess: { since: '2026-12-02', days: 90 },
     teaser: 'locked-entry',
     serverEnforced: true,
   },
