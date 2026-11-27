@@ -11,7 +11,7 @@ import { generateMetadata as pageMetadata } from '../../metadata';
 type Props = { params: Promise<{ locale: string }> };
 
 // Update with the terms version accepted in the app; never the build date
-const LAST_UPDATED = '2027-01-15';
+const LAST_UPDATED = '2027-05-15';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export async function generateMetadata({ params }: Props) {
@@ -69,6 +69,7 @@ export default async function TermsOfSalePage({ params }: Props) {
                 <p>{m.terms_offer_trial(prices)}</p>
                 <p>{m.terms_offer_earlier()}</p>
                 <p>{m.terms_offer_clubs(prices)}</p>
+                <p>{m.terms_offer_club_plan(prices)}</p>
               </>
             ),
           },

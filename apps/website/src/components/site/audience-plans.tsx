@@ -317,7 +317,17 @@ export function ClubPlans({ placement }: { placement: string }) {
           m.clubplans_club_4({}, { locale: ml }),
         ]}
       >
-        {write('club', 'light')}
+        <TrackedLink
+          href={signupUrl(`${placement}_plan_club`, CLUBS_SETTINGS)}
+          event="cta_clicked"
+          properties={{ placement, cta: 'signup', plan: 'club' }}
+          className={buttonStyles({
+            variant: 'light',
+            className: 'mt-8 w-full',
+          })}
+        >
+          {m.clubplans_free_cta({}, { locale: ml })}
+        </TrackedLink>
         <p className="mt-3 text-center text-[0.75rem] text-white/55">
           {m.clubplans_club_note({}, { locale: ml })}
         </p>
