@@ -15,7 +15,17 @@ const translations = {
         ? `Hola, ${name}. Gracias por apoyar OpenAthlete.`
         : 'Gracias por apoyar OpenAthlete.',
     perks:
-      'Como Supporter, tienes atletas ilimitados y la IA incluida cada semana, en un uso razonable, sin necesidad de clave propia.',
+      'Como Supporter, tienes la IA incluida cada semana, en un uso razonable, sin necesidad de clave propia, y todas las ventajas Supporter.',
+    coach: {
+      preview: 'Ya tienes el plan Coach',
+      perks: (limit: number) =>
+        `Con el plan Coach puedes entrenar hasta ${limit} atletas con las herramientas de entrenador, y tienes todas las ventajas Supporter, IA incluida.`,
+    },
+    coachPro: {
+      preview: 'Ya tienes el plan Coach Pro',
+      perks:
+        'Con el plan Coach Pro puedes entrenar a tantos atletas como quieras con las herramientas de entrenador, y tienes todas las ventajas Supporter, IA incluida.',
+    },
     contribution: (price: string, yearly: boolean) =>
       `Tu apoyo: ${price} ${yearly ? 'al año' : 'al mes'}.`,
     description:
@@ -39,7 +49,17 @@ const translations = {
         ? `Bonjour ${name}, merci de soutenir OpenAthlete.`
         : 'Merci de soutenir OpenAthlete.',
     perks:
-      "En tant que Supporter, vous coachez autant d'athlètes que vous voulez et l'IA est incluse chaque semaine, dans un usage raisonnable, sans clé à fournir.",
+      "En tant que Supporter, l'IA est incluse chaque semaine, dans un usage raisonnable, sans clé à fournir, avec tous les avantages Supporter.",
+    coach: {
+      preview: 'Vous avez le plan Coach',
+      perks: (limit: number) =>
+        `Avec le plan Coach, vous coachez jusqu'à ${limit} athlètes avec les outils coach, et vous avez tous les avantages Supporter, IA comprise.`,
+    },
+    coachPro: {
+      preview: 'Vous avez le plan Coach Pro',
+      perks:
+        "Avec le plan Coach Pro, vous coachez autant d'athlètes que vous voulez avec les outils coach, et vous avez tous les avantages Supporter, IA comprise.",
+    },
     contribution: (price: string, yearly: boolean) =>
       `Votre soutien : ${price} ${yearly ? 'par an' : 'par mois'}.`,
     description:
@@ -63,7 +83,17 @@ const translations = {
         ? `Hi ${name}, thank you for supporting OpenAthlete.`
         : 'Thank you for supporting OpenAthlete.',
     perks:
-      'As a Supporter, you can coach as many athletes as you like, and AI is included every week, for reasonable use, without a key of your own.',
+      'As a Supporter, AI is included every week, for reasonable use, without a key of your own, along with every Supporter perk.',
+    coach: {
+      preview: 'You are now on the Coach plan',
+      perks: (limit: number) =>
+        `With the Coach plan you can coach up to ${limit} athletes with the coach tools, and you have every Supporter perk, AI included.`,
+    },
+    coachPro: {
+      preview: 'You are now on the Coach Pro plan',
+      perks:
+        'With the Coach Pro plan you can coach as many athletes as you like with the coach tools, and you have every Supporter perk, AI included.',
+    },
     contribution: (price: string, yearly: boolean) =>
       `Your support: ${price} ${yearly ? 'a year' : 'a month'}.`,
     description:
@@ -87,7 +117,17 @@ const translations = {
         ? `Ciao ${name}, grazie per sostenere OpenAthlete.`
         : 'Grazie per sostenere OpenAthlete.',
     perks:
-      'Come Supporter, puoi allenare tutti gli atleti che vuoi e l’IA è inclusa ogni settimana, per un uso ragionevole, senza una tua chiave.',
+      'Come Supporter, l’IA è inclusa ogni settimana, per un uso ragionevole, senza una tua chiave, con tutti i vantaggi Supporter.',
+    coach: {
+      preview: 'Ora hai il piano Coach',
+      perks: (limit: number) =>
+        `Con il piano Coach puoi allenare fino a ${limit} atleti con gli strumenti coach, e hai tutti i vantaggi Supporter, IA inclusa.`,
+    },
+    coachPro: {
+      preview: 'Ora hai il piano Coach Pro',
+      perks:
+        'Con il piano Coach Pro puoi allenare tutti gli atleti che vuoi con gli strumenti coach, e hai tutti i vantaggi Supporter, IA inclusa.',
+    },
     contribution: (price: string, yearly: boolean) =>
       `Il tuo sostegno: ${price} ${yearly ? 'all’anno' : 'al mese'}.`,
     description:
@@ -111,7 +151,17 @@ const translations = {
         ? `Olá, ${name}. Agradecemos por apoiar o OpenAthlete.`
         : 'Agradecemos por apoiar o OpenAthlete.',
     perks:
-      'Como Supporter, você pode treinar quantos atletas quiser e a IA está incluída toda semana, para um uso razoável, sem precisar de uma chave própria.',
+      'Como Supporter, a IA está incluída toda semana, para um uso razoável, sem precisar de uma chave própria, com todas as vantagens Supporter.',
+    coach: {
+      preview: 'Agora você tem o plano Coach',
+      perks: (limit: number) =>
+        `Com o plano Coach, você pode treinar até ${limit} atletas com as ferramentas de treinador, e tem todas as vantagens Supporter, IA incluída.`,
+    },
+    coachPro: {
+      preview: 'Agora você tem o plano Coach Pro',
+      perks:
+        'Com o plano Coach Pro, você pode treinar quantos atletas quiser com as ferramentas de treinador, e tem todas as vantagens Supporter, IA incluída.',
+    },
     contribution: (price: string, yearly: boolean) =>
       `Seu apoio: ${price} ${yearly ? 'por ano' : 'por mês'}.`,
     description:
@@ -135,7 +185,17 @@ const translations = {
         ? `Hallo ${name}, danke, dass du OpenAthlete unterstützt.`
         : 'Danke, dass du OpenAthlete unterstützt.',
     perks:
-      'Als Supporter kannst du so viele Athleten coachen, wie du möchtest, und KI ist jede Woche im Rahmen einer angemessenen Nutzung inklusive, ganz ohne eigenen Schlüssel.',
+      'Als Supporter ist KI jede Woche im Rahmen einer angemessenen Nutzung inklusive, ganz ohne eigenen Schlüssel, dazu alle Supporter-Vorteile.',
+    coach: {
+      preview: 'Du hast jetzt den Coach-Tarif',
+      perks: (limit: number) =>
+        `Mit dem Coach-Tarif kannst du bis zu ${limit} Athleten mit den Coach-Werkzeugen betreuen und hast alle Supporter-Vorteile, KI inklusive.`,
+    },
+    coachPro: {
+      preview: 'Du hast jetzt den Coach-Pro-Tarif',
+      perks:
+        'Mit dem Coach-Pro-Tarif kannst du so viele Athleten betreuen, wie du möchtest, mit den Coach-Werkzeugen, und hast alle Supporter-Vorteile, KI inklusive.',
+    },
     contribution: (price: string, yearly: boolean) =>
       `Deine Unterstützung: ${price} ${yearly ? 'pro Jahr' : 'pro Monat'}.`,
     description:
@@ -159,7 +219,17 @@ const translations = {
         ? `Cześć ${name}, dziękujemy, że wspierasz OpenAthlete.`
         : 'Dziękujemy, że wspierasz OpenAthlete.',
     perks:
-      'Jako Supporter możesz trenować dowolną liczbę zawodników, a AI jest wliczone co tydzień, w rozsądnym zakresie, bez własnego klucza.',
+      'Jako Supporter masz AI wliczone co tydzień, w rozsądnym zakresie, bez własnego klucza, oraz wszystkie korzyści Supportera.',
+    coach: {
+      preview: 'Masz teraz plan Coach',
+      perks: (limit: number) =>
+        `Z planem Coach możesz prowadzić do ${limit} zawodników z narzędziami trenera i masz wszystkie korzyści Supportera, w tym AI.`,
+    },
+    coachPro: {
+      preview: 'Masz teraz plan Coach Pro',
+      perks:
+        'Z planem Coach Pro możesz prowadzić dowolną liczbę zawodników z narzędziami trenera i masz wszystkie korzyści Supportera, w tym AI.',
+    },
     contribution: (price: string, yearly: boolean) =>
       `Twoje wsparcie: ${price} ${yearly ? 'rocznie' : 'miesięcznie'}.`,
     description:
@@ -183,7 +253,17 @@ const translations = {
         ? `Hoi ${name}, bedankt dat je OpenAthlete steunt.`
         : 'Bedankt dat je OpenAthlete steunt.',
     perks:
-      'Als Supporter coach je zoveel atleten als je wilt, en AI is elke week inbegrepen, bij redelijk gebruik, zonder eigen sleutel.',
+      'Als Supporter is AI elke week inbegrepen, bij redelijk gebruik, zonder eigen sleutel, met alle Supporter-voordelen.',
+    coach: {
+      preview: 'Je hebt nu het Coach-abonnement',
+      perks: (limit: number) =>
+        `Met het Coach-abonnement coach je tot ${limit} atleten met de coachtools, en heb je alle Supporter-voordelen, AI inbegrepen.`,
+    },
+    coachPro: {
+      preview: 'Je hebt nu het Coach Pro-abonnement',
+      perks:
+        'Met het Coach Pro-abonnement coach je zoveel atleten als je wilt met de coachtools, en heb je alle Supporter-voordelen, AI inbegrepen.',
+    },
     contribution: (price: string, yearly: boolean) =>
       `Je steun: ${price} ${yearly ? 'per jaar' : 'per maand'}.`,
     description:
@@ -218,6 +298,8 @@ export function buildSubscriptionConfirmationEmail({
   amount_cents,
   interval,
   ends_at,
+  offer,
+  athlete_limit,
   language = Language.FR,
 }: {
   name?: string;
@@ -227,6 +309,10 @@ export function buildSubscriptionConfirmationEmail({
   interval?: 'month' | 'year' | 'once';
   /** A one-time payment: the day its months end, as an ISO date */
   ends_at?: string;
+  /** What was bought: Supporter when absent */
+  offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO';
+  /** Athletes the Coach plan covers */
+  athlete_limit?: number;
   language?: EmailLanguage;
 }) {
   const t = translations[language];
@@ -239,14 +325,20 @@ export function buildSubscriptionConfirmationEmail({
         }).format(amount_cents / 100)
       : null;
   const title = t.title;
-  const preview = t.preview;
+  const plan =
+    offer === 'COACH_PRO'
+      ? { preview: t.coachPro.preview, perks: t.coachPro.perks }
+      : offer === 'COACH' && athlete_limit !== undefined
+        ? { preview: t.coach.preview, perks: t.coach.perks(athlete_limit) }
+        : { preview: t.preview, perks: t.perks };
+  const preview = plan.preview;
   // A one-time payment renews nothing: no billing to manage, an end date
   const once = interval === 'once' && ends_at ? new Date(ends_at) : null;
 
   const blocks = [
     heading(title),
     paragraph(t.greeting(name)),
-    paragraph(t.perks),
+    paragraph(plan.perks),
     ...(price && once
       ? [paragraph(t.once.contribution(price, formatFullDay(language, once)))]
       : price && interval && interval !== 'once'

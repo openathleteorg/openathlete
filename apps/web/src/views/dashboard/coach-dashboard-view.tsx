@@ -18,6 +18,7 @@ import { CompareAthletesDialog } from '@/components/coach-dashboard/compare-athl
 import { summarizeGroup } from '@/components/coach-dashboard/group-summary';
 import { ThresholdsDialog } from '@/components/coach-dashboard/thresholds-dialog';
 import { useCoachDashboardSettings } from '@/components/coach-dashboard/use-coach-dashboard-settings';
+import { CoachLimitNotice } from '@/components/coach/coach-trial';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
 import { ButtonLock, SupporterMark } from '@/components/supporter-perks/locks';
@@ -389,6 +390,7 @@ export function CoachDashboardView() {
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
       <SupportCampaignBanner />
+      <CoachLimitNotice />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <PageTitle>{m.coach_dashboard()}</PageTitle>

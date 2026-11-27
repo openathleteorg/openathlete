@@ -30,27 +30,48 @@ function runSql(sql: string): void {
 
 const quoted = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
+const PLANS = {
+  free: 'FREE',
+  supporter: 'SUPPORTER',
+  once: 'SUPPORTER',
+  coach: 'COACH',
+  'coach-pro': 'COACH_PRO',
+} as const;
+
 /**
- * Makes a test account a running Supporter, or free again. Payments go
- * through Stripe or the App Store, which the E2E stack only mocks, so the
+ * Puts a test account on a running plan, or back on the free one. Payments
+ * go through Stripe or the stores, which the E2E stack only mocks, so the
  * subscription is written in the stack's database. `once` is a one-time
  * payment made 20 days ago, which ends in `endsInDays` (negative: ended,
- * with the status not settled yet).
+ * with the status not settled yet). `legacyCoaching` is a subscription
+ * from before the Coach plans: it keeps unlimited athletes and the coach
+ * tools, which a Supporter subscribing today does not have.
  */
 export function setPlan(
   email: string,
-  plan: 'free' | 'supporter' | 'once',
-  { endsInDays = 345 }: { endsInDays?: number } = {},
+  plan: keyof typeof PLANS,
+  {
+    endsInDays = 345,
+    legacyCoaching = false,
+  }: { endsInDays?: number; legacyCoaching?: boolean } = {},
 ): void {
   const paid = plan !== 'free';
   const once = plan === 'once';
+  const amount = {
+    free: 'NULL',
+    supporter: 800,
+    once: 5000,
+    coach: 1200,
+    'coach-pro': 2900,
+  }[plan];
   const sql = `
     INSERT INTO subscription (user_id, plan, status, provider, billing_interval,
-      amount_cents, current_period_start, current_period_end, updated_at)
-    SELECT user_id, '${paid ? 'SUPPORTER' : 'FREE'}', 'active',
+      amount_cents, current_period_start, current_period_end, legacy_coaching,
+      updated_at)
+    SELECT user_id, '${PLANS[plan]}', 'active',
       ${paid ? "'stripe'" : 'NULL'},
       ${once ? "'once'" : paid ? "'month'" : 'NULL'},
-      ${once ? 5000 : paid ? 800 : 'NULL'},
+      ${amount},
       ${once ? "now() - interval '20 days'" : 'NULL'},
       ${
         once
@@ -58,15 +79,38 @@ export function setPlan(
           : paid
             ? "now() + interval '30 days'"
             : 'NULL'
-      }, now()
-    FROM "user" WHERE email = '${email.replace(/'/g, "''")}'
+      }, ${paid && legacyCoaching}, now()
+    FROM "user" WHERE email = ${quoted(email)}
     ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan,
       status = EXCLUDED.status, provider = EXCLUDED.provider,
       billing_interval = EXCLUDED.billing_interval,
       amount_cents = EXCLUDED.amount_cents,
       current_period_start = EXCLUDED.current_period_start,
-      current_period_end = EXCLUDED.current_period_end, updated_at = now();`;
+      current_period_end = EXCLUDED.current_period_end,
+      legacy_coaching = EXCLUDED.legacy_coaching, updated_at = now();`;
   runSql(sql);
+}
+
+/**
+ * Gives a test account a Coach trial that started 30 days before its end:
+ * `endsInDays` from now (negative: over). `seen` false is a trial that
+ * started on its own, which the app still has to announce.
+ */
+export function setCoachTrial(
+  email: string,
+  { endsInDays, seen = true }: { endsInDays: number; seen?: boolean },
+): void {
+  const end = `now() + interval '${Math.trunc(endsInDays)} days'`;
+  runSql(`
+    INSERT INTO subscription (user_id, plan, status, coach_trial_ends_at,
+      coach_trial_used_at, coach_trial_seen_at, updated_at)
+    SELECT user_id, 'FREE', 'active', ${end}, ${end} - interval '30 days',
+      ${seen ? 'now()' : 'NULL'}, now()
+    FROM "user" WHERE email = ${quoted(email)}
+    ON CONFLICT (user_id) DO UPDATE SET
+      coach_trial_ends_at = EXCLUDED.coach_trial_ends_at,
+      coach_trial_used_at = EXCLUDED.coach_trial_used_at,
+      coach_trial_seen_at = EXCLUDED.coach_trial_seen_at, updated_at = now();`);
 }
 
 /**

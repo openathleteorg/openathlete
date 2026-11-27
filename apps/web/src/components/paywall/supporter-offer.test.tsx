@@ -92,8 +92,6 @@ vi.mock('@/paraglide/messages', () => ({
     supporter_offer_intro: () => 'Free to train with. A Supporter unlocks:',
     supporter_perk_ai: () => 'AI included',
     supporter_perk_more: () => 'And also the Lab',
-    supporter_perk_coach: ({ count }: { count: number }) =>
-      `Unlimited athletes (free: ${count})`,
     supporter_cta: () => 'Become a Supporter',
     supporter_cta_price: ({ price }: { price: string }) =>
       `Become a Supporter · ${price}`,
@@ -130,7 +128,7 @@ vi.mock('@/paraglide/messages', () => ({
 let container: HTMLDivElement;
 let root: Root;
 
-async function render(props: { coach?: boolean } = {}) {
+async function render() {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -138,7 +136,7 @@ async function render(props: { coach?: boolean } = {}) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
-        <SupporterOffer analyticsSource="test" {...props} />
+        <SupporterOffer analyticsSource="test" />
       </QueryClientProvider>,
     ),
   );
@@ -395,16 +393,16 @@ describe('SupporterOffer when the payment page asks for the terms', () => {
   });
 });
 
-describe('SupporterOffer shown to a coach', () => {
+describe('SupporterOffer and coaching', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mocks.channel.mockReturnValue('stripe');
-    await render({ coach: true });
+    await render();
   });
 
-  // Until the Coach offer is on sale, Supporter is what lifts the limit
-  it('says what Supporter changes for coaching, with the free limit', () => {
-    expect(container.textContent).toContain('Unlimited athletes (free: 5)');
+  // Coaching beyond the free limit is what the Coach plans sell
+  it('promises nothing about athletes', () => {
+    expect(container.textContent).not.toMatch(/athlete/i);
   });
 });
 

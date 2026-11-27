@@ -22,6 +22,7 @@ function setup(appleStore = new TestAppleStoreService()) {
       provider: 'apple',
     }),
     getMaxAthletesForUser: jest.fn().mockResolvedValue(null),
+    coachingOf: jest.fn().mockResolvedValue(null),
     getCurrentSubscription: jest.fn().mockResolvedValue(null),
     isEntitled: () => true,
     entitlements: () => ({ supporterPerks: true }),

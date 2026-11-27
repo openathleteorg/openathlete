@@ -45,6 +45,28 @@ export function useCreateCheckout() {
   });
 }
 
+/** Starts the Coach trial; the subscription then says it runs */
+export function useStartCoachTrial() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => SubscriptionAPI.startCoachTrial(),
+    onSuccess: (subscription) => {
+      queryClient.setQueryData(subscriptionKeys.current(), subscription);
+    },
+  });
+}
+
+/** Records that the coach was told of a trial that started on its own */
+export function useMarkCoachTrialSeen() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => SubscriptionAPI.markCoachTrialSeen(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() });
+    },
+  });
+}
+
 /** Shows or hides the Supporter badge others see */
 export function useUpdateSupporterBadge() {
   const queryClient = useQueryClient();

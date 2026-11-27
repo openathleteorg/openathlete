@@ -8,6 +8,25 @@ import { z } from 'zod';
 export enum SubscriptionPlan {
   FREE = 'FREE',
   SUPPORTER = 'SUPPORTER',
+  /** Coaching up to 15 athletes, with the coach tools; sold on the web */
+  COACH = 'COACH',
+  /** Coaching without a limit of athletes; sold on the web */
+  COACH_PRO = 'COACH_PRO',
+}
+
+/**
+ * The plans someone pays for. All of them fund the project and give the
+ * Supporter perks: where the code asks "is this a Supporter?", it means
+ * one of these.
+ */
+export const PAID_PLANS = [
+  SubscriptionPlan.SUPPORTER,
+  SubscriptionPlan.COACH,
+  SubscriptionPlan.COACH_PRO,
+] as const;
+
+export function isPaidPlan(plan: string | null | undefined): boolean {
+  return (PAID_PLANS as readonly string[]).includes(plan ?? '');
 }
 
 /**

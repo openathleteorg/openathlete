@@ -1,4 +1,4 @@
-import { ConnectorProvider, TokenType } from '@openathlete/database';
+import { ClubRole, ConnectorProvider, TokenType } from '@openathlete/database';
 
 import { passwordResetUrl } from 'src/modules/auth/helpers/password-reset-url';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
@@ -19,7 +19,16 @@ export const USAGE = `Usage: openathlete <command>
                               of every connected account (the worker imports them)
   campaign-preview <email>    What this account sees of the support campaign
                               today (banner, letter in the app and by email),
-                              and why not when it sees nothing`;
+                              and why not when it sees nothing
+  grant-offer <email> COACH_PRO --until YYYY-MM-DD --yes
+                              Give an account Coach Pro until that day (included),
+                              without payment
+  grant-offer <email> CLUB --club <id> --until YYYY-MM-DD --yes
+                              Give a club this account owns the Club plan until
+                              that day: a club that paid by bank transfer
+  revoke-offer <email> [--club <id>] --yes
+                              Take back what grant-offer gave. Never touches a
+                              subscription a store bills`;
 
 export interface CliDeps {
   prisma: PrismaService;
@@ -33,6 +42,16 @@ export interface CliDeps {
   queueFullImports: (providerAccountIds: number[]) => Promise<void>;
   /** The whole standard input */
   readInput: () => Promise<string>;
+}
+
+/** Options followed by a value, which is then not a positional argument */
+const VALUE_OPTIONS = ['--until', '--club'];
+
+/** The last instant of a YYYY-MM-DD day (UTC); undefined when it is not one */
+function endOfDay(day: string | undefined): Date | undefined {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+  const date = new Date(`${day}T23:59:59.999Z`);
+  return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
 /** How often delete-users reports its progress */
@@ -63,6 +82,47 @@ export async function runCommand(
     });
     if (!user) out(`No account with the email ${email}`);
     return user;
+  };
+
+  const positional = rest.filter(
+    (arg, index) =>
+      !arg.startsWith('--') && !VALUE_OPTIONS.includes(rest[index - 1]),
+  );
+  /** The value after an option, e.g. --until 2027-06-30 */
+  const option = (name: string): string | undefined => {
+    const index = rest.indexOf(name);
+    return index === -1 ? undefined : rest[index + 1];
+  };
+
+  /** The club --club names, which the account must own */
+  const ownedClub = async (user: { userId: number; email: string }) => {
+    const clubId = Number(option('--club'));
+    if (!Number.isInteger(clubId) || clubId <= 0) {
+      out(USAGE);
+      return null;
+    }
+    const club = await deps.prisma.club.findUnique({
+      where: { clubId },
+      select: {
+        clubId: true,
+        name: true,
+        subscription: { select: { stripeSubscriptionId: true } },
+        members: {
+          where: { userId: user.userId, role: ClubRole.OWNER },
+          select: { userId: true },
+        },
+      },
+    });
+    if (!club) {
+      out(`No club ${clubId}`);
+      return null;
+    }
+    // Guards against a mistyped id landing on someone else's club
+    if (club.members.length === 0) {
+      out(`${user.email} does not own ${club.name} (club ${clubId})`);
+      return null;
+    }
+    return club;
   };
 
   switch (command) {
@@ -203,6 +263,144 @@ export async function runCommand(
       if (!user) return 1;
       out(user.email);
       for (const line of await deps.campaignPreview(user.userId)) out(line);
+      return 0;
+    }
+
+    case 'grant-offer': {
+      const user = await findUser();
+      if (!user) return 1;
+      const offer = positional[1]?.toUpperCase();
+      const until = endOfDay(option('--until'));
+      if ((offer !== 'COACH_PRO' && offer !== 'CLUB') || !until) {
+        out(USAGE);
+        return 1;
+      }
+      const day = until.toISOString().slice(0, 10);
+
+      if (offer === 'CLUB') {
+        const club = await ownedClub(user);
+        if (!club) return 1;
+        if (club.subscription?.stripeSubscriptionId) {
+          out(
+            `${club.name} pays for the Club plan through Stripe: nothing to grant`,
+          );
+          return 1;
+        }
+        if (!rest.includes('--yes')) {
+          out(
+            `This gives ${club.name} (club ${club.clubId}) the Club plan until ${day}. Add --yes to confirm.`,
+          );
+          return 1;
+        }
+        // Run again with another day, it moves the end
+        await deps.prisma.clubSubscription.upsert({
+          where: { clubId: club.clubId },
+          create: {
+            clubId: club.clubId,
+            status: 'active',
+            currentPeriodEnd: until,
+          },
+          update: { status: 'active', currentPeriodEnd: until },
+        });
+        out(
+          `${club.name} (club ${club.clubId}) has the Club plan until ${day}`,
+        );
+        return 0;
+      }
+
+      const subscription = await deps.prisma.subscription.findUnique({
+        where: { userId: user.userId },
+        select: { plan: true, provider: true, status: true },
+      });
+      // A store renews and ends its own subscriptions: granting over one
+      // would be undone by its next notification
+      if (subscription?.provider && subscription.status !== 'canceled') {
+        out(
+          `${user.email} has a ${subscription.plan} subscription billed by ${subscription.provider}: nothing granted`,
+        );
+        return 1;
+      }
+      if (!rest.includes('--yes')) {
+        out(
+          `This gives ${user.email} Coach Pro until ${day}, without payment. Add --yes to confirm.`,
+        );
+        return 1;
+      }
+      const granted = {
+        plan: 'COACH_PRO' as const,
+        status: 'active' as const,
+        provider: null,
+        billingInterval: null,
+        amountCents: null,
+        currency: null,
+        stripeSubscriptionId: null,
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: until,
+      };
+      await deps.prisma.subscription.upsert({
+        where: { userId: user.userId },
+        create: { userId: user.userId, ...granted },
+        update: granted,
+      });
+      out(`${user.email} has Coach Pro until ${day}`);
+      return 0;
+    }
+
+    case 'revoke-offer': {
+      const user = await findUser();
+      if (!user) return 1;
+
+      if (option('--club')) {
+        const club = await ownedClub(user);
+        if (!club) return 1;
+        if (!club.subscription) {
+          out(`${club.name} has no Club plan: nothing to revoke`);
+          return 0;
+        }
+        if (club.subscription.stripeSubscriptionId) {
+          out(
+            `${club.name} pays for the Club plan through Stripe: cancel it there`,
+          );
+          return 1;
+        }
+        if (!rest.includes('--yes')) {
+          out(
+            `This takes the Club plan back from ${club.name} (club ${club.clubId}): its members stay, new ones are limited. Add --yes to confirm.`,
+          );
+          return 1;
+        }
+        await deps.prisma.clubSubscription.delete({
+          where: { clubId: club.clubId },
+        });
+        out(`${club.name} (club ${club.clubId}) is back on the free plan`);
+        return 0;
+      }
+
+      const subscription = await deps.prisma.subscription.findUnique({
+        where: { userId: user.userId },
+        select: { plan: true, provider: true },
+      });
+      if (!subscription || subscription.plan === 'FREE') {
+        out(`${user.email} is on the free plan: nothing to revoke`);
+        return 0;
+      }
+      if (subscription.provider) {
+        out(
+          `${user.email} has a ${subscription.plan} subscription billed by ${subscription.provider}: cancel it there`,
+        );
+        return 1;
+      }
+      if (!rest.includes('--yes')) {
+        out(
+          `This puts ${user.email} back on the free plan: their athletes stay, new ones are limited. Add --yes to confirm.`,
+        );
+        return 1;
+      }
+      await deps.prisma.subscription.update({
+        where: { userId: user.userId },
+        data: { plan: 'FREE', status: 'active', currentPeriodEnd: null },
+      });
+      out(`${user.email} is back on the free plan`);
       return 0;
     }
 

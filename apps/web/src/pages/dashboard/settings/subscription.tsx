@@ -6,6 +6,7 @@ import {
   useInvoices,
   useResumeSubscription,
 } from '@/api/subscription';
+import { CoachPlansSection } from '@/components/coach/coach-plans-section';
 import { ConfirmAction } from '@/components/confirm-action';
 import {
   SupporterOffer,
@@ -21,6 +22,7 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { type StoreChannel, purchaseChannel } from '@/utils/capacitor';
+import { coachPlanOf } from '@/utils/coach-plans';
 import { manageStoreSubscription } from '@/utils/store';
 import {
   defaultSupporterTier,
@@ -52,6 +54,13 @@ import {
   SubscriptionStatus,
   offerSourceSchema,
 } from '@openathlete/shared';
+
+const PLAN_NAMES: Record<SubscriptionPlan, () => string> = {
+  [SubscriptionPlan.FREE]: m.plan_free_name,
+  [SubscriptionPlan.SUPPORTER]: m.plan_supporter_name,
+  [SubscriptionPlan.COACH]: m.plan_coach_name,
+  [SubscriptionPlan.COACH_PRO]: m.plan_coach_pro_name,
+};
 
 const subscriptionStatusMap: Record<SubscriptionStatus, string> = {
   [SubscriptionStatus.ACTIVE]: m.subscription_status_active(),
@@ -88,6 +97,7 @@ export function SubscriptionSettingsPage() {
   const createCheckout = useCreateCheckout();
   const posthog = usePostHog();
   const { space } = useSpaceContext();
+  const isCoach = space === 'COACH';
 
   // Back from Stripe. Having paid is reported by the webhook; leaving the
   // payment page is known only here
@@ -189,7 +199,7 @@ export function SubscriptionSettingsPage() {
         />
       );
     }
-    return (
+    const supporter = (
       <SettingsSection
         title={m.subscription_free_title()}
         description={m.subscription_free_description({
@@ -197,12 +207,17 @@ export function SubscriptionSettingsPage() {
         })}
       >
         <SupporterGoal />
-        <SupporterOffer
-          analyticsSource={offerSource}
-          coach={space === 'COACH'}
-          className="rounded-2xl"
-        />
+        <SupporterOffer analyticsSource={offerSource} className="rounded-2xl" />
       </SettingsSection>
+    );
+    // A coach sees the plans made for them first; an athlete not at all
+    return isCoach ? (
+      <div className="space-y-8">
+        <CoachPlansSection analyticsSource={offerSource} />
+        {supporter}
+      </div>
+    ) : (
+      supporter
     );
   }
 
@@ -247,7 +262,7 @@ export function SubscriptionSettingsPage() {
                   {m.subscription_founder_badge()}
                 </Badge>
               )}
-              {m.plan_supporter_name()}
+              {PLAN_NAMES[plan]()}
               {interval &&
                 ` · ${
                   // A store bills its own price point, and shows it
@@ -363,9 +378,17 @@ export function SubscriptionSettingsPage() {
 
       <SupporterBadgeSettings show={subscription.showSupporterBadge} />
 
+      {/* A coach plan changes here; a Supporter who coaches may take one */}
+      {(coachPlanOf(subscription) !== null || isCoach) &&
+        !subscription.cancelAtPeriodEnd && (
+          <CoachPlansSection analyticsSource={offerSource} />
+        )}
+
       {managesStripe &&
         interval &&
         !once &&
+        // The tiers are Supporter's: a coach plan has one price
+        plan === SubscriptionPlan.SUPPORTER &&
         !subscription.cancelAtPeriodEnd && (
           <ChangeContribution
             interval={interval}

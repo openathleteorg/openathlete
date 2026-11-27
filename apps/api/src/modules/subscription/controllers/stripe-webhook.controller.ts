@@ -19,6 +19,7 @@ import { SkipThrottle } from '@nestjs/throttler';
 import {
   ApiEnvSchemaType,
   BillingInterval,
+  OFFERS,
   ONCE_PAYMENT_MONTHS,
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
@@ -32,10 +33,14 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ONCE_PAYMENT_KIND, StripeService } from '../services/stripe.service';
 import {
+  OFFER_OF_PLAN,
   SubscriptionService,
   SubscriptionUserMissingError,
 } from '../services/subscription.service';
-import { billingEventProperties } from '../subscription-events';
+import {
+  billingEventProperties,
+  coachTrialConverted,
+} from '../subscription-events';
 
 @ApiTags('Subscription')
 @SkipThrottle()
@@ -322,9 +327,19 @@ export class StripeWebhookController {
       },
       {
         uuid: stableUuid(eventId),
-        set: { plan: 'SUPPORTER', store: 'stripe' },
+        set: { plan: saved.plan, store: 'stripe' },
       },
     );
+
+    // The trial did its job: the coach it let in now pays for the plan
+    if (coachTrialConverted(saved)) {
+      this.analytics?.send(
+        numericUserId,
+        'coach_trial_converted',
+        billingEventProperties(saved),
+        { uuid: stableUuid(`coach_trial_converted:${eventId}`) },
+      );
+    }
 
     const user = await this.prisma.user.findUnique({
       where: { userId: numericUserId },
@@ -343,6 +358,10 @@ export class StripeWebhookController {
             subscription_settings_url: `${appUrl}/dashboard/settings?tab=subscription`,
             amount_cents: saved.amountCents ?? undefined,
             interval: saved.billingInterval ?? undefined,
+            offer: OFFER_OF_PLAN[saved.plan] as
+              'SUPPORTER' | 'COACH' | 'COACH_PRO',
+            athlete_limit:
+              OFFERS[OFFER_OF_PLAN[saved.plan]].maxCoachedAthletes ?? undefined,
             // A one-time payment has an end, and nothing to cancel
             ends_at: once ? saved.currentPeriodEnd?.toISOString() : undefined,
           },

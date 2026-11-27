@@ -25,6 +25,9 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   // To those who asked for news; the recap's subscribers may get it too,
   // from their own list (the email then says which: NextEmail.list)
   SUPPORT_LETTER: 'news',
+  // About the account's own rights: a trial that started, and its end
+  COACH_TRIAL_STARTED: null,
+  COACH_TRIAL_ENDING: null,
 };
 
 /** Why the person gets the emails of a list, at their foot */

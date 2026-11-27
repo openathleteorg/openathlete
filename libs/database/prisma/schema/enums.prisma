@@ -470,6 +470,10 @@ enum InjuryStatus {
 enum SubscriptionPlan {
   FREE
   SUPPORTER
+  /// Coach: up to 15 athletes outside clubs, and the coach tools
+  COACH
+  /// Coach Pro: athletes without a limit
+  COACH_PRO
 
   @@map("subscription_plan")
 }
@@ -567,6 +571,10 @@ enum LifecycleEmailKind {
   SUPPORTER_ONCE_ENDED
   /// The yearly letter of the support campaign (ref: the campaign's year)
   SUPPORT_LETTER
+  /// The Coach trial started (ref: its first day)
+  COACH_TRIAL_STARTED
+  /// The Coach trial ends in five days (ref: its last day)
+  COACH_TRIAL_ENDING
 
   @@map("lifecycle_email_kind")
 }

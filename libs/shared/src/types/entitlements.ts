@@ -40,7 +40,7 @@ export interface OfferEntitlements {
   includedCoaches: number | null;
   /** Price of each coach beyond the included ones; null: none sold */
   extraCoachPrices: Record<RecurringInterval, number> | null;
-  /** Athlete members of a club on this offer; null: not a club offer */
+  /** Athlete members of a club on this offer; null: unlimited */
   maxClubAthletes: number | null;
   /** Staff (owners, admins, coaches, assistants) of such a club; null: unlimited */
   maxClubStaff: number | null;
@@ -64,8 +64,9 @@ const free: OfferEntitlements = {
   maxCoachedAthletes: 5,
   includedCoaches: 1,
   extraCoachPrices: null,
-  maxClubAthletes: 10,
-  maxClubStaff: 2,
+  // A club is free for any owner up to these: beyond, the Club plan
+  maxClubAthletes: 30,
+  maxClubStaff: 3,
   hostedAi: false,
   weeklyReview: false,
   raceAnalysis: false,
@@ -86,24 +87,23 @@ export const OFFERS: Record<Offer, OfferEntitlements> = {
       [BillingInterval.ONCE]: [5000],
     },
     featuredTier: 0,
-    // Unlimited until the Coach offer is on sale: coaches have nothing
-    // else to buy yet
-    maxCoachedAthletes: null,
+    // Supporter is the athlete's offer: coaching beyond the free limit,
+    // and the coach tools, are what Coach and Coach Pro sell. Whoever
+    // subscribed before they went on sale keeps both (legacy coaching)
     hostedAi: true,
     weeklyReview: true,
     raceAnalysis: true,
     supporterPerks: true,
-    // Like unlimited athletes: until the Coach offer is on sale
-    coachTools: true,
   },
   [Offer.COACH]: {
     ...free,
     offer: Offer.COACH,
+    onSale: true,
     prices: {
-      [BillingInterval.MONTH]: [1500],
-      [BillingInterval.YEAR]: [15000],
+      [BillingInterval.MONTH]: [1200],
+      [BillingInterval.YEAR]: [12000],
     },
-    maxCoachedAthletes: 30,
+    maxCoachedAthletes: 15,
     hostedAi: true,
     weeklyReview: true,
     raceAnalysis: true,
@@ -113,46 +113,38 @@ export const OFFERS: Record<Offer, OfferEntitlements> = {
   [Offer.COACH_PRO]: {
     ...free,
     offer: Offer.COACH_PRO,
+    onSale: true,
     prices: {
-      [BillingInterval.MONTH]: [3500],
-      [BillingInterval.YEAR]: [35000],
+      [BillingInterval.MONTH]: [2900],
+      [BillingInterval.YEAR]: [29000],
     },
-    maxCoachedAthletes: 100,
-    includedCoaches: 3,
-    extraCoachPrices: {
-      [BillingInterval.MONTH]: 500,
-      [BillingInterval.YEAR]: 5000,
-    },
+    maxCoachedAthletes: null,
     hostedAi: true,
     weeklyReview: true,
     raceAnalysis: true,
     supporterPerks: true,
     coachTools: true,
   },
+  // Paid by the club, for the club (club_subscription): never the plan of
+  // a user. By the year only: a club votes its budget by season
   [Offer.CLUB]: {
     ...free,
     offer: Offer.CLUB,
     prices: {
-      [BillingInterval.MONTH]: [2900],
-      [BillingInterval.YEAR]: [29000],
+      [BillingInterval.YEAR]: [15000],
     },
-    maxClubAthletes: 100,
+    maxClubAthletes: 150,
     maxClubStaff: null,
-    hostedAi: true,
     // For the club's staff, in the club; the athletes get nothing more
     coachTools: true,
   },
+  // Beyond the Club plan: agreed by hand, at no listed price
   [Offer.CLUB_PLUS]: {
     ...free,
     offer: Offer.CLUB_PLUS,
-    prices: {
-      [BillingInterval.MONTH]: [4900],
-      [BillingInterval.YEAR]: [49000],
-    },
-    maxClubAthletes: 250,
+    prices: null,
+    maxClubAthletes: null,
     maxClubStaff: null,
-    hostedAi: true,
-    // For the club's staff, in the club; the athletes get nothing more
     coachTools: true,
   },
   [Offer.COACH_SEAT]: {
@@ -170,12 +162,14 @@ export const OFFERS: Record<Offer, OfferEntitlements> = {
 };
 
 /**
- * Founders subscribed before this pricing: they keep their price and their
- * rights (unlimited coached athletes), and get every Supporter perk.
+ * Founders subscribed before the tiered pricing: they keep their price and
+ * their rights (unlimited coached athletes, the coach tools), and get every
+ * Supporter perk.
  */
 export const FOUNDER_ENTITLEMENTS: OfferEntitlements = {
   ...OFFERS[Offer.SUPPORTER],
   maxCoachedAthletes: null,
+  coachTools: true,
 };
 
 /** The rights of a subscriber, founders included. */
@@ -187,6 +181,74 @@ export function entitlementsOf(
     ? FOUNDER_ENTITLEMENTS
     : OFFERS[offer];
 }
+
+/** Days of the Coach trial: free, without a card, once per account */
+export const COACH_TRIAL_DAYS = 30;
+
+/**
+ * What a Coach trial gives: the Coach offer, without the AI on the
+ * instance keys, which a trial anyone can start does not pay for.
+ */
+export const COACH_TRIAL_ENTITLEMENTS: OfferEntitlements = {
+  ...OFFERS[Offer.COACH],
+  hostedAi: false,
+  weeklyReview: false,
+  raceAnalysis: false,
+};
+
+export interface SubscriberRights {
+  /** The offer paid for and running; FREE otherwise */
+  offer: Offer;
+  isFounder?: boolean;
+  /**
+   * Subscribed before Coach went on sale, when Supporter gave unlimited
+   * coached athletes and the coach tools: kept for as long as that
+   * subscription runs
+   */
+  legacyCoaching?: boolean;
+  /** A Coach trial is running */
+  coachTrial?: boolean;
+}
+
+/**
+ * The rights someone has now: the most generous of what they pay for, of a
+ * Coach trial that runs, and of what an earlier subscription keeps. A
+ * right is never lowered by another source.
+ */
+export function effectiveEntitlements({
+  offer,
+  isFounder = false,
+  legacyCoaching = false,
+  coachTrial = false,
+}: SubscriberRights): OfferEntitlements {
+  let rights = entitlementsOf(offer, isFounder);
+  // Kept by a subscription that runs, never by a free account, and whatever
+  // offer it moves to: a founder who takes Coach still coaches without limit
+  if ((legacyCoaching || isFounder) && offer !== Offer.FREE) {
+    rights = { ...rights, maxCoachedAthletes: null, coachTools: true };
+  }
+  if (coachTrial) {
+    const trial = COACH_TRIAL_ENTITLEMENTS;
+    rights = {
+      ...rights,
+      maxCoachedAthletes:
+        rights.maxCoachedAthletes === null || trial.maxCoachedAthletes === null
+          ? null
+          : Math.max(rights.maxCoachedAthletes, trial.maxCoachedAthletes),
+      supporterPerks: rights.supporterPerks || trial.supporterPerks,
+      coachTools: rights.coachTools || trial.coachTools,
+    };
+  }
+  return rights;
+}
+
+/** Offers sold as a subscription on the web, cheapest first */
+export const WEB_OFFERS = [
+  Offer.SUPPORTER,
+  Offer.COACH,
+  Offer.COACH_PRO,
+] as const;
+export type WebOffer = (typeof WEB_OFFERS)[number];
 
 /** Tier prices of an offer for an interval; empty when free. */
 export function tierPrices(
@@ -387,3 +449,39 @@ export function googleProductFor(
     ) ?? null
   );
 }
+
+/** Error code of a coach who may not take one more athlete */
+export const ATHLETE_LIMIT_REACHED_ERROR = 'ATHLETE_LIMIT_REACHED';
+
+/** Error code of starting a Coach trial that was already used */
+export const COACH_TRIAL_USED_ERROR = 'COACH_TRIAL_USED';
+
+/** What a club runs on: free up to its limits, or the Club plan */
+export type ClubPlan = 'free' | 'club';
+
+/** Whom a club's limits count: its athlete members, or its staff */
+export type ClubMemberKind = 'athlete' | 'staff';
+
+/** The members a club may have on its plan; null: no limit */
+export function clubLimits(
+  plan: ClubPlan,
+): Record<ClubMemberKind, number | null> {
+  const offer = OFFERS[plan === 'club' ? Offer.CLUB : Offer.FREE];
+  return { athlete: offer.maxClubAthletes, staff: offer.maxClubStaff };
+}
+
+/**
+ * Whether a club may take one more member of a kind. A club over its
+ * limits keeps everyone: only a new member is refused.
+ */
+export function clubHasRoom(
+  plan: ClubPlan,
+  kind: ClubMemberKind,
+  count: number,
+): boolean {
+  const limit = clubLimits(plan)[kind];
+  return limit === null || count < limit;
+}
+
+/** Error code of a club that may not take one more member of a kind */
+export const CLUB_MEMBER_LIMIT_ERROR = 'CLUB_MEMBER_LIMIT_REACHED';

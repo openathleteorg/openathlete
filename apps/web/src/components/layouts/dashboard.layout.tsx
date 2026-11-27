@@ -27,6 +27,7 @@ import { TemplateLibrarySidebarProvider } from '../calendar/contexts/template-li
 import { TemplateLibrarySidebar } from '../calendar/template-library-sidebar';
 import { calendarCollisionDetection } from '../calendar/utils/link-drop';
 import { ChatBubble, ChatWindow } from '../chatbot';
+import { CoachTrialDialog } from '../coach/coach-trial';
 import {
   DraggableData,
   DraggableType,
@@ -218,6 +219,7 @@ export function DashboardLayout({ children }: P) {
                   <AccentThemeSync />
                   <LayoutContent>{children}</LayoutContent>
                   <SupportLetter />
+                  <CoachTrialDialog />
                 </FeaturePaywallProvider>
               </YearReviewProvider>
             </FinderProvider>

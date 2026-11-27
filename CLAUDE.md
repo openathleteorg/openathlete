@@ -91,6 +91,9 @@ Behaviour changes come with tests at the lowest level that can catch the regress
 - Without Stripe, every feature is available, with no lock, chip or Supporter mention. An E2E test checks it on the Docker images.
 - A lock stops creating or changing, never what already runs: scheduled messages still go out, saved thresholds and columns stay.
 - The server withholds locked data (a `teaser` instead) unless the rule says `serverEnforced: false`.
+- `coachTools` and coaching more than five athletes outside clubs are what the Coach plans sell (Coach: 15 athletes, Coach Pro: no limit), on the web only. Supporter is the athlete's plan and gives neither. Rights are the most generous of what is paid, of a running Coach trial (30 days, once per account, started by the coach or by the sixth athlete) and of what an earlier subscription keeps (`legacy_coaching`, founders): `effectiveEntitlements()`. Never lower a right of a running subscription.
+- A limit refuses the next addition only: athletes linked during a trial stay after it, and a club over its member limits (30 athletes and 3 staff when free, `club_subscription` for the Club plan) keeps everyone and keeps running.
+- The mobile apps sell Supporter only: they hide the locks of coach tools and name no Coach or Club plan (`purchaseChannel() !== 'stripe'`).
 - The Android app sells Supporter through Google Play Billing, as the iOS app does through the App Store: it never mentions a web price, a link to the web, or an offer it does not sell. While an instance cannot check Google Play purchases (`playStoreEnabled` is false), it sells nothing: it then hides locked entries and early access from non-Supporters, without mentioning Supporter.
 
 ## Git

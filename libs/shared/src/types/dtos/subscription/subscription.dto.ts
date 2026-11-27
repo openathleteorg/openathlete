@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { WEB_OFFERS } from '../../entitlements';
 import { Feature, featureAccessMapSchema } from '../../features';
 import {
   billingIntervalSchema,
@@ -40,6 +41,33 @@ export const currentSubscriptionDtoSchema = z.object({
   provider: billingProviderSchema.nullable(),
   /** Athletes the user may coach right now; null = unlimited */
   maxAthletes: z.number().nullable(),
+  /**
+   * Coaching on an instance that sells subscriptions; null where nothing is
+   * sold and nothing is limited
+   */
+  coaching: z
+    .object({
+      /** Athletes coached outside clubs: those the limit counts */
+      athletes: z.number().int(),
+      /**
+       * Subscribed before Coach went on sale: unlimited athletes and the
+       * coach tools for as long as that subscription runs
+       */
+      legacy: z.boolean(),
+      /** Coach and Coach Pro can be bought on the web: Stripe has their prices */
+      plansAvailable: z.boolean(),
+      /** The Coach trial: 30 days, free, without a card, once per account */
+      trial: z.object({
+        status: z.enum(['available', 'running', 'over']),
+        endsAt: z.date().nullable(),
+        /**
+         * It started on its own, when an athlete joined beyond the free
+         * limit, and the coach has not been told yet
+         */
+        unseen: z.boolean(),
+      }),
+    })
+    .nullable(),
   /** The instance sells subscriptions (Stripe is configured) */
   billingEnabled: z.boolean(),
   /** The iOS app can sell subscriptions (App Store purchases are configured) */
@@ -167,11 +195,16 @@ export const offerSourceSchema = z
  * Create checkout session DTO
  */
 export const createCheckoutSessionDtoSchema = z.object({
-  /** Supporter is the only offer for sale; interval and tier pick its price */
+  /**
+   * What is bought: Supporter when absent. Already subscribed: the offer to
+   * move to, with proration
+   */
+  offer: z.enum(WEB_OFFERS).optional(),
+  /** Interval and tier pick the offer's price */
   interval: billingIntervalSchema,
   /**
-   * Price of the chosen Supporter tier for the interval, in cents. Defaults
-   * to the lowest tier. Already a Supporter: the tier to move to.
+   * Price of the chosen tier of the offer for the interval, in cents.
+   * Defaults to the lowest tier. Already subscribed: the tier to move to.
    */
   amountCents: z.number().int().positive().optional(),
   /**

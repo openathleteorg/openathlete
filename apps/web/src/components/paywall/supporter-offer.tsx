@@ -35,7 +35,6 @@ import { toast } from 'sonner';
 
 import {
   BillingInterval,
-  FREE_PLAN_MAX_ATHLETES,
   Feature,
   ONCE_PAYMENT_MONTHS,
   SubscriptionPlan,
@@ -51,11 +50,6 @@ type OfferProps = {
   analyticsSource: string;
   /** The locked feature whose paywall shows the offer */
   feature?: Feature;
-  /**
-   * Shown to someone who coaches: until the Coach offer is on sale,
-   * Supporter lifts the athlete limit and opens the coach tools
-   */
-  coach?: boolean;
   className?: string;
 };
 
@@ -215,14 +209,8 @@ function GiveMore({
 }
 
 /** Why Supporter exists, then what it unlocks: the hosted AI first */
-function SupporterPerks({ coach }: { coach?: boolean }) {
-  const perks = [
-    m.supporter_perk_ai(),
-    ...(coach
-      ? [m.supporter_perk_coach({ count: FREE_PLAN_MAX_ATHLETES })]
-      : []),
-    m.supporter_perk_more(),
-  ];
+function SupporterPerks() {
+  const perks = [m.supporter_perk_ai(), m.supporter_perk_more()];
   return (
     <div className="space-y-3">
       <p className="text-sm text-pretty text-muted-foreground">
@@ -243,7 +231,6 @@ function SupporterPerks({ coach }: { coach?: boolean }) {
 function StripeSupporterOffer({
   analyticsSource,
   feature,
-  coach,
   className,
 }: OfferProps) {
   const posthog = usePostHog();
@@ -319,7 +306,7 @@ function StripeSupporterOffer({
   return (
     <div className={cn('space-y-5 rounded-lg border p-5', className)}>
       <OfferHeader />
-      <SupporterPerks coach={coach} />
+      <SupporterPerks />
       <div className="space-y-2">
         <OptionCards
           value={interval}
@@ -459,7 +446,6 @@ function StoreSupporterOffer({
   store,
   analyticsSource,
   feature,
-  coach,
   className,
 }: OfferProps & { store: StoreChannel }) {
   const posthog = usePostHog();
@@ -559,7 +545,7 @@ function StoreSupporterOffer({
   return (
     <div className={cn('space-y-5 rounded-lg border p-5', className)}>
       <OfferHeader />
-      <SupporterPerks coach={coach} />
+      <SupporterPerks />
       <div className="space-y-2">
         <OptionCards
           value={interval}

@@ -3,6 +3,7 @@ import { Global, Module, forwardRef } from '@nestjs/common';
 import { SubscriptionModule } from '../subscription/subscription.module';
 import { EmailPreferencesController } from './controllers/email-preferences.controller';
 import { ResendWebhookController } from './controllers/resend-webhook.controller';
+import { CoachTrialScheduler } from './lifecycle/coach-trial.scheduler';
 import { LifecycleEmailScheduler } from './lifecycle/lifecycle-email.scheduler';
 import {
   EmailTransportService,
@@ -26,6 +27,7 @@ import { WeeklyEmailService } from './weekly/weekly-email.service';
     PushNotificationService,
     TrainingReminderScheduler,
     LifecycleEmailScheduler,
+    CoachTrialScheduler,
     MetricThresholdScheduler,
     WeeklyEmailService,
   ],

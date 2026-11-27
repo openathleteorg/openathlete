@@ -33,7 +33,6 @@ import {
   ClubMemberParamsDto,
   ClubSummaryDto,
   CreateClubDto,
-  Feature,
   InviteToClubDto,
   InviteToClubResultDto,
   RotateClubJoinLinkDto,
@@ -41,6 +40,7 @@ import {
   UpdateClubDto,
   UpdateClubJoinLinksDto,
   UpdateClubMemberDto,
+  clubHasRoom,
   clubIdParamsSchema,
   clubInvitationParamsSchema,
   clubJoinCodeParamsSchema,
@@ -84,11 +84,16 @@ export class ClubController {
     private readonly features: FeatureAccessService,
   ) {}
 
-  /** Whether the club may grow: new members and sessions need a Supporter owner */
+  /** The club with its members against the limits of its plan */
   private async withOpenness(club: ClubDetailCore): Promise<ClubDetailDto> {
+    const capacity = await this.features.clubCapacity(club.clubId);
     return {
       ...club,
-      acceptsMembers: await this.features.clubIsOpen(club.clubId),
+      capacity,
+      // Read by the apps installed before the limits
+      acceptsMembers:
+        capacity === null ||
+        clubHasRoom(capacity.plan, 'athlete', capacity.athletes),
     };
   }
 
@@ -113,8 +118,7 @@ export class ClubController {
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(createClubDtoSchema)) body: CreateClubDto,
   ): Promise<ClubSummaryDto> {
-    // Owning a club is a Supporter perk; members and staff join for free
-    await this.features.assert(user.userId, Feature.CLUBS);
+    // Free for everyone: a club is limited by its members, not its owner
     return this.clubs.create(user.userId, body);
   }
 
@@ -183,6 +187,11 @@ export class ClubController {
     @Body(new ZodValidationPipe(updateClubMemberDtoSchema))
     body: UpdateClubMemberDto,
   ): Promise<ClubDetailDto> {
+    await this.features.assertRoleChangeHasRoom(
+      params.clubId,
+      params.userId,
+      body.role,
+    );
     return this.withOpenness(
       await this.clubs.updateMemberRole(
         user.userId,
@@ -260,7 +269,6 @@ export class ClubController {
     @Body(new ZodValidationPipe(updateClubJoinLinksDtoSchema))
     body: UpdateClubJoinLinksDto,
   ): Promise<ClubJoinLinksDto> {
-    await this.features.assertClubOpen(params.clubId);
     return this.joinLinks.updateLinks(user.userId, params.clubId, body);
   }
 
@@ -280,7 +288,11 @@ export class ClubController {
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(inviteToClubDtoSchema)) body: InviteToClubDto,
   ): Promise<InviteToClubResultDto> {
-    await this.features.assertClubOpen(params.clubId);
+    // A full club is told at once, not one refused link at a time
+    await this.features.assertClubHasRoom(
+      params.clubId,
+      body.role === 'ATHLETE' ? 'athlete' : 'staff',
+    );
     return this.invitations.invite(user.userId, params.clubId, body);
   }
 
@@ -308,7 +320,6 @@ export class ClubController {
     @Param(new ZodValidationPipe(clubInvitationParamsSchema))
     params: ClubInvitationParamsDto,
   ): Promise<void> {
-    await this.features.assertClubOpen(params.clubId);
     await this.invitations.resend(
       user.userId,
       params.clubId,
@@ -347,7 +358,6 @@ export class ClubController {
     @Body(new ZodValidationPipe(rotateClubJoinLinkDtoSchema))
     body: RotateClubJoinLinkDto,
   ): Promise<ClubJoinLinksDto> {
-    await this.features.assertClubOpen(params.clubId);
     return this.joinLinks.rotate(user.userId, params.clubId, body.kind);
   }
 }

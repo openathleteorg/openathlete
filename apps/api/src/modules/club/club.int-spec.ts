@@ -32,18 +32,26 @@ describe('clubs (PostgreSQL)', () => {
   let groups: AthleteGroupService;
   let invitations: ClubInvitationService;
   const emit = jest.fn();
+  const billing = { billingEnabled: false };
+  let features: FeatureAccessService;
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
     clubs = new ClubService(prisma);
+    // The real rules of club capacity; billing is off unless a test sells
+    features = new FeatureAccessService(
+      {} as never,
+      billing as StripeService,
+      prisma,
+      { get: () => undefined } as never,
+    );
     joinLinks = new ClubJoinLinkService(
       prisma,
       {
         get: () => 'http://localhost',
       } as unknown as ConfigService<ApiEnvSchemaType, true>,
-      // An instance without billing: every club takes members
-      { clubIsOpen: async () => true } as unknown as FeatureAccessService,
+      features,
     );
     groups = new AthleteGroupService(prisma);
     invitations = new ClubInvitationService(
@@ -67,6 +75,7 @@ describe('clubs (PostgreSQL)', () => {
     await prisma.$executeRawUnsafe(
       `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
     );
+    billing.billingEnabled = false;
   });
 
   const signUp = async (name: string, roles: ('ATHLETE' | 'COACH')[]) => {
@@ -475,6 +484,147 @@ describe('clubs (PostgreSQL)', () => {
       await deleteAccount(owner.userId);
       expect(await prisma.club.count({ where: { clubId } })).toBe(0);
       expect(await links()).toEqual([`${coach.userId}>${ana.athleteId}@null`]);
+    });
+  });
+  describe('member limits, on an instance that sells subscriptions', () => {
+    /** A club with its owner and a number of athlete members */
+    const clubOf = async (athletes: number) => {
+      const owner = await signUp('owner', ['COACH']);
+      const { clubId } = await clubs.create(owner.userId, { name: 'Club' });
+      for (let i = 0; i < athletes; i++) {
+        const member = await signUp(`member${i}`, ['ATHLETE']);
+        await prisma.clubMember.create({
+          data: { clubId, userId: member.userId, role: 'ATHLETE' },
+        });
+      }
+      const tokens = await joinLinks.getLinks(owner.userId, clubId);
+      billing.billingEnabled = true;
+      return { clubId, owner, ...tokens };
+    };
+    const athletesOf = (clubId: number) =>
+      prisma.clubMember.count({ where: { clubId, role: 'ATHLETE' } });
+
+    it('takes the thirtieth athlete of a free club and refuses the next', async () => {
+      const { clubId, athlete } = await clubOf(29);
+      const last = await signUp('last', ['ATHLETE']);
+      const late = await signUp('late', ['ATHLETE']);
+
+      expect(
+        (await joinLinks.getPublicInfo(athlete.token)).acceptsMembers,
+      ).toBe(true);
+      await joinLinks.accept(last.userId, athlete.token);
+      expect(await athletesOf(clubId)).toBe(30);
+
+      expect(
+        (await joinLinks.getPublicInfo(athlete.token)).acceptsMembers,
+      ).toBe(false);
+      await expect(
+        joinLinks.accept(late.userId, athlete.token),
+      ).rejects.toMatchObject({ response: { code: 'CLUB_CLOSED' } });
+      expect(await athletesOf(clubId)).toBe(30);
+      // A member opening the link again is still welcome
+      expect(
+        (await joinLinks.accept(last.userId, athlete.token)).alreadyMember,
+      ).toBe(true);
+    });
+
+    it('gives the last place to one of two athletes joining together', async () => {
+      const { clubId, athlete } = await clubOf(29);
+      const [a, b] = [
+        await signUp('a', ['ATHLETE']),
+        await signUp('b', ['ATHLETE']),
+      ];
+      const results = await Promise.allSettled([
+        joinLinks.accept(a.userId, athlete.token),
+        joinLinks.accept(b.userId, athlete.token),
+      ]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(await athletesOf(clubId)).toBe(30);
+    });
+
+    it('counts the staff apart: three people, the owner included', async () => {
+      const { clubId, staff, athlete } = await clubOf(0);
+      const [second, third, fourth] = [
+        await signUp('second', ['COACH']),
+        await signUp('third', ['COACH']),
+        await signUp('fourth', ['COACH']),
+      ];
+      await joinLinks.accept(second.userId, staff.token);
+      await joinLinks.accept(third.userId, staff.token);
+      await expect(
+        joinLinks.accept(fourth.userId, staff.token),
+      ).rejects.toMatchObject({ response: { code: 'CLUB_CLOSED' } });
+      // A full staff does not stop athletes from joining
+      await joinLinks.accept(fourth.userId, athlete.token);
+      expect(await features.clubCapacity(clubId)).toEqual({
+        plan: 'free',
+        athletes: 1,
+        maxAthletes: 30,
+        staff: 3,
+        maxStaff: 3,
+      });
+      // ...nor may an athlete be promoted into a full staff
+      await expect(
+        features.assertRoleChangeHasRoom(clubId, fourth.userId, 'COACH'),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'CLUB_MEMBER_LIMIT_REACHED',
+          kind: 'staff',
+          limit: 3,
+        },
+      });
+      // A change within the staff adds nobody
+      await expect(
+        features.assertRoleChangeHasRoom(clubId, second.userId, 'ADMIN'),
+      ).resolves.toBeUndefined();
+    });
+
+    it('never closes a club already over the limit: everyone stays, only newcomers wait', async () => {
+      const { clubId, athlete } = await clubOf(34);
+      const late = await signUp('late', ['ATHLETE']);
+      await expect(
+        joinLinks.accept(late.userId, athlete.token),
+      ).rejects.toMatchObject({ response: { code: 'CLUB_CLOSED' } });
+      expect(await athletesOf(clubId)).toBe(34);
+    });
+
+    it('takes more with the Club plan, for as long as it runs', async () => {
+      const { clubId, athlete } = await clubOf(30);
+      const [a, b] = [
+        await signUp('a', ['ATHLETE']),
+        await signUp('b', ['ATHLETE']),
+      ];
+      await prisma.clubSubscription.create({
+        data: {
+          clubId,
+          status: 'active',
+          currentPeriodEnd: new Date(Date.now() + 86_400_000),
+        },
+      });
+      await joinLinks.accept(a.userId, athlete.token);
+      expect(await features.clubCapacity(clubId)).toMatchObject({
+        plan: 'club',
+        athletes: 31,
+        maxAthletes: 150,
+        maxStaff: null,
+      });
+
+      // Granted until a day that has passed: the free limits again
+      await prisma.clubSubscription.update({
+        where: { clubId },
+        data: { currentPeriodEnd: new Date(Date.now() - 86_400_000) },
+      });
+      await expect(
+        joinLinks.accept(b.userId, athlete.token),
+      ).rejects.toMatchObject({ response: { code: 'CLUB_CLOSED' } });
+      expect(await athletesOf(clubId)).toBe(31);
+    });
+
+    it('deletes the Club plan with its club', async () => {
+      const { clubId, owner } = await clubOf(1);
+      await prisma.clubSubscription.create({ data: { clubId } });
+      await clubs.delete(owner.userId, clubId);
+      expect(await prisma.clubSubscription.count()).toBe(0);
     });
   });
 });

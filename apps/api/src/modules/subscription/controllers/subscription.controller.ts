@@ -11,6 +11,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   NotFoundException,
   Optional,
   Param,
@@ -80,10 +81,17 @@ import { GooglePlayService } from '../google/google-play.service';
 import { FeatureAccessService } from '../services/feature-access.service';
 import { oncePaymentLapsed } from '../services/once-payment';
 import { StripeService } from '../services/stripe.service';
-import { SubscriptionService } from '../services/subscription.service';
+import {
+  OFFER_OF_PLAN,
+  PLAN_OF_OFFER,
+  SubscriptionService,
+} from '../services/subscription.service';
 import { SupportCampaignService } from '../services/support-campaign.service';
 import { TransparencyService } from '../services/transparency.service';
-import { billingEventProperties } from '../subscription-events';
+import {
+  billingEventProperties,
+  coachTrialConverted,
+} from '../subscription-events';
 
 @ApiTags('Subscription')
 @Controller('subscription')
@@ -292,6 +300,7 @@ export class SubscriptionController {
       isFounder: subscription.isFounder,
       provider: subscription.provider as CurrentSubscriptionDto['provider'],
       maxAthletes: await this.subscriptionService.getMaxAthletesForUser(userId),
+      coaching: await this.subscriptionService.coachingOf(subscription),
       billingEnabled: this.stripeService.billingEnabled,
       appStoreEnabled: this.appleStoreService.enabled,
       playStoreEnabled: this.googlePlayService.enabled,
@@ -564,11 +573,56 @@ export class SubscriptionController {
     }
   }
 
+  @Post('coach-trial')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Start the Coach trial',
+    description:
+      'Thirty days of the Coach offer (up to 15 athletes, the coach tools), free and without a card, once per account. It also starts on its own when an athlete joins a coach beyond the free limit.',
+  })
+  @ApiResponse({ status: 200, description: 'The subscription, trial running' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'COACH_TRIAL_USED (the account had its trial); COACH_TRIAL_NOT_NEEDED (it already has the coach tools)',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'The instance sells nothing: nothing is limited',
+  })
+  async startCoachTrial(
+    @JwtUser() user: AuthUser,
+  ): Promise<CurrentSubscriptionDto> {
+    if (!this.stripeService.billingEnabled) {
+      throw new ServiceUnavailableException('BILLING_DISABLED');
+    }
+    const subscription = await this.subscriptionService.startCoachTrial(
+      user.userId,
+    );
+    await this.analytics?.capture(user.userId, 'coach_trial_started', {
+      automatic: false,
+    });
+    return this.toCurrentSubscriptionDto(subscription, user.userId);
+  }
+
+  @Post('coach-trial/seen')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'The coach was told their trial started',
+    description:
+      'A trial that started on its own (an athlete joined beyond the free limit) is announced once, at the coach’s next visit.',
+  })
+  @ApiResponse({ status: 204, description: 'Recorded' })
+  async markCoachTrialSeen(@JwtUser() user: AuthUser): Promise<void> {
+    await this.subscriptionService.markCoachTrialSeen(user.userId);
+  }
+
   @Post('checkout')
   @ApiOperation({
-    summary: 'Become a Supporter, or change tier or billing interval',
+    summary:
+      'Subscribe to Supporter, Coach or Coach Pro, or change offer, tier or billing interval',
     description:
-      'Creates a Stripe checkout session for Supporter: a subscription at the chosen tier, billed monthly or yearly (no trial), or a one-time payment (interval once). Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who is already a Supporter moves to the tier and interval immediately, with proration, and gets the success URL back.',
+      'Creates a Stripe checkout session for the offer (Supporter when absent): a subscription at the chosen tier, billed monthly or yearly, or for Supporter a one-time payment (interval once). Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who already subscribes moves to the offer, tier and interval immediately, with proration, and gets the success URL back.',
   })
   @ApiBody({
     description: 'Checkout session creation data',
@@ -672,11 +726,11 @@ export class SubscriptionController {
     @Body(new ZodValidationPipe(createCheckoutSessionDtoSchema))
     dto: CreateCheckoutSessionDto,
   ) {
-    const amountCents =
-      dto.amountCents ?? featuredPrice(Offer.SUPPORTER, dto.interval);
+    const offer = dto.offer ?? Offer.SUPPORTER;
+    const amountCents = dto.amountCents ?? featuredPrice(offer, dto.interval);
     if (
       amountCents === null ||
-      !isTierPrice(Offer.SUPPORTER, dto.interval, amountCents)
+      !isTierPrice(offer, dto.interval, amountCents)
     ) {
       throw new BadRequestException('UNKNOWN_TIER');
     }
@@ -704,17 +758,20 @@ export class SubscriptionController {
       (currentSubscription.status === SubscriptionStatus.active ||
         currentSubscription.status === SubscriptionStatus.trialing)
     ) {
-      const updatedSubscription = await this.stripeService.changeSupporterPrice(
-        currentSubscription.stripeSubscriptionId,
-        dto.interval,
-        amountCents,
-        dto.acceptTerms === true,
-      );
+      const updatedSubscription =
+        await this.stripeService.changeSubscriptionPrice(
+          currentSubscription.stripeSubscriptionId,
+          dto.interval,
+          amountCents,
+          dto.acceptTerms === true,
+          offer,
+        );
       await this.subscriptionService.updateSubscriptionFromWebhook(
         updatedSubscription,
       );
       await this.analytics?.send(user.userId, 'subscription_changed', {
-        offer: Offer.SUPPORTER,
+        offer,
+        previous_offer: OFFER_OF_PLAN[currentSubscription.plan],
         amount_cents: amountCents,
         interval: dto.interval,
         provider: 'stripe',
@@ -722,6 +779,21 @@ export class SubscriptionController {
         previous_amount_cents: currentSubscription.amountCents,
         previous_interval: currentSubscription.billingInterval,
       });
+      // A Supporter who tried Coach and moves to it
+      if (
+        coachTrialConverted({
+          plan: PLAN_OF_OFFER[offer],
+          coachTrialUsedAt: currentSubscription.coachTrialUsedAt,
+        }) &&
+        !coachTrialConverted(currentSubscription)
+      ) {
+        await this.analytics?.send(user.userId, 'coach_trial_converted', {
+          offer,
+          amount_cents: amountCents,
+          interval: dto.interval,
+          provider: 'stripe',
+        });
+      }
       // No checkout needed: back to the app
       return { sessionId: null, url: dto.successUrl };
     }
@@ -752,10 +824,12 @@ export class SubscriptionController {
       dto.cancelUrl,
       { source: dto.source, feature: dto.feature },
       userRecord.language as EmailLanguage,
+      offer,
     );
 
     // Sent from here: the redirect to Stripe often cuts off the browser's event
     await this.analytics?.capture(user.userId, 'checkout_started', {
+      offer,
       interval: dto.interval,
       amount_cents: amountCents,
       feature: dto.feature ?? null,

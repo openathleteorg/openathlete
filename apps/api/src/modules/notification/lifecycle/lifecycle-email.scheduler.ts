@@ -16,6 +16,7 @@ import {
   Offer,
   BillingInterval as OfferInterval,
   TERMS_OF_SALE_VERSION,
+  isPaidPlan,
   supportCampaignWindow,
   tierPrices,
 } from '@openathlete/shared';
@@ -94,7 +95,7 @@ function hasSupporterRights(
 ): boolean {
   if (
     !subscription ||
-    subscription.plan !== SubscriptionPlan.SUPPORTER ||
+    !isPaidPlan(subscription.plan) ||
     !ACTIVE_STATUSES.includes(subscription.status)
   ) {
     return false;
@@ -273,7 +274,8 @@ export class LifecycleEmailScheduler {
     const { date, hour } = zonedClock(now, validTimeZone(user.timeZone));
     const athleteId = user.athlete.athleteId;
     const subscription = user.subscription;
-    const supporter = subscription?.plan === SubscriptionPlan.SUPPORTER;
+    // Coach and Coach Pro include Supporter: one paid plan or another
+    const supporter = subscription != null && isPaidPlan(subscription.plan);
     // A one-time payment has its own end and its own emails: it is never
     // "cancelled", and it stops giving rights with its months, whatever
     // its status says until the job that settles it passes
@@ -552,7 +554,8 @@ export class LifecycleEmailScheduler {
         // A commercial line: only on an instance that sells, to those who
         // asked for news (CNIL), and never to someone already subscribed
         const subscribed =
-          user.subscription?.plan === SubscriptionPlan.SUPPORTER &&
+          isPaidPlan(user.subscription?.plan) &&
+          user.subscription != null &&
           ACTIVE_STATUSES.includes(user.subscription.status) &&
           !oncePaymentLapsed(user.subscription, now);
         const supporters =
@@ -673,7 +676,10 @@ export class LifecycleEmailScheduler {
           : buildSupporterOnceEndedEmail(props);
       }
 
-      // Their own schedule, on Mondays (WeeklyEmailService)
+      // Their own schedules: Mondays (WeeklyEmailService), and the Coach
+      // trial's days (CoachTrialScheduler)
+      case LifecycleEmailKind.COACH_TRIAL_STARTED:
+      case LifecycleEmailKind.COACH_TRIAL_ENDING:
       case LifecycleEmailKind.WEEKLY_RECAP:
       case LifecycleEmailKind.COACH_WEEKLY:
         throw new Error(`${next.kind} is not sent from this sequence`);

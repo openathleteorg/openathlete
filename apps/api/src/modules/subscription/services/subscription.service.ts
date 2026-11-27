@@ -24,13 +24,21 @@ import {
   SubscriptionStatus,
 } from '@openathlete/database';
 import {
+  ATHLETE_LIMIT_REACHED_ERROR,
   BillingInterval,
+  COACH_TRIAL_DAYS,
+  COACH_TRIAL_ENTITLEMENTS,
+  COACH_TRIAL_USED_ERROR,
+  CurrentSubscriptionDto,
   Offer,
   OfferEntitlements,
   SubscriptionPlan,
+  WEB_OFFERS,
+  WebOffer,
   appleSupporterProduct,
-  entitlementsOf,
+  effectiveEntitlements,
   googleSupporterProduct,
+  stripePricesOf,
 } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
@@ -81,6 +89,71 @@ export function appleSubscriptionFields(
       cancelAtPeriodEnd: renewalInfo.autoRenewStatus === AutoRenewStatus.OFF,
     }),
   };
+}
+
+export const OFFER_OF_PLAN: Record<PrismaSubscriptionPlan, Offer> = {
+  [PrismaSubscriptionPlan.FREE]: Offer.FREE,
+  [PrismaSubscriptionPlan.SUPPORTER]: Offer.SUPPORTER,
+  [PrismaSubscriptionPlan.COACH]: Offer.COACH,
+  [PrismaSubscriptionPlan.COACH_PRO]: Offer.COACH_PRO,
+};
+
+/** The plans someone pays for: all give the Supporter perks */
+export const PAID_PRISMA_PLANS: PrismaSubscriptionPlan[] = [
+  PrismaSubscriptionPlan.SUPPORTER,
+  PrismaSubscriptionPlan.COACH,
+  PrismaSubscriptionPlan.COACH_PRO,
+];
+
+export const PLAN_OF_OFFER: Record<WebOffer, PrismaSubscriptionPlan> = {
+  [Offer.SUPPORTER]: PrismaSubscriptionPlan.SUPPORTER,
+  [Offer.COACH]: PrismaSubscriptionPlan.COACH,
+  [Offer.COACH_PRO]: PrismaSubscriptionPlan.COACH_PRO,
+};
+
+/**
+ * The plan a Stripe price sells, from its lookup key (coach_1200_month).
+ * A price without one of ours is Supporter: the prices from before the
+ * lookup keys, and the old prices founders still pay.
+ */
+export function planOfStripePrice(
+  lookupKey: string | null | undefined,
+): PrismaSubscriptionPlan {
+  const offer = WEB_OFFERS.find((candidate) =>
+    stripePricesOf(candidate).some((price) => price.lookupKey === lookupKey),
+  );
+  return PLAN_OF_OFFER[offer ?? Offer.SUPPORTER];
+}
+
+/** Serializes letting a coach take one more athlete, and starting a trial */
+const COACH_TRIAL_LOCK = 7_306;
+
+/**
+ * Athletes joining a coach together queue on the lock: they wait for their
+ * turn rather than fail on Prisma's two seconds.
+ */
+const ADMISSION_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A trial starting now: used for good, running for COACH_TRIAL_DAYS */
+function coachTrialPeriod(now: Date) {
+  return {
+    coachTrialUsedAt: now,
+    coachTrialEndsAt: new Date(now.getTime() + COACH_TRIAL_DAYS * DAY_MS),
+  };
+}
+
+/** The refusal the apps turn into the Coach offer, or a word to the athlete */
+export function athleteLimitReached(limit: number): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    code: ATHLETE_LIMIT_REACHED_ERROR,
+    limit,
+    // The apps installed before the code existed read this sentence
+    message:
+      'Coach has reached the maximum number of athletes for their subscription plan',
+  });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -206,6 +279,31 @@ export function keepsFounder(
   return true;
 }
 
+/**
+ * The rights an earlier subscription keeps while it runs: a founder's, and
+ * the coaching rights Supporter gave before Coach went on sale. Both end
+ * with the subscription, and a new one starts without them.
+ */
+export function keepsEarlierRights(
+  existing: Pick<
+    Subscription,
+    | 'isFounder'
+    | 'legacyCoaching'
+    | 'stripeSubscriptionId'
+    | 'appleOriginalTransactionId'
+  > | null,
+  next: Parameters<typeof keepsFounder>[1],
+): { isFounder: boolean; legacyCoaching: boolean } {
+  return {
+    isFounder: keepsFounder(existing, next),
+    // The same rule, on its own flag
+    legacyCoaching: keepsFounder(
+      existing && { ...existing, isFounder: existing.legacyCoaching },
+      next,
+    ),
+  };
+}
+
 @Injectable()
 export class SubscriptionService {
   private readonly logger = new Logger(SubscriptionService.name);
@@ -215,11 +313,14 @@ export class SubscriptionService {
     private readonly stripeService: StripeService,
   ) {}
 
-  /** People whose Supporter subscription is running, the App Store's included */
+  /**
+   * People whose paid subscription is running, whatever the plan and the
+   * store: all of them support the project.
+   */
   async countSupporters(now = new Date()): Promise<number> {
     return this.prisma.subscription.count({
       where: {
-        plan: PrismaSubscriptionPlan.SUPPORTER,
+        plan: { in: PAID_PRISMA_PLANS },
         status: {
           in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
         },
@@ -274,7 +375,7 @@ export class SubscriptionService {
     const subscriptions = await this.prisma.subscription.findMany({
       where: {
         userId: { in: [...known] },
-        plan: PrismaSubscriptionPlan.SUPPORTER,
+        plan: { in: PAID_PRISMA_PLANS },
         showSupporterBadge: true,
       },
     });
@@ -445,7 +546,7 @@ export class SubscriptionService {
       ...fields,
       stripeCustomerId: customerId,
       stripeSubscriptionId: stripeSubscription.id,
-      isFounder: keepsFounder(existing, {
+      ...keepsEarlierRights(existing, {
         status: fields.status,
         stripeSubscriptionId: stripeSubscription.id,
       }),
@@ -533,9 +634,12 @@ export class SubscriptionService {
         trialEnd: null,
         cancelAtPeriodEnd: false,
         stripeCustomerId: payment.customerId,
-        // No subscription behind it; a founder's rights went with theirs
+        // No subscription behind it; a founder's rights went with theirs.
+        // The coaching rights of a one-time support bought before Coach
+        // went on sale last for as long as it is extended without a gap
         stripeSubscriptionId: null,
         isFounder: false,
+        legacyCoaching: running?.legacyCoaching ?? false,
       };
       const subscription = await tx.subscription.upsert({
         where: { userId },
@@ -667,7 +771,7 @@ export class SubscriptionService {
         where: { subscriptionId: existing.subscriptionId },
         data: {
           ...fields,
-          isFounder: keepsFounder(existing, { status: fields.status }),
+          ...keepsEarlierRights(existing, { status: fields.status }),
         },
       });
     }
@@ -706,7 +810,7 @@ export class SubscriptionService {
       seconds != null ? new Date(seconds * 1000) : null;
     const price = item?.price;
     return {
-      plan: PrismaSubscriptionPlan.SUPPORTER,
+      plan: planOfStripePrice(price?.lookup_key),
       provider: BillingProvider.stripe,
       billingInterval: this.billingIntervalOf(price),
       // Founders keep the price they subscribed at, whatever it was
@@ -802,10 +906,19 @@ export class SubscriptionService {
 
   /** The offer a subscription gives right now. */
   offerOf(subscription: Subscription, now = new Date()): Offer {
-    return this.isEntitled(subscription, now) &&
-      subscription.plan === PrismaSubscriptionPlan.SUPPORTER
-      ? Offer.SUPPORTER
-      : Offer.FREE;
+    if (!this.isEntitled(subscription, now)) return Offer.FREE;
+    return OFFER_OF_PLAN[subscription.plan];
+  }
+
+  /** Whether the user's Coach trial is running */
+  coachTrialRunning(
+    subscription: Pick<Subscription, 'coachTrialEndsAt'>,
+    now = new Date(),
+  ): boolean {
+    return (
+      subscription.coachTrialEndsAt !== null &&
+      subscription.coachTrialEndsAt > now
+    );
   }
 
   /** What a subscription gives right now, founders' rights included. */
@@ -813,8 +926,12 @@ export class SubscriptionService {
     subscription: Subscription,
     now = new Date(),
   ): OfferEntitlements {
-    const offer = this.offerOf(subscription, now);
-    return entitlementsOf(offer, subscription.isFounder);
+    return effectiveEntitlements({
+      offer: this.offerOf(subscription, now),
+      isFounder: subscription.isFounder,
+      legacyCoaching: subscription.legacyCoaching,
+      coachTrial: this.coachTrialRunning(subscription, now),
+    });
   }
 
   /** The offer and founder status of a user, for their AI allowance. */
@@ -832,6 +949,130 @@ export class SubscriptionService {
   /**
    * Check if user can add more athletes
    */
+  /** Athletes the user coaches outside clubs: those a plan's limit counts */
+  coachedAthletes(userId: number): Promise<number> {
+    return this.prisma.coachAthlete.count({ where: { userId, clubId: null } });
+  }
+
+  /**
+   * Lets a coach take one more athlete, or throws ATHLETE_LIMIT_REACHED.
+   * A coach who never tried Coach is not refused at the free limit: their
+   * trial starts, once per account. The lock makes two athletes joining
+   * together start one trial, and count each other.
+   */
+  async admitAthlete(
+    userId: number,
+    now = new Date(),
+  ): Promise<{ trialStarted: boolean }> {
+    // Nothing is sold without billing, so nothing is limited
+    if (!this.stripeService.billingEnabled) return { trialStarted: false };
+    await this.getOrCreateSubscription(userId);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COACH_TRIAL_LOCK}::int, ${userId}::int)`;
+      const subscription = await tx.subscription.findUniqueOrThrow({
+        where: { userId },
+      });
+      const limit = this.entitlements(subscription, now).maxCoachedAthletes;
+      if (limit === null) return { trialStarted: false };
+      const count = await tx.coachAthlete.count({
+        where: { userId, clubId: null },
+      });
+      if (count < limit) return { trialStarted: false };
+      const trialLimit = COACH_TRIAL_ENTITLEMENTS.maxCoachedAthletes;
+      if (
+        subscription.coachTrialUsedAt === null &&
+        (trialLimit === null || count < trialLimit)
+      ) {
+        await tx.subscription.update({
+          where: { userId },
+          // Not seen yet: the coach is told at their next visit
+          data: { ...coachTrialPeriod(now), coachTrialSeenAt: null },
+        });
+        return { trialStarted: true };
+      }
+      throw athleteLimitReached(limit);
+    }, ADMISSION_TRANSACTION);
+  }
+
+  /**
+   * Starts the Coach trial at the coach's request. Throws COACH_TRIAL_USED
+   * when the account had its trial, and COACH_TRIAL_NOT_NEEDED when it
+   * already has what the trial gives.
+   */
+  async startCoachTrial(
+    userId: number,
+    now = new Date(),
+  ): Promise<Subscription> {
+    await this.getOrCreateSubscription(userId);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COACH_TRIAL_LOCK}::int, ${userId}::int)`;
+      const subscription = await tx.subscription.findUniqueOrThrow({
+        where: { userId },
+      });
+      if (subscription.coachTrialUsedAt !== null) {
+        throw new ConflictException(COACH_TRIAL_USED_ERROR);
+      }
+      if (this.entitlements(subscription, now).coachTools) {
+        throw new ConflictException('COACH_TRIAL_NOT_NEEDED');
+      }
+      return tx.subscription.update({
+        where: { userId },
+        // Started by the coach: nothing to tell them later
+        data: { ...coachTrialPeriod(now), coachTrialSeenAt: now },
+      });
+    });
+  }
+
+  /** The coach was told of the trial that started on its own */
+  async markCoachTrialSeen(userId: number, now = new Date()): Promise<void> {
+    await this.prisma.subscription.updateMany({
+      where: {
+        userId,
+        coachTrialUsedAt: { not: null },
+        coachTrialSeenAt: null,
+      },
+      data: { coachTrialSeenAt: now },
+    });
+  }
+
+  /** Coaching as the app shows it; null where nothing is sold */
+  async coachingOf(
+    subscription: Subscription,
+    now = new Date(),
+  ): Promise<CurrentSubscriptionDto['coaching']> {
+    if (!this.stripeService.billingEnabled) return null;
+    const running = this.coachTrialRunning(subscription, now);
+    return {
+      athletes: await this.coachedAthletes(subscription.userId),
+      legacy:
+        this.isEntitled(subscription, now) &&
+        subscription.plan !== PrismaSubscriptionPlan.FREE &&
+        (subscription.legacyCoaching || subscription.isFounder),
+      plansAvailable: this.stripeService.sellsCoachPlans,
+      trial: {
+        status: running
+          ? 'running'
+          : subscription.coachTrialUsedAt
+            ? 'over'
+            : 'available',
+        endsAt: subscription.coachTrialEndsAt,
+        unseen:
+          subscription.coachTrialUsedAt !== null &&
+          subscription.coachTrialSeenAt === null,
+      },
+    };
+  }
+
+  /**
+   * Trials that ended between two instants, for accounts that took no
+   * Coach plan since: what the hourly job reports, once each.
+   */
+  coachTrialsEndedBetween(from: Date, to: Date): Promise<Subscription[]> {
+    return this.prisma.subscription.findMany({
+      where: { coachTrialEndsAt: { gt: from, lte: to } },
+    });
+  }
+
   async canAddAthlete(userId: number): Promise<boolean> {
     const maxAthletes = await this.getMaxAthletesForUser(userId);
     if (maxAthletes === null) {
@@ -859,7 +1100,12 @@ export class SubscriptionService {
     const endsWithItsPeriod =
       subscription.provider === BillingProvider.apple ||
       subscription.provider === BillingProvider.google ||
-      subscription.billingInterval === PrismaBillingInterval.once;
+      subscription.billingInterval === PrismaBillingInterval.once ||
+      // Granted by hand until a day (grant-offer): nothing renews it
+      (subscription.provider === null &&
+        subscription.stripeSubscriptionId === null &&
+        subscription.plan !== PrismaSubscriptionPlan.FREE &&
+        subscription.currentPeriodEnd !== null);
     if (!endsWithItsPeriod) return active;
     return (
       active &&
@@ -1108,13 +1354,12 @@ export class SubscriptionService {
         ...fields,
         // The row is Google Play's now: nothing of another store remains
         stripeSubscriptionId: null,
-        isFounder:
-          subscription.googlePurchaseToken === purchaseToken
-            ? keepsFounder(subscription, { status: fields.status })
-            : keepsFounder(subscription, {
-                status: fields.status,
-                googlePurchaseToken: purchaseToken,
-              }),
+        ...(subscription.googlePurchaseToken === purchaseToken
+          ? keepsEarlierRights(subscription, { status: fields.status })
+          : keepsEarlierRights(subscription, {
+              status: fields.status,
+              googlePurchaseToken: purchaseToken,
+            })),
       },
     });
   }
@@ -1144,7 +1389,7 @@ export class SubscriptionService {
       ? { cancelAtPeriodEnd: fields.cancelAtPeriodEnd }
       : {
           ...fields,
-          isFounder: keepsFounder(subscription, {
+          ...keepsEarlierRights(subscription, {
             status: fields.status,
             appleOriginalTransactionId: fields.appleOriginalTransactionId,
           }),

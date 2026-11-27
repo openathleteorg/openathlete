@@ -18,6 +18,8 @@ import {
   RECURRING_INTERVALS,
   RecurringInterval,
   TERMS_OF_SALE_VERSION,
+  WEB_OFFERS,
+  WebOffer,
   isTierPrice,
   stripeLookupKey,
   stripePricesOf,
@@ -45,8 +47,12 @@ function termsAcceptance(at: Date) {
   };
 }
 
-/** The offers sold through Stripe today; the others join when they go on sale */
-const SOLD_OFFERS = [Offer.SUPPORTER];
+/**
+ * The offers a user buys through Stripe. Each is sold once Stripe has its
+ * prices (scripts/stripe/setup-pricing.ts); the Club plan has its own
+ * checkout, for the club.
+ */
+const SOLD_OFFERS: readonly Offer[] = WEB_OFFERS;
 
 /** How long a catalogue with a price missing is kept before asking again */
 const INCOMPLETE_CATALOG_TTL_MS = 10 * 60 * 1000;
@@ -202,9 +208,10 @@ export class StripeService implements OnApplicationBootstrap {
   }
 
   /**
-   * Create a checkout session for Supporter: a subscription, or a one-time
-   * payment that buys ONCE_PAYMENT_MONTHS and never renews. There is no
-   * trial: the free plan already has the whole app.
+   * Create a checkout session for an offer: a subscription, or for
+   * Supporter a one-time payment that buys ONCE_PAYMENT_MONTHS and never
+   * renews. Stripe runs no trial: the free plan already has the whole app,
+   * and the Coach trial needs no card, so it never comes here.
    */
   async createCheckoutSession(
     customerId: string,
@@ -214,8 +221,9 @@ export class StripeService implements OnApplicationBootstrap {
     cancelUrl: string,
     tracking: CheckoutTracking = {},
     language: EmailLanguage = 'EN',
+    offer: WebOffer = Offer.SUPPORTER,
   ): Promise<Stripe.Checkout.Session> {
-    const price = await this.priceIdFor(Offer.SUPPORTER, interval, amountCents);
+    const price = await this.priceIdFor(offer, interval, amountCents);
     // Stripe refuses empty metadata values: only what is known
     const origin = {
       ...(tracking.source && { source: tracking.source }),
@@ -402,6 +410,22 @@ export class StripeService implements OnApplicationBootstrap {
     );
   }
 
+  /**
+   * Whether Coach and Coach Pro can be bought: Stripe has every price of
+   * both. Like sellsOncePayment, it answers from the last catalogue read.
+   */
+  get sellsCoachPlans(): boolean {
+    if (!this.client) return false;
+    if (Date.now() - this.catalogFailedAt > CATALOG_RETRY_MS) {
+      void this.supporterPrices().catch(() => undefined);
+    }
+    return [Offer.COACH, Offer.COACH_PRO].every((offer) =>
+      stripePricesOf(offer).every((price) =>
+        this.known?.prices.has(price.lookupKey),
+      ),
+    );
+  }
+
   /** The Stripe price of an offer, at one of its tiers. */
   async priceIdFor(
     offer: Offer,
@@ -490,14 +514,16 @@ export class StripeService implements OnApplicationBootstrap {
    * Moves a Supporter subscription to another tier or interval, at once.
    * The unused part of the period is credited and the difference invoiced.
    */
-  async changeSupporterPrice(
+  async changeSubscriptionPrice(
     subscriptionId: string,
     interval: BillingInterval,
     amountCents: number,
     /** The customer confirmed the change under the terms in force */
     acceptedTerms = false,
+    /** The offer to move to: its price replaces the current one, prorated */
+    offer: WebOffer = Offer.SUPPORTER,
   ): Promise<Stripe.Subscription> {
-    const price = await this.priceIdFor(Offer.SUPPORTER, interval, amountCents);
+    const price = await this.priceIdFor(offer, interval, amountCents);
     const subscription = await this.getSubscription(subscriptionId);
     if (!subscription) {
       throw new Error('Subscription not found');

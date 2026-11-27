@@ -55,6 +55,12 @@ export const AnalyticsEvent = {
    * was, the option and amount picked, and whether the terms were accepted
    */
   supporter_cta_clicked: 'supporter_cta_clicked',
+  /** "Try Coach for 30 days" clicked, with where it was */
+  coach_trial_cta_clicked: 'coach_trial_cta_clicked',
+  /** The announcement of a trial that started on its own was shown */
+  coach_trial_modal_viewed: 'coach_trial_modal_viewed',
+  /** "See the plans" clicked from the trial's announcement or banner */
+  coach_trial_plans_clicked: 'coach_trial_plans_clicked',
   subscription_manage_billing_opened: 'subscription_manage_billing_opened',
   subscription_checkout_failed: 'subscription_checkout_failed',
   checkout_abandoned: 'checkout_abandoned',

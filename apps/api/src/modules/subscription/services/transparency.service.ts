@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 
 import {
   BillingInterval as PrismaBillingInterval,
-  SubscriptionPlan as PrismaSubscriptionPlan,
   SubscriptionStatus,
 } from '@openathlete/database';
 import {
@@ -15,6 +14,7 @@ import {
 } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { PAID_PRISMA_PLANS } from './subscription.service';
 import { monthlyRevenueEur, tierProgress, wallNames } from './transparency';
 
 const CACHE_MS = 60 * 60 * 1000;
@@ -30,10 +30,10 @@ const TIER_KEYS = [
 const HORIZON_KEY = 'TRANSPARENCY_TIER_5_EUR';
 
 /**
- * Plans whose subscriptions fund the project. Coach and Club join this list
- * when they go on sale.
+ * Plans whose subscriptions fund the project: Supporter, Coach and Coach
+ * Pro. Club joins when it goes on sale.
  */
-const PAID_PLANS = [PrismaSubscriptionPlan.SUPPORTER];
+const PAID_PLANS = PAID_PRISMA_PLANS;
 
 const INTERVAL_OF: Record<PrismaBillingInterval, BillingInterval> = {
   [PrismaBillingInterval.month]: BillingInterval.MONTH,
@@ -118,9 +118,8 @@ export class TransparencyService {
         row.billingInterval !== PrismaBillingInterval.once ||
         (row.currentPeriodEnd !== null && row.currentPeriodEnd > now),
     );
-    const supporters = running.filter(
-      (row) => row.plan === PrismaSubscriptionPlan.SUPPORTER,
-    );
+    // Whoever pays supports the project, whatever their plan
+    const supporters = running;
 
     const revenue = monthlyRevenueEur(
       running.map((row) => ({

@@ -4,10 +4,13 @@ import { ConfigService } from '@nestjs/config';
 import {
   LifecycleEmailKind,
   Prisma,
-  SubscriptionPlan,
   SubscriptionStatus,
 } from '@openathlete/database';
-import { ApiEnvSchemaType, EmailLanguage } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  EmailLanguage,
+  isPaidPlan,
+} from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
@@ -250,7 +253,8 @@ export class WeeklyEmailService {
       const weeks = weeksAround(monday, timeZone);
       const subscription = user.subscription;
       const isSupporter =
-        subscription?.plan === SubscriptionPlan.SUPPORTER &&
+        subscription != null &&
+        isPaidPlan(subscription.plan) &&
         ACTIVE_STATUSES.includes(subscription.status) &&
         !subscription.cancelAtPeriodEnd &&
         !oncePaymentLapsed(subscription, now);

@@ -17,6 +17,8 @@ test('an instance without billing sells nothing and limits nobody', async ({
     plan: 'FREE',
     billingEnabled: false,
     maxAthletes: null,
+    // Nothing is counted, tried or sold about coaching either
+    coaching: null,
     // A running free plan is "entitled", without the Supporter perks
     entitled: true,
     supporterPerks: false,
@@ -44,6 +46,11 @@ test('an instance without billing sells nothing and limits nobody', async ({
     message: 'TERMS_NOT_ACCEPTED',
   });
   expect((await checkout(true)).status()).toBe(503);
+  // No Coach trial to start: there is no limit to lift
+  const trial = await request.post(`${API_URL}/subscription/coach-trial`, {
+    headers,
+  });
+  expect(trial.status()).toBe(503);
 });
 
 // The transparency page belongs to the hosted instance: a self-hosted one

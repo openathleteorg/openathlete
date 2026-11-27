@@ -90,11 +90,22 @@ export type ClubMemberDto = z.infer<typeof clubMemberSchema>;
 
 export const clubDetailSchema = clubSummarySchema.extend({
   members: z.array(clubMemberSchema),
-  /**
-   * False when the owner is not a Supporter on an instance with billing:
-   * the club keeps running, but takes no new members or sessions
-   */
+  /** False when the club has no room for one more athlete */
   acceptsMembers: z.boolean(),
+  /**
+   * The club's members against the limits of its plan, on an instance with
+   * billing; null where nothing is sold and nothing is limited. A club over
+   * a limit keeps everyone: only new members are refused.
+   */
+  capacity: z
+    .object({
+      plan: z.enum(['free', 'club']),
+      athletes: z.number().int(),
+      maxAthletes: z.number().int().nullable(),
+      staff: z.number().int(),
+      maxStaff: z.number().int().nullable(),
+    })
+    .nullable(),
 });
 export type ClubDetailDto = z.infer<typeof clubDetailSchema>;
 
@@ -185,7 +196,7 @@ export const clubJoinLinkInfoSchema = z.object({
   clubName: z.string(),
   role: z.enum(['ATHLETE', 'COACH']),
   staff: z.array(z.object({ name: z.string(), role: clubRoleSchema })),
-  /** False when the club takes no new members for now (CLUB_CLOSED) */
+  /** False when the club has no room for one more member of that role (CLUB_CLOSED) */
   acceptsMembers: z.boolean(),
 });
 export type ClubJoinLinkInfoDto = z.infer<typeof clubJoinLinkInfoSchema>;

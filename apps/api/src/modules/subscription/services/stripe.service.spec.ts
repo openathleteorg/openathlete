@@ -207,9 +207,9 @@ describe('StripeService', () => {
         },
       });
 
-      await stripe.changeSupporterPrice('sub_1', BillingInterval.YEAR, 5000);
+      await stripe.changeSubscriptionPrice('sub_1', BillingInterval.YEAR, 5000);
       expect(update.mock.calls[1][1]).not.toHaveProperty('metadata');
-      await stripe.changeSupporterPrice(
+      await stripe.changeSubscriptionPrice(
         'sub_1',
         BillingInterval.YEAR,
         5000,
@@ -468,7 +468,7 @@ describe('StripeService', () => {
       .spyOn(stripe['stripe'].subscriptions, 'update')
       .mockResolvedValue({} as never);
 
-    await stripe.changeSupporterPrice('sub_1', BillingInterval.YEAR, 12000);
+    await stripe.changeSubscriptionPrice('sub_1', BillingInterval.YEAR, 12000);
 
     expect(update).toHaveBeenCalledWith('sub_1', {
       items: [{ id: 'si_1', price: 'price_12' }],

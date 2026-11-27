@@ -1,7 +1,8 @@
 /**
  * Creates or updates the Stripe products and prices of the offers on sale,
  * with stable lookup keys the API finds them by (supporter_800_month,
- * supporter_5000_once...). Idempotent: run it again after a change of the
+ * supporter_5000_once, coach_1200_month...), and the MIGRATION promotion
+ * code of the Coach plans. Idempotent: run it again after a change of the
  * offers table.
  *
  * Prices are VAT included (tax_behavior: inclusive). A price's amount
@@ -46,7 +47,7 @@ interface ProductSpec {
   prices: PriceSpec[];
 }
 
-/** The offers sold through Stripe today; the others join when they go on sale */
+/** The offers sold through Stripe today; the Club plan joins with its checkout */
 const PRODUCTS: ProductSpec[] = [
   {
     offer: shared.Offer.SUPPORTER,
@@ -55,7 +56,34 @@ const PRODUCTS: ProductSpec[] = [
       "Funds an open-source training platform. Includes AI on the instance keys, within a weekly allowance.",
     prices: shared.stripePricesOf(shared.Offer.SUPPORTER),
   },
+  {
+    offer: shared.Offer.COACH,
+    name: "OpenAthlete Coach",
+    description: `Coaching up to ${shared.OFFERS[shared.Offer.COACH].maxCoachedAthletes} athletes, with the coach tools and every Supporter perk.`,
+    prices: shared.stripePricesOf(shared.Offer.COACH),
+  },
+  {
+    offer: shared.Offer.COACH_PRO,
+    name: "OpenAthlete Coach Pro",
+    description:
+      "Coaching any number of athletes, with the coach tools and every Supporter perk.",
+    prices: shared.stripePricesOf(shared.Offer.COACH_PRO),
+  },
 ];
+
+/**
+ * The offer to coaches who come from another platform: half price for the
+ * first year, on the Coach plans only. The code is typed on the Stripe
+ * payment page (allow_promotion_codes).
+ */
+const MIGRATION = {
+  couponId: "openathlete-migration",
+  code: "MIGRATION",
+  name: "Migration: -50% the first year",
+  percentOff: 50,
+  months: 12,
+  offers: [shared.Offer.COACH, shared.Offer.COACH_PRO] as string[],
+};
 
 const apply = process.argv.includes("--apply");
 const secretKey = process.env.STRIPE_SECRET_KEY;
@@ -78,11 +106,16 @@ const describe = (price: PriceSpec) =>
     ? `${euros(price.amountCents)} once`
     : `${euros(price.amountCents)} a ${price.interval}`;
 
+/**
+ * The product of an offer, by its metadata. Listed, not searched: Stripe's
+ * search lags by up to a minute, so a second run right after the first
+ * would not see the products it just made and would create them again.
+ */
 async function findProduct(offer: string) {
-  const found = await stripe.products.search({
-    query: `metadata['openathlete_offer']:'${offer}'`,
-  });
-  return found.data[0] ?? null;
+  for await (const product of stripe.products.list({ limit: 100 })) {
+    if (product.metadata?.openathlete_offer === offer) return product;
+  }
+  return null;
 }
 
 async function setUpProduct(spec: ProductSpec) {
@@ -186,12 +219,96 @@ async function reviewCatalogue(productIds: string[]) {
   }
 }
 
+/**
+ * The MIGRATION coupon and its promotion code. Stripe lets neither the
+ * discount nor the products of a coupon change: one that differs is
+ * reported, never replaced, since subscriptions may be running on it.
+ */
+async function setUpMigrationOffer(productIdOf: Map<string, string>) {
+  const products = MIGRATION.offers
+    .map((offer) => productIdOf.get(offer))
+    .filter((id): id is string => Boolean(id));
+  // In a dry run before the products exist there is nothing to restrict to
+  const ready = products.length === MIGRATION.offers.length;
+
+  let coupon = await stripe.coupons
+    .retrieve(MIGRATION.couponId, { expand: ["applies_to"] })
+    .catch((error: { code?: string }) => {
+      if (error.code === "resource_missing") return null;
+      throw error;
+    });
+  if (!coupon) {
+    say(
+      `create coupon ${MIGRATION.couponId}: -${MIGRATION.percentOff}% for ${MIGRATION.months} months, on ${MIGRATION.offers.join(" and ")}`,
+    );
+    if (apply && ready) {
+      coupon = await stripe.coupons.create({
+        id: MIGRATION.couponId,
+        name: MIGRATION.name,
+        percent_off: MIGRATION.percentOff,
+        duration: "repeating",
+        duration_in_months: MIGRATION.months,
+        applies_to: { products },
+      });
+    }
+  } else {
+    const restricted: string[] = coupon.applies_to?.products ?? [];
+    const same =
+      coupon.valid &&
+      coupon.percent_off === MIGRATION.percentOff &&
+      coupon.duration === "repeating" &&
+      coupon.duration_in_months === MIGRATION.months &&
+      ready &&
+      restricted.length === products.length &&
+      products.every((id) => restricted.includes(id));
+    console.log(
+      same
+        ? `coupon ${MIGRATION.couponId} is up to date`
+        : `review: coupon ${MIGRATION.couponId} differs from the script (discount, duration or products) and Stripe cannot change it: archive it by hand and run again`,
+    );
+  }
+
+  const codes = await stripe.promotionCodes.list({
+    code: MIGRATION.code,
+    active: true,
+    limit: 10,
+  });
+  const ofCoupon = (code: {
+    coupon?: { id?: string } | string;
+    promotion?: { coupon?: { id?: string } | string };
+  }) => {
+    const value = code.promotion?.coupon ?? code.coupon;
+    return typeof value === "string" ? value : value?.id;
+  };
+  const current = codes.data[0];
+  if (current) {
+    console.log(
+      ofCoupon(current) === MIGRATION.couponId
+        ? `promotion code ${MIGRATION.code} is up to date (${current.id})`
+        : `review: promotion code ${MIGRATION.code} (${current.id}) belongs to another coupon`,
+    );
+    return;
+  }
+  say(`create promotion code ${MIGRATION.code}`);
+  if (apply && coupon) {
+    await stripe.promotionCodes.create({
+      promotion: { type: "coupon", coupon: MIGRATION.couponId },
+      code: MIGRATION.code,
+    });
+  }
+}
+
 console.log(`Stripe account in ${mode} mode`);
 const productIds: string[] = [];
+const productIdOf = new Map<string, string>();
 for (const spec of PRODUCTS) {
   const product = await setUpProduct(spec);
-  if (product) productIds.push(product.id);
+  if (product) {
+    productIds.push(product.id);
+    productIdOf.set(spec.offer, product.id);
+  }
 }
+await setUpMigrationOffer(productIdOf);
 await reviewCatalogue(productIds);
 console.log(
   done.length === 0

@@ -27,6 +27,7 @@ import {
 import { useAthleteLimit } from '@/hooks/use-feature-access';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
+import { COACH_PLAN_ATHLETES } from '@/utils/coach-plans';
 import { MoreHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -54,14 +55,23 @@ export function AthletesTab() {
   const [inviteAthleteDialog, setInviteAthleteDialog] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
 
-  const { maxAthletes } = useAthleteLimit();
+  const {
+    maxAthletes,
+    subscription,
+    isLoading: isLoadingLimit,
+  } = useAthleteLimit();
   // Athletes coached through a club do not count towards the plan's limit
   const currentAthleteCount =
     athletes?.filter((athlete) => !athlete.club).length || 0;
+  // A coach who never tried Coach may invite past the free limit: their
+  // trial starts when the athlete joins
+  const trialOpensRoom =
+    subscription?.coaching?.trial.status === 'available' &&
+    currentAthleteCount < COACH_PLAN_ATHLETES;
   const canAddAthlete = useMemo(() => {
     if (maxAthletes === null) return true; // Unlimited
-    return currentAthleteCount < maxAthletes;
-  }, [maxAthletes, currentAthleteCount]);
+    return currentAthleteCount < maxAthletes || trialOpensRoom;
+  }, [maxAthletes, currentAthleteCount, trialOpensRoom]);
   const removeAthleteMutation = useRemoveAthleteMutation();
   const inviteAthleteMutation = useInviteAthleteMutation({
     onSuccess: () => {
@@ -99,6 +109,9 @@ export function AthletesTab() {
         action={
           <Button
             size="sm"
+            // Until the athletes and the plan are known, the click could
+            // not tell an invitation from the limit
+            disabled={isLoadingAthletes || isLoadingLimit}
             onClick={() => {
               if (canAddAthlete) {
                 setInviteAthleteDialog(true);

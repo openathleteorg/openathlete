@@ -7,6 +7,7 @@ import {
   Offer,
   SubscriptionPlan,
   SubscriptionStatus,
+  isPaidPlan,
   tierPrices,
 } from '@openathlete/shared';
 
@@ -83,12 +84,12 @@ export function supporterIntervalName(interval: BillingInterval): string {
   }
 }
 
-/** A Supporter, or one whose subscription has not run out yet */
+/** On a paid plan (Supporter, Coach, Coach Pro), or one that has not run out yet */
 export function isActiveSupporter(
   subscription: Pick<CurrentSubscriptionDto, 'plan' | 'status'>,
 ): boolean {
   return (
-    subscription.plan === SubscriptionPlan.SUPPORTER &&
+    isPaidPlan(subscription.plan) &&
     subscription.status !== SubscriptionStatus.CANCELED
   );
 }
@@ -102,10 +103,7 @@ export function hasSupporterPerks(
   subscription: Pick<CurrentSubscriptionDto, 'plan' | 'status'> &
     Partial<Pick<CurrentSubscriptionDto, 'supporterPerks'>>,
 ): boolean {
-  return (
-    subscription.supporterPerks ??
-    currentPlanOf(subscription) === SubscriptionPlan.SUPPORTER
-  );
+  return subscription.supporterPerks ?? isPaidPlan(currentPlanOf(subscription));
 }
 
 /**

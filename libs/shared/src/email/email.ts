@@ -141,6 +141,10 @@ export const emailLibrary = {
       interval?: 'month' | 'year' | 'once';
       /** A one-time payment: the day its months end, as an ISO date */
       ends_at?: string;
+      /** What was bought: Supporter when absent */
+      offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO';
+      /** Athletes the Coach plan covers */
+      athlete_limit?: number;
     },
   },
   'athlete-invitation': {
