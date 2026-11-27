@@ -93,6 +93,9 @@ services:
       ENABLE_TRAINING_LOAD_ESTIMATION: 'false'
       STRIPE_SECRET_KEY: sk_test_e2e
       STRIPE_API_URL: http://stripe-mock:12111
+      # A support campaign that always runs, for its banner's tests
+      SUPPORT_CAMPAIGN_START: '2000-01-01'
+      SUPPORT_CAMPAIGN_END: '2999-12-31'
     ports: ['127.0.0.1:13001:3000']
     depends_on:
       api: { condition: service_healthy }

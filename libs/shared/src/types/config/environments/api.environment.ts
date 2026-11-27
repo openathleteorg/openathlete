@@ -586,6 +586,21 @@ export const ApiEnvSchema = z
         'Optional fifth funding tier of the transparency page, a small team, above tier 4. Unset: the page shows it as a horizon without progress',
       ),
 
+    // Support campaign (optional, hosted instance only)
+    SUPPORT_CAMPAIGN_START: z
+      .string()
+      .optional()
+      .describe(
+        "First day (YYYY-MM-DD, in each user's own time zone) of the support campaign: a banner on the dashboard with the share of the running costs the Supporters cover. Needs Stripe and SUPPORT_CAMPAIGN_END. Unset or invalid: no campaign",
+      ),
+
+    SUPPORT_CAMPAIGN_END: z
+      .string()
+      .optional()
+      .describe(
+        'Last day (YYYY-MM-DD, included) of the support campaign. A banner closed earlier comes back once for its last four days',
+      ),
+
     // App Store in-app purchases (optional, hosted iOS app only)
     APPLE_IAP_APP_ID: z
       .string()

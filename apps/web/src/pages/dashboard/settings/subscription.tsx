@@ -46,6 +46,7 @@ import {
   FREE_PLAN_MAX_ATHLETES,
   SubscriptionPlan,
   SubscriptionStatus,
+  offerSourceSchema,
 } from '@openathlete/shared';
 
 const subscriptionStatusMap: Record<SubscriptionStatus, string> = {
@@ -88,6 +89,9 @@ export function SubscriptionSettingsPage() {
   // payment page is known only here
   const [searchParams] = useSearchParams();
   const leftCheckout = searchParams.get('canceled') === 'true';
+  // A banner or a mention that led here names itself, for the funnels
+  const from = offerSourceSchema.safeParse(searchParams.get('source'));
+  const offerSource = from.success ? from.data : 'subscription_settings';
   useEffect(() => {
     if (leftCheckout) posthog.capture(AnalyticsEvent.checkout_abandoned);
   }, [leftCheckout, posthog]);
@@ -162,7 +166,7 @@ export function SubscriptionSettingsPage() {
       >
         <SupporterGoal />
         <SupporterOffer
-          analyticsSource="subscription_settings"
+          analyticsSource={offerSource}
           coach={space === 'COACH'}
           className="rounded-2xl"
         />

@@ -22,6 +22,7 @@ import { GarminAttribution } from '@/components/garmin-attribution/garmin-attrib
 import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
 import { ButtonLock, SupporterMark } from '@/components/supporter-perks/locks';
 import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
+import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -387,6 +388,7 @@ export function CoachDashboardView() {
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
+      <SupportCampaignBanner />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <PageTitle>{m.coach_dashboard()}</PageTitle>

@@ -17,6 +17,8 @@ test('an instance without billing sells nothing and limits nobody', async ({
     plan: 'FREE',
     billingEnabled: false,
     maxAthletes: null,
+    // No support campaign either: nothing is asked of a self-hosted user
+    supportCampaign: null,
   });
 
   const checkout = (acceptTerms?: true) =>

@@ -10,6 +10,7 @@ import { FeatureAccessGuard } from './guards/feature-access.guard';
 import { FeatureAccessService } from './services/feature-access.service';
 import { StripeService } from './services/stripe.service';
 import { SubscriptionService } from './services/subscription.service';
+import { SupportCampaignService } from './services/support-campaign.service';
 import { TransparencyService } from './services/transparency.service';
 
 @Module({
@@ -27,6 +28,7 @@ import { TransparencyService } from './services/transparency.service';
     FeatureAccessService,
     FeatureAccessGuard,
     TransparencyService,
+    SupportCampaignService,
   ],
   exports: [
     SubscriptionService,
@@ -35,6 +37,7 @@ import { TransparencyService } from './services/transparency.service';
     FeatureAccessGuard,
     // The Monday email shows the share of the costs the Supporters cover
     TransparencyService,
+    SupportCampaignService,
   ],
 })
 export class SubscriptionModule {}

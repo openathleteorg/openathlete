@@ -76,6 +76,7 @@ import { AppleStoreService } from '../apple/apple-store.service';
 import { FeatureAccessService } from '../services/feature-access.service';
 import { StripeService } from '../services/stripe.service';
 import { SubscriptionService } from '../services/subscription.service';
+import { SupportCampaignService } from '../services/support-campaign.service';
 import { TransparencyService } from '../services/transparency.service';
 import { billingEventProperties } from '../subscription-events';
 
@@ -93,6 +94,7 @@ export class SubscriptionController {
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
     private readonly transparencyService: TransparencyService,
+    private readonly supportCampaign: SupportCampaignService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -272,6 +274,7 @@ export class SubscriptionController {
       wallName: subscription.wallName,
       showSupporterBadge: subscription.showSupporterBadge,
       features: await this.featureAccessService.accessMap(userId),
+      supportCampaign: await this.supportCampaign.stateFor(userId),
     };
   }
 

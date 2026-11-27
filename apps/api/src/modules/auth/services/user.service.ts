@@ -486,6 +486,9 @@ export class UserService {
           ? { increment: 1 }
           : undefined,
         supporterNudgeSeenAt: data.supporterNudgeSeen ? new Date() : undefined,
+        supportCampaignDismissedAt: data.supportCampaignDismissed
+          ? new Date()
+          : undefined,
         yearReviewSeenAt: data.yearReviewSeen ? new Date() : undefined,
         emailTips: data.emailTips,
         emailRecap: data.emailRecap,

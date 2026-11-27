@@ -40,6 +40,7 @@ function setup(appleStore = new TestAppleStoreService()) {
       { user: { findUnique: jest.fn().mockResolvedValue(null) } } as never,
       { emit: jest.fn() } as never,
       { invalidate: jest.fn() } as never,
+      { stateFor: jest.fn().mockResolvedValue(null) } as never,
     ),
   };
 }
@@ -125,6 +126,7 @@ describe('SubscriptionController.getSupporterCount', () => {
       {} as never,
       { emit: jest.fn() } as never,
       { invalidate: jest.fn() } as never,
+      { stateFor: jest.fn().mockResolvedValue(null) } as never,
     );
 
   it('gives the count of Supporters and the goal', async () => {

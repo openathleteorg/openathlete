@@ -7,6 +7,7 @@ import {
   subscriptionPlanSchema,
   subscriptionStatusSchema,
 } from '../../subscription.types';
+import { supportCampaignDtoSchema } from '../../support-campaign';
 
 /**
  * Current subscription DTO
@@ -45,6 +46,11 @@ export const currentSubscriptionDtoSchema = z.object({
   showSupporterBadge: z.boolean(),
   /** What the user may use of FEATURES today, decided by the server's clock */
   features: featureAccessMapSchema,
+  /**
+   * The support campaign running today for this user; null outside of one,
+   * for someone with Supporter rights and on an instance that sells nothing
+   */
+  supportCampaign: supportCampaignDtoSchema.nullable(),
 });
 
 /** Users one request about badges may name */
