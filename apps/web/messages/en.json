@@ -1396,6 +1396,7 @@
   "coach_offer_change_note": "Your subscription moves to this plan right away. What you have already paid is deducted pro rata.",
   "coach_migration_help": "Coming from TrainingPeaks or Nolio? Write to us: we help you bring your athletes and their history.",
   "coach_migration_help_subject": "Moving from TrainingPeaks or Nolio",
+  "coach_offer_no_charge_until": "Nothing to pay before {date}.",
   "coach_offer_store_note": "Your current subscription was taken in the mobile app. Cancel it from your phone before taking a Coach plan.",
   "coach_offer_once_note": "Your one-time support runs until {date}. A Coach plan can be taken once it ends.",
   "coach_offer_current": "Your plan",

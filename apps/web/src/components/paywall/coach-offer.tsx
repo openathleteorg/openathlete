@@ -51,6 +51,9 @@ interface CoachOfferProps {
 
 const INTERVALS = [BillingInterval.YEAR, BillingInterval.MONTH] as const;
 
+/** How far the trial's end must be for Stripe to wait for it (48 h, rounded up) */
+const TRIAL_KEPT_FROM_MS = 49 * 60 * 60 * 1000;
+
 /**
  * The Coach and Coach Pro plans, sold on the web only: the mobile apps
  * never render this (their stores do not sell these plans, and nothing in
@@ -89,6 +92,16 @@ export function CoachOffer({
   const blocked = subscribed && (!changing || once);
   const isCurrent =
     current === offer && subscription?.billingInterval === interval;
+  // Bought during the trial, the plan is charged only when the trial ends
+  // (the server asks Stripe to wait when it can, more than two days ahead)
+  const trialEndsAt = subscription?.coaching?.trial.endsAt;
+  const chargedFrom =
+    !subscribed &&
+    subscription?.coaching?.trial.status === 'running' &&
+    trialEndsAt &&
+    new Date(trialEndsAt).getTime() - Date.now() > TRIAL_KEPT_FROM_MS
+      ? new Date(trialEndsAt)
+      : null;
 
   const subscribe = async () => {
     posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
@@ -317,6 +330,18 @@ export function CoachOffer({
                     price: coachPlanPriceLabel(offer, interval),
                   })}
             </Button>
+            {chargedFrom && (
+              <p
+                className="text-center text-xs font-medium text-pretty"
+                data-coach-no-charge
+              >
+                {m.coach_offer_no_charge_until({
+                  date: chargedFrom.toLocaleDateString(getLocale(), {
+                    dateStyle: 'long',
+                  }),
+                })}
+              </p>
+            )}
             {termsAtCheckout && !changing && (
               <p className="text-center text-xs text-pretty text-muted-foreground">
                 {m.supporter_terms_at_checkout()}{' '}

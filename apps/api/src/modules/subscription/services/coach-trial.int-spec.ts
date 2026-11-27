@@ -598,6 +598,34 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       );
     });
 
+    it('treats a plan bought during the trial, charged at its end, as taken', async () => {
+      const userId = await coach(5);
+      await subscriptions.admitAthlete(userId, START);
+      // Stripe waits for the trial's end before the first charge: trialing
+      await prisma.subscription.update({
+        where: { userId },
+        data: {
+          plan: 'COACH',
+          status: 'trialing',
+          provider: 'stripe',
+          stripeSubscriptionId: 'sub_during_trial',
+        },
+      });
+      const { job } = scheduler();
+      expect(await job.sendEmails(new Date(START.getTime() + 26 * DAY))).toBe(
+        0,
+      );
+      const row = await prisma.subscription.findUniqueOrThrow({
+        where: { userId },
+      });
+      expect(
+        subscriptions.entitlements(row, new Date(START.getTime() + DAY)),
+      ).toMatchObject({ maxCoachedAthletes: 15, coachTools: true });
+      // Never offered again
+      const coaching = await subscriptions.coachingOf(row, START);
+      expect(coaching?.trial.status).not.toBe('available');
+    });
+
     it('reports a trial that ended without a plan, in the hour after its end', async () => {
       const ended = await coach(7);
       const converted = await coach(7, { plan: 'COACH', status: 'active' });

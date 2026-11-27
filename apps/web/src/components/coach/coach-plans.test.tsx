@@ -110,6 +110,30 @@ afterEach(() => {
 });
 
 describe('CoachOffer', () => {
+  it('says that nothing is charged before the end of a running trial', async () => {
+    const endsAt = new Date(Date.now() + 20 * 86_400_000);
+    mocks.subscription = free({
+      maxAthletes: 15,
+      coaching: coaching({ status: 'running', endsAt }),
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(
+      container.querySelector('[data-coach-no-charge]')?.textContent,
+    ).toMatch(/^coach_offer_no_charge_until\{"date":".+"\}$/);
+  });
+
+  it('says nothing of it when the trial ends too soon for Stripe to wait', async () => {
+    mocks.subscription = free({
+      maxAthletes: 15,
+      coaching: coaching({
+        status: 'running',
+        endsAt: new Date(Date.now() + 24 * 3_600_000),
+      }),
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.querySelector('[data-coach-no-charge]')).toBeNull();
+  });
+
   it('shows Coach then Coach Pro at the prices of the offers table', async () => {
     await render(<CoachOffer analyticsSource="test" />);
     const plans = [...container.querySelectorAll('[data-coach-plan]')];

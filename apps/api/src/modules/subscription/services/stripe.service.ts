@@ -29,6 +29,7 @@ import {
 } from '@openathlete/shared';
 
 import { checkoutTermsMessage } from './checkout-terms';
+import { STRIPE_LOCALES, checkoutSubmitMessage } from './checkout-texts';
 
 /**
  * What led to a checkout, kept in the metadata of the session and of the
@@ -256,6 +257,11 @@ export class StripeService implements OnApplicationBootstrap {
     tracking: CheckoutTracking = {},
     language: EmailLanguage = 'EN',
     offer: WebOffer = Offer.SUPPORTER,
+    /**
+     * The end of a running Coach trial: a Coach plan taken during it
+     * starts charging then, so paying early never shortens the trial
+     */
+    trialEndsAt?: Date,
   ): Promise<Stripe.Checkout.Session> {
     const price = await this.priceIdFor(offer, interval, amountCents);
     // Stripe refuses empty metadata values: only what is known
@@ -267,6 +273,20 @@ export class StripeService implements OnApplicationBootstrap {
     // the webhook then records the acceptance once Stripe confirms it
     const accepted = this.termsAtCheckout ? {} : termsAcceptance(new Date());
     const once = interval === BillingInterval.ONCE;
+    const coachTrial =
+      trialEndsAt && offer !== Offer.SUPPORTER && !once
+        ? trialEndsAt
+        : undefined;
+    const submit = checkoutSubmitMessage(
+      language,
+      once
+        ? { kind: 'supporter-once' }
+        : offer === Offer.COACH
+          ? { kind: 'coach', trialEndsAt: coachTrial }
+          : offer === Offer.COACH_PRO
+            ? { kind: 'coach-pro', trialEndsAt: coachTrial }
+            : { kind: 'supporter' },
+    );
     const common = {
       customer: customerId,
       line_items: [{ price, quantity: 1 }],
@@ -279,13 +299,18 @@ export class StripeService implements OnApplicationBootstrap {
       tax_id_collection: { enabled: true },
       success_url: successUrl,
       cancel_url: cancelUrl,
-      ...(this.termsAtCheckout && {
-        consent_collection: { terms_of_service: 'required' },
-        custom_text: {
+      // The page in the account's language, not the browser's
+      locale: STRIPE_LOCALES[language],
+      custom_text: {
+        submit: { message: submit },
+        ...(this.termsAtCheckout && {
           terms_of_service_acceptance: {
             message: checkoutTermsMessage(language, once),
           },
-        },
+        }),
+      },
+      ...(this.termsAtCheckout && {
+        consent_collection: { terms_of_service: 'required' },
       }),
     } satisfies Partial<Stripe.Checkout.SessionCreateParams>;
 
@@ -313,7 +338,13 @@ export class StripeService implements OnApplicationBootstrap {
       mode: 'subscription',
       // Read back by the webhook, for the event of the payment
       metadata: origin,
-      subscription_data: { metadata: { ...accepted, ...origin } },
+      subscription_data: {
+        metadata: { ...accepted, ...origin },
+        // Stripe asks for the card now and charges nothing before then
+        ...(coachTrial && {
+          trial_end: Math.floor(coachTrial.getTime() / 1000),
+        }),
+      },
     });
   }
 
@@ -579,15 +610,19 @@ export class StripeService implements OnApplicationBootstrap {
       name_collection: { business: { enabled: true, optional: false } },
       success_url: successUrl,
       cancel_url: cancelUrl,
+      locale: STRIPE_LOCALES[language],
       metadata,
       subscription_data: { metadata: { ...metadata, ...accepted } },
-      ...(this.termsAtCheckout && {
-        consent_collection: { terms_of_service: 'required' },
-        custom_text: {
+      custom_text: {
+        submit: { message: checkoutSubmitMessage(language, { kind: 'club' }) },
+        ...(this.termsAtCheckout && {
           terms_of_service_acceptance: {
             message: checkoutTermsMessage(language, false),
           },
-        },
+        }),
+      },
+      ...(this.termsAtCheckout && {
+        consent_collection: { terms_of_service: 'required' },
       }),
     });
     try {

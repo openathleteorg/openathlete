@@ -82,6 +82,114 @@ describe('StripeService', () => {
     );
   });
 
+  describe('the payment page', () => {
+    const ready = () => {
+      const stripe = service();
+      catalogue(stripe, [
+        {
+          id: 'price_s',
+          lookup_key: 'supporter_5000_year',
+          amount: 5000,
+          interval: 'year',
+        },
+        {
+          id: 'price_o',
+          lookup_key: 'supporter_5000_once',
+          amount: 5000,
+          interval: 'once',
+        },
+        {
+          id: 'price_c',
+          lookup_key: 'coach_12000_year',
+          amount: 12000,
+          interval: 'year',
+        },
+      ]);
+      const create = jest
+        .spyOn(stripe['stripe'].checkout.sessions, 'create')
+        .mockResolvedValue({ id: 'cs_1' } as never);
+      return { stripe, create };
+    };
+    type Params = {
+      locale?: string;
+      custom_text?: { submit?: { message: string } };
+      subscription_data?: { trial_end?: number };
+    };
+    const params = (create: jest.SpyInstance) =>
+      create.mock.calls[0][0] as Params;
+
+    it('is in the language of the account and says what is bought', async () => {
+      const { stripe, create } = ready();
+      await stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.YEAR,
+        5000,
+        'https://ok',
+        'https://ko',
+        {},
+        'DE',
+      );
+      expect(params(create).locale).toBe('de');
+      expect(params(create).custom_text?.submit?.message).toContain(
+        'Supporter',
+      );
+    });
+
+    it('says that a one-time payment renews nothing', async () => {
+      const { stripe, create } = ready();
+      await stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.ONCE,
+        5000,
+        'https://ok',
+        'https://ko',
+        {},
+        'FR',
+      );
+      expect(params(create).locale).toBe('fr');
+      expect(params(create).custom_text?.submit?.message).toBe(
+        '12 mois de Supporter, sans abonnement ni renouvellement.',
+      );
+    });
+
+    it('starts a Coach plan bought during the trial when the trial ends', async () => {
+      const { stripe, create } = ready();
+      const endsAt = new Date('2027-12-27T09:30:00Z');
+      await stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.YEAR,
+        12000,
+        'https://ok',
+        'https://ko',
+        {},
+        'FR',
+        Offer.COACH,
+        endsAt,
+      );
+      expect(params(create).subscription_data?.trial_end).toBe(
+        Math.floor(endsAt.getTime() / 1000),
+      );
+      expect(params(create).custom_text?.submit?.message).toMatch(
+        /^Votre essai continue : rien n'est prélevé avant le 27 décembre 2027\. Coach : jusqu'à 15 athlètes/,
+      );
+    });
+
+    it('charges at once without a trial to keep', async () => {
+      const { stripe, create } = ready();
+      await stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.YEAR,
+        12000,
+        'https://ok',
+        'https://ko',
+        {},
+        'EN',
+        Offer.COACH,
+      );
+      expect(params(create).subscription_data?.trial_end).toBeUndefined();
+    });
+  });
+
   it('keeps where the offer was shown on the session and the subscription', async () => {
     const stripe = service();
     catalogue(stripe, [
@@ -532,6 +640,25 @@ describe('StripeService', () => {
           },
         },
       });
+    });
+
+    it('is in the language of the owner and says what the club gets', async () => {
+      const stripe = service();
+      const create = sessionsOf(stripe);
+      await stripe.createClubCheckoutSession(
+        12,
+        'cus',
+        'price',
+        7,
+        'a',
+        'b',
+        'IT',
+      );
+      const [sent] = create.mock.calls[0] as [
+        { locale?: string; custom_text?: { submit?: { message: string } } },
+      ];
+      expect(sent.locale).toBe('it');
+      expect(sent.custom_text?.submit?.message).toContain('fino a 150 atleti');
     });
 
     it('is still sold by card where SEPA debit is not activated', async () => {

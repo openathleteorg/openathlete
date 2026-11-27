@@ -1396,6 +1396,7 @@
   "coach_offer_change_note": "Je abonnement gaat meteen over naar dit plan. Wat je al hebt betaald, wordt naar rato verrekend.",
   "coach_migration_help": "Kom je van TrainingPeaks of Nolio? Schrijf ons: we helpen je je atleten en hun geschiedenis mee te nemen.",
   "coach_migration_help_subject": "Overstappen van TrainingPeaks of Nolio",
+  "coach_offer_no_charge_until": "Niets te betalen vóór {date}.",
   "coach_offer_store_note": "Je huidige abonnement is in de mobiele app afgesloten. Zeg het op je telefoon op voordat je een Coach-abonnement neemt.",
   "coach_offer_once_note": "Je eenmalige steun loopt tot {date}. Daarna kun je een Coach-abonnement nemen.",
   "coach_offer_current": "Je abonnement",

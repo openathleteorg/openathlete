@@ -78,6 +78,7 @@ import { AuthUser } from '../../auth/decorators/user.decorator';
 import { UserTypeGuard } from '../../auth/guards/user-type.guard';
 import { AppleStoreService } from '../apple/apple-store.service';
 import { GooglePlayService } from '../google/google-play.service';
+import { coachTrialToKeep } from '../services/coach-trial-checkout';
 import { FeatureAccessService } from '../services/feature-access.service';
 import { oncePaymentLapsed } from '../services/once-payment';
 import { StripeService } from '../services/stripe.service';
@@ -825,6 +826,7 @@ export class SubscriptionController {
       { source: dto.source, feature: dto.feature },
       userRecord.language as EmailLanguage,
       offer,
+      coachTrialToKeep(offer, currentSubscription),
     );
 
     // Sent from here: the redirect to Stripe often cuts off the browser's event
