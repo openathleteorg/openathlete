@@ -17,6 +17,7 @@ import {
   stableUuid,
 } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import { providerName } from '../emails/core/format';
 import { EmailFooter } from '../emails/core/layout';
@@ -34,6 +35,7 @@ import { buildPlanNudgeEmail } from '../emails/templates/lifecycle/plan-nudge.te
 import { buildSupporterAskEmail } from '../emails/templates/lifecycle/supporter-ask.template';
 import { buildSupporterCancelledEmail } from '../emails/templates/lifecycle/supporter-cancelled.template';
 import { EmailTransportService } from '../services/email-transport.service';
+import { supporterLine } from '../weekly/weekly-window';
 import { campaignLink } from './campaign-link';
 import { LIST_OF_KIND, LIST_REASONS, WEBSITE_LOCALES } from './email-lists';
 import {
@@ -120,6 +122,7 @@ export class LifecycleEmailScheduler {
     private readonly prisma: PrismaService,
     private readonly transport: EmailTransportService,
     private readonly config: ConfigService<ApiEnvSchemaType, true>,
+    private readonly transparency: TransparencyService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -415,6 +418,20 @@ export class LifecycleEmailScheduler {
           }),
           this.nextRace(athleteId, now),
         ]);
+        // A commercial line: only on an instance that sells, to those who
+        // asked for news (CNIL), and never to someone already subscribed
+        const subscribed =
+          user.subscription?.plan === SubscriptionPlan.SUPPORTER &&
+          ACTIVE_STATUSES.includes(user.subscription.status);
+        const supporters =
+          this.config.get('STRIPE_SECRET_KEY') &&
+          user.emailNewsConsentAt !== null &&
+          !subscribed
+            ? supporterLine(
+                await this.transparency.get(),
+                link(`${appUrl}/dashboard/settings?tab=subscription`),
+              )
+            : null;
         return buildMonthlyRecapEmail({
           ...base,
           month: next.ref,
@@ -426,6 +443,7 @@ export class LifecycleEmailScheduler {
             : null,
           nextRace,
           statisticsUrl: link(`${appUrl}/dashboard/statistics`),
+          supporters,
         });
       }
 

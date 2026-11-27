@@ -17,6 +17,7 @@ import {
 } from '../../core/format';
 import { renderEmail } from '../../core/layout';
 import { LifecycleEmail, LifecycleEmailProps, greeting } from './common';
+import { SupporterLine, supporterBar } from './supporter-bar';
 
 const translations = {
   FR: {
@@ -215,6 +216,8 @@ export function buildMonthlyRecapEmail(
     longest: { name: string; distance: number } | null;
     nextRace: { name: string; daysLeft: number } | null;
     statisticsUrl: string;
+    /** The Supporter bar, for non-Supporters who asked for news */
+    supporters?: SupporterLine | null;
   },
 ): LifecycleEmail {
   const { language } = props;
@@ -282,6 +285,7 @@ export function buildMonthlyRecapEmail(
           : []),
         button({ href: props.statisticsUrl, label: t.button }),
         signature(props.signature),
+        ...(props.supporters ? supporterBar(language, props.supporters) : []),
       ],
     }),
   };

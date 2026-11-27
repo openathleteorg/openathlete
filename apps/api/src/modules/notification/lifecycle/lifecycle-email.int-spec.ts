@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import {
   EmailTransportService,
@@ -64,9 +65,15 @@ describe('lifecycle emails (PostgreSQL)', () => {
         return true;
       },
     } as unknown as EmailTransportService;
-    scheduler = new LifecycleEmailScheduler(prisma, transport, {
+    const config = {
       get: (key: keyof ApiEnvSchemaType) => env[key],
-    } as unknown as ConfigService<ApiEnvSchemaType, true>);
+    } as unknown as ConfigService<ApiEnvSchemaType, true>;
+    scheduler = new LifecycleEmailScheduler(
+      prisma,
+      transport,
+      config,
+      new TransparencyService(prisma, config),
+    );
   });
 
   let nextId = 1;
@@ -189,7 +196,8 @@ describe('lifecycle emails (PostgreSQL)', () => {
     );
   });
 
-  it('recaps the past month of a regular, on its own list', async () => {
+  /** Someone who ran four times in October, a recap away from being due */
+  const aRegularOfOctober = async () => {
     const user = await createUser({ createdAt: ago(200 * DAY) });
     const athleteId = user.athlete!.athleteId;
     await prisma.providerAccount.create({
@@ -226,6 +234,12 @@ describe('lifecycle emails (PostgreSQL)', () => {
     }
     await addActivity(athleteId, new Date('2026-09-12T07:00:00Z'), 20_000);
 
+    return user;
+  };
+
+  it('recaps the past month of a regular, on its own list', async () => {
+    const user = await aRegularOfOctober();
+
     // Never on a Monday, the day of the weekly email
     expect(await scheduler.sendLifecycleEmails(NOW)).toBe(0);
     // Its Monday email went out: two days later, the recap goes
@@ -254,5 +268,61 @@ describe('lifecycle emails (PostgreSQL)', () => {
         select: { ref: true },
       }),
     ).toEqual({ ref: '2026-10' });
+  });
+
+  it('adds the share of the costs covered to the recap, for who asked for news', async () => {
+    env.STRIPE_SECRET_KEY = 'sk_test';
+    // The running costs (the first funding tier), in euros a month
+    Object.assign(env, {
+      TRANSPARENCY_TIER_1_EUR: 10,
+      TRANSPARENCY_TIER_2_EUR: 100,
+      TRANSPARENCY_TIER_3_EUR: 1000,
+      TRANSPARENCY_TIER_4_EUR: 2000,
+    });
+    const user = await aRegularOfOctober();
+    const other = await aRegularOfOctober();
+    const supporter = await aRegularOfOctober();
+    for (const { userId } of [user, other, supporter]) {
+      await prisma.lifecycleEmail.create({
+        data: {
+          userId,
+          kind: 'WEEKLY_RECAP',
+          ref: '2026-11-02',
+          sentAt: new Date('2026-11-02T07:00:00Z'),
+        },
+      });
+    }
+    // A commercial line: for those who asked for news, never a Supporter
+    await prisma.user.updateMany({
+      where: { userId: { in: [user.userId, supporter.userId] } },
+      data: { emailNewsConsentAt: ago(30 * DAY) },
+    });
+    await prisma.subscription.create({
+      data: {
+        userId: supporter.userId,
+        plan: 'SUPPORTER',
+        status: 'active',
+        billingInterval: 'year',
+        amountCents: 5000,
+      },
+    });
+
+    expect(
+      await scheduler.sendLifecycleEmails(new Date(NOW.getTime() + 2 * DAY)),
+    ).toBe(3);
+    const emails = new Map(
+      (
+        await prisma.user.findMany({ select: { userId: true, email: true } })
+      ).map(({ userId, email }) => [userId, email]),
+    );
+    const textTo = (userId: number) =>
+      sent.find((email) => email.to === emails.get(userId))?.text;
+    // 50 € a year is 3.47 € a month before VAT, of 10 € of costs
+    expect(textTo(user.userId)).toContain(
+      "Supporters cover 34% of OpenAthlete's costs.",
+    );
+    expect(textTo(user.userId)).toContain('tab=subscription');
+    expect(textTo(other.userId)).not.toContain('Supporters');
+    expect(textTo(supporter.userId)).not.toContain('Supporters');
   });
 });

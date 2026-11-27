@@ -7,7 +7,6 @@ import {
   heading,
   note,
   paragraph,
-  progress,
   signature,
   stats,
   subheading,
@@ -22,6 +21,7 @@ import {
 } from '../../core/format';
 import { renderEmail } from '../../core/layout';
 import { LifecycleEmail, LifecycleEmailProps, greeting } from './common';
+import { SupporterLine, supporterBar } from './supporter-bar';
 
 type FormStatus = 'fatigue' | 'balanced' | 'fresh';
 type Trend = 'up' | 'down' | 'stable';
@@ -79,11 +79,6 @@ const translations = {
     see: 'Voir ma semaine',
     plan: 'Planifie ta semaine',
     garmin: "Analyses issues en partie de données d'appareils Garmin.",
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete vit sans pub ni investisseur, grâce à ses Supporters : ${n} sur un objectif de ${goal}.`,
-    coverage: (pct: string) =>
-      `Les Supporters couvrent ${pct} % des frais d'OpenAthlete.`,
-    supportersLink: 'En savoir plus',
   },
   EN: {
     subject: (figure: string) => `Your week: ${figure}`,
@@ -134,11 +129,6 @@ const translations = {
     see: 'See my week',
     plan: 'Plan your week',
     garmin: 'Insights derived in part from Garmin device-sourced data.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete runs without ads or investors, thanks to its Supporters: ${n} out of a goal of ${goal}.`,
-    coverage: (pct: string) =>
-      `Supporters cover ${pct}% of OpenAthlete's costs.`,
-    supportersLink: 'Learn more',
   },
   IT: {
     subject: (figure: string) => `La tua settimana: ${figure}`,
@@ -190,11 +180,6 @@ const translations = {
     see: 'Vedi la mia settimana',
     plan: 'Pianifica la tua settimana',
     garmin: 'Analisi derivate in parte da dati di dispositivi Garmin.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete vive senza pubblicità né investitori, grazie ai suoi Supporter: ${n} su un obiettivo di ${goal}.`,
-    coverage: (pct: string) =>
-      `I Supporter coprono il ${pct}% dei costi di OpenAthlete.`,
-    supportersLink: 'Scopri di più',
   },
   ES: {
     subject: (figure: string) => `Tu semana: ${figure}`,
@@ -246,11 +231,6 @@ const translations = {
     see: 'Ver mi semana',
     plan: 'Planifica tu semana',
     garmin: 'Análisis derivados en parte de datos de dispositivos Garmin.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete vive sin publicidad ni inversores, gracias a sus Supporters: ${n} de un objetivo de ${goal}.`,
-    coverage: (pct: string) =>
-      `Los Supporters cubren el ${pct} % de los gastos de OpenAthlete.`,
-    supportersLink: 'Saber más',
   },
   PT_BR: {
     subject: (figure: string) => `Sua semana: ${figure}`,
@@ -301,11 +281,6 @@ const translations = {
     see: 'Ver minha semana',
     plan: 'Planeje sua semana',
     garmin: 'Análises derivadas em parte de dados de dispositivos Garmin.',
-    supporters: (n: string, goal: string) =>
-      `O OpenAthlete vive sem anúncios nem investidores, graças aos seus Supporters: ${n} de uma meta de ${goal}.`,
-    coverage: (pct: string) =>
-      `Os Supporters cobrem ${pct}% dos custos do OpenAthlete.`,
-    supportersLink: 'Saiba mais',
   },
   DE: {
     subject: (figure: string) => `Deine Woche: ${figure}`,
@@ -357,11 +332,6 @@ const translations = {
     see: 'Meine Woche ansehen',
     plan: 'Plane deine Woche',
     garmin: 'Erkenntnisse teilweise aus Daten von Garmin-Geräten abgeleitet.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete lebt ohne Werbung und ohne Investoren, dank seiner Supporter: ${n} von einem Ziel von ${goal}.`,
-    coverage: (pct: string) =>
-      `Die Supporter decken ${pct} % der Kosten von OpenAthlete.`,
-    supportersLink: 'Mehr erfahren',
   },
   PL: {
     subject: (figure: string) => `Twój tydzień: ${figure}`,
@@ -414,11 +384,6 @@ const translations = {
     see: 'Zobacz mój tydzień',
     plan: 'Zaplanuj swój tydzień',
     garmin: 'Analizy oparte częściowo na danych z urządzeń Garmin.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete działa bez reklam i inwestorów, dzięki swoim Supporterom: ${n} przy celu ${goal}.`,
-    coverage: (pct: string) =>
-      `Supporterzy pokrywają ${pct}% kosztów OpenAthlete.`,
-    supportersLink: 'Dowiedz się więcej',
   },
   NL: {
     subject: (figure: string) => `Je week: ${figure}`,
@@ -468,11 +433,6 @@ const translations = {
     see: 'Mijn week bekijken',
     plan: 'Plan je week',
     garmin: 'Inzichten deels afgeleid van gegevens van Garmin-apparaten.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete draait zonder advertenties of investeerders, dankzij zijn Supporters: ${n} van een doel van ${goal}.`,
-    coverage: (pct: string) =>
-      `Supporters dekken ${pct}% van de kosten van OpenAthlete.`,
-    supportersLink: 'Meer weten',
   },
 } satisfies Record<EmailLanguage, unknown>;
 
@@ -522,16 +482,8 @@ export interface WeeklyRecapProps extends LifecycleEmailProps {
   calendarUrl: string;
   /** Garmin data feeds the figures: its attribution is required */
   garmin: boolean;
-  /**
-   * The Supporter bar, for non-Supporters who asked for news, some weeks:
-   * how far the Supporters are from the goal, or, while they are few, the
-   * share of the running costs they cover (a count near zero says the
-   * project is fragile; a share says what a new Supporter changes)
-   */
-  supporters:
-    | { count: number; goal: number; url: string }
-    | { coverage: number; url: string }
-    | null;
+  /** The Supporter bar, for non-Supporters who asked for news, some weeks */
+  supporters: SupporterLine | null;
   /**
    * One sentence of AI analysis, for Supporters, on its own budget. Not
    * built yet; it must never read Strava data (Strava's API terms).
@@ -664,26 +616,7 @@ export function buildWeeklyRecapEmail(props: WeeklyRecapProps): LifecycleEmail {
   const footBlocks: Block[] = [];
   if (props.garmin) footBlocks.push(note(t.garmin));
   if (props.supporters) {
-    const { url } = props.supporters;
-    footBlocks.push(
-      'coverage' in props.supporters
-        ? progress({
-            value: props.supporters.coverage,
-            goal: 100,
-            caption: t.coverage(
-              formatNumber(language, props.supporters.coverage),
-            ),
-          })
-        : progress({
-            value: props.supporters.count,
-            goal: props.supporters.goal,
-            caption: t.supporters(
-              formatNumber(language, props.supporters.count),
-              formatNumber(language, props.supporters.goal),
-            ),
-          }),
-      note({ href: url, label: t.supportersLink }),
-    );
+    footBlocks.push(...supporterBar(language, props.supporters));
   }
 
   return {

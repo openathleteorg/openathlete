@@ -6,6 +6,8 @@ import {
   zonedClock,
 } from 'src/common/utils/time-zone';
 
+import { SupporterLine } from '../emails/templates/lifecycle/supporter-bar';
+
 const DAY = 24 * 3_600_000;
 
 /** The Monday email goes out from 7:00, the athlete's time */
@@ -72,10 +74,7 @@ export function showsSupporterBar(monday: string, userId: number): boolean {
 export function supporterLine(
   funding: Pick<TransparencyDto, 'supporters' | 'tiers'>,
   url: string,
-):
-  | { count: number; goal: number; url: string }
-  | { coverage: number; url: string }
-  | null {
+): SupporterLine | null {
   const { count, goal } = funding.supporters;
   if (count >= SUPPORTER_GAUGE_FROM) return { count, goal, url };
   const coverage = funding.tiers?.[0];
