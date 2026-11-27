@@ -20,7 +20,8 @@ const translations = {
       `Cette année, OpenAthlete a synchronisé ${count} de vos activités.`,
     funded:
       "Les serveurs, la synchro Garmin, COROS et Suunto, et le temps que j'y passe sont financés par une poignée de Supporters.",
-    coverage: (pct: number) => `Ils couvrent aujourd'hui ${pct} % des frais.`,
+    coverage: (pct: number) =>
+      `Ils couvrent aujourd'hui ${pct}\u00a0% des frais.`,
     ask: (nextYear: number) =>
       `Si OpenAthlete vous a été utile cette saison, aidez-le à rester libre en ${nextYear}.`,
     priceYear: (year: string) => `${year} pour l'année.`,
@@ -71,7 +72,7 @@ const translations = {
       `Este año, OpenAthlete ha sincronizado ${count} de tus actividades.`,
     funded:
       'Los servidores, la sincronización con Garmin, COROS y Suunto y el tiempo que le dedico los financia un puñado de Supporters.',
-    coverage: (pct: number) => `Hoy cubren el ${pct} % de los gastos.`,
+    coverage: (pct: number) => `Hoy cubren el ${pct}\u00a0% de los gastos.`,
     ask: (nextYear: number) =>
       `Si OpenAthlete te ha sido útil esta temporada, ayúdale a seguir siendo independiente en ${nextYear}.`,
     priceYear: (year: string) => `${year} por el año.`,
@@ -105,7 +106,7 @@ const translations = {
       `Dieses Jahr hat OpenAthlete ${count} deiner Aktivitäten synchronisiert.`,
     funded:
       'Die Server, die Synchronisierung mit Garmin, COROS und Suunto und die Zeit, die ich hineinstecke, werden von einer Handvoll Supportern finanziert.',
-    coverage: (pct: number) => `Heute decken sie ${pct} % der Kosten.`,
+    coverage: (pct: number) => `Heute decken sie ${pct}\u00a0% der Kosten.`,
     ask: (nextYear: number) =>
       `Wenn OpenAthlete dir in dieser Saison geholfen hat, hilf ihm, ${nextYear} unabhängig zu bleiben.`,
     priceYear: (year: string) => `${year} für das Jahr.`,

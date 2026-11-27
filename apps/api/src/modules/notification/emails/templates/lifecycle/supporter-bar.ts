@@ -18,7 +18,7 @@ const translations = {
     count: (n: string, goal: string) =>
       `OpenAthlete vit sans pub ni investisseur, grâce à ses Supporters : ${n} sur un objectif de ${goal}.`,
     coverage: (pct: string) =>
-      `Les Supporters couvrent ${pct} % des frais d'OpenAthlete.`,
+      `Les Supporters couvrent ${pct}\u00a0% des frais d'OpenAthlete.`,
     link: 'En savoir plus',
   },
   EN: {
@@ -39,7 +39,7 @@ const translations = {
     count: (n: string, goal: string) =>
       `OpenAthlete vive sin publicidad ni inversores, gracias a sus Supporters: ${n} de un objetivo de ${goal}.`,
     coverage: (pct: string) =>
-      `Los Supporters cubren el ${pct} % de los gastos de OpenAthlete.`,
+      `Los Supporters cubren el ${pct}\u00a0% de los gastos de OpenAthlete.`,
     link: 'Saber más',
   },
   PT_BR: {
@@ -53,7 +53,7 @@ const translations = {
     count: (n: string, goal: string) =>
       `OpenAthlete lebt ohne Werbung und ohne Investoren, dank seiner Supporter: ${n} von einem Ziel von ${goal}.`,
     coverage: (pct: string) =>
-      `Die Supporter decken ${pct} % der Kosten von OpenAthlete.`,
+      `Die Supporter decken ${pct}\u00a0% der Kosten von OpenAthlete.`,
     link: 'Mehr erfahren',
   },
   PL: {

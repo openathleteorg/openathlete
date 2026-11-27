@@ -36,7 +36,7 @@ describe('buildCoachWeeklyEmail', () => {
     const email = buildCoachWeeklyEmail(props());
     expect(email.subject).toBe('Tes athlètes : 1 à regarder cette semaine');
     expect(email.text).toContain(
-      'Ana Lopez : 2 séances manquées · charge en forte hausse : +45 % sur la moyenne des 4 semaines d’avant · 1 questionnaire rempli. Son calendrier (https://app.example/dashboard/calendar/7)',
+      'Ana Lopez : 2 séances manquées · charge en forte hausse : +45\u00a0% sur la moyenne des 4 semaines d’avant · 1 questionnaire rempli. Son calendrier (https://app.example/dashboard/calendar/7)',
     );
     expect(email.text).toContain(
       'Ouvrir le tableau de bord: https://app.example/dashboard/coach',

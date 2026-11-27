@@ -2954,7 +2954,7 @@
   "zones_model_custom": "Aangepast (5 zones)",
   "zones_model_custom_help": "Waar zones 2 tot 5 beginnen, in % van de drempel.",
   "zones_model_custom_limit": "Zone {zone} vanaf (%)",
-  "zones_model_custom_pace_help": "De tempo's tussen zones, in % van het drempeltempo: boven 100 % is langzamer, eronder sneller.",
+  "zones_model_custom_pace_help": "De tempo's tussen zones, in % van het drempeltempo: boven 100 % is langzamer, eronder sneller.",
   "zones_model_custom_pace_limit": "Zone {from} → {to} (%)",
   "zones_model_custom_invalid": "Elke grens moet boven nul en boven de vorige liggen.",
   "zones_model_custom_pace_invalid": "Elke grens moet boven nul en onder de vorige liggen: de zones worden sneller.",

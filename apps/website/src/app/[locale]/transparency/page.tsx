@@ -398,7 +398,7 @@ export default async function TransparencyPage({ params }: Props) {
                           })}
                         />
                         <span className="w-12 text-right text-[0.9rem] font-medium tabular-nums">
-                          {percent} %
+                          {percent}&nbsp;%
                         </span>
                       </div>
                     </div>

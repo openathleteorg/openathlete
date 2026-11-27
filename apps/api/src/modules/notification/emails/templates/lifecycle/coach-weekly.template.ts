@@ -26,7 +26,7 @@ const translations = {
     missed: (n: number) =>
       n === 1 ? '1 séance manquée' : `${n} séances manquées`,
     load: (pct: string) =>
-      `charge en forte hausse : +${pct} % sur la moyenne des 4 semaines d’avant`,
+      `charge en forte hausse : +${pct}\u00a0% sur la moyenne des 4 semaines d’avant`,
     answers: (n: number) =>
       n === 1 ? '1 questionnaire rempli' : `${n} questionnaires remplis`,
     calendar: 'Son calendrier',
@@ -92,7 +92,7 @@ const translations = {
     missed: (n: number) =>
       n === 1 ? '1 sesión perdida' : `${n} sesiones perdidas`,
     load: (pct: string) =>
-      `carga muy en aumento: +${pct} % sobre la media de las 4 semanas anteriores`,
+      `carga muy en aumento: +${pct}\u00a0% sobre la media de las 4 semanas anteriores`,
     answers: (n: number) =>
       n === 1 ? '1 cuestionario respondido' : `${n} cuestionarios respondidos`,
     calendar: 'Su calendario',
@@ -136,7 +136,7 @@ const translations = {
     missed: (n: number) =>
       n === 1 ? '1 verpasste Einheit' : `${n} verpasste Einheiten`,
     load: (pct: string) =>
-      `Belastung stark gestiegen: +${pct} % gegenüber dem Schnitt der 4 Wochen davor`,
+      `Belastung stark gestiegen: +${pct}\u00a0% gegenüber dem Schnitt der 4 Wochen davor`,
     answers: (n: number) =>
       n === 1 ? '1 Fragebogen ausgefüllt' : `${n} Fragebögen ausgefüllt`,
     calendar: 'Kalender',
@@ -156,7 +156,7 @@ const translations = {
     missed: (n: number) =>
       `${n} ${polishPlural(n, 'opuszczony trening', 'opuszczone treningi', 'opuszczonych treningów')}`,
     load: (pct: string) =>
-      `obciążenie mocno w górę: +${pct} % względem średniej z 4 poprzednich tygodni`,
+      `obciążenie mocno w górę: +${pct}\u00a0% względem średniej z 4 poprzednich tygodni`,
     answers: (n: number) =>
       `${n} ${polishPlural(n, 'wypełniona ankieta', 'wypełnione ankiety', 'wypełnionych ankiet')}`,
     calendar: 'Kalendarz',

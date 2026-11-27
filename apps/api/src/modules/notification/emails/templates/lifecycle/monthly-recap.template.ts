@@ -30,9 +30,9 @@ const translations = {
     preview: 'Votre mois en chiffres, et ce qui vient.',
     labels: ['Séances', 'Distance', 'Durée', 'Dénivelé'],
     more: (pct: string, prev: string) =>
-      `C'est ${pct} % de plus qu'en ${prev}.`,
+      `C'est ${pct}\u00a0% de plus qu'en ${prev}.`,
     less: (pct: string, prev: string) =>
-      `C'est ${pct} % de moins qu'en ${prev}.`,
+      `C'est ${pct}\u00a0% de moins qu'en ${prev}.`,
     same: (prev: string) => `Autant qu'en ${prev}, à peu de chose près.`,
     longest: (name: string, distance: string) =>
       `Plus longue sortie : ${name}, ${distance}.`,
@@ -95,8 +95,10 @@ const translations = {
     title: (month: string) => `${month} en cifras`,
     preview: 'Tu mes en cifras, y lo que viene.',
     labels: ['Sesiones', 'Distancia', 'Tiempo', 'Desnivel'],
-    more: (pct: string, prev: string) => `Es un ${pct} % más que en ${prev}.`,
-    less: (pct: string, prev: string) => `Es un ${pct} % menos que en ${prev}.`,
+    more: (pct: string, prev: string) =>
+      `Es un ${pct}\u00a0% más que en ${prev}.`,
+    less: (pct: string, prev: string) =>
+      `Es un ${pct}\u00a0% menos que en ${prev}.`,
     same: (prev: string) => `Más o menos como en ${prev}.`,
     longest: (name: string, distance: string) =>
       `Sesión más larga: ${name}, ${distance}.`,
@@ -137,9 +139,9 @@ const translations = {
     preview: 'Dein Monat in Zahlen, und was als Nächstes kommt.',
     labels: ['Einheiten', 'Distanz', 'Zeit', 'Höhenmeter'],
     more: (pct: string, prev: string) =>
-      `Das sind ${pct} % mehr als im ${prev}.`,
+      `Das sind ${pct}\u00a0% mehr als im ${prev}.`,
     less: (pct: string, prev: string) =>
-      `Das sind ${pct} % weniger als im ${prev}.`,
+      `Das sind ${pct}\u00a0% weniger als im ${prev}.`,
     same: (prev: string) => `Ungefähr so viel wie im ${prev}.`,
     longest: (name: string, distance: string) =>
       `Längste Einheit: ${name}, ${distance}.`,
@@ -162,9 +164,9 @@ const translations = {
     preview: 'Twój miesiąc w liczbach i to, co przed Tobą.',
     labels: ['Treningi', 'Dystans', 'Czas', 'Przewyższenie'],
     more: (pct: string, prev: string) =>
-      `To o ${pct} % więcej niż w poprzednim miesiącu (${prev}).`,
+      `To o ${pct}\u00a0% więcej niż w poprzednim miesiącu (${prev}).`,
     less: (pct: string, prev: string) =>
-      `To o ${pct} % mniej niż w poprzednim miesiącu (${prev}).`,
+      `To o ${pct}\u00a0% mniej niż w poprzednim miesiącu (${prev}).`,
     same: (prev: string) =>
       `Mniej więcej tyle samo co w poprzednim miesiącu (${prev}).`,
     longest: (name: string, distance: string) =>
