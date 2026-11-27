@@ -50,6 +50,11 @@ export const AnalyticsEvent = {
   supporter_gate_dismissed: 'supporter_gate_dismissed',
   supporter_nudge_viewed: 'supporter_nudge_viewed',
   supporter_nudge_clicked: 'supporter_nudge_clicked',
+  /**
+   * The offer's button, at the click and before any call: where the offer
+   * was, the option and amount picked, and whether the terms were accepted
+   */
+  supporter_cta_clicked: 'supporter_cta_clicked',
   subscription_manage_billing_opened: 'subscription_manage_billing_opened',
   subscription_checkout_failed: 'subscription_checkout_failed',
   checkout_abandoned: 'checkout_abandoned',

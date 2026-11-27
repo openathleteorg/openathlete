@@ -128,6 +128,18 @@ export type UpdateSupporterWallDto = z.infer<
 >;
 
 /**
+ * Where an offer was shown, for the funnels: a short code of the app's own
+ * ("paywall_dialog", "subscription_settings", "race_activity"), never text
+ * typed by the user. It travels with the payment, so the server can say
+ * which place led to it.
+ */
+export const offerSourceSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[a-z0-9_-]+$/);
+
+/**
  * Create checkout session DTO
  */
 export const createCheckoutSessionDtoSchema = z.object({
@@ -148,6 +160,8 @@ export const createCheckoutSessionDtoSchema = z.object({
   cancelUrl: z.string().url(),
   /** The locked feature whose paywall led here, for the funnels */
   feature: z.nativeEnum(Feature).optional(),
+  /** Where the offer was shown, for the funnels */
+  source: offerSourceSchema.optional(),
 });
 
 export type CreateCheckoutSessionDto = z.infer<
@@ -208,6 +222,9 @@ export type AppleAccountTokenDto = z.infer<typeof appleAccountTokenDtoSchema>;
  */
 export const appleTransactionDtoSchema = z.object({
   signedTransaction: z.string().min(1).max(20_000),
+  /** After a purchase: the locked feature and the place that led to it */
+  feature: z.nativeEnum(Feature).optional(),
+  source: offerSourceSchema.optional(),
 });
 
 export type AppleTransactionDto = z.infer<typeof appleTransactionDtoSchema>;

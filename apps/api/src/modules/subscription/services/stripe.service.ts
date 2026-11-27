@@ -20,6 +20,17 @@ import {
   tierPrices,
 } from '@openathlete/shared';
 
+/**
+ * What led to a checkout, kept in the metadata of the session and of the
+ * subscription: the place the offer was shown and the locked feature. The
+ * funnels read it on the payment itself, which the server reports for
+ * every user, whatever their analytics consent in the browser.
+ */
+export interface CheckoutTracking {
+  source?: string;
+  feature?: string;
+}
+
 /** A Supporter price of the Stripe catalogue. */
 export interface SupporterStripePrice {
   priceId: string;
@@ -147,8 +158,14 @@ export class StripeService implements OnApplicationBootstrap {
     amountCents: number,
     successUrl: string,
     cancelUrl: string,
+    tracking: CheckoutTracking = {},
   ): Promise<Stripe.Checkout.Session> {
     const price = await this.priceIdFor(interval, amountCents);
+    // Stripe refuses empty metadata values: only what is known
+    const origin = {
+      ...(tracking.source && { source: tracking.source }),
+      ...(tracking.feature && { feature: tracking.feature }),
+    };
     return await this.stripe.checkout.sessions.create({
       customer: customerId,
       mode: 'subscription',
@@ -162,11 +179,14 @@ export class StripeService implements OnApplicationBootstrap {
       tax_id_collection: { enabled: true },
       success_url: successUrl,
       cancel_url: cancelUrl,
+      // Read back by the webhook, for the event of the payment
+      metadata: origin,
       // Proof of the customer's acceptance and request to start at once
       subscription_data: {
         metadata: {
           terms_of_sale_version: TERMS_OF_SALE_VERSION,
           terms_accepted_at: new Date().toISOString(),
+          ...origin,
         },
       },
     });

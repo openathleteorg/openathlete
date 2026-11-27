@@ -68,6 +68,50 @@ describe('StripeService', () => {
     );
   });
 
+  it('keeps where the offer was shown on the session and the subscription', async () => {
+    const stripe = service();
+    catalogue(stripe, [
+      {
+        id: 'price_50',
+        lookup_key: 'supporter_5000_year',
+        amount: 5000,
+        interval: 'year',
+      },
+    ]);
+    const create = jest
+      .spyOn(stripe['stripe'].checkout.sessions, 'create')
+      .mockResolvedValue({ id: 'cs_1' } as never);
+    const checkout = (tracking?: { source?: string; feature?: string }) =>
+      stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.YEAR,
+        5000,
+        'https://app.test/success',
+        'https://app.test/cancel',
+        tracking,
+      );
+
+    await checkout({ source: 'paywall_dialog', feature: 'lab' });
+    expect(create.mock.calls[0][0]).toMatchObject({
+      metadata: { source: 'paywall_dialog', feature: 'lab' },
+      subscription_data: {
+        metadata: {
+          source: 'paywall_dialog',
+          feature: 'lab',
+          terms_of_sale_version: expect.any(String),
+        },
+      },
+    });
+
+    // Stripe refuses an empty metadata value: what is unknown is left out
+    await checkout({ source: 'subscription_settings' });
+    await checkout();
+    expect(create.mock.calls[1][0]).toHaveProperty('metadata', {
+      source: 'subscription_settings',
+    });
+    expect(create.mock.calls[2][0]).toHaveProperty('metadata', {});
+  });
+
   it('finds every Supporter tier by lookup key', async () => {
     const stripe = service();
     const list = catalogue(stripe, [

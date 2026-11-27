@@ -231,7 +231,13 @@ export class StripeWebhookController {
     this.analytics?.send(
       numericUserId,
       'subscription_started',
-      billingEventProperties(saved),
+      {
+        ...billingEventProperties(saved),
+        // Where the offer was shown and the lock that led to it, as the
+        // checkout session carries them
+        source: session.metadata?.source ?? null,
+        feature: session.metadata?.feature ?? null,
+      },
       {
         uuid: stableUuid(eventId),
         set: { plan: 'SUPPORTER', store: 'stripe' },

@@ -61,6 +61,8 @@ test('the offer shows one yearly price, picked, and asks for the terms on a clic
     interval: 'year',
     amountCents: 5000,
     acceptTerms: true,
+    // Where the offer was shown travels to the payment, for the funnels
+    source: 'subscription_settings',
   });
 });
 

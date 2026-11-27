@@ -413,7 +413,17 @@ export class SubscriptionController {
   @ApiBody({
     schema: {
       type: 'object',
-      properties: { signedTransaction: { type: 'string' } },
+      properties: {
+        signedTransaction: { type: 'string' },
+        feature: {
+          type: 'string',
+          description: 'After a purchase: the locked feature that led to it',
+        },
+        source: {
+          type: 'string',
+          description: 'After a purchase: where the offer was shown',
+        },
+      },
       required: ['signedTransaction'],
     },
   })
@@ -469,7 +479,11 @@ export class SubscriptionController {
       this.analytics?.send(
         user.userId,
         'subscription_started',
-        billingEventProperties(subscription),
+        {
+          ...billingEventProperties(subscription),
+          source: dto.source ?? null,
+          feature: dto.feature ?? null,
+        },
         {
           uuid: stableUuid(`apple:${transaction.transactionId}`),
           set: { plan: 'SUPPORTER', store: 'apple' },
@@ -562,6 +576,18 @@ export class SubscriptionController {
           example:
             'https://app.openathlete.org/dashboard/settings/subscription?canceled=true',
           description: 'URL to redirect to if checkout is canceled',
+        },
+        feature: {
+          type: 'string',
+          example: 'lab',
+          description:
+            'The locked feature whose paywall led here, for the funnels',
+        },
+        source: {
+          type: 'string',
+          example: 'paywall_dialog',
+          description:
+            'Where the offer was shown, a short code of the app, for the funnels. It is kept in the metadata of the checkout session and reported with the payment.',
         },
       },
       required: ['interval', 'successUrl', 'cancelUrl'],
@@ -672,6 +698,7 @@ export class SubscriptionController {
       amountCents,
       dto.successUrl,
       dto.cancelUrl,
+      { source: dto.source, feature: dto.feature },
     );
 
     // Sent from here: the redirect to Stripe often cuts off the browser's event
@@ -679,6 +706,7 @@ export class SubscriptionController {
       interval: dto.interval,
       amount_cents: amountCents,
       feature: dto.feature ?? null,
+      source: dto.source ?? null,
     });
 
     return {

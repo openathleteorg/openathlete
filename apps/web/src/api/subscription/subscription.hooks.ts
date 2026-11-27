@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   CreateCheckoutSessionDto,
+  Feature,
   UpdateSupporterWallDto,
 } from '@openathlete/shared';
 
@@ -126,10 +127,18 @@ export function useAppStorePurchase() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (productId: string) => {
+    mutationFn: async ({
+      productId,
+      ...origin
+    }: {
+      productId: string;
+      /** What led to the purchase, for the funnels */
+      feature?: Feature;
+      source?: string;
+    }) => {
       const appAccountToken = await SubscriptionAPI.getAppleAccountToken();
       const signedTransaction = await buySupporter(productId, appAccountToken);
-      return SubscriptionAPI.recordAppleTransaction(signedTransaction);
+      return SubscriptionAPI.recordAppleTransaction(signedTransaction, origin);
     },
     onSuccess: (subscription) => {
       queryClient.setQueryData(subscriptionKeys.current(), subscription);

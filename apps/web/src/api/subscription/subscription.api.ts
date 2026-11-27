@@ -2,6 +2,7 @@ import client, { routes } from '@/utils/axios';
 
 import {
   AppleAccountTokenDto,
+  AppleTransactionDto,
   CheckoutSessionResponseDto,
   CreateCheckoutSessionDto,
   CurrentSubscriptionDto,
@@ -109,10 +110,11 @@ export class SubscriptionAPI {
   /** Records a StoreKit purchase or restore, signed by the App Store */
   static async recordAppleTransaction(
     signedTransaction: string,
+    origin: Pick<AppleTransactionDto, 'feature' | 'source'> = {},
   ): Promise<CurrentSubscriptionDto> {
     const res = await client.post<CurrentSubscriptionDto>(
       routes.subscription.appleTransactions,
-      { signedTransaction },
+      { signedTransaction, ...origin } satisfies AppleTransactionDto,
     );
     return res.data;
   }

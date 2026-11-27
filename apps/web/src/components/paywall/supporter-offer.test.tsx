@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
     restore: vi.fn(),
     prices: vi.fn(),
     toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+    capture: vi.fn(),
   };
 });
 
@@ -38,7 +39,9 @@ vi.mock('@/utils/app-store', () => ({
 vi.mock('@/utils/consent', () => ({
   privacyPolicyUrl: () => 'https://openathlete.org/privacy-policy',
 }));
-vi.mock('posthog-js/react', () => ({ usePostHog: () => undefined }));
+vi.mock('posthog-js/react', () => ({
+  usePostHog: () => ({ capture: mocks.capture }),
+}));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
 vi.mock('@/paraglide/messages', () => ({
@@ -221,6 +224,30 @@ describe('SupporterOffer on the web (Stripe)', () => {
     expect(mocks.checkout).toHaveBeenCalledTimes(1);
   });
 
+  it('reports each click on the button, with or without the terms', async () => {
+    await act(async () => button('Become a Supporter').click());
+    acceptTerms();
+    await act(async () => button('Become a Supporter').click());
+
+    const clicks = mocks.capture.mock.calls.filter(
+      ([event]) => event === 'supporter_cta_clicked',
+    );
+    const click = {
+      source: 'test',
+      feature: null,
+      option: 'year',
+      amount_cents: 5000,
+    };
+    expect(clicks.map(([, properties]) => properties)).toEqual([
+      { ...click, terms_accepted: false },
+      { ...click, terms_accepted: true },
+    ]);
+    // The place the offer was shown travels to the payment
+    expect(mocks.checkout).toHaveBeenCalledWith(
+      expect.objectContaining({ source: 'test' }),
+    );
+  });
+
   it('defaults to yearly billing at the lowest tier', async () => {
     acceptTerms();
     await act(async () => button('Become a Supporter').click());
@@ -316,9 +343,18 @@ describe('SupporterOffer in the iOS app (App Store)', () => {
     act(() => radio('Your contribution', '11,99 €').click());
     await act(async () => button('Become a Supporter').click());
 
-    expect(mocks.purchase).toHaveBeenCalledWith(
-      'org.openathlete.supporter.monthly.1200',
-    );
+    expect(mocks.purchase).toHaveBeenCalledWith({
+      productId: 'org.openathlete.supporter.monthly.1200',
+      feature: undefined,
+      source: 'test',
+    });
+    expect(mocks.capture).toHaveBeenCalledWith('supporter_cta_clicked', {
+      source: 'test',
+      feature: null,
+      option: 'month',
+      amount_cents: 1200,
+      store: 'app_store',
+    });
     expect(mocks.checkout).not.toHaveBeenCalled();
     expect(mocks.toast.success).toHaveBeenCalledWith('Thank you');
   });
@@ -367,7 +403,9 @@ describe('SupporterOffer while new App Store tiers await review', () => {
     await act(async () => button('Become a Supporter').click());
 
     expect(mocks.purchase).toHaveBeenCalledWith(
-      'org.openathlete.supporter.yearly',
+      expect.objectContaining({
+        productId: 'org.openathlete.supporter.yearly',
+      }),
     );
   });
 });

@@ -261,6 +261,13 @@ function StripeSupporterOffer({
     sameTierIn(amountCents, interval, option);
 
   const subscribe = async () => {
+    posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
+      source: analyticsSource,
+      feature: feature ?? null,
+      option: interval,
+      amount_cents: amountCents,
+      terms_accepted: acceptTerms,
+    });
     // The button always answers: it says what is missing instead of
     // staying grey
     if (!acceptTerms) {
@@ -277,6 +284,7 @@ function StripeSupporterOffer({
         successUrl: `${settingsUrl}&success=true`,
         cancelUrl: `${settingsUrl}&canceled=true`,
         feature,
+        source: analyticsSource,
       });
       posthog?.capture('subscription_upgrade_initiated', {
         plan: SubscriptionPlan.SUPPORTER,
@@ -448,6 +456,13 @@ function AppStoreSupporterOffer({
 
   const subscribe = async () => {
     if (!productId) return;
+    posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
+      source: analyticsSource,
+      feature: feature ?? null,
+      option: interval,
+      amount_cents: amountCents,
+      store: 'app_store',
+    });
     posthog?.capture('subscription_upgrade_initiated', {
       plan: SubscriptionPlan.SUPPORTER,
       interval,
@@ -457,7 +472,11 @@ function AppStoreSupporterOffer({
       store: 'app_store',
     });
     try {
-      await purchase.mutateAsync(productId);
+      await purchase.mutateAsync({
+        productId,
+        feature,
+        source: analyticsSource,
+      });
       toast.success(m.app_store_purchase_success());
     } catch (error) {
       if (error instanceof PurchaseCancelledError) return;
