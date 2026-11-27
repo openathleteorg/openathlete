@@ -58,6 +58,11 @@ export interface LifecycleState {
   previousMonthActivityCount: number;
   /** That month, as YYYY-MM */
   previousMonth: string;
+  /**
+   * The version of the terms of sale to tell this subscriber about: set for
+   * someone whose paid period began under an older version, null otherwise
+   */
+  termsUpdate: string | null;
   /** A Supporter subscription set to end, and since when */
   cancellation: { subscriptionId: number; at: Date } | null;
   sent: { kind: LifecycleEmailKind; ref: string; sentAt: Date }[];
@@ -120,6 +125,17 @@ export function nextLifecycleEmail(state: LifecycleState): NextEmail | null {
     !wasSent('FOUNDER_ANNOUNCEMENT')
   ) {
     return { kind: 'FOUNDER_ANNOUNCEMENT', ref: '' };
+  }
+
+  // The terms promise this notice at least 30 days before the renewal the
+  // new version governs: it does not wait for the spacing either
+  if (
+    state.billingEnabled &&
+    state.isSupporter &&
+    state.termsUpdate !== null &&
+    !wasSent('TERMS_UPDATED', state.termsUpdate)
+  ) {
+    return { kind: 'TERMS_UPDATED', ref: state.termsUpdate };
   }
 
   const lastSent = Math.max(0, ...state.sent.map((e) => e.sentAt.getTime()));

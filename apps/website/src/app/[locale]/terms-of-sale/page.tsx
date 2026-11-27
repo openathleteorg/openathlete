@@ -11,7 +11,7 @@ import { generateMetadata as pageMetadata } from '../../metadata';
 type Props = { params: Promise<{ locale: string }> };
 
 // Update with the terms version accepted in the app; never the build date
-const LAST_UPDATED = '2026-11-20';
+const LAST_UPDATED = '2026-11-27';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export async function generateMetadata({ params }: Props) {

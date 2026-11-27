@@ -17,6 +17,8 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   FOUNDER_ANNOUNCEMENT: null,
   WEEKLY_RECAP: 'weekly',
   COACH_WEEKLY: 'coach_weekly',
+  // A notice the terms of sale themselves promise to subscribers
+  TERMS_UPDATED: null,
 };
 
 /** Why the person gets the emails of a list, at their foot */

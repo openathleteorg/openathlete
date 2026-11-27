@@ -26,6 +26,7 @@ function state(overrides: Partial<LifecycleState> = {}): LifecycleState {
     hasUpcomingRace: false,
     previousMonthActivityCount: 0,
     previousMonth: '2026-10',
+    termsUpdate: null,
     cancellation: null,
     sent: [],
     ...overrides,
@@ -386,5 +387,53 @@ describe('nextLifecycleEmail', () => {
         ),
       ).toBeNull();
     });
+  });
+});
+
+describe('a new version of the terms of sale', () => {
+  const quiet = { emailTips: false, emailRecap: false };
+  const subscriber = state({
+    ...quiet,
+    isSupporter: true,
+    termsUpdate: '2026-11-27',
+    // An email went out an hour ago: the notice does not wait for the spacing
+    sent: [{ kind: 'MONTHLY_RECAP', ref: '2026-10', sentAt: ago(HOUR) }],
+  });
+
+  it('is told once to a subscriber who paid under an older one', () => {
+    expect(nextLifecycleEmail(subscriber)).toEqual({
+      kind: 'TERMS_UPDATED',
+      ref: '2026-11-27',
+    });
+    expect(
+      nextLifecycleEmail({
+        ...subscriber,
+        sent: [
+          ...subscriber.sent,
+          { kind: 'TERMS_UPDATED', ref: '2026-11-27', sentAt: ago(HOUR) },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it('is told again for the version after', () => {
+    expect(
+      nextLifecycleEmail({
+        ...subscriber,
+        termsUpdate: '2026-12-12',
+        sent: [{ kind: 'TERMS_UPDATED', ref: '2026-11-27', sentAt: ago(DAY) }],
+      }),
+    ).toEqual({ kind: 'TERMS_UPDATED', ref: '2026-12-12' });
+  });
+
+  it('is not for free accounts, those who accepted it, or the night', () => {
+    expect(
+      nextLifecycleEmail({ ...subscriber, isSupporter: false }),
+    ).toBeNull();
+    expect(nextLifecycleEmail({ ...subscriber, termsUpdate: null })).toBeNull();
+    expect(
+      nextLifecycleEmail({ ...subscriber, billingEnabled: false }),
+    ).toBeNull();
+    expect(nextLifecycleEmail({ ...subscriber, localHour: 3 })).toBeNull();
   });
 });

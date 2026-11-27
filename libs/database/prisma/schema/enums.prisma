@@ -555,6 +555,8 @@ enum LifecycleEmailKind {
   WEEKLY_RECAP
   /// Monday, to coaches: the athletes to look at (ref: the Monday)
   COACH_WEEKLY
+  /// To subscribers: the terms of sale changed (ref: the new version)
+  TERMS_UPDATED
 
   @@map("lifecycle_email_kind")
 }

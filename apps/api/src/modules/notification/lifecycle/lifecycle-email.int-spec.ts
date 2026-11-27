@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
-import { ApiEnvSchemaType } from '@openathlete/shared';
+import { ApiEnvSchemaType, TERMS_OF_SALE_VERSION } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
@@ -324,5 +324,52 @@ describe('lifecycle emails (PostgreSQL)', () => {
     expect(textTo(user.userId)).toContain('tab=subscription');
     expect(textTo(other.userId)).not.toContain('Supporters');
     expect(textTo(supporter.userId)).not.toContain('Supporters');
+  });
+
+  it('tells a subscriber once that the terms of sale changed', async () => {
+    env.STRIPE_SECRET_KEY = 'sk_test';
+    const since = new Date(`${TERMS_OF_SALE_VERSION}T00:00:00Z`);
+    const paying = (start: Date) =>
+      createUser({ createdAt: ago(400 * DAY) }).then(async (user) => {
+        await prisma.subscription.create({
+          data: {
+            userId: user.userId,
+            plan: 'SUPPORTER',
+            status: 'active',
+            provider: 'stripe',
+            billingInterval: 'year',
+            amountCents: 5000,
+            currentPeriodStart: start,
+          },
+        });
+        return user;
+      });
+    // One paid under the older terms, the other accepted the new ones
+    const before = await paying(new Date(since.getTime() - 30 * DAY));
+    await paying(new Date(since.getTime() + HOUR));
+    // A free account is no customer
+    await createUser({ createdAt: ago(400 * DAY) });
+
+    expect(await scheduler.sendLifecycleEmails(NOW)).toBe(1);
+    const { email } = await prisma.user.findUniqueOrThrow({
+      where: { userId: before.userId },
+      select: { email: true },
+    });
+    expect(sent[0].to).toBe(email);
+    expect(sent[0].subject).toContain('terms of sale');
+    expect(sent[0].text).toContain('https://openathlete.org/terms-of-sale');
+    // A notice about the contract: no list to unsubscribe from
+    expect(sent[0].headers?.['List-Unsubscribe']).toBeUndefined();
+    expect(
+      await prisma.lifecycleEmail.findMany({
+        where: { kind: 'TERMS_UPDATED' },
+        select: { userId: true, ref: true },
+      }),
+    ).toEqual([{ userId: before.userId, ref: TERMS_OF_SALE_VERSION }]);
+
+    // Once per version
+    expect(
+      await scheduler.sendLifecycleEmails(new Date(NOW.getTime() + 3 * DAY)),
+    ).toBe(0);
   });
 });

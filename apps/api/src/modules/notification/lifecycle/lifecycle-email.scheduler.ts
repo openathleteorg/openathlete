@@ -8,7 +8,11 @@ import {
   SubscriptionPlan,
   SubscriptionStatus,
 } from '@openathlete/database';
-import { ApiEnvSchemaType, EmailLanguage } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  EmailLanguage,
+  TERMS_OF_SALE_VERSION,
+} from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
@@ -17,6 +21,7 @@ import {
   stableUuid,
 } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { termsOfSaleUrl } from 'src/modules/subscription/services/checkout-terms';
 import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import { providerName } from '../emails/core/format';
@@ -34,6 +39,7 @@ import { buildMonthlyRecapEmail } from '../emails/templates/lifecycle/monthly-re
 import { buildPlanNudgeEmail } from '../emails/templates/lifecycle/plan-nudge.template';
 import { buildSupporterAskEmail } from '../emails/templates/lifecycle/supporter-ask.template';
 import { buildSupporterCancelledEmail } from '../emails/templates/lifecycle/supporter-cancelled.template';
+import { buildTermsUpdatedEmail } from '../emails/templates/lifecycle/terms-updated.template';
 import { EmailTransportService } from '../services/email-transport.service';
 import { supporterLine } from '../weekly/weekly-window';
 import { campaignLink } from './campaign-link';
@@ -87,6 +93,7 @@ const userSelect = {
       cancelAtPeriodEnd: true,
       updatedAt: true,
       isFounder: true,
+      currentPeriodStart: true,
     },
   },
   lifecycleEmails: { select: { kind: true, ref: true, sentAt: true } },
@@ -97,6 +104,9 @@ type Candidate = Prisma.UserGetPayload<{ select: typeof userSelect }> & {
     Prisma.UserGetPayload<{ select: typeof userSelect }>['athlete']
   >;
 };
+
+/** The day the terms of sale in force went online: their version is a date */
+const TERMS_OF_SALE_SINCE = new Date(`${TERMS_OF_SALE_VERSION}T00:00:00Z`);
 
 /** First day of the UTC month `offset` months from the one of `date` */
 function monthStart(date: Date, offset = 0) {
@@ -229,6 +239,13 @@ export class LifecycleEmailScheduler {
       billingEnabled,
       isSupporter,
       isFounder: Boolean(subscription?.isFounder),
+      // Whoever paid for the period they are in before this version went
+      // online accepted an older one
+      termsUpdate:
+        subscription?.currentPeriodStart &&
+        subscription.currentPeriodStart < TERMS_OF_SALE_SINCE
+          ? TERMS_OF_SALE_VERSION
+          : null,
       providers: user.athlete.providerAccounts,
       activityCount: facts.activities.get(athleteId) ?? 0,
       plannedCount: facts.planned.get(athleteId) ?? 0,
@@ -484,6 +501,16 @@ export class LifecycleEmailScheduler {
       case LifecycleEmailKind.FOUNDER_ANNOUNCEMENT:
         return buildFounderAnnouncementEmail({
           ...base,
+          subscriptionUrl: link(
+            `${appUrl}/dashboard/settings?tab=subscription`,
+          ),
+        });
+
+      case LifecycleEmailKind.TERMS_UPDATED:
+        return buildTermsUpdatedEmail({
+          ...base,
+          since: TERMS_OF_SALE_SINCE,
+          termsUrl: link(termsOfSaleUrl(language)),
           subscriptionUrl: link(
             `${appUrl}/dashboard/settings?tab=subscription`,
           ),
