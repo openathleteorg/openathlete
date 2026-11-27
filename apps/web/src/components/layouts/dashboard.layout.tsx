@@ -38,6 +38,7 @@ import { AppSidebar } from '../sidebar/app-sidebar';
 import { SportIcon } from '../sport-icon/sport-icon';
 import { AccentThemeSync } from '../supporter-perks/accent-theme';
 import { FeaturePaywallProvider } from '../supporter-perks/feature-paywall-context';
+import { SupportLetter } from '../supporter/support-letter';
 import { YearReviewProvider } from '../year-review/year-review-provider';
 
 interface P {
@@ -216,6 +217,7 @@ export function DashboardLayout({ children }: P) {
                 <FeaturePaywallProvider>
                   <AccentThemeSync />
                   <LayoutContent>{children}</LayoutContent>
+                  <SupportLetter />
                 </FeaturePaywallProvider>
               </YearReviewProvider>
             </FinderProvider>

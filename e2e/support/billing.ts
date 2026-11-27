@@ -3,6 +3,33 @@ import path from 'node:path';
 
 const COMPOSE_FILE = path.join(import.meta.dirname, '../docker-compose.yml');
 
+/** Runs SQL in the stack's database */
+function runSql(sql: string): void {
+  execFileSync(
+    'docker',
+    [
+      'compose',
+      '-f',
+      COMPOSE_FILE,
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-U',
+      'oa',
+      '-d',
+      'oa',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      sql,
+    ],
+    { stdio: 'pipe' },
+  );
+}
+
+const quoted = (value: string) => `'${value.replace(/'/g, "''")}'`;
+
 /**
  * Makes a test account a running Supporter, or free again. Payments go
  * through Stripe or the App Store, which the E2E stack only mocks, so the
@@ -39,25 +66,16 @@ export function setPlan(
       amount_cents = EXCLUDED.amount_cents,
       current_period_start = EXCLUDED.current_period_start,
       current_period_end = EXCLUDED.current_period_end, updated_at = now();`;
-  execFileSync(
-    'docker',
-    [
-      'compose',
-      '-f',
-      COMPOSE_FILE,
-      'exec',
-      '-T',
-      'postgres',
-      'psql',
-      '-U',
-      'oa',
-      '-d',
-      'oa',
-      '-v',
-      'ON_ERROR_STOP=1',
-      '-c',
-      sql,
-    ],
-    { stdio: 'pipe' },
+  runSql(sql);
+}
+
+/**
+ * Makes a test account as old as one created `days` ago: what is kept for
+ * accounts that know the app is not for one created by the test itself.
+ */
+export function setAccountAge(email: string, days: number): void {
+  runSql(
+    `UPDATE "user" SET created_at = now() - interval '${Math.trunc(days)} days'
+     WHERE email = ${quoted(email)};`,
   );
 }
