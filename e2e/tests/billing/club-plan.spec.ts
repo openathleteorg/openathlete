@@ -140,7 +140,7 @@ test('the owner moves their club to the Club plan from its page', async ({
     await expect(plan).toContainText('up to 150 athletes');
 
     const buy = plan.locator('button[data-club-upgrade]');
-    await expect(buy).toHaveText('Move to Club · €150 a year');
+    await expect(buy).toHaveText('Move to Club · €150/year');
     // Paying by bank transfer stays possible
     await expect(plan.locator('[data-club-plan-transfer]')).toHaveAttribute(
       'href',

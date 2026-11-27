@@ -37,6 +37,8 @@ vi.mock('@/api/club', () => ({
 vi.mock('@/utils/capacitor', () => ({ purchaseChannel: mocks.channel }));
 vi.mock('@/utils/supporter', () => ({
   termsOfSaleUrl: () => 'https://site.test/terms',
+  supporterPriceLabel: (_: string, cents: number) =>
+    `supporter_price_year{"price":"${cents / 100}"}`,
 }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
@@ -113,7 +115,9 @@ describe('ClubPlanBuy', () => {
       <ClubPlanBuy clubId={7} clubName="Lakeside" billing={billing()} />,
     );
     const button = container.querySelector('[data-club-upgrade]');
-    expect(button?.textContent).toBe('club_plan_cta{"price":"€150"}');
+    expect(button?.textContent).toBe(
+      'club_plan_cta{"price":"supporter_price_year{\\"price\\":\\"150\\"}"}',
+    );
 
     // The button always answers: it says what is missing
     await click('[data-club-upgrade]');

@@ -1,7 +1,11 @@
 import { m } from '@/paraglide/messages';
 import { toast } from 'sonner';
 
-import { ClubDetailDto, clubHasRoom } from '@openathlete/shared';
+import {
+  ClubDetailDto,
+  ClubInvitationDto,
+  clubHasRoom,
+} from '@openathlete/shared';
 
 import { isClubMemberLimit } from './coach-plans';
 
@@ -21,4 +25,24 @@ export function clubIsFull(capacity: Capacity | null | undefined): boolean {
     !clubHasRoom(capacity.plan, 'athlete', capacity.athletes) ||
     !clubHasRoom(capacity.plan, 'staff', capacity.staff)
   );
+}
+
+/**
+ * Pending invitations the club has no room for: accepting them is refused
+ * until a place frees up (they stay valid).
+ */
+export function blockedInvitations(
+  capacity: Capacity | null | undefined,
+  invitations: Pick<ClubInvitationDto, 'role'>[] | undefined,
+): number {
+  if (!capacity || !invitations) return 0;
+  const athletesFull = !clubHasRoom(
+    capacity.plan,
+    'athlete',
+    capacity.athletes,
+  );
+  const staffFull = !clubHasRoom(capacity.plan, 'staff', capacity.staff);
+  return invitations.filter((invitation) =>
+    invitation.role === 'ATHLETE' ? athletesFull : staffFull,
+  ).length;
 }

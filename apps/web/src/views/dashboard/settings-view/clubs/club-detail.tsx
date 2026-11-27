@@ -1,4 +1,5 @@
 import {
+  useClubInvitationsQuery,
   useClubQuery,
   useDeleteClubMutation,
   useRemoveClubMemberMutation,
@@ -30,7 +31,11 @@ import { useAuthContext } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { purchaseChannel } from '@/utils/capacitor';
-import { clubIsFull, toastClubError } from '@/utils/club-capacity';
+import {
+  blockedInvitations,
+  clubIsFull,
+  toastClubError,
+} from '@/utils/club-capacity';
 import { useClubPlanConfirmation } from '@/utils/club-plan';
 import { ArrowLeft, MoreHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -92,6 +97,12 @@ export function ClubDetail({ clubId }: { clubId: number }) {
   // only new members are refused
   const capacity = club?.capacity ?? null;
   const full = clubIsFull(capacity);
+  // Shared with the invitations section below: one request
+  const { data: invitations } = useClubInvitationsQuery(
+    clubId,
+    full && isClubAdmin(role),
+  );
+  const blocked = blockedInvitations(capacity, invitations);
   // The owner's, on the web: the mobile apps sell no Club plan and say
   // nothing of one. A full club on the free plan has the offer above
   const showsPlan =
@@ -271,6 +282,16 @@ export function ClubDetail({ clubId }: { clubId: number }) {
           billing={club.billing ?? null}
         />
       )}
+      {blocked > 0 && (
+        <p
+          className="px-1 text-sm text-pretty text-muted-foreground"
+          data-club-invitations-blocked
+        >
+          {blocked === 1
+            ? m.club_invitations_blocked_one()
+            : m.club_invitations_blocked_other({ count: blocked })}
+        </p>
+      )}
       {full && role && role !== 'OWNER' && isClubStaff(role) && (
         <p
           className="rounded-xl bg-muted px-4 py-3 text-sm text-pretty"
@@ -278,6 +299,21 @@ export function ClubDetail({ clubId }: { clubId: number }) {
         >
           {m.club_closed_staff()}
         </p>
+      )}
+
+      {showsPlan && capacity && club.billing && (
+        <SettingsSection title={m.club_plan_title()}>
+          <SettingsPanel>
+            <div className="px-4 py-3">
+              <ClubPlanPanel
+                clubId={clubId}
+                clubName={club.name}
+                capacity={capacity}
+                billing={club.billing}
+              />
+            </div>
+          </SettingsPanel>
+        </SettingsSection>
       )}
 
       <SettingsSection
@@ -334,21 +370,6 @@ export function ClubDetail({ clubId }: { clubId: number }) {
 
       {isClubAdmin(role) && <ClubJoinLinksSection clubId={clubId} />}
       {isClubAdmin(role) && <ClubInvitationsSection clubId={clubId} />}
-
-      {showsPlan && capacity && club.billing && (
-        <SettingsSection title={m.club_plan_title()}>
-          <SettingsPanel>
-            <div className="px-4 py-3">
-              <ClubPlanPanel
-                clubId={clubId}
-                clubName={club.name}
-                capacity={capacity}
-                billing={club.billing}
-              />
-            </div>
-          </SettingsPanel>
-        </SettingsSection>
-      )}
 
       <SettingsSection title={m.club_settings_title()}>
         <SettingsPanel>

@@ -13,12 +13,18 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { clubPath } from '@/routes/paths';
 import { clubPlanPrice } from '@/utils/club-plan';
-import { termsOfSaleUrl } from '@/utils/supporter';
+import { supporterPriceLabel, termsOfSaleUrl } from '@/utils/supporter';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
-import { ClubDetailDto, OFFERS, Offer } from '@openathlete/shared';
+import {
+  BillingInterval,
+  CLUB_PLAN_PRICE_CENTS,
+  ClubDetailDto,
+  OFFERS,
+  Offer,
+} from '@openathlete/shared';
 
 type Billing = NonNullable<ClubDetailDto['billing']>;
 type Capacity = NonNullable<ClubDetailDto['capacity']>;
@@ -58,7 +64,6 @@ export function ClubPlanBuy({
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [termsMissing, setTermsMissing] = useState(false);
   const termsRef = useRef<HTMLButtonElement>(null);
-  const price = clubPlanPrice();
 
   // Until Stripe has the plan's price, a club asks for it by mail
   if (!billing?.purchasable) {
@@ -135,7 +140,14 @@ export function ClubPlanBuy({
           disabled={checkout.isPending}
           data-club-upgrade
         >
-          {checkout.isPending ? m.loading() : m.club_plan_cta({ price })}
+          {checkout.isPending
+            ? m.loading()
+            : m.club_plan_cta({
+                price: supporterPriceLabel(
+                  BillingInterval.YEAR,
+                  CLUB_PLAN_PRICE_CENTS,
+                ),
+              })}
         </Button>
         <a
           href={transferMail(clubName)}

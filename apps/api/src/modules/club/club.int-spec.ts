@@ -528,6 +528,39 @@ describe('clubs (PostgreSQL)', () => {
       ).toBe(true);
     });
 
+    it('refuses an invitation sent before the club was full, and keeps it for later', async () => {
+      const { clubId, owner } = await clubOf(28);
+      await invitations.invite(owner.userId, clubId, {
+        role: 'ATHLETE',
+        people: [{ email: 'invited@example.com' }],
+      });
+      const { token } = await prisma.clubInvitation.findFirstOrThrow({
+        where: { clubId, email: 'invited@example.com' },
+      });
+      // Two athletes take the last places through the link meanwhile
+      const filler = await signUp('filler', ['ATHLETE']);
+      await prisma.clubMember.create({
+        data: { clubId, userId: filler.userId, role: 'ATHLETE' },
+      });
+      const last = await signUp('lastplace', ['ATHLETE']);
+      await prisma.clubMember.create({
+        data: { clubId, userId: last.userId, role: 'ATHLETE' },
+      });
+      const invited = await signUp('invited', ['ATHLETE']);
+
+      await expect(
+        joinLinks.accept(invited.userId, token),
+      ).rejects.toMatchObject({ response: { code: 'CLUB_CLOSED' } });
+      expect(await athletesOf(clubId)).toBe(30);
+      // Not used up: it works once the club has room again
+      expect(
+        await prisma.clubInvitation.findFirstOrThrow({ where: { token } }),
+      ).toMatchObject({ acceptedAt: null });
+      await prisma.clubMember.deleteMany({ where: { userId: filler.userId } });
+      await joinLinks.accept(invited.userId, token);
+      expect(await athletesOf(clubId)).toBe(30);
+    });
+
     it('gives the last place to one of two athletes joining together', async () => {
       const { clubId, athlete } = await clubOf(29);
       const [a, b] = [
