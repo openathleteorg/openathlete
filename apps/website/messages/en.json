@@ -350,6 +350,7 @@
   "plans_supporter_cta": "Become a Supporter",
   "plans_supporter_vat": "VAT included. Cancel any time from your settings. Every amount unlocks the same.",
   "plans_selfhost_name": "Self-hosted",
+  "plans_supporter_once": "Or once: {price} for {months} months of Supporter, with no subscription.",
   "plans_selfhost_pitch": "Your server, your rules. For clubs, labs and tinkerers.",
   "plans_selfhost_1": "No limits and no paywall",
   "plans_selfhost_2": "Single sign-on, invite-only signups",

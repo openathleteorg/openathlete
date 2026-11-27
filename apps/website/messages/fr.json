@@ -350,6 +350,7 @@
   "plans_supporter_cta": "Devenir Supporter",
   "plans_supporter_vat": "TTC. Résiliation à tout moment depuis vos réglages. Chaque montant débloque la même chose.",
   "plans_selfhost_name": "Auto-hébergé",
+  "plans_supporter_once": "Ou une seule fois : {price} pour {months} mois de Supporter, sans abonnement.",
   "plans_selfhost_pitch": "Votre serveur, vos règles. Pour les clubs, les labos et les bidouilleurs.",
   "plans_selfhost_1": "Aucune limite, aucun paywall",
   "plans_selfhost_2": "Authentification unique, inscriptions sur invitation",

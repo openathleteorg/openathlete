@@ -350,6 +350,7 @@
   "plans_supporter_cta": "Zostań Supporterem",
   "plans_supporter_vat": "VAT wliczony. Zrezygnuj w dowolnym momencie w ustawieniach. Każda kwota odblokowuje to samo.",
   "plans_selfhost_name": "Self-hosting",
+  "plans_supporter_once": "Albo jednorazowo: {price} za {months} miesięcy Supportera, bez subskrypcji.",
   "plans_selfhost_pitch": "Twój serwer, Twoje zasady. Dla klubów, laboratoriów i majsterkowiczów.",
   "plans_selfhost_1": "Bez limitów i bez paywalla",
   "plans_selfhost_2": "Single sign-on, rejestracja tylko na zaproszenie",

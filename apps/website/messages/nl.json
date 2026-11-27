@@ -350,6 +350,7 @@
   "plans_supporter_cta": "Word Supporter",
   "plans_supporter_vat": "Inclusief btw. Zeg op wanneer je wilt via je instellingen. Elk bedrag ontgrendelt hetzelfde.",
   "plans_selfhost_name": "Zelf gehost",
+  "plans_supporter_once": "Of eenmalig: {price} voor {months} maanden Supporter, zonder abonnement.",
   "plans_selfhost_pitch": "Jouw server, jouw regels. Voor clubs, labs en knutselaars.",
   "plans_selfhost_1": "Geen limieten en geen betaalmuur",
   "plans_selfhost_2": "Single sign-on, aanmelden alleen op uitnodiging",

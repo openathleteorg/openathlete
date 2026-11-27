@@ -350,6 +350,7 @@
   "plans_supporter_cta": "Torne-se Supporter",
   "plans_supporter_vat": "IVA incluído. Cancele quando quiser nas suas configurações. Todo valor libera o mesmo.",
   "plans_selfhost_name": "Auto-hospedado",
+  "plans_supporter_once": "Ou uma única vez: {price} por {months} meses de Supporter, sem assinatura.",
   "plans_selfhost_pitch": "Seu servidor, suas regras. Para clubes, laboratórios e curiosos.",
   "plans_selfhost_1": "Sem limites e sem paywall",
   "plans_selfhost_2": "Login único, cadastro só por convite",

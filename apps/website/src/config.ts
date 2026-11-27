@@ -1,4 +1,9 @@
-import { BillingInterval, Offer, tierPrices } from '@openathlete/shared';
+import {
+  BillingInterval,
+  ONCE_PAYMENT_MONTHS,
+  Offer,
+  tierPrices,
+} from '@openathlete/shared';
 
 export const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL || 'https://app.openathlete.org';
@@ -38,3 +43,12 @@ export const SUPPORTER_YEARLY_TIERS_EUR = euros(
  */
 export const SUPPORTER_MONTHLY_EUR = SUPPORTER_MONTHLY_TIERS_EUR[0];
 export const SUPPORTER_YEARLY_EUR = SUPPORTER_YEARLY_TIERS_EUR[0];
+
+/**
+ * Supporter paid once, on the web only: the price of a year, for the months
+ * it gives, with no subscription.
+ */
+export const SUPPORTER_ONCE_EUR = euros(
+  tierPrices(Offer.SUPPORTER, BillingInterval.ONCE),
+)[0];
+export const SUPPORTER_ONCE_MONTHS = ONCE_PAYMENT_MONTHS;

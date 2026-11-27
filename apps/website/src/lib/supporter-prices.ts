@@ -1,22 +1,13 @@
 import {
   SUPPORTER_MONTHLY_EUR,
   SUPPORTER_MONTHLY_TIERS_EUR,
+  SUPPORTER_ONCE_EUR,
+  SUPPORTER_ONCE_MONTHS,
   SUPPORTER_YEARLY_EUR,
   SUPPORTER_YEARLY_TIERS_EUR,
 } from '@/config';
 import { formatPrice } from '@/content/pricing';
 import { DATE_LOCALES, type SupportedLocale } from '@/utils/locales';
-
-import {
-  BillingInterval,
-  ONCE_PAYMENT_MONTHS,
-  Offer,
-  tierPrices,
-} from '@openathlete/shared';
-
-/** The one-time Supporter payment, in euros, and the months it gives */
-const SUPPORTER_ONCE_EUR =
-  (tierPrices(Offer.SUPPORTER, BillingInterval.ONCE)[0] ?? 0) / 100;
 
 /**
  * Supporter prices formatted for a locale, as message inputs: messages never
@@ -38,7 +29,7 @@ export function supporterPriceVars(locale: SupportedLocale) {
     monthTiers: tiers(SUPPORTER_MONTHLY_TIERS_EUR),
     yearTiers: tiers(SUPPORTER_YEARLY_TIERS_EUR),
     once: price(SUPPORTER_ONCE_EUR),
-    months: String(ONCE_PAYMENT_MONTHS),
+    months: String(SUPPORTER_ONCE_MONTHS),
   };
 }
 

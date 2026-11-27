@@ -4,6 +4,8 @@ import {
   BUY_ME_A_COFFEE_URL,
   SELF_HOSTING_DOCS_URL,
   SUPPORTER_MONTHLY_TIERS_EUR,
+  SUPPORTER_ONCE_EUR,
+  SUPPORTER_ONCE_MONTHS,
   SUPPORTER_YEARLY_TIERS_EUR,
 } from '@/config';
 import { formatPrice } from '@/content/pricing';
@@ -253,7 +255,17 @@ export function PricingPlans({
           >
             {m.plans_supporter_cta({}, { locale: ml })}
           </TrackedLink>
-          <p className="relative mt-3 text-center text-[0.75rem] text-white/50">
+          {/* On the web only: the app shows it where it can be paid */}
+          <p className="relative mt-3 text-center text-[0.82rem] text-white/75">
+            {m.plans_supporter_once(
+              {
+                price: formatPrice(SUPPORTER_ONCE_EUR, 'EUR', intl),
+                months: SUPPORTER_ONCE_MONTHS,
+              },
+              { locale: ml },
+            )}
+          </p>
+          <p className="relative mt-2 text-center text-[0.75rem] text-white/50">
             {m.plans_supporter_vat({}, { locale: ml })}
           </p>
         </article>
