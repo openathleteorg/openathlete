@@ -21,10 +21,10 @@ import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import { Screenshot } from '@/components/site/visuals/screenshot';
 import { TiltIn } from '@/components/site/visuals/tilt-in';
-import { DISCORD_URL, GITHUB_URL, SUPPORTER_YEARLY_EUR } from '@/config';
+import { COACH_YEARLY_EUR, DISCORD_URL, GITHUB_URL } from '@/config';
 import { PRICES_CHECKED_ON, formatPrice } from '@/content/pricing';
 import { initLocale } from '@/i18n/server';
-import { signupUrl, supporterUrl } from '@/lib/links';
+import { signupUrl } from '@/lib/links';
 import { supporterPriceVars } from '@/lib/supporter-prices';
 import { m } from '@/paraglide/messages';
 import {
@@ -37,7 +37,6 @@ import {
   ArrowRight,
   CalendarCog,
   CopyPlus,
-  Heart,
   Info,
   Layers,
   ListChecks,
@@ -79,12 +78,12 @@ export default async function CoachesPage({ params }: Props) {
 
   const stats = [
     {
-      value: formatPrice(SUPPORTER_YEARLY_EUR, 'EUR', intl),
-      label: m.coachespage_stat_1(),
+      value: formatPrice(COACH_YEARLY_EUR, 'EUR', intl),
+      label: m.coachespage_stat_1(prices),
     },
     { value: formatPrice(0, 'EUR', intl), label: m.coachespage_stat_2() },
     { value: formatPrice(0, 'EUR', intl), label: m.coachespage_stat_3() },
-    { value: '5', label: m.coachespage_stat_4() },
+    { value: prices.free, label: m.coachespage_stat_4() },
   ];
 
   const planning = [
@@ -158,7 +157,7 @@ export default async function CoachesPage({ params }: Props) {
               {m.coachespage_hero_kicker()}
             </p>
             <h1 className="display-1 mt-5">
-              {m.coachespage_hero_title_1()}{' '}
+              {m.coachespage_hero_title_1(prices)}{' '}
               <span className="brand-gradient-text">
                 {m.coachespage_hero_title_2()}
               </span>
@@ -183,17 +182,16 @@ export default async function CoachesPage({ params }: Props) {
                 <ArrowRight className="transition-transform group-hover/btn:translate-x-0.5" />
               </TrackedLink>
               <TrackedLink
-                href={supporterUrl('coaches_hero')}
-                event="supporter_clicked"
-                properties={{ placement: 'coaches_hero' }}
+                href={`${localePath(locale, '/pricing')}?for=coaches`}
+                event="cta_clicked"
+                properties={{ placement: 'coaches_hero', cta: 'plans' }}
                 className={buttonStyles({
                   variant: 'secondary',
                   size: 'lg',
                   className: 'w-full sm:w-auto',
                 })}
               >
-                <Heart className="fill-coral text-coral" />
-                {m.plans_supporter_cta()}
+                {m.coachespage_hero_plans()}
               </TrackedLink>
             </div>
           </div>
@@ -206,7 +204,19 @@ export default async function CoachesPage({ params }: Props) {
               sizes="(min-width: 1200px) 1150px, 100vw"
             />
           </TiltIn>
-          <p className="mt-8 max-w-3xl text-[0.75rem] leading-relaxed text-muted-foreground">
+          <p
+            className="mt-8 rounded-2xl border border-border bg-white px-5 py-4 text-[0.95rem] leading-relaxed"
+            data-migration-offer
+          >
+            {m.coachespage_migration(prices)}{' '}
+            <a
+              href="#faq"
+              className="font-medium underline underline-offset-4 hover:no-underline"
+            >
+              {m.coachespage_migration_link()}
+            </a>
+          </p>
+          <p className="mt-6 max-w-3xl text-[0.75rem] leading-relaxed text-muted-foreground">
             {m.coachespage_hero_footnote({ ...prices, date: checkedOn })}
           </p>
         </Container>
@@ -416,13 +426,13 @@ export default async function CoachesPage({ params }: Props) {
                 size="side"
                 kicker={m.coachespage_price_kicker()}
                 title={m.coachespage_price_title(prices)}
-                lead={m.coachespage_price_lead()}
+                lead={m.coachespage_price_lead(prices)}
               />
               <div className="mt-8">
                 <RosterDots locale={locale} />
               </div>
               <p className="mt-8 rounded-2xl border border-border bg-paper p-5 text-[0.9rem] leading-relaxed text-muted-foreground">
-                {m.coachespage_price_stop()}
+                {m.coachespage_price_stop(prices)}
               </p>
             </div>
             <Reveal delay={0.1} className="lg:col-span-7">
@@ -559,41 +569,31 @@ export default async function CoachesPage({ params }: Props) {
                   {m.coachespage_supporter_title(prices)}
                 </h2>
                 <p className="mt-4 max-w-2xl leading-relaxed text-white/70">
-                  {m.coachespage_supporter_body({
-                    monthly: formatPrice(
-                      Math.round((SUPPORTER_YEARLY_EUR / 12) * 100) / 100,
-                      'EUR',
-                      intl,
-                    ),
-                  })}
+                  {m.coachespage_supporter_body(prices)}
                 </p>
               </div>
               <div className="flex flex-col gap-3 lg:col-span-4">
                 <TrackedLink
-                  href={supporterUrl('coaches_supporter')}
-                  event="supporter_clicked"
-                  properties={{
-                    placement: 'coaches_supporter',
-                    period: 'yearly',
-                  }}
-                  className={buttonStyles({ variant: 'light', size: 'lg' })}
-                >
-                  <Heart className="fill-coral text-coral" />
-                  {m.plans_supporter_cta()}
-                </TrackedLink>
-                <TrackedLink
                   href={signupUrl('coaches_supporter')}
                   event="cta_clicked"
                   properties={{ placement: 'coaches_supporter', cta: 'signup' }}
+                  className={buttonStyles({ variant: 'light', size: 'lg' })}
+                >
+                  {m.coachespage_supporter_free(prices)}
+                </TrackedLink>
+                <TrackedLink
+                  href={`${localePath(locale, '/pricing')}?for=coaches`}
+                  event="cta_clicked"
+                  properties={{ placement: 'coaches_supporter', cta: 'plans' }}
                   className={buttonStyles({
                     variant: 'outlineLight',
                     size: 'lg',
                   })}
                 >
-                  {m.coachespage_supporter_free()}
+                  {m.coachespage_hero_plans()}
                 </TrackedLink>
                 <p className="text-center text-[0.75rem] text-white/50">
-                  {m.plans_supporter_vat()}
+                  {m.coachplans_vat()}
                 </p>
               </div>
             </div>
@@ -602,7 +602,7 @@ export default async function CoachesPage({ params }: Props) {
       </section>
 
       {/* FAQ */}
-      <Section>
+      <Section id="faq">
         <Container size="narrow">
           <h2 className="display-2 mb-10">{m.coachespage_faq_title()}</h2>
           <Faq items={faqs} placement="coaches" />
@@ -613,7 +613,7 @@ export default async function CoachesPage({ params }: Props) {
         locale={locale}
         placement="coaches_final"
         title={m.coachespage_final_title()}
-        body={m.coachespage_final_body()}
+        body={m.coachespage_final_body(prices)}
       />
     </>
   );

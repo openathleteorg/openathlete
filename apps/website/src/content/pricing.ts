@@ -3,9 +3,15 @@
  * the vendor's own pricing page on PRICES_CHECKED_ON; update the date with
  * the figures. Prices in USD are before tax, as the vendors show them.
  */
-import { SUPPORTER_YEARLY_EUR } from '@/config';
+import {
+  COACH_ATHLETES,
+  COACH_PRO_YEARLY_EUR,
+  COACH_YEARLY_EUR,
+  FREE_COACHED_ATHLETES,
+  MIGRATION_DISCOUNT,
+} from '@/config';
 
-export const PRICES_CHECKED_ON = '2026-11-03';
+export const PRICES_CHECKED_ON = '2026-11-27';
 
 export type Currency = 'EUR' | 'USD';
 
@@ -18,9 +24,27 @@ export interface CoachPricing {
   yearly: (athletes: number) => number;
 }
 
-/** OpenAthlete: five coached athletes free, unlimited with any Supporter tier. */
-export function openAthleteYearly(athletes: number): number {
-  return athletes <= 5 ? 0 : SUPPORTER_YEARLY_EUR;
+export type CoachPlan = 'free' | 'coach' | 'coach-pro';
+
+/** The OpenAthlete plan a coach needs for a number of athletes outside clubs */
+export function openAthletePlan(athletes: number): CoachPlan {
+  if (athletes <= FREE_COACHED_ATHLETES) return 'free';
+  return athletes <= COACH_ATHLETES ? 'coach' : 'coach-pro';
+}
+
+/**
+ * OpenAthlete per year: nothing up to the free limit, then the fixed price
+ * of the plan, never per athlete. `migration` is the first year of a coach
+ * who comes from another platform, with the promotion code.
+ */
+export function openAthleteYearly(
+  athletes: number,
+  { migration = false }: { migration?: boolean } = {},
+): number {
+  const plan = openAthletePlan(athletes);
+  if (plan === 'free') return 0;
+  const price = plan === 'coach' ? COACH_YEARLY_EUR : COACH_PRO_YEARLY_EUR;
+  return migration ? round2(price * (1 - MIGRATION_DISCOUNT)) : price;
 }
 
 /**
@@ -51,6 +75,13 @@ function finalSurgeYearly(athletes: number): number {
   return (athletes <= 5 ? 19 : 39) * 12;
 }
 
+/** V.O2 coach plans, billed monthly: up to 25, 100 and 200 athletes. */
+function vo2Yearly(athletes: number): number {
+  return round2(
+    (athletes <= 25 ? 29.99 : athletes <= 100 ? 39.99 : 49.99) * 12,
+  );
+}
+
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -76,6 +107,13 @@ export const COACH_PRICING: CoachPricing[] = [
     currency: 'USD',
     source: 'https://www.finalsurge.com/pricing',
     yearly: finalSurgeYearly,
+  },
+  {
+    id: 'vo2',
+    name: 'V.O2',
+    currency: 'USD',
+    source: 'https://vdoto2.com/vdot-coach',
+    yearly: vo2Yearly,
   },
 ];
 

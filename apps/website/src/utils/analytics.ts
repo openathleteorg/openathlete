@@ -110,6 +110,7 @@ export type SiteEvent =
   | 'pricing_period_changed'
   | 'pricing_tier_changed'
   | 'pricing_tiers_opened'
+  | 'pricing_audience_changed'
   | 'cost_calculator_changed'
   | 'faq_opened'
   | 'language_changed';

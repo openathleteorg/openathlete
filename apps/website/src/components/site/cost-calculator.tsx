@@ -1,9 +1,11 @@
 'use client';
 
+import { COACH_ATHLETES } from '@/config';
 import {
   COACH_PRICING,
   PRICES_CHECKED_ON,
   formatPrice,
+  openAthletePlan,
   openAthleteYearly,
 } from '@/content/pricing';
 import { useLocale, useMessageLocale } from '@/i18n/client';
@@ -15,7 +17,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 
 const MIN = 1;
-const MAX = 60;
+const MAX = 100;
 
 export function CostCalculator({
   defaultAthletes = 15,
@@ -32,25 +34,50 @@ export function CostCalculator({
   // Derived from the placement: useId drifted between server and client here
   const id = `cost-athletes-${placement}`;
   const [athletes, setAthletes] = useState(defaultAthletes);
+  // Coming from another platform: the first year with the promotion code
+  const [migration, setMigration] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const onChange = (value: number) => {
-    setAthletes(value);
+  const report = (value: number, migrating: boolean) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(
-      () => track('cost_calculator_changed', { athletes: value, placement }),
+      () =>
+        track('cost_calculator_changed', {
+          athletes: value,
+          placement,
+          plan: openAthletePlan(value),
+          migration: migrating,
+        }),
       800,
     );
+  };
+  const onChange = (value: number) => {
+    setAthletes(value);
+    report(value, migration);
+  };
+  const onMigration = (next: boolean) => {
+    setMigration(next);
+    report(athletes, next);
   };
 
   const notes: Record<string, string> = {
     trainingpeaks: m.cost_tp_note({}, { locale: ml }),
     nolio: m.cost_nolio_note({}, { locale: ml }),
     'final-surge': m.cost_fs_note({}, { locale: ml }),
+    vo2: m.cost_vo2_note({}, { locale: ml }),
   };
-  const ours = openAthleteYearly(athletes);
+  const plan = openAthletePlan(athletes);
+  const full = openAthleteYearly(athletes);
+  // The code only changes a price there is to pay
+  const discounted = migration && full > 0;
+  const ours = openAthleteYearly(athletes, { migration });
+  const planLabel = {
+    free: m.cost_free_label({}, { locale: ml }),
+    coach: m.cost_plan_coach({ coach: COACH_ATHLETES }, { locale: ml }),
+    'coach-pro': m.cost_plan_coach_pro({}, { locale: ml }),
+  }[plan];
   const rows = COACH_PRICING.map((vendor) => ({
     ...vendor,
     amount: vendor.yearly(athletes),
@@ -115,9 +142,7 @@ export function CostCalculator({
               dark ? 'text-white/60' : 'text-muted-foreground',
             )}
           >
-            {ours === 0
-              ? m.cost_free_label({}, { locale: ml })
-              : m.cost_supporter_label({}, { locale: ml })}
+            {planLabel}
           </p>
         </div>
         <p className="text-right">
@@ -130,10 +155,40 @@ export function CostCalculator({
               dark ? 'text-white/50' : 'text-muted-foreground',
             )}
           >
-            {m.cost_per_year({}, { locale: ml })}
+            {discounted
+              ? m.cost_migration_first_year({}, { locale: ml })
+              : m.cost_per_year({}, { locale: ml })}
           </span>
+          {discounted && (
+            <span
+              className={cn(
+                'block text-[0.75rem]',
+                dark ? 'text-white/50' : 'text-muted-foreground',
+              )}
+            >
+              {m.cost_migration_then(
+                { price: formatPrice(full, 'EUR', intl) },
+                { locale: ml },
+              )}
+            </span>
+          )}
         </p>
       </div>
+      <label
+        className={cn(
+          'mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-[0.88rem]',
+          dark ? 'text-white/75' : 'text-ink/80',
+        )}
+      >
+        <input
+          type="checkbox"
+          checked={migration}
+          onChange={(e) => onMigration(e.target.checked)}
+          className="size-4 accent-mint-strong"
+          data-cost-migration
+        />
+        {m.cost_migration_toggle({}, { locale: ml })}
+      </label>
 
       <ul className="mt-5 grid gap-5">
         {rows.map((row) => (
@@ -171,7 +226,15 @@ export function CostCalculator({
 
       <p
         className={cn(
-          'mt-6 text-[0.75rem] leading-relaxed',
+          'mt-6 text-[0.9rem] leading-relaxed font-medium',
+          dark ? 'text-white/80' : 'text-ink',
+        )}
+      >
+        {m.cost_fixed_note({}, { locale: ml })}
+      </p>
+      <p
+        className={cn(
+          'mt-3 text-[0.75rem] leading-relaxed',
           dark ? 'text-white/45' : 'text-muted-foreground',
         )}
       >

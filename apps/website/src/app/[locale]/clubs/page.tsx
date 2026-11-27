@@ -4,6 +4,7 @@ import {
   BreadcrumbListStructuredData,
   FAQPageStructuredData,
 } from '@/components/seo/structured-data';
+import { ClubPlans } from '@/components/site/audience-plans';
 import { buttonStyles } from '@/components/site/button';
 import { CtaBand } from '@/components/site/cta-band';
 import { Faq } from '@/components/site/faq';
@@ -15,7 +16,7 @@ import {
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import { PhoneShot, Screenshot } from '@/components/site/visuals/screenshot';
-import { SELF_HOSTING_DOCS_URL, SUPPORTER_YEARLY_EUR } from '@/config';
+import { CLUB_YEARLY_EUR, SELF_HOSTING_DOCS_URL } from '@/config';
 import {
   COACH_PRICING,
   type Currency,
@@ -79,7 +80,7 @@ export async function generateMetadata({ params }: Props) {
     locale,
     path: '/clubs',
     title: m.clubspage_seo_title(),
-    description: m.clubspage_seo_description(),
+    description: m.clubspage_seo_description(supporterPriceVars(locale)),
   });
 }
 
@@ -103,10 +104,10 @@ export default async function ClubsPage({ params }: Props) {
   }> = [
     {
       name: m.clubspage_cost_oa_cloud(),
-      // The owner's Supporter subscription covers the whole club
+      // Fifty athletes are past the free club: the Club plan, by the year
       note: m.clubspage_cost_oa_cloud_note(prices),
-      amount: SUPPORTER_YEARLY_EUR,
-      label: formatPrice(SUPPORTER_YEARLY_EUR, 'EUR', intl),
+      amount: CLUB_YEARLY_EUR,
+      label: formatPrice(CLUB_YEARLY_EUR, 'EUR', intl),
       currency: 'EUR',
       ours: true,
     },
@@ -207,7 +208,7 @@ export default async function ClubsPage({ params }: Props) {
                 {m.clubspage_hero_title()}
               </h1>
               <p className="lead mt-6 text-white/75">
-                {m.clubspage_hero_lead()}
+                {m.clubspage_hero_lead(prices)}
               </p>
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
                 <TrackedLink
@@ -354,7 +355,7 @@ export default async function ClubsPage({ params }: Props) {
                 tone="light"
                 className="relative mt-7"
                 items={[
-                  m.clubspage_way1_point_1(),
+                  m.clubspage_way1_point_1(prices),
                   m.clubspage_way1_point_2(),
                   m.clubspage_way1_point_3(),
                   m.clubspage_way1_point_4(),
@@ -376,6 +377,21 @@ export default async function ClubsPage({ params }: Props) {
               </TrackedLink>
             </RevealItem>
           </RevealGroup>
+        </Container>
+      </Section>
+
+      {/* Plans: free, Club, and beyond */}
+      <Section>
+        <Container>
+          <SectionHeading
+            kicker={m.clubspage_plans_kicker()}
+            title={m.clubspage_plans_title(prices)}
+            lead={m.clubspage_plans_lead(prices)}
+            align="center"
+          />
+          <Reveal className="mt-12">
+            <ClubPlans placement="clubs" />
+          </Reveal>
         </Container>
       </Section>
 
@@ -558,7 +574,7 @@ export default async function ClubsPage({ params }: Props) {
           placement="clubs_final"
           returnTo={CLUBS_SETTINGS}
           title={m.clubspage_final_title()}
-          body={m.clubspage_final_body()}
+          body={m.clubspage_final_body(prices)}
         />
       </div>
     </>

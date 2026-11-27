@@ -1,5 +1,8 @@
 import {
   BillingInterval,
+  COACH_TRIAL_DAYS,
+  FREE_PLAN_MAX_ATHLETES,
+  OFFERS,
   ONCE_PAYMENT_MONTHS,
   Offer,
   tierPrices,
@@ -52,3 +55,42 @@ export const SUPPORTER_ONCE_EUR = euros(
   tierPrices(Offer.SUPPORTER, BillingInterval.ONCE),
 )[0];
 export const SUPPORTER_ONCE_MONTHS = ONCE_PAYMENT_MONTHS;
+
+/**
+ * Coaching: free up to FREE_COACHED_ATHLETES athletes, then a fixed price,
+ * never per athlete. Coach covers COACH_ATHLETES athletes, Coach Pro any
+ * number. Sold on the web, after a trial that needs no card.
+ */
+export const FREE_COACHED_ATHLETES = FREE_PLAN_MAX_ATHLETES;
+export const COACH_ATHLETES = OFFERS[Offer.COACH].maxCoachedAthletes as number;
+export const COACH_MONTHLY_EUR = euros(
+  tierPrices(Offer.COACH, BillingInterval.MONTH),
+)[0];
+export const COACH_YEARLY_EUR = euros(
+  tierPrices(Offer.COACH, BillingInterval.YEAR),
+)[0];
+export const COACH_PRO_MONTHLY_EUR = euros(
+  tierPrices(Offer.COACH_PRO, BillingInterval.MONTH),
+)[0];
+export const COACH_PRO_YEARLY_EUR = euros(
+  tierPrices(Offer.COACH_PRO, BillingInterval.YEAR),
+)[0];
+export const COACH_TRIAL_LENGTH_DAYS = COACH_TRIAL_DAYS;
+
+/**
+ * The promotion code for coaches who come from another platform, entered on
+ * the payment page: this share off, for the first year.
+ */
+export const MIGRATION_CODE = 'MIGRATION';
+export const MIGRATION_DISCOUNT = 0.5;
+
+/**
+ * Clubs: free up to these members, then the Club plan, by the year, for the
+ * whole club.
+ */
+export const CLUB_FREE_ATHLETES = OFFERS[Offer.FREE].maxClubAthletes as number;
+export const CLUB_FREE_STAFF = OFFERS[Offer.FREE].maxClubStaff as number;
+export const CLUB_ATHLETES = OFFERS[Offer.CLUB].maxClubAthletes as number;
+export const CLUB_YEARLY_EUR = euros(
+  tierPrices(Offer.CLUB, BillingInterval.YEAR),
+)[0];
