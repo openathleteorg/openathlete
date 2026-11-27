@@ -7,11 +7,23 @@ import {
 import { formatPrice } from '@/content/pricing';
 import { DATE_LOCALES, type SupportedLocale } from '@/utils/locales';
 
+import {
+  BillingInterval,
+  ONCE_PAYMENT_MONTHS,
+  Offer,
+  tierPrices,
+} from '@openathlete/shared';
+
+/** The one-time Supporter payment, in euros, and the months it gives */
+const SUPPORTER_ONCE_EUR =
+  (tierPrices(Offer.SUPPORTER, BillingInterval.ONCE)[0] ?? 0) / 100;
+
 /**
  * Supporter prices formatted for a locale, as message inputs: messages never
  * hold a price, so that the offers table stays the only source.
  * - `month`, `year`: the lowest tier ("from" phrasing, coach price);
- * - `monthTiers`, `yearTiers`: every tier, as "5 €, 8 € or 12 €".
+ * - `monthTiers`, `yearTiers`: every tier, as "5 €, 8 € or 12 €";
+ * - `once`, `months`: the one-time payment and the months it gives.
  */
 export function supporterPriceVars(locale: SupportedLocale) {
   const intl = DATE_LOCALES[locale];
@@ -25,6 +37,8 @@ export function supporterPriceVars(locale: SupportedLocale) {
     year: price(SUPPORTER_YEARLY_EUR),
     monthTiers: tiers(SUPPORTER_MONTHLY_TIERS_EUR),
     yearTiers: tiers(SUPPORTER_YEARLY_TIERS_EUR),
+    once: price(SUPPORTER_ONCE_EUR),
+    months: String(ONCE_PAYMENT_MONTHS),
   };
 }
 
