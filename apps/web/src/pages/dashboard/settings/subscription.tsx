@@ -16,6 +16,7 @@ import { SupporterGoal } from '@/components/supporter/supporter-goal';
 import { SupporterWallSettings } from '@/components/supporter/supporter-wall';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useSpaceContext } from '@/contexts/space';
 import { m } from '@/paraglide/messages';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { manageAppStoreSubscription } from '@/utils/app-store';
@@ -81,6 +82,7 @@ export function SubscriptionSettingsPage() {
   const portalMutation = useCustomerPortal();
   const createCheckout = useCreateCheckout();
   const posthog = usePostHog();
+  const { space } = useSpaceContext();
 
   // Back from Stripe. Having paid is reported by the webhook; leaving the
   // payment page is known only here
@@ -161,6 +163,7 @@ export function SubscriptionSettingsPage() {
         <SupporterGoal />
         <SupporterOffer
           analyticsSource="subscription_settings"
+          coach={space === 'COACH'}
           className="rounded-2xl"
         />
       </SettingsSection>

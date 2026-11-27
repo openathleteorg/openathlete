@@ -27,7 +27,7 @@ export interface OfferEntitlements {
    * same content: a higher one is a bigger contribution. Null when free.
    */
   prices: Record<BillingInterval, readonly number[]> | null;
-  /** Index of the suggested tier, shown with a badge */
+  /** Index of the tier a checkout without an amount gets: the lowest */
   featuredTier: number;
   /** Athletes coached outside any club; null: unlimited */
   maxCoachedAthletes: number | null;
@@ -78,7 +78,7 @@ export const OFFERS: Record<Offer, OfferEntitlements> = {
       [BillingInterval.MONTH]: [500, 800, 1200],
       [BillingInterval.YEAR]: [5000, 8000, 12000],
     },
-    featuredTier: 1,
+    featuredTier: 0,
     // Unlimited until the Coach offer is on sale: coaches have nothing
     // else to buy yet
     maxCoachedAthletes: null,
@@ -189,7 +189,7 @@ export function tierPrices(
   return OFFERS[offer].prices?.[interval] ?? [];
 }
 
-/** The suggested tier price of an offer for an interval. */
+/** The default tier price of an offer for an interval. */
 export function featuredPrice(
   offer: Offer,
   interval: BillingInterval,

@@ -9,7 +9,7 @@ import { usePostHog } from 'posthog-js/react';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { FREE_PLAN_MAX_ATHLETES, Feature } from '@openathlete/shared';
+import { FEATURES, FREE_PLAN_MAX_ATHLETES, Feature } from '@openathlete/shared';
 
 import { FEATURE_TEXTS } from '../supporter-perks/feature-texts';
 import { formatFeatureDay } from '../supporter-perks/format-feature-day';
@@ -54,6 +54,10 @@ export function PaywallDialog({
   const navigate = useNavigate();
   const isAIReason = reason === 'ai-feature';
   const featureKey = reason === 'feature' ? (feature ?? null) : null;
+  // Until the Coach offer is on sale, Supporter is what a coach buys
+  const forCoach =
+    reason === 'athlete-limit' ||
+    (featureKey !== null && FEATURES[featureKey].perk === 'coachTools');
 
   useEffect(() => {
     if (!open) return;
@@ -123,6 +127,7 @@ export function PaywallDialog({
         <SupporterOffer
           analyticsSource={analyticsSource}
           feature={featureKey ?? undefined}
+          coach={forCoach}
         />
 
         {isAIReason && (
@@ -142,7 +147,7 @@ export function PaywallDialog({
   );
 }
 
-/** What the feature does, a thank-you, and when it opens to all */
+/** What the feature does, and when it opens to all */
 function FeatureHeader({ feature }: { feature: Feature }) {
   const { availableToAllOn } = useFeature(feature);
   const texts = FEATURE_TEXTS[feature];
@@ -155,13 +160,13 @@ function FeatureHeader({ feature }: { feature: Feature }) {
       <DialogDescription className="text-base text-pretty">
         {texts.body()}
       </DialogDescription>
-      <p className="text-sm text-pretty text-muted-foreground">
-        {availableToAllOn
-          ? m.feature_paywall_early_access({
-              date: formatFeatureDay(availableToAllOn),
-            })
-          : m.feature_paywall_thanks()}
-      </p>
+      {availableToAllOn && (
+        <p className="text-sm text-pretty text-muted-foreground">
+          {m.feature_paywall_early_access({
+            date: formatFeatureDay(availableToAllOn),
+          })}
+        </p>
+      )}
     </DialogHeader>
   );
 }

@@ -51,21 +51,22 @@ vi.mock('@/paraglide/messages', () => ({
     supporter_price_month: ({ price }: { price: string }) => `€${price}/month`,
     supporter_price_year: ({ price }: { price: string }) => `€${price}/year`,
     supporter_tier_label: () => 'Your contribution',
-    supporter_tier_featured: () => 'Suggested',
     supporter_tier_note: () => 'Same perks at every amount',
-    supporter_perks_title: () => 'What your support unlocks',
-    supporter_perk_athletes: ({ count }: { count: number }) =>
-      `Unlimited athletes (free: ${count})`,
+    supporter_give_more: () => 'I want to give more',
+    supporter_yearly_hint: ({ cents }: { cents: number }) =>
+      `2 months free, ${cents} cents a day`,
+    supporter_offer_intro: () => 'Free to train with. A Supporter unlocks:',
     supporter_perk_ai: () => 'AI included',
-    supporter_perk_project: () => 'Fund the project',
-    supporter_perk_lab: () => 'The Lab',
-    supporter_perk_early_access: () => 'Early access',
-    supporter_perk_coach_tools: () => 'Coach tools',
-    supporter_perk_badge: () => 'Badge',
+    supporter_perk_more: () => 'And also the Lab',
+    supporter_perk_coach: ({ count }: { count: number }) =>
+      `Unlimited athletes (free: ${count})`,
     supporter_cta: () => 'Become a Supporter',
+    supporter_cta_price: ({ price }: { price: string }) =>
+      `Become a Supporter · ${price}`,
     supporter_terms_consent: () => 'I accept the terms of sale',
+    supporter_terms_required: () => 'Tick the box to continue',
     supporter_terms_link: () => 'Read the terms of sale',
-    supporter_no_commitment: () => 'Cancel anytime',
+    supporter_reassurance: () => 'Secure payment',
     loading: () => 'Loading',
     subscription_checkout_error: () => 'Checkout failed',
     app_store_price_month: ({ price }: { price: string }) => `${price}/month`,
@@ -91,7 +92,7 @@ vi.mock('@/paraglide/messages', () => ({
 let container: HTMLDivElement;
 let root: Root;
 
-async function render() {
+async function render(props: { coach?: boolean } = {}) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -99,7 +100,7 @@ async function render() {
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
-        <SupporterOffer analyticsSource="test" />
+        <SupporterOffer analyticsSource="test" {...props} />
       </QueryClientProvider>,
     ),
   );
@@ -117,6 +118,13 @@ const button = (name: string) =>
     item.textContent?.includes(name),
   )!;
 
+const radio = (group: string, name: string) =>
+  [
+    ...container.querySelectorAll(
+      `[role="radiogroup"][aria-label="${group}"] [role="radio"]`,
+    ),
+  ].find((item) => item.textContent?.includes(name)) as HTMLButtonElement;
+
 describe('SupporterOffer on the web (Stripe)', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -130,50 +138,90 @@ describe('SupporterOffer on the web (Stripe)', () => {
       container.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click(),
     );
 
-  const radio = (group: string, name: string) =>
-    [
-      ...container.querySelectorAll(
-        `[role="radiogroup"][aria-label="${group}"] [role="radio"]`,
-      ),
-    ].find((item) => item.textContent?.includes(name)) as HTMLButtonElement;
+  it('shows one offer: yearly picked, monthly, and no higher tier', () => {
+    const yearly = radio('Billing', 'Yearly');
+    expect(yearly.getAttribute('aria-checked')).toBe('true');
+    expect(yearly.textContent).toContain('€50/year');
+    // 50 € over 365 days
+    expect(yearly.textContent).toContain('2 months free, 14 cents a day');
+    expect(radio('Billing', 'Monthly').textContent).toContain('€5/month');
 
-  it('shows the three yearly tiers, the lowest picked, the suggested one marked, and the free-plan limit', () => {
-    for (const price of ['€50/year', '€80/year', '€120/year']) {
-      expect(container.textContent).toContain(price);
+    for (const price of ['€80/year', '€120/year', '€8/month', '€12/month']) {
+      expect(container.textContent).not.toContain(price);
     }
-    const lowest = radio('Your contribution', '€50/year');
-    expect(lowest.getAttribute('aria-checked')).toBe('true');
-    expect(lowest.textContent).not.toContain('Suggested');
-    const suggested = radio('Your contribution', '€80/year');
-    expect(suggested.getAttribute('aria-checked')).toBe('false');
-    expect(suggested.textContent).toContain('Suggested');
-    expect(container.textContent).toContain('Unlimited athletes (free: 5)');
+    expect(
+      container.querySelector(
+        '[role="radiogroup"][aria-label="Your contribution"]',
+      ),
+    ).toBeNull();
+  });
+
+  it('puts the hosted AI first, and keeps coaching out of an athlete offer', () => {
+    const perks = [...container.querySelectorAll('li')].map(
+      (item) => item.textContent,
+    );
+    expect(perks).toEqual(['AI included', 'And also the Lab']);
+  });
+
+  it('names the price on the button, for the option picked', () => {
+    expect(button('Become a Supporter').textContent).toBe(
+      'Become a Supporter · €50/year',
+    );
+    act(() => radio('Billing', 'Monthly').click());
+    expect(button('Become a Supporter').textContent).toBe(
+      'Become a Supporter · €5/month',
+    );
+  });
+
+  it('shows the higher tiers on request, without suggesting one', () => {
+    act(() => button('I want to give more').click());
+
+    for (const price of ['€50/year', '€80/year', '€120/year']) {
+      expect(radio('Your contribution', price)).toBeDefined();
+    }
+    expect(
+      radio('Your contribution', '€50/year').getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(container.textContent).not.toContain('Suggested');
+    expect(button('I want to give more')).toBeUndefined();
   });
 
   it('keeps the tier when switching to monthly billing', () => {
+    act(() => button('I want to give more').click());
     act(() => radio('Your contribution', '€80/year').click());
-    act(() => button('Monthly').click());
+    act(() => radio('Billing', 'Monthly').click());
 
-    for (const price of ['€5/month', '€8/month', '€12/month']) {
-      expect(container.textContent).toContain(price);
-    }
     expect(
       radio('Your contribution', '€8/month').getAttribute('aria-checked'),
     ).toBe('true');
+    expect(button('Become a Supporter').textContent).toBe(
+      'Become a Supporter · €8/month',
+    );
   });
 
-  it('waits for the terms of sale to be accepted', () => {
-    expect(button('Become a Supporter').disabled).toBe(true);
+  it('keeps the button active and asks for the terms on a click without them', async () => {
+    const cta = button('Become a Supporter');
+    expect(cta.disabled).toBe(false);
     expect(container.querySelector('a[href$="/terms-of-sale"]')).not.toBeNull();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+
+    await act(async () => cta.click());
+
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      'Tick the box to continue',
+    );
+    const terms = container.querySelector('[role="checkbox"]')!;
+    expect(terms.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(terms);
 
     acceptTerms();
-
-    expect(button('Become a Supporter').disabled).toBe(false);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await act(async () => button('Become a Supporter').click());
+    expect(mocks.checkout).toHaveBeenCalledTimes(1);
   });
 
-  it('defaults to yearly billing', async () => {
-    expect(button('Yearly').getAttribute('aria-checked')).toBe('true');
-
+  it('defaults to yearly billing at the lowest tier', async () => {
     acceptTerms();
     await act(async () => button('Become a Supporter').click());
 
@@ -187,7 +235,8 @@ describe('SupporterOffer on the web (Stripe)', () => {
   });
 
   it('checks out the interval and tier the user picks', async () => {
-    act(() => button('Monthly').click());
+    act(() => radio('Billing', 'Monthly').click());
+    act(() => button('I want to give more').click());
     act(() => radio('Your contribution', '€12/month').click());
     acceptTerms();
     await act(async () => button('Become a Supporter').click());
@@ -195,6 +244,19 @@ describe('SupporterOffer on the web (Stripe)', () => {
     expect(mocks.checkout).toHaveBeenCalledWith(
       expect.objectContaining({ interval: 'month', amountCents: 1200 }),
     );
+  });
+});
+
+describe('SupporterOffer shown to a coach', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mocks.channel.mockReturnValue('stripe');
+    await render({ coach: true });
+  });
+
+  // Until the Coach offer is on sale, Supporter is what lifts the limit
+  it('says what Supporter changes for coaching, with the free limit', () => {
+    expect(container.textContent).toContain('Unlimited athletes (free: 5)');
   });
 });
 
@@ -216,11 +278,18 @@ describe('SupporterOffer in the iOS app (App Store)', () => {
   });
 
   it("shows what App Review requires: Apple's prices, terms, links and restore", () => {
-    // Yearly by default, each tier at Apple's price
+    // Yearly by default, at Apple's price; the higher tiers on request
+    expect(radio('Billing', 'Yearly').textContent).toContain('49,99 €/year');
+    expect(radio('Billing', 'Yearly').textContent).toContain('2 months free');
+    expect(radio('Billing', 'Monthly').textContent).toContain('4,99 €/month');
+    expect(container.textContent).not.toContain('79,99 €');
+    expect(button('Become a Supporter').textContent).toBe(
+      'Become a Supporter · 49,99 €/year',
+    );
+    act(() => button('I want to give more').click());
     for (const price of ['49,99 €', '79,99 €', '119,99 €']) {
-      expect(container.textContent).toContain(price);
+      expect(radio('Your contribution', price)).toBeDefined();
     }
-    expect(container.textContent).toContain('49,99 €/year');
     expect(container.textContent).toContain('Renews automatically');
     expect(
       container.querySelector('a[href*="apple.com/legal"]')?.textContent,
@@ -235,12 +304,16 @@ describe('SupporterOffer in the iOS app (App Store)', () => {
     expect(container.querySelector('[role="checkbox"]')).toBeNull();
     expect(container.querySelector('a[href$="/terms-of-sale"]')).toBeNull();
     expect(container.textContent).not.toContain('€5/month');
+    // Never a price computed from our own table: Apple's only
+    expect(container.textContent).not.toContain('cents a day');
+    expect(container.textContent).not.toContain('Secure payment');
   });
 
   it('buys the interval and tier the user picks through the App Store', async () => {
     mocks.purchase.mockResolvedValue({});
-    act(() => button('Monthly').click());
-    act(() => button('11,99 €').click());
+    act(() => radio('Billing', 'Monthly').click());
+    act(() => button('I want to give more').click());
+    act(() => radio('Your contribution', '11,99 €').click());
     await act(async () => button('Become a Supporter').click());
 
     expect(mocks.purchase).toHaveBeenCalledWith(
@@ -288,6 +361,8 @@ describe('SupporterOffer while new App Store tiers await review', () => {
     expect(container.textContent).not.toContain('…');
     expect(container.textContent).not.toContain('No prices');
     expect(container.textContent).toContain('49,99 €/year');
+    // One tier on sale: nothing more to give
+    expect(button('I want to give more')).toBeUndefined();
     mocks.purchase.mockResolvedValue({});
     await act(async () => button('Become a Supporter').click());
 

@@ -135,7 +135,7 @@ export const createCheckoutSessionDtoSchema = z.object({
   interval: billingIntervalSchema,
   /**
    * Price of the chosen Supporter tier for the interval, in cents. Defaults
-   * to the featured tier. Already a Supporter: the tier to move to.
+   * to the lowest tier. Already a Supporter: the tier to move to.
    */
   amountCents: z.number().int().positive().optional(),
   /**

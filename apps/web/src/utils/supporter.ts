@@ -4,7 +4,6 @@ import { getLocale } from '@/paraglide/runtime';
 import {
   BillingInterval,
   CurrentSubscriptionDto,
-  OFFERS,
   Offer,
   SubscriptionPlan,
   SubscriptionStatus,
@@ -17,15 +16,12 @@ export function supporterTiers(interval: BillingInterval): readonly number[] {
 }
 
 /**
- * The preselected Supporter tier of an interval, in cents: the lowest, so
- * the suggested one is a choice the user makes rather than a default.
+ * The Supporter tier of an interval the offer shows, in cents: the lowest.
+ * A higher one is a choice the user asks to see.
  */
 export function defaultSupporterTier(interval: BillingInterval): number {
   return supporterTiers(interval)[0]!;
 }
-
-/** Index of the suggested tier, with its badge, the same for both intervals. */
-export const FEATURED_SUPPORTER_TIER = OFFERS[Offer.SUPPORTER].featuredTier;
 
 /** The same tier position in the other interval (8 €/month ↔ 80 €/year) */
 export function sameTierIn(

@@ -539,9 +539,9 @@ export class SubscriptionController {
         },
         amountCents: {
           type: 'number',
-          example: 8000,
+          example: 5000,
           description:
-            'Price of the Supporter tier for the interval, in cents (500, 800 or 1200 a month; 5000, 8000 or 12000 a year). Defaults to the featured tier.',
+            'Price of the Supporter tier for the interval, in cents (500, 800 or 1200 a month; 5000, 8000 or 12000 a year). Defaults to the lowest tier.',
         },
         acceptTerms: {
           type: 'boolean',

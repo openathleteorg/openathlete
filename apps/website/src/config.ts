@@ -1,9 +1,4 @@
-import {
-  BillingInterval,
-  OFFERS,
-  Offer,
-  tierPrices,
-} from '@openathlete/shared';
+import { BillingInterval, Offer, tierPrices } from '@openathlete/shared';
 
 export const APP_URL =
   process.env.NEXT_PUBLIC_APP_URL || 'https://app.openathlete.org';
@@ -36,8 +31,6 @@ export const SUPPORTER_MONTHLY_TIERS_EUR = euros(
 export const SUPPORTER_YEARLY_TIERS_EUR = euros(
   tierPrices(Offer.SUPPORTER, BillingInterval.YEAR),
 );
-/** The tier with the Suggested badge; the lowest one is preselected. */
-export const SUPPORTER_FEATURED_TIER = OFFERS[Offer.SUPPORTER].featuredTier;
 
 /**
  * The lowest tier: the "from" price, and what a coach pays to lift the

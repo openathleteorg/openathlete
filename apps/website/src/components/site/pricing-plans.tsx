@@ -3,7 +3,6 @@
 import {
   BUY_ME_A_COFFEE_URL,
   SELF_HOSTING_DOCS_URL,
-  SUPPORTER_FEATURED_TIER,
   SUPPORTER_MONTHLY_TIERS_EUR,
   SUPPORTER_YEARLY_TIERS_EUR,
 } from '@/config';
@@ -213,18 +212,6 @@ export function PricingPlans({
                 )}
               >
                 {formatPrice(amount, 'EUR', intl)}
-                {index === SUPPORTER_FEATURED_TIER && (
-                  <span
-                    className={cn(
-                      'absolute -top-2 rounded-full px-1.5 py-px text-[0.62rem] leading-tight font-medium',
-                      tier === index
-                        ? 'bg-mint text-ink'
-                        : 'bg-ink text-mint ring-1 ring-mint/40',
-                    )}
-                  >
-                    {m.plans_supporter_suggested({}, { locale: ml })}
-                  </span>
-                )}
               </button>
             ))}
           </div>

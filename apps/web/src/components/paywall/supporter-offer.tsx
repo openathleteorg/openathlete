@@ -13,7 +13,6 @@ import { purchaseChannel } from '@/utils/capacitor';
 import { privacyPolicyUrl } from '@/utils/consent';
 import { cn } from '@/utils/shadcn';
 import {
-  FEATURED_SUPPORTER_TIER,
   defaultSupporterTier,
   sameTierIn,
   supporterPriceLabel,
@@ -23,7 +22,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -34,7 +33,6 @@ import {
   appleProductFor,
 } from '@openathlete/shared';
 
-import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
@@ -49,14 +47,19 @@ type OfferProps = {
   analyticsSource: string;
   /** The locked feature whose paywall shows the offer */
   feature?: Feature;
+  /**
+   * Shown to someone who coaches: until the Coach offer is on sale,
+   * Supporter lifts the athlete limit and opens the coach tools
+   */
+  coach?: boolean;
   className?: string;
 };
 
 /**
- * The Supporter subscription: what it adds to the free plan, monthly or
- * yearly, at the tier the user picks (every tier gives the same), sold
- * through Stripe on the web and the App Store in the iOS app. Builds that
- * sell nothing (the Android app) never show it.
+ * The Supporter subscription: what it adds to the free plan, yearly or
+ * monthly at one price, sold through Stripe on the web and the App Store in
+ * the iOS app. The higher tiers give the same and show on request. Builds
+ * that sell nothing (the Android app) never show it.
  */
 export function SupporterOffer(props: OfferProps) {
   return purchaseChannel() === 'app-store' ? (
@@ -75,51 +78,77 @@ function OfferHeader() {
   );
 }
 
-function IntervalPicker({
+interface OfferOption {
+  interval: BillingInterval;
+  price: string;
+  /** Under the name: what the option saves */
+  hint?: string;
+}
+
+/** The ways to pay, one card each, the yearly one first */
+function OptionCards({
   value,
   onChange,
-  priceLabel,
+  options,
 }: {
   value: BillingInterval;
   onChange: (interval: BillingInterval) => void;
-  priceLabel: (interval: BillingInterval) => string;
+  options: OfferOption[];
 }) {
   return (
     <div
       role="radiogroup"
       aria-label={m.supporter_interval_label()}
-      className="grid grid-cols-2 gap-2"
+      className="grid gap-2"
     >
-      {[BillingInterval.MONTH, BillingInterval.YEAR].map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={value === option}
-          onClick={() => onChange(option)}
-          className={cn(
-            'flex min-h-11 flex-col items-start rounded-md border px-3 py-2 text-left text-sm transition-colors',
-            value === option ? 'border-primary bg-primary/5' : 'hover:bg-muted',
-          )}
-        >
-          <span className="flex flex-wrap items-center gap-2 font-medium">
-            {option === BillingInterval.YEAR
-              ? m.supporter_interval_yearly()
-              : m.supporter_interval_monthly()}
-            {option === BillingInterval.YEAR && (
-              <Badge variant="secondary">{m.supporter_yearly_saving()}</Badge>
+      {options.map((option) => {
+        const checked = value === option.interval;
+        return (
+          <button
+            key={option.interval}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            onClick={() => onChange(option.interval)}
+            className={cn(
+              'flex min-h-14 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors',
+              checked ? 'border-primary bg-primary/5' : 'hover:bg-muted',
             )}
-          </span>
-          <span className="text-muted-foreground">{priceLabel(option)}</span>
-        </button>
-      ))}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                checked ? 'border-primary' : 'border-input',
+              )}
+            >
+              {checked && <span className="size-2 rounded-full bg-primary" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">
+                {option.interval === BillingInterval.YEAR
+                  ? m.supporter_interval_yearly()
+                  : m.supporter_interval_monthly()}
+              </span>
+              {option.hint && (
+                <span className="block text-xs text-muted-foreground">
+                  {option.hint}
+                </span>
+              )}
+            </span>
+            <span className="shrink-0 font-medium tabular-nums">
+              {option.price}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 /**
- * The tier: a bigger contribution for the same perks. The lowest is
- * preselected, and the suggested one carries a badge.
+ * The tier: a bigger contribution for the same perks. Nobody is steered to
+ * a higher one: the offer shows them on request only.
  */
 export function TierPicker({
   tiers,
@@ -139,7 +168,7 @@ export function TierPicker({
         aria-label={m.supporter_tier_label()}
         className="grid grid-cols-3 gap-2"
       >
-        {tiers.map((tier, index) => (
+        {tiers.map((tier) => (
           <button
             key={tier}
             type="button"
@@ -147,16 +176,11 @@ export function TierPicker({
             aria-checked={value === tier}
             onClick={() => onChange(tier)}
             className={cn(
-              'flex min-h-11 flex-col items-center justify-center rounded-md border px-2 py-2 text-center text-sm transition-colors',
+              'flex min-h-11 flex-col items-center justify-center rounded-md border px-2 py-2 text-center text-sm font-medium transition-colors',
               value === tier ? 'border-primary bg-primary/5' : 'hover:bg-muted',
             )}
           >
-            <span className="font-medium">{label(tier)}</span>
-            {index === FEATURED_SUPPORTER_TIER && (
-              <span className="text-xs text-primary">
-                {m.supporter_tier_featured()}
-              </span>
-            )}
+            {label(tier)}
           </button>
         ))}
       </div>
@@ -165,19 +189,42 @@ export function TierPicker({
   );
 }
 
-function SupporterPerks() {
+/** The higher tiers, behind a quiet link */
+function GiveMore({
+  open,
+  onOpen,
+  children,
+}: {
+  open: boolean;
+  onOpen: () => void;
+  children: React.ReactNode;
+}) {
+  if (open) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="inline-flex min-h-11 items-center text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+    >
+      {m.supporter_give_more()}
+    </button>
+  );
+}
+
+/** Why Supporter exists, then what it unlocks: the hosted AI first */
+function SupporterPerks({ coach }: { coach?: boolean }) {
   const perks = [
-    m.supporter_perk_lab(),
-    m.supporter_perk_early_access(),
-    m.supporter_perk_coach_tools(),
-    m.supporter_perk_athletes({ count: FREE_PLAN_MAX_ATHLETES }),
     m.supporter_perk_ai(),
-    m.supporter_perk_badge(),
-    m.supporter_perk_project(),
+    ...(coach
+      ? [m.supporter_perk_coach({ count: FREE_PLAN_MAX_ATHLETES })]
+      : []),
+    m.supporter_perk_more(),
   ];
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">{m.supporter_perks_title()}</p>
+    <div className="space-y-3">
+      <p className="text-sm text-pretty text-muted-foreground">
+        {m.supporter_offer_intro()}
+      </p>
       <ul className="space-y-2">
         {perks.map((perk) => (
           <li key={perk} className="flex items-start gap-2 text-sm">
@@ -193,6 +240,7 @@ function SupporterPerks() {
 function StripeSupporterOffer({
   analyticsSource,
   feature,
+  coach,
   className,
 }: OfferProps) {
   const posthog = usePostHog();
@@ -201,13 +249,25 @@ function StripeSupporterOffer({
   const [amountCents, setAmountCents] = useState(() =>
     defaultSupporterTier(BillingInterval.YEAR),
   );
+  const [showTiers, setShowTiers] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [termsMissing, setTermsMissing] = useState(false);
+  const termsRef = useRef<HTMLButtonElement>(null);
   const changeInterval = (next: BillingInterval) => {
     setAmountCents(sameTierIn(amountCents, interval, next));
     setInterval(next);
   };
+  const tierIn = (option: BillingInterval) =>
+    sameTierIn(amountCents, interval, option);
 
   const subscribe = async () => {
+    // The button always answers: it says what is missing instead of
+    // staying grey
+    if (!acceptTerms) {
+      setTermsMissing(true);
+      termsRef.current?.focus();
+      return;
+    }
     const settingsUrl = `${window.location.origin}/dashboard/settings?tab=subscription`;
     try {
       const { url } = await createCheckout.mutateAsync({
@@ -241,28 +301,56 @@ function StripeSupporterOffer({
   return (
     <div className={cn('space-y-5 rounded-lg border p-5', className)}>
       <OfferHeader />
-      <IntervalPicker
-        value={interval}
-        onChange={changeInterval}
-        priceLabel={(option) =>
-          supporterPriceLabel(option, sameTierIn(amountCents, interval, option))
-        }
-      />
-      <TierPicker
-        tiers={supporterTiers(interval)}
-        value={amountCents}
-        onChange={setAmountCents}
-        label={(tier) => supporterPriceLabel(interval, tier)}
-      />
-      <SupporterPerks />
+      <SupporterPerks coach={coach} />
+      <div className="space-y-2">
+        <OptionCards
+          value={interval}
+          onChange={changeInterval}
+          options={[
+            {
+              interval: BillingInterval.YEAR,
+              price: supporterPriceLabel(
+                BillingInterval.YEAR,
+                tierIn(BillingInterval.YEAR),
+              ),
+              hint: m.supporter_yearly_hint({
+                cents: Math.round(tierIn(BillingInterval.YEAR) / 365),
+              }),
+            },
+            {
+              interval: BillingInterval.MONTH,
+              price: supporterPriceLabel(
+                BillingInterval.MONTH,
+                tierIn(BillingInterval.MONTH),
+              ),
+            },
+          ]}
+        />
+        <GiveMore open={showTiers} onOpen={() => setShowTiers(true)}>
+          <TierPicker
+            tiers={supporterTiers(interval)}
+            value={amountCents}
+            onChange={setAmountCents}
+            label={(tier) => supporterPriceLabel(interval, tier)}
+          />
+        </GiveMore>
+      </div>
 
       <div className="space-y-3">
         <div className="flex items-start gap-3">
           <Checkbox
+            ref={termsRef}
             id="supporter-terms"
             className="mt-0.5"
             checked={acceptTerms}
-            onCheckedChange={(checked) => setAcceptTerms(checked === true)}
+            aria-invalid={termsMissing}
+            aria-describedby={
+              termsMissing ? 'supporter-terms-missing' : undefined
+            }
+            onCheckedChange={(checked) => {
+              setAcceptTerms(checked === true);
+              if (checked === true) setTermsMissing(false);
+            }}
           />
           <Label
             htmlFor="supporter-terms"
@@ -271,6 +359,15 @@ function StripeSupporterOffer({
             {m.supporter_terms_consent()}
           </Label>
         </div>
+        {termsMissing && (
+          <p
+            id="supporter-terms-missing"
+            role="alert"
+            className="text-xs text-destructive"
+          >
+            {m.supporter_terms_required()}
+          </p>
+        )}
         <a
           href={termsOfSaleUrl()}
           target="_blank"
@@ -282,12 +379,16 @@ function StripeSupporterOffer({
         <Button
           className="h-11 w-full"
           onClick={subscribe}
-          disabled={!acceptTerms || createCheckout.isPending}
+          disabled={createCheckout.isPending}
         >
-          {createCheckout.isPending ? m.loading() : m.supporter_cta()}
+          {createCheckout.isPending
+            ? m.loading()
+            : m.supporter_cta_price({
+                price: supporterPriceLabel(interval, amountCents),
+              })}
         </Button>
-        <p className="text-center text-xs text-muted-foreground">
-          {m.supporter_no_commitment()}
+        <p className="text-center text-xs text-pretty text-muted-foreground">
+          {m.supporter_reassurance()}
         </p>
       </div>
     </div>
@@ -302,6 +403,7 @@ function StripeSupporterOffer({
 function AppStoreSupporterOffer({
   analyticsSource,
   feature,
+  coach,
   className,
 }: OfferProps) {
   const posthog = usePostHog();
@@ -311,6 +413,7 @@ function AppStoreSupporterOffer({
   const [chosen, setAmountCents] = useState(() =>
     defaultSupporterTier(BillingInterval.YEAR),
   );
+  const [showTiers, setShowTiers] = useState(false);
   const prices = useQuery({
     queryKey: ['app-store', 'supporter-prices'],
     queryFn: supporterPrices,
@@ -383,20 +486,40 @@ function AppStoreSupporterOffer({
   return (
     <div className={cn('space-y-5 rounded-lg border p-5', className)}>
       <OfferHeader />
-      <IntervalPicker
-        value={interval}
-        onChange={changeInterval}
-        priceLabel={(option) =>
-          priceLabel(option, sameTierIn(amountCents, interval, option))
-        }
-      />
-      <TierPicker
-        tiers={tiers}
-        value={amountCents}
-        onChange={setAmountCents}
-        label={(tier) => storePrice(interval, tier) ?? '…'}
-      />
-      <SupporterPerks />
+      <SupporterPerks coach={coach} />
+      <div className="space-y-2">
+        <OptionCards
+          value={interval}
+          onChange={changeInterval}
+          options={[
+            {
+              interval: BillingInterval.YEAR,
+              price: priceLabel(
+                BillingInterval.YEAR,
+                sameTierIn(amountCents, interval, BillingInterval.YEAR),
+              ),
+              hint: m.supporter_yearly_saving(),
+            },
+            {
+              interval: BillingInterval.MONTH,
+              price: priceLabel(
+                BillingInterval.MONTH,
+                sameTierIn(amountCents, interval, BillingInterval.MONTH),
+              ),
+            },
+          ]}
+        />
+        {tiers.length > 1 && (
+          <GiveMore open={showTiers} onOpen={() => setShowTiers(true)}>
+            <TierPicker
+              tiers={tiers}
+              value={amountCents}
+              onChange={setAmountCents}
+              label={(tier) => storePrice(interval, tier) ?? '…'}
+            />
+          </GiveMore>
+        )}
+      </div>
 
       <div className="space-y-3">
         <Button
@@ -404,7 +527,13 @@ function AppStoreSupporterOffer({
           onClick={subscribe}
           disabled={purchase.isPending || !storePrice(interval, amountCents)}
         >
-          {purchase.isPending ? m.loading() : m.supporter_cta()}
+          {purchase.isPending
+            ? m.loading()
+            : storePrice(interval, amountCents)
+              ? m.supporter_cta_price({
+                  price: priceLabel(interval, amountCents),
+                })
+              : m.supporter_cta()}
         </Button>
         {/* StoreKit answers without products when they are not set up for
             this storefront: say so instead of showing "…" forever */}
