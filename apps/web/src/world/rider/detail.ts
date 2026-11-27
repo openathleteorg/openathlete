@@ -1,7 +1,7 @@
 import { MeshoptSimplifier } from 'meshoptimizer';
 import * as THREE from 'three';
 
-import { modelCache } from './model-cache';
+import { indexedDbStore, modelCache, modelsKept } from './model-cache';
 
 /**
  * How much of the rider and the bike is drawn. The models are always
@@ -106,12 +106,20 @@ export const EYE_SEGMENTS: Record<Detail, [number, number]> = {
 let ready = false;
 let loading: Promise<void> | null = null;
 
+/** The models are built off the page where the browser has workers */
+export const buildsOffPage = () =>
+  typeof Worker !== 'undefined' && typeof document !== 'undefined';
+
 /**
  * Loads the simplifier (WebAssembly). Until it is, models come out at full
  * detail: reducing is an optimisation, never a requirement
  */
 export function prepareDetail(): Promise<void> {
-  if (!loading)
+  if (!loading) {
+    // The page keeps what it builds itself (the riders met on the road,
+    // the fans); a worker was given its own store (see model-worker.ts)
+    if (typeof document !== 'undefined')
+      modelCache.use(modelsKept() ? indexedDbStore() : null);
     loading = Promise.all([
       MeshoptSimplifier.supported
         ? MeshoptSimplifier.ready.then(() => {
@@ -121,6 +129,7 @@ export function prepareDetail(): Promise<void> {
       // The meshes built before, read back (see model-cache.ts)
       modelCache.prepare(),
     ]).then(() => undefined);
+  }
   return loading;
 }
 

@@ -6,13 +6,18 @@ import * as THREE from 'three';
  * shapes: the meshes are stored in IndexedDB as they are built, and the
  * next time are read back in a few tens of milliseconds.
  *
+ * The player's models are built off the page, by workers (see
+ * model-builder.ts): each worker has its own store, and hands the page
+ * what a model is made of, built or read back, which the page holds in
+ * memory. What the page builds itself goes into its own store.
+ *
  * A stored mesh is only as good as the code that made it: the store is
  * named after MODEL_VERSION and emptied when it changes. A test holds the
  * version to the sources (model-cache.test.ts): a change to the models
  * that forgets to bump it fails there, never on a rider's device. Nothing
  * leaves the device, and without IndexedDB everything is built, as before.
  */
-export const MODEL_VERSION = 1;
+export const MODEL_VERSION = 2;
 
 const DATABASE = 'openathlete-world-models';
 const STORE = 'geometry';
@@ -56,10 +61,19 @@ export function restoreGeometry(stored: StoredGeometry): THREE.BufferGeometry {
   return geometry;
 }
 
+/** Plain data kept beside the meshes: a bike's blueprint (see bike.ts) */
+export interface StoredRecord {
+  record: unknown;
+}
+
+export type Stored = StoredGeometry | StoredRecord;
+
+const isRecord = (value: Stored): value is StoredRecord => 'record' in value;
+
 /** Where the meshes are kept: IndexedDB, or a stand-in in tests */
 export interface ModelStore {
-  all(): Promise<[string, StoredGeometry][]>;
-  put(key: string, value: StoredGeometry): Promise<void>;
+  all(): Promise<[string, Stored][]>;
+  put(key: string, value: Stored): Promise<void>;
   clear(): Promise<void>;
 }
 
@@ -70,12 +84,14 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
-function indexedDbStore(): ModelStore | null {
+/** The store of one builder: the page's own, a worker's (`name` tells them apart) */
+export function indexedDbStore(name = ''): ModelStore | null {
   if (typeof indexedDB === 'undefined') return null;
+  const database = name ? `${DATABASE}-${name}` : DATABASE;
   let opened: Promise<IDBDatabase> | null = null;
   const open = () => {
     opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const r = indexedDB.open(DATABASE, MODEL_VERSION);
+      const r = indexedDB.open(database, MODEL_VERSION);
       r.onupgradeneeded = () => {
         // Another version's meshes: gone with their store
         for (const name of Array.from(r.result.objectStoreNames))
@@ -94,7 +110,7 @@ function indexedDbStore(): ModelStore | null {
       const s = await store('readonly');
       const [keys, values] = await Promise.all([
         request(s.getAllKeys()),
-        request(s.getAll() as IDBRequest<StoredGeometry[]>),
+        request(s.getAll() as IDBRequest<Stored[]>),
       ]);
       return keys.map((key, i) => [String(key), values[i]]);
     },
@@ -109,10 +125,19 @@ function indexedDbStore(): ModelStore | null {
 
 export class ModelCache {
   private readonly kept = new Map<string, THREE.BufferGeometry>();
+  private readonly records = new Map<string, unknown>();
   private loading: Promise<void> | null = null;
   private stored = 0;
+  /** What was asked for since the last `take`, and what was handed over */
+  private readonly used = new Set<string>();
+  private readonly handed = new Set<string>();
 
-  constructor(private readonly store: ModelStore | null) {}
+  constructor(private store: ModelStore | null) {}
+
+  /** Another store, before the first `prepare`: a worker's own */
+  use(store: ModelStore | null) {
+    this.store = store;
+  }
 
   /** Reads back every mesh kept: before the first build, once */
   prepare(): Promise<void> {
@@ -122,7 +147,8 @@ export class ModelCache {
         const all = await this.store.all();
         this.stored = all.length;
         for (const [key, value] of all)
-          this.kept.set(key, restoreGeometry(value));
+          if (isRecord(value)) this.records.set(key, value.record);
+          else this.kept.set(key, restoreGeometry(value));
       } catch {
         // Built instead: a cache is never needed
       }
@@ -134,16 +160,56 @@ export class ModelCache {
   geometry(
     key: string,
     build: () => THREE.BufferGeometry,
+    /** Not for the page: a step towards something else that is kept */
+    step = false,
   ): THREE.BufferGeometry {
+    if (!step) this.used.add(key);
     const kept = this.kept.get(key);
     if (kept) return kept;
     const built = build();
     this.kept.set(key, built);
-    this.keep(key, built);
+    this.keep(key, () => storeGeometry(built));
     return built;
   }
 
-  private keep(key: string, geometry: THREE.BufferGeometry) {
+  /** Plain data kept under a key, else made now and kept for next time */
+  record<T>(key: string, build: () => T): T {
+    this.used.add(key);
+    if (this.records.has(key)) return this.records.get(key) as T;
+    const built = build();
+    this.records.set(key, built);
+    this.keep(key, () => ({ record: built }));
+    return built;
+  }
+
+  /**
+   * What the models asked for since the last call, as it is now, less what
+   * was handed over before: a worker's answer to the page
+   */
+  take(): [string, Stored][] {
+    const out: [string, Stored][] = [];
+    for (const key of this.used) {
+      if (this.handed.has(key)) continue;
+      this.handed.add(key);
+      const geometry = this.kept.get(key);
+      if (geometry) out.push([key, storeGeometry(geometry)]);
+      else if (this.records.has(key))
+        out.push([key, { record: this.records.get(key) }]);
+    }
+    this.used.clear();
+    return out;
+  }
+
+  /** What a worker built or read back, the page's own from now on */
+  adopt(entries: [string, Stored][]) {
+    for (const [key, value] of entries)
+      if (isRecord(value)) {
+        if (!this.records.has(key)) this.records.set(key, value.record);
+      } else if (!this.kept.has(key))
+        this.kept.set(key, restoreGeometry(value));
+  }
+
+  private keep(key: string, value: () => Stored) {
     const { store } = this;
     if (!store) return;
     // After the build, when the page is at rest: the mesh as it is then,
@@ -155,7 +221,7 @@ export class ModelCache {
           this.stored = 0;
         }
         this.stored += 1;
-        await store.put(key, storeGeometry(geometry));
+        await store.put(key, value());
       } catch {
         // Full, private browsing: built again next time
       }
@@ -168,9 +234,10 @@ export class ModelCache {
 
 /**
  * In development the models' code changes under the page: nothing is
- * kept, unless asked for (`localStorage['world.modelCache'] = '1'`)
+ * kept, unless asked for (`localStorage['world.modelCache'] = '1'`). Read
+ * on the page: a worker has no localStorage, and is told
  */
-const enabled = () => {
+export const modelsKept = () => {
   if (!import.meta.env.DEV) return true;
   try {
     return localStorage.getItem('world.modelCache') === '1';
@@ -179,4 +246,5 @@ const enabled = () => {
   }
 };
 
-export const modelCache = new ModelCache(enabled() ? indexedDbStore() : null);
+/** Without a store until its builder gives it one (see detail.ts) */
+export const modelCache = new ModelCache(null);

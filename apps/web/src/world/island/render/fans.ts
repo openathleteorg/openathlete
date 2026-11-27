@@ -288,6 +288,13 @@ export function mendNormals(
   }
 }
 
+/**
+ * The figures' riders, for building ahead and off the page (see
+ * prewarm.ts): baking them here then finds their meshes made
+ */
+export const fanSpecs = () =>
+  FAN_MODELS.map((_, i) => lookFor(i) as Parameters<typeof buildRider>[0]);
+
 /** One figure, baked: its parts, a geometry and a material each */
 function bakeFigure(index: number): Baked {
   const spec = lookFor(index);

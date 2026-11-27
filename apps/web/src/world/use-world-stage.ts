@@ -14,9 +14,10 @@ import {
 } from './island/render/island-renderer';
 import { buildKit } from './island/render/kit';
 import type { IslandRoute } from './island/routes';
-import { prepareDetail } from './rider/detail';
+import { type Detail, prepareDetail } from './rider/detail';
 import type { RiderLook } from './rider/look';
-import { prewarmModels } from './rider/prewarm';
+import { lookReady } from './rider/model-builder';
+import { prewarmModels, rideModelsReady } from './rider/prewarm';
 import type { WorldView } from './scene/world-view';
 import {
   type Light,
@@ -147,13 +148,21 @@ export function useWorldRenderer(
     let cancelled = false;
     // The rider's meshes are reduced as they are built: the simplifier
     // loads first (it never fails the world: without it they come whole).
+    // The models the ride draws are made off the page (see
+    // model-builder.ts): by now most are, the menu was open meanwhile.
     // Two frames first: the loading screen is on the screen before the
     // build holds the page for a moment
     const painted = () =>
       new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
-    void Promise.all([prepareDetail(), painted()]).then(() => {
+    const look = getSettings().look;
+    void Promise.all([
+      prepareDetail(),
+      lookReady(look, 'high'),
+      rideModelsReady(look),
+      painted(),
+    ]).then(() => {
       if (cancelled) return;
       try {
         instance = new IslandRenderer(
@@ -228,14 +237,16 @@ export function useShowcase(
     if (!element || quality === null || !active) return;
     let instance: ShowcaseStage | null = null;
     let observer: ResizeObserver | null = null;
-    let stopPrewarm: (() => void) | null = null;
     let cancelled = false;
-    void prepareDetail().then(() => {
+    // The rider and the bike are sculpted off the page, the loading screen
+    // alive meanwhile; the stage then only has to put them together
+    const first = getSettings().look;
+    void Promise.all([prepareDetail(), lookReady(first, 'high')]).then(() => {
       if (cancelled) return;
       try {
         instance = new ShowcaseStage(
           element,
-          getSettings().look,
+          first,
           quality === 'high' ? 2 : quality === 'standard' ? 1.5 : 1,
         );
       } catch (error) {
@@ -252,25 +263,50 @@ export function useShowcase(
       resize();
       observer = new ResizeObserver(resize);
       observer.observe(element);
+      // Its shaders compiled and its meshes on the GPU behind the loading
+      // screen: the menu's first frames would stall on them
+      made.idle(0);
+      made.idle(0);
       setStage(made);
-      // The ride's models, made while the menu is looked at
-      stopPrewarm = prewarmModels(getSettings().look);
       // For scripted reviews of the menu's world
       if (import.meta.env.DEV)
         (window as { __showcase?: ShowcaseStage }).__showcase = made;
     });
     return () => {
       cancelled = true;
-      stopPrewarm?.();
       observer?.disconnect();
       setStage(null);
       instance?.dispose();
     };
   }, [canvas, quality, active]);
+  useLook(stage, look, 'high');
+  // The ride's models, made off the page while the menu is looked at
   useEffect(() => {
-    stage?.setLook(look);
+    if (!stage) return;
+    return prewarmModels(look);
   }, [stage, look]);
   return { stage, ready: stage !== null || failed };
+}
+
+/**
+ * The rider dressed as chosen, live: the new look's models are made off
+ * the page first, then put on, so trying a helmet on never holds the menu
+ */
+export function useLook(
+  view: { setLook(look: RiderLook): void } | null,
+  look: RiderLook,
+  detail: Detail,
+) {
+  useEffect(() => {
+    if (!view) return;
+    let cancelled = false;
+    void lookReady(look, detail).then(() => {
+      if (!cancelled) view.setLook(look);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [view, look, detail]);
 }
 
 /** The sun follows the light setting, live */

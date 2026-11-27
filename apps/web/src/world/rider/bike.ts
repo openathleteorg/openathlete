@@ -10,7 +10,12 @@ import {
 } from './detail';
 import { BAR_RADIUS, HOOD_RADIUS } from './extremities';
 import { meshField } from './mesher';
-import { modelCache } from './model-cache';
+import {
+  type StoredGeometry,
+  modelCache,
+  restoreGeometry,
+  storeGeometry,
+} from './model-cache';
 import { Sculpture, type Step } from './sdf';
 import { type Solid, disc as discSolid, solid } from './solid';
 import type { BikeFit, BikeModel, BikeSpec, Grip } from './spec';
@@ -1063,11 +1068,59 @@ function barPath(lay: Layout, side: 1 | -1) {
   ];
 }
 
-export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
-  return withTolerance(TOLERANCE[detail], () => assemble(spec, detail));
+/**
+ * A built bike as plain data: its pieces' meshes, where they stand and
+ * where the rider meets it. What takes time to make (a second and more)
+ * and what a worker hands the page, which only has to put materials on it
+ */
+interface BikeBlueprint {
+  groups: {
+    name: string;
+    position: [number, number, number];
+    meshes: { name: string; geometry: StoredGeometry }[];
+  }[];
+  fit: unknown;
 }
 
-function assemble(spec: BikeSpec, detail: Detail): BikeModel {
+/** Vectors as plain arrays, to cross to the page and into the store */
+const pack = (value: unknown): unknown =>
+  value instanceof THREE.Vector3
+    ? { v3: value.toArray() }
+    : Array.isArray(value)
+      ? value.map(pack)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value).map(([key, v]) => [key, pack(v)]),
+          )
+        : value;
+
+const unpack = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(unpack)
+    : value && typeof value === 'object'
+      ? 'v3' in value
+        ? new THREE.Vector3(...(value.v3 as [number, number, number]))
+        : Object.fromEntries(
+            Object.entries(value).map(([key, v]) => [key, unpack(v)]),
+          )
+      : value;
+
+/** Everything that shapes or colours a bike's meshes, in a fixed order */
+const blueprintKey = (spec: BikeSpec, detail: Detail) =>
+  `bike|${JSON.stringify(
+    (Object.keys(spec) as (keyof BikeSpec)[]).sort().map((key) => spec[key]),
+  )}|${detail}`;
+
+export function buildBike(spec: BikeSpec, detail: Detail = 'high'): BikeModel {
+  return finish(
+    spec,
+    modelCache.record(blueprintKey(spec, detail), () =>
+      withTolerance(TOLERANCE[detail], () => assemble(spec, detail)),
+    ),
+  );
+}
+
+function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   // Close up, built as written (the source) and each piece reduced to its
   // budget (see detail.ts). Further off, the parts are built light
   // instead (see TOLERANCE) and only the moulded frame and fork, sculpted
@@ -2529,8 +2582,13 @@ function assemble(spec: BikeSpec, detail: Detail): BikeModel {
     detail,
   ]);
   const moulding = (part: 'frame' | 'fork', body: Moulded, cell: number) => {
+    // A step towards the blueprint: the page never asks for it
     const g = modelCache
-      .geometry(`${part}|${mouldKey}`, () => budget(part, body.mesh(cell)))
+      .geometry(
+        `${part}|${mouldKey}`,
+        () => budget(part, body.mesh(cell)),
+        true,
+      )
       .clone();
     const colours = g.getAttribute('color');
     for (let v = 0; v < colours.count; v += 1)
@@ -2558,7 +2616,7 @@ function assemble(spec: BikeSpec, detail: Detail): BikeModel {
   const crankGroup = crank.build(mats, 'cranks', shrinkParts, hardware, light);
   crankGroup.position.copy(bb);
   object.add(crankGroup);
-  const pedals = [1, -1].map((side) => {
+  [1, -1].forEach((side) => {
     const parts = new Parts();
     // A clipless pedal: a broad platform tapering to the front, a cleat
     // bed, the spindle back to the crank
@@ -2596,10 +2654,9 @@ function assemble(spec: BikeSpec, detail: Detail): BikeModel {
       light,
     );
     object.add(group);
-    return group;
   });
   const pedalOffset = 0.1;
-  const wheels = [true, false].map((front) => {
+  [true, false].forEach((front) => {
     const group = wheel({ front, spec, lay, disc }).build(
       mats,
       front ? 'front-wheel' : 'rear-wheel',
@@ -2609,24 +2666,7 @@ function assemble(spec: BikeSpec, detail: Detail): BikeModel {
     );
     group.position.copy(front ? frontAxle : rearAxle);
     object.add(group);
-    return group;
   });
-
-  const setCrank = (angle: number, pitch?: [number, number]) => {
-    crankGroup.rotation.z = -angle;
-    // Tilted with the rider's feet when there is one, level otherwise
-    pedals[0].rotation.z = pitch ? pitch[0] : 0;
-    pedals[1].rotation.z = pitch ? pitch[1] : 0;
-    // Pedals stay level on their spindles
-    const dx = Math.cos(angle) * lay.crank;
-    const dy = -Math.sin(angle) * lay.crank;
-    pedals[1].position.set(bb.x + dx, bb.y + dy, -pedalOffset);
-    pedals[0].position.set(bb.x - dx, bb.y - dy, pedalOffset);
-  };
-  setCrank(0);
-  const setWheels = (angle: number) => {
-    for (const w of wheels) w.rotation.z = -angle;
-  };
 
   const fit: BikeFit = {
     saddle: saddle.clone().add(v3(-0.03, 0)),
@@ -2642,6 +2682,74 @@ function assemble(spec: BikeSpec, detail: Detail): BikeModel {
     pedalOffset,
     wheelRadius: lay.wheelRadius,
   };
+  // The materials were only there to sort the pieces: the page makes its own
+  for (const material of Object.values(mats)) material.dispose();
+  hardware.dispose();
+  return {
+    groups: object.children.map((group) => ({
+      name: group.name,
+      position: group.position.toArray(),
+      meshes: group.children.map((mesh) => ({
+        name: mesh.name,
+        geometry: storeGeometry((mesh as THREE.Mesh).geometry),
+      })),
+    })),
+    fit: pack(fit),
+  };
+}
+
+/** A blueprint's bike, in its materials and with its moving parts */
+function finish(spec: BikeSpec, blueprint: BikeBlueprint): BikeModel {
+  const mats = materials(spec);
+  const hardware = hardwareMaterial();
+  const fit = unpack(blueprint.fit) as BikeFit;
+  const bb = fit.bottomBracket;
+  const { pedalOffset } = fit;
+  const paint = srgb(spec.frameColour);
+  const object = new THREE.Group();
+  object.name = 'bike';
+  for (const part of blueprint.groups) {
+    const group = new THREE.Group();
+    group.name = part.name;
+    group.position.fromArray(part.position);
+    for (const { name, geometry: stored } of part.meshes) {
+      // The meshes are the blueprint's own, shared by every bike built
+      // from it: the paint's colours, which a repaint changes, are copied
+      const geometry = restoreGeometry(stored);
+      const as = name.slice(name.lastIndexOf(':') + 1);
+      if (as === 'paint' && geometry.getAttribute('color'))
+        geometry.setAttribute('color', geometry.getAttribute('color').clone());
+      const mesh = new THREE.Mesh(
+        geometry,
+        as === 'hardware' ? hardware : mats[as as Material],
+      );
+      mesh.name = name;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    object.add(group);
+  }
+  const named = (name: string) => object.getObjectByName(name)!;
+  const crankGroup = named('cranks');
+  const pedals = [named('pedal-left'), named('pedal-right')];
+  const wheels = [named('front-wheel'), named('rear-wheel')];
+  const setCrank = (angle: number, pitch?: [number, number]) => {
+    crankGroup.rotation.z = -angle;
+    // Tilted with the rider's feet when there is one, level otherwise
+    pedals[0].rotation.z = pitch ? pitch[0] : 0;
+    pedals[1].rotation.z = pitch ? pitch[1] : 0;
+    // Pedals stay level on their spindles
+    const dx = Math.cos(angle) * fit.crankLength;
+    const dy = -Math.sin(angle) * fit.crankLength;
+    pedals[1].position.set(bb.x + dx, bb.y + dy, -pedalOffset);
+    pedals[0].position.set(bb.x - dx, bb.y - dy, pedalOffset);
+  };
+  setCrank(0);
+  const setWheels = (angle: number) => {
+    for (const w of wheels) w.rotation.z = -angle;
+  };
+
   // Repainting: every vertex in the frame's colour takes the new one; the
   // accent, the stripes and the parts in other colours stay as they are
   let painted = paint.clone();

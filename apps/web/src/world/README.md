@@ -148,13 +148,24 @@ too.
   (`materials.ts`); the folds' shade is worked out once from the sculpture
   (`occlusion` in `mesher.ts`).
 
-Sculpting takes seconds, so the meshes are kept: on the device, in
-IndexedDB (`model-cache.ts`; nothing leaves it), and ahead of the ride, built
-one at a time while the menu is looked at (`prewarm.ts`). Entering the world
-went from twelve seconds to one or two. A stored mesh is only as good as the
-code that made it: `MODEL_VERSION` empties the store, and a test fails when
-a model's source changes without it being raised. In development nothing is
-kept unless `localStorage['world.modelCache'] = '1'`.
+Sculpting takes seconds, and none of them on the page: two workers build
+the models, one the riders and one the bikes (`model-worker.ts`), and hand
+the page what each is made of, which it only assembles
+(`model-builder.ts`). The page asks before it draws: the menu's rider
+behind the loading screen, a look tried on in the editor under its veil,
+the ride's models (the player's, the riders met, the fans) while the menu
+is looked at (`prewarm.ts`). A bike crosses as a blueprint, its meshes and
+its fit as plain data (`bike.ts`). A new look's shaders are compiled
+without holding the page either, the rider shown staying until its
+successor is ready. The menu never waits: the island's data, a second or
+two of work, is built behind the loading screen for the same reason.
+
+The meshes are kept on the device, in IndexedDB (`model-cache.ts`; nothing
+leaves it): each worker has its store, the page its own for what it still
+builds itself. A stored mesh is only as good as the code that made it:
+`MODEL_VERSION` empties the stores, and a test fails when a model's source
+changes without it being raised. In development nothing is kept unless
+`localStorage['world.modelCache'] = '1'`.
 
 In the island the riders cast their shadows in a small map of their own
 (`island/render/near-shadow.ts`, a centimetre a texel, read by everything

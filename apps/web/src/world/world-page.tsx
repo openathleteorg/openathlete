@@ -44,6 +44,7 @@ import {
   useIdleCamera,
   useIsland,
   useLight,
+  useLook,
   useRoutes,
   useShowcase,
   useWorldRenderer,
@@ -116,8 +117,9 @@ export function WorldPage() {
   const [phase, setPhase] = useState<Phase>(() =>
     eventId !== null ? 'pairing' : 'hub',
   );
-  // The menu shows its own small world; the island is built (in the
-  // background, once) and drawn only for the ride, and never without 3D
+  // The menu shows its own small world; the island is drawn only for the
+  // ride, and never without 3D. It is built behind the loading screen all
+  // the same: built later, it held the menu still for a second or two
   const showcase = useShowcase(
     showcaseCanvas,
     settings.quality,
@@ -125,9 +127,7 @@ export function WorldPage() {
     phase !== 'riding' && !flat,
     onBroken,
   );
-  const { island, stage } = useIsland(
-    settings.quality !== null && !flat && showcase.ready,
-  );
+  const { island, stage } = useIsland(settings.quality !== null && !flat);
   const [rodeOnce, setRodeOnce] = useState(false);
   useEffect(() => {
     if (phase === 'pairing' || phase === 'riding') setRodeOnce(true);
@@ -146,9 +146,13 @@ export function WorldPage() {
   // Once loaded, loaded for good: the menu's world goes during the ride
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    if (routes !== null && (flat || showcase.ready) && logoShown)
+    if (
+      routes !== null &&
+      (flat || (showcase.ready && island !== null)) &&
+      logoShown
+    )
       setLoaded(true);
-  }, [routes, flat, showcase.ready, logoShown]);
+  }, [routes, flat, showcase.ready, island, logoShown]);
   // Off to ride in 3D (the sensors, then the ride) before the island is
   // ready: the loading screen again, until everything is loaded and drawn
   const worldPending =
@@ -204,9 +208,7 @@ export function WorldPage() {
   // On the trainer: the screen stays on, and the phone may turn
   useKeepAwake(phase === 'pairing' || phase === 'riding');
   useFreeOrientation();
-  useEffect(() => {
-    renderer?.setLook(settings.look);
-  }, [renderer, settings.look]);
+  useLook(renderer, settings.look, 'high');
 
   const chooseSession = (id: number | null) =>
     setParams(
@@ -387,7 +389,7 @@ export function WorldPage() {
 
       {!loadingGone && (
         <LoadingScreen
-          stage={loaded ? 'tyres' : 'road'}
+          stage={loaded ? 'tyres' : stage}
           leaving={loaded && !isLoading}
         />
       )}

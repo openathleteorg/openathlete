@@ -104,6 +104,15 @@ function cached<T>(key: string, make: () => T): T {
 const kept = (key: string, build: () => THREE.BufferGeometry) =>
   cached(key, () => modelCache.geometry(key, build));
 
+/**
+ * A mesh a rider may go without (no helmet, a shaved head): kept all the
+ * same, empty, so the answer is not worked out again either
+ */
+const keptOrNone = (key: string, build: () => THREE.BufferGeometry | null) => {
+  const g = kept(key, () => build() ?? new THREE.BufferGeometry());
+  return g.getAttribute('position') ? g : null;
+};
+
 /** Height and build to a millimetre and a hundredth: nearly equal riders share meshes */
 const bodyKey = (spec: RiderSpec) =>
   `${spec.height.toFixed(3)}|${spec.build.toFixed(2)}`;
@@ -255,7 +264,7 @@ export function buildRider(
   }
 
   // Hair and facial hair, as cards (see hair-styles.ts, facial-hair.ts)
-  const hair = cached(
+  const hair = keptOrNone(
     `hair-cards|${spec.hair.style}|${spec.helmet.style}|${k.toFixed(3)}|${detail}`,
     () => {
       const cards = thinCards(
@@ -276,7 +285,7 @@ export function buildRider(
     mesh.castShadow = false;
   }
   // Moustache and beard, as cards (see facial-hair.ts)
-  const beard = cached(
+  const beard = keptOrNone(
     `beard-cards|${spec.facialHair}|${spec.face}|${k.toFixed(3)}|${detail}`,
     () => {
       const cards = thinCards(
@@ -295,16 +304,17 @@ export function buildRider(
     mesh.castShadow = false;
   }
 
-  // The face the straps and the glasses are fitted to
-  const headField = sculptHead(
-    spec.face,
-    k,
-    [neckBase.x, neckBase.y, neckBase.z],
-    body.girth,
-  );
+  // The face the straps and the glasses are fitted to, sculpted only when
+  // one of them has to be made
+  let headField: ReturnType<typeof sculptHead> | null = null;
   const fitTo = (x: number, y: number, z: number) =>
-    headField.distance(x, y, z);
-  const helmet = cached(
+    (headField ??= sculptHead(
+      spec.face,
+      k,
+      [neckBase.x, neckBase.y, neckBase.z],
+      body.girth,
+    )).distance(x, y, z);
+  const helmet = keptOrNone(
     `helmet|${spec.helmet.style}|${spec.face}|${bodyKey(spec)}|${detail}`,
     () => {
       const g = helmetGeometry(spec.helmet.style, k, fitTo, FINENESS[detail]);
@@ -344,24 +354,31 @@ export function buildRider(
     );
   }
 
-  const glasses = cached(
-    `glasses|${spec.glasses.style}|${spec.face}|${bodyKey(spec)}|${detail}`,
-    () => {
-      const g = glassesGeometry(
-        spec.glasses.style,
-        spec.face,
-        k,
-        fitTo,
-        FINENESS[detail],
-      );
-      return (
-        g && {
-          frame: budget('glasses', g.frame),
-          lens: budget('glasses', g.lens),
-        }
-      );
-    },
-  );
+  // The frame and the lens are cut together, and kept one by one
+  const glassesKey = `${spec.glasses.style}|${spec.face}|${bodyKey(spec)}|${detail}`;
+  let cut: ReturnType<typeof glassesGeometry> | undefined;
+  const cutGlasses = () =>
+    cut !== undefined
+      ? cut
+      : (cut = glassesGeometry(
+          spec.glasses.style,
+          spec.face,
+          k,
+          fitTo,
+          FINENESS[detail],
+        ));
+  const glassesFrame = keptOrNone(`glasses|${glassesKey}`, () => {
+    const g = cutGlasses();
+    return g && budget('glasses', g.frame);
+  });
+  const glassesLens = keptOrNone(`glasses-lens|${glassesKey}`, () => {
+    const g = cutGlasses();
+    return g && budget('glasses', g.lens);
+  });
+  const glasses =
+    glassesFrame && glassesLens
+      ? { frame: glassesFrame, lens: glassesLens }
+      : null;
   if (glasses) {
     attach(
       BONE.head,

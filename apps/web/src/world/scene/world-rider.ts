@@ -170,6 +170,19 @@ export class WorldRider {
     this.update(0, 0, 0, 0);
   }
 
+  /**
+   * Goes on where another rider was: the cranks, the wheels and the
+   * posture. For a rider dressed anew and swapped in for the one shown
+   */
+  takeOver(from: WorldRider) {
+    this.crank = from.crank;
+    this.wheel = from.wheel;
+    this.posture = from.posture;
+    this.held = from.held;
+    this.rider?.setPosture(this.posture, true);
+    this.update(0, 0, 0, 0);
+  }
+
   /** The bike is built with its rear axle at x = 0: centred between them */
   private place(child: THREE.Object3D, bike: BikeModel) {
     const front = bike.object.getObjectByName('front-wheel');

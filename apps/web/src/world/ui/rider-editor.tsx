@@ -40,6 +40,7 @@ import {
   WHEELS,
   randomLook,
 } from '../rider/look';
+import { lookReady } from '../rider/model-builder';
 import type { RiderPreview } from '../rider/preview';
 import { updateSettings, useSettings } from '../settings';
 import { playPurchase } from '../sounds';
@@ -428,7 +429,8 @@ export function RiderEditor({
         import('../rider/preview'),
         import('../rider/detail'),
       ]);
-      await prepareDetail();
+      // The rider and the bike are made off the page (see model-builder.ts)
+      await Promise.all([prepareDetail(), lookReady(look, 'high')]);
       const element = canvas.current;
       if (cancelled || !element) return;
       const stage = new RiderPreview(element, look);
@@ -439,7 +441,8 @@ export function RiderEditor({
       resize();
       observer = new ResizeObserver(resize);
       observer.observe(element);
-      setBusy(false);
+      await stage.ready;
+      if (!cancelled) setBusy(false);
     }, 60);
     return () => {
       cancelled = true;
@@ -452,17 +455,23 @@ export function RiderEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // A new look: shown once the "preparing" veil has painted
+  // A new look: its models made off the page, under the "preparing" veil,
+  // then put on
   useEffect(() => {
     const stage = preview.current;
     if (!stage || shown.current === look) return;
+    let cancelled = false;
     setBusy(true);
-    const timer = window.setTimeout(() => {
-      stage.setLook(look);
-      shown.current = look;
-      setBusy(false);
-    }, 30);
-    return () => window.clearTimeout(timer);
+    void lookReady(look, 'high')
+      .then(() => (cancelled ? undefined : stage.setLook(look)))
+      .then(() => {
+        if (cancelled) return;
+        shown.current = look;
+        setBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [look]);
 
   const change = (part: Partial<RiderLook>) =>

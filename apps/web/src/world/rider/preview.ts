@@ -14,18 +14,33 @@ export class RiderPreview {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
   private readonly controls: OrbitControls;
-  private readonly rider: WorldRider;
+  private rider: WorldRider;
+  /** The last look asked for: a slower one before it is let go */
+  private asked = 0;
+  private gone = false;
   private readonly environment: THREE.Texture;
   private frame = 0;
   private last = performance.now();
+  private readonly ratio: number;
+  /** Resolves when the first picture is on the canvas */
+  readonly ready: Promise<void>;
 
   constructor(canvas: HTMLCanvasElement, look: RiderLook) {
+    // The canvas at its size, in the screen's pixels, before its context
+    // is made: every resize of a context's buffers afterwards holds the
+    // page for several frames (and three resizes on each change of size
+    // or of pixel ratio, so it is given pixels and a ratio of 1)
+    this.ratio = Math.min(window.devicePixelRatio, 2);
+    canvas.width = Math.max(1, Math.floor(canvas.clientWidth * this.ratio));
+    canvas.height = Math.max(1, Math.floor(canvas.clientHeight * this.ratio));
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: true,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Reading a program's log back waits for its link, the page held
+    // meanwhile: for development only
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.environment = new THREE.PMREMGenerator(this.renderer).fromScene(
@@ -85,20 +100,52 @@ export class RiderPreview {
       this.renderer.render(this.scene, this.camera);
       this.frame = requestAnimationFrame(loop);
     };
-    this.frame = requestAnimationFrame(loop);
+    // The shaders compiled without holding the page (a fifth of a second
+    // of it otherwise, as the editor opens), then the first frame
+    this.ready = this.renderer
+      .compileAsync(this.scene, this.camera)
+      .catch(() => undefined)
+      .then(() => {
+        if (this.gone) return;
+        this.last = performance.now();
+        this.frame = requestAnimationFrame(loop);
+      });
   }
 
-  setLook(look: RiderLook) {
-    this.rider.setLook(look);
+  /**
+   * Another look: its rider is put together beside the one shown, its
+   * shaders compiled without holding the page, and only then swapped in.
+   * The rider shown turns on meanwhile
+   */
+  async setLook(look: RiderLook) {
+    this.asked += 1;
+    const turn = this.asked;
+    const next = new WorldRider(look);
+    try {
+      await this.renderer.compileAsync(next.object, this.camera, this.scene);
+    } catch {
+      // Compiled as it is first drawn instead
+    }
+    if (this.gone || turn !== this.asked) return next.dispose();
+    next.takeOver(this.rider);
+    this.scene.remove(this.rider.object);
+    this.rider.dispose();
+    this.rider = next;
+    this.scene.add(next.object);
   }
 
   setSize(width: number, height: number) {
-    this.renderer.setSize(width, height, false);
+    const w = Math.max(1, Math.floor(width * this.ratio));
+    const h = Math.max(1, Math.floor(height * this.ratio));
+    const canvas = this.renderer.domElement;
+    if (canvas.width !== w || canvas.height !== h)
+      this.renderer.setSize(w, h, false);
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
   }
 
   dispose() {
+    this.gone = true;
     cancelAnimationFrame(this.frame);
     this.controls.dispose();
     this.rider.dispose();

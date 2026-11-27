@@ -464,7 +464,10 @@ export class ShowcaseStage implements WorldView {
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00032);
-  private readonly rider: WorldRider;
+  private rider: WorldRider;
+  /** The last look asked for: a slower one before it is let go */
+  private asked = 0;
+  private gone = false;
   private readonly pose: { x: number; y: number; z: number; heading: number };
   private orbit = 0.6;
   /** Set from the console in development: a fixed camera, for reviews */
@@ -482,6 +485,9 @@ export class ShowcaseStage implements WorldView {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatio));
+    // Reading a program's log back waits for its link, the page held
+    // meanwhile: for development only
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
@@ -611,19 +617,20 @@ export class ShowcaseStage implements WorldView {
       z: at.z,
       heading: at.heading,
     };
-    this.rider = new WorldRider(look, 'high');
-    this.rider.object.position.set(this.pose.x, this.pose.y, this.pose.z);
-    this.rider.object.rotation.set(
-      0,
-      -this.pose.heading,
-      Math.atan(0.065),
-      'YZX',
-    );
-    this.rider.object.traverse((child) => {
-      if (child instanceof THREE.Mesh) child.castShadow = true;
-    });
+    this.rider = this.dress(look);
     this.scene.add(this.rider.object);
     this.setSun(3.6, 0.6);
+  }
+
+  /** A rider in a look, standing where the menu shows them */
+  private dress(look: RiderLook) {
+    const rider = new WorldRider(look, 'high');
+    rider.object.position.set(this.pose.x, this.pose.y, this.pose.z);
+    rider.object.rotation.set(0, -this.pose.heading, Math.atan(0.065), 'YZX');
+    rider.object.traverse((child) => {
+      if (child instanceof THREE.Mesh) child.castShadow = true;
+    });
+    return rider;
   }
 
   setSun(azimuth: number, elevation: number) {
@@ -650,11 +657,28 @@ export class ShowcaseStage implements WorldView {
     this.sun.target.position.set(this.pose.x, this.pose.y, this.pose.z);
   }
 
+  /**
+   * Another look: its rider is put together beside the one shown, its
+   * shaders compiled without holding the page, and only then swapped in
+   */
   setLook(look: RiderLook) {
-    this.rider.setLook(look);
-    this.rider.object.traverse((child) => {
-      if (child instanceof THREE.Mesh) child.castShadow = true;
-    });
+    const shown = this.rider.currentLook;
+    if (shown && JSON.stringify(shown) === JSON.stringify(look)) return;
+    this.asked += 1;
+    const turn = this.asked;
+    const next = this.dress(look);
+    void this.renderer
+      .compileAsync(next.object, this.camera, this.scene)
+      // Compiled as it is first drawn instead
+      .catch(() => undefined)
+      .then(() => {
+        if (this.gone || turn !== this.asked) return next.dispose();
+        next.takeOver(this.rider);
+        this.scene.remove(this.rider.object);
+        this.rider.dispose();
+        this.rider = next;
+        this.scene.add(next.object);
+      });
   }
 
   /** The camera circles the rider, low, the road and the peaks behind */
@@ -716,6 +740,7 @@ export class ShowcaseStage implements WorldView {
   }
 
   dispose() {
+    this.gone = true;
     this.rider.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) {

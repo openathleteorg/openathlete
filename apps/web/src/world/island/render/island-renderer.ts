@@ -175,6 +175,9 @@ export class IslandRenderer implements WorldView {
       antialias: true,
       powerPreference: 'high-performance',
     });
+    // Reading a program's log back waits for its link, the page held
+    // meanwhile: for development only
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Counted over the whole frame, every pass of the post-processing included
     this.renderer.info.autoReset = false;

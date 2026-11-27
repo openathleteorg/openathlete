@@ -8,13 +8,14 @@ import {
   MODEL_VERSION,
   ModelCache,
   type ModelStore,
+  type Stored,
   type StoredGeometry,
   restoreGeometry,
   storeGeometry,
 } from './model-cache';
 
 function memoryStore() {
-  const kept = new Map<string, StoredGeometry>();
+  const kept = new Map<string, Stored>();
   const store: ModelStore & { kept: typeof kept; clears: number } = {
     kept,
     clears: 0,
@@ -71,7 +72,9 @@ describe('the models kept on the device', () => {
     made.setAttribute('extra', new THREE.Float32BufferAttribute([1, 2, 3], 1));
     await vi.runAllTimersAsync();
     expect(
-      store.kept.get('body|1.780|game')?.attributes.map((a) => a.name),
+      (
+        store.kept.get('body|1.780|game') as StoredGeometry | undefined
+      )?.attributes.map((a) => a.name),
     ).toContain('extra');
 
     const second = new ModelCache(store);
@@ -97,6 +100,47 @@ describe('the models kept on the device', () => {
       3,
     );
     await vi.runAllTimersAsync();
+  });
+
+  it('keep plain data too: a bike’s blueprint', async () => {
+    const store = memoryStore();
+    const first = new ModelCache(store);
+    await first.prepare();
+    const build = vi.fn(() => ({ groups: ['frame'], crank: 0.17 }));
+    expect(first.record('bike|aero|game', build)).toEqual(
+      first.record('bike|aero|game', build),
+    );
+    expect(build).toHaveBeenCalledTimes(1);
+    await vi.runAllTimersAsync();
+
+    const second = new ModelCache(store);
+    await second.prepare();
+    const again = vi.fn(() => ({ groups: [], crank: 0 }));
+    expect(second.record('bike|aero|game', again).crank).toBe(0.17);
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it('hand a worker’s work to the page, each piece once', async () => {
+    const worker = new ModelCache(null);
+    await worker.prepare();
+    worker.geometry('body', triangle);
+    // A step towards something else that is kept: not for the page
+    worker.geometry('mould', triangle, true);
+    worker.record('bike', () => ({ crank: 0.17 }));
+    const made = worker.take();
+    expect(made.map(([key]) => key).sort()).toEqual(['bike', 'body']);
+    // Asked for again by the next model: the page has it already
+    worker.geometry('body', triangle);
+    worker.geometry('head', triangle);
+    expect(worker.take().map(([key]) => key)).toEqual(['head']);
+
+    // The page builds nothing of what it was handed
+    const page = new ModelCache(null);
+    page.adopt(made);
+    const build = vi.fn(triangle);
+    expect(page.geometry('body', build).getAttribute('position').count).toBe(3);
+    expect(page.record('bike', () => ({ crank: 0 })).crank).toBe(0.17);
+    expect(build).not.toHaveBeenCalled();
   });
 
   it('start again rather than grow without end', async () => {
@@ -132,7 +176,7 @@ describe('MODEL_VERSION', () => {
     'solid.ts',
     'sweep.ts',
   ];
-  const FINGERPRINT = { version: 1, sources: 'c58ba9967ac819ba' };
+  const FINGERPRINT = { version: 2, sources: '0d8ae062cad5278d' };
 
   it('is raised whenever a kept model’s source changes', () => {
     const hash = createHash('sha256');
