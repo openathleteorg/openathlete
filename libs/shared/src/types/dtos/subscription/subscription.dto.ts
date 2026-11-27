@@ -38,6 +38,11 @@ export const currentSubscriptionDtoSchema = z.object({
   billingEnabled: z.boolean(),
   /** The iOS app can sell subscriptions (App Store purchases are configured) */
   appStoreEnabled: z.boolean(),
+  /**
+   * The terms of sale are accepted on the Stripe payment page: the app asks
+   * for no checkbox before sending the customer there
+   */
+  termsAtCheckout: z.boolean(),
   /** The user agreed to appear on the Supporter wall of the website */
   showOnSupporterWall: z.boolean(),
   /** Name shown there instead of the first name */
@@ -158,8 +163,10 @@ export const createCheckoutSessionDtoSchema = z.object({
   amountCents: z.number().int().positive().optional(),
   /**
    * The customer accepts the terms of sale and asks for the subscription to
-   * start at once, within the withdrawal period. Required to subscribe, not
-   * to switch tier or interval.
+   * start at once, within the withdrawal period. Required to subscribe,
+   * unless the payment page asks for it (termsAtCheckout). Sent with a
+   * change of tier or interval, it records that the customer confirmed it
+   * under the terms in force.
    */
   acceptTerms: z.literal(true).optional(),
   successUrl: z.string().url(),

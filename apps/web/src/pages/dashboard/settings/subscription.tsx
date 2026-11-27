@@ -26,6 +26,7 @@ import {
   sameTierIn,
   supporterPriceLabel,
   supporterTiers,
+  termsOfSaleUrl,
 } from '@/utils/supporter';
 import {
   SettingsEmpty,
@@ -304,6 +305,8 @@ export function SubscriptionSettingsPage() {
             try {
               await createCheckout.mutateAsync({
                 ...next,
+                // Confirmed under the terms in force, which the dialog links
+                acceptTerms: true,
                 successUrl: settingsUrl,
                 cancelUrl: settingsUrl,
               });
@@ -403,6 +406,7 @@ function ChangeContribution({
       : defaultSupporterTier(interval),
   );
   const unchanged = nextInterval === interval && nextAmount === amountCents;
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <SettingsSection
@@ -448,13 +452,35 @@ function ChangeContribution({
         <Button
           className="h-11 w-full sm:w-auto"
           disabled={unchanged || isPending}
-          onClick={() =>
-            onChange({ interval: nextInterval, amountCents: nextAmount })
-          }
+          onClick={() => setConfirming(true)}
         >
           {isPending ? m.loading() : m.subscription_change_cta()}
         </Button>
       </SettingsPanel>
+      {/* No payment page on a change: the terms are accepted here */}
+      <ConfirmAction
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={async () => {
+          await onChange({ interval: nextInterval, amountCents: nextAmount });
+          setConfirming(false);
+        }}
+        title={m.subscription_change_title()}
+        message={m.subscription_change_confirm({
+          price: supporterPriceLabel(nextInterval, nextAmount),
+        })}
+        confirmText={m.subscription_change_cta()}
+        isLoading={isPending}
+      >
+        <a
+          href={termsOfSaleUrl()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mb-4 inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+        >
+          {m.supporter_terms_link()}
+        </a>
+      </ConfirmAction>
     </SettingsSection>
   );
 }

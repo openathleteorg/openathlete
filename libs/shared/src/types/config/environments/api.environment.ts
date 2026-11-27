@@ -586,6 +586,15 @@ export const ApiEnvSchema = z
         'Optional fifth funding tier of the transparency page, a small team, above tier 4. Unset: the page shows it as a horizon without progress',
       ),
 
+    STRIPE_CHECKOUT_TERMS_CONSENT: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((val) => val === 'true')
+      .describe(
+        'Set to "true" once the terms of service URL is set in the Stripe Dashboard (Settings > Public details): the customer then accepts the terms of sale on the Stripe payment page instead of in the app. Stripe refuses to create a checkout session with it while that URL is missing (scripts/stripe/check-checkout.ts checks)',
+      ),
+
     // Support campaign (optional, hosted instance only)
     SUPPORT_CAMPAIGN_START: z
       .string()

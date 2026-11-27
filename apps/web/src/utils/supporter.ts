@@ -52,15 +52,18 @@ export function supporterPriceLabel(
 }
 
 /**
- * The terms of sale on the website, in French or English. Only the hosted
- * instance sells subscriptions, so the website defaults to openathlete.org.
+ * The terms of sale on the website, in the language of the app (the website
+ * serves English without a prefix). Only the hosted instance sells
+ * subscriptions, so the website defaults to openathlete.org.
  */
 export function termsOfSaleUrl(): string {
   const website = (
     (import.meta.env.VITE_WEBSITE_URL as string | undefined) ||
     'https://openathlete.org'
   ).replace(/\/$/, '');
-  return `${website}${getLocale() === 'fr' ? '/fr' : ''}/terms-of-sale`;
+  const locale = getLocale();
+  const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
+  return `${website}${prefix}/terms-of-sale`;
 }
 
 /** A Supporter, or one whose subscription has not run out yet */

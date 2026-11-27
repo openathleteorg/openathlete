@@ -1,6 +1,10 @@
 import { ConfigService } from '@nestjs/config';
 
-import { ApiEnvSchemaType, BillingInterval } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  BillingInterval,
+  TERMS_OF_SALE_VERSION,
+} from '@openathlete/shared';
 
 import { StripeService } from './stripe.service';
 
@@ -110,6 +114,108 @@ describe('StripeService', () => {
       source: 'subscription_settings',
     });
     expect(create.mock.calls[2][0]).toHaveProperty('metadata', {});
+  });
+
+  describe('where the terms of sale are accepted', () => {
+    const yearly = [
+      {
+        id: 'price_50',
+        lookup_key: 'supporter_5000_year',
+        amount: 5000,
+        interval: 'year',
+      },
+    ];
+    const checkout = async (stripe: StripeService, language?: 'FR') => {
+      catalogue(stripe, yearly);
+      const create = jest
+        .spyOn(stripe['stripe'].checkout.sessions, 'create')
+        .mockResolvedValue({ id: 'cs_1' } as never);
+      await stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.YEAR,
+        5000,
+        'https://app.test/success',
+        'https://app.test/cancel',
+        { source: 'paywall_dialog' },
+        language,
+      );
+      return create.mock.calls[0][0];
+    };
+
+    it('is the app by default: the session carries the proof', async () => {
+      const stripe = service();
+      expect(stripe.termsAtCheckout).toBe(false);
+
+      const session = await checkout(stripe);
+
+      expect(session).not.toHaveProperty('consent_collection');
+      expect(session).toMatchObject({
+        subscription_data: {
+          metadata: {
+            terms_of_sale_version: TERMS_OF_SALE_VERSION,
+            terms_accepted_at: expect.any(String),
+            source: 'paywall_dialog',
+          },
+        },
+      });
+    });
+
+    it('is the payment page with STRIPE_CHECKOUT_TERMS_CONSENT, in the language of the account', async () => {
+      const stripe = service({ STRIPE_CHECKOUT_TERMS_CONSENT: 'true' });
+      expect(stripe.termsAtCheckout).toBe(true);
+
+      const session = await checkout(stripe, 'FR');
+
+      expect(session).toMatchObject({
+        consent_collection: { terms_of_service: 'required' },
+        custom_text: {
+          terms_of_service_acceptance: {
+            message: expect.stringContaining(
+              '[conditions générales de vente](https://openathlete.org/fr/terms-of-sale)',
+            ),
+          },
+        },
+        // Nothing is accepted yet: the webhook records it
+        subscription_data: { metadata: { source: 'paywall_dialog' } },
+      });
+      expect(session).not.toHaveProperty(
+        'subscription_data.metadata.terms_accepted_at',
+      );
+    });
+
+    it('records an acceptance on the subscription, and with a confirmed change', async () => {
+      const stripe = service();
+      catalogue(stripe, yearly);
+      const update = jest
+        .spyOn(stripe['stripe'].subscriptions, 'update')
+        .mockResolvedValue({} as never);
+      jest
+        .spyOn(stripe['stripe'].subscriptions, 'retrieve')
+        .mockResolvedValue({ items: { data: [{ id: 'si_1' }] } } as never);
+
+      await stripe.recordTermsAcceptance(
+        'sub_1',
+        new Date('2026-12-01T10:00:00Z'),
+      );
+      expect(update).toHaveBeenLastCalledWith('sub_1', {
+        metadata: {
+          terms_of_sale_version: TERMS_OF_SALE_VERSION,
+          terms_accepted_at: '2026-12-01T10:00:00.000Z',
+        },
+      });
+
+      await stripe.changeSupporterPrice('sub_1', BillingInterval.YEAR, 5000);
+      expect(update.mock.calls[1][1]).not.toHaveProperty('metadata');
+      await stripe.changeSupporterPrice(
+        'sub_1',
+        BillingInterval.YEAR,
+        5000,
+        true,
+      );
+      expect(update.mock.calls[2][1]).toMatchObject({
+        metadata: { terms_of_sale_version: TERMS_OF_SALE_VERSION },
+      });
+    });
   });
 
   it('finds every Supporter tier by lookup key', async () => {

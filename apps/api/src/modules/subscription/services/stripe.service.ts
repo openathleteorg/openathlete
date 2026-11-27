@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   ApiEnvSchemaType,
   BillingInterval,
+  EmailLanguage,
   Offer,
   TERMS_OF_SALE_VERSION,
   isTierPrice,
@@ -19,6 +20,8 @@ import {
   supporterStripePrices,
   tierPrices,
 } from '@openathlete/shared';
+
+import { checkoutTermsMessage } from './checkout-terms';
 
 /**
  * What led to a checkout, kept in the metadata of the session and of the
@@ -29,6 +32,14 @@ import {
 export interface CheckoutTracking {
   source?: string;
   feature?: string;
+}
+
+/** Proof, on a Stripe subscription, of the terms its customer accepted */
+function termsAcceptance(at: Date) {
+  return {
+    terms_of_sale_version: TERMS_OF_SALE_VERSION,
+    terms_accepted_at: at.toISOString(),
+  };
 }
 
 /** A Supporter price of the Stripe catalogue. */
@@ -96,6 +107,19 @@ export class StripeService implements OnApplicationBootstrap {
     return this.client !== null;
   }
 
+  /**
+   * The customer accepts the terms of sale on the Stripe payment page, not
+   * in the app. Needs the terms of service URL in the Stripe Dashboard, so
+   * it is off until STRIPE_CHECKOUT_TERMS_CONSENT says that is done.
+   */
+  get termsAtCheckout(): boolean {
+    // ConfigService may hand back the raw string of process.env
+    return (
+      this.billingEnabled &&
+      String(this.configService.get('STRIPE_CHECKOUT_TERMS_CONSENT')) === 'true'
+    );
+  }
+
   private get stripe(): Stripe {
     if (!this.client) {
       throw new ServiceUnavailableException(
@@ -159,6 +183,7 @@ export class StripeService implements OnApplicationBootstrap {
     successUrl: string,
     cancelUrl: string,
     tracking: CheckoutTracking = {},
+    language: EmailLanguage = 'EN',
   ): Promise<Stripe.Checkout.Session> {
     const price = await this.priceIdFor(interval, amountCents);
     // Stripe refuses empty metadata values: only what is known
@@ -181,14 +206,35 @@ export class StripeService implements OnApplicationBootstrap {
       cancel_url: cancelUrl,
       // Read back by the webhook, for the event of the payment
       metadata: origin,
-      // Proof of the customer's acceptance and request to start at once
-      subscription_data: {
-        metadata: {
-          terms_of_sale_version: TERMS_OF_SALE_VERSION,
-          terms_accepted_at: new Date().toISOString(),
-          ...origin,
-        },
-      },
+      ...(this.termsAtCheckout
+        ? {
+            // The checkbox is on the payment page: the webhook records the
+            // acceptance once Stripe confirms it
+            consent_collection: { terms_of_service: 'required' as const },
+            custom_text: {
+              terms_of_service_acceptance: {
+                message: checkoutTermsMessage(language),
+              },
+            },
+            subscription_data: { metadata: origin },
+          }
+        : {
+            // Ticked in the app before coming here: proof of the customer's
+            // acceptance and request to start at once
+            subscription_data: {
+              metadata: { ...termsAcceptance(new Date()), ...origin },
+            },
+          }),
+    });
+  }
+
+  /**
+   * Writes on a subscription that its customer accepted the terms of sale
+   * in force, at `at`: on the payment page, or when confirming a change.
+   */
+  async recordTermsAcceptance(subscriptionId: string, at: Date): Promise<void> {
+    await this.stripe.subscriptions.update(subscriptionId, {
+      metadata: termsAcceptance(at),
     });
   }
 
@@ -368,6 +414,8 @@ export class StripeService implements OnApplicationBootstrap {
     subscriptionId: string,
     interval: BillingInterval,
     amountCents: number,
+    /** The customer confirmed the change under the terms in force */
+    acceptedTerms = false,
   ): Promise<Stripe.Subscription> {
     const price = await this.priceIdFor(interval, amountCents);
     const subscription = await this.getSubscription(subscriptionId);
@@ -378,6 +426,7 @@ export class StripeService implements OnApplicationBootstrap {
     return await this.stripe.subscriptions.update(subscriptionId, {
       items: [{ id: subscription.items.data[0].id, price }],
       proration_behavior: 'always_invoice',
+      ...(acceptedTerms && { metadata: termsAcceptance(new Date()) }),
     });
   }
 

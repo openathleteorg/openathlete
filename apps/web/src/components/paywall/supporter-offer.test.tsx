@@ -17,10 +17,14 @@ const mocks = vi.hoisted(() => {
     prices: vi.fn(),
     toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
     capture: vi.fn(),
+    termsAtCheckout: false,
   };
 });
 
 vi.mock('@/api/subscription', () => ({
+  useCurrentSubscription: () => ({
+    data: { termsAtCheckout: mocks.termsAtCheckout },
+  }),
   useCreateCheckout: () => ({ mutateAsync: mocks.checkout, isPending: false }),
   useAppStorePurchase: () => ({
     mutateAsync: mocks.purchase,
@@ -69,6 +73,7 @@ vi.mock('@/paraglide/messages', () => ({
     supporter_terms_consent: () => 'I accept the terms of sale',
     supporter_terms_required: () => 'Tick the box to continue',
     supporter_terms_link: () => 'Read the terms of sale',
+    supporter_terms_at_checkout: () => 'You will accept the terms when paying',
     supporter_reassurance: () => 'Secure payment',
     loading: () => 'Loading',
     subscription_checkout_error: () => 'Checkout failed',
@@ -270,6 +275,40 @@ describe('SupporterOffer on the web (Stripe)', () => {
 
     expect(mocks.checkout).toHaveBeenCalledWith(
       expect.objectContaining({ interval: 'month', amountCents: 1200 }),
+    );
+  });
+});
+
+describe('SupporterOffer when the payment page asks for the terms', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mocks.channel.mockReturnValue('stripe');
+    mocks.checkout.mockResolvedValue({ url: '#checkout' });
+    mocks.termsAtCheckout = true;
+    await render();
+  });
+
+  afterEach(() => {
+    mocks.termsAtCheckout = false;
+  });
+
+  it('asks for no checkbox, says where the terms come and still links them', () => {
+    expect(container.querySelector('[role="checkbox"]')).toBeNull();
+    expect(container.textContent).toContain(
+      'You will accept the terms when paying',
+    );
+    expect(container.querySelector('a[href$="/terms-of-sale"]')).not.toBeNull();
+  });
+
+  it('goes to the payment page on the first click, without claiming the terms', async () => {
+    await act(async () => button('Become a Supporter').click());
+
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(mocks.checkout).toHaveBeenCalledTimes(1);
+    expect(mocks.checkout.mock.calls[0][0]).not.toHaveProperty('acceptTerms');
+    expect(mocks.capture).toHaveBeenCalledWith(
+      'supporter_cta_clicked',
+      expect.objectContaining({ terms_accepted: null }),
     );
   });
 });

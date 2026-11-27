@@ -44,6 +44,7 @@ import {
   AppleTransactionDto,
   CreateCheckoutSessionDto,
   CurrentSubscriptionDto,
+  EmailLanguage,
   FeatureName,
   InvoiceDto,
   Offer,
@@ -270,6 +271,7 @@ export class SubscriptionController {
       maxAthletes: await this.subscriptionService.getMaxAthletesForUser(userId),
       billingEnabled: this.stripeService.billingEnabled,
       appStoreEnabled: this.appleStoreService.enabled,
+      termsAtCheckout: this.stripeService.termsAtCheckout,
       showOnSupporterWall: subscription.showOnSupporterWall,
       wallName: subscription.wallName,
       showSupporterBadge: subscription.showSupporterBadge,
@@ -564,7 +566,7 @@ export class SubscriptionController {
           type: 'boolean',
           enum: [true],
           description:
-            'Required to subscribe: accepts the terms of sale and asks for an immediate start',
+            'Accepts the terms of sale and asks for an immediate start. Required to subscribe, unless the Stripe payment page asks for it (termsAtCheckout of the current subscription). With a change of tier or interval, records that the customer confirmed it under the terms in force',
         },
         successUrl: {
           type: 'string',
@@ -624,7 +626,7 @@ export class SubscriptionController {
   @ApiResponse({
     status: 400,
     description:
-      'Bad request - invalid interval, UNKNOWN_TIER, or TERMS_NOT_ACCEPTED when subscribing without accepting the terms of sale',
+      'Bad request - invalid interval, UNKNOWN_TIER, or TERMS_NOT_ACCEPTED when subscribing without accepting the terms of sale while the app asks for them',
   })
   @ApiResponse({
     status: 401,
@@ -661,6 +663,7 @@ export class SubscriptionController {
         currentSubscription.stripeSubscriptionId,
         dto.interval,
         amountCents,
+        dto.acceptTerms === true,
       );
       await this.subscriptionService.updateSubscriptionFromWebhook(
         updatedSubscription,
@@ -678,13 +681,14 @@ export class SubscriptionController {
       return { sessionId: null, url: dto.successUrl };
     }
 
-    if (!dto.acceptTerms) {
+    // Unless the payment page itself asks for the terms
+    if (!dto.acceptTerms && !this.stripeService.termsAtCheckout) {
       throw new BadRequestException('TERMS_NOT_ACCEPTED');
     }
 
     const userRecord = await this.prisma.user.findUnique({
       where: { userId: user.userId },
-      select: { email: true },
+      select: { email: true, language: true },
     });
     if (!userRecord) {
       throw new NotFoundException('User not found');
@@ -702,6 +706,7 @@ export class SubscriptionController {
       dto.successUrl,
       dto.cancelUrl,
       { source: dto.source, feature: dto.feature },
+      userRecord.language as EmailLanguage,
     );
 
     // Sent from here: the redirect to Stripe often cuts off the browser's event

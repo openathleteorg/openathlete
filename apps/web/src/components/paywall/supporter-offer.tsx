@@ -1,6 +1,7 @@
 import {
   useAppStorePurchase,
   useCreateCheckout,
+  useCurrentSubscription,
   useRestoreAppStorePurchases,
 } from '@/api/subscription';
 import { m } from '@/paraglide/messages';
@@ -245,6 +246,9 @@ function StripeSupporterOffer({
 }: OfferProps) {
   const posthog = usePostHog();
   const createCheckout = useCreateCheckout();
+  const { data: subscription } = useCurrentSubscription();
+  // The Stripe payment page asks for the terms itself: no checkbox here
+  const termsAtCheckout = Boolean(subscription?.termsAtCheckout);
   const [interval, setInterval] = useState(BillingInterval.YEAR);
   const [amountCents, setAmountCents] = useState(() =>
     defaultSupporterTier(BillingInterval.YEAR),
@@ -266,11 +270,11 @@ function StripeSupporterOffer({
       feature: feature ?? null,
       option: interval,
       amount_cents: amountCents,
-      terms_accepted: acceptTerms,
+      terms_accepted: termsAtCheckout ? null : acceptTerms,
     });
     // The button always answers: it says what is missing instead of
     // staying grey
-    if (!acceptTerms) {
+    if (!termsAtCheckout && !acceptTerms) {
       setTermsMissing(true);
       termsRef.current?.focus();
       return;
@@ -280,7 +284,7 @@ function StripeSupporterOffer({
       const { url } = await createCheckout.mutateAsync({
         interval,
         amountCents,
-        acceptTerms: true,
+        ...(!termsAtCheckout && { acceptTerms: true as const }),
         successUrl: `${settingsUrl}&success=true`,
         cancelUrl: `${settingsUrl}&canceled=true`,
         feature,
@@ -345,45 +349,49 @@ function StripeSupporterOffer({
       </div>
 
       <div className="space-y-3">
-        <div className="flex items-start gap-3">
-          <Checkbox
-            ref={termsRef}
-            id="supporter-terms"
-            className="mt-0.5"
-            checked={acceptTerms}
-            aria-invalid={termsMissing}
-            aria-describedby={
-              termsMissing ? 'supporter-terms-missing' : undefined
-            }
-            onCheckedChange={(checked) => {
-              setAcceptTerms(checked === true);
-              if (checked === true) setTermsMissing(false);
-            }}
-          />
-          <Label
-            htmlFor="supporter-terms"
-            className="text-xs leading-relaxed font-normal text-muted-foreground"
-          >
-            {m.supporter_terms_consent()}
-          </Label>
-        </div>
-        {termsMissing && (
-          <p
-            id="supporter-terms-missing"
-            role="alert"
-            className="text-xs text-destructive"
-          >
-            {m.supporter_terms_required()}
-          </p>
+        {!termsAtCheckout && (
+          <>
+            <div className="flex items-start gap-3">
+              <Checkbox
+                ref={termsRef}
+                id="supporter-terms"
+                className="mt-0.5"
+                checked={acceptTerms}
+                aria-invalid={termsMissing}
+                aria-describedby={
+                  termsMissing ? 'supporter-terms-missing' : undefined
+                }
+                onCheckedChange={(checked) => {
+                  setAcceptTerms(checked === true);
+                  if (checked === true) setTermsMissing(false);
+                }}
+              />
+              <Label
+                htmlFor="supporter-terms"
+                className="text-xs leading-relaxed font-normal text-muted-foreground"
+              >
+                {m.supporter_terms_consent()}
+              </Label>
+            </div>
+            {termsMissing && (
+              <p
+                id="supporter-terms-missing"
+                role="alert"
+                className="text-xs text-destructive"
+              >
+                {m.supporter_terms_required()}
+              </p>
+            )}
+            <a
+              href={termsOfSaleUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block text-xs underline underline-offset-4"
+            >
+              {m.supporter_terms_link()}
+            </a>
+          </>
         )}
-        <a
-          href={termsOfSaleUrl()}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block text-xs underline underline-offset-4"
-        >
-          {m.supporter_terms_link()}
-        </a>
         <Button
           className="h-11 w-full"
           onClick={subscribe}
@@ -395,6 +403,19 @@ function StripeSupporterOffer({
                 price: supporterPriceLabel(interval, amountCents),
               })}
         </Button>
+        {termsAtCheckout && (
+          <p className="text-center text-xs text-pretty text-muted-foreground">
+            {m.supporter_terms_at_checkout()}{' '}
+            <a
+              href={termsOfSaleUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-4"
+            >
+              {m.supporter_terms_link()}
+            </a>
+          </p>
+        )}
         <p className="text-center text-xs text-pretty text-muted-foreground">
           {m.supporter_reassurance()}
         </p>

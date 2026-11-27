@@ -112,7 +112,11 @@ export class StripeWebhookController {
       switch (event.type) {
         case 'checkout.session.completed': {
           const session = event.data.object as Stripe.Checkout.Session;
-          await this.handleCheckoutSessionCompleted(session, event.id);
+          await this.handleCheckoutSessionCompleted(
+            session,
+            event.id,
+            event.created,
+          );
           break;
         }
 
@@ -172,6 +176,8 @@ export class StripeWebhookController {
   private async handleCheckoutSessionCompleted(
     session: Stripe.Checkout.Session,
     eventId: string,
+    /** When Stripe saw the checkout complete, in seconds */
+    eventCreated: number,
   ) {
     if (session.mode !== 'subscription') {
       return;
@@ -227,6 +233,15 @@ export class StripeWebhookController {
     }
 
     this.logger.log(`Supporter subscription created for user ${userId}`);
+
+    // Ticked on the payment page: keep the proof on the subscription, as
+    // the app's own checkbox does
+    if (session.consent?.terms_of_service === 'accepted') {
+      await this.stripeService.recordTermsAcceptance(
+        subscriptionId,
+        new Date(eventCreated * 1000),
+      );
+    }
 
     this.analytics?.send(
       numericUserId,

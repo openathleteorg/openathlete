@@ -11,14 +11,21 @@ const saved = {
 };
 
 /** The controller, receiving `event` as if Stripe had signed it */
-function setup(event: { id: string; type: string; data: { object: unknown } }) {
+function setup(event: {
+  id: string;
+  type: string;
+  created?: number;
+  data: { object: unknown };
+}) {
   const analytics = { send: jest.fn() };
+  const recordTermsAcceptance = jest.fn();
   const subscriptionService = {
     createSubscriptionFromCheckout: jest.fn().mockResolvedValue(saved),
   };
   const controller = new StripeWebhookController(
     {
       verifyWebhookSignature: () => event,
+      recordTermsAcceptance,
       stripe: {
         customers: {
           retrieve: jest.fn().mockResolvedValue({ metadata: { userId: '7' } }),
@@ -33,15 +40,21 @@ function setup(event: { id: string; type: string; data: { object: unknown } }) {
   );
   return {
     analytics,
+    recordTermsAcceptance,
     subscriptionService,
     receive: () =>
       controller.handleWebhook({ rawBody: Buffer.from('{}') } as never, 'sig'),
   };
 }
 
-const checkoutCompleted = (metadata: Record<string, string> | null) => ({
+const checkoutCompleted = (
+  metadata: Record<string, string> | null,
+  consent: { terms_of_service: string | null } | null = null,
+) => ({
   id: 'evt_1',
   type: 'checkout.session.completed',
+  // 2026-12-01T10:00:00Z
+  created: 1796119200,
   data: {
     object: {
       id: 'cs_1',
@@ -49,6 +62,7 @@ const checkoutCompleted = (metadata: Record<string, string> | null) => ({
       customer: 'cus_1',
       subscription: 'sub_1',
       metadata,
+      consent,
     },
   },
 });
@@ -87,5 +101,26 @@ describe('StripeWebhookController', () => {
       expect.objectContaining({ source: null, feature: null }),
       expect.anything(),
     );
+  });
+
+  it('keeps the proof of the terms accepted on the payment page', async () => {
+    const { recordTermsAcceptance, receive } = setup(
+      checkoutCompleted(null, { terms_of_service: 'accepted' }),
+    );
+
+    await receive();
+
+    expect(recordTermsAcceptance).toHaveBeenCalledWith(
+      'sub_1',
+      new Date('2026-12-01T10:00:00Z'),
+    );
+  });
+
+  it('records nothing when the app collected the terms itself', async () => {
+    const { recordTermsAcceptance, receive } = setup(checkoutCompleted(null));
+
+    await receive();
+
+    expect(recordTermsAcceptance).not.toHaveBeenCalled();
   });
 });
