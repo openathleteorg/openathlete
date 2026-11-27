@@ -457,8 +457,15 @@ function roadThrough(
 function roadPoint(road: RoadSegment, s: number) {
   const n = road.xs.length;
   const d = Math.max(0, Math.min(road.length, s));
+  // The first stretch that ends at or past d: halved to, not walked to
+  // (a bridge asks for thousands of points far along a long road)
   let k = 0;
-  while (k < n - 2 && road.distances[k + 1] < d) k += 1;
+  let last = n - 2;
+  while (k < last) {
+    const middle = (k + last) >> 1;
+    if (road.distances[middle + 1] < d) k = middle + 1;
+    else last = middle;
+  }
   const t = Math.min(
     1,
     Math.max(
