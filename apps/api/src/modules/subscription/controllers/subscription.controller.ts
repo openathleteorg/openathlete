@@ -145,6 +145,11 @@ export class SubscriptionController {
           type: 'boolean',
           description: 'Whether the subscription gives its benefits now',
         },
+        supporterPerks: {
+          type: 'boolean',
+          description:
+            'Whether the user has the Supporter perks now, whatever gives them',
+        },
         isFounder: {
           type: 'boolean',
           description:
@@ -266,6 +271,8 @@ export class SubscriptionController {
       amountCents: subscription.amountCents,
       currency: subscription.currency,
       entitled: this.subscriptionService.isEntitled(subscription),
+      supporterPerks:
+        this.subscriptionService.entitlements(subscription).supporterPerks,
       isFounder: subscription.isFounder,
       provider: subscription.provider as CurrentSubscriptionDto['provider'],
       maxAthletes: await this.subscriptionService.getMaxAthletesForUser(userId),

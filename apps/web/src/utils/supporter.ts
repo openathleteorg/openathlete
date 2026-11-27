@@ -77,6 +77,21 @@ export function isActiveSupporter(
 }
 
 /**
+ * Whether the user has the Supporter perks now, whatever gives them: there
+ * is nothing to ask of them. An API that does not say yet (the web app is
+ * deployed before it) is read from the plan.
+ */
+export function hasSupporterPerks(
+  subscription: Pick<CurrentSubscriptionDto, 'plan' | 'status'> &
+    Partial<Pick<CurrentSubscriptionDto, 'supporterPerks'>>,
+): boolean {
+  return (
+    subscription.supporterPerks ??
+    currentPlanOf(subscription) === SubscriptionPlan.SUPPORTER
+  );
+}
+
+/**
  * The plan whose rights the user has now: a Supporter subscription that is
  * cancelled, unpaid or incomplete gives the free plan's, as the API decides
  */

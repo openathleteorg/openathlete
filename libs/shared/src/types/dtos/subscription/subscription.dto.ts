@@ -28,6 +28,12 @@ export const currentSubscriptionDtoSchema = z.object({
   currency: z.string().nullable(),
   /** The subscription gives its benefits now (paid and running) */
   entitled: z.boolean(),
+  /**
+   * The user has the Supporter perks now, whatever gives them (a paid
+   * offer, a founder's rights): nothing is asked of them. `entitled` does
+   * not tell: it is true of a running free plan too.
+   */
+  supporterPerks: z.boolean(),
   /** Subscribed before the tiered pricing: keeps their price and rights */
   isFounder: z.boolean(),
   /** Store billing the subscription; null on the free plan */

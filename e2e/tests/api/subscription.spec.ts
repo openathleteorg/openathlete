@@ -17,6 +17,9 @@ test('an instance without billing sells nothing and limits nobody', async ({
     plan: 'FREE',
     billingEnabled: false,
     maxAthletes: null,
+    // A running free plan is "entitled", without the Supporter perks
+    entitled: true,
+    supporterPerks: false,
     // No support campaign either: nothing is asked of a self-hosted user
     supportCampaign: null,
     // The app asks for the terms itself, unless the payment page is set to
