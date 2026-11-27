@@ -527,13 +527,13 @@ export function HomeOpenSource({ locale }: { locale: SupportedLocale }) {
   );
 }
 
-export function HomePricing({ locale }: { locale: SupportedLocale }) {
+export function HomePricing() {
   return (
     <Section>
       <Container>
         <SectionHeading
           kicker={m.home_pricing_kicker()}
-          title={m.home_pricing_title(supporterPriceVars(locale))}
+          title={m.home_pricing_title()}
           lead={m.home_pricing_lead()}
           align="center"
         />

@@ -54,7 +54,7 @@ export default async function HomePage({ params }: Props) {
       <HomeAi locale={locale} />
       <HomeCost />
       <HomeOpenSource locale={locale} />
-      <HomePricing locale={locale} />
+      <HomePricing />
       <HomeMobile locale={locale} />
       <HomeFaq locale={locale} />
       <CtaBand
