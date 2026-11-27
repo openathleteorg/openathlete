@@ -8,7 +8,7 @@ import {
   WEB_OFFERS,
 } from '@openathlete/shared';
 
-import { StripeService } from './stripe.service';
+import { CheckoutTracking, StripeService } from './stripe.service';
 
 function service(env: Record<string, string> = {}) {
   const stripe = new StripeService({
@@ -203,7 +203,7 @@ describe('StripeService', () => {
     const create = jest
       .spyOn(stripe['stripe'].checkout.sessions, 'create')
       .mockResolvedValue({ id: 'cs_1' } as never);
-    const checkout = (tracking?: { source?: string; feature?: string }) =>
+    const checkout = (tracking?: CheckoutTracking) =>
       stripe.createCheckoutSession(
         'cus_1',
         BillingInterval.YEAR,
@@ -228,10 +228,23 @@ describe('StripeService', () => {
     // Stripe refuses an empty metadata value: what is unknown is left out
     await checkout({ source: 'subscription_settings' });
     await checkout();
+    // What is sold is always there, for a session that expires unpaid
+    const sold = { offer: 'SUPPORTER', interval: 'year', amount_cents: '5000' };
     expect(create.mock.calls[1][0]).toHaveProperty('metadata', {
       source: 'subscription_settings',
+      ...sold,
     });
-    expect(create.mock.calls[2][0]).toHaveProperty('metadata', {});
+    expect(create.mock.calls[2][0]).toHaveProperty('metadata', sold);
+    // And who opened it, on the session only
+    await checkout({ userId: 7 });
+    expect(create.mock.calls[3][0]).toHaveProperty('metadata', {
+      ...sold,
+      user_id: '7',
+    });
+    expect(
+      (create.mock.calls[3][0] as { subscription_data: { metadata: object } })
+        .subscription_data.metadata,
+    ).not.toHaveProperty('user_id');
   });
 
   describe('where the terms of sale are accepted', () => {

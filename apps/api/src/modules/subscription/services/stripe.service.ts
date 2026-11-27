@@ -40,6 +40,11 @@ import { STRIPE_LOCALES, checkoutSubmitMessage } from './checkout-texts';
 export interface CheckoutTracking {
   source?: string;
   feature?: string;
+  /**
+   * Who opened the payment page: kept on the session only, so that one
+   * left unpaid can be reported for them when Stripe expires it
+   */
+  userId?: number;
 }
 
 /** Proof, on a Stripe subscription, of the terms its customer accepted */
@@ -269,6 +274,13 @@ export class StripeService implements OnApplicationBootstrap {
       ...(tracking.source && { source: tracking.source }),
       ...(tracking.feature && { feature: tracking.feature }),
     };
+    // What the session sells, read back if it expires unpaid
+    const sold = {
+      offer,
+      interval,
+      amount_cents: String(amountCents),
+      ...(tracking.userId && { user_id: String(tracking.userId) }),
+    };
     // Ticked in the app before coming here, unless the payment page asks:
     // the webhook then records the acceptance once Stripe confirms it
     const accepted = this.termsAtCheckout ? {} : termsAcceptance(new Date());
@@ -326,7 +338,7 @@ export class StripeService implements OnApplicationBootstrap {
       return await this.stripe.checkout.sessions.create({
         ...common,
         mode: 'payment',
-        metadata,
+        metadata: { ...metadata, ...sold },
         // Without it a one-time payment has no invoice to show in the app
         invoice_creation: { enabled: true },
         payment_intent_data: { metadata },
@@ -337,7 +349,7 @@ export class StripeService implements OnApplicationBootstrap {
       ...common,
       mode: 'subscription',
       // Read back by the webhook, for the event of the payment
-      metadata: origin,
+      metadata: { ...origin, ...sold },
       subscription_data: {
         metadata: { ...accepted, ...origin },
         // Stripe asks for the card now and charges nothing before then

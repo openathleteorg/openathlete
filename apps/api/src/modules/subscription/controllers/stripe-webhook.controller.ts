@@ -76,6 +76,7 @@ export class StripeWebhookController {
       '- `checkout.session.completed` in payment mode, and `checkout.session.async_payment_succeeded`: a one-time Supporter payment, once paid, adds its months to the user. Each session counts once.\n' +
       '- `checkout.session.async_payment_failed`: reports the bank debit of a one-time payment that did not settle.\n' +
       '- `charge.refunded`: a one-time payment refunded in full loses its months; a partial refund changes nothing.\n' +
+      '- `checkout.session.expired`: a payment page left unpaid, reported for the funnels (`checkout_abandoned`).\n' +
       '- `invoice.paid`: Logs payment confirmation.\n' +
       "- The same events for a club's Club plan (session and subscription marked `club_plan`) save the plan of the club, not a subscription of the member who paid.\n\n" +
       '**Security:** The endpoint verifies the Stripe signature header to ensure requests are authentic. Invalid signatures are rejected and logged. The endpoint returns 200 OK to acknowledge receipt, even if the event type is unhandled, to prevent Stripe from retrying the webhook.',
@@ -148,6 +149,13 @@ export class StripeWebhookController {
             event.id,
             event.created,
           );
+          break;
+        }
+
+        // Left unpaid: Stripe expires the session a day after it opened
+        case 'checkout.session.expired': {
+          const session = event.data.object as Stripe.Checkout.Session;
+          this.reportAbandonedCheckout(session, event.id);
           break;
         }
 
@@ -380,6 +388,33 @@ export class StripeWebhookController {
         }),
       );
     }
+  }
+
+  /**
+   * A payment page left without paying, reported from here: the app's own
+   * event depended on the browser's analytics consent and on PostHog
+   * having started before the return from Stripe, and almost never came.
+   */
+  private reportAbandonedCheckout(
+    session: Stripe.Checkout.Session,
+    eventId: string,
+  ) {
+    const metadata = session.metadata ?? {};
+    const userId = Number(metadata.user_id);
+    if (!Number.isInteger(userId) || userId <= 0) return;
+    const club = metadata.kind === CLUB_PLAN_KIND;
+    this.analytics?.send(
+      userId,
+      'checkout_abandoned',
+      {
+        offer: club ? 'CLUB' : (metadata.offer ?? null),
+        interval: club ? 'year' : (metadata.interval ?? null),
+        amount_cents: Number(metadata.amount_cents) || null,
+        source: metadata.source ?? null,
+        feature: metadata.feature ?? null,
+      },
+      { uuid: stableUuid(`checkout_abandoned:${eventId}`) },
+    );
   }
 
   /**

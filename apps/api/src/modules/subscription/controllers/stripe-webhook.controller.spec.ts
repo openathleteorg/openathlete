@@ -104,6 +104,50 @@ describe('StripeWebhookController', () => {
     for (const event of handled) expect(script).toContain(`"${event}"`);
   });
 
+  it('reports a payment page left unpaid for whoever opened it, once Stripe expires it', async () => {
+    const { analytics, receive } = setup({
+      id: 'evt_expired',
+      type: 'checkout.session.expired',
+      data: {
+        object: {
+          id: 'cs_1',
+          mode: 'subscription',
+          customer: 'cus_1',
+          metadata: {
+            offer: 'COACH',
+            interval: 'year',
+            amount_cents: '12000',
+            user_id: '7',
+            source: 'athlete_limit',
+          },
+        },
+      },
+    });
+    await receive();
+    expect(analytics.send).toHaveBeenCalledWith(
+      7,
+      'checkout_abandoned',
+      {
+        offer: 'COACH',
+        interval: 'year',
+        amount_cents: 12000,
+        source: 'athlete_limit',
+        feature: null,
+      },
+      expect.objectContaining({ uuid: expect.any(String) }),
+    );
+  });
+
+  it('reports nothing for a session that names no account', async () => {
+    const { analytics, receive } = setup({
+      id: 'evt_expired',
+      type: 'checkout.session.expired',
+      data: { object: { id: 'cs_1', metadata: {} } },
+    });
+    await receive();
+    expect(analytics.send).not.toHaveBeenCalled();
+  });
+
   it('reports a payment with the place and the lock that led to it', async () => {
     const { analytics, receive } = setup(
       checkoutCompleted({ source: 'paywall_dialog', feature: 'lab' }),

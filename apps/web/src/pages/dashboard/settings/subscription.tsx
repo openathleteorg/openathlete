@@ -46,7 +46,7 @@ import {
 } from '@/views/dashboard/settings-view/settings-section';
 import { Download, ExternalLink, FileText } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -104,16 +104,13 @@ export function SubscriptionSettingsPage() {
   const { space } = useSpaceContext();
   const isCoach = space === 'COACH';
 
-  // Back from Stripe. Having paid is reported by the webhook; leaving the
-  // payment page is known only here
+  // Back from Stripe. Paying and leaving unpaid are both reported by the
+  // server, from Stripe's events: the browser's own event depended on the
+  // analytics consent and was lost
   const [searchParams] = useSearchParams();
-  const leftCheckout = searchParams.get('canceled') === 'true';
   // A banner or a mention that led here names itself, for the funnels
   const from = offerSourceSchema.safeParse(searchParams.get('source'));
   const offerSource = from.success ? from.data : 'subscription_settings';
-  useEffect(() => {
-    if (leftCheckout) posthog.capture(AnalyticsEvent.checkout_abandoned);
-  }, [leftCheckout, posthog]);
 
   const [isLoadingPortal, setIsLoadingPortal] = useState(false);
   // The renewal notice links straight to the cancellation: `?cancel=1`

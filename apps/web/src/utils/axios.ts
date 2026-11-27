@@ -1,4 +1,8 @@
-import { getAccessToken } from '@/utils/auth';
+import {
+  TemporaryAuthError,
+  getAccessToken,
+  refreshFailedTemporarily,
+} from '@/utils/auth';
 import { QueryClient } from '@tanstack/react-query';
 import axios, { isAxiosError } from 'axios';
 
@@ -393,9 +397,24 @@ const client = axios.create({
 export const isNetworkError = (error: unknown) =>
   isAxiosError(error) && !error.response;
 
+/**
+ * A failure that says nothing of the session: no answer, too many
+ * requests, the server down, or a token that could not be renewed for
+ * now. The session stays; the app tries again later.
+ */
+export const isTemporaryFailure = (error: unknown) =>
+  isNetworkError(error) ||
+  error instanceof TemporaryAuthError ||
+  (isAxiosError(error) &&
+    error.response !== undefined &&
+    (error.response.status === 429 || error.response.status >= 500));
+
 client.interceptors.request.use(async (config) => {
   config.baseURL = getApiBaseUrl();
   const token = await getAccessToken();
+  // Sent without its token, the request would come back 401 and end a
+  // session that is only waiting to be renewed
+  if (!token && refreshFailedTemporarily()) throw new TemporaryAuthError();
   if (token?.refreshToken) {
     setItem(REFRESH_TOKEN, token.refreshToken);
     setItem(ACCESS_TOKEN, token.accessToken);

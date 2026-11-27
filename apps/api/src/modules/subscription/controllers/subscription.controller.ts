@@ -833,7 +833,7 @@ export class SubscriptionController {
       amountCents,
       dto.successUrl,
       dto.cancelUrl,
-      { source: dto.source, feature: dto.feature },
+      { source: dto.source, feature: dto.feature, userId: user.userId },
       userRecord.language as EmailLanguage,
       offer,
       coachTrialToKeep(offer, currentSubscription),

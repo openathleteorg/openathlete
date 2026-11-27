@@ -63,7 +63,6 @@ export const AnalyticsEvent = {
   coach_trial_plans_clicked: 'coach_trial_plans_clicked',
   subscription_manage_billing_opened: 'subscription_manage_billing_opened',
   subscription_checkout_failed: 'subscription_checkout_failed',
-  checkout_abandoned: 'checkout_abandoned',
   messages_thread_created: 'messages_thread_created',
   messages_thread_deleted: 'messages_thread_deleted',
   messages_message_sent: 'messages_message_sent',

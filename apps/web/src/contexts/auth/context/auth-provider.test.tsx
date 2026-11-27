@@ -26,6 +26,14 @@ vi.mock('@/paraglide/messages', () => ({
 const offline = () =>
   new AxiosError('Network Error', AxiosError.ERR_NETWORK, undefined);
 const user = { userId: 1, roles: ['ATHLETE'], language: 'EN' };
+const answered = (status: number) =>
+  new AxiosError('Failed', AxiosError.ERR_BAD_RESPONSE, undefined, null, {
+    status,
+    statusText: '',
+    data: {},
+    headers: {},
+    config: {} as never,
+  });
 
 describe('auth start without a connection', () => {
   let container: HTMLDivElement;
@@ -69,6 +77,28 @@ describe('auth start without a connection', () => {
 
     await act(async () => window.dispatchEvent(new Event('online')));
     expect(text()).toBe('app');
+  });
+
+  it('keeps the session on a 429 or a server error, and asks again later', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      localStorage.setItem('refresh_token', 'kept');
+      api.getMe
+        .mockRejectedValueOnce(answered(429))
+        .mockRejectedValueOnce(answered(503))
+        .mockResolvedValue(user);
+      await start();
+      expect(text()).toContain('offline_title');
+      expect(localStorage.getItem('refresh_token')).toBe('kept');
+
+      await act(async () => vi.advanceTimersByTime(30_000));
+      expect(text()).toContain('offline_title');
+      await act(async () => vi.advanceTimersByTime(30_000));
+      expect(text()).toBe('app');
+    } finally {
+      vi.useRealTimers();
+      localStorage.clear();
+    }
   });
 
   it('still treats an answered failure as signed out', async () => {
