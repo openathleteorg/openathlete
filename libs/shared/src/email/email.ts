@@ -138,7 +138,9 @@ export const emailLibrary = {
       subscription_settings_url: string;
       /** Price of the Supporter tier, in euro cents */
       amount_cents?: number;
-      interval?: 'month' | 'year';
+      interval?: 'month' | 'year' | 'once';
+      /** A one-time payment: the day its months end, as an ISO date */
+      ends_at?: string;
     },
   },
   'athlete-invitation': {

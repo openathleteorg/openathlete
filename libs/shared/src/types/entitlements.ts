@@ -1,4 +1,4 @@
-import { BillingInterval } from './subscription.types';
+import { BillingInterval, RecurringInterval } from './subscription.types';
 
 /**
  * Every offer of the hosted instance, sold or not yet. This table is the
@@ -24,9 +24,10 @@ export interface OfferEntitlements {
   onSale: boolean;
   /**
    * Price of each tier, per billing interval. Tiers of one offer have the
-   * same content: a higher one is a bigger contribution. Null when free.
+   * same content: a higher one is a bigger contribution. An interval the
+   * offer is not sold at is left out. Null when free.
    */
-  prices: Record<BillingInterval, readonly number[]> | null;
+  prices: Partial<Record<BillingInterval, readonly number[]>> | null;
   /** Index of the tier a checkout without an amount gets: the lowest */
   featuredTier: number;
   /** Athletes coached outside any club; null: unlimited */
@@ -34,7 +35,7 @@ export interface OfferEntitlements {
   /** Coaches the subscription covers; null: unlimited or not applicable */
   includedCoaches: number | null;
   /** Price of each coach beyond the included ones; null: none sold */
-  extraCoachPrices: Record<BillingInterval, number> | null;
+  extraCoachPrices: Record<RecurringInterval, number> | null;
   /** Athlete members of a club on this offer; null: not a club offer */
   maxClubAthletes: number | null;
   /** Staff (owners, admins, coaches, assistants) of such a club; null: unlimited */
@@ -77,6 +78,8 @@ export const OFFERS: Record<Offer, OfferEntitlements> = {
     prices: {
       [BillingInterval.MONTH]: [500, 800, 1200],
       [BillingInterval.YEAR]: [5000, 8000, 12000],
+      // The price of a year, for ONCE_PAYMENT_MONTHS without a subscription
+      [BillingInterval.ONCE]: [5000],
     },
     featuredTier: 0,
     // Unlimited until the Coach offer is on sale: coaches have nothing
@@ -219,7 +222,7 @@ export function referenceMonthlyPriceEur(
   extraCoaches = 0,
 ): number {
   const entitlements = OFFERS[offer];
-  const yearly = entitlements.prices?.[BillingInterval.YEAR][0] ?? 0;
+  const yearly = entitlements.prices?.[BillingInterval.YEAR]?.[0] ?? 0;
   const extra =
     (entitlements.extraCoachPrices?.[BillingInterval.YEAR] ?? 0) *
     Math.max(0, extraCoaches);
@@ -238,15 +241,19 @@ export function stripeLookupKey(
   return `${offer.toLowerCase()}_${amountCents}_${interval}`;
 }
 
-/** Every Supporter price of the Stripe catalogue, with its lookup key. */
-export function supporterStripePrices(): {
+/** A price of the Stripe catalogue, as the offers table wants it */
+export interface StripePriceSpec {
   lookupKey: string;
+  /** ONCE: a one-time price; otherwise a recurring one */
   interval: BillingInterval;
   amountCents: number;
-}[] {
+}
+
+/** Every price of an offer in the Stripe catalogue, with its lookup key. */
+export function stripePricesOf(offer: Offer): StripePriceSpec[] {
   return Object.values(BillingInterval).flatMap((interval) =>
-    tierPrices(Offer.SUPPORTER, interval).map((amountCents) => ({
-      lookupKey: stripeLookupKey(Offer.SUPPORTER, interval, amountCents),
+    tierPrices(offer, interval).map((amountCents) => ({
+      lookupKey: stripeLookupKey(offer, interval, amountCents),
       interval,
       amountCents,
     })),
@@ -265,7 +272,8 @@ export const FREE_PLAN_MAX_ATHLETES = OFFERS[Offer.FREE]
  */
 export interface AppleSupporterProduct {
   productId: string;
-  interval: BillingInterval;
+  /** The App Store sells subscriptions only */
+  interval: RecurringInterval;
   amountCents: number;
 }
 

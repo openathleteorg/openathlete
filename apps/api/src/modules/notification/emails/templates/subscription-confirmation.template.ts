@@ -3,6 +3,7 @@ import { EmailLanguage } from '@openathlete/shared';
 import { Language } from 'src/common/constants/languages.constant';
 
 import { button, heading, note, paragraph } from '../core/blocks';
+import { formatFullDay } from '../core/format';
 import { renderEmail } from '../core/layout';
 
 const translations = {
@@ -19,6 +20,13 @@ const translations = {
       `Tu apoyo: ${price} ${yearly ? 'al año' : 'al mes'}.`,
     description:
       'Tu apoyo financia el desarrollo de un proyecto abierto e independiente. Puedes gestionar la facturación o cancelar en cualquier momento.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Tu apoyo: ${price}, una sola vez. Eres Supporter hasta el ${date}: nada se renueva solo, y no hay nada que cancelar.`,
+      description:
+        'Tu apoyo financia el desarrollo de un proyecto abierto e independiente. Tu factura está en la aplicación.',
+      buttonLabel: 'Ver mi apoyo',
+    },
     buttonLabel: 'Gestionar suscripción',
     helpNote:
       'Si tienes preguntas, responde a este correo y te contestaremos pronto.',
@@ -36,6 +44,13 @@ const translations = {
       `Votre soutien : ${price} ${yearly ? 'par an' : 'par mois'}.`,
     description:
       'Votre soutien finance le développement d’un projet ouvert et indépendant. Vous pouvez gérer votre facturation ou résilier à tout moment.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Votre soutien : ${price}, une seule fois. Vous êtes Supporter jusqu'au ${date} : rien ne se renouvelle tout seul, et il n'y a rien à résilier.`,
+      description:
+        "Votre soutien finance le développement d’un projet ouvert et indépendant. Votre facture est dans l'application.",
+      buttonLabel: 'Voir mon soutien',
+    },
     buttonLabel: 'Gérer mon abonnement',
     helpNote:
       'Une question ? Répondez simplement à cet email et nous vous répondrons rapidement.',
@@ -53,6 +68,13 @@ const translations = {
       `Your support: ${price} ${yearly ? 'a year' : 'a month'}.`,
     description:
       'Your support funds an open and independent project. You can manage billing or cancel at any time.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Your support: ${price}, once. You are a Supporter until ${date}: nothing renews by itself, and there is nothing to cancel.`,
+      description:
+        'Your support funds an open and independent project. Your invoice is in the app.',
+      buttonLabel: 'See my support',
+    },
     buttonLabel: 'Manage subscription',
     helpNote:
       'Questions? Reply to this email and we will get back to you shortly.',
@@ -70,6 +92,13 @@ const translations = {
       `Il tuo sostegno: ${price} ${yearly ? 'all’anno' : 'al mese'}.`,
     description:
       'Il tuo sostegno finanzia lo sviluppo di un progetto aperto e indipendente. Puoi gestire la fatturazione o disdire in qualsiasi momento.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Il tuo sostegno: ${price}, una sola volta. Sei Supporter fino al ${date}: nulla si rinnova da solo, e non c'è nulla da disdire.`,
+      description:
+        "Il tuo sostegno finanzia lo sviluppo di un progetto aperto e indipendente. La tua fattura è nell'app.",
+      buttonLabel: 'Vedi il mio sostegno',
+    },
     buttonLabel: 'Gestisci il mio abbonamento',
     helpNote:
       'Hai domande? Rispondi a questa email e ti risponderemo il prima possibile.',
@@ -87,6 +116,13 @@ const translations = {
       `Seu apoio: ${price} ${yearly ? 'por ano' : 'por mês'}.`,
     description:
       'Seu apoio financia o desenvolvimento de um projeto aberto e independente. Você pode gerenciar a cobrança ou cancelar a qualquer momento.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Seu apoio: ${price}, uma única vez. Você é Supporter até ${date}: nada se renova sozinho, e não há nada para cancelar.`,
+      description:
+        'Seu apoio financia o desenvolvimento de um projeto aberto e independente. Sua fatura está no aplicativo.',
+      buttonLabel: 'Ver meu apoio',
+    },
     buttonLabel: 'Gerenciar assinatura',
     helpNote:
       'Tem dúvidas? Responda a este e-mail e entraremos em contato em breve.',
@@ -104,6 +140,13 @@ const translations = {
       `Deine Unterstützung: ${price} ${yearly ? 'pro Jahr' : 'pro Monat'}.`,
     description:
       'Deine Unterstützung finanziert ein offenes und unabhängiges Projekt. Du kannst die Abrechnung jederzeit verwalten oder kündigen.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Deine Unterstützung: ${price}, einmalig. Du bist Supporter bis zum ${date}: Nichts verlängert sich von selbst, und es gibt nichts zu kündigen.`,
+      description:
+        'Deine Unterstützung finanziert ein offenes und unabhängiges Projekt. Deine Rechnung findest du in der App.',
+      buttonLabel: 'Meine Unterstützung ansehen',
+    },
     buttonLabel: 'Abo verwalten',
     helpNote:
       'Fragen? Antworte auf diese E-Mail, wir melden uns schnell bei dir.',
@@ -121,6 +164,13 @@ const translations = {
       `Twoje wsparcie: ${price} ${yearly ? 'rocznie' : 'miesięcznie'}.`,
     description:
       'Twoje wsparcie finansuje otwarty i niezależny projekt. W każdej chwili możesz zarządzać płatnościami lub zrezygnować.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Twoje wsparcie: ${price}, jednorazowo. Jesteś Supporterem do ${date}: nic nie odnawia się samo i nie ma czego anulować.`,
+      description:
+        'Twoje wsparcie finansuje otwarty i niezależny projekt. Fakturę znajdziesz w aplikacji.',
+      buttonLabel: 'Zobacz moje wsparcie',
+    },
     buttonLabel: 'Zarządzaj subskrypcją',
     helpNote:
       'Masz pytania? Odpowiedz na tego e-maila, a szybko się odezwiemy.',
@@ -138,6 +188,13 @@ const translations = {
       `Je steun: ${price} ${yearly ? 'per jaar' : 'per maand'}.`,
     description:
       'Met je steun financier je een open en onafhankelijk project. Je kunt je betaling op elk moment beheren of opzeggen.',
+    once: {
+      contribution: (price: string, date: string) =>
+        `Je steun: ${price}, eenmalig. Je bent Supporter tot ${date}: niets wordt vanzelf verlengd, en er valt niets op te zeggen.`,
+      description:
+        'Met je steun financier je een open en onafhankelijk project. Je factuur staat in de app.',
+      buttonLabel: 'Mijn steun bekijken',
+    },
     buttonLabel: 'Abonnement beheren',
     helpNote:
       'Vragen? Beantwoord deze e-mail en we nemen snel contact met je op.',
@@ -160,13 +217,16 @@ export function buildSubscriptionConfirmationEmail({
   subscription_settings_url,
   amount_cents,
   interval,
+  ends_at,
   language = Language.FR,
 }: {
   name?: string;
   subscription_settings_url: string;
   /** Price of the tier, in euro cents */
   amount_cents?: number;
-  interval?: 'month' | 'year';
+  interval?: 'month' | 'year' | 'once';
+  /** A one-time payment: the day its months end, as an ISO date */
+  ends_at?: string;
   language?: EmailLanguage;
 }) {
   const t = translations[language];
@@ -180,18 +240,22 @@ export function buildSubscriptionConfirmationEmail({
       : null;
   const title = t.title;
   const preview = t.preview;
+  // A one-time payment renews nothing: no billing to manage, an end date
+  const once = interval === 'once' && ends_at ? new Date(ends_at) : null;
 
   const blocks = [
     heading(title),
     paragraph(t.greeting(name)),
     paragraph(t.perks),
-    ...(price && interval
-      ? [paragraph(t.contribution(price, interval === 'year'))]
-      : []),
-    paragraph(t.description),
+    ...(price && once
+      ? [paragraph(t.once.contribution(price, formatFullDay(language, once)))]
+      : price && interval && interval !== 'once'
+        ? [paragraph(t.contribution(price, interval === 'year'))]
+        : []),
+    paragraph(once ? t.once.description : t.description),
     button({
       href: subscription_settings_url,
-      label: t.buttonLabel,
+      label: once ? t.once.buttonLabel : t.buttonLabel,
     }),
     note(t.helpNote),
   ];

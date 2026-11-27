@@ -477,6 +477,8 @@ enum SubscriptionPlan {
 enum BillingInterval {
   month
   year
+  /// A single payment for a fixed time: nothing renews
+  once
 
   @@map("billing_interval")
 }
@@ -557,6 +559,10 @@ enum LifecycleEmailKind {
   COACH_WEEKLY
   /// To subscribers: the terms of sale changed (ref: the new version)
   TERMS_UPDATED
+  /// A one-time Supporter payment ends in two weeks (ref: its last day)
+  SUPPORTER_ONCE_ENDING
+  /// ...and once it has ended (ref: its last day)
+  SUPPORTER_ONCE_ENDED
 
   @@map("lifecycle_email_kind")
 }

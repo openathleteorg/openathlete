@@ -235,6 +235,8 @@ export class AccountDeletionService {
     await tx.eventTemplateFolder.deleteMany({ where: { userId } });
     await tx.token.deleteMany({ where: { userId } });
     await tx.subscription.deleteMany({ where: { userId } });
+    // One-time payments: Stripe keeps the invoices the accounts need
+    await tx.supporterPayment.deleteMany({ where: { userId } });
     // Agent messages and their blocks cascade
     await tx.agentThread.deleteMany({ where: { userId } });
     await tx.athleteInvitation.deleteMany({ where: { userId } });

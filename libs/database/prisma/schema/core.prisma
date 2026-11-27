@@ -124,6 +124,7 @@ model User {
   questionnaires            Questionnaire[]
   storedFiles               StoredFile[]
   subscription              Subscription?
+  supporterPayments         SupporterPayment[]
   mcpGrants                 McpGrant[]
   oauthCodes                OAuthAuthorizationCode[]
   lifecycleEmails           LifecycleEmail[]

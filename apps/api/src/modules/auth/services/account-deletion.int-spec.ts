@@ -63,6 +63,7 @@ const HANDLED_RESTRICT_KEYS = [
   'questionnaire_answer.question_id -> questionnaire_question',
   'record.athlete_id -> athlete',
   'subscription.user_id -> user',
+  'supporter_payment.user_id -> user',
   'token.user_id -> user',
   'training_zone.athlete_id -> athlete',
   'training_zone_value.training_zone_id -> training_zone',

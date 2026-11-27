@@ -24,6 +24,7 @@ test('an instance without billing sells nothing and limits nobody', async ({
     supportCampaign: null,
     // The app asks for the terms itself, unless the payment page is set to
     termsAtCheckout: false,
+    oncePaymentAvailable: false,
   });
 
   const checkout = (acceptTerms?: true) =>

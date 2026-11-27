@@ -10,14 +10,25 @@ describe('checkoutTermsMessage', () => {
   it.each(emailLanguageSchema.options)(
     'links the terms of sale of the %s website, within what Stripe accepts',
     (language) => {
-      const message = checkoutTermsMessage(language);
-      expect(message).toContain(`](${termsOfSaleUrl(language)})`);
-      expect(message).toMatch(/\[[^\]]+\]\(https:\/\/openathlete\.org\//);
-      // The right of withdrawal and its refund are part of what is ticked
-      expect(message).toContain('14');
-      expect(message.length).toBeLessThanOrEqual(CHECKOUT_TERMS_MAX_LENGTH);
+      // A subscription, then a one-time payment
+      for (const message of [
+        checkoutTermsMessage(language),
+        checkoutTermsMessage(language, true),
+      ]) {
+        expect(message).toContain(`](${termsOfSaleUrl(language)})`);
+        expect(message).toMatch(/\[[^\]]+\]\(https:\/\/openathlete\.org\//);
+        // The right of withdrawal and its refund are part of what is ticked
+        expect(message).toContain('14');
+        expect(message.length).toBeLessThanOrEqual(CHECKOUT_TERMS_MAX_LENGTH);
+      }
     },
   );
+
+  it('does not speak of a subscription for a one-time payment', () => {
+    expect(checkoutTermsMessage('EN', true)).not.toContain('subscription');
+    expect(checkoutTermsMessage('FR', true)).not.toContain('abonnement');
+    expect(checkoutTermsMessage('EN')).toContain('subscription');
+  });
 
   it('opens the terms in the language of the account', () => {
     expect(termsOfSaleUrl('FR')).toBe(

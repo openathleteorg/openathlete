@@ -13,11 +13,14 @@ import {
   ApiEnvSchemaType,
   BillingInterval,
   EmailLanguage,
+  ONCE_PAYMENT_MONTHS,
   Offer,
+  RECURRING_INTERVALS,
+  RecurringInterval,
   TERMS_OF_SALE_VERSION,
   isTierPrice,
   stripeLookupKey,
-  supporterStripePrices,
+  stripePricesOf,
   tierPrices,
 } from '@openathlete/shared';
 
@@ -42,6 +45,20 @@ function termsAcceptance(at: Date) {
   };
 }
 
+/** The offers sold through Stripe today; the others join when they go on sale */
+const SOLD_OFFERS = [Offer.SUPPORTER];
+
+/** How long a catalogue with a price missing is kept before asking again */
+const INCOMPLETE_CATALOG_TTL_MS = 10 * 60 * 1000;
+/** After a failed read, how long the page loads leave Stripe alone */
+const CATALOG_RETRY_MS = 60 * 1000;
+
+/**
+ * Marks the checkout session of a one-time Supporter payment, in its
+ * metadata: the webhook then adds months instead of saving a subscription.
+ */
+export const ONCE_PAYMENT_KIND = 'supporter_once';
+
 /** A Supporter price of the Stripe catalogue. */
 export interface SupporterStripePrice {
   priceId: string;
@@ -57,9 +74,21 @@ export class StripeService implements OnApplicationBootstrap {
    * Prices set by STRIPE_PRICE_SUPPORTER_*, from before lookup keys: they
    * stand for the lowest tier when the catalogue has no price for it.
    */
-  private readonly legacyPriceIds: Record<BillingInterval, string | undefined>;
+  private readonly legacyPriceIds: Record<
+    RecurringInterval,
+    string | undefined
+  >;
   /** The Supporter prices, by lookup key, found on first use */
   private catalog: Promise<Map<string, SupporterStripePrice>> | null = null;
+  /** The last catalogue read, for what must never wait for Stripe */
+  private known: {
+    prices: Map<string, SupporterStripePrice>;
+    /** No price of the offers table was missing */
+    complete: boolean;
+    at: number;
+  } | null = null;
+  /** When the catalogue could not be read last, to not ask at every call */
+  private catalogFailedAt = 0;
 
   constructor(
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
@@ -173,7 +202,8 @@ export class StripeService implements OnApplicationBootstrap {
   }
 
   /**
-   * Create a checkout session for the Supporter subscription. There is no
+   * Create a checkout session for Supporter: a subscription, or a one-time
+   * payment that buys ONCE_PAYMENT_MONTHS and never renews. There is no
    * trial: the free plan already has the whole app.
    */
   async createCheckoutSession(
@@ -185,15 +215,18 @@ export class StripeService implements OnApplicationBootstrap {
     tracking: CheckoutTracking = {},
     language: EmailLanguage = 'EN',
   ): Promise<Stripe.Checkout.Session> {
-    const price = await this.priceIdFor(interval, amountCents);
+    const price = await this.priceIdFor(Offer.SUPPORTER, interval, amountCents);
     // Stripe refuses empty metadata values: only what is known
     const origin = {
       ...(tracking.source && { source: tracking.source }),
       ...(tracking.feature && { feature: tracking.feature }),
     };
-    return await this.stripe.checkout.sessions.create({
+    // Ticked in the app before coming here, unless the payment page asks:
+    // the webhook then records the acceptance once Stripe confirms it
+    const accepted = this.termsAtCheckout ? {} : termsAcceptance(new Date());
+    const once = interval === BillingInterval.ONCE;
+    const common = {
       customer: customerId,
-      mode: 'subscription',
       line_items: [{ price, quantity: 1 }],
       allow_promotion_codes: true,
       automatic_tax: { enabled: true },
@@ -204,27 +237,41 @@ export class StripeService implements OnApplicationBootstrap {
       tax_id_collection: { enabled: true },
       success_url: successUrl,
       cancel_url: cancelUrl,
+      ...(this.termsAtCheckout && {
+        consent_collection: { terms_of_service: 'required' },
+        custom_text: {
+          terms_of_service_acceptance: {
+            message: checkoutTermsMessage(language, once),
+          },
+        },
+      }),
+    } satisfies Partial<Stripe.Checkout.SessionCreateParams>;
+
+    if (once) {
+      // Read back by the webhook, which has no subscription to look at:
+      // what was bought, and the proof of the terms accepted in the app
+      const metadata = {
+        kind: ONCE_PAYMENT_KIND,
+        months: String(ONCE_PAYMENT_MONTHS),
+        ...accepted,
+        ...origin,
+      };
+      return await this.stripe.checkout.sessions.create({
+        ...common,
+        mode: 'payment',
+        metadata,
+        // Without it a one-time payment has no invoice to show in the app
+        invoice_creation: { enabled: true },
+        payment_intent_data: { metadata },
+      });
+    }
+
+    return await this.stripe.checkout.sessions.create({
+      ...common,
+      mode: 'subscription',
       // Read back by the webhook, for the event of the payment
       metadata: origin,
-      ...(this.termsAtCheckout
-        ? {
-            // The checkbox is on the payment page: the webhook records the
-            // acceptance once Stripe confirms it
-            consent_collection: { terms_of_service: 'required' as const },
-            custom_text: {
-              terms_of_service_acceptance: {
-                message: checkoutTermsMessage(language),
-              },
-            },
-            subscription_data: { metadata: origin },
-          }
-        : {
-            // Ticked in the app before coming here: proof of the customer's
-            // acceptance and request to start at once
-            subscription_data: {
-              metadata: { ...termsAcceptance(new Date()), ...origin },
-            },
-          }),
+      subscription_data: { metadata: { ...accepted, ...origin } },
     });
   }
 
@@ -270,13 +317,24 @@ export class StripeService implements OnApplicationBootstrap {
 
   /**
    * The Supporter prices of the catalogue, by lookup key (created by
-   * scripts/stripe/setup-pricing-v2.ts). A failed lookup is retried on the
+   * scripts/stripe/setup-pricing.ts). A failed lookup is retried on the
    * next call instead of being kept.
    */
   supporterPrices(): Promise<Map<string, SupporterStripePrice>> {
+    // A price that was missing may have been created since (the catalogue
+    // script, run after a deployment): look again now and then
+    if (
+      this.known &&
+      !this.known.complete &&
+      Date.now() - this.known.at > INCOMPLETE_CATALOG_TTL_MS
+    ) {
+      this.known = { ...this.known, at: Date.now() };
+      this.catalog = null;
+    }
     if (!this.catalog) {
       this.catalog = this.loadSupporterPrices().catch((error: unknown) => {
         this.catalog = null;
+        this.catalogFailedAt = Date.now();
         this.logger.error(
           `Could not read the Supporter prices from Stripe: ${error instanceof Error ? error.message : String(error)}`,
         );
@@ -289,7 +347,7 @@ export class StripeService implements OnApplicationBootstrap {
   private async loadSupporterPrices(): Promise<
     Map<string, SupporterStripePrice>
   > {
-    const wanted = supporterStripePrices();
+    const wanted = SOLD_OFFERS.flatMap((offer) => stripePricesOf(offer));
     const found = await this.stripe.prices.list({
       lookup_keys: wanted.map((price) => price.lookupKey),
       active: true,
@@ -299,15 +357,15 @@ export class StripeService implements OnApplicationBootstrap {
     for (const price of found.data) {
       const tier = wanted.find((item) => item.lookupKey === price.lookup_key);
       // A price edited by hand that no longer matches its key is not sold
-      if (
-        tier &&
-        price.unit_amount === tier.amountCents &&
-        price.recurring?.interval === tier.interval
-      ) {
+      const sameBilling =
+        tier?.interval === BillingInterval.ONCE
+          ? price.type === 'one_time'
+          : price.recurring?.interval === tier?.interval;
+      if (tier && price.unit_amount === tier.amountCents && sameBilling) {
         prices.set(tier.lookupKey, { priceId: price.id, ...tier });
       }
     }
-    for (const interval of Object.values(BillingInterval)) {
+    for (const interval of RECURRING_INTERVALS) {
       const lowest = tierPrices(Offer.SUPPORTER, interval)[0];
       const key = stripeLookupKey(Offer.SUPPORTER, interval, lowest);
       const legacy = this.legacyPriceIds[interval];
@@ -318,27 +376,49 @@ export class StripeService implements OnApplicationBootstrap {
     const missing = wanted.filter((price) => !prices.has(price.lookupKey));
     if (missing.length) {
       this.logger.warn(
-        `Stripe has no active price for ${missing.map((price) => price.lookupKey).join(', ')}: run scripts/stripe/setup-pricing-v2.ts`,
+        `Stripe has no active price for ${missing.map((price) => price.lookupKey).join(', ')}: run scripts/stripe/setup-pricing.ts`,
       );
     }
+    this.known = { prices, complete: missing.length === 0, at: Date.now() };
     return prices;
   }
 
-  /** The Stripe price of a Supporter tier. */
+  /**
+   * Whether a one-time Supporter payment can be taken: Stripe has its
+   * price. Until the catalogue script has run, the app does not offer it.
+   * Read on every page load, so it never waits for Stripe: it answers from
+   * the last catalogue read, and has it read again when there is none.
+   */
+  get sellsOncePayment(): boolean {
+    if (!this.client) return false;
+    // With Stripe down, one attempt a minute is enough
+    if (Date.now() - this.catalogFailedAt > CATALOG_RETRY_MS) {
+      void this.supporterPrices().catch(() => undefined);
+    }
+    return tierPrices(Offer.SUPPORTER, BillingInterval.ONCE).some((amount) =>
+      this.known?.prices.has(
+        stripeLookupKey(Offer.SUPPORTER, BillingInterval.ONCE, amount),
+      ),
+    );
+  }
+
+  /** The Stripe price of an offer, at one of its tiers. */
   async priceIdFor(
+    offer: Offer,
     interval: BillingInterval,
     amountCents: number,
   ): Promise<string> {
-    if (!isTierPrice(Offer.SUPPORTER, interval, amountCents)) {
+    if (
+      !SOLD_OFFERS.includes(offer) ||
+      !isTierPrice(offer, interval, amountCents)
+    ) {
       throw new BadRequestException('UNKNOWN_TIER');
     }
     const prices = await this.supporterPrices();
-    const price = prices.get(
-      stripeLookupKey(Offer.SUPPORTER, interval, amountCents),
-    );
+    const price = prices.get(stripeLookupKey(offer, interval, amountCents));
     if (!price) {
       throw new ServiceUnavailableException(
-        `No Stripe price is configured for the ${amountCents / 100} € ${interval}ly Supporter tier`,
+        `No Stripe price is configured for ${offer} at ${amountCents / 100} € (${interval})`,
       );
     }
     return price.priceId;
@@ -417,7 +497,7 @@ export class StripeService implements OnApplicationBootstrap {
     /** The customer confirmed the change under the terms in force */
     acceptedTerms = false,
   ): Promise<Stripe.Subscription> {
-    const price = await this.priceIdFor(interval, amountCents);
+    const price = await this.priceIdFor(Offer.SUPPORTER, interval, amountCents);
     const subscription = await this.getSubscription(subscriptionId);
     if (!subscription) {
       throw new Error('Subscription not found');

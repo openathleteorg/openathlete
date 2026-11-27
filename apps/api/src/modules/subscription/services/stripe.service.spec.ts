@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   ApiEnvSchemaType,
   BillingInterval,
+  Offer,
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
 
@@ -30,7 +31,9 @@ function catalogue(
       id: price.id,
       lookup_key: price.lookup_key,
       unit_amount: price.amount,
-      recurring: { interval: price.interval },
+      ...(price.interval === 'once'
+        ? { type: 'one_time', recurring: null }
+        : { type: 'recurring', recurring: { interval: price.interval } }),
     })),
   } as never);
 }
@@ -218,6 +221,129 @@ describe('StripeService', () => {
     });
   });
 
+  describe('a one-time payment', () => {
+    const once = {
+      id: 'price_once',
+      lookup_key: 'supporter_5000_once',
+      amount: 5000,
+      interval: 'once',
+    };
+    const pay = (stripe: StripeService) =>
+      stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.ONCE,
+        5000,
+        'https://app.test/success',
+        'https://app.test/cancel',
+        { source: 'supporter_offer' },
+      );
+
+    it('is a payment, with an invoice, that says what it buys', async () => {
+      const stripe = service();
+      catalogue(stripe, [once]);
+      const create = jest
+        .spyOn(stripe['stripe'].checkout.sessions, 'create')
+        .mockResolvedValue({ id: 'cs_1' } as never);
+
+      await pay(stripe);
+
+      const metadata = {
+        kind: 'supporter_once',
+        months: '12',
+        source: 'supporter_offer',
+        terms_of_sale_version: TERMS_OF_SALE_VERSION,
+        terms_accepted_at: expect.any(String),
+      };
+      const params = create.mock.calls[0][0];
+      expect(params).toMatchObject({
+        mode: 'payment',
+        line_items: [{ price: 'price_once', quantity: 1 }],
+        invoice_creation: { enabled: true },
+        automatic_tax: { enabled: true },
+        metadata,
+        payment_intent_data: { metadata },
+      });
+      // Nothing of a subscription: nothing renews
+      expect(params).not.toHaveProperty('subscription_data');
+    });
+
+    it('lets the payment page ask for the terms, like a subscription', async () => {
+      const stripe = service({ STRIPE_CHECKOUT_TERMS_CONSENT: 'true' });
+      catalogue(stripe, [once]);
+      const create = jest
+        .spyOn(stripe['stripe'].checkout.sessions, 'create')
+        .mockResolvedValue({ id: 'cs_1' } as never);
+
+      await pay(stripe);
+
+      const params = create.mock.calls[0][0];
+      expect(params).toMatchObject({
+        consent_collection: { terms_of_service: 'required' },
+      });
+      expect(params).not.toHaveProperty('metadata.terms_accepted_at');
+    });
+
+    it('is not sold from a recurring price that took its key', async () => {
+      const stripe = service();
+      catalogue(stripe, [{ ...once, interval: 'year' }]);
+
+      await expect(pay(stripe)).rejects.toThrow(
+        'No Stripe price is configured',
+      );
+    });
+
+    it('is offered only once Stripe has its price, without waiting for it', async () => {
+      const stripe = service();
+      const list = catalogue(stripe, []);
+      // Nothing read yet: not offered, and the answer does not wait
+      expect(stripe.sellsOncePayment).toBe(false);
+      await stripe.supporterPrices();
+      expect(stripe.sellsOncePayment).toBe(false);
+
+      // The catalogue script ran since: found again after a while, no restart
+      catalogue(stripe, [once]);
+      const now = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 11 * 60_000);
+      expect(stripe.sellsOncePayment).toBe(false);
+      await stripe.supporterPrices();
+      expect(stripe.sellsOncePayment).toBe(true);
+      // Read at first, then once more: not at every question
+      expect(list).toHaveBeenCalledTimes(2);
+      clock.mockRestore();
+    });
+
+    it('is never offered without billing', () => {
+      const selfHosted = new StripeService({
+        get: () => undefined,
+      } as unknown as ConfigService<ApiEnvSchemaType, true>);
+
+      expect(selfHosted.sellsOncePayment).toBe(false);
+    });
+
+    it('leaves Stripe alone for a minute after a failed read', async () => {
+      const stripe = service();
+      const list = jest
+        .spyOn(stripe['stripe'].prices, 'list')
+        .mockRejectedValue(new Error('Stripe is down') as never);
+
+      expect(stripe.sellsOncePayment).toBe(false);
+      await expect(stripe.supporterPrices()).rejects.toThrow();
+      expect(stripe.sellsOncePayment).toBe(false);
+      expect(stripe.sellsOncePayment).toBe(false);
+
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('has one amount only', async () => {
+      const stripe = service();
+      catalogue(stripe, [once]);
+
+      await expect(
+        stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.ONCE, 8000),
+      ).rejects.toThrow('UNKNOWN_TIER');
+    });
+  });
+
   it('finds every Supporter tier by lookup key', async () => {
     const stripe = service();
     const list = catalogue(stripe, [
@@ -229,9 +355,9 @@ describe('StripeService', () => {
       },
     ]);
 
-    await expect(stripe.priceIdFor(BillingInterval.MONTH, 1200)).resolves.toBe(
-      'price_12',
-    );
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 1200),
+    ).resolves.toBe('price_12');
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({
         lookup_keys: expect.arrayContaining([
@@ -253,24 +379,34 @@ describe('StripeService', () => {
     });
     catalogue(stripe, []);
 
-    await expect(stripe.priceIdFor(BillingInterval.MONTH, 500)).resolves.toBe(
-      'price_old_month',
-    );
-    await expect(stripe.priceIdFor(BillingInterval.YEAR, 5000)).resolves.toBe(
-      'price_old_year',
-    );
-    await expect(stripe.priceIdFor(BillingInterval.YEAR, 8000)).rejects.toThrow(
-      'No Stripe price',
-    );
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 500),
+    ).resolves.toBe('price_old_month');
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.YEAR, 5000),
+    ).resolves.toBe('price_old_year');
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.YEAR, 8000),
+    ).rejects.toThrow('No Stripe price');
+  });
+
+  it('refuses an offer that is not for sale yet', async () => {
+    const stripe = service();
+    const list = catalogue(stripe, []);
+
+    await expect(
+      stripe.priceIdFor(Offer.COACH, BillingInterval.MONTH, 1500),
+    ).rejects.toThrow('UNKNOWN_TIER');
+    expect(list).not.toHaveBeenCalled();
   });
 
   it('refuses amounts that are not a tier', async () => {
     const stripe = service();
     const list = catalogue(stripe, []);
 
-    await expect(stripe.priceIdFor(BillingInterval.MONTH, 700)).rejects.toThrow(
-      'UNKNOWN_TIER',
-    );
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 700),
+    ).rejects.toThrow('UNKNOWN_TIER');
     expect(list).not.toHaveBeenCalled();
   });
 
@@ -285,9 +421,9 @@ describe('StripeService', () => {
       },
     ]);
 
-    await expect(stripe.priceIdFor(BillingInterval.MONTH, 800)).rejects.toThrow(
-      'No Stripe price',
-    );
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 800),
+    ).rejects.toThrow('No Stripe price');
   });
 
   it('asks Stripe again after a failed lookup', async () => {
@@ -306,12 +442,12 @@ describe('StripeService', () => {
         ],
       } as never);
 
-    await expect(stripe.priceIdFor(BillingInterval.MONTH, 800)).rejects.toThrow(
-      'STRIPE_PRICES_UNAVAILABLE',
-    );
-    await expect(stripe.priceIdFor(BillingInterval.MONTH, 800)).resolves.toBe(
-      'price_8',
-    );
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 800),
+    ).rejects.toThrow('STRIPE_PRICES_UNAVAILABLE');
+    await expect(
+      stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 800),
+    ).resolves.toBe('price_8');
     expect(list).toHaveBeenCalledTimes(2);
   });
 

@@ -8,6 +8,7 @@ import { SubscriptionController } from './controllers/subscription.controller';
 import { TransparencyController } from './controllers/transparency.controller';
 import { FeatureAccessGuard } from './guards/feature-access.guard';
 import { FeatureAccessService } from './services/feature-access.service';
+import { OncePaymentScheduler } from './services/once-payment.scheduler';
 import { StripeService } from './services/stripe.service';
 import { SubscriptionService } from './services/subscription.service';
 import { SupportCampaignService } from './services/support-campaign.service';
@@ -29,6 +30,7 @@ import { TransparencyService } from './services/transparency.service';
     FeatureAccessGuard,
     TransparencyService,
     SupportCampaignService,
+    OncePaymentScheduler,
   ],
   exports: [
     SubscriptionService,

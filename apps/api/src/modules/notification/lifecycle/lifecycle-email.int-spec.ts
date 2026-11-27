@@ -350,7 +350,14 @@ describe('lifecycle emails (PostgreSQL)', () => {
     // A free account is no customer
     await createUser({ createdAt: ago(400 * DAY) });
 
-    expect(await scheduler.sendLifecycleEmails(NOW)).toBe(1);
+    // Deployed ahead of the day the version is dated: not a word yet
+    expect(
+      await scheduler.sendLifecycleEmails(
+        new Date(since.getTime() - 14 * HOUR),
+      ),
+    ).toBe(0);
+    const at = new Date(since.getTime() + 10 * HOUR);
+    expect(await scheduler.sendLifecycleEmails(at)).toBe(1);
     const { email } = await prisma.user.findUniqueOrThrow({
       where: { userId: before.userId },
       select: { email: true },
@@ -369,7 +376,75 @@ describe('lifecycle emails (PostgreSQL)', () => {
 
     // Once per version
     expect(
-      await scheduler.sendLifecycleEmails(new Date(NOW.getTime() + 3 * DAY)),
+      await scheduler.sendLifecycleEmails(new Date(at.getTime() + 3 * DAY)),
+    ).toBe(0);
+  });
+
+  it('announces the end of a one-time payment, then says it ended', async () => {
+    env.STRIPE_SECRET_KEY = 'sk_test';
+    const end = new Date(NOW.getTime() + 10 * DAY);
+    const user = await createUser({ createdAt: ago(400 * DAY) });
+    await prisma.subscription.create({
+      data: {
+        userId: user.userId,
+        plan: 'SUPPORTER',
+        status: 'active',
+        provider: 'stripe',
+        billingInterval: 'once',
+        amountCents: 5000,
+        currentPeriodStart: new Date(end.getTime() - 365 * DAY),
+        currentPeriodEnd: end,
+      },
+    });
+    // A yearly subscriber near their renewal hears nothing of this
+    const yearly = await createUser({ createdAt: ago(400 * DAY) });
+    await prisma.subscription.create({
+      data: {
+        userId: yearly.userId,
+        plan: 'SUPPORTER',
+        status: 'active',
+        provider: 'stripe',
+        billingInterval: 'year',
+        currentPeriodStart: new Date(end.getTime() - 365 * DAY),
+        currentPeriodEnd: end,
+      },
+    });
+    const kinds = () =>
+      prisma.lifecycleEmail.findMany({
+        where: {
+          kind: { in: ['SUPPORTER_ONCE_ENDING', 'SUPPORTER_ONCE_ENDED'] },
+        },
+        orderBy: { sentAt: 'asc' },
+        select: { userId: true, kind: true, ref: true },
+      });
+    const ref = end.toISOString().slice(0, 10);
+
+    expect(await scheduler.sendLifecycleEmails(NOW)).toBe(1);
+    expect(sent[0].subject).toContain('your support ends on');
+    expect(sent[0].text).toContain('nothing renews by itself');
+    expect(sent[0].text).toContain('tab=subscription');
+    // About a payment they made: no list to unsubscribe from
+    expect(sent[0].headers?.['List-Unsubscribe']).toBeUndefined();
+    expect(
+      await scheduler.sendLifecycleEmails(new Date(NOW.getTime() + DAY)),
+    ).toBe(0);
+
+    // The months ran out; the job that settles the status has not passed
+    const after = new Date(end.getTime() + DAY);
+    expect(await scheduler.sendLifecycleEmails(after)).toBe(1);
+    expect(sent[1].subject).toBe('your year of support has ended');
+    expect(await kinds()).toEqual([
+      { userId: user.userId, kind: 'SUPPORTER_ONCE_ENDING', ref },
+      { userId: user.userId, kind: 'SUPPORTER_ONCE_ENDED', ref },
+    ]);
+
+    // Settled since: neither a second word, nor the email of a cancellation
+    await prisma.subscription.update({
+      where: { userId: user.userId },
+      data: { status: 'canceled' },
+    });
+    expect(
+      await scheduler.sendLifecycleEmails(new Date(after.getTime() + 3 * DAY)),
     ).toBe(0);
   });
 });

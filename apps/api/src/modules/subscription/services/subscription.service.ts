@@ -33,6 +33,7 @@ import {
 } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { oncePeriodEnd, oncePeriodEndAfterRefund } from './once-payment';
 import { StripeService } from './stripe.service';
 
 /**
@@ -87,6 +88,9 @@ export class SubscriptionUserMissingError extends Error {
   }
 }
 
+/** Namespace of the advisory lock that puts a user's one-time payments in line */
+const ONCE_PAYMENT_LOCK = 7_302;
+
 /** Statuses after which a subscription is over for good, founder's included */
 const ENDED_STATUSES: SubscriptionStatus[] = [
   SubscriptionStatus.canceled,
@@ -137,12 +141,17 @@ export class SubscriptionService {
   ) {}
 
   /** People whose Supporter subscription is running, the App Store's included */
-  async countSupporters(): Promise<number> {
+  async countSupporters(now = new Date()): Promise<number> {
     return this.prisma.subscription.count({
       where: {
         plan: PrismaSubscriptionPlan.SUPPORTER,
         status: {
           in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
+        },
+        // A one-time payment ends with its months, before its status says so
+        NOT: {
+          billingInterval: PrismaBillingInterval.once,
+          currentPeriodEnd: { lte: now },
         },
       },
     });
@@ -344,6 +353,19 @@ export class SubscriptionService {
     }
 
     const fields = this.fieldsFromStripe(stripeSubscription);
+    // A subscription that ended, heard of late, must not undo the months a
+    // one-time payment bought since
+    if (
+      existing &&
+      this.isRunningOncePayment(existing) &&
+      fields.status !== SubscriptionStatus.active &&
+      fields.status !== SubscriptionStatus.trialing
+    ) {
+      this.logger.warn(
+        `Ignoring Stripe subscription ${stripeSubscription.id} (${fields.status}): user ${userId} has a one-time payment running`,
+      );
+      return existing;
+    }
     const data = {
       ...fields,
       stripeCustomerId: customerId,
@@ -358,6 +380,181 @@ export class SubscriptionService {
       create: { userId, ...data },
       update: data,
     });
+  }
+
+  /**
+   * Records a paid one-time Supporter payment and adds its months to the
+   * user's subscription row: from now, or after the months a previous
+   * payment still has to run. Idempotent: a checkout session counts once,
+   * however many times Stripe tells of it (`added: false` the other times).
+   */
+  async addOncePayment(
+    payment: {
+      userId: number;
+      customerId: string;
+      checkoutSessionId: string;
+      paymentIntentId: string | null;
+      amountCents: number;
+      currency: string;
+      months: number;
+      termsOfSaleVersion: string | null;
+      termsAcceptedAt: Date | null;
+    },
+    now = new Date(),
+  ): Promise<{ subscription: Subscription; added: boolean }> {
+    const { userId } = payment;
+    await this.assertUserExistsForSubscription(userId);
+
+    return await this.prisma.$transaction(async (tx) => {
+      // One at a time for a user: two payments must add up, not overlap
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ONCE_PAYMENT_LOCK}::int, ${userId}::int)`;
+      const existing = await tx.subscription.findUnique({ where: { userId } });
+      const already = await tx.supporterPayment.findUnique({
+        where: { stripeCheckoutSessionId: payment.checkoutSessionId },
+      });
+      if (already && existing) return { subscription: existing, added: false };
+
+      if (!already) {
+        await tx.supporterPayment.create({
+          data: {
+            userId,
+            stripeCheckoutSessionId: payment.checkoutSessionId,
+            stripePaymentIntentId: payment.paymentIntentId,
+            amountCents: payment.amountCents,
+            currency: payment.currency,
+            months: payment.months,
+            termsOfSaleVersion: payment.termsOfSaleVersion,
+            termsAcceptedAt: payment.termsAcceptedAt,
+          },
+        });
+      }
+
+      // The checkout refuses someone a store already bills. Paid anyway
+      // (two tabs, an App Store purchase in between): the payment is kept
+      // on record and their subscription left alone, for a refund by hand
+      if (existing && this.hasOtherSupport(existing, now)) {
+        this.logger.error(
+          `One-time payment ${payment.checkoutSessionId} of user ${userId} was paid on top of running Supporter rights (${existing.provider ?? 'granted by hand'}): refund it`,
+        );
+        return { subscription: existing, added: false };
+      }
+
+      const running =
+        existing && this.isRunningOncePayment(existing, now) ? existing : null;
+      const data = {
+        plan: PrismaSubscriptionPlan.SUPPORTER,
+        provider: BillingProvider.stripe,
+        billingInterval: PrismaBillingInterval.once,
+        status: SubscriptionStatus.active,
+        amountCents: payment.amountCents,
+        currency: payment.currency,
+        // A payment made while another still runs extends it
+        currentPeriodStart: running?.currentPeriodStart ?? now,
+        currentPeriodEnd: oncePeriodEnd(
+          now,
+          running?.currentPeriodEnd ?? null,
+          payment.months,
+        ),
+        trialEnd: null,
+        cancelAtPeriodEnd: false,
+        stripeCustomerId: payment.customerId,
+        // No subscription behind it; a founder's rights went with theirs
+        stripeSubscriptionId: null,
+        isFounder: false,
+      };
+      const subscription = await tx.subscription.upsert({
+        where: { userId },
+        create: { userId, ...data },
+        update: data,
+      });
+      return { subscription, added: true };
+    });
+  }
+
+  /**
+   * Takes back the months of a one-time payment refunded in full. Returns
+   * null when the payment is not one of ours, or was refunded already.
+   */
+  async refundOncePayment(
+    paymentIntentId: string,
+    now = new Date(),
+  ): Promise<{ subscription: Subscription; ended: boolean } | null> {
+    return await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.supporterPayment.findUnique({
+        where: { stripePaymentIntentId: paymentIntentId },
+      });
+      if (!payment || payment.refundedAt) return null;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ONCE_PAYMENT_LOCK}::int, ${payment.userId}::int)`;
+      // Two webhooks of the same refund: the second finds it done
+      const marked = await tx.supporterPayment.updateMany({
+        where: {
+          supporterPaymentId: payment.supporterPaymentId,
+          refundedAt: null,
+        },
+        data: { refundedAt: now },
+      });
+      if (marked.count === 0) return null;
+
+      const subscription = await tx.subscription.findUnique({
+        where: { userId: payment.userId },
+      });
+      // The months went to a row that has moved on since (a subscription
+      // taken later): nothing of them is left to take back
+      if (
+        !subscription ||
+        subscription.billingInterval !== PrismaBillingInterval.once ||
+        !subscription.currentPeriodEnd
+      ) {
+        return subscription ? { subscription, ended: false } : null;
+      }
+      const { periodEnd, ended } = oncePeriodEndAfterRefund(
+        now,
+        subscription.currentPeriodEnd,
+        payment.months,
+      );
+      const updated = await tx.subscription.update({
+        where: { subscriptionId: subscription.subscriptionId },
+        data: {
+          currentPeriodEnd: periodEnd,
+          ...(ended && { status: SubscriptionStatus.canceled }),
+        },
+      });
+      return { subscription: updated, ended };
+    });
+  }
+
+  /**
+   * Ends the one-time payments whose months ran out: nothing renews them
+   * and no webhook says so. Their rights stopped with the period already
+   * (isEntitled); this settles the status. Returns the rows it ended, each
+   * once even when two containers run it together.
+   */
+  async expireOncePayments(now = new Date()): Promise<Subscription[]> {
+    const due = await this.prisma.subscription.findMany({
+      where: {
+        billingInterval: PrismaBillingInterval.once,
+        status: {
+          in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
+        },
+        currentPeriodEnd: { lte: now },
+      },
+    });
+    const ended: Subscription[] = [];
+    for (const subscription of due) {
+      const { count } = await this.prisma.subscription.updateMany({
+        where: {
+          subscriptionId: subscription.subscriptionId,
+          billingInterval: PrismaBillingInterval.once,
+          status: subscription.status,
+          currentPeriodEnd: { lte: now },
+        },
+        data: { status: SubscriptionStatus.canceled },
+      });
+      if (count === 1) {
+        ended.push({ ...subscription, status: SubscriptionStatus.canceled });
+      }
+    }
+    return ended;
   }
 
   /**
@@ -576,17 +773,50 @@ export class SubscriptionService {
 
   /**
    * Whether the subscription gives its benefits now. An App Store one also
-   * stops at the end of its period, should Apple's notification be missed.
+   * stops at the end of its period, should Apple's notification be missed;
+   * so does a one-time payment, which nothing renews and no webhook ends.
    */
   isEntitled(subscription: Subscription, now = new Date()): boolean {
     const active =
       subscription.status === SubscriptionStatus.active ||
       subscription.status === SubscriptionStatus.trialing;
-    if (subscription.provider !== BillingProvider.apple) return active;
+    const endsWithItsPeriod =
+      subscription.provider === BillingProvider.apple ||
+      subscription.billingInterval === PrismaBillingInterval.once;
+    if (!endsWithItsPeriod) return active;
     return (
       active &&
       subscription.currentPeriodEnd !== null &&
       subscription.currentPeriodEnd > now
+    );
+  }
+
+  /** A one-time payment whose months are still running */
+  isRunningOncePayment(
+    subscription: Subscription | null,
+    now = new Date(),
+  ): boolean {
+    return (
+      subscription !== null &&
+      subscription.billingInterval === PrismaBillingInterval.once &&
+      this.isEntitled(subscription, now)
+    );
+  }
+
+  /**
+   * Running Supporter rights that no one-time payment gave: a subscription,
+   * a store's, or rights granted by hand. A one-time payment must never
+   * replace them: it would end rights that have no end.
+   */
+  hasOtherSupport(
+    subscription: Subscription | null,
+    now = new Date(),
+  ): boolean {
+    return (
+      subscription !== null &&
+      subscription.plan !== PrismaSubscriptionPlan.FREE &&
+      subscription.billingInterval !== PrismaBillingInterval.once &&
+      this.isEntitled(subscription, now)
     );
   }
 

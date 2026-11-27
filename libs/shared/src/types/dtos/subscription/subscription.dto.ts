@@ -49,6 +49,11 @@ export const currentSubscriptionDtoSchema = z.object({
    * for no checkbox before sending the customer there
    */
   termsAtCheckout: z.boolean(),
+  /**
+   * A one-time Supporter payment can be taken on the web: Stripe has its
+   * price. False until then, and on an instance without billing
+   */
+  oncePaymentAvailable: z.boolean(),
   /** The user agreed to appear on the Supporter wall of the website */
   showOnSupporterWall: z.boolean(),
   /** Name shown there instead of the first name */

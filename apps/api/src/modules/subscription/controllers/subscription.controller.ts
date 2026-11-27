@@ -7,6 +7,7 @@ import { ZodValidationPipe } from 'nestjs-zod';
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -42,6 +43,7 @@ import {
   ApiEnvSchemaType,
   AppleAccountTokenDto,
   AppleTransactionDto,
+  BillingInterval,
   CreateCheckoutSessionDto,
   CurrentSubscriptionDto,
   EmailLanguage,
@@ -75,6 +77,7 @@ import { AuthUser } from '../../auth/decorators/user.decorator';
 import { UserTypeGuard } from '../../auth/guards/user-type.guard';
 import { AppleStoreService } from '../apple/apple-store.service';
 import { FeatureAccessService } from '../services/feature-access.service';
+import { oncePaymentLapsed } from '../services/once-payment';
 import { StripeService } from '../services/stripe.service';
 import { SubscriptionService } from '../services/subscription.service';
 import { SupportCampaignService } from '../services/support-campaign.service';
@@ -258,10 +261,15 @@ export class SubscriptionController {
     subscription: Subscription,
     userId: number,
   ): Promise<CurrentSubscriptionDto> {
+    // A one-time payment is over with its months, even before the job
+    // that settles its status has passed
+    const status = oncePaymentLapsed(subscription, new Date())
+      ? SubscriptionStatus.canceled
+      : subscription.status;
     return {
       subscriptionId: subscription.subscriptionId,
       plan: subscription.plan as CurrentSubscriptionDto['plan'],
-      status: subscription.status as CurrentSubscriptionDto['status'],
+      status: status as CurrentSubscriptionDto['status'],
       currentPeriodStart: subscription.currentPeriodStart,
       currentPeriodEnd: subscription.currentPeriodEnd,
       trialEnd: subscription.trialEnd,
@@ -279,6 +287,7 @@ export class SubscriptionController {
       billingEnabled: this.stripeService.billingEnabled,
       appStoreEnabled: this.appleStoreService.enabled,
       termsAtCheckout: this.stripeService.termsAtCheckout,
+      oncePaymentAvailable: this.stripeService.sellsOncePayment,
       showOnSupporterWall: subscription.showOnSupporterWall,
       wallName: subscription.wallName,
       showSupporterBadge: subscription.showSupporterBadge,
@@ -550,7 +559,7 @@ export class SubscriptionController {
   @ApiOperation({
     summary: 'Become a Supporter, or change tier or billing interval',
     description:
-      'Creates a Stripe checkout session for the Supporter subscription at the chosen tier, billed monthly or yearly (no trial). Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who is already a Supporter moves to the tier and interval immediately, with proration, and gets the success URL back.',
+      'Creates a Stripe checkout session for Supporter: a subscription at the chosen tier, billed monthly or yearly (no trial), or a one-time payment (interval once). Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who is already a Supporter moves to the tier and interval immediately, with proration, and gets the success URL back.',
   })
   @ApiBody({
     description: 'Checkout session creation data',
@@ -559,15 +568,16 @@ export class SubscriptionController {
       properties: {
         interval: {
           type: 'string',
-          enum: ['month', 'year'],
+          enum: ['month', 'year', 'once'],
           example: 'year',
-          description: 'Billing interval of the Supporter subscription',
+          description:
+            'Billing interval of the Supporter subscription, or once: a single payment for 12 months of Supporter, which never renews. Paid again while it runs, it adds 12 months',
         },
         amountCents: {
           type: 'number',
           example: 5000,
           description:
-            'Price of the Supporter tier for the interval, in cents (500, 800 or 1200 a month; 5000, 8000 or 12000 a year). Defaults to the lowest tier.',
+            'Price of the Supporter tier for the interval, in cents (500, 800 or 1200 a month; 5000, 8000 or 12000 a year; 5000 once). Defaults to the lowest tier.',
         },
         acceptTerms: {
           type: 'boolean',
@@ -643,6 +653,11 @@ export class SubscriptionController {
     status: 404,
     description: 'Not found - user not found',
   })
+  @ApiResponse({
+    status: 409,
+    description:
+      'MANAGED_BY_APP_STORE; ALREADY_SUPPORTER (a one-time payment while a subscription or other Supporter rights run); ONCE_PAYMENT_RUNNING (a subscription while the months of a one-time payment run)',
+  })
   async createCheckoutSession(
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(createCheckoutSessionDtoSchema))
@@ -661,7 +676,21 @@ export class SubscriptionController {
       await this.subscriptionService.getCurrentSubscription(user.userId);
     // Supporters through the App Store switch or cancel in iOS settings
     await this.subscriptionService.assertBilledByStripe(user.userId);
+    const once = dto.interval === BillingInterval.ONCE;
+    // A one-time payment adds months to nothing but another one: beside a
+    // subscription or rights granted by hand, it would be paid for nothing
+    if (once && this.subscriptionService.hasOtherSupport(currentSubscription)) {
+      throw new ConflictException('ALREADY_SUPPORTER');
+    }
+    // And a subscription is not taken over months already paid for
     if (
+      !once &&
+      this.subscriptionService.isRunningOncePayment(currentSubscription)
+    ) {
+      throw new ConflictException('ONCE_PAYMENT_RUNNING');
+    }
+    if (
+      !once &&
       currentSubscription?.stripeSubscriptionId &&
       (currentSubscription.status === SubscriptionStatus.active ||
         currentSubscription.status === SubscriptionStatus.trialing)

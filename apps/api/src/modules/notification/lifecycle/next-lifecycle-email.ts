@@ -22,6 +22,10 @@ const CANCELLATION_UNTIL = 14 * DAY;
 /** The recap of a month goes out during the first week of the next */
 const RECAP_LAST_DAY = 7;
 const RECAP_MIN_ACTIVITIES = 4;
+/** A one-time payment is announced as ending this long before it does */
+export const ONCE_ENDING_NOTICE = 14 * DAY;
+/** ...and its end is not news any more after this long */
+const ONCE_ENDED_UNTIL = 14 * DAY;
 const SUPPORTER_ASK_AFTER = 30 * DAY;
 const SUPPORTER_ASK_MIN_ACTIVITIES = 20;
 
@@ -65,6 +69,12 @@ export interface LifecycleState {
   termsUpdate: string | null;
   /** A Supporter subscription set to end, and since when */
   cancellation: { subscriptionId: number; at: Date } | null;
+  /**
+   * The one-time Supporter payment of the user, running or ended: nothing
+   * renews it. `ranItsCourse` is false when a refund cut it short, which
+   * is no occasion to thank for a year of support.
+   */
+  oncePayment: { endsAt: Date; ranItsCourse: boolean } | null;
   sent: { kind: LifecycleEmailKind; ref: string; sentAt: Date }[];
 }
 
@@ -136,6 +146,31 @@ export function nextLifecycleEmail(state: LifecycleState): NextEmail | null {
     !wasSent('TERMS_UPDATED', state.termsUpdate)
   ) {
     return { kind: 'TERMS_UPDATED', ref: state.termsUpdate };
+  }
+
+  // The end of a one-time payment: the terms promise the notice, and the
+  // person must not find their perks gone without a word. The day it ends
+  // is the ref, so a support extended since is announced again
+  if (state.billingEnabled && state.oncePayment) {
+    const { endsAt, ranItsCourse } = state.oncePayment;
+    const left = endsAt.getTime() - now;
+    const ref = endsAt.toISOString().slice(0, 10);
+    if (
+      left > 0 &&
+      left <= ONCE_ENDING_NOTICE &&
+      !wasSent('SUPPORTER_ONCE_ENDING', ref)
+    ) {
+      return { kind: 'SUPPORTER_ONCE_ENDING', ref };
+    }
+    if (
+      left <= 0 &&
+      -left <= ONCE_ENDED_UNTIL &&
+      ranItsCourse &&
+      !state.isSupporter &&
+      !wasSent('SUPPORTER_ONCE_ENDED', ref)
+    ) {
+      return { kind: 'SUPPORTER_ONCE_ENDED', ref };
+    }
   }
 
   const lastSent = Math.max(0, ...state.sent.map((e) => e.sentAt.getTime()));

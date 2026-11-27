@@ -35,6 +35,12 @@ const HORIZON_KEY = 'TRANSPARENCY_TIER_5_EUR';
  */
 const PAID_PLANS = [PrismaSubscriptionPlan.SUPPORTER];
 
+const INTERVAL_OF: Record<PrismaBillingInterval, BillingInterval> = {
+  [PrismaBillingInterval.month]: BillingInterval.MONTH,
+  [PrismaBillingInterval.year]: BillingInterval.YEAR,
+  [PrismaBillingInterval.once]: BillingInterval.ONCE,
+};
+
 /**
  * The figures of the website's transparency page. The revenue and the tier
  * thresholds stay on the server: only the progress of each tier leaves it.
@@ -85,8 +91,8 @@ export class TransparencyService {
     );
   }
 
-  private async compute(): Promise<TransparencyDto> {
-    const running = await this.prisma.subscription.findMany({
+  private async compute(now = new Date()): Promise<TransparencyDto> {
+    const rows = await this.prisma.subscription.findMany({
       where: {
         plan: { in: PAID_PLANS },
         status: {
@@ -96,13 +102,22 @@ export class TransparencyService {
       orderBy: { createdAt: 'asc' },
       select: {
         plan: true,
+        status: true,
+        provider: true,
         amountCents: true,
         billingInterval: true,
+        currentPeriodEnd: true,
         showOnSupporterWall: true,
         wallName: true,
         user: { select: { firstName: true } },
       },
     });
+    // A one-time payment ends with its months, before the daily job says so
+    const running = rows.filter(
+      (row) =>
+        row.billingInterval !== PrismaBillingInterval.once ||
+        (row.currentPeriodEnd !== null && row.currentPeriodEnd > now),
+    );
     const supporters = running.filter(
       (row) => row.plan === PrismaSubscriptionPlan.SUPPORTER,
     );
@@ -110,12 +125,11 @@ export class TransparencyService {
     const revenue = monthlyRevenueEur(
       running.map((row) => ({
         amountCents: row.amountCents,
-        billingInterval:
-          row.billingInterval === PrismaBillingInterval.year
-            ? BillingInterval.YEAR
-            : row.billingInterval === PrismaBillingInterval.month
-              ? BillingInterval.MONTH
-              : null,
+        billingInterval: row.billingInterval
+          ? INTERVAL_OF[row.billingInterval]
+          : null,
+        billed: row.provider !== null,
+        trialing: row.status === SubscriptionStatus.trialing,
       })),
     );
 

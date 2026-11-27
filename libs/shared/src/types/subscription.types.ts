@@ -10,11 +10,26 @@ export enum SubscriptionPlan {
   SUPPORTER = 'SUPPORTER',
 }
 
-/** How often a Supporter subscription is billed. */
+/**
+ * How a Supporter offer is billed: every month or year, or once, by a
+ * single payment that buys a fixed time and never renews.
+ */
 export enum BillingInterval {
   MONTH = 'month',
   YEAR = 'year',
+  ONCE = 'once',
 }
+
+/** The intervals of a subscription, which renews */
+export const RECURRING_INTERVALS = [
+  BillingInterval.MONTH,
+  BillingInterval.YEAR,
+] as const;
+
+export type RecurringInterval = (typeof RECURRING_INTERVALS)[number];
+
+/** Months of Supporter a one-time payment gives */
+export const ONCE_PAYMENT_MONTHS = 12;
 
 /** Store that bills a Supporter subscription. */
 export enum BillingProvider {
@@ -44,7 +59,7 @@ export enum SubscriptionStatus {
  * Version (date) of the terms of sale on the website. Change it with the
  * terms: each new subscription records the version its customer accepted.
  */
-export const TERMS_OF_SALE_VERSION = '2026-11-27';
+export const TERMS_OF_SALE_VERSION = '2026-12-12';
 
 /**
  * Where the count of Supporters is headed: enough to cover the costs and

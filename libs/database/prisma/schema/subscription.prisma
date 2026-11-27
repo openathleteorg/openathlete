@@ -68,3 +68,38 @@ model Subscription {
   @@index([status])
   @@map("subscription")
 }
+
+/// A one-time Supporter payment (Stripe Checkout in payment mode): it adds
+/// months of Supporter to the user's subscription row, and no subscription.
+/// One row per paid checkout session, which makes the webhook idempotent,
+/// and the place a refund finds the months to take back.
+model SupporterPayment {
+  // primary key
+  supporterPaymentId Int @id @default(autoincrement()) @map("supporter_payment_id")
+
+  // fields
+  /// The Stripe Checkout session that was paid
+  stripeCheckoutSessionId String    @unique @map("stripe_checkout_session_id")
+  /// Its payment, which a refund names
+  stripePaymentIntentId   String?   @unique @map("stripe_payment_intent_id")
+  /// What was paid, VAT included, in cents
+  amountCents             Int       @map("amount_cents")
+  currency                String
+  /// Months of Supporter the payment added
+  months                  Int
+  /// Version of the terms of sale the customer accepted, and when
+  termsOfSaleVersion      String?   @map("terms_of_sale_version")
+  termsAcceptedAt         DateTime? @map("terms_accepted_at")
+  /// When the payment was refunded in full: its months were taken back
+  refundedAt              DateTime? @map("refunded_at")
+
+  // relationships
+  user   User @relation(fields: [userId], references: [userId])
+  userId Int  @map("user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("supporter_payment")
+}

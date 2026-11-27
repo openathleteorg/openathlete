@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { StripeWebhookController } from './stripe-webhook.controller';
 
 const saved = {
@@ -21,7 +24,19 @@ function setup(event: {
   const recordTermsAcceptance = jest.fn();
   const subscriptionService = {
     createSubscriptionFromCheckout: jest.fn().mockResolvedValue(saved),
+    addOncePayment: jest.fn().mockResolvedValue({
+      subscription: {
+        ...saved,
+        billingInterval: 'once',
+        currentPeriodEnd: new Date('2027-12-01T10:00:00Z'),
+      },
+      added: true,
+    }),
+    refundOncePayment: jest.fn().mockResolvedValue(null),
+    isRunningOncePayment: jest.fn().mockReturnValue(false),
+    updateSubscriptionFromWebhook: jest.fn().mockResolvedValue(saved),
   };
+  const emit = jest.fn();
   const controller = new StripeWebhookController(
     {
       verifyWebhookSignature: () => event,
@@ -33,13 +48,21 @@ function setup(event: {
       },
     } as never,
     subscriptionService as never,
-    { user: { findUnique: jest.fn().mockResolvedValue(null) } } as never,
-    { emit: jest.fn() } as never,
+    {
+      subscription: { findUnique: jest.fn().mockResolvedValue(null) },
+      user: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ email: 'runner@example.org', firstName: 'Ada' }),
+      },
+    } as never,
+    { emit } as never,
     { get: () => 'https://app.test' } as never,
     analytics as never,
   );
   return {
     analytics,
+    emit,
     recordTermsAcceptance,
     subscriptionService,
     receive: () =>
@@ -68,6 +91,17 @@ const checkoutCompleted = (
 });
 
 describe('StripeWebhookController', () => {
+  it('has every event it handles in the script that sets the endpoint up', () => {
+    const read = (path: string) => readFileSync(join(__dirname, path), 'utf8');
+    const handled = [
+      ...read('./stripe-webhook.controller.ts').matchAll(/case '([a-z_.]+)':/g),
+    ].map((match) => match[1]);
+    const script = read('../../../../../../scripts/stripe/setup-webhook.ts');
+
+    expect(handled.length).toBeGreaterThan(5);
+    for (const event of handled) expect(script).toContain(`"${event}"`);
+  });
+
   it('reports a payment with the place and the lock that led to it', async () => {
     const { analytics, receive } = setup(
       checkoutCompleted({ source: 'paywall_dialog', feature: 'lab' }),
@@ -122,5 +156,208 @@ describe('StripeWebhookController', () => {
     await receive();
 
     expect(recordTermsAcceptance).not.toHaveBeenCalled();
+  });
+
+  describe('a one-time payment', () => {
+    const oncePaid = (
+      overrides: Record<string, unknown> = {},
+      type = 'checkout.session.completed',
+    ) => ({
+      id: 'evt_once',
+      type,
+      // 2026-12-01T10:00:00Z
+      created: 1796119200,
+      data: {
+        object: {
+          id: 'cs_once',
+          mode: 'payment',
+          payment_status: 'paid',
+          customer: 'cus_1',
+          subscription: null,
+          payment_intent: 'pi_1',
+          amount_total: 5000,
+          currency: 'eur',
+          metadata: {
+            kind: 'supporter_once',
+            months: '12',
+            source: 'campaign_banner',
+            terms_of_sale_version: '2026-11-27',
+            terms_accepted_at: '2026-12-01T09:59:00.000Z',
+          },
+          consent: null,
+          ...overrides,
+        },
+      },
+    });
+
+    it('adds its months, with the proof of the terms accepted in the app', async () => {
+      const { subscriptionService, analytics, receive } = setup(oncePaid());
+
+      await receive();
+
+      expect(subscriptionService.addOncePayment).toHaveBeenCalledWith(
+        {
+          userId: 7,
+          customerId: 'cus_1',
+          checkoutSessionId: 'cs_once',
+          paymentIntentId: 'pi_1',
+          amountCents: 5000,
+          currency: 'eur',
+          months: 12,
+          termsOfSaleVersion: '2026-11-27',
+          termsAcceptedAt: new Date('2026-12-01T09:59:00.000Z'),
+        },
+        new Date('2026-12-01T10:00:00Z'),
+      );
+      expect(
+        subscriptionService.createSubscriptionFromCheckout,
+      ).not.toHaveBeenCalled();
+      expect(analytics.send).toHaveBeenCalledWith(
+        7,
+        'subscription_started',
+        expect.objectContaining({
+          interval: 'once',
+          source: 'campaign_banner',
+        }),
+        expect.anything(),
+      );
+    });
+
+    it('dates the terms by the event when the payment page asked for them', async () => {
+      const { subscriptionService, recordTermsAcceptance, receive } = setup(
+        oncePaid({
+          metadata: { kind: 'supporter_once', months: '12' },
+          consent: { terms_of_service: 'accepted' },
+        }),
+      );
+
+      await receive();
+
+      expect(subscriptionService.addOncePayment).toHaveBeenCalledWith(
+        expect.objectContaining({
+          termsAcceptedAt: new Date('2026-12-01T10:00:00Z'),
+        }),
+        expect.anything(),
+      );
+      // No subscription to write the proof on
+      expect(recordTermsAcceptance).not.toHaveBeenCalled();
+    });
+
+    it('waits for a bank debit to settle, then counts it', async () => {
+      const pending = setup(oncePaid({ payment_status: 'unpaid' }));
+      await pending.receive();
+      expect(pending.subscriptionService.addOncePayment).not.toHaveBeenCalled();
+
+      const settled = setup(
+        oncePaid({}, 'checkout.session.async_payment_succeeded'),
+      );
+      await settled.receive();
+      expect(settled.subscriptionService.addOncePayment).toHaveBeenCalled();
+    });
+
+    it('says nothing twice when Stripe tells of the same session again', async () => {
+      const { subscriptionService, analytics, emit, receive } =
+        setup(oncePaid());
+      subscriptionService.addOncePayment.mockResolvedValue({
+        subscription: saved,
+        added: false,
+      });
+
+      await receive();
+
+      expect(analytics.send).not.toHaveBeenCalled();
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('confirms by email with the day the support ends', async () => {
+      const { emit, receive } = setup(oncePaid());
+
+      await receive();
+
+      expect(emit).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            params: expect.objectContaining({
+              interval: 'once',
+              ends_at: '2027-12-01T10:00:00.000Z',
+            }),
+          }),
+        }),
+      );
+    });
+
+    it('leaves another payment of the account alone', async () => {
+      const { subscriptionService, receive } = setup(
+        oncePaid({ metadata: { kind: 'something_else' } }),
+      );
+
+      await receive();
+
+      expect(subscriptionService.addOncePayment).not.toHaveBeenCalled();
+    });
+
+    const refund = (overrides: Record<string, unknown> = {}) => ({
+      id: 'evt_refund',
+      type: 'charge.refunded',
+      // 2026-12-20T10:00:00Z
+      created: 1797760800,
+      data: {
+        object: {
+          id: 'ch_1',
+          customer: 'cus_1',
+          payment_intent: 'pi_1',
+          amount: 5000,
+          amount_refunded: 5000,
+          refunded: true,
+          currency: 'eur',
+          ...overrides,
+        },
+      },
+    });
+
+    it('takes its months back when refunded in full', async () => {
+      const { subscriptionService, analytics, receive } = setup(refund());
+      subscriptionService.refundOncePayment.mockResolvedValue({
+        subscription: { ...saved, billingInterval: 'once' },
+        ended: true,
+      });
+
+      await receive();
+
+      expect(subscriptionService.refundOncePayment).toHaveBeenCalledWith(
+        'pi_1',
+        new Date('2026-12-20T10:00:00Z'),
+      );
+      expect(analytics.send).toHaveBeenCalledWith(
+        7,
+        'subscription_canceled',
+        expect.objectContaining({ reason: 'refunded' }),
+        expect.objectContaining({ set: { plan: 'FREE' } }),
+      );
+    });
+
+    it('keeps them on a partial refund', async () => {
+      const { subscriptionService, receive } = setup(
+        refund({ amount_refunded: 1000, refunded: false }),
+      );
+
+      await receive();
+
+      expect(subscriptionService.refundOncePayment).not.toHaveBeenCalled();
+    });
+
+    it('does not call a subscription ended when a payment took over since', async () => {
+      const { subscriptionService, analytics, receive } = setup({
+        id: 'evt_del',
+        type: 'customer.subscription.deleted',
+        data: { object: { id: 'sub_old', customer: 'cus_1' } },
+      });
+      subscriptionService.isRunningOncePayment.mockReturnValue(true);
+
+      await receive();
+
+      expect(analytics.send).not.toHaveBeenCalled();
+    });
   });
 });

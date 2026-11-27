@@ -22,6 +22,7 @@ import {
   toUtcDateKey,
 } from 'src/modules/core/helpers/training-load';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { oncePaymentLapsed } from 'src/modules/subscription/services/once-payment';
 import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import { buildCoachWeeklyEmail } from '../emails/templates/lifecycle/coach-weekly.template';
@@ -226,7 +227,13 @@ export class WeeklyEmailService {
         emailNewsConsentAt: true,
         athlete: { select: { athleteId: true } },
         subscription: {
-          select: { plan: true, status: true, cancelAtPeriodEnd: true },
+          select: {
+            plan: true,
+            status: true,
+            cancelAtPeriodEnd: true,
+            billingInterval: true,
+            currentPeriodEnd: true,
+          },
         },
       },
     });
@@ -245,7 +252,8 @@ export class WeeklyEmailService {
       const isSupporter =
         subscription?.plan === SubscriptionPlan.SUPPORTER &&
         ACTIVE_STATUSES.includes(subscription.status) &&
-        !subscription.cancelAtPeriodEnd;
+        !subscription.cancelAtPeriodEnd &&
+        !oncePaymentLapsed(subscription, now);
       // A commercial line: only to those who asked for news (CNIL)
       const supporterBar =
         Boolean(this.config.get('STRIPE_SECRET_KEY')) &&

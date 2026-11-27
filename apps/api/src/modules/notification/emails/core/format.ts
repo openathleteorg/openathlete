@@ -44,6 +44,16 @@ export function formatDay(language: EmailLanguage, date: Date) {
   }).format(date);
 }
 
+/** 4 November 2027: for a day far enough for its year to matter */
+export function formatFullDay(language: EmailLanguage, date: Date) {
+  return new Intl.DateTimeFormat(locales[language], {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
 /** Short weekday and day of a local date (YYYY-MM-DD): "lun. 24" */
 export function formatWeekday(language: EmailLanguage, date: string) {
   return new Intl.DateTimeFormat(locales[language], {
