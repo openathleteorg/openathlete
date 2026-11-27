@@ -624,6 +624,9 @@ export class LifecycleEmailScheduler {
         return buildTermsUpdatedEmail({
           ...base,
           since: TERMS_OF_SALE_SINCE,
+          // ConfigService may hand back the raw string of process.env
+          termsAtCheckout:
+            String(this.config.get('STRIPE_CHECKOUT_TERMS_CONSENT')) === 'true',
           termsUrl: link(termsOfSaleUrl(language)),
           subscriptionUrl: link(
             `${appUrl}/dashboard/settings?tab=subscription`,

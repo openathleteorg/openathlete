@@ -1400,7 +1400,7 @@
   "coach_offer_store_note": "Tu suscripción actual se contrató en la app móvil. Cancélala desde tu teléfono antes de pasar a un plan Coach.",
   "coach_offer_once_note": "Tu apoyo con pago único dura hasta el {date}. Podrás pasar a un plan Coach cuando termine.",
   "coach_offer_current": "Tu plan",
-  "coach_offer_unavailable": "Los planes Coach llegan pronto.",
+  "coach_offer_unavailable": "Los planes Coach no se pueden comprar aquí por ahora.",
   "coach_trial_cta": "Probar Coach {days} días",
   "coach_trial_cta_hint": "Gratis, sin tarjeta, una vez por cuenta.",
   "coach_trial_started_toast": "Tu prueba de Coach ha empezado: dura hasta el {date}.",

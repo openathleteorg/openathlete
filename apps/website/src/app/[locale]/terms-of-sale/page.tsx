@@ -6,12 +6,15 @@ import { m } from '@/paraglide/messages';
 import { localePath, localizedUrl } from '@/utils/locales';
 import Link from 'next/link';
 
+import { TERMS_OF_SALE_VERSION } from '@openathlete/shared';
+
 import { generateMetadata as pageMetadata } from '../../metadata';
 
 type Props = { params: Promise<{ locale: string }> };
 
 // Update with the terms version accepted in the app; never the build date
-const LAST_UPDATED = '2027-05-15';
+// The version the subscriptions record: one date to change
+const LAST_UPDATED = TERMS_OF_SALE_VERSION;
 
 // eslint-disable-next-line react-refresh/only-export-components
 export async function generateMetadata({ params }: Props) {

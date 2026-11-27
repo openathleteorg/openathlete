@@ -1400,7 +1400,7 @@
   "coach_offer_store_note": "Je huidige abonnement is in de mobiele app afgesloten. Zeg het op je telefoon op voordat je een Coach-abonnement neemt.",
   "coach_offer_once_note": "Je eenmalige steun loopt tot {date}. Daarna kun je een Coach-abonnement nemen.",
   "coach_offer_current": "Je abonnement",
-  "coach_offer_unavailable": "De Coach-abonnementen komen binnenkort.",
+  "coach_offer_unavailable": "De Coach-abonnementen zijn hier voorlopig niet te koop.",
   "coach_trial_cta": "Probeer Coach {days} dagen",
   "coach_trial_cta_hint": "Gratis, zonder kaart, één keer per account.",
   "coach_trial_started_toast": "Je Coach-proefperiode is begonnen: die loopt tot {date}.",

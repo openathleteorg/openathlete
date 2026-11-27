@@ -1400,7 +1400,7 @@
   "coach_offer_store_note": "Dein aktuelles Abo wurde in der mobilen App abgeschlossen. Kündige es auf deinem Telefon, bevor du einen Coach-Tarif wählst.",
   "coach_offer_once_note": "Deine einmalige Unterstützung läuft bis zum {date}. Danach kannst du einen Coach-Tarif wählen.",
   "coach_offer_current": "Dein Tarif",
-  "coach_offer_unavailable": "Die Coach-Tarife kommen bald.",
+  "coach_offer_unavailable": "Die Coach-Tarife können hier vorerst nicht gekauft werden.",
   "coach_trial_cta": "Coach {days} Tage testen",
   "coach_trial_cta_hint": "Kostenlos, ohne Karte, einmal pro Konto.",
   "coach_trial_started_toast": "Dein Coach-Test hat begonnen: Er läuft bis zum {date}.",

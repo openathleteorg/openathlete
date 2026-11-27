@@ -82,8 +82,11 @@ export enum SubscriptionStatus {
 /**
  * Version (date) of the terms of sale on the website. Change it with the
  * terms: each new subscription records the version its customer accepted.
+ * The website shows it as the day of the last update; set it to the day
+ * the version goes online, with TERMS_CHANGES_VERSION (API), just before
+ * merging.
  */
-export const TERMS_OF_SALE_VERSION = '2027-05-15';
+export const TERMS_OF_SALE_VERSION = '2026-11-30';
 
 /**
  * Where the count of Supporters is headed: enough to cover the costs and

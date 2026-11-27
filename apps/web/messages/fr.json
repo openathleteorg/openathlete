@@ -1400,7 +1400,7 @@
   "coach_offer_store_note": "Votre abonnement actuel a été pris dans l'application mobile. Résiliez-le depuis votre téléphone avant de prendre un plan Coach.",
   "coach_offer_once_note": "Votre soutien en un paiement court jusqu'au {date}. Un plan Coach pourra être pris à son terme.",
   "coach_offer_current": "Votre plan",
-  "coach_offer_unavailable": "Les plans Coach arrivent bientôt.",
+  "coach_offer_unavailable": "Les plans Coach ne peuvent pas être achetés ici pour l'instant.",
   "coach_trial_cta": "Essayer Coach {days} jours",
   "coach_trial_cta_hint": "Gratuit, sans carte, une fois par compte.",
   "coach_trial_started_toast": "Votre essai Coach a commencé : il dure jusqu'au {date}.",

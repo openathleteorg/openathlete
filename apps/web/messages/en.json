@@ -1400,7 +1400,7 @@
   "coach_offer_store_note": "Your current subscription was taken in the mobile app. Cancel it from your phone before taking a Coach plan.",
   "coach_offer_once_note": "Your one-time support runs until {date}. A Coach plan can be taken once it ends.",
   "coach_offer_current": "Your plan",
-  "coach_offer_unavailable": "The Coach plans are coming soon.",
+  "coach_offer_unavailable": "The Coach plans cannot be bought here for now.",
   "coach_trial_cta": "Try Coach for {days} days",
   "coach_trial_cta_hint": "Free, no card, once per account.",
   "coach_trial_started_toast": "Your Coach trial has started: it runs until {date}.",
