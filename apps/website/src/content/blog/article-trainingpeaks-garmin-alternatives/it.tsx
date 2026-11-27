@@ -200,18 +200,19 @@ export function ContentIt() {
         da ospitare in proprio, oppure ospitato da noi in Francia. Tutto ciò che
         serve per allenarsi è gratuito nella versione ospitata, compreso il
         coaching fino a 5 atleti; Supporter, a partire da 5 € al mese o 50 €
-        all&apos;anno, finanzia il progetto e aggiunge il Lab, l&apos;accesso
-        anticipato alle novità, gli strumenti avanzati per allenatori e i club,
-        atleti illimitati e IA con le nostre chiavi (
-        <Link href="/it/pricing">prezzi</Link>). Un club lo apre un Supporter e
-        i membri entrano gratis, senza limiti di atleti: gruppi con i loro
-        allenatori, libreria condivisa, sedute settimanali del club e piani
-        copiati a tutto un gruppo. Le sedute pianificate vanno sugli orologi
-        Garmin, Suunto e COROS; le attività arrivano da questi tre marchi, da
-        Polar e da Strava. Il carico di allenamento è il TRIMP da frequenza
-        cardiaca, con l&apos;RPE di seduta accanto, e forma, fatica e freschezza
-        vengono proiettate sulle sedute pianificate. L&apos;IA è facoltativa e
-        funziona con la tua chiave o con la quota Supporter.
+        all&apos;anno, finanzia il progetto e aggiunge l&apos;IA con le nostre
+        chiavi, il Lab e l&apos;accesso anticipato alle novità; oltre i 5 atleti
+        un allenatore paga un prezzo fisso, 120 € all&apos;anno fino a 15 atleti
+        e 290 € all&apos;anno senza limiti (
+        <Link href="/it/pricing">prezzi</Link>). Un club è gratuito fino a 30
+        atleti e i membri entrano gratis: gruppi con i loro allenatori, libreria
+        condivisa, sedute settimanali del club e piani copiati a tutto un
+        gruppo. Le sedute pianificate vanno sugli orologi Garmin, Suunto e
+        COROS; le attività arrivano da questi tre marchi, da Polar e da Strava.
+        Il carico di allenamento è il TRIMP da frequenza cardiaca, con
+        l&apos;RPE di seduta accanto, e forma, fatica e freschezza vengono
+        proiettate sulle sedute pianificate. L&apos;IA è facoltativa e funziona
+        con la tua chiave o con la quota Supporter.
       </p>
       <p>
         I limiti sono reali. Non c&apos;è un marketplace per vendere piani, né

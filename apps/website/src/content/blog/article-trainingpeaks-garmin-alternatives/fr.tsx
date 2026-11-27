@@ -212,12 +212,13 @@ export function ContentFr() {
         auto-héberger, ou hébergé par nos soins en France. Tout ce qu&apos;il
         faut pour s&apos;entraîner est gratuit sur la version hébergée, coaching
         jusqu&apos;à 5 athlètes compris&nbsp;; la formule Supporter, à partir de
-        5&nbsp;€ par mois ou 50&nbsp;€ par an, finance le projet et ajoute le
-        Lab, l&apos;accès anticipé aux nouveautés, les outils coach avancés et
-        les clubs, les athlètes illimités et l&apos;IA sur nos clés (
-        <Link href="/fr/pricing">tarifs</Link>). Un club est ouvert par un
-        Supporter et ses membres le rejoignent gratuitement, sans limite
-        d&apos;athlètes&nbsp;: groupes avec leurs coachs, bibliothèque partagée,
+        5&nbsp;€ par mois ou 50&nbsp;€ par an, finance le projet et ajoute
+        l&apos;IA sur nos clés, le Lab et l&apos;accès anticipé aux
+        nouveautés&nbsp;; au-delà de 5 athlètes, un coach paie un prix fixe,
+        120&nbsp;€ par an jusqu&apos;à 15 athlètes et 290&nbsp;€ par an sans
+        limite (<Link href="/fr/pricing">tarifs</Link>). Un club est gratuit
+        jusqu&apos;à 30 athlètes et ses membres le rejoignent
+        gratuitement&nbsp;: groupes avec leurs coachs, bibliothèque partagée,
         séances de club hebdomadaires et plans copiés à tout un groupe. Les
         séances programmées partent vers les montres Garmin, Suunto et
         COROS&nbsp;; les activités arrivent de ces trois marques, de Polar et de

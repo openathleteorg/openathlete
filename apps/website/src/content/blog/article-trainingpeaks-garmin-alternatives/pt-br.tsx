@@ -196,18 +196,19 @@ export function ContentPtBr() {
         gratuito para hospedar por conta própria, ou hospedado por nós na
         França. Tudo o que você precisa para treinar é gratuito na versão
         hospedada, incluindo a assessoria de até 5 atletas; o Supporter, a
-        partir de € 5 por mês ou € 50 por ano, financia o projeto e acrescenta o
-        Lab, o acesso antecipado às novidades, as ferramentas avançadas de
-        treinador e os clubes, atletas ilimitados e IA com as nossas chaves (
-        <Link href="/pt-br/pricing">preços</Link>). Um clube é aberto por um
-        Supporter e os membros entram de graça, sem limite de atletas: grupos
-        com seus treinadores, biblioteca compartilhada, treinos semanais do
-        clube e planos copiados para um grupo inteiro. Os treinos planejados vão
-        para relógios Garmin, Suunto e COROS; as atividades chegam dessas três
-        marcas, da Polar e do Strava. A carga de treino é o TRIMP pela
-        frequência cardíaca, com o RPE da sessão ao lado, e forma, fadiga e
-        frescor são projetados sobre os treinos planejados. A IA é opcional e
-        roda com a sua própria chave ou com a cota do Supporter.
+        partir de € 5 por mês ou € 50 por ano, financia o projeto e acrescenta a
+        IA com as nossas chaves, o Lab e o acesso antecipado às novidades; acima
+        de 5 atletas, o treinador paga um preço fixo, € 120 por ano para até 15
+        atletas e € 290 por ano sem limite (
+        <Link href="/pt-br/pricing">preços</Link>). Um clube é gratuito até 30
+        atletas e os membros entram de graça: grupos com seus treinadores,
+        biblioteca compartilhada, treinos semanais do clube e planos copiados
+        para um grupo inteiro. Os treinos planejados vão para relógios Garmin,
+        Suunto e COROS; as atividades chegam dessas três marcas, da Polar e do
+        Strava. A carga de treino é o TRIMP pela frequência cardíaca, com o RPE
+        da sessão ao lado, e forma, fadiga e frescor são projetados sobre os
+        treinos planejados. A IA é opcional e roda com a sua própria chave ou
+        com a cota do Supporter.
       </p>
       <p>
         As limitações são reais. Não há marketplace para vender planilhas, nem

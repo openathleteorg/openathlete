@@ -206,19 +206,19 @@ export function ContentNl() {
         te hosten, of door ons gehost in Frankrijk. In de gehoste versie is
         alles wat je nodig hebt om te trainen gratis, coaching van maximaal 5
         sporters inbegrepen; Supporter, vanaf €&nbsp;5 per maand of €&nbsp;50
-        per jaar, financiert het project en voegt het Lab toe, eerdere toegang
-        tot nieuwe functies, de geavanceerde coachtools en clubs, een onbeperkt
-        aantal gecoachte sporters en AI op onze sleutels (
-        <Link href="/nl/pricing">prijzen</Link>). Een club wordt geopend door
-        een Supporter en leden doen gratis mee, zonder limiet op het aantal
-        sporters: groepen met hun coaches, een gedeelde bibliotheek, wekelijkse
-        clubtrainingen en schema&apos;s die naar een hele groep worden
-        gekopieerd. Geplande trainingen gaan naar horloges van Garmin, Suunto en
-        COROS; activiteiten komen binnen van die drie plus Polar en Strava. De
-        trainingsbelasting is TRIMP op basis van hartslag met session-RPE
-        ernaast, en fitheid, vermoeidheid en vorm worden doorgerekend over de
-        trainingen die je gepland hebt. AI is optioneel en draait op je eigen
-        sleutel of het Supporter-tegoed.
+        per jaar, financiert het project en voegt AI op onze sleutels toe, het
+        Lab en eerdere toegang tot nieuwe functies; met meer dan 5 sporters
+        betaalt een coach een vaste prijs, €&nbsp;120 per jaar voor maximaal 15
+        sporters en €&nbsp;290 per jaar zonder limiet (
+        <Link href="/nl/pricing">prijzen</Link>). Een club is gratis tot 30
+        sporters en leden doen gratis mee: groepen met hun coaches, een gedeelde
+        bibliotheek, wekelijkse clubtrainingen en schema&apos;s die naar een
+        hele groep worden gekopieerd. Geplande trainingen gaan naar horloges van
+        Garmin, Suunto en COROS; activiteiten komen binnen van die drie plus
+        Polar en Strava. De trainingsbelasting is TRIMP op basis van hartslag
+        met session-RPE ernaast, en fitheid, vermoeidheid en vorm worden
+        doorgerekend over de trainingen die je gepland hebt. AI is optioneel en
+        draait op je eigen sleutel of het Supporter-tegoed.
       </p>
       <p>
         De beperkingen zijn echt. Er is geen marketplace om schema&apos;s te
