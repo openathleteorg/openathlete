@@ -5,6 +5,7 @@ import {
   BillingInterval,
   Offer,
   TERMS_OF_SALE_VERSION,
+  WEB_OFFERS,
 } from '@openathlete/shared';
 
 import { StripeService } from './stripe.service';
@@ -37,6 +38,9 @@ function catalogue(
     })),
   } as never);
 }
+
+/** A read of the catalogue: one request per offer sold (ten keys at most) */
+const REQUESTS_PER_READ = WEB_OFFERS.length;
 
 describe('StripeService', () => {
   it('charges tax on an existing customer, at the chosen tier', async () => {
@@ -308,7 +312,7 @@ describe('StripeService', () => {
       await stripe.supporterPrices();
       expect(stripe.sellsOncePayment).toBe(true);
       // Read at first, then once more: not at every question
-      expect(list).toHaveBeenCalledTimes(2);
+      expect(list).toHaveBeenCalledTimes(2 * REQUESTS_PER_READ);
       clock.mockRestore();
     });
 
@@ -331,7 +335,7 @@ describe('StripeService', () => {
       expect(stripe.sellsOncePayment).toBe(false);
       expect(stripe.sellsOncePayment).toBe(false);
 
-      expect(list).toHaveBeenCalledTimes(1);
+      expect(list).toHaveBeenCalledTimes(REQUESTS_PER_READ);
     });
 
     it('has one amount only', async () => {
@@ -372,6 +376,36 @@ describe('StripeService', () => {
     );
   });
 
+  // Stripe refuses a request naming more than ten lookup keys, which the
+  // whole catalogue has: asked at once, no price at all could be read
+  it('never asks Stripe for more than ten lookup keys at once', async () => {
+    const stripe = service();
+    const list = catalogue(stripe, [
+      {
+        id: 'price_coach',
+        lookup_key: 'coach_12000_year',
+        amount: 12000,
+        interval: 'year',
+      },
+    ]);
+
+    await expect(
+      stripe.priceIdFor(Offer.COACH, BillingInterval.YEAR, 12000),
+    ).resolves.toBe('price_coach');
+    const asked = list.mock.calls.map(
+      ([params]) => (params as { lookup_keys: string[] }).lookup_keys,
+    );
+    expect(asked.flat().length).toBeGreaterThan(10);
+    for (const keys of asked) expect(keys.length).toBeLessThanOrEqual(10);
+    expect(asked.flat()).toEqual(
+      expect.arrayContaining([
+        'supporter_5000_once',
+        'coach_1200_month',
+        'coach_pro_29000_year',
+      ]),
+    );
+  });
+
   it('keeps the prices of STRIPE_PRICE_SUPPORTER_* as the lowest tier', async () => {
     const stripe = service({
       STRIPE_PRICE_SUPPORTER_MONTHLY: 'price_old_month',
@@ -390,12 +424,13 @@ describe('StripeService', () => {
     ).rejects.toThrow('No Stripe price');
   });
 
-  it('refuses an offer that is not for sale yet', async () => {
+  it('refuses an offer a user does not buy here', async () => {
     const stripe = service();
     const list = catalogue(stripe, []);
 
+    // The Club plan is the club's, with its own checkout
     await expect(
-      stripe.priceIdFor(Offer.COACH, BillingInterval.MONTH, 1500),
+      stripe.priceIdFor(Offer.CLUB, BillingInterval.YEAR, 15000),
     ).rejects.toThrow('UNKNOWN_TIER');
     expect(list).not.toHaveBeenCalled();
   });
@@ -428,27 +463,31 @@ describe('StripeService', () => {
 
   it('asks Stripe again after a failed lookup', async () => {
     const stripe = service();
+    let down = true;
     const list = jest
       .spyOn(stripe['stripe'].prices, 'list')
-      .mockRejectedValueOnce(new Error('network'))
-      .mockResolvedValueOnce({
-        data: [
-          {
-            id: 'price_8',
-            lookup_key: 'supporter_800_month',
-            unit_amount: 800,
-            recurring: { interval: 'month' },
-          },
-        ],
-      } as never);
+      .mockImplementation((async () => {
+        if (down) throw new Error('network');
+        return {
+          data: [
+            {
+              id: 'price_8',
+              lookup_key: 'supporter_800_month',
+              unit_amount: 800,
+              recurring: { interval: 'month' },
+            },
+          ],
+        };
+      }) as never);
 
     await expect(
       stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 800),
     ).rejects.toThrow('STRIPE_PRICES_UNAVAILABLE');
+    down = false;
     await expect(
       stripe.priceIdFor(Offer.SUPPORTER, BillingInterval.MONTH, 800),
     ).resolves.toBe('price_8');
-    expect(list).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenCalledTimes(2 * REQUESTS_PER_READ);
   });
 
   it('moves a subscription to another tier with proration', async () => {

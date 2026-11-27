@@ -54,6 +54,9 @@ function termsAcceptance(at: Date) {
  */
 const SOLD_OFFERS: readonly Offer[] = WEB_OFFERS;
 
+/** Lookup keys Stripe accepts in one request for prices */
+const STRIPE_LOOKUP_KEYS_MAX = 10;
+
 /** How long a catalogue with a price missing is kept before asking again */
 const INCOMPLETE_CATALOG_TTL_MS = 10 * 60 * 1000;
 /** After a failed read, how long the page loads leave Stripe alone */
@@ -356,13 +359,25 @@ export class StripeService implements OnApplicationBootstrap {
     Map<string, SupporterStripePrice>
   > {
     const wanted = SOLD_OFFERS.flatMap((offer) => stripePricesOf(offer));
-    const found = await this.stripe.prices.list({
-      lookup_keys: wanted.map((price) => price.lookupKey),
-      active: true,
-      limit: 100,
+    // Stripe takes at most ten lookup keys a request: one request per
+    // offer, and more for an offer that would have more than ten prices
+    const requests = SOLD_OFFERS.flatMap((offer) => {
+      const keys = stripePricesOf(offer).map((price) => price.lookupKey);
+      const chunks: string[][] = [];
+      for (let i = 0; i < keys.length; i += STRIPE_LOOKUP_KEYS_MAX) {
+        chunks.push(keys.slice(i, i + STRIPE_LOOKUP_KEYS_MAX));
+      }
+      return chunks;
     });
+    const found = (
+      await Promise.all(
+        requests.map((lookup_keys) =>
+          this.stripe.prices.list({ lookup_keys, active: true, limit: 100 }),
+        ),
+      )
+    ).flatMap((page) => page.data);
     const prices = new Map<string, SupporterStripePrice>();
-    for (const price of found.data) {
+    for (const price of found) {
       const tier = wanted.find((item) => item.lookupKey === price.lookup_key);
       // A price edited by hand that no longer matches its key is not sold
       const sameBilling =
