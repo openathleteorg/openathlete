@@ -676,8 +676,10 @@ export class LifecycleEmailScheduler {
           : buildSupporterOnceEndedEmail(props);
       }
 
-      // Their own schedules: Mondays (WeeklyEmailService), and the Coach
-      // trial's days (CoachTrialScheduler)
+      // Their own schedules: Mondays (WeeklyEmailService), the Coach
+      // trial's days (CoachTrialScheduler) and the yearly renewals
+      // (CustomerNoticeScheduler)
+      case LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE:
       case LifecycleEmailKind.COACH_TRIAL_STARTED:
       case LifecycleEmailKind.COACH_TRIAL_ENDING:
       case LifecycleEmailKind.WEEKLY_RECAP:

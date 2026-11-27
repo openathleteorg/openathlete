@@ -111,7 +111,11 @@ export function SubscriptionSettingsPage() {
   }, [leftCheckout, posthog]);
 
   const [isLoadingPortal, setIsLoadingPortal] = useState(false);
-  const [cancelOpen, setCancelOpen] = useState(false);
+  // The renewal notice links straight to the cancellation: `?cancel=1`
+  // opens its confirmation, where one more click cancels
+  const [cancelOpen, setCancelOpen] = useState(
+    () => searchParams.get('cancel') === '1',
+  );
   const [extendOpen, setExtendOpen] = useState(false);
   const channel = purchaseChannel();
 
@@ -488,7 +492,14 @@ export function SubscriptionSettingsPage() {
         </a>
       </ConfirmAction>
       <ConfirmAction
-        open={cancelOpen}
+        // Only where the button is: a subscription Stripe renews, not
+        // already set to end
+        open={
+          cancelOpen &&
+          managesStripe &&
+          !once &&
+          !subscription.cancelAtPeriodEnd
+        }
         onClose={() => setCancelOpen(false)}
         onConfirm={handleCancel}
         title={m.subscription_cancel()}

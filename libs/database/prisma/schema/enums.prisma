@@ -575,6 +575,9 @@ enum LifecycleEmailKind {
   COACH_TRIAL_STARTED
   /// The Coach trial ends in five days (ref: its last day)
   COACH_TRIAL_ENDING
+  /// A yearly subscription renews in 45 days: the date, the amount and how
+  /// not to renew (ref: the day of the renewal)
+  SUPPORTER_RENEWAL_NOTICE
 
   @@map("lifecycle_email_kind")
 }
