@@ -11,6 +11,7 @@
  */
 import {
   CLUB_YEARLY_EUR,
+  COACH_ATHLETES,
   COACH_PRO_YEARLY_EUR,
   COACH_YEARLY_EUR,
   SUPPORTER_MONTHLY_EUR,
@@ -371,6 +372,8 @@ export const QUOTED_PRICES = {
   tpPerMax: [9, 'USD'],
   tpPerMin: [4.5, 'USD'],
   tpSetup: [99, 'USD'],
+  // The size of a Coach plan: the home page's comparison
+  tp15: [coach('trainingpeaks', COACH_ATHLETES), 'USD'],
   tp30: [coach('trainingpeaks', 30), 'USD'],
   nolioPremium: [6.9, 'EUR'],
   nStarter: [19.9, 'EUR'],

@@ -98,6 +98,8 @@ export function coachOffers(url?: string): Record<string, unknown>[] {
     planOffer('Coach', COACH_YEARLY_EUR, 'P1Y', url),
     planOffer('Coach Pro', COACH_PRO_MONTHLY_EUR, 'P1M', url),
     planOffer('Coach Pro', COACH_PRO_YEARLY_EUR, 'P1Y', url),
+    // Paid by a club, for the whole club, once a year
+    planOffer('Club', CLUB_YEARLY_EUR, 'P1Y', url),
   ];
 }
 
