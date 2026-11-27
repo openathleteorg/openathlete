@@ -18,12 +18,16 @@ const mocks = vi.hoisted(() => {
     toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
     capture: vi.fn(),
     termsAtCheckout: false,
+    onceAvailable: true,
   };
 });
 
 vi.mock('@/api/subscription', () => ({
   useCurrentSubscription: () => ({
-    data: { termsAtCheckout: mocks.termsAtCheckout },
+    data: {
+      termsAtCheckout: mocks.termsAtCheckout,
+      oncePaymentAvailable: mocks.onceAvailable,
+    },
   }),
   useCreateCheckout: () => ({ mutateAsync: mocks.checkout, isPending: false }),
   useAppStorePurchase: () => ({
@@ -54,6 +58,12 @@ vi.mock('@/paraglide/messages', () => ({
     supporter_interval_label: () => 'Billing',
     supporter_interval_monthly: () => 'Monthly',
     supporter_interval_yearly: () => 'Yearly',
+    supporter_interval_once: () => 'Once',
+    supporter_once_hint: ({ months }: { months: number }) =>
+      `${months} months of Supporter, no renewal`,
+    supporter_price_once: ({ price }: { price: string }) => `€${price} once`,
+    supporter_terms_consent_once: () => 'I accept the terms, for my perks',
+    supporter_reassurance_once: () => 'Nothing renews',
     supporter_yearly_saving: () => '2 months free',
     supporter_price_month: ({ price }: { price: string }) => `€${price}/month`,
     supporter_price_year: ({ price }: { price: string }) => `€${price}/year`,
@@ -266,6 +276,39 @@ describe('SupporterOffer on the web (Stripe)', () => {
     );
   });
 
+  it('offers a one-time payment: one amount, no renewal, its own words', async () => {
+    const once = radio('Billing', 'Once');
+    expect(once.textContent).toContain('€50 once');
+    expect(once.textContent).toContain('12 months of Supporter, no renewal');
+    // Yearly stays the option picked
+    expect(once.getAttribute('aria-checked')).toBe('false');
+
+    act(() => once.click());
+    expect(button('I want to give more')).toBeUndefined();
+    expect(container.textContent).toContain('I accept the terms, for my perks');
+    expect(container.textContent).toContain('Nothing renews');
+    expect(container.textContent).not.toContain('Secure payment');
+
+    acceptTerms();
+    await act(async () => button('Become a Supporter · €50 once').click());
+    expect(mocks.checkout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        interval: 'once',
+        amountCents: 5000,
+        acceptTerms: true,
+      }),
+    );
+  });
+
+  it('goes back to the lowest yearly tier after a look at the one-time payment', () => {
+    act(() => button('I want to give more').click());
+    act(() => radio('Your contribution', '€80/year').click());
+    act(() => radio('Billing', 'Once').click());
+    act(() => radio('Billing', 'Yearly').click());
+
+    expect(button('Become a Supporter').textContent).toContain('€50/year');
+  });
+
   it('checks out the interval and tier the user picks', async () => {
     act(() => radio('Billing', 'Monthly').click());
     act(() => button('I want to give more').click());
@@ -276,6 +319,25 @@ describe('SupporterOffer on the web (Stripe)', () => {
     expect(mocks.checkout).toHaveBeenCalledWith(
       expect.objectContaining({ interval: 'month', amountCents: 1200 }),
     );
+  });
+});
+
+describe('SupporterOffer before Stripe has the one-time price', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mocks.channel.mockReturnValue('stripe');
+    mocks.onceAvailable = false;
+    await render();
+  });
+
+  afterEach(() => {
+    mocks.onceAvailable = true;
+  });
+
+  it('offers the two subscriptions only', () => {
+    expect(radio('Billing', 'Yearly')).toBeDefined();
+    expect(radio('Billing', 'Monthly')).toBeDefined();
+    expect(radio('Billing', 'Once')).toBeUndefined();
   });
 });
 
@@ -364,6 +426,12 @@ describe('SupporterOffer in the iOS app (App Store)', () => {
       container.querySelector('a[href$="/privacy-policy"]')?.textContent,
     ).toBe('Privacy policy');
     expect(button('Restore purchases')).toBeDefined();
+  });
+
+  it('sells subscriptions only: the one-time payment is not shown', () => {
+    expect(radio('Billing', 'Yearly')).toBeDefined();
+    expect(radio('Billing', 'Once')).toBeUndefined();
+    expect(container.textContent).not.toContain('once');
   });
 
   it('neither sells through Stripe nor links to the web terms of sale', () => {

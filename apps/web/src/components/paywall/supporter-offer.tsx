@@ -16,6 +16,7 @@ import { cn } from '@/utils/shadcn';
 import {
   defaultSupporterTier,
   sameTierIn,
+  supporterIntervalName,
   supporterPriceLabel,
   supporterTiers,
   termsOfSaleUrl,
@@ -30,6 +31,7 @@ import {
   BillingInterval,
   FREE_PLAN_MAX_ATHLETES,
   Feature,
+  ONCE_PAYMENT_MONTHS,
   SubscriptionPlan,
   appleProductFor,
 } from '@openathlete/shared';
@@ -127,9 +129,7 @@ function OptionCards({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-medium">
-                {option.interval === BillingInterval.YEAR
-                  ? m.supporter_interval_yearly()
-                  : m.supporter_interval_monthly()}
+                {supporterIntervalName(option.interval)}
               </span>
               {option.hint && (
                 <span className="block text-xs text-muted-foreground">
@@ -249,6 +249,8 @@ function StripeSupporterOffer({
   const { data: subscription } = useCurrentSubscription();
   // The Stripe payment page asks for the terms itself: no checkbox here
   const termsAtCheckout = Boolean(subscription?.termsAtCheckout);
+  // Offered once Stripe has its price, which the API says
+  const onceAvailable = Boolean(subscription?.oncePaymentAvailable);
   const [interval, setInterval] = useState(BillingInterval.YEAR);
   const [amountCents, setAmountCents] = useState(() =>
     defaultSupporterTier(BillingInterval.YEAR),
@@ -263,6 +265,8 @@ function StripeSupporterOffer({
   };
   const tierIn = (option: BillingInterval) =>
     sameTierIn(amountCents, interval, option);
+  // A single payment for a fixed time: one amount, and nothing to cancel
+  const once = interval === BillingInterval.ONCE;
 
   const subscribe = async () => {
     posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
@@ -336,16 +340,32 @@ function StripeSupporterOffer({
                 tierIn(BillingInterval.MONTH),
               ),
             },
+            ...(onceAvailable
+              ? [
+                  {
+                    interval: BillingInterval.ONCE,
+                    price: supporterPriceLabel(
+                      BillingInterval.ONCE,
+                      defaultSupporterTier(BillingInterval.ONCE),
+                    ),
+                    hint: m.supporter_once_hint({
+                      months: ONCE_PAYMENT_MONTHS,
+                    }),
+                  },
+                ]
+              : []),
           ]}
         />
-        <GiveMore open={showTiers} onOpen={() => setShowTiers(true)}>
-          <TierPicker
-            tiers={supporterTiers(interval)}
-            value={amountCents}
-            onChange={setAmountCents}
-            label={(tier) => supporterPriceLabel(interval, tier)}
-          />
-        </GiveMore>
+        {!once && (
+          <GiveMore open={showTiers} onOpen={() => setShowTiers(true)}>
+            <TierPicker
+              tiers={supporterTiers(interval)}
+              value={amountCents}
+              onChange={setAmountCents}
+              label={(tier) => supporterPriceLabel(interval, tier)}
+            />
+          </GiveMore>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -370,7 +390,9 @@ function StripeSupporterOffer({
                 htmlFor="supporter-terms"
                 className="text-xs leading-relaxed font-normal text-muted-foreground"
               >
-                {m.supporter_terms_consent()}
+                {once
+                  ? m.supporter_terms_consent_once()
+                  : m.supporter_terms_consent()}
               </Label>
             </div>
             {termsMissing && (
@@ -417,7 +439,7 @@ function StripeSupporterOffer({
           </p>
         )}
         <p className="text-center text-xs text-pretty text-muted-foreground">
-          {m.supporter_reassurance()}
+          {once ? m.supporter_reassurance_once() : m.supporter_reassurance()}
         </p>
       </div>
     </div>

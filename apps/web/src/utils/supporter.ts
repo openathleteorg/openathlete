@@ -40,15 +40,20 @@ function euros(amountCents: number): string {
     : (amountCents / 100).toFixed(2);
 }
 
-/** A Supporter price, e.g. "€8/month" or "80 €/an". */
+/** A Supporter price, e.g. "€8/month", "80 €/an" or "50 € une fois". */
 export function supporterPriceLabel(
   interval: BillingInterval,
   amountCents: number,
 ): string {
   const price = euros(amountCents);
-  return interval === BillingInterval.YEAR
-    ? m.supporter_price_year({ price })
-    : m.supporter_price_month({ price });
+  switch (interval) {
+    case BillingInterval.YEAR:
+      return m.supporter_price_year({ price });
+    case BillingInterval.ONCE:
+      return m.supporter_price_once({ price });
+    default:
+      return m.supporter_price_month({ price });
+  }
 }
 
 /**
@@ -64,6 +69,18 @@ export function termsOfSaleUrl(): string {
   const locale = getLocale();
   const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
   return `${website}${prefix}/terms-of-sale`;
+}
+
+/** The name of a way to pay: yearly, monthly, once */
+export function supporterIntervalName(interval: BillingInterval): string {
+  switch (interval) {
+    case BillingInterval.YEAR:
+      return m.supporter_interval_yearly();
+    case BillingInterval.ONCE:
+      return m.supporter_interval_once();
+    default:
+      return m.supporter_interval_monthly();
+  }
 }
 
 /** A Supporter, or one whose subscription has not run out yet */
