@@ -14,6 +14,9 @@ import { TokenService } from './modules/auth/services/token.service';
 import { ResendContactsService } from './modules/notification/services/resend-contacts.service';
 import { PrismaService } from './modules/prisma/services/prisma.service';
 import { StripeService } from './modules/subscription/services/stripe.service';
+import { SubscriptionService } from './modules/subscription/services/subscription.service';
+import { SupportCampaignService } from './modules/subscription/services/support-campaign.service';
+import { TransparencyService } from './modules/subscription/services/transparency.service';
 
 /** Only what the commands need: no HTTP server, queues or listeners. */
 @Module({
@@ -30,6 +33,9 @@ import { StripeService } from './modules/subscription/services/stripe.service';
     StripeService,
     AccountDeletionService,
     ResendContactsService,
+    SubscriptionService,
+    TransparencyService,
+    SupportCampaignService,
   ],
 })
 class CliModule {}
@@ -46,6 +52,8 @@ async function main() {
     accountDeletion: app.get(AccountDeletionService),
     resendContacts: app.get(ResendContactsService),
     appUrl: config.get('APP_URL'),
+    campaignPreview: (userId) =>
+      app.get(SupportCampaignService).preview(userId),
     queueFullImports: (ids) => queueFullImports(config.get('REDIS_URL'), ids),
     readInput,
   };

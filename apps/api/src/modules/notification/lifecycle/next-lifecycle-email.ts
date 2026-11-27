@@ -1,5 +1,7 @@
 import type { LifecycleEmailKind } from '@openathlete/database';
 
+import type { EmailList } from './unsubscribe-token';
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -27,6 +29,8 @@ export const ONCE_ENDING_NOTICE = 14 * DAY;
 /** ...and its end is not news any more after this long */
 const ONCE_ENDED_UNTIL = 14 * DAY;
 const SUPPORTER_ASK_AFTER = 30 * DAY;
+/** The one-time ask keeps away from the yearly letter for this long */
+const SUPPORTER_ASK_AFTER_LETTER = 60 * DAY;
 const SUPPORTER_ASK_MIN_ACTIVITIES = 20;
 
 export interface LifecycleState {
@@ -75,12 +79,21 @@ export interface LifecycleState {
    * is no occasion to thank for a year of support.
    */
   oncePayment: { endsAt: Date; ranItsCourse: boolean } | null;
+  /**
+   * The letter of the support campaign, when this person is to get it now:
+   * the campaign's year, and the list they get it from. Null outside the
+   * letter's days, for a recent account, for whoever has Supporter rights
+   * and for whoever is on neither list.
+   */
+  supportLetter: { year: string; list: EmailList } | null;
   sent: { kind: LifecycleEmailKind; ref: string; sentAt: Date }[];
 }
 
 export interface NextEmail {
   kind: LifecycleEmailKind;
   ref: string;
+  /** The list this copy goes to, when the kind has more than one */
+  list?: EmailList;
 }
 
 /**
@@ -176,6 +189,24 @@ export function nextLifecycleEmail(state: LifecycleState): NextEmail | null {
   const lastSent = Math.max(0, ...state.sent.map((e) => e.sentAt.getTime()));
   if (now - lastSent < MIN_SPACING) return null;
 
+  // Never on the day of the Monday email
+  const weeklyDay = state.emailWeekly && state.localWeekday === 1;
+
+  // Once a year, and its days are few: before the tips and the recap
+  if (
+    state.billingEnabled &&
+    state.supportLetter &&
+    !state.isSupporter &&
+    !weeklyDay &&
+    !wasSent('SUPPORT_LETTER', state.supportLetter.year)
+  ) {
+    return {
+      kind: 'SUPPORT_LETTER',
+      ref: state.supportLetter.year,
+      list: state.supportLetter.list,
+    };
+  }
+
   if (state.emailTips) {
     const neverConnected =
       state.providers.length === 0 && state.activityCount === 0;
@@ -224,9 +255,8 @@ export function nextLifecycleEmail(state: LifecycleState): NextEmail | null {
     }
   }
 
-  // Never on the day of the Monday email; the spacing then puts it two
-  // days after it, still within the first week
-  const weeklyDay = state.emailWeekly && state.localWeekday === 1;
+  // Not on the day of the Monday email either; the spacing then puts it
+  // two days after it, still within the first week
   if (
     state.emailRecap &&
     !weeklyDay &&
@@ -247,7 +277,13 @@ export function nextLifecycleEmail(state: LifecycleState): NextEmail | null {
     state.providers.length > 0 &&
     now - firstConnection >= SUPPORTER_ASK_AFTER &&
     state.activityCount >= SUPPORTER_ASK_MIN_ACTIVITIES &&
-    !wasSent('SUPPORTER_ASK')
+    !wasSent('SUPPORTER_ASK') &&
+    // The letter just asked
+    !state.sent.some(
+      (email) =>
+        email.kind === 'SUPPORT_LETTER' &&
+        now - email.sentAt.getTime() < SUPPORTER_ASK_AFTER_LETTER,
+    )
   ) {
     return { kind: 'SUPPORTER_ASK', ref: '' };
   }

@@ -563,6 +563,8 @@ enum LifecycleEmailKind {
   SUPPORTER_ONCE_ENDING
   /// ...and once it has ended (ref: its last day)
   SUPPORTER_ONCE_ENDED
+  /// The yearly letter of the support campaign (ref: the campaign's year)
+  SUPPORT_LETTER
 
   @@map("lifecycle_email_kind")
 }

@@ -74,6 +74,8 @@ model User {
   /// When the user closed the banner of a support campaign: it comes back
   /// once, for the campaign's last days
   supportCampaignDismissedAt DateTime? @map("support_campaign_dismissed_at")
+  /// When the app showed the letter of a support campaign, once a campaign
+  supportLetterSeenAt        DateTime? @map("support_letter_seen_at")
   /// When the user opened or put off the year review: the dashboard stops
   /// announcing that year's review, on every device
   yearReviewSeenAt     DateTime?     @map("year_review_seen_at")

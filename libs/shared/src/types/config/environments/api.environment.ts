@@ -610,6 +610,15 @@ export const ApiEnvSchema = z
         'Last day (YYYY-MM-DD, included) of the support campaign. A banner closed earlier comes back once for its last four days',
       ),
 
+    SUPPORT_LETTER_INCLUDE_RECAP: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((val) => val === 'true')
+      .describe(
+        'The letter of the support campaign goes by email to those who asked for news. Set to "true" to send it to the subscribers of the monthly recap as well, with a one-click unsubscribe from that list',
+      ),
+
     // App Store in-app purchases (optional, hosted iOS app only)
     APPLE_IAP_APP_ID: z
       .string()

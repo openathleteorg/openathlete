@@ -30,6 +30,9 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
     accountDeletion: { deleteAccount: jest.fn() },
     resendContacts: { isEnabled: jest.fn(), syncAll: jest.fn() },
     appUrl: 'https://train.example.org/',
+    campaignPreview: jest
+      .fn()
+      .mockResolvedValue(['Banner: shown (running)', 'Letter by email: ...']),
     queueFullImports: jest.fn(),
     readInput: jest.fn().mockResolvedValue(''),
   } as unknown as CliDeps;
@@ -192,5 +195,28 @@ describe('admin commands', () => {
     expect(lines).toEqual([
       '44 of 46 contacts synced, 2 failed (see the logs)',
     ]);
+  });
+
+  it('previews the support campaign for an account, and changes nothing', async () => {
+    const { deps, lines, run } = setup();
+
+    expect(await run('campaign-preview', 'Ana@Example.com')).toBe(0);
+    expect(deps.campaignPreview).toHaveBeenCalledWith(7);
+    expect(lines).toEqual([
+      'ana@example.com',
+      'Banner: shown (running)',
+      'Letter by email: ...',
+    ]);
+    // Asked twice, the same answer
+    expect(await run('campaign-preview', 'ana@example.com')).toBe(0);
+    expect(lines.slice(3)).toEqual(lines.slice(0, 3));
+  });
+
+  it('needs an account to preview the campaign for', async () => {
+    const { deps, lines, run } = setup([]);
+
+    expect(await run('campaign-preview', 'nobody@example.com')).toBe(1);
+    expect(lines).toEqual(['No account with the email nobody@example.com']);
+    expect(deps.campaignPreview).not.toHaveBeenCalled();
   });
 });

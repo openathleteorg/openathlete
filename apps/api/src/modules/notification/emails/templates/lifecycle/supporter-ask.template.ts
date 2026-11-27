@@ -1,9 +1,14 @@
-import { type EmailLanguage, SUPPORTER_GOAL } from '@openathlete/shared';
+import {
+  type EmailLanguage,
+  SUPPORTER_GAUGE_FROM,
+  SUPPORTER_GOAL,
+} from '@openathlete/shared';
 
 import { paragraph, signature } from '../../core/blocks';
 import { formatNumber, polishPlural } from '../../core/format';
 import { renderEmail } from '../../core/layout';
 import { LifecycleEmail, LifecycleEmailProps, greeting } from './common';
+import { supportersCoverSentence } from './support-letter.template';
 
 // A letter, asked once: no layout, no pressure, true figures only
 const translations = {
@@ -183,6 +188,8 @@ export function buildSupporterAskEmail(
     weeks: number;
     activityCount: number;
     supporters: number;
+    /** Share of the running costs the Supporters cover; null: not known */
+    coveragePercent: number | null;
     subscriptionUrl: string;
   },
 ): LifecycleEmail {
@@ -205,9 +212,24 @@ export function buildSupporterAskEmail(
           ),
         ),
         paragraph(t.why),
-        paragraph(
-          t.count(props.supporters, formatNumber(language, SUPPORTER_GOAL)),
-        ),
+        // A handful of Supporters set against a goal of a hundred reads as
+        // "nobody does": while they are few, what they cover says more
+        ...(props.supporters >= SUPPORTER_GAUGE_FROM
+          ? [
+              paragraph(
+                t.count(
+                  props.supporters,
+                  formatNumber(language, SUPPORTER_GOAL),
+                ),
+              ),
+            ]
+          : props.coveragePercent !== null
+            ? [
+                paragraph(
+                  supportersCoverSentence(language, props.coveragePercent),
+                ),
+              ]
+            : []),
         paragraph(
           t.perks[0],
           { href: props.subscriptionUrl, label: t.perks[1] },

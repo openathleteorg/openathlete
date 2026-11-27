@@ -13,7 +13,11 @@ import {
   ApiEnvSchemaType,
   EmailLanguage,
   ONCE_PAYMENT_MONTHS,
+  Offer,
+  BillingInterval as OfferInterval,
   TERMS_OF_SALE_VERSION,
+  supportCampaignWindow,
+  tierPrices,
 } from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
@@ -25,9 +29,11 @@ import {
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { termsOfSaleUrl } from 'src/modules/subscription/services/checkout-terms';
 import { oncePaymentLapsed } from 'src/modules/subscription/services/once-payment';
+import { StripeService } from 'src/modules/subscription/services/stripe.service';
 import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import { providerName } from '../emails/core/format';
+import { formatEuros } from '../emails/core/format';
 import { EmailFooter } from '../emails/core/layout';
 import {
   LifecycleEmail,
@@ -40,6 +46,10 @@ import { buildFounderAnnouncementEmail } from '../emails/templates/lifecycle/fou
 import { buildImportDoneEmail } from '../emails/templates/lifecycle/import-done.template';
 import { buildMonthlyRecapEmail } from '../emails/templates/lifecycle/monthly-recap.template';
 import { buildPlanNudgeEmail } from '../emails/templates/lifecycle/plan-nudge.template';
+import {
+  SUPPORT_LETTER_REASON,
+  buildSupportLetterEmail,
+} from '../emails/templates/lifecycle/support-letter.template';
 import { buildSupporterAskEmail } from '../emails/templates/lifecycle/supporter-ask.template';
 import { buildSupporterCancelledEmail } from '../emails/templates/lifecycle/supporter-cancelled.template';
 import {
@@ -56,6 +66,7 @@ import {
   NextEmail,
   nextLifecycleEmail,
 } from './next-lifecycle-email';
+import { supportLetterDelivery } from './support-letter-recipient';
 import { createUnsubscribeToken } from './unsubscribe-token';
 
 const DAY = 24 * 3_600_000;
@@ -65,6 +76,38 @@ const ACTIVE_STATUSES: SubscriptionStatus[] = [
   SubscriptionStatus.active,
   SubscriptionStatus.trialing,
 ];
+
+/**
+ * Whether a subscription row gives Supporter rights now, as
+ * SubscriptionService.isEntitled decides it, on the columns read here: a
+ * subscription set to end still does until its period is over.
+ */
+function hasSupporterRights(
+  subscription: {
+    plan: SubscriptionPlan;
+    status: SubscriptionStatus;
+    provider: string | null;
+    billingInterval: string | null;
+    currentPeriodEnd: Date | null;
+  } | null,
+  now: Date,
+): boolean {
+  if (
+    !subscription ||
+    subscription.plan !== SubscriptionPlan.SUPPORTER ||
+    !ACTIVE_STATUSES.includes(subscription.status)
+  ) {
+    return false;
+  }
+  const endsWithItsPeriod =
+    subscription.provider === 'apple' ||
+    subscription.billingInterval === BillingInterval.once;
+  return (
+    !endsWithItsPeriod ||
+    (subscription.currentPeriodEnd !== null &&
+      subscription.currentPeriodEnd > now)
+  );
+}
 
 const userSelect = {
   userId: true,
@@ -105,6 +148,7 @@ const userSelect = {
       currentPeriodStart: true,
       currentPeriodEnd: true,
       billingInterval: true,
+      provider: true,
     },
   },
   lifecycleEmails: { select: { kind: true, ref: true, sentAt: true } },
@@ -144,6 +188,7 @@ export class LifecycleEmailScheduler {
     private readonly transport: EmailTransportService,
     private readonly config: ConfigService<ApiEnvSchemaType, true>,
     private readonly transparency: TransparencyService,
+    private readonly stripe: StripeService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -292,8 +337,38 @@ export class LifecycleEmailScheduler {
                 ONCE_FULL_COURSE,
             }
           : null,
+      supportLetter: this.supportLetterFor(user, date, now, billingEnabled),
       sent: user.lifecycleEmails,
     };
+  }
+
+  /**
+   * The campaign's letter for this person on their local day: out, an
+   * account old enough, no Supporter rights, and a list to get it from.
+   */
+  private supportLetterFor(
+    user: Candidate,
+    today: string,
+    now: Date,
+    billingEnabled: boolean,
+  ): LifecycleState['supportLetter'] {
+    if (!billingEnabled) return null;
+    const delivery = supportLetterDelivery(
+      supportCampaignWindow(
+        this.config.get('SUPPORT_CAMPAIGN_START') || undefined,
+        this.config.get('SUPPORT_CAMPAIGN_END') || undefined,
+      ),
+      today,
+      {
+        createdOn: zonedClock(user.createdAt, validTimeZone(user.timeZone))
+          .date,
+        hasSupporterRights: hasSupporterRights(user.subscription, now),
+        newsConsent: user.emailNewsConsentAt !== null,
+        emailRecap: user.emailRecap,
+      },
+      String(this.config.get('SUPPORT_LETTER_INCLUDE_RECAP')) === 'true',
+    );
+    return delivery.list && { year: delivery.year, list: delivery.list };
   }
 
   /** Claims the email, then sends it; gives the claim back if sending fails */
@@ -328,7 +403,7 @@ export class LifecycleEmailScheduler {
     try {
       const language = user.language as EmailLanguage;
       const email = await this.build(user, next, language, signature, now);
-      const list = LIST_OF_KIND[next.kind];
+      const list = next.list ?? LIST_OF_KIND[next.kind];
       const token = list
         ? createUnsubscribeToken(
             this.config.get('JWT_SECRET_KEY'),
@@ -378,11 +453,15 @@ export class LifecycleEmailScheduler {
     now: Date,
   ): Promise<LifecycleEmail> {
     const appUrl = this.config.get('APP_URL').replace(/\/$/, '');
-    const list = LIST_OF_KIND[next.kind];
+    const list = next.list ?? LIST_OF_KIND[next.kind];
     const footer: EmailFooter = list
       ? {
           kind: 'list',
-          reason: LIST_REASONS[list][language],
+          // The letter says why it came itself, whichever list carries it
+          reason:
+            next.kind === LifecycleEmailKind.SUPPORT_LETTER
+              ? SUPPORT_LETTER_REASON[language]
+              : LIST_REASONS[list][language],
           unsubscribeUrl: `${appUrl}/emails/unsubscribe?token=${createUnsubscribeToken(this.config.get('JWT_SECRET_KEY'), user.userId, list)}`,
           preferencesUrl: `${appUrl}/dashboard/settings?tab=profile`,
         }
@@ -502,7 +581,7 @@ export class LifecycleEmailScheduler {
       case LifecycleEmailKind.SUPPORTER_ASK: {
         const firstConnection =
           user.athlete.providerAccounts[0]?.createdAt ?? now;
-        const [activityCount, supporters] = await Promise.all([
+        const [activityCount, funding] = await Promise.all([
           this.prisma.event.count({
             where: {
               athleteId,
@@ -510,12 +589,7 @@ export class LifecycleEmailScheduler {
               startDate: { gte: firstConnection },
             },
           }),
-          this.prisma.subscription.count({
-            where: {
-              plan: SubscriptionPlan.SUPPORTER,
-              status: { in: ACTIVE_STATUSES },
-            },
-          }),
+          this.transparency.get(),
         ]);
         return buildSupporterAskEmail({
           ...base,
@@ -523,7 +597,8 @@ export class LifecycleEmailScheduler {
             (now.getTime() - firstConnection.getTime()) / (7 * DAY),
           ),
           activityCount,
-          supporters,
+          supporters: funding.supporters.count,
+          coveragePercent: funding.tiers?.[0] ?? null,
           subscriptionUrl: link(
             `${appUrl}/dashboard/settings?tab=subscription`,
           ),
@@ -550,6 +625,37 @@ export class LifecycleEmailScheduler {
             `${appUrl}/dashboard/settings?tab=subscription`,
           ),
         });
+
+      case LifecycleEmailKind.SUPPORT_LETTER: {
+        // The ref is the campaign's year
+        const year = Number(next.ref);
+        const [activityCount, funding] = await Promise.all([
+          this.prisma.event.count({
+            where: {
+              athleteId,
+              type: 'ACTIVITY',
+              startDate: { gte: new Date(Date.UTC(year, 0, 1)) },
+            },
+          }),
+          this.transparency.get(),
+        ]);
+        const price = (interval: OfferInterval) =>
+          formatEuros(language, tierPrices(Offer.SUPPORTER, interval)[0] ?? 0);
+        return buildSupportLetterEmail({
+          ...base,
+          activityCount,
+          coveragePercent: funding.tiers?.[0] ?? null,
+          nextYear: year + 1,
+          yearPrice: price(OfferInterval.YEAR),
+          // Named only once it can be paid
+          oncePrice: this.stripe.sellsOncePayment
+            ? price(OfferInterval.ONCE)
+            : null,
+          subscriptionUrl: link(
+            `${appUrl}/dashboard/settings?tab=subscription&source=support_letter`,
+          ),
+        });
+      }
 
       case LifecycleEmailKind.SUPPORTER_ONCE_ENDING:
       case LifecycleEmailKind.SUPPORTER_ONCE_ENDED: {

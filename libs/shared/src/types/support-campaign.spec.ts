@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  owedSupportLetter,
   showsSupportCampaignBanner,
   supportCampaignLastDaysFrom,
   supportCampaignPhase,
   supportCampaignWindow,
+  supportLetterDue,
+  supportLetterFrom,
 } from './support-campaign';
 
 const DECEMBER = { start: '2026-12-01', end: '2026-12-31' };
@@ -88,5 +91,68 @@ describe('showsSupportCampaignBanner', () => {
     expect(
       showsSupportCampaignBanner(nextYear, '2027-12-02', '2026-12-29'),
     ).toBe(true);
+  });
+});
+
+describe('the letter of a campaign', () => {
+  it('comes two weeks into the campaign, until it ends', () => {
+    expect(supportLetterFrom(DECEMBER)).toBe('2026-12-15');
+    expect(supportLetterDue(DECEMBER, '2026-12-14')).toBe(false);
+    expect(supportLetterDue(DECEMBER, '2026-12-15')).toBe(true);
+    expect(supportLetterDue(DECEMBER, '2026-12-31')).toBe(true);
+    expect(supportLetterDue(DECEMBER, '2027-01-01')).toBe(false);
+    expect(supportLetterDue(null, '2026-12-20')).toBe(false);
+  });
+
+  it('never comes in a campaign shorter than two weeks', () => {
+    const short = { start: '2026-12-20', end: '2026-12-31' };
+    expect(supportLetterFrom(short)).toBeNull();
+    expect(supportLetterDue(short, '2026-12-31')).toBe(false);
+  });
+
+  const account = (createdOn: string, letterSeenOn: string | null = null) => ({
+    createdOn,
+    letterSeenOn,
+  });
+
+  it('is for accounts of thirty days or more', () => {
+    // Thirty days before 15 December is 15 November
+    expect(
+      owedSupportLetter(DECEMBER, '2026-12-15', account('2026-11-15')),
+    ).toBe(true);
+    expect(
+      owedSupportLetter(DECEMBER, '2026-12-15', account('2026-11-16')),
+    ).toBe(false);
+    // The account ages into it before the campaign ends
+    expect(
+      owedSupportLetter(DECEMBER, '2026-12-16', account('2026-11-16')),
+    ).toBe(true);
+  });
+
+  it('is shown once a campaign, and again the year after', () => {
+    expect(
+      owedSupportLetter(
+        DECEMBER,
+        '2026-12-20',
+        account('2026-01-01', '2026-12-15'),
+      ),
+    ).toBe(false);
+    const nextYear = { start: '2027-12-01', end: '2027-12-31' };
+    expect(
+      owedSupportLetter(
+        nextYear,
+        '2027-12-15',
+        account('2026-01-01', '2026-12-15'),
+      ),
+    ).toBe(true);
+  });
+
+  it('is not owed before its day, or without a campaign', () => {
+    expect(
+      owedSupportLetter(DECEMBER, '2026-12-10', account('2026-01-01')),
+    ).toBe(false);
+    expect(owedSupportLetter(null, '2026-12-20', account('2026-01-01'))).toBe(
+      false,
+    );
   });
 });

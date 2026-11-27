@@ -20,6 +20,15 @@ export interface SupportCampaignWindow {
  */
 export const SUPPORT_CAMPAIGN_LAST_DAYS = 4;
 
+/**
+ * Days into a campaign when its letter comes, in the app and by email: the
+ * 15th for a campaign that starts on the 1st.
+ */
+export const SUPPORT_LETTER_AFTER_DAYS = 14;
+
+/** The letter is for people who know the app: accounts at least this old */
+export const SUPPORT_LETTER_MIN_ACCOUNT_AGE_DAYS = 30;
+
 export const supportCampaignPhaseSchema = z.enum(['running', 'last-days']);
 export type SupportCampaignPhase = z.infer<typeof supportCampaignPhaseSchema>;
 
@@ -54,6 +63,55 @@ export function supportCampaignLastDaysFrom(
     .slice(0, 10);
   // A campaign shorter than its last days has no first part
   return from < window.start ? window.start : from;
+}
+
+/** The first local day of the campaign's letter; null for a shorter campaign */
+export function supportLetterFrom(
+  window: SupportCampaignWindow,
+): string | null {
+  const from = new Date(
+    Date.parse(`${window.start}T00:00:00Z`) +
+      SUPPORT_LETTER_AFTER_DAYS * 24 * 60 * 60 * 1000,
+  )
+    .toISOString()
+    .slice(0, 10);
+  return from > window.end ? null : from;
+}
+
+/** Whether the campaign's letter is out on a local day, until the campaign ends */
+export function supportLetterDue(
+  window: SupportCampaignWindow | null,
+  today: string,
+): boolean {
+  if (!window) return false;
+  const from = supportLetterFrom(window);
+  return from !== null && today >= from && today <= window.end;
+}
+
+/**
+ * Whether someone is still to be shown the letter of this campaign: old
+ * enough an account, and not seen it since the campaign began (a letter
+ * seen during an earlier campaign does not count).
+ */
+export function owedSupportLetter(
+  window: SupportCampaignWindow | null,
+  today: string,
+  account: {
+    /** Local day the account was created */
+    createdOn: string;
+    /** Local day the letter was last seen; null: never */
+    letterSeenOn: string | null;
+  },
+): boolean {
+  if (!window || !supportLetterDue(window, today)) return false;
+  const oldEnough = new Date(
+    Date.parse(`${today}T00:00:00Z`) -
+      SUPPORT_LETTER_MIN_ACCOUNT_AGE_DAYS * 24 * 60 * 60 * 1000,
+  )
+    .toISOString()
+    .slice(0, 10);
+  if (account.createdOn > oldEnough) return false;
+  return account.letterSeenOn === null || account.letterSeenOn < window.start;
 }
 
 /** Where the campaign stands on a local day; null outside of it. */
@@ -94,6 +152,18 @@ export const supportCampaignDtoSchema = z.object({
   coveragePercent: z.number().int().min(0).max(100).nullable(),
   /** The dashboard banner shows: not closed, or closed before the last days */
   banner: z.boolean(),
+  /**
+   * The campaign's letter, to show once in full screen: set from the day it
+   * is out, for an account old enough that has not seen it. Null otherwise.
+   */
+  letter: z
+    .object({
+      /** Activities of the user this calendar year, as their time zone has it */
+      activities: z.number().int().min(0),
+      /** The year the letter asks for: the one after the campaign's */
+      nextYear: z.number().int(),
+    })
+    .nullable(),
 });
 
 export type SupportCampaignDto = z.infer<typeof supportCampaignDtoSchema>;

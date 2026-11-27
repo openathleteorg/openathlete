@@ -489,6 +489,7 @@ export class UserService {
         supportCampaignDismissedAt: data.supportCampaignDismissed
           ? new Date()
           : undefined,
+        supportLetterSeenAt: data.supportLetterSeen ? new Date() : undefined,
         yearReviewSeenAt: data.yearReviewSeen ? new Date() : undefined,
         emailTips: data.emailTips,
         emailRecap: data.emailRecap,

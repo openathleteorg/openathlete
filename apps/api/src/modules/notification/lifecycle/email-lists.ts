@@ -22,6 +22,9 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   // About a payment they made: its end, which the terms promise to announce
   SUPPORTER_ONCE_ENDING: null,
   SUPPORTER_ONCE_ENDED: null,
+  // To those who asked for news; the recap's subscribers may get it too,
+  // from their own list (the email then says which: NextEmail.list)
+  SUPPORT_LETTER: 'news',
 };
 
 /** Why the person gets the emails of a list, at their foot */

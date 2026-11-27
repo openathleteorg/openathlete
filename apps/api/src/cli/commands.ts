@@ -16,7 +16,10 @@ export const USAGE = `Usage: openathlete <command>
   sync-resend-contacts        Add the people who agreed to receive news to the
                               Resend segment (safe to run again)
   garmin-backfill             Ask Garmin to resend the last 30 days of activities
-                              of every connected account (the worker imports them)`;
+                              of every connected account (the worker imports them)
+  campaign-preview <email>    What this account sees of the support campaign
+                              today (banner, letter in the app and by email),
+                              and why not when it sees nothing`;
 
 export interface CliDeps {
   prisma: PrismaService;
@@ -24,6 +27,8 @@ export interface CliDeps {
   accountDeletion: AccountDeletionService;
   resendContacts: ResendContactsService;
   appUrl: string;
+  /** What an account sees of the support campaign, line by line */
+  campaignPreview: (userId: number) => Promise<string[]>;
   /** Queues the historical import of these provider accounts */
   queueFullImports: (providerAccountIds: number[]) => Promise<void>;
   /** The whole standard input */
@@ -190,6 +195,14 @@ export async function runCommand(
       out(
         `Backfill queued for ${accounts.length} Garmin account${accounts.length === 1 ? '' : 's'}`,
       );
+      return 0;
+    }
+
+    case 'campaign-preview': {
+      const user = await findUser();
+      if (!user) return 1;
+      out(user.email);
+      for (const line of await deps.campaignPreview(user.userId)) out(line);
       return 0;
     }
 

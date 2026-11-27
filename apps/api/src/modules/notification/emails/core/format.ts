@@ -21,6 +21,15 @@ export function formatNumber(
   }).format(value);
 }
 
+/** A price in euros from cents, without decimals when there are none: 50 € */
+export function formatEuros(language: EmailLanguage, cents: number) {
+  return new Intl.NumberFormat(locales[language], {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: cents % 100 ? 2 : 0,
+  }).format(cents / 100);
+}
+
 /** Meters as kilometers: one decimal under 100 km, none above */
 export function formatKm(language: EmailLanguage, meters: number) {
   const km = meters / 1000;

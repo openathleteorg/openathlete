@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiEnvSchemaType, TERMS_OF_SALE_VERSION } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { StripeService } from 'src/modules/subscription/services/stripe.service';
 import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import {
@@ -29,6 +30,8 @@ describe('lifecycle emails (PostgreSQL)', () => {
   let failNext: boolean;
   let env: Partial<ApiEnvSchemaType>;
   let scheduler: LifecycleEmailScheduler;
+  /** Whether Stripe has the price of a one-time payment */
+  let stripe: { sellsOncePayment: boolean };
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -48,6 +51,7 @@ describe('lifecycle emails (PostgreSQL)', () => {
     );
     sent = [];
     failNext = false;
+    stripe = { sellsOncePayment: false };
     env = {
       EMAIL_SIGNATURE: 'Tristan',
       APP_URL: 'https://app.example',
@@ -73,6 +77,7 @@ describe('lifecycle emails (PostgreSQL)', () => {
       transport,
       config,
       new TransparencyService(prisma, config),
+      stripe as unknown as StripeService,
     );
   });
 
@@ -446,5 +451,183 @@ describe('lifecycle emails (PostgreSQL)', () => {
     expect(
       await scheduler.sendLifecycleEmails(new Date(after.getTime() + 3 * DAY)),
     ).toBe(0);
+  });
+
+  describe('the letter of the support campaign', () => {
+    // A Tuesday, the day the letter of a December campaign comes
+    const LETTER_DAY = new Date('2026-12-15T10:00:00Z');
+    const old = () => createUser({ createdAt: ago(400 * DAY) });
+    const withNews = (userId: number) =>
+      prisma.user.update({
+        where: { userId },
+        data: { emailNewsConsentAt: ago(100 * DAY) },
+      });
+    const letters = () =>
+      prisma.lifecycleEmail.findMany({
+        where: { kind: 'SUPPORT_LETTER' },
+        orderBy: { userId: 'asc' },
+        select: { userId: true, ref: true },
+      });
+
+    beforeEach(() => {
+      env.STRIPE_SECRET_KEY = 'sk_test';
+      env.SUPPORT_CAMPAIGN_START = '2026-12-01';
+      env.SUPPORT_CAMPAIGN_END = '2026-12-31';
+      env.TRANSPARENCY_TIER_1_EUR = 100;
+      env.TRANSPARENCY_TIER_2_EUR = 300;
+      env.TRANSPARENCY_TIER_3_EUR = 600;
+      env.TRANSPARENCY_TIER_4_EUR = 1000;
+    });
+
+    it('goes once to those who asked for news, with their year and the costs covered', async () => {
+      const reader = await old();
+      await withNews(reader.userId);
+      await addActivity(
+        reader.athlete!.athleteId,
+        new Date('2026-06-01T08:00:00Z'),
+        10_000,
+      );
+      await addActivity(
+        reader.athlete!.athleteId,
+        new Date('2026-09-01T08:00:00Z'),
+        12_000,
+      );
+      // Last year's does not count
+      await addActivity(
+        reader.athlete!.athleteId,
+        new Date('2025-12-30T08:00:00Z'),
+        8_000,
+      );
+      // Someone pays: 8 euros a month, VAT included, of 100 to cover
+      const supporter = await old();
+      await withNews(supporter.userId);
+      await prisma.subscription.create({
+        data: {
+          userId: supporter.userId,
+          plan: 'SUPPORTER',
+          status: 'active',
+          provider: 'stripe',
+          billingInterval: 'month',
+          amountCents: 800,
+        },
+      });
+
+      // The day before, nothing
+      expect(
+        await scheduler.sendLifecycleEmails(new Date('2026-12-14T10:00:00Z')),
+      ).toBe(0);
+      expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(1);
+
+      const [letter] = sent;
+      expect(letter.subject).toBe('Why OpenAthlete will never show you an ad');
+      expect(letter.text).toContain('Hi Ana,');
+      expect(letter.text).toContain('synced 2 of your activities');
+      expect(letter.text).toContain('Today they cover 6% of the costs.');
+      expect(letter.text).toContain('stay independent in 2027');
+      // The one-time payment is not named while it cannot be paid
+      expect(letter.text).toContain('€50 for the year.');
+      expect(letter.text).not.toContain('just once');
+      expect(letter.text).toContain('source=support_letter');
+      expect(letter.text).toContain(
+        'You get this email once a year because you use OpenAthlete.',
+      );
+      expect(letter.headers?.['List-Unsubscribe']).toContain(
+        '/emails/unsubscribe?token=',
+      );
+      expect(await letters()).toEqual([{ userId: reader.userId, ref: '2026' }]);
+
+      // Once a campaign
+      expect(
+        await scheduler.sendLifecycleEmails(
+          new Date(LETTER_DAY.getTime() + 3 * DAY),
+        ),
+      ).toBe(0);
+    });
+
+    it('names the one-time payment once Stripe can take it', async () => {
+      stripe.sellsOncePayment = true;
+      const reader = await old();
+      await withNews(reader.userId);
+
+      expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(1);
+      expect(sent[0].text).toContain(
+        '€50 for the year, or €50 just once, with no subscription.',
+      );
+      // No activity this year: the sentence about them is left out
+      expect(sent[0].text).not.toContain('synced');
+    });
+
+    it('goes to the recap subscribers too, only when the instance says so', async () => {
+      // On the recap by default, never asked for news
+      const reader = await old();
+
+      expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(0);
+
+      env.SUPPORT_LETTER_INCLUDE_RECAP = true;
+      expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(1);
+      expect(await letters()).toEqual([{ userId: reader.userId, ref: '2026' }]);
+      // Its unsubscribe link is the recap's
+      const token = /token=([^>&\s]+)/.exec(
+        sent[0].headers?.['List-Unsubscribe'] ?? '',
+      )?.[1];
+      expect(token?.split('.')[1]).toBe('recap');
+    });
+
+    it('is not for recent accounts, the unsubscribed, or whoever has Supporter rights', async () => {
+      env.SUPPORT_LETTER_INCLUDE_RECAP = true;
+      // Three weeks old
+      const recent = await createUser({
+        createdAt: new Date(LETTER_DAY.getTime() - 21 * DAY),
+      });
+      await withNews(recent.userId);
+      // Off both lists
+      const quiet = await old();
+      await prisma.user.update({
+        where: { userId: quiet.userId },
+        data: { emailRecap: false },
+      });
+      // Paid once, running; and a subscription set to end, not over yet
+      const once = await old();
+      await withNews(once.userId);
+      await prisma.subscription.create({
+        data: {
+          userId: once.userId,
+          plan: 'SUPPORTER',
+          status: 'active',
+          provider: 'stripe',
+          billingInterval: 'once',
+          currentPeriodStart: new Date('2026-11-01T00:00:00Z'),
+          currentPeriodEnd: new Date('2027-11-01T00:00:00Z'),
+        },
+      });
+      const leaving = await old();
+      await withNews(leaving.userId);
+      await prisma.subscription.create({
+        data: {
+          userId: leaving.userId,
+          plan: 'SUPPORTER',
+          status: 'active',
+          provider: 'stripe',
+          billingInterval: 'month',
+          cancelAtPeriodEnd: true,
+          // Long enough ago for the email about the cancellation
+          updatedAt: new Date('2026-09-01T00:00:00Z'),
+        },
+      });
+
+      expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(0);
+      expect(await letters()).toEqual([]);
+    });
+
+    it('is silent without a campaign, and on an instance without billing', async () => {
+      const reader = await old();
+      await withNews(reader.userId);
+
+      env.SUPPORT_CAMPAIGN_END = undefined;
+      expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(0);
+      env.SUPPORT_CAMPAIGN_END = '2026-12-31';
+      env.STRIPE_SECRET_KEY = undefined;
+      expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(0);
+    });
   });
 });
