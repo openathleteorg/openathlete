@@ -1,46 +1,12 @@
-import { type Page, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { importRecentRun } from '../../support/activities';
 import { createAthlete } from '../../support/api';
 import { signIn } from '../../support/browser';
 import { trackPageProblems } from '../../support/page-health';
+import { fakeToday, reviewYear } from '../../support/year-review';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-
-const DAY_MS = 24 * 3600 * 1000;
-
-/**
- * Moves today's date, as `new Date()` reads it, to `day`. Date.now() keeps
- * the real time: the app checks its tokens against it, and a whole clock
- * moved a month ahead would find them expired and sign out.
- */
-async function fakeToday(page: Page, day: string) {
-  await page.addInitScript((target) => {
-    const RealDate = Date;
-    const shift = new RealDate(target).getTime() - RealDate.now();
-    window.Date = new Proxy(RealDate, {
-      construct: (target, args: unknown[]) =>
-        args.length === 0
-          ? new target(RealDate.now() + shift)
-          : Reflect.construct(target, args),
-    });
-  }, day);
-}
-
-/**
- * The year the runs land in, and how many days ago to import them: in the
- * first days of January they go to the year that just ended, so the review
- * always has its 10 activities.
- */
-function reviewYear() {
-  const now = new Date();
-  const dayOfYear = Math.floor(
-    (now.getTime() - Date.UTC(now.getUTCFullYear(), 0, 1)) / DAY_MS,
-  );
-  return dayOfYear > 12
-    ? { year: now.getUTCFullYear(), firstDaysAgo: 1 }
-    : { year: now.getUTCFullYear() - 1, firstDaysAgo: dayOfYear + 1 };
-}
 
 test('announces the year review in December, then keeps it in the sidebar', async ({
   page,
@@ -65,6 +31,14 @@ test('announces the year review in December, then keeps it in the sidebar', asyn
   await expect(story).toBeVisible();
   await expect(story.getByText('Camille').first()).toBeVisible();
   await story.getByRole('button', { name: 'Next' }).click();
+  // Nothing is sold here: the story ends on the card to share, without a
+  // word about Supporter
+  for (let i = 0; i < 14; i++) await page.keyboard.press('ArrowRight');
+  await expect(story.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(
+    story.getByRole('button', { name: 'Share my year' }),
+  ).toBeVisible();
+  await expect(story.getByText('Supporter')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(story).toBeHidden();
 

@@ -11,6 +11,8 @@ import { SupporterNudgeSource } from './use-supporter-nudge';
 interface P {
   source: SupporterNudgeSource;
   children: React.ReactNode;
+  /** The link's words; "Become a Supporter" unless given */
+  cta?: string;
   className?: string;
 }
 
@@ -18,7 +20,7 @@ interface P {
  * One quiet line under something the app just did well, pointing to the
  * Supporter offer. Shown through useSupporterNudge, so rarely.
  */
-export function SupporterNudge({ source, children, className }: P) {
+export function SupporterNudge({ source, children, cta, className }: P) {
   const posthog = usePostHog();
   return (
     <div
@@ -32,7 +34,8 @@ export function SupporterNudge({ source, children, className }: P) {
       <p>
         {children}{' '}
         <Link
-          to={`${getPath(['dashboard', 'settings'])}?tab=subscription`}
+          // The offer remembers where it was reached from, for the funnels
+          to={`${getPath(['dashboard', 'settings'])}?tab=subscription&source=${source}`}
           onClick={() =>
             posthog?.capture(AnalyticsEvent.supporter_nudge_clicked, {
               source,
@@ -40,7 +43,7 @@ export function SupporterNudge({ source, children, className }: P) {
           }
           className="font-medium text-foreground underline underline-offset-4"
         >
-          {m.supporter_cta()}
+          {cta ?? m.supporter_cta()}
         </Link>
       </p>
     </div>

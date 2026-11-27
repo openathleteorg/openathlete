@@ -14,6 +14,7 @@ import {
 } from '@openathlete/shared';
 
 import { SupporterNudge } from './supporter-nudge';
+import { useSetRecentRecord } from './use-set-recent-record';
 import { useSupporterNudge } from './use-supporter-nudge';
 
 /** The AI writes its analysis of new activities only */
@@ -26,8 +27,8 @@ interface P {
 
 /**
  * At most one Supporter mention on an activity of one's own: congratulations
- * after a race, or else, where the AI analysis would be, what Supporter
- * would have written.
+ * after a race, a word under a new record (ActivityRecordNudge), or else,
+ * where the AI analysis would be, what Supporter would have written.
  */
 export function ActivitySupporterNudge({ event, isMyActivity }: P) {
   const race = useSupporterNudge(
@@ -37,12 +38,27 @@ export function ActivitySupporterNudge({ event, isMyActivity }: P) {
   );
   if (race) {
     return (
-      <SupporterNudge source="race_activity" className="col-span-2">
+      <SupporterNudge
+        source="race_activity"
+        cta={m.supporter_nudge_cta()}
+        className="col-span-2"
+      >
         {m.supporter_nudge_race()}
       </SupporterNudge>
     );
   }
   if (!isMyActivity || event.isRace) return null;
+  return <AiPreviewUnlessRecord event={event} />;
+}
+
+/**
+ * A record comes before the AI preview: its word shows under the records,
+ * and one mention per activity is enough.
+ */
+function AiPreviewUnlessRecord({ event }: { event: ActivityEvent }) {
+  const setRecord = useSetRecentRecord({ event, isMyActivity: true });
+  // Still loading counts as a record: the preview must not take its place
+  if (setRecord !== false) return null;
   return <ActivityAiPreview event={event} />;
 }
 
