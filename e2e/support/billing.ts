@@ -67,7 +67,7 @@ export function setPlan(
   const sql = `
     INSERT INTO subscription (user_id, plan, status, provider, billing_interval,
       amount_cents, current_period_start, current_period_end, legacy_coaching,
-      updated_at)
+      stripe_customer_id, updated_at)
     SELECT user_id, '${PLANS[plan]}', 'active',
       ${paid ? "'stripe'" : 'NULL'},
       ${once ? "'once'" : paid ? "'month'" : 'NULL'},
@@ -79,7 +79,9 @@ export function setPlan(
           : paid
             ? "now() + interval '30 days'"
             : 'NULL'
-      }, ${paid && legacyCoaching}, now()
+      }, ${paid && legacyCoaching},
+      -- Paid through Stripe: the account has its Stripe customer
+      ${paid ? "'cus_e2e_' || user_id" : 'NULL'}, now()
     FROM "user" WHERE email = ${quoted(email)}
     ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan,
       status = EXCLUDED.status, provider = EXCLUDED.provider,
@@ -87,7 +89,8 @@ export function setPlan(
       amount_cents = EXCLUDED.amount_cents,
       current_period_start = EXCLUDED.current_period_start,
       current_period_end = EXCLUDED.current_period_end,
-      legacy_coaching = EXCLUDED.legacy_coaching, updated_at = now();`;
+      legacy_coaching = EXCLUDED.legacy_coaching,
+      stripe_customer_id = EXCLUDED.stripe_customer_id, updated_at = now();`;
   runSql(sql);
 }
 
