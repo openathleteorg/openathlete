@@ -12,6 +12,7 @@ import {
   CoachTrialButton,
   CoachTrialDialog,
 } from './coach-trial';
+import { MigrationHelp } from './migration-help';
 
 type Trial = { status: string; endsAt: Date | null; unseen: boolean };
 
@@ -107,6 +108,26 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = '';
+});
+
+describe('MigrationHelp', () => {
+  it('offers help to move on the web, by email', async () => {
+    await render(<MigrationHelp />);
+    expect(
+      container.querySelector('[data-migration-help] a')?.getAttribute('href'),
+    ).toMatch(
+      /^mailto:contact@openathlete\.org\?subject=coach_migration_help_subject/,
+    );
+  });
+
+  it.each(['app-store', 'play-store'] as const)(
+    'says nothing of moving in the %s app',
+    async (channel) => {
+      mocks.channel.mockReturnValue(channel);
+      await render(<MigrationHelp />);
+      expect(container.textContent).toBe('');
+    },
+  );
 });
 
 describe('CoachOffer', () => {

@@ -205,6 +205,36 @@ test('after the trial the athletes stay, the next one is refused, and the paywal
   });
 });
 
+test('a coach who pays during the trial is told nothing is due before its end', async ({
+  page,
+  request,
+}) => {
+  const coach = await coachWith(request, 6);
+  setCoachTrial(coach.email, { endsInDays: 20 });
+  try {
+    await signIn(page, coach);
+    await withCoachPrices(page);
+    const sent = await interceptCheckout(page);
+    await page.goto('/dashboard/settings?tab=subscription');
+
+    // The trial already gives the Supporter perks: no Supporter offer
+    await expect(page.locator('[data-coach-offer]')).toBeVisible();
+    await expect(page.locator('[data-supporter-offer]')).toHaveCount(0);
+    const offer = page.locator('[data-coach-offer]');
+    await expect(offer.locator('[data-coach-no-charge]')).toContainText(
+      'Nothing to pay before',
+    );
+
+    await offer.locator('#coach-terms').click();
+    await offer.locator('[data-coach-subscribe]').click();
+    // On to the payment page, whose subscription starts when the trial ends
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ offer: 'COACH', acceptTerms: true });
+  } finally {
+    setPlan(coach.email, 'free');
+  }
+});
+
 test('a coach starts the trial from the dashboard, which counts the free athletes', async ({
   page,
   request,

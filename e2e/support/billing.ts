@@ -150,6 +150,24 @@ export function setClubPlan(
 }
 
 /**
+ * Fills a club with `count` athletes made for it, straight in the stack's
+ * database: what dozens of sign-ups through the join link would do.
+ */
+export function addClubAthletes(clubId: number, count: number): void {
+  const id = Math.trunc(clubId);
+  runSql(`
+    WITH made AS (
+      INSERT INTO "user" (email, password, first_name, last_name, roles, updated_at)
+      SELECT 'e2e-club-' || ${id} || '-' || i || '-' || floor(random() * 1e9)::bigint || '@example.com',
+        'x', 'Member', i::text, ARRAY['ATHLETE']::"user_role"[], now()
+      FROM generate_series(1, ${Math.trunc(count)}) i
+      RETURNING user_id
+    )
+    INSERT INTO club_member (club_id, user_id, role, updated_at)
+    SELECT ${id}, user_id, 'ATHLETE', now() FROM made;`);
+}
+
+/**
  * Makes a test account as old as one created `days` ago: what is kept for
  * accounts that know the app is not for one created by the test itself.
  */

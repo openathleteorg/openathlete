@@ -309,7 +309,10 @@ function StripeSupporterOffer({
   };
 
   return (
-    <div className={cn('space-y-5 rounded-lg border p-5', className)}>
+    <div
+      data-supporter-offer
+      className={cn('space-y-5 rounded-lg border p-5', className)}
+    >
       {!feature && <OfferHeader />}
       <SupporterPerks intro={!feature} />
       <div className="space-y-2">
@@ -548,7 +551,10 @@ function StoreSupporterOffer({
   };
 
   return (
-    <div className={cn('space-y-5 rounded-lg border p-5', className)}>
+    <div
+      data-supporter-offer
+      className={cn('space-y-5 rounded-lg border p-5', className)}
+    >
       {!feature && <OfferHeader />}
       <SupporterPerks intro={!feature} />
       <div className="space-y-2">
