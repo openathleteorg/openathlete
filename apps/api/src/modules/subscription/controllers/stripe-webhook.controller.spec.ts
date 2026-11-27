@@ -58,6 +58,8 @@ function setup(event: {
     } as never,
     { emit } as never,
     { get: () => 'https://app.test' } as never,
+    // None of these events is a club's
+    { isClubPlan: jest.fn().mockResolvedValue(false) } as never,
     analytics as never,
   );
   return {

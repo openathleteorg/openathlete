@@ -106,8 +106,47 @@ export const clubDetailSchema = clubSummarySchema.extend({
       maxStaff: z.number().int().nullable(),
     })
     .nullable(),
+  /**
+   * The Club plan as the club's owner manages it. Null for everyone else,
+   * and where nothing is sold.
+   */
+  billing: z
+    .object({
+      /** Stripe has the plan's price: it can be paid online */
+      purchasable: z.boolean(),
+      /** Paid online: invoices, payment method and cancellation in the app */
+      online: z.boolean(),
+      /** When the plan renews, or ends when it will not; null without one */
+      currentPeriodEnd: z.coerce.date().nullable(),
+      cancelAtPeriodEnd: z.boolean(),
+      /** The last payment failed, and Stripe is trying again */
+      pastDue: z.boolean(),
+    })
+    .nullable(),
 });
 export type ClubDetailDto = z.infer<typeof clubDetailSchema>;
+
+/** Starts the payment of the Club plan, by the club's owner */
+export const clubPlanCheckoutSchema = z.object({
+  /**
+   * The terms of sale, and the plan starting at once. Required unless the
+   * payment page asks for it (termsAtCheckout).
+   */
+  acceptTerms: z.literal(true).optional(),
+  successUrl: z.string().url(),
+  cancelUrl: z.string().url(),
+});
+export type ClubPlanCheckoutDto = z.infer<typeof clubPlanCheckoutSchema>;
+
+/** Opens the Stripe pages of the club: invoices and payment method */
+export const clubPlanPortalSchema = z.object({
+  returnUrl: z.string().url(),
+});
+export type ClubPlanPortalDto = z.infer<typeof clubPlanPortalSchema>;
+
+/** A Stripe page to send the owner to */
+export const clubPlanUrlSchema = z.object({ url: z.string().url() });
+export type ClubPlanUrlDto = z.infer<typeof clubPlanUrlSchema>;
 
 export const updateClubMemberDtoSchema = z.object({
   /** OWNER moves through a transfer, never through a role change */

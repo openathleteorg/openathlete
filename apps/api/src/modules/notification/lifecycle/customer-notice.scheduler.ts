@@ -5,6 +5,7 @@ import { Cron } from '@nestjs/schedule';
 import {
   BillingInterval,
   BillingProvider,
+  ClubRole,
   LifecycleEmailKind,
   Prisma,
   SubscriptionPlan,
@@ -12,6 +13,7 @@ import {
 } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
+  CLUB_PLAN_PRICE_CENTS,
   EmailLanguage,
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
@@ -89,6 +91,7 @@ export class CustomerNoticeScheduler {
     try {
       const sent =
         (await this.sendRenewalNotices(now)) +
+        (await this.sendClubRenewalNotices(now)) +
         (await this.sendTermsNotices(now));
       if (sent > 0) this.logger.log(`Sent ${sent} customer notices`);
       return sent;
@@ -162,6 +165,84 @@ export class CustomerNoticeScheduler {
             // Opens the cancellation on the subscription page
             cancelUrl: link(
               `${this.appUrl()}/dashboard/settings?tab=subscription&cancel=1`,
+            ),
+          }),
+      );
+      if (ok) sent++;
+    }
+    return sent;
+  }
+
+  /**
+   * The same notice for the Club plan of a club, paid online once a year:
+   * to the club's owner, who alone can stop it. An association is owed it
+   * like a consumer is.
+   */
+  async sendClubRenewalNotices(now: Date): Promise<number> {
+    const renewing = await this.prisma.clubSubscription.findMany({
+      where: {
+        // Paid online: a plan granted by hand renews nothing
+        stripeSubscriptionId: { not: null },
+        status: {
+          in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
+        },
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: {
+          gt: now,
+          lte: new Date(now.getTime() + RENEWAL_NOTICE_DAYS * DAY),
+        },
+      },
+      select: {
+        clubId: true,
+        currentPeriodEnd: true,
+        club: {
+          select: {
+            name: true,
+            members: {
+              where: { role: ClubRole.OWNER },
+              select: {
+                user: {
+                  select: {
+                    userId: true,
+                    email: true,
+                    firstName: true,
+                    language: true,
+                    lifecycleEmails: {
+                      where: {
+                        kind: LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE,
+                      },
+                      select: { ref: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    let sent = 0;
+    for (const { clubId, currentPeriodEnd: renewsAt, club } of renewing) {
+      const owner = club.members[0]?.user;
+      if (!renewsAt || !owner) continue;
+      // One notice per club and renewal; a new owner gets their own
+      const ref = `club-${clubId}:${renewalRef(renewsAt)}`;
+      if (owner.lifecycleEmails.some((email) => email.ref === ref)) continue;
+      const ok = await this.send(
+        owner,
+        LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE,
+        ref,
+        now,
+        (base, link) =>
+          buildRenewalNoticeEmail({
+            ...base,
+            plan: `Club (${club.name})`,
+            renewsOn: renewsAt,
+            price: formatEuros(base.language, CLUB_PLAN_PRICE_CENTS),
+            club: true,
+            cancelUrl: link(
+              `${this.appUrl()}/dashboard/settings?tab=clubs&club=${clubId}&cancel=1`,
             ),
           }),
       );

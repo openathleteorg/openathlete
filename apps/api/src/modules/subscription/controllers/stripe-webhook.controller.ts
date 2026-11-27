@@ -31,7 +31,12 @@ import {
 } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { ONCE_PAYMENT_KIND, StripeService } from '../services/stripe.service';
+import { ClubPlanService } from '../services/club-plan.service';
+import {
+  CLUB_PLAN_KIND,
+  ONCE_PAYMENT_KIND,
+  StripeService,
+} from '../services/stripe.service';
 import {
   OFFER_OF_PLAN,
   SubscriptionService,
@@ -54,6 +59,7 @@ export class StripeWebhookController {
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
+    private readonly clubPlans: ClubPlanService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -70,7 +76,8 @@ export class StripeWebhookController {
       '- `checkout.session.completed` in payment mode, and `checkout.session.async_payment_succeeded`: a one-time Supporter payment, once paid, adds its months to the user. Each session counts once.\n' +
       '- `checkout.session.async_payment_failed`: reports the bank debit of a one-time payment that did not settle.\n' +
       '- `charge.refunded`: a one-time payment refunded in full loses its months; a partial refund changes nothing.\n' +
-      '- `invoice.paid`: Logs payment confirmation.\n\n' +
+      '- `invoice.paid`: Logs payment confirmation.\n' +
+      "- The same events for a club's Club plan (session and subscription marked `club_plan`) save the plan of the club, not a subscription of the member who paid.\n\n" +
       '**Security:** The endpoint verifies the Stripe signature header to ensure requests are authentic. Invalid signatures are rejected and logged. The endpoint returns 200 OK to acknowledge receipt, even if the event type is unhandled, to prevent Stripe from retrying the webhook.',
   })
   @ApiHeader({
@@ -219,6 +226,11 @@ export class StripeWebhookController {
     /** When Stripe saw the checkout complete, in seconds */
     eventCreated: number,
   ) {
+    // Paid by a club, for the club: never a subscription of who paid
+    if (session.metadata?.kind === CLUB_PLAN_KIND) {
+      await this.clubPlans.checkoutCompleted(session, eventId, eventCreated);
+      return;
+    }
     const once =
       session.mode === 'payment' &&
       session.metadata?.kind === ONCE_PAYMENT_KIND;
@@ -432,6 +444,10 @@ export class StripeWebhookController {
     subscription: Stripe.Subscription,
     eventId: string,
   ) {
+    if (await this.clubPlans.isClubPlan(subscription)) {
+      await this.clubPlans.subscriptionChanged(subscription, eventId);
+      return;
+    }
     try {
       const previous = await this.prisma.subscription.findUnique({
         where: { stripeSubscriptionId: subscription.id },
@@ -493,6 +509,10 @@ export class StripeWebhookController {
     subscription: Stripe.Subscription,
     eventId: string,
   ) {
+    if (await this.clubPlans.isClubPlan(subscription)) {
+      await this.clubPlans.subscriptionChanged(subscription, eventId);
+      return;
+    }
     try {
       const ended =
         await this.subscriptionService.updateSubscriptionFromWebhook(

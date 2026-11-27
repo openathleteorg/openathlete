@@ -31,6 +31,9 @@ import {
   ClubJoinLinksDto,
   ClubJoinTokenParamsDto,
   ClubMemberParamsDto,
+  ClubPlanCheckoutDto,
+  ClubPlanPortalDto,
+  ClubPlanUrlDto,
   ClubSummaryDto,
   CreateClubDto,
   InviteToClubDto,
@@ -46,6 +49,8 @@ import {
   clubJoinCodeParamsSchema,
   clubJoinTokenParamsSchema,
   clubMemberParamsSchema,
+  clubPlanCheckoutSchema,
+  clubPlanPortalSchema,
   createClubDtoSchema,
   inviteToClubDtoSchema,
   rotateClubJoinLinkDtoSchema,
@@ -59,6 +64,7 @@ import { RATE_LIMITS } from 'src/common/security/rate-limits';
 import { JwtUser } from 'src/modules/auth/decorators';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { UserTypeGuard } from 'src/modules/auth/guards';
+import { ClubPlanService } from 'src/modules/subscription/services/club-plan.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { ClubInvitationService } from './club-invitation.service';
@@ -82,14 +88,19 @@ export class ClubController {
     private readonly invitations: ClubInvitationService,
     private readonly sessions: ClubSessionService,
     private readonly features: FeatureAccessService,
+    private readonly plans: ClubPlanService,
   ) {}
 
   /** The club with its members against the limits of its plan */
   private async withOpenness(club: ClubDetailCore): Promise<ClubDetailDto> {
-    const capacity = await this.features.clubCapacity(club.clubId);
+    const [capacity, billing] = await Promise.all([
+      this.features.clubCapacity(club.clubId),
+      this.plans.billingOf(club.clubId, club.role),
+    ]);
     return {
       ...club,
       capacity,
+      billing,
       // Read by the apps installed before the limits
       acceptsMembers:
         capacity === null ||
@@ -167,8 +178,81 @@ export class ClubController {
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
   ): Promise<void> {
     await this.clubs.requireOwner(user.userId, params.clubId);
+    // Billing first: if Stripe fails, the club is kept and can be deleted
+    // again, instead of being gone and still paid for
+    await this.plans.stopBilling(params.clubId);
     await this.sessions.stopAll(params.clubId);
     await this.clubs.delete(user.userId, params.clubId);
+  }
+
+  @Post(':clubId/subscription/checkout')
+  @ApiOperation({
+    summary: 'Start the payment of the Club plan (owner)',
+    description:
+      'Returns the Stripe payment page of the Club plan for this club: one year, renewed each year, by card or SEPA debit, invoiced to the club. Requires acceptTerms unless the payment page asks for the terms. 409 CLUB_PLAN_ACTIVE when the club already has the plan; 503 on an instance without billing or before Stripe has the price.',
+  })
+  @ApiResponse({ status: 201, description: 'The payment page' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse({ status: 409, description: 'The club already has the plan' })
+  @ApiResponse({ status: 503, description: 'Nothing is sold here' })
+  @ApiResponse(NOT_A_MEMBER)
+  planCheckout(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Body(new ZodValidationPipe(clubPlanCheckoutSchema))
+    body: ClubPlanCheckoutDto,
+  ): Promise<ClubPlanUrlDto> {
+    return this.plans.checkout(user.userId, params.clubId, body);
+  }
+
+  @Post(':clubId/subscription/portal')
+  @ApiOperation({
+    summary: "Open the club's Stripe pages (owner)",
+    description:
+      'Invoices and payment method of the Club plan, on Stripe. 404 NO_CLUB_PLAN for a club that never paid online.',
+  })
+  @ApiResponse({ status: 201, description: 'The Stripe page' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  planPortal(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Body(new ZodValidationPipe(clubPlanPortalSchema)) body: ClubPlanPortalDto,
+  ): Promise<ClubPlanUrlDto> {
+    return this.plans.portal(user.userId, params.clubId, body.returnUrl);
+  }
+
+  @Post(':clubId/subscription/cancel')
+  @ApiOperation({
+    summary: 'Stop the renewal of the Club plan (owner)',
+    description:
+      'The plan runs to the end of the year paid for; the club then goes back to the free limits and keeps every member.',
+  })
+  @ApiResponse({ status: 201, description: 'The club, with its plan ending' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  async planCancel(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+  ): Promise<ClubDetailDto> {
+    await this.plans.cancel(user.userId, params.clubId);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
+  }
+
+  @Post(':clubId/subscription/resume')
+  @ApiOperation({
+    summary: 'Let the Club plan renew again (owner)',
+    description: 'Undoes a cancellation, before the year paid for is over.',
+  })
+  @ApiResponse({ status: 201, description: 'The club, with its plan renewing' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  async planResume(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+  ): Promise<ClubDetailDto> {
+    await this.plans.resume(user.userId, params.clubId);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
   }
 
   @Patch(':clubId/members/:userId')
@@ -234,9 +318,17 @@ export class ClubController {
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(transferClubDtoSchema)) body: TransferClubDto,
   ): Promise<ClubDetailDto> {
-    return this.withOpenness(
-      await this.clubs.transfer(user.userId, params.clubId, body.userId),
+    const club = await this.clubs.transfer(
+      user.userId,
+      params.clubId,
+      body.userId,
     );
+    // The invoices of the club's plan now go to its new owner
+    const owner = club.members.find((member) => member.role === 'OWNER');
+    if (owner?.email) {
+      await this.plans.ownerChanged(params.clubId, owner.email);
+    }
+    return this.withOpenness(club);
   }
 
   @Get(':clubId/join-links')

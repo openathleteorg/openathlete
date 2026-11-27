@@ -14,6 +14,8 @@ interface Props extends LifecycleEmailProps {
   price: string;
   /** The subscription page, with the cancellation open */
   cancelUrl: string;
+  /** A club's Club plan: managed from the club page, by its owner */
+  club?: boolean;
 }
 
 interface Texts {
@@ -22,6 +24,8 @@ interface Texts {
   body: (plan: string, date: string, price: string) => string;
   keep: string;
   stop: (date: string) => string;
+  /** The same for a club's plan, cancelled from the club page */
+  stopClub: (date: string) => string;
   renewal: string;
   amount: string;
   perYear: (price: string) => string;
@@ -45,6 +49,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: "Vous n'avez rien à faire pour continuer.",
     stop: (date) =>
       `Vous pouvez aussi ne pas le reconduire : résiliez à tout moment avant le ${date}, sans frais, depuis Réglages > Abonnement. Il s'arrêtera alors à la fin de la période déjà payée, et votre compte repassera en gratuit avec toutes vos données.`,
+    stopClub: (date) =>
+      `Vous pouvez aussi ne pas le reconduire : résiliez à tout moment avant le ${date}, sans frais, depuis la page du club (Réglages > Clubs). Il s'arrêtera alors à la fin de l'année déjà payée, et le club reviendra aux limites gratuites en gardant tous ses membres.`,
     renewal: 'Renouvellement',
     amount: 'Montant',
     perYear: (price) => `${price} pour un an`,
@@ -61,6 +67,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: 'There is nothing to do if you want to go on.',
     stop: (date) =>
       `You can also choose not to renew it: cancel at any time before ${date}, at no cost, from Settings > Subscription. It will then stop at the end of the period already paid for, and your account will go back to the free plan with all your data.`,
+    stopClub: (date) =>
+      `You can also choose not to renew it: cancel at any time before ${date}, at no cost, from the club page (Settings > Clubs). It will then stop at the end of the year already paid for, and the club will go back to the free limits, keeping every member.`,
     renewal: 'Renewal',
     amount: 'Amount',
     perYear: (price) => `${price} for one year`,
@@ -77,6 +85,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: 'Per continuare non devi fare nulla.',
     stop: (date) =>
       `Puoi anche non rinnovarlo: disdici in qualsiasi momento prima del ${date}, senza costi, da Impostazioni > Abbonamento. Terminerà allora alla fine del periodo già pagato, e il tuo account tornerà gratuito con tutti i tuoi dati.`,
+    stopClub: (date) =>
+      `Puoi anche non rinnovarlo: disdici in qualsiasi momento prima del ${date}, senza costi, dalla pagina del club (Impostazioni > Club). Terminerà allora alla fine dell’anno già pagato, e il club tornerà ai limiti gratuiti mantenendo tutti i suoi membri.`,
     renewal: 'Rinnovo',
     amount: 'Importo',
     perYear: (price) => `${price} per un anno`,
@@ -93,6 +103,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: 'Para continuar no tienes que hacer nada.',
     stop: (date) =>
       `También puedes no renovarla: cancela en cualquier momento antes del ${date}, sin coste, desde Ajustes > Suscripción. Terminará entonces al final del periodo ya pagado, y tu cuenta volverá a ser gratuita con todos tus datos.`,
+    stopClub: (date) =>
+      `También puedes no renovarla: cancela en cualquier momento antes del ${date}, sin coste, desde la página del club (Ajustes > Clubes). Terminará entonces al final del año ya pagado, y el club volverá a los límites gratuitos conservando a todos sus miembros.`,
     renewal: 'Renovación',
     amount: 'Importe',
     perYear: (price) => `${price} por un año`,
@@ -109,6 +121,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: 'Para continuar, você não precisa fazer nada.',
     stop: (date) =>
       `Você também pode não renovar: cancele a qualquer momento antes de ${date}, sem custo, em Configurações > Assinatura. Ela terminará então no fim do período já pago, e sua conta voltará ao plano gratuito com todos os seus dados.`,
+    stopClub: (date) =>
+      `Você também pode não renovar: cancele a qualquer momento antes de ${date}, sem custo, na página do clube (Configurações > Clubes). Ela terminará então no fim do ano já pago, e o clube voltará aos limites gratuitos, mantendo todos os membros.`,
     renewal: 'Renovação',
     amount: 'Valor',
     perYear: (price) => `${price} por um ano`,
@@ -125,6 +139,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: 'Wenn du weitermachen möchtest, musst du nichts tun.',
     stop: (date) =>
       `Du kannst es auch nicht verlängern: Kündige jederzeit vor dem ${date}, kostenlos, unter Einstellungen > Abo. Es endet dann mit dem bereits bezahlten Zeitraum, und dein Konto wird wieder kostenlos, mit all deinen Daten.`,
+    stopClub: (date) =>
+      `Du kannst es auch nicht verlängern: Kündige jederzeit vor dem ${date}, kostenlos, auf der Vereinsseite (Einstellungen > Vereine). Es endet dann mit dem bereits bezahlten Jahr, und der Verein kehrt zu den kostenlosen Grenzen zurück und behält alle Mitglieder.`,
     renewal: 'Verlängerung',
     amount: 'Betrag',
     perYear: (price) => `${price} für ein Jahr`,
@@ -141,6 +157,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: 'Aby kontynuować, nie musisz nic robić.',
     stop: (date) =>
       `Możesz też jej nie odnawiać: anuluj w dowolnym momencie przed ${date}, bez kosztów, w Ustawienia > Subskrypcja. Zakończy się wtedy wraz z opłaconym już okresem, a Twoje konto wróci do planu bezpłatnego ze wszystkimi danymi.`,
+    stopClub: (date) =>
+      `Możesz też jej nie odnawiać: anuluj w dowolnym momencie przed ${date}, bez kosztów, na stronie klubu (Ustawienia > Kluby). Zakończy się wtedy wraz z opłaconym już rokiem, a klub wróci do bezpłatnych limitów, zachowując wszystkich członków.`,
     renewal: 'Odnowienie',
     amount: 'Kwota',
     perYear: (price) => `${price} za rok`,
@@ -157,6 +175,8 @@ const translations: Record<EmailLanguage, Texts> = {
     keep: 'Wil je doorgaan, dan hoef je niets te doen.',
     stop: (date) =>
       `Je kunt het ook niet verlengen: zeg op elk moment vóór ${date} op, zonder kosten, via Instellingen > Abonnement. Het stopt dan aan het einde van de al betaalde periode, en je account wordt weer gratis, met al je gegevens.`,
+    stopClub: (date) =>
+      `Je kunt het ook niet verlengen: zeg op elk moment vóór ${date} op, zonder kosten, via de clubpagina (Instellingen > Clubs). Het stopt dan aan het einde van het al betaalde jaar, en de club gaat terug naar de gratis limieten en behoudt alle leden.`,
     renewal: 'Verlenging',
     amount: 'Bedrag',
     perYear: (price) => `${price} voor een jaar`,
@@ -189,7 +209,7 @@ export function buildRenewalNoticeEmail(props: Props): LifecycleEmail {
           { label: t.deadline, value: t.before(date) },
         ]),
         paragraph(t.keep),
-        paragraph(t.stop(date)),
+        paragraph(props.club ? t.stopClub(date) : t.stop(date)),
         button({ href: props.cancelUrl, label: t.cta }),
         paragraph(t.thanks),
         signature(props.signature),

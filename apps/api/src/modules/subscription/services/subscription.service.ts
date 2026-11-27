@@ -794,6 +794,16 @@ export class SubscriptionService {
     );
   }
 
+  /**
+   * Where a Stripe subscription stands, whoever it belongs to: a user, or
+   * a club for its Club plan.
+   */
+  timelineOfStripe(stripeSubscription: Stripe.Subscription) {
+    const { status, currentPeriodEnd, cancelAtPeriodEnd } =
+      this.fieldsFromStripe(stripeSubscription);
+    return { status, currentPeriodEnd, cancelAtPeriodEnd };
+  }
+
   private fieldsFromStripe(stripeSubscription: Stripe.Subscription) {
     // Billing periods moved to subscription items in recent API versions
     const stripeSub = stripeSubscription as Stripe.Subscription & {

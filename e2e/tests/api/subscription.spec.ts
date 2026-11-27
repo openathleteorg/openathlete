@@ -51,6 +51,29 @@ test('an instance without billing sells nothing and limits nobody', async ({
     headers,
   });
   expect(trial.status()).toBe(503);
+
+  // Nor a Club plan: a club takes any number of members, and its owner is
+  // shown nothing about a plan
+  const created = await request.post(`${API_URL}/club`, {
+    headers,
+    data: { name: 'Self-hosted Club' },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { clubId } = (await created.json()) as { clubId: number };
+  const club = await request.get(`${API_URL}/club/${clubId}`, { headers });
+  expect(await club.json()).toMatchObject({ capacity: null, billing: null });
+  const clubCheckout = await request.post(
+    `${API_URL}/club/${clubId}/subscription/checkout`,
+    {
+      headers,
+      data: {
+        acceptTerms: true,
+        successUrl: 'https://example.com/ok',
+        cancelUrl: 'https://example.com/ko',
+      },
+    },
+  );
+  expect(clubCheckout.status()).toBe(503);
 });
 
 // The transparency page belongs to the hosted instance: a self-hosted one

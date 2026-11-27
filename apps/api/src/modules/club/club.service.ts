@@ -78,7 +78,10 @@ async function clearRoleData(
 }
 
 /** A club as the service reads it; the controller adds whether it may grow */
-export type ClubDetailCore = Omit<ClubDetailDto, 'acceptsMembers' | 'capacity'>;
+export type ClubDetailCore = Omit<
+  ClubDetailDto,
+  'acceptsMembers' | 'capacity' | 'billing'
+>;
 
 @Injectable()
 export class ClubService {

@@ -172,6 +172,82 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
       expect(send).not.toHaveBeenCalled();
     });
 
+    describe('of a club’s Club plan', () => {
+      const clubPlan = async (plan: Record<string, unknown> = {}) => {
+        const owner = await prisma.user.create({
+          data: {
+            email: `owner-${++seq}@example.com`,
+            password: 'x',
+            firstName: 'Léa',
+            lastName: 'B',
+          },
+        });
+        const club = await prisma.club.create({
+          data: {
+            name: 'Lakeside Runners',
+            members: { create: { userId: owner.userId, role: 'OWNER' } },
+            subscription: {
+              create: {
+                status: 'active',
+                stripeCustomerId: 'cus_club',
+                stripeSubscriptionId: `sub_club_${seq}`,
+                currentPeriodEnd: inDays(40),
+                ...plan,
+              },
+            },
+          },
+        });
+        return { owner, clubId: club.clubId };
+      };
+
+      it('goes to its owner, once, with the club page to stop it', async () => {
+        const { owner, clubId } = await clubPlan();
+
+        expect(await job.sendClubRenewalNotices(NOW)).toBe(1);
+        expect(await job.sendClubRenewalNotices(inDays(1))).toBe(0);
+
+        const [email] = sent();
+        expect(email.to).toBe(owner.email);
+        expect(email.text).toMatch(
+          /abonnement Club \(Lakeside Runners\) .* se renouvelle le 20 octobre 2027, pour un an, au prix de 150\s€/,
+        );
+        expect(email.text).toContain('depuis la page du club');
+        expect(email.text).toContain(
+          `https://app.example/dashboard/settings?tab=clubs&club=${clubId}&cancel=1`,
+        );
+        expect(await kindsOf(owner.userId)).toEqual([
+          `SUPPORTER_RENEWAL_NOTICE:club-${clubId}:2027-10-20`,
+        ]);
+      });
+
+      it('is not owed for a plan paid by transfer, set to end, or ended', async () => {
+        await clubPlan({ stripeSubscriptionId: null });
+        await clubPlan({ cancelAtPeriodEnd: true });
+        await clubPlan({ status: 'canceled' });
+        await clubPlan({ currentPeriodEnd: inDays(90) });
+        expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
+      });
+
+      it('comes beside the notice of the owner’s own subscription', async () => {
+        const { owner } = await clubPlan();
+        await prisma.subscription.create({
+          data: {
+            userId: owner.userId,
+            plan: 'SUPPORTER',
+            status: 'active',
+            provider: 'stripe',
+            billingInterval: 'year',
+            amountCents: 5000,
+            currentPeriodStart: inDays(-325),
+            currentPeriodEnd: inDays(40),
+          },
+        });
+        expect(await job.sendRenewalNotices(NOW)).toBe(1);
+        expect(await job.sendClubRenewalNotices(NOW)).toBe(1);
+        expect(await kindsOf(owner.userId)).toHaveLength(2);
+      });
+    });
+
     it('goes out late when it was missed, until the renewal', async () => {
       await customer({ currentPeriodEnd: inDays(8) });
       expect(await job.sendRenewalNotices(NOW)).toBe(1);

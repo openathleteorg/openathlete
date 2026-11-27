@@ -253,6 +253,10 @@ export const routes = {
     member: (clubId: number, userId: number) =>
       `/club/${clubId}/members/${userId}`,
     transfer: (clubId: number) => `/club/${clubId}/transfer`,
+    planCheckout: (clubId: number) => `/club/${clubId}/subscription/checkout`,
+    planPortal: (clubId: number) => `/club/${clubId}/subscription/portal`,
+    planCancel: (clubId: number) => `/club/${clubId}/subscription/cancel`,
+    planResume: (clubId: number) => `/club/${clubId}/subscription/resume`,
     joinLinks: (clubId: number) => `/club/${clubId}/join-links`,
     rotateJoinLink: (clubId: number) => `/club/${clubId}/join-links/rotate`,
     invitations: (clubId: number) => `/club/${clubId}/invitations`,

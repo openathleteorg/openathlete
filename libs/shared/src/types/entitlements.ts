@@ -485,3 +485,12 @@ export function clubHasRoom(
 
 /** Error code of a club that may not take one more member of a kind */
 export const CLUB_MEMBER_LIMIT_ERROR = 'CLUB_MEMBER_LIMIT_REACHED';
+
+/** The Club plan is paid once a year, by the club: its price, in cents */
+export const CLUB_PLAN_PRICE_CENTS = tierPrices(
+  Offer.CLUB,
+  BillingInterval.YEAR,
+)[0];
+
+/** Error code of a checkout for a club whose Club plan already runs */
+export const CLUB_PLAN_ACTIVE_ERROR = 'CLUB_PLAN_ACTIVE';

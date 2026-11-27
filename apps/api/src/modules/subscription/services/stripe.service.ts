@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   ApiEnvSchemaType,
   BillingInterval,
+  CLUB_PLAN_PRICE_CENTS,
   EmailLanguage,
   ONCE_PAYMENT_MONTHS,
   Offer,
@@ -54,6 +55,9 @@ function termsAcceptance(at: Date) {
  */
 const SOLD_OFFERS: readonly Offer[] = WEB_OFFERS;
 
+/** Every offer whose prices the catalogue holds: a user's, and the club's */
+const CATALOG_OFFERS: readonly Offer[] = [...SOLD_OFFERS, Offer.CLUB];
+
 /** Lookup keys Stripe accepts in one request for prices */
 const STRIPE_LOOKUP_KEYS_MAX = 10;
 
@@ -67,6 +71,25 @@ const CATALOG_RETRY_MS = 60 * 1000;
  * metadata: the webhook then adds months instead of saving a subscription.
  */
 export const ONCE_PAYMENT_KIND = 'supporter_once';
+
+/**
+ * Marks the checkout session of a Club plan, in its metadata, with the
+ * club's id (`club_id`, also on the subscription): the webhook then saves
+ * the plan of the club, not a subscription of the user who paid.
+ */
+export const CLUB_PLAN_KIND = 'club_plan';
+
+/** Stripe's limit for the business name of a customer */
+const STRIPE_BUSINESS_NAME_MAX = 150;
+
+/** Whether Stripe refused the session for its payment methods */
+function refusedPaymentMethods(error: unknown): boolean {
+  return (
+    error instanceof Stripe.errors.StripeInvalidRequestError &&
+    (error.param?.startsWith('payment_method_types') ||
+      /payment method type/i.test(error.message))
+  );
+}
 
 /** A Supporter price of the Stripe catalogue. */
 export interface SupporterStripePrice {
@@ -174,19 +197,16 @@ export class StripeService implements OnApplicationBootstrap {
     userId: number,
     email: string,
   ): Promise<Stripe.Customer> {
-    // Try to find existing customer by metadata
+    // The user's own customer, by its metadata: a club they own has a
+    // customer with the same address
     const existingCustomers = await this.stripe.customers.list({
       email,
-      limit: 1,
+      limit: 100,
     });
-
-    if (existingCustomers.data.length > 0) {
-      const customer = existingCustomers.data[0];
-      // Verify it's the right customer by checking metadata
-      if (customer.metadata?.userId === userId.toString()) {
-        return customer;
-      }
-    }
+    const own = existingCustomers.data.find(
+      (customer) => customer.metadata?.userId === userId.toString(),
+    );
+    if (own) return own;
 
     // Create new customer
     const customer = await this.stripe.customers.create({
@@ -358,10 +378,10 @@ export class StripeService implements OnApplicationBootstrap {
   private async loadSupporterPrices(): Promise<
     Map<string, SupporterStripePrice>
   > {
-    const wanted = SOLD_OFFERS.flatMap((offer) => stripePricesOf(offer));
+    const wanted = CATALOG_OFFERS.flatMap((offer) => stripePricesOf(offer));
     // Stripe takes at most ten lookup keys a request: one request per
     // offer, and more for an offer that would have more than ten prices
-    const requests = SOLD_OFFERS.flatMap((offer) => {
+    const requests = CATALOG_OFFERS.flatMap((offer) => {
       const keys = stripePricesOf(offer).map((price) => price.lookupKey);
       const chunks: string[][] = [];
       for (let i = 0; i < keys.length; i += STRIPE_LOOKUP_KEYS_MAX) {
@@ -439,6 +459,147 @@ export class StripeService implements OnApplicationBootstrap {
         this.known?.prices.has(price.lookupKey),
       ),
     );
+  }
+
+  /**
+   * Whether the Club plan can be paid online: Stripe has its price. Until
+   * then a club asks for it by email and pays by bank transfer.
+   */
+  get sellsClubPlan(): boolean {
+    if (!this.client) return false;
+    if (Date.now() - this.catalogFailedAt > CATALOG_RETRY_MS) {
+      void this.supporterPrices().catch(() => undefined);
+    }
+    return Boolean(this.known?.prices.has(this.clubPriceKey));
+  }
+
+  private get clubPriceKey(): string {
+    return stripeLookupKey(
+      Offer.CLUB,
+      BillingInterval.YEAR,
+      CLUB_PLAN_PRICE_CENTS,
+    );
+  }
+
+  /**
+   * The Stripe price of the Club plan, or a 503 until the catalogue script
+   * has created it: asked first, before anything is created in Stripe.
+   */
+  async clubPlanPriceId(): Promise<string> {
+    const prices = await this.supporterPrices();
+    const price = prices.get(this.clubPriceKey);
+    if (!price) {
+      throw new ServiceUnavailableException('CLUB_PLAN_UNAVAILABLE');
+    }
+    return price.priceId;
+  }
+
+  /**
+   * The Stripe customer of a club: the association, which the invoices
+   * name, not the member who pays. Found again by the club's id, so that a
+   * payment given up and started again does not make a second one.
+   */
+  async getOrCreateClubCustomer(club: {
+    clubId: number;
+    name: string;
+    /** The customer saved with an earlier plan of the club */
+    stripeCustomerId?: string | null;
+    /** The owner, who gets the invoices */
+    email: string;
+  }): Promise<string> {
+    if (club.stripeCustomerId) return club.stripeCustomerId;
+    const sameEmail = await this.stripe.customers.list({
+      email: club.email,
+      limit: 100,
+    });
+    const known = sameEmail.data.find(
+      (customer) => customer.metadata?.clubId === String(club.clubId),
+    );
+    if (known) return known.id;
+    const customer = await this.stripe.customers.create({
+      email: club.email,
+      name: club.name,
+      // Shown on the payment page, where the owner corrects it to the
+      // association's legal name
+      business_name: club.name.slice(0, STRIPE_BUSINESS_NAME_MAX),
+      // Never `userId`: that is how a user's own customer is recognised
+      metadata: { clubId: String(club.clubId) },
+    });
+    return customer.id;
+  }
+
+  /**
+   * The payment page of the Club plan: one year, renewed each year, by
+   * card or SEPA debit, with the address and the name the invoice needs.
+   */
+  async createClubCheckoutSession(
+    clubId: number,
+    customerId: string,
+    /** The plan's price, from clubPlanPriceId */
+    priceId: string,
+    /** The owner who pays, for the events */
+    userId: number,
+    successUrl: string,
+    cancelUrl: string,
+    language: EmailLanguage = 'EN',
+  ): Promise<Stripe.Checkout.Session> {
+    const accepted = this.termsAtCheckout ? {} : termsAcceptance(new Date());
+    const metadata = {
+      kind: CLUB_PLAN_KIND,
+      club_id: String(clubId),
+      user_id: String(userId),
+    };
+    const params = (
+      methods: Stripe.Checkout.SessionCreateParams.PaymentMethodType[],
+    ): Stripe.Checkout.SessionCreateParams => ({
+      customer: customerId,
+      mode: 'subscription',
+      line_items: [{ price: priceId, quantity: 1 }],
+      payment_method_types: methods,
+      allow_promotion_codes: true,
+      automatic_tax: { enabled: true },
+      // An invoice to an association carries its address
+      billing_address_collection: 'required',
+      customer_update: { address: 'auto', name: 'auto' },
+      tax_id_collection: { enabled: true },
+      // The association's name, asked for by the payment page and saved as
+      // the customer's: without it the first invoice would be in the name
+      // on the card, the treasurer's
+      name_collection: { business: { enabled: true, optional: false } },
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      metadata,
+      subscription_data: { metadata: { ...metadata, ...accepted } },
+      ...(this.termsAtCheckout && {
+        consent_collection: { terms_of_service: 'required' },
+        custom_text: {
+          terms_of_service_acceptance: {
+            message: checkoutTermsMessage(language, false),
+          },
+        },
+      }),
+    });
+    try {
+      return await this.stripe.checkout.sessions.create(
+        params(['card', 'sepa_debit']),
+      );
+    } catch (error) {
+      // SEPA debit is switched on in the Stripe Dashboard: without it the
+      // plan is still sold, by card
+      if (!refusedPaymentMethods(error)) throw error;
+      this.logger.warn(
+        'Stripe refused SEPA debit for the Club plan (activate it in the Dashboard): card only',
+      );
+      return await this.stripe.checkout.sessions.create(params(['card']));
+    }
+  }
+
+  /** Writes on the club's customer who receives its invoices: its owner */
+  async updateClubCustomer(
+    customerId: string,
+    fields: { email: string },
+  ): Promise<void> {
+    await this.stripe.customers.update(customerId, fields);
   }
 
   /** The Stripe price of an offer, at one of its tiers. */

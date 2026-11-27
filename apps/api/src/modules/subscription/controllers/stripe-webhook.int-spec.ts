@@ -6,6 +6,7 @@ import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { ClubPlanService } from '../services/club-plan.service';
 import { StripeService } from '../services/stripe.service';
 import { SubscriptionService } from '../services/subscription.service';
 import { StripeWebhookController } from './stripe-webhook.controller';
@@ -30,6 +31,7 @@ const PAID_AT = 1797069600;
 describe('Stripe webhook, one-time payments (PostgreSQL)', () => {
   let prisma: PrismaService;
   let controller: StripeWebhookController;
+  let stripeService: StripeService;
   let userId: number;
   const analytics = { send: jest.fn() };
   const emit = jest.fn();
@@ -51,12 +53,22 @@ describe('Stripe webhook, one-time payments (PostgreSQL)', () => {
         id: 'cus_1',
         metadata: { userId: String(userId) },
       })) as never);
+    stripeService = stripe;
+    const subscriptions = new SubscriptionService(prisma, stripe);
     controller = new StripeWebhookController(
       stripe,
-      new SubscriptionService(prisma, stripe),
+      subscriptions,
       prisma,
       { emit } as never,
       config,
+      new ClubPlanService(
+        prisma,
+        stripe,
+        subscriptions,
+        config,
+        { emit } as never,
+        analytics as never,
+      ),
       analytics as never,
     );
   });
@@ -68,7 +80,7 @@ describe('Stripe webhook, one-time payments (PostgreSQL)', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     await prisma.$executeRawUnsafe(
-      'TRUNCATE "user", subscription, supporter_payment RESTART IDENTITY CASCADE',
+      'TRUNCATE "user", club, subscription, supporter_payment RESTART IDENTITY CASCADE',
     );
     const user = await prisma.user.create({
       data: {
@@ -316,6 +328,93 @@ describe('Stripe webhook, one-time payments (PostgreSQL)', () => {
       stripeSubscriptionId: null,
     });
     expect(analytics.send).not.toHaveBeenCalled();
+  });
+
+  describe("a club's Club plan", () => {
+    const clubSubscription = (clubId: number, status = 'active') => ({
+      id: 'sub_club',
+      object: 'subscription',
+      customer: 'cus_club',
+      status,
+      cancel_at_period_end: false,
+      metadata: { kind: 'club_plan', club_id: String(clubId) },
+      items: {
+        data: [
+          {
+            current_period_end: PAID_AT + 365 * 86_400,
+            price: { lookup_key: 'club_15000_year', unit_amount: 15000 },
+          },
+        ],
+      },
+    });
+
+    it('is saved for the club, never as a subscription of who paid', async () => {
+      const club = await prisma.club.create({
+        data: {
+          name: 'Lakeside Runners',
+          members: { create: { userId, role: 'OWNER' } },
+        },
+      });
+      jest
+        .spyOn(stripeService, 'getSubscription')
+        .mockResolvedValue(clubSubscription(club.clubId) as never);
+
+      await receive(
+        completed({
+          mode: 'subscription',
+          customer: 'cus_club',
+          subscription: 'sub_club',
+          payment_intent: null,
+          amount_total: 15000,
+          metadata: {
+            kind: 'club_plan',
+            club_id: String(club.clubId),
+            user_id: String(userId),
+          },
+        }),
+      );
+
+      expect(
+        await prisma.clubSubscription.findUnique({
+          where: { clubId: club.clubId },
+        }),
+      ).toMatchObject({
+        status: 'active',
+        stripeCustomerId: 'cus_club',
+        stripeSubscriptionId: 'sub_club',
+      });
+      // The owner is still on the free plan: the club pays, not them
+      expect(await row()).toBeNull();
+      expect(started()).toHaveLength(0);
+      expect(analytics.send.mock.calls.map(([, event]) => event)).toEqual([
+        'club_plan_started',
+      ]);
+      expect(emit).toHaveBeenCalledTimes(1);
+
+      // Its renewals and its end follow the same road
+      await receive({
+        id: 'evt_end',
+        type: 'customer.subscription.deleted',
+        object: clubSubscription(club.clubId, 'canceled'),
+      });
+      expect(
+        await prisma.clubSubscription.findUnique({
+          where: { clubId: club.clubId },
+        }),
+      ).toMatchObject({ status: 'canceled' });
+      expect(await row()).toBeNull();
+    });
+
+    it('does not fail the webhook when the club was deleted meanwhile', async () => {
+      await expect(
+        receive({
+          id: 'evt_gone',
+          type: 'customer.subscription.updated',
+          object: clubSubscription(4242),
+        }),
+      ).resolves.toBeUndefined();
+      expect(await prisma.clubSubscription.count()).toBe(0);
+    });
   });
 
   it('ignores an event that Stripe did not sign', async () => {

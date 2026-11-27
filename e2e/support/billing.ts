@@ -114,6 +114,42 @@ export function setCoachTrial(
 }
 
 /**
+ * Puts a club on the Club plan, or takes it off (`null`). Paid online by
+ * default, as Stripe's webhook would save it; `online: false` is a plan
+ * granted by hand after a bank transfer.
+ */
+export function setClubPlan(
+  clubId: number,
+  plan: {
+    endsInDays: number;
+    online?: boolean;
+    cancelAtPeriodEnd?: boolean;
+  } | null,
+): void {
+  const id = Math.trunc(clubId);
+  if (!plan) {
+    runSql(`DELETE FROM club_subscription WHERE club_id = ${id};`);
+    return;
+  }
+  const online = plan.online ?? true;
+  runSql(`
+    INSERT INTO club_subscription (club_id, status, current_period_end,
+      cancel_at_period_end, stripe_customer_id, stripe_subscription_id,
+      updated_at)
+    VALUES (${id}, 'active', now() + interval '${Math.trunc(plan.endsInDays)} days',
+      ${plan.cancelAtPeriodEnd ? 'true' : 'false'},
+      ${online ? quoted(`cus_e2e_club_${id}`) : 'NULL'},
+      ${online ? quoted(`sub_e2e_club_${id}`) : 'NULL'}, now())
+    ON CONFLICT (club_id) DO UPDATE SET
+      status = EXCLUDED.status,
+      current_period_end = EXCLUDED.current_period_end,
+      cancel_at_period_end = EXCLUDED.cancel_at_period_end,
+      stripe_customer_id = EXCLUDED.stripe_customer_id,
+      stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+      updated_at = now();`);
+}
+
+/**
  * Makes a test account as old as one created `days` ago: what is kept for
  * accounts that know the app is not for one created by the test itself.
  */

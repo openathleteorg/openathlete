@@ -11,6 +11,7 @@ import {
   ClubCapacityLine,
   ClubLimitPanel,
 } from '@/components/clubs/club-capacity';
+import { ClubPlanPanel } from '@/components/clubs/club-plan';
 import { clubRoleLabel } from '@/components/clubs/club-role';
 import { GroupsManager } from '@/components/clubs/groups-manager';
 import { NameDialog } from '@/components/clubs/name-dialog';
@@ -28,10 +29,12 @@ import {
 import { useAuthContext } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
+import { purchaseChannel } from '@/utils/capacitor';
 import { clubIsFull, toastClubError } from '@/utils/club-capacity';
+import { useClubPlanConfirmation } from '@/utils/club-plan';
 import { ArrowLeft, MoreHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
@@ -72,7 +75,8 @@ type Pending =
 export function ClubDetail({ clubId }: { clubId: number }) {
   const navigate = useNavigate();
   const { user } = useAuthContext();
-  const { data: club, isPending, isError } = useClubQuery(clubId);
+  const { data: club, isPending, isError, refetch } = useClubQuery(clubId);
+  const [searchParams] = useSearchParams();
   const [pending, setPending] = useState<Pending>(null);
   const close = () => setPending(null);
 
@@ -88,6 +92,19 @@ export function ClubDetail({ clubId }: { clubId: number }) {
   // only new members are refused
   const capacity = club?.capacity ?? null;
   const full = clubIsFull(capacity);
+  // The owner's, on the web: the mobile apps sell no Club plan and say
+  // nothing of one. A full club on the free plan has the offer above
+  const showsPlan =
+    role === 'OWNER' &&
+    purchaseChannel() === 'stripe' &&
+    Boolean(club?.billing) &&
+    !(full && capacity?.plan === 'free' && !club?.billing?.online);
+  // Back from the payment page before Stripe told the API: ask again
+  const awaitsPlan =
+    searchParams.get('club_plan') === 'success' &&
+    capacity?.plan === 'free' &&
+    !club?.billing?.online;
+  useClubPlanConfirmation(awaitsPlan, refetch);
   const badges = useSupporterBadges(
     club?.members.map((member) => member.userId) ?? [],
   );
@@ -237,8 +254,22 @@ export function ClubDetail({ clubId }: { clubId: number }) {
       {capacity && role && isClubStaff(role) && (
         <ClubCapacityLine capacity={capacity} />
       )}
-      {full && capacity && role === 'OWNER' && (
-        <ClubLimitPanel capacity={capacity} clubName={club.name} />
+      {full && role === 'OWNER' && awaitsPlan && (
+        <p
+          role="status"
+          className="rounded-xl bg-muted px-4 py-3 text-sm text-pretty"
+          data-club-plan-pending
+        >
+          {m.club_plan_pending()}
+        </p>
+      )}
+      {full && capacity && role === 'OWNER' && !awaitsPlan && (
+        <ClubLimitPanel
+          clubId={clubId}
+          capacity={capacity}
+          clubName={club.name}
+          billing={club.billing ?? null}
+        />
       )}
       {full && role && role !== 'OWNER' && isClubStaff(role) && (
         <p
@@ -303,6 +334,21 @@ export function ClubDetail({ clubId }: { clubId: number }) {
 
       {isClubAdmin(role) && <ClubJoinLinksSection clubId={clubId} />}
       {isClubAdmin(role) && <ClubInvitationsSection clubId={clubId} />}
+
+      {showsPlan && capacity && club.billing && (
+        <SettingsSection title={m.club_plan_title()}>
+          <SettingsPanel>
+            <div className="px-4 py-3">
+              <ClubPlanPanel
+                clubId={clubId}
+                clubName={club.name}
+                capacity={capacity}
+                billing={club.billing}
+              />
+            </div>
+          </SettingsPanel>
+        </SettingsSection>
+      )}
 
       <SettingsSection title={m.club_settings_title()}>
         <SettingsPanel>

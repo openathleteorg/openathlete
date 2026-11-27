@@ -39,8 +39,11 @@ function catalogue(
   } as never);
 }
 
-/** A read of the catalogue: one request per offer sold (ten keys at most) */
-const REQUESTS_PER_READ = WEB_OFFERS.length;
+/**
+ * A read of the catalogue: one request per offer sold to a user, and one
+ * for the Club plan (ten keys at most each)
+ */
+const REQUESTS_PER_READ = WEB_OFFERS.length + 1;
 
 describe('StripeService', () => {
   it('charges tax on an existing customer, at the chosen tier', async () => {
@@ -433,6 +436,182 @@ describe('StripeService', () => {
       stripe.priceIdFor(Offer.CLUB, BillingInterval.YEAR, 15000),
     ).rejects.toThrow('UNKNOWN_TIER');
     expect(list).not.toHaveBeenCalled();
+  });
+
+  describe('the Club plan', () => {
+    const CLUB_PRICE = {
+      id: 'price_club',
+      lookup_key: 'club_15000_year',
+      amount: 15000,
+      interval: 'year',
+    };
+
+    const sessionsOf = (stripe: StripeService) =>
+      jest
+        .spyOn(stripe['stripe'].checkout.sessions, 'create')
+        .mockResolvedValue({ id: 'cs_club', url: 'https://pay' } as never);
+
+    it('is sold once Stripe has its price', async () => {
+      const stripe = service();
+      catalogue(stripe, []);
+      expect(stripe.sellsClubPlan).toBe(false);
+      await expect(stripe.clubPlanPriceId()).rejects.toThrow(
+        'CLUB_PLAN_UNAVAILABLE',
+      );
+
+      const ready = service();
+      catalogue(ready, [CLUB_PRICE]);
+      await expect(ready.clubPlanPriceId()).resolves.toBe('price_club');
+      expect(ready.sellsClubPlan).toBe(true);
+    });
+
+    it('is paid by card or SEPA debit, for a year, in the name of the association', async () => {
+      const stripe = service();
+      const create = sessionsOf(stripe);
+
+      await stripe.createClubCheckoutSession(
+        12,
+        'cus_club',
+        'price_club',
+        7,
+        'https://app/ok',
+        'https://app/back',
+        'FR',
+      );
+
+      const [params] = create.mock.calls[0];
+      expect(params).toMatchObject({
+        customer: 'cus_club',
+        mode: 'subscription',
+        line_items: [{ price: 'price_club', quantity: 1 }],
+        payment_method_types: ['card', 'sepa_debit'],
+        billing_address_collection: 'required',
+        tax_id_collection: { enabled: true },
+        // Without it the first invoice is in the name on the card
+        name_collection: { business: { enabled: true, optional: false } },
+        // How the webhook knows the payment is a club's, and which
+        metadata: { kind: 'club_plan', club_id: '12', user_id: '7' },
+        subscription_data: {
+          metadata: {
+            kind: 'club_plan',
+            club_id: '12',
+            terms_of_sale_version: TERMS_OF_SALE_VERSION,
+          },
+        },
+      });
+    });
+
+    it('is still sold by card where SEPA debit is not activated', async () => {
+      const stripe = service();
+      const refused = Object.assign(
+        new (jest.requireActual('stripe').errors.StripeInvalidRequestError)({
+          message:
+            'The payment method type "sepa_debit" is invalid. Please ensure the provided type is activated in your dashboard',
+          param: 'payment_method_types',
+        }),
+      );
+      const create = jest
+        .spyOn(stripe['stripe'].checkout.sessions, 'create')
+        .mockRejectedValueOnce(refused as never)
+        .mockResolvedValue({ id: 'cs_club', url: 'https://pay' } as never);
+
+      await stripe.createClubCheckoutSession(
+        12,
+        'cus_club',
+        'price_club',
+        7,
+        'https://app/ok',
+        'https://app/back',
+      );
+
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(create.mock.calls[1][0]).toMatchObject({
+        payment_method_types: ['card'],
+      });
+    });
+
+    it('does not hide another refusal of Stripe behind the fallback', async () => {
+      const stripe = service();
+      const create = jest
+        .spyOn(stripe['stripe'].checkout.sessions, 'create')
+        .mockRejectedValue(new Error('Stripe is down') as never);
+      await expect(
+        stripe.createClubCheckoutSession(12, 'cus', 'price', 7, 'a', 'b'),
+      ).rejects.toThrow('Stripe is down');
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for the terms on the payment page when they are accepted there', async () => {
+      const stripe = service({ STRIPE_CHECKOUT_TERMS_CONSENT: 'true' });
+      const create = sessionsOf(stripe);
+      await stripe.createClubCheckoutSession(12, 'cus', 'price', 7, 'a', 'b');
+      const [params] = create.mock.calls[0];
+      expect(params).toMatchObject({
+        consent_collection: { terms_of_service: 'required' },
+      });
+      expect(
+        (params as { subscription_data: { metadata: object } })
+          .subscription_data.metadata,
+      ).not.toHaveProperty('terms_of_sale_version');
+    });
+
+    it('has its own customer, named after the club and found again by its id', async () => {
+      const stripe = service();
+      const list = jest
+        .spyOn(stripe['stripe'].customers, 'list')
+        .mockResolvedValue({
+          // The owner's own customer has the same address
+          data: [{ id: 'cus_user', metadata: { userId: '7' } }],
+        } as never);
+      const create = jest
+        .spyOn(stripe['stripe'].customers, 'create')
+        .mockResolvedValue({ id: 'cus_new' } as never);
+      const club = { clubId: 12, name: 'Lakeside Runners', email: 'o@x.io' };
+
+      await expect(stripe.getOrCreateClubCustomer(club)).resolves.toBe(
+        'cus_new',
+      );
+      expect(create).toHaveBeenCalledWith({
+        email: 'o@x.io',
+        name: 'Lakeside Runners',
+        business_name: 'Lakeside Runners',
+        metadata: { clubId: '12' },
+      });
+
+      // A payment given up and started again does not make a second one
+      list.mockResolvedValue({
+        data: [
+          { id: 'cus_user', metadata: { userId: '7' } },
+          { id: 'cus_club', metadata: { clubId: '12' } },
+        ],
+      } as never);
+      await expect(stripe.getOrCreateClubCustomer(club)).resolves.toBe(
+        'cus_club',
+      );
+      // Nor does the customer saved with an earlier plan
+      await expect(
+        stripe.getOrCreateClubCustomer({
+          ...club,
+          stripeCustomerId: 'cus_old',
+        }),
+      ).resolves.toBe('cus_old');
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it("never takes a club's customer for the user's own", async () => {
+      const stripe = service();
+      jest.spyOn(stripe['stripe'].customers, 'list').mockResolvedValue({
+        data: [
+          { id: 'cus_club', metadata: { clubId: '12' } },
+          { id: 'cus_user', metadata: { userId: '7' } },
+        ],
+      } as never);
+      const create = jest.spyOn(stripe['stripe'].customers, 'create');
+      await expect(
+        stripe.getOrCreateCustomer(7, 'o@x.io'),
+      ).resolves.toMatchObject({ id: 'cus_user' });
+      expect(create).not.toHaveBeenCalled();
+    });
   });
 
   it('refuses amounts that are not a tier', async () => {

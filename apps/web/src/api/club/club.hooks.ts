@@ -11,6 +11,7 @@ import {
 
 import {
   ClubJoinLinkKind,
+  ClubPlanCheckoutDto,
   CreateAthleteGroupDto,
   CreateClubDto,
   CreateClubSessionDto,
@@ -98,6 +99,25 @@ export const useRemoveClubMemberMutation = (clubId: number) =>
 
 export const useTransferClubMutation = (clubId: number) =>
   useClubMutation((userId: number) => ClubAPI.transfer(clubId, userId));
+
+/** The payment page of the Club plan; the app then leaves for Stripe */
+export const useClubPlanCheckoutMutation = (clubId: number) =>
+  useMutation({
+    mutationFn: (body: ClubPlanCheckoutDto) =>
+      ClubAPI.planCheckout(clubId, body),
+  });
+
+export const useClubPlanPortalMutation = (clubId: number) =>
+  useMutation({
+    mutationFn: (returnUrl: string) =>
+      ClubAPI.planPortal(clubId, { returnUrl }),
+  });
+
+export const useCancelClubPlanMutation = (clubId: number) =>
+  useClubMutation(() => ClubAPI.cancelPlan(clubId));
+
+export const useResumeClubPlanMutation = (clubId: number) =>
+  useClubMutation(() => ClubAPI.resumePlan(clubId));
 
 export const useClubJoinLinksQuery = (clubId: number, enabled: boolean) =>
   useQuery({

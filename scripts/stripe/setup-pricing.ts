@@ -47,7 +47,7 @@ interface ProductSpec {
   prices: PriceSpec[];
 }
 
-/** The offers sold through Stripe today; the Club plan joins with its checkout */
+/** The offers sold through Stripe: to a user, and for Club to a club */
 const PRODUCTS: ProductSpec[] = [
   {
     offer: shared.Offer.SUPPORTER,
@@ -68,6 +68,12 @@ const PRODUCTS: ProductSpec[] = [
     description:
       "Coaching any number of athletes, with the coach tools and every Supporter perk.",
     prices: shared.stripePricesOf(shared.Offer.COACH_PRO),
+  },
+  {
+    offer: shared.Offer.CLUB,
+    name: "OpenAthlete Club",
+    description: `A club of up to ${shared.OFFERS[shared.Offer.CLUB].maxClubAthletes} athletes, with any number of coaches and the coach tools for its staff. Paid by the club, once a year.`,
+    prices: shared.stripePricesOf(shared.Offer.CLUB),
   },
 ];
 

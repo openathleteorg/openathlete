@@ -1,20 +1,12 @@
-import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages';
-import { getLocale } from '@/paraglide/runtime';
 import { purchaseChannel } from '@/utils/capacitor';
+import { clubPlanPrice } from '@/utils/club-plan';
 
-import {
-  BillingInterval,
-  ClubDetailDto,
-  OFFERS,
-  Offer,
-  tierPrices,
-} from '@openathlete/shared';
+import { ClubDetailDto, OFFERS, Offer } from '@openathlete/shared';
+
+import { ClubPlanBuy } from './club-plan';
 
 type Capacity = NonNullable<ClubDetailDto['capacity']>;
-
-/** Where a club asks for the Club plan, until it can be paid online */
-const CLUB_PLAN_EMAIL = 'contact@openathlete.org';
 
 /** "12/30 athletes · 2/3 coaches": the club against its plan, for its staff */
 export function ClubCapacityLine({ capacity }: { capacity: Capacity }) {
@@ -43,22 +35,18 @@ export function ClubCapacityLine({ capacity }: { capacity: Capacity }) {
  * they say the limit and nothing else.
  */
 export function ClubLimitPanel({
+  clubId,
   capacity,
   clubName,
+  billing,
 }: {
+  clubId: number;
   capacity: Capacity;
   clubName: string;
+  billing: ClubDetailDto['billing'];
 }) {
   const sells = purchaseChannel() === 'stripe' && capacity.plan === 'free';
   const club = OFFERS[Offer.CLUB];
-  const price = new Intl.NumberFormat(getLocale(), {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: 0,
-  }).format((tierPrices(Offer.CLUB, BillingInterval.YEAR)[0] ?? 0) / 100);
-  const mailto = `mailto:${CLUB_PLAN_EMAIL}?subject=${encodeURIComponent(
-    m.club_upgrade_mail_subject({ club: clubName }),
-  )}&body=${encodeURIComponent(m.club_upgrade_mail_body({ club: clubName }))}`;
 
   return (
     <div
@@ -80,14 +68,10 @@ export function ClubLimitPanel({
           <p>
             {m.club_limit_offer({
               clubAthletes: club.maxClubAthletes,
-              price,
+              price: clubPlanPrice(),
             })}
           </p>
-          <Button size="sm" asChild>
-            <a href={mailto} data-club-upgrade>
-              {m.club_limit_cta()}
-            </a>
-          </Button>
+          <ClubPlanBuy clubId={clubId} clubName={clubName} billing={billing} />
         </>
       )}
     </div>

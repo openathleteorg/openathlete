@@ -12,6 +12,7 @@ import { SubscriptionController } from './controllers/subscription.controller';
 import { TransparencyController } from './controllers/transparency.controller';
 import { GooglePlayService } from './google/google-play.service';
 import { FeatureAccessGuard } from './guards/feature-access.guard';
+import { ClubPlanService } from './services/club-plan.service';
 import { FeatureAccessService } from './services/feature-access.service';
 import { OncePaymentScheduler } from './services/once-payment.scheduler';
 import { StripeService } from './services/stripe.service';
@@ -36,6 +37,7 @@ import { TransparencyService } from './services/transparency.service';
     SubscriptionService,
     FeatureAccessService,
     FeatureAccessGuard,
+    ClubPlanService,
     TransparencyService,
     SupportCampaignService,
     OncePaymentScheduler,
@@ -45,6 +47,7 @@ import { TransparencyService } from './services/transparency.service';
     StripeService,
     FeatureAccessService,
     FeatureAccessGuard,
+    ClubPlanService,
     // The Monday email shows the share of the costs the Supporters cover
     TransparencyService,
     SupportCampaignService,
