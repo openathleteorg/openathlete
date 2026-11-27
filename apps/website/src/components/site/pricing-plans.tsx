@@ -63,8 +63,10 @@ export function PricingPlans({
   const locale = useLocale();
   const intl = DATE_LOCALES[locale];
   const [period, setPeriod] = useState<Period>('yearly');
-  // Tiers have the same content: the one picked only sets the amount shown
+  // Tiers have the same content: the one picked only sets the amount shown.
+  // The lowest is the price; the others show on request
   const [tier, setTier] = useState(0);
+  const [showTiers, setShowTiers] = useState(false);
 
   const choose = (next: Period) => {
     setPeriod(next);
@@ -192,37 +194,51 @@ export function PricingPlans({
                 : m.plans_per_month({}, { locale: ml })
             }
           />
-          <div
-            role="radiogroup"
-            aria-label={m.plans_supporter_amount({}, { locale: ml })}
-            className="relative mt-5 grid grid-cols-3 gap-2"
-          >
-            {tiers.map((amount, index) => (
-              <button
-                key={index}
-                type="button"
-                role="radio"
-                aria-checked={tier === index}
-                onClick={() => chooseTier(index)}
-                className={cn(
-                  'relative flex h-11 flex-col items-center justify-center rounded-xl border text-sm font-semibold tabular-nums transition-colors',
-                  tier === index
-                    ? 'border-white bg-white text-ink'
-                    : 'border-white/15 bg-white/5 text-white/80 hover:border-white/40 hover:text-white',
-                )}
-              >
-                {formatPrice(amount, 'EUR', intl)}
-              </button>
-            ))}
-          </div>
+          {showTiers ? (
+            <div
+              role="radiogroup"
+              aria-label={m.plans_supporter_amount({}, { locale: ml })}
+              className="relative mt-5 grid grid-cols-3 gap-2"
+            >
+              {tiers.map((amount, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  role="radio"
+                  aria-checked={tier === index}
+                  onClick={() => chooseTier(index)}
+                  className={cn(
+                    'relative flex h-11 flex-col items-center justify-center rounded-xl border text-sm font-semibold tabular-nums transition-colors',
+                    tier === index
+                      ? 'border-white bg-white text-ink'
+                      : 'border-white/15 bg-white/5 text-white/80 hover:border-white/40 hover:text-white',
+                  )}
+                >
+                  {formatPrice(amount, 'EUR', intl)}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setShowTiers(true);
+                track('pricing_tiers_opened', { period, placement });
+              }}
+              className="relative mt-3 inline-flex min-h-11 items-center self-start text-[0.85rem] text-white/60 underline underline-offset-4 hover:text-white"
+            >
+              {m.plans_supporter_more({}, { locale: ml })}
+            </button>
+          )}
           <p className="relative mt-7 text-[0.8rem] font-medium tracking-wide text-white/55 uppercase">
             {m.plans_supporter_unlocks({}, { locale: ml })}
           </p>
           <ul className="relative mt-3 grid gap-3 [&_svg]:text-mint">
             <Feature>{m.plans_supporter_1({}, { locale: ml })}</Feature>
+            {/* The hosted AI first: the one perk with a market price */}
+            <Feature>{m.plans_supporter_3({}, { locale: ml })}</Feature>
             <Feature>{m.plans_supporter_2({}, { locale: ml })}</Feature>
             <Feature>{m.plans_supporter_5({}, { locale: ml })}</Feature>
-            <Feature>{m.plans_supporter_3({}, { locale: ml })}</Feature>
             <Feature>{m.plans_supporter_4({}, { locale: ml })}</Feature>
           </ul>
           <div className="flex-1" />

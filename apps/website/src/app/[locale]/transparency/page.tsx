@@ -633,15 +633,11 @@ export default async function TransparencyPage({ params }: Props) {
                   {m.transparency_help_supporter_yearly_label()}
                 </p>
                 <p className="mt-0.5 font-semibold">
-                  {m.transparency_help_supporter_yearly({
-                    yearTiers: prices.yearTiers,
-                  })}
+                  {m.transparency_help_supporter_yearly({ year: prices.year })}
                 </p>
               </div>
               <p className="mt-3 px-1 text-[0.9rem] text-muted-foreground">
-                {m.transparency_help_supporter_monthly({
-                  monthTiers: prices.monthTiers,
-                })}
+                {m.transparency_help_supporter_monthly({ month: prices.month })}
               </p>
               <div className="flex-1" />
               <TrackedLink
