@@ -3,6 +3,7 @@ import {
   dueMonday,
   isStillTraining,
   showsSupporterBar,
+  supporterLine,
   weekIndex,
   weeksAround,
 } from './weekly-window';
@@ -125,5 +126,33 @@ describe('isStillTraining', () => {
   it('stops after three weeks of nothing', () => {
     expect(isStillTraining(now, ago(22), ago(25))).toBe(false);
     expect(isStillTraining(now, null, null)).toBe(false);
+  });
+});
+
+describe('supporterLine', () => {
+  const url = 'https://app.example/subscription';
+
+  it('shows the share of the costs covered while Supporters are few', () => {
+    expect(
+      supporterLine(
+        { supporters: { count: 9, goal: 100 }, tiers: [41, 0] },
+        url,
+      ),
+    ).toEqual({ coverage: 41, url });
+  });
+
+  it('shows the gauge towards the goal once there are enough of them', () => {
+    expect(
+      supporterLine(
+        { supporters: { count: 25, goal: 100 }, tiers: [100, 12] },
+        url,
+      ),
+    ).toEqual({ count: 25, goal: 100, url });
+  });
+
+  it('says nothing when the costs are not configured', () => {
+    expect(
+      supporterLine({ supporters: { count: 9, goal: 100 }, tiers: null }, url),
+    ).toBeNull();
   });
 });

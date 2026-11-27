@@ -129,6 +129,25 @@ describe('buildWeeklyRecapEmail', () => {
     expect(html).toContain('width="23%"');
   });
 
+  it('shows the share of the costs covered while Supporters are few', () => {
+    const { text, html } = buildWeeklyRecapEmail(
+      props({
+        supporters: {
+          coverage: 41,
+          url: 'https://app.example/dashboard/settings?tab=subscription',
+        },
+      }),
+    );
+    expect(text).toContain(
+      "Les Supporters couvrent 41 % des frais d'OpenAthlete.",
+    );
+    expect(text).not.toContain('objectif');
+    expect(html).toContain('width="41%"');
+    expect(text).toContain(
+      'https://app.example/dashboard/settings?tab=subscription',
+    );
+  });
+
   it('leaves room for one sentence of analysis', () => {
     const { text } = buildWeeklyRecapEmail(
       props({ insight: 'Belle régularité.' }),

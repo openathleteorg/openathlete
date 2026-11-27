@@ -7,11 +7,7 @@ import {
   SubscriptionPlan,
   SubscriptionStatus,
 } from '@openathlete/database';
-import {
-  ApiEnvSchemaType,
-  EmailLanguage,
-  SUPPORTER_GOAL,
-} from '@openathlete/shared';
+import { ApiEnvSchemaType, EmailLanguage } from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
@@ -26,6 +22,7 @@ import {
   toUtcDateKey,
 } from 'src/modules/core/helpers/training-load';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import { buildCoachWeeklyEmail } from '../emails/templates/lifecycle/coach-weekly.template';
 import {
@@ -45,6 +42,7 @@ import {
   dueMonday,
   isStillTraining,
   showsSupporterBar,
+  supporterLine,
   weeksAround,
 } from './weekly-window';
 
@@ -81,6 +79,7 @@ export class WeeklyEmailService {
     private readonly prisma: PrismaService,
     private readonly transport: EmailTransportService,
     private readonly config: ConfigService<ApiEnvSchemaType, true>,
+    private readonly transparency: TransparencyService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -264,17 +263,15 @@ export class WeeklyEmailService {
           this.nextRace(athleteId, now),
           this.hasGarminData(athleteId),
         ]);
-      const supporters = supporterBar
-        ? await this.prisma.subscription.count({
-            where: {
-              plan: SubscriptionPlan.SUPPORTER,
-              status: { in: ACTIVE_STATUSES },
-            },
-          })
-        : null;
-
       const config = this.listConfig();
       const link = (url: string) => campaignLink(url, KIND);
+      const supporters = supporterBar
+        ? supporterLine(
+            await this.transparency.get(),
+            link(`${config.appUrl}/dashboard/settings?tab=subscription`),
+          )
+        : null;
+
       const email = buildWeeklyRecapEmail({
         language,
         name: user.firstName || undefined,
@@ -295,16 +292,7 @@ export class WeeklyEmailService {
         nextRace,
         calendarUrl: link(`${config.appUrl}/dashboard/calendar`),
         garmin,
-        supporters:
-          supporters === null
-            ? null
-            : {
-                count: supporters,
-                goal: SUPPORTER_GOAL,
-                url: link(
-                  `${config.appUrl}/dashboard/settings?tab=subscription`,
-                ),
-              },
+        supporters,
       });
 
       await this.transport.send({

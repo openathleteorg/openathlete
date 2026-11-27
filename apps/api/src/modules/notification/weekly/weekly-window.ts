@@ -1,3 +1,5 @@
+import { SUPPORTER_GAUGE_FROM, TransparencyDto } from '@openathlete/shared';
+
 import {
   addDaysToDateKey,
   startOfZonedDay,
@@ -59,6 +61,25 @@ export function weekIndex(monday: string): number {
  */
 export function showsSupporterBar(monday: string, userId: number): boolean {
   return (weekIndex(monday) + userId) % SUPPORTER_BAR_EVERY === 0;
+}
+
+/**
+ * What the Supporter bar says. With enough Supporters, how far they are
+ * from the goal. Before, a count near zero would say the project is
+ * fragile: the bar shows the share of the running costs they cover (the
+ * first funding tier) instead, and nothing when that share is unknown.
+ */
+export function supporterLine(
+  funding: Pick<TransparencyDto, 'supporters' | 'tiers'>,
+  url: string,
+):
+  | { count: number; goal: number; url: string }
+  | { coverage: number; url: string }
+  | null {
+  const { count, goal } = funding.supporters;
+  if (count >= SUPPORTER_GAUGE_FROM) return { count, goal, url };
+  const coverage = funding.tiers?.[0];
+  return coverage === undefined ? null : { coverage, url };
 }
 
 /**

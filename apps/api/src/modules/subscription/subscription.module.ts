@@ -33,6 +33,8 @@ import { TransparencyService } from './services/transparency.service';
     StripeService,
     FeatureAccessService,
     FeatureAccessGuard,
+    // The Monday email shows the share of the costs the Supporters cover
+    TransparencyService,
   ],
 })
 export class SubscriptionModule {}
