@@ -42,6 +42,7 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
       .mockResolvedValue(['Banner: shown (running)', 'Letter by email: ...']),
     queueFullImports: jest.fn(),
     readInput: jest.fn().mockResolvedValue(''),
+    migrationCode: jest.fn().mockResolvedValue('BIENVENUE-ABC234'),
   } as unknown as CliDeps;
   const lines: string[] = [];
   const run = (...args: string[]) =>
@@ -438,6 +439,37 @@ describe('admin commands', () => {
       ).toBe(0);
       expect(prisma.clubSubscription.delete).toHaveBeenCalledTimes(1);
       expect(lines.at(-1)).toBe('AC Lyon has no Club plan: nothing to revoke');
+    });
+  });
+
+  describe('migration-code', () => {
+    it('says what it would do, then makes a personal code for the account', async () => {
+      const { deps, lines, run } = setup();
+      expect(await run('migration-code', 'ana@example.com')).toBe(1);
+      expect(lines.at(-1)).toContain('Add --yes to confirm');
+      expect(deps.migrationCode).not.toHaveBeenCalled();
+
+      expect(await run('migration-code', 'ana@example.com', '--yes')).toBe(0);
+      expect(deps.migrationCode).toHaveBeenCalledWith({
+        userId: 7,
+        email: 'ana@example.com',
+      });
+      expect(lines).toContain('Code for ana@example.com: BIENVENUE-ABC234');
+    });
+
+    it('makes nothing for an unknown account', async () => {
+      const { deps, run } = setup([]);
+      expect(await run('migration-code', 'nobody@example.com', '--yes')).toBe(
+        1,
+      );
+      expect(deps.migrationCode).not.toHaveBeenCalled();
+    });
+
+    it('says so on an instance without billing', async () => {
+      const { deps, lines, run } = setup();
+      jest.mocked(deps.migrationCode).mockResolvedValueOnce(null);
+      expect(await run('migration-code', 'ana@example.com', '--yes')).toBe(1);
+      expect(lines.at(-1)).toContain('Billing is not configured');
     });
   });
 });

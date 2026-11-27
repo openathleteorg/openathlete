@@ -438,6 +438,39 @@ describe('StripeService', () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it('makes a personal migration code: once, for one customer, on the coupon', async () => {
+    const stripe = service();
+    jest
+      .spyOn(stripe['stripe'].coupons, 'retrieve')
+      .mockResolvedValue({ id: 'openathlete-migration' } as never);
+    const create = jest
+      .spyOn(stripe['stripe'].promotionCodes, 'create')
+      .mockImplementation(((params: { code: string }) =>
+        Promise.resolve({ code: params.code })) as never);
+
+    const code = await stripe.createMigrationCode('cus_7');
+
+    expect(code).toMatch(/^BIENVENUE-[A-HJ-NP-Z2-9]{6}$/);
+    expect(create).toHaveBeenCalledWith({
+      promotion: { type: 'coupon', coupon: 'openathlete-migration' },
+      code,
+      customer: 'cus_7',
+      max_redemptions: 1,
+    });
+  });
+
+  it('makes no code when the coupon is missing', async () => {
+    const stripe = service();
+    jest
+      .spyOn(stripe['stripe'].coupons, 'retrieve')
+      .mockRejectedValue(new Error('No such coupon') as never);
+    const create = jest.spyOn(stripe['stripe'].promotionCodes, 'create');
+    await expect(stripe.createMigrationCode('cus_7')).rejects.toThrow(
+      'No such coupon',
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
   describe('the Club plan', () => {
     const CLUB_PRICE = {
       id: 'price_club',

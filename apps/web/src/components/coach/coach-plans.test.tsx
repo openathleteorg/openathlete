@@ -125,9 +125,13 @@ describe('CoachOffer', () => {
       'supporter_price_year{"price":"290"}',
     );
     expect(plans[0].textContent).toContain('coach_plan_coach_hint{"count":15}');
-    expect(container.textContent).toContain(
-      'coach_offer_migration{"code":"MIGRATION"}',
+    // Help to move, by email: no public discount
+    const help = container.querySelector('[data-migration-help] a');
+    expect(help?.textContent).toBe('coach_migration_help');
+    expect(help?.getAttribute('href')).toMatch(
+      /^mailto:contact@openathlete\.org\?subject=/,
     );
+    expect(container.textContent).not.toMatch(/MIGRATION|-50/);
   });
 
   it('asks for the terms, then sends the chosen offer to checkout', async () => {
@@ -159,7 +163,7 @@ describe('CoachOffer', () => {
     });
     await render(<CoachOffer analyticsSource="test" />);
     expect(container.textContent).toContain('coach_offer_change_note');
-    expect(container.textContent).not.toContain('coach_offer_migration');
+    expect(container.querySelector('[data-migration-help]')).toBeNull();
     // Their own plan is marked, and the next one up is chosen
     expect(
       container.querySelector(`[data-coach-plan="${Offer.COACH}"]`)
@@ -306,7 +310,7 @@ describe('CoachTrialDialog', () => {
     expect(dialog?.textContent).toContain(
       'coach_trial_modal_body{"free":5,"days":30}',
     );
-    expect(dialog?.textContent).toContain('coach_trial_modal_migration');
+    expect(dialog?.textContent).toContain('coach_migration_help');
     expect(dialog?.textContent).toContain('coach_trial_see_plans');
     expect(mocks.markSeen).toHaveBeenCalledTimes(1);
   });
@@ -335,7 +339,7 @@ describe('CoachTrialDialog', () => {
     expect(text).toContain('coach_trial_modal_title_generic');
     expect(text).toContain('coach_trial_modal_body_plain');
     expect(text).not.toContain('coach_trial_see_plans');
-    expect(text).not.toContain('coach_trial_modal_migration');
+    expect(text).not.toContain('coach_migration_help');
     expect(text).not.toContain('coach_offer_perk');
   });
 });

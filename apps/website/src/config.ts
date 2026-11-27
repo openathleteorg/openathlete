@@ -78,13 +78,6 @@ export const COACH_PRO_YEARLY_EUR = euros(
 export const COACH_TRIAL_LENGTH_DAYS = COACH_TRIAL_DAYS;
 
 /**
- * The promotion code for coaches who come from another platform, entered on
- * the payment page: this share off, for the first year.
- */
-export const MIGRATION_CODE = 'MIGRATION';
-export const MIGRATION_DISCOUNT = 0.5;
-
-/**
  * Clubs: free up to these members, then the Club plan, by the year, for the
  * whole club.
  */

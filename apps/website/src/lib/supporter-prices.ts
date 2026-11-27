@@ -10,8 +10,6 @@ import {
   COACH_TRIAL_LENGTH_DAYS,
   COACH_YEARLY_EUR,
   FREE_COACHED_ATHLETES,
-  MIGRATION_CODE,
-  MIGRATION_DISCOUNT,
   SUPPORTER_MONTHLY_EUR,
   SUPPORTER_MONTHLY_TIERS_EUR,
   SUPPORTER_ONCE_EUR,
@@ -31,12 +29,11 @@ import { DATE_LOCALES, type SupportedLocale } from '@/utils/locales';
  * - `once`, `months`: the one-time payment and the months it gives;
  * - `coachMonth`, `coachYear`, `coachProMonth`, `coachProYear`: the coach
  *   plans; `coachMonthEquivalent`: the yearly Coach price over twelve
- *   months; `coachYearMigration`, `coachProYearMigration`: the first year
- *   with the migration code;
+ *   months;
  * - `clubYear`: the Club plan;
  * - `free`, `coach`: athletes coached for free and with Coach; `days`: the
  *   Coach trial; `clubAthletes`, `clubStaff`, `clubMax`: members of a free
- *   club and of a club on the Club plan; `code`: the migration code.
+ *   club and of a club on the Club plan.
  */
 export function supporterPriceVars(locale: SupportedLocale) {
   const intl = DATE_LOCALES[locale];
@@ -55,12 +52,8 @@ export function supporterPriceVars(locale: SupportedLocale) {
     coachMonth: price(COACH_MONTHLY_EUR),
     coachYear: price(COACH_YEARLY_EUR),
     coachMonthEquivalent: price(COACH_YEARLY_EUR / 12),
-    coachYearMigration: price(COACH_YEARLY_EUR * (1 - MIGRATION_DISCOUNT)),
     coachProMonth: price(COACH_PRO_MONTHLY_EUR),
     coachProYear: price(COACH_PRO_YEARLY_EUR),
-    coachProYearMigration: price(
-      COACH_PRO_YEARLY_EUR * (1 - MIGRATION_DISCOUNT),
-    ),
     clubYear: price(CLUB_YEARLY_EUR),
     free: String(FREE_COACHED_ATHLETES),
     coach: String(COACH_ATHLETES),
@@ -68,7 +61,6 @@ export function supporterPriceVars(locale: SupportedLocale) {
     clubAthletes: String(CLUB_FREE_ATHLETES),
     clubStaff: String(CLUB_FREE_STAFF),
     clubMax: String(CLUB_ATHLETES),
-    code: MIGRATION_CODE,
   };
 }
 

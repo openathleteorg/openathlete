@@ -185,7 +185,12 @@ test('after the trial the athletes stay, the next one is refused, and the paywal
   await expect(plans.nth(0)).toContainText('€120');
   await expect(plans.nth(1)).toContainText('Coach Pro');
   await expect(plans.nth(1)).toContainText('€290');
-  await expect(offer).toContainText('MIGRATION');
+  // Help to move, by email; no public discount code
+  await expect(offer.locator('[data-migration-help] a')).toHaveAttribute(
+    'href',
+    /^mailto:contact@openathlete\.org\?subject=/,
+  );
+  await expect(offer).not.toContainText('MIGRATION');
   // The trial was used: it is not offered again
   await expect(page.locator('[data-coach-trial-cta]')).toHaveCount(0);
 

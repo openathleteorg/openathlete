@@ -78,13 +78,16 @@ const PRODUCTS: ProductSpec[] = [
 ];
 
 /**
- * The offer to coaches who come from another platform: half price for the
- * first year, on the Coach plans only. The code is typed on the Stripe
- * payment page (allow_promotion_codes).
+ * The gesture to coaches who come from another platform: half price for
+ * the first year, on the Coach plans only. There is no public code: each
+ * coach who writes gets a personal one-time code on this coupon
+ * (`openathlete migration-code <email>`). A public code made by an earlier
+ * run of this script is deactivated.
  */
 const MIGRATION = {
   couponId: "openathlete-migration",
-  code: "MIGRATION",
+  /** The public code of earlier runs, deactivated */
+  retiredCode: "MIGRATION",
   name: "Migration: -50% the first year",
   percentOff: 50,
   months: 12,
@@ -226,7 +229,7 @@ async function reviewCatalogue(productIds: string[]) {
 }
 
 /**
- * The MIGRATION coupon and its promotion code. Stripe lets neither the
+ * The migration coupon, without a public code. Stripe lets neither the
  * discount nor the products of a coupon change: one that differs is
  * reported, never replaced, since subscriptions may be running on it.
  */
@@ -274,33 +277,20 @@ async function setUpMigrationOffer(productIdOf: Map<string, string>) {
     );
   }
 
+  // A code anyone could type would become the price of the first year
   const codes = await stripe.promotionCodes.list({
-    code: MIGRATION.code,
+    code: MIGRATION.retiredCode,
     active: true,
     limit: 10,
   });
-  const ofCoupon = (code: {
-    coupon?: { id?: string } | string;
-    promotion?: { coupon?: { id?: string } | string };
-  }) => {
-    const value = code.promotion?.coupon ?? code.coupon;
-    return typeof value === "string" ? value : value?.id;
-  };
-  const current = codes.data[0];
-  if (current) {
-    console.log(
-      ofCoupon(current) === MIGRATION.couponId
-        ? `promotion code ${MIGRATION.code} is up to date (${current.id})`
-        : `review: promotion code ${MIGRATION.code} (${current.id}) belongs to another coupon`,
-    );
-    return;
+  if (codes.data.length === 0) {
+    console.log(`no public promotion code ${MIGRATION.retiredCode}`);
   }
-  say(`create promotion code ${MIGRATION.code}`);
-  if (apply && coupon) {
-    await stripe.promotionCodes.create({
-      promotion: { type: "coupon", coupon: MIGRATION.couponId },
-      code: MIGRATION.code,
-    });
+  for (const code of codes.data) {
+    say(`deactivate public promotion code ${MIGRATION.retiredCode} (${code.id})`);
+    if (apply) {
+      await stripe.promotionCodes.update(code.id, { active: false });
+    }
   }
 }
 

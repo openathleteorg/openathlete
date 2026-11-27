@@ -19,8 +19,8 @@ import { supporterPriceLabel } from './supporter';
 export const COACH_OFFERS = [Offer.COACH, Offer.COACH_PRO] as const;
 export type CoachOfferKey = (typeof COACH_OFFERS)[number];
 
-/** The promotion code for coaches who come from another platform */
-export const COACH_MIGRATION_CODE = 'MIGRATION';
+/** Where coaches who leave another platform ask for help to move */
+export const CONTACT_EMAIL = 'contact@openathlete.org';
 
 /** Athletes the Coach plan covers */
 export const COACH_PLAN_ATHLETES = OFFERS[Offer.COACH]

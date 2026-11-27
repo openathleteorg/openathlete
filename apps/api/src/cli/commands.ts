@@ -28,7 +28,11 @@ export const USAGE = `Usage: openathlete <command>
                               that day: a club that paid by bank transfer
   revoke-offer <email> [--club <id>] --yes
                               Take back what grant-offer gave. Never touches a
-                              subscription a store bills`;
+                              subscription a store bills
+  migration-code <email> --yes
+                              Make a personal code for a coach who comes from
+                              another platform: half price for the first year of
+                              Coach or Coach Pro, once, by this account only`;
 
 export interface CliDeps {
   prisma: PrismaService;
@@ -42,6 +46,14 @@ export interface CliDeps {
   queueFullImports: (providerAccountIds: number[]) => Promise<void>;
   /** The whole standard input */
   readInput: () => Promise<string>;
+  /**
+   * A personal migration code for this account, on its Stripe customer
+   * (made when it has none); null on an instance without billing
+   */
+  migrationCode: (user: {
+    userId: number;
+    email: string;
+  }) => Promise<string | null>;
 }
 
 /** Options followed by a value, which is then not a positional argument */
@@ -263,6 +275,29 @@ export async function runCommand(
       if (!user) return 1;
       out(user.email);
       for (const line of await deps.campaignPreview(user.userId)) out(line);
+      return 0;
+    }
+
+    case 'migration-code': {
+      const user = await findUser();
+      if (!user) return 1;
+      if (!rest.includes('--yes')) {
+        out(
+          `This makes a code for ${user.email}: half price for the first year of Coach or Coach Pro, usable once, by this account only. Add --yes to confirm.`,
+        );
+        return 1;
+      }
+      const code = await deps.migrationCode(user);
+      if (!code) {
+        out(
+          'Billing is not configured on this instance: there is nothing to discount',
+        );
+        return 1;
+      }
+      out(`Code for ${user.email}: ${code}`);
+      out(
+        'To type on the Stripe payment page of Coach or Coach Pro (yearly or monthly), from this account.',
+      );
       return 0;
     }
 

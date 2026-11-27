@@ -13,7 +13,6 @@ import {
   COACH_YEARLY_EUR,
   CONTACT_EMAIL,
   FREE_COACHED_ATHLETES,
-  MIGRATION_CODE,
 } from '@/config';
 import { formatPrice } from '@/content/pricing';
 import { useLocale, useMessageLocale } from '@/i18n/client';
@@ -26,6 +25,7 @@ import { Check } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { buttonStyles } from './button';
+import { MigrationHelp } from './migration-help';
 import { PricingPlans } from './pricing-plans';
 import { TrackedLink } from './tracked-link';
 
@@ -251,9 +251,7 @@ export function CoachPlans({ placement }: { placement: string }) {
 
       <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-[0.92rem] text-muted-foreground">
         <p>{m.coachplans_trial_note(vars, { locale: ml })}</p>
-        <p className="font-medium text-ink" data-migration-offer>
-          {m.coachplans_migration({ code: MIGRATION_CODE }, { locale: ml })}
-        </p>
+        <MigrationHelp locale={ml} className="font-medium text-ink" />
       </div>
     </div>
   );

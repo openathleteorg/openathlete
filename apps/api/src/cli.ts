@@ -56,6 +56,15 @@ async function main() {
       app.get(SupportCampaignService).preview(userId),
     queueFullImports: (ids) => queueFullImports(config.get('REDIS_URL'), ids),
     readInput,
+    migrationCode: async (user) => {
+      const stripe = app.get(StripeService);
+      if (!stripe.billingEnabled) return null;
+      const customer = await stripe.getOrCreateCustomer(
+        user.userId,
+        user.email,
+      );
+      return stripe.createMigrationCode(customer.id);
+    },
   };
   try {
     process.exitCode = await runCommand(process.argv.slice(2), deps, (line) =>

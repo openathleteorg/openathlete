@@ -17,6 +17,7 @@ import {
   Section,
   SectionHeading,
 } from '@/components/site/layout-primitives';
+import { MigrationHelp } from '@/components/site/migration-help';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import { Screenshot } from '@/components/site/visuals/screenshot';
@@ -204,18 +205,7 @@ export default async function CoachesPage({ params }: Props) {
               sizes="(min-width: 1200px) 1150px, 100vw"
             />
           </TiltIn>
-          <p
-            className="mt-8 rounded-2xl border border-border bg-white px-5 py-4 text-[0.95rem] leading-relaxed"
-            data-migration-offer
-          >
-            {m.coachespage_migration(prices)}{' '}
-            <a
-              href="#faq"
-              className="font-medium underline underline-offset-4 hover:no-underline"
-            >
-              {m.coachespage_migration_link()}
-            </a>
-          </p>
+          <MigrationHelp className="mt-8 rounded-2xl border border-border bg-white px-5 py-4 text-[0.95rem] leading-relaxed" />
           <p className="mt-6 max-w-3xl text-[0.75rem] leading-relaxed text-muted-foreground">
             {m.coachespage_hero_footnote({ ...prices, date: checkedOn })}
           </p>

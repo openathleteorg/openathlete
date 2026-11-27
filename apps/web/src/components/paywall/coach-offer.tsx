@@ -6,7 +6,6 @@ import {
   analyticsErrorCodeFromUnknown,
 } from '@/utils/analytics-events';
 import {
-  COACH_MIGRATION_CODE,
   COACH_OFFERS,
   COACH_PLAN_ATHLETES,
   CoachOfferKey,
@@ -33,6 +32,7 @@ import {
   Offer,
 } from '@openathlete/shared';
 
+import { MigrationHelp } from '../coach/migration-help';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
@@ -330,11 +330,13 @@ export function CoachOffer({
                 </a>
               </p>
             )}
-            <p className="text-center text-xs text-pretty text-muted-foreground">
-              {changing
-                ? m.coach_offer_change_note()
-                : m.coach_offer_migration({ code: COACH_MIGRATION_CODE })}
-            </p>
+            {changing ? (
+              <p className="text-center text-xs text-pretty text-muted-foreground">
+                {m.coach_offer_change_note()}
+              </p>
+            ) : (
+              <MigrationHelp className="text-center text-xs text-muted-foreground" />
+            )}
           </div>
         </>
       )}

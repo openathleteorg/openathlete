@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import Stripe from 'stripe';
 
 import {
@@ -57,6 +58,16 @@ const SOLD_OFFERS: readonly Offer[] = WEB_OFFERS;
 
 /** Every offer whose prices the catalogue holds: a user's, and the club's */
 const CATALOG_OFFERS: readonly Offer[] = [...SOLD_OFFERS, Offer.CLUB];
+
+/**
+ * The coupon of coaches who come from another platform (made by
+ * scripts/stripe/setup-pricing.ts): half price for the first year, on the
+ * Coach plans. It has no public code, only personal ones.
+ */
+export const MIGRATION_COUPON_ID = 'openathlete-migration';
+
+/** Letters and digits nobody misreads in a code typed by hand */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** Lookup keys Stripe accepts in one request for prices */
 const STRIPE_LOOKUP_KEYS_MAX = 10;
@@ -600,6 +611,26 @@ export class StripeService implements OnApplicationBootstrap {
     fields: { email: string },
   ): Promise<void> {
     await this.stripe.customers.update(customerId, fields);
+  }
+
+  /**
+   * A personal migration code: the migration coupon, once, by this
+   * customer only. Typed on the Stripe payment page of a Coach plan.
+   */
+  async createMigrationCode(customerId: string): Promise<string> {
+    // Throws, with Stripe's message, when the catalogue script has not run
+    await this.stripe.coupons.retrieve(MIGRATION_COUPON_ID);
+    const suffix = Array.from(
+      { length: 6 },
+      () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)],
+    ).join('');
+    const promotion = await this.stripe.promotionCodes.create({
+      promotion: { type: 'coupon', coupon: MIGRATION_COUPON_ID },
+      code: `BIENVENUE-${suffix}`,
+      customer: customerId,
+      max_redemptions: 1,
+    });
+    return promotion.code;
   }
 
   /** The Stripe price of an offer, at one of its tiers. */

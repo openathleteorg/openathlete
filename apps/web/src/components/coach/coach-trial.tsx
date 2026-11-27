@@ -3,6 +3,7 @@ import {
   useMarkCoachTrialSeen,
   useStartCoachTrial,
 } from '@/api/subscription';
+import { MigrationHelp } from '@/components/coach/migration-help';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -296,9 +297,7 @@ export function CoachTrialDialog() {
                 </li>
               ))}
             </ul>
-            <p className="text-sm text-pretty text-muted-foreground">
-              {m.coach_trial_modal_migration()}
-            </p>
+            <MigrationHelp className="text-sm text-muted-foreground" />
           </>
         )}
         <DialogFooter className="gap-2">

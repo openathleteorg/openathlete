@@ -8,7 +8,6 @@ import {
   COACH_PRO_YEARLY_EUR,
   COACH_YEARLY_EUR,
   FREE_COACHED_ATHLETES,
-  MIGRATION_DISCOUNT,
 } from '@/config';
 
 export const PRICES_CHECKED_ON = '2026-11-27';
@@ -34,17 +33,12 @@ export function openAthletePlan(athletes: number): CoachPlan {
 
 /**
  * OpenAthlete per year: nothing up to the free limit, then the fixed price
- * of the plan, never per athlete. `migration` is the first year of a coach
- * who comes from another platform, with the promotion code.
+ * of the plan, never per athlete.
  */
-export function openAthleteYearly(
-  athletes: number,
-  { migration = false }: { migration?: boolean } = {},
-): number {
+export function openAthleteYearly(athletes: number): number {
   const plan = openAthletePlan(athletes);
   if (plan === 'free') return 0;
-  const price = plan === 'coach' ? COACH_YEARLY_EUR : COACH_PRO_YEARLY_EUR;
-  return migration ? round2(price * (1 - MIGRATION_DISCOUNT)) : price;
+  return plan === 'coach' ? COACH_YEARLY_EUR : COACH_PRO_YEARLY_EUR;
 }
 
 /**
