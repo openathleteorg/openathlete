@@ -44,6 +44,8 @@ interface CoachOfferProps {
   feature?: Feature;
   /** The plan chosen at first; the one above the user's own otherwise */
   initial?: CoachOfferKey;
+  /** Under a section that already carries the title */
+  untitled?: boolean;
   className?: string;
 }
 
@@ -58,6 +60,7 @@ export function CoachOffer({
   analyticsSource,
   feature,
   initial,
+  untitled = false,
   className,
 }: CoachOfferProps) {
   const posthog = usePostHog();
@@ -146,10 +149,12 @@ export function CoachOffer({
       className={cn('space-y-5 rounded-lg border p-5', className)}
       data-coach-offer
     >
-      <div className="flex items-center gap-2">
-        <Users className="size-5 text-primary" />
-        <h3 className="text-lg font-semibold">{m.coach_plans_title()}</h3>
-      </div>
+      {!untitled && (
+        <div className="flex items-center gap-2">
+          <Users className="size-5 text-primary" />
+          <h3 className="text-lg font-semibold">{m.coach_plans_title()}</h3>
+        </div>
+      )}
       <ul className="space-y-2">
         {perks.map((perk) => (
           <li key={perk} className="flex items-start gap-2 text-sm">

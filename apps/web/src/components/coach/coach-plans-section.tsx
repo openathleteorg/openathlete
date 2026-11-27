@@ -50,7 +50,11 @@ export function CoachPlansSection({
         </p>
       )}
       <CoachTrialButton source={analyticsSource} />
-      <CoachOffer analyticsSource={analyticsSource} className="rounded-2xl" />
+      <CoachOffer
+        analyticsSource={analyticsSource}
+        untitled
+        className="rounded-2xl"
+      />
     </SettingsSection>
   );
 }
