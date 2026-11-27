@@ -126,6 +126,40 @@ export function planOfStripePrice(
 }
 
 /** Serializes letting a coach take one more athlete, and starting a trial */
+/**
+ * What a Stripe subscription costs while its promotion code applies:
+ * `discountAmountCents` and the day it stops. Nothing changes when Stripe
+ * named the discount without its coupon (read it again in full), and both
+ * clear when no discount applies any more.
+ */
+export function discountOf(
+  stripeSubscription: Stripe.Subscription,
+  amountCents: number | null,
+): Partial<{
+  discountAmountCents: number | null;
+  discountEndsAt: Date | null;
+}> {
+  const discounts = stripeSubscription.discounts ?? [];
+  if (discounts.some((discount) => typeof discount === 'string')) return {};
+  const discount = (discounts as Stripe.Discount[]).find(
+    (item) => typeof item.source?.coupon === 'object' && item.source.coupon,
+  );
+  const coupon = discount?.source?.coupon as Stripe.Coupon | undefined;
+  if (!discount || !coupon || amountCents === null) {
+    return { discountAmountCents: null, discountEndsAt: null };
+  }
+  const discounted =
+    coupon.percent_off != null
+      ? Math.round((amountCents * (100 - coupon.percent_off)) / 100)
+      : coupon.amount_off != null
+        ? Math.max(0, amountCents - coupon.amount_off)
+        : amountCents;
+  return {
+    discountAmountCents: discounted,
+    discountEndsAt: discount.end ? new Date(discount.end * 1000) : null,
+  };
+}
+
 const COACH_TRIAL_LOCK = 7_306;
 
 /**
@@ -758,6 +792,12 @@ export class SubscriptionService {
   async updateSubscriptionFromWebhook(
     stripeSubscription: Stripe.Subscription,
   ): Promise<Subscription> {
+    // Events name a discount by its id: read it in full when there is one
+    if (stripeSubscription.discounts?.some((d) => typeof d === 'string')) {
+      stripeSubscription =
+        (await this.stripeService.getSubscription(stripeSubscription.id)) ??
+        stripeSubscription;
+    }
     const existing = await this.prisma.subscription.findUnique({
       where: { stripeSubscriptionId: stripeSubscription.id },
     });
@@ -835,6 +875,7 @@ export class SubscriptionService {
       ),
       trialEnd: date(stripeSubscription.trial_end),
       cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end ?? false,
+      ...discountOf(stripeSubscription, price?.unit_amount ?? null),
     };
   }
 

@@ -4,6 +4,8 @@ import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { Feature } from '@openathlete/shared';
+
 import { SupporterOffer } from './supporter-offer';
 
 const mocks = vi.hoisted(() => {
@@ -128,7 +130,7 @@ vi.mock('@/paraglide/messages', () => ({
 let container: HTMLDivElement;
 let root: Root;
 
-async function render() {
+async function render(feature?: Feature) {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -136,7 +138,7 @@ async function render() {
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
-        <SupporterOffer analyticsSource="test" />
+        <SupporterOffer analyticsSource="test" feature={feature} />
       </QueryClientProvider>,
     ),
   );
@@ -190,6 +192,17 @@ describe('SupporterOffer on the web (Stripe)', () => {
         '[role="radiogroup"][aria-label="Your contribution"]',
       ),
     ).toBeNull();
+  });
+
+  it('says why Supporter exists on its own, and not in a feature’s paywall', async () => {
+    expect(container.textContent).toContain('Free to train with.');
+    act(() => root.unmount());
+    container.remove();
+    await render(Feature.LAB);
+    // The paywall's own title said it: the list and the button only
+    expect(container.textContent).not.toContain('Free to train with.');
+    expect(container.querySelector('h3')).toBeNull();
+    expect(container.querySelectorAll('li').length).toBeGreaterThan(0);
   });
 
   it('puts the hosted AI first, and keeps coaching out of an athlete offer', () => {

@@ -208,14 +208,19 @@ function GiveMore({
   );
 }
 
-/** Why Supporter exists, then what it unlocks: the hosted AI first */
-function SupporterPerks() {
+/**
+ * Why Supporter exists, then what it unlocks: the hosted AI first. A
+ * feature's paywall has said why already, in its own title: the list only.
+ */
+function SupporterPerks({ intro = true }: { intro?: boolean }) {
   const perks = [m.supporter_perk_ai(), m.supporter_perk_more()];
   return (
     <div className="space-y-3">
-      <p className="text-sm text-pretty text-muted-foreground">
-        {m.supporter_offer_intro()}
-      </p>
+      {intro && (
+        <p className="text-sm text-pretty text-muted-foreground">
+          {m.supporter_offer_intro()}
+        </p>
+      )}
       <ul className="space-y-2">
         {perks.map((perk) => (
           <li key={perk} className="flex items-start gap-2 text-sm">
@@ -305,8 +310,8 @@ function StripeSupporterOffer({
 
   return (
     <div className={cn('space-y-5 rounded-lg border p-5', className)}>
-      <OfferHeader />
-      <SupporterPerks />
+      {!feature && <OfferHeader />}
+      <SupporterPerks intro={!feature} />
       <div className="space-y-2">
         <OptionCards
           value={interval}
@@ -544,8 +549,8 @@ function StoreSupporterOffer({
 
   return (
     <div className={cn('space-y-5 rounded-lg border p-5', className)}>
-      <OfferHeader />
-      <SupporterPerks />
+      {!feature && <OfferHeader />}
+      <SupporterPerks intro={!feature} />
       <div className="space-y-2">
         <OptionCards
           value={interval}

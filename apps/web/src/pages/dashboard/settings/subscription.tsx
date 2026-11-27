@@ -22,8 +22,14 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { type StoreChannel, purchaseChannel } from '@/utils/capacitor';
-import { coachPlanOf } from '@/utils/coach-plans';
 import { manageStoreSubscription } from '@/utils/store';
+import {
+  coachesSomeone,
+  freePlanSections,
+  money,
+  priceWithDiscount,
+  shortDate,
+} from '@/utils/subscription-page';
 import {
   defaultSupporterTier,
   sameTierIn,
@@ -38,7 +44,6 @@ import {
   SettingsRow,
   SettingsSection,
 } from '@/views/dashboard/settings-view/settings-section';
-import { format } from 'date-fns';
 import { Download, ExternalLink, FileText } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
 import { useEffect, useState } from 'react';
@@ -214,14 +219,17 @@ export function SubscriptionSettingsPage() {
         <SupporterOffer analyticsSource={offerSource} className="rounded-2xl" />
       </SettingsSection>
     );
-    // A coach sees the plans made for them first; an athlete not at all
-    return isCoach ? (
+    const sections = freePlanSections(subscription, isCoach);
+    return (
       <div className="space-y-8">
-        <CoachPlansSection analyticsSource={offerSource} />
-        {supporter}
+        {sections.map((section) =>
+          section === 'coach' ? (
+            <CoachPlansSection key={section} analyticsSource={offerSource} />
+          ) : (
+            <div key={section}>{supporter}</div>
+          ),
+        )}
       </div>
-    ) : (
-      supporter
     );
   }
 
@@ -236,7 +244,9 @@ export function SubscriptionSettingsPage() {
   // Stripe is managed on the web only; a store's subscription in that
   // store's app, and everywhere else the page says where. The other apps
   // show the subscription without managing it
-  const managesStripe = channel === 'stripe' && !billedByStore;
+  // Rights granted by hand have no Stripe customer: nothing to manage
+  const managesStripe =
+    channel === 'stripe' && !billedByStore && subscription.stripeBilling;
   const managesStore = billedByStore && channel === billingStore;
   // A one-time payment: an end, nothing that renews, nothing to cancel
   const once = interval === BillingInterval.ONCE;
@@ -272,7 +282,7 @@ export function SubscriptionSettingsPage() {
                   // A store bills its own price point, and shows it
                   billedByStore || subscription.amountCents === null
                     ? supporterIntervalName(interval)
-                    : supporterPriceLabel(interval, subscription.amountCents)
+                    : priceWithDiscount(subscription, interval)
                 }`}
             </span>
           </SettingsRow>
@@ -304,8 +314,8 @@ export function SubscriptionSettingsPage() {
                 }
               >
                 <span className="text-sm text-muted-foreground">
-                  {format(new Date(subscription.currentPeriodStart), 'PP')} -{' '}
-                  {format(new Date(subscription.currentPeriodEnd), 'PP')}
+                  {shortDate(subscription.currentPeriodStart)} –{' '}
+                  {shortDate(subscription.currentPeriodEnd)}
                 </span>
               </SettingsRow>
             )}
@@ -383,7 +393,7 @@ export function SubscriptionSettingsPage() {
       <SupporterBadgeSettings show={subscription.showSupporterBadge} />
 
       {/* A coach plan changes here; a Supporter who coaches may take one */}
-      {(coachPlanOf(subscription) !== null || isCoach) &&
+      {(coachesSomeone(subscription) || isCoach) &&
         !subscription.cancelAtPeriodEnd && (
           <CoachPlansSection analyticsSource={offerSource} />
         )}
@@ -431,8 +441,8 @@ export function SubscriptionSettingsPage() {
                 <SettingsRow
                   key={invoice.id}
                   leading={<FileText className="size-5" />}
-                  title={`€${invoice.amount.toFixed(2)} ${invoice.currency.toUpperCase()}`}
-                  description={`${format(new Date(invoice.createdAt), 'PP')} - ${
+                  title={money(invoice.amount, invoice.currency)}
+                  description={`${shortDate(invoice.createdAt)} · ${
                     invoiceStatusMap[invoice.status.toLowerCase()] ||
                     invoice.status
                   }`}

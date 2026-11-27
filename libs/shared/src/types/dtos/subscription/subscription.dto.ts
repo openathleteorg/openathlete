@@ -39,6 +39,21 @@ export const currentSubscriptionDtoSchema = z.object({
   isFounder: z.boolean(),
   /** Store billing the subscription; null on the free plan */
   provider: billingProviderSchema.nullable(),
+  /**
+   * Stripe bills this account: its invoices and payment method can be
+   * opened. False for rights granted by hand, without a Stripe customer
+   */
+  stripeBilling: z.boolean(),
+  /**
+   * The price paid while a promotion code applies, and until when; null
+   * without one. `amountCents` stays the price it renews at
+   */
+  discount: z
+    .object({
+      amountCents: z.number().int(),
+      endsAt: z.coerce.date().nullable(),
+    })
+    .nullable(),
   /** Athletes the user may coach right now; null = unlimited */
   maxAthletes: z.number().nullable(),
   /**

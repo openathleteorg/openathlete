@@ -171,10 +171,16 @@ export function CoachLimitNotice({ className }: { className?: string }) {
     >
       <span className="inline-flex items-center gap-2">
         <Users className="size-4" aria-hidden />
-        {m.coach_free_counter({
-          count: Math.min(coaching.athletes, FREE_PLAN_MAX_ATHLETES),
-          max: FREE_PLAN_MAX_ATHLETES,
-        })}
+        {coaching.athletes > FREE_PLAN_MAX_ATHLETES
+          ? // Athletes kept from the trial: the real number, never "5/5"
+            m.coach_free_counter_over({
+              count: coaching.athletes,
+              max: FREE_PLAN_MAX_ATHLETES,
+            })
+          : m.coach_free_counter({
+              count: coaching.athletes,
+              max: FREE_PLAN_MAX_ATHLETES,
+            })}
       </span>
       {canStartTrial(subscription) ? (
         <CoachTrialLink source="coach_dashboard" />

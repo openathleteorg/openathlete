@@ -47,6 +47,11 @@ model Subscription {
   amountCents                Int?             @map("amount_cents")
   /// ISO currency of amountCents, lowercase as Stripe writes it
   currency                   String?
+  /// What a promotion code brings the price down to (a personal migration
+  /// code); amountCents stays the price the subscription renews at
+  discountAmountCents        Int?             @map("discount_amount_cents")
+  /// When that discount stops; null for one that never does
+  discountEndsAt             DateTime?        @map("discount_ends_at")
   /// Subscribed before the tiered pricing: keeps their price and unlimited
   /// coached athletes until the subscription ends
   isFounder                  Boolean          @default(false) @map("is_founder")

@@ -300,6 +300,16 @@ export class SubscriptionController {
         this.subscriptionService.entitlements(subscription).supporterPerks,
       isFounder: subscription.isFounder,
       provider: subscription.provider as CurrentSubscriptionDto['provider'],
+      stripeBilling: subscription.stripeCustomerId !== null,
+      discount:
+        subscription.discountAmountCents !== null &&
+        (subscription.discountEndsAt === null ||
+          subscription.discountEndsAt > new Date())
+          ? {
+              amountCents: subscription.discountAmountCents,
+              endsAt: subscription.discountEndsAt,
+            }
+          : null,
       maxAthletes: await this.subscriptionService.getMaxAthletesForUser(userId),
       coaching: await this.subscriptionService.coachingOf(subscription),
       billingEnabled: this.stripeService.billingEnabled,

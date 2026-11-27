@@ -277,6 +277,23 @@ describe('CoachLimitNotice', () => {
     expect(container.querySelector('[data-coach-trial-cta]')).not.toBeNull();
   });
 
+  it('counts the real number of athletes kept after the trial, with the plans', async () => {
+    mocks.subscription = free({
+      coaching: coaching(
+        { status: 'over', endsAt: new Date(Date.now() - 86_400_000) },
+        { athletes: 12 },
+      ),
+    });
+    await render(<CoachLimitNotice />);
+    expect(container.textContent).toContain(
+      'coach_free_counter_over{"count":12,"max":5}',
+    );
+    expect(container.textContent).not.toContain('5/5');
+    expect(container.querySelector('a')?.textContent).toBe(
+      'coach_trial_see_plans',
+    );
+  });
+
   it('says nothing to a coach whose plan covers them', async () => {
     mocks.subscription = free({ plan: 'COACH', maxAthletes: 15 });
     await render(<CoachLimitNotice />);

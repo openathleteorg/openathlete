@@ -697,9 +697,9 @@ export class StripeService implements OnApplicationBootstrap {
     subscriptionId: string,
   ): Promise<Stripe.Subscription | null> {
     try {
-      // Expand items to get price information
+      // The price, and a promotion code's coupon, to show what is paid
       return await this.stripe.subscriptions.retrieve(subscriptionId, {
-        expand: ['items.data.price'],
+        expand: ['items.data.price', 'discounts', 'discounts.source.coupon'],
       });
     } catch (error) {
       if (

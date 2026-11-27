@@ -58,6 +58,7 @@ import {
   Columns3,
   MessageCircle,
   NotebookPen,
+  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -545,6 +546,26 @@ export function CoachDashboardView() {
             <Skeleton key={i} className="h-14 w-full" />
           ))}
         </div>
+      ) : allRows.length === 0 ? (
+        // Nobody to watch yet: "nothing to report" would say everyone trained
+        <Card data-coach-empty>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Users className="h-4 w-4" />
+              {m.coach_dashboard_empty_title()}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-pretty text-muted-foreground">
+              {m.coach_dashboard_empty_body()}
+            </p>
+            <Button asChild>
+              <Link to={`${getPath(['dashboard', 'settings'])}?tab=athletes`}>
+                {m.invite_athlete()}
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
       ) : (
         <>
           {groupOptions.length > 0 && (
