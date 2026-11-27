@@ -9,6 +9,9 @@ import { DATE_LOCALES, type SupportedLocale } from '@/utils/locales';
 
 import {
   BillingInterval,
+  COACH_TRIAL_DAYS,
+  FREE_PLAN_MAX_ATHLETES,
+  OFFERS,
   ONCE_PAYMENT_MONTHS,
   Offer,
   tierPrices,
@@ -23,11 +26,16 @@ const SUPPORTER_ONCE_EUR =
  * hold a price, so that the offers table stays the only source.
  * - `month`, `year`: the lowest tier ("from" phrasing, coach price);
  * - `monthTiers`, `yearTiers`: every tier, as "5 €, 8 € or 12 €";
- * - `once`, `months`: the one-time payment and the months it gives.
+ * - `once`, `months`: the one-time payment and the months it gives;
+ * - `coachMonth`... `proYear`: the Coach and Coach Pro prices;
+ * - `free`, `coach`, `days`, `clubAthletes`, `clubStaff`: the limits of
+ *   coaching, the Coach trial and free clubs.
  */
 export function supporterPriceVars(locale: SupportedLocale) {
   const intl = DATE_LOCALES[locale];
   const price = (amount: number) => formatPrice(amount, 'EUR', intl);
+  const planPrice = (offer: Offer, interval: BillingInterval) =>
+    price((tierPrices(offer, interval)[0] ?? 0) / 100);
   const tiers = (amounts: readonly number[]) =>
     new Intl.ListFormat(intl, { type: 'disjunction' }).format(
       amounts.map(price),
@@ -39,6 +47,15 @@ export function supporterPriceVars(locale: SupportedLocale) {
     yearTiers: tiers(SUPPORTER_YEARLY_TIERS_EUR),
     once: price(SUPPORTER_ONCE_EUR),
     months: String(ONCE_PAYMENT_MONTHS),
+    coachMonth: planPrice(Offer.COACH, BillingInterval.MONTH),
+    coachYear: planPrice(Offer.COACH, BillingInterval.YEAR),
+    proMonth: planPrice(Offer.COACH_PRO, BillingInterval.MONTH),
+    proYear: planPrice(Offer.COACH_PRO, BillingInterval.YEAR),
+    free: String(FREE_PLAN_MAX_ATHLETES),
+    coach: String(OFFERS[Offer.COACH].maxCoachedAthletes),
+    days: String(COACH_TRIAL_DAYS),
+    clubAthletes: String(OFFERS[Offer.FREE].maxClubAthletes),
+    clubStaff: String(OFFERS[Offer.FREE].maxClubStaff),
   };
 }
 
