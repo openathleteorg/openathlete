@@ -104,7 +104,6 @@ export function ContentEn() {
           It does not predict injuries. It records pain when athletes report it
           and shows it to their coach, which is less impressive and more honest.
         </li>
-        <li>Units are metric only.</li>
         <li>
           The COROS connection is new, so expect rough edges and tell us when
           you find one.

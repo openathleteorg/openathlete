@@ -139,8 +139,7 @@ export function ContentIt() {
         Cosa non fa ancora: non ci sono negozio di piani, app per l'allenamento
         indoor né fatturazione per i club, e l'analisi della potenza è meno
         approfondita che su intervals.icu. Gli allenamenti non possono andare
-        sugli orologi Polar, perché la loro API è in sola lettura. Le unità sono
-        solo metriche.
+        sugli orologi Polar, perché la loro API è in sola lettura.
       </p>
 
       <h2>I numeri a confronto</h2>

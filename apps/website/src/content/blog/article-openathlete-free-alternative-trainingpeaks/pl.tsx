@@ -141,7 +141,7 @@ export function ContentPl() {
         Czego jeszcze nie robi: nie ma marketplace’u z planami, aplikacji do
         treningu w pomieszczeniu ani rozliczeń klubowych, a analiza mocy jest
         płytsza niż w intervals.icu. Treningi nie mogą trafiać na zegarki Polar,
-        bo API Polar pozwala tylko na odczyt. Jednostki są wyłącznie metryczne.
+        bo API Polar pozwala tylko na odczyt.
       </p>
 
       <h2>Liczby obok siebie</h2>

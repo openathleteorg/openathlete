@@ -138,7 +138,7 @@ export function ContentPtBr() {
         O que ainda não faz: não há loja de planilhas, nem app de treino indoor,
         nem cobrança para clubes, e a análise de potência é menos profunda que
         no intervals.icu. Os treinos não vão para relógios Polar, porque a API
-        da Polar é só de leitura. As unidades são apenas métricas.
+        da Polar é só de leitura.
       </p>
 
       <h2>Os números lado a lado</h2>

@@ -111,7 +111,6 @@ export function ContentEs() {
           No predice lesiones. Registra el dolor cuando el atleta lo indica y se
           lo muestra a su entrenador, que es menos vistoso y más honesto.
         </li>
-        <li>Las unidades son solo métricas.</li>
         <li>
           La conexión con COROS es nueva: puede tener algún fallo, y nos viene
           bien que nos avises.

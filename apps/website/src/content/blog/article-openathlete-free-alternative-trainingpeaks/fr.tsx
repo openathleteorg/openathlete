@@ -147,7 +147,7 @@ export function ContentFr() {
         plans, ni application d'entraînement en intérieur, ni facturation au
         club, et l'analyse de la puissance est moins poussée que sur
         intervals.icu. Les séances ne peuvent pas partir vers les montres Polar,
-        dont l'API est en lecture seule. Les unités sont uniquement métriques.
+        dont l'API est en lecture seule.
       </p>
 
       <h2>Les chiffres côte à côte</h2>

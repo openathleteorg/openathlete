@@ -143,7 +143,6 @@ export function ContentDe() {
         Indoor-Trainings-App, keine Vereinsabrechnung, und die Leistungsanalyse
         ist weniger tief als bei intervals.icu. Workouts können nicht an
         Polar-Uhren gehen, weil die API von Polar nur Lesezugriff erlaubt.
-        Einheiten gibt es nur metrisch.
       </p>
 
       <h2>Die Zahlen im Überblick</h2>

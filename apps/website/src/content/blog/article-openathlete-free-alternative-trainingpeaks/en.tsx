@@ -134,7 +134,7 @@ export function ContentEn() {
         What it doesn't do yet: there is no plan marketplace, no indoor training
         app, no club billing, and power analysis is shallower than on
         intervals.icu. Workouts can't go to Polar watches, because Polar's API
-        is read-only. Units are metric only.
+        is read-only.
       </p>
 
       <h2>The numbers side by side</h2>

@@ -141,8 +141,7 @@ export function ContentNl() {
         Wat het nog niet doet: er is geen marketplace voor schema's, geen app
         voor indoortraining, geen clubfacturering, en de vermogensanalyse is
         minder diep dan bij intervals.icu. Workouts kunnen niet naar
-        Polar-horloges, omdat de API van Polar alleen lezen toestaat. Eenheden
-        zijn alleen metrisch.
+        Polar-horloges, omdat de API van Polar alleen lezen toestaat.
       </p>
 
       <h2>De cijfers naast elkaar</h2>

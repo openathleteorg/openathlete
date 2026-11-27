@@ -108,7 +108,6 @@ export function ContentPtBr() {
           Ele não prevê lesões. Registra a dor quando o atleta informa e mostra
           ao treinador, o que é menos impressionante e mais honesto.
         </li>
-        <li>As unidades são apenas métricas.</li>
         <li>
           A conexão com o COROS é nova: pode haver alguma aresta, e vale avisar
           quando encontrar uma.

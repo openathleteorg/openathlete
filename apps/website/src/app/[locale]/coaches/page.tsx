@@ -499,7 +499,6 @@ export default async function CoachesPage({ params }: Props) {
                 m.coachespage_limits_2(),
                 m.coachespage_limits_3(),
                 m.coachespage_limits_4(),
-                m.coachespage_limits_5(),
               ].map((limit) => (
                 <li
                   key={limit}

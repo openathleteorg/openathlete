@@ -141,7 +141,7 @@ export function ContentEs() {
         Lo que todavía no hace: no hay tienda de planes, ni app de entrenamiento
         en interior, ni facturación al club, y el análisis de potencia es menos
         profundo que en intervals.icu. Los entrenamientos no pueden ir a relojes
-        Polar, porque su API es de solo lectura. Las unidades son solo métricas.
+        Polar, porque su API es de solo lectura.
       </p>
 
       <h2>Los números lado a lado</h2>

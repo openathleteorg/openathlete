@@ -490,7 +490,7 @@ export function ComparePage({
               >
                 <h3 className="font-semibold">{m.compare_limits_title()}</h3>
                 <ul className="mt-4 grid gap-3">
-                  {range(6).map((index) => (
+                  {range(5).map((index) => (
                     <li
                       key={index}
                       className="flex gap-3 text-[0.93rem] leading-relaxed text-muted-foreground"
