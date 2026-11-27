@@ -631,6 +631,28 @@ export const ApiEnvSchema = z
         'Apple ID of the iOS app (App Store Connect > App Information); enables Supporter subscriptions bought in the iOS app (optional)',
       ),
 
+    // Google Play Billing (optional, hosted Android app only)
+    GOOGLE_PLAY_PACKAGE_NAME: z
+      .string()
+      .optional()
+      .describe(
+        'Package name of the Android app on Google Play (org.openathlete). With GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, enables Supporter subscriptions bought in the Android app (optional)',
+      ),
+
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z
+      .string()
+      .optional()
+      .describe(
+        'Key of a Google Cloud service account allowed to read and acknowledge purchases of the app in the Play Console, as JSON or as the path of its JSON file. Used to check every purchase the Android app reports with the Android Publisher API',
+      ),
+
+    GOOGLE_PLAY_RTDN_AUDIENCE: z
+      .string()
+      .optional()
+      .describe(
+        'Audience of the Cloud Pub/Sub push subscription that delivers the Real-time developer notifications of Google Play to /subscription/google/notifications. Without it, notifications are refused: renewals and cancellations then show only when the app is opened',
+      ),
+
     // Images in notes and messages, on S3-compatible storage (optional)
     S3_BUCKET: z
       .string()

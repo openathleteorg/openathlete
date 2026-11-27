@@ -30,9 +30,11 @@ import {
   SubscriptionPlan,
   appleSupporterProduct,
   entitlementsOf,
+  googleSupporterProduct,
 } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { GoogleSubscriptionPurchase } from '../google/google-play.service';
 import { oncePeriodEnd, oncePeriodEndAfterRefund } from './once-payment';
 import { StripeService } from './stripe.service';
 
@@ -81,6 +83,75 @@ export function appleSubscriptionFields(
   };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** States of a Google Play subscription that give its benefits */
+const GOOGLE_ENTITLED_STATES = [
+  'SUBSCRIPTION_STATE_ACTIVE',
+  // The payment failed and Google is retrying: access is kept meanwhile
+  'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
+  // Cancelled by the user: paid until the period ends
+  'SUBSCRIPTION_STATE_CANCELED',
+];
+
+/**
+ * The state of a Google Play subscription, from the purchase as the Android
+ * Publisher API returns it. Access lasts until the paid period ends, grace
+ * period included (Google moves the expiry itself); on hold, paused, expired
+ * or revoked, it stops. A purchase still pending has paid nothing.
+ */
+export function googleSubscriptionFields(
+  purchaseToken: string,
+  purchase: GoogleSubscriptionPurchase,
+  now: Date,
+) {
+  const [line] = purchase.lineItems ?? [];
+  const product = googleSupporterProduct(
+    line?.productId ?? '',
+    line?.offerDetails?.basePlanId ?? '',
+  );
+  if (!product) {
+    throw new BadRequestException('UNKNOWN_GOOGLE_PRODUCT');
+  }
+  const date = (value: string | undefined) => {
+    const parsed = value ? new Date(value) : null;
+    return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+  };
+  const periodEnd = date(line?.expiryTime);
+  const state = purchase.subscriptionState ?? '';
+  const entitled =
+    GOOGLE_ENTITLED_STATES.includes(state) &&
+    periodEnd !== null &&
+    periodEnd > now;
+
+  return {
+    plan: PrismaSubscriptionPlan.SUPPORTER,
+    provider: BillingProvider.google,
+    billingInterval:
+      product.interval === BillingInterval.YEAR
+        ? PrismaBillingInterval.year
+        : PrismaBillingInterval.month,
+    // Google charges the price of the base plan; the tier is what it stands for
+    amountCents: product.amountCents,
+    currency: 'eur',
+    status: entitled
+      ? SubscriptionStatus.active
+      : state === 'SUBSCRIPTION_STATE_ON_HOLD'
+        ? SubscriptionStatus.past_due
+        : state === 'SUBSCRIPTION_STATE_PENDING'
+          ? SubscriptionStatus.incomplete
+          : SubscriptionStatus.canceled,
+    currentPeriodStart: date(purchase.startTime),
+    currentPeriodEnd: periodEnd,
+    trialEnd: null,
+    cancelAtPeriodEnd:
+      state === 'SUBSCRIPTION_STATE_CANCELED' ||
+      line?.autoRenewingPlan?.autoRenewEnabled === false,
+    googlePurchaseToken: purchaseToken,
+    googleOrderId: purchase.latestOrderId ?? null,
+  };
+}
+
 export class SubscriptionUserMissingError extends Error {
   constructor(public readonly userId: number) {
     super(`User ${userId} does not exist`);
@@ -111,11 +182,14 @@ export function keepsFounder(
     status: SubscriptionStatus;
     stripeSubscriptionId?: string | null;
     appleOriginalTransactionId?: string | null;
+    /** A purchase on Google Play: founders subscribed before it was sold */
+    googlePurchaseToken?: string;
   },
 ): boolean {
   if (!existing?.isFounder || ENDED_STATUSES.includes(next.status)) {
     return false;
   }
+  if (next.googlePurchaseToken !== undefined) return false;
   if (
     next.stripeSubscriptionId !== undefined &&
     next.stripeSubscriptionId !== existing.stripeSubscriptionId
@@ -772,8 +846,9 @@ export class SubscriptionService {
   }
 
   /**
-   * Whether the subscription gives its benefits now. An App Store one also
-   * stops at the end of its period, should Apple's notification be missed;
+   * Whether the subscription gives its benefits now. A store's (App Store,
+   * Google Play) also stops at the end of its period, should the store's
+   * notification be missed;
    * so does a one-time payment, which nothing renews and no webhook ends.
    */
   isEntitled(subscription: Subscription, now = new Date()): boolean {
@@ -782,6 +857,7 @@ export class SubscriptionService {
       subscription.status === SubscriptionStatus.trialing;
     const endsWithItsPeriod =
       subscription.provider === BillingProvider.apple ||
+      subscription.provider === BillingProvider.google ||
       subscription.billingInterval === PrismaBillingInterval.once;
     if (!endsWithItsPeriod) return active;
     return (
@@ -832,29 +908,39 @@ export class SubscriptionService {
     );
   }
 
+  /** A store's subscription is changed and cancelled in that store */
   private assertNotBilledByAppStore(subscription: Subscription): void {
     if (subscription.provider === BillingProvider.apple) {
       throw new ConflictException('MANAGED_BY_APP_STORE');
     }
+    if (subscription.provider === BillingProvider.google) {
+      throw new ConflictException('MANAGED_BY_PLAY_STORE');
+    }
   }
 
   /**
-   * Stripe checkout and its portal are refused while the App Store bills the
-   * user; once that subscription ends, the user may subscribe on the web.
+   * Stripe checkout and its portal are refused while a store (App Store,
+   * Google Play) bills the user; once that subscription ends, the user may
+   * subscribe on the web.
    */
   async assertBilledByStripe(userId: number): Promise<void> {
     const subscription = await this.getCurrentSubscription(userId);
-    if (
-      subscription?.provider === BillingProvider.apple &&
-      this.isEntitled(subscription)
-    ) {
+    if (!subscription || !this.isEntitled(subscription)) return;
+    if (subscription.provider === BillingProvider.apple) {
       throw new ConflictException('MANAGED_BY_APP_STORE');
+    }
+    if (subscription.provider === BillingProvider.google) {
+      throw new ConflictException('MANAGED_BY_PLAY_STORE');
     }
   }
 
   /**
    * The UUID the iOS app passes to StoreKit as appAccountToken, created on
    * first use. Apple reports it with every transaction of the user.
+   */
+  /**
+   * The token that ties store purchases to this user: StoreKit's
+   * appAccountToken, and Google Play's obfuscated account id.
    */
   async getOrCreateAppleAccountToken(userId: number): Promise<string> {
     const subscription = await this.getOrCreateSubscription(userId);
@@ -922,6 +1008,114 @@ export class SubscriptionService {
       return subscription;
     }
     return this.applyAppleTransaction(subscription, transaction, renewalInfo);
+  }
+
+  /**
+   * Records a Google Play purchase or restore sent by the Android app, once
+   * read back from Google. The purchase must carry this user's account
+   * token, or be one no other user has claimed.
+   */
+  async linkGooglePurchase(
+    userId: number,
+    purchaseToken: string,
+    purchase: GoogleSubscriptionPurchase,
+    now = new Date(),
+  ): Promise<Subscription> {
+    const subscription = await this.getOrCreateSubscription(userId);
+
+    const accountId =
+      purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+    if (accountId && accountId !== subscription.appleAppAccountToken) {
+      throw new ForbiddenException('GOOGLE_PURCHASE_OF_ANOTHER_ACCOUNT');
+    }
+    // The token, or the one it replaces after a change of plan
+    const owner = await this.prisma.subscription.findFirst({
+      where: {
+        googlePurchaseToken: {
+          in: [purchaseToken, purchase.linkedPurchaseToken].filter(
+            (token): token is string => Boolean(token),
+          ),
+        },
+      },
+    });
+    if (owner && owner.userId !== userId) {
+      throw new ForbiddenException('GOOGLE_PURCHASE_OF_ANOTHER_ACCOUNT');
+    }
+    if (this.billedByAnotherStore(subscription, BillingProvider.google)) {
+      throw new ConflictException('ALREADY_SUPPORTER');
+    }
+
+    return this.applyGooglePurchase(subscription, purchaseToken, purchase, now);
+  }
+
+  /** The subscription a Google Play purchase token belongs to, if linked */
+  findByGooglePurchaseToken(purchaseToken: string) {
+    return this.prisma.subscription.findUnique({
+      where: { googlePurchaseToken: purchaseToken },
+    });
+  }
+
+  /**
+   * Applies the state of a purchase, as just read from Google after one of
+   * its notifications, to the subscription it belongs to. A purchase the
+   * app has not linked yet is skipped: the app links it.
+   */
+  async applyGoogleNotification(
+    purchaseToken: string,
+    purchase: GoogleSubscriptionPurchase,
+    now = new Date(),
+  ): Promise<{ before: Subscription; after: Subscription } | null> {
+    // By its token; by the token it replaces, after a change of plan made in
+    // Google Play; or by the account the purchase was made for
+    const accountId =
+      purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+    const before =
+      (await this.findByGooglePurchaseToken(purchaseToken)) ??
+      (purchase.linkedPurchaseToken
+        ? await this.findByGooglePurchaseToken(purchase.linkedPurchaseToken)
+        : null) ??
+      (accountId && UUID.test(accountId)
+        ? await this.prisma.subscription.findUnique({
+            where: { appleAppAccountToken: accountId },
+          })
+        : null);
+    if (!before) return null;
+    if (this.billedByAnotherStore(before, BillingProvider.google)) {
+      return { before, after: before };
+    }
+    return {
+      before,
+      after: await this.applyGooglePurchase(
+        before,
+        purchaseToken,
+        purchase,
+        now,
+      ),
+    };
+  }
+
+  private async applyGooglePurchase(
+    subscription: Subscription,
+    purchaseToken: string,
+    purchase: GoogleSubscriptionPurchase,
+    now: Date,
+  ): Promise<Subscription> {
+    const fields = googleSubscriptionFields(purchaseToken, purchase, now);
+    return await this.prisma.subscription.update({
+      where: { subscriptionId: subscription.subscriptionId },
+      data: {
+        ...fields,
+        // The row is Google Play's now: nothing of another store remains
+        stripeSubscriptionId: null,
+        isFounder:
+          subscription.googlePurchaseToken === purchaseToken
+            ? keepsFounder(subscription, { status: fields.status })
+            : keepsFounder(subscription, {
+                status: fields.status,
+                googlePurchaseToken: purchaseToken,
+              }),
+      },
+    });
   }
 
   private async applyAppleTransaction(

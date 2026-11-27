@@ -76,6 +76,7 @@ import { JwtUser } from '../../auth/decorators/user.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { UserTypeGuard } from '../../auth/guards/user-type.guard';
 import { AppleStoreService } from '../apple/apple-store.service';
+import { GooglePlayService } from '../google/google-play.service';
 import { FeatureAccessService } from '../services/feature-access.service';
 import { oncePaymentLapsed } from '../services/once-payment';
 import { StripeService } from '../services/stripe.service';
@@ -99,6 +100,7 @@ export class SubscriptionController {
     private readonly eventEmitter: EventEmitter2,
     private readonly transparencyService: TransparencyService,
     private readonly supportCampaign: SupportCampaignService,
+    private readonly googlePlayService: GooglePlayService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -171,10 +173,15 @@ export class SubscriptionController {
         },
         provider: {
           type: 'string',
-          enum: ['stripe', 'apple'],
+          enum: ['stripe', 'apple', 'google'],
           nullable: true,
           description:
-            'Store billing the subscription: Stripe (web) or the App Store (iOS app)',
+            'Store billing the subscription: Stripe (web), the App Store (iOS app) or Google Play (Android app)',
+        },
+        playStoreEnabled: {
+          type: 'boolean',
+          description:
+            'Whether the Android app can sell subscriptions (GOOGLE_PLAY_PACKAGE_NAME and GOOGLE_PLAY_SERVICE_ACCOUNT_JSON are set)',
         },
         appStoreEnabled: {
           type: 'boolean',
@@ -239,6 +246,7 @@ export class SubscriptionController {
         'billingEnabled',
         'provider',
         'appStoreEnabled',
+        'playStoreEnabled',
         'showOnSupporterWall',
         'wallName',
       ],
@@ -286,6 +294,7 @@ export class SubscriptionController {
       maxAthletes: await this.subscriptionService.getMaxAthletesForUser(userId),
       billingEnabled: this.stripeService.billingEnabled,
       appStoreEnabled: this.appleStoreService.enabled,
+      playStoreEnabled: this.googlePlayService.enabled,
       termsAtCheckout: this.stripeService.termsAtCheckout,
       oncePaymentAvailable: this.stripeService.sellsOncePayment,
       showOnSupporterWall: subscription.showOnSupporterWall,

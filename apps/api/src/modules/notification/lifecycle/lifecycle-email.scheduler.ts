@@ -101,6 +101,7 @@ function hasSupporterRights(
   }
   const endsWithItsPeriod =
     subscription.provider === 'apple' ||
+    subscription.provider === 'google' ||
     subscription.billingInterval === BillingInterval.once;
   return (
     !endsWithItsPeriod ||

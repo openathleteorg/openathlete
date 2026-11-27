@@ -44,6 +44,8 @@ export const currentSubscriptionDtoSchema = z.object({
   billingEnabled: z.boolean(),
   /** The iOS app can sell subscriptions (App Store purchases are configured) */
   appStoreEnabled: z.boolean(),
+  /** The Android app can sell subscriptions (Google Play is configured) */
+  playStoreEnabled: z.boolean(),
   /**
    * The terms of sale are accepted on the Stripe payment page: the app asks
    * for no checkbox before sending the customer there
@@ -252,6 +254,33 @@ export const appleTransactionDtoSchema = z.object({
 });
 
 export type AppleTransactionDto = z.infer<typeof appleTransactionDtoSchema>;
+
+/**
+ * A Google Play purchase, sent by the Android app after buying or restoring:
+ * the purchase token, which the API reads back from Google.
+ */
+export const googlePurchaseDtoSchema = z.object({
+  purchaseToken: z.string().min(1).max(4_000),
+  /** After a purchase: the locked feature and the place that led to it */
+  feature: z.nativeEnum(Feature).optional(),
+  source: offerSourceSchema.optional(),
+});
+
+export type GooglePurchaseDto = z.infer<typeof googlePurchaseDtoSchema>;
+
+/**
+ * A Real-time developer notification of Google Play, as Cloud Pub/Sub
+ * pushes it: the notification itself is base64 JSON in `message.data`.
+ */
+export const googleNotificationDtoSchema = z.object({
+  message: z.object({
+    data: z.string().min(1).max(100_000),
+    messageId: z.string().max(200).optional(),
+  }),
+  subscription: z.string().max(500).optional(),
+});
+
+export type GoogleNotificationDto = z.infer<typeof googleNotificationDtoSchema>;
 
 /** An App Store Server Notification V2, as Apple posts it. */
 export const appleNotificationDtoSchema = z.object({

@@ -35,8 +35,14 @@ model Subscription {
   provider                   BillingProvider?
   /// App Store originalTransactionId, shared by every renewal of the subscription
   appleOriginalTransactionId String?          @unique @map("apple_original_transaction_id")
-  /// UUID the iOS app passes to StoreKit as appAccountToken, tying purchases to this user
+  /// UUID the iOS app passes to StoreKit as appAccountToken, tying purchases to this user.
+  /// The Android app passes the same to Google Play, as the obfuscated account id
   appleAppAccountToken       String?          @unique @map("apple_app_account_token") @db.Uuid
+  /// Google Play purchase token of the subscription: what the Android app sends, what
+  /// Google's notifications name. A change of plan or a resubscription brings a new one
+  googlePurchaseToken        String?          @unique @map("google_purchase_token")
+  /// Google Play order of the latest payment (GPA.…), to find it in the Play Console
+  googleOrderId              String?          @map("google_order_id")
   /// Price of the subscription's tier, in cents (VAT included); null on the free plan
   amountCents                Int?             @map("amount_cents")
   /// ISO currency of amountCents, lowercase as Stripe writes it

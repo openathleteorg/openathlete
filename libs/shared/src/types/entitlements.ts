@@ -1,4 +1,8 @@
-import { BillingInterval, RecurringInterval } from './subscription.types';
+import {
+  BillingInterval,
+  RECURRING_INTERVALS,
+  RecurringInterval,
+} from './subscription.types';
 
 /**
  * Every offer of the hosted instance, sold or not yet. This table is the
@@ -327,6 +331,58 @@ export function appleProductFor(
 ): AppleSupporterProduct | null {
   return (
     APPLE_SUPPORTER_PRODUCTS.find(
+      (item) => item.interval === interval && item.amountCents === amountCents,
+    ) ?? null
+  );
+}
+
+/**
+ * Google Play sells Supporter as one subscription with a base plan per tier
+ * and interval: a change of tier is then a change of plan within the same
+ * subscription, which Google Play handles by itself. Google charges the
+ * price set on the base plan; amountCents is the tier it stands for.
+ */
+export const GOOGLE_SUPPORTER_SUBSCRIPTION_ID = 'supporter';
+
+export interface GoogleSupporterProduct {
+  /** Base plan of the subscription, in the Play Console */
+  basePlanId: string;
+  /** Google Play sells subscriptions only here */
+  interval: RecurringInterval;
+  amountCents: number;
+}
+
+export const GOOGLE_SUPPORTER_PRODUCTS: readonly GoogleSupporterProduct[] =
+  RECURRING_INTERVALS.flatMap((interval) =>
+    tierPrices(Offer.SUPPORTER, interval).map((amountCents) => ({
+      basePlanId: `${interval}-${amountCents}`,
+      interval,
+      amountCents,
+    })),
+  );
+
+/**
+ * The tier and interval of a Google Play base plan; null when the product
+ * or the plan is not ours.
+ */
+export function googleSupporterProduct(
+  productId: string,
+  basePlanId: string,
+): GoogleSupporterProduct | null {
+  if (productId !== GOOGLE_SUPPORTER_SUBSCRIPTION_ID) return null;
+  return (
+    GOOGLE_SUPPORTER_PRODUCTS.find((item) => item.basePlanId === basePlanId) ??
+    null
+  );
+}
+
+/** The Google Play base plan of a tier, if one is sold for it. */
+export function googleProductFor(
+  interval: BillingInterval,
+  amountCents: number,
+): GoogleSupporterProduct | null {
+  return (
+    GOOGLE_SUPPORTER_PRODUCTS.find(
       (item) => item.interval === interval && item.amountCents === amountCents,
     ) ?? null
   );

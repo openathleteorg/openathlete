@@ -37,10 +37,15 @@ export enum BillingProvider {
   STRIPE = 'stripe',
   /** In-app purchase in the iOS app */
   APPLE = 'apple',
+  /** In-app purchase in the Android app (Google Play Billing) */
+  GOOGLE = 'google',
 }
 
 /** Bundle identifier of the iOS app, the only one selling through Apple. */
 export const IOS_APP_BUNDLE_ID = 'org.openathlete';
+
+/** Package name of the Android app, the only one selling through Google Play. */
+export const ANDROID_APP_PACKAGE_NAME = 'org.openathlete';
 
 /**
  * Subscription status

@@ -486,6 +486,8 @@ enum BillingInterval {
 enum BillingProvider {
   stripe
   apple
+  /// Google Play Billing, in the Android app
+  google
 
   @@map("billing_provider")
 }
