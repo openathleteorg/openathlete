@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { type Pace, unpaced } from '../../pace';
 import { type Standing } from '../../rider/anatomy';
 import { reduce } from '../../rider/detail';
 import {
@@ -412,9 +413,10 @@ const triangles = (g: THREE.BufferGeometry) =>
  * The figures: whole close by, reduced to a few hundred triangles in the
  * distance, where a face is a few pixels
  */
-export function fanSet(): NatureSet {
+export async function fanSet(pace: Pace = unpaced): Promise<NatureSet> {
   const set: NatureSet = new Map();
   for (let i = 0; i < FIGURES; i += 1) {
+    await pace();
     const { near, far } = bakeFigure(i);
     set.set(FAN_MODELS[i], {
       name: FAN_MODELS[i],

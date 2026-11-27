@@ -2,8 +2,10 @@ import * as THREE from 'three';
 
 import type { Surroundings } from '../../ambience';
 import type { RemoteRider } from '../../net/world-net';
+import { type Pace, breath, pacer } from '../../pace';
 import type { RiderLook } from '../../rider/look';
 import { smoothstep } from '../../scene/random';
+import { warmScene } from '../../scene/warm';
 import { WorldRider } from '../../scene/world-rider';
 import type { RiderView, WorldView } from '../../scene/world-view';
 import type { IslandData } from '../island-data';
@@ -99,23 +101,25 @@ export class IslandRenderer implements WorldView {
   /** The session's gates, the rider's own */
   private readonly gates: WorkoutGates;
   /** The grass carpet around the camera */
-  private readonly field: GrassField;
+  private field!: GrassField;
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   // A light haze, thicker low down: the far ranges blue in it, and the
   // far crowns, hazed out, stop at 2.4 km (see scatter-layers.ts)
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00026);
-  private readonly scenery: ScatterLayer | null;
+  private scenery: ScatterLayer | null = null;
   /** The farmland's trees and rows, and its bales */
   private readonly farm: ScatterLayer[] = [];
-  private readonly houses: ScatterLayer;
-  private readonly terrain: TerrainLod;
-  private readonly post: PostProcessing;
+  private houses!: ScatterLayer;
+  private terrain!: TerrainLod;
+  private post!: PostProcessing;
   private skyEnvironment: SkyEnvironment | null = null;
   /** The riders' own shadows */
   private readonly nearShadow = new NearShadow();
-  private readonly grass: GrassLayer | null;
+  private grass: GrassLayer | null = null;
   private routeLine: THREE.Mesh | null = null;
+  /** Disposed of: what was still under way stops */
+  private gone = false;
   private readonly sunOffset = new THREE.Vector3();
   private route: IslandRoute | null = null;
   private orbit = 0;
@@ -140,10 +144,29 @@ export class IslandRenderer implements WorldView {
     riders: 10,
   };
 
-  constructor(
+  /**
+   * The island's renderer, built in short turns: a few seconds of work
+   * during which the loading screen goes on (its bar, its words)
+   */
+  static async create(
+    canvas: HTMLCanvasElement,
+    island: IslandData,
+    nature: NatureSet | null,
+    look: RiderLook,
+  ) {
+    const renderer = new IslandRenderer(canvas, island, look);
+    try {
+      await renderer.build(nature, pacer());
+    } catch (error) {
+      renderer.dispose();
+      throw error;
+    }
+    return renderer;
+  }
+
+  private constructor(
     canvas: HTMLCanvasElement,
     private readonly island: IslandData,
-    nature: NatureSet | null,
     look: RiderLook,
   ) {
     this.camera.layers.enable(TAG_LAYER);
@@ -206,28 +229,43 @@ export class IslandRenderer implements WorldView {
     // Soft edges, as from a sun of real size
     this.sun.shadow.radius = 3;
     this.setSun(0.75, 0.62);
+  }
 
+  /** Everything in the scene, a piece at a time */
+  private async build(nature: NatureSet | null, pace: Pace) {
+    const { island } = this;
     this.post = new PostProcessing(this.renderer, this.scene, this.camera);
     this.scene.add(skyDome(16000));
     // Far instances settle onto the coarse ground with the terrain
     const settle = (x: number, z: number) =>
       island.ground.macro(x, z) - island.ground.height(x, z);
-    this.terrain = new TerrainLod(island.ground, island.land);
+    await breath();
+    this.terrain = await TerrainLod.create(island.ground, island.land, pace);
     this.scene.add(this.terrain.object);
+    await breath();
     this.scene.add(waterMesh(island.ground.relief, ISLAND_HALF_SIZE * 5));
+    await breath();
     this.scene.add(lakeMesh(island.ground.relief));
+    await breath();
     this.scene.add(streamMesh(island.streams, island.ground));
+    await breath();
     this.scene.add(roadMeshes(island.roads, island.ground));
+    await breath();
+    const buildings = buildingSet();
+    await breath();
     this.houses = new ScatterLayer(
-      buildingSet(),
+      buildings,
       island.villages.buildings,
       HOUSE_BANDS,
       settle,
     );
     this.scene.add(this.houses.object);
+    await breath();
+    const props = propSet();
+    await breath();
     this.farm.push(
       new ScatterLayer(
-        propSet(),
+        props,
         [
           ...island.villages.props,
           ...island.roadside.props,
@@ -237,30 +275,44 @@ export class IslandRenderer implements WorldView {
         settle,
       ),
     );
+    await breath();
     this.scene.add(
-      buildStructures(
+      await buildStructures(
         island.ground,
         island.roads,
         island.nodeAt,
         sprintMarks(island.roads, island.routes),
+        pace,
       ),
-      squareMeshes(island.villages.squares),
-      pavementMesh(island.villages.pavements),
-      signObjects(island.villages.signs),
-      bridgeMeshes(island.crossings, island.roads),
-      roadsideMeshes(island.roadside),
     );
+    await breath();
+    this.scene.add(squareMeshes(island.villages.squares));
+    await breath();
+    this.scene.add(pavementMesh(island.villages.pavements));
+    await breath();
+    this.scene.add(signObjects(island.villages.signs));
+    await breath();
+    this.scene.add(await bridgeMeshes(island.crossings, island.roads, pace));
+    await breath();
+    this.scene.add(roadsideMeshes(island.roadside));
+    await breath();
     this.scene.add(this.rider.object, this.pack.object);
     this.field = new GrassField(island.ground, island.land);
     this.scene.add(this.field.object);
+    await breath();
 
     this.scene.add(
-      wallMeshes([...island.farmland.walls, ...island.villages.walls]),
+      await wallMeshes(
+        [...island.farmland.walls, ...island.villages.walls],
+        pace,
+      ),
     );
+    await breath();
     this.farm.push(
       new ScatterLayer(farmPropSet(), island.farmland.bales, ROW_BANDS, settle),
-      ...this.lifeLayers(settle),
+      ...(await this.lifeLayers(settle, pace)),
     );
+    await breath();
     // Gulls over the harbour and the lighthouse's cape
     for (const node of NODES) {
       if (
@@ -295,6 +347,7 @@ export class IslandRenderer implements WorldView {
         settle,
       );
       this.scene.add(this.scenery.object);
+      await breath();
       this.farm.push(
         new ScatterLayer(
           nature,
@@ -302,16 +355,20 @@ export class IslandRenderer implements WorldView {
           UNDERGROWTH_BANDS,
           settle,
         ),
+      );
+      await breath();
+      this.farm.push(
         new ScatterLayer(nature, island.farmland.trees, ORCHARD_BANDS, settle),
+      );
+      await breath();
+      this.farm.push(
         new ScatterLayer(nature, island.farmland.rows, ROW_BANDS, settle),
       );
+      await breath();
       this.grass = new GrassLayer(nature, GRASS_MODELS, GROUND_TILE, (tx, tz) =>
         scatterGroundTile(island.ground, island.land, island.seed, tx, tz),
       );
       this.scene.add(this.grass.object);
-    } else {
-      this.scenery = null;
-      this.grass = null;
     }
     for (const layer of this.farm) this.scene.add(layer.object);
   }
@@ -434,9 +491,24 @@ export class IslandRenderer implements WorldView {
    * Draws a few frames at the route's start, unseen: every shader compiled,
    * the scenery's nearby tiles laid, the textures on the GPU
    */
-  warm(route: IslandRoute) {
+  async warm(route: IslandRoute) {
     this.setRoute(route);
-    for (let i = 0; i < 4; i += 1) this.idle(1 / 30, 0);
+    // The scene's first picture a piece at a time (see warm.ts), then a
+    // few whole frames: the ground near the rider is meshed as they go
+    const hidden = this.pack.object.visible;
+    await warmScene(
+      this.renderer,
+      this.scene,
+      this.camera,
+      () => this.idle(1 / 30, 0),
+      () => this.gone,
+    );
+    this.pack.object.visible = hidden;
+    for (let i = 0; i < 4; i += 1) {
+      if (this.gone) return;
+      this.idle(1 / 30, 0);
+      await breath();
+    }
   }
 
   /** Dresses the rider as chosen in the editor */
@@ -511,7 +583,10 @@ export class IslandRenderer implements WorldView {
   private fans: Float32Array | null = null;
 
   /** The animals, and the people by the road */
-  private lifeLayers(settle: (x: number, z: number) => number) {
+  private async lifeLayers(
+    settle: (x: number, z: number) => number,
+    pace: Pace,
+  ) {
     const people = new Set<string>(FAUNA.spectator);
     const animals = this.island.life.filter((p) => !people.has(p.model));
     const fans = this.island.life.filter((p) => people.has(p.model));
@@ -522,13 +597,17 @@ export class IslandRenderer implements WorldView {
           0) %
           FAN_MODELS.length
       ];
+    const fauna = faunaSet();
+    await breath();
+    const figures = await fanSet(pace);
+    await breath();
     return [
-      new ScatterLayer(faunaSet(), animals, LIFE_BANDS, settle),
+      new ScatterLayer(fauna, animals, LIFE_BANDS, settle),
       // The people drawn as the riders are, whole close by, reduced far
       // off (see fans.ts). One body for all (a body takes a second to
       // sculpt): heights vary with the scale
       new ScatterLayer(
-        fanSet(),
+        figures,
         fans.map((p) => ({ ...p, model: figure(p.x, p.z) })),
         PEOPLE_BANDS,
         settle,
@@ -775,6 +854,7 @@ export class IslandRenderer implements WorldView {
   }
 
   dispose() {
+    this.gone = true;
     // The rider's other details, out of the scene, go too
     this.rider.dispose();
     this.pack.dispose();

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { type Pace, unpaced } from '../../pace';
 import { smoothstep } from '../../scene/random';
 import { Ground, MORPH_GLSL } from '../ground';
 import {
@@ -338,7 +339,14 @@ export class TerrainLod {
   private readonly near = new Map<string, THREE.Mesh>();
   private readonly colour = new THREE.Color();
 
-  constructor(
+  /** The terrain, its far blocks meshed in short turns */
+  static async create(ground: Ground, land: Land, pace: Pace = unpaced) {
+    const terrain = new TerrainLod(ground, land);
+    await terrain.fill(pace);
+    return terrain;
+  }
+
+  private constructor(
     private readonly ground: Ground,
     private readonly land: Land,
   ) {
@@ -351,10 +359,16 @@ export class TerrainLod {
     );
     this.parcels.needsUpdate = true;
     this.material = terrainMaterial(this.parcels);
+  }
+
+  /** The whole island at the baked grid's step, block by block */
+  private async fill(pace: Pace) {
+    const { ground } = this;
     const { relief } = ground;
     const half = ((relief.size - 1) * relief.cell) / 2;
     for (let z = -half; z < half; z += BLOCK_SIZE)
       for (let x = -half; x < half; x += BLOCK_SIZE) {
+        await pace();
         const mesh = this.chunk(x, z, BLOCK_SIZE, FAR_STEP, (px, pz) =>
           ground.macro(px, pz),
         );

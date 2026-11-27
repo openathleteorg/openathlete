@@ -16,8 +16,10 @@ import { SKY, skyDome, tintSky } from '../island/render/sky';
 import { buildingSet } from '../island/render/structures';
 import { groundColour, terrainMaterial } from '../island/render/terrain-mesh';
 import { ROAD_HALF_WIDTH } from '../island/roads';
+import { type Pace, breath, pacer } from '../pace';
 import type { RiderLook } from '../rider/look';
 import { fbm, noise2d, rng, smoothstep } from '../scene/random';
+import { warmScene } from '../scene/warm';
 import { WorldRider } from '../scene/world-rider';
 import type { RiderView, WorldView } from '../scene/world-view';
 
@@ -176,9 +178,9 @@ const cover = (rock: number, wood: number, alpine: number) => ({
 });
 
 /** A patch of ground: the island's own material, painted per vertex */
-function groundMesh(
+async function groundMesh(
   material: THREE.Material,
-  build: (put: (x: number, z: number) => number) => number[],
+  build: (put: (x: number, z: number) => number) => Promise<number[]>,
   step: number,
 ) {
   const positions: number[] = [];
@@ -218,7 +220,7 @@ function groundMesh(
     surfaces.push(1 - wood * 0.6, wood * 0.6, 0);
     return positions.length / 3 - 1;
   };
-  const indices = build(put);
+  const indices = await build(put);
   const count = positions.length / 3;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(
@@ -253,14 +255,16 @@ function groundMesh(
 }
 
 /** The fine ground round the rider: a square grid */
-function nearGround(material: THREE.Material) {
+function nearGround(material: THREE.Material, pace: Pace) {
   const step = 2;
   const n = Math.round((FINE * 2) / step) + 1;
   return groundMesh(
     material,
-    (put) => {
-      for (let j = 0; j < n; j += 1)
+    async (put) => {
+      for (let j = 0; j < n; j += 1) {
         for (let i = 0; i < n; i += 1) put(-FINE + i * step, -FINE + j * step);
+        await pace();
+      }
       const indices: number[] = [];
       for (let j = 0; j + 1 < n; j += 1)
         for (let i = 0; i + 1 < n; i += 1) {
@@ -274,18 +278,19 @@ function nearGround(material: THREE.Material) {
 }
 
 /** The ring of mountains beyond, coarse: polar, from the fine ground out */
-function farGround(material: THREE.Material) {
+function farGround(material: THREE.Material, pace: Pace) {
   const rings = 40;
   const spokes = 160;
   return groundMesh(
     material,
-    (put) => {
+    async (put) => {
       for (let r = 0; r <= rings; r += 1) {
         const radius = (FINE - 40) * Math.pow(4200 / (FINE - 40), r / rings);
         for (let s = 0; s < spokes; s += 1) {
           const a = (s / spokes) * Math.PI * 2;
           put(Math.cos(a) * radius, Math.sin(a) * radius);
         }
+        await pace();
       }
       const indices: number[] = [];
       for (let r = 0; r < rings; r += 1)
@@ -301,7 +306,7 @@ function farGround(material: THREE.Material) {
 }
 
 /** What grows where, placed once from a fixed seed */
-function planting() {
+async function planting(pace: Pace) {
   const random = rng(4242);
   const out = new Map<string, THREE.Matrix4[]>();
   const put = (
@@ -329,6 +334,7 @@ function planting() {
   const pick = (base: string) => `${base}_${Math.floor(random() * 4)}`;
   // Firs up the slope, thicker the higher, a few broadleaves lower down
   for (let k = 0; k < 900; k += 1) {
+    if (k % 128 === 127) await pace();
     const x = (random() - 0.5) * 2 * FINE;
     const z = roadZ(x) - 9 - random() * (FINE - 20);
     if (Math.hypot(x, z) > FINE - 10) continue;
@@ -344,6 +350,7 @@ function planting() {
   }
   // Across the valley, a few groves on the lower slopes
   for (let k = 0; k < 500; k += 1) {
+    if (k % 128 === 127) await pace();
     const x = (random() - 0.5) * 2 * FINE;
     const z = roadZ(x) + 30 + random() * (FINE - 30);
     if (Math.hypot(x, z) > FINE - 10) continue;
@@ -358,6 +365,7 @@ function planting() {
   }
   // Firs far up the mountains all round, under the tree line
   for (let k = 0; k < 6000; k += 1) {
+    if (k % 128 === 127) await pace();
     const a = random() * Math.PI * 2;
     const r = FINE + Math.pow(random(), 1.3) * 2200;
     const x = Math.cos(a) * r;
@@ -377,6 +385,7 @@ function planting() {
   }
   // Woods across the valley floor and up the lower slopes, in patches
   for (let k = 0; k < 14000; k += 1) {
+    if (k % 128 === 127) await pace();
     const a = random() * Math.PI * 2;
     const r = FINE * 0.7 + Math.pow(random(), 1.4) * 2000;
     const x = Math.cos(a) * r;
@@ -396,6 +405,7 @@ function planting() {
   // The meadow by the road: grass, flowers, bushes and stones, thick near
   // the rider where the camera passes, never on the tarmac
   for (let k = 0; k < 5200; k += 1) {
+    if (k % 128 === 127) await pace();
     const x = (random() - 0.5) * 120;
     const z = roadZ(x) + (random() - 0.5) * 70;
     const off = Math.abs(z - roadZ(x));
@@ -423,11 +433,12 @@ function planting() {
 }
 
 /** Tufts of grass from the road's shoulder out, thick by the rider */
-function grassPatches(): Patch[] {
+async function grassPatches(pace: Pace): Promise<Patch[]> {
   const random = rng(99);
   const out: Patch[] = [];
   const step = 0.85;
-  for (let x = -55; x < 55; x += step)
+  for (let x = -55; x < 55; x += step) {
+    await pace();
     for (let o = -38; o < 38; o += step) {
       const px = x + (random() - 0.5) * step * 0.6;
       const off = o + (random() - 0.5) * step * 0.6;
@@ -448,6 +459,7 @@ function grassPatches(): Patch[] {
         b: 0.1,
       });
     }
+  }
   return out;
 }
 
@@ -464,11 +476,11 @@ export class ShowcaseStage implements WorldView {
   private readonly sun = new THREE.DirectionalLight(0xfff1dc, 2.5);
   private readonly fill = new THREE.HemisphereLight(0xd6ecff, 0x56663a, 1.15);
   private readonly fog = new THREE.FogExp2(SKY.horizon.getHex(), 0.00032);
-  private rider: WorldRider;
+  private rider!: WorldRider;
   /** The last look asked for: a slower one before it is let go */
   private asked = 0;
   private gone = false;
-  private readonly pose: { x: number; y: number; z: number; heading: number };
+  private pose!: { x: number; y: number; z: number; heading: number };
   private orbit = 0.6;
   /** Set from the console in development: a fixed camera, for reviews */
   view: {
@@ -477,7 +489,21 @@ export class ShowcaseStage implements WorldView {
   } | null = null;
   fps = 60;
 
-  constructor(canvas: HTMLCanvasElement, look: RiderLook, pixelRatio = 1.5) {
+  /**
+   * The stage, built in short turns: the loading screen's logo goes on
+   * opening while the ground is laid and planted
+   */
+  static async create(
+    canvas: HTMLCanvasElement,
+    look: RiderLook,
+    pixelRatio = 1.5,
+  ) {
+    const stage = new ShowcaseStage(canvas, pixelRatio);
+    await stage.build(look, pacer());
+    return stage;
+  }
+
+  private constructor(canvas: HTMLCanvasElement, pixelRatio: number) {
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -508,7 +534,9 @@ export class ShowcaseStage implements WorldView {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.4;
     this.scene.add(this.sun, this.sun.target, this.fill);
+  }
 
+  private async build(look: RiderLook, pace: Pace) {
     // The ground: fine round the rider, the mountains coarse beyond
     const parcels = new THREE.DataTexture(
       new Uint8Array(4),
@@ -518,7 +546,11 @@ export class ShowcaseStage implements WorldView {
     );
     parcels.needsUpdate = true;
     const ground = terrainMaterial(parcels);
-    this.scene.add(nearGround(ground), farGround(ground));
+    this.scene.add(
+      await nearGround(ground, pace),
+      await farGround(ground, pace),
+    );
+    await breath();
 
     // The road, from one side of the scene to the other
     const xs: number[] = [];
@@ -566,7 +598,8 @@ export class ShowcaseStage implements WorldView {
 
     // What grows, instanced
     const kit = buildKit(MODELS);
-    for (const [name, matrices] of planting()) {
+    await breath();
+    for (const [name, matrices] of await planting(pace)) {
       const model = kit.get(name);
       if (!model) continue;
       const close = /Meadow|Flowers|Rock|Bush/.test(name);
@@ -583,10 +616,13 @@ export class ShowcaseStage implements WorldView {
         mesh.computeBoundingSphere();
         this.scene.add(mesh);
       }
+      await pace();
     }
 
     // The town in the valley
+    await breath();
     const buildings = buildingSet();
+    await breath();
     for (const [name, matrices] of town()) {
       const model = buildings.get(name) ?? kit.get(name);
       if (!model) continue;
@@ -605,7 +641,10 @@ export class ShowcaseStage implements WorldView {
     }
 
     // The grass carpet from the road's shoulder, as on the island's verges
-    this.scene.add(grassCarpet(grassPatches(), { x: 0, z: roadZ(0) }));
+    this.scene.add(
+      grassCarpet(await grassPatches(pace), { x: 0, z: roadZ(0) }),
+    );
+    await breath();
 
     // The rider, on the right of the road, riding up it
     const at = along(RIDER_X, 1, 1.4);
@@ -679,6 +718,21 @@ export class ShowcaseStage implements WorldView {
         this.rider = next;
         this.scene.add(next.object);
       });
+  }
+
+  /**
+   * The first picture drawn, its shaders compiled without holding the
+   * page: behind the loading screen, not in the menu's first frames
+   */
+  async warm() {
+    await warmScene(
+      this.renderer,
+      this.scene,
+      this.camera,
+      () => this.idle(0),
+      () => this.gone,
+    );
+    if (!this.gone) this.idle(0);
   }
 
   /** The camera circles the rider, low, the road and the peaks behind */

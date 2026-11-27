@@ -157,8 +157,16 @@ the ride's models (the player's, the riders met, the fans) while the menu
 is looked at (`prewarm.ts`). A bike crosses as a blueprint, its meshes and
 its fit as plain data (`bike.ts`). A new look's shaders are compiled
 without holding the page either, the rider shown staying until its
-successor is ready. The menu never waits: the island's data, a second or
-two of work, is built behind the loading screen for the same reason.
+successor is ready.
+
+The loading screens go on too (their logo, their bar): nothing holds the
+page for more than a quarter of a second. The island's data is built by a
+worker of its own (`island/island-worker.ts`), which sends back what the
+land measured and everything placed on it; the page keeps only the ground,
+asked for heights all ride long (`loadIslandOffPage`). The menu's world
+and the island's renderer are built in short turns (`pace.ts`: `create`
+instead of `new`), and a scene's first picture is drawn a piece at a time,
+its shaders compiled beside the page (`scene/warm.ts`).
 
 The meshes are kept on the device, in IndexedDB (`model-cache.ts`; nothing
 leaves it): each worker has its store, the page its own for what it still

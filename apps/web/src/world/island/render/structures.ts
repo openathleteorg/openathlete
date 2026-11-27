@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { type Pace, unpaced } from '../../pace';
 import type { Ground } from '../ground';
 import { NODES, type PlanNode } from '../plan';
 import { ROAD_HALF_WIDTH, type RoadSegment } from '../roads';
@@ -96,7 +97,10 @@ export function farmPropSet(): NatureSet {
 const WALL_REGION = 500;
 
 /** The farmland's dry-stone walls, merged by region */
-export function wallMeshes(walls: WallLine[]): THREE.Object3D {
+export async function wallMeshes(
+  walls: WallLine[],
+  pace: Pace = unpaced,
+): Promise<THREE.Object3D> {
   const group = new THREE.Group();
   group.name = 'walls';
   const material = structureMaterial();
@@ -107,8 +111,10 @@ export function wallMeshes(walls: WallLine[]): THREE.Object3D {
     const list = regions.get(key) ?? [];
     list.push(stoneWall(line, 0.85));
     regions.set(key, list);
+    await pace();
   }
   for (const parts of regions.values()) {
+    await pace();
     const mesh = new THREE.Mesh(merge(parts), material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -386,15 +392,17 @@ export function roadsideMeshes(roadside: {
 }
 
 /** Stone bridges where the streams pass under the roads */
-export function bridgeMeshes(
+export async function bridgeMeshes(
   crossings: Crossing[],
   roads: RoadSegment[],
-): THREE.Object3D {
+  pace: Pace = unpaced,
+): Promise<THREE.Object3D> {
   const group = new THREE.Group();
   group.name = 'bridges';
   const material = structureMaterial();
   for (const c of crossings) {
     if (c.kind !== 'bridge') continue;
+    await pace();
     const geometry = bridge(
       c.span,
       2 * (ROAD_HALF_WIDTH + 1.2),
@@ -923,17 +931,20 @@ function parapets(
   return mesh;
 }
 
-export function buildStructures(
+export async function buildStructures(
   ground: Ground,
   roads: RoadSegment[],
   nodeAt: (node: PlanNode) => [number, number],
   /** The timed sprints' lines (see sprintMarks) */
   sprints: RoadMark[],
-): THREE.Object3D {
+  pace: Pace = unpaced,
+): Promise<THREE.Object3D> {
   const group = new THREE.Group();
   group.name = 'structures';
   const material = structureMaterial();
+  await pace();
   group.add(parapets(ground, roads, material));
+  await pace();
 
   // Kilometre stones up the climbs
   const stone = kmStone();
@@ -958,6 +969,7 @@ export function buildStructures(
 
   // The timed sprints: an arch at each line, start and finish
   for (const at of sprints) {
+    await pace();
     const arch = raceArch(ROAD_HALF_WIDTH * 2 + 3, 'sprint');
     arch.position.set(at.x, at.y, at.z);
     arch.rotation.y = at.rotation;
@@ -968,6 +980,7 @@ export function buildStructures(
   }
 
   for (const node of NODES) {
+    await pace();
     const [x, z] = nodeAt(node);
     if (node.place === 'col') {
       // The plan's altitude, or the road's where the plan gives none

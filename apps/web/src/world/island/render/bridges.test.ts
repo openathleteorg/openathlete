@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type BakedRoads, decodeRelief } from '../baked';
 import { placeOnRoute } from '../geo';
@@ -34,7 +34,10 @@ function bakedIsland() {
 
 describe('the bridges', () => {
   const { roads, crossings, ground } = bakedIsland();
-  const bridges = bridgeMeshes(crossings, roads).children as THREE.Mesh[];
+  let bridges: THREE.Mesh[] = [];
+  beforeAll(async () => {
+    bridges = (await bridgeMeshes(crossings, roads)).children as THREE.Mesh[];
+  }, 30000);
 
   it(
     'carry their road on bends and slopes: the deck never leaves it',

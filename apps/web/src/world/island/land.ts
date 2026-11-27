@@ -178,13 +178,31 @@ export interface Cover {
 const STREAM_FIELD_MAX = 300;
 const STREAM_FIELD_CELL = 40;
 
+/**
+ * What a land measures of its ground once, and takes a while to: plain
+ * arrays, so a land measured off the page can be made again on it at no
+ * cost (see island-data.ts)
+ */
+export interface LandMeasures {
+  crops: Uint8Array;
+  angles: Float32Array;
+  borders: Uint8Array;
+  streamField: Float32Array;
+  terrain: {
+    slope: Float32Array;
+    sun: Float32Array;
+    hollow: Float32Array;
+    openness: Float32Array;
+  };
+}
+
 export class Land {
   /** Each parcel's crop, by cell (i + OFFSET, j + OFFSET) */
-  readonly crops = new Uint8Array(PARCEL_GRID * PARCEL_GRID);
+  readonly crops: Uint8Array;
   /** Each parcel's row direction, rad: along the contours on a slope */
-  readonly angles = new Float32Array(PARCEL_GRID * PARCEL_GRID);
+  readonly angles: Float32Array;
   /** Each parcel's border */
-  readonly borders = new Uint8Array(PARCEL_GRID * PARCEL_GRID);
+  readonly borders: Uint8Array;
   private readonly woods: (x: number, y: number) => number;
   private readonly patches: (x: number, y: number) => number;
   private readonly flowerNoise: (x: number, y: number) => number;
@@ -206,14 +224,32 @@ export class Land {
     seed: number,
     /** Open ground kept clear of woods: the cols' summits, the cape */
     readonly clearings: Settlement[] = [],
+    /** Measured before, of this very ground: nothing is measured again */
+    measured?: LandMeasures,
   ) {
     this.woods = noise2d(seed + 11);
     this.flowerNoise = noise2d(seed + 12);
     this.patches = noise2d(seed + 13);
     this.fieldSize = Math.ceil((2 * ISLAND_HALF_SIZE) / STREAM_FIELD_CELL) + 1;
-    this.streamField = this.measureStreams(streams);
-    this.terrain = this.measureTerrain();
-    this.survey(seed);
+    this.crops = measured?.crops ?? new Uint8Array(PARCEL_GRID * PARCEL_GRID);
+    this.angles =
+      measured?.angles ?? new Float32Array(PARCEL_GRID * PARCEL_GRID);
+    this.borders =
+      measured?.borders ?? new Uint8Array(PARCEL_GRID * PARCEL_GRID);
+    this.streamField = measured?.streamField ?? this.measureStreams(streams);
+    this.terrain = measured?.terrain ?? this.measureTerrain();
+    if (!measured) this.survey(seed);
+  }
+
+  /** What was measured, to make this land again elsewhere */
+  measures(): LandMeasures {
+    return {
+      crops: this.crops,
+      angles: this.angles,
+      borders: this.borders,
+      streamField: this.streamField,
+      terrain: this.terrain,
+    };
   }
 
   /** The relief's slope, sunniness and hollows, once per grid point */

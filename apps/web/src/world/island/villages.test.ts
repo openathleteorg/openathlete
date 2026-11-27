@@ -116,6 +116,30 @@ describe('the villages and the roadside', () => {
       );
   });
 
+  it('makes the same land again from what a first one measured', () => {
+    // As the page does with the measures its worker sends (island-data.ts)
+    const first = new Land(ground, streams, villages.places, LAKE, 20261117);
+    const copy = structuredClone(first.measures());
+    const again = new Land(
+      ground,
+      streams,
+      villages.places,
+      LAKE,
+      20261117,
+      [],
+      copy,
+    );
+    expect(again.crops).toEqual(first.crops);
+    for (let k = 0; k < 400; k += 1) {
+      const x = ((k * 7919) % 9000) - 4500;
+      const z = ((k * 104729) % 9000) - 4500;
+      expect(again.slope(x, z)).toBe(first.slope(x, z));
+      expect(again.openness(x, z)).toBe(first.openness(x, z));
+      expect(again.streamDistance(x, z)).toBe(first.streamDistance(x, z));
+      expect(again.groves(x, z)).toBe(first.groves(x, z));
+    }
+  });
+
   it('grows no grass on the squares', () => {
     ground.addPads(villages.pads);
     const land = new Land(ground, streams, villages.places, LAKE, 20261117);

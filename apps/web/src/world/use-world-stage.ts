@@ -5,7 +5,7 @@ import {
   type IslandData,
   type IslandStage,
   type RoadLine,
-  loadIsland,
+  loadIslandOffPage,
   loadRoutes,
 } from './island/island-data';
 import {
@@ -14,6 +14,7 @@ import {
 } from './island/render/island-renderer';
 import { buildKit } from './island/render/kit';
 import type { IslandRoute } from './island/routes';
+import { breath } from './pace';
 import { type Detail, prepareDetail } from './rider/detail';
 import type { RiderLook } from './rider/look';
 import { lookReady } from './rider/model-builder';
@@ -64,13 +65,14 @@ export function useIsland(wanted: boolean) {
   useEffect(() => {
     if (!wanted || island) return;
     let cancelled = false;
-    void loadIsland(undefined, (next) => !cancelled && setStage(next)).then(
-      (data) => {
-        if (cancelled) return;
-        setStage('tyres');
-        setIsland(data);
-      },
-    );
+    void loadIslandOffPage(
+      undefined,
+      (next) => !cancelled && setStage(next),
+    ).then((data) => {
+      if (cancelled) return;
+      setStage('tyres');
+      setIsland(data);
+    });
     return () => {
       cancelled = true;
     };
@@ -151,7 +153,7 @@ export function useWorldRenderer(
     // The models the ride draws are made off the page (see
     // model-builder.ts): by now most are, the menu was open meanwhile.
     // Two frames first: the loading screen is on the screen before the
-    // build holds the page for a moment
+    // build begins (in short turns: its bar and its words go on)
     const painted = () =>
       new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
@@ -162,13 +164,16 @@ export function useWorldRenderer(
       lookReady(look, 'high'),
       rideModelsReady(look),
       painted(),
-    ]).then(() => {
+    ]).then(async () => {
       if (cancelled) return;
+      let made: IslandRenderer;
       try {
-        instance = new IslandRenderer(
+        const kit = buildKit();
+        await breath();
+        made = await IslandRenderer.create(
           element,
           island,
-          buildKit(),
+          kit,
           getSettings().look,
         );
       } catch (error) {
@@ -177,7 +182,9 @@ export function useWorldRenderer(
         broken.current?.();
         return;
       }
-      const made = instance;
+      // Left while it was being built
+      if (cancelled) return made.dispose();
+      instance = made;
       made.setOptions(QUALITY[quality]);
       const sun = SUN[getSettings().light];
       made.setSun(sun.azimuth, sun.elevation);
@@ -188,7 +195,8 @@ export function useWorldRenderer(
       observer.observe(element);
       // Everything compiled and on the GPU behind the loading screen: the
       // ride's first seconds would stutter with it
-      if (route) made.warm(route);
+      if (route) await made.warm(route);
+      if (cancelled) return;
       // Development: what a frame costs, for a script to read
       if (import.meta.env.DEV) {
         window.__worldStats = () => ({ ...made.stats(), fps: made.fps });
@@ -241,37 +249,42 @@ export function useShowcase(
     // The rider and the bike are sculpted off the page, the loading screen
     // alive meanwhile; the stage then only has to put them together
     const first = getSettings().look;
-    void Promise.all([prepareDetail(), lookReady(first, 'high')]).then(() => {
-      if (cancelled) return;
-      try {
-        instance = new ShowcaseStage(
-          element,
-          first,
-          quality === 'high' ? 2 : quality === 'standard' ? 1.5 : 1,
-        );
-      } catch (error) {
-        reportError(error);
-        setFailed(true);
-        broken.current?.();
-        return;
-      }
-      const made = instance;
-      const sun = SUN[getSettings().light];
-      made.setSun(sun.azimuth, sun.elevation);
-      const resize = () =>
-        made.setSize(element.clientWidth, element.clientHeight);
-      resize();
-      observer = new ResizeObserver(resize);
-      observer.observe(element);
-      // Its shaders compiled and its meshes on the GPU behind the loading
-      // screen: the menu's first frames would stall on them
-      made.idle(0);
-      made.idle(0);
-      setStage(made);
-      // For scripted reviews of the menu's world
-      if (import.meta.env.DEV)
-        (window as { __showcase?: ShowcaseStage }).__showcase = made;
-    });
+    void Promise.all([prepareDetail(), lookReady(first, 'high')]).then(
+      async () => {
+        if (cancelled) return;
+        let made: ShowcaseStage;
+        try {
+          made = await ShowcaseStage.create(
+            element,
+            first,
+            quality === 'high' ? 2 : quality === 'standard' ? 1.5 : 1,
+          );
+        } catch (error) {
+          reportError(error);
+          setFailed(true);
+          broken.current?.();
+          return;
+        }
+        // Left while it was being built
+        if (cancelled) return made.dispose();
+        instance = made;
+        const sun = SUN[getSettings().light];
+        made.setSun(sun.azimuth, sun.elevation);
+        const resize = () =>
+          made.setSize(element.clientWidth, element.clientHeight);
+        resize();
+        observer = new ResizeObserver(resize);
+        observer.observe(element);
+        // Its shaders compiled and its meshes on the GPU behind the loading
+        // screen: the menu's first frames would stall on them
+        await made.warm();
+        if (cancelled) return;
+        setStage(made);
+        // For scripted reviews of the menu's world
+        if (import.meta.env.DEV)
+          (window as { __showcase?: ShowcaseStage }).__showcase = made;
+      },
+    );
     return () => {
       cancelled = true;
       observer?.disconnect();

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as THREE from 'three';
 
+import { breath } from '../../pace';
 import { prepareDetail } from '../../rider/detail';
 import { getSettings } from '../../settings';
 import { formatKm } from '../../ui/format';
@@ -222,15 +223,38 @@ export default function IslandExplorer() {
     };
   }, []);
 
+  // The renderer is built in short turns (see IslandRenderer.create)
+  const [built, setBuilt] = useState<IslandRenderer | null>(null);
   useEffect(() => {
     const element = canvas.current;
     if (!element || nature === 'loading' || !island) return;
-    const renderer = new IslandRenderer(
-      element,
-      island,
-      nature,
-      getSettings().look,
-    );
+    let cancelled = false;
+    let made: IslandRenderer | null = null;
+    // A turn first: in development React runs this effect twice, and a
+    // renderer made at once for the first would take the canvas with it
+    void breath()
+      .then(() =>
+        cancelled
+          ? null
+          : IslandRenderer.create(element, island, nature, getSettings().look),
+      )
+      .then((renderer) => {
+        if (!renderer) return;
+        if (cancelled) return renderer.dispose();
+        made = renderer;
+        setBuilt(renderer);
+      });
+    return () => {
+      cancelled = true;
+      setBuilt(null);
+      made?.dispose();
+    };
+  }, [island, nature]);
+
+  useEffect(() => {
+    const element = canvas.current;
+    const renderer = built;
+    if (!element || !renderer || !island) return;
     view.current = renderer;
     const fly = new FlyControls(renderer.camera, element, (x, z) =>
       renderer.ground(x, z),
@@ -390,10 +414,9 @@ export default function IslandExplorer() {
       cancelAnimationFrame(frame);
       observer.disconnect();
       fly.dispose();
-      renderer.dispose();
       view.current = null;
     };
-  }, [island, nature]);
+  }, [built, island]);
 
   useEffect(() => {
     view.current?.setOptions(options);
