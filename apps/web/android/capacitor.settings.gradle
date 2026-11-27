@@ -8,6 +8,9 @@ project(':capacitor-community-safe-area').projectDir = new File('../../../node_m
 include ':capacitor-firebase-authentication'
 project(':capacitor-firebase-authentication').projectDir = new File('../../../node_modules/.pnpm/@capacitor-firebase+authentication@8.5.2_@capacitor+core@8.5.3_firebase@12.19.0/node_modules/@capacitor-firebase/authentication/android')
 
+include ':capgo-native-purchases'
+project(':capgo-native-purchases').projectDir = new File('../../../node_modules/.pnpm/@capgo+native-purchases@8.9.13_@capacitor+core@8.5.3/node_modules/@capgo/native-purchases/android')
+
 include ':capacitor-app'
 project(':capacitor-app').projectDir = new File('../../../node_modules/.pnpm/@capacitor+app@8.1.2_@capacitor+core@8.5.3/node_modules/@capacitor/app/android')
 

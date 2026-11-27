@@ -369,6 +369,8 @@ export const routes = {
     portal: '/subscription/portal',
     appleAccountToken: '/subscription/apple/account-token',
     appleTransactions: '/subscription/apple/transactions',
+    googleAccountToken: '/subscription/google/account-token',
+    googlePurchases: '/subscription/google/purchases',
   },
   seoPlan: {
     create: '/seo-plan',

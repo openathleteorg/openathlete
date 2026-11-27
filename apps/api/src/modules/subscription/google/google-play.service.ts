@@ -27,6 +27,7 @@ export interface GoogleSubscriptionPurchase {
   subscriptionState?: string;
   /** RFC 3339 */
   startTime?: string;
+  /** Deprecated by Google for the line item's latestSuccessfulOrderId */
   latestOrderId?: string;
   /** The token this purchase replaces: a change of plan, a resubscription */
   linkedPurchaseToken?: string;
@@ -38,6 +39,8 @@ export interface GoogleSubscriptionPurchase {
     productId?: string;
     /** RFC 3339 */
     expiryTime?: string;
+    /** Order of the latest payment (GPA.…) */
+    latestSuccessfulOrderId?: string;
     autoRenewingPlan?: { autoRenewEnabled?: boolean };
     offerDetails?: { basePlanId?: string };
   }[];

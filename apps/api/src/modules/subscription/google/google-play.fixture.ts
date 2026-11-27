@@ -109,12 +109,12 @@ export function googlePurchase(
   return {
     subscriptionState: 'SUBSCRIPTION_STATE_ACTIVE',
     startTime: '2026-12-12T10:00:00Z',
-    latestOrderId: 'GPA.1234-5678-9012-34567',
     acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
     lineItems: [
       {
         productId: 'supporter',
         expiryTime,
+        latestSuccessfulOrderId: 'GPA.1234-5678-9012-34567',
         autoRenewingPlan: { autoRenewEnabled: autoRenew },
         offerDetails: { basePlanId },
       },

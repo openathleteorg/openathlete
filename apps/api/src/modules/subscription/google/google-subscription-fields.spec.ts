@@ -128,7 +128,27 @@ describe('googleSubscriptionFields', () => {
     });
   });
 
-  it('gives nothing for a purchase not paid yet', () => {
+  it('reads the order from the line, or where older answers put it', () => {
+    const purchase = googlePurchase();
+    delete purchase.lineItems![0].latestSuccessfulOrderId;
+    expect(
+      googleSubscriptionFields(
+        'tok-1',
+        { ...purchase, latestOrderId: 'GPA.old' },
+        now,
+      ).googleOrderId,
+    ).toBe('GPA.old');
+    expect(
+      googleSubscriptionFields('tok-1', purchase, now).googleOrderId,
+    ).toBeNull();
+  });
+
+  it('gives nothing for a purchase not paid yet, or cancelled before it was', () => {
+    expect(
+      fields({
+        subscriptionState: 'SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED',
+      }),
+    ).toMatchObject({ status: 'canceled' });
     expect(
       fields({ subscriptionState: 'SUBSCRIPTION_STATE_PENDING' }),
     ).toMatchObject({ status: 'incomplete' });

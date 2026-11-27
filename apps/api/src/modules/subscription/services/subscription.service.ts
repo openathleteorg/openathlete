@@ -148,7 +148,8 @@ export function googleSubscriptionFields(
       state === 'SUBSCRIPTION_STATE_CANCELED' ||
       line?.autoRenewingPlan?.autoRenewEnabled === false,
     googlePurchaseToken: purchaseToken,
-    googleOrderId: purchase.latestOrderId ?? null,
+    googleOrderId:
+      line?.latestSuccessfulOrderId ?? purchase.latestOrderId ?? null,
   };
 }
 

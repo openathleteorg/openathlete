@@ -91,7 +91,7 @@ Behaviour changes come with tests at the lowest level that can catch the regress
 - Without Stripe, every feature is available, with no lock, chip or Supporter mention. An E2E test checks it on the Docker images.
 - A lock stops creating or changing, never what already runs: scheduled messages still go out, saved thresholds and columns stay.
 - The server withholds locked data (a `teaser` instead) unless the rule says `serverEnforced: false`.
-- The Android app sells nothing: it hides locked entries and early access from non-Supporters, without mentioning Supporter.
+- The Android app sells Supporter through Google Play Billing, as the iOS app does through the App Store: it never mentions a web price, a link to the web, or an offer it does not sell. While an instance cannot check Google Play purchases (`playStoreEnabled` is false), it sells nothing: it then hides locked entries and early access from non-Supporters, without mentioning Supporter.
 
 ## Git
 

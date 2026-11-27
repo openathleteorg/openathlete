@@ -20,8 +20,8 @@ import { useSpaceContext } from '@/contexts/space';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { AnalyticsEvent } from '@/utils/analytics-events';
-import { manageAppStoreSubscription } from '@/utils/app-store';
-import { purchaseChannel } from '@/utils/capacitor';
+import { type StoreChannel, purchaseChannel } from '@/utils/capacitor';
+import { manageStoreSubscription } from '@/utils/store';
 import {
   defaultSupporterTier,
   sameTierIn,
@@ -206,11 +206,19 @@ export function SubscriptionSettingsPage() {
     );
   }
 
-  const billedByAppStore = subscription.provider === BillingProvider.APPLE;
-  // Stripe is managed on the web only; the App Store in the iOS app, and the
-  // web says where. The other apps show the subscription without managing it
-  const managesStripe = channel === 'stripe' && !billedByAppStore;
-  const managesAppStore = channel === 'app-store' && billedByAppStore;
+  // The store that bills the subscription, when one does
+  const billingStore: StoreChannel | null =
+    subscription.provider === BillingProvider.APPLE
+      ? 'app-store'
+      : subscription.provider === BillingProvider.GOOGLE
+        ? 'play-store'
+        : null;
+  const billedByStore = billingStore !== null;
+  // Stripe is managed on the web only; a store's subscription in that
+  // store's app, and everywhere else the page says where. The other apps
+  // show the subscription without managing it
+  const managesStripe = channel === 'stripe' && !billedByStore;
+  const managesStore = billedByStore && channel === billingStore;
   // A one-time payment: an end, nothing that renews, nothing to cancel
   const once = interval === BillingInterval.ONCE;
   // In the language of the app: the date is part of a sentence
@@ -242,8 +250,8 @@ export function SubscriptionSettingsPage() {
               {m.plan_supporter_name()}
               {interval &&
                 ` · ${
-                  // Apple bills its own price point; the store shows it
-                  billedByAppStore || subscription.amountCents === null
+                  // A store bills its own price point, and shows it
+                  billedByStore || subscription.amountCents === null
                     ? supporterIntervalName(interval)
                     : supporterPriceLabel(interval, subscription.amountCents)
                 }`}
@@ -284,16 +292,19 @@ export function SubscriptionSettingsPage() {
             )}
         </SettingsPanel>
 
-        {channel === 'stripe' && billedByAppStore && (
+        {/* Billed by a store this build is not the app of: say where */}
+        {billedByStore && !managesStore && (
           <p className="px-1 text-sm text-muted-foreground">
-            {m.subscription_managed_by_app_store()}
+            {billingStore === 'play-store'
+              ? m.subscription_managed_by_play_store()
+              : m.subscription_managed_by_app_store()}
           </p>
         )}
 
-        {managesAppStore && (
+        {managesStore && billingStore && (
           <Button
             variant="outline"
-            onClick={() => manageAppStoreSubscription()}
+            onClick={() => manageStoreSubscription(billingStore)}
             className="w-full sm:w-auto"
           >
             {m.subscription_manage_app_store()}

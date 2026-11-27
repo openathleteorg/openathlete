@@ -10,10 +10,9 @@ const NOT_PLUGINS = new Set([
   '@capacitor/core',
   '@capacitor/ios',
 ]);
-const IOS_ONLY = new Set(['@capgo/native-purchases']);
 
 describe('capacitor.config', () => {
-  it('builds every plugin into the Android app but the App Store one', () => {
+  it('builds every plugin into the Android app, the purchase one included', () => {
     const plugins = Object.keys(packageJson.dependencies).filter(
       (name) =>
         !NOT_PLUGINS.has(name) &&
@@ -23,7 +22,9 @@ describe('capacitor.config', () => {
     );
 
     expect([...(config.android?.includePlugins ?? [])].sort()).toEqual(
-      plugins.filter((name) => !IOS_ONLY.has(name)).sort(),
+      plugins.sort(),
     );
+    // Google Play Billing: what the Android app sells Supporter through
+    expect(config.android?.includePlugins).toContain('@capgo/native-purchases');
   });
 });

@@ -1,18 +1,24 @@
 import {
-  useAppStorePurchase,
   useCreateCheckout,
   useCurrentSubscription,
-  useRestoreAppStorePurchases,
+  useRestoreStorePurchases,
+  useStorePurchase,
 } from '@/api/subscription';
 import { m } from '@/paraglide/messages';
 import {
   AnalyticsEvent,
   analyticsErrorCodeFromUnknown,
 } from '@/utils/analytics-events';
-import { PurchaseCancelledError, supporterPrices } from '@/utils/app-store';
-import { purchaseChannel } from '@/utils/capacitor';
+import { PurchaseCancelledError } from '@/utils/app-store';
+import { type StoreChannel, storeChannel } from '@/utils/capacitor';
 import { privacyPolicyUrl } from '@/utils/consent';
 import { cn } from '@/utils/shadcn';
+import {
+  STORE_EVENT_NAME,
+  STORE_TERMS_URL,
+  storePrices,
+  storeProductId,
+} from '@/utils/store';
 import {
   defaultSupporterTier,
   sameTierIn,
@@ -33,17 +39,12 @@ import {
   Feature,
   ONCE_PAYMENT_MONTHS,
   SubscriptionPlan,
-  appleProductFor,
 } from '@openathlete/shared';
 
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
 import { SparklesIcon } from '../ui/sparkles-icon';
-
-/** Apple's standard licence agreement, the terms of App Store purchases */
-const APPLE_STANDARD_EULA =
-  'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 
 type OfferProps = {
   /** Where the offer was shown (PostHog) */
@@ -60,13 +61,14 @@ type OfferProps = {
 
 /**
  * The Supporter subscription: what it adds to the free plan, yearly or
- * monthly at one price, sold through Stripe on the web and the App Store in
- * the iOS app. The higher tiers give the same and show on request. Builds
- * that sell nothing (the Android app) never show it.
+ * monthly at one price, sold through Stripe on the web and through the
+ * store in the mobile apps (App Store, Google Play). The higher tiers give
+ * the same and show on request. Builds that sell nothing never show it.
  */
 export function SupporterOffer(props: OfferProps) {
-  return purchaseChannel() === 'app-store' ? (
-    <AppStoreSupporterOffer {...props} />
+  const store = storeChannel();
+  return store ? (
+    <StoreSupporterOffer store={store} {...props} />
   ) : (
     <StripeSupporterOffer {...props} />
   );
@@ -447,43 +449,48 @@ function StripeSupporterOffer({
 }
 
 /**
- * In the iOS app, App Review requires the App Store's own localized prices,
- * the auto-renewal terms, links to the terms of use and the privacy policy,
- * and a way to restore purchases (guideline 3.1.2).
+ * In a mobile app the store sells: its own localized prices, never those of
+ * the offers table, the auto-renewal terms in its words, links to its terms
+ * of use and to the privacy policy, and a way to restore purchases (App
+ * Store guideline 3.1.2; Google Play asks the same). It sells the two
+ * subscriptions only, and nothing here points to a payment elsewhere.
  */
-function AppStoreSupporterOffer({
+function StoreSupporterOffer({
+  store,
   analyticsSource,
   feature,
   coach,
   className,
-}: OfferProps) {
+}: OfferProps & { store: StoreChannel }) {
   const posthog = usePostHog();
-  const purchase = useAppStorePurchase();
-  const restore = useRestoreAppStorePurchases();
+  const purchase = useStorePurchase(store);
+  const restore = useRestoreStorePurchases(store);
+  const storeName = STORE_EVENT_NAME[store];
+  const onPlay = store === 'play-store';
   const [interval, setInterval] = useState(BillingInterval.YEAR);
   const [chosen, setAmountCents] = useState(() =>
     defaultSupporterTier(BillingInterval.YEAR),
   );
   const [showTiers, setShowTiers] = useState(false);
   const prices = useQuery({
-    queryKey: ['app-store', 'supporter-prices'],
-    queryFn: supporterPrices,
+    queryKey: [store, 'supporter-prices'],
+    queryFn: () => storePrices(store),
     staleTime: Infinity,
   });
   const privacyUrl = privacyPolicyUrl();
   const storePrice = (option: BillingInterval, tier: number) => {
-    const id = appleProductFor(option, tier)?.productId;
+    const id = storeProductId(store, option, tier);
     return id ? prices.data?.[id] : undefined;
   };
-  // Only the tiers the App Store sells for this storefront: a product
-  // waiting for App Review is not returned yet
+  // Only the tiers the store sells for this storefront: a product waiting
+  // for review, or not active in this country, is not returned
   const tiers = supporterTiers(interval).filter(
     (tier) =>
-      appleProductFor(interval, tier) !== null &&
+      storeProductId(store, interval, tier) !== null &&
       (!prices.isSuccess || storePrice(interval, tier) !== undefined),
   );
   const amountCents = tiers.includes(chosen) ? chosen : (tiers[0] ?? chosen);
-  const productId = appleProductFor(interval, amountCents)?.productId;
+  const productId = storeProductId(store, interval, amountCents);
 
   const changeInterval = (next: BillingInterval) => {
     setAmountCents(sameTierIn(amountCents, interval, next));
@@ -504,7 +511,7 @@ function AppStoreSupporterOffer({
       feature: feature ?? null,
       option: interval,
       amount_cents: amountCents,
-      store: 'app_store',
+      store: storeName,
     });
     posthog?.capture('subscription_upgrade_initiated', {
       plan: SubscriptionPlan.SUPPORTER,
@@ -512,7 +519,7 @@ function AppStoreSupporterOffer({
       amount_cents: amountCents,
       source: analyticsSource,
       feature: feature ?? null,
-      store: 'app_store',
+      store: storeName,
     });
     try {
       await purchase.mutateAsync({
@@ -528,7 +535,7 @@ function AppStoreSupporterOffer({
         interval,
         source: analyticsSource,
         feature: feature ?? null,
-        store: 'app_store',
+        store: storeName,
         error_code: analyticsErrorCodeFromUnknown(error),
       });
       toast.error(m.app_store_purchase_error());
@@ -539,7 +546,11 @@ function AppStoreSupporterOffer({
     try {
       const restored = await restore.mutateAsync();
       if (restored) toast.success(m.app_store_restore_success());
-      else toast.info(m.app_store_restore_none());
+      else {
+        toast.info(
+          onPlay ? m.play_store_restore_none() : m.app_store_restore_none(),
+        );
+      }
     } catch {
       toast.error(m.app_store_restore_error());
     }
@@ -597,13 +608,15 @@ function AppStoreSupporterOffer({
                 })
               : m.supporter_cta()}
         </Button>
-        {/* StoreKit answers without products when they are not set up for
+        {/* The store answers without products when they are not set up for
             this storefront: say so instead of showing "…" forever */}
         {(prices.isError ||
           (prices.isSuccess && !storePrice(interval, amountCents))) && (
           <div className="flex flex-col items-center gap-2 text-center">
             <p className="text-xs text-destructive">
-              {m.app_store_products_unavailable()}
+              {onPlay
+                ? m.play_store_products_unavailable()
+                : m.app_store_products_unavailable()}
             </p>
             <Button
               variant="outline"
@@ -616,11 +629,13 @@ function AppStoreSupporterOffer({
           </div>
         )}
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {m.app_store_subscription_terms()}
+          {onPlay
+            ? m.play_store_subscription_terms()
+            : m.app_store_subscription_terms()}
         </p>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
           <a
-            href={APPLE_STANDARD_EULA}
+            href={STORE_TERMS_URL[store]}
             target="_blank"
             rel="noopener noreferrer"
             className="underline underline-offset-4"

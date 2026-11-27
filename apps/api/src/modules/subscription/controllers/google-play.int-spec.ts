@@ -263,7 +263,8 @@ describe('Google Play purchases and notifications (PostgreSQL)', () => {
     it('of a renewal moves the end of the period, read from Google', async () => {
       const purchase = google.purchases.get('tok-1')!;
       purchase.lineItems![0].expiryTime = '2100-12-12T10:00:00Z';
-      purchase.latestOrderId = 'GPA.1234-5678-9012-34567..0';
+      purchase.lineItems![0].latestSuccessfulOrderId =
+        'GPA.1234-5678-9012-34567..0';
 
       await expect(notify(2, 'tok-1')).resolves.toEqual({ received: true });
 

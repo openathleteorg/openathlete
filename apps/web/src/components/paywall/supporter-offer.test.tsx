@@ -10,7 +10,12 @@ const mocks = vi.hoisted(() => {
   class PurchaseCancelledError extends Error {}
   return {
     PurchaseCancelledError,
-    channel: vi.fn<() => 'stripe' | 'app-store' | null>(() => 'stripe'),
+    channel: vi.fn<() => 'stripe' | 'app-store' | 'play-store' | null>(
+      () => 'stripe',
+    ),
+    playPrices: vi.fn(),
+    /** The store the purchase and restore hooks were asked for */
+    hookStores: [] as string[],
     checkout: vi.fn(),
     purchase: vi.fn(),
     restore: vi.fn(),
@@ -30,19 +35,31 @@ vi.mock('@/api/subscription', () => ({
     },
   }),
   useCreateCheckout: () => ({ mutateAsync: mocks.checkout, isPending: false }),
-  useAppStorePurchase: () => ({
-    mutateAsync: mocks.purchase,
-    isPending: false,
-  }),
-  useRestoreAppStorePurchases: () => ({
-    mutateAsync: mocks.restore,
-    isPending: false,
-  }),
+  useStorePurchase: (store: string) => {
+    mocks.hookStores.push(store);
+    return { mutateAsync: mocks.purchase, isPending: false };
+  },
+  useRestoreStorePurchases: (store: string) => {
+    mocks.hookStores.push(store);
+    return { mutateAsync: mocks.restore, isPending: false };
+  },
 }));
-vi.mock('@/utils/capacitor', () => ({ purchaseChannel: mocks.channel }));
+vi.mock('@/utils/capacitor', () => ({
+  purchaseChannel: mocks.channel,
+  storeChannel: () => {
+    const channel = mocks.channel();
+    return channel === 'app-store' || channel === 'play-store' ? channel : null;
+  },
+}));
+// The native layers; what chooses between them (utils/store) is the real one
 vi.mock('@/utils/app-store', () => ({
   PurchaseCancelledError: mocks.PurchaseCancelledError,
   supporterPrices: mocks.prices,
+  manageAppStoreSubscription: vi.fn(),
+}));
+vi.mock('@/utils/play-store', () => ({
+  supporterPrices: mocks.playPrices,
+  managePlayStoreSubscription: vi.fn(),
 }));
 vi.mock('@/utils/consent', () => ({
   privacyPolicyUrl: () => 'https://openathlete.org/privacy-policy',
@@ -94,6 +111,9 @@ vi.mock('@/paraglide/messages', () => ({
     app_store_restore: () => 'Restore purchases',
     app_store_restore_success: () => 'Restored',
     app_store_restore_none: () => 'Nothing to restore',
+    play_store_restore_none: () => 'Nothing on this Google account',
+    play_store_products_unavailable: () => 'No prices on Google Play',
+    play_store_subscription_terms: () => 'Renews through Google Play',
     app_store_restore_error: () => 'Restore failed',
     app_store_products_unavailable: () => 'No prices',
     app_store_retry: () => 'Try again',
@@ -536,5 +556,128 @@ describe('SupporterOffer when the App Store returns no products', () => {
     expect(mocks.prices).toHaveBeenCalledTimes(2);
     expect(container.textContent).toContain('49,99 €/year');
     expect(container.textContent).not.toContain('No prices');
+  });
+});
+
+const PLAY_STORE_PRICES = {
+  'month-500': '€4.99',
+  'month-800': '€7.99',
+  'month-1200': '€11.99',
+  'year-5000': '€49.99',
+  'year-8000': '€79.99',
+  'year-12000': '€119.99',
+};
+
+describe('SupporterOffer in the Android app (Google Play)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mocks.hookStores.length = 0;
+    mocks.channel.mockReturnValue('play-store');
+    mocks.playPrices.mockResolvedValue(PLAY_STORE_PRICES);
+    await render();
+  });
+
+  it("shows Google Play's prices by base plan, its terms, its links and restore", () => {
+    expect(radio('Billing', 'Yearly').textContent).toContain('€49.99/year');
+    expect(radio('Billing', 'Monthly').textContent).toContain('€4.99/month');
+    expect(button('Become a Supporter').textContent).toBe(
+      'Become a Supporter · €49.99/year',
+    );
+    act(() => button('I want to give more').click());
+    for (const price of ['€49.99', '€79.99', '€119.99']) {
+      expect(radio('Your contribution', price)).toBeDefined();
+    }
+    expect(container.textContent).toContain('Renews through Google Play');
+    expect(container.textContent).not.toContain('Renews automatically');
+    expect(
+      container.querySelector('a[href*="play.google.com/about/play-terms"]')
+        ?.textContent,
+    ).toBe('Terms of use');
+    expect(container.querySelector('a[href*="apple.com"]')).toBeNull();
+    expect(
+      container.querySelector('a[href$="/privacy-policy"]')?.textContent,
+    ).toBe('Privacy policy');
+    expect(button('Restore purchases')).toBeDefined();
+    // Bought and restored through Google Play, never the App Store
+    expect(new Set(mocks.hookStores)).toEqual(new Set(['play-store']));
+    expect(mocks.prices).not.toHaveBeenCalled();
+  });
+
+  it('sells the two subscriptions only, and points to no payment elsewhere', () => {
+    expect(radio('Billing', 'Once')).toBeUndefined();
+    expect(container.textContent).not.toContain('once');
+    expect(container.querySelector('[role="checkbox"]')).toBeNull();
+    expect(container.querySelector('a[href$="/terms-of-sale"]')).toBeNull();
+    // Never a price of our own table: Google Play's only
+    expect(container.textContent).not.toContain('€5/month');
+    expect(container.textContent).not.toContain('cents a day');
+    expect(container.textContent).not.toContain('Secure payment');
+  });
+
+  it('buys the base plan of the interval and tier the user picks', async () => {
+    mocks.purchase.mockResolvedValue(undefined);
+    act(() => radio('Billing', 'Monthly').click());
+    act(() => button('I want to give more').click());
+    act(() => radio('Your contribution', '€11.99').click());
+    await act(async () => button('Become a Supporter').click());
+
+    expect(mocks.purchase).toHaveBeenCalledWith({
+      productId: 'month-1200',
+      feature: undefined,
+      source: 'test',
+    });
+    expect(mocks.capture).toHaveBeenCalledWith('supporter_cta_clicked', {
+      source: 'test',
+      feature: null,
+      option: 'month',
+      amount_cents: 1200,
+      store: 'play_store',
+    });
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(mocks.toast.success).toHaveBeenCalledWith('Thank you');
+  });
+
+  it('stays quiet when the user closes the Google Play sheet', async () => {
+    mocks.purchase.mockRejectedValue(new mocks.PurchaseCancelledError());
+    await act(async () => button('Become a Supporter').click());
+
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('says in its own words when the Google account has nothing to restore', async () => {
+    mocks.restore.mockResolvedValue(false);
+    await act(async () => button('Restore purchases').click());
+
+    expect(mocks.toast.info).toHaveBeenCalledWith(
+      'Nothing on this Google account',
+    );
+  });
+
+  it('shows only the base plans Google Play sells in this country', async () => {
+    act(() => root.unmount());
+    container.remove();
+    mocks.playPrices.mockResolvedValue({
+      'month-500': '€4.99',
+      'year-5000': '€49.99',
+    });
+    await render();
+
+    // One tier: nothing more to give, no picker
+    expect(button('I want to give more')).toBeUndefined();
+    expect(radio('Billing', 'Yearly').textContent).toContain('€49.99/year');
+  });
+});
+
+describe('SupporterOffer when Google Play returns no products', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mocks.channel.mockReturnValue('play-store');
+    mocks.playPrices.mockResolvedValue({});
+    await render();
+  });
+
+  it('says so in the words of Google Play, and sells nothing meanwhile', () => {
+    expect(container.textContent).toContain('No prices on Google Play');
+    expect(button('Become a Supporter').disabled).toBe(true);
   });
 });
