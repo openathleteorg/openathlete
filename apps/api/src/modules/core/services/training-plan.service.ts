@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { PlanStatus } from '@openathlete/database';
 import {
   EVENT_TYPE,
+  PlanSession,
   SEOPlanData,
   WorkoutStepDto,
   createWorkoutSchema,
@@ -11,12 +12,38 @@ import {
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { resolveTargetsOrRefuse } from '../helpers/athlete-targets';
 import { planSessionDayOffset } from '../helpers/plan-session-day';
-import { remapZonesForAthlete } from '../helpers/workout-zones';
 
 @Injectable()
 export class TrainingPlanService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** The valid workouts of the weeks placed, resolved before any write */
+  private async resolvedWorkouts(athleteId: number, planData: SEOPlanData) {
+    const placed = planData.cycles
+      .flatMap((cycle) => cycle.weeks)
+      .slice(0, planData.plan.duration)
+      .flatMap((week) => week.sessions)
+      .flatMap((session) => {
+        if (!session.workout) return [];
+        const parsed = createWorkoutSchema.safeParse({
+          steps: session.workout.steps || [],
+        });
+        return parsed.success ? [{ session, steps: parsed.data.steps }] : [];
+      });
+    const resolved = await resolveTargetsOrRefuse(
+      this.prisma,
+      placed.map(({ session, steps }) => ({
+        athleteId,
+        sport: session.sport,
+        steps,
+      })),
+    );
+    return new Map<PlanSession, WorkoutStepDto[]>(
+      placed.map(({ session }, i) => [session, resolved[i]]),
+    );
+  }
 
   async importSeoPlan(
     user: AuthUser,
@@ -41,6 +68,8 @@ export class TrainingPlanService {
     // Calculate end date based on plan duration (in weeks)
     const endDate = new Date(startDateObj);
     endDate.setDate(endDate.getDate() + planData.plan.duration * 7);
+
+    const workouts = await this.resolvedWorkouts(athleteId, planData);
 
     // Create TrainingPlan
     const trainingPlan = await this.prisma.trainingPlan.create({
@@ -171,52 +200,41 @@ export class TrainingPlanService {
           });
 
           // Create workout if provided
-          if (session.workout && createdEvent.training) {
-            const parsed = createWorkoutSchema.safeParse({
-              steps: session.workout.steps || [],
+          const stepsForCreate = workouts.get(session);
+          if (stepsForCreate && createdEvent.training) {
+            const workoutData = mapWorkoutDtoToPrisma({
+              steps: stepsForCreate,
             });
-            if (parsed.success) {
-              // The AI may answer with zones that are not the athlete's
-              const stepsForCreate = await remapZonesForAthlete(
-                this.prisma,
-                athleteId,
-                createdEvent.training.sport,
-                parsed.data.steps,
-              );
-              const workoutData = mapWorkoutDtoToPrisma({
-                steps: stepsForCreate,
-              });
 
-              // Ensure all steps have orderIndex (safety check)
-              if (workoutData.steps?.create) {
-                workoutData.steps.create = workoutData.steps.create.map(
-                  (step, idx) => {
-                    const updatedStep = {
-                      ...step,
-                      orderIndex: step.orderIndex ?? idx,
-                    };
-                    // Also ensure childSteps in repeatBlock have orderIndex
-                    if (updatedStep.repeatBlock?.create?.childSteps?.create) {
-                      updatedStep.repeatBlock.create.childSteps.create =
-                        updatedStep.repeatBlock.create.childSteps.create.map(
-                          (child: WorkoutStepDto, childIdx: number) => ({
-                            ...child,
-                            orderIndex: child.orderIndex ?? childIdx,
-                          }),
-                        );
-                    }
-                    return updatedStep;
-                  },
-                );
-              }
-
-              await this.prisma.workout.create({
-                data: {
-                  eventTrainingId: createdEvent.training.eventTrainingId,
-                  ...workoutData,
+            // Ensure all steps have orderIndex (safety check)
+            if (workoutData.steps?.create) {
+              workoutData.steps.create = workoutData.steps.create.map(
+                (step, idx) => {
+                  const updatedStep = {
+                    ...step,
+                    orderIndex: step.orderIndex ?? idx,
+                  };
+                  // Also ensure childSteps in repeatBlock have orderIndex
+                  if (updatedStep.repeatBlock?.create?.childSteps?.create) {
+                    updatedStep.repeatBlock.create.childSteps.create =
+                      updatedStep.repeatBlock.create.childSteps.create.map(
+                        (child: WorkoutStepDto, childIdx: number) => ({
+                          ...child,
+                          orderIndex: child.orderIndex ?? childIdx,
+                        }),
+                      );
+                  }
+                  return updatedStep;
                 },
-              });
+              );
             }
+
+            await this.prisma.workout.create({
+              data: {
+                eventTrainingId: createdEvent.training.eventTrainingId,
+                ...workoutData,
+              },
+            });
           }
         }
 

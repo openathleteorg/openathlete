@@ -18,7 +18,7 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { remapZonesForAthlete } from '../helpers/workout-zones';
+import { resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import { EventService } from './event.service';
 
 @Injectable()
@@ -183,7 +183,7 @@ export class WorkoutService {
     const sourceDto = mapPrismaWorkoutToDto(sourceWorkout);
     // The target may be another athlete's session: zones are per athlete
     const steps = targetEvent.athleteId
-      ? await remapZonesForAthlete(
+      ? await resolveStepsOrRefuse(
           this.prisma,
           targetEvent.athleteId,
           targetEvent.training.sport,
