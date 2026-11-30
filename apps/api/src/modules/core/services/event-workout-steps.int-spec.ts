@@ -4,6 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   CreateWorkoutStepDto,
   EVENT_TYPE,
+  MISSING_ATHLETE_TARGETS_ERROR,
   SPORT_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
@@ -19,6 +20,7 @@ import {
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { MissingAthleteTargetsException } from '../helpers/athlete-targets';
 import { EventService } from './event.service';
 
 // An ESM package Jest cannot load, pulled in by the FIT import; unused here
@@ -190,6 +192,75 @@ describe('replacing the steps of a workout (PostgreSQL)', () => {
 
     await expect(refused).rejects.toBeInstanceOf(BadRequestException);
     expect(await prisma.event.count({ where: { name: 'Easy run' } })).toBe(0);
+  });
+
+  // The fixture's athlete has a weight and no FTP
+  const ftpSteps = (): StepInput[] => [
+    step(WORKOUT_STEP_TYPE.STEADY, {
+      targets: [
+        {
+          targetType: WORKOUT_TARGET_TYPE.POWER,
+          targetMin: 0.9,
+          targetMax: 1,
+          metricType: 'FTP_CYCLING',
+        },
+      ],
+    }),
+  ];
+
+  const expectMissingFtp = async (refused: Promise<unknown>) => {
+    const error = await refused.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(MissingAthleteTargetsException);
+    const refusal = error as MissingAthleteTargetsException;
+    expect(refusal.getStatus()).toBe(422);
+    expect(refusal.getResponse()).toMatchObject({
+      code: MISSING_ATHLETE_TARGETS_ERROR,
+      athletes: [
+        {
+          athleteId: DELETED_ATHLETE_ID,
+          missing: [{ kind: 'metric', metricType: 'FTP_CYCLING' }],
+        },
+      ],
+    });
+  };
+
+  it('creates no session the athlete lacks a target for', async () => {
+    await expectMissingFtp(
+      events.createEvent(athlete, {
+        type: EVENT_TYPE.TRAINING,
+        athleteId: DELETED_ATHLETE_ID,
+        name: 'Sweet spot',
+        description: '',
+        sport: SPORT_TYPE.CYCLING,
+        startDate: new Date('2026-12-04T11:00:00Z'),
+        endDate: new Date('2026-12-04T12:00:00Z'),
+        workout: { steps: ftpSteps() },
+      }),
+    );
+
+    expect(await prisma.event.count({ where: { name: 'Sweet spot' } })).toBe(0);
+  });
+
+  it('changes nothing of a session the athlete lacks a target for', async () => {
+    const before = await prisma.event.findUniqueOrThrow({
+      where: { eventId: EVENT_ID },
+    });
+
+    await expectMissingFtp(
+      events.updateEvent(athlete, EVENT_ID, {
+        type: EVENT_TYPE.TRAINING,
+        name: 'Sweet spot',
+        workout: { steps: ftpSteps() },
+      }),
+    );
+
+    expect(
+      await prisma.event.findUniqueOrThrow({ where: { eventId: EVENT_ID } }),
+    ).toEqual(before);
+    expect((await topSteps()).map((s) => s.workoutStepId)).toEqual([
+      3301, 3302,
+    ]);
+    expect(await orphans()).toEqual({ steps: 0, repeats: 0, targets: 0 });
   });
 
   it('replaces the old steps, repeat block and targets, in order', async () => {
