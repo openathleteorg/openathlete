@@ -46,10 +46,8 @@ describe('DraggableTemplate', () => {
     container.remove();
   });
 
-  const iconButtonNames = () =>
-    [...container.querySelectorAll('button')]
-      .filter((button) => !button.textContent?.trim())
-      .map((button) => button.getAttribute('aria-label'));
+  const nameOf = (selector: string) =>
+    container.querySelector(selector)?.getAttribute('aria-label');
 
   it.each([
     ['in the template dialog', true],
@@ -66,8 +64,7 @@ describe('DraggableTemplate', () => {
       ),
     );
 
-    expect(iconButtonNames()).toEqual(
-      expect.arrayContaining(['edit_template', 'delete_template']),
-    );
+    expect(nameOf('button[data-template-edit]')).toBe('edit_template');
+    expect(nameOf('button[data-template-delete]')).toBe('delete_template');
   });
 });
