@@ -75,7 +75,10 @@ export type CopyTarget = {
   athleteId: number | null;
   startDate: Date;
   endDate: Date;
-  /** Steps adapted to the target athlete (their zones); the source's else */
+  /**
+   * Steps resolved for the target athlete (`athlete-targets`); required when
+   * the copy goes to another athlete, the source's are kept else.
+   */
   steps?: WorkoutSteps | null;
   /** The load estimate holds for the same athlete only */
   keepLoad: boolean;
@@ -115,6 +118,9 @@ export function copyTo(
       estimatedLoad,
       ...training
     } = event.training;
+    if (workout && !target.steps && target.athleteId !== event.athleteId) {
+      throw new Error('Steps for another athlete must be resolved first');
+    }
     const steps = target.steps ?? stepsOf(event);
     return {
       ...base,
