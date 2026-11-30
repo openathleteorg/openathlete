@@ -23,6 +23,7 @@ import {
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
   generateEventDtoSchema,
+  knownMetricType,
   modifyEventDtoSchema,
 } from '@openathlete/shared';
 
@@ -284,7 +285,7 @@ export class AIFeaturesController {
                 targetMin: target.targetMin ?? null,
                 targetMax: target.targetMax ?? null,
                 targetValue: target.targetValue ?? null,
-                metricType: target.metricType ?? null,
+                metricType: knownMetricType(target.metricType),
               })),
             };
 
@@ -305,7 +306,7 @@ export class AIFeaturesController {
                         targetMin: target.targetMin ?? null,
                         targetMax: target.targetMax ?? null,
                         targetValue: target.targetValue ?? null,
-                        metricType: target.metricType ?? null,
+                        metricType: knownMetricType(target.metricType),
                       })),
                     }),
                   ),
@@ -615,7 +616,7 @@ export class AIFeaturesController {
                 targetMin: target.targetMin ?? null,
                 targetMax: target.targetMax ?? null,
                 targetValue: target.targetValue ?? null,
-                metricType: target.metricType ?? null,
+                metricType: knownMetricType(target.metricType),
               })),
             };
 
@@ -636,7 +637,7 @@ export class AIFeaturesController {
                         targetMin: target.targetMin ?? null,
                         targetMax: target.targetMax ?? null,
                         targetValue: target.targetValue ?? null,
-                        metricType: target.metricType ?? null,
+                        metricType: knownMetricType(target.metricType),
                       })),
                     }),
                   ),

@@ -633,6 +633,16 @@ export class EventService {
       throw new ForbiddenException('You are not allowed to create this event');
     }
 
+    // Checked before anything is written: a refused workout must not leave
+    // its session behind, empty
+    const parsedWorkout =
+      type === 'TRAINING' && workout
+        ? createWorkoutSchema.safeParse({ steps: workout.steps || [] })
+        : null;
+    if (parsedWorkout && !parsedWorkout.success) {
+      throw new BadRequestException(parsedWorkout.error.format());
+    }
+
     const created = await this.prisma.event.create({
       data: {
         athleteId: finalAthleteId,
@@ -655,19 +665,13 @@ export class EventService {
       include: EVENT_INCLUDES,
     });
 
-    if (type === 'TRAINING' && workout && created.training) {
-      const parsed = createWorkoutSchema.safeParse({
-        steps: workout.steps || [],
-      });
-      if (!parsed.success) {
-        throw new BadRequestException(parsed.error.format());
-      }
+    if (parsedWorkout?.success && created.training) {
       // Leftover zones of another athlete become the athlete's own
       const stepsForCreate = await remapZonesForAthlete(
         this.prisma,
         finalAthleteId,
         created.training.sport,
-        parsed.data.steps,
+        parsedWorkout.data.steps,
       );
       const workoutData = await this.prisma.workout.create({
         data: {

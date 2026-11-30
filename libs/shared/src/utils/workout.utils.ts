@@ -22,6 +22,18 @@ export interface StepZoneLike {
   values?: { min: number; max: number; sports?: string[] }[];
 }
 
+/**
+ * The metric a target is a share of, or null for a name we do not know: an AI
+ * model may answer "HEARTRATE" where a metric such as HR_MAX is expected.
+ */
+export function knownMetricType(
+  value: string | null | undefined,
+): METRIC_TYPE | null {
+  return (Object.values(METRIC_TYPE) as string[]).includes(value ?? '')
+    ? (value as METRIC_TYPE)
+    : null;
+}
+
 // ============================================================================
 // Workout Calculations
 // ============================================================================
