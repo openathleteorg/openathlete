@@ -263,6 +263,42 @@ describe('replacing the steps of a workout (PostgreSQL)', () => {
     expect(await orphans()).toEqual({ steps: 0, repeats: 0, targets: 0 });
   });
 
+  it('creates a session with a slow absolute pace, which reads like a fraction', async () => {
+    await events.createEvent(athlete, {
+      type: EVENT_TYPE.TRAINING,
+      athleteId: DELETED_ATHLETE_ID,
+      name: 'Brisk walk',
+      description: '',
+      sport: SPORT_TYPE.RUNNING,
+      startDate: new Date('2026-12-04T11:00:00Z'),
+      endDate: new Date('2026-12-04T12:00:00Z'),
+      workout: {
+        steps: [
+          step(WORKOUT_STEP_TYPE.STEADY, {
+            targets: [
+              {
+                targetType: WORKOUT_TARGET_TYPE.PACE,
+                targetMin: 1.5,
+                targetMax: 1.8,
+              },
+            ],
+          }),
+        ],
+      },
+    });
+
+    expect(
+      await prisma.workoutStepTarget.findMany({
+        where: {
+          step: {
+            workout: { eventTraining: { event: { name: 'Brisk walk' } } },
+          },
+        },
+        select: { targetType: true, targetMin: true, targetMax: true },
+      }),
+    ).toEqual([{ targetType: 'PACE', targetMin: 1.5, targetMax: 1.8 }]);
+  });
+
   it('replaces the old steps, repeat block and targets, in order', async () => {
     await replaceSteps(newSteps());
 

@@ -60,6 +60,20 @@ describe('templateNeedsEdit', () => {
     ).toBe(false);
   });
 
+  it('accepts a slow absolute pace, which reads like a fraction', () => {
+    expect(
+      templateNeedsEdit(
+        template(EVENT_TYPE.TRAINING, [
+          {
+            targetType: WORKOUT_TARGET_TYPE.PACE,
+            targetMin: 1.5,
+            targetMax: 1.8,
+          },
+        ]),
+      ),
+    ).toBe(false);
+  });
+
   it('ignores templates that are not trainings or have no workout', () => {
     expect(templateNeedsEdit(template(EVENT_TYPE.NOTE, [percentPower]))).toBe(
       false,

@@ -162,17 +162,20 @@ describe('lacksPercentageMetric', () => {
         target(WORKOUT_TARGET_TYPE.POWER, { targetMin: 0.9, targetMax: 1.05 }),
       ),
     ).toBe(true);
-    expect(
-      lacksPercentageMetric(
-        target(WORKOUT_TARGET_TYPE.PACE, { targetValue: 2 }),
-      ),
-    ).toBe(true);
   });
 
   it('accepts percentages that name their metric', () => {
     expect(
       lacksPercentageMetric(
         target(WORKOUT_TARGET_TYPE.HEARTRATE, { targetValue: 0.8 }, 'HR_MAX'),
+      ),
+    ).toBe(false);
+  });
+
+  it('accepts a slow absolute pace, stored in m/s', () => {
+    expect(
+      lacksPercentageMetric(
+        target(WORKOUT_TARGET_TYPE.PACE, { targetMin: 1.2, targetMax: 2 }),
       ),
     ).toBe(false);
   });

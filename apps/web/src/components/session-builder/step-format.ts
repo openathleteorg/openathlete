@@ -174,15 +174,6 @@ function unknownZoneLabel({
   };
 }
 
-/** A percentage target that lost its metric, so its value means nothing yet */
-export function needsMetric(target: CreateWorkoutStepTarget): boolean {
-  // A pace of 2 m/s or slower (swims, walks) looks like a fraction
-  return (
-    target.targetType !== WORKOUT_TARGET_TYPE.PACE &&
-    lacksPercentageMetric(target)
-  );
-}
-
 export function describeTarget(
   target: CreateWorkoutStepTarget,
   sport: SPORT_TYPE,
@@ -205,7 +196,7 @@ export function describeTarget(
   }
   if (!values) return null;
   const kind = KIND_OF_TARGET[target.targetType] ?? 'other';
-  if (needsMetric(target)) {
+  if (lacksPercentageMetric(target)) {
     return {
       primary: m.workout_target_needs_metric(),
       secondary: null,

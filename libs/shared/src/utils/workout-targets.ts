@@ -123,16 +123,17 @@ export function withZoneReferences<
   });
 }
 
+// Not PACE: an absolute pace is stored in m/s, and slow paces (2 m/s and less)
+// read like a fraction
 const PERCENTAGE_TARGET_TYPES: string[] = [
   WORKOUT_TARGET_TYPE.HEARTRATE,
-  WORKOUT_TARGET_TYPE.PACE,
   WORKOUT_TARGET_TYPE.POWER,
 ];
 
 /**
- * A heart rate, pace or power target written as a share (0.8 for 80%) without
- * the metric it is a share of. Displays fall back to population defaults, and
- * the API cannot tell which of the athlete's metrics it needs.
+ * A heart rate or power target written as a share (0.8 for 80%) without the
+ * metric it is a share of. Displays fall back to population defaults, and the
+ * API cannot tell which of the athlete's metrics it needs.
  */
 export function lacksPercentageMetric(target: PercentageTarget): boolean {
   return (
