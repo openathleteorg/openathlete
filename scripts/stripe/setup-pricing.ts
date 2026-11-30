@@ -43,36 +43,34 @@ interface ProductSpec {
   /** metadata.openathlete_offer, how the script finds the product again */
   offer: string;
   name: string;
-  description: string;
   prices: PriceSpec[];
 }
 
-/** The offers sold through Stripe: to a user, and for Club to a club */
+/**
+ * The offers sold through Stripe: to a user, and for Club to a club. No
+ * description: Stripe shows it in one language only, under the price, while
+ * the sentence under the button (custom_text, from the API) says what is
+ * bought in the language of the account.
+ */
 const PRODUCTS: ProductSpec[] = [
   {
     offer: shared.Offer.SUPPORTER,
     name: "OpenAthlete Supporter",
-    description:
-      "Funds an open-source training platform. Includes AI on the instance keys, within a weekly allowance.",
     prices: shared.stripePricesOf(shared.Offer.SUPPORTER),
   },
   {
     offer: shared.Offer.COACH,
     name: "OpenAthlete Coach",
-    description: `Coaching up to ${shared.OFFERS[shared.Offer.COACH].maxCoachedAthletes} athletes, with the coach tools and every Supporter perk.`,
     prices: shared.stripePricesOf(shared.Offer.COACH),
   },
   {
     offer: shared.Offer.COACH_PRO,
     name: "OpenAthlete Coach Pro",
-    description:
-      "Coaching any number of athletes, with the coach tools and every Supporter perk.",
     prices: shared.stripePricesOf(shared.Offer.COACH_PRO),
   },
   {
     offer: shared.Offer.CLUB,
     name: "OpenAthlete Club",
-    description: `A club of up to ${shared.OFFERS[shared.Offer.CLUB].maxClubAthletes} athletes, with any number of coaches and the coach tools for its staff. Paid by the club, once a year.`,
     prices: shared.stripePricesOf(shared.Offer.CLUB),
   },
 ];
@@ -134,21 +132,21 @@ async function setUpProduct(spec: ProductSpec) {
     if (apply) {
       product = await stripe.products.create({
         name: spec.name,
-        description: spec.description,
         tax_code: "txcd_10103001", // Software as a service, business use
         metadata: { openathlete_offer: spec.offer },
       });
     }
   } else if (
     product.name !== spec.name ||
-    product.description !== spec.description ||
+    // An empty description, which Stripe reads back as null
+    Boolean(product.description) ||
     !product.active
   ) {
     say(`update product "${spec.name}" (${product.id})`);
     if (apply) {
       product = await stripe.products.update(product.id, {
         name: spec.name,
-        description: spec.description,
+        description: "",
         active: true,
       });
     }
