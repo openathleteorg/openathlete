@@ -8,6 +8,7 @@ import {
 import {
   MissingAthleteTargetsException,
   describeMissingTargets,
+  resolvePlacements,
   resolveTargetsOrRefuse,
 } from './athlete-targets';
 
@@ -71,6 +72,41 @@ const powerStep = {
     { targetType: 'POWER', targetValue: 0.9, metricType: 'FTP_CYCLING' },
   ],
 };
+
+describe('resolvePlacements', () => {
+  it('resolves what it can and reports the rest without throwing', async () => {
+    const prisma = client();
+    const { steps, missing } = await resolvePlacements(
+      prisma as unknown as Client,
+      [
+        { athleteId: ANNA, sport: 'RUNNING', steps: [zoneStep] },
+        { athleteId: BEN, sport: 'RUNNING', steps: [zoneStep, powerStep] },
+      ],
+    );
+
+    expect(steps[0][0].targets[0].targetValue).toBe(201);
+    expect(steps[1][0].targets[0].targetValue).toBe(101);
+    expect([...missing]).toEqual([
+      [BEN, [{ kind: 'zone', zoneType: 'HEARTRATE', name: 'Endurance' }]],
+    ]);
+    expect(prisma.athlete.findMany).not.toHaveBeenCalled();
+  });
+
+  it('loads zones and metrics once for every placement', async () => {
+    const prisma = client();
+    await resolvePlacements(
+      prisma as unknown as Client,
+      [ANNA, BEN, ANNA].map((athleteId) => ({
+        athleteId,
+        sport: 'CYCLING',
+        steps: [zoneStep, powerStep],
+      })),
+    );
+
+    expect(prisma.trainingZone.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.athleteMetric.findMany).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('resolveTargetsOrRefuse', () => {
   it('returns each placement resolved for its athlete', async () => {
