@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import Stripe from 'stripe';
 
 import {
@@ -12,13 +13,101 @@ import { ConfigService } from '@nestjs/config';
 import {
   ApiEnvSchemaType,
   BillingInterval,
+  CLUB_PLAN_PRICE_CENTS,
+  EmailLanguage,
+  ONCE_PAYMENT_MONTHS,
   Offer,
+  RECURRING_INTERVALS,
+  RecurringInterval,
   TERMS_OF_SALE_VERSION,
+  WEB_OFFERS,
+  WebOffer,
   isTierPrice,
   stripeLookupKey,
-  supporterStripePrices,
+  stripePricesOf,
   tierPrices,
 } from '@openathlete/shared';
+
+import { checkoutTermsMessage } from './checkout-terms';
+import { STRIPE_LOCALES, checkoutSubmitMessage } from './checkout-texts';
+import { addUtcMonths } from './once-payment';
+
+/**
+ * What led to a checkout, kept in the metadata of the session and of the
+ * subscription: the place the offer was shown and the locked feature. The
+ * funnels read it on the payment itself, which the server reports for
+ * every user, whatever their analytics consent in the browser.
+ */
+export interface CheckoutTracking {
+  source?: string;
+  feature?: string;
+  /**
+   * Who opened the payment page: kept on the session only, so that one
+   * left unpaid can be reported for them when Stripe expires it
+   */
+  userId?: number;
+}
+
+/** Proof, on a Stripe subscription, of the terms its customer accepted */
+function termsAcceptance(at: Date) {
+  return {
+    terms_of_sale_version: TERMS_OF_SALE_VERSION,
+    terms_accepted_at: at.toISOString(),
+  };
+}
+
+/**
+ * The offers a user buys through Stripe. Each is sold once Stripe has its
+ * prices (scripts/stripe/setup-pricing.ts); the Club plan has its own
+ * checkout, for the club.
+ */
+const SOLD_OFFERS: readonly Offer[] = WEB_OFFERS;
+
+/** Every offer whose prices the catalogue holds: a user's, and the club's */
+const CATALOG_OFFERS: readonly Offer[] = [...SOLD_OFFERS, Offer.CLUB];
+
+/**
+ * The coupon of coaches who come from another platform (made by
+ * scripts/stripe/setup-pricing.ts): half price for the first year, on the
+ * Coach plans. It has no public code, only personal ones.
+ */
+export const MIGRATION_COUPON_ID = 'openathlete-migration';
+
+/** Letters and digits nobody misreads in a code typed by hand */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** Lookup keys Stripe accepts in one request for prices */
+const STRIPE_LOOKUP_KEYS_MAX = 10;
+
+/** How long a catalogue with a price missing is kept before asking again */
+const INCOMPLETE_CATALOG_TTL_MS = 10 * 60 * 1000;
+/** After a failed read, how long the page loads leave Stripe alone */
+const CATALOG_RETRY_MS = 60 * 1000;
+
+/**
+ * Marks the checkout session of a one-time Supporter payment, in its
+ * metadata: the webhook then adds months instead of saving a subscription.
+ */
+export const ONCE_PAYMENT_KIND = 'supporter_once';
+
+/**
+ * Marks the checkout session of a Club plan, in its metadata, with the
+ * club's id (`club_id`, also on the subscription): the webhook then saves
+ * the plan of the club, not a subscription of the user who paid.
+ */
+export const CLUB_PLAN_KIND = 'club_plan';
+
+/** Stripe's limit for the business name of a customer */
+const STRIPE_BUSINESS_NAME_MAX = 150;
+
+/** Whether Stripe refused the session for its payment methods */
+function refusedPaymentMethods(error: unknown): boolean {
+  return (
+    error instanceof Stripe.errors.StripeInvalidRequestError &&
+    (error.param?.startsWith('payment_method_types') ||
+      /payment method type/i.test(error.message))
+  );
+}
 
 /** A Supporter price of the Stripe catalogue. */
 export interface SupporterStripePrice {
@@ -35,9 +124,21 @@ export class StripeService implements OnApplicationBootstrap {
    * Prices set by STRIPE_PRICE_SUPPORTER_*, from before lookup keys: they
    * stand for the lowest tier when the catalogue has no price for it.
    */
-  private readonly legacyPriceIds: Record<BillingInterval, string | undefined>;
+  private readonly legacyPriceIds: Record<
+    RecurringInterval,
+    string | undefined
+  >;
   /** The Supporter prices, by lookup key, found on first use */
   private catalog: Promise<Map<string, SupporterStripePrice>> | null = null;
+  /** The last catalogue read, for what must never wait for Stripe */
+  private known: {
+    prices: Map<string, SupporterStripePrice>;
+    /** No price of the offers table was missing */
+    complete: boolean;
+    at: number;
+  } | null = null;
+  /** When the catalogue could not be read last, to not ask at every call */
+  private catalogFailedAt = 0;
 
   constructor(
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
@@ -85,6 +186,19 @@ export class StripeService implements OnApplicationBootstrap {
     return this.client !== null;
   }
 
+  /**
+   * The customer accepts the terms of sale on the Stripe payment page, not
+   * in the app. Needs the terms of service URL in the Stripe Dashboard, so
+   * it is off until STRIPE_CHECKOUT_TERMS_CONSENT says that is done.
+   */
+  get termsAtCheckout(): boolean {
+    // ConfigService may hand back the raw string of process.env
+    return (
+      this.billingEnabled &&
+      String(this.configService.get('STRIPE_CHECKOUT_TERMS_CONSENT')) === 'true'
+    );
+  }
+
   private get stripe(): Stripe {
     if (!this.client) {
       throw new ServiceUnavailableException(
@@ -101,19 +215,16 @@ export class StripeService implements OnApplicationBootstrap {
     userId: number,
     email: string,
   ): Promise<Stripe.Customer> {
-    // Try to find existing customer by metadata
+    // The user's own customer, by its metadata: a club they own has a
+    // customer with the same address
     const existingCustomers = await this.stripe.customers.list({
       email,
-      limit: 1,
+      limit: 100,
     });
-
-    if (existingCustomers.data.length > 0) {
-      const customer = existingCustomers.data[0];
-      // Verify it's the right customer by checking metadata
-      if (customer.metadata?.userId === userId.toString()) {
-        return customer;
-      }
-    }
+    const own = existingCustomers.data.find(
+      (customer) => customer.metadata?.userId === userId.toString(),
+    );
+    if (own) return own;
 
     // Create new customer
     const customer = await this.stripe.customers.create({
@@ -138,8 +249,10 @@ export class StripeService implements OnApplicationBootstrap {
   }
 
   /**
-   * Create a checkout session for the Supporter subscription. There is no
-   * trial: the free plan already has the whole app.
+   * Create a checkout session for an offer: a subscription, or for
+   * Supporter a one-time payment that buys ONCE_PAYMENT_MONTHS and never
+   * renews. Stripe runs no trial of its own: the Coach trial needs no
+   * card, and a plan paid during it only keeps its end (`trialEndsAt`).
    */
   async createCheckoutSession(
     customerId: string,
@@ -147,11 +260,53 @@ export class StripeService implements OnApplicationBootstrap {
     amountCents: number,
     successUrl: string,
     cancelUrl: string,
+    tracking: CheckoutTracking = {},
+    language: EmailLanguage = 'EN',
+    offer: WebOffer = Offer.SUPPORTER,
+    /**
+     * The end of a running Coach trial: a Coach plan taken during it
+     * starts charging then, so paying early never shortens the trial
+     */
+    trialEndsAt?: Date,
+    /** For a one-time payment: the day the support will end once paid */
+    onceEndsAt?: Date,
   ): Promise<Stripe.Checkout.Session> {
-    const price = await this.priceIdFor(interval, amountCents);
-    return await this.stripe.checkout.sessions.create({
+    const price = await this.priceIdFor(offer, interval, amountCents);
+    // Stripe refuses empty metadata values: only what is known
+    const origin = {
+      ...(tracking.source && { source: tracking.source }),
+      ...(tracking.feature && { feature: tracking.feature }),
+    };
+    // What the session sells, read back if it expires unpaid
+    const sold = {
+      offer,
+      interval,
+      amount_cents: String(amountCents),
+      ...(tracking.userId && { user_id: String(tracking.userId) }),
+    };
+    // Ticked in the app before coming here, unless the payment page asks:
+    // the webhook then records the acceptance once Stripe confirms it
+    const accepted = this.termsAtCheckout ? {} : termsAcceptance(new Date());
+    const once = interval === BillingInterval.ONCE;
+    const coachTrial =
+      trialEndsAt && offer !== Offer.SUPPORTER && !once
+        ? trialEndsAt
+        : undefined;
+    const submit = checkoutSubmitMessage(
+      language,
+      once
+        ? {
+            kind: 'supporter-once',
+            endsAt: onceEndsAt ?? addUtcMonths(new Date(), ONCE_PAYMENT_MONTHS),
+          }
+        : offer === Offer.COACH
+          ? { kind: 'coach', trialEndsAt: coachTrial }
+          : offer === Offer.COACH_PRO
+            ? { kind: 'coach-pro', trialEndsAt: coachTrial }
+            : { kind: 'supporter' },
+    );
+    const common = {
       customer: customerId,
-      mode: 'subscription',
       line_items: [{ price, quantity: 1 }],
       allow_promotion_codes: true,
       automatic_tax: { enabled: true },
@@ -162,13 +317,62 @@ export class StripeService implements OnApplicationBootstrap {
       tax_id_collection: { enabled: true },
       success_url: successUrl,
       cancel_url: cancelUrl,
-      // Proof of the customer's acceptance and request to start at once
-      subscription_data: {
-        metadata: {
-          terms_of_sale_version: TERMS_OF_SALE_VERSION,
-          terms_accepted_at: new Date().toISOString(),
-        },
+      // The page in the account's language, not the browser's
+      locale: STRIPE_LOCALES[language],
+      custom_text: {
+        submit: { message: submit },
+        ...(this.termsAtCheckout && {
+          terms_of_service_acceptance: {
+            message: checkoutTermsMessage(language, once),
+          },
+        }),
       },
+      ...(this.termsAtCheckout && {
+        consent_collection: { terms_of_service: 'required' },
+      }),
+    } satisfies Partial<Stripe.Checkout.SessionCreateParams>;
+
+    if (once) {
+      // Read back by the webhook, which has no subscription to look at:
+      // what was bought, and the proof of the terms accepted in the app
+      const metadata = {
+        kind: ONCE_PAYMENT_KIND,
+        months: String(ONCE_PAYMENT_MONTHS),
+        ...accepted,
+        ...origin,
+      };
+      return await this.stripe.checkout.sessions.create({
+        ...common,
+        mode: 'payment',
+        metadata: { ...metadata, ...sold },
+        // Without it a one-time payment has no invoice to show in the app
+        invoice_creation: { enabled: true },
+        payment_intent_data: { metadata },
+      });
+    }
+
+    return await this.stripe.checkout.sessions.create({
+      ...common,
+      mode: 'subscription',
+      // Read back by the webhook, for the event of the payment
+      metadata: { ...origin, ...sold },
+      subscription_data: {
+        metadata: { ...accepted, ...origin },
+        // Stripe asks for the card now and charges nothing before then
+        ...(coachTrial && {
+          trial_end: Math.floor(coachTrial.getTime() / 1000),
+        }),
+      },
+    });
+  }
+
+  /**
+   * Writes on a subscription that its customer accepted the terms of sale
+   * in force, at `at`: on the payment page, or when confirming a change.
+   */
+  async recordTermsAcceptance(subscriptionId: string, at: Date): Promise<void> {
+    await this.stripe.subscriptions.update(subscriptionId, {
+      metadata: termsAcceptance(at),
     });
   }
 
@@ -204,13 +408,24 @@ export class StripeService implements OnApplicationBootstrap {
 
   /**
    * The Supporter prices of the catalogue, by lookup key (created by
-   * scripts/stripe/setup-pricing-v2.ts). A failed lookup is retried on the
+   * scripts/stripe/setup-pricing.ts). A failed lookup is retried on the
    * next call instead of being kept.
    */
   supporterPrices(): Promise<Map<string, SupporterStripePrice>> {
+    // A price that was missing may have been created since (the catalogue
+    // script, run after a deployment): look again now and then
+    if (
+      this.known &&
+      !this.known.complete &&
+      Date.now() - this.known.at > INCOMPLETE_CATALOG_TTL_MS
+    ) {
+      this.known = { ...this.known, at: Date.now() };
+      this.catalog = null;
+    }
     if (!this.catalog) {
       this.catalog = this.loadSupporterPrices().catch((error: unknown) => {
         this.catalog = null;
+        this.catalogFailedAt = Date.now();
         this.logger.error(
           `Could not read the Supporter prices from Stripe: ${error instanceof Error ? error.message : String(error)}`,
         );
@@ -223,25 +438,37 @@ export class StripeService implements OnApplicationBootstrap {
   private async loadSupporterPrices(): Promise<
     Map<string, SupporterStripePrice>
   > {
-    const wanted = supporterStripePrices();
-    const found = await this.stripe.prices.list({
-      lookup_keys: wanted.map((price) => price.lookupKey),
-      active: true,
-      limit: 100,
+    const wanted = CATALOG_OFFERS.flatMap((offer) => stripePricesOf(offer));
+    // Stripe takes at most ten lookup keys a request: one request per
+    // offer, and more for an offer that would have more than ten prices
+    const requests = CATALOG_OFFERS.flatMap((offer) => {
+      const keys = stripePricesOf(offer).map((price) => price.lookupKey);
+      const chunks: string[][] = [];
+      for (let i = 0; i < keys.length; i += STRIPE_LOOKUP_KEYS_MAX) {
+        chunks.push(keys.slice(i, i + STRIPE_LOOKUP_KEYS_MAX));
+      }
+      return chunks;
     });
+    const found = (
+      await Promise.all(
+        requests.map((lookup_keys) =>
+          this.stripe.prices.list({ lookup_keys, active: true, limit: 100 }),
+        ),
+      )
+    ).flatMap((page) => page.data);
     const prices = new Map<string, SupporterStripePrice>();
-    for (const price of found.data) {
+    for (const price of found) {
       const tier = wanted.find((item) => item.lookupKey === price.lookup_key);
       // A price edited by hand that no longer matches its key is not sold
-      if (
-        tier &&
-        price.unit_amount === tier.amountCents &&
-        price.recurring?.interval === tier.interval
-      ) {
+      const sameBilling =
+        tier?.interval === BillingInterval.ONCE
+          ? price.type === 'one_time'
+          : price.recurring?.interval === tier?.interval;
+      if (tier && price.unit_amount === tier.amountCents && sameBilling) {
         prices.set(tier.lookupKey, { priceId: price.id, ...tier });
       }
     }
-    for (const interval of Object.values(BillingInterval)) {
+    for (const interval of RECURRING_INTERVALS) {
       const lowest = tierPrices(Offer.SUPPORTER, interval)[0];
       const key = stripeLookupKey(Offer.SUPPORTER, interval, lowest);
       const legacy = this.legacyPriceIds[interval];
@@ -252,27 +479,230 @@ export class StripeService implements OnApplicationBootstrap {
     const missing = wanted.filter((price) => !prices.has(price.lookupKey));
     if (missing.length) {
       this.logger.warn(
-        `Stripe has no active price for ${missing.map((price) => price.lookupKey).join(', ')}: run scripts/stripe/setup-pricing-v2.ts`,
+        `Stripe has no active price for ${missing.map((price) => price.lookupKey).join(', ')}: run scripts/stripe/setup-pricing.ts`,
       );
     }
+    this.known = { prices, complete: missing.length === 0, at: Date.now() };
     return prices;
   }
 
-  /** The Stripe price of a Supporter tier. */
+  /**
+   * Whether a one-time Supporter payment can be taken: Stripe has its
+   * price. Until the catalogue script has run, the app does not offer it.
+   * Read on every page load, so it never waits for Stripe: it answers from
+   * the last catalogue read, and has it read again when there is none.
+   */
+  get sellsOncePayment(): boolean {
+    if (!this.client) return false;
+    // With Stripe down, one attempt a minute is enough
+    if (Date.now() - this.catalogFailedAt > CATALOG_RETRY_MS) {
+      void this.supporterPrices().catch(() => undefined);
+    }
+    return tierPrices(Offer.SUPPORTER, BillingInterval.ONCE).some((amount) =>
+      this.known?.prices.has(
+        stripeLookupKey(Offer.SUPPORTER, BillingInterval.ONCE, amount),
+      ),
+    );
+  }
+
+  /**
+   * Whether Coach and Coach Pro can be bought: Stripe has every price of
+   * both. Like sellsOncePayment, it answers from the last catalogue read.
+   */
+  get sellsCoachPlans(): boolean {
+    if (!this.client) return false;
+    if (Date.now() - this.catalogFailedAt > CATALOG_RETRY_MS) {
+      void this.supporterPrices().catch(() => undefined);
+    }
+    return [Offer.COACH, Offer.COACH_PRO].every((offer) =>
+      stripePricesOf(offer).every((price) =>
+        this.known?.prices.has(price.lookupKey),
+      ),
+    );
+  }
+
+  /**
+   * Whether the Club plan can be paid online: Stripe has its price. Until
+   * then a club asks for it by email and pays by bank transfer.
+   */
+  get sellsClubPlan(): boolean {
+    if (!this.client) return false;
+    if (Date.now() - this.catalogFailedAt > CATALOG_RETRY_MS) {
+      void this.supporterPrices().catch(() => undefined);
+    }
+    return Boolean(this.known?.prices.has(this.clubPriceKey));
+  }
+
+  private get clubPriceKey(): string {
+    return stripeLookupKey(
+      Offer.CLUB,
+      BillingInterval.YEAR,
+      CLUB_PLAN_PRICE_CENTS,
+    );
+  }
+
+  /**
+   * The Stripe price of the Club plan, or a 503 until the catalogue script
+   * has created it: asked first, before anything is created in Stripe.
+   */
+  async clubPlanPriceId(): Promise<string> {
+    const prices = await this.supporterPrices();
+    const price = prices.get(this.clubPriceKey);
+    if (!price) {
+      throw new ServiceUnavailableException('CLUB_PLAN_UNAVAILABLE');
+    }
+    return price.priceId;
+  }
+
+  /**
+   * The Stripe customer of a club: the association, which the invoices
+   * name, not the member who pays. Found again by the club's id, so that a
+   * payment given up and started again does not make a second one.
+   */
+  async getOrCreateClubCustomer(club: {
+    clubId: number;
+    name: string;
+    /** The customer saved with an earlier plan of the club */
+    stripeCustomerId?: string | null;
+    /** The owner, who gets the invoices */
+    email: string;
+  }): Promise<string> {
+    if (club.stripeCustomerId) return club.stripeCustomerId;
+    const sameEmail = await this.stripe.customers.list({
+      email: club.email,
+      limit: 100,
+    });
+    const known = sameEmail.data.find(
+      (customer) => customer.metadata?.clubId === String(club.clubId),
+    );
+    if (known) return known.id;
+    const customer = await this.stripe.customers.create({
+      email: club.email,
+      name: club.name,
+      // Shown on the payment page, where the owner corrects it to the
+      // association's legal name
+      business_name: club.name.slice(0, STRIPE_BUSINESS_NAME_MAX),
+      // Never `userId`: that is how a user's own customer is recognised
+      metadata: { clubId: String(club.clubId) },
+    });
+    return customer.id;
+  }
+
+  /**
+   * The payment page of the Club plan: one year, renewed each year, by
+   * card or SEPA debit, with the address and the name the invoice needs.
+   */
+  async createClubCheckoutSession(
+    clubId: number,
+    customerId: string,
+    /** The plan's price, from clubPlanPriceId */
+    priceId: string,
+    /** The owner who pays, for the events */
+    userId: number,
+    successUrl: string,
+    cancelUrl: string,
+    language: EmailLanguage = 'EN',
+  ): Promise<Stripe.Checkout.Session> {
+    const accepted = this.termsAtCheckout ? {} : termsAcceptance(new Date());
+    const metadata = {
+      kind: CLUB_PLAN_KIND,
+      club_id: String(clubId),
+      user_id: String(userId),
+    };
+    const params = (
+      methods: Stripe.Checkout.SessionCreateParams.PaymentMethodType[],
+    ): Stripe.Checkout.SessionCreateParams => ({
+      customer: customerId,
+      mode: 'subscription',
+      line_items: [{ price: priceId, quantity: 1 }],
+      payment_method_types: methods,
+      allow_promotion_codes: true,
+      automatic_tax: { enabled: true },
+      // An invoice to an association carries its address
+      billing_address_collection: 'required',
+      customer_update: { address: 'auto', name: 'auto' },
+      tax_id_collection: { enabled: true },
+      // The association's name, asked for by the payment page and saved as
+      // the customer's: without it the first invoice would be in the name
+      // on the card, the treasurer's
+      name_collection: { business: { enabled: true, optional: false } },
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+      locale: STRIPE_LOCALES[language],
+      metadata,
+      subscription_data: { metadata: { ...metadata, ...accepted } },
+      custom_text: {
+        submit: { message: checkoutSubmitMessage(language, { kind: 'club' }) },
+        ...(this.termsAtCheckout && {
+          terms_of_service_acceptance: {
+            message: checkoutTermsMessage(language, false),
+          },
+        }),
+      },
+      ...(this.termsAtCheckout && {
+        consent_collection: { terms_of_service: 'required' },
+      }),
+    });
+    try {
+      return await this.stripe.checkout.sessions.create(
+        params(['card', 'sepa_debit']),
+      );
+    } catch (error) {
+      // SEPA debit is switched on in the Stripe Dashboard: without it the
+      // plan is still sold, by card
+      if (!refusedPaymentMethods(error)) throw error;
+      this.logger.warn(
+        'Stripe refused SEPA debit for the Club plan (activate it in the Dashboard): card only',
+      );
+      return await this.stripe.checkout.sessions.create(params(['card']));
+    }
+  }
+
+  /** Writes on the club's customer who receives its invoices: its owner */
+  async updateClubCustomer(
+    customerId: string,
+    fields: { email: string },
+  ): Promise<void> {
+    await this.stripe.customers.update(customerId, fields);
+  }
+
+  /**
+   * A personal migration code: the migration coupon, once, by this
+   * customer only. Typed on the Stripe payment page of a Coach plan.
+   */
+  async createMigrationCode(customerId: string): Promise<string> {
+    // Throws, with Stripe's message, when the catalogue script has not run
+    await this.stripe.coupons.retrieve(MIGRATION_COUPON_ID);
+    const suffix = Array.from(
+      { length: 6 },
+      () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)],
+    ).join('');
+    const promotion = await this.stripe.promotionCodes.create({
+      promotion: { type: 'coupon', coupon: MIGRATION_COUPON_ID },
+      code: `BIENVENUE-${suffix}`,
+      customer: customerId,
+      max_redemptions: 1,
+    });
+    return promotion.code;
+  }
+
+  /** The Stripe price of an offer, at one of its tiers. */
   async priceIdFor(
+    offer: Offer,
     interval: BillingInterval,
     amountCents: number,
   ): Promise<string> {
-    if (!isTierPrice(Offer.SUPPORTER, interval, amountCents)) {
+    if (
+      !SOLD_OFFERS.includes(offer) ||
+      !isTierPrice(offer, interval, amountCents)
+    ) {
       throw new BadRequestException('UNKNOWN_TIER');
     }
     const prices = await this.supporterPrices();
-    const price = prices.get(
-      stripeLookupKey(Offer.SUPPORTER, interval, amountCents),
-    );
+    const price = prices.get(stripeLookupKey(offer, interval, amountCents));
     if (!price) {
       throw new ServiceUnavailableException(
-        `No Stripe price is configured for the ${amountCents / 100} € ${interval}ly Supporter tier`,
+        `No Stripe price is configured for ${offer} at ${amountCents / 100} € (${interval})`,
       );
     }
     return price.priceId;
@@ -285,9 +715,9 @@ export class StripeService implements OnApplicationBootstrap {
     subscriptionId: string,
   ): Promise<Stripe.Subscription | null> {
     try {
-      // Expand items to get price information
+      // The price, and a promotion code's coupon, to show what is paid
       return await this.stripe.subscriptions.retrieve(subscriptionId, {
-        expand: ['items.data.price'],
+        expand: ['items.data.price', 'discounts', 'discounts.source.coupon'],
       });
     } catch (error) {
       if (
@@ -344,12 +774,16 @@ export class StripeService implements OnApplicationBootstrap {
    * Moves a Supporter subscription to another tier or interval, at once.
    * The unused part of the period is credited and the difference invoiced.
    */
-  async changeSupporterPrice(
+  async changeSubscriptionPrice(
     subscriptionId: string,
     interval: BillingInterval,
     amountCents: number,
+    /** The customer confirmed the change under the terms in force */
+    acceptedTerms = false,
+    /** The offer to move to: its price replaces the current one, prorated */
+    offer: WebOffer = Offer.SUPPORTER,
   ): Promise<Stripe.Subscription> {
-    const price = await this.priceIdFor(interval, amountCents);
+    const price = await this.priceIdFor(offer, interval, amountCents);
     const subscription = await this.getSubscription(subscriptionId);
     if (!subscription) {
       throw new Error('Subscription not found');
@@ -358,6 +792,7 @@ export class StripeService implements OnApplicationBootstrap {
     return await this.stripe.subscriptions.update(subscriptionId, {
       items: [{ id: subscription.items.data[0].id, price }],
       proration_behavior: 'always_invoice',
+      ...(acceptedTerms && { metadata: termsAcceptance(new Date()) }),
     });
   }
 

@@ -9,7 +9,14 @@
  * - competitor cell: `compare_<prefix>_row_<topic>`, or "Yes"/"No" when absent
  * - OpenAthlete cell: `compare_<prefix>_oa_<topic>`, else `compare_oa_<topic>`
  */
-import { SUPPORTER_MONTHLY_EUR, SUPPORTER_YEARLY_EUR } from '@/config';
+import {
+  CLUB_YEARLY_EUR,
+  COACH_ATHLETES,
+  COACH_PRO_YEARLY_EUR,
+  COACH_YEARLY_EUR,
+  SUPPORTER_MONTHLY_EUR,
+  SUPPORTER_YEARLY_EUR,
+} from '@/config';
 
 import { ATHLETE_PRICING, COACH_PRICING, PRICES_CHECKED_ON } from './pricing';
 
@@ -353,6 +360,11 @@ export const QUOTED_PRICES = {
   // The lowest Supporter tier: "from" prices, and the coach price
   oaMonth: [SUPPORTER_MONTHLY_EUR, 'EUR'],
   oaYear: [SUPPORTER_YEARLY_EUR, 'EUR'],
+  // Coaching beyond the free athletes: a fixed price by step
+  oaCoachYear: [COACH_YEARLY_EUR, 'EUR'],
+  oaCoachProYear: [COACH_PRO_YEARLY_EUR, 'EUR'],
+  // A club beyond its free members: one price for the whole club
+  oaClubYear: [CLUB_YEARLY_EUR, 'EUR'],
   tpMonth: [19.95, 'USD'],
   tpYear: [athlete('trainingpeaks'), 'USD'],
   tpCoach: [21.99, 'USD'],
@@ -360,6 +372,8 @@ export const QUOTED_PRICES = {
   tpPerMax: [9, 'USD'],
   tpPerMin: [4.5, 'USD'],
   tpSetup: [99, 'USD'],
+  // The size of a Coach plan: the home page's comparison
+  tp15: [coach('trainingpeaks', COACH_ATHLETES), 'USD'],
   tp30: [coach('trainingpeaks', 30), 'USD'],
   nolioPremium: [6.9, 'EUR'],
   nStarter: [19.9, 'EUR'],
@@ -506,7 +520,7 @@ export const HUB_PRICE_ROWS: readonly {
   {
     topic: 'coach10',
     cells: {
-      openathlete: { price: QUOTED_PRICES.oaYear, note: 'unlimited' },
+      openathlete: { price: QUOTED_PRICES.oaCoachYear, note: 'coach_plan' },
       trainingpeaks: {
         price: [coach('trainingpeaks', 10), 'USD'],
         note: 'tp_premium',

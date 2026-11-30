@@ -6,12 +6,15 @@ import { m } from '@/paraglide/messages';
 import { localePath, localizedUrl } from '@/utils/locales';
 import Link from 'next/link';
 
+import { TERMS_OF_SALE_VERSION } from '@openathlete/shared';
+
 import { generateMetadata as pageMetadata } from '../../metadata';
 
 type Props = { params: Promise<{ locale: string }> };
 
 // Update with the terms version accepted in the app; never the build date
-const LAST_UPDATED = '2026-11-20';
+// The version the subscriptions record: one date to change
+const LAST_UPDATED = TERMS_OF_SALE_VERSION;
 
 // eslint-disable-next-line react-refresh/only-export-components
 export async function generateMetadata({ params }: Props) {
@@ -59,14 +62,17 @@ export default async function TermsOfSalePage({ params }: Props) {
               <>
                 <p>{m.terms_offer_content()}</p>
                 <ul>
-                  <li>{m.terms_offer_list_1()}</li>
                   <li>{m.terms_offer_list_2()}</li>
                   <li>{m.terms_offer_list_3()}</li>
-                  <li>{m.terms_offer_list_4()}</li>
                   <li>{m.terms_offer_list_5()}</li>
                   <li>{m.terms_offer_list_6()}</li>
                 </ul>
                 <p>{m.terms_offer_note()}</p>
+                <p>{m.terms_offer_coach(prices)}</p>
+                <p>{m.terms_offer_trial(prices)}</p>
+                <p>{m.terms_offer_earlier()}</p>
+                <p>{m.terms_offer_clubs(prices)}</p>
+                <p>{m.terms_offer_club_plan(prices)}</p>
               </>
             ),
           },
@@ -76,6 +82,8 @@ export default async function TermsOfSalePage({ params }: Props) {
             body: (
               <>
                 <p>{m.terms_price_content(prices)}</p>
+                <p>{m.terms_price_once(prices)}</p>
+                <p>{m.terms_price_coach(prices)}</p>
                 <p>{m.terms_price_founders()}</p>
               </>
             ),
@@ -83,7 +91,12 @@ export default async function TermsOfSalePage({ params }: Props) {
           {
             id: 'order',
             title: m.terms_order_title(),
-            body: <p>{m.terms_order_content()}</p>,
+            body: (
+              <>
+                <p>{m.terms_order_content()}</p>
+                <p>{m.terms_order_google_play()}</p>
+              </>
+            ),
           },
           {
             id: 'duration',

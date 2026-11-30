@@ -187,17 +187,17 @@ export function ContentEn() {
         Ours, so judge accordingly. It is open source (AGPL), free to self-host,
         or hosted by us in France. Everything you need to train is free on the
         hosted version, coaching up to 5 athletes included; Supporter, from €5 a
-        month or €50 a year, funds the project and adds the Lab, early access to
-        new features, advanced coach tools and clubs, unlimited coached athletes
-        and AI on our keys (<Link href="/pricing">pricing</Link>). A club is
-        opened by a Supporter and members join free, with no athlete limit:
-        groups with their coaches, a shared library, weekly club sessions and
-        plans copied to a whole group. Planned sessions go to Garmin, Suunto and
-        COROS watches; activities come in from those three plus Polar and
-        Strava. Training load is TRIMP from heart rate with session RPE
-        alongside, and fitness, fatigue and form are projected over the sessions
-        you have planned. AI is optional and runs on your own key or the
-        Supporter allowance.
+        month or €50 a year, funds the project and adds AI on our keys, the Lab
+        and early access to new features; beyond 5 athletes a coach pays a fixed
+        price, €120 a year for up to 15 athletes and €290 a year with no limit (
+        <Link href="/pricing">pricing</Link>). A club is free up to 30 athletes
+        and members join free: groups with their coaches, a shared library,
+        weekly club sessions and plans copied to a whole group. Planned sessions
+        go to Garmin, Suunto and COROS watches; activities come in from those
+        three plus Polar and Strava. Training load is TRIMP from heart rate with
+        session RPE alongside, and fitness, fatigue and form are projected over
+        the sessions you have planned. AI is optional and runs on your own key
+        or the Supporter allowance.
       </p>
       <p>
         The limits are real. There is no marketplace for selling plans, no club

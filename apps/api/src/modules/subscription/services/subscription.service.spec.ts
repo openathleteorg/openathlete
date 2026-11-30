@@ -11,7 +11,9 @@ import { StripeService } from './stripe.service';
 import {
   SubscriptionService,
   appleSubscriptionFields,
+  keepsEarlierRights,
   keepsFounder,
+  planOfStripePrice,
 } from './subscription.service';
 
 function stripeSubscription(
@@ -77,6 +79,65 @@ function setup({
   return { prisma, stripe, service };
 }
 
+describe('planOfStripePrice', () => {
+  it('reads the plan from the lookup key of the price', () => {
+    expect(planOfStripePrice('coach_1200_month')).toBe('COACH');
+    expect(planOfStripePrice('coach_12000_year')).toBe('COACH');
+    expect(planOfStripePrice('coach_pro_29000_year')).toBe('COACH_PRO');
+    expect(planOfStripePrice('supporter_8000_year')).toBe('SUPPORTER');
+  });
+
+  it('takes a price without one of our keys for Supporter: the founders’ old prices', () => {
+    expect(planOfStripePrice(null)).toBe('SUPPORTER');
+    expect(planOfStripePrice(undefined)).toBe('SUPPORTER');
+    expect(planOfStripePrice('coach_999_month')).toBe('SUPPORTER');
+  });
+});
+
+describe('keepsEarlierRights', () => {
+  const existing = {
+    isFounder: true,
+    legacyCoaching: true,
+    stripeSubscriptionId: 'sub_1',
+    appleOriginalTransactionId: null,
+  };
+
+  it('keeps both flags while the same subscription runs, even on another plan', () => {
+    expect(
+      keepsEarlierRights(existing, {
+        status: 'active',
+        stripeSubscriptionId: 'sub_1',
+      }),
+    ).toEqual({ isFounder: true, legacyCoaching: true });
+    // Each flag on its own
+    expect(
+      keepsEarlierRights(
+        { ...existing, isFounder: false },
+        { status: 'active', stripeSubscriptionId: 'sub_1' },
+      ),
+    ).toEqual({ isFounder: false, legacyCoaching: true });
+  });
+
+  it('drops them when it ends, or when another subscription replaces it', () => {
+    expect(
+      keepsEarlierRights(existing, {
+        status: 'canceled',
+        stripeSubscriptionId: 'sub_1',
+      }),
+    ).toEqual({ isFounder: false, legacyCoaching: false });
+    expect(
+      keepsEarlierRights(existing, {
+        status: 'active',
+        stripeSubscriptionId: 'sub_2',
+      }),
+    ).toEqual({ isFounder: false, legacyCoaching: false });
+    expect(keepsEarlierRights(null, { status: 'active' })).toEqual({
+      isFounder: false,
+      legacyCoaching: false,
+    });
+  });
+});
+
 describe('SubscriptionService', () => {
   describe('athletes a user may coach', () => {
     it('limits free accounts to five athletes', async () => {
@@ -89,14 +150,79 @@ describe('SubscriptionService', () => {
       await expect(service.canAddAthlete(7)).resolves.toBe(false);
     });
 
-    it('lets Supporters coach any number of athletes', async () => {
+    it('keeps a Supporter at the free limit: coaching more is what Coach sells', async () => {
       const { service } = setup({
         stored: { plan: 'SUPPORTER', status: 'active' },
+        coachedAthletes: 5,
+      });
+
+      await expect(service.getMaxAthletesForUser(7)).resolves.toBe(5);
+      await expect(service.canAddAthlete(7)).resolves.toBe(false);
+    });
+
+    it('lets a Coach have fifteen athletes, and a Coach Pro any number', async () => {
+      const coach = setup({
+        stored: { plan: 'COACH', status: 'active' },
+        coachedAthletes: 14,
+      }).service;
+      await expect(coach.getMaxAthletesForUser(7)).resolves.toBe(15);
+      await expect(coach.canAddAthlete(7)).resolves.toBe(true);
+      await expect(
+        setup({
+          stored: { plan: 'COACH', status: 'active' },
+          coachedAthletes: 15,
+        }).service.canAddAthlete(7),
+      ).resolves.toBe(false);
+
+      const pro = setup({
+        stored: { plan: 'COACH_PRO', status: 'active' },
+        coachedAthletes: 80,
+      }).service;
+      await expect(pro.getMaxAthletesForUser(7)).resolves.toBeNull();
+      await expect(pro.canAddAthlete(7)).resolves.toBe(true);
+    });
+
+    it('keeps unlimited athletes for whoever subscribed before Coach went on sale', async () => {
+      const { service } = setup({
+        stored: { plan: 'SUPPORTER', status: 'active', legacyCoaching: true },
         coachedAthletes: 40,
       });
 
       await expect(service.getMaxAthletesForUser(7)).resolves.toBeNull();
       await expect(service.canAddAthlete(7)).resolves.toBe(true);
+    });
+
+    it('takes those rights back when that subscription stops', async () => {
+      const { service } = setup({
+        stored: { plan: 'SUPPORTER', status: 'canceled', legacyCoaching: true },
+      });
+
+      await expect(service.getMaxAthletesForUser(7)).resolves.toBe(5);
+    });
+
+    it('gives a free account the Coach limit while its trial runs', async () => {
+      const running = setup({
+        stored: {
+          plan: 'FREE',
+          status: 'active',
+          coachTrialEndsAt: new Date(Date.now() + 86_400_000),
+        },
+        coachedAthletes: 9,
+      }).service;
+      await expect(running.getMaxAthletesForUser(7)).resolves.toBe(15);
+      await expect(running.canAddAthlete(7)).resolves.toBe(true);
+
+      const over = setup({
+        stored: {
+          plan: 'FREE',
+          status: 'active',
+          coachTrialEndsAt: new Date(Date.now() - 86_400_000),
+        },
+        coachedAthletes: 9,
+      }).service;
+      await expect(over.getMaxAthletesForUser(7)).resolves.toBe(5);
+      // What is linked stays; only a new athlete is refused
+      await expect(over.canAddAthlete(7)).resolves.toBe(false);
     });
 
     it('falls back to the free limit when a payment fails', async () => {
@@ -246,6 +372,46 @@ describe('SubscriptionService', () => {
             billingInterval: 'month',
             amountCents: 599,
             isFounder: true,
+          }),
+        }),
+      );
+    });
+
+    it('moves to the plan of the new price, and keeps what the subscription had', async () => {
+      const { prisma, service } = setup({
+        stored: {
+          subscriptionId: 3,
+          plan: 'SUPPORTER',
+          legacyCoaching: true,
+          stripeSubscriptionId: 'sub_1',
+        },
+      });
+      const coach = {
+        id: 'si_1',
+        current_period_start: 1_790_000_000,
+        current_period_end: 1_821_536_000,
+        price: {
+          id: 'price_coach',
+          lookup_key: 'coach_12000_year',
+          unit_amount: 12000,
+          currency: 'eur',
+          recurring: { interval: 'year' },
+        },
+      };
+
+      await service.updateSubscriptionFromWebhook(
+        stripeSubscription({
+          items: { data: [coach] },
+        } as unknown as Partial<Stripe.Subscription>),
+      );
+
+      expect(prisma.subscription.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            plan: 'COACH',
+            amountCents: 12000,
+            // Rights never go down: the earlier ones outlive the change
+            legacyCoaching: true,
           }),
         }),
       );

@@ -54,7 +54,14 @@ export async function createNewUser(
   const password = 'E2e-Test-Passw0rd!';
   const signup = await request.post(`${API_URL}/user`, {
     headers: apiHeaders(ip),
-    data: { email, password, firstName: 'New', lastName: 'Comer' },
+    // As the app signs up: in the language it shows, here English
+    data: {
+      email,
+      password,
+      firstName: 'New',
+      lastName: 'Comer',
+      language: 'EN',
+    },
   });
   expect(signup.status(), await signup.text()).toBe(201);
   const tokens = await login(request, email, password, ip);
@@ -73,7 +80,9 @@ async function createUser(
 
   const signup = await request.post(`${API_URL}/user`, {
     headers: apiHeaders(ip),
-    data: { email, password, firstName, lastName },
+    // As the app signs up: in the language it shows, here English. The
+    // app takes the account's language on a browser with none chosen
+    data: { email, password, firstName, lastName, language: 'EN' },
   });
   expect(signup.status(), await signup.text()).toBe(201);
 

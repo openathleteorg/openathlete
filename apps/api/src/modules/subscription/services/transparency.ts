@@ -1,5 +1,6 @@
 import {
   BillingInterval,
+  ONCE_PAYMENT_MONTHS,
   Offer,
   SUPPORTER_WALL_NAME_MAX_LENGTH,
   tierPrices,
@@ -16,19 +17,36 @@ export interface PaidSubscription {
   /** Price of the tier, VAT included; null on rows older than the tiers */
   amountCents: number | null;
   billingInterval: BillingInterval | null;
+  /**
+   * Whether someone bills it (Stripe, a store). False for rights granted
+   * by hand, which bring nothing in. Left out: billed.
+   */
+  billed?: boolean;
+  /** A trial has paid nothing yet */
+  trialing?: boolean;
 }
 
 /**
  * Monthly revenue of the running subscriptions, in euros excluding VAT: a
- * yearly price counts for a twelfth each month.
+ * yearly price counts for a twelfth each month, and so does a one-time
+ * payment, spread over the months it gives. Trials and rights granted by
+ * hand without a price count for nothing.
  */
 export function monthlyRevenueEur(subscriptions: PaidSubscription[]): number {
   let cents = 0;
-  for (const { amountCents, billingInterval } of subscriptions) {
+  for (const subscription of subscriptions) {
+    const { amountCents, billingInterval } = subscription;
+    if (subscription.trialing) continue;
+    if (amountCents === null && subscription.billed === false) continue;
     const interval = billingInterval ?? BillingInterval.MONTH;
-    // Rows from before the tiers paid the lowest one
-    const price = amountCents ?? tierPrices(Offer.SUPPORTER, interval)[0];
-    cents += interval === BillingInterval.YEAR ? price / 12 : price;
+    // Billed rows from before the tiers paid the lowest one
+    const price = amountCents ?? tierPrices(Offer.SUPPORTER, interval)[0] ?? 0;
+    cents +=
+      interval === BillingInterval.YEAR
+        ? price / 12
+        : interval === BillingInterval.ONCE
+          ? price / ONCE_PAYMENT_MONTHS
+          : price;
   }
   return cents / (1 + VAT_RATE) / 100;
 }

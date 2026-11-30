@@ -56,11 +56,18 @@ export function ProfileTab() {
     },
   });
   const { data: subscription } = useCurrentSubscription();
-  // Deleting the account cannot stop Apple from billing
-  const appStoreRenews =
-    subscription?.provider === BillingProvider.APPLE &&
-    subscription.status === SubscriptionStatus.ACTIVE &&
-    !subscription.cancelAtPeriodEnd;
+  // Deleting the account cannot stop a store from billing
+  const storeRenews =
+    subscription?.status === SubscriptionStatus.ACTIVE &&
+    !subscription.cancelAtPeriodEnd
+      ? subscription.provider
+      : null;
+  const storeRenewalWarning =
+    storeRenews === BillingProvider.APPLE
+      ? m.delete_account_app_store_warning()
+      : storeRenews === BillingProvider.GOOGLE
+        ? m.delete_account_play_store_warning()
+        : null;
   const deleteAccountMutation = useDeleteAccountMutation({
     onSuccess: async () => {
       toast.success(m.account_deleted_successfully());
@@ -201,8 +208,8 @@ export function ProfileTab() {
         }}
         title={m.delete_account()}
         message={
-          appStoreRenews
-            ? `${m.confirm_delete_account()} ${m.delete_account_app_store_warning()}`
+          storeRenewalWarning
+            ? `${m.confirm_delete_account()} ${storeRenewalWarning}`
             : m.confirm_delete_account()
         }
         confirmText={m.delete_account()}

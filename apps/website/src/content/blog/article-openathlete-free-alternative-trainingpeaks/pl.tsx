@@ -26,7 +26,7 @@ export function ContentPl() {
         Ten artykuł porównuje cztery alternatywy pod kątem tego, ile kosztują i
         co potrafią: intervals.icu, Nolio, Final Surge i OpenAthlete, który
         tworzymy. Ceny pochodzą ze stron z cennikami poszczególnych dostawców,
-        sprawdzonych 3 listopada 2026 roku. Ceny w dolarach amerykańskich są
+        sprawdzonych 27 listopada 2026 roku. Ceny w dolarach amerykańskich są
         podane bez podatku, tak jak pokazują je dostawcy.
       </p>
 
@@ -117,14 +117,15 @@ export function ContentPl() {
         darmowe: kalendarz, kreator treningów, zaplanowane treningi wysyłane na
         Garmin, Suunto i COROS, obciążenie treningowe i prowadzenie do pięciu
         zawodników. Opcjonalny plan Supporter (od {q('oaMonth')} miesięcznie
-        albo {q('oaYear')} rocznie) finansuje projekt i dodaje Lab, wcześniejszy
-        dostęp do nowych funkcji, zaawansowane narzędzia trenerskie i kluby, AI
-        na naszych kluczach i nieograniczoną liczbę prowadzonych zawodników. Kod
-        jest na licencji AGPL-3.0, więc możesz też uruchomić go na własnym
-        serwerze za darmo i bez limitów. Klub zakłada Supporter, a członkowie
-        dołączają za darmo, bez limitu zawodników: grupy z własnymi trenerami,
-        wspólna biblioteka treningów, cotygodniowe treningi klubowe i plany
-        kopiowane do całej grupy.
+        albo {q('oaYear')} rocznie) finansuje projekt i dodaje AI na naszych
+        kluczach, Lab i wcześniejszy dostęp do nowych funkcji. Powyżej pięciu
+        zawodników trener płaci stałą cenę: {q('oaCoachYear')} rocznie do 15
+        zawodników, {q('oaCoachProYear')} rocznie bez limitu. Kod jest na
+        licencji AGPL-3.0, więc możesz też uruchomić go na własnym serwerze za
+        darmo i bez limitów. Klub jest darmowy do 30 zawodników, a członkowie
+        dołączają za darmo: grupy z własnymi trenerami, wspólna biblioteka
+        treningów, cotygodniowe treningi klubowe i plany kopiowane do całej
+        grupy.
       </p>
       <p>
         Obciążenie treningowe to TRIMP Banistra liczony z tętna, z session RPE
@@ -140,7 +141,7 @@ export function ContentPl() {
         Czego jeszcze nie robi: nie ma marketplace’u z planami, aplikacji do
         treningu w pomieszczeniu ani rozliczeń klubowych, a analiza mocy jest
         płytsza niż w intervals.icu. Treningi nie mogą trafiać na zegarki Polar,
-        bo API Polar pozwala tylko na odczyt. Jednostki są wyłącznie metryczne.
+        bo API Polar pozwala tylko na odczyt.
       </p>
 
       <h2>Liczby obok siebie</h2>
@@ -176,13 +177,13 @@ export function ContentPl() {
           <tr>
             <td>OpenAthlete</td>
             <td>Za darmo</td>
-            <td>{q('oaYear')} (Supporter)</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
         </tbody>
       </table>
       <p>
-        Ceny katalogowe sprawdzone 3 listopada 2026 roku. Dostawcy je zmieniają;
-        sprawdź ich strony, zanim podejmiesz decyzję.
+        Ceny katalogowe sprawdzone 27 listopada 2026 roku. Dostawcy je
+        zmieniają; sprawdź ich strony, zanim podejmiesz decyzję.
       </p>
 
       <h2>Co do kogo pasuje</h2>

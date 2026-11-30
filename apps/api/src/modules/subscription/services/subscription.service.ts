@@ -24,15 +24,26 @@ import {
   SubscriptionStatus,
 } from '@openathlete/database';
 import {
+  ATHLETE_LIMIT_REACHED_ERROR,
   BillingInterval,
+  COACH_TRIAL_DAYS,
+  COACH_TRIAL_ENTITLEMENTS,
+  COACH_TRIAL_USED_ERROR,
+  CurrentSubscriptionDto,
   Offer,
   OfferEntitlements,
   SubscriptionPlan,
+  WEB_OFFERS,
+  WebOffer,
   appleSupporterProduct,
-  entitlementsOf,
+  effectiveEntitlements,
+  googleSupporterProduct,
+  stripePricesOf,
 } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { GoogleSubscriptionPurchase } from '../google/google-play.service';
+import { oncePeriodEnd, oncePeriodEndAfterRefund } from './once-payment';
 import { StripeService } from './stripe.service';
 
 /**
@@ -80,12 +91,184 @@ export function appleSubscriptionFields(
   };
 }
 
+export const OFFER_OF_PLAN: Record<PrismaSubscriptionPlan, Offer> = {
+  [PrismaSubscriptionPlan.FREE]: Offer.FREE,
+  [PrismaSubscriptionPlan.SUPPORTER]: Offer.SUPPORTER,
+  [PrismaSubscriptionPlan.COACH]: Offer.COACH,
+  [PrismaSubscriptionPlan.COACH_PRO]: Offer.COACH_PRO,
+};
+
+/** The plans someone pays for: all give the Supporter perks */
+export const PAID_PRISMA_PLANS: PrismaSubscriptionPlan[] = [
+  PrismaSubscriptionPlan.SUPPORTER,
+  PrismaSubscriptionPlan.COACH,
+  PrismaSubscriptionPlan.COACH_PRO,
+];
+
+export const PLAN_OF_OFFER: Record<WebOffer, PrismaSubscriptionPlan> = {
+  [Offer.SUPPORTER]: PrismaSubscriptionPlan.SUPPORTER,
+  [Offer.COACH]: PrismaSubscriptionPlan.COACH,
+  [Offer.COACH_PRO]: PrismaSubscriptionPlan.COACH_PRO,
+};
+
+/**
+ * The plan a Stripe price sells, from its lookup key (coach_1200_month).
+ * A price without one of ours is Supporter: the prices from before the
+ * lookup keys, and the old prices founders still pay.
+ */
+export function planOfStripePrice(
+  lookupKey: string | null | undefined,
+): PrismaSubscriptionPlan {
+  const offer = WEB_OFFERS.find((candidate) =>
+    stripePricesOf(candidate).some((price) => price.lookupKey === lookupKey),
+  );
+  return PLAN_OF_OFFER[offer ?? Offer.SUPPORTER];
+}
+
+/** Serializes letting a coach take one more athlete, and starting a trial */
+/**
+ * What a Stripe subscription costs while its promotion code applies:
+ * `discountAmountCents` and the day it stops. Nothing changes when Stripe
+ * named the discount without its coupon (read it again in full), and both
+ * clear when no discount applies any more.
+ */
+export function discountOf(
+  stripeSubscription: Stripe.Subscription,
+  amountCents: number | null,
+): Partial<{
+  discountAmountCents: number | null;
+  discountEndsAt: Date | null;
+}> {
+  const discounts = stripeSubscription.discounts ?? [];
+  if (discounts.some((discount) => typeof discount === 'string')) return {};
+  const discount = (discounts as Stripe.Discount[]).find(
+    (item) => typeof item.source?.coupon === 'object' && item.source.coupon,
+  );
+  const coupon = discount?.source?.coupon as Stripe.Coupon | undefined;
+  if (!discount || !coupon || amountCents === null) {
+    return { discountAmountCents: null, discountEndsAt: null };
+  }
+  const discounted =
+    coupon.percent_off != null
+      ? Math.round((amountCents * (100 - coupon.percent_off)) / 100)
+      : coupon.amount_off != null
+        ? Math.max(0, amountCents - coupon.amount_off)
+        : amountCents;
+  return {
+    discountAmountCents: discounted,
+    discountEndsAt: discount.end ? new Date(discount.end * 1000) : null,
+  };
+}
+
+const COACH_TRIAL_LOCK = 7_306;
+
+/**
+ * Athletes joining a coach together queue on the lock: they wait for their
+ * turn rather than fail on Prisma's two seconds.
+ */
+const ADMISSION_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A trial starting now: used for good, running for COACH_TRIAL_DAYS */
+function coachTrialPeriod(now: Date) {
+  return {
+    coachTrialUsedAt: now,
+    coachTrialEndsAt: new Date(now.getTime() + COACH_TRIAL_DAYS * DAY_MS),
+  };
+}
+
+/** The refusal the apps turn into the Coach offer, or a word to the athlete */
+export function athleteLimitReached(limit: number): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    code: ATHLETE_LIMIT_REACHED_ERROR,
+    limit,
+    // The apps installed before the code existed read this sentence
+    message:
+      'Coach has reached the maximum number of athletes for their subscription plan',
+  });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** States of a Google Play subscription that give its benefits */
+const GOOGLE_ENTITLED_STATES = [
+  'SUBSCRIPTION_STATE_ACTIVE',
+  // The payment failed and Google is retrying: access is kept meanwhile
+  'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
+  // Cancelled by the user: paid until the period ends
+  'SUBSCRIPTION_STATE_CANCELED',
+];
+
+/**
+ * The state of a Google Play subscription, from the purchase as the Android
+ * Publisher API returns it. Access lasts until the paid period ends, grace
+ * period included (Google moves the expiry itself); on hold, paused, expired
+ * or revoked, it stops. A purchase still pending has paid nothing.
+ */
+export function googleSubscriptionFields(
+  purchaseToken: string,
+  purchase: GoogleSubscriptionPurchase,
+  now: Date,
+) {
+  const [line] = purchase.lineItems ?? [];
+  const product = googleSupporterProduct(
+    line?.productId ?? '',
+    line?.offerDetails?.basePlanId ?? '',
+  );
+  if (!product) {
+    throw new BadRequestException('UNKNOWN_GOOGLE_PRODUCT');
+  }
+  const date = (value: string | undefined) => {
+    const parsed = value ? new Date(value) : null;
+    return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+  };
+  const periodEnd = date(line?.expiryTime);
+  const state = purchase.subscriptionState ?? '';
+  const entitled =
+    GOOGLE_ENTITLED_STATES.includes(state) &&
+    periodEnd !== null &&
+    periodEnd > now;
+
+  return {
+    plan: PrismaSubscriptionPlan.SUPPORTER,
+    provider: BillingProvider.google,
+    billingInterval:
+      product.interval === BillingInterval.YEAR
+        ? PrismaBillingInterval.year
+        : PrismaBillingInterval.month,
+    // Google charges the price of the base plan; the tier is what it stands for
+    amountCents: product.amountCents,
+    currency: 'eur',
+    status: entitled
+      ? SubscriptionStatus.active
+      : state === 'SUBSCRIPTION_STATE_ON_HOLD'
+        ? SubscriptionStatus.past_due
+        : state === 'SUBSCRIPTION_STATE_PENDING'
+          ? SubscriptionStatus.incomplete
+          : SubscriptionStatus.canceled,
+    currentPeriodStart: date(purchase.startTime),
+    currentPeriodEnd: periodEnd,
+    trialEnd: null,
+    cancelAtPeriodEnd:
+      state === 'SUBSCRIPTION_STATE_CANCELED' ||
+      line?.autoRenewingPlan?.autoRenewEnabled === false,
+    googlePurchaseToken: purchaseToken,
+    googleOrderId:
+      line?.latestSuccessfulOrderId ?? purchase.latestOrderId ?? null,
+  };
+}
+
 export class SubscriptionUserMissingError extends Error {
   constructor(public readonly userId: number) {
     super(`User ${userId} does not exist`);
     this.name = 'SubscriptionUserMissingError';
   }
 }
+
+/** Namespace of the advisory lock that puts a user's one-time payments in line */
+const ONCE_PAYMENT_LOCK = 7_302;
 
 /** Statuses after which a subscription is over for good, founder's included */
 const ENDED_STATUSES: SubscriptionStatus[] = [
@@ -107,11 +290,14 @@ export function keepsFounder(
     status: SubscriptionStatus;
     stripeSubscriptionId?: string | null;
     appleOriginalTransactionId?: string | null;
+    /** A purchase on Google Play: founders subscribed before it was sold */
+    googlePurchaseToken?: string;
   },
 ): boolean {
   if (!existing?.isFounder || ENDED_STATUSES.includes(next.status)) {
     return false;
   }
+  if (next.googlePurchaseToken !== undefined) return false;
   if (
     next.stripeSubscriptionId !== undefined &&
     next.stripeSubscriptionId !== existing.stripeSubscriptionId
@@ -127,6 +313,31 @@ export function keepsFounder(
   return true;
 }
 
+/**
+ * The rights an earlier subscription keeps while it runs: a founder's, and
+ * the coaching rights Supporter gave before Coach went on sale. Both end
+ * with the subscription, and a new one starts without them.
+ */
+export function keepsEarlierRights(
+  existing: Pick<
+    Subscription,
+    | 'isFounder'
+    | 'legacyCoaching'
+    | 'stripeSubscriptionId'
+    | 'appleOriginalTransactionId'
+  > | null,
+  next: Parameters<typeof keepsFounder>[1],
+): { isFounder: boolean; legacyCoaching: boolean } {
+  return {
+    isFounder: keepsFounder(existing, next),
+    // The same rule, on its own flag
+    legacyCoaching: keepsFounder(
+      existing && { ...existing, isFounder: existing.legacyCoaching },
+      next,
+    ),
+  };
+}
+
 @Injectable()
 export class SubscriptionService {
   private readonly logger = new Logger(SubscriptionService.name);
@@ -136,13 +347,21 @@ export class SubscriptionService {
     private readonly stripeService: StripeService,
   ) {}
 
-  /** People whose Supporter subscription is running, the App Store's included */
-  async countSupporters(): Promise<number> {
+  /**
+   * People whose paid subscription is running, whatever the plan and the
+   * store: all of them support the project.
+   */
+  async countSupporters(now = new Date()): Promise<number> {
     return this.prisma.subscription.count({
       where: {
-        plan: PrismaSubscriptionPlan.SUPPORTER,
+        plan: { in: PAID_PRISMA_PLANS },
         status: {
           in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
+        },
+        // A one-time payment ends with its months, before its status says so
+        NOT: {
+          billingInterval: PrismaBillingInterval.once,
+          currentPeriodEnd: { lte: now },
         },
       },
     });
@@ -190,7 +409,7 @@ export class SubscriptionService {
     const subscriptions = await this.prisma.subscription.findMany({
       where: {
         userId: { in: [...known] },
-        plan: PrismaSubscriptionPlan.SUPPORTER,
+        plan: { in: PAID_PRISMA_PLANS },
         showSupporterBadge: true,
       },
     });
@@ -344,11 +563,24 @@ export class SubscriptionService {
     }
 
     const fields = this.fieldsFromStripe(stripeSubscription);
+    // A subscription that ended, heard of late, must not undo the months a
+    // one-time payment bought since
+    if (
+      existing &&
+      this.isRunningOncePayment(existing) &&
+      fields.status !== SubscriptionStatus.active &&
+      fields.status !== SubscriptionStatus.trialing
+    ) {
+      this.logger.warn(
+        `Ignoring Stripe subscription ${stripeSubscription.id} (${fields.status}): user ${userId} has a one-time payment running`,
+      );
+      return existing;
+    }
     const data = {
       ...fields,
       stripeCustomerId: customerId,
       stripeSubscriptionId: stripeSubscription.id,
-      isFounder: keepsFounder(existing, {
+      ...keepsEarlierRights(existing, {
         status: fields.status,
         stripeSubscriptionId: stripeSubscription.id,
       }),
@@ -358,6 +590,184 @@ export class SubscriptionService {
       create: { userId, ...data },
       update: data,
     });
+  }
+
+  /**
+   * Records a paid one-time Supporter payment and adds its months to the
+   * user's subscription row: from now, or after the months a previous
+   * payment still has to run. Idempotent: a checkout session counts once,
+   * however many times Stripe tells of it (`added: false` the other times).
+   */
+  async addOncePayment(
+    payment: {
+      userId: number;
+      customerId: string;
+      checkoutSessionId: string;
+      paymentIntentId: string | null;
+      amountCents: number;
+      currency: string;
+      months: number;
+      termsOfSaleVersion: string | null;
+      termsAcceptedAt: Date | null;
+    },
+    now = new Date(),
+  ): Promise<{ subscription: Subscription; added: boolean }> {
+    const { userId } = payment;
+    await this.assertUserExistsForSubscription(userId);
+
+    return await this.prisma.$transaction(async (tx) => {
+      // One at a time for a user: two payments must add up, not overlap
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ONCE_PAYMENT_LOCK}::int, ${userId}::int)`;
+      const existing = await tx.subscription.findUnique({ where: { userId } });
+      const already = await tx.supporterPayment.findUnique({
+        where: { stripeCheckoutSessionId: payment.checkoutSessionId },
+      });
+      if (already && existing) return { subscription: existing, added: false };
+
+      if (!already) {
+        await tx.supporterPayment.create({
+          data: {
+            userId,
+            stripeCheckoutSessionId: payment.checkoutSessionId,
+            stripePaymentIntentId: payment.paymentIntentId,
+            amountCents: payment.amountCents,
+            currency: payment.currency,
+            months: payment.months,
+            termsOfSaleVersion: payment.termsOfSaleVersion,
+            termsAcceptedAt: payment.termsAcceptedAt,
+          },
+        });
+      }
+
+      // The checkout refuses someone a store already bills. Paid anyway
+      // (two tabs, an App Store purchase in between): the payment is kept
+      // on record and their subscription left alone, for a refund by hand
+      if (existing && this.hasOtherSupport(existing, now)) {
+        this.logger.error(
+          `One-time payment ${payment.checkoutSessionId} of user ${userId} was paid on top of running Supporter rights (${existing.provider ?? 'granted by hand'}): refund it`,
+        );
+        return { subscription: existing, added: false };
+      }
+
+      const running =
+        existing && this.isRunningOncePayment(existing, now) ? existing : null;
+      const data = {
+        plan: PrismaSubscriptionPlan.SUPPORTER,
+        provider: BillingProvider.stripe,
+        billingInterval: PrismaBillingInterval.once,
+        status: SubscriptionStatus.active,
+        amountCents: payment.amountCents,
+        currency: payment.currency,
+        // A payment made while another still runs extends it
+        currentPeriodStart: running?.currentPeriodStart ?? now,
+        currentPeriodEnd: oncePeriodEnd(
+          now,
+          running?.currentPeriodEnd ?? null,
+          payment.months,
+        ),
+        trialEnd: null,
+        cancelAtPeriodEnd: false,
+        stripeCustomerId: payment.customerId,
+        // No subscription behind it; a founder's rights went with theirs.
+        // The coaching rights of a one-time support bought before Coach
+        // went on sale last for as long as it is extended without a gap
+        stripeSubscriptionId: null,
+        isFounder: false,
+        legacyCoaching: running?.legacyCoaching ?? false,
+      };
+      const subscription = await tx.subscription.upsert({
+        where: { userId },
+        create: { userId, ...data },
+        update: data,
+      });
+      return { subscription, added: true };
+    });
+  }
+
+  /**
+   * Takes back the months of a one-time payment refunded in full. Returns
+   * null when the payment is not one of ours, or was refunded already.
+   */
+  async refundOncePayment(
+    paymentIntentId: string,
+    now = new Date(),
+  ): Promise<{ subscription: Subscription; ended: boolean } | null> {
+    return await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.supporterPayment.findUnique({
+        where: { stripePaymentIntentId: paymentIntentId },
+      });
+      if (!payment || payment.refundedAt) return null;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ONCE_PAYMENT_LOCK}::int, ${payment.userId}::int)`;
+      // Two webhooks of the same refund: the second finds it done
+      const marked = await tx.supporterPayment.updateMany({
+        where: {
+          supporterPaymentId: payment.supporterPaymentId,
+          refundedAt: null,
+        },
+        data: { refundedAt: now },
+      });
+      if (marked.count === 0) return null;
+
+      const subscription = await tx.subscription.findUnique({
+        where: { userId: payment.userId },
+      });
+      // The months went to a row that has moved on since (a subscription
+      // taken later): nothing of them is left to take back
+      if (
+        !subscription ||
+        subscription.billingInterval !== PrismaBillingInterval.once ||
+        !subscription.currentPeriodEnd
+      ) {
+        return subscription ? { subscription, ended: false } : null;
+      }
+      const { periodEnd, ended } = oncePeriodEndAfterRefund(
+        now,
+        subscription.currentPeriodEnd,
+        payment.months,
+      );
+      const updated = await tx.subscription.update({
+        where: { subscriptionId: subscription.subscriptionId },
+        data: {
+          currentPeriodEnd: periodEnd,
+          ...(ended && { status: SubscriptionStatus.canceled }),
+        },
+      });
+      return { subscription: updated, ended };
+    });
+  }
+
+  /**
+   * Ends the one-time payments whose months ran out: nothing renews them
+   * and no webhook says so. Their rights stopped with the period already
+   * (isEntitled); this settles the status. Returns the rows it ended, each
+   * once even when two containers run it together.
+   */
+  async expireOncePayments(now = new Date()): Promise<Subscription[]> {
+    const due = await this.prisma.subscription.findMany({
+      where: {
+        billingInterval: PrismaBillingInterval.once,
+        status: {
+          in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
+        },
+        currentPeriodEnd: { lte: now },
+      },
+    });
+    const ended: Subscription[] = [];
+    for (const subscription of due) {
+      const { count } = await this.prisma.subscription.updateMany({
+        where: {
+          subscriptionId: subscription.subscriptionId,
+          billingInterval: PrismaBillingInterval.once,
+          status: subscription.status,
+          currentPeriodEnd: { lte: now },
+        },
+        data: { status: SubscriptionStatus.canceled },
+      });
+      if (count === 1) {
+        ended.push({ ...subscription, status: SubscriptionStatus.canceled });
+      }
+    }
+    return ended;
   }
 
   /**
@@ -382,6 +792,12 @@ export class SubscriptionService {
   async updateSubscriptionFromWebhook(
     stripeSubscription: Stripe.Subscription,
   ): Promise<Subscription> {
+    // Events name a discount by its id: read it in full when there is one
+    if (stripeSubscription.discounts?.some((d) => typeof d === 'string')) {
+      stripeSubscription =
+        (await this.stripeService.getSubscription(stripeSubscription.id)) ??
+        stripeSubscription;
+    }
     const existing = await this.prisma.subscription.findUnique({
       where: { stripeSubscriptionId: stripeSubscription.id },
     });
@@ -395,7 +811,7 @@ export class SubscriptionService {
         where: { subscriptionId: existing.subscriptionId },
         data: {
           ...fields,
-          isFounder: keepsFounder(existing, { status: fields.status }),
+          ...keepsEarlierRights(existing, { status: fields.status }),
         },
       });
     }
@@ -418,6 +834,16 @@ export class SubscriptionService {
     );
   }
 
+  /**
+   * Where a Stripe subscription stands, whoever it belongs to: a user, or
+   * a club for its Club plan.
+   */
+  timelineOfStripe(stripeSubscription: Stripe.Subscription) {
+    const { status, currentPeriodEnd, cancelAtPeriodEnd } =
+      this.fieldsFromStripe(stripeSubscription);
+    return { status, currentPeriodEnd, cancelAtPeriodEnd };
+  }
+
   private fieldsFromStripe(stripeSubscription: Stripe.Subscription) {
     // Billing periods moved to subscription items in recent API versions
     const stripeSub = stripeSubscription as Stripe.Subscription & {
@@ -434,7 +860,7 @@ export class SubscriptionService {
       seconds != null ? new Date(seconds * 1000) : null;
     const price = item?.price;
     return {
-      plan: PrismaSubscriptionPlan.SUPPORTER,
+      plan: planOfStripePrice(price?.lookup_key),
       provider: BillingProvider.stripe,
       billingInterval: this.billingIntervalOf(price),
       // Founders keep the price they subscribed at, whatever it was
@@ -449,6 +875,7 @@ export class SubscriptionService {
       ),
       trialEnd: date(stripeSubscription.trial_end),
       cancelAtPeriodEnd: stripeSubscription.cancel_at_period_end ?? false,
+      ...discountOf(stripeSubscription, price?.unit_amount ?? null),
     };
   }
 
@@ -530,10 +957,19 @@ export class SubscriptionService {
 
   /** The offer a subscription gives right now. */
   offerOf(subscription: Subscription, now = new Date()): Offer {
-    return this.isEntitled(subscription, now) &&
-      subscription.plan === PrismaSubscriptionPlan.SUPPORTER
-      ? Offer.SUPPORTER
-      : Offer.FREE;
+    if (!this.isEntitled(subscription, now)) return Offer.FREE;
+    return OFFER_OF_PLAN[subscription.plan];
+  }
+
+  /** Whether the user's Coach trial is running */
+  coachTrialRunning(
+    subscription: Pick<Subscription, 'coachTrialEndsAt'>,
+    now = new Date(),
+  ): boolean {
+    return (
+      subscription.coachTrialEndsAt !== null &&
+      subscription.coachTrialEndsAt > now
+    );
   }
 
   /** What a subscription gives right now, founders' rights included. */
@@ -541,8 +977,12 @@ export class SubscriptionService {
     subscription: Subscription,
     now = new Date(),
   ): OfferEntitlements {
-    const offer = this.offerOf(subscription, now);
-    return entitlementsOf(offer, subscription.isFounder);
+    return effectiveEntitlements({
+      offer: this.offerOf(subscription, now),
+      isFounder: subscription.isFounder,
+      legacyCoaching: subscription.legacyCoaching,
+      coachTrial: this.coachTrialRunning(subscription, now),
+    });
   }
 
   /** The offer and founder status of a user, for their AI allowance. */
@@ -560,33 +1000,210 @@ export class SubscriptionService {
   /**
    * Check if user can add more athletes
    */
+  /**
+   * Athletes the user follows individually, on their own or through a club:
+   * those a plan's limit counts. A club's collective sessions need no link,
+   * and a pair never has more than one.
+   */
+  coachedAthletes(userId: number): Promise<number> {
+    return this.prisma.coachAthlete.count({ where: { userId } });
+  }
+
+  /**
+   * Lets a coach take one more athlete, or throws ATHLETE_LIMIT_REACHED.
+   * A coach who never tried Coach is not refused at the free limit: their
+   * trial starts, once per account. The lock makes two athletes joining
+   * together start one trial, and count each other.
+   */
+  async admitAthlete(
+    userId: number,
+    now = new Date(),
+    /** The athlete to link: one already linked is counted already */
+    athleteId?: number,
+  ): Promise<{ trialStarted: boolean }> {
+    // Nothing is sold without billing, so nothing is limited
+    if (!this.stripeService.billingEnabled) return { trialStarted: false };
+    if (
+      athleteId !== undefined &&
+      (await this.prisma.coachAthlete.findFirst({
+        where: { userId, athleteId },
+        select: { coachAthleteId: true },
+      }))
+    ) {
+      return { trialStarted: false };
+    }
+    await this.getOrCreateSubscription(userId);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COACH_TRIAL_LOCK}::int, ${userId}::int)`;
+      const subscription = await tx.subscription.findUniqueOrThrow({
+        where: { userId },
+      });
+      const limit = this.entitlements(subscription, now).maxCoachedAthletes;
+      if (limit === null) return { trialStarted: false };
+      const count = await tx.coachAthlete.count({ where: { userId } });
+      if (count < limit) return { trialStarted: false };
+      const trialLimit = COACH_TRIAL_ENTITLEMENTS.maxCoachedAthletes;
+      if (
+        subscription.coachTrialUsedAt === null &&
+        (trialLimit === null || count < trialLimit)
+      ) {
+        await tx.subscription.update({
+          where: { userId },
+          // Not seen yet: the coach is told at their next visit
+          data: { ...coachTrialPeriod(now), coachTrialSeenAt: null },
+        });
+        return { trialStarted: true };
+      }
+      throw athleteLimitReached(limit);
+    }, ADMISSION_TRANSACTION);
+  }
+
+  /**
+   * Starts the Coach trial at the coach's request. Throws COACH_TRIAL_USED
+   * when the account had its trial, and COACH_TRIAL_NOT_NEEDED when it
+   * already has what the trial gives.
+   */
+  async startCoachTrial(
+    userId: number,
+    now = new Date(),
+  ): Promise<Subscription> {
+    await this.getOrCreateSubscription(userId);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COACH_TRIAL_LOCK}::int, ${userId}::int)`;
+      const subscription = await tx.subscription.findUniqueOrThrow({
+        where: { userId },
+      });
+      if (subscription.coachTrialUsedAt !== null) {
+        throw new ConflictException(COACH_TRIAL_USED_ERROR);
+      }
+      if (this.entitlements(subscription, now).coachTools) {
+        throw new ConflictException('COACH_TRIAL_NOT_NEEDED');
+      }
+      return tx.subscription.update({
+        where: { userId },
+        // Started by the coach: nothing to tell them later
+        data: { ...coachTrialPeriod(now), coachTrialSeenAt: now },
+      });
+    });
+  }
+
+  /** The coach was told of the trial that started on its own */
+  async markCoachTrialSeen(userId: number, now = new Date()): Promise<void> {
+    await this.prisma.subscription.updateMany({
+      where: {
+        userId,
+        coachTrialUsedAt: { not: null },
+        coachTrialSeenAt: null,
+      },
+      data: { coachTrialSeenAt: now },
+    });
+  }
+
+  /** Coaching as the app shows it; null where nothing is sold */
+  async coachingOf(
+    subscription: Subscription,
+    now = new Date(),
+  ): Promise<CurrentSubscriptionDto['coaching']> {
+    if (!this.stripeService.billingEnabled) return null;
+    const running = this.coachTrialRunning(subscription, now);
+    return {
+      athletes: await this.coachedAthletes(subscription.userId),
+      legacy:
+        this.isEntitled(subscription, now) &&
+        subscription.plan !== PrismaSubscriptionPlan.FREE &&
+        (subscription.legacyCoaching || subscription.isFounder),
+      plansAvailable: this.stripeService.sellsCoachPlans,
+      trial: {
+        status: running
+          ? 'running'
+          : subscription.coachTrialUsedAt
+            ? 'over'
+            : 'available',
+        endsAt: subscription.coachTrialEndsAt,
+        unseen:
+          subscription.coachTrialUsedAt !== null &&
+          subscription.coachTrialSeenAt === null,
+      },
+    };
+  }
+
+  /**
+   * Trials that ended between two instants, for accounts that took no
+   * Coach plan since: what the hourly job reports, once each.
+   */
+  coachTrialsEndedBetween(from: Date, to: Date): Promise<Subscription[]> {
+    return this.prisma.subscription.findMany({
+      where: { coachTrialEndsAt: { gt: from, lte: to } },
+    });
+  }
+
   async canAddAthlete(userId: number): Promise<boolean> {
     const maxAthletes = await this.getMaxAthletesForUser(userId);
     if (maxAthletes === null) {
       return true; // Unlimited
     }
 
-    // Athletes coached through a club do not count: clubs are free for now
+    // Followed on their own or through a club: every link counts
     const currentCount = await this.prisma.coachAthlete.count({
-      where: { userId: userId, clubId: null },
+      where: { userId },
     });
 
     return currentCount < maxAthletes;
   }
 
   /**
-   * Whether the subscription gives its benefits now. An App Store one also
-   * stops at the end of its period, should Apple's notification be missed.
+   * Whether the subscription gives its benefits now. A store's (App Store,
+   * Google Play) also stops at the end of its period, should the store's
+   * notification be missed;
+   * so does a one-time payment, which nothing renews and no webhook ends.
    */
   isEntitled(subscription: Subscription, now = new Date()): boolean {
     const active =
       subscription.status === SubscriptionStatus.active ||
       subscription.status === SubscriptionStatus.trialing;
-    if (subscription.provider !== BillingProvider.apple) return active;
+    const endsWithItsPeriod =
+      subscription.provider === BillingProvider.apple ||
+      subscription.provider === BillingProvider.google ||
+      subscription.billingInterval === PrismaBillingInterval.once ||
+      // Granted by hand until a day (grant-offer): nothing renews it
+      (subscription.provider === null &&
+        subscription.stripeSubscriptionId === null &&
+        subscription.plan !== PrismaSubscriptionPlan.FREE &&
+        subscription.currentPeriodEnd !== null);
+    if (!endsWithItsPeriod) return active;
     return (
       active &&
       subscription.currentPeriodEnd !== null &&
       subscription.currentPeriodEnd > now
+    );
+  }
+
+  /** A one-time payment whose months are still running */
+  isRunningOncePayment(
+    subscription: Subscription | null,
+    now = new Date(),
+  ): boolean {
+    return (
+      subscription !== null &&
+      subscription.billingInterval === PrismaBillingInterval.once &&
+      this.isEntitled(subscription, now)
+    );
+  }
+
+  /**
+   * Running Supporter rights that no one-time payment gave: a subscription,
+   * a store's, or rights granted by hand. A one-time payment must never
+   * replace them: it would end rights that have no end.
+   */
+  hasOtherSupport(
+    subscription: Subscription | null,
+    now = new Date(),
+  ): boolean {
+    return (
+      subscription !== null &&
+      subscription.plan !== PrismaSubscriptionPlan.FREE &&
+      subscription.billingInterval !== PrismaBillingInterval.once &&
+      this.isEntitled(subscription, now)
     );
   }
 
@@ -602,29 +1219,39 @@ export class SubscriptionService {
     );
   }
 
+  /** A store's subscription is changed and cancelled in that store */
   private assertNotBilledByAppStore(subscription: Subscription): void {
     if (subscription.provider === BillingProvider.apple) {
       throw new ConflictException('MANAGED_BY_APP_STORE');
     }
+    if (subscription.provider === BillingProvider.google) {
+      throw new ConflictException('MANAGED_BY_PLAY_STORE');
+    }
   }
 
   /**
-   * Stripe checkout and its portal are refused while the App Store bills the
-   * user; once that subscription ends, the user may subscribe on the web.
+   * Stripe checkout and its portal are refused while a store (App Store,
+   * Google Play) bills the user; once that subscription ends, the user may
+   * subscribe on the web.
    */
   async assertBilledByStripe(userId: number): Promise<void> {
     const subscription = await this.getCurrentSubscription(userId);
-    if (
-      subscription?.provider === BillingProvider.apple &&
-      this.isEntitled(subscription)
-    ) {
+    if (!subscription || !this.isEntitled(subscription)) return;
+    if (subscription.provider === BillingProvider.apple) {
       throw new ConflictException('MANAGED_BY_APP_STORE');
+    }
+    if (subscription.provider === BillingProvider.google) {
+      throw new ConflictException('MANAGED_BY_PLAY_STORE');
     }
   }
 
   /**
    * The UUID the iOS app passes to StoreKit as appAccountToken, created on
    * first use. Apple reports it with every transaction of the user.
+   */
+  /**
+   * The token that ties store purchases to this user: StoreKit's
+   * appAccountToken, and Google Play's obfuscated account id.
    */
   async getOrCreateAppleAccountToken(userId: number): Promise<string> {
     const subscription = await this.getOrCreateSubscription(userId);
@@ -694,6 +1321,113 @@ export class SubscriptionService {
     return this.applyAppleTransaction(subscription, transaction, renewalInfo);
   }
 
+  /**
+   * Records a Google Play purchase or restore sent by the Android app, once
+   * read back from Google. The purchase must carry this user's account
+   * token, or be one no other user has claimed.
+   */
+  async linkGooglePurchase(
+    userId: number,
+    purchaseToken: string,
+    purchase: GoogleSubscriptionPurchase,
+    now = new Date(),
+  ): Promise<Subscription> {
+    const subscription = await this.getOrCreateSubscription(userId);
+
+    const accountId =
+      purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+    if (accountId && accountId !== subscription.appleAppAccountToken) {
+      throw new ForbiddenException('GOOGLE_PURCHASE_OF_ANOTHER_ACCOUNT');
+    }
+    // The token, or the one it replaces after a change of plan
+    const owner = await this.prisma.subscription.findFirst({
+      where: {
+        googlePurchaseToken: {
+          in: [purchaseToken, purchase.linkedPurchaseToken].filter(
+            (token): token is string => Boolean(token),
+          ),
+        },
+      },
+    });
+    if (owner && owner.userId !== userId) {
+      throw new ForbiddenException('GOOGLE_PURCHASE_OF_ANOTHER_ACCOUNT');
+    }
+    if (this.billedByAnotherStore(subscription, BillingProvider.google)) {
+      throw new ConflictException('ALREADY_SUPPORTER');
+    }
+
+    return this.applyGooglePurchase(subscription, purchaseToken, purchase, now);
+  }
+
+  /** The subscription a Google Play purchase token belongs to, if linked */
+  findByGooglePurchaseToken(purchaseToken: string) {
+    return this.prisma.subscription.findUnique({
+      where: { googlePurchaseToken: purchaseToken },
+    });
+  }
+
+  /**
+   * Applies the state of a purchase, as just read from Google after one of
+   * its notifications, to the subscription it belongs to. A purchase the
+   * app has not linked yet is skipped: the app links it.
+   */
+  async applyGoogleNotification(
+    purchaseToken: string,
+    purchase: GoogleSubscriptionPurchase,
+    now = new Date(),
+  ): Promise<{ before: Subscription; after: Subscription } | null> {
+    // By its token; by the token it replaces, after a change of plan made in
+    // Google Play; or by the account the purchase was made for
+    const accountId =
+      purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+    const before =
+      (await this.findByGooglePurchaseToken(purchaseToken)) ??
+      (purchase.linkedPurchaseToken
+        ? await this.findByGooglePurchaseToken(purchase.linkedPurchaseToken)
+        : null) ??
+      (accountId && UUID.test(accountId)
+        ? await this.prisma.subscription.findUnique({
+            where: { appleAppAccountToken: accountId },
+          })
+        : null);
+    if (!before) return null;
+    if (this.billedByAnotherStore(before, BillingProvider.google)) {
+      return { before, after: before };
+    }
+    return {
+      before,
+      after: await this.applyGooglePurchase(
+        before,
+        purchaseToken,
+        purchase,
+        now,
+      ),
+    };
+  }
+
+  private async applyGooglePurchase(
+    subscription: Subscription,
+    purchaseToken: string,
+    purchase: GoogleSubscriptionPurchase,
+    now: Date,
+  ): Promise<Subscription> {
+    const fields = googleSubscriptionFields(purchaseToken, purchase, now);
+    return await this.prisma.subscription.update({
+      where: { subscriptionId: subscription.subscriptionId },
+      data: {
+        ...fields,
+        // The row is Google Play's now: nothing of another store remains
+        stripeSubscriptionId: null,
+        ...(subscription.googlePurchaseToken === purchaseToken
+          ? keepsEarlierRights(subscription, { status: fields.status })
+          : keepsEarlierRights(subscription, {
+              status: fields.status,
+              googlePurchaseToken: purchaseToken,
+            })),
+      },
+    });
+  }
+
   private async applyAppleTransaction(
     subscription: Subscription,
     transaction: JWSTransactionDecodedPayload,
@@ -719,7 +1453,7 @@ export class SubscriptionService {
       ? { cancelAtPeriodEnd: fields.cancelAtPeriodEnd }
       : {
           ...fields,
-          isFounder: keepsFounder(subscription, {
+          ...keepsEarlierRights(subscription, {
             status: fields.status,
             appleOriginalTransactionId: fields.appleOriginalTransactionId,
           }),
@@ -748,9 +1482,9 @@ export class SubscriptionService {
       return false; // Unlimited
     }
 
-    // Athletes coached through a club do not count: clubs are free for now
+    // Followed on their own or through a club: every link counts
     const currentCount = await this.prisma.coachAthlete.count({
-      where: { userId: userId, clubId: null },
+      where: { userId },
     });
 
     return currentCount > maxAthletes;

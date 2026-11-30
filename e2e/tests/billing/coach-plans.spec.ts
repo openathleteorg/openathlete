@@ -1,0 +1,392 @@
+import {
+  type APIRequestContext,
+  type Page,
+  expect,
+  test,
+} from '@playwright/test';
+
+import {
+  type TestUser,
+  apiHeaders,
+  createAthlete,
+  linkCoach,
+} from '../../support/api';
+import { setCoachTrial, setPlan } from '../../support/billing';
+import { signIn } from '../../support/browser';
+import { API_URL, BILLING_API_URL } from '../../support/env';
+
+// The instance with billing (stripe-mock): coaching is free up to five
+// athletes, the sixth starts the Coach trial, and the Coach plans are sold
+// on the web. The checkout call is intercepted, and the app is told Stripe
+// has the prices: stripe-mock knows no lookup key
+
+interface Current {
+  maxAthletes: number | null;
+  coaching: {
+    athletes: number;
+    legacy: boolean;
+    trial: { status: string; unseen: boolean; endsAt: string | null };
+  } | null;
+  features: Record<string, { available: boolean; reason: string }>;
+}
+
+const current = async (request: APIRequestContext, user: TestUser) =>
+  (await (
+    await request.get(`${BILLING_API_URL}/subscription/current`, {
+      headers: apiHeaders(undefined, user.accessToken),
+    })
+  ).json()) as Current;
+
+const newCoach = (request: APIRequestContext) =>
+  createAthlete(request, { roles: ['COACH'], firstName: 'Coach' });
+
+/** A coach with athletes, linked where nothing is limited (no billing) */
+async function coachWith(request: APIRequestContext, athletes: number) {
+  const coach = await newCoach(request);
+  for (let i = 0; i < athletes; i++) {
+    await linkCoach(request, coach, await createAthlete(request));
+  }
+  return coach;
+}
+
+/**
+ * The coach invites one more athlete, who accepts on the instance with
+ * billing: where the limit, and the trial, apply.
+ */
+async function oneMoreAthlete(request: APIRequestContext, coach: TestUser) {
+  const athlete = await createAthlete(request);
+  const invite = await request.post(`${API_URL}/athlete/invite/athlete`, {
+    headers: apiHeaders(undefined, coach.accessToken),
+    data: { email: athlete.email },
+  });
+  expect(invite.status(), await invite.text()).toBe(201);
+  const headers = apiHeaders(undefined, athlete.accessToken);
+  const [invitation] = (await (
+    await request.get(`${API_URL}/athlete/invitations/pending`, { headers })
+  ).json()) as { athleteInvitationId: number }[];
+  return request.post(
+    `${BILLING_API_URL}/athlete/invitations/${invitation.athleteInvitationId}/accept`,
+    { headers },
+  );
+}
+
+const coachedBy = async (request: APIRequestContext, coach: TestUser) =>
+  (
+    (await (
+      await request.get(`${BILLING_API_URL}/athlete/coached`, {
+        headers: apiHeaders(undefined, coach.accessToken),
+      })
+    ).json()) as unknown[]
+  ).length;
+
+/** Makes the app believe Stripe has the Coach prices */
+async function withCoachPrices(page: Page) {
+  await page.route('**/subscription/current', async (route) => {
+    try {
+      const response = await route.fetch();
+      const body = (await response.json()) as Current;
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          coaching: body.coaching && { ...body.coaching, plansAvailable: true },
+        },
+      });
+    } catch {
+      // The page moved on, or the test ended, while the call was in flight
+    }
+  });
+}
+
+/** Answers the checkout call and keeps what the app sent */
+async function interceptCheckout(page: Page) {
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/subscription/checkout', async (route) => {
+    sent.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({
+      json: {
+        sessionId: 'cs_test_e2e',
+        url: `${new URL(page.url()).origin}/dashboard/settings?tab=subscription&canceled=true`,
+      },
+    });
+  });
+  return sent;
+}
+
+test('the sixth athlete starts the Coach trial, which the coach is told once', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const coach = await coachWith(request, 5);
+  expect(await current(request, coach)).toMatchObject({
+    maxAthletes: 5,
+    coaching: { athletes: 5, legacy: false, trial: { status: 'available' } },
+  });
+
+  // Not refused: the trial starts, without the coach doing anything
+  const sixth = await oneMoreAthlete(request, coach);
+  expect(sixth.status(), await sixth.text()).toBe(201);
+  const after = await current(request, coach);
+  expect(after).toMatchObject({
+    maxAthletes: 15,
+    coaching: { athletes: 6, trial: { status: 'running', unseen: true } },
+  });
+  // The coach tools come with it
+  expect(after.features['coach-columns']).toMatchObject({ available: true });
+
+  await signIn(page, coach);
+  await page.goto('/dashboard');
+  const dialog = page.locator('[data-coach-trial-dialog]');
+  await expect(dialog).toContainText('You now coach 6 athletes');
+  await expect(dialog).toContainText('free for 30 days, with no card');
+  await dialog.getByRole('button', { name: 'Got it' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((await current(request, coach)).coaching?.trial.unseen).toBe(false);
+
+  // Told once
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('after the trial the athletes stay, the next one is refused, and the paywall sells Coach then Coach Pro', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const coach = await coachWith(request, 5);
+  setCoachTrial(coach.email, { endsInDays: -1 });
+  expect(await current(request, coach)).toMatchObject({
+    maxAthletes: 5,
+    coaching: { trial: { status: 'over', unseen: false } },
+  });
+
+  const refused = await oneMoreAthlete(request, coach);
+  expect(refused.status()).toBe(400);
+  expect(await refused.json()).toMatchObject({
+    code: 'ATHLETE_LIMIT_REACHED',
+    limit: 5,
+  });
+  expect(await coachedBy(request, coach)).toBe(5);
+
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  const sent = await interceptCheckout(page);
+  await page.goto('/dashboard/settings?tab=athletes');
+  await page.getByRole('button', { name: 'Invite athlete' }).click();
+
+  const offer = page.locator('[data-coach-offer]');
+  await expect(offer).toBeVisible();
+  const plans = offer.locator('[data-coach-plan]');
+  await expect(plans).toHaveCount(2);
+  await expect(plans.nth(0)).toContainText('Coach');
+  await expect(plans.nth(0)).toContainText('Up to 15 athletes');
+  await expect(plans.nth(0)).toContainText('€120');
+  await expect(plans.nth(1)).toContainText('Coach Pro');
+  await expect(plans.nth(1)).toContainText('€290');
+  // Help to move, by email; no public discount code
+  await expect(offer.locator('[data-migration-help] a')).toHaveAttribute(
+    'href',
+    /^mailto:contact@openathlete\.org\?subject=/,
+  );
+  await expect(offer).not.toContainText('MIGRATION');
+  // The trial was used: it is not offered again
+  await expect(page.locator('[data-coach-trial-cta]')).toHaveCount(0);
+
+  await offer.locator('#coach-terms').click();
+  await offer.locator('[data-coach-subscribe]').click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({
+    offer: 'COACH',
+    interval: 'year',
+    acceptTerms: true,
+    source: 'settings_athletes_tab',
+  });
+});
+
+test('a coach who pays during the trial is told nothing is due before its end', async ({
+  page,
+  request,
+}) => {
+  const coach = await coachWith(request, 6);
+  setCoachTrial(coach.email, { endsInDays: 20 });
+  try {
+    await signIn(page, coach);
+    await withCoachPrices(page);
+    const sent = await interceptCheckout(page);
+    await page.goto('/dashboard/settings?tab=subscription');
+
+    // The trial already gives the Supporter perks: no Supporter offer
+    await expect(page.locator('[data-coach-offer]')).toBeVisible();
+    await expect(page.locator('[data-supporter-offer]')).toHaveCount(0);
+    const offer = page.locator('[data-coach-offer]');
+    await expect(offer.locator('[data-coach-no-charge]')).toContainText(
+      'Nothing to pay before',
+    );
+
+    // The box says the trial goes on, not that the subscription starts now
+    const consent = offer.locator('label[for="coach-terms"]');
+    await expect(consent).toContainText('Nothing is charged before');
+    await expect(consent).not.toContainText('right away');
+
+    await offer.locator('#coach-terms').click();
+    await offer.locator('[data-coach-subscribe]').click();
+    // On to the payment page, whose subscription starts when the trial ends
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ offer: 'COACH', acceptTerms: true });
+  } finally {
+    setPlan(coach.email, 'free');
+  }
+});
+
+test('a coach starts the trial from the dashboard, which counts the free athletes', async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const coach = await coachWith(request, 4);
+  await signIn(page, coach);
+  await page.goto('/dashboard/coach');
+  const counter = page.locator('[data-coach-free-counter]');
+  await expect(counter).toContainText('4/5 free athletes');
+
+  await counter.locator('[data-coach-trial-cta]').click();
+  await expect(page.getByText(/Your Coach trial has started/)).toBeVisible();
+  await expect(counter).toHaveCount(0);
+  expect(await current(request, coach)).toMatchObject({
+    maxAthletes: 15,
+    // Started by the coach: nothing to announce later
+    coaching: { trial: { status: 'running', unseen: false } },
+  });
+
+  // Once per account
+  const again = await request.post(
+    `${BILLING_API_URL}/subscription/coach-trial`,
+    {
+      headers: apiHeaders(undefined, coach.accessToken),
+    },
+  );
+  expect(again.status()).toBe(409);
+  expect(await again.json()).toMatchObject({ message: 'COACH_TRIAL_USED' });
+});
+
+test('each plan has its own coaching rights, and an earlier Supporter keeps theirs', async ({
+  request,
+}) => {
+  const [supporter, earlier, onCoach, onPro] = await Promise.all([
+    newCoach(request),
+    newCoach(request),
+    newCoach(request),
+    newCoach(request),
+  ]);
+  setPlan(supporter.email, 'supporter');
+  setPlan(earlier.email, 'supporter', { legacyCoaching: true });
+  setPlan(onCoach.email, 'coach');
+  setPlan(onPro.email, 'coach-pro');
+
+  // Back to free afterwards: other tests read how many people pay (the
+  // gauge shows from 25), and the stack's database is shared
+  try {
+    // Supporter is the athlete's plan
+    const now = await current(request, supporter);
+    expect(now).toMatchObject({ maxAthletes: 5, coaching: { legacy: false } });
+    expect(now.features['coach-columns']).toMatchObject({
+      available: false,
+      reason: 'locked',
+    });
+    expect(now.features.lab).toMatchObject({ available: true });
+
+    // Subscribed before the Coach plans: nothing is taken back
+    const before = await current(request, earlier);
+    expect(before).toMatchObject({
+      maxAthletes: null,
+      coaching: { legacy: true },
+    });
+    expect(before.features['coach-columns']).toMatchObject({ available: true });
+
+    const coachPlan = await current(request, onCoach);
+    expect(coachPlan.maxAthletes).toBe(15);
+    expect(coachPlan.features['coach-columns']).toMatchObject({
+      available: true,
+    });
+    expect(coachPlan.features.lab).toMatchObject({ available: true });
+    expect((await current(request, onPro)).maxAthletes).toBeNull();
+  } finally {
+    for (const user of [supporter, earlier, onCoach, onPro]) {
+      setPlan(user.email, 'free');
+    }
+  }
+});
+
+test('anyone creates a club for free, limited by its members and not by its owner', async ({
+  page,
+  request,
+}) => {
+  const owner = await newCoach(request);
+  const headers = apiHeaders(undefined, owner.accessToken);
+  const created = await request.post(`${BILLING_API_URL}/club`, {
+    headers,
+    data: { name: 'Free Club' },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { clubId } = (await created.json()) as { clubId: number };
+  const club = await request.get(`${BILLING_API_URL}/club/${clubId}`, {
+    headers,
+  });
+  expect(await club.json()).toMatchObject({
+    acceptsMembers: true,
+    capacity: {
+      plan: 'free',
+      athletes: 0,
+      maxAthletes: 30,
+      staff: 1,
+      maxStaff: 3,
+    },
+  });
+  // A club never stops running: its sessions are not held back
+  const session = await request.get(
+    `${BILLING_API_URL}/club/${clubId}/sessions`,
+    {
+      headers,
+    },
+  );
+  expect(session.status()).toBe(200);
+
+  await signIn(page, owner);
+  await page.goto(`/dashboard/settings?tab=clubs&club=${clubId}`);
+  await expect(page.locator('[data-club-capacity]')).toContainText(
+    '0/30 athletes · 1/3 coaches',
+  );
+  await expect(page.locator('[data-club-limit]')).toHaveCount(0);
+
+  // The same club once it holds thirty athletes
+  await page.route(`**/club/${clubId}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    try {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        capacity: Record<string, unknown>;
+      };
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          acceptsMembers: false,
+          capacity: { ...body.capacity, athletes: 30 },
+        },
+      });
+    } catch {
+      // The page moved on while the call was in flight
+    }
+  });
+  await page.reload();
+  const limit = page.locator('[data-club-limit]');
+  await expect(limit).toContainText('free up to 30 athletes and 3 coaches');
+  await expect(limit).toContainText('All your members stay');
+  await expect(limit).toContainText('€150 a year');
+  await expect(limit.locator('[data-club-upgrade]')).toHaveAttribute(
+    'href',
+    /^mailto:contact@openathlete\.org\?subject=Club%20plan%20for%20Free%20Club/,
+  );
+});

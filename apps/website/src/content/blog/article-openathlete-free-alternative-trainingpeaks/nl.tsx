@@ -26,7 +26,7 @@ export function ContentNl() {
         Dit artikel vergelijkt vier alternatieven op wat ze kosten en wat ze
         doen: intervals.icu, Nolio, Final Surge en OpenAthlete, dat wij maken.
         De prijzen komen van de prijspagina van elke aanbieder, gecontroleerd op
-        3 november 2026. Prijzen in Amerikaanse dollars zijn exclusief
+        27 november 2026. Prijzen in Amerikaanse dollars zijn exclusief
         belasting, zoals de aanbieders ze tonen.
       </p>
 
@@ -117,14 +117,15 @@ export function ContentNl() {
         kalender, workout-editor, geplande workouts naar Garmin, Suunto en
         COROS, trainingsbelasting en coaching tot vijf atleten. Het optionele
         Supporter-abonnement (vanaf {q('oaMonth')} per maand of {q('oaYear')}{' '}
-        per jaar) financiert het project en voegt het Lab toe, eerdere toegang
-        tot nieuwe functies, de geavanceerde coachtools en clubs, AI op onze
-        sleutels en een onbeperkt aantal begeleide atleten. De code is AGPL-3.0,
-        dus je kunt het ook gratis en zonder limieten op je eigen server
-        draaien. Een club wordt geopend door een Supporter en leden doen gratis
-        mee, zonder atletenlimiet: groepen met eigen coaches, een gedeelde
-        workoutbibliotheek, wekelijkse clubtrainingen en schema's die naar een
-        hele groep worden gekopieerd.
+        per jaar) financiert het project en voegt AI op onze sleutels, het Lab
+        en eerdere toegang tot nieuwe functies toe. Met meer dan vijf atleten
+        betaalt een coach een vaste prijs: {q('oaCoachYear')} per jaar tot 15
+        atleten, {q('oaCoachProYear')} per jaar zonder limiet. De code is
+        AGPL-3.0, dus je kunt het ook gratis en zonder limieten op je eigen
+        server draaien. Een club is gratis tot 30 atleten en leden doen gratis
+        mee: groepen met eigen coaches, een gedeelde workoutbibliotheek,
+        wekelijkse clubtrainingen en schema's die naar een hele groep worden
+        gekopieerd.
       </p>
       <p>
         Trainingsbelasting is Banister-TRIMP op basis van hartslag, met
@@ -140,8 +141,7 @@ export function ContentNl() {
         Wat het nog niet doet: er is geen marketplace voor schema's, geen app
         voor indoortraining, geen clubfacturering, en de vermogensanalyse is
         minder diep dan bij intervals.icu. Workouts kunnen niet naar
-        Polar-horloges, omdat de API van Polar alleen lezen toestaat. Eenheden
-        zijn alleen metrisch.
+        Polar-horloges, omdat de API van Polar alleen lezen toestaat.
       </p>
 
       <h2>De cijfers naast elkaar</h2>
@@ -177,12 +177,12 @@ export function ContentNl() {
           <tr>
             <td>OpenAthlete</td>
             <td>Gratis</td>
-            <td>{q('oaYear')} (Supporter)</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
         </tbody>
       </table>
       <p>
-        Catalogusprijzen gecontroleerd op 3 november 2026. Aanbieders passen ze
+        Catalogusprijzen gecontroleerd op 27 november 2026. Aanbieders passen ze
         aan; kijk op hun pagina's voordat je beslist.
       </p>
 

@@ -1,4 +1,4 @@
-import { BillingInterval } from '@openathlete/shared';
+import { BillingInterval, ONCE_PAYMENT_MONTHS } from '@openathlete/shared';
 
 import {
   VAT_RATE,
@@ -42,6 +42,46 @@ describe('monthlyRevenueEur', () => {
 
   it('is zero without subscriptions', () => {
     expect(monthlyRevenueEur([])).toBe(0);
+  });
+
+  it('spreads a one-time payment over the months it gives', () => {
+    expect(
+      monthlyRevenueEur([
+        { amountCents: 6000, billingInterval: BillingInterval.ONCE },
+      ]),
+    ).toBeCloseTo(60 / ONCE_PAYMENT_MONTHS / (1 + VAT_RATE));
+  });
+
+  it('counts nothing for a trial, which has paid nothing yet', () => {
+    expect(
+      monthlyRevenueEur([
+        {
+          amountCents: 1200,
+          billingInterval: BillingInterval.MONTH,
+          trialing: true,
+        },
+      ]),
+    ).toBe(0);
+  });
+
+  it('counts nothing for rights granted by hand, without a price', () => {
+    expect(
+      monthlyRevenueEur([
+        { amountCents: null, billingInterval: null, billed: false },
+      ]),
+    ).toBe(0);
+  });
+
+  it('still prices a billed row without an amount at the lowest tier', () => {
+    expect(
+      monthlyRevenueEur([
+        {
+          amountCents: null,
+          billingInterval: BillingInterval.MONTH,
+          billed: true,
+        },
+      ]),
+    ).toBeGreaterThan(0);
   });
 });
 

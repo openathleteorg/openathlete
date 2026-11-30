@@ -39,6 +39,8 @@ import { SubscriptionPlan } from '@openathlete/shared';
 const planNameMap: Record<SubscriptionPlan, string> = {
   [SubscriptionPlan.FREE]: m.plan_free_name(),
   [SubscriptionPlan.SUPPORTER]: m.plan_supporter_name(),
+  [SubscriptionPlan.COACH]: m.plan_coach_name(),
+  [SubscriptionPlan.COACH_PRO]: m.plan_coach_pro_name(),
 };
 
 export function NavUser() {

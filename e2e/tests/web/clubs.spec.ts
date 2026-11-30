@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from '@playwright/test';
 
 import { type TestUser, apiHeaders, createAthlete } from '../../support/api';
+import { addClubAthletes } from '../../support/billing';
 import { signIn } from '../../support/browser';
 import { API_URL } from '../../support/env';
 import { trackPageProblems } from '../../support/page-health';
@@ -271,4 +272,43 @@ test('an athlete who opens a club link signed out joins once signed in', async (
     .poll(() => coachedEmails(request, owner))
     .toEqual([athlete.email]);
   expect(problems).toEqual([]);
+});
+
+// Self-hosted: no plan, no price and no limit, however big the club
+test('a self-hosted club takes any number of members and shows nothing to buy', async ({
+  page,
+  request,
+}) => {
+  const owner = await createAthlete(request, { roles: ['COACH'] });
+  const { clubId, athleteToken } = await createClub(
+    request,
+    owner,
+    'Big self-hosted club',
+  );
+  addClubAthletes(clubId, 35);
+
+  const club = await request.get(`${API_URL}/club/${clubId}`, {
+    headers: headers(owner),
+  });
+  expect(await club.json()).toMatchObject({
+    acceptsMembers: true,
+    capacity: null,
+    billing: null,
+  });
+  const info = await request.get(`${API_URL}/club-join/${athleteToken}`);
+  expect(await info.json()).toMatchObject({ acceptsMembers: true });
+
+  await signIn(page, owner);
+  await page.goto(`/dashboard/settings?tab=clubs&club=${clubId}`);
+  await expect(page.locator(`[data-club-detail]`)).toBeVisible();
+  for (const selector of [
+    '[data-club-capacity]',
+    '[data-club-limit]',
+    '[data-club-plan]',
+    '[data-club-upgrade]',
+    '[data-club-invitations-blocked]',
+  ]) {
+    await expect(page.locator(selector), selector).toHaveCount(0);
+  }
+  await expect(page.locator('body')).not.toContainText(/Club plan|€150/);
 });

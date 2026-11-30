@@ -3,12 +3,23 @@ import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 
 import {
+  BillingInterval,
   LifecycleEmailKind,
   Prisma,
   SubscriptionPlan,
   SubscriptionStatus,
 } from '@openathlete/database';
-import { ApiEnvSchemaType, EmailLanguage } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  EmailLanguage,
+  ONCE_PAYMENT_MONTHS,
+  Offer,
+  BillingInterval as OfferInterval,
+  TERMS_OF_SALE_VERSION,
+  isPaidPlan,
+  supportCampaignWindow,
+  tierPrices,
+} from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
@@ -17,8 +28,13 @@ import {
   stableUuid,
 } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { termsOfSaleUrl } from 'src/modules/subscription/services/checkout-terms';
+import { oncePaymentLapsed } from 'src/modules/subscription/services/once-payment';
+import { StripeService } from 'src/modules/subscription/services/stripe.service';
+import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import { providerName } from '../emails/core/format';
+import { formatEuros } from '../emails/core/format';
 import { EmailFooter } from '../emails/core/layout';
 import {
   LifecycleEmail,
@@ -31,9 +47,19 @@ import { buildFounderAnnouncementEmail } from '../emails/templates/lifecycle/fou
 import { buildImportDoneEmail } from '../emails/templates/lifecycle/import-done.template';
 import { buildMonthlyRecapEmail } from '../emails/templates/lifecycle/monthly-recap.template';
 import { buildPlanNudgeEmail } from '../emails/templates/lifecycle/plan-nudge.template';
+import {
+  SUPPORT_LETTER_REASON,
+  buildSupportLetterEmail,
+} from '../emails/templates/lifecycle/support-letter.template';
 import { buildSupporterAskEmail } from '../emails/templates/lifecycle/supporter-ask.template';
 import { buildSupporterCancelledEmail } from '../emails/templates/lifecycle/supporter-cancelled.template';
+import {
+  buildSupporterOnceEndedEmail,
+  buildSupporterOnceEndingEmail,
+} from '../emails/templates/lifecycle/supporter-once.template';
+import { buildTermsUpdatedEmail } from '../emails/templates/lifecycle/terms-updated.template';
 import { EmailTransportService } from '../services/email-transport.service';
+import { supporterLine } from '../weekly/weekly-window';
 import { campaignLink } from './campaign-link';
 import { LIST_OF_KIND, LIST_REASONS, WEBSITE_LOCALES } from './email-lists';
 import {
@@ -41,13 +67,49 @@ import {
   NextEmail,
   nextLifecycleEmail,
 } from './next-lifecycle-email';
+import { supportLetterDelivery } from './support-letter-recipient';
 import { createUnsubscribeToken } from './unsubscribe-token';
 
 const DAY = 24 * 3_600_000;
+/** A one-time payment that lasted this long was not cut short by a refund */
+const ONCE_FULL_COURSE = (ONCE_PAYMENT_MONTHS * 30 - 5) * DAY;
 const ACTIVE_STATUSES: SubscriptionStatus[] = [
   SubscriptionStatus.active,
   SubscriptionStatus.trialing,
 ];
+
+/**
+ * Whether a subscription row gives Supporter rights now, as
+ * SubscriptionService.isEntitled decides it, on the columns read here: a
+ * subscription set to end still does until its period is over.
+ */
+function hasSupporterRights(
+  subscription: {
+    plan: SubscriptionPlan;
+    status: SubscriptionStatus;
+    provider: string | null;
+    billingInterval: string | null;
+    currentPeriodEnd: Date | null;
+  } | null,
+  now: Date,
+): boolean {
+  if (
+    !subscription ||
+    !isPaidPlan(subscription.plan) ||
+    !ACTIVE_STATUSES.includes(subscription.status)
+  ) {
+    return false;
+  }
+  const endsWithItsPeriod =
+    subscription.provider === 'apple' ||
+    subscription.provider === 'google' ||
+    subscription.billingInterval === BillingInterval.once;
+  return (
+    !endsWithItsPeriod ||
+    (subscription.currentPeriodEnd !== null &&
+      subscription.currentPeriodEnd > now)
+  );
+}
 
 const userSelect = {
   userId: true,
@@ -85,6 +147,10 @@ const userSelect = {
       cancelAtPeriodEnd: true,
       updatedAt: true,
       isFounder: true,
+      currentPeriodStart: true,
+      currentPeriodEnd: true,
+      billingInterval: true,
+      provider: true,
     },
   },
   lifecycleEmails: { select: { kind: true, ref: true, sentAt: true } },
@@ -95,6 +161,9 @@ type Candidate = Prisma.UserGetPayload<{ select: typeof userSelect }> & {
     Prisma.UserGetPayload<{ select: typeof userSelect }>['athlete']
   >;
 };
+
+/** The day the terms of sale in force went online: their version is a date */
+const TERMS_OF_SALE_SINCE = new Date(`${TERMS_OF_SALE_VERSION}T00:00:00Z`);
 
 /** First day of the UTC month `offset` months from the one of `date` */
 function monthStart(date: Date, offset = 0) {
@@ -120,6 +189,8 @@ export class LifecycleEmailScheduler {
     private readonly prisma: PrismaService,
     private readonly transport: EmailTransportService,
     private readonly config: ConfigService<ApiEnvSchemaType, true>,
+    private readonly transparency: TransparencyService,
+    private readonly stripe: StripeService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -203,13 +274,23 @@ export class LifecycleEmailScheduler {
     const { date, hour } = zonedClock(now, validTimeZone(user.timeZone));
     const athleteId = user.athlete.athleteId;
     const subscription = user.subscription;
-    const supporter = subscription?.plan === SubscriptionPlan.SUPPORTER;
+    // Coach and Coach Pro include Supporter: one paid plan or another
+    const supporter = subscription != null && isPaidPlan(subscription.plan);
+    // A one-time payment has its own end and its own emails: it is never
+    // "cancelled", and it stops giving rights with its months, whatever
+    // its status says until the job that settles it passes
+    const once =
+      supporter && subscription.billingInterval === BillingInterval.once
+        ? subscription
+        : null;
     const isSupporter =
       supporter &&
       ACTIVE_STATUSES.includes(subscription.status) &&
-      !subscription.cancelAtPeriodEnd;
+      !subscription.cancelAtPeriodEnd &&
+      !oncePaymentLapsed(subscription, now);
     const cancelled =
       supporter &&
+      !once &&
       (subscription.cancelAtPeriodEnd ||
         subscription.status === SubscriptionStatus.canceled);
 
@@ -226,6 +307,17 @@ export class LifecycleEmailScheduler {
       billingEnabled,
       isSupporter,
       isFounder: Boolean(subscription?.isFounder),
+      // Whoever paid for the period they are in before this version went
+      // online accepted an older one
+      // ...and a one-time payment has no renewal for a new version to govern
+      termsUpdate:
+        !once &&
+        // Deployed ahead of the day it is dated: not online for them yet
+        now >= TERMS_OF_SALE_SINCE &&
+        subscription?.currentPeriodStart &&
+        subscription.currentPeriodStart < TERMS_OF_SALE_SINCE
+          ? TERMS_OF_SALE_VERSION
+          : null,
       providers: user.athlete.providerAccounts,
       activityCount: facts.activities.get(athleteId) ?? 0,
       plannedCount: facts.planned.get(athleteId) ?? 0,
@@ -238,8 +330,48 @@ export class LifecycleEmailScheduler {
             at: subscription.updatedAt,
           }
         : null,
+      oncePayment:
+        once?.currentPeriodEnd && once.currentPeriodStart
+          ? {
+              endsAt: once.currentPeriodEnd,
+              ranItsCourse:
+                once.currentPeriodEnd.getTime() -
+                  once.currentPeriodStart.getTime() >=
+                ONCE_FULL_COURSE,
+            }
+          : null,
+      supportLetter: this.supportLetterFor(user, date, now, billingEnabled),
       sent: user.lifecycleEmails,
     };
+  }
+
+  /**
+   * The campaign's letter for this person on their local day: out, an
+   * account old enough, no Supporter rights, and a list to get it from.
+   */
+  private supportLetterFor(
+    user: Candidate,
+    today: string,
+    now: Date,
+    billingEnabled: boolean,
+  ): LifecycleState['supportLetter'] {
+    if (!billingEnabled) return null;
+    const delivery = supportLetterDelivery(
+      supportCampaignWindow(
+        this.config.get('SUPPORT_CAMPAIGN_START') || undefined,
+        this.config.get('SUPPORT_CAMPAIGN_END') || undefined,
+      ),
+      today,
+      {
+        createdOn: zonedClock(user.createdAt, validTimeZone(user.timeZone))
+          .date,
+        hasSupporterRights: hasSupporterRights(user.subscription, now),
+        newsConsent: user.emailNewsConsentAt !== null,
+        emailRecap: user.emailRecap,
+      },
+      String(this.config.get('SUPPORT_LETTER_INCLUDE_RECAP')) === 'true',
+    );
+    return delivery.list && { year: delivery.year, list: delivery.list };
   }
 
   /** Claims the email, then sends it; gives the claim back if sending fails */
@@ -274,7 +406,7 @@ export class LifecycleEmailScheduler {
     try {
       const language = user.language as EmailLanguage;
       const email = await this.build(user, next, language, signature, now);
-      const list = LIST_OF_KIND[next.kind];
+      const list = next.list ?? LIST_OF_KIND[next.kind];
       const token = list
         ? createUnsubscribeToken(
             this.config.get('JWT_SECRET_KEY'),
@@ -324,11 +456,15 @@ export class LifecycleEmailScheduler {
     now: Date,
   ): Promise<LifecycleEmail> {
     const appUrl = this.config.get('APP_URL').replace(/\/$/, '');
-    const list = LIST_OF_KIND[next.kind];
+    const list = next.list ?? LIST_OF_KIND[next.kind];
     const footer: EmailFooter = list
       ? {
           kind: 'list',
-          reason: LIST_REASONS[list][language],
+          // The letter says why it came itself, whichever list carries it
+          reason:
+            next.kind === LifecycleEmailKind.SUPPORT_LETTER
+              ? SUPPORT_LETTER_REASON[language]
+              : LIST_REASONS[list][language],
           unsubscribeUrl: `${appUrl}/emails/unsubscribe?token=${createUnsubscribeToken(this.config.get('JWT_SECRET_KEY'), user.userId, list)}`,
           preferencesUrl: `${appUrl}/dashboard/settings?tab=profile`,
         }
@@ -415,6 +551,22 @@ export class LifecycleEmailScheduler {
           }),
           this.nextRace(athleteId, now),
         ]);
+        // A commercial line: only on an instance that sells, to those who
+        // asked for news (CNIL), and never to someone already subscribed
+        const subscribed =
+          isPaidPlan(user.subscription?.plan) &&
+          user.subscription != null &&
+          ACTIVE_STATUSES.includes(user.subscription.status) &&
+          !oncePaymentLapsed(user.subscription, now);
+        const supporters =
+          this.config.get('STRIPE_SECRET_KEY') &&
+          user.emailNewsConsentAt !== null &&
+          !subscribed
+            ? supporterLine(
+                await this.transparency.get(),
+                link(`${appUrl}/dashboard/settings?tab=subscription`),
+              )
+            : null;
         return buildMonthlyRecapEmail({
           ...base,
           month: next.ref,
@@ -426,13 +578,14 @@ export class LifecycleEmailScheduler {
             : null,
           nextRace,
           statisticsUrl: link(`${appUrl}/dashboard/statistics`),
+          supporters,
         });
       }
 
       case LifecycleEmailKind.SUPPORTER_ASK: {
         const firstConnection =
           user.athlete.providerAccounts[0]?.createdAt ?? now;
-        const [activityCount, supporters] = await Promise.all([
+        const [activityCount, funding] = await Promise.all([
           this.prisma.event.count({
             where: {
               athleteId,
@@ -440,12 +593,7 @@ export class LifecycleEmailScheduler {
               startDate: { gte: firstConnection },
             },
           }),
-          this.prisma.subscription.count({
-            where: {
-              plan: SubscriptionPlan.SUPPORTER,
-              status: { in: ACTIVE_STATUSES },
-            },
-          }),
+          this.transparency.get(),
         ]);
         return buildSupporterAskEmail({
           ...base,
@@ -453,7 +601,8 @@ export class LifecycleEmailScheduler {
             (now.getTime() - firstConnection.getTime()) / (7 * DAY),
           ),
           activityCount,
-          supporters,
+          supporters: funding.supporters.count,
+          coveragePercent: funding.tiers?.[0] ?? null,
           subscriptionUrl: link(
             `${appUrl}/dashboard/settings?tab=subscription`,
           ),
@@ -471,7 +620,71 @@ export class LifecycleEmailScheduler {
           ),
         });
 
-      // Their own schedule, on Mondays (WeeklyEmailService)
+      case LifecycleEmailKind.TERMS_UPDATED:
+        return buildTermsUpdatedEmail({
+          ...base,
+          since: TERMS_OF_SALE_SINCE,
+          // ConfigService may hand back the raw string of process.env
+          termsAtCheckout:
+            String(this.config.get('STRIPE_CHECKOUT_TERMS_CONSENT')) === 'true',
+          termsUrl: link(termsOfSaleUrl(language)),
+          subscriptionUrl: link(
+            `${appUrl}/dashboard/settings?tab=subscription`,
+          ),
+        });
+
+      case LifecycleEmailKind.SUPPORT_LETTER: {
+        // The ref is the campaign's year
+        const year = Number(next.ref);
+        const [activityCount, funding] = await Promise.all([
+          this.prisma.event.count({
+            where: {
+              athleteId,
+              type: 'ACTIVITY',
+              startDate: { gte: new Date(Date.UTC(year, 0, 1)) },
+            },
+          }),
+          this.transparency.get(),
+        ]);
+        const price = (interval: OfferInterval) =>
+          formatEuros(language, tierPrices(Offer.SUPPORTER, interval)[0] ?? 0);
+        return buildSupportLetterEmail({
+          ...base,
+          activityCount,
+          coveragePercent: funding.tiers?.[0] ?? null,
+          nextYear: year + 1,
+          yearPrice: price(OfferInterval.YEAR),
+          // Named only once it can be paid
+          oncePrice: this.stripe.sellsOncePayment
+            ? price(OfferInterval.ONCE)
+            : null,
+          subscriptionUrl: link(
+            `${appUrl}/dashboard/settings?tab=subscription&source=support_letter`,
+          ),
+        });
+      }
+
+      case LifecycleEmailKind.SUPPORTER_ONCE_ENDING:
+      case LifecycleEmailKind.SUPPORTER_ONCE_ENDED: {
+        const props = {
+          ...base,
+          // The ref is the day the support ends
+          endsOn: new Date(`${next.ref}T00:00:00Z`),
+          subscriptionUrl: link(
+            `${appUrl}/dashboard/settings?tab=subscription`,
+          ),
+        };
+        return next.kind === LifecycleEmailKind.SUPPORTER_ONCE_ENDING
+          ? buildSupporterOnceEndingEmail(props)
+          : buildSupporterOnceEndedEmail(props);
+      }
+
+      // Their own schedules: Mondays (WeeklyEmailService), the Coach
+      // trial's days (CoachTrialScheduler) and the yearly renewals
+      // (CustomerNoticeScheduler)
+      case LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE:
+      case LifecycleEmailKind.COACH_TRIAL_STARTED:
+      case LifecycleEmailKind.COACH_TRIAL_ENDING:
       case LifecycleEmailKind.WEEKLY_RECAP:
       case LifecycleEmailKind.COACH_WEEKLY:
         throw new Error(`${next.kind} is not sent from this sequence`);

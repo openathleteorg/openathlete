@@ -1,9 +1,9 @@
 import { UserAPI } from '@/api/user';
 import { getPath } from '@/routes/paths';
 import { isValidToken } from '@/utils/auth';
-import { isNetworkError } from '@/utils/axios';
+import { isTemporaryFailure } from '@/utils/axios';
 import { signOutFirebase } from '@/utils/firebase-auth';
-import { saveLanguageChoice } from '@/utils/language-choice';
+import { alignLanguage } from '@/utils/language-choice';
 import { ACCESS_TOKEN, clear, getItem, setItem } from '@/utils/local-storage';
 import { initializePushNotifications } from '@/utils/push-notifications';
 import { queryClient } from '@/utils/query-client';
@@ -68,6 +68,9 @@ const initialState: AuthStateType = {
   offline: false,
 };
 
+/** How long a session that got no usable answer waits before asking again */
+const OFFLINE_RETRY_MS = 30_000;
+
 export function AuthProvider({ children }: Props) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
@@ -76,7 +79,8 @@ export function AuthProvider({ children }: Props) {
     // treating it as signed out would send the user to the login page
     const signedOutOrOffline = (error: unknown) =>
       dispatch(
-        isNetworkError(error)
+        // A 429 or a server error says nothing of the session either
+        isTemporaryFailure(error)
           ? { type: Types.OFFLINE }
           : { type: Types.INITIAL, payload: { user: null } },
       );
@@ -89,7 +93,7 @@ export function AuthProvider({ children }: Props) {
 
         const user = await UserAPI.getMe();
 
-        await saveLanguageChoice(user.language);
+        await alignLanguage(user.language);
         // Not awaited: reminders can wait, the app should not
         void saveTimeZone(user.timeZone);
 
@@ -117,7 +121,7 @@ export function AuthProvider({ children }: Props) {
         try {
           const user = await UserAPI.getMe();
 
-          await saveLanguageChoice(user.language);
+          await alignLanguage(user.language);
           // Not awaited: reminders can wait, the app should not
           void saveTimeZone(user.timeZone);
 
@@ -176,12 +180,18 @@ export function AuthProvider({ children }: Props) {
     initialize();
   }, [initialize]);
 
-  // Back online: try again without waiting for the user
+  // Back online, or a while later (too many requests, the server down):
+  // try again without waiting for the user
   useEffect(() => {
     if (!state.offline) return;
     const retry = () => void initialize();
     window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
+    // Until an answer comes: a failed retry leaves the state as it was
+    const timer = window.setInterval(retry, OFFLINE_RETRY_MS);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.clearInterval(timer);
+    };
   }, [state.offline, initialize]);
 
   const checkAuthenticated = state.user ? 'authenticated' : 'unauthenticated';

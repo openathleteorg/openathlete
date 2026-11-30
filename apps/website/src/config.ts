@@ -1,6 +1,9 @@
 import {
   BillingInterval,
+  COACH_TRIAL_DAYS,
+  FREE_PLAN_MAX_ATHLETES,
   OFFERS,
+  ONCE_PAYMENT_MONTHS,
   Offer,
   tierPrices,
 } from '@openathlete/shared';
@@ -36,8 +39,6 @@ export const SUPPORTER_MONTHLY_TIERS_EUR = euros(
 export const SUPPORTER_YEARLY_TIERS_EUR = euros(
   tierPrices(Offer.SUPPORTER, BillingInterval.YEAR),
 );
-/** The tier with the Suggested badge; the lowest one is preselected. */
-export const SUPPORTER_FEATURED_TIER = OFFERS[Offer.SUPPORTER].featuredTier;
 
 /**
  * The lowest tier: the "from" price, and what a coach pays to lift the
@@ -45,3 +46,44 @@ export const SUPPORTER_FEATURED_TIER = OFFERS[Offer.SUPPORTER].featuredTier;
  */
 export const SUPPORTER_MONTHLY_EUR = SUPPORTER_MONTHLY_TIERS_EUR[0];
 export const SUPPORTER_YEARLY_EUR = SUPPORTER_YEARLY_TIERS_EUR[0];
+
+/**
+ * Supporter paid once, on the web only: the price of a year, for the months
+ * it gives, with no subscription.
+ */
+export const SUPPORTER_ONCE_EUR = euros(
+  tierPrices(Offer.SUPPORTER, BillingInterval.ONCE),
+)[0];
+export const SUPPORTER_ONCE_MONTHS = ONCE_PAYMENT_MONTHS;
+
+/**
+ * Coaching: free up to FREE_COACHED_ATHLETES athletes, then a fixed price,
+ * never per athlete. Coach covers COACH_ATHLETES athletes, Coach Pro any
+ * number. Sold on the web, after a trial that needs no card.
+ */
+export const FREE_COACHED_ATHLETES = FREE_PLAN_MAX_ATHLETES;
+export const COACH_ATHLETES = OFFERS[Offer.COACH].maxCoachedAthletes as number;
+export const COACH_MONTHLY_EUR = euros(
+  tierPrices(Offer.COACH, BillingInterval.MONTH),
+)[0];
+export const COACH_YEARLY_EUR = euros(
+  tierPrices(Offer.COACH, BillingInterval.YEAR),
+)[0];
+export const COACH_PRO_MONTHLY_EUR = euros(
+  tierPrices(Offer.COACH_PRO, BillingInterval.MONTH),
+)[0];
+export const COACH_PRO_YEARLY_EUR = euros(
+  tierPrices(Offer.COACH_PRO, BillingInterval.YEAR),
+)[0];
+export const COACH_TRIAL_LENGTH_DAYS = COACH_TRIAL_DAYS;
+
+/**
+ * Clubs: free up to these members, then the Club plan, by the year, for the
+ * whole club.
+ */
+export const CLUB_FREE_ATHLETES = OFFERS[Offer.FREE].maxClubAthletes as number;
+export const CLUB_FREE_STAFF = OFFERS[Offer.FREE].maxClubStaff as number;
+export const CLUB_ATHLETES = OFFERS[Offer.CLUB].maxClubAthletes as number;
+export const CLUB_YEARLY_EUR = euros(
+  tierPrices(Offer.CLUB, BillingInterval.YEAR),
+)[0];

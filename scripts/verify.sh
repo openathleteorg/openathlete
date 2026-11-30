@@ -74,11 +74,12 @@ if $INTEGRATION; then
   DB_CONTAINER=openathlete-verify-db
   REDIS_CONTAINER=openathlete-verify-redis
   DB_URL=postgresql://oa:oa@localhost:15436/oa?schema=public
-  docker rm -f "$DB_CONTAINER" "$REDIS_CONTAINER" >/dev/null 2>&1
+  # -v: without it each run leaves the database's volume behind
+  docker rm -fv "$DB_CONTAINER" "$REDIS_CONTAINER" >/dev/null 2>&1
   step start-postgres docker run -d --rm --name "$DB_CONTAINER" \
     -e POSTGRES_USER=oa -e POSTGRES_PASSWORD=oa -e POSTGRES_DB=oa \
     -p 127.0.0.1:15436:5432 pgvector/pgvector:pg17
-  trap 'docker rm -f "$DB_CONTAINER" "$REDIS_CONTAINER" >/dev/null 2>&1; rm -rf "$LOG_DIR"' EXIT
+  trap 'docker rm -fv "$DB_CONTAINER" "$REDIS_CONTAINER" >/dev/null 2>&1; rm -rf "$LOG_DIR"' EXIT
   step wait-postgres bash -c "until docker exec $DB_CONTAINER pg_isready -U oa -d oa; do sleep 1; done; sleep 2"
   step start-redis docker run -d --rm --name "$REDIS_CONTAINER" \
     -p 127.0.0.1:16379:6379 redis:7-alpine

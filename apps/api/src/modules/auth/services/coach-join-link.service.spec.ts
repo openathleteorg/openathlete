@@ -10,6 +10,7 @@ import { ApiEnvSchemaType } from '@openathlete/shared';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
+import { athleteLimitReached } from 'src/modules/subscription/services/subscription.service';
 
 import {
   CoachJoinLinkService,
@@ -51,7 +52,9 @@ function setup({
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const featureAccess = {
-    checkAthleteLimit: jest.fn().mockResolvedValue(canAdd),
+    assertCanAddAthlete: canAdd
+      ? jest.fn().mockResolvedValue(undefined)
+      : jest.fn().mockRejectedValue(athleteLimitReached(5)),
   };
   const analytics = {
     capture: jest.fn(),
@@ -191,7 +194,7 @@ describe('CoachJoinLinkService', () => {
         alreadyLinked: true,
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
-      expect(featureAccess.checkAthleteLimit).not.toHaveBeenCalled();
+      expect(featureAccess.assertCanAddAthlete).not.toHaveBeenCalled();
       expect(analytics.capture).not.toHaveBeenCalled();
     });
 

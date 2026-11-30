@@ -3,10 +3,11 @@ title: Run a club
 description: Create a club, bring its members in, organise groups, and plan, meet and write for a whole group at once.
 ---
 
-A club gathers coaches and athletes in one place. Its coaches reach every
-athlete of the club, plan for a group in one go, share a workout library and
-run the weekly club sessions. Club features are free on openathlete.org, with
-no limit on athletes or coaches, and the same on a self-hosted instance.
+A club gathers coaches and athletes in one place. Its coaches run the weekly
+club sessions for everyone, share a workout library, and follow the athletes
+they choose individually, to plan for a group in one go. On openathlete.org a
+club is free up to 30 athletes and 3 coaches, and the Club plan takes it to
+150 athletes. A self-hosted instance has no limit.
 
 Everything below lives in **Settings › Clubs**, apart from planning and
 messages, which start from the calendar and the messages page.
@@ -22,13 +23,23 @@ Each member has one role:
 | --- | --- |
 | Owner | Everything an admin can, and manage the admins. Hands the club over with **Hand over the club**, or deletes it. |
 | Admin | Invite and remove members, change roles, manage groups, join links and invitations. |
-| Coach | Reach every athlete of the club: calendar, statistics, metrics, notes and messages. Edit the club library and the club sessions. |
-| Assistant | Reach only the athletes of the groups entrusted to them, and of their sub-groups. Uses the club library without editing it. |
+| Coach | Follow any athlete of the club individually: calendar, statistics, metrics, notes and messages. Edit the club library and the club sessions. |
+| Assistant | Follow only the athletes of the groups entrusted to them, and of their sub-groups. Uses the club library without editing it. |
 | Athlete | Is coached by the club's staff. Sees the club's name and its staff, never the other athletes. |
 
-Athletes a coach reaches through a club do not count toward the coach's own
-plan. A coach and an athlete who were already linked keep their own link; the
-club adds nothing on top.
+## Follow an athlete individually
+
+The club's sessions reach every athlete of the club. A coach's access to one
+athlete, their calendar, data and messages, is a choice: in the club's page,
+**Follow** next to the athlete, and **Stop following** in the athlete's menu.
+On openathlete.org each athlete followed counts toward the coach's own limit,
+whether they come from a club or not: 5 free, 15 with Coach, no limit with
+Coach Pro. The sixth starts the 30-day Coach trial, once per account. The
+Club plan raises the club's limits, not the coaches' own.
+
+Planning for a group copies sessions into the calendar of each athlete: it
+needs the coach to follow them. A coach and an athlete who were already
+linked keep their own link; the club adds nothing on top.
 
 ## Bring the members in
 
@@ -178,7 +189,9 @@ and returns the operation's id, which you can undo in the app.
 
 ## On a self-hosted instance
 
-Clubs work the same way. With sign-ups set to invitation only
+Clubs work the same way, without any limit: nothing is counted, and every
+coach of a club follows every athlete it lets them follow as soon as they
+join. With sign-ups set to invitation only
 (`SIGNUP_MODE=invite`, what the install script sets on a public domain), a
 club's join link and its personal invitations also let a new person create
 their account, then join the club. The join code needs an account first: on

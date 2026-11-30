@@ -4,10 +4,10 @@ import { getLocale } from '@/paraglide/runtime';
 import {
   BillingInterval,
   CurrentSubscriptionDto,
-  OFFERS,
   Offer,
   SubscriptionPlan,
   SubscriptionStatus,
+  isPaidPlan,
   tierPrices,
 } from '@openathlete/shared';
 
@@ -17,15 +17,12 @@ export function supporterTiers(interval: BillingInterval): readonly number[] {
 }
 
 /**
- * The preselected Supporter tier of an interval, in cents: the lowest, so
- * the suggested one is a choice the user makes rather than a default.
+ * The Supporter tier of an interval the offer shows, in cents: the lowest.
+ * A higher one is a choice the user asks to see.
  */
 export function defaultSupporterTier(interval: BillingInterval): number {
   return supporterTiers(interval)[0]!;
 }
-
-/** Index of the suggested tier, with its badge, the same for both intervals. */
-export const FEATURED_SUPPORTER_TIER = OFFERS[Offer.SUPPORTER].featuredTier;
 
 /** The same tier position in the other interval (8 €/month ↔ 80 €/year) */
 export function sameTierIn(
@@ -44,37 +41,69 @@ function euros(amountCents: number): string {
     : (amountCents / 100).toFixed(2);
 }
 
-/** A Supporter price, e.g. "€8/month" or "80 €/an". */
+/** A Supporter price, e.g. "€8/month", "80 €/an" or "50 € une fois". */
 export function supporterPriceLabel(
   interval: BillingInterval,
   amountCents: number,
 ): string {
   const price = euros(amountCents);
-  return interval === BillingInterval.YEAR
-    ? m.supporter_price_year({ price })
-    : m.supporter_price_month({ price });
+  switch (interval) {
+    case BillingInterval.YEAR:
+      return m.supporter_price_year({ price });
+    case BillingInterval.ONCE:
+      return m.supporter_price_once({ price });
+    default:
+      return m.supporter_price_month({ price });
+  }
 }
 
 /**
- * The terms of sale on the website, in French or English. Only the hosted
- * instance sells subscriptions, so the website defaults to openathlete.org.
+ * The terms of sale on the website, in the language of the app (the website
+ * serves English without a prefix). Only the hosted instance sells
+ * subscriptions, so the website defaults to openathlete.org.
  */
 export function termsOfSaleUrl(): string {
   const website = (
     (import.meta.env.VITE_WEBSITE_URL as string | undefined) ||
     'https://openathlete.org'
   ).replace(/\/$/, '');
-  return `${website}${getLocale() === 'fr' ? '/fr' : ''}/terms-of-sale`;
+  const locale = getLocale();
+  const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
+  return `${website}${prefix}/terms-of-sale`;
 }
 
-/** A Supporter, or one whose subscription has not run out yet */
+/** The name of a way to pay: yearly, monthly, once */
+export function supporterIntervalName(interval: BillingInterval): string {
+  switch (interval) {
+    case BillingInterval.YEAR:
+      return m.supporter_interval_yearly();
+    case BillingInterval.ONCE:
+      return m.supporter_interval_once();
+    default:
+      return m.supporter_interval_monthly();
+  }
+}
+
+/** On a paid plan (Supporter, Coach, Coach Pro), or one that has not run out yet */
 export function isActiveSupporter(
   subscription: Pick<CurrentSubscriptionDto, 'plan' | 'status'>,
 ): boolean {
   return (
-    subscription.plan === SubscriptionPlan.SUPPORTER &&
+    isPaidPlan(subscription.plan) &&
     subscription.status !== SubscriptionStatus.CANCELED
   );
+}
+
+/**
+ * Whether the user has the Supporter perks now, whatever gives them: there
+ * is nothing to ask of them. An API that does not say yet (the web app is
+ * deployed before it) is read from the plan.
+ */
+export function hasSupporterPerks(
+  subscription: Pick<CurrentSubscriptionDto, 'plan' | 'status'> &
+    Partial<Pick<CurrentSubscriptionDto, 'supporterPerks'>>,
+): boolean {
+  return subscription.supporterPerks ?? isPaidPlan(currentPlanOf(subscription));
 }
 
 /**

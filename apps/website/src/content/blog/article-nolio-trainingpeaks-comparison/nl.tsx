@@ -14,7 +14,7 @@ export function ContentNl() {
         drie vanuit de stoel van een coach: wat je betaalt als je groep groeit,
         wat je atleten nodig hebben en wat elk van de drie beter doet dan de
         andere. De prijzen komen van de prijspagina van elke aanbieder,
-        gecontroleerd op 3 november 2026. Dollarprijzen zijn exclusief
+        gecontroleerd op 27 november 2026. Dollarprijzen zijn exclusief
         belasting, zoals TrainingPeaks ze toont.
       </p>
 
@@ -40,14 +40,14 @@ export function ContentNl() {
         en Club Classic voor {q('nClubClassic')} per maand.
       </p>
       <p>
-        <strong>OpenAthlete</strong> is gratis tot vijf atleten. Daarboven heft
-        het Supporter-abonnement, vanaf {q('oaYear')} per jaar, de limiet op,
-        hoe groot je groep ook is, en voegt het ook het Lab toe, eerdere toegang
-        tot nieuwe functies, de geavanceerde coachtools, een eigen club en AI op
-        onze sleutels. Synchronisatie met het horloge is gratis voor atleten.
-        Zelf hosten is gratis en zonder limieten. Een club wordt geopend door
-        een Supporter en leden en coaches doen gratis mee, en atleten die een
-        coach via een club begeleidt, tellen niet mee voor de vijf.
+        <strong>OpenAthlete</strong> is gratis tot vijf atleten. Daarboven kost
+        het Coach-abonnement {q('oaCoachYear')} per jaar tot 15 atleten en Coach
+        Pro {q('oaCoachProYear')} per jaar zonder atletenlimiet, allebei met de
+        geavanceerde coachtools en AI op onze sleutels. Een club openen is
+        gratis tot 30 atleten. Synchronisatie met het horloge is gratis voor
+        atleten. Zelf hosten is gratis en zonder limieten. Leden en coaches doen
+        gratis mee met een club, en atleten die een coach via een club
+        begeleidt, tellen niet mee voor de vijf.
       </p>
 
       <table>
@@ -70,29 +70,29 @@ export function ContentNl() {
             <td>10</td>
             <td>{coachYear('trainingpeaks', 10)}</td>
             <td>{coachYear('nolio', 10)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
           <tr>
             <td>25</td>
             <td>{coachYear('trainingpeaks', 25)}</td>
             <td>{coachYear('nolio', 25)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
           <tr>
             <td>30</td>
             <td>{coachYear('trainingpeaks', 30)}</td>
             <td>{coachYear('nolio', 30)} (Pro)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
         </tbody>
       </table>
       <p>
         Jaarlijkse kosten voor één coach, tegen catalogusprijzen: maandelijkse
-        facturering voor Nolio en TrainingPeaks, het kleinste jaarlijkse
-        Supporter-bedrag voor OpenAthlete. Prijzen gecontroleerd op 3 november
-        2026. De kolom TrainingPeaks gaat ervan uit dat de coach voor elke
-        atleet Premium betaalt; betalen je atleten hun eigen Premium al, dan is
-        je rekening veel lager.
+        facturering voor Nolio en TrainingPeaks, de jaarprijs van Coach of Coach
+        Pro voor OpenAthlete. Prijzen gecontroleerd op 27 november 2026. De
+        kolom TrainingPeaks gaat ervan uit dat de coach voor elke atleet Premium
+        betaalt; betalen je atleten hun eigen Premium al, dan is je rekening
+        veel lager.
       </p>
 
       <h2>Waar elk het best in is</h2>
@@ -126,13 +126,13 @@ export function ContentNl() {
         lezing en een paar vragen, en de gemelde inspanning en eventuele pijn
         komen in een blessurelogboek en op je dashboard. Via de MCP-server
         kunnen Claude of ChatGPT de training van een atleet lezen en tot 60
-        trainingen in diens kalender plannen. Een club wordt geopend door een
-        Supporter en leden doen gratis mee, zonder atletenlimiet: groepen met
-        eigen coaches, een gedeelde bibliotheek, wekelijkse clubtrainingen
-        waarop atleten reageren, en een training, dag of week die naar een hele
-        groep wordt gekopieerd en aan de zones van elke atleet wordt aangepast.
-        De code is AGPL-3.0, dus een club kan ook een eigen instantie draaien
-        met single sign-on en registratie alleen op uitnodiging.
+        trainingen in diens kalender plannen. Een club openen is gratis tot 30
+        atleten en leden doen gratis mee: groepen met eigen coaches, een
+        gedeelde bibliotheek, wekelijkse clubtrainingen waarop atleten reageren,
+        en een training, dag of week die naar een hele groep wordt gekopieerd en
+        aan de zones van elke atleet wordt aangepast. De code is AGPL-3.0, dus
+        een club kan ook een eigen instantie draaien met single sign-on en
+        registratie alleen op uitnodiging.
       </p>
 
       <h2>Wat elk mist</h2>
@@ -157,16 +157,17 @@ export function ContentNl() {
         Een solocoach met twaalf lopers op een mix van Forerunners, een COROS
         Pace en een Suunto: hier is TrainingPeaks het duurst, tenzij de atleten
         hun eigen Premium betalen. Nolio Classic en OpenAthlete doen allebei het
-        werk; het verschil is {coachYear('nolio', 12)} tegenover {q('oaYear')}{' '}
-        per jaar, AI aan de ene kant en volwassenere mobiele apps aan de andere.
+        werk; het verschil is {coachYear('nolio', 12)} tegenover{' '}
+        {q('oaCoachYear')} per jaar, AI aan de ene kant en volwassenere mobiele
+        apps aan de andere.
       </p>
       <p>
         Een club met drie coaches en zestig leden: willen ze een bondspartner en
         een bibliotheek met oefenvideo's, dan passen de clubabonnementen van
-        Nolio het best. Zo niet, dan doet een club op OpenAthlete het, geopend
-        door een Supporter en gratis voor de andere coaches en leden, met
-        groepen, een gedeelde bibliotheek en de baantraining van dinsdag al in
-        de kalender van elk lid. Een zelfgehoste instantie is een optie als
+        Nolio het best. Zo niet, dan doet een club op OpenAthlete het, gratis
+        tot 30 atleten en daarna {q('oaClubYear')} per jaar voor de hele club,
+        met groepen, een gedeelde bibliotheek en de baantraining van dinsdag al
+        in de kalender van elk lid. Een zelfgehoste instantie is een optie als
         iemand in de club graag een server beheert.
       </p>
       <p>

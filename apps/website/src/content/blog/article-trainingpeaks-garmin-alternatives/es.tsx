@@ -196,11 +196,11 @@ export function ContentEs() {
         (AGPL), gratis si lo alojas tú, o alojado por nosotros en Francia. Todo
         lo necesario para entrenar es gratis en la versión alojada, incluido el
         coaching de hasta 5 atletas; Supporter, desde 5 € al mes o 50 € al año,
-        financia el proyecto y añade el Lab, el acceso anticipado a las
-        novedades, las herramientas avanzadas para entrenadores y los clubes,
-        atletas ilimitados e IA con nuestras claves (
-        <Link href="/es/pricing">precios</Link>). Un club lo abre un Supporter y
-        sus miembros se unen gratis, sin límite de atletas: grupos con sus
+        financia el proyecto y añade la IA con nuestras claves, el Lab y el
+        acceso anticipado a las novedades; con más de 5 atletas, un entrenador
+        paga un precio fijo, 120 € al año hasta 15 atletas y 290 € al año sin
+        límite (<Link href="/es/pricing">precios</Link>). Un club es gratis
+        hasta 30 atletas y sus miembros se unen gratis: grupos con sus
         entrenadores, biblioteca compartida, sesiones semanales del club y
         planes copiados a todo un grupo. Las sesiones planificadas van a relojes
         Garmin, Suunto y COROS; las actividades llegan de esas tres marcas, de

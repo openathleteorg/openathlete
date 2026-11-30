@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 
 import { routes } from './axios';
 import { getApiBaseUrl } from './capacitor';
@@ -33,7 +33,24 @@ type TokenInfo = {
     }
 );
 
+/**
+ * The session could not be renewed for now (too many requests, the server
+ * down or unreachable): it is not over, and must not be treated as such.
+ */
+export class TemporaryAuthError extends Error {
+  constructor() {
+    super('The session could not be renewed for now');
+    this.name = 'TemporaryAuthError';
+  }
+}
+
+let refreshFailedForNow = false;
+
+/** The last refresh failed for a reason that passes: retry, keep the tokens */
+export const refreshFailedTemporarily = () => refreshFailedForNow;
+
 export async function refreshToken(): Promise<TokenInfo | null> {
+  refreshFailedForNow = false;
   const token = getItem(REFRESH_TOKEN);
   if (!token) return null;
 
@@ -53,7 +70,13 @@ export async function refreshToken(): Promise<TokenInfo | null> {
       refreshToken,
       refreshed: true,
     };
-  } catch {
+  } catch (error) {
+    // Only an answer about the token itself ends the session
+    refreshFailedForNow =
+      !isAxiosError(error) ||
+      !error.response ||
+      error.response.status === 429 ||
+      error.response.status >= 500;
     return null;
   }
 }

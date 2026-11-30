@@ -4,13 +4,12 @@ import { ConfigService } from '@nestjs/config';
 import {
   LifecycleEmailKind,
   Prisma,
-  SubscriptionPlan,
   SubscriptionStatus,
 } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   EmailLanguage,
-  SUPPORTER_GOAL,
+  isPaidPlan,
 } from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
@@ -26,6 +25,8 @@ import {
   toUtcDateKey,
 } from 'src/modules/core/helpers/training-load';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { oncePaymentLapsed } from 'src/modules/subscription/services/once-payment';
+import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import { buildCoachWeeklyEmail } from '../emails/templates/lifecycle/coach-weekly.template';
 import {
@@ -45,6 +46,7 @@ import {
   dueMonday,
   isStillTraining,
   showsSupporterBar,
+  supporterLine,
   weeksAround,
 } from './weekly-window';
 
@@ -81,6 +83,7 @@ export class WeeklyEmailService {
     private readonly prisma: PrismaService,
     private readonly transport: EmailTransportService,
     private readonly config: ConfigService<ApiEnvSchemaType, true>,
+    private readonly transparency: TransparencyService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -227,7 +230,13 @@ export class WeeklyEmailService {
         emailNewsConsentAt: true,
         athlete: { select: { athleteId: true } },
         subscription: {
-          select: { plan: true, status: true, cancelAtPeriodEnd: true },
+          select: {
+            plan: true,
+            status: true,
+            cancelAtPeriodEnd: true,
+            billingInterval: true,
+            currentPeriodEnd: true,
+          },
         },
       },
     });
@@ -244,9 +253,11 @@ export class WeeklyEmailService {
       const weeks = weeksAround(monday, timeZone);
       const subscription = user.subscription;
       const isSupporter =
-        subscription?.plan === SubscriptionPlan.SUPPORTER &&
+        subscription != null &&
+        isPaidPlan(subscription.plan) &&
         ACTIVE_STATUSES.includes(subscription.status) &&
-        !subscription.cancelAtPeriodEnd;
+        !subscription.cancelAtPeriodEnd &&
+        !oncePaymentLapsed(subscription, now);
       // A commercial line: only to those who asked for news (CNIL)
       const supporterBar =
         Boolean(this.config.get('STRIPE_SECRET_KEY')) &&
@@ -264,17 +275,15 @@ export class WeeklyEmailService {
           this.nextRace(athleteId, now),
           this.hasGarminData(athleteId),
         ]);
-      const supporters = supporterBar
-        ? await this.prisma.subscription.count({
-            where: {
-              plan: SubscriptionPlan.SUPPORTER,
-              status: { in: ACTIVE_STATUSES },
-            },
-          })
-        : null;
-
       const config = this.listConfig();
       const link = (url: string) => campaignLink(url, KIND);
+      const supporters = supporterBar
+        ? supporterLine(
+            await this.transparency.get(),
+            link(`${config.appUrl}/dashboard/settings?tab=subscription`),
+          )
+        : null;
+
       const email = buildWeeklyRecapEmail({
         language,
         name: user.firstName || undefined,
@@ -295,16 +304,7 @@ export class WeeklyEmailService {
         nextRace,
         calendarUrl: link(`${config.appUrl}/dashboard/calendar`),
         garmin,
-        supporters:
-          supporters === null
-            ? null
-            : {
-                count: supporters,
-                goal: SUPPORTER_GOAL,
-                url: link(
-                  `${config.appUrl}/dashboard/settings?tab=subscription`,
-                ),
-              },
+        supporters,
       });
 
       await this.transport.send({

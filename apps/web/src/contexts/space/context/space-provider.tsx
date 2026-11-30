@@ -1,10 +1,12 @@
+import { useAuthContext } from '@/contexts/auth';
 import { getPath } from '@/routes/paths';
-import { CURRENT_SPACE, getItem, setItem } from '@/utils/local-storage';
-import { useCallback, useMemo, useState } from 'react';
+import { CURRENT_SPACE, setItem } from '@/utils/local-storage';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { UserRole } from '@openathlete/shared';
 
+import { spaceFor } from '../stored-space';
 import { SpaceContextType } from '../types';
 import { SpaceContext } from './space-context';
 
@@ -13,23 +15,34 @@ type Props = {
 };
 
 export function SpaceProvider({ children }: Props) {
-  const [currentSpace, setCurrentSpace] = useState<UserRole>(() => {
-    const storedSpace = getItem(CURRENT_SPACE);
-    return storedSpace ? (storedSpace as UserRole) : 'ATHLETE';
-  });
+  // Absent in some tests, which render the space without an account
+  const { user } = useAuthContext();
+  const [currentSpace, setCurrentSpace] = useState<UserRole>(() =>
+    spaceFor(user),
+  );
   const nav = useNavigate();
+  const userId = user?.userId;
+
+  // Another account, or the same one no longer a coach
+  useEffect(() => {
+    if (!user) return;
+    setCurrentSpace(spaceFor(user));
+  }, [user]);
 
   const handleSpaceChange = useCallback(
     (space: UserRole) => {
       setCurrentSpace(space);
-      setItem(CURRENT_SPACE, space);
+      setItem(
+        CURRENT_SPACE,
+        userId === undefined ? space : `${userId}:${space}`,
+      );
       if (space === 'COACH') {
         nav(getPath(['dashboard', 'coach']));
       } else {
         nav(getPath(['dashboard', 'calendar']));
       }
     },
-    [nav],
+    [nav, userId],
   );
 
   const memoizedValue = useMemo<SpaceContextType>(

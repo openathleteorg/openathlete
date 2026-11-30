@@ -8,13 +8,47 @@ import { z } from 'zod';
 export enum SubscriptionPlan {
   FREE = 'FREE',
   SUPPORTER = 'SUPPORTER',
+  /** Coaching up to 15 athletes, with the coach tools; sold on the web */
+  COACH = 'COACH',
+  /** Coaching without a limit of athletes; sold on the web */
+  COACH_PRO = 'COACH_PRO',
 }
 
-/** How often a Supporter subscription is billed. */
+/**
+ * The plans someone pays for. All of them fund the project and give the
+ * Supporter perks: where the code asks "is this a Supporter?", it means
+ * one of these.
+ */
+export const PAID_PLANS = [
+  SubscriptionPlan.SUPPORTER,
+  SubscriptionPlan.COACH,
+  SubscriptionPlan.COACH_PRO,
+] as const;
+
+export function isPaidPlan(plan: string | null | undefined): boolean {
+  return (PAID_PLANS as readonly string[]).includes(plan ?? '');
+}
+
+/**
+ * How a Supporter offer is billed: every month or year, or once, by a
+ * single payment that buys a fixed time and never renews.
+ */
 export enum BillingInterval {
   MONTH = 'month',
   YEAR = 'year',
+  ONCE = 'once',
 }
+
+/** The intervals of a subscription, which renews */
+export const RECURRING_INTERVALS = [
+  BillingInterval.MONTH,
+  BillingInterval.YEAR,
+] as const;
+
+export type RecurringInterval = (typeof RECURRING_INTERVALS)[number];
+
+/** Months of Supporter a one-time payment gives */
+export const ONCE_PAYMENT_MONTHS = 12;
 
 /** Store that bills a Supporter subscription. */
 export enum BillingProvider {
@@ -22,10 +56,15 @@ export enum BillingProvider {
   STRIPE = 'stripe',
   /** In-app purchase in the iOS app */
   APPLE = 'apple',
+  /** In-app purchase in the Android app (Google Play Billing) */
+  GOOGLE = 'google',
 }
 
 /** Bundle identifier of the iOS app, the only one selling through Apple. */
 export const IOS_APP_BUNDLE_ID = 'org.openathlete';
+
+/** Package name of the Android app, the only one selling through Google Play. */
+export const ANDROID_APP_PACKAGE_NAME = 'org.openathlete';
 
 /**
  * Subscription status
@@ -43,8 +82,11 @@ export enum SubscriptionStatus {
 /**
  * Version (date) of the terms of sale on the website. Change it with the
  * terms: each new subscription records the version its customer accepted.
+ * The website shows it as the day of the last update; set it to the day
+ * the version goes online, with TERMS_CHANGES_VERSION (API), just before
+ * merging.
  */
-export const TERMS_OF_SALE_VERSION = '2026-11-20';
+export const TERMS_OF_SALE_VERSION = '2026-11-30';
 
 /**
  * Where the count of Supporters is headed: enough to cover the costs and

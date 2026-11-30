@@ -4,6 +4,18 @@ import { AUTH_FILE, BILLING_WEB_URL, WEB_URL } from './support/env';
 
 const isCI = Boolean(process.env.CI);
 
+/**
+ * Its own client address for the browsers of a project. Without it, every
+ * browser of a run reaches the API from one address, which the API allows
+ * 600 requests a minute: the two phone projects, loading the heaviest pages
+ * at the same time, got 429s and were logged out. The API trusts this header
+ * from private networks only, as it does for the API tests (apiHeaders).
+ * Not for the billing projects, whose app calls its API from another origin.
+ */
+const clientAddress = (host: number) => ({
+  extraHTTPHeaders: { 'X-Forwarded-For': `10.250.0.${host}` },
+});
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -28,7 +40,11 @@ export default defineConfig({
     {
       name: 'desktop',
       testMatch: /tests\/web\/.*\.spec\.ts$/,
-      use: { ...devices['Desktop Chrome'], storageState: AUTH_FILE },
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: AUTH_FILE,
+        ...clientAddress(1),
+      },
       dependencies: ['setup'],
     },
     {
@@ -39,6 +55,7 @@ export default defineConfig({
         ...devices['iPhone 13'],
         browserName: 'chromium',
         storageState: AUTH_FILE,
+        ...clientAddress(2),
       },
       dependencies: ['setup'],
     },
@@ -63,7 +80,11 @@ export default defineConfig({
       // density and user agent
       name: 'android',
       testMatch: /tests\/mobile\/.*\.spec\.ts$/,
-      use: { ...devices['Pixel 8'], storageState: AUTH_FILE },
+      use: {
+        ...devices['Pixel 8'],
+        storageState: AUTH_FILE,
+        ...clientAddress(3),
+      },
       dependencies: ['setup'],
     },
   ],

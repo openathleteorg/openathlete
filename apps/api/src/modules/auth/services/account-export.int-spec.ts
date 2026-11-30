@@ -58,6 +58,7 @@ const EXPORTED_TABLES = [
   'record',
   'scheduled_message',
   'subscription',
+  'supporter_payment',
   'training_load_calculation',
   'training_plan',
   'training_zone',
@@ -165,7 +166,12 @@ describe('AccountExportService (PostgreSQL)', () => {
       email: 'athlete@example.com',
       firstName: 'Ath',
       subscription: { plan: 'SUPPORTER' },
+      // What was paid, without Stripe's identifiers
+      supporterPayments: [
+        { amountCents: 5000, currency: 'eur', months: 12, refundedAt: null },
+      ],
     });
+    expect(JSON.stringify(data.user)).not.toContain('pi_deleted');
     expect(data.athlete.metrics).toHaveLength(1);
     expect(data.athlete.trainingZones[0].values).toHaveLength(1);
     expect(data.athlete.injuries).toHaveLength(1);

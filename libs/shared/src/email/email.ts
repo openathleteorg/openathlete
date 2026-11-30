@@ -138,7 +138,15 @@ export const emailLibrary = {
       subscription_settings_url: string;
       /** Price of the Supporter tier, in euro cents */
       amount_cents?: number;
-      interval?: 'month' | 'year';
+      interval?: 'month' | 'year' | 'once';
+      /** A one-time payment: the day its months end, as an ISO date */
+      ends_at?: string;
+      /** What was bought: Supporter when absent */
+      offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB';
+      /** Athletes the Coach plan covers, or the Club plan */
+      athlete_limit?: number;
+      /** The club a Club plan was paid for */
+      club_name?: string;
     },
   },
   'athlete-invitation': {

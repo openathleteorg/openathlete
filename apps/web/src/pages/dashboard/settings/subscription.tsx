@@ -6,6 +6,7 @@ import {
   useInvoices,
   useResumeSubscription,
 } from '@/api/subscription';
+import { CoachPlansSection } from '@/components/coach/coach-plans-section';
 import { ConfirmAction } from '@/components/confirm-action';
 import {
   SupporterOffer,
@@ -16,15 +17,26 @@ import { SupporterGoal } from '@/components/supporter/supporter-goal';
 import { SupporterWallSettings } from '@/components/supporter/supporter-wall';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useSpaceContext } from '@/contexts/space';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { AnalyticsEvent } from '@/utils/analytics-events';
-import { manageAppStoreSubscription } from '@/utils/app-store';
-import { purchaseChannel } from '@/utils/capacitor';
+import { type StoreChannel, purchaseChannel } from '@/utils/capacitor';
+import { manageStoreSubscription } from '@/utils/store';
+import {
+  coachesSomeone,
+  freePlanSections,
+  money,
+  priceWithDiscount,
+  shortDate,
+} from '@/utils/subscription-page';
 import {
   defaultSupporterTier,
   sameTierIn,
+  supporterIntervalName,
   supporterPriceLabel,
   supporterTiers,
+  termsOfSaleUrl,
 } from '@/utils/supporter';
 import {
   SettingsEmpty,
@@ -32,10 +44,9 @@ import {
   SettingsRow,
   SettingsSection,
 } from '@/views/dashboard/settings-view/settings-section';
-import { format } from 'date-fns';
 import { Download, ExternalLink, FileText } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -43,9 +54,18 @@ import {
   BillingInterval,
   BillingProvider,
   FREE_PLAN_MAX_ATHLETES,
+  ONCE_PAYMENT_MONTHS,
   SubscriptionPlan,
   SubscriptionStatus,
+  offerSourceSchema,
 } from '@openathlete/shared';
+
+const PLAN_NAMES: Record<SubscriptionPlan, () => string> = {
+  [SubscriptionPlan.FREE]: m.plan_free_name,
+  [SubscriptionPlan.SUPPORTER]: m.plan_supporter_name,
+  [SubscriptionPlan.COACH]: m.plan_coach_name,
+  [SubscriptionPlan.COACH_PRO]: m.plan_coach_pro_name,
+};
 
 const subscriptionStatusMap: Record<SubscriptionStatus, string> = {
   [SubscriptionStatus.ACTIVE]: m.subscription_status_active(),
@@ -81,17 +101,24 @@ export function SubscriptionSettingsPage() {
   const portalMutation = useCustomerPortal();
   const createCheckout = useCreateCheckout();
   const posthog = usePostHog();
+  const { space } = useSpaceContext();
+  const isCoach = space === 'COACH';
 
-  // Back from Stripe. Having paid is reported by the webhook; leaving the
-  // payment page is known only here
+  // Back from Stripe. Paying and leaving unpaid are both reported by the
+  // server, from Stripe's events: the browser's own event depended on the
+  // analytics consent and was lost
   const [searchParams] = useSearchParams();
-  const leftCheckout = searchParams.get('canceled') === 'true';
-  useEffect(() => {
-    if (leftCheckout) posthog.capture(AnalyticsEvent.checkout_abandoned);
-  }, [leftCheckout, posthog]);
+  // A banner or a mention that led here names itself, for the funnels
+  const from = offerSourceSchema.safeParse(searchParams.get('source'));
+  const offerSource = from.success ? from.data : 'subscription_settings';
 
   const [isLoadingPortal, setIsLoadingPortal] = useState(false);
-  const [cancelOpen, setCancelOpen] = useState(false);
+  // The renewal notice links straight to the cancellation: `?cancel=1`
+  // opens its confirmation, where one more click cancels
+  const [cancelOpen, setCancelOpen] = useState(
+    () => searchParams.get('cancel') === '1',
+  );
+  const [extendOpen, setExtendOpen] = useState(false);
   const channel = purchaseChannel();
 
   const handleManageBilling = async () => {
@@ -115,6 +142,33 @@ export function SubscriptionSettingsPage() {
       setCancelOpen(false);
     } catch {
       toast.error(m.subscription_cancel_error());
+    }
+  };
+
+  /** Another one-time payment: its months come after the ones running */
+  const handleExtend = async () => {
+    const settingsUrl = `${window.location.origin}/dashboard/settings?tab=subscription`;
+    const amountCents = defaultSupporterTier(BillingInterval.ONCE);
+    posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
+      source: 'once_extend',
+      feature: null,
+      option: BillingInterval.ONCE,
+      amount_cents: amountCents,
+      terms_accepted: true,
+    });
+    try {
+      const { url } = await createCheckout.mutateAsync({
+        interval: BillingInterval.ONCE,
+        amountCents,
+        // Accepted in the dialog, which links the terms in force
+        acceptTerms: true,
+        successUrl: `${settingsUrl}&success=true`,
+        cancelUrl: `${settingsUrl}&canceled=true`,
+        source: 'once_extend',
+      });
+      window.location.href = url;
+    } catch {
+      toast.error(m.subscription_checkout_error());
     }
   };
 
@@ -151,7 +205,7 @@ export function SubscriptionSettingsPage() {
         />
       );
     }
-    return (
+    const supporter = (
       <SettingsSection
         title={m.subscription_free_title()}
         description={m.subscription_free_description({
@@ -159,19 +213,46 @@ export function SubscriptionSettingsPage() {
         })}
       >
         <SupporterGoal />
-        <SupporterOffer
-          analyticsSource="subscription_settings"
-          className="rounded-2xl"
-        />
+        <SupporterOffer analyticsSource={offerSource} className="rounded-2xl" />
       </SettingsSection>
+    );
+    const sections = freePlanSections(subscription, isCoach);
+    return (
+      <div className="space-y-8">
+        {sections.map((section) =>
+          section === 'coach' ? (
+            <CoachPlansSection key={section} analyticsSource={offerSource} />
+          ) : (
+            <div key={section}>{supporter}</div>
+          ),
+        )}
+      </div>
     );
   }
 
-  const billedByAppStore = subscription.provider === BillingProvider.APPLE;
-  // Stripe is managed on the web only; the App Store in the iOS app, and the
-  // web says where. The other apps show the subscription without managing it
-  const managesStripe = channel === 'stripe' && !billedByAppStore;
-  const managesAppStore = channel === 'app-store' && billedByAppStore;
+  // The store that bills the subscription, when one does
+  const billingStore: StoreChannel | null =
+    subscription.provider === BillingProvider.APPLE
+      ? 'app-store'
+      : subscription.provider === BillingProvider.GOOGLE
+        ? 'play-store'
+        : null;
+  const billedByStore = billingStore !== null;
+  // Stripe is managed on the web only; a store's subscription in that
+  // store's app, and everywhere else the page says where. The other apps
+  // show the subscription without managing it
+  // Rights granted by hand have no Stripe customer: nothing to manage
+  const managesStripe =
+    channel === 'stripe' && !billedByStore && subscription.stripeBilling;
+  const managesStore = billedByStore && channel === billingStore;
+  // A one-time payment: an end, nothing that renews, nothing to cancel
+  const once = interval === BillingInterval.ONCE;
+  // In the language of the app: the date is part of a sentence
+  const endsOn = subscription.currentPeriodEnd
+    ? new Date(subscription.currentPeriodEnd).toLocaleDateString(getLocale(), {
+        dateStyle: 'long',
+      })
+    : null;
 
   return (
     <div className="space-y-8">
@@ -192,15 +273,13 @@ export function SubscriptionSettingsPage() {
                   {m.subscription_founder_badge()}
                 </Badge>
               )}
-              {m.plan_supporter_name()}
+              {PLAN_NAMES[plan]()}
               {interval &&
                 ` · ${
-                  // Apple bills its own price point; the store shows it
-                  billedByAppStore || subscription.amountCents === null
-                    ? interval === BillingInterval.YEAR
-                      ? m.supporter_interval_yearly()
-                      : m.supporter_interval_monthly()
-                    : supporterPriceLabel(interval, subscription.amountCents)
+                  // A store bills its own price point, and shows it
+                  billedByStore || subscription.amountCents === null
+                    ? supporterIntervalName(interval)
+                    : priceWithDiscount(subscription, interval)
                 }`}
             </span>
           </SettingsRow>
@@ -211,42 +290,65 @@ export function SubscriptionSettingsPage() {
               ] || subscription.status}
             </span>
           </SettingsRow>
-          {subscription.currentPeriodStart && subscription.currentPeriodEnd && (
+          {once && endsOn && (
             <SettingsRow
-              title={m.subscription_period()}
-              description={
-                subscription.cancelAtPeriodEnd && (
-                  <span className="text-orange-600">
-                    {m.subscription_cancel_at_period_end()}
-                  </span>
-                )
-              }
-            >
-              <span className="text-sm text-muted-foreground">
-                {format(new Date(subscription.currentPeriodStart), 'PP')} -{' '}
-                {format(new Date(subscription.currentPeriodEnd), 'PP')}
-              </span>
-            </SettingsRow>
+              data-once-support
+              title={m.subscription_once_active({ date: endsOn })}
+              description={m.subscription_once_description()}
+            />
           )}
+          {!once &&
+            subscription.currentPeriodStart &&
+            subscription.currentPeriodEnd && (
+              <SettingsRow
+                title={m.subscription_period()}
+                description={
+                  subscription.cancelAtPeriodEnd && (
+                    <span className="text-orange-600">
+                      {m.subscription_cancel_at_period_end()}
+                    </span>
+                  )
+                }
+              >
+                <span className="text-sm text-muted-foreground">
+                  {shortDate(subscription.currentPeriodStart)} –{' '}
+                  {shortDate(subscription.currentPeriodEnd)}
+                </span>
+              </SettingsRow>
+            )}
         </SettingsPanel>
 
-        {channel === 'stripe' && billedByAppStore && (
+        {/* Billed by a store this build is not the app of: say where */}
+        {billedByStore && !managesStore && (
           <p className="px-1 text-sm text-muted-foreground">
-            {m.subscription_managed_by_app_store()}
+            {billingStore === 'play-store'
+              ? m.subscription_managed_by_play_store()
+              : m.subscription_managed_by_app_store()}
           </p>
         )}
 
-        {managesAppStore && (
+        {managesStore && billingStore && (
           <Button
             variant="outline"
-            onClick={() => manageAppStoreSubscription()}
+            onClick={() => manageStoreSubscription(billingStore)}
             className="w-full sm:w-auto"
           >
             {m.subscription_manage_app_store()}
           </Button>
         )}
 
-        {managesStripe && (
+        {managesStripe && once && subscription.oncePaymentAvailable && (
+          <Button
+            variant="outline"
+            onClick={() => setExtendOpen(true)}
+            disabled={createCheckout.isPending}
+            className="w-full sm:w-auto"
+          >
+            {m.subscription_once_extend()}
+          </Button>
+        )}
+
+        {managesStripe && !once && (
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button
               variant="outline"
@@ -287,31 +389,44 @@ export function SubscriptionSettingsPage() {
 
       <SupporterBadgeSettings show={subscription.showSupporterBadge} />
 
-      {managesStripe && interval && !subscription.cancelAtPeriodEnd && (
-        <ChangeContribution
-          interval={interval}
-          amountCents={subscription.amountCents}
-          isFounder={subscription.isFounder}
-          onChange={async (next) => {
-            const settingsUrl = `${window.location.origin}/dashboard/settings?tab=subscription`;
-            try {
-              await createCheckout.mutateAsync({
-                ...next,
-                successUrl: settingsUrl,
-                cancelUrl: settingsUrl,
-              });
-              posthog?.capture('subscription_tier_changed', {
-                interval: next.interval,
-                amount_cents: next.amountCents,
-              });
-              toast.success(m.subscription_switch_success());
-            } catch {
-              toast.error(m.subscription_checkout_error());
-            }
-          }}
-          isPending={createCheckout.isPending}
-        />
-      )}
+      {/* A coach plan changes here; a Supporter who coaches may take one */}
+      {(coachesSomeone(subscription) || isCoach) &&
+        !subscription.cancelAtPeriodEnd && (
+          <CoachPlansSection analyticsSource={offerSource} />
+        )}
+
+      {managesStripe &&
+        interval &&
+        !once &&
+        // The tiers are Supporter's: a coach plan has one price
+        plan === SubscriptionPlan.SUPPORTER &&
+        !subscription.cancelAtPeriodEnd && (
+          <ChangeContribution
+            interval={interval}
+            amountCents={subscription.amountCents}
+            isFounder={subscription.isFounder}
+            onChange={async (next) => {
+              const settingsUrl = `${window.location.origin}/dashboard/settings?tab=subscription`;
+              try {
+                await createCheckout.mutateAsync({
+                  ...next,
+                  // Confirmed under the terms in force, which the dialog links
+                  acceptTerms: true,
+                  successUrl: settingsUrl,
+                  cancelUrl: settingsUrl,
+                });
+                posthog?.capture('subscription_tier_changed', {
+                  interval: next.interval,
+                  amount_cents: next.amountCents,
+                });
+                toast.success(m.subscription_switch_success());
+              } catch {
+                toast.error(m.subscription_checkout_error());
+              }
+            }}
+            isPending={createCheckout.isPending}
+          />
+        )}
 
       {managesStripe && (
         <SettingsSection title={m.subscription_invoices()}>
@@ -323,8 +438,8 @@ export function SubscriptionSettingsPage() {
                 <SettingsRow
                   key={invoice.id}
                   leading={<FileText className="size-5" />}
-                  title={`€${invoice.amount.toFixed(2)} ${invoice.currency.toUpperCase()}`}
-                  description={`${format(new Date(invoice.createdAt), 'PP')} - ${
+                  title={money(invoice.amount, invoice.currency)}
+                  description={`${shortDate(invoice.createdAt)} · ${
                     invoiceStatusMap[invoice.status.toLowerCase()] ||
                     invoice.status
                   }`}
@@ -357,12 +472,55 @@ export function SubscriptionSettingsPage() {
           )}
         </SettingsSection>
       )}
+      {/* No checkbox on the way to the payment: the terms are accepted here */}
       <ConfirmAction
-        open={cancelOpen}
+        open={extendOpen}
+        onClose={() => setExtendOpen(false)}
+        onConfirm={handleExtend}
+        title={m.subscription_once_extend()}
+        message={m.subscription_once_extend_confirm({
+          price: supporterPriceLabel(
+            BillingInterval.ONCE,
+            defaultSupporterTier(BillingInterval.ONCE),
+          ),
+          months: ONCE_PAYMENT_MONTHS,
+          date: endsOn ?? '',
+        })}
+        confirmText={m.subscription_once_extend()}
+        isLoading={createCheckout.isPending}
+      >
+        <a
+          href={termsOfSaleUrl()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mb-4 inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+        >
+          {m.supporter_terms_link()}
+        </a>
+      </ConfirmAction>
+      <ConfirmAction
+        // Only where the button is: a subscription Stripe renews, not
+        // already set to end
+        open={
+          cancelOpen &&
+          managesStripe &&
+          !once &&
+          !subscription.cancelAtPeriodEnd
+        }
         onClose={() => setCancelOpen(false)}
         onConfirm={handleCancel}
         title={m.subscription_cancel()}
-        message={m.subscription_cancel_confirm()}
+        message={
+          // A plan paid during the Coach trial: nothing charged yet
+          subscription.status === SubscriptionStatus.TRIALING &&
+          subscription.currentPeriodEnd
+            ? m.subscription_cancel_trial_confirm({
+                date: new Date(
+                  subscription.currentPeriodEnd,
+                ).toLocaleDateString(getLocale(), { dateStyle: 'long' }),
+              })
+            : m.subscription_cancel_confirm()
+        }
         isLoading={cancelMutation.isPending}
       />
     </div>
@@ -396,6 +554,7 @@ function ChangeContribution({
       : defaultSupporterTier(interval),
   );
   const unchanged = nextInterval === interval && nextAmount === amountCents;
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <SettingsSection
@@ -421,9 +580,7 @@ function ChangeContribution({
                 setNextInterval(option);
               }}
             >
-              {option === BillingInterval.YEAR
-                ? m.supporter_interval_yearly()
-                : m.supporter_interval_monthly()}
+              {supporterIntervalName(option)}
             </Button>
           ))}
         </div>
@@ -441,13 +598,35 @@ function ChangeContribution({
         <Button
           className="h-11 w-full sm:w-auto"
           disabled={unchanged || isPending}
-          onClick={() =>
-            onChange({ interval: nextInterval, amountCents: nextAmount })
-          }
+          onClick={() => setConfirming(true)}
         >
           {isPending ? m.loading() : m.subscription_change_cta()}
         </Button>
       </SettingsPanel>
+      {/* No payment page on a change: the terms are accepted here */}
+      <ConfirmAction
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={async () => {
+          await onChange({ interval: nextInterval, amountCents: nextAmount });
+          setConfirming(false);
+        }}
+        title={m.subscription_change_title()}
+        message={m.subscription_change_confirm({
+          price: supporterPriceLabel(nextInterval, nextAmount),
+        })}
+        confirmText={m.subscription_change_cta()}
+        isLoading={isPending}
+      >
+        <a
+          href={termsOfSaleUrl()}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mb-4 inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+        >
+          {m.supporter_terms_link()}
+        </a>
+      </ConfirmAction>
     </SettingsSection>
   );
 }

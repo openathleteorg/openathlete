@@ -14,7 +14,7 @@ export function ContentIt() {
         dal punto di vista dell'allenatore: quanto paghi quando il gruppo
         cresce, di cosa hanno bisogno i tuoi atleti e cosa ciascuno fa meglio
         degli altri. I prezzi vengono dalla pagina prezzi di ciascuna azienda,
-        controllata il 3 novembre 2026. I prezzi in dollari sono al netto delle
+        controllata il 27 novembre 2026. I prezzi in dollari sono al netto delle
         tasse, come li mostra TrainingPeaks.
       </p>
 
@@ -41,14 +41,13 @@ export function ContentIt() {
       </p>
       <p>
         <strong>OpenAthlete</strong> è gratuito fino a cinque atleti. Oltre, il
-        piano Supporter, a partire da {q('oaYear')} all'anno, toglie il limite,
-        qualunque sia il gruppo, e aggiunge anche il Lab, l'accesso anticipato
-        alle novità, gli strumenti avanzati per allenatori, la possibilità di
-        aprire un club e l'IA sulle nostre chiavi. La sincronizzazione
-        dell'orologio è gratuita per gli atleti. Installarlo sul proprio server
-        è gratuito e senza limiti. Un club lo apre un Supporter e membri e
-        allenatori entrano gratis, e gli atleti che un allenatore segue tramite
-        un club non contano nei cinque.
+        piano Coach costa {q('oaCoachYear')} all'anno fino a 15 atleti e Coach
+        Pro {q('oaCoachProYear')} all'anno senza limiti di atleti, entrambi con
+        gli strumenti avanzati per allenatori e l'IA sulle nostre chiavi. Aprire
+        un club è gratuito fino a 30 atleti. La sincronizzazione dell'orologio è
+        gratuita per gli atleti. Installarlo sul proprio server è gratuito e
+        senza limiti. Membri e allenatori di un club entrano gratis, e gli
+        atleti che un allenatore segue tramite un club non contano nei cinque.
       </p>
 
       <table>
@@ -71,26 +70,26 @@ export function ContentIt() {
             <td>10</td>
             <td>{coachYear('trainingpeaks', 10)}</td>
             <td>{coachYear('nolio', 10)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
           <tr>
             <td>25</td>
             <td>{coachYear('trainingpeaks', 25)}</td>
             <td>{coachYear('nolio', 25)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
           <tr>
             <td>30</td>
             <td>{coachYear('trainingpeaks', 30)}</td>
             <td>{coachYear('nolio', 30)} (Pro)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
         </tbody>
       </table>
       <p>
         Costo annuale per un allenatore, a prezzi di listino: fatturazione
-        mensile per Nolio e TrainingPeaks, l'importo Supporter annuale più basso
-        per OpenAthlete. Prezzi controllati il 3 novembre 2026. La colonna
+        mensile per Nolio e TrainingPeaks, il prezzo annuale di Coach o Coach
+        Pro per OpenAthlete. Prezzi controllati il 27 novembre 2026. La colonna
         TrainingPeaks presuppone che l'allenatore paghi il Premium di ogni
         atleta; se i tuoi atleti lo pagano già, il conto è molto più basso.
       </p>
@@ -126,13 +125,13 @@ export function ContentIt() {
         e lo sforzo e gli eventuali dolori segnalati finiscono in un registro
         infortuni e sulla tua dashboard. Tramite il server MCP, Claude o ChatGPT
         possono leggere l'allenamento di un atleta e pianificare fino a 60
-        sedute nel suo calendario. Un club lo apre un Supporter e i membri
-        entrano gratis, senza limiti di atleti: gruppi con i loro allenatori,
-        una libreria condivisa, sedute settimanali del club a cui gli atleti
-        rispondono, e una seduta, un giorno o una settimana copiati a tutto un
-        gruppo, adattati alle zone di ciascuno. Il codice è AGPL-3.0, quindi un
-        club può anche gestire la propria istanza, con accesso unico (SSO) e
-        iscrizioni solo su invito.
+        sedute nel suo calendario. Aprire un club è gratuito fino a 30 atleti e
+        i membri entrano gratis: gruppi con i loro allenatori, una libreria
+        condivisa, sedute settimanali del club a cui gli atleti rispondono, e
+        una seduta, un giorno o una settimana copiati a tutto un gruppo,
+        adattati alle zone di ciascuno. Il codice è AGPL-3.0, quindi un club può
+        anche gestire la propria istanza, con accesso unico (SSO) e iscrizioni
+        solo su invito.
       </p>
 
       <h2>Cosa manca a ciascuno</h2>
@@ -158,15 +157,15 @@ export function ContentIt() {
         COROS Pace e un Suunto: qui TrainingPeaks costa di più, a meno che gli
         atleti non paghino il proprio Premium. Nolio Classic e OpenAthlete fanno
         entrambi il lavoro; la differenza è tra {coachYear('nolio', 12)} e{' '}
-        {q('oaYear')} all'anno, l'IA da una parte e app mobili più mature
+        {q('oaCoachYear')} all'anno, l'IA da una parte e app mobili più mature
         dall'altra.
       </p>
       <p>
         Un club con tre allenatori e sessanta tesserati: se vogliono una
         federazione partner e una libreria di video di esercizi, i piani club di
-        Nolio sono i più adatti. Altrimenti, un club su OpenAthlete fa il
-        lavoro, aperto da un Supporter e gratuito per gli altri allenatori e i
-        tesserati, con i gruppi, una libreria condivisa e la pista del martedì
+        Nolio sono i più adatti. Altrimenti, un club su OpenAthlete, gratuito
+        fino a 30 atleti e poi {q('oaClubYear')} all'anno per tutto il club, fa
+        il lavoro, con i gruppi, una libreria condivisa e la pista del martedì
         già nel calendario di ogni tesserato. Un'istanza propria è un'opzione se
         qualcuno nel club è disposto a gestire un server.
       </p>
