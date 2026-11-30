@@ -10,6 +10,7 @@ import {
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { MissingAthleteTargetsException } from '../helpers/athlete-targets';
 import { EventBulkService } from './event-bulk.service';
 import { EventSeriesService } from './event-series.service';
 import { EventService } from './event.service';
@@ -112,6 +113,48 @@ describe('repeated sessions (PostgreSQL)', () => {
       '2026-10-27T17:00:00.000Z',
       '2026-11-03T17:00:00.000Z',
     ]);
+  });
+
+  it('repeats nothing when the athlete lacks a zone of the workout', async () => {
+    const tempo = await plannedTempo();
+    const { eventTrainingId } = await prisma.eventTraining.findUniqueOrThrow({
+      where: { eventId: tempo.eventId },
+    });
+    await prisma.workout.create({
+      data: {
+        eventTrainingId,
+        steps: {
+          create: {
+            orderIndex: 0,
+            stepType: 'STEADY',
+            durationType: 'TIME',
+            durationValue: 1200,
+            targets: {
+              create: {
+                targetType: 'ZONE',
+                zoneReference: { type: 'HEARTRATE', name: 'Nowhere' },
+              },
+            },
+          },
+        },
+      },
+    });
+    const before = await prisma.event.count();
+
+    await expect(
+      series.repeat(athlete, tempo.eventId, {
+        everyWeeks: 1,
+        until: new Date('2026-11-03T22:59:59Z'),
+      }),
+    ).rejects.toBeInstanceOf(MissingAthleteTargetsException);
+    expect(await prisma.event.count()).toBe(before);
+    expect(
+      (
+        await prisma.event.findUniqueOrThrow({
+          where: { eventId: tempo.eventId },
+        })
+      ).seriesId,
+    ).toBeNull();
   });
 
   it('refuses a repetition that ends before the next occurrence', async () => {

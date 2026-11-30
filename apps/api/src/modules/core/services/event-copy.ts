@@ -5,6 +5,9 @@ import {
 } from '@openathlete/shared';
 
 import { addZonedDays } from 'src/common/utils/time-zone';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import { resolveTargetsOrRefuse } from '../helpers/athlete-targets';
 
 /** What can be copied or moved: plans, never activities */
 export const SHIFTABLE_TYPES = [
@@ -54,10 +57,12 @@ export function copyOf(
   event: SourceEvent,
   offsetDays: number,
   createdById: number,
+  steps?: WorkoutSteps | null,
 ): Prisma.EventCreateInput {
   return copyTo(event, {
     athleteId: event.athleteId,
     ...shiftedDates(event, offsetDays),
+    steps,
     keepLoad: true,
     createdById,
   });
@@ -70,6 +75,33 @@ export const stepsOf = (event: SourceEvent): WorkoutSteps | null =>
   event.training?.workout
     ? mapPrismaWorkoutToDto(event.training.workout).steps
     : null;
+
+/**
+ * Each source's workout resolved for its own athlete, by event id, for
+ * `copyOf`. Throws `MissingAthleteTargetsException` when any athlete lacks a
+ * target: call it before writing anything.
+ */
+export async function resolvedStepsOf(
+  prisma: Pick<PrismaService, 'trainingZone' | 'athleteMetric' | 'athlete'>,
+  sources: SourceEvent[],
+): Promise<Map<number, WorkoutSteps>> {
+  const placed = sources.flatMap((event) => {
+    const steps = stepsOf(event);
+    return event.athleteId && steps
+      ? [{ event, athleteId: event.athleteId, steps }]
+      : [];
+  });
+  const resolved = await resolveTargetsOrRefuse(
+    prisma,
+    placed.map(({ event, athleteId, steps }) => ({
+      athleteId,
+      sport: event.training?.sport,
+      steps,
+      sourceAthleteId: athleteId,
+    })),
+  );
+  return new Map(placed.map(({ event }, i) => [event.eventId, resolved[i]]));
+}
 
 export type CopyTarget = {
   athleteId: number | null;
