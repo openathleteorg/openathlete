@@ -3,7 +3,7 @@ import { getPath } from '@/routes/paths';
 import { isValidToken } from '@/utils/auth';
 import { isTemporaryFailure } from '@/utils/axios';
 import { signOutFirebase } from '@/utils/firebase-auth';
-import { saveLanguageChoice } from '@/utils/language-choice';
+import { alignLanguage } from '@/utils/language-choice';
 import { ACCESS_TOKEN, clear, getItem, setItem } from '@/utils/local-storage';
 import { initializePushNotifications } from '@/utils/push-notifications';
 import { queryClient } from '@/utils/query-client';
@@ -93,7 +93,7 @@ export function AuthProvider({ children }: Props) {
 
         const user = await UserAPI.getMe();
 
-        await saveLanguageChoice(user.language);
+        await alignLanguage(user.language);
         // Not awaited: reminders can wait, the app should not
         void saveTimeZone(user.timeZone);
 
@@ -121,7 +121,7 @@ export function AuthProvider({ children }: Props) {
         try {
           const user = await UserAPI.getMe();
 
-          await saveLanguageChoice(user.language);
+          await alignLanguage(user.language);
           // Not awaited: reminders can wait, the app should not
           void saveTimeZone(user.timeZone);
 
