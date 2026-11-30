@@ -3,9 +3,3 @@
 -- zones. `target_value` still holds the resolved zone id that readers and
 -- watch exports use.
 ALTER TABLE "workout_step_target" ADD COLUMN "zone_reference" JSONB;
-
-UPDATE "workout_step_target" t
-SET "zone_reference" = jsonb_build_object('type', tz."type", 'name', tz."name")
-FROM "training_zone" tz
-WHERE t."target_type" = 'ZONE'
-  AND tz."training_zone_id" = t."target_value";

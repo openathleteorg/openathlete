@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { accountFixtureSql } from 'src/modules/auth/services/account-deletion.fixture';
@@ -10,15 +10,16 @@ if (!databaseUrl)
     'INTEGRATION_DATABASE_URL must point to a disposable test database',
   );
 
-const migrationSql = readFileSync(
-  join(
-    dirname(require.resolve('@openathlete/database/package.json')),
-    'prisma/schema/migrations/20261130090000_workout_target_zone_reference/migration.sql',
-  ),
-  'utf8',
+const migrationsDir = join(
+  dirname(require.resolve('@openathlete/database/package.json')),
+  'prisma/schema/migrations',
 );
-// The column exists once migrations ran: only the backfill can run again
-const backfill = migrationSql.slice(migrationSql.indexOf('UPDATE'));
+const COLUMN_MIGRATION = '20261130090000_workout_target_zone_reference';
+const BACKFILL_MIGRATION =
+  '20261130090100_backfill_workout_target_zone_reference';
+const migrationFile = (folder: string) =>
+  readFileSync(join(migrationsDir, folder, 'migration.sql'), 'utf8');
+const backfill = migrationFile(BACKFILL_MIGRATION);
 
 // The fixture: athlete 2001 has heart rate zone 2201 ('Z1'), a top level step
 // (3301) and a step inside a repeat block (3303) holding a HEARTRATE target
@@ -69,10 +70,16 @@ describe('workout_target_zone_reference migration (PostgreSQL)', () => {
     );
   });
 
-  it('adds the column and only then the backfill', () => {
-    expect(migrationSql.indexOf('ADD COLUMN "zone_reference"')).toBeLessThan(
-      migrationSql.indexOf('UPDATE'),
+  it('adds the column in a migration of its own, before the backfill', () => {
+    const migrations = readdirSync(migrationsDir).sort();
+    expect(migrations.indexOf(BACKFILL_MIGRATION)).toBe(
+      migrations.indexOf(COLUMN_MIGRATION) + 1,
     );
+    expect(migrationFile(COLUMN_MIGRATION)).toContain(
+      'ADD COLUMN "zone_reference"',
+    );
+    expect(migrationFile(COLUMN_MIGRATION)).not.toContain('UPDATE');
+    expect(backfill).not.toContain('ALTER TABLE');
   });
 
   it('names the zone of every ZONE target, nested ones included', async () => {
