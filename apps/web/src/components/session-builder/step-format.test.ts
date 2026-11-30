@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   SPORT_TYPE,
@@ -8,6 +8,10 @@ import {
 
 import type { ZonesByType } from '../workout/workout-profile';
 import { describeTarget, formatSportSpeed } from './step-format';
+
+vi.mock('@/paraglide/messages', () => ({
+  m: { workout_target_needs_metric: () => 'Needs a metric' },
+}));
 
 const zonesByType: ZonesByType = {
   [TRAINING_ZONE_TYPE.HEARTRATE]: [
@@ -152,5 +156,26 @@ describe('describeTarget', () => {
       color: null,
       zoneIndex: null,
     });
+  });
+
+  it('shows no range for a percentage target that lost its metric', () => {
+    expect(
+      describe_(
+        { targetType: T.POWER, targetMin: 0.85, targetMax: 0.95 },
+        SPORT_TYPE.CYCLING,
+      ),
+    ).toEqual({
+      primary: 'Needs a metric',
+      secondary: null,
+      kind: 'power',
+      color: null,
+      zoneIndex: null,
+    });
+  });
+
+  it('keeps a slow absolute pace, which looks like a fraction', () => {
+    expect(
+      describe_({ targetType: T.PACE, targetValue: 1 }, SPORT_TYPE.SWIMMING),
+    ).toMatchObject({ primary: '1:40/100m' });
   });
 });

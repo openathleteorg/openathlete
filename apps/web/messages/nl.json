@@ -1177,6 +1177,7 @@
   "workout_target_weight": "Gewicht",
   "workout_target_type": "Type doel",
   "workout_target_unknown_zone": "Onbekende zone",
+  "workout_target_needs_metric": "Metriek ontbreekt",
   "workout_target_zone": "Zone",
   "workout_update_step": "Stap bijwerken",
   "workout_step_edit": "Bewerken",

@@ -1177,6 +1177,7 @@
   "workout_target_weight": "Gewicht",
   "workout_target_type": "Zielart",
   "workout_target_unknown_zone": "Unbekannte Zone",
+  "workout_target_needs_metric": "Metrik fehlt",
   "workout_target_zone": "Zone",
   "workout_update_step": "Schritt aktualisieren",
   "workout_step_edit": "Bearbeiten",

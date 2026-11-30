@@ -85,18 +85,22 @@ describe('TargetBadge', () => {
     container.remove();
   });
 
-  const render = (showAbsoluteValues: boolean, sport = SPORT_TYPE.RUNNING) => {
+  const render = (
+    showAbsoluteValues: boolean,
+    sport = SPORT_TYPE.RUNNING,
+    shown = target,
+  ) => {
     act(() =>
       root.render(
         <TargetBadge
-          target={target}
+          target={shown}
           sport={sport}
           showTooltip={false}
           showAbsoluteValues={showAbsoluteValues}
         />,
       ),
     );
-    return container.querySelector('[data-target-type="ZONE"]');
+    return container.querySelector('[data-target-type]');
   };
 
   it("shows the athlete's heart rate bounds beside the zone name", () => {
@@ -124,5 +128,16 @@ describe('TargetBadge', () => {
   it('shows the name only without absolute values', () => {
     state.zones = [zone(TRAINING_ZONE_TYPE.HEARTRATE, 132, 142)];
     expect(render(false)?.textContent).toBe('Zone 2');
+  });
+
+  it('shows no range for a percentage target that lost its metric', () => {
+    const legacy = {
+      targetType: WORKOUT_TARGET_TYPE.POWER,
+      targetMin: 0.85,
+      targetMax: 0.95,
+    } as WorkoutStepTargetDto;
+    expect(render(true, SPORT_TYPE.CYCLING, legacy)?.textContent).toBe(
+      'workout_target_needs_metric',
+    );
   });
 });

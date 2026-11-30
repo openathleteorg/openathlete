@@ -22,7 +22,7 @@ import {
   zoneForTarget,
 } from '@openathlete/shared';
 
-import { zoneBounds } from '../session-builder/step-format';
+import { needsMetric, zoneBounds } from '../session-builder/step-format';
 import { useWorkoutAthleteId } from './workout-athlete-context';
 import { zoneValueFor } from './workout-profile';
 
@@ -96,8 +96,9 @@ export function TargetBadge({
     const values = found && zoneValueFor(found.values, sport);
     return values && { type: found.type as TRAINING_ZONE_TYPE, values };
   }, [target, trainingZones, sport]);
-  const text =
-    showAbsoluteValues && zone
+  const text = needsMetric(target)
+    ? m.workout_target_needs_metric()
+    : showAbsoluteValues && zone
       ? `${formatted} · ${zoneBounds(zone.values, zone.type, units.unitSystem)}`
       : formatted;
 
