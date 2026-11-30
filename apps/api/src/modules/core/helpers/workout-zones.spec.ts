@@ -307,17 +307,33 @@ describe('resolveTargets', () => {
   });
 
   it('reports a zone without equivalent instead of dropping it', () => {
+    const resolve = (sourceAthleteId?: number) =>
+      resolveTargets(
+        [
+          {
+            targets: [
+              zoneTo(-2),
+              zoneTo(999),
+              zoneTo(102, null),
+              { targetType: 'PACE', targetValue: 4 },
+            ],
+          },
+        ],
+        context({}, [named(500, OTHER, 0, 'Recovery')]),
+        OTHER,
+        'RUNNING',
+        sourceAthleteId,
+      ).missing;
+
+    expect(resolve(COACH)).toEqual([
+      { kind: 'zone', zoneType: null, name: null },
+      { kind: 'zone', zoneType: 'HEARTRATE', name: 'Threshold' },
+    ]);
+  });
+
+  it("does not name a zone of someone else than the source's athlete", () => {
     const resolved = resolveTargets(
-      [
-        {
-          targets: [
-            zoneTo(-2),
-            zoneTo(999),
-            zoneTo(102, null),
-            { targetType: 'PACE', targetValue: 4 },
-          ],
-        },
-      ],
+      [{ targets: [zoneTo(102, null)] }],
       context({}, [named(500, OTHER, 0, 'Recovery')]),
       OTHER,
       'RUNNING',
@@ -325,7 +341,6 @@ describe('resolveTargets', () => {
 
     expect(resolved.missing).toEqual([
       { kind: 'zone', zoneType: null, name: null },
-      { kind: 'zone', zoneType: 'HEARTRATE', name: 'Threshold' },
     ]);
   });
 

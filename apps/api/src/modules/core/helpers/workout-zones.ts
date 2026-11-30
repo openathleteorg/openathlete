@@ -211,6 +211,7 @@ function destinationZone(
   context: TargetContext,
   athleteId: number,
   sport: string | null | undefined,
+  sourceAthleteId: number | null,
 ): ZoneForResolution | MissingTarget {
   const zoneId = target.targetValue ?? null;
   const reference = zoneReferenceSchema.safeParse(target.zoneReference);
@@ -248,11 +249,14 @@ function destinationZone(
   const match = equivalentZones([zoneId], context.zones, athleteId, sport).get(
     zoneId,
   );
+  // Any zone id can be sent: naming one that is not the source athlete's
+  // would reveal someone else's zones
+  const known = source && source.athleteId === sourceAthleteId;
   return (
     context.zones.find((zone) => zone.trainingZoneId === match) ?? {
       kind: 'zone',
-      zoneType: source ? TRAINING_ZONE_TYPE[source.type] : null,
-      name: source?.name ?? null,
+      zoneType: known ? TRAINING_ZONE_TYPE[source.type] : null,
+      name: known ? source.name : null,
     }
   );
 }
@@ -262,13 +266,15 @@ function destinationZone(
  * and name in `zoneReference`), and what the athlete lacks for the session:
  * zones without a match, and the metrics its percentage targets are relative
  * to. Callers refuse to write anything while `missing` is not empty; the
- * targets it lists are left as they were.
+ * targets it lists are left as they were. A missing zone is named only when
+ * it belongs to the athlete or to `sourceAthleteId`, whose workout is copied.
  */
 export function resolveTargets<S extends StepWithZoneTargets>(
   workoutSteps: S[],
   context: TargetContext,
   athleteId: number,
   sport: string | null | undefined,
+  sourceAthleteId: number | null = null,
 ): ResolvedTargets<S> {
   const missing = new Map<string, MissingTarget>();
   const report = (item: MissingTarget) => {
@@ -279,7 +285,13 @@ export function resolveTargets<S extends StepWithZoneTargets>(
 
   const steps = mapTargets(singleZoneTargets(workoutSteps), (target) => {
     if (isZoneTarget(target) || namesZone(target)) {
-      const zone = destinationZone(target, context, athleteId, sport);
+      const zone = destinationZone(
+        target,
+        context,
+        athleteId,
+        sport,
+        sourceAthleteId,
+      );
       if ('kind' in zone) {
         report(zone);
         return [target];
@@ -395,7 +407,8 @@ export async function resolveTargetsForAthlete<S extends StepWithZoneTargets>(
   athleteId: number,
   sport: string | null | undefined,
   steps: S[],
+  sourceAthleteId: number | null = null,
 ): Promise<ResolvedTargets<S>> {
   const context = await loadTargetContext(prisma, [athleteId], [steps]);
-  return resolveTargets(steps, context, athleteId, sport);
+  return resolveTargets(steps, context, athleteId, sport, sourceAthleteId);
 }

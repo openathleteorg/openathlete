@@ -26,6 +26,8 @@ export type Placement<S> = {
   athleteId: number;
   sport: string | null | undefined;
   steps: S[];
+  /** The athlete whose session the workout is copied from, when known */
+  sourceAthleteId?: number | null;
 };
 
 /** One missing item in words, free of personal data: fit for logs */
@@ -121,7 +123,13 @@ export async function resolvePlacements<S extends StepWithZoneTargets>(
   );
   const results = placements.map((p) => ({
     athleteId: p.athleteId,
-    ...resolveTargets(p.steps, context, p.athleteId, p.sport),
+    ...resolveTargets(
+      p.steps,
+      context,
+      p.athleteId,
+      p.sport,
+      p.sourceAthleteId,
+    ),
   }));
   return {
     steps: results.map((result) => result.steps),
@@ -149,9 +157,10 @@ export async function resolveStepsOrRefuse<S extends StepWithZoneTargets>(
   athleteId: number,
   sport: string | null | undefined,
   steps: S[],
+  sourceAthleteId: number | null = null,
 ): Promise<S[]> {
   const [resolved] = await resolveTargetsOrRefuse(prisma, [
-    { athleteId, sport, steps },
+    { athleteId, sport, steps, sourceAthleteId },
   ]);
   return resolved;
 }

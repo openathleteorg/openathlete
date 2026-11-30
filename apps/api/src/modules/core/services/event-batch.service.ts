@@ -221,6 +221,7 @@ export class EventBatchService {
             athleteId: athlete.athleteId,
             sport: slot.event.training?.sport,
             steps,
+            sourceAthleteId: slot.event.athleteId,
             slot,
           },
         ];

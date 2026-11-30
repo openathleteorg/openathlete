@@ -1849,6 +1849,7 @@ export class EventService {
             originalEvent.athleteId,
             originalEvent.training?.sport,
             originalSteps,
+            originalEvent.athleteId,
           )
         : originalSteps;
 

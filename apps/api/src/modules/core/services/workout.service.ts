@@ -188,6 +188,7 @@ export class WorkoutService {
           targetEvent.athleteId,
           targetEvent.training.sport,
           sourceDto.steps,
+          sourceEvent.athleteId,
         )
       : sourceDto.steps;
 
