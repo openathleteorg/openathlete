@@ -23,6 +23,7 @@ import { garminActivityLabel } from '@/components/garmin-attribution/garmin-sour
 import { PushPromptCard } from '@/components/mobile/push-prompt-card';
 import { PendingQuestionnaires } from '@/components/questionnaires/pending-questionnaires';
 import { SportIcon } from '@/components/sport-icon/sport-icon';
+import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { SupporterGoal } from '@/components/supporter/supporter-goal';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -264,6 +265,7 @@ function TodayScreen() {
         {m.today_greeting({ name: me?.firstName ?? '' })}
       </h2>
 
+      <SupportCampaignBanner />
       <PendingQuestionnaires />
       <YearReviewButton variant="card" />
 

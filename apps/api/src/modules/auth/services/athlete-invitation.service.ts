@@ -9,7 +9,6 @@ import {
   Optional,
   forwardRef,
 } from '@nestjs/common';
-import { BadRequestException as BadRequestException2 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
@@ -284,15 +283,11 @@ export class AthleteInvitationService {
       throw new NotFoundException('Athlete not found');
     }
 
-    // Check athlete limit for coach
-    const canAdd = await this.featureAccessService.checkAthleteLimit(
+    // Passes, starts the coach's trial at the free limit, or refuses
+    await this.featureAccessService.assertCanAddAthlete(
       invitation.userId,
+      athlete.athleteId,
     );
-    if (!canAdd) {
-      throw new BadRequestException2(
-        'Coach has reached the maximum number of athletes for their subscription plan',
-      );
-    }
 
     // Spend the invitation and link the coach together: of two sign-ups
     // racing with one link, only the first gets in
@@ -338,15 +333,11 @@ export class AthleteInvitationService {
       throw new BadRequestException('This invitation is no longer pending');
     }
 
-    // Check athlete limit for coach
-    const canAdd = await this.featureAccessService.checkAthleteLimit(
+    // Passes, starts the coach's trial at the free limit, or refuses
+    await this.featureAccessService.assertCanAddAthlete(
       invitation.userId,
+      athlete.athleteId,
     );
-    if (!canAdd) {
-      throw new BadRequestException2(
-        'Coach has reached the maximum number of athletes for their subscription plan',
-      );
-    }
 
     // Accept and link together: a double click links the coach once
     await this.prisma.$transaction(async (tx) => {

@@ -11,6 +11,7 @@ import { PersonaSlide } from './persona-slide';
 import { RecapSlide } from './recap-slide';
 import { RecordsSlide } from './records-slide';
 import { SportsSlide } from './sports-slide';
+import { SupportSlide } from './support-slide';
 import { VolumeSlide } from './volume-slide';
 
 type Glow = readonly [string, string, string];
@@ -29,11 +30,24 @@ const MINT = 'var(--yr-mint)';
 const AMBER = 'var(--yr-amber)';
 const VIOLET = 'var(--oa-accent-2)';
 
+/** What the story knows of who watches it, beyond their year */
+export interface StoryContext {
+  /**
+   * Set for someone who may be asked to become a Supporter (the hosted
+   * instance, no Supporter rights, a build that sells): opens the offer
+   */
+  onSupport?: () => void;
+}
+
 /**
  * The slides a year has material for, in the order they tell it: a year
  * without a race or a record skips those slides rather than showing zeros.
+ * Pure: who watches comes in `context`.
  */
-export function storySlides(review: YearReviewDto): StorySlide[] {
+export function storySlides(
+  review: YearReviewDto,
+  { onSupport }: StoryContext = {},
+): StorySlide[] {
   const monthsWithActivity = review.months.filter(
     (month) => month.movingTime > 0,
   ).length;
@@ -87,6 +101,12 @@ export function storySlides(review: YearReviewDto): StorySlide[] {
       id: 'recap',
       glow: [SKY, ORCHID, CORAL],
       render: ({ replay }) => <RecapSlide review={review} onReplay={replay} />,
+    },
+    // After the card to share, which stays the picture of the year
+    onSupport !== undefined && {
+      id: 'support',
+      glow: [CORAL, ORCHID, MINT],
+      render: () => <SupportSlide review={review} onSupport={onSupport} />,
     },
   ];
   return slides.filter((slide): slide is StorySlide => Boolean(slide));

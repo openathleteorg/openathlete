@@ -25,6 +25,7 @@ The same image runs as the HTTP API and as the background worker. Which BullMQ p
   - document with `@ApiOperation` and `@ApiResponse`.
 - **Authorization**: get the user's ability (`this.abilities.getFor({ user })`) and filter queries with `accessibleBy(ability, 'read').Event`. A coach reads their athletes' data through the same rules, so never filter by `athleteId` alone.
 - **Supporter perks**: guard an endpoint with `@RequireFeature(Feature.X)` and `FeatureAccessGuard`, or call `FeatureAccessService.assert(userId, feature, { clubId })` when a club's owner decides. A locked read returns `{ locked: true, teaser }`, a locked write a 403 `FEATURE_LOCKED`. Nothing is locked without Stripe.
+- **Coaching limits**: before linking a coach and an athlete, call `FeatureAccessService.assertCanAddAthlete(coachUserId)`: it passes, starts the coach's trial at the free limit, or throws `ATHLETE_LIMIT_REACHED`. Before adding a club member, `assertClubHasRoom(clubId, kind)`. Both refuse the next addition only and never remove anyone.
 - **Errors**: throw Nest HTTP exceptions (`NotFoundException`, `BadRequestException`...). A plain `Error` becomes a 500.
 - **Rate limits**: a global default applies. Auth and public write endpoints use the presets in `common/security/rate-limits.ts`. Webhooks and `/health` use `@SkipThrottle()`.
 - **Long work**:

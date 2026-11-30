@@ -25,8 +25,8 @@ export function ContentEn() {
       <p>
         This post compares four alternatives on what they cost and what they do:
         intervals.icu, Nolio, Final Surge and OpenAthlete, which we make. Prices
-        come from each vendor's pricing page, checked on 3 November 2026. Prices
-        in US dollars are before tax, as the vendors show them.
+        come from each vendor's pricing page, checked on 27 November 2026.
+        Prices in US dollars are before tax, as the vendors show them.
       </p>
 
       <h2>What TrainingPeaks costs</h2>
@@ -113,12 +113,13 @@ export function ContentEn() {
         builder, planned workouts sent to Garmin, Suunto and COROS, training
         load and coaching up to five athletes. The optional Supporter plan (from{' '}
         {q('oaMonth')} a month or {q('oaYear')} a year) funds the project and
-        adds the Lab, early access to new features, advanced coach tools and
-        clubs, AI on our keys and unlimited coached athletes. The code is
-        AGPL-3.0, so you can also run it on your own server for free, without
-        limits. Clubs are opened by a Supporter and members join free, with no
-        athlete limit: groups with their own coaches, a shared workout library,
-        weekly club sessions and plans copied to a whole group.
+        adds AI on our keys, the Lab and early access to new features. Beyond
+        five athletes, a coach pays a flat price: {q('oaCoachYear')} a year for
+        up to 15 athletes, {q('oaCoachProYear')} a year with no limit. The code
+        is AGPL-3.0, so you can also run it on your own server for free, without
+        limits. Clubs are free up to 30 athletes and members join free: groups
+        with their own coaches, a shared workout library, weekly club sessions
+        and plans copied to a whole group.
       </p>
       <p>
         Training load is Banister TRIMP from heart rate, with session RPE
@@ -133,7 +134,7 @@ export function ContentEn() {
         What it doesn't do yet: there is no plan marketplace, no indoor training
         app, no club billing, and power analysis is shallower than on
         intervals.icu. Workouts can't go to Polar watches, because Polar's API
-        is read-only. Units are metric only.
+        is read-only.
       </p>
 
       <h2>The numbers side by side</h2>
@@ -169,13 +170,13 @@ export function ContentEn() {
           <tr>
             <td>OpenAthlete</td>
             <td>Free</td>
-            <td>{q('oaYear')} (Supporter)</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
         </tbody>
       </table>
       <p>
-        List prices checked on 3 November 2026. Vendors change them; check their
-        pages before you decide.
+        List prices checked on 27 November 2026. Vendors change them; check
+        their pages before you decide.
       </p>
 
       <h2>Which one fits</h2>

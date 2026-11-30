@@ -47,6 +47,8 @@ model Club {
   athleteJoinGroupId   Int?      @map("athlete_join_group_id")
 
   // relationships
+  /// The Club plan, when the club has one
+  subscription ClubSubscription?
   members       ClubMember[]
   groups        AthleteGroup[]
   coachAthletes CoachAthlete[]

@@ -594,6 +594,39 @@ export const ApiEnvSchema = z
         'Optional fifth funding tier of the transparency page, a small team, above tier 4. Unset: the page shows it as a horizon without progress',
       ),
 
+    STRIPE_CHECKOUT_TERMS_CONSENT: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((val) => val === 'true')
+      .describe(
+        'Set to "true" once the terms of service URL is set in the Stripe Dashboard (Settings > Public details): the customer then accepts the terms of sale on the Stripe payment page instead of in the app. Stripe refuses to create a checkout session with it while that URL is missing (scripts/stripe/check-checkout.ts checks)',
+      ),
+
+    // Support campaign (optional, hosted instance only)
+    SUPPORT_CAMPAIGN_START: z
+      .string()
+      .optional()
+      .describe(
+        "First day (YYYY-MM-DD, in each user's own time zone) of the support campaign: a banner on the dashboard with the share of the running costs the Supporters cover. Needs Stripe and SUPPORT_CAMPAIGN_END. Unset or invalid: no campaign",
+      ),
+
+    SUPPORT_CAMPAIGN_END: z
+      .string()
+      .optional()
+      .describe(
+        'Last day (YYYY-MM-DD, included) of the support campaign. A banner closed earlier comes back once for its last four days',
+      ),
+
+    SUPPORT_LETTER_INCLUDE_RECAP: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((val) => val === 'true')
+      .describe(
+        'The letter of the support campaign goes by email to those who asked for news. Set to "true" to send it to the subscribers of the monthly recap as well, with a one-click unsubscribe from that list',
+      ),
+
     // App Store in-app purchases (optional, hosted iOS app only)
     APPLE_IAP_APP_ID: z
       .string()
@@ -604,6 +637,28 @@ export const ApiEnvSchema = z
       .optional()
       .describe(
         'Apple ID of the iOS app (App Store Connect > App Information); enables Supporter subscriptions bought in the iOS app (optional)',
+      ),
+
+    // Google Play Billing (optional, hosted Android app only)
+    GOOGLE_PLAY_PACKAGE_NAME: z
+      .string()
+      .optional()
+      .describe(
+        'Package name of the Android app on Google Play (org.openathlete). With GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, enables Supporter subscriptions bought in the Android app (optional)',
+      ),
+
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z
+      .string()
+      .optional()
+      .describe(
+        'Key of a Google Cloud service account allowed to read and acknowledge purchases of the app in the Play Console, as JSON or as the path of its JSON file. Used to check every purchase the Android app reports with the Android Publisher API',
+      ),
+
+    GOOGLE_PLAY_RTDN_AUDIENCE: z
+      .string()
+      .optional()
+      .describe(
+        'Audience of the Cloud Pub/Sub push subscription that delivers the Real-time developer notifications of Google Play to /subscription/google/notifications. Without it, notifications are refused: renewals and cancellations then show only when the app is opened',
       ),
 
     // Images in notes and messages, on S3-compatible storage (optional)

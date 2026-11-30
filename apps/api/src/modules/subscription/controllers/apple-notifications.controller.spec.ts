@@ -22,8 +22,10 @@ function setup(appleStore = new TestAppleStoreService()) {
       provider: 'apple',
     }),
     getMaxAthletesForUser: jest.fn().mockResolvedValue(null),
+    coachingOf: jest.fn().mockResolvedValue(null),
     getCurrentSubscription: jest.fn().mockResolvedValue(null),
     isEntitled: () => true,
+    entitlements: () => ({ supporterPerks: true }),
   };
   return {
     subscriptionService,
@@ -40,6 +42,8 @@ function setup(appleStore = new TestAppleStoreService()) {
       { user: { findUnique: jest.fn().mockResolvedValue(null) } } as never,
       { emit: jest.fn() } as never,
       { invalidate: jest.fn() } as never,
+      { stateFor: jest.fn().mockResolvedValue(null) } as never,
+      { enabled: false } as never,
     ),
   };
 }
@@ -125,6 +129,8 @@ describe('SubscriptionController.getSupporterCount', () => {
       {} as never,
       { emit: jest.fn() } as never,
       { invalidate: jest.fn() } as never,
+      { stateFor: jest.fn().mockResolvedValue(null) } as never,
+      { enabled: false } as never,
     );
 
   it('gives the count of Supporters and the goal', async () => {

@@ -1,4 +1,5 @@
 import { shots } from '@/assets/screenshots';
+import { priceVars } from '@/components/compare/text';
 import { buttonStyles } from '@/components/site/button';
 import { CostCalculator } from '@/components/site/cost-calculator';
 import { Faq } from '@/components/site/faq';
@@ -66,9 +67,13 @@ export function HomePaths({ locale }: { locale: SupportedLocale }) {
       title: m.home_paths_coach_title(),
       body: m.home_paths_coach_body(prices),
       stat: m.home_paths_coach_stat(prices),
-      statLabel: m.home_paths_coach_stat_label(),
+      statLabel: m.home_paths_coach_stat_label(prices),
       cta: m.home_paths_coach_cta(),
-      note: m.home_paths_coach_compare(),
+      // Same source and day of reading as the simulator
+      note: m.home_paths_coach_compare({
+        ...prices,
+        tp15: priceVars(locale).tp15,
+      }),
       accent: 'from-orchid/25',
     },
   ];
@@ -527,13 +532,13 @@ export function HomeOpenSource({ locale }: { locale: SupportedLocale }) {
   );
 }
 
-export function HomePricing({ locale }: { locale: SupportedLocale }) {
+export function HomePricing() {
   return (
     <Section>
       <Container>
         <SectionHeading
           kicker={m.home_pricing_kicker()}
-          title={m.home_pricing_title(supporterPriceVars(locale))}
+          title={m.home_pricing_title()}
           lead={m.home_pricing_lead()}
           align="center"
         />

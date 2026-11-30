@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 
 import {
   BillingInterval as PrismaBillingInterval,
-  SubscriptionPlan as PrismaSubscriptionPlan,
   SubscriptionStatus,
 } from '@openathlete/database';
 import {
@@ -15,6 +14,7 @@ import {
 } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { PAID_PRISMA_PLANS } from './subscription.service';
 import { monthlyRevenueEur, tierProgress, wallNames } from './transparency';
 
 const CACHE_MS = 60 * 60 * 1000;
@@ -30,10 +30,16 @@ const TIER_KEYS = [
 const HORIZON_KEY = 'TRANSPARENCY_TIER_5_EUR';
 
 /**
- * Plans whose subscriptions fund the project. Coach and Club join this list
- * when they go on sale.
+ * Plans whose subscriptions fund the project: Supporter, Coach and Coach
+ * Pro. Club joins when it goes on sale.
  */
-const PAID_PLANS = [PrismaSubscriptionPlan.SUPPORTER];
+const PAID_PLANS = PAID_PRISMA_PLANS;
+
+const INTERVAL_OF: Record<PrismaBillingInterval, BillingInterval> = {
+  [PrismaBillingInterval.month]: BillingInterval.MONTH,
+  [PrismaBillingInterval.year]: BillingInterval.YEAR,
+  [PrismaBillingInterval.once]: BillingInterval.ONCE,
+};
 
 /**
  * The figures of the website's transparency page. The revenue and the tier
@@ -85,8 +91,8 @@ export class TransparencyService {
     );
   }
 
-  private async compute(): Promise<TransparencyDto> {
-    const running = await this.prisma.subscription.findMany({
+  private async compute(now = new Date()): Promise<TransparencyDto> {
+    const rows = await this.prisma.subscription.findMany({
       where: {
         plan: { in: PAID_PLANS },
         status: {
@@ -96,26 +102,33 @@ export class TransparencyService {
       orderBy: { createdAt: 'asc' },
       select: {
         plan: true,
+        status: true,
+        provider: true,
         amountCents: true,
         billingInterval: true,
+        currentPeriodEnd: true,
         showOnSupporterWall: true,
         wallName: true,
         user: { select: { firstName: true } },
       },
     });
-    const supporters = running.filter(
-      (row) => row.plan === PrismaSubscriptionPlan.SUPPORTER,
+    // A one-time payment ends with its months, before the daily job says so
+    const running = rows.filter(
+      (row) =>
+        row.billingInterval !== PrismaBillingInterval.once ||
+        (row.currentPeriodEnd !== null && row.currentPeriodEnd > now),
     );
+    // Whoever pays supports the project, whatever their plan
+    const supporters = running;
 
     const revenue = monthlyRevenueEur(
       running.map((row) => ({
         amountCents: row.amountCents,
-        billingInterval:
-          row.billingInterval === PrismaBillingInterval.year
-            ? BillingInterval.YEAR
-            : row.billingInterval === PrismaBillingInterval.month
-              ? BillingInterval.MONTH
-              : null,
+        billingInterval: row.billingInterval
+          ? INTERVAL_OF[row.billingInterval]
+          : null,
+        billed: row.provider !== null,
+        trialing: row.status === SubscriptionStatus.trialing,
       })),
     );
 

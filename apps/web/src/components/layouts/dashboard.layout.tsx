@@ -27,6 +27,7 @@ import { TemplateLibrarySidebarProvider } from '../calendar/contexts/template-li
 import { TemplateLibrarySidebar } from '../calendar/template-library-sidebar';
 import { calendarCollisionDetection } from '../calendar/utils/link-drop';
 import { ChatBubble, ChatWindow } from '../chatbot';
+import { CoachTrialDialog } from '../coach/coach-trial';
 import {
   DraggableData,
   DraggableType,
@@ -38,6 +39,7 @@ import { AppSidebar } from '../sidebar/app-sidebar';
 import { SportIcon } from '../sport-icon/sport-icon';
 import { AccentThemeSync } from '../supporter-perks/accent-theme';
 import { FeaturePaywallProvider } from '../supporter-perks/feature-paywall-context';
+import { SupportLetter } from '../supporter/support-letter';
 import { YearReviewProvider } from '../year-review/year-review-provider';
 
 interface P {
@@ -216,6 +218,8 @@ export function DashboardLayout({ children }: P) {
                 <FeaturePaywallProvider>
                   <AccentThemeSync />
                   <LayoutContent>{children}</LayoutContent>
+                  <SupportLetter />
+                  <CoachTrialDialog />
                 </FeaturePaywallProvider>
               </YearReviewProvider>
             </FinderProvider>

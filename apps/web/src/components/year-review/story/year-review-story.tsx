@@ -1,11 +1,17 @@
+import { useCurrentSubscription } from '@/api/subscription';
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
+import { purchaseChannel } from '@/utils/capacitor';
+import { hasSupporterPerks } from '@/utils/supporter';
 import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
 import { CSSProperties, PointerEvent, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { YearReviewDto } from '@openathlete/shared';
 
 import { BrandLogoLayers } from '../brand-logo-layers';
 import { storySlides } from '../slides';
+import { YEAR_REVIEW_SUPPORT_SOURCE } from '../slides/support-slide';
 import '../year-review.css';
 import { useStoryPlayer } from './use-story-player';
 
@@ -25,7 +31,32 @@ interface P {
  * a wider screen, with the brand's navy whatever the theme.
  */
 export default function YearReviewStory({ review, onClose }: P) {
-  const slides = useMemo(() => storySlides(review), [review]);
+  const navigate = useNavigate();
+  const { data: subscription } = useCurrentSubscription();
+  // One last slide for whoever can become a Supporter: never without
+  // billing, to someone who has the rights, or in a build that sells nothing
+  const asks =
+    subscription !== undefined &&
+    subscription.billingEnabled &&
+    !hasSupporterPerks(subscription) &&
+    purchaseChannel() !== null;
+  const slides = useMemo(
+    () =>
+      storySlides(
+        review,
+        asks
+          ? {
+              onSupport: () => {
+                onClose();
+                navigate(
+                  `${getPath(['dashboard', 'settings'])}?tab=subscription&source=${YEAR_REVIEW_SUPPORT_SOURCE}`,
+                );
+              },
+            }
+          : {},
+      ),
+    [review, asks, onClose, navigate],
+  );
   const player = useStoryPlayer(slides.length);
   const slide = slides[player.index];
   const root = useRef<HTMLDivElement>(null);

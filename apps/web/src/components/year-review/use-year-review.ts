@@ -32,13 +32,16 @@ export function offeredYearReviewYear(now = new Date()): number | null {
  */
 export function useYearReview() {
   const { space } = useSpaceContext();
-  const { data: athlete } = useGetMyAthleteQuery();
+  const { data: athlete, isLoading: athleteLoading } = useGetMyAthleteQuery();
   const { data: me } = useGetMeQuery();
   const { mutate: updateAccount } = useUpdateAccountMutation();
   const queryClient = useQueryClient();
 
   const year = space === 'ATHLETE' ? offeredYearReviewYear() : null;
-  const { data: review } = useYearReviewQuery(athlete?.athleteId, year);
+  const { data: review, isLoading: reviewLoading } = useYearReviewQuery(
+    athlete?.athleteId,
+    year,
+  );
   const available =
     year !== null &&
     review !== undefined &&
@@ -52,11 +55,25 @@ export function useYearReview() {
     updateAccount({ yearReviewSeen: true });
   }, [me?.yearReviewSeenAt, queryClient, updateAccount, year]);
 
+  const seen = year !== null && isYearReviewSeen(me?.yearReviewSeenAt, year);
   return {
     available,
     year,
     review: available ? review : undefined,
-    seen: year !== null && isYearReviewSeen(me?.yearReviewSeenAt, year),
+    seen,
+    /**
+     * Whether the dashboard announces this review on this visit: what else
+     * would come up over the page waits for 'none', and for another visit
+     * after 'showing'. 'loading' while that is not known yet.
+     */
+    announcement:
+      year === null || seen
+        ? ('none' as const)
+        : available
+          ? ('showing' as const)
+          : athleteLoading || reviewLoading || me === undefined
+            ? ('loading' as const)
+            : ('none' as const),
     markSeen,
   };
 }

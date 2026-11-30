@@ -75,6 +75,8 @@ describe('Supporter badges', () => {
       {} as never,
       { emit: jest.fn() } as never,
       { invalidate: jest.fn() } as never,
+      { stateFor: jest.fn().mockResolvedValue(null) } as never,
+      { enabled: false } as never,
     );
     await expect(
       controller.getSupporterBadges({ userId: VIEWER } as never, {

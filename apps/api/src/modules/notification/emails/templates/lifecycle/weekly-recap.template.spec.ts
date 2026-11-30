@@ -69,7 +69,7 @@ describe('buildWeeklyRecapEmail', () => {
 
   it('compares the load with the week before, and tells the form', () => {
     const { text } = buildWeeklyRecapEmail(props());
-    expect(text).toContain('Charge : 412 TRIMP. 18 % de plus');
+    expect(text).toContain('Charge : 412 TRIMP. 18\u00a0% de plus');
     expect(text).toContain('Forme (CTL): 48');
     expect(text).toContain('Fatigue (ATL): 61');
     expect(text).toContain('Équilibre : fraîcheur (TSB) à -13.');
@@ -127,6 +127,25 @@ describe('buildWeeklyRecapEmail', () => {
     );
     expect(text).toContain('Supporters : 23 sur un objectif de 100.');
     expect(html).toContain('width="23%"');
+  });
+
+  it('shows the share of the costs covered while Supporters are few', () => {
+    const { text, html } = buildWeeklyRecapEmail(
+      props({
+        supporters: {
+          coverage: 41,
+          url: 'https://app.example/dashboard/settings?tab=subscription',
+        },
+      }),
+    );
+    expect(text).toContain(
+      "Les Supporters couvrent 41\u00a0% des frais d'OpenAthlete.",
+    );
+    expect(text).not.toContain('objectif');
+    expect(html).toContain('width="41%"');
+    expect(text).toContain(
+      'https://app.example/dashboard/settings?tab=subscription',
+    );
   });
 
   it('leaves room for one sentence of analysis', () => {

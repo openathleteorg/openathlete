@@ -13,8 +13,8 @@ export function ContentFr() {
         nous développons, et compare les trois du point de vue de
         l'entraîneur&nbsp;: ce que vous payez quand l'effectif grandit, ce dont
         vos athlètes ont besoin, et ce que chacun fait mieux que les autres. Les
-        prix viennent de la page tarifs de chaque éditeur, relevés le 3 novembre
-        2026. Les prix en dollars sont hors taxes, comme les affiche
+        prix viennent de la page tarifs de chaque éditeur, relevés le 27
+        novembre 2026. Les prix en dollars sont hors taxes, comme les affiche
         TrainingPeaks.
       </p>
 
@@ -42,14 +42,13 @@ export function ContentFr() {
       </p>
       <p>
         <strong>OpenAthlete</strong> est gratuit jusqu'à cinq athlètes. Au-delà,
-        l'offre Supporter, à partir de {q('oaYear')} par an, lève la limite,
-        quel que soit l'effectif, et ajoute le Lab, l'accès anticipé aux
-        nouveautés, les outils coach avancés, la création d'un club et l'IA sur
-        nos clés. La synchronisation montre est gratuite pour les athlètes.
-        L'auto-hébergement est gratuit, sans limite. Un club est ouvert par un
-        Supporter, ses membres et entraîneurs le rejoignent gratuitement, et les
-        athlètes qu'un entraîneur suit via un club ne comptent pas dans les
-        cinq.
+        l'offre Coach coûte {q('oaCoachYear')} par an jusqu'à 15 athlètes et
+        l'offre Coach Pro {q('oaCoachProYear')} par an sans limite d'athlètes,
+        avec les outils coach avancés et l'IA sur nos clés. Créer un club est
+        gratuit jusqu'à 30 athlètes. La synchronisation montre est gratuite pour
+        les athlètes. L'auto-hébergement est gratuit, sans limite. Les membres
+        et entraîneurs d'un club le rejoignent gratuitement, et les athlètes
+        qu'un entraîneur suit via un club ne comptent pas dans les cinq.
       </p>
 
       <table>
@@ -72,26 +71,26 @@ export function ContentFr() {
             <td>10</td>
             <td>{coachYear('trainingpeaks', 10)}</td>
             <td>{coachYear('nolio', 10)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
           <tr>
             <td>25</td>
             <td>{coachYear('trainingpeaks', 25)}</td>
             <td>{coachYear('nolio', 25)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
           <tr>
             <td>30</td>
             <td>{coachYear('trainingpeaks', 30)}</td>
             <td>{coachYear('nolio', 30)} (Pro)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
         </tbody>
       </table>
       <p>
         Coût annuel pour un entraîneur, aux prix publics&nbsp;: facturation
-        mensuelle pour Nolio et TrainingPeaks, le plus petit montant Supporter
-        annuel pour OpenAthlete. Prix relevés le 3 novembre 2026. La colonne
+        mensuelle pour Nolio et TrainingPeaks, le prix annuel de Coach ou de
+        Coach Pro pour OpenAthlete. Prix relevés le 27 novembre 2026. La colonne
         TrainingPeaks suppose que l'entraîneur paie le Premium de chaque
         athlète&nbsp;; si vos athlètes le paient déjà, votre facture est bien
         plus basse.
@@ -130,9 +129,9 @@ export function ContentFr() {
         ainsi que les douleurs signalées arrivent dans un journal des blessures
         et sur votre tableau de bord. Via le serveur MCP, Claude ou ChatGPT
         peuvent lire l'entraînement d'un athlète et planifier jusqu'à 60 séances
-        dans son calendrier. Un club est ouvert par un Supporter et ses membres
-        le rejoignent gratuitement, sans limite d'athlètes&nbsp;: des groupes
-        avec leurs entraîneurs, une bibliothèque partagée, des séances de club
+        dans son calendrier. Créer un club est gratuit jusqu'à 30 athlètes et
+        ses membres le rejoignent gratuitement&nbsp;: des groupes avec leurs
+        entraîneurs, une bibliothèque partagée, des séances de club
         hebdomadaires auxquelles les athlètes répondent, et une séance, une
         journée ou une semaine copiée à tout un groupe, adaptée aux zones de
         chacun. Le code est sous AGPL-3.0&nbsp;: un club peut aussi héberger sa
@@ -164,16 +163,16 @@ export function ContentFr() {
         Forerunner, une COROS Pace et une Suunto&nbsp;: TrainingPeaks est ici le
         plus cher, sauf si les athlètes paient leur propre Premium. Nolio
         Classic et OpenAthlete font tous deux le travail&nbsp;; la différence se
-        joue entre {coachYear('nolio', 12)} et {q('oaYear')} par an, l'IA d'un
-        côté et des applications mobiles plus abouties de l'autre.
+        joue entre {coachYear('nolio', 12)} et {q('oaCoachYear')} par an, l'IA
+        d'un côté et des applications mobiles plus abouties de l'autre.
       </p>
       <p>
         Un club avec trois entraîneurs et soixante licenciés&nbsp;: s'ils
         veulent un partenaire fédéral et une vidéothèque d'exercices, les offres
         club de Nolio sont les plus adaptées. Sinon, un club OpenAthlete fait le
-        travail, ouvert par un Supporter et gratuit pour les autres entraîneurs
-        et les licenciés, avec les groupes, une bibliothèque partagée et la
-        piste du mardi déjà dans le calendrier de chaque licencié. Une instance
+        travail, gratuit jusqu'à 30 athlètes puis {q('oaClubYear')} par an pour
+        tout le club, avec les groupes, une bibliothèque partagée et la piste du
+        mardi déjà dans le calendrier de chaque licencié. Une instance
         auto-hébergée reste une option si quelqu'un au club veut bien gérer un
         serveur.
       </p>

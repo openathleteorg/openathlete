@@ -1,0 +1,427 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { type Root, createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { BillingInterval, Offer } from '@openathlete/shared';
+
+import { CoachOffer } from '../paywall/coach-offer';
+import {
+  CoachLimitNotice,
+  CoachTrialButton,
+  CoachTrialDialog,
+} from './coach-trial';
+import { MigrationHelp } from './migration-help';
+
+type Trial = { status: string; endsAt: Date | null; unseen: boolean };
+
+const mocks = vi.hoisted(() => ({
+  channel: vi.fn<() => 'stripe' | 'app-store' | 'play-store' | null>(
+    () => 'stripe',
+  ),
+  subscription: {} as Record<string, unknown>,
+  checkout: vi.fn(),
+  startTrial: vi.fn(),
+  markSeen: vi.fn(),
+  toast: { error: vi.fn(), success: vi.fn() },
+  capture: vi.fn(),
+  announcement: 'none',
+}));
+
+vi.mock('@/api/subscription', () => ({
+  useCurrentSubscription: () => ({ data: mocks.subscription }),
+  useCreateCheckout: () => ({ mutateAsync: mocks.checkout, isPending: false }),
+  useStartCoachTrial: () => ({
+    mutateAsync: mocks.startTrial,
+    isPending: false,
+  }),
+  useMarkCoachTrialSeen: () => ({ mutate: mocks.markSeen }),
+}));
+vi.mock('@/utils/capacitor', () => ({ purchaseChannel: mocks.channel }));
+vi.mock('../year-review/year-review-context', () => ({
+  useYearReviewContext: () => ({ announcement: mocks.announcement }),
+}));
+vi.mock('posthog-js/react', () => ({
+  usePostHog: () => ({ capture: mocks.capture }),
+}));
+vi.mock('sonner', () => ({ toast: mocks.toast }));
+vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
+vi.mock('@/paraglide/messages', () => ({
+  m: new Proxy(
+    {},
+    {
+      // Each message as its key and its parameters: "key{a:1}"
+      get: (_, key: string) => (params?: Record<string, unknown>) =>
+        params ? `${key}${JSON.stringify(params)}` : key,
+    },
+  ),
+}));
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+async function render(node: React.ReactNode) {
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root.render(<MemoryRouter>{node}</MemoryRouter>));
+}
+
+const coaching = (trial: Partial<Trial> = {}, over: object = {}) => ({
+  athletes: 5,
+  legacy: false,
+  plansAvailable: true,
+  trial: { status: 'available', endsAt: null, unseen: false, ...trial },
+  ...over,
+});
+
+/** A free coach on an instance that sells subscriptions */
+const free = (over: object = {}) => ({
+  plan: 'FREE',
+  status: 'active',
+  entitled: true,
+  provider: null,
+  billingInterval: null,
+  maxAthletes: 5,
+  termsAtCheckout: false,
+  coaching: coaching(),
+  ...over,
+});
+
+const click = (selector: string) =>
+  act(async () => {
+    (document.body.querySelector(selector) as HTMLElement).click();
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.channel.mockReturnValue('stripe');
+  mocks.subscription = free();
+  mocks.announcement = 'none';
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.innerHTML = '';
+});
+
+describe('MigrationHelp', () => {
+  it('offers help to move on the web, by email', async () => {
+    await render(<MigrationHelp />);
+    expect(
+      container.querySelector('[data-migration-help] a')?.getAttribute('href'),
+    ).toMatch(
+      /^mailto:contact@openathlete\.org\?subject=coach_migration_help_subject/,
+    );
+  });
+
+  it.each(['app-store', 'play-store'] as const)(
+    'says nothing of moving in the %s app',
+    async (channel) => {
+      mocks.channel.mockReturnValue(channel);
+      await render(<MigrationHelp />);
+      expect(container.textContent).toBe('');
+    },
+  );
+});
+
+describe('CoachOffer', () => {
+  it('says that nothing is charged before the end of a running trial', async () => {
+    const endsAt = new Date(Date.now() + 20 * 86_400_000);
+    mocks.subscription = free({
+      maxAthletes: 15,
+      coaching: coaching({ status: 'running', endsAt }),
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(
+      container.querySelector('[data-coach-no-charge]')?.textContent,
+    ).toMatch(/^coach_offer_no_charge_until\{"date":".+"\}$/);
+  });
+
+  it('says nothing of it when the trial ends too soon for Stripe to wait', async () => {
+    mocks.subscription = free({
+      maxAthletes: 15,
+      coaching: coaching({
+        status: 'running',
+        endsAt: new Date(Date.now() + 24 * 3_600_000),
+      }),
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.querySelector('[data-coach-no-charge]')).toBeNull();
+  });
+
+  it('shows Coach then Coach Pro at the prices of the offers table', async () => {
+    await render(<CoachOffer analyticsSource="test" />);
+    const plans = [...container.querySelectorAll('[data-coach-plan]')];
+    expect(plans.map((plan) => plan.getAttribute('data-coach-plan'))).toEqual([
+      Offer.COACH,
+      Offer.COACH_PRO,
+    ]);
+    // Yearly first
+    expect(plans[0].textContent).toContain(
+      'supporter_price_year{"price":"120"}',
+    );
+    expect(plans[1].textContent).toContain(
+      'supporter_price_year{"price":"290"}',
+    );
+    expect(plans[0].textContent).toContain('coach_plan_coach_hint{"count":15}');
+    // Help to move, by email: no public discount
+    const help = container.querySelector('[data-migration-help] a');
+    expect(help?.textContent).toBe('coach_migration_help');
+    expect(help?.getAttribute('href')).toMatch(
+      /^mailto:contact@openathlete\.org\?subject=/,
+    );
+    expect(container.textContent).not.toMatch(/MIGRATION|-50/);
+  });
+
+  it('asks for the terms, then sends the chosen offer to checkout', async () => {
+    mocks.checkout.mockResolvedValue({ url: '#paid' });
+    await render(<CoachOffer analyticsSource="athlete_limit" />);
+    await click('[data-coach-subscribe]');
+    expect(mocks.checkout).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('supporter_terms_required');
+
+    await click('#coach-terms');
+    await click(`[data-coach-plan="${Offer.COACH_PRO}"]`);
+    await click('[data-coach-subscribe]');
+    expect(mocks.checkout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        offer: Offer.COACH_PRO,
+        interval: BillingInterval.YEAR,
+        acceptTerms: true,
+        source: 'athlete_limit',
+      }),
+    );
+  });
+
+  it('tells a Stripe subscriber the change is immediate and prorated', async () => {
+    mocks.subscription = free({
+      plan: 'COACH',
+      provider: 'stripe',
+      billingInterval: 'year',
+      maxAthletes: 15,
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.textContent).toContain('coach_offer_change_note');
+    expect(container.querySelector('[data-migration-help]')).toBeNull();
+    // Their own plan is marked, and the next one up is chosen
+    expect(
+      container.querySelector(`[data-coach-plan="${Offer.COACH}"]`)
+        ?.textContent,
+    ).toContain('coach_offer_current');
+    expect(
+      container
+        .querySelector(`[data-coach-plan="${Offer.COACH_PRO}"]`)
+        ?.getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
+  it('tells a coach who paid during the trial that a change charges nothing yet', async () => {
+    const trialEnd = new Date(Date.now() + 20 * 86_400_000).toISOString();
+    mocks.subscription = free({
+      plan: 'COACH',
+      status: 'trialing',
+      provider: 'stripe',
+      billingInterval: 'year',
+      currentPeriodEnd: trialEnd,
+      maxAthletes: 15,
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.textContent).toContain('coach_offer_change_note_trial');
+    expect(container.textContent).not.toContain('coach_offer_change_note"');
+    expect(container.textContent).toContain('coach_terms_consent_trial');
+    expect(container.textContent).not.toContain('supporter_terms_consent');
+    expect(
+      container.querySelector('[data-coach-no-charge]')?.textContent,
+    ).toMatch(/^coach_offer_no_charge_until/);
+  });
+
+  it('sells nothing to someone a store bills, or before Stripe has the prices', async () => {
+    mocks.subscription = free({
+      plan: 'SUPPORTER',
+      provider: 'apple',
+      billingInterval: 'year',
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.textContent).toContain('coach_offer_store_note');
+    expect(container.querySelector('[data-coach-subscribe]')).toBeNull();
+    act(() => root.unmount());
+
+    mocks.subscription = free({
+      coaching: coaching({}, { plansAvailable: false }),
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.textContent).toContain('coach_offer_unavailable');
+    expect(container.querySelector('[data-coach-subscribe]')).toBeNull();
+  });
+});
+
+describe('CoachTrialButton', () => {
+  it('starts the trial and says until when', async () => {
+    mocks.startTrial.mockResolvedValue({
+      coaching: coaching({
+        status: 'running',
+        endsAt: new Date('2027-02-14T10:00:00Z'),
+      }),
+    });
+    await render(<CoachTrialButton source="test" />);
+    expect(container.textContent).toContain('coach_trial_cta{"days":30}');
+    await click('[data-coach-trial-cta] button');
+    expect(mocks.startTrial).toHaveBeenCalledTimes(1);
+    expect(mocks.toast.success).toHaveBeenCalledWith(
+      expect.stringContaining('coach_trial_started_toast'),
+    );
+  });
+
+  it.each([
+    ['a trial already used', free({ coaching: coaching({ status: 'over' }) })],
+    [
+      'a subscription from before the plans',
+      free({ coaching: coaching({}, { legacy: true }) }),
+    ],
+    ['a coach plan', free({ plan: 'COACH' })],
+    ['an instance that sells nothing', free({ coaching: null })],
+  ])('is not offered with %s', async (_, subscription) => {
+    mocks.subscription = subscription;
+    await render(<CoachTrialButton source="test" />);
+    expect(container.textContent).toBe('');
+  });
+
+  it('is not offered in the mobile apps, which do not sell the plan', async () => {
+    for (const channel of ['app-store', 'play-store', null] as const) {
+      mocks.channel.mockReturnValue(channel);
+      await render(<CoachTrialButton source="test" />);
+      expect(container.textContent).toBe('');
+      act(() => root.unmount());
+    }
+    await render(<CoachTrialButton source="test" />);
+  });
+});
+
+describe('CoachLimitNotice', () => {
+  it('counts the free athletes from four, with the trial to try', async () => {
+    mocks.subscription = free({ coaching: coaching({}, { athletes: 3 }) });
+    await render(<CoachLimitNotice />);
+    expect(container.textContent).toBe('');
+    act(() => root.unmount());
+
+    mocks.subscription = free({ coaching: coaching({}, { athletes: 4 }) });
+    await render(<CoachLimitNotice />);
+    expect(container.textContent).toContain(
+      'coach_free_counter{"count":4,"max":5}',
+    );
+    expect(container.querySelector('[data-coach-trial-cta]')).not.toBeNull();
+  });
+
+  it('counts the real number of athletes kept after the trial, with the plans', async () => {
+    mocks.subscription = free({
+      coaching: coaching(
+        { status: 'over', endsAt: new Date(Date.now() - 86_400_000) },
+        { athletes: 12 },
+      ),
+    });
+    await render(<CoachLimitNotice />);
+    expect(container.textContent).toContain(
+      'coach_free_counter_over{"count":12,"max":5}',
+    );
+    expect(container.textContent).not.toContain('5/5');
+    expect(container.querySelector('a')?.textContent).toBe(
+      'coach_trial_see_plans',
+    );
+  });
+
+  it('says nothing to a coach whose plan covers them', async () => {
+    mocks.subscription = free({ plan: 'COACH', maxAthletes: 15 });
+    await render(<CoachLimitNotice />);
+    expect(container.textContent).toBe('');
+    act(() => root.unmount());
+    mocks.subscription = free({ maxAthletes: null });
+    await render(<CoachLimitNotice />);
+    expect(container.textContent).toBe('');
+  });
+
+  it('announces the end of the trial in its last five days only', async () => {
+    const endsIn = (days: number) =>
+      free({
+        maxAthletes: 15,
+        coaching: coaching({
+          status: 'running',
+          endsAt: new Date(Date.now() + days * 86_400_000),
+        }),
+      });
+    mocks.subscription = endsIn(12);
+    await render(<CoachLimitNotice />);
+    expect(container.querySelector('[data-coach-trial-banner]')).toBeNull();
+    act(() => root.unmount());
+
+    mocks.subscription = endsIn(4);
+    await render(<CoachLimitNotice />);
+    const banner = container.querySelector('[data-coach-trial-banner]');
+    expect(banner?.textContent).toContain('coach_trial_banner');
+    expect(banner?.textContent).toContain('coach_trial_see_plans');
+    act(() => root.unmount());
+
+    // The iOS app says when it ends, and points to no plan
+    mocks.channel.mockReturnValue('app-store');
+    await render(<CoachLimitNotice />);
+    expect(container.textContent).toContain('coach_trial_banner');
+    expect(container.textContent).not.toContain('coach_trial_see_plans');
+  });
+});
+
+describe('CoachTrialDialog', () => {
+  const started = (athletes = 6) =>
+    free({
+      maxAthletes: 15,
+      coaching: coaching(
+        { status: 'running', endsAt: new Date(), unseen: true },
+        { athletes },
+      ),
+    });
+
+  it('tells the coach once that the trial started, and records it', async () => {
+    mocks.subscription = started();
+    await render(<CoachTrialDialog />);
+    const dialog = document.body.querySelector('[data-coach-trial-dialog]');
+    expect(dialog?.textContent).toContain('coach_trial_modal_title{"count":6}');
+    expect(dialog?.textContent).toContain(
+      'coach_trial_modal_body{"free":5,"days":30}',
+    );
+    expect(dialog?.textContent).toContain('coach_migration_help');
+    expect(dialog?.textContent).toContain('coach_trial_see_plans');
+    expect(mocks.markSeen).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing when there is nothing to tell', async () => {
+    await render(<CoachTrialDialog />);
+    expect(document.body.querySelector('[data-coach-trial-dialog]')).toBeNull();
+    expect(mocks.markSeen).not.toHaveBeenCalled();
+  });
+
+  it('waits while the year review is announced', async () => {
+    mocks.subscription = started();
+    mocks.announcement = 'showing';
+    await render(<CoachTrialDialog />);
+    expect(document.body.querySelector('[data-coach-trial-dialog]')).toBeNull();
+    expect(mocks.markSeen).not.toHaveBeenCalled();
+  });
+
+  it('names no plan to buy in the mobile apps', async () => {
+    mocks.channel.mockReturnValue('play-store');
+    mocks.subscription = started(5);
+    await render(<CoachTrialDialog />);
+    const text =
+      document.body.querySelector('[data-coach-trial-dialog]')?.textContent ??
+      '';
+    expect(text).toContain('coach_trial_modal_title_generic');
+    expect(text).toContain('coach_trial_modal_body_plain');
+    expect(text).not.toContain('coach_trial_see_plans');
+    expect(text).not.toContain('coach_migration_help');
+    expect(text).not.toContain('coach_offer_perk');
+  });
+});

@@ -71,6 +71,11 @@ model User {
   /// When the app last showed a Supporter mention in context (race, year
   /// review, AI preview), so they stay rare
   supporterNudgeSeenAt DateTime?     @map("supporter_nudge_seen_at")
+  /// When the user closed the banner of a support campaign: it comes back
+  /// once, for the campaign's last days
+  supportCampaignDismissedAt DateTime? @map("support_campaign_dismissed_at")
+  /// When the app showed the letter of a support campaign, once a campaign
+  supportLetterSeenAt        DateTime? @map("support_letter_seen_at")
   /// When the user opened or put off the year review: the dashboard stops
   /// announcing that year's review, on every device
   yearReviewSeenAt     DateTime?     @map("year_review_seen_at")
@@ -121,6 +126,7 @@ model User {
   questionnaires            Questionnaire[]
   storedFiles               StoredFile[]
   subscription              Subscription?
+  supporterPayments         SupporterPayment[]
   mcpGrants                 McpGrant[]
   oauthCodes                OAuthAuthorizationCode[]
   lifecycleEmails           LifecycleEmail[]

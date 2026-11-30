@@ -119,7 +119,9 @@ describe('featureAccess', () => {
       return { supporterPerks, coachTools };
     };
     expect(perks(Offer.FREE)).toEqual(FREE);
-    expect(perks(Offer.SUPPORTER)).toEqual(SUPPORTER);
+    // Supporter is the athlete's offer: the coach tools are Coach's
+    expect(perks(Offer.SUPPORTER)).toEqual(SEAT);
+    // ...which founders had, and keep
     expect(perks(Offer.SUPPORTER, true)).toEqual(SUPPORTER);
     expect(perks(Offer.COACH)).toEqual(SUPPORTER);
     expect(perks(Offer.COACH_PRO)).toEqual(SUPPORTER);

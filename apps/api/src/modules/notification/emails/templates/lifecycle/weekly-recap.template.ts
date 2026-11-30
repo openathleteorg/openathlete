@@ -7,7 +7,6 @@ import {
   heading,
   note,
   paragraph,
-  progress,
   signature,
   stats,
   subheading,
@@ -22,6 +21,7 @@ import {
 } from '../../core/format';
 import { renderEmail } from '../../core/layout';
 import { LifecycleEmail, LifecycleEmailProps, greeting } from './common';
+import { SupporterLine, supporterBar } from './supporter-bar';
 
 type FormStatus = 'fatigue' | 'balanced' | 'fresh';
 type Trend = 'up' | 'down' | 'stable';
@@ -48,13 +48,13 @@ const translations = {
     doneOf: (done: string, planned: string) => `${done} sur ${planned}`,
     nothingDone: 'Aucune séance enregistrée la semaine passée.',
     load: (trimp: string) => `Charge : ${trimp} TRIMP.`,
-    more: (pct: string) => `${pct} % de plus que la semaine d'avant.`,
-    less: (pct: string) => `${pct} % de moins que la semaine d'avant.`,
+    more: (pct: string) => `${pct}\u00a0% de plus que la semaine d'avant.`,
+    less: (pct: string) => `${pct}\u00a0% de moins que la semaine d'avant.`,
     same: 'Autant que la semaine d’avant, à peu de chose près.',
     timeMore: (pct: string) =>
-      `${pct} % de temps d’entraînement en plus que la semaine d'avant.`,
+      `${pct}\u00a0% de temps d’entraînement en plus que la semaine d'avant.`,
     timeLess: (pct: string) =>
-      `${pct} % de temps d’entraînement en moins que la semaine d'avant.`,
+      `${pct}\u00a0% de temps d’entraînement en moins que la semaine d'avant.`,
     form: 'Ta forme',
     fitness: 'Forme (CTL)',
     fatigue: 'Fatigue (ATL)',
@@ -79,9 +79,6 @@ const translations = {
     see: 'Voir ma semaine',
     plan: 'Planifie ta semaine',
     garmin: "Analyses issues en partie de données d'appareils Garmin.",
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete vit sans pub ni investisseur, grâce à ses Supporters : ${n} sur un objectif de ${goal}.`,
-    supportersLink: 'En savoir plus',
   },
   EN: {
     subject: (figure: string) => `Your week: ${figure}`,
@@ -132,9 +129,6 @@ const translations = {
     see: 'See my week',
     plan: 'Plan your week',
     garmin: 'Insights derived in part from Garmin device-sourced data.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete runs without ads or investors, thanks to its Supporters: ${n} out of a goal of ${goal}.`,
-    supportersLink: 'Learn more',
   },
   IT: {
     subject: (figure: string) => `La tua settimana: ${figure}`,
@@ -186,9 +180,6 @@ const translations = {
     see: 'Vedi la mia settimana',
     plan: 'Pianifica la tua settimana',
     garmin: 'Analisi derivate in parte da dati di dispositivi Garmin.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete vive senza pubblicità né investitori, grazie ai suoi Supporter: ${n} su un obiettivo di ${goal}.`,
-    supportersLink: 'Scopri di più',
   },
   ES: {
     subject: (figure: string) => `Tu semana: ${figure}`,
@@ -209,13 +200,13 @@ const translations = {
     doneOf: (done: string, planned: string) => `${done} de ${planned}`,
     nothingDone: 'Ninguna sesión registrada la semana pasada.',
     load: (trimp: string) => `Carga: ${trimp} TRIMP.`,
-    more: (pct: string) => `Un ${pct} % más que la semana anterior.`,
-    less: (pct: string) => `Un ${pct} % menos que la semana anterior.`,
+    more: (pct: string) => `Un ${pct}\u00a0% más que la semana anterior.`,
+    less: (pct: string) => `Un ${pct}\u00a0% menos que la semana anterior.`,
     same: 'Más o menos como la semana anterior.',
     timeMore: (pct: string) =>
-      `Un ${pct} % más de tiempo de entrenamiento que la semana anterior.`,
+      `Un ${pct}\u00a0% más de tiempo de entrenamiento que la semana anterior.`,
     timeLess: (pct: string) =>
-      `Un ${pct} % menos de tiempo de entrenamiento que la semana anterior.`,
+      `Un ${pct}\u00a0% menos de tiempo de entrenamiento que la semana anterior.`,
     form: 'Tu forma',
     fitness: 'Forma física (CTL)',
     fatigue: 'Fatiga (ATL)',
@@ -240,9 +231,6 @@ const translations = {
     see: 'Ver mi semana',
     plan: 'Planifica tu semana',
     garmin: 'Análisis derivados en parte de datos de dispositivos Garmin.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete vive sin publicidad ni inversores, gracias a sus Supporters: ${n} de un objetivo de ${goal}.`,
-    supportersLink: 'Saber más',
   },
   PT_BR: {
     subject: (figure: string) => `Sua semana: ${figure}`,
@@ -293,9 +281,6 @@ const translations = {
     see: 'Ver minha semana',
     plan: 'Planeje sua semana',
     garmin: 'Análises derivadas em parte de dados de dispositivos Garmin.',
-    supporters: (n: string, goal: string) =>
-      `O OpenAthlete vive sem anúncios nem investidores, graças aos seus Supporters: ${n} de uma meta de ${goal}.`,
-    supportersLink: 'Saiba mais',
   },
   DE: {
     subject: (figure: string) => `Deine Woche: ${figure}`,
@@ -316,13 +301,13 @@ const translations = {
     doneOf: (done: string, planned: string) => `${done} von ${planned}`,
     nothingDone: 'Letzte Woche wurde keine Einheit aufgezeichnet.',
     load: (trimp: string) => `Belastung: ${trimp} TRIMP.`,
-    more: (pct: string) => `${pct} % mehr als in der Woche davor.`,
-    less: (pct: string) => `${pct} % weniger als in der Woche davor.`,
+    more: (pct: string) => `${pct}\u00a0% mehr als in der Woche davor.`,
+    less: (pct: string) => `${pct}\u00a0% weniger als in der Woche davor.`,
     same: 'Ungefähr so viel wie in der Woche davor.',
     timeMore: (pct: string) =>
-      `${pct} % mehr Trainingszeit als in der Woche davor.`,
+      `${pct}\u00a0% mehr Trainingszeit als in der Woche davor.`,
     timeLess: (pct: string) =>
-      `${pct} % weniger Trainingszeit als in der Woche davor.`,
+      `${pct}\u00a0% weniger Trainingszeit als in der Woche davor.`,
     form: 'Deine Form',
     fitness: 'Fitness (CTL)',
     fatigue: 'Ermüdung (ATL)',
@@ -347,9 +332,6 @@ const translations = {
     see: 'Meine Woche ansehen',
     plan: 'Plane deine Woche',
     garmin: 'Erkenntnisse teilweise aus Daten von Garmin-Geräten abgeleitet.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete lebt ohne Werbung und ohne Investoren, dank seiner Supporter: ${n} von einem Ziel von ${goal}.`,
-    supportersLink: 'Mehr erfahren',
   },
   PL: {
     subject: (figure: string) => `Twój tydzień: ${figure}`,
@@ -371,13 +353,13 @@ const translations = {
     doneOf: (done: string, planned: string) => `${done} z ${planned}`,
     nothingDone: 'W zeszłym tygodniu nie zarejestrowano żadnego treningu.',
     load: (trimp: string) => `Obciążenie: ${trimp} TRIMP.`,
-    more: (pct: string) => `O ${pct} % więcej niż tydzień wcześniej.`,
-    less: (pct: string) => `O ${pct} % mniej niż tydzień wcześniej.`,
+    more: (pct: string) => `O ${pct}\u00a0% więcej niż tydzień wcześniej.`,
+    less: (pct: string) => `O ${pct}\u00a0% mniej niż tydzień wcześniej.`,
     same: 'Mniej więcej tyle samo co tydzień wcześniej.',
     timeMore: (pct: string) =>
-      `O ${pct} % więcej czasu treningu niż tydzień wcześniej.`,
+      `O ${pct}\u00a0% więcej czasu treningu niż tydzień wcześniej.`,
     timeLess: (pct: string) =>
-      `O ${pct} % mniej czasu treningu niż tydzień wcześniej.`,
+      `O ${pct}\u00a0% mniej czasu treningu niż tydzień wcześniej.`,
     form: 'Twoja forma',
     fitness: 'Kondycja (CTL)',
     fatigue: 'Zmęczenie (ATL)',
@@ -402,9 +384,6 @@ const translations = {
     see: 'Zobacz mój tydzień',
     plan: 'Zaplanuj swój tydzień',
     garmin: 'Analizy oparte częściowo na danych z urządzeń Garmin.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete działa bez reklam i inwestorów, dzięki swoim Supporterom: ${n} przy celu ${goal}.`,
-    supportersLink: 'Dowiedz się więcej',
   },
   NL: {
     subject: (figure: string) => `Je week: ${figure}`,
@@ -454,9 +433,6 @@ const translations = {
     see: 'Mijn week bekijken',
     plan: 'Plan je week',
     garmin: 'Inzichten deels afgeleid van gegevens van Garmin-apparaten.',
-    supporters: (n: string, goal: string) =>
-      `OpenAthlete draait zonder advertenties of investeerders, dankzij zijn Supporters: ${n} van een doel van ${goal}.`,
-    supportersLink: 'Meer weten',
   },
 } satisfies Record<EmailLanguage, unknown>;
 
@@ -507,7 +483,7 @@ export interface WeeklyRecapProps extends LifecycleEmailProps {
   /** Garmin data feeds the figures: its attribution is required */
   garmin: boolean;
   /** The Supporter bar, for non-Supporters who asked for news, some weeks */
-  supporters: { count: number; goal: number; url: string } | null;
+  supporters: SupporterLine | null;
   /**
    * One sentence of AI analysis, for Supporters, on its own budget. Not
    * built yet; it must never read Strava data (Strava's API terms).
@@ -640,18 +616,7 @@ export function buildWeeklyRecapEmail(props: WeeklyRecapProps): LifecycleEmail {
   const footBlocks: Block[] = [];
   if (props.garmin) footBlocks.push(note(t.garmin));
   if (props.supporters) {
-    const { count, goal, url } = props.supporters;
-    footBlocks.push(
-      progress({
-        value: count,
-        goal,
-        caption: t.supporters(
-          formatNumber(language, count),
-          formatNumber(language, goal),
-        ),
-      }),
-      note({ href: url, label: t.supportersLink }),
-    );
+    footBlocks.push(...supporterBar(language, props.supporters));
   }
 
   return {

@@ -38,7 +38,6 @@ import {
 import { JwtUser } from 'src/modules/auth/decorators';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { UserTypeGuard } from 'src/modules/auth/guards';
-import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { ClubSessionService } from './club-session.service';
 
@@ -47,10 +46,7 @@ import { ClubSessionService } from './club-session.service';
 @UseGuards(AuthGuard('jwt'), UserTypeGuard)
 @Controller()
 export class ClubSessionController {
-  constructor(
-    private readonly sessions: ClubSessionService,
-    private readonly features: FeatureAccessService,
-  ) {}
+  constructor(private readonly sessions: ClubSessionService) {}
 
   @Get('club/:clubId/sessions')
   @ApiOperation({
@@ -79,9 +75,6 @@ export class ClubSessionController {
     @Body(new ZodValidationPipe(createClubSessionDtoSchema))
     body: CreateClubSessionDto,
   ): Promise<ClubSessionDto> {
-    // Sessions already planned keep landing in calendars; new ones and
-    // changes need a Supporter owner
-    await this.features.assertClubOpen(params.clubId);
     return this.sessions.create(user, params.clubId, body);
   }
 
@@ -99,7 +92,6 @@ export class ClubSessionController {
     @Body(new ZodValidationPipe(createClubSessionDtoSchema))
     body: CreateClubSessionDto,
   ): Promise<ClubSessionDto> {
-    await this.features.assertClubOpen(params.clubId);
     return this.sessions.update(
       user,
       params.clubId,

@@ -27,7 +27,7 @@ export function ContentDe() {
         Dieser Beitrag vergleicht vier Alternativen danach, was sie kosten und
         was sie können: intervals.icu, Nolio, Final Surge und OpenAthlete, das
         wir entwickeln. Die Preise stammen von den Preisseiten der jeweiligen
-        Anbieter, geprüft am 03.11.2026. Preise in US-Dollar verstehen sich ohne
+        Anbieter, geprüft am 27.11.2026. Preise in US-Dollar verstehen sich ohne
         Steuern, so wie die Anbieter sie angeben.
       </p>
 
@@ -118,15 +118,15 @@ export function ContentDe() {
         Kalender, Workout-Builder, geplante Workouts an Garmin, Suunto und
         COROS, Trainingsbelastung und Coaching für bis zu fünf Athleten. Der
         optionale Supporter-Tarif (ab {q('oaMonth')} im Monat oder {q('oaYear')}{' '}
-        im Jahr) finanziert das Projekt und bringt das Lab, früheren Zugang zu
-        neuen Funktionen, die erweiterten Coach-Werkzeuge und Vereine, KI über
-        unsere Schlüssel und unbegrenzt viele betreute Athleten. Der Code steht
-        unter AGPL-3.0, du kannst ihn also auch kostenlos und ohne
-        Einschränkungen auf deinem eigenen Server betreiben. Einen Verein
-        eröffnet ein Supporter, Mitglieder treten kostenlos bei, ohne
-        Athletenlimit: Gruppen mit eigenen Coaches, eine gemeinsame
-        Workout-Bibliothek, wöchentliche Vereinseinheiten und Pläne, die auf
-        eine ganze Gruppe kopiert werden.
+        im Jahr) finanziert das Projekt und bringt KI über unsere Schlüssel, das
+        Lab und früheren Zugang zu neuen Funktionen. Bei mehr als fünf Athleten
+        zahlt ein Coach einen Pauschalpreis: {q('oaCoachYear')} im Jahr für bis
+        zu 15 Athleten, {q('oaCoachProYear')} im Jahr ohne Athletenlimit. Der
+        Code steht unter AGPL-3.0, du kannst ihn also auch kostenlos und ohne
+        Einschränkungen auf deinem eigenen Server betreiben. Ein Verein ist für
+        bis zu 30 Athleten kostenlos, Mitglieder treten kostenlos bei: Gruppen
+        mit eigenen Coaches, eine gemeinsame Workout-Bibliothek, wöchentliche
+        Vereinseinheiten und Pläne, die auf eine ganze Gruppe kopiert werden.
       </p>
       <p>
         Die Trainingsbelastung ist Banister-TRIMP auf Basis der Herzfrequenz,
@@ -143,7 +143,6 @@ export function ContentDe() {
         Indoor-Trainings-App, keine Vereinsabrechnung, und die Leistungsanalyse
         ist weniger tief als bei intervals.icu. Workouts können nicht an
         Polar-Uhren gehen, weil die API von Polar nur Lesezugriff erlaubt.
-        Einheiten gibt es nur metrisch.
       </p>
 
       <h2>Die Zahlen im Überblick</h2>
@@ -179,12 +178,12 @@ export function ContentDe() {
           <tr>
             <td>OpenAthlete</td>
             <td>Kostenlos</td>
-            <td>{q('oaYear')} (Supporter)</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
         </tbody>
       </table>
       <p>
-        Listenpreise geprüft am 03.11.2026. Anbieter ändern sie; schau auf ihren
+        Listenpreise geprüft am 27.11.2026. Anbieter ändern sie; schau auf ihren
         Seiten nach, bevor du dich entscheidest.
       </p>
 

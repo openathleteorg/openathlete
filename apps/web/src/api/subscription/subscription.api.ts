@@ -1,11 +1,14 @@
 import client, { routes } from '@/utils/axios';
+import { setPlayStoreEnabled } from '@/utils/capacitor';
 
 import {
   AppleAccountTokenDto,
+  AppleTransactionDto,
   CheckoutSessionResponseDto,
   CreateCheckoutSessionDto,
   CurrentSubscriptionDto,
   CustomerPortalResponseDto,
+  GooglePurchaseDto,
   InvoiceDto,
   SupporterBadgesDto,
   SupporterCountDto,
@@ -17,6 +20,8 @@ export class SubscriptionAPI {
     const res = await client.get<CurrentSubscriptionDto>(
       routes.subscription.current,
     );
+    // The Android app sells only when the instance can check its purchases
+    setPlayStoreEnabled(Boolean(res.data.playStoreEnabled));
     return res.data;
   }
 
@@ -68,6 +73,19 @@ export class SubscriptionAPI {
     return res.data;
   }
 
+  /** Starts the Coach trial: 30 days, free, without a card, once */
+  static async startCoachTrial(): Promise<CurrentSubscriptionDto> {
+    const res = await client.post<CurrentSubscriptionDto>(
+      routes.subscription.coachTrial,
+    );
+    return res.data;
+  }
+
+  /** The coach was told of the trial that started on its own */
+  static async markCoachTrialSeen(): Promise<void> {
+    await client.post(routes.subscription.coachTrialSeen);
+  }
+
   static async cancelSubscription(): Promise<{ success: boolean }> {
     const res = await client.post<{ success: boolean }>(
       routes.subscription.cancel,
@@ -109,11 +127,35 @@ export class SubscriptionAPI {
   /** Records a StoreKit purchase or restore, signed by the App Store */
   static async recordAppleTransaction(
     signedTransaction: string,
+    origin: Pick<AppleTransactionDto, 'feature' | 'source'> = {},
   ): Promise<CurrentSubscriptionDto> {
     const res = await client.post<CurrentSubscriptionDto>(
       routes.subscription.appleTransactions,
-      { signedTransaction },
+      { signedTransaction, ...origin } satisfies AppleTransactionDto,
     );
     return res.data;
+  }
+
+  /** The account token the Android app passes to Google Play Billing */
+  static async getGoogleAccountToken(): Promise<string> {
+    const res = await client.get<AppleAccountTokenDto>(
+      routes.subscription.googleAccountToken,
+    );
+    return res.data.appAccountToken;
+  }
+
+  /**
+   * Records a Google Play purchase or restore: the API reads the purchase
+   * back from Google. Resolves to whether it gives the Supporter perks.
+   */
+  static async recordGooglePurchase(
+    purchaseToken: string,
+    origin: Pick<GooglePurchaseDto, 'feature' | 'source'> = {},
+  ): Promise<boolean> {
+    const res = await client.post<{ entitled: boolean }>(
+      routes.subscription.googlePurchases,
+      { purchaseToken, ...origin } satisfies GooglePurchaseDto,
+    );
+    return res.data.entitled;
   }
 }

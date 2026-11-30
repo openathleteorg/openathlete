@@ -280,7 +280,10 @@ export class ClubJoinLinkService {
     return {
       clubName: club.name,
       role,
-      acceptsMembers: await this.features.clubIsOpen(club.clubId),
+      acceptsMembers: await this.features.clubHasRoom(
+        club.clubId,
+        role === ClubRole.ATHLETE ? 'athlete' : 'staff',
+      ),
       // The athlete is about to share their training with these people
       staff: club.members.map((member) => ({
         name: coachDisplayName(member.user.firstName, member.user.lastName),
@@ -294,10 +297,6 @@ export class ClubJoinLinkService {
     token: string,
   ): Promise<AcceptClubJoinLinkResponseDto> {
     const { club, role, groupId, invitationId } = await this.findByToken(token);
-    // A club whose owner is no longer a Supporter keeps its members but
-    // takes no new ones; the athlete is not told why
-    const open = await this.features.clubIsOpen(club.clubId);
-
     const result = await this.prisma.$transaction(async (tx) => {
       // Serializes a double submit, so the check below sees the first one
       await lockClubAccess(tx);
@@ -316,6 +315,14 @@ export class ClubJoinLinkService {
       // Opening the link again, or the other link, changes nothing: roles
       // change through the admins
       if (existing) return { role: existing.role, alreadyMember: true };
+      // A club at the limit of its plan keeps its members but takes no new
+      // one; whoever joins is not told why. Counted under the lock, so two
+      // people joining together do not both take the last place
+      const open = await this.features.clubHasRoom(
+        club.clubId,
+        role === ClubRole.ATHLETE ? 'athlete' : 'staff',
+        tx,
+      );
       if (!open) {
         throw new ForbiddenException({
           statusCode: 403,
@@ -354,7 +361,7 @@ export class ClubJoinLinkService {
           });
         }
       }
-      await syncClubAccess(tx, club.clubId);
+      await syncClubAccess(tx, club.clubId, !this.features.billingEnabled);
       return { role, alreadyMember: false };
     });
 

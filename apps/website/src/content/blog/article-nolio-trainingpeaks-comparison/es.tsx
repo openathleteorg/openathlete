@@ -14,7 +14,7 @@ export function ContentEs() {
         nuestro, y compara los tres desde la silla del entrenador: lo que pagas
         cuando crece el grupo, lo que necesitan tus atletas y lo que cada uno
         hace mejor que los otros. Los precios salen de la página de precios de
-        cada empresa, consultada el 3 de noviembre de 2026. Los precios en
+        cada empresa, consultada el 27 de noviembre de 2026. Los precios en
         dólares son sin impuestos, como los muestra TrainingPeaks.
       </p>
 
@@ -41,14 +41,14 @@ export function ContentEs() {
       </p>
       <p>
         <strong>OpenAthlete</strong> es gratis hasta cinco atletas. A partir de
-        ahí, el plan Supporter, desde {q('oaYear')} al año, quita el límite, sea
-        cual sea el grupo, y además añade el Lab, el acceso anticipado a las
-        novedades, las herramientas avanzadas para entrenadores, tener un club e
-        IA con nuestras claves. La sincronización con el reloj es gratis para
-        los atletas. Instalarlo en tu propio servidor es gratis y sin límites.
-        Un club lo abre un Supporter y sus miembros y entrenadores se unen
-        gratis, y los atletas a los que un entrenador llega a través de un club
-        no cuentan entre los cinco.
+        ahí, el plan Coach cuesta {q('oaCoachYear')} al año hasta 15 atletas y
+        Coach Pro {q('oaCoachProYear')} al año sin límite de atletas, ambos con
+        las herramientas avanzadas para entrenadores e IA con nuestras claves.
+        Abrir un club es gratis hasta 30 atletas. La sincronización con el reloj
+        es gratis para los atletas. Instalarlo en tu propio servidor es gratis y
+        sin límites. Los miembros y entrenadores de un club se unen gratis, y
+        los atletas a los que un entrenador llega a través de un club no cuentan
+        entre los cinco.
       </p>
 
       <table>
@@ -71,26 +71,26 @@ export function ContentEs() {
             <td>10</td>
             <td>{coachYear('trainingpeaks', 10)}</td>
             <td>{coachYear('nolio', 10)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
           <tr>
             <td>25</td>
             <td>{coachYear('trainingpeaks', 25)}</td>
             <td>{coachYear('nolio', 25)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
           <tr>
             <td>30</td>
             <td>{coachYear('trainingpeaks', 30)}</td>
             <td>{coachYear('nolio', 30)} (Pro)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
         </tbody>
       </table>
       <p>
         Coste anual para un entrenador, a precios de lista: facturación mensual
-        en Nolio y TrainingPeaks, el importe anual más bajo de Supporter en
-        OpenAthlete. Precios consultados el 3 de noviembre de 2026. La columna
+        en Nolio y TrainingPeaks, el precio anual de Coach o Coach Pro en
+        OpenAthlete. Precios consultados el 27 de noviembre de 2026. La columna
         de TrainingPeaks supone que el entrenador paga el Premium de cada
         atleta; si tus atletas ya lo pagan, tu factura es mucho menor.
       </p>
@@ -126,13 +126,13 @@ export function ContentEs() {
         unas preguntas, y el esfuerzo y cualquier dolor que indique acaban en un
         registro de lesiones y en tu panel. A través del servidor MCP, Claude o
         ChatGPT pueden leer el entrenamiento de un atleta y planificar hasta 60
-        sesiones en su calendario. Un club lo abre un Supporter y sus miembros
-        se unen gratis, sin límite de atletas: grupos con sus entrenadores, una
-        biblioteca compartida, sesiones semanales del club a las que los atletas
-        responden, y una sesión, un día o una semana copiados a todo un grupo,
-        adaptados a las zonas de cada uno. El código es AGPL-3.0, así que un
-        club también puede tener su propia instancia, con inicio de sesión único
-        y registro solo por invitación.
+        sesiones en su calendario. Abrir un club es gratis hasta 30 atletas y
+        sus miembros se unen gratis: grupos con sus entrenadores, una biblioteca
+        compartida, sesiones semanales del club a las que los atletas responden,
+        y una sesión, un día o una semana copiados a todo un grupo, adaptados a
+        las zonas de cada uno. El código es AGPL-3.0, así que un club también
+        puede tener su propia instancia, con inicio de sesión único y registro
+        solo por invitación.
       </p>
 
       <h2>Lo que le falta a cada uno</h2>
@@ -158,17 +158,17 @@ export function ContentEs() {
         Forerunner, un COROS Pace y un Suunto: aquí TrainingPeaks es lo más
         caro, salvo que los atletas paguen su Premium. Nolio Classic y
         OpenAthlete cumplen; la diferencia está entre {coachYear('nolio', 12)} y{' '}
-        {q('oaYear')} al año, IA por un lado y apps móviles más maduras por el
-        otro.
+        {q('oaCoachYear')} al año, IA por un lado y apps móviles más maduras por
+        el otro.
       </p>
       <p>
         Un club con tres entrenadores y sesenta socios: si quieren el respaldo
         de una federación y una biblioteca de vídeos de ejercicios, los planes
-        para clubes de Nolio encajan mejor. Si no, un club en OpenAthlete lo
-        resuelve, con un Supporter como titular y gratis para los demás
-        entrenadores y socios, con grupos, una biblioteca compartida y la pista
-        del martes ya en el calendario de cada socio. Una instancia propia es
-        una opción si alguien del club se anima a mantener un servidor.
+        para clubes de Nolio encajan mejor. Si no, un club en OpenAthlete,
+        gratis hasta 30 atletas y después {q('oaClubYear')} al año para todo el
+        club, lo resuelve, con grupos, una biblioteca compartida y la pista del
+        martes ya en el calendario de cada socio. Una instancia propia es una
+        opción si alguien del club se anima a mantener un servidor.
       </p>
       <p>
         Un entrenador que vende planes a atletas con los que nunca habla:

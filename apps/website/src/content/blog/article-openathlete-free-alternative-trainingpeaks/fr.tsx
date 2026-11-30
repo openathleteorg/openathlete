@@ -27,8 +27,8 @@ export function ContentFr() {
         Cet article compare quatre alternatives sur ce qu'elles coûtent et ce
         qu'elles font&nbsp;: intervals.icu, Nolio, Final Surge et OpenAthlete,
         que nous développons. Les prix viennent de la page tarifs de chaque
-        éditeur, relevés le 3 novembre 2026. Les prix en dollars américains sont
-        hors taxes, comme les affichent les éditeurs.
+        éditeur, relevés le 27 novembre 2026. Les prix en dollars américains
+        sont hors taxes, comme les affichent les éditeurs.
       </p>
 
       <h2>Ce que coûte TrainingPeaks</h2>
@@ -121,15 +121,15 @@ export function ContentFr() {
         calendrier, éditeur de séances, envoi des séances vers Garmin, Suunto et
         COROS, charge d'entraînement et coaching jusqu'à cinq athlètes. L'offre
         Supporter facultative (à partir de {q('oaMonth')} par mois ou{' '}
-        {q('oaYear')} par an) finance le projet et ajoute le Lab, l'accès
-        anticipé aux nouveautés, les outils coach avancés et les clubs, l'IA sur
-        nos clés et un nombre illimité d'athlètes suivis. Le code est sous
+        {q('oaYear')} par an) finance le projet et ajoute l'IA sur nos clés, le
+        Lab et l'accès anticipé aux nouveautés. Au-delà de cinq athlètes, un
+        entraîneur paie un prix fixe&nbsp;: {q('oaCoachYear')} par an jusqu'à 15
+        athlètes, {q('oaCoachProYear')} par an sans limite. Le code est sous
         licence AGPL-3.0&nbsp;: vous pouvez aussi l'héberger sur votre propre
-        serveur, gratuitement et sans limite. Un club est ouvert par un
-        Supporter et ses membres le rejoignent gratuitement, sans limite
-        d'athlètes&nbsp;: des groupes avec leurs entraîneurs, une bibliothèque
-        de séances partagée, des séances de club hebdomadaires et des plans
-        copiés à tout un groupe.
+        serveur, gratuitement et sans limite. Un club est gratuit jusqu'à 30
+        athlètes et ses membres le rejoignent gratuitement&nbsp;: des groupes
+        avec leurs entraîneurs, une bibliothèque de séances partagée, des
+        séances de club hebdomadaires et des plans copiés à tout un groupe.
       </p>
       <p>
         La charge d'entraînement est le TRIMP de Banister calculé à partir de la
@@ -147,7 +147,7 @@ export function ContentFr() {
         plans, ni application d'entraînement en intérieur, ni facturation au
         club, et l'analyse de la puissance est moins poussée que sur
         intervals.icu. Les séances ne peuvent pas partir vers les montres Polar,
-        dont l'API est en lecture seule. Les unités sont uniquement métriques.
+        dont l'API est en lecture seule.
       </p>
 
       <h2>Les chiffres côte à côte</h2>
@@ -183,12 +183,12 @@ export function ContentFr() {
           <tr>
             <td>OpenAthlete</td>
             <td>Gratuit</td>
-            <td>{q('oaYear')} (Supporter)</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
         </tbody>
       </table>
       <p>
-        Prix publics relevés le 3 novembre 2026. Les éditeurs les
+        Prix publics relevés le 27 novembre 2026. Les éditeurs les
         modifient&nbsp;: vérifiez leurs pages avant de vous décider.
       </p>
 

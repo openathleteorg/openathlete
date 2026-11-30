@@ -14,7 +14,7 @@ import {
   shouldShowSupportReminder,
   shouldShowSupporterReminder,
 } from '@/utils/support-reminder';
-import { isActiveSupporter } from '@/utils/supporter';
+import { hasSupporterPerks, isActiveSupporter } from '@/utils/supporter';
 import { useQueryClient } from '@tanstack/react-query';
 import { Coffee, Heart, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -54,7 +54,10 @@ export function SupportReminder() {
     ready &&
     shouldShowSupporterReminder({
       ...reminder,
-      isSupporter: isActiveSupporter(subscription),
+      // The perks without paying for Supporter (the Coach trial, a Coach
+      // plan) leave nothing to ask for, as the nudges know
+      isSupporter:
+        hasSupporterPerks(subscription) || isActiveSupporter(subscription),
       dismissedAt: me.supportReminderDismissedAt
         ? new Date(me.supportReminderDismissedAt)
         : null,

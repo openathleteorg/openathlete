@@ -8,9 +8,12 @@ import {
   useGetPendingInvitationsQuery as useCoachGetPendingInvitationsQuery,
   useRejectInvitationMutation as useCoachRejectInvitationMutation,
 } from '@/api/coach';
+import { PaywallDialog } from '@/components/paywall';
 import { Button } from '@/components/ui/button';
 import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
+import { athleteLimitOf } from '@/utils/coach-plans';
+import { useState } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -85,8 +88,13 @@ export function InvitationsTab() {
     onSuccess: () => {
       toast.success(m.invitation_accepted());
     },
-    onError: () => {
-      toast.error(m.failed_to_accept_invitation());
+    onError: (error: unknown) => {
+      // The coach's plan is full: the athlete can only tell them
+      toast.error(
+        athleteLimitOf(error) !== null
+          ? m.join_link_limit_reached()
+          : m.failed_to_accept_invitation(),
+      );
     },
   });
 
@@ -105,12 +113,15 @@ export function InvitationsTab() {
       enabled: isCoach,
     });
 
+  const [limitReached, setLimitReached] = useState(false);
   const acceptCoachInvitation = useCoachAcceptInvitationMutation({
     onSuccess: () => {
       toast.success(m.invitation_accepted());
     },
-    onError: () => {
-      toast.error(m.failed_to_accept_invitation());
+    onError: (error: unknown) => {
+      // The coach's own limit: the plans that lift it
+      if (athleteLimitOf(error) !== null) setLimitReached(true);
+      else toast.error(m.failed_to_accept_invitation());
     },
   });
 
@@ -176,6 +187,12 @@ export function InvitationsTab() {
           />
         </SettingsSection>
       )}
+      <PaywallDialog
+        open={limitReached}
+        onOpenChange={setLimitReached}
+        reason="athlete-limit"
+        analyticsSource="invitations_tab"
+      />
     </div>
   );
 }

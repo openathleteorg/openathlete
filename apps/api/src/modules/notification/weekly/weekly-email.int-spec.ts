@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
 import {
   EmailTransportService,
@@ -69,9 +70,15 @@ describe('weekly email (PostgreSQL)', () => {
         return true;
       },
     } as unknown as EmailTransportService;
-    service = new WeeklyEmailService(prisma, transport, {
+    const config = {
       get: (key: keyof ApiEnvSchemaType) => env[key],
-    } as unknown as ConfigService<ApiEnvSchemaType, true>);
+    } as unknown as ConfigService<ApiEnvSchemaType, true>;
+    service = new WeeklyEmailService(
+      prisma,
+      transport,
+      config,
+      new TransparencyService(prisma, config),
+    );
   });
 
   let nextId = 1;
@@ -296,6 +303,13 @@ describe('weekly email (PostgreSQL)', () => {
 
   it('shows the Supporter bar on their week, to those who asked for news', async () => {
     env.STRIPE_SECRET_KEY = 'sk_test';
+    // The running costs (the first funding tier), in euros a month
+    Object.assign(env, {
+      TRANSPARENCY_TIER_1_EUR: 10,
+      TRANSPARENCY_TIER_2_EUR: 100,
+      TRANSPARENCY_TIER_3_EUR: 1000,
+      TRANSPARENCY_TIER_4_EUR: 2000,
+    });
     const users = [];
     for (let i = 0; i < 4; i++) {
       const user = await createUser({ emailNewsConsentAt: ago(30 * DAY) });
@@ -310,12 +324,14 @@ describe('weekly email (PostgreSQL)', () => {
         userId: users[0].userId,
         plan: 'SUPPORTER',
         status: 'active',
+        billingInterval: 'year',
+        amountCents: 5000,
       },
     });
 
     await sendDue();
     const withBar = sent
-      .filter((email) => email.text?.includes('thanks to its Supporters'))
+      .filter((email) => email.text?.includes('Supporters cover'))
       .map((email) => email.to);
     const expected = users
       .slice(1)
@@ -323,8 +339,24 @@ describe('weekly email (PostgreSQL)', () => {
       .map((user) => `runner${user.userId}@example.com`);
     expect(expected).toHaveLength(1);
     expect(withBar).toEqual(expected);
-    expect(sent.find((email) => withBar.includes(email.to))?.text).toContain(
-      'thanks to its Supporters: 1 out of a goal of 100.',
+    // One Supporter is too few for a count: 50 € a year is 3.47 € a month
+    // before VAT, of 10 € of costs
+    const text = sent.find((email) => withBar.includes(email.to))?.text;
+    expect(text).toContain("Supporters cover 34% of OpenAthlete's costs.");
+    expect(text).not.toContain('out of a goal of');
+  });
+
+  it('keeps the Supporter bar out while the costs are not configured', async () => {
+    env.STRIPE_SECRET_KEY = 'sk_test';
+    for (let i = 0; i < 4; i++) {
+      const user = await createUser({ emailNewsConsentAt: ago(30 * DAY) });
+      await addActivity(user.athlete!.athleteId, ago(2 * DAY));
+    }
+
+    await sendDue();
+    expect(sent).toHaveLength(4);
+    expect(sent.some((email) => email.text?.includes('Supporters'))).toBe(
+      false,
     );
   });
 

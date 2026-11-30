@@ -157,14 +157,8 @@ export class CoachJoinLinkService {
     // Opening the link again, or from a second device, is not an error
     if (await isLinked()) return { coachName, alreadyLinked: true };
 
-    const canAdd = await this.featureAccessService.checkAthleteLimit(
-      coach.userId,
-    );
-    if (!canAdd) {
-      throw new BadRequestException(
-        'Coach has reached the maximum number of athletes for their subscription plan',
-      );
-    }
+    // Passes, starts the coach's trial at the free limit, or refuses
+    await this.featureAccessService.assertCanAddAthlete(coach.userId);
 
     // coach_athlete has no unique key: the lock makes check-then-create
     // atomic, so a double submit cannot link the coach twice

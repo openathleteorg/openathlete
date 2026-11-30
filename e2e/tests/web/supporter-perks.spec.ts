@@ -4,6 +4,8 @@ import { type Page, expect, test } from '@playwright/test';
 // is locked, and nothing mentions Supporter perks (rule 1 of FEATURES)
 
 const PAGES = [
+  // The home of the dashboard, where a support campaign would show
+  '/dashboard/calendar',
   '/dashboard/statistics',
   '/dashboard/statistics?view=capacities',
   '/dashboard/statistics?view=trends',
@@ -17,6 +19,8 @@ async function expectNoLock(page: Page) {
   await expect(page.locator('[data-locked-feature]')).toHaveCount(0);
   await expect(page.locator('[data-lab-preview]')).toHaveCount(0);
   await expect(page.locator('[data-early-access]')).toHaveCount(0);
+  await expect(page.locator('[data-support-campaign]')).toHaveCount(0);
+  await expect(page.locator('[data-support-letter]')).toHaveCount(0);
 }
 
 test('an instance without Stripe locks no feature', async ({ page }) => {

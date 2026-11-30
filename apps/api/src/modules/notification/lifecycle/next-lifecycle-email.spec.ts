@@ -26,7 +26,10 @@ function state(overrides: Partial<LifecycleState> = {}): LifecycleState {
     hasUpcomingRace: false,
     previousMonthActivityCount: 0,
     previousMonth: '2026-10',
+    termsUpdate: null,
     cancellation: null,
+    oncePayment: null,
+    supportLetter: null,
     sent: [],
     ...overrides,
   };
@@ -385,6 +388,249 @@ describe('nextLifecycleEmail', () => {
           state({ isSupporter: true, isFounder: true, localHour: 23 }),
         ),
       ).toBeNull();
+    });
+  });
+});
+
+describe('a new version of the terms of sale', () => {
+  const quiet = { emailTips: false, emailRecap: false };
+  const subscriber = state({
+    ...quiet,
+    isSupporter: true,
+    termsUpdate: '2026-11-27',
+    // An email went out an hour ago: the notice does not wait for the spacing
+    sent: [{ kind: 'MONTHLY_RECAP', ref: '2026-10', sentAt: ago(HOUR) }],
+  });
+
+  it('is told once to a subscriber who paid under an older one', () => {
+    expect(nextLifecycleEmail(subscriber)).toEqual({
+      kind: 'TERMS_UPDATED',
+      ref: '2026-11-27',
+    });
+    expect(
+      nextLifecycleEmail({
+        ...subscriber,
+        sent: [
+          ...subscriber.sent,
+          { kind: 'TERMS_UPDATED', ref: '2026-11-27', sentAt: ago(HOUR) },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it('is told again for the version after', () => {
+    expect(
+      nextLifecycleEmail({
+        ...subscriber,
+        termsUpdate: '2026-12-12',
+        sent: [{ kind: 'TERMS_UPDATED', ref: '2026-11-27', sentAt: ago(DAY) }],
+      }),
+    ).toEqual({ kind: 'TERMS_UPDATED', ref: '2026-12-12' });
+  });
+
+  it('is not for free accounts, those who accepted it, or the night', () => {
+    expect(
+      nextLifecycleEmail({ ...subscriber, isSupporter: false }),
+    ).toBeNull();
+    expect(nextLifecycleEmail({ ...subscriber, termsUpdate: null })).toBeNull();
+    expect(
+      nextLifecycleEmail({ ...subscriber, billingEnabled: false }),
+    ).toBeNull();
+    expect(nextLifecycleEmail({ ...subscriber, localHour: 3 })).toBeNull();
+  });
+});
+
+describe('a one-time Supporter payment', () => {
+  const inDays = (days: number) => new Date(NOW.getTime() + days * DAY);
+  // An old account that no onboarding email is for any more
+  const old = { createdAt: ago(400 * DAY), emailTips: false };
+  const running = (days: number) =>
+    state({
+      ...old,
+      isSupporter: true,
+      oncePayment: { endsAt: inDays(days), ranItsCourse: true },
+    });
+  const ref = (days: number) => inDays(days).toISOString().slice(0, 10);
+
+  it('is announced as ending two weeks before, once', () => {
+    expect(nextLifecycleEmail(running(30))).toBeNull();
+    expect(nextLifecycleEmail(running(14))).toEqual({
+      kind: 'SUPPORTER_ONCE_ENDING',
+      ref: ref(14),
+    });
+    expect(
+      nextLifecycleEmail({
+        ...running(10),
+        sent: [
+          { kind: 'SUPPORTER_ONCE_ENDING', ref: ref(10), sentAt: ago(4 * DAY) },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it('is announced again when extended, for its new end', () => {
+    expect(
+      nextLifecycleEmail({
+        ...running(12),
+        sent: [
+          {
+            kind: 'SUPPORTER_ONCE_ENDING',
+            ref: '2025-11-20',
+            sentAt: ago(350 * DAY),
+          },
+        ],
+      }),
+    ).toEqual({ kind: 'SUPPORTER_ONCE_ENDING', ref: ref(12) });
+  });
+
+  it('does not wait for the spacing between emails', () => {
+    expect(
+      nextLifecycleEmail({
+        ...running(3),
+        sent: [{ kind: 'MONTHLY_RECAP', ref: '2026-10', sentAt: ago(HOUR) }],
+      }),
+    ).toEqual({ kind: 'SUPPORTER_ONCE_ENDING', ref: ref(3) });
+  });
+
+  it('is said to have ended, once, to whoever is not a Supporter again', () => {
+    const ended = state({
+      ...old,
+      oncePayment: { endsAt: ago(DAY), ranItsCourse: true },
+    });
+    expect(nextLifecycleEmail(ended)).toEqual({
+      kind: 'SUPPORTER_ONCE_ENDED',
+      ref: ago(DAY).toISOString().slice(0, 10),
+    });
+    expect(
+      nextLifecycleEmail({
+        ...ended,
+        sent: [
+          {
+            kind: 'SUPPORTER_ONCE_ENDED',
+            ref: ago(DAY).toISOString().slice(0, 10),
+            sentAt: ago(HOUR),
+          },
+        ],
+      }),
+    ).toBeNull();
+    expect(nextLifecycleEmail({ ...ended, isSupporter: true })).toBeNull();
+  });
+
+  it('gets no thanks for a year when a refund cut it short', () => {
+    expect(
+      nextLifecycleEmail(
+        state({
+          ...old,
+          oncePayment: { endsAt: ago(DAY), ranItsCourse: false },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('is old news after two weeks, and silent without billing or at night', () => {
+    expect(
+      nextLifecycleEmail(
+        state({
+          ...old,
+          oncePayment: { endsAt: ago(20 * DAY), ranItsCourse: true },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      nextLifecycleEmail({ ...running(5), billingEnabled: false }),
+    ).toBeNull();
+    expect(nextLifecycleEmail({ ...running(5), localHour: 3 })).toBeNull();
+  });
+});
+
+describe('the letter of the support campaign', () => {
+  // An old account that no onboarding email is for any more
+  const due = (overrides: Partial<LifecycleState> = {}) =>
+    state({
+      createdAt: ago(400 * DAY),
+      emailTips: false,
+      supportLetter: { year: '2026', list: 'news' },
+      ...overrides,
+    });
+
+  it('goes once a campaign, from the list of its reader', () => {
+    expect(nextLifecycleEmail(due())).toEqual({
+      kind: 'SUPPORT_LETTER',
+      ref: '2026',
+      list: 'news',
+    });
+    expect(
+      nextLifecycleEmail(
+        due({ supportLetter: { year: '2026', list: 'recap' } }),
+      ),
+    ).toEqual({ kind: 'SUPPORT_LETTER', ref: '2026', list: 'recap' });
+    expect(
+      nextLifecycleEmail(
+        due({
+          sent: [{ kind: 'SUPPORT_LETTER', ref: '2026', sentAt: ago(3 * DAY) }],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('goes again the year after', () => {
+    expect(
+      nextLifecycleEmail(
+        due({
+          supportLetter: { year: '2027', list: 'news' },
+          sent: [
+            { kind: 'SUPPORT_LETTER', ref: '2026', sentAt: ago(365 * DAY) },
+          ],
+        }),
+      ),
+    ).toMatchObject({ kind: 'SUPPORT_LETTER', ref: '2027' });
+  });
+
+  it('comes before the monthly recap, and keeps the spacing between emails', () => {
+    const recapDue = {
+      localDay: 3,
+      previousMonthActivityCount: 9,
+    };
+    expect(nextLifecycleEmail(due(recapDue))).toMatchObject({
+      kind: 'SUPPORT_LETTER',
+    });
+    expect(
+      nextLifecycleEmail(
+        due({
+          sent: [{ kind: 'MONTHLY_RECAP', ref: '2026-10', sentAt: ago(DAY) }],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('waits for the day after the Monday email, and for the morning', () => {
+    expect(nextLifecycleEmail(due({ localWeekday: 1 }))).toBeNull();
+    expect(
+      nextLifecycleEmail(due({ localWeekday: 1, emailWeekly: false })),
+    ).toMatchObject({ kind: 'SUPPORT_LETTER' });
+    expect(nextLifecycleEmail(due({ localHour: 6 }))).toBeNull();
+  });
+
+  it('is not for a Supporter, nor without billing', () => {
+    expect(nextLifecycleEmail(due({ isSupporter: true }))).toBeNull();
+    expect(nextLifecycleEmail(due({ billingEnabled: false }))).toBeNull();
+  });
+
+  it('keeps the one-time ask away for two months', () => {
+    const asked = (sentAt: Date) =>
+      state({
+        createdAt: ago(400 * DAY),
+        emailTips: false,
+        newsConsent: true,
+        providers: [garmin({ createdAt: ago(300 * DAY) })],
+        activityCount: 80,
+        sent: [{ kind: 'SUPPORT_LETTER', ref: '2026', sentAt }],
+      });
+
+    expect(nextLifecycleEmail(asked(ago(30 * DAY)))).toBeNull();
+    expect(nextLifecycleEmail(asked(ago(61 * DAY)))).toEqual({
+      kind: 'SUPPORTER_ASK',
+      ref: '',
     });
   });
 });

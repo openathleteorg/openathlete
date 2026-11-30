@@ -27,11 +27,18 @@ export function useFeature(feature: Feature): FeatureState {
   const { data, isLoading } = useCurrentSubscription();
   const access = data?.features?.[feature];
   const available = access?.available ?? true;
-  // The Android app sells nothing and points to no payment: it never shows
-  // a lock or mentions Supporter
+  // A build shows a lock only for what it can sell: the Android app
+  // without Google Play sells nothing, and the stores sell Supporter, not
+  // the Coach plans that open the coach tools. Nothing there points to a
+  // payment elsewhere
+  const channel = purchaseChannel();
+  const needsCoachPlan =
+    FEATURES[feature].perk === 'coachTools' && access?.reason === 'locked';
   const hidden =
     !available &&
-    (FEATURES[feature].teaser === 'hidden' || purchaseChannel() === null);
+    (FEATURES[feature].teaser === 'hidden' ||
+      channel === null ||
+      (needsCoachPlan && channel !== 'stripe'));
 
   return {
     available,

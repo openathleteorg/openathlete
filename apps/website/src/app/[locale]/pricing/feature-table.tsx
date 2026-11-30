@@ -1,3 +1,8 @@
+import {
+  CLUB_FREE_ATHLETES,
+  COACH_ATHLETES,
+  FREE_COACHED_ATHLETES,
+} from '@/config';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { Check, Minus } from 'lucide-react';
@@ -5,15 +10,18 @@ import type { ReactNode } from 'react';
 
 /** true: included; false: not included; a string: what you get. */
 type Cell = boolean | string;
-type Row = { label: string; cells: [Cell, Cell, Cell] };
+type Cells = [free: Cell, supporter: Cell, coach: Cell, selfHosted: Cell];
+type Row = { label: string; cells: Cells };
 type Group = { title: string; rows: Row[] };
 
 /**
- * Free, Supporter and Self-hosted, row by row. Every row comes from the
+ * Free, Supporter, Coach (and Coach Pro) and Self-hosted, row by row. Every row comes from the
  * product audit of the code (plans and billing, integrations, AI resolver).
  */
 function groups(): Group[] {
-  const all: [Cell, Cell, Cell] = [true, true, true];
+  const all: Cells = [true, true, true, true];
+  // What Supporter adds, the coach plans include
+  const paid: Cells = [false, true, true, true];
   const devices = m.pricing_page_cell_dev_accounts();
   return [
     {
@@ -28,8 +36,14 @@ function groups(): Group[] {
     {
       title: m.pricing_page_group_devices(),
       rows: [
-        { label: m.pricing_page_row_sync(), cells: [true, true, devices] },
-        { label: m.pricing_page_row_push(), cells: [true, true, devices] },
+        {
+          label: m.pricing_page_row_sync(),
+          cells: [true, true, true, devices],
+        },
+        {
+          label: m.pricing_page_row_push(),
+          cells: [true, true, true, devices],
+        },
         { label: m.pricing_page_row_files(), cells: all },
         { label: m.pricing_page_row_export(), cells: all },
       ],
@@ -48,13 +62,35 @@ function groups(): Group[] {
         {
           label: m.pricing_page_row_athletes(),
           cells: [
-            '5',
-            m.pricing_page_cell_unlimited(),
+            String(FREE_COACHED_ATHLETES),
+            String(FREE_COACHED_ATHLETES),
+            m.pricing_page_cell_coach_athletes({ coach: COACH_ATHLETES }),
             m.pricing_page_cell_unlimited(),
           ],
         },
         { label: m.pricing_page_row_dashboard(), cells: all },
         { label: m.pricing_page_row_multicoach(), cells: all },
+        // The coach tools are the coach plans', not Supporter's
+        {
+          label: m.pricing_page_row_coach_tools(),
+          cells: [false, false, true, true],
+        },
+        // A club is free for everyone, up to its members
+        {
+          label: m.pricing_page_row_clubs(),
+          cells: [
+            m.pricing_page_cell_club_free({
+              clubAthletes: CLUB_FREE_ATHLETES,
+            }),
+            m.pricing_page_cell_club_free({
+              clubAthletes: CLUB_FREE_ATHLETES,
+            }),
+            m.pricing_page_cell_club_free({
+              clubAthletes: CLUB_FREE_ATHLETES,
+            }),
+            true,
+          ],
+        },
       ],
     },
     {
@@ -66,10 +102,14 @@ function groups(): Group[] {
           cells: [
             false,
             m.pricing_page_cell_allowance(),
+            m.pricing_page_cell_allowance(),
             m.pricing_page_cell_instance_keys(),
           ],
         },
-        { label: m.pricing_page_row_local(), cells: [false, false, true] },
+        {
+          label: m.pricing_page_row_local(),
+          cells: [false, false, false, true],
+        },
         { label: m.pricing_page_row_mcp(), cells: all },
       ],
     },
@@ -78,17 +118,15 @@ function groups(): Group[] {
       // stays free, and a self-hosted instance has it all
       title: m.pricing_page_group_support(),
       rows: [
-        { label: m.pricing_page_row_lab(), cells: [false, true, true] },
-        { label: m.pricing_page_row_compare(), cells: [false, true, true] },
-        { label: m.pricing_page_row_early(), cells: [false, true, true] },
-        {
-          label: m.pricing_page_row_coach_tools(),
-          cells: [false, true, true],
-        },
-        { label: m.pricing_page_row_clubs(), cells: [false, true, true] },
-        { label: m.pricing_page_row_themes(), cells: [false, true, true] },
+        { label: m.pricing_page_row_lab(), cells: paid },
+        { label: m.pricing_page_row_compare(), cells: paid },
+        { label: m.pricing_page_row_early(), cells: paid },
+        { label: m.pricing_page_row_themes(), cells: paid },
         // A self-hosted instance sells nothing: no one wears a badge there
-        { label: m.pricing_page_row_badge(), cells: [false, true, false] },
+        {
+          label: m.pricing_page_row_badge(),
+          cells: [false, true, true, false],
+        },
       ],
     },
     {
@@ -99,11 +137,15 @@ function groups(): Group[] {
           cells: [
             m.pricing_page_cell_france(),
             m.pricing_page_cell_france(),
+            m.pricing_page_cell_france(),
             m.pricing_page_cell_your_server(),
           ],
         },
-        { label: m.pricing_page_row_sso(), cells: [false, false, true] },
-        { label: m.pricing_page_row_signup(), cells: [false, false, true] },
+        { label: m.pricing_page_row_sso(), cells: [false, false, false, true] },
+        {
+          label: m.pricing_page_row_signup(),
+          cells: [false, false, false, true],
+        },
       ],
     },
   ];
@@ -145,20 +187,26 @@ function Value({
   );
 }
 
-export function FeatureTable({ prices }: { prices: [string, string, string] }) {
+export function FeatureTable({
+  prices,
+}: {
+  prices: [string, string, string, string];
+}) {
   const heads = [
     m.plans_free_name(),
     m.plans_supporter_name(),
+    m.pricing_page_col_coach(),
     m.plans_selfhost_name(),
   ];
   return (
     <div className="overflow-x-auto rounded-3xl border border-border bg-white">
-      <table className="w-full table-fixed border-collapse text-left text-[0.92rem]">
+      <table className="w-full min-w-[34rem] table-fixed border-collapse text-left text-[0.92rem] sm:min-w-0">
         <colgroup>
-          <col className="hidden w-[40%] sm:table-column" />
-          <col className="w-1/3 sm:w-[20%]" />
-          <col className="w-1/3 sm:w-[20%]" />
-          <col className="w-1/3 sm:w-[20%]" />
+          <col className="hidden w-[32%] sm:table-column" />
+          <col className="w-1/4 sm:w-[17%]" />
+          <col className="w-1/4 sm:w-[17%]" />
+          <col className="w-1/4 sm:w-[17%]" />
+          <col className="w-1/4 sm:w-[17%]" />
         </colgroup>
         <thead>
           <tr className="border-b border-border">
@@ -190,7 +238,7 @@ export function FeatureTable({ prices }: { prices: [string, string, string] }) {
           <tbody key={group.title}>
             <tr>
               <th
-                colSpan={4}
+                colSpan={5}
                 scope="colgroup"
                 className="bg-paper px-5 pt-5 pb-2 sm:px-7"
               >
@@ -205,7 +253,7 @@ export function FeatureTable({ prices }: { prices: [string, string, string] }) {
                 className="border-t border-border sm:hidden"
               >
                 <th
-                  colSpan={3}
+                  colSpan={4}
                   className="px-5 pt-3.5 pb-1 text-[0.88rem] font-medium"
                 >
                   {row.label}

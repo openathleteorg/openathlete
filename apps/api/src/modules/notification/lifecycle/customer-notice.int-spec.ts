@@ -1,0 +1,313 @@
+import { TERMS_OF_SALE_VERSION } from '@openathlete/shared';
+
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
+
+import { CustomerNoticeScheduler } from './customer-notice.scheduler';
+
+// Integration test: needs a migrated, disposable PostgreSQL database.
+const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error(
+    'INTEGRATION_DATABASE_URL must point to a disposable test database',
+  );
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = new Date('2027-09-10T09:00:00Z');
+const inDays = (days: number) => new Date(NOW.getTime() + days * DAY);
+
+interface Sent {
+  to: string;
+  subject: string;
+  text: string;
+  kind: string;
+}
+
+describe('Notices owed to paying customers (PostgreSQL)', () => {
+  let prisma: PrismaService;
+  let job: CustomerNoticeScheduler;
+  let send: jest.Mock;
+  let seq = 0;
+  const billing = { billingEnabled: true };
+
+  beforeAll(async () => {
+    prisma = new PrismaService({ datasourceUrl: databaseUrl });
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    const tables = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`;
+    await prisma.$executeRawUnsafe(
+      `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
+    );
+    billing.billingEnabled = true;
+    send = jest.fn().mockResolvedValue(true);
+    job = new CustomerNoticeScheduler(
+      prisma,
+      { isEnabled: () => true, send } as never,
+      {
+        get: (key: string) =>
+          ({ APP_URL: 'https://app.example/', EMAIL_SIGNATURE: 'Tristan' })[
+            key
+          ],
+      } as never,
+      new SubscriptionService(prisma, billing as never),
+      billing as never,
+    );
+  });
+
+  /** A customer; `athlete` false is a coach who never made an athlete profile */
+  const customer = async (
+    subscription: Record<string, unknown>,
+    { athlete = true, onboarded = true } = {},
+  ) => {
+    const user = await prisma.user.create({
+      data: {
+        email: `customer-${++seq}@example.com`,
+        password: 'x',
+        firstName: 'Ana',
+        lastName: 'B',
+        onboardingCompleted: onboarded,
+        ...(athlete && { athlete: { create: {} } }),
+      },
+    });
+    await prisma.subscription.create({
+      data: {
+        userId: user.userId,
+        plan: 'SUPPORTER',
+        status: 'active',
+        provider: 'stripe',
+        billingInterval: 'year',
+        amountCents: 5000,
+        currency: 'eur',
+        currentPeriodStart: inDays(-325),
+        currentPeriodEnd: inDays(40),
+        ...subscription,
+      },
+    });
+    return user;
+  };
+
+  const sent = () => send.mock.calls.map(([email]) => email as Sent);
+  const kindsOf = async (userId: number) =>
+    (
+      await prisma.lifecycleEmail.findMany({
+        where: { userId },
+        orderBy: { lifecycleEmailId: 'asc' },
+      })
+    ).map((email) => `${email.kind}:${email.ref}`);
+
+  describe('the yearly renewal', () => {
+    it('is announced once, with the date, the amount and the way out', async () => {
+      const user = await customer({});
+
+      expect(await job.sendRenewalNotices(NOW)).toBe(1);
+      expect(await job.sendRenewalNotices(inDays(1))).toBe(0);
+
+      const [email] = sent();
+      expect(email.to).toBe(user.email);
+      expect(email.kind).toBe('lifecycle_SUPPORTER_RENEWAL_NOTICE');
+      expect(email.subject).toBe(
+        'votre abonnement se renouvelle le 20 octobre 2027',
+      );
+      expect(email.text).toMatch(
+        /abonnement Supporter .* se renouvelle le 20 octobre 2027, pour un an, au prix de 50\s€/,
+      );
+      expect(email.text).toContain('résilier avant le 20 octobre 2027');
+      // The link opens the cancellation
+      expect(email.text).toContain(
+        'https://app.example/dashboard/settings?tab=subscription&cancel=1',
+      );
+      expect(await kindsOf(user.userId)).toEqual([
+        'SUPPORTER_RENEWAL_NOTICE:2027-10-20',
+      ]);
+    });
+
+    it('comes again before the next renewal, a year later', async () => {
+      const user = await customer({});
+      await job.sendRenewalNotices(NOW);
+      await prisma.subscription.update({
+        where: { userId: user.userId },
+        data: { currentPeriodEnd: inDays(40 + 365) },
+      });
+      expect(await job.sendRenewalNotices(inDays(200))).toBe(0);
+      expect(await job.sendRenewalNotices(inDays(365))).toBe(1);
+      expect(await kindsOf(user.userId)).toHaveLength(2);
+    });
+
+    it('reaches a coach who pays for a plan and has no athlete profile', async () => {
+      await customer(
+        { plan: 'COACH_PRO', amountCents: 29000 },
+        { athlete: false, onboarded: false },
+      );
+      expect(await job.sendRenewalNotices(NOW)).toBe(1);
+      expect(sent()[0].text).toMatch(/abonnement Coach Pro .* 290\s€/);
+    });
+
+    it('is owed only where a renewal is coming that we charge', async () => {
+      // More than 45 days away
+      await customer({ currentPeriodEnd: inDays(60) });
+      // Monthly: nothing to announce a month ahead
+      await customer({
+        billingInterval: 'month',
+        currentPeriodEnd: inDays(20),
+      });
+      // The stores send their own reminders
+      await customer({ provider: 'apple' });
+      await customer({ provider: 'google' });
+      // Already set to end, or ended
+      await customer({ cancelAtPeriodEnd: true });
+      await customer({ status: 'canceled' });
+      // A one-time payment renews nothing
+      await customer({ billingInterval: 'once' });
+
+      expect(await job.sendRenewalNotices(NOW)).toBe(0);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    describe('of a club’s Club plan', () => {
+      const clubPlan = async (plan: Record<string, unknown> = {}) => {
+        const owner = await prisma.user.create({
+          data: {
+            email: `owner-${++seq}@example.com`,
+            password: 'x',
+            firstName: 'Léa',
+            lastName: 'B',
+          },
+        });
+        const club = await prisma.club.create({
+          data: {
+            name: 'Lakeside Runners',
+            members: { create: { userId: owner.userId, role: 'OWNER' } },
+            subscription: {
+              create: {
+                status: 'active',
+                stripeCustomerId: 'cus_club',
+                stripeSubscriptionId: `sub_club_${seq}`,
+                currentPeriodEnd: inDays(40),
+                ...plan,
+              },
+            },
+          },
+        });
+        return { owner, clubId: club.clubId };
+      };
+
+      it('goes to its owner, once, with the club page to stop it', async () => {
+        const { owner, clubId } = await clubPlan();
+
+        expect(await job.sendClubRenewalNotices(NOW)).toBe(1);
+        expect(await job.sendClubRenewalNotices(inDays(1))).toBe(0);
+
+        const [email] = sent();
+        expect(email.to).toBe(owner.email);
+        expect(email.text).toMatch(
+          /abonnement Club \(Lakeside Runners\) .* se renouvelle le 20 octobre 2027, pour un an, au prix de 150\s€/,
+        );
+        expect(email.text).toContain('depuis la page du club');
+        expect(email.text).toContain(
+          `https://app.example/dashboard/settings?tab=clubs&club=${clubId}&cancel=1`,
+        );
+        expect(await kindsOf(owner.userId)).toEqual([
+          `SUPPORTER_RENEWAL_NOTICE:club-${clubId}:2027-10-20`,
+        ]);
+      });
+
+      it('is not owed for a plan paid by transfer, set to end, or ended', async () => {
+        await clubPlan({ stripeSubscriptionId: null });
+        await clubPlan({ cancelAtPeriodEnd: true });
+        await clubPlan({ status: 'canceled' });
+        await clubPlan({ currentPeriodEnd: inDays(90) });
+        expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
+      });
+
+      it('comes beside the notice of the owner’s own subscription', async () => {
+        const { owner } = await clubPlan();
+        await prisma.subscription.create({
+          data: {
+            userId: owner.userId,
+            plan: 'SUPPORTER',
+            status: 'active',
+            provider: 'stripe',
+            billingInterval: 'year',
+            amountCents: 5000,
+            currentPeriodStart: inDays(-325),
+            currentPeriodEnd: inDays(40),
+          },
+        });
+        expect(await job.sendRenewalNotices(NOW)).toBe(1);
+        expect(await job.sendClubRenewalNotices(NOW)).toBe(1);
+        expect(await kindsOf(owner.userId)).toHaveLength(2);
+      });
+    });
+
+    it('goes out late when it was missed, until the renewal', async () => {
+      await customer({ currentPeriodEnd: inDays(8) });
+      expect(await job.sendRenewalNotices(NOW)).toBe(1);
+    });
+  });
+
+  describe('new terms of sale', () => {
+    const since = new Date(`${TERMS_OF_SALE_VERSION}T00:00:00Z`);
+    const after = new Date(since.getTime() + 2 * DAY);
+    const before = { currentPeriodStart: new Date(since.getTime() - 30 * DAY) };
+
+    it('reach a paying coach the lifecycle sequence does not write to, once', async () => {
+      const coach = await customer(
+        { ...before, plan: 'COACH', currentPeriodEnd: inDays(900) },
+        { athlete: false },
+      );
+      expect(await job.sendTermsNotices(after)).toBe(1);
+      expect(await job.sendTermsNotices(after)).toBe(0);
+      expect(sent()[0].kind).toBe('lifecycle_TERMS_UPDATED');
+      expect(await kindsOf(coach.userId)).toEqual([
+        `TERMS_UPDATED:${TERMS_OF_SALE_VERSION}`,
+      ]);
+    });
+
+    it('leave to the lifecycle sequence the customers it covers, and skip the others', async () => {
+      // An onboarded athlete: the sequence writes to them
+      await customer({ ...before, currentPeriodEnd: inDays(900) });
+      // Subscribed under the version in force
+      await customer(
+        { currentPeriodStart: after, currentPeriodEnd: inDays(900) },
+        { athlete: false },
+      );
+      // No rights left
+      await customer(
+        { ...before, status: 'canceled', currentPeriodEnd: inDays(900) },
+        { athlete: false },
+      );
+      // A one-time payment
+      await customer(
+        { ...before, billingInterval: 'once', currentPeriodEnd: inDays(900) },
+        { athlete: false },
+      );
+      expect(await job.sendTermsNotices(after)).toBe(0);
+    });
+
+    it('wait for the day the version is dated', async () => {
+      await customer(
+        { ...before, currentPeriodEnd: inDays(900) },
+        { athlete: false },
+      );
+      expect(await job.sendTermsNotices(new Date(since.getTime() - DAY))).toBe(
+        0,
+      );
+    });
+  });
+
+  it('does nothing on an instance that sells nothing', async () => {
+    await customer({});
+    billing.billingEnabled = false;
+    expect(await job.run(NOW)).toBe(0);
+    expect(send).not.toHaveBeenCalled();
+  });
+});

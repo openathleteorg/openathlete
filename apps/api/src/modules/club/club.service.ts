@@ -19,8 +19,17 @@ import {
 
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { StripeService } from 'src/modules/subscription/services/stripe.service';
 
-import { dissolveClubAccess, syncClubAccess } from './club-access';
+import {
+  ClubFollow,
+  ClubFollowRefused,
+  clubFollows,
+  dissolveClubAccess,
+  followClubAthlete,
+  syncClubAccess,
+  unfollowClubAthlete,
+} from './club-access';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -78,14 +87,23 @@ async function clearRoleData(
 }
 
 /** A club as the service reads it; the controller adds whether it may grow */
-export type ClubDetailCore = Omit<ClubDetailDto, 'acceptsMembers'>;
+export type ClubDetailCore = Omit<
+  ClubDetailDto,
+  'acceptsMembers' | 'capacity' | 'billing'
+>;
 
 @Injectable()
 export class ClubService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly stripe?: StripeService,
   ) {}
+
+  /** Where nothing is sold, a club links its staff to every athlete */
+  private get followAll(): boolean {
+    return !this.stripe?.billingEnabled;
+  }
 
   async listMine(userId: number): Promise<ClubSummaryDto[]> {
     const memberships = await this.prisma.clubMember.findMany({
@@ -159,17 +177,16 @@ export class ClubService {
       },
     });
 
-    // Athletes see the staff only. An assistant sees the athletes they
-    // coach, as the club's links say: the same rule as everywhere else.
+    // Athletes see the staff only. An assistant sees the athletes of the
+    // groups entrusted to them, the ones the club lets them follow.
+    const follows = isClubStaff(role)
+      ? await this.prisma.$transaction((tx) => clubFollows(tx, clubId, userId))
+      : new Map<number, ClubFollow>();
     let visibleAthletes: Set<number> | null = null;
     if (role === ClubRole.ATHLETE) {
       visibleAthletes = new Set();
     } else if (role === ClubRole.ASSISTANT) {
-      const links = await this.prisma.coachAthlete.findMany({
-        where: { userId },
-        select: { athleteId: true },
-      });
-      visibleAthletes = new Set(links.map((link) => link.athleteId));
+      visibleAthletes = new Set(follows.keys());
     }
 
     const members: ClubMemberDto[] = club.members
@@ -192,6 +209,10 @@ export class ClubService {
           (staff) => staff.athleteGroupId,
         ),
         joinedAt: member.createdAt,
+        follow:
+          member.role === ClubRole.ATHLETE && member.user.athlete
+            ? (follows.get(member.user.athlete.athleteId) ?? null)
+            : null,
       }));
 
     return {
@@ -202,6 +223,52 @@ export class ClubService {
       memberCount: isClubStaff(role) ? club.members.length : null,
       members,
     };
+  }
+
+  /**
+   * A coach of the club starts following one of its athletes individually.
+   * `admit` checks the coach's limit first (and may start their trial), once
+   * the pair is known to be allowed and not linked yet.
+   */
+  async follow(
+    userId: number,
+    clubId: number,
+    athleteId: number,
+    admit: () => Promise<void>,
+  ): Promise<void> {
+    const pair = { userId, athleteId };
+    const follows = await this.prisma.$transaction((tx) =>
+      clubFollows(tx, clubId, userId),
+    );
+    const current = follows.get(athleteId);
+    if (current === undefined) {
+      throw new ForbiddenException('You cannot follow this athlete');
+    }
+    if (current !== 'none') return;
+    await admit();
+    try {
+      await this.prisma.$transaction((tx) =>
+        followClubAthlete(tx, clubId, pair),
+      );
+    } catch (error) {
+      if (error instanceof ClubFollowRefused) {
+        throw new ForbiddenException('You cannot follow this athlete');
+      }
+      throw error;
+    }
+  }
+
+  /** Stops following an athlete through the club */
+  async unfollow(
+    userId: number,
+    clubId: number,
+    athleteId: number,
+  ): Promise<void> {
+    const role = await requireClubRole(this.prisma, clubId, userId);
+    if (!isClubStaff(role)) throw new ForbiddenException();
+    await this.prisma.$transaction((tx) =>
+      unfollowClubAthlete(tx, clubId, { userId, athleteId }),
+    );
   }
 
   async update(
@@ -293,7 +360,7 @@ export class ClubService {
         data: { role: newRole },
       });
       await clearRoleData(tx, clubId, targetUserId, newRole);
-      await syncClubAccess(tx, clubId);
+      await syncClubAccess(tx, clubId, this.followAll);
     });
     return this.get(actorUserId, clubId);
   }
@@ -320,7 +387,7 @@ export class ClubService {
       await tx.clubMember.delete({
         where: { clubId_userId: { clubId, userId: targetUserId } },
       });
-      await syncClubAccess(tx, clubId);
+      await syncClubAccess(tx, clubId, this.followAll);
     });
   }
 
@@ -352,7 +419,7 @@ export class ClubService {
         data: { role: ClubRole.ADMIN },
       });
       await clearRoleData(tx, clubId, targetUserId, ClubRole.OWNER);
-      await syncClubAccess(tx, clubId);
+      await syncClubAccess(tx, clubId, this.followAll);
     });
     return this.get(actorUserId, clubId);
   }

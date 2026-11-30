@@ -1,5 +1,5 @@
 import { CONTACT_EMAIL, DISCORD_URL, GITHUB_URL, SITE_URL } from '@/config';
-import { supporterOffers } from '@/lib/supporter-prices';
+import { coachOffers, supporterOffers } from '@/lib/supporter-prices';
 import { type SupportedLocale, htmlLang, localizedUrl } from '@/utils/locales';
 
 /** JSON-LD, rendered in the HTML so crawlers read it without JavaScript. */
@@ -77,6 +77,7 @@ export function SoftwareApplicationStructuredData({
             priceCurrency: 'EUR',
           },
           ...supporterOffers(),
+          ...coachOffers(),
         ],
       }}
     />

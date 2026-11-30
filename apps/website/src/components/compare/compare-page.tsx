@@ -14,6 +14,7 @@ import {
   SectionHeading,
 } from '@/components/site/layout-primitives';
 import { Logo } from '@/components/site/logo';
+import { MigrationHelp } from '@/components/site/migration-help';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import { BUY_ME_A_COFFEE_URL, CONTACT_EMAIL, SITE_URL } from '@/config';
@@ -313,6 +314,9 @@ export function ComparePage({
             kicker={m.compare_better_kicker()}
             title={m.compare_better_heading()}
           />
+          {(isTp || competitor.slug === 'nolio') && (
+            <MigrationHelp className="mx-auto mt-6 max-w-2xl text-center text-[0.95rem] text-ink/80" />
+          )}
           <div className="mt-14 grid gap-5 lg:grid-cols-2">
             <Reveal className="ink-band relative overflow-hidden rounded-3xl p-7 sm:p-10">
               <div className="dot-grid absolute inset-0 opacity-40" />
@@ -486,7 +490,7 @@ export function ComparePage({
               >
                 <h3 className="font-semibold">{m.compare_limits_title()}</h3>
                 <ul className="mt-4 grid gap-3">
-                  {range(6).map((index) => (
+                  {range(5).map((index) => (
                     <li
                       key={index}
                       className="flex gap-3 text-[0.93rem] leading-relaxed text-muted-foreground"

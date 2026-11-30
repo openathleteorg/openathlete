@@ -1,9 +1,14 @@
-import { type EmailLanguage, SUPPORTER_GOAL } from '@openathlete/shared';
+import {
+  type EmailLanguage,
+  SUPPORTER_GAUGE_FROM,
+  SUPPORTER_GOAL,
+} from '@openathlete/shared';
 
 import { paragraph, signature } from '../../core/blocks';
 import { formatNumber, polishPlural } from '../../core/format';
 import { renderEmail } from '../../core/layout';
 import { LifecycleEmail, LifecycleEmailProps, greeting } from './common';
+import { supportersCoverSentence } from './support-letter.template';
 
 // A letter, asked once: no layout, no pressure, true figures only
 const translations = {
@@ -21,7 +26,7 @@ const translations = {
           ? `Pour l'instant, une personne le fait. L'objectif : ${goal}, de quoi tout couvrir et consacrer plus de temps au projet.`
           : `Ils sont ${n} aujourd'hui. L'objectif : ${goal}, de quoi tout couvrir et consacrer plus de temps au projet.`,
     perks: [
-      'Supporter, ce sont quelques euros par mois ou par an. Ça ajoute l’IA sans clé à fournir et les athlètes illimités pour les coachs. ',
+      'Supporter, ce sont quelques euros par mois ou par an. Ça ajoute l’IA sans clé à fournir, le Labo et les nouveautés un mois avant tout le monde. ',
       'Le détail est ici',
       '.',
     ],
@@ -42,7 +47,7 @@ const translations = {
           ? `So far, one person does. The goal: ${goal}, enough to cover everything and give the project more time.`
           : `There are ${n} of them today. The goal: ${goal}, enough to cover everything and give the project more time.`,
     perks: [
-      'Supporter costs a few euros a month or a year. It adds AI without a key of your own, and unlimited athletes for coaches. ',
+      'Supporter costs a few euros a month or a year. It adds AI without a key of your own, the Lab, and new features a month before everyone else. ',
       'The details are here',
       '.',
     ],
@@ -63,7 +68,7 @@ const translations = {
           ? `Per ora lo fa una persona. L’obiettivo: ${goal}, abbastanza per coprire tutto e dedicare più tempo al progetto.`
           : `Oggi sono ${n}. L’obiettivo: ${goal}, abbastanza per coprire tutto e dedicare più tempo al progetto.`,
     perks: [
-      'Supporter costa pochi euro al mese o all’anno. Aggiunge l’IA senza una chiave tua e atleti illimitati per i coach. ',
+      'Supporter costa pochi euro al mese o all’anno. Aggiunge l’IA senza una chiave tua, il Lab e le novità un mese prima di tutti. ',
       'I dettagli sono qui',
       '.',
     ],
@@ -84,7 +89,7 @@ const translations = {
           ? `Por ahora, una persona lo hace. El objetivo: ${goal}, suficiente para cubrirlo todo y dedicar más tiempo al proyecto.`
           : `Hoy son ${n}. El objetivo: ${goal}, suficiente para cubrirlo todo y dedicar más tiempo al proyecto.`,
     perks: [
-      'Supporter cuesta unos pocos euros al mes o al año. Añade la IA sin clave propia y atletas ilimitados para los entrenadores. ',
+      'Supporter cuesta unos pocos euros al mes o al año. Añade la IA sin clave propia, el Laboratorio y las novedades un mes antes que los demás. ',
       'Los detalles están aquí',
       '.',
     ],
@@ -105,7 +110,7 @@ const translations = {
           ? `Por enquanto, uma pessoa faz isso. A meta: ${goal}, o suficiente para cobrir tudo e dedicar mais tempo ao projeto.`
           : `Hoje são ${n}. A meta: ${goal}, o suficiente para cobrir tudo e dedicar mais tempo ao projeto.`,
     perks: [
-      'Supporter custa alguns euros por mês ou por ano. Inclui a IA sem chave própria e atletas ilimitados para treinadores. ',
+      'Supporter custa alguns euros por mês ou por ano. Inclui a IA sem chave própria, o Laboratório e as novidades um mês antes de todo mundo. ',
       'Os detalhes estão aqui',
       '.',
     ],
@@ -126,7 +131,7 @@ const translations = {
           ? `Bisher macht das eine Person. Das Ziel: ${goal}, genug, um alles zu decken und dem Projekt mehr Zeit zu widmen.`
           : `Heute sind es ${n}. Das Ziel: ${goal}, genug, um alles zu decken und dem Projekt mehr Zeit zu widmen.`,
     perks: [
-      'Supporter kostet ein paar Euro im Monat oder im Jahr. Dazu gehören KI ohne eigenen Schlüssel und unbegrenzt viele Athleten für Coaches. ',
+      'Supporter kostet ein paar Euro im Monat oder im Jahr. Dazu gehören KI ohne eigenen Schlüssel, das Labor und neue Funktionen einen Monat vor allen anderen. ',
       'Alle Details findest du hier',
       '.',
     ],
@@ -148,7 +153,7 @@ const translations = {
           ? `Na razie robi to jedna osoba. Cel: ${goal}, tylu, by pokryć wszystkie koszty i dać projektowi więcej czasu.`
           : `Na dziś jest ich ${n}. Cel: ${goal}, tylu, by pokryć wszystkie koszty i dać projektowi więcej czasu.`,
     perks: [
-      'Supporter kosztuje kilka euro miesięcznie lub rocznie. Daje dostęp do AI bez własnego klucza, a trenerom nieograniczoną liczbę zawodników. ',
+      'Supporter kosztuje kilka euro miesięcznie lub rocznie. Daje dostęp do AI bez własnego klucza, do Laboratorium i do nowości miesiąc przed wszystkimi. ',
       'Szczegóły znajdziesz tutaj',
       '.',
     ],
@@ -169,7 +174,7 @@ const translations = {
           ? `Tot nu toe doet één persoon dat. Het doel: ${goal}, genoeg om alles te dekken en het project meer tijd te geven.`
           : `Vandaag zijn het er ${n}. Het doel: ${goal}, genoeg om alles te dekken en het project meer tijd te geven.`,
     perks: [
-      'Supporter kost een paar euro per maand of per jaar. Je krijgt er AI bij zonder eigen sleutel, en onbeperkt atleten voor coaches. ',
+      'Supporter kost een paar euro per maand of per jaar. Je krijgt er AI bij zonder eigen sleutel, het Lab en nieuwe functies een maand eerder dan de rest. ',
       'Alle details vind je hier',
       '.',
     ],
@@ -183,6 +188,8 @@ export function buildSupporterAskEmail(
     weeks: number;
     activityCount: number;
     supporters: number;
+    /** Share of the running costs the Supporters cover; null: not known */
+    coveragePercent: number | null;
     subscriptionUrl: string;
   },
 ): LifecycleEmail {
@@ -205,9 +212,24 @@ export function buildSupporterAskEmail(
           ),
         ),
         paragraph(t.why),
-        paragraph(
-          t.count(props.supporters, formatNumber(language, SUPPORTER_GOAL)),
-        ),
+        // A handful of Supporters set against a goal of a hundred reads as
+        // "nobody does": while they are few, what they cover says more
+        ...(props.supporters >= SUPPORTER_GAUGE_FROM
+          ? [
+              paragraph(
+                t.count(
+                  props.supporters,
+                  formatNumber(language, SUPPORTER_GOAL),
+                ),
+              ),
+            ]
+          : props.coveragePercent !== null
+            ? [
+                paragraph(
+                  supportersCoverSentence(language, props.coveragePercent),
+                ),
+              ]
+            : []),
         paragraph(
           t.perks[0],
           { href: props.subscriptionUrl, label: t.perks[1] },
