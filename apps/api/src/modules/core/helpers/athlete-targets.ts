@@ -28,7 +28,8 @@ export type Placement<S> = {
   steps: S[];
 };
 
-const describeItem = (item: MissingTarget) => {
+/** One missing item in words, free of personal data: fit for logs */
+export const describeMissingTarget = (item: MissingTarget) => {
   if (item.kind === 'metric') return `metric ${item.metricType}`;
   if (item.name === null) return 'a zone that no longer exists';
   return `${item.zoneType ?? ''} zone "${item.name}"`.trim();
@@ -40,7 +41,7 @@ export function describeMissingTargets(
 ): string {
   const lines = athletes.map(
     (athlete) =>
-      `${`${athlete.firstName} ${athlete.lastName}`.trim()} (athlete ${athlete.athleteId}) lacks: ${athlete.missing.map(describeItem).join(', ')}.`,
+      `${`${athlete.firstName} ${athlete.lastName}`.trim()} (athlete ${athlete.athleteId}) lacks: ${athlete.missing.map(describeMissingTarget).join(', ')}.`,
   );
   return `Nothing was written. ${lines.join(' ')}`;
 }
@@ -103,14 +104,13 @@ export async function missingTargetsException(
 }
 
 /**
- * Each placement's steps with targets resolved for its athlete, in order.
- * Throws `MissingAthleteTargetsException` listing what every athlete lacks
- * when any lacks something: call it before writing anything.
+ * Each placement's steps with targets resolved for its athlete, in order, and
+ * what each athlete lacks. Loads what it needs once for all placements.
  */
-export async function resolveTargetsOrRefuse<S extends StepWithZoneTargets>(
-  prisma: RefusalClient,
+export async function resolvePlacements<S extends StepWithZoneTargets>(
+  prisma: Pick<PrismaService, 'trainingZone' | 'athleteMetric'>,
   placements: Placement<S>[],
-): Promise<S[][]> {
+): Promise<{ steps: S[][]; missing: Map<number, MissingTarget[]> }> {
   const context = await loadTargetContext(
     prisma,
     [...new Set(placements.map((p) => p.athleteId))],
@@ -120,9 +120,24 @@ export async function resolveTargetsOrRefuse<S extends StepWithZoneTargets>(
     athleteId: p.athleteId,
     ...resolveTargets(p.steps, context, p.athleteId, p.sport),
   }));
-  const missing = missingByAthlete(results);
+  return {
+    steps: results.map((result) => result.steps),
+    missing: missingByAthlete(results),
+  };
+}
+
+/**
+ * Each placement's steps with targets resolved for its athlete, in order.
+ * Throws `MissingAthleteTargetsException` listing what every athlete lacks
+ * when any lacks something: call it before writing anything.
+ */
+export async function resolveTargetsOrRefuse<S extends StepWithZoneTargets>(
+  prisma: RefusalClient,
+  placements: Placement<S>[],
+): Promise<S[][]> {
+  const { steps, missing } = await resolvePlacements(prisma, placements);
   if (missing.size) throw await missingTargetsException(prisma, missing);
-  return results.map((result) => result.steps);
+  return steps;
 }
 
 /** `resolveTargetsOrRefuse` for one workout on one athlete */
