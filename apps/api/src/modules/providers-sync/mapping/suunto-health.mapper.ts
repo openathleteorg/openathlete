@@ -207,7 +207,6 @@ export function mapSuuntoActivitySamples(
   return metrics;
 }
 
-/** The time in bed of a sleep segment, in epoch milliseconds */
 /**
  * The local day a sleep ends, which names the night. Some watches (Suunto
  * 9 Baro) send no BedtimeEnd: the end is then the start plus the duration,
@@ -232,6 +231,7 @@ function wakeDay(entry: SuuntoSleepEntry): string | null {
     .slice(0, 10);
 }
 
+/** The time in bed of a sleep segment, in epoch milliseconds */
 function bedInterval(entry: SuuntoSleepEntry): [number, number] | null {
   const data = entry.entryData ?? {};
   const start = new Date(data.BedtimeStart ?? entry.timestamp).getTime();
