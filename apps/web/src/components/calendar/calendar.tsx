@@ -22,6 +22,7 @@ import {
   CalendarView,
   useCalendarData,
 } from '@/components/calendar/hooks/use-calendar-data';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -488,8 +489,8 @@ export function Calendar({
     onSuccess: () => {
       toast.success(m.event_created_successfully());
     },
-    onError: () => {
-      toast.error(m.failed_to_create_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
   const { registerCalendarHandler } = useSharedDnd() || {};
@@ -712,21 +713,27 @@ export function Calendar({
       endDate.setFullYear(day.getFullYear());
 
       if (!altKey) {
-        updateEventMutation.mutate({
-          eventId: event.eventId,
-          body: {
-            startDate,
-            endDate,
+        updateEventMutation.mutate(
+          { eventId: event.eventId, body: { startDate, endDate } },
+          {
+            onError: (error) => {
+              if (!toastMissingTargets(error)) {
+                toast.error(m.failed_to_update_event());
+              }
+            },
           },
-        });
+        );
       } else {
-        duplicateEventMutation.mutate({
-          eventId: event.eventId,
-          body: {
-            startDate,
-            endDate,
+        duplicateEventMutation.mutate(
+          { eventId: event.eventId, body: { startDate, endDate } },
+          {
+            onError: (error) => {
+              if (!toastMissingTargets(error)) {
+                toast.error(m.failed_to_create_event());
+              }
+            },
           },
-        });
+        );
       }
     },
     [

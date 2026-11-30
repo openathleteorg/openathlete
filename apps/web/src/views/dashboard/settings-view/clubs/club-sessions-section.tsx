@@ -7,6 +7,7 @@ import {
 } from '@/api/club';
 import { useGetMyEventTemplatesQuery } from '@/api/event-template';
 import { ConfirmAction } from '@/components/confirm-action';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -135,7 +136,9 @@ function SessionDialog({
           onClose();
           toast.success(m.club_sessions_saved());
         },
-        onError: () => toast.error(m.club_save_failed()),
+        onError: (error) => {
+          if (!toastMissingTargets(error)) toast.error(m.club_save_failed());
+        },
       },
     );
 
