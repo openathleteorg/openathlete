@@ -218,6 +218,10 @@ describe('mapWorkoutDtoToGarmin', () => {
     expect(result.poolLengthUnit).toBe('METER');
     expect(swim.targetType).toBeNull();
     expect(swim.secondaryTargetType).toBe('PACE_ZONE');
+    expect([
+      swim.secondaryTargetValueLow,
+      swim.secondaryTargetValueHigh,
+    ]).toEqual([1, 1.2]);
     expect(rest.durationType).toBe('FIXED_REST');
   });
 
