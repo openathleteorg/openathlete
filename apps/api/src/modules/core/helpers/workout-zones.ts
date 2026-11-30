@@ -10,12 +10,12 @@ import {
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 /**
- * A ZONE target stores the id of one of the session athlete's training
- * zones. Ids are per athlete: a coach's own zone, or another athlete's, means
- * nothing to the athlete who does the session (their apps show the raw id,
- * their watch gets no target). Every save of a workout on an athlete's
- * session goes through `remapZonesForAthlete`, which translates such ids
- * rather than rejecting the save.
+ * A ZONE target stores the id of one of the session athlete's training zones
+ * and a reference to it by type and name. Ids are per athlete, so placing a
+ * workout on an athlete resolves each target to that athlete's zone of the
+ * same name (or, without a reference, the same rank), and a percentage to a
+ * metric the athlete has. Whatever cannot be resolved is reported, never
+ * dropped: callers refuse the write (`athlete-targets.ts`).
  */
 
 type ZoneTargetLike = {
@@ -41,8 +41,6 @@ export type ZoneForMatching = {
   index: number;
   values: { sports: (SportType | `${SportType}`)[] }[];
 };
-
-type ZoneClient = Pick<PrismaService, 'trainingZone'>;
 
 const isZoneTarget = (target: ZoneTargetLike) =>
   target.targetType === 'ZONE' &&
@@ -110,24 +108,6 @@ export function singleZoneTargets<S extends StepWithZoneTargets>(
         ]
       : [target],
   );
-}
-
-/**
- * A copy of the steps with each zone id replaced through `mapping`. A target
- * whose zone has no equivalent (null) is dropped: the step stays, open.
- */
-export function remapZoneTargets<S extends StepWithZoneTargets>(
-  steps: S[],
-  mapping: Map<number, number | null>,
-): S[] {
-  return mapTargets(steps, (target) => {
-    if (!isZoneTarget(target) || !mapping.has(target.targetValue!))
-      return [target];
-    const zoneId = mapping.get(target.targetValue!);
-    return zoneId === null || zoneId === undefined
-      ? []
-      : [{ ...target, targetValue: zoneId }];
-  });
 }
 
 /** Whether a zone has bounds for the sport (an empty list means every sport) */
@@ -199,45 +179,6 @@ export function equivalentZones(
 
 /** Zone ids can only be positive integers; anything else is no zone */
 const isZoneId = (id: number) => Number.isInteger(id) && id > 0;
-
-/**
- * The steps with their zone targets pointing to the athlete's equivalent
- * zones, one zone each: copies (templates, duplicates), AI plans, and
- * leftovers sent back on edit. Zones without an equivalent, default zones (negative ids) and unknown
- * ids are dropped; the step stays, open.
- */
-export async function remapZonesForAthlete<S extends StepWithZoneTargets>(
-  prisma: ZoneClient,
-  athleteId: number,
-  sport: string | null | undefined,
-  workoutSteps: S[],
-): Promise<S[]> {
-  const steps = singleZoneTargets(workoutSteps);
-  const ids = zoneTargetIds(steps);
-  if (!ids.length) return steps;
-  const valid = ids.filter(isZoneId);
-  const select = {
-    trainingZoneId: true,
-    athleteId: true,
-    type: true,
-    index: true,
-    values: { select: { sports: true } },
-  } as const;
-  const referenced = valid.length
-    ? await prisma.trainingZone.findMany({
-        where: { trainingZoneId: { in: valid } },
-        select,
-      })
-    : [];
-  const owners = [
-    ...new Set([athleteId, ...referenced.map((zone) => zone.athleteId)]),
-  ];
-  const zones = await prisma.trainingZone.findMany({
-    where: { athleteId: { in: owners } },
-    select,
-  });
-  return remapZoneTargets(steps, equivalentZones(ids, zones, athleteId, sport));
-}
 
 export type ZoneForResolution = ZoneForMatching & { name: string };
 

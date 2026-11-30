@@ -4,8 +4,6 @@ import {
   ZoneForResolution,
   equivalentZones,
   loadTargetContext,
-  remapZoneTargets,
-  remapZonesForAthlete,
   resolveTargets,
   resolveTargetsForAthlete,
   zoneTargetIds,
@@ -125,126 +123,6 @@ describe('equivalentZones', () => {
     expect(equivalentZones([13], split, ATHLETE, 'RUNNING').get(13)).toBe(21);
     // Without a sport, the rank among all zones of the type
     expect(equivalentZones([11], split, ATHLETE, null).get(11)).toBe(21);
-  });
-});
-
-describe('remapZoneTargets', () => {
-  it('rewrites zone ids and drops zones without an equivalent', () => {
-    const mapping = new Map([
-      [100, 200],
-      [103, null],
-      [101, 201],
-    ]);
-    const remapped = remapZoneTargets(steps, mapping);
-
-    expect(zoneTargetIds(remapped).sort()).toEqual([200, 201]);
-    expect(remapped[1].repeatBlock?.childSteps[0].targets).toEqual([
-      { targetType: 'PACE', targetValue: 4 },
-    ]);
-    expect(remapped[1].repeatBlock?.repetitions).toBe(4);
-    // The source is left as it was
-    expect(zoneTargetIds(steps).sort()).toEqual([100, 101, 103]);
-  });
-});
-
-describe('with the database', () => {
-  const prisma = (zones: ZoneForMatching[]) => ({
-    trainingZone: {
-      findMany: jest.fn(
-        async ({
-          where,
-        }: {
-          where: {
-            athleteId?: number | { in: number[] };
-            trainingZoneId?: { in: number[] };
-          };
-        }) =>
-          zones.filter(
-            (z) =>
-              (where.trainingZoneId === undefined ||
-                where.trainingZoneId.in.includes(z.trainingZoneId)) &&
-              (where.athleteId === undefined ||
-                (typeof where.athleteId === 'number'
-                  ? z.athleteId === where.athleteId
-                  : where.athleteId.in.includes(z.athleteId))),
-          ),
-      ),
-    },
-  });
-  type Client = Parameters<typeof remapZonesForAthlete>[0];
-  const remap = (steps: object[], client = prisma(ZONES)) =>
-    remapZonesForAthlete(
-      client as unknown as Client,
-      ATHLETE,
-      'RUNNING',
-      steps,
-    );
-
-  it("keeps the athlete's own zones", async () => {
-    const remapped = await remap([{ targets: [zoneTarget(201)] }]);
-    expect(zoneTargetIds(remapped)).toEqual([201]);
-  });
-
-  it('drops default zones and unknown ids, and keeps the step', async () => {
-    const remapped = await remap([
-      {
-        stepType: 'STEADY',
-        targets: [
-          zoneTarget(-1),
-          zoneTarget(999),
-          { targetType: 'PACE', targetValue: 4 },
-        ],
-      },
-    ]);
-    expect(remapped).toEqual([
-      { stepType: 'STEADY', targets: [{ targetType: 'PACE', targetValue: 4 }] },
-    ]);
-  });
-
-  it('skips the query without zone targets', async () => {
-    const client = prisma(ZONES);
-    await remap([{ targets: [{ targetType: 'OPEN' }] }], client);
-    expect(client.trainingZone.findMany).not.toHaveBeenCalled();
-  });
-
-  it("keeps the lower zone of a range, remapped to the athlete's", async () => {
-    // An AI warm-up "from the coach's zone 2 to their zone 3"
-    const remapped = await remap([
-      {
-        stepType: 'WARMUP',
-        targets: [
-          {
-            targetType: 'ZONE',
-            targetValue: null,
-            targetMin: 101,
-            targetMax: 102,
-          },
-        ],
-      },
-    ]);
-    expect(remapped).toEqual([
-      {
-        stepType: 'WARMUP',
-        targets: [
-          {
-            targetType: 'ZONE',
-            targetValue: 201,
-            targetMin: null,
-            targetMax: null,
-          },
-        ],
-      },
-    ]);
-  });
-
-  it("remaps a coach's workout to the athlete's zones", async () => {
-    const remapped = await remapZonesForAthlete(
-      prisma(ZONES) as unknown as Client,
-      ATHLETE,
-      'RUNNING',
-      steps,
-    );
-    expect(zoneTargetIds(remapped).sort()).toEqual([200, 201, 203]);
   });
 });
 
