@@ -462,6 +462,7 @@ function TargetPopover({
               targetMax: values.targetMax ?? null,
               targetValue: values.targetValue ?? null,
               metricType: values.metricType ?? null,
+              zoneReference: values.zoneReference ?? null,
             });
             setOpen(false);
           }}
