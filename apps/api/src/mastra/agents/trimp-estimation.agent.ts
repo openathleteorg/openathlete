@@ -51,7 +51,7 @@ TARGET CONVERSION TO HR:
    - If range: use midpoint
 
 3. POWER targets:
-   - If metricType is FTP_RUNNING, FTP_CYCLING, or CRITICAL_POWER_CYCLING: target value is percentage (0-1) of the metric
+   - If metricType is FTP_RUNNING, FTP_CYCLING, CRITICAL_POWER_RUNNING, or CRITICAL_POWER_CYCLING: target value is percentage (0-1) of the metric
      * Convert percentage to absolute power: power_w = percentage × FTP
      * If FTP not available, use defaults: FTP_RUNNING = ${DEFAULT_FTP_RUNNING}W, FTP_CYCLING = ${DEFAULT_FTP_CYCLING}W
    - If no metricType: target value is already in watts
