@@ -66,7 +66,7 @@ TARGET CONVERSION TO HR:
 
 4. PACE targets:
    - IMPORTANT: Pace targets are stored in m/s (meters per second), NOT min/km
-   - If metricType is VMA or CRITICAL_POWER_RUNNING: target value is percentage (0-1) of the metric
+   - If metricType is VMA: target value is percentage (0-1) of VMA
      * Convert percentage to absolute pace: pace_m/s = (percentage × VMA_kmh) / ${1 / KMH_TO_MS}
      * If VMA not available, use default VMA = ${DEFAULT_VMA_KMH} km/h (~4:00 min/km)
    - If metricType is PACE_THRESHOLD (threshold pace, stored in km/h like VMA): pace_m/s = (percentage × PACE_THRESHOLD_kmh) / ${1 / KMH_TO_MS}; 100% of threshold pace is about 90% HRmax. If not available, use ${Math.round(DEFAULT_VMA_KMH * 0.83 * 10) / 10} km/h
