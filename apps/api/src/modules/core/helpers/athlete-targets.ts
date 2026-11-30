@@ -35,15 +35,18 @@ export const describeMissingTarget = (item: MissingTarget) => {
   return `${item.zoneType ?? ''} zone "${item.name}"`.trim();
 };
 
+/** One line per athlete saying what they lack */
+export const missingTargetLines = (athletes: AthleteMissingTargets[]) =>
+  athletes.map(
+    (athlete) =>
+      `${`${athlete.firstName} ${athlete.lastName}`.trim()} (athlete ${athlete.athleteId}) lacks: ${athlete.missing.map(describeMissingTarget).join(', ')}.`,
+  );
+
 /** The refusal in words, for MCP tools and AI models that read text */
 export function describeMissingTargets(
   athletes: AthleteMissingTargets[],
 ): string {
-  const lines = athletes.map(
-    (athlete) =>
-      `${`${athlete.firstName} ${athlete.lastName}`.trim()} (athlete ${athlete.athleteId}) lacks: ${athlete.missing.map(describeMissingTarget).join(', ')}.`,
-  );
-  return `Nothing was written. ${lines.join(' ')}`;
+  return `Nothing was written. ${missingTargetLines(athletes).join(' ')}`;
 }
 
 /** The 422 `MISSING_ATHLETE_TARGETS`, whose body the web app parses */
