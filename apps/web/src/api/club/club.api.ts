@@ -80,6 +80,21 @@ export class ClubAPI {
     return (await client.patch(routes.club.member(clubId, userId), body)).data;
   }
 
+  /** Follows an athlete of the club individually: counts in the coach's limit */
+  static async follow(
+    clubId: number,
+    athleteId: number,
+  ): Promise<ClubDetailDto> {
+    return (await client.post(routes.club.follow(clubId, athleteId))).data;
+  }
+
+  static async unfollow(
+    clubId: number,
+    athleteId: number,
+  ): Promise<ClubDetailDto> {
+    return (await client.delete(routes.club.follow(clubId, athleteId))).data;
+  }
+
   /** Removes a member; with the user's own id, leaves the club */
   static async removeMember(clubId: number, userId: number): Promise<void> {
     await client.delete(routes.club.member(clubId, userId));

@@ -1,4 +1,5 @@
 import {
+  useClubFollowMutation,
   useClubInvitationsQuery,
   useClubQuery,
   useDeleteClubMutation,
@@ -17,6 +18,7 @@ import { clubRoleLabel } from '@/components/clubs/club-role';
 import { GroupsManager } from '@/components/clubs/groups-manager';
 import { NameDialog } from '@/components/clubs/name-dialog';
 import { ConfirmAction } from '@/components/confirm-action';
+import { PaywallDialog } from '@/components/paywall';
 import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -37,6 +39,7 @@ import {
   toastClubError,
 } from '@/utils/club-capacity';
 import { useClubPlanConfirmation } from '@/utils/club-plan';
+import { athleteLimitOf } from '@/utils/coach-plans';
 import { ArrowLeft, MoreHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -87,6 +90,8 @@ export function ClubDetail({ clubId }: { clubId: number }) {
 
   const updateMember = useUpdateClubMemberMutation(clubId);
   const removeMember = useRemoveClubMemberMutation(clubId);
+  const follow = useClubFollowMutation(clubId);
+  const [limitReached, setLimitReached] = useState(false);
   const transfer = useTransferClubMutation(clubId);
   const update = useUpdateClubMutation(clubId);
   const deleteClub = useDeleteClubMutation();
@@ -154,6 +159,32 @@ export function ClubDetail({ clubId }: { clubId: number }) {
         (next !== 'ATHLETE' || member.athleteId !== null),
     );
 
+  // Where plans are sold, a coach follows the club's athletes one by one,
+  // each counting in their own limit; elsewhere the club opens them all
+  const followable = (member: ClubMemberDto) =>
+    capacity !== null && member.follow !== null && member.athleteId !== null;
+  const opensCalendar = (member: ClubMemberDto) =>
+    member.role === 'ATHLETE' &&
+    member.athleteId !== null &&
+    isClubStaff(role) &&
+    (capacity === null || member.follow === 'club' || member.follow === 'own');
+  const setFollow = (member: ClubMemberDto, next: boolean) =>
+    follow.mutate(
+      { athleteId: member.athleteId as number, follow: next },
+      {
+        onSuccess: () =>
+          toast.success(
+            next
+              ? m.club_follow_done({ name: fullName(member) })
+              : m.club_unfollow_done({ name: fullName(member) }),
+          ),
+        onError: (error) => {
+          if (athleteLimitOf(error) !== null) setLimitReached(true);
+          else failed(error);
+        },
+      },
+    );
+
   const memberRow = (member: ClubMemberDto) => (
     <SettingsRow
       key={member.userId}
@@ -170,7 +201,18 @@ export function ClubDetail({ clubId }: { clubId: number }) {
       }
       description={member.email ?? undefined}
     >
-      {member.role === 'ATHLETE' && member.athleteId && isClubStaff(role) && (
+      {followable(member) && member.follow === 'none' && (
+        <Button
+          variant="outline"
+          size="sm"
+          data-club-follow
+          disabled={follow.isPending}
+          onClick={() => setFollow(member, true)}
+        >
+          {m.club_follow()}
+        </Button>
+      )}
+      {opensCalendar(member) && (
         <Button
           variant="outline"
           size="sm"
@@ -185,6 +227,7 @@ export function ClubDetail({ clubId }: { clubId: number }) {
         </Button>
       )}
       {(canManage(member) ||
+        (followable(member) && member.follow === 'club') ||
         (role === 'OWNER' && isClubStaff(member.role) && !isMe(member))) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -221,6 +264,14 @@ export function ClubDetail({ clubId }: { clubId: number }) {
                   {m.club_make_role({ role: clubRoleLabel(next) })}
                 </DropdownMenuItem>
               ))}
+            {followable(member) && member.follow === 'club' && (
+              <DropdownMenuItem
+                data-club-unfollow
+                onClick={() => setFollow(member, false)}
+              >
+                {m.club_unfollow()}
+              </DropdownMenuItem>
+            )}
             {role === 'OWNER' && isClubStaff(member.role) && (
               <DropdownMenuItem
                 onClick={() => setPending({ kind: 'transfer', member })}
@@ -329,9 +380,12 @@ export function ClubDetail({ clubId }: { clubId: number }) {
         <SettingsSection
           title={m.club_athletes_title({ count: athletes.length })}
           description={
-            role === 'ASSISTANT'
-              ? m.club_athletes_assistant_description()
-              : undefined
+            [
+              role === 'ASSISTANT' && m.club_athletes_assistant_description(),
+              capacity !== null && m.club_athletes_follow_description(),
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined
           }
         >
           {athletes.length === 0 ? (
@@ -429,6 +483,12 @@ export function ClubDetail({ clubId }: { clubId: number }) {
         onSubmit={(name) =>
           update.mutate({ name }, { onSuccess: close, onError: failed })
         }
+      />
+      <PaywallDialog
+        open={limitReached}
+        onOpenChange={setLimitReached}
+        reason="athlete-limit"
+        analyticsSource="club_follow"
       />
       <ConfirmAction
         open={pending?.kind === 'remove'}

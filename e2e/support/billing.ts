@@ -170,6 +170,15 @@ export function addClubAthletes(clubId: number, count: number): void {
     SELECT ${id}, user_id, 'ATHLETE', now() FROM made;`);
 }
 
+/** Puts a test account in a club as an athlete, as its athlete link would */
+export function joinClubAsAthlete(clubId: number, email: string): void {
+  runSql(
+    `INSERT INTO club_member (club_id, user_id, role, updated_at)
+     SELECT ${Math.trunc(clubId)}, user_id, 'ATHLETE', now() FROM "user"
+     WHERE email = ${quoted(email)};`,
+  );
+}
+
 /**
  * Makes a test account as old as one created `days` ago: what is kept for
  * accounts that know the app is not for one created by the test itself.

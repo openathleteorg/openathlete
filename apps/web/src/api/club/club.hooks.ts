@@ -1,6 +1,7 @@
 import { athleteKeys } from '@/api/athlete/athlete.keys';
 import { coachKeys } from '@/api/coach/coach.keys';
 import { eventKeys } from '@/api/event/event.keys';
+import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import { useAuthContext } from '@/contexts/auth';
 import {
   QueryClient,
@@ -93,6 +94,32 @@ export const useUpdateClubMemberMutation = (clubId: number) =>
       role: 'ADMIN' | 'COACH' | 'ASSISTANT' | 'ATHLETE';
     }) => ClubAPI.updateMember(clubId, userId, { role }),
   );
+
+/**
+ * Follows or stops following an athlete of the club. The coach's count of
+ * athletes, and perhaps their trial, change with it.
+ */
+export const useClubFollowMutation = (clubId: number) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      athleteId,
+      follow,
+    }: {
+      athleteId: number;
+      follow: boolean;
+    }) =>
+      follow
+        ? ClubAPI.follow(clubId, athleteId)
+        : ClubAPI.unfollow(clubId, athleteId),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidateAfterClubChange(queryClient),
+        queryClient.invalidateQueries({ queryKey: subscriptionKeys.all }),
+      ]);
+    },
+  });
+};
 
 export const useRemoveClubMemberMutation = (clubId: number) =>
   useClubMutation((userId: number) => ClubAPI.removeMember(clubId, userId));

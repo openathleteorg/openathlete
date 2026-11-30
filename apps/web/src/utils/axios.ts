@@ -256,6 +256,8 @@ export const routes = {
     delete: (clubId: number) => `/club/${clubId}`,
     member: (clubId: number, userId: number) =>
       `/club/${clubId}/members/${userId}`,
+    follow: (clubId: number, athleteId: number) =>
+      `/club/${clubId}/athletes/${athleteId}/follow`,
     transfer: (clubId: number) => `/club/${clubId}/transfer`,
     planCheckout: (clubId: number) => `/club/${clubId}/subscription/checkout`,
     planPortal: (clubId: number) => `/club/${clubId}/subscription/portal`,
