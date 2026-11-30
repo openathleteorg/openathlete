@@ -1,5 +1,7 @@
 import { MetricType, SportType, TrainingZoneType } from '@openathlete/database';
 import {
+  METRIC_TYPE,
+  MissingTarget,
   TRAINING_ZONE_TYPE,
   ZoneReference,
   zoneReferenceSchema,
@@ -239,12 +241,6 @@ export async function remapZonesForAthlete<S extends StepWithZoneTargets>(
 
 export type ZoneForResolution = ZoneForMatching & { name: string };
 
-/** What a session needs from an athlete and the athlete does not have */
-export type MissingTarget =
-  | { kind: 'metric'; metricType: MetricType }
-  // Type and name are null for a zone id that belongs to no one
-  | { kind: 'zone'; zoneType: TrainingZoneType | null; name: string | null };
-
 /**
  * The zones and metrics that resolution reads: the destination athletes'
  * zones, the referenced zones and every zone of their owners, and which
@@ -265,6 +261,12 @@ const referenceOf = (zone: ZoneForResolution): ZoneReference => ({
   type: TRAINING_ZONE_TYPE[zone.type],
   name: zone.name.trim(),
 });
+
+/** Two missing items are the same when this key is */
+export const missingTargetKey = (item: MissingTarget) =>
+  item.kind === 'metric'
+    ? item.metricType
+    : `${item.zoneType}:${nameKey(item.name ?? '')}`;
 
 function zoneNamed(
   zones: ZoneForResolution[],
@@ -305,7 +307,7 @@ function destinationZone(
     return (
       zoneNamed(context.zones, athleteId, reference.data, sport) ?? {
         kind: 'zone',
-        zoneType: TrainingZoneType[reference.data.type],
+        zoneType: reference.data.type,
         name: reference.data.name,
       }
     );
@@ -317,7 +319,7 @@ function destinationZone(
   return (
     context.zones.find((zone) => zone.trainingZoneId === match) ?? {
       kind: 'zone',
-      zoneType: source?.type ?? null,
+      zoneType: source ? TRAINING_ZONE_TYPE[source.type] : null,
       name: source?.name ?? null,
     }
   );
@@ -338,10 +340,7 @@ export function resolveTargets<S extends StepWithZoneTargets>(
 ): ResolvedTargets<S> {
   const missing = new Map<string, MissingTarget>();
   const report = (item: MissingTarget) => {
-    const key =
-      item.kind === 'metric'
-        ? item.metricType
-        : `${item.zoneType}:${nameKey(item.name ?? '')}`;
+    const key = missingTargetKey(item);
     if (!missing.has(key)) missing.set(key, item);
   };
   const metrics = context.metrics.get(athleteId);
@@ -366,7 +365,7 @@ export function resolveTargets<S extends StepWithZoneTargets>(
       target.metricType &&
       !metrics?.has(target.metricType)
     )
-      report({ kind: 'metric', metricType: target.metricType as MetricType });
+      report({ kind: 'metric', metricType: target.metricType as METRIC_TYPE });
     return [target];
   });
   return { steps, missing: [...missing.values()] };
