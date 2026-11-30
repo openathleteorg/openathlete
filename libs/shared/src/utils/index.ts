@@ -44,6 +44,13 @@ export {
 } from './workout.mappers';
 export { formatTarget } from './workout.formatters';
 export {
+  zoneForTarget,
+  withZoneReferences,
+  lacksPercentageMetric,
+  stepsLackPercentageMetric,
+} from './workout-targets';
+export type { ZoneCandidate } from './workout-targets';
+export {
   getCompatibleMetrics,
   isMetricCompatibleWithTarget,
   targetMetricMap,

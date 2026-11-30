@@ -36,7 +36,7 @@ const DEFAULT_METRIC_FOR_TARGET: Partial<Record<WORKOUT_TARGET_TYPE, string>> =
 /**
  * Check if a value looks like a percentage (0-2 range, allowing for >100% intensities)
  */
-function looksLikePercentage(value: number | null | undefined): boolean {
+export function looksLikePercentage(value: number | null | undefined): boolean {
   return value !== null && value !== undefined && value > 0 && value <= 2;
 }
 
