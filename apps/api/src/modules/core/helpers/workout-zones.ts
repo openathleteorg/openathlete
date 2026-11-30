@@ -1,4 +1,9 @@
-import { SportType, TrainingZoneType } from '@openathlete/database';
+import { MetricType, SportType, TrainingZoneType } from '@openathlete/database';
+import {
+  TRAINING_ZONE_TYPE,
+  ZoneReference,
+  zoneReferenceSchema,
+} from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
@@ -16,6 +21,8 @@ type ZoneTargetLike = {
   targetValue?: number | null;
   targetMin?: number | null;
   targetMax?: number | null;
+  metricType?: string | null;
+  zoneReference?: unknown;
 };
 
 /** The step shapes in use: DTOs, Prisma rows, with or without repeats */
@@ -228,4 +235,225 @@ export async function remapZonesForAthlete<S extends StepWithZoneTargets>(
     select,
   });
   return remapZoneTargets(steps, equivalentZones(ids, zones, athleteId, sport));
+}
+
+export type ZoneForResolution = ZoneForMatching & { name: string };
+
+/** What a session needs from an athlete and the athlete does not have */
+export type MissingTarget =
+  | { kind: 'metric'; metricType: MetricType }
+  // Type and name are null for a zone id that belongs to no one
+  | { kind: 'zone'; zoneType: TrainingZoneType | null; name: string | null };
+
+/**
+ * The zones and metrics that resolution reads: the destination athletes'
+ * zones, the referenced zones and every zone of their owners, and which
+ * metric types each destination athlete has a value for.
+ */
+export type TargetContext = {
+  zones: ZoneForResolution[];
+  metrics: Map<number, Set<string>>;
+};
+
+export type ResolvedTargets<S> = { steps: S[]; missing: MissingTarget[] };
+
+type TargetClient = Pick<PrismaService, 'trainingZone' | 'athleteMetric'>;
+
+const nameKey = (name: string) => name.replace(/\s+/g, '').toLowerCase();
+
+const referenceOf = (zone: ZoneForResolution): ZoneReference => ({
+  type: TRAINING_ZONE_TYPE[zone.type],
+  name: zone.name.trim(),
+});
+
+function zoneNamed(
+  zones: ZoneForResolution[],
+  athleteId: number,
+  reference: ZoneReference,
+  sport: string | null | undefined,
+) {
+  return zones
+    .filter(
+      (zone) =>
+        zone.athleteId === athleteId &&
+        zone.type === reference.type &&
+        appliesTo(zone, sport) &&
+        nameKey(zone.name) === nameKey(reference.name),
+    )
+    .sort(
+      (a, b) => a.index - b.index || a.trainingZoneId - b.trainingZoneId,
+    )[0];
+}
+
+/**
+ * The athlete's zone a ZONE target means: the athlete's own zone as is, else
+ * the zone of the same type and name for the sport, else, for targets saved
+ * before zones had names, the zone at the same rank.
+ */
+function destinationZone(
+  target: ZoneTargetLike,
+  context: TargetContext,
+  athleteId: number,
+  sport: string | null | undefined,
+): ZoneForResolution | MissingTarget {
+  const zoneId = target.targetValue!;
+  const source = context.zones.find((zone) => zone.trainingZoneId === zoneId);
+  if (source?.athleteId === athleteId) return source;
+
+  const reference = zoneReferenceSchema.safeParse(target.zoneReference);
+  if (reference.success) {
+    return (
+      zoneNamed(context.zones, athleteId, reference.data, sport) ?? {
+        kind: 'zone',
+        zoneType: TrainingZoneType[reference.data.type],
+        name: reference.data.name,
+      }
+    );
+  }
+
+  const match = equivalentZones([zoneId], context.zones, athleteId, sport).get(
+    zoneId,
+  );
+  return (
+    context.zones.find((zone) => zone.trainingZoneId === match) ?? {
+      kind: 'zone',
+      zoneType: source?.type ?? null,
+      name: source?.name ?? null,
+    }
+  );
+}
+
+/**
+ * The steps with each ZONE target pointing to the athlete's zone (its type
+ * and name in `zoneReference`), and what the athlete lacks for the session:
+ * zones without a match, and the metrics its percentage targets are relative
+ * to. Callers refuse to write anything while `missing` is not empty; the
+ * targets it lists are left as they were.
+ */
+export function resolveTargets<S extends StepWithZoneTargets>(
+  workoutSteps: S[],
+  context: TargetContext,
+  athleteId: number,
+  sport: string | null | undefined,
+): ResolvedTargets<S> {
+  const missing = new Map<string, MissingTarget>();
+  const report = (item: MissingTarget) => {
+    const key =
+      item.kind === 'metric'
+        ? item.metricType
+        : `${item.zoneType}:${nameKey(item.name ?? '')}`;
+    if (!missing.has(key)) missing.set(key, item);
+  };
+  const metrics = context.metrics.get(athleteId);
+
+  const steps = mapTargets(singleZoneTargets(workoutSteps), (target) => {
+    if (isZoneTarget(target)) {
+      const zone = destinationZone(target, context, athleteId, sport);
+      if ('kind' in zone) {
+        report(zone);
+        return [target];
+      }
+      return [
+        {
+          ...target,
+          targetValue: zone.trainingZoneId,
+          zoneReference: referenceOf(zone),
+        },
+      ];
+    }
+    if (
+      target.targetType !== 'ZONE' &&
+      target.metricType &&
+      !metrics?.has(target.metricType)
+    )
+      report({ kind: 'metric', metricType: target.metricType as MetricType });
+    return [target];
+  });
+  return { steps, missing: [...missing.values()] };
+}
+
+function percentageMetrics(steps: StepWithZoneTargets[]): string[] {
+  const types = new Set<string>();
+  mapTargets(steps, (target) => {
+    if (target.targetType !== 'ZONE' && target.metricType)
+      types.add(target.metricType);
+    return [target];
+  });
+  return [...types];
+}
+
+async function loadZones(
+  prisma: TargetClient,
+  athleteIds: number[],
+  zoneIds: number[],
+): Promise<ZoneForResolution[]> {
+  const select = {
+    trainingZoneId: true,
+    athleteId: true,
+    type: true,
+    index: true,
+    name: true,
+    values: { select: { sports: true } },
+  } as const;
+  const valid = zoneIds.filter(isZoneId);
+  const referenced = valid.length
+    ? await prisma.trainingZone.findMany({
+        where: { trainingZoneId: { in: valid } },
+        select,
+      })
+    : [];
+  const owners = [
+    ...new Set([...athleteIds, ...referenced.map((zone) => zone.athleteId)]),
+  ];
+  return prisma.trainingZone.findMany({
+    where: { athleteId: { in: owners } },
+    select,
+  });
+}
+
+/**
+ * What `resolveTargets` needs to place these workouts on any of these
+ * athletes, in at most three queries whatever their number.
+ */
+export async function loadTargetContext(
+  prisma: TargetClient,
+  athleteIds: number[],
+  workouts: StepWithZoneTargets[][],
+): Promise<TargetContext> {
+  const zoneIds = [
+    ...new Set(
+      workouts.flatMap((steps) => zoneTargetIds(singleZoneTargets(steps))),
+    ),
+  ];
+  const metricTypes = [...new Set(workouts.flatMap(percentageMetrics))];
+  const [zones, known] = await Promise.all([
+    zoneIds.length ? loadZones(prisma, athleteIds, zoneIds) : [],
+    metricTypes.length
+      ? prisma.athleteMetric.findMany({
+          where: {
+            athleteId: { in: athleteIds },
+            type: { in: metricTypes as MetricType[] },
+          },
+          distinct: ['athleteId', 'type'],
+          select: { athleteId: true, type: true },
+        })
+      : [],
+  ]);
+  const metrics = new Map<number, Set<string>>();
+  for (const { athleteId, type } of known) {
+    const types = metrics.get(athleteId) ?? new Set<string>();
+    metrics.set(athleteId, types.add(type));
+  }
+  return { zones, metrics };
+}
+
+/** `resolveTargets` for one athlete, loading what it needs */
+export async function resolveTargetsForAthlete<S extends StepWithZoneTargets>(
+  prisma: TargetClient,
+  athleteId: number,
+  sport: string | null | undefined,
+  steps: S[],
+): Promise<ResolvedTargets<S>> {
+  const context = await loadTargetContext(prisma, [athleteId], [steps]);
+  return resolveTargets(steps, context, athleteId, sport);
 }
