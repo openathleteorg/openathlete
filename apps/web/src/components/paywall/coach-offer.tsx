@@ -30,6 +30,7 @@ import {
   BillingProvider,
   Feature,
   Offer,
+  SubscriptionStatus,
 } from '@openathlete/shared';
 
 import { MigrationHelp } from '../coach/migration-help';
@@ -95,13 +96,23 @@ export function CoachOffer({
   // Bought during the trial, the plan is charged only when the trial ends
   // (the server asks Stripe to wait when it can, more than two days ahead)
   const trialEndsAt = subscription?.coaching?.trial.endsAt;
+  // A plan already paid during the trial and changed: Stripe keeps the
+  // trial, so the new plan is not charged before it ends either
+  const paidTrialEnd =
+    changing &&
+    subscription?.status === SubscriptionStatus.TRIALING &&
+    subscription.currentPeriodEnd &&
+    new Date(subscription.currentPeriodEnd).getTime() > Date.now()
+      ? new Date(subscription.currentPeriodEnd)
+      : null;
   const chargedFrom =
-    !subscribed &&
+    paidTrialEnd ??
+    (!subscribed &&
     subscription?.coaching?.trial.status === 'running' &&
     trialEndsAt &&
     new Date(trialEndsAt).getTime() - Date.now() > TRIAL_KEPT_FROM_MS
       ? new Date(trialEndsAt)
-      : null;
+      : null);
 
   const subscribe = async () => {
     posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
@@ -363,7 +374,9 @@ export function CoachOffer({
             )}
             {changing ? (
               <p className="text-center text-xs text-pretty text-muted-foreground">
-                {m.coach_offer_change_note()}
+                {paidTrialEnd
+                  ? m.coach_offer_change_note_trial()
+                  : m.coach_offer_change_note()}
               </p>
             ) : (
               <MigrationHelp className="text-center text-xs text-muted-foreground" />

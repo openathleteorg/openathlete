@@ -1394,6 +1394,7 @@
   "coach_offer_plan_label": "Plan",
   "coach_offer_cta": "Pasar a {plan} · {price}",
   "coach_offer_change_note": "Tu suscripción pasa a este plan de inmediato. Lo que ya has pagado se descuenta de forma proporcional.",
+  "coach_offer_change_note_trial": "Tu suscripción pasa a este plan de inmediato y tu prueba continúa: no se ha cobrado nada, el nuevo precio se aplica cuando termine.",
   "coach_migration_help": "¿Vienes de TrainingPeaks o Nolio? Escríbenos: te ayudamos a traer a tus atletas y su historial.",
   "coach_migration_help_subject": "Mudarse desde TrainingPeaks o Nolio",
   "coach_offer_no_charge_until": "Nada que pagar antes del {date}.",

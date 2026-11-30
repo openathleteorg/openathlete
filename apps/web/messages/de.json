@@ -1394,6 +1394,7 @@
   "coach_offer_plan_label": "Tarif",
   "coach_offer_cta": "{plan} wählen · {price}",
   "coach_offer_change_note": "Dein Abo wechselt sofort in diesen Tarif. Was du bereits bezahlt hast, wird anteilig angerechnet.",
+  "coach_offer_change_note_trial": "Dein Abo wechselt sofort in diesen Tarif, und deine Testphase läuft weiter: Es wurde nichts abgebucht, der neue Preis gilt ab ihrem Ende.",
   "coach_migration_help": "Du kommst von TrainingPeaks oder Nolio? Schreib uns: Wir helfen dir, deine Athleten und ihre Daten mitzunehmen.",
   "coach_migration_help_subject": "Umzug von TrainingPeaks oder Nolio",
   "coach_offer_no_charge_until": "Vor dem {date} ist nichts zu zahlen.",

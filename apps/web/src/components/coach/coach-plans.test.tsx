@@ -221,6 +221,26 @@ describe('CoachOffer', () => {
     ).toBe('true');
   });
 
+  it('tells a coach who paid during the trial that a change charges nothing yet', async () => {
+    const trialEnd = new Date(Date.now() + 20 * 86_400_000).toISOString();
+    mocks.subscription = free({
+      plan: 'COACH',
+      status: 'trialing',
+      provider: 'stripe',
+      billingInterval: 'year',
+      currentPeriodEnd: trialEnd,
+      maxAthletes: 15,
+    });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(container.textContent).toContain('coach_offer_change_note_trial');
+    expect(container.textContent).not.toContain('coach_offer_change_note"');
+    expect(container.textContent).toContain('coach_terms_consent_trial');
+    expect(container.textContent).not.toContain('supporter_terms_consent');
+    expect(
+      container.querySelector('[data-coach-no-charge]')?.textContent,
+    ).toMatch(/^coach_offer_no_charge_until/);
+  });
+
   it('sells nothing to someone a store bills, or before Stripe has the prices', async () => {
     mocks.subscription = free({
       plan: 'SUPPORTER',

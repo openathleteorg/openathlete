@@ -1394,6 +1394,7 @@
   "coach_offer_plan_label": "Abonnement",
   "coach_offer_cta": "Kies {plan} · {price}",
   "coach_offer_change_note": "Je abonnement gaat meteen over naar dit plan. Wat je al hebt betaald, wordt naar rato verrekend.",
+  "coach_offer_change_note_trial": "Je abonnement gaat meteen naar dit plan en je proefperiode loopt door: er is niets afgeschreven, de nieuwe prijs geldt vanaf het einde ervan.",
   "coach_migration_help": "Kom je van TrainingPeaks of Nolio? Schrijf ons: we helpen je je atleten en hun geschiedenis mee te nemen.",
   "coach_migration_help_subject": "Overstappen van TrainingPeaks of Nolio",
   "coach_offer_no_charge_until": "Niets te betalen vóór {date}.",
