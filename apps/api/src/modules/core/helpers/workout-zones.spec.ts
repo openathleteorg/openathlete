@@ -249,6 +249,29 @@ describe('resolveTargets', () => {
     expect(targetsOf(resolved.steps)).toEqual([zoneTo(201, ref('Aerobic'))]);
   });
 
+  it("does not keep the athlete's own zone for another sport", () => {
+    const cycling = named(210, ATHLETE, 4, 'Sweet spot', 'HEARTRATE', [
+      'CYCLING',
+    ]);
+    const resolve = (zoneReference: object | null) =>
+      resolveTargets(
+        [{ targets: [zoneTo(210, zoneReference)] }],
+        context({}, [cycling]),
+        ATHLETE,
+        'RUNNING',
+      );
+
+    expect(resolve(ref('Threshold')).steps[0].targets).toEqual([
+      zoneTo(203, ref('Threshold')),
+    ]);
+    expect(resolve(ref('Sweet spot')).missing).toEqual([
+      { kind: 'zone', zoneType: 'HEARTRATE', name: 'Sweet spot' },
+    ]);
+    expect(resolve(null).missing).toEqual([
+      { kind: 'zone', zoneType: 'HEARTRATE', name: 'Sweet spot' },
+    ]);
+  });
+
   it('falls back to the rank without a reference, and records the name', () => {
     const resolved = resolveTargets(
       [{ targets: [zoneTo(101, null)] }],

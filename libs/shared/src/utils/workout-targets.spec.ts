@@ -63,6 +63,19 @@ describe('zoneForTarget', () => {
     );
   });
 
+  it('skips the zone with the target id when it is for another sport', () => {
+    const bySport = [
+      zone(30, 'Endurance', 0, TRAINING_ZONE_TYPE.HEARTRATE, ['CYCLING']),
+      zone(31, 'Endurance', 1, TRAINING_ZONE_TYPE.HEARTRATE, ['RUNNING']),
+    ];
+    expect(zoneForTarget(zoneTarget(30, endurance), bySport, 'RUNNING')).toBe(
+      bySport[1],
+    );
+    expect(
+      zoneForTarget(zoneTarget(30, null), bySport, 'RUNNING'),
+    ).toBeUndefined();
+  });
+
   it('counts zones without values for every sport', () => {
     const plain = [
       { trainingZoneId: 40, name: 'Endurance', index: 0, type: 'HEARTRATE' },

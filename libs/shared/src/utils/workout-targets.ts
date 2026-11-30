@@ -47,10 +47,10 @@ export function zoneAppliesTo(
 }
 
 /**
- * The athlete's zone a ZONE target means: the zone with its id, else the zone
- * of the same type and name (case and spaces ignored) for the sport, lowest
- * first. A template keeps the zone ids of the athlete it was made from, so
- * the name is what finds another athlete's zone.
+ * The athlete's zone a ZONE target means: the zone with its id if it is for
+ * the sport, else the zone of the same type and name (case and spaces
+ * ignored) for the sport, lowest first. A template keeps the zone ids of
+ * the athlete it was made from, so the name finds another athlete's zone.
  */
 export function zoneForTarget<Z extends ZoneCandidate>(
   target: ZoneTarget,
@@ -59,7 +59,7 @@ export function zoneForTarget<Z extends ZoneCandidate>(
 ): Z | undefined {
   if (target.targetType !== WORKOUT_TARGET_TYPE.ZONE) return undefined;
   const own = zones.find((zone) => zone.trainingZoneId === target.targetValue);
-  if (own) return own;
+  if (own && zoneAppliesTo(own, sport)) return own;
   const reference = target.zoneReference;
   if (!reference) return undefined;
   return zones

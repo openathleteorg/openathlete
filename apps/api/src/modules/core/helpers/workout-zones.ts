@@ -197,9 +197,9 @@ export const missingTargetKey = (item: MissingTarget) =>
     : `${item.zoneType}:${zoneNameKey(item.name ?? '')}`;
 
 /**
- * The athlete's zone a ZONE target means: the athlete's own zone as is, else
- * the zone of the same type and name for the sport, else, for targets saved
- * before zones had names, the zone at the same rank.
+ * The athlete's zone a ZONE target means: the athlete's own zone if it is for
+ * the sport, else the zone of the same type and name for the sport, else,
+ * for targets saved before zones had names, the zone at the same rank.
  */
 function destinationZone(
   target: ZoneTargetLike,
@@ -231,6 +231,14 @@ function destinationZone(
   }
 
   const source = context.zones.find((zone) => zone.trainingZoneId === zoneId);
+  // The athlete's own zone, but for another sport: no rank to look up
+  if (source?.athleteId === athleteId) {
+    return {
+      kind: 'zone',
+      zoneType: TRAINING_ZONE_TYPE[source.type],
+      name: source.name,
+    };
+  }
   const match = equivalentZones([zoneId], context.zones, athleteId, sport).get(
     zoneId,
   );
