@@ -13,6 +13,8 @@ import {
   type WorkoutRepeatDto,
   type WorkoutStepDto,
   type WorkoutStepTargetDto,
+  type ZoneReference,
+  zoneReferenceSchema,
 } from '../types/dtos/core/workout.dto';
 import {
   SPORT_TYPE,
@@ -40,6 +42,7 @@ function normalizeTarget(
     targetMax: target.targetMax ?? null,
     targetValue: target.targetValue ?? null,
     metricType: target.metricType ?? null,
+    zoneReference: target.zoneReference ?? null,
     stepId: target.stepId,
     createdAt: target.createdAt,
     updatedAt: target.updatedAt,
@@ -132,6 +135,8 @@ function mapTargetToPrismaCreate(target: WorkoutStepTargetDto) {
     targetMax: toNum(target.targetMax),
     targetValue: toNum(target.targetValue),
     metricType: target.metricType || null,
+    // Prisma refuses null for a JSON column: leaving it out stores NULL
+    ...(target.zoneReference ? { zoneReference: target.zoneReference } : {}),
   };
 }
 
@@ -188,6 +193,11 @@ export function mapWorkoutDtoToPrisma(
 // Prisma → DTO mapping (snake_case → camelCase)
 // ----------------------------------------------------------------------------
 
+function parseZoneReference(value: unknown): ZoneReference | null {
+  const parsed = zoneReferenceSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
 function mapPrismaTargetToDto(target: WorkoutStepTarget): WorkoutStepTargetDto {
   return {
     workoutStepTargetId: target.workoutStepTargetId,
@@ -196,6 +206,7 @@ function mapPrismaTargetToDto(target: WorkoutStepTarget): WorkoutStepTargetDto {
     targetMax: target.targetMax ?? null,
     targetValue: target.targetValue ?? null,
     metricType: target.metricType ?? null,
+    zoneReference: parseZoneReference(target.zoneReference),
     stepId: target.stepId,
     createdAt: target.createdAt ? new Date(target.createdAt) : undefined,
     updatedAt: target.updatedAt ? new Date(target.updatedAt) : undefined,

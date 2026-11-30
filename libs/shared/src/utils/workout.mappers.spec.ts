@@ -138,4 +138,61 @@ describe('workout mappers', () => {
     });
     expect(sent.steps[0].repeatBlock?.kind).toBe('REPEAT');
   });
+
+  describe('zone reference', () => {
+    const zoneStep = (zoneReference: unknown) => ({
+      ...stored,
+      steps: [
+        {
+          ...stored.steps[0],
+          stepType: 'STEADY',
+          repeatBlock: null,
+          targets: [
+            {
+              workoutStepTargetId: 2,
+              targetType: 'ZONE',
+              targetMin: null,
+              targetMax: null,
+              targetValue: 117,
+              metricType: null,
+              zoneReference,
+              stepId: 10,
+            },
+          ],
+        },
+      ],
+    });
+    const reference = { type: 'HEARTRATE', name: 'Endurance' };
+
+    it('carries it from the database to a copy', () => {
+      const dto = mapPrismaWorkoutToDto(zoneStep(reference) as never);
+      expect(dto.steps[0].targets[0].zoneReference).toEqual(reference);
+
+      const sent = normalizeWorkoutForCreate({ steps: dto.steps });
+      const create = mapWorkoutDtoToPrisma(sent) as {
+        steps: { create: { targets: { create: unknown[] } }[] };
+      };
+      expect(create.steps.create[0].targets.create[0]).toMatchObject({
+        targetValue: 117,
+        zoneReference: reference,
+      });
+    });
+
+    it('reads a malformed reference as none', () => {
+      const dto = mapPrismaWorkoutToDto(
+        zoneStep({ type: 'CADENCE', name: 1 }) as never,
+      );
+      expect(dto.steps[0].targets[0].zoneReference).toBeNull();
+    });
+
+    it('leaves it out of the create input when there is none', () => {
+      const dto = mapPrismaWorkoutToDto(zoneStep(null) as never);
+      const create = mapWorkoutDtoToPrisma({ steps: dto.steps }) as {
+        steps: { create: { targets: { create: object[] } }[] };
+      };
+      expect(create.steps.create[0].targets.create[0]).not.toHaveProperty(
+        'zoneReference',
+      );
+    });
+  });
 });
