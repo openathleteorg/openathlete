@@ -159,7 +159,7 @@ export function LapsCard({ event, options }: P) {
     <Card className="col-span-2" data-laps-card={source}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle>{m.activity_laps_title()}</CardTitle>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
           {source === 'plan' && (
             <div className="flex items-center gap-2">
               <Switch
@@ -173,10 +173,12 @@ export function LapsCard({ event, options }: P) {
             </div>
           )}
           {sources.length > 1 && (
+            // Five ways to cut an activity are wider than a phone: they
+            // scroll among themselves rather than widen the page
             <div
               role="group"
               aria-label={m.activity_laps_source()}
-              className="flex rounded-md border p-0.5"
+              className="scrollbar-hide flex max-w-full overflow-x-auto rounded-md border p-0.5"
             >
               {sources.map((value) => (
                 <Button
