@@ -2,6 +2,7 @@ export { parseWorkoutText, defaultZoneType } from './parse';
 export {
   serializeWorkoutText,
   serializeStepLine,
+  keepUnwrittenTargets,
   formatTextDuration,
   formatTextDistance,
 } from './serialize';

@@ -47,7 +47,13 @@ import {
 
 import type { BuilderAction, BuilderStep } from './builder-state';
 import { issueMessage } from './issue-message';
-import { lineOf, parseLength, parseLine, parseTargets } from './line-parse';
+import {
+  keepHiddenTargets,
+  lineOf,
+  parseLength,
+  parseLine,
+  parseTargets,
+} from './line-parse';
 import { type TargetLabel, describeTarget } from './step-format';
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
@@ -357,7 +363,7 @@ function LineEditor({
 
   const commit = () => {
     if (errors.length || steps.length === 0) return;
-    const [first, ...rest] = steps;
+    const [first, ...rest] = keepHiddenTargets([step], steps, env);
     // "400m Z5 r1'" makes two steps: the first replaces this one
     dispatch({
       type: 'update',
