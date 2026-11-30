@@ -45,14 +45,17 @@ test('a coach follows a club athlete individually, and it counts', async ({
   await signIn(page, owner);
   await page.goto(`/dashboard/settings?tab=clubs&club=${clubId}`);
   const row = page.locator(`[data-club-member="${ana.email}"]`);
+  const calendar = row.getByRole('link', { name: 'View calendar' });
+  // A phone reaches the calendar from the sidebar: the row has no link there
+  const wide = (page.viewportSize()?.width ?? 0) >= 640;
   // In the club, not followed: no calendar to open
   await expect(row.locator('[data-club-follow]')).toBeVisible();
-  await expect(row.getByRole('link', { name: 'View calendar' })).toHaveCount(0);
+  await expect(calendar).toHaveCount(0);
   expect(await coachedCount(request, owner)).toBe(0);
 
   await row.locator('[data-club-follow]').click();
   await expect(page.getByText(/You now follow/)).toBeVisible();
-  await expect(row.getByRole('link', { name: 'View calendar' })).toBeVisible();
+  if (wide) await expect(calendar).toBeVisible();
   await expect(row.locator('[data-club-follow]')).toHaveCount(0);
   expect(await coachedCount(request, owner)).toBe(1);
 
