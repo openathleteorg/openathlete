@@ -72,8 +72,9 @@ function paceMinutes(minutes: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-function zoneBounds(
-  zone: ZoneInfo,
+/** "132–142 bpm", "180–220 W", "5:00–5:30/km": a zone's bounds for its athlete */
+export function zoneBounds(
+  zone: Pick<ZoneInfo, 'min' | 'max'>,
   type: TRAINING_ZONE_TYPE,
   unitSystem: UnitSystem = 'METRIC',
 ): string {

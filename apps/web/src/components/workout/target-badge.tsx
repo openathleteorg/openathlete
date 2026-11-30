@@ -15,8 +15,14 @@ import { getTargetTypeLabel } from '@/utils/workout';
 import { useMemo } from 'react';
 
 import type { WorkoutStepTargetDto } from '@openathlete/shared';
-import { SPORT_TYPE, formatTarget, zoneForTarget } from '@openathlete/shared';
+import {
+  SPORT_TYPE,
+  TRAINING_ZONE_TYPE,
+  formatTarget,
+  zoneForTarget,
+} from '@openathlete/shared';
 
+import { zoneBounds } from '../session-builder/step-format';
 import { useWorkoutAthleteId } from './workout-athlete-context';
 import { zoneValueFor } from './workout-profile';
 
@@ -85,10 +91,15 @@ export function TargetBadge({
       sport,
     ],
   );
-  const zoneValues = useMemo(() => {
-    const zone = zoneForTarget(target, trainingZones ?? [], sport);
-    return zone && zoneValueFor(zone.values, sport);
+  const zone = useMemo(() => {
+    const found = zoneForTarget(target, trainingZones ?? [], sport);
+    const values = found && zoneValueFor(found.values, sport);
+    return values && { type: found.type as TRAINING_ZONE_TYPE, values };
   }, [target, trainingZones, sport]);
+  const text =
+    showAbsoluteValues && zone
+      ? `${formatted} · ${zoneBounds(zone.values, zone.type, units.unitSystem)}`
+      : formatted;
 
   const label = getTargetTypeLabel(target.targetType);
 
@@ -100,10 +111,10 @@ export function TargetBadge({
         className,
       )}
       data-target-type={target.targetType}
-      data-zone-min={zoneValues?.min}
-      data-zone-max={zoneValues?.max}
+      data-zone-min={zone?.values.min}
+      data-zone-max={zone?.values.max}
     >
-      {formatted}
+      {text}
     </span>
   );
 
@@ -117,7 +128,7 @@ export function TargetBadge({
         <TooltipTrigger asChild>{badge}</TooltipTrigger>
         <TooltipContent>
           <p className="text-sm">
-            <span className="font-medium">{label}:</span> {formatted}
+            <span className="font-medium">{label}:</span> {text}
           </p>
         </TooltipContent>
       </Tooltip>
