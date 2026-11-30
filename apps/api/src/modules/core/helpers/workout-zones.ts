@@ -51,6 +51,11 @@ const isZoneTarget = (target: ZoneTargetLike) =>
   target.targetValue !== null &&
   target.targetValue !== undefined;
 
+/** A ZONE target with no zone id that still names its zone */
+const namesZone = (target: ZoneTargetLike) =>
+  target.targetType === 'ZONE' &&
+  zoneReferenceSchema.safeParse(target.zoneReference).success;
+
 function childrenOf(step: StepWithZoneTargets): StepWithZoneTargets[] {
   return [...(step.repeatBlock?.childSteps ?? []), ...(step.childSteps ?? [])];
 }
@@ -207,7 +212,7 @@ function destinationZone(
   athleteId: number,
   sport: string | null | undefined,
 ): ZoneForResolution | MissingTarget {
-  const zoneId = target.targetValue!;
+  const zoneId = target.targetValue ?? null;
   const reference = zoneReferenceSchema.safeParse(target.zoneReference);
   const athleteZones = context.zones.filter(
     (zone) => zone.athleteId === athleteId,
@@ -230,6 +235,7 @@ function destinationZone(
     };
   }
 
+  if (zoneId === null) return { kind: 'zone', zoneType: null, name: null };
   const source = context.zones.find((zone) => zone.trainingZoneId === zoneId);
   // The athlete's own zone, but for another sport: no rank to look up
   if (source?.athleteId === athleteId) {
@@ -272,7 +278,7 @@ export function resolveTargets<S extends StepWithZoneTargets>(
   const metrics = context.metrics.get(athleteId);
 
   const steps = mapTargets(singleZoneTargets(workoutSteps), (target) => {
-    if (isZoneTarget(target)) {
+    if (isZoneTarget(target) || namesZone(target)) {
       const zone = destinationZone(target, context, athleteId, sport);
       if ('kind' in zone) {
         report(zone);
@@ -297,14 +303,22 @@ export function resolveTargets<S extends StepWithZoneTargets>(
   return { steps, missing: [...missing.values()] };
 }
 
-function percentageMetrics(steps: StepWithZoneTargets[]): string[] {
-  const types = new Set<string>();
+function allTargets(steps: StepWithZoneTargets[]): ZoneTargetLike[] {
+  const targets: ZoneTargetLike[] = [];
   mapTargets(steps, (target) => {
-    if (target.targetType !== 'ZONE' && target.metricType)
-      types.add(target.metricType);
+    targets.push(target);
     return [target];
   });
-  return [...types];
+  return targets;
+}
+
+function percentageMetrics(steps: StepWithZoneTargets[]): string[] {
+  const types = allTargets(steps).flatMap((target) =>
+    target.targetType !== 'ZONE' && target.metricType
+      ? [target.metricType]
+      : [],
+  );
+  return [...new Set(types)];
 }
 
 async function loadZones(
@@ -351,8 +365,11 @@ export async function loadTargetContext(
     ),
   ];
   const metricTypes = [...new Set(workouts.flatMap(percentageMetrics))];
+  const needsZones =
+    zoneIds.length > 0 ||
+    workouts.some((steps) => allTargets(steps).some(namesZone));
   const [zones, known] = await Promise.all([
-    zoneIds.length ? loadZones(prisma, athleteIds, zoneIds) : [],
+    needsZones ? loadZones(prisma, athleteIds, zoneIds) : [],
     metricTypes.length
       ? prisma.athleteMetric.findMany({
           where: {

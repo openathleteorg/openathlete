@@ -272,6 +272,28 @@ describe('resolveTargets', () => {
     ]);
   });
 
+  it('resolves a target with a reference and no zone id', () => {
+    const byName = (name: string) => ({
+      targetType: 'ZONE',
+      targetValue: null,
+      zoneReference: ref(name),
+    });
+    const resolved = resolveTargets(
+      [{ targets: [byName('Threshold'), byName('VO2max')] }],
+      context(),
+      ATHLETE,
+      'RUNNING',
+    );
+
+    expect(targetsOf(resolved.steps)).toEqual([
+      { ...byName('Threshold'), targetValue: 203 },
+      byName('VO2max'),
+    ]);
+    expect(resolved.missing).toEqual([
+      { kind: 'zone', zoneType: 'HEARTRATE', name: 'VO2max' },
+    ]);
+  });
+
   it('falls back to the rank without a reference, and records the name', () => {
     const resolved = resolveTargets(
       [{ targets: [zoneTo(101, null)] }],
@@ -435,6 +457,27 @@ describe('loading what resolution needs', () => {
 
     expect(prisma.trainingZone.findMany).not.toHaveBeenCalled();
     expect(prisma.athleteMetric.findMany).not.toHaveBeenCalled();
+  });
+
+  it("loads the athlete's zones for a target known by its name only", async () => {
+    const context = await loadTargetContext(
+      client() as unknown as Client,
+      [ATHLETE],
+      [
+        [
+          {
+            targets: [
+              {
+                targetType: 'ZONE',
+                zoneReference: { type: 'HEARTRATE', name: 'Endurance' },
+              },
+            ],
+          },
+        ],
+      ],
+    );
+
+    expect(context.zones.map((z) => z.trainingZoneId)).toEqual([201]);
   });
 
   it('resolves one athlete', async () => {
