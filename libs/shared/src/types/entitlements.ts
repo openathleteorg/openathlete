@@ -34,7 +34,7 @@ export interface OfferEntitlements {
   prices: Partial<Record<BillingInterval, readonly number[]>> | null;
   /** Index of the tier a checkout without an amount gets: the lowest */
   featuredTier: number;
-  /** Athletes coached outside any club; null: unlimited */
+  /** Athletes followed individually, in a club or not; null: unlimited */
   maxCoachedAthletes: number | null;
   /** Coaches the subscription covers; null: unlimited or not applicable */
   includedCoaches: number | null;
