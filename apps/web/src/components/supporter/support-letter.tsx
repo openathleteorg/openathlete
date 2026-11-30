@@ -31,10 +31,10 @@ export const SUPPORT_LETTER_SOURCE = 'support_letter';
 const SIGNATURE = 'Tristan';
 
 /**
- * The portrait next to the signature, as a path under /public, once there
- * is one. Until then the letter shows the initial.
+ * The portrait next to the signature, a path under /public (192 px, shown
+ * at 48: sharp on dense screens). Null shows the initial instead.
  */
-const PORTRAIT: string | null = null;
+const PORTRAIT: string | null = '/images/tristan.jpg';
 
 /** Lets the page settle before the letter comes up */
 const DELAY_MS = 1200;
