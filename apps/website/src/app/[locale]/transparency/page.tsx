@@ -46,7 +46,11 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
-import { FEATURES, earlyAccessEnd } from '@openathlete/shared';
+import {
+  FEATURES,
+  SUPPORTER_GAUGE_FROM,
+  earlyAccessEnd,
+} from '@openathlete/shared';
 
 import { generateMetadata as pageMetadata } from '../../metadata';
 
@@ -188,6 +192,11 @@ export default async function TransparencyPage({ params }: Props) {
     m.transparency_free_selfhost(),
   ];
 
+  // Below SUPPORTER_GAUGE_FROM, as in the app, a count would argue against
+  // supporting: the page says the share of the costs covered instead
+  const countShown =
+    data !== null && data.supporters.count >= SUPPORTER_GAUGE_FROM;
+  const coverage = tiers?.[0] ?? null;
   const supporterGoal = data
     ? Math.min(
         100,
@@ -267,7 +276,7 @@ export default async function TransparencyPage({ params }: Props) {
             </div>
             <Reveal delay={0.1} className="lg:col-span-5">
               <div className="rounded-3xl border border-border bg-white p-7 shadow-[0_30px_60px_-35px_rgb(5_12_52/0.35)] sm:p-9">
-                {data ? (
+                {data && countShown ? (
                   <>
                     <p className="kicker text-muted-foreground">
                       {m.transparency_count_kicker()}
@@ -295,7 +304,32 @@ export default async function TransparencyPage({ params }: Props) {
                       {m.transparency_count_caption()}
                     </p>
                   </>
-                ) : (
+                ) : data && coverage !== null ? (
+                  <>
+                    <p className="kicker text-muted-foreground">
+                      {m.transparency_count_kicker()}
+                    </p>
+                    <p className="mt-3 flex items-baseline gap-3">
+                      <span className="text-6xl font-semibold tracking-[-0.04em] tabular-nums">
+                        {coverage}&nbsp;%
+                      </span>
+                      <span className="text-lg text-muted-foreground">
+                        {m.transparency_coverage_goal()}
+                      </span>
+                    </p>
+                    <ProgressBar
+                      className="mt-6"
+                      percent={coverage}
+                      tone="bg-coral"
+                      label={m.transparency_coverage_label({
+                        percent: String(coverage),
+                      })}
+                    />
+                    <p className="mt-3 text-[0.9rem] text-muted-foreground">
+                      {m.transparency_count_caption()}
+                    </p>
+                  </>
+                ) : data ? null : (
                   <p className="text-muted-foreground">
                     {m.transparency_count_unavailable()}
                   </p>

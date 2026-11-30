@@ -3732,6 +3732,8 @@
   "transparency_count_kicker": "Supporters vandaag",
   "transparency_count_goal": "van {goal}",
   "transparency_count_label": "{count} Supporters van een doel van {goal}",
+  "transparency_coverage_goal": "van de kosten gedekt",
+  "transparency_coverage_label": "De Supporters dekken {percent} % van de kosten",
   "transparency_count_caption": "Elk uur bijgewerkt. Het doel dekt de kosten en geeft het project echte tijd.",
   "transparency_count_unavailable": "De actuele cijfers kunnen nu niet worden geladen. Ze zijn binnen een uur terug.",
   "transparency_contributors_kicker": "Samen gebouwd",

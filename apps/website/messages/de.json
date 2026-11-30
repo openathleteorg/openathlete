@@ -3732,6 +3732,8 @@
   "transparency_count_kicker": "Supporter heute",
   "transparency_count_goal": "von {goal}",
   "transparency_count_label": "{count} Supporter von einem Ziel von {goal}",
+  "transparency_coverage_goal": "der laufenden Kosten gedeckt",
+  "transparency_coverage_label": "Die Supporter decken {percent} % der laufenden Kosten",
   "transparency_count_caption": "Stündlich aktualisiert. Das Ziel deckt die Kosten und gibt dem Projekt echte Zeit.",
   "transparency_count_unavailable": "Die Live-Zahlen lassen sich gerade nicht laden. Sie sind innerhalb einer Stunde zurück.",
   "transparency_contributors_kicker": "Gemeinsam gebaut",
