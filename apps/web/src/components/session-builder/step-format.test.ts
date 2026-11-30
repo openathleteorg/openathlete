@@ -127,4 +127,30 @@ describe('describeTarget', () => {
   it('says nothing of a zone the athlete does not have', () => {
     expect(describe_({ targetType: T.ZONE, targetValue: 99 })).toBeNull();
   });
+
+  it("finds another athlete's zone by the name it refers to", () => {
+    expect(
+      describe_({
+        targetType: T.ZONE,
+        targetValue: 99,
+        zoneReference: { type: TRAINING_ZONE_TYPE.HEARTRATE, name: 'z 2' },
+      }),
+    ).toMatchObject({ primary: 'Z2 FC', secondary: '132–142 bpm' });
+  });
+
+  it('names a referred zone the athlete does not have', () => {
+    expect(
+      describe_({
+        targetType: T.ZONE,
+        targetValue: 99,
+        zoneReference: { type: TRAINING_ZONE_TYPE.POWER, name: 'Sweet spot' },
+      }),
+    ).toEqual({
+      primary: 'Sweet spot',
+      secondary: null,
+      kind: 'power',
+      color: null,
+      zoneIndex: null,
+    });
+  });
 });

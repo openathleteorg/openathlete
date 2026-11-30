@@ -56,6 +56,30 @@ describe('workout profile', () => {
     expect(byType[TRAINING_ZONE_TYPE.POWER]).toEqual([]);
   });
 
+  it("colours a step by the zone its reference names in another athlete's zones", () => {
+    const [segment] = flattenSteps(
+      [
+        step({
+          durationValue: 300,
+          targets: [
+            {
+              targetType: 'ZONE',
+              targetValue: 404,
+              zoneReference: {
+                type: TRAINING_ZONE_TYPE.HEARTRATE,
+                name: 'z5',
+              },
+            },
+          ],
+        }),
+      ] as WorkoutStepDto[],
+      buildZonesByType(zones, SPORT_TYPE.RUNNING),
+      undefined,
+      SPORT_TYPE.RUNNING,
+    );
+    expect(segment).toMatchObject({ intensity: 4, color: '#f00' });
+  });
+
   it('expands repeats into steps with their zone intensity and colour', () => {
     const segments = flattenSteps(
       [

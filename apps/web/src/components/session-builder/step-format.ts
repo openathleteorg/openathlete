@@ -12,7 +12,11 @@ import {
   localSpeedUnit,
 } from '@openathlete/shared';
 
-import type { ZoneInfo, ZonesByType } from '../workout/workout-profile';
+import {
+  type ZoneInfo,
+  type ZonesByType,
+  zoneInfoForTarget,
+} from '../workout/workout-profile';
 
 /**
  * What a target means for the athlete: "Z3" with its bounds, "95% VMA"
@@ -107,20 +111,6 @@ const KIND_OF_TARGET: Partial<
   [WORKOUT_TARGET_TYPE.WEIGHT]: 'weight',
 };
 
-export function findZone(
-  zonesByType: ZonesByType,
-  id: number | null | undefined,
-): { zone: ZoneInfo; type: TRAINING_ZONE_TYPE } | null {
-  if (id === null || id === undefined) return null;
-  for (const type of Object.values(
-    TRAINING_ZONE_TYPE,
-  ) as TRAINING_ZONE_TYPE[]) {
-    const zone = zonesByType[type]?.find((z) => z.id === id);
-    if (zone) return { zone, type };
-  }
-  return null;
-}
-
 function bounds(target: CreateWorkoutStepTarget): [number, number] | null {
   if (target.targetValue !== null && target.targetValue !== undefined) {
     return [target.targetValue, target.targetValue];
@@ -166,6 +156,20 @@ function speedRange(
   return `${faster.replace(/\/.*$/, '')}–${slower}`;
 }
 
+// A template made for another athlete still says which zone it means
+function unknownZoneLabel({
+  zoneReference,
+}: CreateWorkoutStepTarget): TargetLabel | null {
+  if (!zoneReference) return null;
+  return {
+    primary: zoneReference.name,
+    secondary: null,
+    kind: KIND_OF_ZONE[zoneReference.type],
+    color: null,
+    zoneIndex: null,
+  };
+}
+
 export function describeTarget(
   target: CreateWorkoutStepTarget,
   sport: SPORT_TYPE,
@@ -175,8 +179,8 @@ export function describeTarget(
 ): TargetLabel | null {
   const values = bounds(target);
   if (target.targetType === WORKOUT_TARGET_TYPE.ZONE) {
-    const found = findZone(zonesByType, target.targetValue);
-    if (!found) return null;
+    const found = zoneInfoForTarget(target, zonesByType);
+    if (!found) return unknownZoneLabel(target);
     const suffix = found.type === TRAINING_ZONE_TYPE.HEARTRATE ? ' FC' : '';
     return {
       primary: `Z${found.zone.index + 1}${suffix}`,

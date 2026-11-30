@@ -111,7 +111,7 @@ export function StepCard({
                   <div className="flex gap-1 flex-wrap">
                     {step.targets.map(
                       (target: WorkoutStepTargetDto, idx: number) => (
-                        <TargetBadge key={idx} target={target} />
+                        <TargetBadge key={idx} target={target} sport={sport} />
                       ),
                     )}
                   </div>

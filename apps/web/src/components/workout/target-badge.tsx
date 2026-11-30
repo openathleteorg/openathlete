@@ -15,7 +15,7 @@ import { getTargetTypeLabel } from '@/utils/workout';
 import { useMemo } from 'react';
 
 import type { WorkoutStepTargetDto } from '@openathlete/shared';
-import { SPORT_TYPE, formatTarget } from '@openathlete/shared';
+import { SPORT_TYPE, formatTarget, zoneForTarget } from '@openathlete/shared';
 
 import { useWorkoutAthleteId } from './workout-athlete-context';
 
@@ -34,6 +34,7 @@ export function TargetBadge({
   className,
   showTooltip = true,
   showAbsoluteValues = false,
+  sport,
   athleteId,
 }: TargetBadgeProps) {
   const units = useUnits();
@@ -72,6 +73,7 @@ export function TargetBadge({
         // Until the zones load, no verdict on the zone
         trainingZones ? m.workout_target_unknown_zone() : '…',
         units.unitSystem,
+        sport,
       ),
     [
       target,
@@ -79,8 +81,13 @@ export function TargetBadge({
       showAbsoluteValues,
       trainingZones,
       units.unitSystem,
+      sport,
     ],
   );
+  const zoneValues = useMemo(() => {
+    const zone = zoneForTarget(target, trainingZones ?? [], sport);
+    return zone?.values.find((value) => !sport || value.sports.includes(sport));
+  }, [target, trainingZones, sport]);
 
   const label = getTargetTypeLabel(target.targetType);
 
@@ -91,6 +98,9 @@ export function TargetBadge({
         'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
         className,
       )}
+      data-target-type={target.targetType}
+      data-zone-min={zoneValues?.min}
+      data-zone-max={zoneValues?.max}
     >
       {formatted}
     </span>

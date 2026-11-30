@@ -366,6 +366,7 @@ export function StepForm({
                           targetMax: target.targetMax,
                           targetValue: target.targetValue,
                           metricType: target.metricType,
+                          zoneReference: target.zoneReference,
                         } as unknown as WorkoutStepTargetDto
                       }
                       sport={SPORT_TYPE[sport]}
