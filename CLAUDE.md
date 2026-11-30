@@ -47,7 +47,15 @@ pnpm database exec prisma migrate dev --create-only --name <change>   # new migr
 
 ## Definition of done
 
-Run `scripts/verify.sh` for every change, then the targeted checks the `verify` skill lists for what the change touches.
+Run `scripts/verify.sh` for every change, then add the targeted checks:
+
+| Change touches | Also run |
+| --- | --- |
+| Prisma schema or anything that deletes data | `scripts/verify.sh --integration` |
+| AI agents, prompts, structured outputs | `scripts/verify.sh --build` (runs `test:agents`) |
+| Dockerfiles, nginx, env vars, auth, routing, a user flow | `scripts/verify.sh --e2e` |
+| `apps/docs` | `cd apps/docs && pnpm install --frozen-lockfile && pnpm types:check && pnpm build` |
+| Native projects, Capacitor plugins, `apps/web/fastlane` | `cd apps/web && bundle exec fastlane android check && bundle exec fastlane ios check` |
 
 Behaviour changes come with tests at the lowest level that can catch the regression:
 - unit tests for logic;
