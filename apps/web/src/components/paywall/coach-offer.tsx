@@ -295,7 +295,13 @@ export function CoachOffer({
                     htmlFor="coach-terms"
                     className="text-xs leading-relaxed font-normal text-muted-foreground"
                   >
-                    {m.supporter_terms_consent()}
+                    {chargedFrom
+                      ? m.coach_terms_consent_trial({
+                          date: chargedFrom.toLocaleDateString(getLocale(), {
+                            dateStyle: 'long',
+                          }),
+                        })
+                      : m.supporter_terms_consent()}
                   </Label>
                 </div>
                 {termsMissing && (

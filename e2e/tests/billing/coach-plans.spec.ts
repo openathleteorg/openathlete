@@ -225,6 +225,11 @@ test('a coach who pays during the trial is told nothing is due before its end', 
       'Nothing to pay before',
     );
 
+    // The box says the trial goes on, not that the subscription starts now
+    const consent = offer.locator('label[for="coach-terms"]');
+    await expect(consent).toContainText('Nothing is charged before');
+    await expect(consent).not.toContainText('right away');
+
     await offer.locator('#coach-terms').click();
     await offer.locator('[data-coach-subscribe]').click();
     // On to the payment page, whose subscription starts when the trial ends

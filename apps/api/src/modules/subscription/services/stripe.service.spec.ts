@@ -135,8 +135,9 @@ describe('StripeService', () => {
       );
     });
 
-    it('says that a one-time payment renews nothing', async () => {
+    it('says until when a one-time payment runs, and that it renews nothing', async () => {
       const { stripe, create } = ready();
+      // A second payment: its months come after the ones still running
       await stripe.createCheckoutSession(
         'cus_1',
         BillingInterval.ONCE,
@@ -145,10 +146,13 @@ describe('StripeService', () => {
         'https://ko',
         {},
         'FR',
+        Offer.SUPPORTER,
+        undefined,
+        new Date('2028-11-27T10:00:00Z'),
       );
       expect(params(create).locale).toBe('fr');
       expect(params(create).custom_text?.submit?.message).toBe(
-        '12 mois de Supporter, sans abonnement ni renouvellement.',
+        "12 mois de Supporter, jusqu'au 27 novembre 2028, sans abonnement ni renouvellement.",
       );
     });
 

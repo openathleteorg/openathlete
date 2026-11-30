@@ -510,7 +510,17 @@ export function SubscriptionSettingsPage() {
         onClose={() => setCancelOpen(false)}
         onConfirm={handleCancel}
         title={m.subscription_cancel()}
-        message={m.subscription_cancel_confirm()}
+        message={
+          // A plan paid during the Coach trial: nothing charged yet
+          subscription.status === SubscriptionStatus.TRIALING &&
+          subscription.currentPeriodEnd
+            ? m.subscription_cancel_trial_confirm({
+                date: new Date(
+                  subscription.currentPeriodEnd,
+                ).toLocaleDateString(getLocale(), { dateStyle: 'long' }),
+              })
+            : m.subscription_cancel_confirm()
+        }
         isLoading={cancelMutation.isPending}
       />
     </div>

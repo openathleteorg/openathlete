@@ -25,13 +25,14 @@ export const STRIPE_LOCALES: Record<
 /** What is bought, as the payment page says it under its button */
 export type CheckoutPurchase =
   | { kind: 'supporter' }
-  | { kind: 'supporter-once' }
+  | { kind: 'supporter-once'; endsAt: Date }
   | { kind: 'coach' | 'coach-pro'; trialEndsAt?: Date }
   | { kind: 'club' };
 
 interface Texts {
   supporter: string;
-  once: (months: number) => string;
+  /** With the day the support will end, a second payment included */
+  once: (months: number, date: string) => string;
   coach: (athletes: number) => string;
   coachPro: string;
   club: (athletes: number) => string;
@@ -54,8 +55,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   FR: {
     supporter:
       "Supporter : l'IA sur nos clés, le Labo et l'avant-première. Résiliable à tout moment depuis l'application.",
-    once: (months) =>
-      `${months} mois de Supporter, sans abonnement ni renouvellement.`,
+    once: (months, date) =>
+      `${months} mois de Supporter, jusqu'au ${date}, sans abonnement ni renouvellement.`,
     coach: (athletes) =>
       `Coach : jusqu'à ${athletes} athlètes, avec les outils du coach. Résiliable à tout moment depuis l'application.`,
     coachPro:
@@ -68,8 +69,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   EN: {
     supporter:
       'Supporter: AI on our keys, the Lab and early access. Cancel at any time from the app.',
-    once: (months) =>
-      `${months} months of Supporter, with no subscription and no renewal.`,
+    once: (months, date) =>
+      `${months} months of Supporter, until ${date}, with no subscription and no renewal.`,
     coach: (athletes) =>
       `Coach: up to ${athletes} athletes, with the coach tools. Cancel at any time from the app.`,
     coachPro:
@@ -81,8 +82,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   IT: {
     supporter:
       "Supporter: l'IA sulle nostre chiavi, il Lab e l'accesso in anteprima. Disdici quando vuoi dall'app.",
-    once: (months) =>
-      `${months} mesi di Supporter, senza abbonamento né rinnovo.`,
+    once: (months, date) =>
+      `${months} mesi di Supporter, fino al ${date}, senza abbonamento né rinnovo.`,
     coach: (athletes) =>
       `Coach: fino a ${athletes} atleti, con gli strumenti del coach. Disdici quando vuoi dall'app.`,
     coachPro:
@@ -95,8 +96,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   ES: {
     supporter:
       'Supporter: la IA con nuestras claves, el Lab y el acceso anticipado. Cancela cuando quieras desde la app.',
-    once: (months) =>
-      `${months} meses de Supporter, sin suscripción ni renovación.`,
+    once: (months, date) =>
+      `${months} meses de Supporter, hasta el ${date}, sin suscripción ni renovación.`,
     coach: (athletes) =>
       `Coach: hasta ${athletes} atletas, con las herramientas del coach. Cancela cuando quieras desde la app.`,
     coachPro:
@@ -108,8 +109,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   PT_BR: {
     supporter:
       'Supporter: a IA com nossas chaves, o Lab e o acesso antecipado. Cancele quando quiser pelo app.',
-    once: (months) =>
-      `${months} meses de Supporter, sem assinatura nem renovação.`,
+    once: (months, date) =>
+      `${months} meses de Supporter, até ${date}, sem assinatura nem renovação.`,
     coach: (athletes) =>
       `Coach: até ${athletes} atletas, com as ferramentas do coach. Cancele quando quiser pelo app.`,
     coachPro:
@@ -121,8 +122,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   DE: {
     supporter:
       'Supporter: KI über unsere Schlüssel, das Lab und früher Zugang. Jederzeit in der App kündbar.',
-    once: (months) =>
-      `${months} Monate Supporter, ohne Abo und ohne Verlängerung.`,
+    once: (months, date) =>
+      `${months} Monate Supporter, bis zum ${date}, ohne Abo und ohne Verlängerung.`,
     coach: (athletes) =>
       `Coach: bis zu ${athletes} Athleten, mit den Coach-Tools. Jederzeit in der App kündbar.`,
     coachPro:
@@ -135,8 +136,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   PL: {
     supporter:
       'Supporter: AI na naszych kluczach, Lab i wcześniejszy dostęp. Możesz anulować w dowolnym momencie w aplikacji.',
-    once: (months) =>
-      `${months} miesięcy Supportera, bez subskrypcji i bez odnawiania.`,
+    once: (months, date) =>
+      `${months} miesięcy Supportera, do ${date}, bez subskrypcji i bez odnawiania.`,
     coach: (athletes) =>
       `Coach: do ${athletes} zawodników, z narzędziami trenera. Możesz anulować w dowolnym momencie w aplikacji.`,
     coachPro:
@@ -149,8 +150,8 @@ const TEXTS: Record<EmailLanguage, Texts> = {
   NL: {
     supporter:
       'Supporter: AI via onze sleutels, het Lab en vroege toegang. Op elk moment op te zeggen in de app.',
-    once: (months) =>
-      `${months} maanden Supporter, zonder abonnement en zonder verlenging.`,
+    once: (months, date) =>
+      `${months} maanden Supporter, tot ${date}, zonder abonnement en zonder verlenging.`,
     coach: (athletes) =>
       `Coach: tot ${athletes} atleten, met de coachtools. Op elk moment op te zeggen in de app.`,
     coachPro:
@@ -161,6 +162,12 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       `Je proefperiode loopt door: er wordt niets afgeschreven vóór ${date}.`,
   },
 };
+
+const longDate = (language: EmailLanguage, date: Date) =>
+  new Intl.DateTimeFormat(LOCALES[language], {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  }).format(date);
 
 /**
  * The sentence under the button of the Stripe payment page: what the
@@ -177,7 +184,7 @@ export function checkoutSubmitMessage(
     case 'supporter':
       return t.supporter;
     case 'supporter-once':
-      return t.once(ONCE_PAYMENT_MONTHS);
+      return t.once(ONCE_PAYMENT_MONTHS, longDate(language, purchase.endsAt));
     case 'club':
       return t.club(OFFERS[Offer.CLUB].maxClubAthletes ?? 0);
     case 'coach':
@@ -187,11 +194,7 @@ export function checkoutSubmitMessage(
           ? t.coach(OFFERS[Offer.COACH].maxCoachedAthletes ?? 0)
           : t.coachPro;
       if (!purchase.trialEndsAt) return plan;
-      const date = new Intl.DateTimeFormat(LOCALES[language], {
-        dateStyle: 'long',
-        timeZone: 'UTC',
-      }).format(purchase.trialEndsAt);
-      return `${t.trial(date)} ${plan}`;
+      return `${t.trial(longDate(language, purchase.trialEndsAt))} ${plan}`;
     }
   }
 }

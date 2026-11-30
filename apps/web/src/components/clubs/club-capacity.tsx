@@ -14,7 +14,10 @@ export function ClubCapacityLine({ capacity }: { capacity: Capacity }) {
   return (
     <p className="text-sm text-muted-foreground" data-club-capacity>
       {capacity.maxStaff === null
-        ? m.club_capacity_club({
+        ? // The mobile apps name no plan they do not sell
+          (purchaseChannel() === 'stripe'
+            ? m.club_capacity_club
+            : m.club_capacity_athletes)({
             athletes: capacity.athletes,
             maxAthletes: capacity.maxAthletes,
           })

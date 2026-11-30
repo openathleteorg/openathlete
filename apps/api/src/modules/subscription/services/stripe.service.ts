@@ -30,6 +30,7 @@ import {
 
 import { checkoutTermsMessage } from './checkout-terms';
 import { STRIPE_LOCALES, checkoutSubmitMessage } from './checkout-texts';
+import { addUtcMonths } from './once-payment';
 
 /**
  * What led to a checkout, kept in the metadata of the session and of the
@@ -250,8 +251,8 @@ export class StripeService implements OnApplicationBootstrap {
   /**
    * Create a checkout session for an offer: a subscription, or for
    * Supporter a one-time payment that buys ONCE_PAYMENT_MONTHS and never
-   * renews. Stripe runs no trial: the free plan already has the whole app,
-   * and the Coach trial needs no card, so it never comes here.
+   * renews. Stripe runs no trial of its own: the Coach trial needs no
+   * card, and a plan paid during it only keeps its end (`trialEndsAt`).
    */
   async createCheckoutSession(
     customerId: string,
@@ -267,6 +268,8 @@ export class StripeService implements OnApplicationBootstrap {
      * starts charging then, so paying early never shortens the trial
      */
     trialEndsAt?: Date,
+    /** For a one-time payment: the day the support will end once paid */
+    onceEndsAt?: Date,
   ): Promise<Stripe.Checkout.Session> {
     const price = await this.priceIdFor(offer, interval, amountCents);
     // Stripe refuses empty metadata values: only what is known
@@ -292,7 +295,10 @@ export class StripeService implements OnApplicationBootstrap {
     const submit = checkoutSubmitMessage(
       language,
       once
-        ? { kind: 'supporter-once' }
+        ? {
+            kind: 'supporter-once',
+            endsAt: onceEndsAt ?? addUtcMonths(new Date(), ONCE_PAYMENT_MONTHS),
+          }
         : offer === Offer.COACH
           ? { kind: 'coach', trialEndsAt: coachTrial }
           : offer === Offer.COACH_PRO

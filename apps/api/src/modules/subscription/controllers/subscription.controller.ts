@@ -50,6 +50,7 @@ import {
   EmailLanguage,
   FeatureName,
   InvoiceDto,
+  ONCE_PAYMENT_MONTHS,
   Offer,
   SUPPORTER_GOAL,
   SUPPORTER_WALL_NAME_MAX_LENGTH,
@@ -80,7 +81,7 @@ import { AppleStoreService } from '../apple/apple-store.service';
 import { GooglePlayService } from '../google/google-play.service';
 import { coachTrialToKeep } from '../services/coach-trial-checkout';
 import { FeatureAccessService } from '../services/feature-access.service';
-import { oncePaymentLapsed } from '../services/once-payment';
+import { oncePaymentLapsed, oncePeriodEnd } from '../services/once-payment';
 import { StripeService } from '../services/stripe.service';
 import {
   OFFER_OF_PLAN,
@@ -837,6 +838,17 @@ export class SubscriptionController {
       userRecord.language as EmailLanguage,
       offer,
       coachTrialToKeep(offer, currentSubscription),
+      // A second payment adds its months to the ones still running
+      once
+        ? oncePeriodEnd(
+            new Date(),
+            currentSubscription &&
+              this.subscriptionService.isRunningOncePayment(currentSubscription)
+              ? currentSubscription.currentPeriodEnd
+              : null,
+            ONCE_PAYMENT_MONTHS,
+          )
+        : undefined,
     );
 
     // Sent from here: the redirect to Stripe often cuts off the browser's event
