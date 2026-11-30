@@ -102,6 +102,9 @@ export function DraggableTemplate({
         "
         {...attributes}
         {...listeners}
+        aria-label={m.builder_drag()}
+        title={m.builder_drag()}
+        data-template-drag
       >
         <GripVertical className="h-4 w-4 text-muted-foreground" />
       </button>

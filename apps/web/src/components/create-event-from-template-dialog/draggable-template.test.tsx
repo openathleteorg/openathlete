@@ -52,7 +52,7 @@ describe('DraggableTemplate', () => {
   it.each([
     ['in the template dialog', true],
     ['in the library panel', false],
-  ])('names its edit and delete buttons %s', (_where, showUseButton) => {
+  ])('names its icon buttons %s', (_where, showUseButton) => {
     act(() =>
       root.render(
         <DraggableTemplate
@@ -64,6 +64,7 @@ describe('DraggableTemplate', () => {
       ),
     );
 
+    expect(nameOf('button[data-template-drag]')).toBe('builder_drag');
     expect(nameOf('button[data-template-edit]')).toBe('edit_template');
     expect(nameOf('button[data-template-delete]')).toBe('delete_template');
   });
