@@ -1,10 +1,16 @@
 import { UserAPI } from '@/api/user';
 import { getPath } from '@/routes/paths';
 import { isValidToken } from '@/utils/auth';
-import { isTemporaryFailure } from '@/utils/axios';
+import { isNetworkError, isTemporaryFailure } from '@/utils/axios';
 import { signOutFirebase } from '@/utils/firebase-auth';
 import { alignLanguage } from '@/utils/language-choice';
-import { ACCESS_TOKEN, clear, getItem, setItem } from '@/utils/local-storage';
+import {
+  ACCESS_TOKEN,
+  REFRESH_TOKEN,
+  clear,
+  getItem,
+  setItem,
+} from '@/utils/local-storage';
 import { initializePushNotifications } from '@/utils/push-notifications';
 import { queryClient } from '@/utils/query-client';
 import { saveTimeZone } from '@/utils/time-zone';
@@ -75,12 +81,12 @@ export function AuthProvider({ children }: Props) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
   const initialize = useCallback(async () => {
-    // Without an answer from the API the session is unknown, not signed out:
-    // treating it as signed out would send the user to the login page
-    const signedOutOrOffline = (error: unknown) =>
+    // A stored session the API cannot check right now stays unknown: signing
+    // out would send the user to login. Without one, a 429 or a 5xx means
+    // signed out, since the offline screen has no way to the login page.
+    const signedOutOrOffline = (error: unknown, sessionStored = true) =>
       dispatch(
-        // A 429 or a server error says nothing of the session either
-        isTemporaryFailure(error)
+        (sessionStored ? isTemporaryFailure(error) : isNetworkError(error))
           ? { type: Types.OFFLINE }
           : { type: Types.INITIAL, payload: { user: null } },
       );
@@ -118,6 +124,7 @@ export function AuthProvider({ children }: Props) {
             console.error('Failed to initialize push notifications:', error);
           });
       } else {
+        const sessionStored = getItem(REFRESH_TOKEN) !== null;
         try {
           const user = await UserAPI.getMe();
 
@@ -146,7 +153,7 @@ export function AuthProvider({ children }: Props) {
               console.error('Failed to initialize push notifications:', error);
             });
         } catch (error) {
-          signedOutOrOffline(error);
+          signedOutOrOffline(error, sessionStored);
         }
       }
     } catch (error) {
