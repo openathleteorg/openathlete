@@ -148,7 +148,8 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
   const isTemplate = edit && 'isTemplate' in rest && !!rest.isTemplate;
   // Zone targets are ids of the session athlete's zones: the event's when
   // editing, the calendar's when creating. A template has no athlete: the
-  // signed-in user's zones (remapped when it is applied to an athlete).
+  // signed-in user's zones, matched by type and name for each athlete it is
+  // used for.
   const workoutAthleteId = isTemplate
     ? null
     : edit && 'event' in rest && rest.event
