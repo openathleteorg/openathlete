@@ -18,6 +18,7 @@ import type { WorkoutStepTargetDto } from '@openathlete/shared';
 import { SPORT_TYPE, formatTarget, zoneForTarget } from '@openathlete/shared';
 
 import { useWorkoutAthleteId } from './workout-athlete-context';
+import { zoneValueFor } from './workout-profile';
 
 interface TargetBadgeProps {
   target: WorkoutStepTargetDto;
@@ -86,7 +87,7 @@ export function TargetBadge({
   );
   const zoneValues = useMemo(() => {
     const zone = zoneForTarget(target, trainingZones ?? [], sport);
-    return zone?.values.find((value) => !sport || value.sports.includes(sport));
+    return zone && zoneValueFor(zone.values, sport);
   }, [target, trainingZones, sport]);
 
   const label = getTargetTypeLabel(target.targetType);

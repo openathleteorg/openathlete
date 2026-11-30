@@ -15,7 +15,11 @@ import {
   readCalendarDisplay,
 } from '@openathlete/shared';
 
-import { buildZonesByType, flattenSteps } from './workout-profile';
+import {
+  buildZonesByType,
+  flattenSteps,
+  zoneValueFor,
+} from './workout-profile';
 
 const zone = (
   trainingZoneId: number,
@@ -468,5 +472,17 @@ describe('workout profile', () => {
       ],
     };
     expect(Math.round(calculateWorkoutDistance(workout)!)).toBe(2000);
+  });
+});
+
+describe('zoneValueFor', () => {
+  const all = { sports: [] as string[], min: 120, max: 140 };
+  const run = { sports: ['RUNNING'], min: 150, max: 160 };
+  it('prefers the bounds listing the sport, else those for every sport', () => {
+    expect(zoneValueFor([all, run], 'RUNNING')).toBe(run);
+    expect(zoneValueFor([all, run], 'CYCLING')).toBe(all);
+    const legacy = { sports: null, min: 1, max: 2 };
+    expect(zoneValueFor([legacy], 'CYCLING')).toBe(legacy);
+    expect(zoneValueFor([run], 'CYCLING')).toBeUndefined();
   });
 });

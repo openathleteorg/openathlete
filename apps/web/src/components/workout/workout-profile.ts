@@ -533,6 +533,21 @@ export function flattenSteps(
 
 export type ZonesByType = Record<TRAINING_ZONE_TYPE, ZoneInfo[]>;
 
+/**
+ * The bounds a zone has for the sport: those listing it, else those for every
+ * sport (no sports listed, or NULL), as the API and `zoneAppliesTo` read them
+ */
+export function zoneValueFor<V extends { sports?: string[] | null }>(
+  values: V[],
+  sport?: string | null,
+): V | undefined {
+  if (!sport) return values[0];
+  return (
+    values.find(({ sports }) => sports?.includes(sport)) ??
+    values.find(({ sports }) => !sports || sports.length === 0)
+  );
+}
+
 /** The athlete's zones of each type that apply to `sport`, in order */
 export function buildZonesByType(
   zones: (TrainingZone & { values: TrainingZoneValue[] })[],
@@ -552,16 +567,14 @@ export function buildZonesByType(
       .filter((zone) => zone.type === zoneType)
       .sort((a, b) => a.index - b.index)
       .map((zone) => {
-        const values = zone.values.filter(
-          (value) => !sport || value.sports.includes(sport),
-        );
-        if (values.length === 0) return null;
+        const value = zoneValueFor(zone.values, sport);
+        if (!value) return null;
         return {
           id: zone.trainingZoneId,
           name: zone.name,
           color: zone.color,
-          min: values[0].min,
-          max: values[0].max,
+          min: value.min,
+          max: value.max,
           index: zone.index,
         };
       })
