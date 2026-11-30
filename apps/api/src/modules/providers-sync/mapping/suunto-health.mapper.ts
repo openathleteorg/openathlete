@@ -208,6 +208,30 @@ export function mapSuuntoActivitySamples(
 }
 
 /** The time in bed of a sleep segment, in epoch milliseconds */
+/**
+ * The local day a sleep ends, which names the night. Some watches (Suunto
+ * 9 Baro) send no BedtimeEnd: the end is then the start plus the duration,
+ * or a night begun before midnight would join the one before it.
+ */
+function wakeDay(entry: SuuntoSleepEntry): string | null {
+  const data = entry.entryData ?? {};
+  const end = suuntoLocalDay(data.BedtimeEnd);
+  if (end) return end;
+  const start = data.BedtimeStart ?? entry.timestamp;
+  const time = Date.parse(start);
+  if (!Number.isFinite(time)) return suuntoLocalDay(entry.timestamp);
+  // The day on the clock of the start's own UTC offset
+  const offset = /([+-])(\d{2}):?(\d{2})$/.exec(start);
+  const offsetMs = offset
+    ? (offset[1] === '-' ? -1 : 1) *
+      (Number(offset[2]) * 60 + Number(offset[3])) *
+      60_000
+    : 0;
+  return new Date(time + (data.Duration ?? 0) * 1000 + offsetMs)
+    .toISOString()
+    .slice(0, 10);
+}
+
 function bedInterval(entry: SuuntoSleepEntry): [number, number] | null {
   const data = entry.entryData ?? {};
   const start = new Date(data.BedtimeStart ?? entry.timestamp).getTime();
@@ -262,12 +286,7 @@ function distinctSleepSegments(
 export function mapSuuntoSleep(
   entries: SuuntoSleepEntry[],
 ): SuuntoMetricRecord[] {
-  const nights = groupByDay(
-    distinctSleepSegments(entries ?? []),
-    (entry) =>
-      suuntoLocalDay(entry.entryData?.BedtimeEnd) ??
-      suuntoLocalDay(entry.timestamp),
-  );
+  const nights = groupByDay(distinctSleepSegments(entries ?? []), wakeDay);
 
   const metrics: SuuntoMetricRecord[] = [];
   for (const [day, segments] of nights) {

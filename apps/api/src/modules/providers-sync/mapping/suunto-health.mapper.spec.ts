@@ -111,6 +111,28 @@ describe('mapSuuntoActivitySamples', () => {
 });
 
 describe('mapSuuntoSleep', () => {
+  it('files a night without its wake-up time on the day it ends', () => {
+    // Two nights of a Suunto 9 Baro, which sends no BedtimeEnd: the second
+    // starts at 22:08 on the 28th and belongs to the 29th, when it ends
+    const night = (start: string, seconds: number) => ({
+      timestamp: start,
+      entryData: {
+        Duration: seconds,
+        DeepSleepDuration: 7200,
+        IsNap: false,
+      },
+    });
+    const metrics = mapSuuntoSleep([
+      night('2026-11-28T01:36:00.000+01:00', 19440),
+      night('2026-11-28T22:08:00.000+01:00', 36120),
+    ]);
+
+    expect(valuesOf(metrics, MetricType.SLEEP_DURATION)).toEqual({
+      '2026-11-28': 5.4,
+      '2026-11-29': 10.03,
+    });
+  });
+
   it('dates the night by its wake-up day and keeps naps apart', () => {
     const metrics = mapSuuntoSleep([
       {
