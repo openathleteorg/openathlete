@@ -5,6 +5,7 @@ import {
   lacksPercentageMetric,
   stepsLackPercentageMetric,
   withZoneReferences,
+  zoneAppliesTo,
   zoneForTarget,
 } from './workout-targets';
 
@@ -69,6 +70,17 @@ describe('zoneForTarget', () => {
     expect(zoneForTarget(zoneTarget(999, endurance), plain, 'RUNNING')).toBe(
       plain[0],
     );
+  });
+
+  it('counts a NULL or empty sports list for every sport', () => {
+    const anySport = [
+      { ...zone(41, 'Endurance', 0), values: [{ sports: null }] },
+      zone(42, 'Endurance', 1),
+    ];
+    expect(zoneForTarget(zoneTarget(999, endurance), anySport, 'RUNNING')).toBe(
+      anySport[0],
+    );
+    expect(zoneAppliesTo(anySport[1], 'CYCLING')).toBe(true);
   });
 
   it('finds nothing for a foreign id without a reference', () => {

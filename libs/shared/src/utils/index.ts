@@ -45,6 +45,9 @@ export {
 export { formatTarget } from './workout.formatters';
 export {
   zoneForTarget,
+  zoneAppliesTo,
+  zoneNameKey,
+  zoneReferenceOf,
   withZoneReferences,
   lacksPercentageMetric,
   stepsLackPercentageMetric,

@@ -3,7 +3,11 @@ import {
   METRIC_TYPE,
   MissingTarget,
   TRAINING_ZONE_TYPE,
-  ZoneReference,
+  WORKOUT_TARGET_TYPE,
+  zoneAppliesTo,
+  zoneForTarget,
+  zoneNameKey,
+  zoneReferenceOf,
   zoneReferenceSchema,
 } from '@openathlete/shared';
 
@@ -110,16 +114,6 @@ export function singleZoneTargets<S extends StepWithZoneTargets>(
   );
 }
 
-/** Whether a zone has bounds for the sport (an empty list means every sport) */
-function appliesTo(zone: ZoneForMatching, sport: string | null | undefined) {
-  if (!sport) return true;
-  return zone.values.some((value) => {
-    // Rows written by hand or old migrations may hold NULL
-    const sports: string[] = value.sports ?? [];
-    return sports.length === 0 || sports.includes(sport);
-  });
-}
-
 /**
  * An athlete's zones of a type for a sport, in their order. Zones of one type
  * may be split by sport (running heart rate zones, then cycling ones), so the
@@ -135,7 +129,7 @@ function rankedZones(
   const ofType = zones
     .filter((zone) => zone.athleteId === athleteId && zone.type === type)
     .sort((a, b) => a.index - b.index || a.trainingZoneId - b.trainingZoneId);
-  const forSport = ofType.filter((zone) => appliesTo(zone, sport));
+  const forSport = ofType.filter((zone) => zoneAppliesTo(zone, sport));
   return { ofType, forSport };
 }
 
@@ -196,37 +190,11 @@ export type ResolvedTargets<S> = { steps: S[]; missing: MissingTarget[] };
 
 type TargetClient = Pick<PrismaService, 'trainingZone' | 'athleteMetric'>;
 
-const nameKey = (name: string) => name.replace(/\s+/g, '').toLowerCase();
-
-const referenceOf = (zone: ZoneForResolution): ZoneReference => ({
-  type: TRAINING_ZONE_TYPE[zone.type],
-  name: zone.name.trim(),
-});
-
 /** Two missing items are the same when this key is */
 export const missingTargetKey = (item: MissingTarget) =>
   item.kind === 'metric'
     ? item.metricType
-    : `${item.zoneType}:${nameKey(item.name ?? '')}`;
-
-function zoneNamed(
-  zones: ZoneForResolution[],
-  athleteId: number,
-  reference: ZoneReference,
-  sport: string | null | undefined,
-) {
-  return zones
-    .filter(
-      (zone) =>
-        zone.athleteId === athleteId &&
-        zone.type === reference.type &&
-        appliesTo(zone, sport) &&
-        nameKey(zone.name) === nameKey(reference.name),
-    )
-    .sort(
-      (a, b) => a.index - b.index || a.trainingZoneId - b.trainingZoneId,
-    )[0];
-}
+    : `${item.zoneType}:${zoneNameKey(item.name ?? '')}`;
 
 /**
  * The athlete's zone a ZONE target means: the athlete's own zone as is, else
@@ -240,20 +208,29 @@ function destinationZone(
   sport: string | null | undefined,
 ): ZoneForResolution | MissingTarget {
   const zoneId = target.targetValue!;
-  const source = context.zones.find((zone) => zone.trainingZoneId === zoneId);
-  if (source?.athleteId === athleteId) return source;
-
   const reference = zoneReferenceSchema.safeParse(target.zoneReference);
+  const athleteZones = context.zones.filter(
+    (zone) => zone.athleteId === athleteId,
+  );
+  const named = zoneForTarget(
+    {
+      targetType: WORKOUT_TARGET_TYPE.ZONE,
+      targetValue: zoneId,
+      zoneReference: reference.data,
+    },
+    athleteZones,
+    sport,
+  );
+  if (named) return named;
   if (reference.success) {
-    return (
-      zoneNamed(context.zones, athleteId, reference.data, sport) ?? {
-        kind: 'zone',
-        zoneType: reference.data.type,
-        name: reference.data.name,
-      }
-    );
+    return {
+      kind: 'zone',
+      zoneType: reference.data.type,
+      name: reference.data.name,
+    };
   }
 
+  const source = context.zones.find((zone) => zone.trainingZoneId === zoneId);
   const match = equivalentZones([zoneId], context.zones, athleteId, sport).get(
     zoneId,
   );
@@ -297,7 +274,7 @@ export function resolveTargets<S extends StepWithZoneTargets>(
         {
           ...target,
           targetValue: zone.trainingZoneId,
-          zoneReference: referenceOf(zone),
+          zoneReference: zoneReferenceOf(zone),
         },
       ];
     }

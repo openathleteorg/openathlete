@@ -30,12 +30,18 @@ type StepWithTargets<T> = {
   repeatBlock?: { childSteps?: StepWithTargets<T>[] | null } | null;
 };
 
-// Same rule as the API, which picks the zone a copied session gets
-const nameKey = (name: string) => name.replace(/\s+/g, '').toLowerCase();
+/** Zone names match with case and whitespace ignored */
+export const zoneNameKey = (name: string) =>
+  name.replace(/\s+/g, '').toLowerCase();
 
-function appliesTo(zone: ZoneCandidate, sport: string | null | undefined) {
+/** Whether a zone has bounds for the sport; no sports listed means every sport */
+export function zoneAppliesTo(
+  zone: Pick<ZoneCandidate, 'values'>,
+  sport: string | null | undefined,
+) {
   if (!sport || !zone.values) return true;
   return zone.values.some(
+    // Rows written by hand or by old migrations may hold NULL
     ({ sports }) => !sports || sports.length === 0 || sports.includes(sport),
   );
 }
@@ -60,15 +66,16 @@ export function zoneForTarget<Z extends ZoneCandidate>(
     .filter(
       (zone) =>
         zone.type === reference.type &&
-        appliesTo(zone, sport) &&
-        nameKey(zone.name) === nameKey(reference.name),
+        zoneAppliesTo(zone, sport) &&
+        zoneNameKey(zone.name) === zoneNameKey(reference.name),
     )
     .sort(
       (a, b) => a.index - b.index || a.trainingZoneId - b.trainingZoneId,
     )[0];
 }
 
-function referenceOf(zone: ZoneCandidate): ZoneReference | null {
+/** The reference that finds this zone again by name; none without a name */
+export function zoneReferenceOf(zone: ZoneCandidate): ZoneReference | null {
   const name = zone.name.trim();
   return name ? { type: zone.type as TRAINING_ZONE_TYPE, name } : null;
 }
@@ -79,7 +86,7 @@ function withZoneReference<T extends ZoneTarget>(
 ): T {
   if (target.targetType !== WORKOUT_TARGET_TYPE.ZONE) return target;
   const zone = zones.find((z) => z.trainingZoneId === target.targetValue);
-  const reference = zone && referenceOf(zone);
+  const reference = zone && zoneReferenceOf(zone);
   if (
     !reference ||
     (target.zoneReference?.type === reference.type &&
