@@ -120,8 +120,8 @@ export function DraggableTemplate({
         <FileText className="h-4 w-4 text-muted-foreground flex-shrink-0" />
       )}
 
-      <div className="flex-1 flex items-center gap-2 min-w-0 overflow-hidden">
-        <span className="font-medium truncate min-w-0">
+      <div className="flex-1 flex flex-wrap items-center gap-x-2 min-w-0 overflow-hidden">
+        <span className="font-medium break-words min-w-0">
           {template.event?.name}
         </span>
 
@@ -190,6 +190,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={onEdit}
+                aria-label={m.edit_template()}
+                title={m.edit_template()}
                 data-template-edit
               >
                 <Edit className="h-4 w-4" />
@@ -198,6 +200,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={() => setDeleteDialogOpen(true)}
+                aria-label={m.delete_template()}
+                title={m.delete_template()}
                 data-template-delete
               >
                 <Trash className="h-4 w-4" />
@@ -240,6 +244,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={onEdit}
+                aria-label={m.edit_template()}
+                title={m.edit_template()}
                 data-template-edit
               >
                 <Edit className="h-4 w-4" />
@@ -248,6 +254,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={() => setDeleteDialogOpen(true)}
+                aria-label={m.delete_template()}
+                title={m.delete_template()}
                 data-template-delete
               >
                 <Trash className="h-4 w-4" />
