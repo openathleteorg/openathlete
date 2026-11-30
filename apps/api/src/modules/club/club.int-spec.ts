@@ -486,6 +486,134 @@ describe('clubs (PostgreSQL)', () => {
       expect(await links()).toEqual([`${coach.userId}>${ana.athleteId}@null`]);
     });
   });
+  describe('individual follow-up, on an instance that sells subscriptions', () => {
+    /** The services as the hosted instance runs them */
+    const selling = () => {
+      billing.billingEnabled = true;
+      return {
+        clubs: new ClubService(prisma, undefined, billing as StripeService),
+        groups: new AthleteGroupService(prisma, billing as StripeService),
+      };
+    };
+    const admitted = jest.fn(async () => {});
+
+    beforeEach(() => admitted.mockClear());
+
+    it('opens no athlete calendar on joining: each coach follows whom they choose', async () => {
+      const owner = await signUp('owner', ['ATHLETE', 'COACH']);
+      const ana = await signUp('ana', ['ATHLETE']);
+      const ben = await signUp('ben', ['ATHLETE']);
+      const { clubs: sold } = selling();
+      const { clubId } = await sold.create(owner.userId, { name: 'Club' });
+      const { athlete } = await joinLinks.getLinks(owner.userId, clubId);
+      await joinLinks.accept(ana.userId, athlete.token);
+      await joinLinks.accept(ben.userId, athlete.token);
+      expect(await links()).toEqual([]);
+
+      const seen = await sold.get(owner.userId, clubId);
+      expect(
+        seen.members.filter((m) => m.role === 'ATHLETE').map((m) => m.follow),
+      ).toEqual(['none', 'none']);
+
+      // Following checks the coach's limit first, then links the pair
+      await sold.follow(owner.userId, clubId, ana.athleteId, admitted);
+      expect(admitted).toHaveBeenCalledTimes(1);
+      expect(await links()).toEqual([
+        `${owner.userId}>${ana.athleteId}@${clubId}`,
+      ]);
+      // Again: nothing to do, nothing to count
+      await sold.follow(owner.userId, clubId, ana.athleteId, admitted);
+      expect(admitted).toHaveBeenCalledTimes(1);
+
+      await sold.unfollow(owner.userId, clubId, ana.athleteId);
+      expect(await links()).toEqual([]);
+    });
+
+    it('refuses what the limit refuses, and links nothing', async () => {
+      const { clubId, owner, ana } = await setUpClub();
+      await prisma.coachAthlete.deleteMany({});
+      const { clubs: sold } = selling();
+      const refused = new Error('ATHLETE_LIMIT_REACHED');
+      await expect(
+        sold.follow(owner.userId, clubId, ana.athleteId, async () => {
+          throw refused;
+        }),
+      ).rejects.toBe(refused);
+      expect(await links()).toEqual([]);
+    });
+
+    it('keeps the links a club made before, as long as the club allows them', async () => {
+      const { clubId, owner, coach, ana, ben } = await setUpClub();
+      expect(await links()).toHaveLength(4);
+      const { clubs: sold } = selling();
+      // A change of the club no longer creates links, but removes none it allows
+      await sold.updateMemberRole(owner.userId, clubId, coach.userId, 'ADMIN');
+      expect(await links()).toHaveLength(4);
+      expect(
+        (await sold.get(owner.userId, clubId)).members
+          .filter((m) => m.role === 'ATHLETE')
+          .map((m) => m.follow),
+      ).toEqual(['club', 'club']);
+      // Taken out of the club, an athlete leaves its coaches' follow-up
+      await sold.removeMember(owner.userId, clubId, ben.userId);
+      expect(await links()).toEqual([
+        `${owner.userId}>${ana.athleteId}@${clubId}`,
+        `${coach.userId}>${ana.athleteId}@${clubId}`,
+      ]);
+    });
+
+    it("leaves a coach's own link alone when they stop following through the club", async () => {
+      const { clubId, owner, ana } = await setUpClub();
+      await prisma.coachAthlete.updateMany({
+        where: { userId: owner.userId, athleteId: ana.athleteId },
+        data: { clubId: null },
+      });
+      const { clubs: sold } = selling();
+      const seen = await sold.get(owner.userId, clubId);
+      expect(seen.members.find((m) => m.userId === ana.userId)?.follow).toBe(
+        'own',
+      );
+      await sold.unfollow(owner.userId, clubId, ana.athleteId);
+      expect(await links()).toContain(`${owner.userId}>${ana.athleteId}@null`);
+    });
+
+    it('lets an assistant follow the athletes of their groups only', async () => {
+      const { clubId, owner, ana, ben, staff } = await setUpClub();
+      const assistant = await signUp('assistant', ['ATHLETE']);
+      await joinLinks.accept(assistant.userId, staff.token);
+      const { clubs: sold, groups: soldGroups } = selling();
+      await sold.updateMemberRole(
+        owner.userId,
+        clubId,
+        assistant.userId,
+        'ASSISTANT',
+      );
+      const track = await soldGroups.create(owner.userId, {
+        name: 'Track',
+        clubId,
+      });
+      await soldGroups.addAthletes(owner.userId, track.athleteGroupId, [
+        ana.athleteId,
+      ]);
+      await soldGroups.setStaff(owner.userId, track.athleteGroupId, [
+        assistant.userId,
+      ]);
+
+      // Entrusted with Ana's group: sees her, not followed yet
+      const seen = await sold.get(assistant.userId, clubId);
+      expect(seen.members.find((m) => m.userId === ana.userId)?.follow).toBe(
+        'none',
+      );
+      expect(seen.members.map((m) => m.userId)).not.toContain(ben.userId);
+
+      await sold.follow(assistant.userId, clubId, ana.athleteId, admitted);
+      await expect(
+        sold.follow(assistant.userId, clubId, ben.athleteId, admitted),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      expect(admitted).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('member limits, on an instance that sells subscriptions', () => {
     /** A club with its owner and a number of athlete members */
     const clubOf = async (athletes: number) => {

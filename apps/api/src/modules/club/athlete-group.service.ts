@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { ClubRole, Prisma } from '@openathlete/database';
@@ -13,6 +14,7 @@ import {
 } from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { StripeService } from 'src/modules/subscription/services/stripe.service';
 
 import { syncClubAccess } from './club-access';
 import { requireClubRole } from './club.service';
@@ -48,7 +50,15 @@ const toDto = (group: GroupRow): AthleteGroupDto => ({
  */
 @Injectable()
 export class AthleteGroupService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly stripe?: StripeService,
+  ) {}
+
+  /** Where nothing is sold, a club links its staff to every athlete */
+  private get followAll(): boolean {
+    return !this.stripe?.billingEnabled;
+  }
 
   async list(userId: number, clubId?: number): Promise<AthleteGroupDto[]> {
     if (clubId === undefined) {
@@ -166,7 +176,8 @@ export class AthleteGroupService {
       const group = await this.requireManageable(tx, userId, athleteGroupId);
       // Sub-groups, members and assistants cascade
       await tx.athleteGroup.delete({ where: { athleteGroupId } });
-      if (group.clubId !== null) await syncClubAccess(tx, group.clubId);
+      if (group.clubId !== null)
+        await syncClubAccess(tx, group.clubId, this.followAll);
     });
   }
 
@@ -216,7 +227,8 @@ export class AthleteGroupService {
         data: athleteIds.map((athleteId) => ({ athleteGroupId, athleteId })),
         skipDuplicates: true,
       });
-      if (group.clubId !== null) await syncClubAccess(tx, group.clubId);
+      if (group.clubId !== null)
+        await syncClubAccess(tx, group.clubId, this.followAll);
       return toDto(
         await tx.athleteGroup.findUniqueOrThrow({
           where: { athleteGroupId },
@@ -236,7 +248,8 @@ export class AthleteGroupService {
       await tx.athleteGroupMember.deleteMany({
         where: { athleteGroupId, athleteId },
       });
-      if (group.clubId !== null) await syncClubAccess(tx, group.clubId);
+      if (group.clubId !== null)
+        await syncClubAccess(tx, group.clubId, this.followAll);
       return toDto(
         await tx.athleteGroup.findUniqueOrThrow({
           where: { athleteGroupId },
@@ -277,7 +290,7 @@ export class AthleteGroupService {
           userId: staffUserId,
         })),
       });
-      await syncClubAccess(tx, group.clubId);
+      await syncClubAccess(tx, group.clubId, this.followAll);
       return toDto(
         await tx.athleteGroup.findUniqueOrThrow({
           where: { athleteGroupId },

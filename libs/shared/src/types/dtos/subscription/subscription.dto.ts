@@ -62,7 +62,7 @@ export const currentSubscriptionDtoSchema = z.object({
    */
   coaching: z
     .object({
-      /** Athletes coached outside clubs: those the limit counts */
+      /** Athletes followed individually, in a club or not: those the limit counts */
       athletes: z.number().int(),
       /**
        * Subscribed before Coach went on sale: unlimited athletes and the

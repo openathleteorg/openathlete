@@ -386,6 +386,11 @@ export class FeatureAccessService {
     return false;
   }
 
+  /** The instance sells plans: limits apply */
+  get billingEnabled(): boolean {
+    return this.stripeService.billingEnabled;
+  }
+
   /**
    * Get max athletes for user
    */
@@ -395,11 +400,15 @@ export class FeatureAccessService {
 
   /**
    * Before linking a coach and one more athlete: passes, starts the coach's
-   * trial at the free limit, or throws ATHLETE_LIMIT_REACHED.
+   * trial at the free limit, or throws ATHLETE_LIMIT_REACHED. A pair already
+   * linked (through a club, say) is no new athlete and always passes.
    */
-  async assertCanAddAthlete(userId: number): Promise<void> {
-    const { trialStarted } =
-      await this.subscriptionService.admitAthlete(userId);
+  async assertCanAddAthlete(userId: number, athleteId?: number): Promise<void> {
+    const { trialStarted } = await this.subscriptionService.admitAthlete(
+      userId,
+      new Date(),
+      athleteId,
+    );
     if (trialStarted) {
       await this.analytics?.capture(userId, 'coach_trial_started', {
         automatic: true,

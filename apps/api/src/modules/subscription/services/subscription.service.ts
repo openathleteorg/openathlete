@@ -1000,9 +1000,13 @@ export class SubscriptionService {
   /**
    * Check if user can add more athletes
    */
-  /** Athletes the user coaches outside clubs: those a plan's limit counts */
+  /**
+   * Athletes the user follows individually, on their own or through a club:
+   * those a plan's limit counts. A club's collective sessions need no link,
+   * and a pair never has more than one.
+   */
   coachedAthletes(userId: number): Promise<number> {
-    return this.prisma.coachAthlete.count({ where: { userId, clubId: null } });
+    return this.prisma.coachAthlete.count({ where: { userId } });
   }
 
   /**
@@ -1014,9 +1018,20 @@ export class SubscriptionService {
   async admitAthlete(
     userId: number,
     now = new Date(),
+    /** The athlete to link: one already linked is counted already */
+    athleteId?: number,
   ): Promise<{ trialStarted: boolean }> {
     // Nothing is sold without billing, so nothing is limited
     if (!this.stripeService.billingEnabled) return { trialStarted: false };
+    if (
+      athleteId !== undefined &&
+      (await this.prisma.coachAthlete.findFirst({
+        where: { userId, athleteId },
+        select: { coachAthleteId: true },
+      }))
+    ) {
+      return { trialStarted: false };
+    }
     await this.getOrCreateSubscription(userId);
     return this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COACH_TRIAL_LOCK}::int, ${userId}::int)`;
@@ -1025,9 +1040,7 @@ export class SubscriptionService {
       });
       const limit = this.entitlements(subscription, now).maxCoachedAthletes;
       if (limit === null) return { trialStarted: false };
-      const count = await tx.coachAthlete.count({
-        where: { userId, clubId: null },
-      });
+      const count = await tx.coachAthlete.count({ where: { userId } });
       if (count < limit) return { trialStarted: false };
       const trialLimit = COACH_TRIAL_ENTITLEMENTS.maxCoachedAthletes;
       if (
@@ -1130,9 +1143,9 @@ export class SubscriptionService {
       return true; // Unlimited
     }
 
-    // Athletes coached through a club do not count: clubs are free for now
+    // Followed on their own or through a club: every link counts
     const currentCount = await this.prisma.coachAthlete.count({
-      where: { userId: userId, clubId: null },
+      where: { userId },
     });
 
     return currentCount < maxAthletes;
@@ -1469,9 +1482,9 @@ export class SubscriptionService {
       return false; // Unlimited
     }
 
-    // Athletes coached through a club do not count: clubs are free for now
+    // Followed on their own or through a club: every link counts
     const currentCount = await this.prisma.coachAthlete.count({
-      where: { userId: userId, clubId: null },
+      where: { userId },
     });
 
     return currentCount > maxAthletes;

@@ -22,6 +22,7 @@ import { Throttle } from '@nestjs/throttler';
 
 import {
   AcceptClubJoinLinkResponseDto,
+  ClubAthleteParamsDto,
   ClubDetailDto,
   ClubIdParamsDto,
   ClubInvitationDto,
@@ -43,6 +44,7 @@ import {
   UpdateClubDto,
   UpdateClubJoinLinksDto,
   UpdateClubMemberDto,
+  clubAthleteParamsSchema,
   clubHasRoom,
   clubIdParamsSchema,
   clubInvitationParamsSchema,
@@ -303,6 +305,48 @@ export class ClubController {
     params: ClubMemberParamsDto,
   ): Promise<void> {
     await this.clubs.removeMember(user.userId, params.clubId, params.userId);
+  }
+
+  @Post(':clubId/athletes/:athleteId/follow')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Follow an athlete of the club individually',
+    description:
+      "Opens the athlete's calendar, metrics and messages to this coach. A club's collective sessions need nothing; each athlete followed counts in the coach's own limit, and the sixth may start their Coach trial.",
+  })
+  @ApiResponse({ status: 200, description: 'The updated club' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'The club does not let this member follow this athlete, or ATHLETE_LIMIT_REACHED',
+  })
+  @ApiResponse(NOT_A_MEMBER)
+  async followAthlete(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubAthleteParamsSchema))
+    params: ClubAthleteParamsDto,
+  ): Promise<ClubDetailDto> {
+    await this.clubs.follow(user.userId, params.clubId, params.athleteId, () =>
+      this.features.assertCanAddAthlete(user.userId, params.athleteId),
+    );
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
+  }
+
+  @Delete(':clubId/athletes/:athleteId/follow')
+  @ApiOperation({
+    summary: 'Stop following an athlete of the club individually',
+    description:
+      'Only what the club opened: a link the coach and athlete made themselves stays.',
+  })
+  @ApiResponse({ status: 200, description: 'The updated club' })
+  @ApiResponse(NOT_A_MEMBER)
+  async unfollowAthlete(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubAthleteParamsSchema))
+    params: ClubAthleteParamsDto,
+  ): Promise<ClubDetailDto> {
+    await this.clubs.unfollow(user.userId, params.clubId, params.athleteId);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
   }
 
   @Post(':clubId/transfer')

@@ -327,24 +327,40 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       );
     });
 
-    it('does not count the athletes coached through a club', async () => {
+    it('counts the athletes followed through a club, each once', async () => {
       const userId = await coach(4);
       const club = await prisma.club.create({ data: { name: 'Club' } });
-      for (let i = 0; i < 6; i++) {
-        await prisma.coachAthlete.create({
-          data: {
-            userId,
-            athleteId: (await athlete()).athleteId,
-            clubId: club.clubId,
-          },
-        });
-      }
-      expect((await subscriptions.admitAthlete(userId)).trialStarted).toBe(
-        false,
-      );
+      const viaClub = await athlete();
+      await prisma.coachAthlete.create({
+        data: { userId, athleteId: viaClub.athleteId, clubId: club.clubId },
+      });
+      // Four on their own, one through the club: the sixth starts the trial
       expect(
         (await subscriptions.coachingOf(await row(userId)))?.athletes,
-      ).toBe(4);
+      ).toBe(5);
+      expect((await subscriptions.admitAthlete(userId)).trialStarted).toBe(
+        true,
+      );
+    });
+
+    it('lets an athlete already followed through a club through, uncounted', async () => {
+      const userId = await coach(5, {
+        coachTrialUsedAt: new Date(Date.now() - 40 * DAY),
+        coachTrialEndsAt: new Date(Date.now() - 10 * DAY),
+      });
+      const club = await prisma.club.create({ data: { name: 'Club' } });
+      const member = await athlete();
+      await prisma.coachAthlete.create({
+        data: { userId, athleteId: member.athleteId, clubId: club.clubId },
+      });
+      // Over the limit, yet inviting this athlete adds nobody
+      expect(
+        (await subscriptions.admitAthlete(userId, new Date(), member.athleteId))
+          .trialStarted,
+      ).toBe(false);
+      await expect(subscriptions.admitAthlete(userId)).rejects.toMatchObject({
+        response: { code: ATHLETE_LIMIT_REACHED_ERROR },
+      });
     });
 
     it('limits nothing and starts nothing on an instance that sells nothing', async () => {

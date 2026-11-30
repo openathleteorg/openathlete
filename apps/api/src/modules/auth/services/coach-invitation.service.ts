@@ -268,7 +268,10 @@ export class CoachInvitationService {
     }
 
     // Passes, starts the coach's trial at the free limit, or refuses
-    await this.featureAccessService.assertCanAddAthlete(coachUserId);
+    await this.featureAccessService.assertCanAddAthlete(
+      coachUserId,
+      athlete.athleteId,
+    );
 
     // Claim the invitation and link the coach together: of two sign-ups
     // racing with one link, only the first gets in
@@ -332,7 +335,10 @@ export class CoachInvitationService {
     }
 
     // Passes, starts the coach's trial at the free limit, or refuses
-    await this.featureAccessService.assertCanAddAthlete(coachUserId);
+    await this.featureAccessService.assertCanAddAthlete(
+      coachUserId,
+      athlete.athleteId,
+    );
 
     // Accept and link together: a double click links the coach once
     await this.prisma.$transaction(async (tx) => {

@@ -12,7 +12,7 @@ interface Props extends LifecycleEmailProps {
   freeLimit: number;
   /** Athletes the Coach plan covers */
   coachLimit: number;
-  /** Athletes the coach has now, outside clubs */
+  /** Athletes the coach follows now, on their own or through clubs */
   athletes: number;
   /** The Coach plan's prices, formatted for the language */
   monthPrice: string;

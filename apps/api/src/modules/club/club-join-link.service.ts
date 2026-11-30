@@ -361,7 +361,7 @@ export class ClubJoinLinkService {
           });
         }
       }
-      await syncClubAccess(tx, club.clubId);
+      await syncClubAccess(tx, club.clubId, !this.features.billingEnabled);
       return { role, alreadyMember: false };
     });
 

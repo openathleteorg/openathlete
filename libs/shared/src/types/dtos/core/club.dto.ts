@@ -85,6 +85,13 @@ export const clubMemberSchema = z.object({
   /** Groups the assistant is entrusted with */
   groupIds: z.array(z.number()),
   joinedAt: z.coerce.date(),
+  /**
+   * For an athlete the viewer may coach: whether the viewer follows them
+   * individually, through this club ('club', which they can stop here), on
+   * their own or through another club ('own'), or not ('none'). Null for
+   * everyone else. Each athlete followed counts in the coach's own limit.
+   */
+  follow: z.enum(['club', 'own', 'none']).nullable(),
 });
 export type ClubMemberDto = z.infer<typeof clubMemberSchema>;
 
@@ -168,6 +175,12 @@ export const clubMemberParamsSchema = clubIdParamsSchema.extend({
   userId: z.coerce.number().int().positive(),
 });
 export type ClubMemberParamsDto = z.infer<typeof clubMemberParamsSchema>;
+
+/** A club athlete a coach of the club follows individually, or stops to */
+export const clubAthleteParamsSchema = clubIdParamsSchema.extend({
+  athleteId: z.coerce.number().int().positive(),
+});
+export type ClubAthleteParamsDto = z.infer<typeof clubAthleteParamsSchema>;
 
 // ---------------------------------------------------------------------------
 // Join links
