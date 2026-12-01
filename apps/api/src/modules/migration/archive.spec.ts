@@ -1,0 +1,95 @@
+import AdmZip from 'adm-zip';
+import { gzipSync } from 'node:zlib';
+
+import {
+  ARCHIVE_LIMITS,
+  ArchiveTooLargeError,
+  baseName,
+  expandFiles,
+  extensionOf,
+} from './archive';
+
+function zip(entries: Record<string, Buffer | string>): Buffer {
+  const archive = new AdmZip();
+  for (const [name, content] of Object.entries(entries)) {
+    archive.addFile(
+      name,
+      Buffer.isBuffer(content) ? content : Buffer.from(content),
+    );
+  }
+  return archive.toBuffer();
+}
+
+describe('expandFiles', () => {
+  it('opens zips, and zips inside them, skipping what macOS adds', () => {
+    const inner = zip({ 'b.zwo': '<workout_file/>' });
+    const outer = zip({
+      'folder/a.mrc': 'mrc',
+      'nested.zip': inner,
+      '__MACOSX/folder/._a.mrc': 'resource fork',
+      'folder/.DS_Store': 'x',
+    });
+    const paths = [
+      ...expandFiles([
+        { path: 'export.zip', bytes: outer },
+        { path: 'loose.erg', bytes: Buffer.from('erg') },
+      ]),
+    ].map((file) => file.path);
+
+    expect(paths).toEqual([
+      'export.zip/folder/a.mrc',
+      'export.zip/nested.zip/b.zwo',
+      'loose.erg',
+    ]);
+  });
+
+  it('refuses an archive larger than the limit before inflating it', () => {
+    const bomb = zip({ 'zeros.bin': Buffer.alloc(1024 * 1024) });
+    const files = expandFiles([{ path: 'bomb.zip', bytes: bomb }], {
+      files: 0,
+      bytes: ARCHIVE_LIMITS.bytes - 1000,
+    });
+    expect(() => [...files]).toThrow(ArchiveTooLargeError);
+  });
+
+  it('refuses zips nested deeper than the limit', () => {
+    let nested = zip({ 'a.zwo': 'x' });
+    for (let depth = 0; depth < ARCHIVE_LIMITS.depth + 1; depth++) {
+      nested = zip({ 'inner.zip': nested });
+    }
+    expect(() => [
+      ...expandFiles([{ path: 'deep.zip', bytes: nested }]),
+    ]).toThrow(ArchiveTooLargeError);
+  });
+
+  it('inflates gzipped files, and refuses one past the limit', () => {
+    const gz = gzipSync(Buffer.from('<workout_file/>'));
+    const [file] = [...expandFiles([{ path: 'a/vo2.zwo.gz', bytes: gz }])];
+    expect(file.path).toBe('a/vo2.zwo');
+    expect(file.bytes.toString()).toBe('<workout_file/>');
+
+    const big = gzipSync(Buffer.alloc(64 * 1024));
+    const files = expandFiles([{ path: 'big.fit.gz', bytes: big }], {
+      files: 0,
+      bytes: ARCHIVE_LIMITS.bytes - 1000,
+    });
+    expect(() => [...files]).toThrow(ArchiveTooLargeError);
+  });
+
+  it('passes a broken zip on, for the adapter to report', () => {
+    const broken = Buffer.concat([
+      Buffer.from([0x50, 0x4b, 0x03, 0x04]),
+      Buffer.from('not really a zip'),
+    ]);
+    const files = [...expandFiles([{ path: 'broken.zip', bytes: broken }])];
+    expect(files.map((f) => f.path)).toEqual(['broken.zip']);
+  });
+});
+
+describe('file names', () => {
+  it('reads extensions and base names from paths', () => {
+    expect(extensionOf('export.zip/Bike/SST 3x10.ZWO')).toBe('zwo');
+    expect(extensionOf('README')).toBe('');
+    expect(baseName('export.zip/Bike/SST 3x10.zwo')).toBe('SST 3x10');
+  });
+});

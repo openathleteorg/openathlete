@@ -1,0 +1,108 @@
+import { MetricType } from '@openathlete/database';
+import { SPORT_TYPE } from '@openathlete/shared';
+
+import { readTrainingPeaks } from './trainingpeaks.adapter';
+
+// The FIT SDK is native ESM, which Jest's VM cannot load: take Node's copy
+jest.mock('@garmin/fitsdk', () =>
+  process.getBuiltinModule('module').createRequire(__filename)(
+    '@garmin/fitsdk',
+  ),
+);
+
+// Columns as public tools read TrainingPeaks' workout summary; quoted
+// fields with commas, line breaks and doubled quotes
+const WORKOUTS = [
+  'Title,WorkoutType,WorkoutDescription,PlannedDuration,PlannedDistanceInMeters,WorkoutDay,CoachComments,AthleteComments,DistanceInMeters,TimeTotalInHours',
+  '"VO2 5x3\'","Bike","5 x 3 min @ 120%, 3 min easy",1.25,,2026-11-30,"Keep cadence > 95","Hard, but ""good""",,',
+  'Long run,Run,"Easy, conversational\nLast 20 min at marathon pace",2,24000,2026-12-06,,,,',
+  'Morning ride,Bike,,,,2026-11-29,,,42000,1.4',
+  'Rest,Day Off,,,,2026-12-01,,,,',
+  'Paddle,Kayak,Technique,1,,2026-12-02,,,,',
+].join('\r\n');
+
+const METRICS = [
+  'Timestamp,Type,Value',
+  '2026-11-30 07:00:00,Weight (kg),70.4',
+  '2026-11-30 21:00:00,Weight (kg),70.9',
+  '2026-11-30 07:00:00,HRV,62',
+  '2026-11-30 07:00:00,Sleep Hours,7.5',
+  '2026-11-30 07:00:00,Pulse,48',
+  '2026-11-30 07:00:00,Mood,4',
+].join('\n');
+
+const file = (path: string, text: string) => ({
+  path,
+  bytes: Buffer.from(text),
+});
+
+describe('readTrainingPeaks', () => {
+  const bundle = readTrainingPeaks([
+    file('export/workouts.csv', WORKOUTS),
+    file('export/metrics.csv', METRICS),
+  ]);
+
+  it('turns planned workouts into sessions, with the comments', () => {
+    expect(bundle.sessions.map((s) => [s.date, s.name, s.sport])).toEqual([
+      ['2026-11-30', "VO2 5x3'", SPORT_TYPE.CYCLING],
+      ['2026-12-06', 'Long run', SPORT_TYPE.RUNNING],
+      ['2026-12-02', 'Paddle', SPORT_TYPE.OTHER],
+    ]);
+    const [vo2, long] = bundle.sessions;
+    expect(vo2.plannedDuration).toBe(4500);
+    expect(vo2.description).toBe(
+      '5 x 3 min @ 120%, 3 min easy\n\nCoach: Keep cadence > 95\n\nAthlete: Hard, but "good"',
+    );
+    expect(long).toMatchObject({
+      plannedDuration: 7200,
+      plannedDistance: 24000,
+      description: 'Easy, conversational\nLast 20 min at marathon pace',
+    });
+  });
+
+  it('leaves done-only workouts and days off to the watch history', () => {
+    expect(bundle.sessions.map((s) => s.name)).not.toContain('Morning ride');
+    expect(bundle.sessions.map((s) => s.name)).not.toContain('Rest');
+  });
+
+  it('gives a row the same id every time, and a different one per row', () => {
+    const again = readTrainingPeaks([file('w.csv', WORKOUTS)]);
+    expect(again.sessions.map((s) => s.externalId)).toEqual(
+      bundle.sessions.map((s) => s.externalId),
+    );
+    expect(new Set(bundle.sessions.map((s) => s.externalId)).size).toBe(3);
+  });
+
+  it('reads the metrics it knows, the last value of a day winning', () => {
+    expect(bundle.metrics).toEqual(
+      expect.arrayContaining([
+        { type: MetricType.WEIGHT, date: '2026-11-30', value: 70.9 },
+        { type: MetricType.RMSSD, date: '2026-11-30', value: 62 },
+        { type: MetricType.SLEEP_DURATION, date: '2026-11-30', value: 7.5 },
+        { type: MetricType.HR_REST, date: '2026-11-30', value: 48 },
+      ]),
+    );
+    expect(bundle.metrics).toHaveLength(4);
+  });
+
+  it('reports what it does not know without failing', () => {
+    expect(bundle.warnings).toEqual(
+      expect.arrayContaining([
+        {
+          code: 'unknown_sport',
+          where: 'export/workouts.csv:6',
+          detail: 'Kayak',
+        },
+        { code: 'unknown_metric', where: 'export/metrics.csv', detail: 'Mood' },
+      ]),
+    );
+    expect(bundle.unreadable).toEqual([]);
+  });
+
+  it('lists a CSV it does not recognise as unreadable, for a review', () => {
+    const other = readTrainingPeaks([file('x.csv', 'Foo,Bar\n1,2')]);
+    expect(other.unreadable).toEqual([
+      { file: 'x.csv', reason: 'unknown_csv' },
+    ]);
+  });
+});

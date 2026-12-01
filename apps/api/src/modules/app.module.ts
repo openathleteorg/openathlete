@@ -31,6 +31,7 @@ import { CoreModule } from './core';
 import { InstanceModule } from './instance/instance.module';
 import { McpModule } from './mcp/mcp.module';
 import { MessagesModule } from './messages/messages.module';
+import { MigrationModule } from './migration/migration.module';
 import { NotificationModule } from './notification';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProvidersSyncModule } from './providers-sync/providers-sync.module';
@@ -63,6 +64,7 @@ import { SubscriptionModule } from './subscription';
     AiModule,
     McpModule,
     MessagesModule,
+    MigrationModule,
     CalendarModule,
     ClubModule,
     QuestionnaireModule,

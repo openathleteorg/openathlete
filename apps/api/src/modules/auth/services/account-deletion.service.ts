@@ -9,6 +9,10 @@ import {
   handOverClubLibrary,
   releaseOwnedClubs,
 } from 'src/modules/club/club-ownership';
+import {
+  keptFilesOf,
+  removeKeptFiles,
+} from 'src/modules/migration/migration-files.service';
 import { ResendContactsService } from 'src/modules/notification/services/resend-contacts.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { StorageService } from 'src/modules/stored-files/storage.service';
@@ -128,6 +132,19 @@ export class AccountDeletionService {
         await this.storage.delete(files.map((file) => file.key));
       }
     }
+    // Uploaded exports of other platforms, in the bucket or the local folder:
+    // the user's own, and those a coach uploaded for them (their rows go
+    // with the athlete)
+    const imports = await this.prisma.migrationImport.findMany({
+      where: {
+        OR: [{ userId }, ...(athleteId ? [{ athleteId }] : [])],
+      },
+      select: { files: true },
+    });
+    await removeKeptFiles(
+      this.storage,
+      imports.flatMap((row) => keptFilesOf(row.files)),
+    );
 
     // Providers are told while the tokens still exist (Garmin requires it)
     await this.eventEmitter?.emitAsync(

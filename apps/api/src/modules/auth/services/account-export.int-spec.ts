@@ -77,6 +77,9 @@ const NOT_EXPORTED_TABLES = {
   mcp_grant:
     'accesses given to AI agents: hashed secrets and connection metadata, listed in Settings',
   message_read_receipt: 'read markers, no content',
+  migration_import:
+    'receipts of imports from other platforms; what they created is exported as sessions, templates and metrics',
+  migration_item: 'links from imported rows to their source ids',
   message_thread_participant: 'conversation membership, no content',
   provider_workout_export: 'technical sync state with providers',
   oauth_authorization_code: 'short-lived OAuth secrets, hashed',
