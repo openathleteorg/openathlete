@@ -39,7 +39,8 @@ export type ManualFitFile = {
   buffer: Buffer;
 };
 
-type FileFormat = 'FIT' | 'GPX' | 'TCX';
+export type ActivityFileFormat = 'FIT' | 'GPX' | 'TCX';
+type FileFormat = ActivityFileFormat;
 type PreparedActivity =
   | ReturnType<typeof prepareManualFit>
   | ReturnType<typeof prepareManualGpx>
@@ -140,6 +141,75 @@ export class ManualFitImportService {
   }
 
   /**
+   * A recorded file brought by an import from another platform, for an
+   * athlete the caller may already write to. Handled as history: no coach
+   * notice, processed with the bulk priority. Returns `duplicate` when the
+   * athlete already has the activity, from this file or synced from a watch.
+   * Throws a 400 with the format's code when the file is not an activity.
+   */
+  async importRecorded(
+    athleteId: number,
+    file: {
+      bytes: Buffer;
+      format: ActivityFileFormat;
+      /** Or made from the sport the file states, when the source has none */
+      name: string | ((sport: SPORT_TYPE) => string);
+      description?: string | null;
+      sport?: SPORT_TYPE | null;
+    },
+  ): Promise<{ eventId: number; duplicate: false } | { duplicate: true }> {
+    const athlete = await this.prisma.athlete.findUniqueOrThrow({
+      where: { athleteId },
+    });
+    const upload: ManualFitFile = {
+      originalname: `activity.${file.format.toLowerCase()}`,
+      size: file.bytes.length,
+      buffer: file.bytes,
+    };
+    this.checkFile(upload, file.format);
+    const sport = file.sport ?? undefined;
+    let prepared: PreparedActivity;
+    if (file.format === 'FIT') {
+      let parsed: Awaited<ReturnType<FitParserStrategy['parse']>>;
+      try {
+        parsed = await new FitParserStrategy().parse(
+          Uint8Array.from(file.bytes).buffer,
+        );
+      } catch {
+        throw new BadRequestException('FIT_INVALID');
+      }
+      prepared = prepareManualFit(parsed);
+    } else if (file.format === 'GPX') {
+      prepared = prepareManualGpx(file.bytes, sport);
+    } else {
+      try {
+        prepared = prepareManualTcx(file.bytes, sport);
+      } catch (error) {
+        if (error instanceof BadRequestException) throw error;
+        throw new BadRequestException('TCX_INVALID');
+      }
+    }
+    try {
+      const saved = await this.save(
+        athlete,
+        prepared,
+        upload,
+        typeof file.name === 'string'
+          ? file.name
+          : file.name(prepared.activity.sport as SPORT_TYPE),
+        file.format,
+        { description: file.description ?? '', history: true },
+      );
+      return saved.alreadyImported
+        ? { duplicate: true }
+        : { eventId: saved.eventId, duplicate: false };
+    } catch (error) {
+      if (error instanceof ConflictException) return { duplicate: true };
+      throw error;
+    }
+  }
+
+  /**
    * Stores a prepared file once: the same file again restores only missing
    * GPS, and another activity with the same start is refused. A new file of
    * the last days is processed like a synced activity; an older one, or the
@@ -151,6 +221,7 @@ export class ManualFitImportService {
     file: ManualFitFile,
     name: string,
     format: FileFormat,
+    options: { description?: string; history?: boolean } = {},
   ) {
     const externalId = `${format.toLowerCase()}-manual:${athlete.athleteId}:${createHash('sha256').update(file.buffer).digest('hex')}`;
     const findExisting = () =>
@@ -227,6 +298,9 @@ export class ManualFitImportService {
               activity: {
                 create: {
                   ...fit.activity,
+                  ...(options.description
+                    ? { description: options.description }
+                    : {}),
                   externalId,
                   provider: null,
                   stream: fit.details
@@ -261,6 +335,7 @@ export class ManualFitImportService {
     // Apps send activities as they are recorded, as provider webhooks do: the
     // same age rule tells them from an archive uploaded at once
     const isNew =
+      !options.history &&
       !saved.alreadyImported &&
       isRecentActivity(saved.activity.event.startDate);
     if (isNew)

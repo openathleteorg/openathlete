@@ -92,6 +92,8 @@ export const paths: Paths = {
       eventId: `${ROOTS.DASHBOARD}/activity/:eventId`,
     },
     messages: `${ROOTS.DASHBOARD}/messages`,
+    // Bring plans, library and metrics from another platform
+    migration: `${ROOTS.DASHBOARD}/migration`,
     profile: `${ROOTS.DASHBOARD}/profile`,
   },
 } as const;

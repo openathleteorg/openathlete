@@ -412,8 +412,8 @@ export function buildMetricsContext(
   return `${metricsList}
 
 IMPORTANT: You can use these metrics with metricType in targets:
-- For PACE targets: Use VMA or CRITICAL_POWER_RUNNING (if available)
-- For HEARTRATE targets: Use HR_MAX, HR_REST, or HR_RESERVE (if available)
+- For PACE targets: Use VMA, PACE_THRESHOLD or CRITICAL_POWER_RUNNING (if available)
+- For HEARTRATE targets: Use HR_MAX, HR_THRESHOLD, HR_REST, or HR_RESERVE (if available)
 - For POWER targets: Use FTP_RUNNING, FTP_CYCLING, or CRITICAL_POWER_CYCLING (if available)
 - When using metricType, store target values as 0-1 (e.g., 0.8 for 80% of the metric)`;
 }
@@ -634,8 +634,8 @@ export function buildWorkoutTargetsInstructions(): string {
 METRIC-BASED TARGETS (using metricType):
 - When using metricType, store target values as percentages in 0-1 range (e.g., 0.8 for 80%, 0.85 for 85%)
 - Available metric types for each target type:
-  * PACE: VMA, CRITICAL_POWER_RUNNING
-  * HEARTRATE: HR_MAX, HR_REST, HR_RESERVE
+  * PACE: VMA, PACE_THRESHOLD, CRITICAL_POWER_RUNNING
+  * HEARTRATE: HR_MAX, HR_THRESHOLD, HR_REST, HR_RESERVE
   * POWER: FTP_RUNNING, FTP_CYCLING, CRITICAL_POWER_CYCLING
 - Examples:
   * "80% of VMA" pace: { targetType: "PACE", targetValue: 0.8, metricType: "VMA" }

@@ -29,6 +29,11 @@ export const RATE_LIMITS = {
   publicWrite: { default: { limit: 20, ttl: 60 * MINUTE } },
   /** Explicit provider catch-up imports can enqueue substantial downloads. */
   providerSync: { default: { limit: 3, ttl: 15 * MINUTE } },
+  /**
+   * Bulk invitations: each request may send up to 50 emails. Applied per IP
+   * by the global guard and per account by UserThrottlerGuard.
+   */
+  bulkInvitations: { default: { limit: 10, ttl: 60 * MINUTE } },
   /** Full account data export: heavy queries */
   dataExport: { default: { limit: 5, ttl: 60 * MINUTE } },
   /** Files built from a whole activity recording, such as GPX */

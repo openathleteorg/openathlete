@@ -194,6 +194,7 @@ export const routes = {
     getGarminData: '/athlete/garmin-data',
     inviteCoach: '/athlete/invite/coach',
     inviteAthlete: '/athlete/invite/athlete',
+    inviteAthletes: '/athlete/invite/athletes',
     removeAthlete: (athleteId: number) => `/athlete/${athleteId}`,
     removeCoach: (coachId: number) => `/athlete/coach/${coachId}`,
     getAthleteSettings: (athleteId: number) => `/athlete/${athleteId}/settings`,
@@ -383,6 +384,16 @@ export const routes = {
     appleTransactions: '/subscription/apple/transactions',
     googleAccountToken: '/subscription/google/account-token',
     googlePurchases: '/subscription/google/purchases',
+  },
+  migration: {
+    list: '/migration/imports',
+    create: '/migration/imports',
+    get: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}`,
+    confirm: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/confirm`,
+    undo: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/undo`,
   },
   seoPlan: {
     create: '/seo-plan',

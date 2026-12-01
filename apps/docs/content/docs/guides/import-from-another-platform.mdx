@@ -1,0 +1,230 @@
+---
+title: Import from another platform
+description: Bring your planned workouts, workout library, metrics, thresholds and recorded activities from TrainingPeaks, intervals.icu, Strava, Garmin Connect or any file, with a preview and a one-click undo.
+---
+
+The import brings what you built elsewhere into OpenAthlete: planned
+workouts, structured workouts, wellness metrics, thresholds and recorded
+activities. It is free on
+every plan, forever, like exports. Self-hosted instances have the same import.
+
+Open **Settings › Connectors › Import from another platform**, then choose
+where you come from. Coaches also find it where they add athletes.
+
+## How an import runs
+
+Every import goes through the same steps, whatever the source.
+
+1. **Upload or connect.** You drop the export files, or paste an API key.
+   Up to 20 files and 512 MB per upload: zips, CSV files, workout files
+   (`.zwo`, `.fit`, `.erg`, `.mrc`) and activity files (`.fit`, `.gpx`,
+   `.tcx`, gzipped or not).
+2. **Preview.** The export is read in the background. The preview then lists
+   what will be created (sessions, library workouts and folders, metric
+   values, recorded activities) and what you already have. Nothing is created yet.
+3. **Confirm.** The import runs in the background. You can leave the page.
+4. **Report.** It lists what was created, what was skipped and why, and
+   anything kept as text because OpenAthlete cannot represent it.
+
+### Undo
+
+**Undo** removes what that import created, and nothing else. Sessions you
+planned yourself, activities and metrics from your watch stay where they are.
+
+### Nothing twice
+
+Each imported item remembers where it came from. Importing the same export
+again, or a newer one that overlaps it, creates only what is new. You can
+import a TrainingPeaks export of last year, then of this year, in any order.
+
+### Targets
+
+Targets stay targets: % FTP, % max heart rate, % threshold heart rate (LTHR),
+% threshold pace, watts, bpm and paces. A ramp becomes a range. A zone, or
+anything else OpenAthlete cannot represent, is kept as text in the step and
+listed in the report. Nothing is dropped silently.
+
+Percentage targets follow the thresholds set in OpenAthlete. Check your FTP,
+threshold heart rate and threshold pace in your zones after the import.
+
+### A file we cannot read
+
+If part of an export cannot be read, it is not an error on your side. The
+import tells you it will be ready within 24 hours: the part we could read can
+be imported now, and the files we could not are kept for us to adapt the
+importer. We then run it again, and only what is new is created.
+
+### Recorded activities
+
+The recorded activity files of an export (`.fit`, `.gpx`, `.tcx`) are
+imported into the athlete's history: the Strava and Garmin Connect archives,
+the workout files zip of TrainingPeaks, or files you drop yourself.
+
+An activity you already have is skipped, whether it came from the same file
+or from a watch connected in **Settings › Connectors**: one that started
+within minutes of it and lasted as long is the same workout. Importing an
+archive on top of a connected watch creates no duplicate.
+
+Connecting your watch or Strava stays the way to get new activities:
+Strava and COROS bring your whole history, Garmin and Suunto the last 30 days,
+Polar what you record after connecting. An archive fills the rest.
+
+## TrainingPeaks [#trainingpeaks]
+
+TrainingPeaks gives your data on its **Export Data** page, in 12-month slices.
+Bulk export is a TrainingPeaks Premium feature: if you plan to leave, export
+before your Premium ends.
+
+### Get the export
+
+1. In TrainingPeaks, open **Settings › Export Data**. A coach opens each
+   athlete's settings: the same page is there.
+2. Download the **workout summary** (CSV): planned workouts, past and coming,
+   with the coach's and the athlete's comments.
+3. Download the **metrics** (CSV): weight, HRV, sleep, resting heart rate,
+   body fat and SpO2.
+4. Download the **workout files** (zip). For more than 12 months, export
+   several periods; several zips can go in one upload.
+5. For the structured workouts you reuse, open a workout's **Quick View** and
+   export it (`.zwo`, `.fit`, `.erg` or `.mrc`), one at a time.
+
+Then, in OpenAthlete, choose **TrainingPeaks** and drop all the files in at
+once.
+
+### What comes over
+
+| From | Becomes |
+| --- | --- |
+| Workout summary, planned workouts | Planned sessions on the same days, past and coming. Comments are added to the description, under the coach's and the athlete's name. |
+| Metrics | Daily values: weight, HRV, sleep, resting heart rate, body fat, SpO2. When a day has several values, the last one wins. |
+| Structured workouts (Quick View, or inside the zip) | Library workouts, with their steps and targets. |
+| Activity files of the zip | Recorded activities in the athlete's history. |
+
+### What doesn't, and why
+
+- **Done workouts without a file.** Rows of the summary with only a done
+  workout are skipped. The activity files of the zip are imported as
+  activities, without duplicates: see
+  [Recorded activities](#recorded-activities).
+- **Days off** are not sessions and are skipped.
+- **Zones and thresholds.** The export does not carry them. Set them once in
+  OpenAthlete; imported % targets follow them.
+
+## intervals.icu [#intervals-icu]
+
+intervals.icu is read through its API, with your personal API key. The key is
+stored encrypted while the import runs and deleted once it is done. You can
+also revoke it in intervals.icu afterwards.
+
+### Get the API key
+
+1. In intervals.icu, open **Settings** and scroll down to **Developer
+   settings**.
+2. Generate an **API key** if you have none, and copy it. It opens your
+   account: keep it private.
+3. In OpenAthlete, choose **intervals.icu** and paste the key.
+
+A coach can import an athlete they coach on intervals.icu: paste your own key
+and add the athlete's intervals.icu id (it looks like `i12345`).
+
+### What comes over
+
+| From intervals.icu | Becomes |
+| --- | --- |
+| Workout library: folders and structured workouts | Library folders and workouts, with their steps and targets. |
+| Calendar: planned workouts, a year back and everything ahead | Planned sessions on the same days. |
+| Wellness: weight, resting heart rate, HRV, sleep, SpO2, body fat, respiration, steps | Daily metric values. |
+| Thresholds: FTP, threshold heart rate, threshold pace, max heart rate | Threshold values in your metrics, dated the day of the import. |
+
+### What doesn't, and why
+
+- **Recorded activities** are not read: connect your watch or Strava instead.
+  See [Recorded activities](#recorded-activities). Nothing stops you from
+  keeping both: connect the same watch accounts to each.
+- **Wellness fields OpenAthlete has no metric for** are left out. Weight,
+  resting heart rate, HRV, sleep, body fat, SpO2, respiration and steps come
+  over.
+
+## Strava [#strava]
+
+Strava's account archive holds every activity you recorded, as uploaded.
+
+### Get the archive
+
+1. On strava.com (the website, not the app), open **Settings › My Account**.
+2. Under **Download or Delete Your Account**, choose **Get Started**, then
+   **Request your archive**.
+3. Strava emails a link, sometimes after a few hours. Download the zip.
+4. In OpenAthlete, choose **Strava** and drop the zip as it is.
+
+Over 512 MB, zip only the `activities` folder and `activities.csv`: photos
+make most of the size.
+
+### What comes over
+
+| From the archive | Becomes |
+| --- | --- |
+| `activities/` files (`.fit`, `.gpx`, `.tcx`) | Recorded activities, with the name, description and sport they have on Strava. |
+| Activities entered by hand, without a file | Skipped, and counted in the report. |
+| Profile, photos, routes, clubs, gear | Left out. |
+
+## Garmin Connect [#garmin]
+
+Garmin's data export holds the activity files you recorded, among much else.
+
+### Get the export
+
+1. Sign in to garmin.com and open the **Account Management Center**.
+2. Open **Data Management › Export Your Data**, then **Request Data Export**.
+3. Garmin emails a link, which can take several days. Download the zip.
+4. In OpenAthlete, choose **Garmin Connect** and drop the zip as it is.
+
+### What comes over
+
+The recorded activities come over. The rest of the export (sleep, weight,
+daily wellness) is not read yet: it is kept for us to add it, as for
+[a file we cannot read](#a-file-we-cannot-read).
+
+## Workout files from any tool [#workout-files]
+
+Choose **Workout files** to bring structured workouts from Zwift (`.zwo`),
+TrainerRoad, Xert or Final Surge (`.erg`, `.mrc`, `.fit`) into your library.
+Drop the files, or a zip: the folders of the zip become library folders.
+Recorded activity files (`.fit`, `.gpx`, `.tcx`) in the same upload go to
+the athlete's history.
+
+## Runna, Final Surge, TrainerRoad calendars
+
+Export the plan as an iCalendar file (`.ics`) from the app you leave, then
+choose **Another platform** in the import: it offers the calendar import,
+which adds the plan's sessions to your calendar.
+
+## For coaches
+
+When you coach athletes, the import asks where things go:
+
+- **Into an athlete's calendar**: their planned sessions, metrics and
+  recorded activities, and the structured workouts into your library. One export per athlete, as
+  TrainingPeaks gives it, or one intervals.icu id per athlete.
+- **Library only**: just the structured workouts and folders, for you.
+
+Each athlete connects their own watch, so their activities follow them.
+
+## On a self-hosted instance
+
+The import works the same, with no account on our side and nothing sent to
+our servers. Uploads are kept:
+
+- 30 days while an import waits for confirmation;
+- 7 days after it is done;
+- 60 days when part of it could not be read.
+
+They live in the instance's S3 bucket when `S3_BUCKET` is set, otherwise in
+the temporary folder of the API container. A separate worker container needs
+the bucket to read them.
+
+Nobody is alerted on a self-hosted instance when a file cannot be read. If an
+export of yours is not understood, [open an issue](https://github.com/openathleteorg/openathlete/issues)
+describing the platform and the file (never attach an athlete's data in
+public). Once a release reads it, upload the export again: what was already
+imported is not created twice.

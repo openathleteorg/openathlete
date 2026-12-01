@@ -206,10 +206,15 @@ export function ContentNl() {
         meestal de makkelijkste bron. In OpenAthlete brengen Strava en COROS je
         hele geschiedenis mee, Garmin en Suunto de laatste 30 dagen, en Polar
         alleen wat je na het koppelen opneemt; oudere FIT-, GPX- en
-        TCX-bestanden kun je in bulk uploaden. Geplande workouts en schema's
-        gaan niet mee tussen platforms, dus bouw je vaste trainingen opnieuw op
-        als sjablonen. De bulkexport van TrainingPeaks hebben we zelf niet
-        gecontroleerd, dus kijk in het helpcentrum ervan voordat je erop rekent.
+        TCX-bestanden kun je in bulk uploaden. Je schema gaat ook mee. Upload
+        wat de pagina Export Data van TrainingPeaks je geeft (een
+        Premium-functie, 12 maanden per export) en OpenAthlete importeert gratis
+        je geplande trainingen, voorbij en komend, met hun opmerkingen, je
+        gestructureerde trainingen en je metingen:{' '}
+        <Link href="/nl/switch/trainingpeaks">
+          zo stap je over van TrainingPeaks
+        </Link>
+        .
       </p>
       <p>
         Wil je OpenAthlete proberen, dan laat de{' '}

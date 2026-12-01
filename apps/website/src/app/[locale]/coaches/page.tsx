@@ -24,6 +24,7 @@ import { Screenshot } from '@/components/site/visuals/screenshot';
 import { TiltIn } from '@/components/site/visuals/tilt-in';
 import { COACH_YEARLY_EUR, DISCORD_URL, GITHUB_URL } from '@/config';
 import { PRICES_CHECKED_ON, formatPrice } from '@/content/pricing';
+import { SWITCH_SOURCES } from '@/content/switch';
 import { initLocale } from '@/i18n/server';
 import { signupUrl } from '@/lib/links';
 import { supporterPriceVars } from '@/lib/supporter-prices';
@@ -481,6 +482,20 @@ export default async function CoachesPage({ params }: Props) {
                 Nolio <ArrowRight className="size-3.5" />
               </Link>
             </p>
+          </div>
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-white px-5 py-4 text-[0.92rem]">
+            <span className="text-muted-foreground">
+              {m.coachespage_switch_import()}
+            </span>
+            {SWITCH_SOURCES.map((source) => (
+              <Link
+                key={source.slug}
+                href={localePath(locale, `/switch/${source.slug}`)}
+                className="inline-flex items-center gap-1 font-medium hover:text-orchid-strong"
+              >
+                {source.name} <ArrowRight className="size-3.5" />
+              </Link>
+            ))}
           </div>
         </Container>
       </Section>

@@ -36,6 +36,7 @@ export const metricTypeLabelMap: Record<METRIC_TYPE, string> = {
   [METRIC_TYPE.HR_AVG_DAILY]: m.metric_hr_avg_daily(),
   [METRIC_TYPE.HR_MAX_DAILY]: m.metric_hr_max_daily(),
   [METRIC_TYPE.HR_RESERVE]: m.metric_hr_reserve(),
+  [METRIC_TYPE.HR_THRESHOLD]: m.metric_hr_threshold(),
   [METRIC_TYPE.RMSSD]: m.metric_rmssd(),
   [METRIC_TYPE.HRV_LAST_NIGHT_AVG]: m.metric_hrv_last_night_avg(),
   [METRIC_TYPE.HRV_LAST_NIGHT_5MIN_HIGH]: m.metric_hrv_last_night_5min_high(),
@@ -64,6 +65,7 @@ export const metricTypeLabelMap: Record<METRIC_TYPE, string> = {
   [METRIC_TYPE.SKIN_TEMP_DEVIATION]: m.metric_skin_temp_deviation(),
 
   [METRIC_TYPE.VMA]: m.metric_vma(),
+  [METRIC_TYPE.PACE_THRESHOLD]: m.metric_pace_threshold(),
   [METRIC_TYPE.CRITICAL_POWER_RUNNING]: m.metric_critical_power_running(),
   [METRIC_TYPE.CRITICAL_POWER_CYCLING]: m.metric_critical_power_cycling(),
   [METRIC_TYPE.VO2MAX]: m.metric_vo2max(),

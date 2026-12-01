@@ -204,10 +204,15 @@ export function ContentIt() {
         è la fonte più semplice. In OpenAthlete, Strava e COROS portano tutto lo
         storico, Garmin e Suunto gli ultimi 30 giorni, e Polar solo quello che
         registri dopo il collegamento; i file FIT, GPX e TCX più vecchi si
-        caricano in blocco. Allenamenti pianificati e piani non passano da una
-        piattaforma all'altra, quindi ricrea le tue sedute abituali come
-        modelli. Non abbiamo verificato noi l'esportazione in blocco di
-        TrainingPeaks: controlla il suo centro assistenza prima di contarci.
+        caricano in blocco. Anche il tuo piano ti segue. Carica quello che ti dà
+        la pagina Export Data di TrainingPeaks (una funzione Premium, 12 mesi
+        per esportazione) e OpenAthlete importa gratis i tuoi allenamenti
+        pianificati, passati e futuri, con i loro commenti, gli allenamenti
+        strutturati e le metriche:{' '}
+        <Link href="/it/switch/trainingpeaks">
+          come passare da TrainingPeaks
+        </Link>
+        .
       </p>
       <p>
         Se vuoi provare OpenAthlete, la{' '}

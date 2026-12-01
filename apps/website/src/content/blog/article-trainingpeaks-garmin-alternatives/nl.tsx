@@ -251,10 +251,15 @@ export function ContentNl() {
         bulkexport bedoeld voor abonnees van Athlete Edition, en sommige
         forumgebruikers zeggen dat er Premium voor nodig is, dus kijk wat je
         account laat zien. Zes jaar geschiedenis betekent zes exports. Doe het
-        vóór je opzegt, niet erna. We vonden geen gedocumenteerde manier om je
-        trainingsbibliotheek of toekomstige schema in één keer te exporteren,
-        dus reken erop dat je de sjablonen die je hergebruikt opnieuw moet
-        maken.
+        vóór je opzegt, niet erna. Het CSV-overzicht bevat ook je geplande
+        trainingen, voorbij en komend, met hun opmerkingen, en elke
+        gestructureerde training kun je exporteren vanuit de Quick View.
+        OpenAthlete importeert dat allemaal gratis: geplande trainingen,
+        bibliotheek en metingen (
+        <Link href="/nl/switch/trainingpeaks">
+          zo stap je over van TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Koppel je horlogeaccounts opnieuw</h3>

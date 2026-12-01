@@ -172,6 +172,14 @@ export function ContentEn() {
         pages, and what OpenAthlete offers coaches on the{' '}
         <Link href="/coaches">coaches page</Link>.
       </p>
+      <p>
+        Leaving TrainingPeaks? Its export brings your planned workouts, comments
+        and metrics into OpenAthlete, for free:{' '}
+        <Link href="/switch/trainingpeaks">
+          how to switch from TrainingPeaks
+        </Link>
+        .
+      </p>
     </div>
   );
 }

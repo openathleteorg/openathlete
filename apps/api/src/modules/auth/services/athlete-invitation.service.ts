@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 
 import {
   BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   forwardRef,
@@ -13,13 +13,25 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { InvitationStatus } from '@openathlete/database';
-import { ApiEnvSchemaType } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  INVITE_ATHLETE_RESULT,
+  InviteAthletesResponseDto,
+  isValidInvitationEmail,
+} from '@openathlete/shared';
 
+import { maskEmail } from 'src/common/utils/mask-email';
 import { SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { linkCoachAndAthlete } from 'src/modules/club/club-access';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
+
+import {
+  InvitationBadRequestException,
+  InvitationConflictException,
+  invitationRefusalCode,
+} from './athlete-invitation.errors';
 
 /**
  * Invitations the athlete can still answer. One sent before the account
@@ -34,6 +46,8 @@ const isOpen = (status: InvitationStatus | null) =>
 
 @Injectable()
 export class AthleteInvitationService {
+  private readonly logger = new Logger(AthleteInvitationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private configService: ConfigService<ApiEnvSchemaType, true>,
@@ -75,7 +89,10 @@ export class AthleteInvitationService {
     }
 
     if (coachUser.email.toLowerCase() === normalizedEmail) {
-      throw new BadRequestException('You cannot invite yourself');
+      throw new InvitationBadRequestException(
+        'You cannot invite yourself',
+        INVITE_ATHLETE_RESULT.SELF,
+      );
     }
 
     // Check if user already exists
@@ -98,7 +115,10 @@ export class AthleteInvitationService {
         });
 
         if (existingLink) {
-          throw new ConflictException('This athlete is already linked to you');
+          throw new InvitationConflictException(
+            'This athlete is already linked to you',
+            INVITE_ATHLETE_RESULT.ALREADY_LINKED,
+          );
         }
 
         // Check if there's already a pending invitation for this email from this coach
@@ -112,8 +132,9 @@ export class AthleteInvitationService {
           });
 
         if (existingInvitation) {
-          throw new ConflictException(
+          throw new InvitationConflictException(
             'An invitation has already been sent to this email',
+            INVITE_ATHLETE_RESULT.ALREADY_INVITED,
           );
         }
 
@@ -164,8 +185,9 @@ export class AthleteInvitationService {
       const sevenDays = 60 * 60 * 24 * 7 * 1000;
 
       if (diff < sevenDays) {
-        throw new ConflictException(
+        throw new InvitationConflictException(
           'An invitation has already been sent to this email',
+          INVITE_ATHLETE_RESULT.ALREADY_INVITED,
         );
       } else {
         // Delete expired invitation
@@ -210,25 +232,53 @@ export class AthleteInvitationService {
     return invitation;
   }
 
-  async bulkCreateInvitations(coachUserId: number, emails: string[]) {
-    const results = {
-      successful: [] as string[],
-      failed: [] as Array<{ email: string; error: string }>,
-    };
+  /**
+   * Invites each address in turn and says what became of each. Sending is
+   * the single invitation's, address by address; once one is refused for the
+   * coach's limit, the rest are not tried.
+   */
+  async bulkCreateInvitations(
+    coachUserId: number,
+    emails: string[],
+  ): Promise<InviteAthletesResponseDto> {
+    const results: InviteAthletesResponseDto['results'] = [];
+    let limitReached = false;
 
     for (const email of emails) {
+      if (!isValidInvitationEmail(email)) {
+        results.push({ email, result: INVITE_ATHLETE_RESULT.INVALID });
+        continue;
+      }
+      if (limitReached) {
+        results.push({
+          email,
+          result: INVITE_ATHLETE_RESULT.ATHLETE_LIMIT_REACHED,
+        });
+        continue;
+      }
       try {
         await this.createInvitation(coachUserId, email);
-        results.successful.push(email);
+        results.push({ email, result: INVITE_ATHLETE_RESULT.INVITED });
       } catch (error) {
-        results.failed.push({
-          email,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
+        const result = invitationRefusalCode(error);
+        if (result === INVITE_ATHLETE_RESULT.ATHLETE_LIMIT_REACHED) {
+          limitReached = true;
+        }
+        if (result === INVITE_ATHLETE_RESULT.ERROR) {
+          this.logger.error(
+            `Bulk invitation to ${maskEmail(email)} by coach ${coachUserId} failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+        results.push({ email, result });
       }
     }
 
-    return results;
+    const invited = results.filter(
+      (r) => r.result === INVITE_ATHLETE_RESULT.INVITED,
+    ).length;
+    return { results, invited };
   }
 
   async verifyInvitationToken(token: string) {

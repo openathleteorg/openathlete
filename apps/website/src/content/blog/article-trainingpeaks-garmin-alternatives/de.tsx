@@ -252,10 +252,15 @@ export function ContentDe() {
         Massenexport für Abonnenten der Athlete Edition gedacht, und einige
         Forennutzer sagen, er setze Premium voraus. Prüf also, was dein Konto
         anzeigt. Sechs Jahre Historie bedeuten sechs Exporte. Erledige das vor
-        der Kündigung, nicht danach. Einen dokumentierten Weg, deine
-        Workout-Bibliothek oder deinen künftigen Plan als Ganzes zu exportieren,
-        haben wir nicht gefunden. Rechne also damit, die Vorlagen, die du
-        wiederverwendest, neu anzulegen.
+        der Kündigung, nicht danach. Die CSV-Zusammenfassung enthält auch deine
+        geplanten Workouts, vergangene und kommende, mit ihren Kommentaren, und
+        jedes strukturierte Workout lässt sich über seine Quick View
+        exportieren. OpenAthlete importiert all das kostenlos: geplante
+        Einheiten, Workout-Bibliothek und Messwerte (
+        <Link href="/de/switch/trainingpeaks">
+          so wechselst du von TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Verbinde deine Uhrenkonten neu</h3>

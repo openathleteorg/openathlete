@@ -253,6 +253,31 @@ describe('estimatePlannedSessionTrimp', () => {
     );
   });
 
+  it('reads HR targets set as a share of threshold HR only when it is known', () => {
+    const workout = {
+      steps: [
+        {
+          durationType: 'TIME',
+          durationValue: 600,
+          targets: [
+            {
+              targetType: 'HEARTRATE',
+              targetValue: 0.9,
+              metricType: 'HR_THRESHOLD',
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      estimatePlannedSessionTrimp({
+        profile: { ...profile, hrThreshold: 170 },
+        workout,
+      })?.value,
+    ).toBeCloseTo(calculateTrimpFromAverage(153, 600, HR_MAX, HR_REST).value);
+    expect(estimatePlannedSessionTrimp({ profile, workout })).toBeNull();
+  });
+
   it('uses female coefficients for structured estimates', () => {
     const result = estimatePlannedSessionTrimp({
       profile: { ...profile, gender: 'female' },
@@ -451,6 +476,19 @@ describe('getHeartRateProfile', () => {
       hrRest: 55,
       gender: 'female',
     });
+  });
+
+  it('adds the latest threshold HR when there is one', () => {
+    expect(
+      getHeartRateProfile(
+        [
+          { type: MetricType.HR_MAX, value: 190 },
+          { type: MetricType.HR_REST, value: 50 },
+          { type: MetricType.HR_THRESHOLD, value: 172 },
+        ],
+        'MALE',
+      ),
+    ).toEqual({ hrMax: 190, hrRest: 50, hrThreshold: 172, gender: 'male' });
   });
 
   it('defaults gender to male for non-female or unspecified gender', () => {

@@ -225,9 +225,15 @@ export function ContentEn() {
         <a href={SOURCES.tpExportBlog}>TrainingPeaks blog post</a> says bulk
         export is for Athlete Edition subscribers, and some forum users say it
         needs Premium, so check what your account shows. Six years of history
-        means six exports. Do it before you cancel, not after. We found no
-        documented way to export your workout library or future plan in bulk, so
-        expect to rebuild the templates you reuse.
+        means six exports. Do it before you cancel, not after. The CSV summary
+        also lists your planned workouts, past and coming, with their comments,
+        and each structured workout can be exported from its Quick View.
+        OpenAthlete imports all of it for free: planned sessions, workout
+        library and metrics (
+        <Link href="/switch/trainingpeaks">
+          how to switch from TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Reconnect your watch accounts</h3>

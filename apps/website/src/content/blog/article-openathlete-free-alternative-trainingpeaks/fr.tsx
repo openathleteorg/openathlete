@@ -214,11 +214,15 @@ export function ContentFr() {
         plus simple. Dans OpenAthlete, Strava et COROS apportent tout votre
         historique, Garmin et Suunto les 30 derniers jours, et Polar seulement
         ce que vous enregistrez après la connexion&nbsp;; les fichiers FIT, GPX
-        et TCX plus anciens s'importent en lot. Les séances planifiées et les
-        plans ne passent pas d'une plateforme à l'autre&nbsp;: recréez vos
-        séances types sous forme de modèles. Nous n'avons pas vérifié nous-mêmes
-        l'export en masse de TrainingPeaks&nbsp;: consultez son centre d'aide
-        avant de compter dessus.
+        et TCX plus anciens s'importent en lot. Votre plan suit aussi. Déposez
+        ce que donne la page Export Data de TrainingPeaks (une fonction Premium,
+        12 mois par export)&nbsp;: OpenAthlete importe gratuitement vos séances
+        planifiées, passées et à venir, avec leurs commentaires, vos séances
+        structurées et vos métriques. Les étapes sont ici&nbsp;:{' '}
+        <Link href="/fr/switch/trainingpeaks">
+          comment passer de TrainingPeaks à OpenAthlete
+        </Link>
+        .
       </p>
       <p>
         Pour essayer OpenAthlete, la <Link href="/fr/pricing">page tarifs</Link>{' '}

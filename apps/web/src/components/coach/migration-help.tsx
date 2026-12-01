@@ -1,24 +1,29 @@
 import { m } from '@/paraglide/messages';
-import { purchaseChannel } from '@/utils/capacitor';
-import { CONTACT_EMAIL } from '@/utils/coach-plans';
+import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
+import { Link } from 'react-router-dom';
 
 /**
- * Coaches who leave TrainingPeaks or Nolio are helped to bring their
- * athletes, by email. Web only: the mobile apps say nothing of it, as they
- * point to nothing outside the store.
+ * Coaches who leave TrainingPeaks or intervals.icu bring their plans, library and
+ * metrics themselves, through the import page. `onNavigate` closes the
+ * dialog that shows the link.
  */
-export function MigrationHelp({ className }: { className?: string }) {
-  if (purchaseChannel() !== 'stripe') return null;
-  const subject = encodeURIComponent(m.coach_migration_help_subject());
+export function MigrationHelp({
+  className,
+  onNavigate,
+}: {
+  className?: string;
+  onNavigate?: () => void;
+}) {
   return (
     <p className={cn('text-pretty', className)} data-migration-help>
-      <a
-        href={`mailto:${CONTACT_EMAIL}?subject=${subject}`}
+      <Link
+        to={`${getPath(['dashboard', 'migration'])}?from=coach_offer`}
+        onClick={onNavigate}
         className="underline underline-offset-4 hover:no-underline"
       >
         {m.coach_migration_help()}
-      </a>
+      </Link>
     </p>
   );
 }

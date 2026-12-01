@@ -33,11 +33,13 @@ const CREATE_WORKOUT_URL = 'https://apis.garmin.com/workoutportal/workout/v2';
 /** Metrics that percentage targets refer to */
 const REFERENCE_METRICS: MetricType[] = [
   MetricType.VMA,
+  MetricType.PACE_THRESHOLD,
   MetricType.FTP_RUNNING,
   MetricType.FTP_CYCLING,
   MetricType.CRITICAL_POWER_RUNNING,
   MetricType.CRITICAL_POWER_CYCLING,
   MetricType.HR_MAX,
+  MetricType.HR_THRESHOLD,
   MetricType.HR_REST,
   MetricType.HR_RESERVE,
 ];

@@ -190,6 +190,47 @@ describe('mapWorkoutDtoToSuuntoGuide', () => {
     });
   });
 
+  it('applies threshold percentages to the athlete threshold heart rate and pace', () => {
+    const guide = guideOf(
+      [
+        step({
+          targets: [
+            {
+              targetType: 'HEARTRATE',
+              targetMin: 0.9,
+              targetMax: 0.95,
+              metricType: 'HR_THRESHOLD',
+            },
+          ],
+        } as Partial<WorkoutStepDto>),
+        step({
+          targets: [
+            {
+              targetType: 'PACE',
+              targetMin: 0.9,
+              targetMax: 1,
+              metricType: 'PACE_THRESHOLD',
+            },
+          ],
+        } as Partial<WorkoutStepDto>),
+      ],
+      SportType.RUNNING,
+      { metrics: { HR_THRESHOLD: { value: 160 }, PACE_THRESHOLD: 14.4 } },
+    );
+
+    expect(fieldsStep(guide.steps[0]).fields[0]).toMatchObject({
+      type: 'targetHeartRate',
+      min: 144,
+      max: 152,
+    });
+    // 90-100% of 14.4 km/h: 3.6 to 4 m/s
+    expect(fieldsStep(guide.steps[1]).fields[0]).toEqual({
+      type: 'targetPace',
+      min: 3.6,
+      max: 4,
+    });
+  });
+
   it('does not guess a target from a reference the athlete has not set', () => {
     const guide = guideOf(
       [

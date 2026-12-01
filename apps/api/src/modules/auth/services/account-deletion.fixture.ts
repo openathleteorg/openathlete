@@ -142,6 +142,17 @@ export const accountFixtureSql = [
   `INSERT INTO custom_exercise (name, user_id, updated_at) VALUES ('Pistol squat', 1001, ${now}), ('Pistol squat', 1002, ${now})`,
   `INSERT INTO oauth_authorization_code (code_hash, redirect_uri, code_challenge, scopes, resource, expires_at, client_id, user_id) VALUES ('code-1', 'https://agent.example/callback', 'x', '{read}', 'https://api.example/mcp', now(), 'client-1', 1001)`,
 
+  // Imports from other platforms: the athlete's own, the coach's into the
+  // athlete's calendar (both go with the athlete), and the coach's library
+  // import, which stays
+  `INSERT INTO migration_import (migration_import_id, source, status, user_id, athlete_id, updated_at) VALUES
+    (9501, 'TRAININGPEAKS', 'DONE', 1001, 2001, ${now}),
+    (9502, 'TRAININGPEAKS', 'DONE', 1002, 2001, ${now}),
+    (9503, 'FILES', 'DONE', 1002, NULL, ${now})`,
+  `INSERT INTO migration_item (kind, scope, source, external_id, migration_import_id, event_id) VALUES
+    ('EVENT', 'athlete:2001', 'TRAININGPEAKS', 'tp-1', 9502, 3002),
+    ('TEMPLATE', 'user:1002', 'FILES', 'hash-1', 9503, NULL)`,
+
   // AI assistant conversation
   `INSERT INTO agent_thread (thread_id, user_id, updated_at) VALUES (6001, 1001, ${now})`,
   `INSERT INTO agent_message (message_id, role, thread_id, updated_at) VALUES (6101, 'USER', 6001, ${now})`,

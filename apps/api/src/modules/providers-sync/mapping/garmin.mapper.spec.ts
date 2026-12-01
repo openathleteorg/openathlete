@@ -140,6 +140,66 @@ describe('mapWorkoutDtoToGarmin', () => {
     expect([garmin.targetValueLow, garmin.targetValueHigh]).toEqual([80, 85]);
   });
 
+  it('resolves shares of threshold heart rate and pace with the athlete values', () => {
+    const context = { metrics: { HR_THRESHOLD: 160, PACE_THRESHOLD: 14.4 } };
+    const hr = firstStep(
+      [
+        step({
+          targets: [
+            {
+              targetType: 'HEARTRATE',
+              targetMin: 0.9,
+              targetMax: 0.95,
+              metricType: 'HR_THRESHOLD',
+            },
+          ],
+        }),
+      ],
+      SportType.RUNNING,
+      context,
+    );
+    expect(hr.targetType).toBe('HEART_RATE');
+    expect([hr.targetValueLow, hr.targetValueHigh]).toEqual([144, 152]);
+    expect(hr.targetValueType).toBeNull();
+
+    const pace = firstStep(
+      [
+        step({
+          targets: [
+            {
+              targetType: 'PACE',
+              targetValue: 1,
+              metricType: 'PACE_THRESHOLD',
+            },
+          ],
+        }),
+      ],
+      SportType.RUNNING,
+      context,
+    );
+    // 14.4 km/h = 4 m/s, with 3% either side
+    expect(pace.targetType).toBe('PACE');
+    expect([pace.targetValueLow, pace.targetValueHigh]).toEqual([3.88, 4.12]);
+  });
+
+  it('keeps a share of an unknown threshold heart rate as a note, not a share of max', () => {
+    const garmin = firstStep([
+      step({
+        targets: [
+          {
+            targetType: 'HEARTRATE',
+            targetValue: 0.95,
+            metricType: 'HR_THRESHOLD',
+          },
+        ],
+      }),
+    ]);
+
+    expect(garmin.targetType).toBeNull();
+    expect(garmin.targetValueType).toBeNull();
+    expect(garmin.description).toContain('95% HR_THRESHOLD');
+  });
+
   it('gives swim pace as a secondary target with a pool unit', () => {
     const result = mapWorkoutDtoToGarmin(
       workout([

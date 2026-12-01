@@ -128,11 +128,11 @@ export function ContentFr() {
         séances, envoi vers les montres Garmin, Suunto et COROS, import des
         activités de ces marques ainsi que de Polar et Strava, et charge
         d'entraînement calculée à partir de la fréquence cardiaque avec le RPE
-        de séance à côté. Au-delà de cinq athlètes, Supporter, à partir de 50 €
-        par an, lève la limite. Vous pouvez le tester à côté de votre tableur
-        avec un ou deux athlètes pendant un mois avant de décider. La{' '}
-        <Link href="/fr/coaches">page entraîneurs</Link> montre à quoi ressemble
-        l'espace entraîneur.
+        de séance à côté. Au-delà de cinq athlètes, les offres Coach prennent le
+        relais, avec 30 jours d'essai gratuit. Vous pouvez le tester à côté de
+        votre tableur avec un ou deux athlètes pendant un mois avant de décider.
+        La <Link href="/fr/coaches">page entraîneurs</Link> montre à quoi
+        ressemble l'espace entraîneur.
       </p>
 
       <h2>Source</h2>

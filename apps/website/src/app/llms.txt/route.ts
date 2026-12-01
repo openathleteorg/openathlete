@@ -9,6 +9,7 @@ import {
   SELF_HOSTING_DOCS_URL,
 } from '@/config';
 import { getPostBySlug } from '@/content/blog';
+import { IMPORT_GUIDE_URL } from '@/content/switch';
 import { ogContent } from '@/lib/og-titles';
 import { siteRoutes } from '@/lib/site-routes';
 import { supporterPriceVars } from '@/lib/supporter-prices';
@@ -41,6 +42,10 @@ const SECTIONS: Array<{ title: string; match: (path: string) => boolean }> = [
   { title: 'Watches and apps', match: (p) => p.startsWith('/connect') },
   { title: 'AI assistants', match: (p) => p.startsWith('/ai/') },
   { title: 'Comparisons', match: (p) => p.startsWith('/compare') },
+  {
+    title: 'Switching from another platform',
+    match: (p) => p.startsWith('/switch'),
+  },
   { title: 'Free tools', match: (p) => p.startsWith('/tools') },
   { title: 'Training plans', match: (p) => p.startsWith('/training-plans') },
   { title: 'Training glossary', match: (p) => p.startsWith('/learn') },
@@ -112,6 +117,7 @@ function body(): string {
     `- Source code (AGPL-3.0): ${GITHUB_URL}`,
     `- Documentation: ${DOCS_URL} (full text: ${DOCS_URL}/llms-full.txt)`,
     `- Self-hosting guide: ${SELF_HOSTING_DOCS_URL}`,
+    `- Import from TrainingPeaks, intervals.icu and workout files (free on every plan): ${IMPORT_GUIDE_URL}`,
     `- MCP server for Claude, ChatGPT and other assistants: ${MCP_URL}`,
     `- Community: ${DISCORD_URL}`,
     '',

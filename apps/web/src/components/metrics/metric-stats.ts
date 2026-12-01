@@ -42,6 +42,7 @@ const OUTLIER_DEVIATIONS = 6;
 /** A watch reports 0 for these when it did not measure them */
 const ZERO_MEANS_MISSING = new Set<METRIC_TYPE>([
   METRIC_TYPE.HR_MAX,
+  METRIC_TYPE.HR_THRESHOLD,
   METRIC_TYPE.HR_REST,
   METRIC_TYPE.HR_MIN_DAILY,
   METRIC_TYPE.HR_AVG_DAILY,
@@ -66,6 +67,8 @@ const BETTER_DIRECTION: Partial<Record<METRIC_TYPE, 'up' | 'down'>> = {
   [METRIC_TYPE.SLEEP_DEEP_DURATION]: 'up',
   [METRIC_TYPE.BODY_BATTERY_CHARGED]: 'up',
   [METRIC_TYPE.VMA]: 'up',
+  // Stored as a speed: faster is better
+  [METRIC_TYPE.PACE_THRESHOLD]: 'up',
   [METRIC_TYPE.VO2MAX]: 'up',
   [METRIC_TYPE.VO2MAX_CYCLING]: 'up',
   [METRIC_TYPE.FTP_CYCLING]: 'up',

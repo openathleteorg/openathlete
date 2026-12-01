@@ -126,9 +126,9 @@ export function ContentEs() {
         entrenamientos, envío a relojes Garmin, Suunto y COROS, importación de
         actividades de esas marcas y también de Polar y Strava, y carga de
         entrenamiento a partir de la frecuencia cardíaca con el RPE de sesión al
-        lado. Por encima de cinco atletas, Supporter, desde 50 € al año, quita
-        el límite. Puedes usarlo junto a tu hoja de cálculo con uno o dos
-        atletas durante un mes antes de decidir. La{' '}
+        lado. Por encima de cinco atletas, toman el relevo los planes Coach, con
+        30 días de prueba gratis. Puedes usarlo junto a tu hoja de cálculo con
+        uno o dos atletas durante un mes antes de decidir. La{' '}
         <Link href="/es/coaches">página para entrenadores</Link> muestra cómo es
         el lado del entrenador.
       </p>

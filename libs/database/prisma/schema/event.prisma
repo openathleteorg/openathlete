@@ -61,6 +61,7 @@ model Event {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  migrationItems      MigrationItem[]
   @@index([trainingWeekId])
   /// Every calendar read asks for one athlete's events over a date range
   @@index([athleteId, startDate])

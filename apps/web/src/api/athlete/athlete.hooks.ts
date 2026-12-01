@@ -19,7 +19,9 @@ export const useGetMyAthleteQuery = (
   });
 
 export const useGetMyCoachedAthletesQuery = (
-  opt?: QueryOptions<Awaited<ReturnType<typeof AthleteAPI.getCoachedAthletes>>>,
+  opt?: QueryOptions<
+    Awaited<ReturnType<typeof AthleteAPI.getCoachedAthletes>>
+  > & { enabled?: boolean },
 ) =>
   useQuery({
     ...opt,
@@ -86,6 +88,27 @@ export const useInviteAthleteMutation = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getCoachedAthletes],
       });
+      queryClient.invalidateQueries({
+        queryKey: [athleteKeys.getSentAthleteInvitations],
+      });
+    },
+  });
+};
+
+export const useInviteAthletesMutation = (
+  opt?: MutationOptions<
+    Awaited<ReturnType<typeof AthleteAPI.inviteAthletes>>,
+    Error,
+    Parameters<typeof AthleteAPI.inviteAthletes>[0]
+  >,
+) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...opt,
+    mutationFn: AthleteAPI.inviteAthletes,
+    onSuccess: (data, variables, onMutateResult, context) => {
+      if (opt?.onSuccess)
+        opt.onSuccess(data, variables, onMutateResult, context);
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getSentAthleteInvitations],
       });

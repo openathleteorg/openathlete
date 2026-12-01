@@ -35,6 +35,7 @@ model EventTemplateFolder {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  migrationItems MigrationItem[]
   @@index([userId])
   @@index([parentFolderId])
   @@index([clubId])

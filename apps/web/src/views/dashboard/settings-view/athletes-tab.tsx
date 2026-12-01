@@ -234,6 +234,7 @@ export function AthletesTab() {
         onClose={() => setInviteAthleteDialog(false)}
         onInvite={(email) => inviteAthleteMutation.mutate({ email })}
         isLoading={inviteAthleteMutation.isPending}
+        onLimitReached={() => setPaywallOpen(true)}
       />
       <ConfirmAction
         open={!!deleteAthleteDialog}

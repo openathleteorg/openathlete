@@ -924,13 +924,17 @@ export class TrainingLoadService {
   async getHeartRateProfile(
     athleteId: number,
   ): Promise<HeartRateProfile | null> {
-    const [hrMax, hrRest, athlete] = await Promise.all([
+    const [hrMax, hrRest, hrThreshold, athlete] = await Promise.all([
       this.prisma.athleteMetric.findFirst({
         where: { athleteId, type: MetricType.HR_MAX },
         orderBy: { date: 'desc' },
       }),
       this.prisma.athleteMetric.findFirst({
         where: { athleteId, type: MetricType.HR_REST },
+        orderBy: { date: 'desc' },
+      }),
+      this.prisma.athleteMetric.findFirst({
+        where: { athleteId, type: MetricType.HR_THRESHOLD },
         orderBy: { date: 'desc' },
       }),
       this.prisma.athlete.findUnique({
@@ -942,6 +946,9 @@ export class TrainingLoadService {
       [
         ...(hrMax ? [{ type: MetricType.HR_MAX, value: hrMax.value }] : []),
         ...(hrRest ? [{ type: MetricType.HR_REST, value: hrRest.value }] : []),
+        ...(hrThreshold
+          ? [{ type: MetricType.HR_THRESHOLD, value: hrThreshold.value }]
+          : []),
       ],
       athlete?.user?.gender,
     );

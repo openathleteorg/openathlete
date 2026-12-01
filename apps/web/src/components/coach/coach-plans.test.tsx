@@ -111,23 +111,19 @@ afterEach(() => {
 });
 
 describe('MigrationHelp', () => {
-  it('offers help to move on the web, by email', async () => {
+  it('opens the import from another platform', async () => {
     await render(<MigrationHelp />);
     expect(
       container.querySelector('[data-migration-help] a')?.getAttribute('href'),
-    ).toMatch(
-      /^mailto:contact@openathlete\.org\?subject=coach_migration_help_subject/,
-    );
+    ).toBe('/dashboard/migration?from=coach_offer');
   });
 
-  it.each(['app-store', 'play-store'] as const)(
-    'says nothing of moving in the %s app',
-    async (channel) => {
-      mocks.channel.mockReturnValue(channel);
-      await render(<MigrationHelp />);
-      expect(container.textContent).toBe('');
-    },
-  );
+  it('closes the dialog that shows it when followed', async () => {
+    const onNavigate = vi.fn();
+    await render(<MigrationHelp onNavigate={onNavigate} />);
+    await click('[data-migration-help] a');
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('CoachOffer', () => {
@@ -170,12 +166,10 @@ describe('CoachOffer', () => {
       'supporter_price_year{"price":"290"}',
     );
     expect(plans[0].textContent).toContain('coach_plan_coach_hint{"count":15}');
-    // Help to move, by email: no public discount
+    // Help to move: the import page, no public discount
     const help = container.querySelector('[data-migration-help] a');
     expect(help?.textContent).toBe('coach_migration_help');
-    expect(help?.getAttribute('href')).toMatch(
-      /^mailto:contact@openathlete\.org\?subject=/,
-    );
+    expect(help?.getAttribute('href')).toMatch(/^\/dashboard\/migration/);
     expect(container.textContent).not.toMatch(/MIGRATION|-50/);
   });
 
