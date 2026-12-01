@@ -181,6 +181,33 @@ describe('targets', () => {
     );
   });
 
+  it('reads percentages of threshold heart rate and pace, as intervals.icu writes them', () => {
+    expect(first('- 10m 88% LTHR').targets).toEqual([
+      {
+        targetType: T.HEARTRATE,
+        targetValue: 0.88,
+        metricType: METRIC_TYPE.HR_THRESHOLD,
+      },
+    ]);
+    expect(first('- 10m 85-90%thr', ride).targets?.[0]).toMatchObject({
+      targetType: T.HEARTRATE,
+      targetMin: 0.85,
+      targetMax: 0.9,
+      metricType: METRIC_TYPE.HR_THRESHOLD,
+    });
+    expect(first('- 5m 95% Pace').targets).toEqual([
+      {
+        targetType: T.PACE,
+        targetValue: 0.95,
+        metricType: METRIC_TYPE.PACE_THRESHOLD,
+      },
+    ]);
+    // A zone named by type still reads as a zone
+    expect(first('- 5m Z3 Pace').targets).toEqual([
+      { targetType: T.ZONE, targetValue: 302 },
+    ]);
+  });
+
   it('reads absolute values', () => {
     expect(first('- 3m 250w', ride).targets).toEqual([
       { targetType: T.POWER, targetValue: 250 },
@@ -499,6 +526,9 @@ describe('serialize', () => {
     roundTrip('- 400m 1:40/100m\n- 4x(100m Z4 / 15s)', swim);
     roundTrip('- lap Z1\n- hr<130\n- 1h05m03s RPE4');
     roundTrip('Échauffement\n- 10m Z1\n- 1:05:00 Z2\n- 30mtr 85% HR');
+    expect(roundTrip('- 10m 88% LTHR\n- 5m 95-100% Pace')).toBe(
+      '- 10m 88% LTHR\n- 5m 95-100% Pace',
+    );
   });
 
   it('writes durations and distances without ambiguity', () => {

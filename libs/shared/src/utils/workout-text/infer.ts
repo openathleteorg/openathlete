@@ -22,6 +22,8 @@ import type { WorkoutTextZone } from './types';
 const EASY_ZONE_INDEX = 1;
 const EASY_PERCENT = 0.7;
 const EASY_HR_PERCENT = 0.75;
+// Threshold heart rate and pace sit near 90% of max: easy is higher up
+const EASY_THRESHOLD_PERCENT = 0.85;
 const EASY_RPE = 3;
 
 function midpoint(target: CreateWorkoutStepTarget): number | null {
@@ -54,12 +56,15 @@ function isEasyTarget(
       return value <= EASY_RPE;
     default:
       if (!target.metricType) return false;
-      return (
-        value <=
-        (target.metricType === METRIC_TYPE.HR_MAX
-          ? EASY_HR_PERCENT
-          : EASY_PERCENT)
-      );
+      switch (target.metricType) {
+        case METRIC_TYPE.HR_MAX:
+          return value <= EASY_HR_PERCENT;
+        case METRIC_TYPE.HR_THRESHOLD:
+        case METRIC_TYPE.PACE_THRESHOLD:
+          return value <= EASY_THRESHOLD_PERCENT;
+        default:
+          return value <= EASY_PERCENT;
+      }
   }
 }
 

@@ -136,6 +136,50 @@ describe('workout profile', () => {
     ).toBe(600);
   });
 
+  it('reads shares of threshold heart rate and pace against the athlete thresholds', () => {
+    const metrics = {
+      [METRIC_TYPE.HR_MAX]: { value: 200 },
+      [METRIC_TYPE.HR_THRESHOLD]: { value: 170 },
+      [METRIC_TYPE.VMA]: { value: 18 },
+      [METRIC_TYPE.PACE_THRESHOLD]: { value: 14.4 },
+    };
+    const segments = flattenSteps(
+      [
+        step({
+          durationType: 'DISTANCE',
+          durationValue: 1000,
+          targets: [
+            {
+              targetType: 'PACE',
+              targetValue: 1,
+              metricType: METRIC_TYPE.PACE_THRESHOLD,
+            },
+          ],
+        }),
+        step({
+          durationType: 'DISTANCE',
+          durationValue: 1000,
+          targets: [
+            {
+              targetType: 'HEARTRATE',
+              targetValue: 0.85,
+              metricType: METRIC_TYPE.HR_THRESHOLD,
+            },
+          ],
+        }),
+      ] as WorkoutStepDto[],
+      buildZonesByType(zones, SPORT_TYPE.RUNNING),
+      metrics,
+      SPORT_TYPE.RUNNING,
+    );
+
+    // 14.4 km/h = 4 m/s
+    expect(segments[0].duration).toBeCloseTo(250);
+    // 85% of 170 bpm = 144.5 bpm: zone 5, at 72% of HR max, so 72% of VMA
+    expect(segments[1]).toMatchObject({ color: '#f00', intensity: 4 });
+    expect(segments[1].duration).toBeCloseTo(1000 / (5 * (144.5 / 200)));
+  });
+
   it('estimates step distance from ZONE, HEARTRATE, POWER, and RPE targets using sport pace zones', () => {
     const paceZone = {
       trainingZoneId: 10,

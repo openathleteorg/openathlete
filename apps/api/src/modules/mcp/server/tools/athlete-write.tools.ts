@@ -268,9 +268,11 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         'WEIGHT',
         'HR_REST',
         'HR_MAX',
+        'HR_THRESHOLD',
         'HRV_LAST_NIGHT_AVG',
         'SLEEP_DURATION',
         'VMA',
+        'PACE_THRESHOLD',
         'FTP_CYCLING',
         'FTP_RUNNING',
         'VO2MAX',
@@ -278,7 +280,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         .map((type) => `${type} ${metricUnitMap[type as MetricType]}`)
         .join(
           ', ',
-        )}. New HR max, VMA or FTP values change how workout percentages and load are computed.`,
+        )}. New HR max, threshold, VMA or FTP values change how workout percentages and load are computed.`,
       inputSchema: {
         athleteId: athleteIdInput,
         entries: z

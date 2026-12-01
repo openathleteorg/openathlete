@@ -31,7 +31,9 @@ export interface TargetLabel {
 
 const PERCENT_LABEL: Record<string, string> = {
   HR_MAX: 'FCmax',
+  HR_THRESHOLD: 'LTHR',
   VMA: 'VMA',
+  PACE_THRESHOLD: 'Pace',
   FTP_CYCLING: 'FTP',
   FTP_RUNNING: 'FTP',
   CRITICAL_POWER_CYCLING: 'CP',

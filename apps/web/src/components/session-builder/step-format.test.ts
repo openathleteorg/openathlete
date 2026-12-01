@@ -70,6 +70,44 @@ describe('describeTarget', () => {
     ).toMatchObject({ primary: '90–100% FTP', secondary: '225–250 W' });
   });
 
+  it('gives what a share of threshold heart rate or pace means', () => {
+    const thresholds = {
+      HR_THRESHOLD: { value: 160 },
+      PACE_THRESHOLD: { value: 14.4 },
+    };
+    expect(
+      describeTarget(
+        {
+          targetType: T.HEARTRATE,
+          targetMin: 0.9,
+          targetMax: 0.95,
+          metricType: 'HR_THRESHOLD',
+        },
+        SPORT_TYPE.RUNNING,
+        zonesByType,
+        thresholds,
+      ),
+    ).toMatchObject({ primary: '90–95% LTHR', secondary: '144–152 bpm' });
+    // 14.4 km/h is 4:10/km, 6:42/mi
+    const pace = {
+      targetType: T.PACE,
+      targetValue: 1,
+      metricType: 'PACE_THRESHOLD',
+    };
+    expect(
+      describeTarget(pace, SPORT_TYPE.RUNNING, zonesByType, thresholds),
+    ).toMatchObject({ primary: '100% Pace', secondary: '4:10/km' });
+    expect(
+      describeTarget(
+        pace,
+        SPORT_TYPE.RUNNING,
+        zonesByType,
+        thresholds,
+        'IMPERIAL',
+      )?.secondary,
+    ).toBe('6:42/mi');
+  });
+
   it('writes absolute targets, the faster pace first', () => {
     expect(
       describe_({

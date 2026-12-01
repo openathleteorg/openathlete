@@ -46,6 +46,7 @@ TARGET CONVERSION TO HR:
    - If metricType is HR_MAX, HR_REST, or HR_RESERVE: target value is percentage (0-1) of the metric
      * Convert percentage to absolute HR: HR_bpm = percentage × metric_value
      * If metric not available, use defaults: HR_MAX = ${DEFAULT_HR_MAX} bpm, HR_REST = ${DEFAULT_HR_REST} bpm, HR_RESERVE = ${DEFAULT_HR_RESERVE} bpm
+   - If metricType is HR_THRESHOLD (lactate threshold HR): HR_bpm = percentage × HR_THRESHOLD; if not available, use ${Math.round(DEFAULT_HR_MAX * 0.9)} bpm (90% of HR_MAX)
    - If no metricType: target value is already in bpm
    - If range: use midpoint
 
@@ -68,6 +69,7 @@ TARGET CONVERSION TO HR:
    - If metricType is VMA or CRITICAL_POWER_RUNNING: target value is percentage (0-1) of the metric
      * Convert percentage to absolute pace: pace_m/s = (percentage × VMA_kmh) / ${1 / KMH_TO_MS}
      * If VMA not available, use default VMA = ${DEFAULT_VMA_KMH} km/h (~4:00 min/km)
+   - If metricType is PACE_THRESHOLD (threshold pace, stored in km/h like VMA): pace_m/s = (percentage × PACE_THRESHOLD_kmh) / ${1 / KMH_TO_MS}; 100% of threshold pace is about 90% HRmax. If not available, use ${Math.round(DEFAULT_VMA_KMH * 0.83 * 10) / 10} km/h
    - If no metricType: target value is already in m/s
    - Estimate %HRmax from pace/VMA ratio:
      * <${Math.round(PACE_TO_HR_CONVERSION.THRESHOLDS.LOW * 100)}% VMA → ~${Math.round(PACE_TO_HR_CONVERSION.HR_PERCENTAGES.LOW * 100)}% HRmax

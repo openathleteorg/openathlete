@@ -118,7 +118,13 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
               user: { select: { gender: true } },
               metrics: {
                 where: {
-                  type: { in: [MetricType.HR_MAX, MetricType.HR_REST] },
+                  type: {
+                    in: [
+                      MetricType.HR_MAX,
+                      MetricType.HR_REST,
+                      MetricType.HR_THRESHOLD,
+                    ],
+                  },
                 },
                 orderBy: { date: 'desc' },
                 distinct: ['type'],
