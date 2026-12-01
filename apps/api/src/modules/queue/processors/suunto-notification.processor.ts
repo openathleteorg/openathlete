@@ -33,6 +33,10 @@ export class SuuntoNotificationProcessor extends WorkerHost {
         job.data.username,
         job.data.workoutKey,
       );
+    } else if (job.data.kind === 'titles') {
+      await this.suuntoProviderService.refreshTitles(
+        job.data.providerAccountId,
+      );
     } else {
       await this.suuntoProviderService.syncAccountMetrics(
         job.data.providerAccountId,
@@ -45,7 +49,7 @@ export class SuuntoNotificationProcessor extends WorkerHost {
   onFailed(job: Job<SuuntoNotificationJobData>, error: Error) {
     reportJobFailure(this.analytics, job, error);
     const final = job.attemptsMade >= (job.opts.attempts ?? 1);
-    const message = `Suunto ${job.data.kind} notification failed (attempt ${job.attemptsMade}): ${error.message}`;
+    const message = `Suunto ${job.data.kind} job failed (attempt ${job.attemptsMade}): ${error.message}`;
     if (final) {
       this.logger.error(message, error.stack);
     } else {
