@@ -1,10 +1,11 @@
 ---
 title: Import from another platform
-description: Bring your planned workouts, workout library, metrics and thresholds from TrainingPeaks, intervals.icu or any workout file, with a preview and a one-click undo.
+description: Bring your planned workouts, workout library, metrics, thresholds and recorded activities from TrainingPeaks, intervals.icu, Strava, Garmin Connect or any file, with a preview and a one-click undo.
 ---
 
 The import brings what you built elsewhere into OpenAthlete: planned
-workouts, structured workouts, wellness metrics and thresholds. It is free on
+workouts, structured workouts, wellness metrics, thresholds and recorded
+activities. It is free on
 every plan, forever, like exports. Self-hosted instances have the same import.
 
 Open **Settings › Connectors › Import from another platform**, then choose
@@ -15,11 +16,12 @@ where you come from. Coaches also find it where they add athletes.
 Every import goes through the same steps, whatever the source.
 
 1. **Upload or connect.** You drop the export files, or paste an API key.
-   Up to 20 files and 512 MB per upload: zips, CSV files and workout files
-   (`.zwo`, `.fit`, `.erg`, `.mrc`).
+   Up to 20 files and 512 MB per upload: zips, CSV files, workout files
+   (`.zwo`, `.fit`, `.erg`, `.mrc`) and activity files (`.fit`, `.gpx`,
+   `.tcx`, gzipped or not).
 2. **Preview.** The export is read in the background. The preview then lists
    what will be created (sessions, library workouts and folders, metric
-   values) and what you already have. Nothing is created yet.
+   values, recorded activities) and what you already have. Nothing is created yet.
 3. **Confirm.** The import runs in the background. You can leave the page.
 4. **Report.** It lists what was created, what was skipped and why, and
    anything kept as text because OpenAthlete cannot represent it.
@@ -54,11 +56,18 @@ importer. We then run it again, and only what is new is created.
 
 ### Recorded activities
 
-Activities are not imported from an export. They come from your watch or
-Strava, which avoids duplicates: connect them in **Settings › Connectors**.
+The recorded activity files of an export (`.fit`, `.gpx`, `.tcx`) are
+imported into the athlete's history: the Strava and Garmin Connect archives,
+the workout files zip of TrainingPeaks, or files you drop yourself.
+
+An activity you already have is skipped, whether it came from the same file
+or from a watch connected in **Settings › Connectors**: one that started
+within minutes of it and lasted as long is the same workout. Importing an
+archive on top of a connected watch creates no duplicate.
+
+Connecting your watch or Strava stays the way to get new activities:
 Strava and COROS bring your whole history, Garmin and Suunto the last 30 days,
-Polar what you record after connecting. For older periods, upload FIT, GPX or
-TCX files as activities.
+Polar what you record after connecting. An archive fills the rest.
 
 ## TrainingPeaks [#trainingpeaks]
 
@@ -89,12 +98,14 @@ once.
 | Workout summary, planned workouts | Planned sessions on the same days, past and coming. Comments are added to the description, under the coach's and the athlete's name. |
 | Metrics | Daily values: weight, HRV, sleep, resting heart rate, body fat, SpO2. When a day has several values, the last one wins. |
 | Structured workouts (Quick View, or inside the zip) | Library workouts, with their steps and targets. |
+| Activity files of the zip | Recorded activities in the athlete's history. |
 
 ### What doesn't, and why
 
-- **Recorded activities.** Rows of the summary with only a done workout, and
-  the activity files in the zip, are skipped: your watch or Strava brings them
-  back, without duplicates. See [Recorded activities](#recorded-activities).
+- **Done workouts without a file.** Rows of the summary with only a done
+  workout are skipped. The activity files of the zip are imported as
+  activities, without duplicates: see
+  [Recorded activities](#recorded-activities).
 - **Days off** are not sessions and are skipped.
 - **Zones and thresholds.** The export does not carry them. Set them once in
   OpenAthlete; imported % targets follow them.
@@ -134,12 +145,53 @@ and add the athlete's intervals.icu id (it looks like `i12345`).
   resting heart rate, HRV, sleep, body fat, SpO2, respiration and steps come
   over.
 
+## Strava [#strava]
+
+Strava's account archive holds every activity you recorded, as uploaded.
+
+### Get the archive
+
+1. On strava.com (the website, not the app), open **Settings › My Account**.
+2. Under **Download or Delete Your Account**, choose **Get Started**, then
+   **Request your archive**.
+3. Strava emails a link, sometimes after a few hours. Download the zip.
+4. In OpenAthlete, choose **Strava** and drop the zip as it is.
+
+Over 512 MB, zip only the `activities` folder and `activities.csv`: photos
+make most of the size.
+
+### What comes over
+
+| From the archive | Becomes |
+| --- | --- |
+| `activities/` files (`.fit`, `.gpx`, `.tcx`) | Recorded activities, with the name, description and sport they have on Strava. |
+| Activities entered by hand, without a file | Skipped, and counted in the report. |
+| Profile, photos, routes, clubs, gear | Left out. |
+
+## Garmin Connect [#garmin]
+
+Garmin's data export holds the activity files you recorded, among much else.
+
+### Get the export
+
+1. Sign in to garmin.com and open the **Account Management Center**.
+2. Open **Data Management › Export Your Data**, then **Request Data Export**.
+3. Garmin emails a link, which can take several days. Download the zip.
+4. In OpenAthlete, choose **Garmin Connect** and drop the zip as it is.
+
+### What comes over
+
+The recorded activities come over. The rest of the export (sleep, weight,
+daily wellness) is not read yet: it is kept for us to add it, as for
+[a file we cannot read](#a-file-we-cannot-read).
+
 ## Workout files from any tool [#workout-files]
 
 Choose **Workout files** to bring structured workouts from Zwift (`.zwo`),
 TrainerRoad, Xert or Final Surge (`.erg`, `.mrc`, `.fit`) into your library.
 Drop the files, or a zip: the folders of the zip become library folders.
-Recorded activity FIT files are not workouts; upload them as activities.
+Recorded activity files (`.fit`, `.gpx`, `.tcx`) in the same upload go to
+the athlete's history.
 
 ## Runna, Final Surge, TrainerRoad calendars
 
@@ -151,8 +203,8 @@ which adds the plan's sessions to your calendar.
 
 When you coach athletes, the import asks where things go:
 
-- **Into an athlete's calendar**: their planned sessions and metrics, and the
-  structured workouts into your library. One export per athlete, as
+- **Into an athlete's calendar**: their planned sessions, metrics and
+  recorded activities, and the structured workouts into your library. One export per athlete, as
   TrainingPeaks gives it, or one intervals.icu id per athlete.
 - **Library only**: just the structured workouts and folders, for you.
 
