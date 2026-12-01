@@ -2,6 +2,8 @@ import { ThrottlerModuleOptions } from '@nestjs/throttler';
 
 const MINUTE = 60_000;
 
+export const WEBHOOK_CREDENTIAL_RATE = { limit: 30, ttl: MINUTE };
+
 /**
  * Per-IP limit applied to every HTTP route unless overridden. Generous: it
  * only guards against scraping and floods, not normal use of the app.
@@ -33,6 +35,8 @@ export const RATE_LIMITS = {
   dataExport: { default: { limit: 5, ttl: 60 * MINUTE } },
   /** Files built from a whole activity recording, such as GPX */
   activityFile: { default: { limit: 30, ttl: MINUTE } },
+  /** Coarse IP backstop for uploads from shared networks and invalid senders. */
+  webhookUpload: { default: { limit: 120, ttl: MINUTE } },
   /** Routes calling an AI provider on the user's key just to check it */
   aiCheck: { default: { limit: 10, ttl: MINUTE } },
   /**
