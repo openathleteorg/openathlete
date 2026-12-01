@@ -384,6 +384,16 @@ export const routes = {
     googleAccountToken: '/subscription/google/account-token',
     googlePurchases: '/subscription/google/purchases',
   },
+  migration: {
+    list: '/migration/imports',
+    create: '/migration/imports',
+    get: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}`,
+    confirm: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/confirm`,
+    undo: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/undo`,
+  },
   seoPlan: {
     create: '/seo-plan',
     getPlan: (token: string) => `/seo-plan/${token}`,

@@ -19,7 +19,9 @@ export const useGetMyAthleteQuery = (
   });
 
 export const useGetMyCoachedAthletesQuery = (
-  opt?: QueryOptions<Awaited<ReturnType<typeof AthleteAPI.getCoachedAthletes>>>,
+  opt?: QueryOptions<
+    Awaited<ReturnType<typeof AthleteAPI.getCoachedAthletes>>
+  > & { enabled?: boolean },
 ) =>
   useQuery({
     ...opt,

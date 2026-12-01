@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
 import {
   AnalyticsEvent,
   setOauthConnectSourceForRedirect,
@@ -33,9 +34,16 @@ import {
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { openOAuthUrl } from '@/utils/oauth';
 import { cn } from '@/utils/shadcn';
-import { CheckCircle2, ChevronDown, Link2, Link2Off } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  ChevronDown,
+  Link2,
+  Link2Off,
+} from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
@@ -469,6 +477,21 @@ export function ConnectorsTab() {
           <ImportFitDialog />
         </SettingsSection>
       )}
+
+      <SettingsSection
+        title={m.migration_settings_title()}
+        description={m.migration_settings_help()}
+      >
+        <Button asChild variant="outline" className="min-h-11">
+          <Link
+            to={`${getPath(['dashboard', 'migration'])}?from=settings`}
+            data-migration-open
+          >
+            <ArrowRightLeft className="size-4" />
+            {m.migration_settings_open()}
+          </Link>
+        </Button>
+      </SettingsSection>
 
       {roles?.includes('ATHLETE') && (
         <SettingsSection

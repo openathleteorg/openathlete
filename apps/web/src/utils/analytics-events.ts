@@ -70,6 +70,12 @@ export const AnalyticsEvent = {
   activity_feedback_skipped: 'activity_feedback_skipped',
   ai_custom_instructions_saved: 'ai_custom_instructions_saved',
   calendar_feed_copied: 'calendar_feed_copied',
+  /** Import from another platform: the funnel, each with its `source` */
+  migration_opened: 'migration_opened',
+  migration_source_chosen: 'migration_source_chosen',
+  migration_uploaded: 'migration_uploaded',
+  migration_confirmed: 'migration_confirmed',
+  migration_undone: 'migration_undone',
 } as const;
 
 export type AnalyticsEventName =

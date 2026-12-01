@@ -303,7 +303,10 @@ export function CoachTrialDialog() {
                 </li>
               ))}
             </ul>
-            <MigrationHelp className="text-sm text-muted-foreground" />
+            <MigrationHelp
+              className="text-sm text-muted-foreground"
+              onNavigate={close}
+            />
           </>
         )}
         <DialogFooter className="gap-2">

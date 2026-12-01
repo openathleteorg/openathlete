@@ -48,6 +48,8 @@ interface CoachOfferProps {
   /** Under a section that already carries the title */
   untitled?: boolean;
   className?: string;
+  /** Closes the dialog showing the offer when a link leaves it */
+  onNavigate?: () => void;
 }
 
 const INTERVALS = [BillingInterval.YEAR, BillingInterval.MONTH] as const;
@@ -66,6 +68,7 @@ export function CoachOffer({
   initial,
   untitled = false,
   className,
+  onNavigate,
 }: CoachOfferProps) {
   const posthog = usePostHog();
   const createCheckout = useCreateCheckout();
@@ -379,7 +382,10 @@ export function CoachOffer({
                   : m.coach_offer_change_note()}
               </p>
             ) : (
-              <MigrationHelp className="text-center text-xs text-muted-foreground" />
+              <MigrationHelp
+                className="text-center text-xs text-muted-foreground"
+                onNavigate={onNavigate}
+              />
             )}
           </div>
         </>

@@ -171,6 +171,7 @@ export function PaywallDialog({
             <CoachOffer
               analyticsSource={analyticsSource}
               feature={featureKey ?? undefined}
+              onNavigate={() => onOpenChange(false)}
             />
           </>
         ) : (
