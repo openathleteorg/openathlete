@@ -190,6 +190,14 @@ export function ContentFr() {
         , et ce qu'OpenAthlete propose aux entraîneurs sur la{' '}
         <Link href="/fr/coaches">page entraîneurs</Link>.
       </p>
+      <p>
+        Vous quittez TrainingPeaks ? Son export amène vos séances prévues,
+        commentaires et métriques dans OpenAthlete, gratuitement :{' '}
+        <Link href="/fr/switch/trainingpeaks">
+          comment passer de TrainingPeaks à OpenAthlete
+        </Link>
+        .
+      </p>
     </div>
   );
 }

@@ -192,6 +192,14 @@ export function ContentDe() {
         , und was OpenAthlete Coaches bietet, auf der{' '}
         <Link href="/de/coaches">Seite für Coaches</Link>.
       </p>
+      <p>
+        Du verlässt TrainingPeaks? Sein Export bringt deine geplanten Einheiten,
+        Kommentare und Messwerte kostenlos zu OpenAthlete:{' '}
+        <Link href="/de/switch/trainingpeaks">
+          so wechselst du von TrainingPeaks
+        </Link>
+        .
+      </p>
     </div>
   );
 }

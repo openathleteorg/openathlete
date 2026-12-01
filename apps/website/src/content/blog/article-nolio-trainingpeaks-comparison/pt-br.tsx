@@ -182,6 +182,14 @@ export function ContentPtBr() {
         , e o que o OpenAthlete oferece aos treinadores na{' '}
         <Link href="/pt-br/coaches">página para treinadores</Link>.
       </p>
+      <p>
+        Saindo do TrainingPeaks? A exportação dele traz seus treinos planejados,
+        comentários e métricas para o OpenAthlete, de graça:{' '}
+        <Link href="/pt-br/switch/trainingpeaks">
+          como mudar do TrainingPeaks
+        </Link>
+        .
+      </p>
     </div>
   );
 }

@@ -182,6 +182,14 @@ export function ContentIt() {
         , e cosa offre OpenAthlete agli allenatori nella{' '}
         <Link href="/it/coaches">pagina per allenatori</Link>.
       </p>
+      <p>
+        Lasci TrainingPeaks? La sua esportazione porta allenamenti pianificati,
+        commenti e metriche in OpenAthlete, gratis:{' '}
+        <Link href="/it/switch/trainingpeaks">
+          come passare da TrainingPeaks
+        </Link>
+        .
+      </p>
     </div>
   );
 }

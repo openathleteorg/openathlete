@@ -189,6 +189,12 @@ export function ContentPl() {
         , a to, co OpenAthlete oferuje trenerom, na{' '}
         <Link href="/pl/coaches">stronie dla trenerów</Link>.
       </p>
+      <p>
+        Odchodzisz z TrainingPeaks? Jego eksport przenosi zaplanowane treningi,
+        komentarze i pomiary do OpenAthlete za darmo:{' '}
+        <Link href="/pl/switch/trainingpeaks">jak przejść z TrainingPeaks</Link>
+        .
+      </p>
     </div>
   );
 }

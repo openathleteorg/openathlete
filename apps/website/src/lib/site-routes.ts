@@ -3,6 +3,7 @@ import { CONNECTOR_SLUGS } from '@/components/connect/data';
 import { getAllPosts, getPostLocales } from '@/content/blog';
 import { COMPARISONS_CHECKED_ON, COMPETITORS } from '@/content/competitors';
 import { learnTerms } from '@/content/learn';
+import { SWITCH_SOURCES } from '@/content/switch';
 import { paceChartPaths } from '@/lib/pace-charts/data';
 import { RACES } from '@/lib/races/data';
 import { listPlans } from '@/lib/training-plans/catalog';
@@ -75,6 +76,9 @@ export function siteRoutes(): SiteRoute[] {
       locales: SUPPORTED_LOCALES,
       lastModified: COMPARISONS_CHECKED_ON,
     });
+  }
+  for (const source of SWITCH_SOURCES) {
+    routes.push({ path: `/switch/${source.slug}`, locales: SUPPORTED_LOCALES });
   }
   for (const brand of AI_BRAND_SLUGS) {
     routes.push({ path: `/ai/${brand}`, locales: SUPPORTED_LOCALES });

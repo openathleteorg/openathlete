@@ -183,6 +183,14 @@ export function ContentNl() {
         , en wat OpenAthlete coaches biedt op de{' '}
         <Link href="/nl/coaches">pagina voor coaches</Link>.
       </p>
+      <p>
+        Stap je over van TrainingPeaks? De export brengt je geplande trainingen,
+        opmerkingen en metingen gratis naar OpenAthlete:{' '}
+        <Link href="/nl/switch/trainingpeaks">
+          zo stap je over van TrainingPeaks
+        </Link>
+        .
+      </p>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { getPostBySlug, getPostText } from '@/content/blog';
 import { COMPETITORS } from '@/content/competitors';
 import { learnTerms } from '@/content/learn';
+import { SWITCH_SOURCES } from '@/content/switch';
 import { paceChartTitle } from '@/lib/pace-charts/copy';
 import { raceText } from '@/lib/races/copy';
 import { raceBySlug } from '@/lib/races/data';
@@ -89,6 +90,7 @@ const SECTIONS: Record<string, string> = {
   transparency: 'site_nav_transparency',
   compare: 'site_nav_compare',
   connect: 'site_nav_integrations',
+  switch: 'switch_kicker',
   mobile: 'site_nav_mobile',
   ai: 'site_nav_ai',
   blog: 'site_nav_blog',
@@ -147,6 +149,10 @@ export function ogContent(
         first([`compare_${competitor.prefix}_h1`], locale) ??
         `OpenAthlete vs ${competitor.name}`;
     }
+  }
+  if (!title && segments[0] === 'switch' && segments[1]) {
+    const source = SWITCH_SOURCES.find((s) => s.slug === segments[1]);
+    if (source) title = first([`switch_${source.prefix}_h1`], locale);
   }
   if (!title && segments[0] === 'ai' && segments[1]) {
     title = first(
