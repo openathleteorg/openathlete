@@ -27,6 +27,17 @@ export enum MIGRATION_STATUS {
   UNDONE = 'UNDONE',
 }
 
+/**
+ * Failures the user can fix: another export, another key. Anything else
+ * is ours, and goes to review instead
+ */
+export const MIGRATION_FAILURES = [
+  'archive_too_large',
+  'api_key_refused',
+  'files_expired',
+] as const;
+export type MigrationFailure = (typeof MIGRATION_FAILURES)[number];
+
 const countSchema = z.object({
   /** Not imported yet */
   new: z.number().int(),
@@ -91,6 +102,8 @@ export const migrationImportSchema = z.object({
   athleteId: z.number().int().nullable(),
   fileNames: z.array(z.string()),
   bytes: z.number().int(),
+  /** Why a FAILED import failed, when the user can do something about it */
+  failure: z.enum(MIGRATION_FAILURES).nullable(),
   preview: migrationPreviewSchema.nullable(),
   report: migrationReportSchema.nullable(),
   createdAt: z.coerce.date(),
@@ -103,12 +116,28 @@ export const createMigrationImportSchema = z.object({
   source: z.nativeEnum(MIGRATION_SOURCE),
   /** A coach importing for an athlete they follow; the uploader otherwise */
   athleteId: z.coerce.number().int().positive().optional(),
+  /** intervals.icu: the user's personal API key, read instead of files */
+  apiKey: z.string().trim().min(8).max(200).optional(),
+  /**
+   * intervals.icu: the athlete to read ("i12345"), when a coach's key reads
+   * an athlete they coach; the key's owner otherwise
+   */
+  externalAthleteId: z
+    .string()
+    .trim()
+    .regex(/^i?\d{1,12}$/)
+    .optional(),
   /** Library only: templates, no calendar */
   libraryOnly: z
     .union([z.boolean(), z.enum(['true', 'false'])])
     .optional()
     .transform((value) => value === true || value === 'true'),
 });
+/** Sources read through an API key rather than uploaded files */
+export const MIGRATION_API_SOURCES: readonly MIGRATION_SOURCE[] = [
+  MIGRATION_SOURCE.INTERVALS_ICU,
+];
+
 export type CreateMigrationImportDto = z.infer<
   typeof createMigrationImportSchema
 >;

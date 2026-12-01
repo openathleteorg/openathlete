@@ -19,18 +19,13 @@ const IV_BYTES = 12;
 export class AiCredentialCipher {
   private readonly key: Buffer;
 
-  constructor(secret: string) {
+  /** `purpose` separates the keys of different uses of the same secret */
+  constructor(secret: string, purpose = 'openathlete/ai-credentials') {
     if (!secret) {
       throw new Error('AiCredentialCipher needs a secret');
     }
     this.key = Buffer.from(
-      hkdfSync(
-        'sha256',
-        secret,
-        Buffer.alloc(0),
-        'openathlete/ai-credentials',
-        32,
-      ),
+      hkdfSync('sha256', secret, Buffer.alloc(0), purpose, 32),
     );
   }
 

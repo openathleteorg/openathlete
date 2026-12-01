@@ -10,6 +10,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import {
   MigrationImport,
@@ -21,18 +22,29 @@ import {
   type CreateMigrationImportDto,
   MAX_MIGRATION_UPLOAD_BYTES,
   MAX_MIGRATION_UPLOAD_FILES,
+  MIGRATION_API_SOURCES,
+  MIGRATION_FAILURES,
   MIGRATION_SOURCE,
   MIGRATION_STATUS,
+  type MigrationFailure,
   type MigrationImportDto,
   type MigrationPreviewDto,
   type MigrationReportDto,
 } from '@openathlete/shared';
+import { ApiEnvSchemaType } from '@openathlete/shared';
 
+import { formatZoned, validTimeZone } from 'src/common/utils/time-zone';
+import { AiCredentialCipher } from 'src/modules/ai/services/ai-credential-cipher';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import type { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { readMigration } from './adapters';
+import { readIntervalsIcu } from './adapters/intervals-icu.adapter';
+import {
+  IntervalsIcuAuthError,
+  fetchIntervalsIcu,
+} from './adapters/intervals-icu.client';
 import { ArchiveTooLargeError } from './archive';
 import {
   type KeptFile,
@@ -53,6 +65,24 @@ export type MigrationJobData =
   | { kind: 'undo'; migrationImportId: number };
 
 const DAY_MS = 24 * 3600 * 1000;
+
+interface ApiCredentials {
+  apiKey: string;
+  athleteId: string | null;
+}
+
+class FilesExpiredError extends Error {
+  constructor() {
+    super('files_expired');
+  }
+}
+
+/** Failures the user can fix (another file, another key): no review */
+const USER_FIXABLE: [new (...args: never[]) => Error, MigrationFailure][] = [
+  [ArchiveTooLargeError, 'archive_too_large'],
+  [IntervalsIcuAuthError, 'api_key_refused'],
+  [FilesExpiredError, 'files_expired'],
+];
 /**
  * How long uploads are kept: briefly once imported, longer when part of
  * them could not be read, for a maintainer to adapt the importer
@@ -93,15 +123,27 @@ export class MigrationService {
     private readonly importer: MigrationImporterService,
     @InjectQueue(MIGRATION_QUEUE)
     private readonly queue: Queue<MigrationJobData>,
+    config: ConfigService<ApiEnvSchemaType, true>,
     @Optional() private readonly analytics?: AnalyticsService,
-  ) {}
+  ) {
+    this.cipher = new AiCredentialCipher(
+      config.get('HASH_PEPPER'),
+      'openathlete/migration-credentials',
+    );
+  }
+
+  private readonly cipher: AiCredentialCipher;
 
   async create(
     user: AuthUser,
     body: CreateMigrationImportDto,
     uploads: UploadedTempFile[],
   ): Promise<MigrationImportDto> {
-    if (uploads.length === 0) {
+    const readsApi = MIGRATION_API_SOURCES.includes(body.source);
+    if (readsApi && !body.apiKey) {
+      throw new BadRequestException('An API key is needed');
+    }
+    if (!readsApi && uploads.length === 0) {
       throw new BadRequestException('No file');
     }
     if (uploads.length > MAX_MIGRATION_UPLOAD_FILES) {
@@ -122,6 +164,14 @@ export class MigrationService {
         athleteId,
         bytes,
         filesExpireAt: new Date(Date.now() + KEEP_UNCONFIRMED_MS),
+        credentials: body.apiKey
+          ? this.cipher.encrypt(
+              JSON.stringify({
+                apiKey: body.apiKey,
+                athleteId: body.externalAthleteId ?? null,
+              } satisfies ApiCredentials),
+            )
+          : null,
       },
     });
     try {
@@ -243,6 +293,8 @@ export class MigrationService {
         where: { migrationImportId },
         data: {
           status: MigrationStatus.DONE,
+          // The key served its purpose: nothing reads it again
+          credentials: null,
           report: report as unknown as Prisma.InputJsonValue,
           completedAt: new Date(),
           filesExpireAt: new Date(
@@ -285,6 +337,7 @@ export class MigrationService {
         data: {
           files: [],
           filesExpireAt: null,
+          credentials: null,
           // An import never confirmed cannot run without its files
           ...(row.status === MigrationStatus.READY ||
           row.status === MigrationStatus.NEEDS_REVIEW
@@ -299,19 +352,14 @@ export class MigrationService {
   // --------------------------------------------------------------------
 
   private async load(row: MigrationImport) {
-    const kept = keptFiles(row.files);
-    if (kept.length === 0) {
-      throw new BadRequestException('files_expired');
-    }
-    const uploads = [];
-    for (const file of kept) {
-      uploads.push({ path: file.name, bytes: await this.files.read(file) });
-    }
-    const { language, ...user } = await this.prisma.user.findUniqueOrThrow({
-      where: { userId: row.userId },
-      select: { ...USER_SELECT, language: true },
-    });
-    const bundle = readMigration(row.source, uploads, language);
+    const { language, timeZone, ...user } =
+      await this.prisma.user.findUniqueOrThrow({
+        where: { userId: row.userId },
+        select: { ...USER_SELECT, language: true, timeZone: true },
+      });
+    const bundle = row.credentials
+      ? await this.readApi(row, validTimeZone(timeZone))
+      : readMigration(row.source, await this.readFiles(row), language);
     const target: ImportTarget = {
       migrationImportId: row.migrationImportId,
       source: row.source,
@@ -321,27 +369,55 @@ export class MigrationService {
     return { bundle, target };
   }
 
+  private async readFiles(row: MigrationImport) {
+    const kept = keptFiles(row.files);
+    if (kept.length === 0) {
+      throw new FilesExpiredError();
+    }
+    const uploads = [];
+    for (const file of kept) {
+      uploads.push({ path: file.name, bytes: await this.files.read(file) });
+    }
+    return uploads;
+  }
+
+  private async readApi(row: MigrationImport, timeZone: string) {
+    const { apiKey, athleteId } = JSON.parse(
+      this.cipher.decrypt(row.credentials!),
+    ) as ApiCredentials;
+    const today = formatZoned(new Date(), timeZone).slice(0, 10);
+    switch (row.source) {
+      case MigrationSource.INTERVALS_ICU:
+        return readIntervalsIcu(
+          await fetchIntervalsIcu(apiKey, athleteId, today),
+        );
+      default:
+        throw new Error(`No API reader for ${row.source}`);
+    }
+  }
+
   private async fail(row: MigrationImport, error: unknown) {
-    const reason =
-      error instanceof ArchiveTooLargeError
-        ? 'archive_too_large'
-        : error instanceof Error
-          ? error.message.slice(0, 500)
-          : 'unknown';
+    const userFixable = USER_FIXABLE.find(([type]) => error instanceof type);
+    const reason = userFixable
+      ? userFixable[1]
+      : error instanceof Error
+        ? error.message.slice(0, 500)
+        : 'unknown';
     this.logger.warn(`Import ${row.migrationImportId} failed: ${reason}`);
     await this.prisma.migrationImport.update({
       where: { migrationImportId: row.migrationImportId },
       data: {
-        status:
-          error instanceof ArchiveTooLargeError
-            ? MigrationStatus.FAILED
-            : MigrationStatus.NEEDS_REVIEW,
+        status: userFixable
+          ? MigrationStatus.FAILED
+          : MigrationStatus.NEEDS_REVIEW,
         error: reason,
         filesExpireAt: new Date(Date.now() + KEEP_FOR_REVIEW_MS),
+        // A refused key will not work later either
+        ...(userFixable ? { credentials: null } : {}),
       },
     });
     // An export that breaks the importer is ours to fix, not the user's
-    if (!(error instanceof ArchiveTooLargeError)) {
+    if (!userFixable) {
       this.analytics?.captureException(error, {
         migrationImportId: row.migrationImportId,
         source: row.source,
@@ -420,6 +496,11 @@ function toDto(row: MigrationImport): MigrationImportDto {
     athleteId: row.athleteId,
     fileNames: keptFiles(row.files).map((file) => file.name),
     bytes: row.bytes,
+    failure:
+      row.status === MigrationStatus.FAILED &&
+      (MIGRATION_FAILURES as readonly string[]).includes(row.error ?? '')
+        ? (row.error as MigrationFailure)
+        : null,
     preview: (row.preview as unknown as MigrationPreviewDto | null) ?? null,
     report: (row.report as unknown as MigrationReportDto | null) ?? null,
     createdAt: row.createdAt,

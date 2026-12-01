@@ -63,7 +63,7 @@ export class MigrationController {
       limits: {
         fileSize: MAX_MIGRATION_UPLOAD_BYTES,
         files: MAX_MIGRATION_UPLOAD_FILES,
-        fields: 3,
+        fields: 6,
       },
     }),
   )

@@ -20,6 +20,7 @@ CREATE TABLE "migration_import" (
     "files_expire_at" TIMESTAMP(3),
     "preview" JSONB,
     "report" JSONB,
+    "credentials" TEXT,
     "error" TEXT,
     "user_id" INTEGER NOT NULL,
     "athlete_id" INTEGER,

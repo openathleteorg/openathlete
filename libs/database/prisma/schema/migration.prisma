@@ -53,6 +53,9 @@ model MigrationImport {
   preview           Json?
   /// What the import did: created, skipped, warnings
   report            Json?
+  /// What reads an API instead of files (intervals.icu key and athlete),
+  /// encrypted. Cleared once the import is done
+  credentials       String?
   /// Why it failed or needs a review, for the maintainer
   error             String?
 
