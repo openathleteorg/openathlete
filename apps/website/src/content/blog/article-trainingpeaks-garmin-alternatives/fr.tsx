@@ -262,10 +262,15 @@ export function ContentFr() {
         réserve l&apos;export groupé aux abonnés Athlete Edition, et certains
         utilisateurs de forums disent qu&apos;il faut Premium&nbsp;: vérifiez ce
         qu&apos;affiche votre compte. Six ans d&apos;historique, c&apos;est six
-        exports. Faites-le avant de résilier, pas après. Nous n&apos;avons
-        trouvé aucun moyen documenté d&apos;exporter en bloc votre bibliothèque
-        de séances ou votre plan à venir&nbsp;: prévoyez de recréer les modèles
-        que vous réutilisez.
+        exports. Faites-le avant de résilier, pas après. Le récapitulatif CSV
+        liste aussi vos séances planifiées, passées et à venir, avec leurs
+        commentaires, et chaque séance structurée s&apos;exporte depuis sa Quick
+        View. OpenAthlete importe le tout gratuitement&nbsp;: séances
+        planifiées, bibliothèque et métriques (
+        <Link href="/fr/switch/trainingpeaks">
+          comment passer de TrainingPeaks à OpenAthlete
+        </Link>
+        ).
       </p>
 
       <h3>Reconnectez vos comptes de montre</h3>

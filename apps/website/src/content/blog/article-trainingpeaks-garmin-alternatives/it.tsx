@@ -245,9 +245,15 @@ export function ContentIt() {
         dice che l&apos;esportazione in blocco è per gli abbonati Athlete
         Edition, e alcuni utenti nei forum riferiscono che serve Premium:
         controlla cosa mostra il tuo account. Sei anni di storico sono sei
-        esportazioni. Fallo prima di disdire, non dopo. Non abbiamo trovato un
-        modo documentato per esportare in blocco la libreria di allenamenti o il
-        piano futuro, quindi metti in conto di ricreare i modelli che usi.
+        esportazioni. Fallo prima di disdire, non dopo. Il riepilogo CSV
+        contiene anche gli allenamenti pianificati, passati e futuri, con i loro
+        commenti, e ogni allenamento strutturato si può esportare dalla sua
+        Quick View. OpenAthlete importa tutto gratis: sedute pianificate,
+        libreria e metriche (
+        <Link href="/it/switch/trainingpeaks">
+          come passare da TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Ricollega gli account dell&apos;orologio</h3>

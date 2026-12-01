@@ -250,10 +250,13 @@ export function ContentPl() {
         eksport zbiorczy jest dla subskrybentów Athlete Edition, a niektórzy
         użytkownicy forów twierdzą, że wymaga Premium, więc sprawdź, co pokazuje
         Twoje konto. Sześć lat historii to sześć eksportów. Zrób to przed
-        rezygnacją z subskrypcji, a nie po niej. Nie znaleźliśmy
-        udokumentowanego sposobu na zbiorczy eksport biblioteki treningów ani
-        przyszłego planu, więc licz się z tym, że szablony, których używasz
-        wielokrotnie, będziesz musiał odtworzyć.
+        rezygnacją z subskrypcji, a nie po niej. Podsumowanie CSV zawiera też
+        zaplanowane treningi, przeszłe i przyszłe, z komentarzami, a każdy
+        trening strukturalny można wyeksportować z jego Quick View. OpenAthlete
+        importuje to wszystko za darmo: zaplanowane treningi, bibliotekę i
+        pomiary (
+        <Link href="/pl/switch/trainingpeaks">jak przejść z TrainingPeaks</Link>
+        ).
       </p>
 
       <h3>Połącz ponownie konta zegarków</h3>

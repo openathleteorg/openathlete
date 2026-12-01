@@ -140,7 +140,8 @@ export function ComparePage({
   const path = `/compare/${competitor.slug}`;
   const isTp = competitor.slug === 'trainingpeaks';
   const switchSource = switchSourceFor(competitor.slug);
-  // Platforms the app imports from replace the generic "rebuild" step
+  // A platform with its own way over (import, .ics, nothing to bring)
+  // replaces the generic "rebuild" step
   const switchStep = (index: number, part: 'title' | 'body') =>
     hasMsg(`compare_${p}_switch_${index}_${part}`)
       ? t(`switch_${index}_${part}`)

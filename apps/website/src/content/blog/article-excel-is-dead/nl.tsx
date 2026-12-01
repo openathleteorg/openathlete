@@ -130,9 +130,9 @@ export function ContentNl() {
         die naar horloges van Garmin, Suunto en COROS worden gestuurd,
         activiteiten die worden geïmporteerd van die merken plus Polar en
         Strava, en trainingsbelasting op basis van hartslag met session-RPE
-        ernaast. Boven vijf atleten heft Supporter, vanaf €&nbsp;50 per jaar, de
-        limiet op. Je kunt het een maand lang naast je spreadsheet gebruiken met
-        een of twee atleten voordat je beslist. De{' '}
+        ernaast. Boven vijf atleten nemen de Coach-abonnementen het over, met 30
+        dagen gratis proberen. Je kunt het een maand lang naast je spreadsheet
+        gebruiken met een of twee atleten voordat je beslist. De{' '}
         <Link href="/nl/coaches">pagina voor coaches</Link> laat zien hoe de
         coachkant eruitziet.
       </p>

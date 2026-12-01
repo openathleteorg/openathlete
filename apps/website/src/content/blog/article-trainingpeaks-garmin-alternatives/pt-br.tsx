@@ -240,9 +240,15 @@ export function ContentPtBr() {
         a exportação em massa é para assinantes do Athlete Edition, e alguns
         usuários em fóruns dizem que ela exige o Premium, então confira o que
         aparece na sua conta. Seis anos de histórico são seis exportações. Faça
-        isso antes de cancelar, não depois. Não encontramos uma forma
-        documentada de exportar em massa a sua biblioteca de treinos ou a
-        planilha futura, então conte com refazer os modelos que você reutiliza.
+        isso antes de cancelar, não depois. O resumo em CSV também traz seus
+        treinos planejados, passados e futuros, com os comentários, e cada
+        treino estruturado pode ser exportado pela Quick View dele. O
+        OpenAthlete importa tudo de graça: treinos planejados, biblioteca e
+        métricas (
+        <Link href="/pt-br/switch/trainingpeaks">
+          como mudar do TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Reconecte as contas do relógio</h3>

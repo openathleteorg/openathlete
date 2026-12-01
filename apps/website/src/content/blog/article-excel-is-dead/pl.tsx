@@ -127,9 +127,9 @@ export function ContentPl() {
         kalendarz, kreator treningów, treningi wysyłane na zegarki Garmin,
         Suunto i COROS, aktywności importowane z tych marek oraz z Polar i
         Stravy, a także obciążenie treningowe liczone z tętna, z session RPE
-        obok. Powyżej pięciu zawodników Supporter, od 50&nbsp;€ rocznie, znosi
-        limit. Możesz przez miesiąc używać go równolegle z arkuszem dla jednego
-        czy dwóch zawodników, zanim podejmiesz decyzję.{' '}
+        obok. Powyżej pięciu zawodników przejmują plany Coach, z 30-dniowym
+        bezpłatnym okresem próbnym. Możesz przez miesiąc używać go równolegle z
+        arkuszem dla jednego czy dwóch zawodników, zanim podejmiesz decyzję.{' '}
         <Link href="/pl/coaches">Strona dla trenerów</Link> pokazuje, jak
         wygląda widok trenera.
       </p>
