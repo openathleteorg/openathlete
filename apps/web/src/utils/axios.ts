@@ -194,6 +194,7 @@ export const routes = {
     getGarminData: '/athlete/garmin-data',
     inviteCoach: '/athlete/invite/coach',
     inviteAthlete: '/athlete/invite/athlete',
+    inviteAthletes: '/athlete/invite/athletes',
     removeAthlete: (athleteId: number) => `/athlete/${athleteId}`,
     removeCoach: (coachId: number) => `/athlete/coach/${coachId}`,
     getAthleteSettings: (athleteId: number) => `/athlete/${athleteId}/settings`,

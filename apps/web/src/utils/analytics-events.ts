@@ -55,6 +55,8 @@ export const AnalyticsEvent = {
    * was, the option and amount picked, and whether the terms were accepted
    */
   supporter_cta_clicked: 'supporter_cta_clicked',
+  /** A pasted list of athletes invited at once, with how many went out */
+  athletes_invited_bulk: 'athletes_invited_bulk',
   /** "Try Coach for 30 days" clicked, with where it was */
   coach_trial_cta_clicked: 'coach_trial_cta_clicked',
   /** The announcement of a trial that started on its own was shown */

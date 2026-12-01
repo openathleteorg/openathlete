@@ -4,6 +4,8 @@ import {
   Athlete,
   AthleteSettings,
   GarminDataAthletes,
+  InviteAthletesDto,
+  InviteAthletesResponseDto,
   InviteCoachDto,
   TrainingZone,
   TrainingZoneValue,
@@ -55,6 +57,13 @@ export class AthleteAPI {
 
   static async inviteAthlete(body: InviteCoachDto): Promise<void> {
     await client.post(routes.athlete.inviteAthlete, body);
+  }
+
+  static async inviteAthletes(
+    body: InviteAthletesDto,
+  ): Promise<InviteAthletesResponseDto> {
+    const res = await client.post(routes.athlete.inviteAthletes, body);
+    return res.data;
   }
 
   static async removeAthlete(athleteId: number): Promise<void> {

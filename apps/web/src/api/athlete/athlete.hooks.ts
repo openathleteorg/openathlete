@@ -95,6 +95,27 @@ export const useInviteAthleteMutation = (
   });
 };
 
+export const useInviteAthletesMutation = (
+  opt?: MutationOptions<
+    Awaited<ReturnType<typeof AthleteAPI.inviteAthletes>>,
+    Error,
+    Parameters<typeof AthleteAPI.inviteAthletes>[0]
+  >,
+) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...opt,
+    mutationFn: AthleteAPI.inviteAthletes,
+    onSuccess: (data, variables, onMutateResult, context) => {
+      if (opt?.onSuccess)
+        opt.onSuccess(data, variables, onMutateResult, context);
+      queryClient.invalidateQueries({
+        queryKey: [athleteKeys.getSentAthleteInvitations],
+      });
+    },
+  });
+};
+
 export const useRemoveAthleteMutation = (
   opt?: MutationOptions<
     Awaited<ReturnType<typeof AthleteAPI.removeAthlete>>,
