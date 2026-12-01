@@ -15,17 +15,17 @@ const ZONES = [
   {
     key: 'z1',
     label: 'Z1 · Easy',
-    color: '#86D9A0',
+    color: 'var(--chart-2)',
   },
   {
     key: 'z2',
     label: 'Z2 · Threshold',
-    color: '#FDBA74',
+    color: 'var(--chart-4)',
   },
   {
     key: 'z3',
     label: 'Z3 · High intensity',
-    color: '#FCA5A5',
+    color: 'var(--chart-1)',
   },
 ] as const;
 

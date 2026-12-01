@@ -1,21 +1,16 @@
-
+import type { IntensityRow } from './intensity-data';
 import type {
   IntensityAnalysis,
   IntensityModel,
+  PolarizationClassification,
   ZoneDistribution,
 } from './intensity-analysis.types';
 
 /**
- * Validates a three-zone intensity distribution.
- *
- * Percentages must:
- * - Be finite numbers.
- * - Be between 0 and 100.
- * - Add up to approximately 100%.
+ * A distribution is valid when its three shares are finite, within 0-100
+ * and add up to about 100%. An empty period (0 / 0 / 0) is not valid.
  */
-export function isValidDistribution(
-  { z1, z2, z3 }: ZoneDistribution,
-): boolean {
+export function isValidDistribution({ z1, z2, z3 }: ZoneDistribution): boolean {
   const values = [z1, z2, z3];
 
   return (
@@ -25,19 +20,26 @@ export function isValidDistribution(
   );
 }
 
+/** Z2 = 0 would divide by zero: Treff et al. (2019), Eq. 2, uses 0.01 */
+const EMPTY_ZONE_2 = 0.01;
+
 /**
- * Polarization Index (PI).
+ * Polarization Index, Treff et al. (2019), doi:10.3389/fphys.2019.00707.
+ * Zones are proportions (percent / 100).
  *
- * Based on Treff et al. (2019).
+ * - Eq. 1: PI = log10(Z1 / Z2 * Z3 * 100)
+ * - Eq. 2, when Z2 = 0: PI = log10(Z1 / 0.01 * (Z3 - 0.01) * 100)
+ * - Z3 = 0: PI is 0 by definition.
+ * - Z3 > Z1: PI is not valid and must not be calculated (null).
  *
- * Validity conditions:
- * Z1 > Z3 > Z2
- *
- * Returns null when the index is undefined.
+ * Also null for an invalid distribution, and when Eq. 2 is outside its
+ * domain (Z2 = 0 and Z3 <= 1%), which the paper does not define.
  */
-export function calculatePolarizationIndex(
-  { z1, z2, z3 }: ZoneDistribution,
-): number | null {
+export function calculatePolarizationIndex({
+  z1,
+  z2,
+  z3,
+}: ZoneDistribution): number | null {
   if (!isValidDistribution({ z1, z2, z3 })) {
     return null;
   }
@@ -46,110 +48,113 @@ export function calculatePolarizationIndex(
     return 0;
   }
 
-  if (z1 <= z3 || z3 <= z2) {
+  if (z3 > z1) {
     return null;
   }
 
-  const zone1 = z1 / 100;
-  const zone2 = z2 / 100;
-  const zone3 = z3 / 100;
+  const [zone1, zone2, zone3] = [z1 / 100, z2 / 100, z3 / 100];
 
-  let rawIndex: number;
+  const raw =
+    zone2 === 0
+      ? (zone1 / EMPTY_ZONE_2) * (zone3 - EMPTY_ZONE_2) * 100
+      : (zone1 / zone2) * zone3 * 100;
 
-  if (zone2 === 0) {
-    const epsilon = 0.01;
-
-    if (zone3 <= epsilon) {
-      return null;
-    }
-
-    rawIndex =
-      100 * (zone1 / epsilon) * (zone3 - epsilon);
-  } else {
-    rawIndex =
-      100 * (zone1 / zone2) * zone3;
-  }
-
-  if (
-    rawIndex <= 0 ||
-    !Number.isFinite(rawIndex)
-  ) {
+  if (!Number.isFinite(raw) || raw <= 0) {
     return null;
   }
 
-  return Math.log10(rawIndex);
+  return Math.log10(raw);
 }
 
 /**
- * Classifies a distribution using its Polarization Index.
+ * PI > 2.00: polarized. PI <= 2.00: non-polarized. null: not available.
  *
- * PI > 2: Polarized
- * PI <= 2: Non-polarized
- * null: Undefined
+ * The paper states the PI to two decimals, so the cut-off is applied to the
+ * rounded value, the one that is displayed (74 / 11 / 15 gives 2.004 and is
+ * 2.00 in the paper's Table 1: non-polarized).
  */
 export function classifyByPolarizationIndex(
   pi: number | null,
-): 'POLARIZED' | 'NON_POLARIZED' | 'UNDEFINED' {
+): PolarizationClassification {
   if (pi === null || !Number.isFinite(pi)) {
     return 'UNDEFINED';
   }
 
-  return pi > 2
-    ? 'POLARIZED'
-    : 'NON_POLARIZED';
+  return Math.round(pi * 100) / 100 > 2 ? 'POLARIZED' : 'NON_POLARIZED';
 }
 
 /**
- * Classifies the structural shape of a three-zone
- * training intensity distribution.
+ * Shape of a three-zone distribution, from the order of its shares.
  *
- * POLARIZED:
- * Z1 > Z3 > Z2
- *
- * PYRAMIDAL:
- * Z1 > Z2 > Z3
- *
- * THRESHOLD:
- * Z2 is the largest zone.
- *
- * INVERTED_PYRAMIDAL:
- * Z3 > Z2 > Z1
- *
- * MIXED:
- * No clear structural pattern.
+ * POLARIZED: Z1 > Z3 > Z2 and PI > 2 (Treff et al., 2019: both conditions)
+ * PYRAMIDAL: Z1 > Z2 > Z3
+ * THRESHOLD: Z2 is the largest
+ * INVERTED_PYRAMIDAL: Z3 > Z2 > Z1
+ * MIXED: anything else (ties, invalid distribution)
  */
-export function classifyDistribution(
-  { z1, z2, z3 }: ZoneDistribution,
-): IntensityModel {
+export function classifyDistribution({
+  z1,
+  z2,
+  z3,
+}: ZoneDistribution): IntensityModel {
   if (!isValidDistribution({ z1, z2, z3 })) {
     return 'MIXED';
   }
 
-  if (z1 > z3 && z3 > z2) {
+  if (
+    z1 > z3 &&
+    z3 > z2 &&
+    classifyByPolarizationIndex(
+      calculatePolarizationIndex({ z1, z2, z3 }),
+    ) === 'POLARIZED'
+  ) {
     return 'POLARIZED';
   }
-
-  if (z1 > z2 && z2 > z3) {
-    return 'PYRAMIDAL';
-  }
-
-  if (z2 > z1 && z2 > z3) {
-    return 'THRESHOLD';
-  }
-
-  if (z3 > z2 && z2 > z1) {
-    return 'INVERTED_PYRAMIDAL';
-  }
+  if (z1 > z2 && z2 > z3) return 'PYRAMIDAL';
+  if (z2 > z1 && z2 > z3) return 'THRESHOLD';
+  if (z3 > z2 && z2 > z1) return 'INVERTED_PYRAMIDAL';
 
   return 'MIXED';
 }
 
 /**
- * Calculates the difference between actual
- * and reference distributions.
- *
- * Positive: more time than reference.
- * Negative: less time than reference.
+ * Describes the intensity distribution of a period. Returns null when the
+ * period holds no intensity time. It describes, it never prescribes.
+ */
+export function analyzeIntensity({
+  low,
+  middle,
+  high,
+}: Pick<IntensityRow, 'low' | 'middle' | 'high'>): IntensityAnalysis | null {
+  const distribution = { z1: low, z2: middle, z3: high };
+
+  if (!isValidDistribution(distribution)) {
+    return null;
+  }
+
+  const polarizationIndex = calculatePolarizationIndex(distribution);
+
+  return {
+    distribution,
+    model: classifyDistribution(distribution),
+    polarizationIndex,
+    polarizationClassification: classifyByPolarizationIndex(polarizationIndex),
+  };
+}
+
+/**
+ * Example distributions that Treff et al. (2019, doi:10.3389/fphys.2019.00707)
+ * give for each shape: polarized (80-5-15 or 75-5-20) and pyramidal
+ * (70-20-10). They illustrate a shape; they are not targets.
+ */
+export const REFERENCE_DISTRIBUTIONS = {
+  polarized: { z1: 75, z2: 5, z3: 20 },
+  pyramidal: { z1: 70, z2: 20, z3: 10 },
+} as const satisfies Record<string, ZoneDistribution>;
+
+/**
+ * Gap between a distribution and a reference, in percentage points.
+ * Positive: more time than the reference. Negative: less.
  */
 export function getDistributionDifference(
   actual: ZoneDistribution,
@@ -161,61 +166,3 @@ export function getDistributionDifference(
     z3: actual.z3 - reference.z3,
   };
 }
-
-/**
- * Available recommendation types.
- */
-export type RecommendationKey =
-  | 'BUILD_VOLUME'
-  | 'EASY_RUNNING'
-  | 'REDUCE_MODERATE'
-  | 'ADD_INTENSITY'
-  | 'MAINTAIN_BALANCE';
-
-/**
- * Generates a descriptive training recommendation.
- *
- * Recommendations depend exclusively on the
- * three-zone intensity distribution.
- *
- * No Training Load, CTL, ATL, TSB or recovery data.
- *
- * These rules are application-specific and are
- * not prescribed directly by Treff et al. (2019).
- */
-export function getRecommendation(
-  analysis: IntensityAnalysis,
-): RecommendationKey {
-  const { z1, z2, z3 } = analysis.distribution;
-
-  // Invalid distribution: avoid making a misleading recommendation.
-  if (!isValidDistribution(analysis.distribution)) {
-    return 'MAINTAIN_BALANCE';
-  }
-
-  // 1. Excessive moderate-intensity training.
-  if (z2 >= 30) {
-    return 'REDUCE_MODERATE';
-  }
-
-  // 2. Insufficient easy running.
-  if (z1 < 65) {
-    return 'EASY_RUNNING';
-  }
-
-  // 3. Very little high-intensity training.
-  //
-  // This is a descriptive suggestion, not a prescription.
-  if (z3 < 5 && z1 >= 75) {
-    return 'ADD_INTENSITY';
-  }
-
-  // 4. Relatively low aerobic volume.
-  if (z1 < 70) {
-    return 'BUILD_VOLUME';
-  }
-
-  // 5. No significant imbalance detected.
-  return 'MAINTAIN_BALANCE';
-}
-

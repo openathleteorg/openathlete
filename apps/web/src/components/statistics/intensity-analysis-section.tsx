@@ -12,8 +12,6 @@ import {
   StatisticsIntensityDto,
 } from '@openathlete/shared';
 
-import { intensityShares } from './intensity-data';
-
 import {
   calculatePolarizationIndex,
   classifyByPolarizationIndex,
@@ -22,6 +20,7 @@ import {
 
 import { IntensityAnalysisChart } from './intensity-analysis-chart';
 import { IntensityAnalysisRecommendation } from './intensity-analysis-recommendation';
+import { SegmentTabs } from './statistics-tabs';
 
 import {
   Card,
@@ -73,23 +72,19 @@ function toThreeZoneDistribution(
       middle: sum.middle + bucket.middle,
       high: sum.high + bucket.high,
     }),
-    {
-      low: 0,
-      middle: 0,
-      high: 0,
-    },
+    { low: 0, middle: 0, high: 0 },
   );
 
-  const shares = intensityShares({
-    period: '',
-    partial: false,
-    ...totals,
-  });
+  const total = totals.low + totals.middle + totals.high;
+
+  if (total === 0) {
+    return { z1: 0, z2: 0, z3: 0 };
+  }
 
   return {
-    z1: shares.low,
-    z2: shares.middle,
-    z3: shares.high,
+    z1: (totals.low / total) * 100,
+    z2: (totals.middle / total) * 100,
+    z3: (totals.high / total) * 100,
   };
 }
 
@@ -202,27 +197,17 @@ export function IntensityAnalysisSection({
           )}
         </div>
 
-        {/* Period selector */}
-        <div
-          className="flex flex-wrap gap-2"
-          aria-label="Analysis period"
-        >
-          {PERIODS.map((weeks) => (
-            <button
-              key={weeks}
-              type="button"
-              onClick={() => setPeriod(weeks)}
-              aria-pressed={period === weeks}
-              className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${
-                period === weeks
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'hover:bg-muted'
-              }`}
-            >
-              Last {weeks} weeks
-            </button>
-          ))}
-        </div>
+	{/* Period selector */}
+        <SegmentTabs
+          secondary
+          label="Analysis period"
+          value={period}
+          onChange={setPeriod}
+          items={PERIODS.map((weeks) => ({
+            id: weeks,
+            label: () => `${weeks} weeks`,
+          }))}
+        />
 
         {isFetching && (
           <p className="text-xs text-muted-foreground" role="status">
@@ -254,17 +239,17 @@ export function IntensityAnalysisSection({
                 {
                   label: 'Easy',
                   value: analysis.distribution.z1,
-                  color: 'text-green-600',
+                  color: 'text-[var(--chart-2)]',
                 },
                 {
                   label: 'Threshold',
                   value: analysis.distribution.z2,
-                  color: 'text-amber-600',
+                  color: 'text-[var(--chart-4)]',
                 },
                 {
                   label: 'High intensity',
                   value: analysis.distribution.z3,
-                  color: 'text-red-600',
+                  color: 'text-[var(--chart-1)]',
                 },
               ].map((zone) => (
                 <div
