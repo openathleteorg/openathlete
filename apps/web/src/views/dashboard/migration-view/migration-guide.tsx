@@ -3,7 +3,10 @@ import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { type MigrationChoice } from '@/utils/migration';
 
-import { MIGRATION_SOURCE } from '@openathlete/shared';
+import {
+  MAX_MIGRATION_UPLOAD_BYTES,
+  MIGRATION_SOURCE,
+} from '@openathlete/shared';
 
 function Steps({ steps }: { steps: string[] }) {
   return (
@@ -39,7 +42,7 @@ export function MigrationGuide({ choice }: { choice: MigrationChoice }) {
             ]}
           />
           <Note>{m.migration_tp_premium()}</Note>
-          <Note>{m.migration_activities_note()}</Note>
+          <Note>{m.migration_tp_activities()}</Note>
         </div>
       );
     case MIGRATION_SOURCE.INTERVALS_ICU:
@@ -55,6 +58,38 @@ export function MigrationGuide({ choice }: { choice: MigrationChoice }) {
           <Note>{m.migration_activities_note()}</Note>
         </div>
       );
+    case MIGRATION_SOURCE.STRAVA:
+      return (
+        <div className="space-y-4" data-migration-guide={choice}>
+          <Steps
+            steps={[
+              m.migration_strava_step_settings(),
+              m.migration_strava_step_request(),
+              m.migration_strava_step_send(),
+            ]}
+          />
+          <Note>{m.migration_strava_content()}</Note>
+          <Note>
+            {m.migration_strava_too_large({
+              max: Math.round(MAX_MIGRATION_UPLOAD_BYTES / 1024 / 1024),
+            })}
+          </Note>
+        </div>
+      );
+    case MIGRATION_SOURCE.GARMIN:
+      return (
+        <div className="space-y-4" data-migration-guide={choice}>
+          <Steps
+            steps={[
+              m.migration_garmin_step_account(),
+              m.migration_garmin_step_request(),
+              m.migration_garmin_step_send(),
+            ]}
+          />
+          <Note>{m.migration_garmin_content()}</Note>
+          <Note>{m.migration_garmin_rest()}</Note>
+        </div>
+      );
     case MIGRATION_SOURCE.FILES:
       return (
         <div className="space-y-4" data-migration-guide={choice}>
@@ -65,6 +100,7 @@ export function MigrationGuide({ choice }: { choice: MigrationChoice }) {
               m.migration_files_step_loose(),
             ]}
           />
+          <Note>{m.migration_activities_known()}</Note>
         </div>
       );
     case 'OTHER':

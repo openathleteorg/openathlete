@@ -40,14 +40,32 @@ import {
   SettingsSection,
 } from '../settings-view/settings-section';
 
-type Kind = 'sessions' | 'templates' | 'folders' | 'metrics';
-const KINDS: Kind[] = ['sessions', 'templates', 'folders', 'metrics'];
+type Kind = 'sessions' | 'activities' | 'templates' | 'folders' | 'metrics';
+const KINDS: Kind[] = [
+  'sessions',
+  'activities',
+  'templates',
+  'folders',
+  'metrics',
+];
 const KIND_LABELS: Record<Kind, () => string> = {
   sessions: () => m.migration_kind_sessions(),
+  activities: () => m.migration_kind_activities(),
   templates: () => m.migration_kind_templates(),
   folders: () => m.migration_kind_folders(),
   metrics: () => m.migration_kind_metrics(),
 };
+
+const NO_COUNT = { new: 0, existing: 0 };
+
+// Previews and reports made before archives brought activities lack them
+const previewCount = (preview: MigrationPreviewDto, kind: Kind) =>
+  preview[kind] ?? NO_COUNT;
+const reportCount = (counts: MigrationReportDto['created'], kind: Kind) =>
+  counts[kind] ?? 0;
+/** The kinds of the preview or report, without activities when it has none */
+const kindsOf = (hasActivities: boolean) =>
+  hasActivities ? KINDS : KINDS.filter((kind) => kind !== 'activities');
 
 const formatNumber = (value: number) =>
   new Intl.NumberFormat(getLocale()).format(value);
@@ -141,7 +159,10 @@ function Preview({
   const posthog = usePostHog();
   const confirm = useConfirmMigrationImportMutation();
   const target = useTargetLabel(item);
-  const nothingNew = KINDS.every((kind) => preview[kind].new === 0);
+  const nothingNew = KINDS.every(
+    (kind) => previewCount(preview, kind).new === 0,
+  );
+  const newActivities = previewCount(preview, 'activities').new > 0;
 
   const run = () =>
     confirm.mutate(item.migrationImportId, {
@@ -166,24 +187,33 @@ function Preview({
         }
       >
         <SettingsPanel data-migration-preview>
-          {KINDS.map((kind) => (
+          {kindsOf(
+            (preview.activities?.new ?? 0) +
+              (preview.activities?.existing ?? 0) >
+              0,
+          ).map((kind) => (
             <SettingsRow
               key={kind}
               title={KIND_LABELS[kind]()}
               description={
-                preview[kind].existing > 0
+                previewCount(preview, kind).existing > 0
                   ? m.migration_preview_existing({
-                      count: formatNumber(preview[kind].existing),
+                      count: formatNumber(previewCount(preview, kind).existing),
                     })
                   : undefined
               }
             >
               <span className="text-sm font-medium tabular-nums">
-                {formatNumber(preview[kind].new)}
+                {formatNumber(previewCount(preview, kind).new)}
               </span>
             </SettingsRow>
           ))}
         </SettingsPanel>
+        {newActivities && (
+          <p className="px-1 text-sm text-pretty text-muted-foreground">
+            {m.migration_activities_known()}
+          </p>
+        )}
       </SettingsSection>
 
       {preview.unreadableCount > 0 && (
@@ -260,20 +290,24 @@ function Report({
     <div className="space-y-6">
       <SettingsSection title={m.migration_done_title()} description={target}>
         <SettingsPanel data-migration-report>
-          {KINDS.map((kind) => (
+          {kindsOf(
+            (report.created.activities ?? 0) +
+              (report.skipped.activities ?? 0) >
+              0,
+          ).map((kind) => (
             <SettingsRow
               key={kind}
               title={KIND_LABELS[kind]()}
               description={
-                report.skipped[kind] > 0
+                reportCount(report.skipped, kind) > 0
                   ? m.migration_report_skipped({
-                      count: formatNumber(report.skipped[kind]),
+                      count: formatNumber(reportCount(report.skipped, kind)),
                     })
                   : undefined
               }
             >
               <span className="text-sm font-medium tabular-nums">
-                {formatNumber(report.created[kind])}
+                {formatNumber(reportCount(report.created, kind))}
               </span>
             </SettingsRow>
           ))}

@@ -1,4 +1,5 @@
 import AdmZip from 'adm-zip';
+import { constants as bufferConstants } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 
@@ -9,11 +10,15 @@ export interface UploadedFile {
   bytes: Buffer;
 }
 
-/** What an archive may hold once open: past this, it is refused */
+/**
+ * What an archive may hold once open: past this, it is refused. Files are
+ * read one at a time and dropped, so the size bounds the work, not memory:
+ * a Strava archive's gzipped recordings take three to four times their size
+ */
 export const ARCHIVE_LIMITS = {
   files: 50_000,
   /** Total uncompressed bytes */
-  bytes: 1024 * 1024 * 1024,
+  bytes: 4 * 1024 * 1024 * 1024,
   /** Zips inside zips */
   depth: 3,
 };
@@ -40,7 +45,10 @@ export function* expandFiles(
     if (isGzip(file.bytes)) {
       // Exporters gzip single files (activity.fit.gz): the size check comes
       // from the inflated output, capped to what is left of the budget
-      const room = Math.max(ARCHIVE_LIMITS.bytes - budget.bytes, 0);
+      const room = Math.min(
+        Math.max(ARCHIVE_LIMITS.bytes - budget.bytes, 0),
+        bufferConstants.MAX_LENGTH - 1,
+      );
       let bytes: Buffer;
       try {
         bytes = gunzipSync(file.bytes, { maxOutputLength: room + 1 });

@@ -7,7 +7,10 @@ export enum MIGRATION_SOURCE {
   NOLIO = 'NOLIO',
   GARMIN = 'GARMIN',
   STRAVA = 'STRAVA',
-  /** Workout files (.zwo, .fit, .erg, .mrc) from any tool */
+  /**
+   * Files from any tool: structured workouts (.zwo, .fit, .erg, .mrc) and
+   * recorded activities (.fit, .gpx, .tcx)
+   */
   FILES = 'FILES',
 }
 
@@ -63,6 +66,12 @@ export const migrationPreviewSchema = z.object({
   templates: countSchema,
   sessions: countSchema,
   metrics: countSchema,
+  /**
+   * Recorded activities (FIT, GPX, TCX). Absent from previews made before
+   * archives brought them. Those the athlete's watch already synced count
+   * as new here, and are skipped when imported
+   */
+  activities: countSchema.optional(),
   /** The first and last day of the sessions, YYYY-MM-DD */
   firstDate: z.string().nullable(),
   lastDate: z.string().nullable(),
@@ -77,6 +86,8 @@ const createdSchema = z.object({
   templates: z.number().int(),
   sessions: z.number().int(),
   metrics: z.number().int(),
+  /** Absent from reports made before archives brought activities */
+  activities: z.number().int().optional(),
 });
 
 export const migrationReportSchema = z.object({

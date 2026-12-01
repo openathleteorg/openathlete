@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 
 import {
   EventType,
   MigrationItemKind,
   MigrationSource,
   Prisma,
+  UserLanguage,
 } from '@openathlete/database';
 import {
   EVENT_TYPE,
@@ -14,12 +15,17 @@ import {
   mapWorkoutDtoToPrisma,
 } from '@openathlete/shared';
 
+import { Language } from 'src/common/constants/languages.constant';
+import { SPORT_LABELS } from 'src/common/constants/sport-labels.constant';
 import { validTimeZone, zonedInstant } from 'src/common/utils/time-zone';
 import type { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { EventService } from 'src/modules/core/services/event.service';
+import { ManualFitImportService } from 'src/modules/core/services/manual-fit-import.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import type { UploadedFile } from './archive';
 import type {
+  BundleActivity,
   BundleSession,
   BundleTemplate,
   BundleWarning,
@@ -38,6 +44,8 @@ export interface ImportTarget {
   user: AuthUser;
   /** Whose calendar and metrics receive sessions and metrics */
   athleteId: number | null;
+  /** Names activities the source left unnamed */
+  language?: UserLanguage;
 }
 
 /**
@@ -55,6 +63,7 @@ export class MigrationImporterService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventService,
+    private readonly recordings: ManualFitImportService,
   ) {}
 
   /** What importing would do, without writing anything */
@@ -93,6 +102,12 @@ export class MigrationImporterService {
             ).length,
           }
         : { new: 0, existing: 0 },
+      activities: target.athleteId
+        ? count(
+            MigrationItemKind.ACTIVITY,
+            bundle.activities.map((a) => a.externalId),
+          )
+        : { new: 0, existing: 0 },
       firstDate: firstDate(bundle.sessions),
       lastDate: lastDate(bundle.sessions),
       warnings: groupWarnings(bundle.warnings),
@@ -101,13 +116,25 @@ export class MigrationImporterService {
     };
   }
 
+  /**
+   * `files` gives the upload again, opened, for the recorded activities:
+   * the bundle says where they are, not what they hold
+   */
   async import(
     target: ImportTarget,
     bundle: MigrationBundle,
+    files: Iterable<UploadedFile> = [],
   ): Promise<MigrationReportDto> {
+    const zero = () => ({
+      folders: 0,
+      templates: 0,
+      sessions: 0,
+      metrics: 0,
+      activities: 0,
+    });
     const report: MigrationReportDto = {
-      created: { folders: 0, templates: 0, sessions: 0, metrics: 0 },
-      skipped: { folders: 0, templates: 0, sessions: 0, metrics: 0 },
+      created: zero(),
+      skipped: zero(),
       failed: [],
       warnings: groupWarnings(bundle.warnings),
       unreadableCount: bundle.unreadable.length,
@@ -141,6 +168,7 @@ export class MigrationImporterService {
         );
       }
       await this.importMetrics(target, bundle, report);
+      await this.importActivities(target, bundle, files, known, report);
     }
     return report;
   }
@@ -159,7 +187,15 @@ export class MigrationImporterService {
         eventTemplateFolderId: true,
       },
     });
+    // An activity has rows of its own (streams, records, weather): it goes
+    // the way any deleted activity goes, one at a time
+    for (const item of items) {
+      if (item.kind === MigrationItemKind.ACTIVITY && item.eventId) {
+        await this.events.removeEvent(item.eventId, { notify: false });
+      }
+    }
     const eventIds = items
+      .filter((item) => item.kind !== MigrationItemKind.ACTIVITY)
       .map((item) => item.eventId)
       .filter((id): id is number => id !== null);
     const metricIds = items
@@ -415,6 +451,84 @@ export class MigrationImporterService {
     }
   }
 
+  /**
+   * Each file once: the same file again, or an activity the athlete's watch
+   * already synced, is skipped. One bad file does not stop the others
+   */
+  private async importActivities(
+    target: ImportTarget,
+    bundle: MigrationBundle,
+    files: Iterable<UploadedFile>,
+    known: Set<string>,
+    report: MigrationReportDto,
+  ) {
+    if (bundle.activities.length === 0) return;
+    const athleteId = target.athleteId!;
+    const wanted = new Map(bundle.activities.map((a) => [a.path, a]));
+    const labels = SPORT_LABELS[languageOf(target.language)];
+    const created = report.created as Required<MigrationReportDto['created']>;
+    const skipped = report.skipped as Required<MigrationReportDto['skipped']>;
+    for (const file of files) {
+      const activity = wanted.get(file.path);
+      if (!activity) continue;
+      wanted.delete(file.path);
+      if (known.has(key(MigrationItemKind.ACTIVITY, activity.externalId))) {
+        skipped.activities++;
+        continue;
+      }
+      try {
+        const result = await this.recordings.importRecorded(athleteId, {
+          bytes: file.bytes,
+          format: activity.format,
+          name:
+            activity.name ||
+            ((sport) => labels[sport as keyof typeof labels] ?? labels.OTHER),
+          description: activity.description,
+          sport: activity.sport,
+        });
+        if (result.duplicate) {
+          skipped.activities++;
+          continue;
+        }
+        await this.recordActivity(target, activity, result.eventId);
+        known.add(key(MigrationItemKind.ACTIVITY, activity.externalId));
+        created.activities++;
+      } catch (error) {
+        report.failed.push({
+          kind: MigrationItemKind.ACTIVITY,
+          externalId: activity.path,
+          reason:
+            error instanceof HttpException
+              ? String(error.message)
+              : errorReason(error),
+        });
+      }
+    }
+  }
+
+  /** The item, or the activity goes: one without the other would stay */
+  private async recordActivity(
+    target: ImportTarget,
+    activity: BundleActivity,
+    eventId: number,
+  ) {
+    try {
+      await this.prisma.migrationItem.create({
+        data: {
+          kind: MigrationItemKind.ACTIVITY,
+          scope: scopeOf(target, MigrationItemKind.ACTIVITY),
+          source: target.source,
+          externalId: activity.externalId,
+          migrationImportId: target.migrationImportId,
+          eventId,
+        },
+      });
+    } catch (error) {
+      await this.events.removeEvent(eventId, { notify: false });
+      throw error;
+    }
+  }
+
   private async knownIds(target: ImportTarget): Promise<Set<string>> {
     const items = await this.prisma.migrationItem.findMany({
       where: {
@@ -502,9 +616,15 @@ function key(kind: MigrationItemKind, externalId: string): string {
 }
 
 function scopeOf(target: ImportTarget, kind: MigrationItemKind): string {
-  return kind === MigrationItemKind.EVENT || kind === MigrationItemKind.METRIC
+  return kind === MigrationItemKind.EVENT ||
+    kind === MigrationItemKind.METRIC ||
+    kind === MigrationItemKind.ACTIVITY
     ? `athlete:${target.athleteId}`
     : `user:${target.user.userId}`;
+}
+
+function languageOf(language: UserLanguage | undefined): Language {
+  return (language ?? UserLanguage.EN) as unknown as Language;
 }
 
 function metricKey(type: string, date: string): string {

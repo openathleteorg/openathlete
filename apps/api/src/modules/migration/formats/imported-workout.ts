@@ -13,8 +13,8 @@ export type ImportWarningCode =
   | 'nested_repeat_flattened'
   /** An element of the file we do not read */
   | 'unknown_element'
-  /** A recorded activity: the athlete's watch history brings it back */
-  | 'activity_file_skipped'
+  /** An activity the source lists without a recorded file (entered by hand) */
+  | 'activity_without_file'
   /** A row without the fields it needs */
   | 'row_skipped'
   /** A sport we have no match for: imported as Other */

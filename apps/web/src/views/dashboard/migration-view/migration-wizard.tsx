@@ -54,6 +54,8 @@ const choiceLabel = (choice: MigrationChoice) =>
 const CHOICE_HINTS: Record<MigrationChoice, () => string> = {
   [MIGRATION_SOURCE.TRAININGPEAKS]: () => m.migration_source_tp_hint(),
   [MIGRATION_SOURCE.INTERVALS_ICU]: () => m.migration_source_intervals_hint(),
+  [MIGRATION_SOURCE.STRAVA]: () => m.migration_source_strava_hint(),
+  [MIGRATION_SOURCE.GARMIN]: () => m.migration_source_garmin_hint(),
   [MIGRATION_SOURCE.FILES]: () => m.migration_source_files_hint(),
   OTHER: () => m.migration_source_other_hint(),
 };

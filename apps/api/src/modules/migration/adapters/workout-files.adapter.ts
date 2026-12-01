@@ -12,6 +12,11 @@ import {
   type MigrationBundle,
   emptyBundle,
 } from '../bundle';
+import {
+  activityFormatOf,
+  bundleActivity,
+  isWorkoutFit,
+} from '../formats/activity-files';
 import { parseErgMrc } from '../formats/erg-mrc.parser';
 import { parseFitWorkout } from '../formats/fit-workout.parser';
 import {
@@ -23,9 +28,10 @@ import { parseZwo } from '../formats/zwo.parser';
 export const WORKOUT_FILE_EXTENSIONS = ['zwo', 'fit', 'erg', 'mrc'];
 
 /**
- * Structured workout files, from any platform, into the library. The
+ * Files from any platform. Structured workouts go to the library, and the
  * folders of a zip become folders of the library, so a coach finds their
- * workouts where they kept them.
+ * workouts where they kept them. Recorded activities (.fit, .gpx, .tcx) go
+ * to the athlete's history.
  */
 export function readWorkoutFiles(
   files: Iterable<UploadedFile>,
@@ -35,6 +41,11 @@ export function readWorkoutFiles(
 
   for (const file of files) {
     const extension = extensionOf(file.path);
+    const activityFormat = activityFormatOf(file.path);
+    if (activityFormat && (activityFormat !== 'FIT' || !isWorkoutFit(file))) {
+      bundle.activities.push(bundleActivity(file, activityFormat));
+      continue;
+    }
     if (!WORKOUT_FILE_EXTENSIONS.includes(extension)) {
       bundle.unreadable.push({ file: file.path, reason: 'unsupported_type' });
       continue;

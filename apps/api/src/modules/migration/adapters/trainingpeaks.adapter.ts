@@ -10,12 +10,7 @@ import {
   mergeBundles,
 } from '../bundle';
 import { csvHeader, parseCsv } from '../csv';
-import { WorkoutFileError } from '../formats/imported-workout';
-import {
-  WORKOUT_FILE_EXTENSIONS,
-  parseWorkoutFile,
-  readWorkoutFiles,
-} from './workout-files.adapter';
+import { readWorkoutFiles } from './workout-files.adapter';
 
 /**
  * A TrainingPeaks export, as its "Export Data" page gives it (Settings, or
@@ -24,7 +19,7 @@ import {
  *   the coach's and athlete's comments;
  * - the metrics CSV: one row per value (Timestamp, Type, Value);
  * - the zip of workout files: what the athlete's devices recorded, as they
- *   recorded it;
+ *   recorded it, imported as activities;
  * - structured workouts exported one by one (.zwo, .fit, .erg, .mrc).
  *
  * Written from TrainingPeaks' help pages and the columns public tools read,
@@ -36,42 +31,20 @@ export function readTrainingPeaks(
   language: UserLanguage = UserLanguage.EN,
 ): MigrationBundle {
   const bundle = emptyBundle();
-  const workoutFiles: UploadedFile[] = [];
-
-  for (const file of files) {
-    const extension = extensionOf(file.path);
-    if (extension === 'csv') {
-      readCsv(file, bundle, language);
-    } else if (WORKOUT_FILE_EXTENSIONS.includes(extension)) {
-      if (extension === 'fit' && isActivityFit(file)) {
-        // Recorded activities come back through the athlete's watch or
-        // Strava, with their whole history; importing them twice would
-        // only make duplicates
-        bundle.warnings.push({
-          code: 'activity_file_skipped',
-          where: file.path,
-        });
+  // Workouts to the library, recordings to the athlete's history: one file
+  // at a time, as the zip of recordings can be large
+  function* notCsv(): Generator<UploadedFile> {
+    for (const file of files) {
+      if (extensionOf(file.path) === 'csv') {
+        readCsv(file, bundle, language);
       } else {
-        workoutFiles.push(file);
+        yield file;
       }
-    } else if (['gpx', 'tcx', 'pwx'].includes(extension)) {
-      bundle.warnings.push({ code: 'activity_file_skipped', where: file.path });
-    } else {
-      bundle.unreadable.push({ file: file.path, reason: 'unsupported_type' });
     }
   }
-  return mergeBundles([bundle, readWorkoutFiles(workoutFiles)]);
-}
-
-function isActivityFit(file: UploadedFile): boolean {
-  try {
-    parseWorkoutFile('fit', file.bytes);
-    return false;
-  } catch (error) {
-    return (
-      error instanceof WorkoutFileError && error.reason === 'not_this_format'
-    );
-  }
+  // Read first: the CSVs fill `bundle` as the generator runs
+  const read = readWorkoutFiles(notCsv());
+  return mergeBundles([bundle, read]);
 }
 
 function readCsv(

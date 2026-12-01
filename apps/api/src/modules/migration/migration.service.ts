@@ -45,7 +45,11 @@ import {
   IntervalsIcuAuthError,
   fetchIntervalsIcu,
 } from './adapters/intervals-icu.client';
-import { ArchiveTooLargeError } from './archive';
+import {
+  ArchiveTooLargeError,
+  type UploadedFile,
+  expandFiles,
+} from './archive';
 import {
   type KeptFile,
   MigrationFilesService,
@@ -259,7 +263,9 @@ export class MigrationService {
         preview.sessions.new +
         preview.sessions.existing +
         preview.metrics.new +
-        preview.metrics.existing;
+        preview.metrics.existing +
+        (preview.activities?.new ?? 0) +
+        (preview.activities?.existing ?? 0);
       const needsReview = preview.unreadableCount > 0;
       await this.prisma.migrationImport.update({
         where: { migrationImportId },
@@ -286,8 +292,13 @@ export class MigrationService {
       where: { migrationImportId },
     });
     try {
-      const { bundle, target } = await this.load(row);
-      const report = await this.importer.import(target, bundle);
+      const { bundle, target, uploads } = await this.load(row);
+      // Opened again, one file at a time, for the recorded activities
+      const report = await this.importer.import(
+        target,
+        bundle,
+        expandFiles(uploads),
+      );
       const needsReview = report.unreadableCount > 0;
       await this.prisma.migrationImport.update({
         where: { migrationImportId },
@@ -308,6 +319,7 @@ export class MigrationService {
         templates: report.created.templates,
         sessions: report.created.sessions,
         metrics: report.created.metrics,
+        activities: report.created.activities ?? 0,
         failed: report.failed.length,
       });
     } catch (error) {
@@ -357,16 +369,20 @@ export class MigrationService {
         where: { userId: row.userId },
         select: { ...USER_SELECT, language: true, timeZone: true },
       });
+    const uploads: UploadedFile[] = row.credentials
+      ? []
+      : await this.readFiles(row);
     const bundle = row.credentials
       ? await this.readApi(row, validTimeZone(timeZone))
-      : readMigration(row.source, await this.readFiles(row), language);
+      : readMigration(row.source, uploads, language);
     const target: ImportTarget = {
       migrationImportId: row.migrationImportId,
       source: row.source,
       user,
       athleteId: row.athleteId,
+      language,
     };
-    return { bundle, target };
+    return { bundle, target, uploads };
   }
 
   private async readFiles(row: MigrationImport) {

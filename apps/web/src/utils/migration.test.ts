@@ -65,12 +65,15 @@ describe('migrationTakesApiKey', () => {
 });
 
 describe('checkMigrationFiles', () => {
-  it('accepts zips and workout files, whatever the case of the extension', () => {
+  it('accepts zips, workout and activity files, whatever the case of the extension', () => {
     expect(
       checkMigrationFiles([
         file('export-2025.zip'),
         file('Threshold.ZWO'),
         file('ride.fit'),
+        file('morning-run.GPX'),
+        file('swim.tcx'),
+        file('12345.fit.gz'),
         file('ramp.erg'),
         file('ramp.mrc'),
         file('metrics.csv'),
@@ -127,6 +130,7 @@ describe('migrationWarningLabel', () => {
     'nested_repeat_flattened',
     'unknown_element',
     'activity_file_skipped',
+    'activity_without_file',
     'row_skipped',
     'unknown_sport',
     'unknown_metric',
@@ -149,6 +153,7 @@ describe('migrationUnreadableLabel', () => {
     ['parse_error', 'migration_unreadable_malformed'],
     ['empty', 'migration_unreadable_empty'],
     ['unknown_csv', 'migration_unreadable_unknown_csv'],
+    ['not_an_activity', 'migration_unreadable_not_an_activity'],
     ['something_new', 'migration_unreadable_other'],
   ])('explains %s', (reason, label) => {
     expect(migrationUnreadableLabel(reason)).toBe(label);

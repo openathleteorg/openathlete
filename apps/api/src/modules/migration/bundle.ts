@@ -17,6 +17,11 @@ export interface MigrationBundle {
   /** Planned sessions of the athlete's calendar */
   sessions: BundleSession[];
   metrics: BundleMetric[];
+  /**
+   * Recorded activities. Only where they are: the importer reads each file
+   * again when it imports, so that a large archive is never held in memory
+   */
+  activities: BundleActivity[];
   /** Warnings about the export as a whole, or a file of it */
   warnings: BundleWarning[];
   /** Files of the upload we could not read at all */
@@ -63,6 +68,21 @@ export interface BundleMetric {
   value: number;
 }
 
+export type ActivityFormat = 'FIT' | 'GPX' | 'TCX';
+
+export interface BundleActivity {
+  /** A hash of the file: the same file again is the same activity */
+  externalId: string;
+  /** The file's path in the upload, as `expandFiles` gives it */
+  path: string;
+  format: ActivityFormat;
+  /** The name the source gave it; one is made from its sport otherwise */
+  name?: string | null;
+  description?: string | null;
+  /** For GPX and TCX, which name few sports; a FIT file states its own */
+  sport?: SPORT_TYPE | null;
+}
+
 export interface BundleWarning extends ImportWarning {
   /** The file or row it is about */
   where?: string;
@@ -79,6 +99,7 @@ export function emptyBundle(): MigrationBundle {
     templates: [],
     sessions: [],
     metrics: [],
+    activities: [],
     warnings: [],
     unreadable: [],
   };
@@ -92,6 +113,7 @@ export function mergeBundles(bundles: MigrationBundle[]): MigrationBundle {
     merged.templates.push(...bundle.templates);
     merged.sessions.push(...bundle.sessions);
     merged.metrics.push(...bundle.metrics);
+    merged.activities.push(...bundle.activities);
     merged.warnings.push(...bundle.warnings);
     merged.unreadable.push(...bundle.unreadable);
   }

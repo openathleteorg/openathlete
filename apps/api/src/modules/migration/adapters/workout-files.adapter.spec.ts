@@ -1,4 +1,6 @@
 import AdmZip from 'adm-zip';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { SPORT_TYPE } from '@openathlete/shared';
 
@@ -87,5 +89,23 @@ describe('readWorkoutFiles', () => {
     const read = () =>
       readWorkoutFiles([{ path: 'a.zwo', bytes: Buffer.from(ZWO('A')) }]);
     expect(read().templates[0].externalId).toBe(read().templates[0].externalId);
+  });
+
+  it('sends recorded activities to the history, not the library', () => {
+    const fixture = (name: string) =>
+      readFileSync(join(__dirname, '../../../../../../e2e/fixtures', name));
+    const bundle = readWorkoutFiles(
+      expandFiles([
+        { path: 'run.fit', bytes: fixture('synthetic-run.fit') },
+        { path: 'run.gpx', bytes: fixture('synthetic-run.gpx') },
+        { path: 'sst.zwo', bytes: Buffer.from(ZWO('SST')) },
+      ]),
+    );
+    expect(bundle.activities.map((a) => [a.path, a.format])).toEqual([
+      ['run.fit', 'FIT'],
+      ['run.gpx', 'GPX'],
+    ]);
+    expect(bundle.templates.map((t) => t.name)).toEqual(['SST']);
+    expect(bundle.unreadable).toEqual([]);
   });
 });

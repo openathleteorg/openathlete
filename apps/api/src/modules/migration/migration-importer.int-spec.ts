@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { MetricType, MigrationSource } from '@openathlete/database';
@@ -11,7 +14,9 @@ import {
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { ActivityDuplicateService } from 'src/modules/core/services/activity-duplicate.service';
 import { EventService } from 'src/modules/core/services/event.service';
+import { ManualFitImportService } from 'src/modules/core/services/manual-fit-import.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { type MigrationBundle, emptyBundle } from './bundle';
@@ -75,7 +80,12 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       { deleteExportsForWorkout: jest.fn() } as never,
       {} as never,
     );
-    importer = new MigrationImporterService(prisma, events);
+    const recordings = new ManualFitImportService(
+      prisma,
+      { addActivityProcessingJob: jest.fn() } as never,
+      new ActivityDuplicateService(prisma, events),
+    );
+    importer = new MigrationImporterService(prisma, events, recordings);
   });
 
   afterAll(async () => {
@@ -229,6 +239,7 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       templates: 1,
       sessions: 2,
       metrics: 1,
+      activities: 0,
     });
     expect(report.failed).toEqual([]);
 
@@ -270,12 +281,14 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       templates: 0,
       sessions: 0,
       metrics: 0,
+      activities: 0,
     });
     expect(second.skipped).toEqual({
       folders: 2,
       templates: 1,
       sessions: 2,
       metrics: 2,
+      activities: 0,
     });
     expect(await prisma.event.count({ where: { athleteId } })).toBe(2);
   });
@@ -345,6 +358,7 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       templates: 1,
       sessions: 0,
       metrics: 0,
+      activities: 0,
     });
   });
 
@@ -374,5 +388,90 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       expect.objectContaining({ kind: 'TEMPLATE', externalId: 't:bad' }),
     ]);
     expect(report.created.templates).toBe(1);
+  });
+
+  it('imports recorded activities once, and undoes them', async () => {
+    const { user, athleteId } = await coachAndAthlete();
+    const tcx = readFileSync(
+      join(__dirname, '../../../../../e2e/fixtures/synthetic-run.tcx'),
+    );
+    const activities: MigrationBundle = {
+      ...emptyBundle(),
+      activities: [
+        {
+          externalId: 'a:run',
+          path: 'export.zip/activities/1.tcx',
+          format: 'TCX',
+          name: 'Morning run',
+          description: 'Easy',
+        },
+        {
+          externalId: 'a:broken',
+          path: 'export.zip/activities/2.tcx',
+          format: 'TCX',
+        },
+      ],
+    };
+    const files = () => [
+      { path: 'export.zip/activities/1.tcx', bytes: tcx },
+      { path: 'export.zip/activities/2.tcx', bytes: Buffer.from('<nope/>') },
+      { path: 'export.zip/profile.csv', bytes: Buffer.from('a,b') },
+    ];
+    const target = await newImport({
+      source: MigrationSource.STRAVA,
+      user,
+      athleteId,
+    });
+
+    const preview = await importer.preview(target, activities);
+    expect(preview.activities).toEqual({ new: 2, existing: 0 });
+
+    const report = await importer.import(target, activities, files());
+    expect(report.created.activities).toBe(1);
+    expect(report.failed).toEqual([
+      expect.objectContaining({
+        kind: 'ACTIVITY',
+        externalId: 'export.zip/activities/2.tcx',
+        reason: 'TCX_INVALID',
+      }),
+    ]);
+    const event = await prisma.event.findFirstOrThrow({
+      where: { athleteId, type: 'ACTIVITY' },
+      include: { activity: true },
+    });
+    expect(event.name).toBe('Morning run');
+    expect(event.activity?.description).toBe('Easy');
+    expect(event.activity?.provider).toBeNull();
+
+    // The same archive again: nothing twice
+    const again = await newImport({
+      source: MigrationSource.STRAVA,
+      user,
+      athleteId,
+    });
+    expect((await importer.preview(again, activities)).activities).toEqual({
+      new: 1,
+      existing: 1,
+    });
+    const second = await importer.import(again, activities, files());
+    expect(second.created.activities).toBe(0);
+    expect(second.skipped.activities).toBe(1);
+
+    // Another platform's copy of the same file, unnamed: recognised too
+    const garmin = await newImport({
+      source: MigrationSource.GARMIN,
+      user,
+      athleteId,
+    });
+    const third = await importer.import(
+      garmin,
+      { ...emptyBundle(), activities: [activities.activities[0]] },
+      files(),
+    );
+    expect(third.skipped.activities).toBe(1);
+
+    expect(await importer.undo(target.migrationImportId)).toBe(1);
+    expect(await prisma.event.count({ where: { athleteId } })).toBe(0);
+    expect(await prisma.eventActivity.count()).toBe(0);
   });
 });

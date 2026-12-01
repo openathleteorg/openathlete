@@ -7,8 +7,9 @@
 // without duplicates.
 // ============================================================================
 
-/// The platform an import comes from. FILES: workout files (.zwo, .fit,
-/// .erg, .mrc) from any tool, read on their own
+/// The platform an import comes from. FILES: files from any tool, read on
+/// their own: structured workouts (.zwo, .fit, .erg, .mrc) and recorded
+/// activities (.fit, .gpx, .tcx)
 enum MigrationSource {
   TRAININGPEAKS
   INTERVALS_ICU
@@ -79,10 +80,13 @@ model MigrationImport {
 }
 
 enum MigrationItemKind {
+  /// A planned session
   EVENT
   TEMPLATE
   TEMPLATE_FOLDER
   METRIC
+  /// A recorded activity, from a file of the export
+  ACTIVITY
 
   @@map("migration_item_kind")
 }

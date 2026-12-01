@@ -51,12 +51,16 @@ export const MIGRATION_POLL_MS = 3000;
 export type MigrationChoice =
   | MIGRATION_SOURCE.TRAININGPEAKS
   | MIGRATION_SOURCE.INTERVALS_ICU
+  | MIGRATION_SOURCE.STRAVA
+  | MIGRATION_SOURCE.GARMIN
   | MIGRATION_SOURCE.FILES
   | 'OTHER';
 
 export const MIGRATION_CHOICES: MigrationChoice[] = [
   MIGRATION_SOURCE.TRAININGPEAKS,
   MIGRATION_SOURCE.INTERVALS_ICU,
+  MIGRATION_SOURCE.STRAVA,
+  MIGRATION_SOURCE.GARMIN,
   MIGRATION_SOURCE.FILES,
   'OTHER',
 ];
@@ -82,11 +86,17 @@ export function migrationSourceLabel(source: MIGRATION_SOURCE): string {
   }
 }
 
-/** Kinds of file the importer reads; zips may hold any of the others */
+/**
+ * Kinds of file the importer reads; zips may hold any of the others, and
+ * activity files often come gzipped (.fit.gz, .gpx.gz)
+ */
 export const MIGRATION_FILE_EXTENSIONS = [
   '.zip',
   '.zwo',
   '.fit',
+  '.gpx',
+  '.tcx',
+  '.gz',
   '.erg',
   '.mrc',
   '.csv',
@@ -154,6 +164,8 @@ export function migrationWarningLabel(code: string): string {
       return m.migration_warning_unknown_element();
     case 'activity_file_skipped':
       return m.migration_warning_activity_file_skipped();
+    case 'activity_without_file':
+      return m.migration_warning_activity_without_file();
     case 'row_skipped':
       return m.migration_warning_row_skipped();
     case 'unknown_sport':
@@ -180,6 +192,8 @@ export function migrationUnreadableLabel(reason: string): string {
       return m.migration_unreadable_empty();
     case 'unknown_csv':
       return m.migration_unreadable_unknown_csv();
+    case 'not_an_activity':
+      return m.migration_unreadable_not_an_activity();
     default:
       return m.migration_unreadable_other();
   }
