@@ -68,7 +68,7 @@ import {
   reductActivityStreamToResolution,
   uncompressActivityStream,
 } from '../helpers/activity-stream';
-import { resolveStepsOrRefuse } from '../helpers/athlete-targets';
+import { OWN_SESSION, resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import {
   PlannedWorkoutStep,
   estimatePlannedSessionTrimp,
@@ -649,6 +649,7 @@ export class EventService {
             finalAthleteId,
             data.sport,
             parsedWorkout.data.steps,
+            OWN_SESSION,
           )
         : null;
 
@@ -1050,6 +1051,7 @@ export class EventService {
             (data.type === EVENT_TYPE.TRAINING ? data.sport : undefined) ??
               event.training?.sport,
             workout.steps,
+            OWN_SESSION,
           )
         : workout?.steps;
     const activityMoved =
@@ -1849,7 +1851,7 @@ export class EventService {
             originalEvent.athleteId,
             originalEvent.training?.sport,
             originalSteps,
-            originalEvent.athleteId,
+            OWN_SESSION,
           )
         : originalSteps;
 

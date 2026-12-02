@@ -31,6 +31,7 @@ import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
+  copiedFrom,
   missingTargetsException,
   resolvePlacements,
 } from '../helpers/athlete-targets';
@@ -221,7 +222,7 @@ export class EventBatchService {
             athleteId: athlete.athleteId,
             sport: slot.event.training?.sport,
             steps,
-            sourceAthleteId: slot.event.athleteId,
+            origin: copiedFrom(slot.event.athleteId),
             slot,
           },
         ];

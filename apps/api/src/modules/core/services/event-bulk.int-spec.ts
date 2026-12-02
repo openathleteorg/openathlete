@@ -14,7 +14,6 @@ import {
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { MissingAthleteTargetsException } from '../helpers/athlete-targets';
 import { EventBulkService } from './event-bulk.service';
 import { EventService } from './event.service';
 
@@ -197,7 +196,7 @@ describe('copying and moving planned events (PostgreSQL)', () => {
     }
   });
 
-  it('copies nothing when the athlete lacks a zone of one workout', async () => {
+  it('copies a workout naming a zone the athlete has yet to create', async () => {
     // Step 3301 of the training's workout
     await prisma.workoutStepTarget.create({
       data: {
@@ -206,14 +205,19 @@ describe('copying and moving planned events (PostgreSQL)', () => {
         zoneReference: { type: 'HEARTRATE', name: 'Nowhere' },
       },
     });
-    const before = await eventCount();
 
-    await expect(
-      bulk.duplicate(athlete, {
-        eventIds: [NOTE_ID, TRAINING_ID],
-        offsetDays: 7,
+    const copies = await bulk.duplicate(athlete, {
+      eventIds: [NOTE_ID, TRAINING_ID],
+      offsetDays: 7,
+    });
+
+    expect(copies).toHaveLength(2);
+    expect(
+      await prisma.workoutStepTarget.count({
+        where: {
+          zoneReference: { equals: { type: 'HEARTRATE', name: 'Nowhere' } },
+        },
       }),
-    ).rejects.toBeInstanceOf(MissingAthleteTargetsException);
-    expect(await eventCount()).toBe(before);
+    ).toBe(2);
   });
 });

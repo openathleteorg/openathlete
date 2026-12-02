@@ -3,7 +3,6 @@ import { z } from 'zod';
 import {
   COMPETITION_PRIORITY,
   CreateEventDto,
-  CreateWorkoutStepDto,
   EVENT_TYPE,
   SPORT_TYPE,
   UpdateEventDto,
@@ -22,12 +21,6 @@ import {
   zonedInstant,
 } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
-import {
-  Placement,
-  missingTargetLines,
-  missingTargetsException,
-  resolvePlacements,
-} from 'src/modules/core/helpers/athlete-targets';
 
 import { AthleteScope, ToolError, athleteIdInput, run } from '../context';
 import { localDate, localTime } from '../dates';
@@ -379,7 +372,6 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         // Check them all before saving any, and report every problem at once
         const problems: string[] = [];
         const dtos: CreateEventDto[] = [];
-        const placements: Placement<CreateWorkoutStepDto>[] = [];
         // One load of the custom exercises for all sessions
         const custom = customExercisesOnce(deps, ctx);
         for (const [index, session] of sessions.entries()) {
@@ -407,23 +399,10 @@ export const registerCalendarWriteTools: ToolRegistrar = (
               index,
             );
             dtos.push(dto);
-            // Foreign zones are reported above; this catches missing metrics
-            if (!zones.length && dto.type === 'TRAINING' && dto.workout) {
-              placements.push({
-                athleteId: scope.athleteId,
-                sport: dto.sport,
-                steps: dto.workout.steps,
-              });
-            }
           } catch (error) {
             if (!(error instanceof ToolError)) throw error;
             problems.push(error.message);
           }
-        }
-        const { missing } = await resolvePlacements(prisma, placements);
-        if (missing.size) {
-          const refusal = await missingTargetsException(prisma, missing);
-          problems.push(...missingTargetLines(refusal.athletes));
         }
         if (problems.length) {
           throw new ToolError(`${problems.join('\n')}\nNothing was saved.`);

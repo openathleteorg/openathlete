@@ -14,6 +14,7 @@ import {
   loadTargetContext,
   missingTargetKey,
   resolveTargets,
+  withoutForeignZones,
 } from './workout-zones';
 
 type RefusalClient = Pick<
@@ -21,14 +22,34 @@ type RefusalClient = Pick<
   'trainingZone' | 'athleteMetric' | 'athlete'
 >;
 
+/**
+ * Whose targets a workout carries. A missing zone or metric refuses only a
+ * workout sent to another athlete: on the athlete's own session it is still
+ * the plan they wrote, and resolves once they enter the threshold.
+ */
+export type WorkoutOrigin =
+  /** Written on the athlete's own session, by them or by a coach */
+  | { kind: 'own' }
+  /** Copied from `athleteId`'s session; null for a template, plan or club session */
+  | { kind: 'copy'; athleteId: number | null };
+
+export const OWN_SESSION: WorkoutOrigin = { kind: 'own' };
+
+export const copiedFrom = (athleteId: number | null): WorkoutOrigin => ({
+  kind: 'copy',
+  athleteId,
+});
+
 /** A workout about to be written on an athlete's session */
 export type Placement<S> = {
   athleteId: number;
   sport: string | null | undefined;
   steps: S[];
-  /** The athlete whose session the workout is copied from, when known */
-  sourceAthleteId?: number | null;
+  origin: WorkoutOrigin;
 };
+
+const sentToAnother = ({ origin, athleteId }: Placement<unknown>) =>
+  origin.kind === 'copy' && origin.athleteId !== athleteId;
 
 /** One missing item in words, free of personal data: fit for logs */
 export const describeMissingTarget = (item: MissingTarget) => {
@@ -110,7 +131,8 @@ export async function missingTargetsException(
 
 /**
  * Each placement's steps with targets resolved for its athlete, in order, and
- * what each athlete lacks. Loads what it needs once for all placements.
+ * what each athlete a workout is sent to lacks. Loads what it needs once for
+ * all placements.
  */
 export async function resolvePlacements<S extends StepWithZoneTargets>(
   prisma: Pick<PrismaService, 'trainingZone' | 'athleteMetric'>,
@@ -121,16 +143,21 @@ export async function resolvePlacements<S extends StepWithZoneTargets>(
     [...new Set(placements.map((p) => p.athleteId))],
     placements.map((p) => p.steps),
   );
-  const results = placements.map((p) => ({
-    athleteId: p.athleteId,
-    ...resolveTargets(
+  const results = placements.map((p) => {
+    const resolved = resolveTargets(
       p.steps,
       context,
       p.athleteId,
       p.sport,
-      p.sourceAthleteId,
-    ),
-  }));
+      p.origin.kind === 'copy' ? p.origin.athleteId : null,
+    );
+    if (sentToAnother(p)) return { athleteId: p.athleteId, ...resolved };
+    return {
+      athleteId: p.athleteId,
+      steps: withoutForeignZones(resolved.steps, context, p.athleteId),
+      missing: [],
+    };
+  });
   return {
     steps: results.map((result) => result.steps),
     missing: missingByAthlete(results),
@@ -139,8 +166,8 @@ export async function resolvePlacements<S extends StepWithZoneTargets>(
 
 /**
  * Each placement's steps with targets resolved for its athlete, in order.
- * Throws `MissingAthleteTargetsException` listing what every athlete lacks
- * when any lacks something: call it before writing anything.
+ * Throws `MissingAthleteTargetsException` listing what every athlete a
+ * workout is sent to lacks: call it before writing anything.
  */
 export async function resolveTargetsOrRefuse<S extends StepWithZoneTargets>(
   prisma: RefusalClient,
@@ -157,10 +184,10 @@ export async function resolveStepsOrRefuse<S extends StepWithZoneTargets>(
   athleteId: number,
   sport: string | null | undefined,
   steps: S[],
-  sourceAthleteId: number | null = null,
+  origin: WorkoutOrigin,
 ): Promise<S[]> {
   const [resolved] = await resolveTargetsOrRefuse(prisma, [
-    { athleteId, sport, steps, sourceAthleteId },
+    { athleteId, sport, steps, origin },
   ]);
   return resolved;
 }

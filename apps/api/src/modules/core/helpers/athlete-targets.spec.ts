@@ -7,6 +7,8 @@ import {
 
 import {
   MissingAthleteTargetsException,
+  OWN_SESSION,
+  copiedFrom,
   describeMissingTargets,
   resolvePlacements,
   resolveTargetsOrRefuse,
@@ -73,14 +75,21 @@ const powerStep = {
   ],
 };
 
+const sent = { origin: copiedFrom(null) };
+
 describe('resolvePlacements', () => {
   it('resolves what it can and reports the rest without throwing', async () => {
     const prisma = client();
     const { steps, missing } = await resolvePlacements(
       prisma as unknown as Client,
       [
-        { athleteId: ANNA, sport: 'RUNNING', steps: [zoneStep] },
-        { athleteId: BEN, sport: 'RUNNING', steps: [zoneStep, powerStep] },
+        { athleteId: ANNA, sport: 'RUNNING', steps: [zoneStep], ...sent },
+        {
+          athleteId: BEN,
+          sport: 'RUNNING',
+          steps: [zoneStep, powerStep],
+          ...sent,
+        },
       ],
     );
 
@@ -100,6 +109,7 @@ describe('resolvePlacements', () => {
         athleteId,
         sport: 'CYCLING',
         steps: [zoneStep, powerStep],
+        ...sent,
       })),
     );
 
@@ -112,7 +122,7 @@ describe('resolveTargetsOrRefuse', () => {
   it('returns each placement resolved for its athlete', async () => {
     const [steps] = await resolveTargetsOrRefuse(
       client() as unknown as Client,
-      [{ athleteId: ANNA, sport: 'RUNNING', steps: [zoneStep] }],
+      [{ athleteId: ANNA, sport: 'RUNNING', steps: [zoneStep], ...sent }],
     );
 
     expect(steps[0].targets[0].targetValue).toBe(201);
@@ -121,9 +131,19 @@ describe('resolveTargetsOrRefuse', () => {
   it('refuses every athlete at once, listing what each lacks', async () => {
     const prisma = client();
     const refusal = await resolveTargetsOrRefuse(prisma as unknown as Client, [
-      { athleteId: ANNA, sport: 'RUNNING', steps: [zoneStep, powerStep] },
-      { athleteId: BEN, sport: 'RUNNING', steps: [zoneStep] },
-      { athleteId: BEN, sport: 'RUNNING', steps: [zoneStep, powerStep] },
+      {
+        athleteId: ANNA,
+        sport: 'RUNNING',
+        steps: [zoneStep, powerStep],
+        ...sent,
+      },
+      { athleteId: BEN, sport: 'RUNNING', steps: [zoneStep], ...sent },
+      {
+        athleteId: BEN,
+        sport: 'RUNNING',
+        steps: [zoneStep, powerStep],
+        ...sent,
+      },
     ]).catch((error: unknown) => error);
 
     expect(refusal).toBeInstanceOf(MissingAthleteTargetsException);
@@ -157,10 +177,81 @@ describe('resolveTargetsOrRefuse', () => {
   it('reads no names when nothing is missing', async () => {
     const prisma = client();
     await resolveTargetsOrRefuse(prisma as unknown as Client, [
-      { athleteId: BEN, sport: 'CYCLING', steps: [powerStep] },
+      { athleteId: BEN, sport: 'CYCLING', steps: [powerStep], ...sent },
     ]);
 
     expect(prisma.athlete.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("the athlete's own session", () => {
+  it('keeps a percentage target the athlete has no threshold for', async () => {
+    const [steps] = await resolveTargetsOrRefuse(
+      client() as unknown as Client,
+      [
+        {
+          athleteId: ANNA,
+          sport: 'CYCLING',
+          steps: [powerStep],
+          origin: OWN_SESSION,
+        },
+      ],
+    );
+
+    expect(steps).toEqual([powerStep]);
+  });
+
+  it("resolves zones, and drops another athlete's zone it has no match for", async () => {
+    const { steps, missing } = await resolvePlacements(
+      client() as unknown as Client,
+      [
+        {
+          athleteId: ANNA,
+          sport: 'RUNNING',
+          steps: [zoneStep],
+          origin: OWN_SESSION,
+        },
+        {
+          athleteId: BEN,
+          sport: 'RUNNING',
+          steps: [zoneStep],
+          origin: OWN_SESSION,
+        },
+      ],
+    );
+
+    expect(steps[0][0].targets[0].targetValue).toBe(201);
+    expect(steps[1][0].targets).toEqual([]);
+    expect(missing.size).toBe(0);
+  });
+
+  it('is a copy onto the same athlete too, never refused', async () => {
+    const own = await resolveTargetsOrRefuse(client() as unknown as Client, [
+      {
+        athleteId: ANNA,
+        sport: 'CYCLING',
+        steps: [powerStep],
+        origin: copiedFrom(ANNA),
+      },
+    ]);
+
+    expect(own).toEqual([[powerStep]]);
+  });
+
+  it('refuses the same workout copied from another athlete', async () => {
+    const refusal = await resolveTargetsOrRefuse(
+      client() as unknown as Client,
+      [
+        {
+          athleteId: ANNA,
+          sport: 'CYCLING',
+          steps: [powerStep],
+          origin: copiedFrom(BEN),
+        },
+      ],
+    ).catch((error: unknown) => error);
+
+    expect(refusal).toBeInstanceOf(MissingAthleteTargetsException);
   });
 });
 

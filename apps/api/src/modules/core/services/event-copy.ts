@@ -7,7 +7,10 @@ import {
 import { addZonedDays } from 'src/common/utils/time-zone';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { resolveTargetsOrRefuse } from '../helpers/athlete-targets';
+import {
+  OWN_SESSION,
+  resolveTargetsOrRefuse,
+} from '../helpers/athlete-targets';
 
 /** What can be copied or moved: plans, never activities */
 export const SHIFTABLE_TYPES = [
@@ -76,11 +79,7 @@ export const stepsOf = (event: SourceEvent): WorkoutSteps | null =>
     ? mapPrismaWorkoutToDto(event.training.workout).steps
     : null;
 
-/**
- * Each source's workout resolved for its own athlete, by event id, for
- * `copyOf`. Throws `MissingAthleteTargetsException` when any athlete lacks a
- * target: call it before writing anything.
- */
+/** Each source's workout resolved for its own athlete, by event id, for `copyOf` */
 export async function resolvedStepsOf(
   prisma: Pick<PrismaService, 'trainingZone' | 'athleteMetric' | 'athlete'>,
   sources: SourceEvent[],
@@ -97,7 +96,7 @@ export async function resolvedStepsOf(
       athleteId,
       sport: event.training?.sport,
       steps,
-      sourceAthleteId: athleteId,
+      origin: OWN_SESSION,
     })),
   );
   return new Map(placed.map(({ event }, i) => [event.eventId, resolved[i]]));

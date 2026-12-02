@@ -18,7 +18,7 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { resolveStepsOrRefuse } from '../helpers/athlete-targets';
+import { copiedFrom, resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import { EventService } from './event.service';
 
 @Injectable()
@@ -188,7 +188,7 @@ export class WorkoutService {
           targetEvent.athleteId,
           targetEvent.training.sport,
           sourceDto.steps,
-          sourceEvent.athleteId,
+          copiedFrom(sourceEvent.athleteId),
         )
       : sourceDto.steps;
 

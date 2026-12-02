@@ -31,6 +31,7 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import {
+  copiedFrom,
   describeMissingTarget,
   resolvePlacements,
   resolveTargetsOrRefuse,
@@ -195,6 +196,7 @@ export class ClubSessionService {
         athleteId,
         sport: template!.event!.training?.sport,
         steps,
+        origin: copiedFrom(null),
       })),
     );
   }
@@ -510,6 +512,7 @@ export class ClubSessionService {
         athleteId,
         sport: source!.training?.sport,
         steps,
+        origin: copiedFrom(null),
       })),
     );
     const byAthlete = new Map<number, WorkoutSteps | null>();

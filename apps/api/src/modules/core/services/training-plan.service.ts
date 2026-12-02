@@ -12,7 +12,7 @@ import {
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { PrismaService } from '../../prisma/services/prisma.service';
-import { resolveTargetsOrRefuse } from '../helpers/athlete-targets';
+import { copiedFrom, resolveTargetsOrRefuse } from '../helpers/athlete-targets';
 import { planSessionDayOffset } from '../helpers/plan-session-day';
 
 @Injectable()
@@ -38,6 +38,7 @@ export class TrainingPlanService {
         athleteId,
         sport: session.sport,
         steps,
+        origin: copiedFrom(null),
       })),
     );
     return new Map<PlanSession, WorkoutStepDto[]>(

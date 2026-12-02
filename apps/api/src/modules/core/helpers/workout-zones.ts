@@ -265,8 +265,8 @@ function destinationZone(
  * The steps with each ZONE target pointing to the athlete's zone (its type
  * and name in `zoneReference`), and what the athlete lacks for the session:
  * zones without a match, and the metrics its percentage targets are relative
- * to. Callers refuse to write anything while `missing` is not empty; the
- * targets it lists are left as they were. A missing zone is named only when
+ * to. A workout sent to another athlete is refused while `missing` is not
+ * empty; the targets it lists are left as they were. A missing zone is named only when
  * it belongs to the athlete or to `sourceAthleteId`, whose workout is copied.
  */
 export function resolveTargets<S extends StepWithZoneTargets>(
@@ -313,6 +313,25 @@ export function resolveTargets<S extends StepWithZoneTargets>(
     return [target];
   });
   return { steps, missing: [...missing.values()] };
+}
+
+/**
+ * The steps without ZONE targets pointing to a zone the athlete does not own:
+ * a session never keeps another athlete's zone id. The step stays, open.
+ */
+export function withoutForeignZones<S extends StepWithZoneTargets>(
+  steps: S[],
+  context: TargetContext,
+  athleteId: number,
+): S[] {
+  const owned = new Set(
+    context.zones
+      .filter((zone) => zone.athleteId === athleteId)
+      .map((zone) => zone.trainingZoneId),
+  );
+  return mapTargets(steps, (target) =>
+    isZoneTarget(target) && !owned.has(target.targetValue!) ? [] : [target],
+  );
 }
 
 function allTargets(steps: StepWithZoneTargets[]): ZoneTargetLike[] {

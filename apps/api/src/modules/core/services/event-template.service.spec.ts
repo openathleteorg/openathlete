@@ -23,6 +23,7 @@ jest.mock('../helpers/workout-zones', () => ({
   ),
 }));
 jest.mock('../helpers/athlete-targets', () => ({
+  ...jest.requireActual('../helpers/athlete-targets'),
   resolveStepsOrRefuse: jest.fn(
     async (_p: unknown, _a: number, _s: string, steps: unknown) => steps,
   ),
@@ -310,6 +311,7 @@ describe('EventTemplateService', () => {
       70,
       'RUNNING',
       workout.steps,
+      { kind: 'copy', athleteId: null },
     );
     expect(
       created.data.steps.create[0].targets.create[1].zoneReference,
