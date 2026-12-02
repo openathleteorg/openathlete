@@ -215,9 +215,10 @@ sign-in page.
 | `OIDC_AUTO_PROVISION` | `true` creates the account on a first sign-in whatever `SIGNUP_MODE` (default `false`) |
 
 - The provider's email address names the account: a user who already has
-  an account with that address signs into it. Addresses the provider marks
-  as unverified (`email_verified: false`) are refused, so only use a
-  provider you trust to check them.
+  an account with that address signs into it. Only an explicit
+  `email_verified: false` is refused; a missing claim is accepted, so
+  configure the provider to emit only verified addresses, especially with
+  `OIDC_AUTO_PROVISION=true`.
 - On a first sign-in the account is created within `SIGNUP_MODE`: with
   `invite`, it takes the invitation link the user came from. With
   `OIDC_AUTO_PROVISION=true`, it is created whatever the mode: the provider
