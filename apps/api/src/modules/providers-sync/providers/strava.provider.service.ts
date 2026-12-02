@@ -767,8 +767,9 @@ export class StravaProviderService
       }
 
       // Fetch activity details from Strava
-      const activity =
-        await this.makeAuthenticatedRequest<StravaSummaryActivity>(
+      let activity: StravaSummaryActivity;
+      try {
+        activity = await this.makeAuthenticatedRequest<StravaSummaryActivity>(
           account,
           async (accessToken) => {
             const response = await axios.get<StravaSummaryActivity>(
@@ -783,6 +784,16 @@ export class StravaProviderService
             return response.data;
           },
         );
+      } catch (error) {
+        // Deleted or made private before we read it: nothing to import
+        if (isAxiosError(error) && error.response?.status === 404) {
+          this.logger.warn(
+            `Strava activity ${payload.object_id} is gone, skipping webhook`,
+          );
+          return;
+        }
+        throw error;
+      }
 
       const endDate = new Date(activity.start_date);
       endDate.setSeconds(endDate.getSeconds() + activity.elapsed_time);
