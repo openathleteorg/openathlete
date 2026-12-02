@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { getPath } from '@/routes/paths';
 import { isCapacitor } from '@/utils/capacitor';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getDateLocale } from '@/utils/locales';
@@ -26,9 +27,11 @@ import {
   formStatusTextClass,
   formatForm,
   getFormStatus,
+  hasHeartRateProfile,
 } from '@/utils/training-form';
 import { Calendar } from 'lucide-react';
 import { useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { EVENT_TYPE, METRIC_TYPE } from '@openathlete/shared';
 
@@ -70,8 +73,11 @@ export function AthleteDashboardHeader({
     useTrainingLoadMetrics(TrainingLoadCalculationType.TRIMP, today, athleteId);
 
   // Get all metrics to find recent updates
-  const { data: allMetrics = [], isLoading: isLoadingMetrics } =
-    useGetMetricsQuery(undefined, athleteId);
+  const {
+    data: allMetrics = [],
+    isLoading: isLoadingMetrics,
+    isSuccess: metricsLoaded,
+  } = useGetMetricsQuery(undefined, athleteId);
 
   // Get 2-3 most recent metrics with different types
   const recentMetrics = useMemo(() => {
@@ -111,6 +117,10 @@ export function AthleteDashboardHeader({
     return m.dashboard_header_days_until({ days: diffDays });
   };
 
+  const navigate = useNavigate();
+  const missingHeartRateProfile =
+    !asCoach && metricsLoaded && !hasHeartRateProfile(allMetrics);
+
   if (isMobile) {
     return null;
   }
@@ -121,7 +131,22 @@ export function AthleteDashboardHeader({
 
   return (
     <>
-      {form !== null && (
+      {missingHeartRateProfile && (
+        <InsightBanner
+          className="mx-4 mb-4 md:mx-0"
+          text={m.insight_hr_profile_missing()}
+          actions={[
+            {
+              label: m.insight_hr_profile_missing_action(),
+              onClick: () =>
+                navigate(
+                  `${getPath(['dashboard', 'settings', 'root'])}?tab=training_zones`,
+                ),
+            },
+          ]}
+        />
+      )}
+      {form !== null && !missingHeartRateProfile && (
         <InsightBanner
           className="mx-4 mb-4 md:mx-0"
           text={formInsight[getFormStatus(form)]({ form: formatForm(form) })}

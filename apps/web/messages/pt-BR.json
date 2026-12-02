@@ -2385,6 +2385,8 @@
   "training_pace_interval": "Intervalado",
   "training_pace_repetition": "Repetição",
   "insight_form_balanced": "Forma em {form}: sua carga e seu condicionamento estão equilibrados.",
+  "insight_hr_profile_missing": "A carga de treino precisa da sua frequência cardíaca máxima e de repouso: adicione-as para ver seu condicionamento, sua fadiga e sua forma.",
+  "insight_hr_profile_missing_action": "Adicionar",
   "insight_form_fatigue": "Forma em {form}: a fadiga está dominando, uma semana mais leve ajudaria.",
   "insight_form_fresh": "Forma em {form}: você tem margem para aumentar o volume.",
   "insight_dominant_sport": "{sport} ocupa {share}% do tempo neste período.",

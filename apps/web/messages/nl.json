@@ -2385,6 +2385,8 @@
   "training_pace_interval": "Interval",
   "training_pace_repetition": "Herhaling",
   "insight_form_balanced": "Vorm op {form}: je belasting en fitheid zijn in balans.",
+  "insight_hr_profile_missing": "Trainingsbelasting heeft je maximale hartslag en rusthartslag nodig: voeg ze toe om je fitheid, vermoeidheid en vorm te zien.",
+  "insight_hr_profile_missing_action": "Toevoegen",
   "insight_form_fatigue": "Vorm op {form}: de vermoeidheid krijgt de overhand, een lichtere week zou helpen.",
   "insight_form_fresh": "Vorm op {form}: je hebt ruimte om volume toe te voegen.",
   "insight_dominant_sport": "{sport} neemt {share}% van de tijd in deze periode in.",

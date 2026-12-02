@@ -37,3 +37,13 @@ export const formatForm = (tsb: number) => {
   const rounded = Math.round(tsb);
   return rounded > 0 ? `+${rounded}` : `${rounded}`;
 };
+
+/**
+ * Whether an athlete's metrics hold both a max and a resting heart rate:
+ * TRIMP needs the two, so without them every load stays empty
+ */
+export function hasHeartRateProfile(metrics: { type: string }[]): boolean {
+  return ['HR_MAX', 'HR_REST'].every((type) =>
+    metrics.some((metric) => metric.type === type),
+  );
+}
