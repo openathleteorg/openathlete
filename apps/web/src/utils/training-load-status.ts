@@ -1,9 +1,4 @@
 import { m } from '@/paraglide/messages';
-import {
-  FormStatus,
-  formStatusTextClass,
-  getFormStatus,
-} from '@/utils/training-form';
 
 /** How far back the athlete's own range is read */
 export const CTL_LOOKBACK_MONTHS = 12;
@@ -20,7 +15,6 @@ export const CTL_BELOW_USUAL_PERCENTILE = 0.2;
 export const CTL_NEAR_HIGH_PERCENTILE = 0.8;
 
 export type CtlStatus = 'below_usual' | 'mid_range' | 'near_high';
-export type AtlStatus = 'below_ctl' | 'in_line' | 'above_ctl';
 
 /** One day of the athlete's history */
 export interface CtlSample {
@@ -71,43 +65,8 @@ export function getCtlStatus(
   return 'mid_range';
 }
 
-const ATL_STATUS_BY_FORM: Record<FormStatus, AtlStatus> = {
-  overtraining: 'above_ctl',
-  optimal: 'in_line',
-  detraining: 'below_ctl',
-};
-
-/**
- * Reads ATL against the athlete's own CTL, with the thresholds the form (TSB)
- * already uses (the API's training status): no new constant.
- */
-export function getAtlStatus(atl: number, ctl: number): AtlStatus | null {
-  if (!Number.isFinite(atl) || !Number.isFinite(ctl) || ctl <= 0) return null;
-  return ATL_STATUS_BY_FORM[getFormStatus(ctl - atl)];
-}
-
 export const ctlStatusLabel: Record<CtlStatus, () => string> = {
   below_usual: m.ctl_status_below_usual,
   mid_range: m.ctl_status_mid_range,
   near_high: m.ctl_status_near_high,
-};
-
-export const atlStatusLabel: Record<AtlStatus, () => string> = {
-  below_ctl: m.atl_status_below_ctl,
-  in_line: m.atl_status_in_line,
-  above_ctl: m.atl_status_above_ctl,
-};
-
-/** The form label's colours only, none is new. Mid-range keeps the default. */
-export const ctlStatusTextClass: Record<CtlStatus, string | undefined> = {
-  below_usual: formStatusTextClass.detraining,
-  mid_range: undefined,
-  near_high: formStatusTextClass.optimal,
-};
-
-/** The colour of the form status that gives the same reading */
-export const atlStatusTextClass: Record<AtlStatus, string> = {
-  below_ctl: formStatusTextClass.detraining,
-  in_line: formStatusTextClass.optimal,
-  above_ctl: formStatusTextClass.overtraining,
 };

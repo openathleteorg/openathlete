@@ -3479,9 +3479,6 @@
   "ctl_status_below_usual": "Below usual",
   "ctl_status_mid_range": "Mid-range",
   "ctl_status_near_high": "Near yearly high",
-  "atl_status_below_ctl": "Below CTL",
-  "atl_status_in_line": "In line",
-  "atl_status_above_ctl": "Above CTL",
   "statistics_intensity_analysis_title": "Training diversity",
   "statistics_intensity_analysis_period": "Analysis period",
   "statistics_intensity_analysis_weeks": "{weeks} weeks",
@@ -3508,8 +3505,5 @@
   "statistics_intensity_zones_note": "The three intensity domains map to the three-zone model: Z1 below the first threshold, Z2 between the two thresholds, Z3 above the second. The polarization index follows Treff et al. (2019).",
   "ctl_status_below_usual": "Below usual",
   "ctl_status_mid_range": "Mid-range",
-  "ctl_status_near_high": "Near yearly high",
-  "atl_status_below_ctl": "Below CTL",
-  "atl_status_in_line": "In line",
-  "atl_status_above_ctl": "Above CTL"
+  "ctl_status_near_high": "Near yearly high"
 }

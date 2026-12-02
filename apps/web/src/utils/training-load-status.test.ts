@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  CTL_MIN_HISTORY_DAYS,
-  getAtlStatus,
-  getCtlStatus,
-} from './training-load-status';
+import { CTL_MIN_HISTORY_DAYS, getCtlStatus } from './training-load-status';
 
 // The labels are not under test: no need for the generated messages
 vi.mock('@/paraglide/messages', () => ({ m: {} }));
@@ -81,33 +77,5 @@ describe('getCtlStatus', () => {
     ];
     expect(getCtlStatus(50, history)).toBe('mid_range');
     expect(getCtlStatus(NaN, series(Array(60).fill(50)))).toBeNull();
-  });
-});
-
-describe('getAtlStatus', () => {
-  it('reads ATL well above CTL', () => {
-    expect(getAtlStatus(120, 80)).toBe('above_ctl');
-  });
-
-  it('reads ATL in line with CTL', () => {
-    expect(getAtlStatus(90, 100)).toBe('in_line');
-  });
-
-  it('reads ATL well below CTL', () => {
-    expect(getAtlStatus(60, 100)).toBe('below_ctl');
-  });
-
-  it('keeps the form thresholds: -20 and +25 are still in line', () => {
-    expect(getAtlStatus(120, 100)).toBe('in_line');
-    expect(getAtlStatus(75, 100)).toBe('in_line');
-  });
-
-  it('gives no label without a CTL', () => {
-    expect(getAtlStatus(50, 0)).toBeNull();
-  });
-
-  it('gives no label for invalid values', () => {
-    expect(getAtlStatus(NaN, 100)).toBeNull();
-    expect(getAtlStatus(50, NaN)).toBeNull();
   });
 });

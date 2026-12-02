@@ -3479,9 +3479,6 @@
   "ctl_status_below_usual": "Bajo lo habitual",
   "ctl_status_mid_range": "Nivel medio",
   "ctl_status_near_high": "Cerca del máximo anual",
-  "atl_status_below_ctl": "Bajo el CTL",
-  "atl_status_in_line": "En línea",
-  "atl_status_above_ctl": "Sobre el CTL",
   "statistics_intensity_analysis_title": "Diversidad de entrenamiento",
     "statistics_intensity_analysis_period": "Periodo de análisis",
     "statistics_intensity_analysis_weeks": "{weeks} semanas",
@@ -3508,8 +3505,5 @@
     "statistics_intensity_zones_note": "Los tres dominios de intensidad corresponden al modelo de tres zonas: Z1 por debajo del primer umbral, Z2 entre los dos umbrales, Z3 por encima del segundo. El índice de polarización sigue a Treff et al. (2019).",
   "ctl_status_below_usual": "Bajo lo habitual",
   "ctl_status_mid_range": "Nivel medio",
-  "ctl_status_near_high": "Cerca del máximo anual",
-  "atl_status_below_ctl": "Bajo el CTL",
-  "atl_status_in_line": "En línea",
-  "atl_status_above_ctl": "Sobre el CTL"
+  "ctl_status_near_high": "Cerca del máximo anual"
 }
