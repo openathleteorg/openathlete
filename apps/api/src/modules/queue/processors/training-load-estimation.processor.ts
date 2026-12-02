@@ -1,4 +1,4 @@
-import { Job, UnrecoverableError } from 'bullmq';
+import { Job } from 'bullmq';
 
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, Optional, forwardRef } from '@nestjs/common';
@@ -177,6 +177,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
           athlete: event.athlete,
         },
         athleteId,
+        job.attemptsMade + 1 >= (job.opts?.attempts ?? 1),
       );
       if (aiEstimate != null) {
         await this.saveAndNotify(
@@ -280,6 +281,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
   private async estimateWithAi(
     event: EventForAiFallback,
     athleteId: number,
+    lastAttempt: boolean,
   ): Promise<number | null> {
     const model = await this.aiModelResolver.tryResolveForAthlete(
       AiTask.TRAINING_LOAD_ESTIMATION,
@@ -351,12 +353,19 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
         );
         return null;
       }
-      if (!isRetryableAiError(error)) {
-        throw new UnrecoverableError(
-          error instanceof Error ? error.message : String(error),
-        );
+      if (isRetryableAiError(error) && !lastAttempt) throw error;
+      // A provider down or refusing must not leave the session without a
+      // load: the duration and RPE estimate stands in. Only the instance's
+      // keys are ours to fix, so only they are reported
+      if (model.source !== 'own_key') {
+        this.analytics?.captureException(error, {
+          ai_task: AiTask.TRAINING_LOAD_ESTIMATION,
+        });
       }
-      throw error;
+      this.logger.warn(
+        `Training load of a session of athlete ${athleteId} estimated without AI: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
     }
   }
 }
