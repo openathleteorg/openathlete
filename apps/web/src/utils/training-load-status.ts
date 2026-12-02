@@ -1,5 +1,9 @@
 import { m } from '@/paraglide/messages';
-import { FormStatus, formStatusTextClass, getFormStatus } from '@/utils/training-form';
+import {
+  FormStatus,
+  formStatusTextClass,
+  getFormStatus,
+} from '@/utils/training-form';
 
 /** How far back the athlete's own range is read */
 export const CTL_LOOKBACK_MONTHS = 12;

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// The labels are not under test: no need for the generated messages
-vi.mock('@/paraglide/messages', () => ({ m: {} }));
-
 import {
   CTL_MIN_HISTORY_DAYS,
   getAtlStatus,
   getCtlStatus,
 } from './training-load-status';
+
+// The labels are not under test: no need for the generated messages
+vi.mock('@/paraglide/messages', () => ({ m: {} }));
 
 const DAY = 24 * 60 * 60 * 1000;
 const START = new Date('2026-01-01T00:00:00Z').getTime();
