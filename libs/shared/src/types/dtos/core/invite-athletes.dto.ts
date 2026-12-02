@@ -83,6 +83,12 @@ export function parseEmailList(text: string): ParsedEmailList {
   const seen = new Set<string>();
 
   for (const raw of text.split(/[\s,;]+/)) {
+    // Too long to be an address: never hand it to the trimming patterns,
+    // which take quadratic time on a long run of quotes
+    if (raw.length > MAX_EMAIL_LENGTH + 16) {
+      if (raw.includes('@')) invalid.push(`${raw.slice(0, 40)}…`);
+      continue;
+    }
     const cell = raw.replace(/^["'(<]+|["')>]+$/g, '').replace(/^mailto:/i, '');
     if (!cell.includes('@')) continue;
     const email = normalizeEmail(cell);
