@@ -17,9 +17,11 @@ jest.mock('src/modules/ai', () => ({
   AiService: class {},
 }));
 
-const job = () =>
+const job = (attemptsMade = 0) =>
   ({
     data: { eventId: 10, eventTrainingId: 20, athleteId: 30 },
+    attemptsMade,
+    opts: { attempts: 3 },
   }) as Job<TrainingLoadEstimationJobData>;
 
 function event({
@@ -72,13 +74,15 @@ function setup(foundEvent = event()) {
     notifyTrainingLoadEstimationCompleted: jest.fn(),
     notifyTrainingLoadEstimationFailed: jest.fn(),
   };
+  const analytics = { captureException: jest.fn() };
   const processor = new TrainingLoadEstimationProcessor(
     prisma as never,
     resolver as never,
     ai as never,
     calendar as never,
+    analytics as never,
   );
-  return { processor, prisma, resolver, ai, calendar };
+  return { processor, prisma, resolver, ai, calendar, analytics };
 }
 
 describe('TrainingLoadEstimationProcessor', () => {
@@ -236,14 +240,30 @@ describe('TrainingLoadEstimationProcessor', () => {
     },
   );
 
-  it('still fails when the instance key is out of quota', async () => {
-    const { processor, resolver, ai } = setup(plannedRun());
+  it('estimates from duration and RPE, and reports it, when the instance provider fails', async () => {
+    const { processor, resolver, ai, analytics } = setup(plannedRun());
     resolver.tryResolveForAthlete.mockResolvedValue({ source: 'hosted' });
     ai.generateObject.mockRejectedValue(
-      new AiProviderException(AiErrorCode.QUOTA_EXCEEDED, 'refused', 429),
+      new AiProviderException(AiErrorCode.PROVIDER_ERROR, 'down', 503),
     );
 
-    await expect(processor.process(job())).rejects.toThrow('refused');
+    await expect(processor.process(job())).resolves.toMatchObject({
+      method: 'DURATION_RPE',
+    });
+    expect(analytics.captureException).toHaveBeenCalled();
+  });
+
+  it("does not report a failure of the athlete's own provider", async () => {
+    const { processor, resolver, ai, analytics } = setup(plannedRun());
+    resolver.tryResolveForAthlete.mockResolvedValue({ source: 'own_key' });
+    ai.generateObject.mockRejectedValue(
+      new AiProviderException(AiErrorCode.PROVIDER_ERROR, 'down', 503),
+    );
+
+    await expect(processor.process(job())).resolves.toMatchObject({
+      method: 'DURATION_RPE',
+    });
+    expect(analytics.captureException).not.toHaveBeenCalled();
   });
 
   it('retries an invalid answer from the instance model', async () => {
@@ -256,5 +276,17 @@ describe('TrainingLoadEstimationProcessor', () => {
     const error = await processor.process(job()).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(AiProviderException);
     expect(error).not.toBeInstanceOf(UnrecoverableError);
+  });
+
+  it('estimates from duration and RPE once the last retry fails', async () => {
+    const { processor, resolver, ai } = setup(plannedRun());
+    resolver.tryResolveForAthlete.mockResolvedValue({ source: 'hosted' });
+    ai.generateObject.mockRejectedValue(
+      new AiProviderException(AiErrorCode.INVALID_OUTPUT, 'no valid result'),
+    );
+
+    await expect(processor.process(job(2))).resolves.toMatchObject({
+      method: 'DURATION_RPE',
+    });
   });
 });
