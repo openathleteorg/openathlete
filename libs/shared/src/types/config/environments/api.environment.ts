@@ -347,6 +347,15 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Name on the sign-in button. Default: SSO'),
 
+    OIDC_AUTO_PROVISION: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true')
+      .describe(
+        'Create the account on a first OpenID Connect sign-in whatever SIGNUP_MODE: the provider already decides who may sign in. Default: false',
+      ),
+
     // Who may create an account
     SIGNUP_MODE: z
       .enum(['open', 'invite', 'closed'])
