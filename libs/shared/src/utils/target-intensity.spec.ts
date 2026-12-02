@@ -174,14 +174,30 @@ describe('getTargetIntensity defaults', () => {
     },
   );
 
-  it('reads a pace with metric VMA as a share of VMA in m/s', () => {
-    const result = getTargetIntensity(
-      target(WORKOUT_TARGET_TYPE.PACE, { min: 0.8, max: 1 }, METRIC_TYPE.VMA),
-      { [METRIC_TYPE.VMA]: 18 },
-    );
+  it.each([METRIC_TYPE.VMA, METRIC_TYPE.PACE_THRESHOLD])(
+    'reads a pace with metric %s as a share of that pace in m/s',
+    (metricType) => {
+      const result = getTargetIntensity(
+        target(WORKOUT_TARGET_TYPE.PACE, { min: 0.8, max: 1 }, metricType),
+        { [metricType]: 18 },
+      );
 
-    expect(result.min).toBeCloseTo(4);
-    expect(result.max).toBeCloseTo(5);
+      expect(result.min).toBeCloseTo(4);
+      expect(result.max).toBeCloseTo(5);
+    },
+  );
+
+  it('gives no speed for a pace that is a share of a power metric', () => {
+    expect(
+      getTargetIntensity(
+        target(
+          WORKOUT_TARGET_TYPE.PACE,
+          { value: 0.9 },
+          METRIC_TYPE.CRITICAL_POWER_RUNNING,
+        ),
+        { [METRIC_TYPE.CRITICAL_POWER_RUNNING]: 300 },
+      ),
+    ).toEqual({ value: null, min: null, max: null });
   });
 
   it('reads a heart rate share without metric against HR max', () => {

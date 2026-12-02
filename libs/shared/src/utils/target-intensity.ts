@@ -69,6 +69,16 @@ export function getTargetIntensity(
 
   const { targetValue, targetMin, targetMax, metricType, targetType } = target;
 
+  // A share of a power metric has no speed to give
+  if (
+    targetType === 'PACE' &&
+    metricType &&
+    metricType !== METRIC_TYPE.VMA &&
+    metricType !== METRIC_TYPE.PACE_THRESHOLD
+  ) {
+    return { value: null, min: null, max: null };
+  }
+
   // Helper to get metric value with fallback to defaults
   const getMetricValue = (type: string | null | undefined): number | null => {
     if (!type) return null;
