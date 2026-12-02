@@ -261,6 +261,34 @@ describe('club sessions (PostgreSQL)', () => {
     });
   });
 
+  it('keeps the sessions of a member who lost the zone when the coach changes the title or time', async () => {
+    const { clubId, coach, ana, groupId } = await setUp();
+    const { eventTemplateId } = await tempoTemplate(clubId, coach);
+    const anaTempo = await heartRateZone(ana.athleteId, 'Tempo');
+    const dto = { ...tempoSession(groupId, eventTemplateId), weekly: true };
+    const { clubSessionId } = await sessions.create(coach.session, clubId, dto);
+    await prisma.trainingZone.update({
+      where: { trainingZoneId: anaTempo.trainingZoneId },
+      data: { name: 'Threshold' },
+    });
+
+    await sessions.update(coach.session, clubId, clubSessionId, {
+      ...dto,
+      title: 'Tempo Thursday',
+      startTime: '18:00',
+    });
+
+    const anas = await eventsOf(ana.athleteId);
+    expect(anas).toHaveLength(5);
+    expect(anas.every((e) => e.name === 'Tempo Thursday')).toBe(true);
+    expect(anas.map((e) => formatZoned(e.startDate, TZ).slice(11, 16))).toEqual(
+      Array(5).fill('18:00'),
+    );
+    expect(sendPushNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: ana.userId }),
+    );
+  });
+
   it('falls weekly from its first day, without called-off days', () => {
     expect(
       occurrenceDays(

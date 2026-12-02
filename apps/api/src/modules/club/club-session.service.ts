@@ -261,8 +261,13 @@ export class ClubSessionService {
         timeZone: validTimeZone(dto.timeZone),
       },
     });
-    // The coming occurrences are made again from the new session
-    const informed = await this.removeUpcoming(clubSessionId);
+    // Made again, the occurrences of a member who now lacks a target would
+    // be lost: theirs are only moved
+    const kept = workoutChanged
+      ? new Set<number>()
+      : await this.lackingTargets(clubSessionId);
+    const informed = await this.removeUpcoming(clubSessionId, undefined, kept);
+    await this.retime(clubSessionId, kept, before.timeZone);
     await this.materialize(clubSessionId);
     await this.notify(informed, 'changed', before, dayOf(before.firstDate));
     return this.describe(clubSessionId);
@@ -327,7 +332,11 @@ export class ClubSessionService {
    * Deletes the occurrences still to do, from today or of one day, and
    * says who had them.
    */
-  private async removeUpcoming(clubSessionId: number, onlyDay?: string) {
+  private async removeUpcoming(
+    clubSessionId: number,
+    onlyDay?: string,
+    keptAthletes: ReadonlySet<number> = new Set(),
+  ) {
     const session = await this.prisma.clubSession.findUniqueOrThrow({
       where: { clubSessionId },
       select: { timeZone: true },
@@ -344,6 +353,7 @@ export class ClubSessionService {
       },
       select: {
         eventId: true,
+        athleteId: true,
         startDate: true,
         training: { select: { relatedActivityId: true } },
         athlete: {
@@ -354,7 +364,9 @@ export class ClubSessionService {
     const informed = new Map<number, { language: string; date: string }>();
     for (const event of events) {
       if (event.training?.relatedActivityId) continue; // done: history now
-      await this.eventService.removeEvent(event.eventId, { notify: false });
+      if (!event.athleteId || !keptAthletes.has(event.athleteId)) {
+        await this.eventService.removeEvent(event.eventId, { notify: false });
+      }
       if (event.athlete) {
         informed.set(event.athlete.user.userId, {
           language: event.athlete.user.language,
@@ -496,6 +508,75 @@ export class ClubSessionService {
       }
     }
     return created.length;
+  }
+
+  /** The session's athletes whose steps no longer resolve */
+  private async lackingTargets(clubSessionId: number): Promise<Set<number>> {
+    const session = await this.prisma.clubSession.findUniqueOrThrow({
+      where: { clubSessionId },
+      include: {
+        template: { include: { event: { include: SOURCE_INCLUDE } } },
+      },
+    });
+    const athleteIds = (await this.recipients(session)).map(
+      ({ athleteId }) => athleteId,
+    );
+    const stepsFor = await this.stepsByAthlete(
+      clubSessionId,
+      session.template?.event as SourceEvent | null | undefined,
+      athleteIds,
+    );
+    return new Set(athleteIds.filter((id) => !stepsFor.has(id)));
+  }
+
+  /** Gives these athletes' coming occurrences the session's title and time */
+  private async retime(
+    clubSessionId: number,
+    athleteIds: ReadonlySet<number>,
+    previousTimeZone: string,
+  ) {
+    if (!athleteIds.size) return;
+    const session = await this.prisma.clubSession.findUniqueOrThrow({
+      where: { clubSessionId },
+    });
+    const today = localDay(new Date(), previousTimeZone);
+    const events = await this.prisma.event.findMany({
+      where: {
+        clubSessionId,
+        athleteId: { in: [...athleteIds] },
+        startDate: { gte: startOfZonedDay(today, previousTimeZone) },
+      },
+      select: {
+        eventId: true,
+        startDate: true,
+        training: { select: { relatedActivityId: true } },
+      },
+    });
+    const moved: number[] = [];
+    for (const event of events) {
+      if (event.training?.relatedActivityId) continue;
+      const startDate = zonedInstant(
+        localDay(event.startDate, previousTimeZone),
+        session.startTime,
+        session.timeZone,
+      );
+      await this.prisma.event.update({
+        where: { eventId: event.eventId },
+        data: {
+          name: session.title,
+          startDate,
+          endDate: new Date(
+            startDate.getTime() + session.durationMinutes * 60_000,
+          ),
+        },
+      });
+      moved.push(event.eventId);
+    }
+    if (moved.length) {
+      this.eventBulkService.afterChange(
+        await this.eventBulkService.reload(moved),
+      );
+    }
   }
 
   /**
