@@ -50,9 +50,9 @@ function setup(overrides: Record<string, string | boolean> = {}) {
   return { service, auth, tokens };
 }
 
-async function signIn(service: OidcService) {
+async function signIn(service: OidcService, invitationToken = 'invite') {
   const { url, cookie } = await service.start({
-    invitationToken: 'invite',
+    invitationToken,
     language: 'FR',
   });
   const callback = new URL(service.redirectUri);
@@ -118,6 +118,17 @@ describe('OidcService', () => {
     expect(auth.providerAccount).toHaveBeenCalledWith(expect.anything(), {
       autoProvision: true,
     });
+  });
+
+  it('does not refuse an unusable invitation with auto-provisioning', async () => {
+    const { service, auth } = setup({ OIDC_AUTO_PROVISION: true });
+    expect((await signIn(service, 'spent')).result).toEqual({
+      code: 'one-time',
+    });
+    expect(auth.providerAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ invitationToken: 'spent' }),
+      { autoProvision: true },
+    );
   });
 
   it('refuses an address the provider did not verify, even with auto-provisioning', async () => {
