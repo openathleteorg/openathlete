@@ -1,3 +1,5 @@
+import { AxiosError, AxiosHeaders } from 'axios';
+
 import {
   StravaProviderService,
   hasStravaWriteScope,
@@ -94,5 +96,41 @@ describe('Strava connection and the activity description', () => {
     expect(hasStravaWriteScope('read activity:write')).toBe(true);
     expect(hasStravaWriteScope('read,activity:read_all')).toBe(false);
     expect(hasStravaWriteScope(null)).toBe(false);
+  });
+});
+
+describe('Strava webhook', () => {
+  it('skips an activity deleted before we read it', async () => {
+    const account = {
+      providerAccountId: 9,
+      importActivitiesEnabled: true,
+      athlete: { athleteId: 7, user: { userId: 1 } },
+    };
+    const prisma = {
+      providerAccount: { findFirst: jest.fn().mockResolvedValue(account) },
+      eventActivity: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new StravaProviderService(
+      prisma as never,
+      { get: jest.fn().mockReturnValue('') } as never,
+      {} as never,
+    );
+    jest.spyOn(service as never, 'makeAuthenticatedRequest').mockRejectedValue(
+      new AxiosError('gone', '404', undefined, undefined, {
+        status: 404,
+        statusText: '',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+        data: {},
+      }) as never,
+    );
+
+    await expect(
+      service.handleWebhook({
+        object_id: 123456,
+        owner_id: 42,
+        aspect_type: 'create',
+      }),
+    ).resolves.toBeUndefined();
   });
 });
