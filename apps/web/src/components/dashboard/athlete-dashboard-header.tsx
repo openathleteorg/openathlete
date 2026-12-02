@@ -1,6 +1,9 @@
 import { useGetUpcomingCompetitionsQuery } from '@/api/event';
 import { AthleteMetric, useGetMetricsQuery } from '@/api/metric';
-import { useTrainingLoadMetrics } from '@/api/training-load';
+import {
+  useTrainingLoadHistoryQuery,
+  useTrainingLoadMetrics,
+} from '@/api/training-load';
 import { TrainingLoadCalculationType } from '@/api/training-load/training-load.api';
 import { CompetitionPriorityBadge } from '@/components/calendar/competition-priority-badge';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
@@ -27,6 +30,15 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
+import {
+  CTL_LOOKBACK_MONTHS,
+  atlStatusLabel,
+  atlStatusTextClass,
+  ctlStatusLabel,
+  ctlStatusTextClass,
+  getAtlStatus,
+  getCtlStatus,
+} from '@/utils/training-load-status';
 import { Calendar } from 'lucide-react';
 import { useMemo } from 'react';
 
@@ -68,6 +80,33 @@ export function AthleteDashboardHeader({
   // Get training load metrics
   const { data: trainingLoadMetrics, isLoading: isLoadingTrainingLoad } =
     useTrainingLoadMetrics(TrainingLoadCalculationType.TRIMP, today, athleteId);
+
+  // The athlete's own last twelve months, to read the CTL against
+  const historyStart = useMemo(() => {
+    const start = new Date(today);
+    start.setMonth(start.getMonth() - CTL_LOOKBACK_MONTHS);
+    return start;
+  }, [today]);
+
+  const { data: ctlHistory } = useTrainingLoadHistoryQuery(
+    TrainingLoadCalculationType.TRIMP,
+    historyStart,
+    today,
+    athleteId,
+    Boolean(trainingLoadMetrics) && !isMobile,
+  );
+
+  const ctlStatus = useMemo(
+    () =>
+      trainingLoadMetrics && ctlHistory
+        ? getCtlStatus(trainingLoadMetrics.ctl, ctlHistory)
+        : null,
+    [trainingLoadMetrics, ctlHistory],
+  );
+
+  const atlStatus = trainingLoadMetrics
+    ? getAtlStatus(trainingLoadMetrics.atl, trainingLoadMetrics.ctl)
+    : null;
 
   // Get all metrics to find recent updates
   const { data: allMetrics = [], isLoading: isLoadingMetrics } =
@@ -195,10 +234,22 @@ export function AthleteDashboardHeader({
                   <MetricTile
                     label="CTL"
                     value={Math.round(trainingLoadMetrics.ctl)}
+                    valueClassName={
+                      ctlStatus ? ctlStatusTextClass[ctlStatus] : undefined
+                    }
+                    caption={
+                      ctlStatus ? ctlStatusLabel[ctlStatus]() : undefined
+                    }
                   />
                   <MetricTile
                     label="ATL"
                     value={Math.round(trainingLoadMetrics.atl)}
+                    valueClassName={
+                      atlStatus ? atlStatusTextClass[atlStatus] : undefined
+                    }
+                    caption={
+                      atlStatus ? atlStatusLabel[atlStatus]() : undefined
+                    }
                   />
                   <MetricTile
                     label="TSB"

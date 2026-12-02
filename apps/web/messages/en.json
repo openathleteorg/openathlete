@@ -3473,5 +3473,11 @@
   "lab_teaser_progress": "{change}% over a year, your strongest progress",
   "feature_locked_title": "{name} · Supporter",
   "oauth_return_to_app_message": "Connection authorized. Head back to the OpenAthlete app to finish.",
-  "oauth_return_to_app_button": "Open OpenAthlete"
+  "oauth_return_to_app_button": "Open OpenAthlete",
+  "ctl_status_below_usual": "Below usual",
+  "ctl_status_mid_range": "Mid-range",
+  "ctl_status_near_high": "Near yearly high",
+  "atl_status_below_ctl": "Below CTL",
+  "atl_status_in_line": "In line",
+  "atl_status_above_ctl": "Above CTL"
 }

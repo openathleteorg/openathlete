@@ -90,6 +90,39 @@ export const useTrainingLoadMetrics = (
     ],
   });
 
+/**
+ * Day by day CTL / ATL / TSB of a range. `enabled` is its own argument, as in
+ * `useWeeklyLoadSummaryQuery`.
+ */
+export const useTrainingLoadHistoryQuery = (
+  calculationType: TrainingLoadCalculationType,
+  startDate: Date,
+  endDate: Date,
+  athleteId?: number,
+  enabled?: boolean,
+  opt?: QueryOptions<
+    Awaited<ReturnType<typeof TrainingLoadAPI.getTrainingLoadHistory>>
+  >,
+) =>
+  useQuery({
+    ...opt,
+    enabled: enabled ?? true,
+    queryFn: () =>
+      TrainingLoadAPI.getTrainingLoadHistory(
+        calculationType,
+        startDate,
+        endDate,
+        athleteId,
+      ),
+    queryKey: [
+      trainingLoadKeys.getTrainingLoadHistory,
+      calculationType,
+      startDate.toISOString(),
+      endDate.toISOString(),
+      athleteId,
+    ],
+  });
+
 export const useWeeklyLoadSummaryQuery = (
   startDate?: Date,
   endDate?: Date,
