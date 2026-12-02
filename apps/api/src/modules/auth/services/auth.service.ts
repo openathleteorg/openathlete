@@ -110,10 +110,16 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string): Promise<AuthResponseDto> {
-    const payload = verify(
-      refreshToken,
-      this.configService.getOrThrow('JWT_SECRET_KEY'),
-    ) as JwtPayload & Partial<{ userId: number }>;
+    let payload: JwtPayload & Partial<{ userId: number }>;
+    try {
+      payload = verify(
+        refreshToken,
+        this.configService.getOrThrow('JWT_SECRET_KEY'),
+      ) as JwtPayload & Partial<{ userId: number }>;
+    } catch {
+      // Expired or forged: a 401 signs the app out, a 500 would keep it waiting
+      throw new UnauthorizedException();
+    }
     if (!payload.userId) throw new UnauthorizedException();
     const user = await this.prisma.user.findFirst({
       where: {
