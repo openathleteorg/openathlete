@@ -955,16 +955,17 @@ export class ProviderOAuthController {
     const mode = request.query['hub.mode'];
     const token = request.query['hub.verify_token'];
     const challenge = request.query['hub.challenge'];
-    this.logger.log(
-      `Strava webhook verification: mode=${mode}, token=${token}, challenge=${challenge}, STRAVA_WEBHOOK_TOKEN=${this.configService.get('STRAVA_WEBHOOK_TOKEN')}`,
-    );
-
     const verifyToken = this.configService.get('STRAVA_WEBHOOK_TOKEN');
-    if (mode === 'subscribe' && token === verifyToken) {
+    // Without a token set, any caller would pass: refuse instead
+    const verified =
+      mode === 'subscribe' && !!verifyToken && token === verifyToken;
+    this.logger.log(
+      `Strava webhook verification ${verified ? 'accepted' : 'refused'} (mode=${mode})`,
+    );
+    if (verified) {
       return response.status(200).send({ 'hub.challenge': challenge });
-    } else {
-      return response.sendStatus(403);
     }
+    return response.sendStatus(403);
   }
 
   /**
