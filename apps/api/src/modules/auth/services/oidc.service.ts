@@ -52,8 +52,8 @@ const openIdClient = () => (library ??= import('openid-client'));
  * Sign-in through the instance's OpenID Connect provider (Authentik,
  * Keycloak, Authelia...): authorization code with PKCE, run by the API. The
  * provider's verified address names the account, created on first sign-in
- * within the sign-up mode; the web app then exchanges a one-time code for
- * its session.
+ * within the sign-up mode unless OIDC_AUTO_PROVISION; the web app then
+ * exchanges a one-time code for its session.
  */
 @Injectable()
 export class OidcService {
@@ -196,21 +196,26 @@ export class OidcService {
     }
 
     try {
-      const user = await this.auth.providerAccount({
-        email,
-        name: typeof claims.name === 'string' ? claims.name : undefined,
-        firstName:
-          typeof claims.given_name === 'string' ? claims.given_name : undefined,
-        lastName:
-          typeof claims.family_name === 'string'
-            ? claims.family_name
-            : undefined,
-        invitationToken: pending.invitationToken,
-        coachInvitationToken: pending.coachInvitationToken,
-        clubJoinToken: pending.clubJoinToken,
-        language: pending.language,
-        unitSystem: pending.unitSystem,
-      });
+      const user = await this.auth.providerAccount(
+        {
+          email,
+          name: typeof claims.name === 'string' ? claims.name : undefined,
+          firstName:
+            typeof claims.given_name === 'string'
+              ? claims.given_name
+              : undefined,
+          lastName:
+            typeof claims.family_name === 'string'
+              ? claims.family_name
+              : undefined,
+          invitationToken: pending.invitationToken,
+          coachInvitationToken: pending.coachInvitationToken,
+          clubJoinToken: pending.clubJoinToken,
+          language: pending.language,
+          unitSystem: pending.unitSystem,
+        },
+        { autoProvision: this.config.get('OIDC_AUTO_PROVISION') },
+      );
       const { token } = await this.tokens.createToken(
         { userId: user.userId },
         TokenType.OIDC_LOGIN,

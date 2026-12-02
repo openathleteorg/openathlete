@@ -137,6 +137,25 @@ describe('sign-up mode', () => {
     });
   });
 
+  it('lets OpenID Connect auto-provisioning create an account whatever the mode', async () => {
+    for (const mode of ['invite', 'closed']) {
+      const { signUp, prisma } = setup({ SIGNUP_MODE: mode });
+      await expect(
+        signUp({}, { emailFromProvider: true, autoProvision: true }),
+      ).resolves.toEqual({ userId: 42 });
+      expect(prisma.user.count).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps SIGNUP_MODE on local sign-ups when OIDC_AUTO_PROVISION is on', async () => {
+    const { signUp, prisma } = setup({
+      SIGNUP_MODE: 'invite',
+      OIDC_AUTO_PROVISION: 'true',
+    });
+    await expect(signUp()).rejects.toThrow('SIGNUP_INVITE_ONLY');
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
   it('lets in someone a club invited, with its link or a personal invitation', async () => {
     const { signUp } = setup({ SIGNUP_MODE: 'invite' });
     await expect(signUp({ clubJoinToken: 'unknown-link' })).rejects.toThrow(

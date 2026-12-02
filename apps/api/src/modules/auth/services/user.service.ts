@@ -209,7 +209,7 @@ export class UserService {
   };
 
   /**
-   * Applies SIGNUP_MODE to a new account, by password or by Google. The
+   * Applies SIGNUP_MODE to a new account, by password or by a provider. The
    * first account of an instance is always allowed: it is its
    * administrator's.
    */
@@ -286,13 +286,20 @@ export class UserService {
       emailNews,
       unitSystem,
     }: CreateAccountDto,
-    { emailFromProvider = false }: { emailFromProvider?: boolean } = {},
+    {
+      emailFromProvider = false,
+      autoProvision = false,
+    }: { emailFromProvider?: boolean; autoProvision?: boolean } = {},
   ) => {
-    await this.assertSignupAllowed(
-      invitationToken,
-      coachInvitationToken,
-      clubJoinToken,
-    );
+    // OIDC_AUTO_PROVISION: the OpenID Connect provider already decides who may
+    // sign in, so a first sign-in creates the account whatever SIGNUP_MODE
+    if (!autoProvision) {
+      await this.assertSignupAllowed(
+        invitationToken,
+        coachInvitationToken,
+        clubJoinToken,
+      );
+    }
     const normalizedEmail = email.toLowerCase();
     await this.assertInvitationsUsable(
       normalizedEmail,
