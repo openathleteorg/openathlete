@@ -56,14 +56,35 @@ export function callbackPathFromAppUrl(appUrl: string): string | null {
 }
 
 /**
+ * The sign-in route for the API's return after single sign-on
+ * (org.openathlete://auth/sso#code=...&state=...), or null. The fragment
+ * goes along: the code never reaches a server or the history.
+ */
+export function ssoPathFromAppUrl(appUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(appUrl);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== `${APP_URL_SCHEME}:`) return null;
+  if (`/${url.host}${url.pathname}`.replace(/\/$/, '') !== '/auth/sso') {
+    return null;
+  }
+  return `/auth/sso${url.hash}`;
+}
+
+/**
  * Opens the callback route when the web callback page hands a provider's
- * code back to the app, whether the app was running or relaunched for it.
+ * code back to the app, or the sign-in route when the API hands back a
+ * single sign-on, whether the app was running or relaunched for it.
  */
 export function listenForNativeOAuthReturn(
   navigate: (path: string) => void,
 ): () => void {
   const open = (appUrl: string | undefined) => {
-    const path = appUrl && callbackPathFromAppUrl(appUrl);
+    const path =
+      appUrl && (callbackPathFromAppUrl(appUrl) ?? ssoPathFromAppUrl(appUrl));
     if (!path) return;
     // Android cannot close a Custom Tab: bringing the app forward did
     Browser.close().catch(() => undefined);
