@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { StatisticsIntensityDto } from '@openathlete/shared';
 
-import { intensityRows } from './intensity-data';
+import { intensityRows, periodShares } from './intensity-data';
 
 const bucket = (
   period: string,
@@ -54,5 +54,29 @@ describe('intensityRows', () => {
     const [hours] = intensityRows([bucket('2026-11-16', 0, 0, 0)], 'hours');
     expect([shares.low, shares.middle, shares.high]).toEqual([0, 0, 0]);
     expect([hours.low, hours.middle, hours.high]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('periodShares', () => {
+  const dto = (buckets: StatisticsIntensityDto['buckets']) =>
+    ({ buckets }) as StatisticsIntensityDto;
+
+  it('weighs each week by its time, not by its own percentages', () => {
+    // 3 h all easy, then 1 h all high: 75 / 0 / 25, not the 50 / 0 / 50
+    // that the mean of the weekly shares would give
+    const { low, middle, high } = periodShares(
+      dto([
+        bucket('2026-11-02', 10800, 0, 0),
+        bucket('2026-11-09', 0, 0, 3600),
+      ]),
+    );
+    expect([low, middle, high]).toEqual([75, 0, 25]);
+  });
+
+  it('keeps an empty period at zero', () => {
+    const { low, middle, high } = periodShares(
+      dto([bucket('2026-11-16', 0, 0, 0)]),
+    );
+    expect([low, middle, high]).toEqual([0, 0, 0]);
   });
 });

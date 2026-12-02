@@ -46,3 +46,18 @@ export function intensityRows(
 ): IntensityRow[] {
   return buckets.map(unit === 'share' ? intensityShares : intensityHours);
 }
+
+/** Shares of a whole period, as bars of a chart would not line up */
+export function periodShares({ buckets }: StatisticsIntensityDto) {
+  return intensityShares(
+    buckets.reduce(
+      (sum, bucket) => ({
+        ...sum,
+        low: sum.low + bucket.low,
+        middle: sum.middle + bucket.middle,
+        high: sum.high + bucket.high,
+      }),
+      { ...buckets[0], low: 0, middle: 0, high: 0 },
+    ),
+  );
+}
