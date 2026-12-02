@@ -7,6 +7,15 @@ import {
 } from './invite-athletes.dto';
 
 describe('parseEmailList', () => {
+  it('refuses an overlong cell at once, without scanning it', () => {
+    const cell = `${'"'.repeat(50_000)}a@example.com`;
+    const started = Date.now();
+    const parsed = parseEmailList(`${cell} ok@example.com`);
+    expect(Date.now() - started).toBeLessThan(200);
+    expect(parsed.valid).toEqual(['ok@example.com']);
+    expect(parsed.invalid).toHaveLength(1);
+  });
+
   it('reads one address per line, or separated by commas, semicolons and spaces', () => {
     const parsed = parseEmailList(
       'a@example.com\nb@example.com, c@example.com; d@example.com e@example.com\r\nf@example.com',

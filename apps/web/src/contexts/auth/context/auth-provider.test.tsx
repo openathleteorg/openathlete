@@ -101,6 +101,15 @@ describe('auth start without a connection', () => {
     }
   });
 
+  it.each([429, 503])(
+    'lets a visitor without a session reach the app on a %i',
+    async (status) => {
+      api.getMe.mockRejectedValue(answered(status));
+      await start();
+      expect(text()).toBe('app');
+    },
+  );
+
   it('still treats an answered failure as signed out', async () => {
     api.getMe.mockRejectedValue(
       new AxiosError(
