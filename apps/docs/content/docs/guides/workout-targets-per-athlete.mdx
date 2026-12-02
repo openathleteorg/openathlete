@@ -32,8 +32,9 @@ or cycling FTP. An athlete without that value gets 190 bpm or 225 W.
 
 ## When an athlete lacks something
 
-If any athlete lacks what a target needs, nothing is created, for anyone. An
-athlete can lack:
+When a session is sent to an athlete from somewhere else, and any athlete
+lacks what a target needs, nothing is created, for anyone. An athlete can
+lack:
 
 - the metric of a percentage target, such as no FTP;
 - a zone with the name of a zone target, for the session's sport.
@@ -42,14 +43,20 @@ The error lists, for each athlete, what is missing. Add the metric or the
 zone in that athlete's settings, or rename their zone to match, and assign
 again.
 
-The same rule applies everywhere a session reaches an athlete:
+The same rule applies everywhere a session goes to another athlete:
 
 - using a template, and planning for several athletes;
 - training plans, and their import;
-- copying sessions, days or weeks;
+- copying a session or a workout to another athlete;
 - club sessions;
-- the MCP tools `plan_sessions` and `copy_sessions_to_athletes`
+- the MCP tool `copy_sessions_to_athletes`
   (see [AI agents](/docs/guides/ai-agents)).
+
+A session written in the athlete's own calendar is always saved: by the
+athlete, by their coach, through the MCP tool `plan_sessions`, or by an
+import from another platform. So are copies of a session, day or week to the
+same athlete. A target the athlete has no value for yet shows no range until
+they add it.
 
 For [club sessions](/docs/guides/clubs#weekly-club-sessions), saving the
 session is refused while a member lacks something. Later, the session is
