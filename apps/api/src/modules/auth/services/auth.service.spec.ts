@@ -1,3 +1,5 @@
+import { sign } from 'jsonwebtoken';
+
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
@@ -92,5 +94,22 @@ describe('AuthService.validateUser', () => {
 
     expect(error).toBeInstanceOf(UnauthorizedException);
     expect((error as Error).message).not.toContain('runner@example.com');
+  });
+});
+
+describe('AuthService.refresh', () => {
+  it('answers 401 to an expired or forged refresh token', async () => {
+    const { service } = setup();
+    const expired = sign(
+      { userId: 7, exp: Math.floor(Date.now() / 1000) - 60 },
+      'test-jwt-secret-at-least-32-characters-long',
+    );
+
+    await expect(service.refresh(expired)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    await expect(service.refresh('not-a-token')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
   });
 });
