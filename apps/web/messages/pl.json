@@ -3505,5 +3505,11 @@
     "statistics_intensity_pi_polarized": "Rozkład spolaryzowany (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Rozkład niespolaryzowany (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "Niezdefiniowany dla tego rozkładu",
-    "statistics_intensity_zones_note": "Trzy domeny intensywności odpowiadają modelowi trzystrefowemu: Z1 poniżej pierwszego progu, Z2 między dwoma progami, Z3 powyżej drugiego. Wskaźnik polaryzacji opiera się na Treff i in. (2019)."
+    "statistics_intensity_zones_note": "Trzy domeny intensywności odpowiadają modelowi trzystrefowemu: Z1 poniżej pierwszego progu, Z2 między dwoma progami, Z3 powyżej drugiego. Wskaźnik polaryzacji opiera się na Treff i in. (2019).",
+  "ctl_status_below_usual": "Poniżej normy",
+  "ctl_status_mid_range": "Średni zakres",
+  "ctl_status_near_high": "Blisko rocznego maksimum",
+  "atl_status_below_ctl": "Poniżej CTL",
+  "atl_status_in_line": "W normie",
+  "atl_status_above_ctl": "Powyżej CTL"
 }

@@ -3505,5 +3505,11 @@
     "statistics_intensity_pi_polarized": "Distribution polarisée (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Distribution non polarisée (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "Non défini pour cette distribution",
-    "statistics_intensity_zones_note": "Les trois domaines d'intensité correspondent au modèle à trois zones : Z1 sous le premier seuil, Z2 entre les deux seuils, Z3 au-dessus du second. L'indice de polarisation suit Treff et al. (2019)."
+    "statistics_intensity_zones_note": "Les trois domaines d'intensité correspondent au modèle à trois zones : Z1 sous le premier seuil, Z2 entre les deux seuils, Z3 au-dessus du second. L'indice de polarisation suit Treff et al. (2019).",
+  "ctl_status_below_usual": "Sous l'habituel",
+  "ctl_status_mid_range": "Niveau moyen",
+  "ctl_status_near_high": "Proche du pic annuel",
+  "atl_status_below_ctl": "Sous le CTL",
+  "atl_status_in_line": "En ligne",
+  "atl_status_above_ctl": "Au-dessus du CTL"
 }
