@@ -238,7 +238,7 @@ The `https` profile runs Caddy with automatic certificates (see the quick start)
 | ---------------- | ---------------------------------------------------------------------------- |
 | `open` (default) | Anyone who reaches the instance                                              |
 | `invite`         | Only people a coach or athlete invited, through the link of their invitation |
-| `closed`         | Nobody                                                                       |
+| `closed`         | Nobody, except OIDC sign-ins when `OIDC_AUTO_PROVISION=true`                 |
 
 The first account of the instance is always allowed: it is yours. The install script sets `invite` when it sets up a public domain. Existing accounts keep signing in whatever the mode.
 

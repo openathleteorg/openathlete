@@ -361,7 +361,7 @@ export const ApiEnvSchema = z
       .enum(['open', 'invite', 'closed'])
       .default('open')
       .describe(
-        'open: anyone can sign up; invite: only with an invitation from a coach or athlete; closed: nobody, except the first account of the instance',
+        'open: anyone can sign up; invite: only with an invitation from a coach or athlete; closed: nobody, except the first account of the instance and OIDC sign-ins when OIDC_AUTO_PROVISION=true',
       ),
 
     // Where the hosted instance hears about new accounts (optional)

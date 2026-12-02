@@ -209,9 +209,10 @@ export class UserService {
   };
 
   /**
-   * Applies SIGNUP_MODE to a new account, by password or by a provider. The
-   * first account of an instance is always allowed: it is its
-   * administrator's.
+   * Applies SIGNUP_MODE to a new account, by password or by a provider that
+   * follows it (Google or Apple through Firebase). OIDC accounts
+   * auto-provisioned with OIDC_AUTO_PROVISION skip this check. The first
+   * account of an instance is always allowed: it is its administrator's.
    */
   private async assertSignupAllowed(
     invitationToken?: string,
