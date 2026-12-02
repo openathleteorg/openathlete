@@ -240,7 +240,11 @@ export class ClubSessionService {
     await this.requireCoach(user.userId, clubId);
     const before = await this.requireSession(clubId, clubSessionId);
     await this.validate(clubId, dto);
-    await this.requireTargets(clubId, dto);
+    // A new title or time must not wait for every member's zones
+    const workoutChanged =
+      (dto.templateId ?? null) !== before.templateId ||
+      (dto.groupId ?? null) !== before.groupId;
+    if (workoutChanged) await this.requireTargets(clubId, dto);
     await this.prisma.clubSession.update({
       where: { clubSessionId },
       data: {

@@ -160,8 +160,13 @@ describe('ClubSessionService', () => {
     expect(prisma.event.create).not.toHaveBeenCalled();
   });
 
-  it('refuses the same on update', async () => {
+  it('refuses the same on update, when the workout changes', async () => {
     const prisma = fakePrisma();
+    prisma.clubSession.findFirst.mockResolvedValueOnce({
+      clubSessionId: 9,
+      templateId: 4,
+      groupId: null,
+    } as never);
 
     const refusal = await service(prisma)
       .update(coach, CLUB, 9, dto as never)
@@ -169,6 +174,28 @@ describe('ClubSessionService', () => {
 
     expect(refusal).toBeInstanceOf(MissingAthleteTargetsException);
     expect(prisma.clubSession.update).not.toHaveBeenCalled();
+  });
+
+  it('lets the coach change the title or time while a member lacks a target', async () => {
+    const prisma = fakePrisma();
+    prisma.clubSession.findFirst.mockResolvedValueOnce({
+      clubSessionId: 9,
+      templateId: 5,
+      groupId: null,
+    } as never);
+    // Stops the update once written: what follows is covered elsewhere
+    const written = new Error('written');
+    prisma.clubSession.update.mockRejectedValueOnce(written);
+
+    const outcome = await service(prisma)
+      .update(coach, CLUB, 9, {
+        ...dto,
+        title: 'Evening track',
+        startTime: '19:00',
+      } as never)
+      .catch((error: unknown) => error);
+
+    expect(outcome).toBe(written);
   });
 
   it('materializes for the others and logs who it skips, without names', async () => {
