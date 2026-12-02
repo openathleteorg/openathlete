@@ -16,6 +16,7 @@ const MAX_REDIRECT_URIS = 10;
 
 const SECRET_METHODS = ['client_secret_post', 'client_secret_basic'];
 const AUTH_METHODS = ['none', ...SECRET_METHODS];
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 export type ClientRegistration = {
   client_id: string;
@@ -46,7 +47,7 @@ export function isAllowedRedirectUri(value: string): boolean {
   if (url.hash) return false;
   if (url.protocol === 'https:') return true;
   if (url.protocol === 'http:') {
-    return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    return LOOPBACK_HOSTS.includes(url.hostname);
   }
   const scheme = url.protocol.slice(0, -1);
   return (
@@ -62,6 +63,49 @@ export function isAllowedRedirectUri(value: string): boolean {
       'wss',
     ].includes(scheme)
   );
+}
+
+/**
+ * Whether the redirect URI of an authorization request is one the client
+ * registered. A loopback http URI matches on any port, since local apps such
+ * as Claude Code listen on a port the system picks at run time (RFC 8252,
+ * section 7.3); every other URI must match exactly.
+ */
+export function isRegisteredRedirectUri(
+  registered: readonly string[],
+  requested: string,
+): boolean {
+  if (registered.includes(requested)) return true;
+  let url: URL;
+  try {
+    url = new URL(requested);
+  } catch {
+    return false;
+  }
+  if (
+    url.protocol !== 'http:' ||
+    !LOOPBACK_HOSTS.includes(url.hostname) ||
+    url.hash ||
+    url.username ||
+    url.password
+  ) {
+    return false;
+  }
+  return registered.some((value) => {
+    try {
+      const candidate = new URL(value);
+      return (
+        candidate.protocol === 'http:' &&
+        candidate.hostname === url.hostname &&
+        candidate.pathname === url.pathname &&
+        candidate.search === url.search &&
+        !candidate.username &&
+        !candidate.password
+      );
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** A URL a client gives about itself, kept only when it is a web page */

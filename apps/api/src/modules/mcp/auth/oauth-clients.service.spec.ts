@@ -6,6 +6,7 @@ import {
   OAuthClientsService,
   isAllowedRedirectUri,
   isMetadataDocumentUrl,
+  isRegisteredRedirectUri,
 } from './oauth-clients.service';
 import { fetchPublicJson } from './public-fetch';
 import { parseScopes } from './scopes';
@@ -71,6 +72,37 @@ describe('OAuth clients', () => {
       'not a url',
     ]) {
       expect(isAllowedRedirectUri(uri)).toBe(false);
+    }
+  });
+
+  it('matches loopback redirect URIs on any port, others exactly', () => {
+    // Claude Code's metadata document registers its callbacks without a port
+    const registered = [
+      'http://localhost/callback',
+      'http://127.0.0.1/callback',
+      'https://agent.example/cb',
+      'cursor://anysphere.cursor-mcp/oauth/callback',
+    ];
+    for (const uri of [
+      'http://localhost:60355/callback',
+      'http://127.0.0.1:4567/callback',
+      'http://localhost/callback',
+      'https://agent.example/cb',
+      'cursor://anysphere.cursor-mcp/oauth/callback',
+    ]) {
+      expect(isRegisteredRedirectUri(registered, uri)).toBe(true);
+    }
+    for (const uri of [
+      'http://localhost:60355/other',
+      'http://localhost:60355/callback?next=1',
+      'http://localhost:60355/callback#token',
+      'http://user@localhost:60355/callback',
+      'http://[::1]:60355/callback',
+      'https://localhost:60355/callback',
+      'https://agent.example:8443/cb',
+      'not a url',
+    ]) {
+      expect(isRegisteredRedirectUri(registered, uri)).toBe(false);
     }
   });
 
