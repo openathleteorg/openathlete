@@ -17,11 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../ui/chart';
 import { SkeletonChart } from '../ui/skeleton';
 import { IntensityAnalysisSection } from './intensity-analysis';
-import {
-  IntensityUnit,
-  intensityRows,
-  periodShares,
-} from './intensity-data';
+import { IntensityUnit, intensityRows, periodShares } from './intensity-data';
 import { MetricInfo } from './metric-info';
 import { StatChart } from './stat-chart';
 import { bucketLabel, bucketTick } from './stat-chart-format';

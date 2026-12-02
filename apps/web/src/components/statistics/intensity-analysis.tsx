@@ -1,8 +1,9 @@
 import { useStatisticsIntensityQuery } from '@/api/statistics';
 import { m } from '@/paraglide/messages';
-import { SPORT_TYPE, SportGroup } from '@openathlete/shared';
 import { subWeeks } from 'date-fns';
 import { useMemo, useState } from 'react';
+
+import { SPORT_TYPE, SportGroup } from '@openathlete/shared';
 
 import { Card, CardContent } from '../ui/card';
 import { SkeletonChart } from '../ui/skeleton';

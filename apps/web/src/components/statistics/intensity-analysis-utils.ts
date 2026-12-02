@@ -1,10 +1,10 @@
-import type { IntensityRow } from './intensity-data';
 import type {
   IntensityAnalysis,
   IntensityModel,
   PolarizationClassification,
   ZoneDistribution,
 } from './intensity-analysis.types';
+import type { IntensityRow } from './intensity-data';
 
 /**
  * A distribution is valid when its three shares are finite, within 0-100
@@ -104,9 +104,8 @@ export function classifyDistribution({
   if (
     z1 > z3 &&
     z3 > z2 &&
-    classifyByPolarizationIndex(
-      calculatePolarizationIndex({ z1, z2, z3 }),
-    ) === 'POLARIZED'
+    classifyByPolarizationIndex(calculatePolarizationIndex({ z1, z2, z3 })) ===
+      'POLARIZED'
   ) {
     return 'POLARIZED';
   }

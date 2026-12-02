@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  REFERENCE_DISTRIBUTIONS,
   analyzeIntensity,
   calculatePolarizationIndex,
   classifyByPolarizationIndex,
   classifyDistribution,
   getDistributionDifference,
   isValidDistribution,
-  REFERENCE_DISTRIBUTIONS,
 } from './intensity-analysis-utils';
 
 describe('isValidDistribution', () => {
@@ -56,7 +56,9 @@ describe('calculatePolarizationIndex', () => {
     expect(calculatePolarizationIndex({ z1: 10, z2: 20, z3: 70 })).toBeNull();
   });
   it('is computed when Z3 equals Z1', () => {
-    expect(calculatePolarizationIndex({ z1: 50, z2: 0, z3: 50 })).not.toBeNull();
+    expect(
+      calculatePolarizationIndex({ z1: 50, z2: 0, z3: 50 }),
+    ).not.toBeNull();
   });
   it('is not computed when Eq. 2 is outside its domain', () => {
     expect(calculatePolarizationIndex({ z1: 99, z2: 0, z3: 1 })).toBeNull();

@@ -65,7 +65,10 @@ describe('periodShares', () => {
     // 3 h all easy, then 1 h all high: 75 / 0 / 25, not the 50 / 0 / 50
     // that the mean of the weekly shares would give
     const { low, middle, high } = periodShares(
-      dto([bucket('2026-11-02', 10800, 0, 0), bucket('2026-11-09', 0, 0, 3600)]),
+      dto([
+        bucket('2026-11-02', 10800, 0, 0),
+        bucket('2026-11-09', 0, 0, 3600),
+      ]),
     );
     expect([low, middle, high]).toEqual([75, 0, 25]);
   });

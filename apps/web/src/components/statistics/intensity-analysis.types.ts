@@ -6,19 +6,13 @@ export interface ZoneDistribution {
 }
 
 export type IntensityModel =
-  | 'POLARIZED'
-  | 'PYRAMIDAL'
-  | 'THRESHOLD'
-  | 'INVERTED_PYRAMIDAL'
-  | 'MIXED';
+  'POLARIZED' | 'PYRAMIDAL' | 'THRESHOLD' | 'INVERTED_PYRAMIDAL' | 'MIXED';
 
 /** Analysis windows offered to the athlete, in weeks */
 export type IntensityPeriod = 4 | 8 | 12;
 
 export type PolarizationClassification =
-  | 'POLARIZED'
-  | 'NON_POLARIZED'
-  | 'UNDEFINED';
+  'POLARIZED' | 'NON_POLARIZED' | 'UNDEFINED';
 
 export interface IntensityAnalysis {
   distribution: ZoneDistribution;
