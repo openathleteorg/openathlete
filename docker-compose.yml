@@ -88,6 +88,8 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       OIDC_NAME: ${OIDC_NAME:-}
+      # Create the account on a first sign-in whatever SIGNUP_MODE
+      OIDC_AUTO_PROVISION: ${OIDC_AUTO_PROVISION:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
 

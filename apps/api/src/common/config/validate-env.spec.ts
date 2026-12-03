@@ -36,6 +36,21 @@ describe('validateEnv', () => {
     expect(validateEnv({ ...required, ENV: 'preview' }).ENV).toBe('preview');
   });
 
+  it('creates OpenID Connect accounts only when explicitly asked', () => {
+    expect(validateEnv(required).OIDC_AUTO_PROVISION).toBe(false);
+    expect(
+      validateEnv({ ...required, OIDC_AUTO_PROVISION: '' }).OIDC_AUTO_PROVISION,
+    ).toBe(false);
+    expect(
+      validateEnv({ ...required, OIDC_AUTO_PROVISION: 'false' })
+        .OIDC_AUTO_PROVISION,
+    ).toBe(false);
+    expect(
+      validateEnv({ ...required, OIDC_AUTO_PROVISION: 'true' })
+        .OIDC_AUTO_PROVISION,
+    ).toBe(true);
+  });
+
   it('still rejects invalid non-empty values', () => {
     expect(() =>
       validateEnv({ ...required, GARMIN_REDIRECT_URI: 'not a url' }),

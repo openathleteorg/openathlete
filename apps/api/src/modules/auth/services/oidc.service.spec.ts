@@ -21,16 +21,17 @@ jest.mock('openid-client', () => ({
     authorizationCodeGrant(...args),
 }));
 
-const env: Record<string, string> = {
+const env: Record<string, string | boolean> = {
   OIDC_ISSUER: 'https://idp.example.org',
   OIDC_CLIENT_ID: 'openathlete',
   OIDC_CLIENT_SECRET: 'secret',
+  OIDC_AUTO_PROVISION: false,
   JWT_SECRET_KEY: 'test-jwt-secret-at-least-32-characters-long',
   API_PUBLIC_URL: 'https://api.example.org',
   APP_URL: 'https://app.example.org',
 };
 
-function setup() {
+function setup(overrides: Record<string, string | boolean> = {}) {
   const auth = {
     providerAccount: jest
       .fn()
@@ -42,16 +43,16 @@ function setup() {
     consumeToken: jest.fn(),
   };
   const service = new OidcService(
-    { get: (key: string) => env[key] } as never,
+    { get: (key: string) => ({ ...env, ...overrides })[key] } as never,
     auth as never,
     tokens as never,
   );
   return { service, auth, tokens };
 }
 
-async function signIn(service: OidcService) {
+async function signIn(service: OidcService, invitationToken = 'invite') {
   const { url, cookie } = await service.start({
-    invitationToken: 'invite',
+    invitationToken,
     language: 'FR',
   });
   const callback = new URL(service.redirectUri);
@@ -103,6 +104,7 @@ describe('OidcService', () => {
         invitationToken: 'invite',
         language: 'FR',
       }),
+      { autoProvision: false },
     );
     expect(tokens.createToken).toHaveBeenCalledWith(
       { userId: 3 },
@@ -110,9 +112,28 @@ describe('OidcService', () => {
     );
   });
 
-  it('refuses an address the provider did not verify', async () => {
+  it('lets the provider decide who may sign in with auto-provisioning', async () => {
+    const { service, auth } = setup({ OIDC_AUTO_PROVISION: true });
+    await signIn(service);
+    expect(auth.providerAccount).toHaveBeenCalledWith(expect.anything(), {
+      autoProvision: true,
+    });
+  });
+
+  it('does not refuse an unusable invitation with auto-provisioning', async () => {
+    const { service, auth } = setup({ OIDC_AUTO_PROVISION: true });
+    expect((await signIn(service, 'spent')).result).toEqual({
+      code: 'one-time',
+    });
+    expect(auth.providerAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ invitationToken: 'spent' }),
+      { autoProvision: true },
+    );
+  });
+
+  it('refuses an address the provider did not verify, even with auto-provisioning', async () => {
     claims.mockReturnValue({ email: 'ana@example.com', email_verified: false });
-    const { service, auth } = setup();
+    const { service, auth } = setup({ OIDC_AUTO_PROVISION: true });
     expect((await signIn(service)).result).toEqual({
       error: 'email_unverified',
     });

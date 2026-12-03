@@ -209,9 +209,10 @@ export class UserService {
   };
 
   /**
-   * Applies SIGNUP_MODE to a new account, by password or by Google. The
-   * first account of an instance is always allowed: it is its
-   * administrator's.
+   * Applies SIGNUP_MODE to a new account, by password or by a provider that
+   * follows it (Google or Apple through Firebase). OIDC accounts
+   * auto-provisioned with OIDC_AUTO_PROVISION skip this check. The first
+   * account of an instance is always allowed: it is its administrator's.
    */
   private async assertSignupAllowed(
     invitationToken?: string,
@@ -286,19 +287,27 @@ export class UserService {
       emailNews,
       unitSystem,
     }: CreateAccountDto,
-    { emailFromProvider = false }: { emailFromProvider?: boolean } = {},
+    {
+      emailFromProvider = false,
+      autoProvision = false,
+    }: { emailFromProvider?: boolean; autoProvision?: boolean } = {},
   ) => {
-    await this.assertSignupAllowed(
-      invitationToken,
-      coachInvitationToken,
-      clubJoinToken,
-    );
+    // OIDC_AUTO_PROVISION: the OpenID Connect provider already decides who may
+    // sign in, so a first sign-in creates the account whatever SIGNUP_MODE and
+    // ignores any invitation token it came with.
     const normalizedEmail = email.toLowerCase();
-    await this.assertInvitationsUsable(
-      normalizedEmail,
-      { invitationToken, coachInvitationToken },
-      emailFromProvider,
-    );
+    if (!autoProvision) {
+      await this.assertSignupAllowed(
+        invitationToken,
+        coachInvitationToken,
+        clubJoinToken,
+      );
+      await this.assertInvitationsUsable(
+        normalizedEmail,
+        { invitationToken, coachInvitationToken },
+        emailFromProvider,
+      );
+    }
     const hashedPassword = await this.hashPassword(password);
 
     if (!hashedPassword) {
@@ -405,14 +414,14 @@ export class UserService {
         throw error;
       });
 
-    if (invitationToken) {
+    if (!autoProvision && invitationToken) {
       await this.invitationService.consumeInvitation(
         invitationToken,
         created.userId,
       );
     }
 
-    if (coachInvitationToken) {
+    if (!autoProvision && coachInvitationToken) {
       await this.coachInvitationService.consumeInvitation(
         coachInvitationToken,
         created.userId,
