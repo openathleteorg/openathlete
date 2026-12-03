@@ -5,6 +5,12 @@ import {
 } from '@openathlete/shared';
 
 import { addZonedDays } from 'src/common/utils/time-zone';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import {
+  OWN_SESSION,
+  resolveTargetsOrRefuse,
+} from '../helpers/athlete-targets';
 
 /** What can be copied or moved: plans, never activities */
 export const SHIFTABLE_TYPES = [
@@ -54,10 +60,12 @@ export function copyOf(
   event: SourceEvent,
   offsetDays: number,
   createdById: number,
+  steps?: WorkoutSteps | null,
 ): Prisma.EventCreateInput {
   return copyTo(event, {
     athleteId: event.athleteId,
     ...shiftedDates(event, offsetDays),
+    steps,
     keepLoad: true,
     createdById,
   });
@@ -71,11 +79,37 @@ export const stepsOf = (event: SourceEvent): WorkoutSteps | null =>
     ? mapPrismaWorkoutToDto(event.training.workout).steps
     : null;
 
+/** Each source's workout resolved for its own athlete, by event id, for `copyOf` */
+export async function resolvedStepsOf(
+  prisma: Pick<PrismaService, 'trainingZone' | 'athleteMetric' | 'athlete'>,
+  sources: SourceEvent[],
+): Promise<Map<number, WorkoutSteps>> {
+  const placed = sources.flatMap((event) => {
+    const steps = stepsOf(event);
+    return event.athleteId && steps
+      ? [{ event, athleteId: event.athleteId, steps }]
+      : [];
+  });
+  const resolved = await resolveTargetsOrRefuse(
+    prisma,
+    placed.map(({ event, athleteId, steps }) => ({
+      athleteId,
+      sport: event.training?.sport,
+      steps,
+      origin: OWN_SESSION,
+    })),
+  );
+  return new Map(placed.map(({ event }, i) => [event.eventId, resolved[i]]));
+}
+
 export type CopyTarget = {
   athleteId: number | null;
   startDate: Date;
   endDate: Date;
-  /** Steps adapted to the target athlete (their zones); the source's else */
+  /**
+   * Steps resolved for the target athlete (`athlete-targets`); required when
+   * the copy goes to another athlete, the source's are kept else.
+   */
   steps?: WorkoutSteps | null;
   /** The load estimate holds for the same athlete only */
   keepLoad: boolean;
@@ -115,6 +149,9 @@ export function copyTo(
       estimatedLoad,
       ...training
     } = event.training;
+    if (workout && !target.steps && target.athleteId !== event.athleteId) {
+      throw new Error('Steps for another athlete must be resolved first');
+    }
     const steps = target.steps ?? stepsOf(event);
     return {
       ...base,

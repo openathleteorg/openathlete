@@ -1,10 +1,13 @@
 import { ForbiddenException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
+import { MISSING_ATHLETE_TARGETS_ERROR } from '@openathlete/shared';
+
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { MissingAthleteTargetsException } from '../helpers/athlete-targets';
 import { EventBatchService } from './event-batch.service';
 import { EventBulkService } from './event-bulk.service';
 import { EventService } from './event.service';
@@ -71,11 +74,15 @@ describe('planning for several athletes (PostgreSQL)', () => {
     return { userId: user.userId, athleteId: user.athlete!.athleteId };
   };
 
-  const heartRateZone = (athleteId: number, index: number) =>
+  const heartRateZone = (
+    athleteId: number,
+    index: number,
+    name = `Z${index + 1}`,
+  ) =>
     prisma.trainingZone.create({
       data: {
         athleteId,
-        name: `Z${index + 1}`,
+        name,
         description: '',
         index,
         type: 'HEARTRATE',
@@ -84,6 +91,17 @@ describe('planning for several athletes (PostgreSQL)', () => {
       },
       select: { trainingZoneId: true },
     });
+
+  const metric = (athleteId: number, type: 'VMA' | 'FTP_CYCLING') =>
+    prisma.athleteMetric.create({
+      data: { athleteId, type, date: new Date('2026-01-01'), value: 18 },
+    });
+
+  /** What Ben lacks for the coach's template: a VMA and heart rate zones */
+  const equip = async (athleteId: number) => {
+    for (const index of [0, 1, 2]) await heartRateZone(athleteId, index);
+    await metric(athleteId, 'VMA');
+  };
 
   /**
    * A coach with two athletes. Ana, in Paris, has a VMA and heart rate
@@ -104,15 +122,7 @@ describe('planning for several athletes (PostgreSQL)', () => {
     await heartRateZone(coach.athleteId, 0);
     await heartRateZone(coach.athleteId, 1);
     const coachZone = await heartRateZone(coach.athleteId, 2);
-    for (const index of [0, 1, 2]) await heartRateZone(ana.athleteId, index);
-    await prisma.athleteMetric.create({
-      data: {
-        athleteId: ana.athleteId,
-        type: 'VMA',
-        date: new Date('2026-01-01'),
-        value: 18,
-      },
-    });
+    await equip(ana.athleteId);
     await prisma.cycle.create({
       data: {
         athleteId: ben.athleteId,
@@ -239,6 +249,7 @@ describe('planning for several athletes (PostgreSQL)', () => {
 
   it('plans at the same local time for each athlete, with their own zones', async () => {
     const { user, ana, ben, template } = await setUp();
+    await equip(ben.athleteId);
     const { batchId, eventIds } = await batches.plan(
       user,
       dto(template.eventTemplateId, [ana.athleteId, ben.athleteId]),
@@ -284,19 +295,124 @@ describe('planning for several athletes (PostgreSQL)', () => {
       targetValue: 0.9,
       metricType: 'VMA',
     });
-    // Ana's own zone 3; Ben has none, so the step stays open
-    const anaZone3 = await prisma.trainingZone.findFirstOrThrow({
-      where: { athleteId: ana.athleteId, index: 2 },
-    });
-    expect(anaCopy.training?.workout?.steps[1].targets).toEqual([
-      expect.objectContaining({
-        targetType: 'ZONE',
-        targetValue: anaZone3.trainingZoneId,
-      }),
-    ]);
-    expect(benCopy.training?.workout?.steps[1].targets).toEqual([]);
+    // Each athlete's own zone 3, named in the copy
+    for (const copy of [anaCopy, benCopy]) {
+      const zone3 = await prisma.trainingZone.findFirstOrThrow({
+        where: { athleteId: copy.athleteId!, index: 2 },
+      });
+      expect(copy.training?.workout?.steps[1].targets).toEqual([
+        expect.objectContaining({
+          targetType: 'ZONE',
+          targetValue: zone3.trainingZoneId,
+          zoneReference: { type: 'HEARTRATE', name: 'Z3' },
+        }),
+      ]);
+    }
     // The coach's estimate was for the template, not for these athletes
     expect(anaCopy.training?.estimatedLoad).not.toBe(80);
+  });
+
+  it('plans for nobody while an athlete lacks a target, naming what each lacks', async () => {
+    const { user, coach, ana, ben } = await setUp();
+    const coachThreshold = await heartRateZone(coach.athleteId, 3, 'Threshold');
+    // Ana has a zone of that name and no FTP; Ben has an FTP and no such zone
+    await heartRateZone(ana.athleteId, 3, ' threshold');
+    await metric(ben.athleteId, 'FTP_CYCLING');
+    const template = await prisma.eventTemplate.create({
+      data: {
+        user: { connect: { userId: coach.userId } },
+        event: {
+          create: {
+            name: 'Sweet spot',
+            type: 'TRAINING',
+            startDate: new Date('2025-12-31T17:00:00Z'),
+            endDate: new Date('2025-12-31T18:00:00Z'),
+            training: {
+              create: {
+                sport: 'CYCLING',
+                description: '',
+                workout: {
+                  create: {
+                    steps: {
+                      create: [
+                        {
+                          orderIndex: 0,
+                          stepType: 'STEADY',
+                          durationType: 'TIME',
+                          durationValue: 1200,
+                          targets: {
+                            create: {
+                              targetType: 'POWER',
+                              targetValue: 0.9,
+                              metricType: 'FTP_CYCLING',
+                            },
+                          },
+                        },
+                        {
+                          orderIndex: 1,
+                          stepType: 'STEADY',
+                          durationType: 'TIME',
+                          durationValue: 600,
+                          targets: {
+                            create: {
+                              targetType: 'ZONE',
+                              targetValue: coachThreshold.trainingZoneId,
+                              zoneReference: {
+                                type: 'HEARTRATE',
+                                name: 'Threshold',
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      select: { eventTemplateId: true },
+    });
+    const workoutsBefore = await prisma.workout.count();
+
+    const planned = batches.plan(
+      user,
+      dto(template.eventTemplateId, [ana.athleteId, ben.athleteId]),
+    );
+
+    await expect(planned).rejects.toBeInstanceOf(
+      MissingAthleteTargetsException,
+    );
+    const refusal = (await planned.catch(
+      (error: unknown) => error,
+    )) as MissingAthleteTargetsException;
+    expect(refusal.getStatus()).toBe(422);
+    expect(refusal.getResponse()).toMatchObject({
+      code: MISSING_ATHLETE_TARGETS_ERROR,
+    });
+    expect(refusal.athletes).toHaveLength(2);
+    expect(refusal.athletes).toEqual(
+      expect.arrayContaining([
+        {
+          athleteId: ana.athleteId,
+          firstName: 'ana',
+          lastName: 'Test',
+          missing: [{ kind: 'metric', metricType: 'FTP_CYCLING' }],
+        },
+        {
+          athleteId: ben.athleteId,
+          firstName: 'ben',
+          lastName: 'Test',
+          missing: [{ kind: 'zone', zoneType: 'HEARTRATE', name: 'Threshold' }],
+        },
+      ]),
+    );
+    expect(
+      await prisma.event.count({ where: { batchId: { not: null } } }),
+    ).toBe(0);
+    expect(await prisma.workout.count()).toBe(workoutsBefore);
   });
 
   it('copies days of a calendar, keeping their distance and times', async () => {
@@ -354,6 +470,7 @@ describe('planning for several athletes (PostgreSQL)', () => {
 
   it('undoes a batch, keeping the sessions already done', async () => {
     const { user, ana, ben, template } = await setUp();
+    await equip(ben.athleteId);
     const { batchId, eventIds } = await batches.plan(
       user,
       dto(template.eventTemplateId, [ana.athleteId, ben.athleteId]),

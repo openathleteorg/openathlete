@@ -5,6 +5,7 @@ import {
 } from '@/api/event';
 import { eventKeys } from '@/api/event/event.keys';
 import { invalidateTrainingLoadQueries } from '@/api/training-load/training-load.keys';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { m } from '@/paraglide/messages';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -23,10 +24,11 @@ export function useShiftActions() {
   const queryClient = useQueryClient();
   const copyMutation = useCopyEventsMutation();
   const moveMutation = useMoveEventsMutation();
-  const failed = () => toast.error(m.calendar_week_action_failed());
+  const failed = (error: unknown) => {
+    if (!toastMissingTargets(error))
+      toast.error(m.calendar_week_action_failed());
+  };
 
-  // mutateAsync, not mutate: the toast and its Undo must survive a caller
-  // that unmounts before the request ends (a dialog closing on submit)
   // mutateAsync, not mutate: the toast and its Undo must survive a caller
   // that unmounts before the request ends (a dialog closing on submit)
   const move = async (eventIds: Event['eventId'][], offsetDays: number) => {
@@ -35,8 +37,8 @@ export function useShiftActions() {
       undoable(m.calendar_week_moved({ count: moved.length }), () =>
         moveMutation.mutateAsync({ eventIds, offsetDays: -offsetDays }),
       );
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   };
 
@@ -52,8 +54,8 @@ export function useShiftActions() {
         invalidateTrainingLoadQueries(queryClient);
         if (notDeleted.length) throw new Error('Some copies remain');
       });
-    } catch {
-      failed();
+    } catch (error) {
+      failed(error);
     }
   };
 

@@ -49,7 +49,7 @@ export const planForAthletesPreviewAthleteSchema = z.object({
   lastName: z.string(),
   /** Thresholds the percentage targets refer to, missing for this athlete */
   missingMetrics: z.array(z.string()),
-  /** Zone targets this athlete has no zones for: those steps stay open */
+  /** Zone targets this athlete has no zone of the same name for */
   missingZones: z.boolean(),
   /** Sessions or races already planned on the days the copies land on */
   sameDayEvents: z.number(),

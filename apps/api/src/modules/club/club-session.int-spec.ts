@@ -5,6 +5,7 @@ import { ClubRole } from '@openathlete/database';
 import { addDaysToDateKey, formatZoned } from 'src/common/utils/time-zone';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { MissingAthleteTargetsException } from 'src/modules/core/helpers/athlete-targets';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import { EventService } from 'src/modules/core/services/event.service';
 import { PushNotificationService } from 'src/modules/notification';
@@ -124,6 +125,169 @@ describe('club sessions (PostgreSQL)', () => {
         clubSessionId: true,
       },
     });
+
+  const heartRateZone = (athleteId: number, name: string) =>
+    prisma.trainingZone.create({
+      data: {
+        athleteId,
+        name,
+        description: '',
+        index: 2,
+        type: 'HEARTRATE',
+        color: '#000000',
+        values: { create: { min: 150, max: 165 } },
+      },
+      select: { trainingZoneId: true },
+    });
+
+  /** A club template: 20' in the coach's heart rate zone named Tempo */
+  const tempoTemplate = async (
+    clubId: number,
+    coach: { userId: number; athleteId: number },
+  ) => {
+    const coachTempo = await prisma.trainingZone.create({
+      data: {
+        name: 'Tempo',
+        description: '',
+        index: 2,
+        type: 'HEARTRATE',
+        color: '#000000',
+        athleteId: coach.athleteId,
+        values: { create: { min: 160, max: 175 } },
+      },
+      select: { trainingZoneId: true },
+    });
+    return prisma.eventTemplate.create({
+      data: {
+        user: { connect: { userId: coach.userId } },
+        club: { connect: { clubId } },
+        event: {
+          create: {
+            name: 'Tempo',
+            type: 'TRAINING',
+            startDate: new Date('2026-01-01T07:00:00Z'),
+            endDate: new Date('2026-01-01T08:00:00Z'),
+            training: {
+              create: {
+                sport: 'RUNNING',
+                description: '',
+                workout: {
+                  create: {
+                    steps: {
+                      create: {
+                        orderIndex: 0,
+                        stepType: 'STEADY',
+                        durationType: 'TIME',
+                        durationValue: 1200,
+                        targets: {
+                          create: {
+                            targetType: 'ZONE',
+                            targetValue: coachTempo.trainingZoneId,
+                            zoneReference: { type: 'HEARTRATE', name: 'Tempo' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      select: { eventTemplateId: true },
+    });
+  };
+
+  const tempoSession = (groupId: number, templateId: number) => ({
+    title: 'Tempo Tuesday',
+    groupId,
+    templateId,
+    firstDate: today(),
+    startTime: '19:00',
+    durationMinutes: 60,
+    weekly: false,
+    timeZone: TZ,
+  });
+
+  it('refuses a template a member lacks the zone for, writing nothing', async () => {
+    const { clubId, coach, ana, groupId } = await setUp();
+    const { eventTemplateId } = await tempoTemplate(clubId, coach);
+    await heartRateZone(ana.athleteId, 'Threshold');
+
+    const created = sessions.create(
+      coach.session,
+      clubId,
+      tempoSession(groupId, eventTemplateId),
+    );
+
+    await expect(created).rejects.toBeInstanceOf(
+      MissingAthleteTargetsException,
+    );
+    await expect(created).rejects.toMatchObject({
+      athletes: [
+        {
+          athleteId: ana.athleteId,
+          missing: [{ kind: 'zone', zoneType: 'HEARTRATE', name: 'Tempo' }],
+        },
+      ],
+    });
+    expect(await prisma.clubSession.count()).toBe(0);
+    expect(await eventsOf(ana.athleteId)).toEqual([]);
+  });
+
+  it("puts each member's zone of the template's name in their session", async () => {
+    const { clubId, coach, ana, groupId } = await setUp();
+    const { eventTemplateId } = await tempoTemplate(clubId, coach);
+    const anaTempo = await heartRateZone(ana.athleteId, 'tempo ');
+
+    await sessions.create(
+      coach.session,
+      clubId,
+      tempoSession(groupId, eventTemplateId),
+    );
+
+    const target = await prisma.workoutStepTarget.findFirstOrThrow({
+      where: {
+        step: {
+          workout: { eventTraining: { event: { athleteId: ana.athleteId } } },
+        },
+      },
+    });
+    expect(target).toMatchObject({
+      targetType: 'ZONE',
+      targetValue: anaTempo.trainingZoneId,
+      zoneReference: { type: 'HEARTRATE', name: 'tempo' },
+    });
+  });
+
+  it('keeps the sessions of a member who lost the zone when the coach changes the title or time', async () => {
+    const { clubId, coach, ana, groupId } = await setUp();
+    const { eventTemplateId } = await tempoTemplate(clubId, coach);
+    const anaTempo = await heartRateZone(ana.athleteId, 'Tempo');
+    const dto = { ...tempoSession(groupId, eventTemplateId), weekly: true };
+    const { clubSessionId } = await sessions.create(coach.session, clubId, dto);
+    await prisma.trainingZone.update({
+      where: { trainingZoneId: anaTempo.trainingZoneId },
+      data: { name: 'Threshold' },
+    });
+
+    await sessions.update(coach.session, clubId, clubSessionId, {
+      ...dto,
+      title: 'Tempo Thursday',
+      startTime: '18:00',
+    });
+
+    const anas = await eventsOf(ana.athleteId);
+    expect(anas).toHaveLength(5);
+    expect(anas.every((e) => e.name === 'Tempo Thursday')).toBe(true);
+    expect(anas.map((e) => formatZoned(e.startDate, TZ).slice(11, 16))).toEqual(
+      Array(5).fill('18:00'),
+    );
+    expect(sendPushNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: ana.userId }),
+    );
+  });
 
   it('falls weekly from its first day, without called-off days', () => {
     expect(

@@ -30,11 +30,17 @@ import {
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
-import { remapZonesForAthlete } from 'src/modules/core/helpers/workout-zones';
+import {
+  copiedFrom,
+  describeMissingTarget,
+  resolvePlacements,
+  resolveTargetsOrRefuse,
+} from 'src/modules/core/helpers/athlete-targets';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import {
   SOURCE_INCLUDE,
   SourceEvent,
+  WorkoutSteps,
   copyTo,
   stepsOf,
 } from 'src/modules/core/services/event-copy';
@@ -165,6 +171,36 @@ export class ClubSessionService {
     }
   }
 
+  /**
+   * Refuses a template some recipient lacks a zone or a metric for, before
+   * anything is written: the coach fixes it, rather than the cron skipping.
+   */
+  private async requireTargets(
+    clubId: number,
+    dto: Partial<CreateClubSessionDto>,
+  ) {
+    if (!dto.templateId) return;
+    const template = await this.prisma.eventTemplate.findUnique({
+      where: { eventTemplateId: dto.templateId },
+      include: { event: { include: SOURCE_INCLUDE } },
+    });
+    const steps = template?.event ? stepsOf(template.event) : null;
+    if (!steps) return;
+    const athletes = await this.recipients({
+      clubId,
+      groupId: dto.groupId ?? null,
+    });
+    await resolveTargetsOrRefuse(
+      this.prisma,
+      athletes.map(({ athleteId }) => ({
+        athleteId,
+        sport: template!.event!.training?.sport,
+        steps,
+        origin: copiedFrom(null),
+      })),
+    );
+  }
+
   async create(
     user: AuthUser,
     clubId: number,
@@ -172,6 +208,7 @@ export class ClubSessionService {
   ): Promise<ClubSessionDto> {
     await this.requireCoach(user.userId, clubId);
     await this.validate(clubId, dto);
+    await this.requireTargets(clubId, dto);
     const session = await this.prisma.clubSession.create({
       data: {
         clubId,
@@ -203,6 +240,11 @@ export class ClubSessionService {
     await this.requireCoach(user.userId, clubId);
     const before = await this.requireSession(clubId, clubSessionId);
     await this.validate(clubId, dto);
+    // A new title or time must not wait for every member's zones
+    const workoutChanged =
+      (dto.templateId ?? null) !== before.templateId ||
+      (dto.groupId ?? null) !== before.groupId;
+    if (workoutChanged) await this.requireTargets(clubId, dto);
     await this.prisma.clubSession.update({
       where: { clubSessionId },
       data: {
@@ -219,8 +261,13 @@ export class ClubSessionService {
         timeZone: validTimeZone(dto.timeZone),
       },
     });
-    // The coming occurrences are made again from the new session
-    const informed = await this.removeUpcoming(clubSessionId);
+    // Made again, the occurrences of a member who now lacks a target would
+    // be lost: theirs are only moved
+    const kept = workoutChanged
+      ? new Set<number>()
+      : await this.lackingTargets(clubSessionId);
+    const informed = await this.removeUpcoming(clubSessionId, undefined, kept);
+    await this.retime(clubSessionId, kept, before.timeZone);
     await this.materialize(clubSessionId);
     await this.notify(informed, 'changed', before, dayOf(before.firstDate));
     return this.describe(clubSessionId);
@@ -285,7 +332,11 @@ export class ClubSessionService {
    * Deletes the occurrences still to do, from today or of one day, and
    * says who had them.
    */
-  private async removeUpcoming(clubSessionId: number, onlyDay?: string) {
+  private async removeUpcoming(
+    clubSessionId: number,
+    onlyDay?: string,
+    keptAthletes: ReadonlySet<number> = new Set(),
+  ) {
     const session = await this.prisma.clubSession.findUniqueOrThrow({
       where: { clubSessionId },
       select: { timeZone: true },
@@ -302,6 +353,7 @@ export class ClubSessionService {
       },
       select: {
         eventId: true,
+        athleteId: true,
         startDate: true,
         training: { select: { relatedActivityId: true } },
         athlete: {
@@ -312,7 +364,9 @@ export class ClubSessionService {
     const informed = new Map<number, { language: string; date: string }>();
     for (const event of events) {
       if (event.training?.relatedActivityId) continue; // done: history now
-      await this.eventService.removeEvent(event.eventId, { notify: false });
+      if (!event.athleteId || !keptAthletes.has(event.athleteId)) {
+        await this.eventService.removeEvent(event.eventId, { notify: false });
+      }
       if (event.athlete) {
         informed.set(event.athlete.user.userId, {
           language: event.athlete.user.language,
@@ -395,6 +449,11 @@ export class ClubSessionService {
     }
 
     const source = session.template?.event as SourceEvent | null | undefined;
+    const stepsFor = await this.stepsByAthlete(
+      clubSessionId,
+      source,
+      athletes.map((athlete) => athlete.athleteId),
+    );
     const created: number[] = [];
     for (const day of days) {
       const startDate = zonedInstant(day, session.startTime, session.timeZone);
@@ -403,20 +462,15 @@ export class ClubSessionService {
       );
       for (const athlete of athletes) {
         if (have.has(`${athlete.athleteId}|${day}`)) continue;
+        const steps = stepsFor.get(athlete.athleteId);
+        if (steps === undefined) continue;
         const data: Prisma.EventCreateInput = source
           ? {
               ...copyTo(source, {
                 athleteId: athlete.athleteId,
                 startDate,
                 endDate,
-                steps: stepsOf(source)
-                  ? await remapZonesForAthlete(
-                      this.prisma,
-                      athlete.athleteId,
-                      source.training?.sport,
-                      stepsOf(source)!,
-                    )
-                  : null,
+                steps,
                 keepLoad: false,
               }),
               name: session.title,
@@ -454,6 +508,110 @@ export class ClubSessionService {
       }
     }
     return created.length;
+  }
+
+  /** The session's athletes whose steps no longer resolve */
+  private async lackingTargets(clubSessionId: number): Promise<Set<number>> {
+    const session = await this.prisma.clubSession.findUniqueOrThrow({
+      where: { clubSessionId },
+      include: {
+        template: { include: { event: { include: SOURCE_INCLUDE } } },
+      },
+    });
+    const athleteIds = (await this.recipients(session)).map(
+      ({ athleteId }) => athleteId,
+    );
+    const stepsFor = await this.stepsByAthlete(
+      clubSessionId,
+      session.template?.event as SourceEvent | null | undefined,
+      athleteIds,
+    );
+    return new Set(athleteIds.filter((id) => !stepsFor.has(id)));
+  }
+
+  /** Gives these athletes' coming occurrences the session's title and time */
+  private async retime(
+    clubSessionId: number,
+    athleteIds: ReadonlySet<number>,
+    previousTimeZone: string,
+  ) {
+    if (!athleteIds.size) return;
+    const session = await this.prisma.clubSession.findUniqueOrThrow({
+      where: { clubSessionId },
+    });
+    const today = localDay(new Date(), previousTimeZone);
+    const events = await this.prisma.event.findMany({
+      where: {
+        clubSessionId,
+        athleteId: { in: [...athleteIds] },
+        startDate: { gte: startOfZonedDay(today, previousTimeZone) },
+      },
+      select: {
+        eventId: true,
+        startDate: true,
+        training: { select: { relatedActivityId: true } },
+      },
+    });
+    const moved: number[] = [];
+    for (const event of events) {
+      if (event.training?.relatedActivityId) continue;
+      const startDate = zonedInstant(
+        localDay(event.startDate, previousTimeZone),
+        session.startTime,
+        session.timeZone,
+      );
+      await this.prisma.event.update({
+        where: { eventId: event.eventId },
+        data: {
+          name: session.title,
+          startDate,
+          endDate: new Date(
+            startDate.getTime() + session.durationMinutes * 60_000,
+          ),
+        },
+      });
+      moved.push(event.eventId);
+    }
+    if (moved.length) {
+      this.eventBulkService.afterChange(
+        await this.eventBulkService.reload(moved),
+      );
+    }
+  }
+
+  /**
+   * The template's steps resolved for each athlete (null without a workout).
+   * An athlete who lacks a zone or a metric is left out and logged: the
+   * others still get the session, and the coach was told when saving it.
+   */
+  private async stepsByAthlete(
+    clubSessionId: number,
+    source: SourceEvent | null | undefined,
+    athleteIds: number[],
+  ): Promise<Map<number, WorkoutSteps | null>> {
+    const steps = source ? stepsOf(source) : null;
+    if (!steps) return new Map(athleteIds.map((id) => [id, null]));
+    const resolved = await resolvePlacements(
+      this.prisma,
+      athleteIds.map((athleteId) => ({
+        athleteId,
+        sport: source!.training?.sport,
+        steps,
+        origin: copiedFrom(null),
+      })),
+    );
+    const byAthlete = new Map<number, WorkoutSteps | null>();
+    athleteIds.forEach((athleteId, i) => {
+      const lacks = resolved.missing.get(athleteId);
+      if (!lacks) {
+        byAthlete.set(athleteId, resolved.steps[i]);
+        return;
+      }
+      this.logger.warn(
+        `Club session ${clubSessionId}: athlete ${athleteId} skipped, lacks ${lacks.map(describeMissingTarget).join(', ')}`,
+      );
+    });
+    return byAthlete;
   }
 
   /**

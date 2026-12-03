@@ -65,8 +65,10 @@ import {
   WORKOUT_TARGET_TYPE,
   calculateWorkoutDistance,
   calculateWorkoutDuration,
+  withZoneReferences,
 } from '@openathlete/shared';
 
+import { zoneCandidates } from '../workout/workout-profile';
 import { AddBar } from './add-bar';
 import {
   type BuilderAction,
@@ -366,13 +368,19 @@ export function SessionBuilder({
   // The parent hears every change; steps it sets itself (AI, template)
   // replace the builder's
   const emitted = useRef(JSON.stringify(steps));
+  const candidates = useMemo(
+    () => zoneCandidates(env.zonesByType),
+    [env.zonesByType],
+  );
   useEffect(() => {
-    const plain = withoutUids(state.steps);
-    const serialized = JSON.stringify(plain);
+    // Zone names let the session find the same zones for another athlete.
+    // Storing what was sent keeps the reset below from undoing the edit.
+    const named = withZoneReferences(withoutUids(state.steps), candidates);
+    const serialized = JSON.stringify(named);
     if (serialized === emitted.current) return;
     emitted.current = serialized;
-    onChange(plain);
-  }, [state.steps, onChange]);
+    onChange(named);
+  }, [state.steps, candidates, onChange]);
   useEffect(() => {
     const serialized = JSON.stringify(steps);
     if (serialized === emitted.current) return;

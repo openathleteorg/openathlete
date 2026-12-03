@@ -8,7 +8,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
-import { Check, Plus, Type, X } from 'lucide-react';
+import { AlertTriangle, Check, Plus, Type, X } from 'lucide-react';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -25,6 +25,7 @@ import {
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
+  lacksPercentageMetric,
   roundImperialDistance,
 } from '@openathlete/shared';
 
@@ -462,6 +463,7 @@ function TargetPopover({
               targetMax: values.targetMax ?? null,
               targetValue: values.targetValue ?? null,
               metricType: values.metricType ?? null,
+              zoneReference: values.zoneReference ?? null,
             });
             setOpen(false);
           }}
@@ -615,6 +617,15 @@ function IntensitySection({
           }
         />
       </div>
+      {targets.some(lacksPercentageMetric) && (
+        <p
+          className="flex items-start gap-1.5 text-xs text-muted-foreground"
+          data-target-needs-metric
+        >
+          <AlertTriangle className="mt-px size-3.5 shrink-0 text-oa-warning" />
+          {m.builder_target_needs_metric()}
+        </p>
+      )}
     </div>
   );
 }

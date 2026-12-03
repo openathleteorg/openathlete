@@ -7,6 +7,7 @@ import {
 import { useCreateEventTemplateMutation } from '@/api/event-template';
 import { eventKeys } from '@/api/event/event.keys';
 import { invalidateTrainingLoadQueries } from '@/api/training-load/training-load.keys';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { m } from '@/paraglide/messages';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { useQueryClient } from '@tanstack/react-query';
@@ -60,7 +61,9 @@ export function useEventFormSubmission(
       toast.success(m.series_updated({ count: updated.length }));
       onClose();
     },
-    onError: () => toast.error(m.failed_to_update_event()),
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_update_event());
+    },
   });
 
   /**
@@ -117,8 +120,8 @@ export function useEventFormSubmission(
       toast.success(m.event_created_successfully());
       onClose();
     },
-    onError: () => {
-      toast.error(m.failed_to_create_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
 
@@ -128,8 +131,8 @@ export function useEventFormSubmission(
       toast.success(m.event_updated_successfully());
       onClose();
     },
-    onError: () => {
-      toast.error(m.failed_to_update_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_update_event());
     },
   });
 
