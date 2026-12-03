@@ -28,8 +28,8 @@ const DEFAULT_METRIC_FOR_TARGET: Partial<Record<WORKOUT_TARGET_TYPE, string>> =
   {
     [WORKOUT_TARGET_TYPE.HEARTRATE]: METRIC_TYPE.HR_MAX,
     // Not ZONE: its value is a zone id, which ids 1 and 2 made look like a
-    // percentage
-    [WORKOUT_TARGET_TYPE.PACE]: METRIC_TYPE.VMA,
+    // percentage. Not PACE: absolute pace is in m/s, and slow paces fall in
+    // the 0-2 range; a share of VMA always carries metricType VMA.
     [WORKOUT_TARGET_TYPE.POWER]: METRIC_TYPE.FTP_CYCLING,
   };
 
@@ -68,6 +68,16 @@ export function getTargetIntensity(
   }
 
   const { targetValue, targetMin, targetMax, metricType, targetType } = target;
+
+  // A share of a power metric has no speed to give
+  if (
+    targetType === 'PACE' &&
+    metricType &&
+    metricType !== METRIC_TYPE.VMA &&
+    metricType !== METRIC_TYPE.PACE_THRESHOLD
+  ) {
+    return { value: null, min: null, max: null };
+  }
 
   // Helper to get metric value with fallback to defaults
   const getMetricValue = (type: string | null | undefined): number | null => {

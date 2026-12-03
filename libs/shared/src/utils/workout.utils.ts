@@ -212,6 +212,13 @@ function extractPaceSpeed(
 
   // If metricType is set, convert percentage to absolute value
   if (metricType) {
+    // A pace is a share of VMA or threshold pace (km/h): the other metrics are watts
+    if (
+      metricType !== METRIC_TYPE.VMA &&
+      metricType !== METRIC_TYPE.PACE_THRESHOLD
+    ) {
+      return null;
+    }
     const metricValue = getMetricValue(metricType, metrics);
     if (metricValue === null) return null;
 
@@ -232,17 +239,7 @@ function extractPaceSpeed(
       absoluteValue = targetMax * metricValue;
     }
 
-    // VMA and threshold pace are stored in km/h: convert to m/s
-    if (
-      (metricType === METRIC_TYPE.VMA ||
-        metricType === METRIC_TYPE.PACE_THRESHOLD) &&
-      absoluteValue !== null
-    ) {
-      return kmhToSpeedMs(absoluteValue);
-    }
-
-    // For other metrics, assume value is already in m/s
-    return absoluteValue;
+    return absoluteValue === null ? null : kmhToSpeedMs(absoluteValue);
   }
 
   // No metricType: value is already in m/s
