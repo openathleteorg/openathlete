@@ -1,6 +1,7 @@
 import { m } from '@/paraglide/messages';
 import {
   Bandage,
+  CalendarOff,
   CalendarRange,
   LucideIcon,
   Plane,
@@ -14,6 +15,7 @@ export const cycleKindLabel: Record<CYCLE_KIND, () => string> = {
   [CYCLE_KIND.TRAVEL]: m.cycle_kind_travel,
   [CYCLE_KIND.ILLNESS]: m.cycle_kind_illness,
   [CYCLE_KIND.INJURY]: m.cycle_kind_injury,
+  [CYCLE_KIND.UNAVAILABLE]: m.cycle_kind_unavailable,
 };
 
 export const cycleKindIcon: Record<CYCLE_KIND, LucideIcon> = {
@@ -21,6 +23,7 @@ export const cycleKindIcon: Record<CYCLE_KIND, LucideIcon> = {
   [CYCLE_KIND.TRAVEL]: Plane,
   [CYCLE_KIND.ILLNESS]: Thermometer,
   [CYCLE_KIND.INJURY]: Bandage,
+  [CYCLE_KIND.UNAVAILABLE]: CalendarOff,
 };
 
 /** A period the athlete cannot train */
