@@ -3502,8 +3502,5 @@
     "statistics_intensity_pi_polarized": "Polarisierte Verteilung (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Nicht polarisierte Verteilung (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "Für diese Verteilung nicht definiert",
-    "statistics_intensity_zones_note": "Die drei Intensitätsbereiche entsprechen dem Drei-Zonen-Modell: Z1 unter der ersten Schwelle, Z2 zwischen den beiden Schwellen, Z3 über der zweiten. Der Polarisationsindex folgt Treff et al. (2019).",
-  "ctl_status_below_usual": "Unter dem Üblichen",
-  "ctl_status_mid_range": "Mittelfeld",
-  "ctl_status_near_high": "Nahe Jahreshoch"
+    "statistics_intensity_zones_note": "Die drei Intensitätsbereiche entsprechen dem Drei-Zonen-Modell: Z1 unter der ersten Schwelle, Z2 zwischen den beiden Schwellen, Z3 über der zweiten. Der Polarisationsindex folgt Treff et al. (2019)."
 }
