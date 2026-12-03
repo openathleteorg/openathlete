@@ -219,8 +219,10 @@ sign-in page.
   provider you trust to check them.
 - On a first sign-in the account is created within `SIGNUP_MODE`: with
   `invite`, it takes the invitation link the user came from.
-- Password sign-in stays available. Single sign-on works in the web app,
-  not yet in the mobile apps.
+- Password sign-in stays available. Single sign-on works in the web app and
+  the iOS app, which opens the provider in the system browser and uses the
+  same redirect URI: there is nothing more to register. Not yet in the
+  Android app.
 
 ### HTTPS and reverse proxies
 

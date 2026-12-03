@@ -2374,6 +2374,7 @@
   "sso_signing_in": "Du wirst angemeldet …",
   "sso_failed_title": "Anmeldung fehlgeschlagen",
   "sso_failed": "Die Anmeldung konnte nicht abgeschlossen werden. Versuch es erneut oder melde dich mit deinem Passwort an.",
+  "sso_expired": "Diese Anmeldung ist abgelaufen oder wurde woanders gestartet. Starte sie in der App neu.",
   "sso_email_unverified": "Dein Identitätsanbieter hat deine E-Mail-Adresse nicht bestätigt. OpenAthlete braucht sie, um dein Konto zu finden.",
   "sso_back_to_login": "Zurück zur Anmeldung",
   "training_paces_title": "Trainingspaces",

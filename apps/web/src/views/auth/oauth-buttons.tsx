@@ -14,6 +14,7 @@ import {
   isFirebaseWebConfigured,
 } from '@/utils/firebase-auth';
 import { currentLanguage } from '@/utils/language-choice';
+import { beginNativeSso, openNativeSso } from '@/utils/native-sso';
 import { takeReturnTo } from '@/utils/return-to';
 import { cn } from '@/utils/shadcn';
 import { signupRefusal } from '@/utils/signup';
@@ -96,22 +97,36 @@ export function OAuthButtons({
   // Both the API and this build need Firebase: offering the button without
   // them ends on "OAuth sign-in failed"
   const firebase = !!instance?.googleSignIn && isFirebaseWebConfigured();
-  // The provider brings the user back to the web app, not to a native one
-  const oidc = isCapacitor() ? null : (instance?.oidc ?? null);
+  // The iOS app gets the provider's answer back through its URL scheme
+  // (native-sso.ts); the Android app not yet
+  const oidc = isCapacitor() && !isIOS() ? null : (instance?.oidc ?? null);
   if (!firebase && !oidc) return null;
 
-  const handleOidc = () => {
+  const handleOidc = async () => {
     setLeavingForSso(true);
+    const params = {
+      invitation: invitationToken || undefined,
+      coachInvitation: coachInvitationToken || undefined,
+      clubJoin: clubJoinToken,
+      language: currentLanguage(),
+      unitSystem: getDefaultUnitSystem(navigator.language),
+    };
+    if (isCapacitor()) {
+      try {
+        // The app stays behind the browser: closing it brings the user back
+        await openNativeSso(
+          AuthAPI.oidcSignInUrl({ ...params, ...(await beginNativeSso()) }),
+        );
+      } catch (error) {
+        console.error('SSO sign-in failed to open:', error);
+        toast.error(m.sso_failed());
+      } finally {
+        setLeavingForSso(false);
+      }
+      return;
+    }
     // The remembered return path survives the trip: sessionStorage
-    window.location.assign(
-      AuthAPI.oidcSignInUrl({
-        invitation: invitationToken || undefined,
-        coachInvitation: coachInvitationToken || undefined,
-        clubJoin: clubJoinToken,
-        language: currentLanguage(),
-        unitSystem: getDefaultUnitSystem(navigator.language),
-      }),
-    );
+    window.location.assign(AuthAPI.oidcSignInUrl(params));
   };
 
   return (
@@ -128,7 +143,7 @@ export function OAuthButtons({
             type="button"
             variant="outline"
             className="w-full justify-center gap-2"
-            onClick={handleOidc}
+            onClick={() => void handleOidc()}
             disabled={isLoading}
             isLoading={leavingForSso}
             data-oidc-sign-in

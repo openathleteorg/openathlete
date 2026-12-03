@@ -2374,6 +2374,7 @@
   "sso_signing_in": "Je wordt ingelogd…",
   "sso_failed_title": "Inloggen mislukt",
   "sso_failed": "Het inloggen kon niet worden voltooid. Probeer het opnieuw of log in met je wachtwoord.",
+  "sso_expired": "Deze aanmelding is verlopen of ergens anders gestart. Begin opnieuw vanuit de app.",
   "sso_email_unverified": "Je identiteitsprovider heeft je e-mailadres niet bevestigd, en OpenAthlete heeft dat nodig om je account te vinden.",
   "sso_back_to_login": "Terug naar inloggen",
   "training_paces_title": "Trainingstempo's",
