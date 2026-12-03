@@ -122,6 +122,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   };
   const processing = {
     addActivityProcessingJob: jest.fn().mockResolvedValue({}),
+    addTrainingLoadRecalcJob: jest.fn().mockResolvedValue(undefined),
   };
   const emitter = { emit: jest.fn() };
   const client = {
@@ -221,6 +222,9 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     ]);
     client.download.mockResolvedValue(activityZip());
     processing.addActivityProcessingJob.mockReset().mockResolvedValue({});
+    processing.addTrainingLoadRecalcJob
+      .mockReset()
+      .mockResolvedValue(undefined);
   });
   it('hides the capability and rejects connection routes when disabled', async () => {
     enabled = false;
@@ -450,7 +454,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       new Error('Queue unavailable'),
     );
     expect(await run()).toMatchObject({ imported: 1, pending: 1, failed: 0 });
+    // A partial run leaves the loads as they are
+    expect(processing.addTrainingLoadRecalcJob).not.toHaveBeenCalled();
     expect(await run()).toMatchObject({ imported: 0, matched: 1, pending: 0 });
+    // Like Suunto, Coros and Polar, a completed sync recomputes the loads
+    expect(processing.addTrainingLoadRecalcJob).toHaveBeenCalledWith(2001);
     const records = await prisma.garminPersonalItem.findMany({
       include: { eventActivity: { include: { event: true } } },
     });
