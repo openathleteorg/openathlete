@@ -1,16 +1,21 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-/** What every agent reads first (the initialize instructions) */
-export const SERVER_INSTRUCTIONS = `OpenAthlete holds an endurance athlete's training: planned sessions, activities synced from their devices, metrics, training zones and training load. Coaches reach the athletes they coach.
+/**
+ * What every agent reads first (the initialize instructions). Without
+ * health data, nothing on illness, injury or questionnaires.
+ */
+export const serverInstructions = (
+  healthFree: boolean,
+) => `OpenAthlete holds an endurance athlete's training: planned sessions, activities synced from their devices, metrics, training zones and training load. Coaches reach the athletes they coach.
 
 How to work:
 - Call get_athlete_context first. It gives today's date in the athlete's time zone, zones (with the ids workout targets use), metrics, form, coming races and periods.
 - Dates and times are local to the athlete: YYYY-MM-DD and HH:mm, never UTC.
-- Read before you write: get_calendar for the weeks concerned, get_training_load for load and form, get_training_volume and get_activities for history, get_questionnaire_answers for what the athlete told their coach (fatigue, sleep, stress, how the week went).
+- Read before you write: get_calendar for the weeks concerned, get_training_load for load and form, get_training_volume and get_activities for history${healthFree ? '' : ', get_questionnaire_answers for what the athlete told their coach (fatigue, sleep, stress, how the week went)'}.
 - Plan whole blocks at once with plan_sessions (up to 60 sessions). Give key sessions a structured workout (workoutSteps) with targets from the athlete's zones, paces or percentages of VMA, FTP or HR max. Strength sets are in reps, seconds or meters, loads in kg; take their exerciseRef from list_exercises.
 - Every change shows in the athlete's calendar at once and reaches their watch: say what you are about to change before large edits, and prefer move_sessions and update_session over deleting and recreating.
-- Illness, injury or travel: record it with create_period, then adapt the sessions it returns.
+- ${healthFree ? 'Travel or time off' : 'Illness, injury or travel'}: record it with create_period, then adapt the sessions it returns.
 - Done sessions and recorded activities are the athlete's history: they cannot be changed here.
 - Garmin-sourced activities and metric values carry source and attribution fields.
 
@@ -37,7 +42,11 @@ const text = (value: string) => ({
   ],
 });
 
-export function registerPrompts(server: McpServer, canWrite: boolean) {
+export function registerPrompts(
+  server: McpServer,
+  canWrite: boolean,
+  healthFree = false,
+) {
   const apply = canWrite
     ? 'Show me the plan week by week and ask before saving it. Once I agree, save it with create_period and plan_sessions, then check the projected form with get_training_load.'
     : 'This connection can only read: present the plan so I can enter it, or ask me to reconnect with write access.';
@@ -59,7 +68,11 @@ export function registerPrompts(server: McpServer, canWrite: boolean) {
         constraints: z
           .string()
           .optional()
-          .describe('Days off, other sports, injuries, equipment...'),
+          .describe(
+            healthFree
+              ? 'Days off, other sports, equipment...'
+              : 'Days off, other sports, injuries, equipment...',
+          ),
       },
     },
     ({ goal, raceDate, hoursPerWeek, sessionsPerWeek, constraints }) =>
@@ -78,25 +91,27 @@ Method:
 ${apply} Answer in my language.`),
   );
 
-  registerPrompt(
-    server,
-    'adapt_plan',
-    {
-      title: 'Adapt the plan',
-      description:
-        'Rework the coming sessions after an illness, injury, trip, fatigue or a missed week.',
-      argsSchema: {
-        situation: z
-          .string()
-          .describe(
-            'E.g. "flu with fever since Monday", "knee pain on descents"',
-          ),
-        from: z.string().optional().describe('YYYY-MM-DD, default today'),
-        until: z.string().optional().describe('YYYY-MM-DD, if known'),
+  // Built around illness and injury: no health-free version
+  if (!healthFree)
+    registerPrompt(
+      server,
+      'adapt_plan',
+      {
+        title: 'Adapt the plan',
+        description:
+          'Rework the coming sessions after an illness, injury, trip, fatigue or a missed week.',
+        argsSchema: {
+          situation: z
+            .string()
+            .describe(
+              'E.g. "flu with fever since Monday", "knee pain on descents"',
+            ),
+          from: z.string().optional().describe('YYYY-MM-DD, default today'),
+          until: z.string().optional().describe('YYYY-MM-DD, if known'),
+        },
       },
-    },
-    ({ situation, from, until }) =>
-      text(`Adapt my training in OpenAthlete.
+      ({ situation, from, until }) =>
+        text(`Adapt my training in OpenAthlete.
 
 Situation: ${situation}${from ? `\nSince: ${from}` : ''}${until ? `\nUntil: ${until}` : ''}
 
@@ -111,7 +126,7 @@ ${
     ? 'Tell me what you will change and ask before applying it with move_sessions, update_session and delete_sessions; then show the new form with get_training_load.'
     : 'This connection can only read: tell me what to change.'
 } Answer in my language.`),
-  );
+    );
 
   registerPrompt(
     server,
@@ -133,9 +148,9 @@ ${
       text(`Review my training week in OpenAthlete${weekOf ? ` (the week of ${weekOf})` : ' (last week, Monday to Sunday)'}.
 
 1. get_athlete_context, then get_calendar for that week and the next one.
-2. For each planned session: done, partly done or missed? For key sessions and races, read get_activity (laps, heart rate, and my feedback answers).
-3. get_training_load: weekly load against the recommended range, fatigue and form trend; get_metrics for resting HR, HRV and sleep if recorded; get_questionnaire_answers for how I said I felt.
-4. Tell me what went well, what to watch (fatigue, pain mentioned in feedback, too much intensity), and what to change in the coming week.
+2. For each planned session: done, partly done or missed? For key sessions and races, read get_activity (laps, heart rate${healthFree ? '' : ', and my feedback answers'}).
+3. get_training_load: weekly load against the recommended range, fatigue and form trend; get_metrics for resting HR, HRV and sleep if recorded${healthFree ? '' : '; get_questionnaire_answers for how I said I felt'}.
+4. Tell me what went well, what to watch (${healthFree ? 'fatigue' : 'fatigue, pain mentioned in feedback'}, too much intensity), and what to change in the coming week.
 
 ${canWrite ? 'Suggest the changes and ask before applying them.' : ''} Answer in my language.`),
   );

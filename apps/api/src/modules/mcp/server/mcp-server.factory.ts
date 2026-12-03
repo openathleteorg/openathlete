@@ -18,7 +18,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { McpPrincipal } from '../auth/mcp-auth.service';
 import { ToolContext } from './context';
-import { SERVER_INSTRUCTIONS, registerPrompts } from './prompts';
+import { registerPrompts, serverInstructions } from './prompts';
 import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
 import { registerCalendarReadTools } from './tools/calendar-read.tools';
@@ -70,6 +70,7 @@ export class McpServerFactory {
   }
 
   create(principal: McpPrincipal): McpServer {
+    const ctx = new ToolContext(principal, this.deps.prisma);
     const server = new McpServer(
       {
         name: 'openathlete',
@@ -78,23 +79,24 @@ export class McpServerFactory {
         websiteUrl: 'https://openathlete.org',
       },
       {
-        instructions: SERVER_INSTRUCTIONS,
+        instructions: serverInstructions(ctx.healthFree),
         capabilities: { tools: {}, prompts: {} },
       },
     );
-    const ctx = new ToolContext(principal, this.deps.prisma);
     if (ctx.can('read')) {
       registerAthleteTools(server, ctx, this.deps);
       registerCalendarReadTools(server, ctx, this.deps);
       registerLoadTools(server, ctx, this.deps);
-      registerQuestionnaireTools(server, ctx, this.deps);
+      // Questionnaires ask about pain and soreness in free words, which no
+      // filter removes reliably: the health-free profile goes without them
+      if (!ctx.healthFree) registerQuestionnaireTools(server, ctx, this.deps);
       registerExerciseTools(server, ctx, this.deps);
     }
     if (ctx.can('write')) {
       registerCalendarWriteTools(server, ctx, this.deps);
       registerAthleteWriteTools(server, ctx, this.deps);
     }
-    registerPrompts(server, ctx.can('write'));
+    registerPrompts(server, ctx.can('write'), ctx.healthFree);
     return server;
   }
 }
