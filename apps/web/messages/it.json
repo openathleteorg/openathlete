@@ -894,6 +894,8 @@
   "my_metrics": "Le mie metriche",
   "no_data_for_metric": "Nessun dato disponibile per questa metrica",
   "metrics_enter_values": "Inserisci i miei valori",
+  "metrics_recalculate_loads": "Ricalcola il carico",
+  "metrics_recalculate_loads_done": "Carichi ricalcolati: {processed} attività elaborate, {errors} errori",
   "metrics_tab_tracking": "Monitoraggio",
   "metrics_search_placeholder": "Cerca una metrica",
   "metrics_pinned": "Fissate",

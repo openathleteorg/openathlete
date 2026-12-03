@@ -894,6 +894,8 @@
   "my_metrics": "Mijn metingen",
   "no_data_for_metric": "Geen gegevens beschikbaar voor deze meting",
   "metrics_enter_values": "Mijn waarden invoeren",
+  "metrics_recalculate_loads": "Belasting herberekenen",
+  "metrics_recalculate_loads_done": "Belasting herberekend: {processed} activiteiten verwerkt, {errors} fouten",
   "metrics_tab_tracking": "Opvolging",
   "metrics_search_placeholder": "Een meting zoeken",
   "metrics_pinned": "Vastgezet",

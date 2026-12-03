@@ -894,6 +894,8 @@
   "my_metrics": "Meine Werte",
   "no_data_for_metric": "Für diesen Wert liegen keine Daten vor",
   "metrics_enter_values": "Werte eingeben",
+  "metrics_recalculate_loads": "Ladung neu berechnen",
+  "metrics_recalculate_loads_done": "Ladung neu berechnet: {processed} Aktivitäten verarbeitet, {errors} Fehler",
   "metrics_tab_tracking": "Verlauf",
   "metrics_search_placeholder": "Wert suchen",
   "metrics_pinned": "Angeheftet",

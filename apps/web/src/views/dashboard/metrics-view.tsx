@@ -1,4 +1,8 @@
 import { useGetLatestMetricsQuery, useGetMetricsQuery } from '@/api/metric';
+import {
+  TrainingLoadCalculationType,
+  useRecalculateAllLoadsMutation,
+} from '@/api/training-load';
 import { InjuryLogsTable } from '@/components/metrics/injury-logs-table';
 import { MetricDetail } from '@/components/metrics/metric-detail';
 import { MetricList } from '@/components/metrics/metric-list';
@@ -15,8 +19,9 @@ import { useSetPageActions } from '@/hooks/use-page-actions';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { subDays } from 'date-fns';
-import { Plus } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
 import { METRIC_TYPE } from '@openathlete/shared';
 
@@ -59,11 +64,41 @@ export function MetricsView({ athleteId }: P) {
   };
 
   const openQuickEntry = useCallback(() => setIsQuickEntryOpen(true), []);
+  const recalculate = useRecalculateAllLoadsMutation();
+  /** Recompute every load entry (all calculation types) with current metrics */
+  const recalculateLoads = useCallback(async () => {
+    if (recalculate.isPending) return;
+    try {
+      const results = await Promise.all(
+        Object.values(TrainingLoadCalculationType).map((calculationType) =>
+          recalculate.mutateAsync({ calculationType }),
+        ),
+      );
+      const processed = results.reduce(
+        (sum: number, run: { processed: number; errors: number }) =>
+          sum + run.processed,
+        0,
+      );
+      const errors = results.reduce(
+        (sum: number, run: { processed: number; errors: number }) =>
+          sum + run.errors,
+        0,
+      );
+      toast.success(m.metrics_recalculate_loads_done({ processed, errors }));
+    } catch {
+      toast.error(m.metrics_save_failed());
+    }
+  }, [recalculate]);
   const actions = useMemo(
     () => [
       { label: m.metrics_enter_values(), icon: Plus, onClick: openQuickEntry },
+      {
+        label: m.metrics_recalculate_loads(),
+        icon: RefreshCw,
+        onClick: recalculateLoads,
+      },
     ],
-    [openQuickEntry],
+    [openQuickEntry, recalculateLoads],
   );
   useSetPageActions(actions);
 
