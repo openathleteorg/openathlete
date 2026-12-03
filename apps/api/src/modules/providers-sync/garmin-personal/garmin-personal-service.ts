@@ -665,6 +665,10 @@ export class GarminPersonalService {
           leaseUntil: null,
         },
       });
+      // Like Suunto, Coros and Polar: the sync writes HR max and resting HR,
+      // which every TRIMP depends on, so the loads are computed again. The
+      // 60s delay lets the activities imported by the same run join in.
+      if (!partial) await this.processing.addTrainingLoadRecalcJob(c.athleteId);
       return result;
     } catch (error) {
       const code =
