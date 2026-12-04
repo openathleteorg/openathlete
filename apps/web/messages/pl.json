@@ -894,6 +894,8 @@
   "my_metrics": "Moje parametry",
   "no_data_for_metric": "Brak danych dla tego parametru",
   "metrics_enter_values": "Wpisz moje wartości",
+  "metrics_recalculate_loads": "Przelicz obciążenie",
+  "metrics_recalculate_loads_done": "Obciążenie przeliczone: {processed} aktywności przetworzone, {errors} błędów",
   "metrics_tab_tracking": "Monitorowanie",
   "metrics_search_placeholder": "Szukaj parametru",
   "metrics_pinned": "Przypięte",

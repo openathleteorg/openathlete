@@ -894,6 +894,8 @@
   "my_metrics": "Mes métriques",
   "no_data_for_metric": "Aucune donnée disponible pour cette métrique",
   "metrics_enter_values": "Saisir mes valeurs",
+  "metrics_recalculate_loads": "Recalculer la charge",
+  "metrics_recalculate_loads_done": "Charges recalculées : {processed} activités traitées, {errors} erreurs",
   "metrics_tab_tracking": "Suivi",
   "metrics_search_placeholder": "Chercher une métrique",
   "metrics_pinned": "Épinglées",
