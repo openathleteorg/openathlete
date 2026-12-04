@@ -78,6 +78,29 @@ describe('isPlausibleRecord', () => {
     ).toBe(false);
   });
 
+  it('refuses a descent faster than any bike can be ridden', () => {
+    // Course jumps left over from the 126-148 km/h band: 800 m in 19.6 s
+    // (146 km/h), and the long "fastest 5 km" they drag along
+    expect(
+      isPlausibleRecord(
+        { type: 'SPEED', distance: 800, value: 19.64 },
+        'VIRTUAL_RIDE',
+      ),
+    ).toBe(false);
+    expect(
+      isPlausibleRecord(
+        { type: 'SPEED', distance: 5000, value: 128.76 },
+        'VIRTUAL_RIDE',
+      ),
+    ).toBe(false);
+    expect(
+      isPlausibleRecord(
+        { type: 'SPEED', distance: 1000, value: 26.97 },
+        'CYCLING',
+      ),
+    ).toBe(false);
+  });
+
   it('refuses a short-duration power spike a human could not hold', () => {
     // A spiking sample held for a second drags up the best 5 s average
     expect(

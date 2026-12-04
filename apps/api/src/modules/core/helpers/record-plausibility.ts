@@ -62,12 +62,12 @@ const CYCLING = new Set<string>([
 ]);
 
 /**
- * m/s, about 150 km/h. Beyond any human on a bike, even in a full sprint
- * descent: a "segment" faster than this is a GPS fix or a virtual-course
- * jump, where the route's distance leaps without the time following. Left
- * in, it would rewrite every curve built on the records.
+ * m/s, about 126 km/h. A full sprint descent is the physical ceiling;
+ * beyond it, a "segment" is a GPS fix or a virtual-course jump, where the
+ * route's distance leaps without the time following. Left in, it would
+ * rewrite every curve built on the records.
  */
-const MAX_CYCLING_SPEED = 41;
+const MAX_CYCLING_SPEED = 35;
 
 const lookup = (table: [number, number][], key: number | null | undefined) =>
   table.find(([at]) => at === key)?.[1];
