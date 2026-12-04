@@ -28,6 +28,8 @@ export enum Feature {
   IMAGES = 'images',
   /** Accent colour themes */
   THEMES = 'themes',
+  /** The training check: is a runner getting fitter? */
+  TRAINING_CHECK = 'training-check',
 }
 
 /** Who gets a feature once its early access is over */
@@ -110,6 +112,14 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   [Feature.THEMES]: {
     perk: 'supporter',
     teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // For everyone once the early access is over. `since` is the day of the
+  // deploy: set it then
+  [Feature.TRAINING_CHECK]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-02' },
+    teaser: 'hidden',
     serverEnforced: true,
   },
 };

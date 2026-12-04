@@ -3426,6 +3426,8 @@
   "feature_images_body": "Stocker des images a un coût, et les Supporters le couvrent. Les images déjà envoyées restent visibles, et le texte reste gratuit.",
   "feature_themes_title": "Thèmes de couleur",
   "feature_themes_body": "Donnez votre couleur à l'application. Les modes clair et sombre restent gratuits pour tous.",
+  "feature_training_check_title": "Le bilan d’entraînement, d’abord pour les Supporters",
+  "feature_training_check_body": "Savoir si vous progressez, d’après votre fréquence cardiaque au même effort sur le plat, avec l’incertitude de la réponse.",
   "lab_overview_open": "Voir le Labo",
   "club_closed_staff": "Ce club a atteint le nombre de membres de son plan. Voyez avec son propriétaire pour en accueillir d'autres.",
   "club_closed_join": "Ce club n'accepte pas de nouveaux membres pour l'instant. Demandez à son entraîneur.",

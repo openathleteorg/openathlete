@@ -1,10 +1,12 @@
 import { Feature, SPORT_TYPE } from '@openathlete/shared';
 
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { REQUIRE_FEATURE_KEY } from 'src/modules/subscription/decorators/require-feature.decorator';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { LabTeaserService } from '../services/lab-teaser.service';
 import { StatisticsService } from '../services/statistics.service';
+import { TrainingCheckService } from '../services/training-check.service';
 import { StatisticsController } from './statistics.controller';
 
 const user = { userId: 7 } as AuthUser;
@@ -34,12 +36,14 @@ function build(lab: boolean) {
   };
   const features = { can: jest.fn().mockResolvedValue(lab) };
   const labTeaser = { teaser: jest.fn().mockResolvedValue(TEASER) };
+  const trainingCheck = { getCheck: jest.fn().mockResolvedValue({}) };
   const controller = new StatisticsController(
     statistics as unknown as StatisticsService,
     features as unknown as FeatureAccessService,
     labTeaser as unknown as LabTeaserService,
+    trainingCheck as unknown as TrainingCheckService,
   );
-  return { controller, statistics, features, labTeaser };
+  return { controller, statistics, features, labTeaser, trainingCheck };
 }
 
 const LAB = [
@@ -68,6 +72,16 @@ describe('StatisticsController and the Lab', () => {
     expect(result).not.toHaveProperty('locked');
     expect(statistics[method]).toHaveBeenCalledWith(user, query);
     expect(labTeaser.teaser).not.toHaveBeenCalled();
+  });
+
+  it('asks for the training check feature before answering it', async () => {
+    const { controller, trainingCheck } = build(false);
+    // The guard reads this: Supporters first, then everyone
+    expect(Reflect.getMetadata(REQUIRE_FEATURE_KEY, controller.getCheck)).toBe(
+      Feature.TRAINING_CHECK,
+    );
+    await controller.getCheck(user, { athleteId: 3 });
+    expect(trainingCheck.getCheck).toHaveBeenCalledWith(user, 3);
   });
 
   it('keeps the efficiency of runs free: it moved to the Load view', async () => {

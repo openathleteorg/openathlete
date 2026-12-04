@@ -303,6 +303,66 @@ export type StatisticsEfficiencyDto = z.infer<
   typeof statisticsEfficiencySchema
 >;
 
+export const getTrainingCheckQuerySchema = z.object({
+  /** Absent: the athlete asking */
+  athleteId: z.coerce.number().int().positive().optional(),
+});
+export type GetTrainingCheckQueryDto = z.infer<
+  typeof getTrainingCheckQuerySchema
+>;
+
+const checkStatusSchema = z.enum(['BETTER', 'SAME', 'WORSE', 'OPEN']);
+
+/**
+ * The training check of a runner: heart rate at the same output on flat
+ * ground, the last six weeks against the six before (see training-check.ts
+ * for the method, its sources and how often it errs)
+ */
+export const trainingCheckSchema = z.object({
+  from: z.coerce.date(),
+  /** Where the last window starts */
+  split: z.coerce.date(),
+  to: z.coerce.date(),
+  fitness: z.object({
+    /**
+     * BETTER or WORSE only when a random deal of the same runs reaches the
+     * change less than once in twenty; OPEN with fewer than `needed` runs
+     * in a window
+     */
+    status: checkStatusSchema,
+    /** Runs a window needs: says why an answer is open */
+    needed: z.number(),
+    /** Runs counted in the last window, and in the one before */
+    counts: z.tuple([z.number(), z.number()]),
+    /**
+     * Median heart rate against the usual one at the same output, in beats
+     * a minute, lower being better; null without a run
+     */
+    current: z.number().nullable(),
+    previous: z.number().nullable(),
+    /** current − previous */
+    change: z.number().nullable(),
+    /** What the change is uncertain by, about 19 times in 20 */
+    margin: z.number().nullable(),
+    /** Spread between single runs */
+    noise: z.number().nullable(),
+    /** What output is: running power, or grade-adjusted speed */
+    basis: z.enum(['POWER', 'SPEED']),
+    /** The output most of the time was spent at: watts, or m/s */
+    reference: z.number().nullable(),
+    /** The course: each run of both windows, oldest first */
+    runs: z.array(
+      z.object({
+        eventId: z.number(),
+        date: z.coerce.date(),
+        /** Beats a minute against the usual at the same output */
+        score: z.number(),
+      }),
+    ),
+  }),
+});
+export type TrainingCheckDto = z.infer<typeof trainingCheckSchema>;
+
 /**
  * The one figure of the Lab a non-Supporter sees: the capacity of the
  * profile that progressed the most over the last twelve months against the
