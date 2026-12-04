@@ -124,10 +124,22 @@ export function MetricsView({ athleteId }: P) {
     <div className="w-full space-y-5 p-4 md:p-8">
       <div className="flex items-center justify-between gap-2">
         <PageTitle desktopOnly>{pageTitle}</PageTitle>
-        <Button onClick={openQuickEntry} className="hidden md:flex">
-          <Plus className="mr-2 h-4 w-4" />
-          {m.metrics_enter_values()}
-        </Button>
+        <div className="hidden items-center gap-2 md:flex">
+          <Button onClick={openQuickEntry}>
+            <Plus className="mr-2 h-4 w-4" />
+            {m.metrics_enter_values()}
+          </Button>
+          <Button onClick={recalculateLoads} disabled={recalculate.isPending}>
+            <RefreshCw
+              className={
+                recalculate.isPending
+                  ? 'mr-2 h-4 w-4 animate-spin'
+                  : 'mr-2 h-4 w-4'
+              }
+            />
+            {m.metrics_recalculate_loads()}
+          </Button>
+        </div>
       </div>
 
       <Tabs defaultValue="tracking" className="gap-4">
