@@ -25,13 +25,19 @@ const TARGET_DURATIONS = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
 // a longer gap is a pause or a dropout, counted as zero
 const MAX_SAMPLE_HOLD = 15;
 
+// A broad discontinuity guard, not a sport-specific performance threshold.
+const MAX_DISTANCE_SPEED = 100; // metres per second
+
 /**
  * Calculate cumulative distances from latlng stream
  * This is expensive, so we compute it once and reuse.
  * No distance is counted across a GPS gap: the distance stays flat, which
  * can only make a segment slower, never invent a faster one.
  */
-function calculateCumulativeDistances(latlngStream: number[][]): number[] {
+function calculateCumulativeDistances(
+  latlngStream: number[][],
+  time: number[],
+): number[] {
   const cumulativeDistances: number[] = [0];
   for (let i = 1; i < latlngStream.length; i++) {
     const previous = latlngStream[i - 1];
@@ -45,7 +51,11 @@ function calculateCumulativeDistances(latlngStream: number[][]): number[] {
             current[1],
           )
         : 0;
-    cumulativeDistances.push(cumulativeDistances[i - 1] + distance);
+    const seconds = time[i] - time[i - 1];
+    const continuous = seconds > 0 && distance <= seconds * MAX_DISTANCE_SPEED;
+    cumulativeDistances.push(
+      cumulativeDistances[i - 1] + (continuous ? distance : 0),
+    );
   }
   return cumulativeDistances;
 }
@@ -209,11 +219,11 @@ function computeElevationGainRecords(
 }
 
 /**
- * Records of an activity: pace and climbing by distance (they need the GPS
- * route), power and heart rate by duration (indoor sessions have them too).
+ * Records of an activity: pace and climbing by recorded distance, with GPS
+ * as a fallback; power and heart rate by duration.
  */
 export const computeRecords = (stream: ActivityStream): ComputedRecord[] => {
-  const { time, latlng, altitude, heartrate, watts } = stream;
+  const { time, distance, latlng, altitude, heartrate, watts } = stream;
   if (!time || time.length === 0) return [];
 
   const records = [
@@ -223,15 +233,25 @@ export const computeRecords = (stream: ActivityStream): ComputedRecord[] => {
       : []),
   ];
 
-  // Distance records require a route aligned with time
-  if (
-    !latlng ||
-    latlng.length !== time.length ||
-    !latlng.some(isValidGpsPoint)
-  ) {
-    return records;
-  }
-  const cumulativeDistances = calculateCumulativeDistances(latlng);
+  // Virtual routes can relocate between consecutive GPS points. The device's
+  // cumulative distance stays continuous and also works for indoor recordings.
+  const recordedDistance =
+    distance?.length === time.length &&
+    distance.every(
+      (value, index) =>
+        Number.isFinite(value) &&
+        value >= 0 &&
+        (index === 0 ||
+          (value >= distance[index - 1] &&
+            value - distance[index - 1] <=
+              (time[index] - time[index - 1]) * MAX_DISTANCE_SPEED)),
+    );
+  const cumulativeDistances = recordedDistance
+    ? distance!
+    : latlng?.length === time.length && latlng.some(isValidGpsPoint)
+      ? calculateCumulativeDistances(latlng, time)
+      : null;
+  if (!cumulativeDistances) return records;
   return [
     ...computeSpeedRecords(time, cumulativeDistances),
     ...(altitude?.length
