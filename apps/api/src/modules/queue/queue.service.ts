@@ -129,6 +129,26 @@ export class QueueService {
     }
   }
 
+  /** Read-only progress for clients following metric imports and their derived loads. */
+  async isTrainingLoadRecalculationPending(
+    athleteId: number,
+  ): Promise<boolean> {
+    const ids = [
+      `training-load-recalc-${athleteId}`,
+      `training-load-recalc-${athleteId}-next`,
+    ];
+    const states = await Promise.all(
+      ids.map(async (id) => {
+        const job = await this.trainingLoadRecalcQueue.getJob(id);
+        return job?.getState();
+      }),
+    );
+    return states.some(
+      (state) =>
+        state === 'waiting' || state === 'delayed' || state === 'active',
+    );
+  }
+
   private async queueTrainingLoadRecalc(athleteId: number): Promise<void> {
     // Two ids, so that requests during a run collapse into one follow-up
     const ids = [

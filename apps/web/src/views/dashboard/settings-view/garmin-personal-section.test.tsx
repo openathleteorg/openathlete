@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import { type Root, createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   preferences: vi.fn(),
   disconnect: vi.fn(),
   sync: vi.fn(),
+  metricsStatus: vi.fn(),
+  syncMetrics: vi.fn(),
 }));
 vi.mock('@/api/garmin-personal/garmin-personal.api', () => ({
   GarminPersonalAPI: api,
@@ -42,7 +44,7 @@ const disconnected: GarminPersonalStatus = {
 
 describe('Garmin Personal settings', () => {
   let element: HTMLDivElement;
-  let root: ReturnType<typeof createRoot>;
+  let root: Root;
   let cache: QueryClient;
   const render = async () => {
     await act(async () => {
@@ -107,7 +109,12 @@ describe('Garmin Personal settings', () => {
     );
     await render();
     expect(api.connect).toHaveBeenCalledWith(
-      { apiKey: 'synthetic-personal-key', activities: false, automatic: false },
+      {
+        apiKey: 'synthetic-personal-key',
+        activities: false,
+        metrics: false,
+        automatic: false,
+      },
       expect.anything(),
     );
     expect(key().value).toBe('');
@@ -241,5 +248,102 @@ describe('Garmin Personal settings', () => {
     expect(element.querySelector('[role=alert]')?.textContent).toBe(
       'garmin_personal_key_required',
     );
+  });
+  it.each([true, false])(
+    'uses the same historical range for enabled imports (activities=%s)',
+    async (activities) => {
+      api.status.mockResolvedValue({
+        ...disconnected,
+        connected: true,
+        status: 'idle',
+        preferences: { activities, metrics: true, automatic: false },
+      });
+      api.metricsStatus.mockResolvedValue({
+        status: 'idle',
+        startDate: null,
+        endDate: null,
+        days: 0,
+        completed: 0,
+        failed: 0,
+        error: null,
+        result: {
+          imported: 0,
+          updated: 0,
+          preserved: 0,
+          missing: 0,
+          warnings: [],
+        },
+        tasks: [],
+      });
+      // A failed activity request must still allow the independent wellness import.
+      api.sync.mockRejectedValue(new Error('Activity queue unavailable'));
+      api.syncMetrics.mockResolvedValue({ queued: true });
+      await render();
+      await fill(
+        element.querySelector<HTMLInputElement>('#garmin-personal-start')!,
+        '2020-01-01',
+      );
+      await fill(
+        element.querySelector<HTMLInputElement>('#garmin-personal-end')!,
+        '2020-01-02',
+      );
+      await act(async () => button('garmin_personal_sync').click());
+      await render();
+      expect(api.syncMetrics).toHaveBeenCalledWith(
+        { startDate: '2020-01-01', endDate: '2020-01-02' },
+        expect.anything(),
+      );
+      if (activities)
+        expect(api.sync).toHaveBeenCalledWith(
+          { startDate: '2020-01-01', endDate: '2020-01-02' },
+          expect.anything(),
+        );
+      else expect(api.sync).not.toHaveBeenCalled();
+    },
+  );
+  it('shows daily wellness tasks and locks controls while they are running', async () => {
+    api.status.mockResolvedValue({
+      ...disconnected,
+      connected: true,
+      status: 'idle',
+      preferences: { activities: false, metrics: true, automatic: false },
+    });
+    api.metricsStatus.mockResolvedValue({
+      status: 'running',
+      startDate: '2020-01-01',
+      endDate: '2020-01-02',
+      days: 2,
+      completed: 1,
+      failed: 0,
+      error: null,
+      result: {
+        imported: 6,
+        updated: 0,
+        preserved: 0,
+        missing: 0,
+        warnings: [],
+      },
+      tasks: [
+        { date: '2020-01-01', status: 'completed', error: null },
+        { date: '2020-01-02', status: 'running', error: null },
+      ],
+    });
+    await render();
+    await vi.waitFor(async () => {
+      await render();
+      expect(element.querySelector('details')).not.toBeNull();
+    });
+    expect(element.querySelector('details')?.textContent).toContain(
+      '2020-01-01',
+    );
+    expect(element.querySelector('details')?.textContent).toContain(
+      '2020-01-02',
+    );
+    for (const id of ['activities', 'metrics', 'automatic'])
+      expect(
+        element.querySelector<HTMLButtonElement>('#garmin-personal-' + id)!
+          .disabled,
+      ).toBe(true);
+    expect(button('garmin_personal_disconnect').disabled).toBe(false);
   });
 });

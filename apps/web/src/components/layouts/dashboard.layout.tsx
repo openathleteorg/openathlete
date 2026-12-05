@@ -1,4 +1,5 @@
 import { AthleteTabs } from '@/components/coach-nav/athlete-tabs';
+import { GarminPersonalSyncObserver } from '@/components/garmin-personal-sync-observer';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { FinderProvider } from '@/contexts/finder';
 import { SpaceConsumer, SpaceProvider } from '@/contexts/space';
@@ -217,6 +218,7 @@ export function DashboardLayout({ children }: P) {
               <YearReviewProvider>
                 <FeaturePaywallProvider>
                   <AccentThemeSync />
+                  <GarminPersonalSyncObserver />
                   <LayoutContent>{children}</LayoutContent>
                   <SupportLetter />
                   <CoachTrialDialog />

@@ -1,6 +1,6 @@
 ---
 title: Garmin Personal API
-description: Import your own Garmin Connect activities with a personal API key
+description: Import Garmin Connect activities and historical daily wellness with a personal API key
 ---
 
 Garmin Personal API is a **self-hosted personal-use option, off by default**.
@@ -21,11 +21,14 @@ and [Personal API FAQ](https://developer.garmin.com/gc-developer-program/persona
    an expiry appropriate for your use.
 2. In OpenAthlete, open **Settings > Connectors > Garmin Personal API** and enter
    the key. Save validates both the key and access to Garmin's profile endpoint.
-3. Enable activity imports separately. Saving a key alone imports nothing.
+3. Enable activity imports and/or daily wellness separately. Both are off by default.
+   Saving a key alone imports nothing.
 4. Select an inclusive range of up to 28 calendar days and start an import.
-   Repeat with older ranges for historical data.
+   Repeat with older ranges for historical data. The selected dates apply to both
+   enabled imports; wellness does not require an activity on that date.
 5. Optionally enable automatic sync. It runs hourly and looks back seven calendar
-   days. The automatic window uses UTC calendar dates; Garmin applies its own
+   days. Wellness uses your OpenAthlete timezone to choose the seven calendar dates.
+   Activities use UTC calendar dates; Garmin applies its own
    account-local date filtering, so activities near midnight may appear on the
    following pull.
 
@@ -47,9 +50,8 @@ A request queues work; it does not mean import has finished. Each pull stops at
 
 ## Data and duplicate handling
 
-This first version imports activity FIT files, including streams and segments
-supported by OpenAthlete's existing FIT parser. It does not import daily health
-metrics or export planned workouts. Multisport children are excluded from search;
+Activity imports read FIT files, including streams and segments supported by
+OpenAthlete's existing FIT parser. Planned workout export is not supported. Multisport children are excluded from search;
 explicitly unsupported FIT files are skipped, while malformed files remain
 retryable failures rather than being guessed.
 
@@ -86,6 +88,44 @@ API receipts. Later imports through those other connections, or concurrent impor
 through different providers, can still create duplicates. Use one automatic source
 for an overlapping recording until shared reconciliation supports both orders.
 
+## Daily wellness and historical imports
+
+Daily wellness imports sleep duration and stages (deep, light, REM and awake),
+sleep score, naps, sleep respiration and SpO₂ averages, resting heart rate and
+nightly HRV (average and highest five-minute average), when Garmin returns them.
+It also imports Body Battery charged/drained totals and existing daily summary
+metrics: steps, distance, floors, calories, intensity minutes, daily heart-rate
+extremes, stress, respiration and pulse oximetry. No new metric types are invented
+for fields the application cannot represent. Dedicated heart-rate and Body Battery
+endpoints take precedence over duplicate fields in the daily summary. These are dated records, not just a snapshot:
+the same inclusive historical range selected for activities queues one independent
+wellness task per calendar day. The 28-day selection limit is an OpenAthlete limit,
+not a claim about Garmin's retention or API quota. Availability depends on the
+account, device, permissions and recorded data; no earliest historical date is
+assumed. A sleep night is stored under Garmin's date for the day on which it ends.
+
+The wellness panel shows the latest batch, counts and per-day tasks. The missing
+counter counts dataset queries that yielded no metrics, not duplicate activities.
+A malformed response raises an endpoint warning. Sleep accepts the Personal API's
+flat DTO and older wrapped DTOs. Body Battery returns a daily array; daily V2
+summaries return a `data` array grouped into topics.
+The dashboard keeps watching imports after leaving Settings, refreshes inactive
+metric queries too, and refreshes derived views once queued load recalculation ends. A queued
+request is not a completed import. Missing values stay absent; measured zero sleep
+stages are distinct from missing stages. Unreadable or inaccessible datasets produce
+a partial result without preventing other datasets or days from importing.
+Repeating a range matches metrics by athlete, metric type and date. Values entered
+manually or imported from another provider are preserved; existing Garmin values
+may be refreshed. Sleep durations retain their precision in the existing hours unit.
+
+Wellness and activity tasks use conservative shared pacing of one request per
+second per personal key, across workers. This is a local safeguard, not a published
+Garmin quota. HTTP 429 pauses requests using `Retry-After` (or 60 seconds if absent),
+and wellness tasks are delayed rather than spending their transient-error retries.
+Transient wellness failures retry with backoff; exhausted failures are shown per day.
+An expired worker lease becomes a retryable failure, and a new import can retry it.
+Turning wellness off, replacing a key or disconnecting cancels active wellness tasks.
+
 ## Credentials and disconnecting
 
 The browser never receives a saved key or token. Both are encrypted at rest using
@@ -95,7 +135,7 @@ Garmin returns a bearer token valid for up to 24 hours (or the key's earlier exp
 OpenAthlete exchanges the key again when needed; there is no OAuth refresh token.
 
 Disconnect removes the stored credentials and invalidates queued/in-flight imports.
-Previously imported activities and duplicate-prevention receipts remain. To revoke
+Previously imported activities, metrics and duplicate-prevention receipts remain. To revoke
 the key itself, revoke it in Garmin Connect too. A revoked or expired key requires
 a replacement in OpenAthlete. Deleting an OpenAthlete account removes its connection
 and receipts. Back up `HASH_PEPPER` with the database; changing it makes existing
@@ -104,7 +144,8 @@ credentials unreadable, requiring users to reconnect.
 ## Self-hosting and API contract
 
 Apply the normal database migrations and deploy API and web from the same release.
-The migration adds `garmin_personal_connection` and `garmin_personal_item`,
+Migrations add `garmin_personal_connection`, `garmin_personal_item` and
+`garmin_personal_metric_day` (per-day wellness tasks),
 including a nullable `skip_reason` receipt field and an activity foreign-key index.
 The connection records the queue time to bound waiting jobs. Existing provider accounts and
 activities are not rewritten. Redis and an API worker with
@@ -112,7 +153,6 @@ activities are not rewritten. Redis and an API worker with
 `ENABLE_ACTIVITY_PROCESSING=true`. These workers may run in the API container or a
 separate worker container, as described in the [self-hosting guide](/docs/getting-started/self-hosting).
 No Garmin Personal key belongs in a shared `.env` file.
-
 
 `GET /api/instance` advertises `garminPersonalApi: true` only when
 `GARMIN_PERSONAL_API_ENABLED=true`; otherwise it reports `false` and connection
@@ -122,13 +162,15 @@ processor or hourly scheduler is registered while disabled.
 Older servers omit the flag and the new web UI hides the connection. All connection
 endpoints require the current user's JWT; callers cannot supply another athlete ID:
 
-| Method | Path (under `/api`) | Body |
-| --- | --- | --- |
-| GET | `/provider/garmin-personal` | None; sanitized connection state |
-| POST | `/provider/garmin-personal` | `{ apiKey, activities, automatic }` |
-| PATCH | `/provider/garmin-personal` | `{ activities, automatic }` |
-| DELETE | `/provider/garmin-personal` | None; disconnect |
-| POST | `/provider/garmin-personal/sync` | `{ startDate, endDate }`; HTTP 202 `{ queued }` |
+| Method | Path (under `/api`)                      | Body                                            |
+| ------ | ---------------------------------------- | ----------------------------------------------- |
+| GET    | `/provider/garmin-personal`              | None; sanitized connection state                |
+| POST   | `/provider/garmin-personal`              | `{ apiKey, activities, metrics?, automatic }`   |
+| PATCH  | `/provider/garmin-personal`              | `{ activities, metrics?, automatic }`           |
+| DELETE | `/provider/garmin-personal`              | None; disconnect                                |
+| GET    | `/provider/garmin-personal/metrics`      | None; latest wellness batch and per-day tasks   |
+| POST   | `/provider/garmin-personal/metrics/sync` | `{ startDate, endDate }`; HTTP 202 `{ queued }` |
+| POST   | `/provider/garmin-personal/sync`         | `{ startDate, endDate }`; HTTP 202 `{ queued }` |
 
 Dates use `YYYY-MM-DD`; unknown fields are rejected. The shared DTOs define the
 status and result contracts. Garmin's [official OpenAPI reference](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/)

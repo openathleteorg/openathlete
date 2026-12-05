@@ -1,6 +1,9 @@
 import { eventKeys } from '@/api/event/event.keys';
 import { GarminPersonalAPI } from '@/api/garmin-personal/garmin-personal.api';
-import { useGarminPersonalStatus } from '@/api/garmin-personal/garmin-personal.hooks';
+import {
+  useGarminPersonalMetricsStatus,
+  useGarminPersonalStatus,
+} from '@/api/garmin-personal/garmin-personal.hooks';
 import { garminPersonalKeys } from '@/api/garmin-personal/garmin-personal.keys';
 import { useGetMeQuery } from '@/api/user';
 import { Button } from '@/components/ui/button';
@@ -15,6 +18,7 @@ import { toast } from 'sonner';
 
 import {
   GarminPersonalStatus,
+  garminPersonalMetricsSyncSchema,
   garminPersonalSyncSchema,
 } from '@openathlete/shared';
 
@@ -53,6 +57,7 @@ function PersonalConnection({ userId }: { userId: number }) {
   const key = garminPersonalKeys.status(userId);
   const [apiKey, setApiKey] = useState('');
   const [activities, setActivities] = useState(false);
+  const [metrics, setMetrics] = useState(false);
   const [automatic, setAutomatic] = useState(false);
   const [startDate, setStartDate] = useState(() =>
     new Date(Date.now() - 27 * 86400000).toISOString().slice(0, 10),
@@ -61,6 +66,21 @@ function PersonalConnection({ userId }: { userId: number }) {
     new Date().toISOString().slice(0, 10),
   );
   const status = useGarminPersonalStatus(userId);
+  const metricsKey = garminPersonalKeys.metricsStatus(userId);
+  const metricsStatus = useGarminPersonalMetricsStatus(
+    userId,
+    status.data?.connected === true && status.data.preferences.metrics === true,
+  );
+  const syncMetrics = useMutation({
+    mutationFn: GarminPersonalAPI.syncMetrics,
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: metricsKey });
+    },
+    onError: () => toast.error(m.garmin_personal_metrics_failed()),
+  });
+  const healthRunning = ['queued', 'running'].includes(
+    metricsStatus.data?.status ?? '',
+  );
   const update = (value: GarminPersonalStatus) => {
     cache.setQueryData(key, value);
   };
@@ -114,27 +134,40 @@ function PersonalConnection({ userId }: { userId: number }) {
     connect.isPending ||
     preferences.isPending ||
     disconnect.isPending ||
-    sync.isPending;
+    sync.isPending ||
+    syncMetrics.isPending;
   const running = value?.status === 'queued' || value?.status === 'running';
   const selected = value?.connected
     ? value.preferences
-    : { activities, automatic };
+    : { activities, metrics, automatic };
   const setPreference = (
-    name: 'activities' | 'automatic',
+    name: 'activities' | 'metrics' | 'automatic',
     checked: boolean,
   ) => {
     if (value?.connected)
       preferences.mutate({ ...value.preferences, [name]: checked });
     else if (name === 'activities') setActivities(checked);
+    else if (name === 'metrics') setMetrics(checked);
     else setAutomatic(checked);
   };
-  const pull = () => {
-    const range = garminPersonalSyncSchema.safeParse({ startDate, endDate });
+  const pull = async () => {
+    const range = (
+      selected.activities
+        ? garminPersonalSyncSchema
+        : garminPersonalMetricsSyncSchema
+    ).safeParse({ startDate, endDate });
     if (!range.success) {
       toast.error(m.garmin_personal_date_invalid());
       return;
     }
-    sync.mutate(range.data);
+    if (selected.activities) {
+      try {
+        await sync.mutateAsync(range.data);
+      } catch {
+        /* Each mutation reports its own error; wellness can still proceed. */
+      }
+    }
+    if (selected.metrics) syncMetrics.mutate(range.data);
   };
   return (
     <SettingsSection
@@ -163,7 +196,7 @@ function PersonalConnection({ userId }: { userId: number }) {
             <div className="flex items-center gap-2">
               <Checkbox
                 id="garmin-personal-activities"
-                disabled={busy || running}
+                disabled={busy || running || healthRunning}
                 checked={selected.activities}
                 onCheckedChange={(v) => setPreference('activities', v === true)}
               />
@@ -173,8 +206,22 @@ function PersonalConnection({ userId }: { userId: number }) {
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
+                id="garmin-personal-metrics"
+                disabled={busy || running || healthRunning}
+                checked={selected.metrics ?? false}
+                onCheckedChange={(v) => setPreference('metrics', v === true)}
+              />
+              <Label htmlFor="garmin-personal-metrics">
+                {m.garmin_personal_metrics_consent()}
+              </Label>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {m.garmin_personal_metrics_hint()}
+            </p>
+            <div className="flex items-center gap-2">
+              <Checkbox
                 id="garmin-personal-automatic"
-                disabled={busy || running}
+                disabled={busy || running || healthRunning}
                 checked={selected.automatic}
                 onCheckedChange={(v) => setPreference('automatic', v === true)}
               />
@@ -182,7 +229,7 @@ function PersonalConnection({ userId }: { userId: number }) {
                 {m.garmin_personal_automatic()}
               </Label>
             </div>
-            {running && (
+            {(running || healthRunning) && (
               <p className="text-sm text-muted-foreground">
                 {m.garmin_personal_preferences_locked()}
               </p>
@@ -242,7 +289,12 @@ function PersonalConnection({ userId }: { userId: number }) {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     onClick={pull}
-                    disabled={busy || running || !selected.activities}
+                    disabled={
+                      busy ||
+                      running ||
+                      healthRunning ||
+                      (!selected.activities && !selected.metrics)
+                    }
                   >
                     {m.garmin_personal_sync()}
                   </Button>
@@ -279,6 +331,70 @@ function PersonalConnection({ userId }: { userId: number }) {
                       ? ` ${m.garmin_personal_truncated()}`
                       : ''}
                   </p>
+                )}
+                {selected.metrics && (
+                  <div className="space-y-2" aria-live="polite">
+                    <p>{m.garmin_personal_metrics_title()}</p>
+                    {metricsStatus.data?.recalculating && (
+                      <p role="status">
+                        {m.garmin_personal_metrics_recalculating()}
+                      </p>
+                    )}
+                    {metricsStatus.isPending ? (
+                      <p>{m.garmin_personal_loading()}</p>
+                    ) : metricsStatus.isError ? (
+                      <p role="alert">{m.garmin_personal_metrics_failed()}</p>
+                    ) : (
+                      metricsStatus.data && (
+                        <>
+                          <p role="status">
+                            {m.garmin_personal_metrics_progress({
+                              state: statusLabel(metricsStatus.data.status),
+                              done: String(metricsStatus.data.completed),
+                              total: String(metricsStatus.data.days),
+                            })}
+                          </p>
+                          <p>
+                            {m.garmin_personal_metrics_result({
+                              imported: String(
+                                metricsStatus.data.result.imported,
+                              ),
+                              updated: String(
+                                metricsStatus.data.result.updated,
+                              ),
+                              preserved: String(
+                                metricsStatus.data.result.preserved,
+                              ),
+                              missing: String(
+                                metricsStatus.data.result.missing,
+                              ),
+                              failed: String(metricsStatus.data.failed),
+                            })}
+                          </p>
+                          {metricsStatus.data.error === 'rate_limited' && (
+                            <p>{m.garmin_personal_rate_limited()}</p>
+                          )}
+                          {metricsStatus.data.result.warnings.length > 0 && (
+                            <p>{m.garmin_personal_metrics_warnings()}</p>
+                          )}
+                          {metricsStatus.data.tasks.length > 0 && (
+                            <details>
+                              <summary className="cursor-pointer text-sm underline">
+                                {m.garmin_personal_metrics_tasks()}
+                              </summary>
+                              <ul className="space-y-1 text-sm">
+                                {metricsStatus.data.tasks.map((task) => (
+                                  <li key={task.date}>
+                                    {task.date}: {statusLabel(task.status)}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          )}
+                        </>
+                      )
+                    )}
+                  </div>
                 )}
               </>
             )}

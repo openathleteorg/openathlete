@@ -1,7 +1,10 @@
 import axios from 'axios';
+import { Queue } from 'bullmq';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
-import { Injectable } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Injectable, Optional } from '@nestjs/common';
 
 const BASE = 'https://personal.connectapi.garmin.com';
 const TOKEN_PATH =
@@ -14,7 +17,10 @@ export class GarminPersonalError extends Error {
       | 'rate_limited'
       | 'unavailable'
       | 'invalid_response'
-      | 'access_denied',
+      | 'access_denied'
+      | 'not_found'
+      | 'cancelled',
+    readonly retryAfterMs?: number,
   ) {
     super(code);
   }
@@ -37,15 +43,47 @@ export const activityListSchema = z.array(
 
 @Injectable()
 export class GarminPersonalClient {
+  constructor(
+    @Optional()
+    @InjectQueue('garmin-personal-sync')
+    private readonly jobs?: Queue,
+  ) {}
+
+  private gate(key: string) {
+    return `garmin-personal-requests:${createHash('sha256').update(key).digest('hex')}`;
+  }
+
+  // Conservative local pacing, not a published Garmin quota. Both health and
+  // activity workers sharing a personal key must use the same request gate.
+  private async pace(key: string) {
+    if (!this.jobs) return;
+    const redis = await this.jobs.client;
+    for (;;) {
+      redis.defineCommand('personalMetricsPace', {
+        numberOfKeys: 1,
+        lua: "local t=redis.call('pttl',KEYS[1]); if t>0 then return t end; redis.call('set',KEYS[1],'1','PX',1000); return 0",
+      });
+      const remaining = Number(
+        await redis.runCommand('personalMetricsPace', [this.gate(key)]),
+      );
+      if (remaining <= 0) return;
+      if (remaining > 30_000)
+        throw new GarminPersonalError('rate_limited', remaining);
+      await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+    }
+  }
+
   // Fixed origin, no redirects, bounded responses; no raw Axios error can escape with headers.
   private async request(
     method: 'GET' | 'POST',
     path: string,
     authorization: string,
+    key: string,
     params?: Record<string, string | number>,
     binary = false,
   ): Promise<unknown> {
     try {
+      await this.pace(key);
       const response = await axios.request({
         method,
         url: BASE + path,
@@ -65,23 +103,54 @@ export class GarminPersonalClient {
       });
       return response.data;
     } catch (error) {
+      if (error instanceof GarminPersonalError) throw error;
       const status = axios.isAxiosError(error)
         ? error.response?.status
         : undefined;
+      const header = axios.isAxiosError(error)
+        ? error.response?.headers?.['retry-after']
+        : undefined;
+      const delay =
+        typeof header === 'string' || typeof header === 'number'
+          ? Number.isFinite(Number(header))
+            ? Number(header) * 1000
+            : Date.parse(String(header)) - Date.now()
+          : NaN;
+      const retryAfterMs =
+        Number.isFinite(delay) && delay > 0 ? Math.ceil(delay) : 60_000;
+      if (status === 429 && this.jobs) {
+        const redis = await this.jobs.client;
+        redis.defineCommand('personalMetricsCooldown', {
+          numberOfKeys: 1,
+          lua: "local t=redis.call('pttl',KEYS[1]); if t<tonumber(ARGV[1]) then redis.call('set',KEYS[1],'1','PX',ARGV[1]) end; return 1",
+        });
+        await redis.runCommand('personalMetricsCooldown', [
+          this.gate(key),
+          retryAfterMs,
+        ]);
+      }
       throw new GarminPersonalError(
         status === 401 ||
           (status === 403 && method === 'POST' && path === TOKEN_PATH)
           ? 'key_required'
           : status === 403
             ? 'access_denied'
-            : status === 429
-              ? 'rate_limited'
-              : 'unavailable',
+            : status === 404
+              ? 'not_found'
+              : status === 429
+                ? 'rate_limited'
+                : 'unavailable',
+        status === 429 ? retryAfterMs : undefined,
       );
     }
   }
   async authorize(apiKey: string): Promise<PersonalCredentials> {
-    const value = await this.request('POST', TOKEN_PATH, `ApiKey ${apiKey}`);
+    const value = await this.request(
+      'POST',
+      TOKEN_PATH,
+      `ApiKey ${apiKey}`,
+      apiKey,
+    );
     try {
       const token = z.string().trim().max(32000).parse(value);
       const parts = token.split('.');
@@ -114,6 +183,7 @@ export class GarminPersonalClient {
       'GET',
       path,
       `Bearer ${credentials.token}`,
+      credentials.apiKey,
       params,
       binary,
     );

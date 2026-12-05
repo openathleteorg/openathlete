@@ -1,4 +1,4 @@
-import { Job, UnrecoverableError } from 'bullmq';
+import { DelayedError, Job, UnrecoverableError } from 'bullmq';
 
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
@@ -7,6 +7,12 @@ import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { GarminPersonalError } from './garmin-personal-client';
 import {
+  GarminPersonalMetricsService,
+  PERSONAL_METRICS_JOB,
+  PersonalMetricsJob,
+  personalMetricsRange,
+} from './garmin-personal-metrics-service';
+import {
   GarminPersonalService,
   PERSONAL_QUEUE,
   PersonalJob,
@@ -14,15 +20,37 @@ import {
 
 @Processor(PERSONAL_QUEUE, { concurrency: 2 })
 export class GarminPersonalProcessor extends WorkerHost {
-  constructor(private readonly personal: GarminPersonalService) {
+  constructor(
+    private readonly personal: GarminPersonalService,
+    private readonly metrics: GarminPersonalMetricsService,
+  ) {
     super();
   }
-  async process(job: Job<PersonalJob>) {
+  async process(job: Job<PersonalJob | PersonalMetricsJob>, token?: string) {
     try {
-      return await this.personal.run(job.data);
+      if (job.name === PERSONAL_METRICS_JOB)
+        return await this.metrics.run(
+          job.data as PersonalMetricsJob,
+          job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+        );
+      return await this.personal.run(job.data as PersonalJob);
     } catch (error) {
-      if (error instanceof GarminPersonalError && error.code === 'key_required')
-        throw new UnrecoverableError('key_required');
+      if (
+        job.name === PERSONAL_METRICS_JOB &&
+        error instanceof GarminPersonalError &&
+        error.code === 'rate_limited'
+      ) {
+        await job.moveToDelayed(
+          Date.now() + (error.retryAfterMs ?? 60000),
+          token,
+        );
+        throw new DelayedError();
+      }
+      if (
+        error instanceof GarminPersonalError &&
+        ['key_required', 'cancelled'].includes(error.code)
+      )
+        throw new UnrecoverableError(error.code);
       throw error;
     }
   }
@@ -33,6 +61,7 @@ export class GarminPersonalScheduler {
   constructor(
     private readonly prisma: PrismaService,
     private readonly personal: GarminPersonalService,
+    private readonly metrics: GarminPersonalMetricsService,
   ) {}
   @Cron('17 * * * *')
   async sync() {
@@ -45,21 +74,38 @@ export class GarminPersonalScheduler {
     const accounts = await this.prisma.garminPersonalConnection.findMany({
       where: {
         automatic: true,
-        activities: true,
+        OR: [{ activities: true }, { metrics: true }],
         encryptedCredentials: { not: null },
         status: { not: 'key_required' },
       },
-      select: { athlete: { select: { userId: true } } },
+      select: {
+        activities: true,
+        metrics: true,
+        athlete: {
+          select: { userId: true, user: { select: { timeZone: true } } },
+        },
+      },
     });
     for (const account of accounts) {
       try {
-        await this.personal.enqueue(
-          account.athlete.userId,
-          { startDate, endDate },
-          true,
-        );
+        if (account.activities)
+          await this.personal.enqueue(
+            account.athlete.userId,
+            { startDate, endDate },
+            true,
+          );
       } catch {
         /* A disconnected account or temporarily unavailable queue is retried next hour. */
+      }
+      if (account.metrics) {
+        try {
+          await this.metrics.enqueue(
+            account.athlete.userId,
+            personalMetricsRange(account.athlete.user.timeZone),
+          );
+        } catch {
+          /* Health and activity imports retry independently next hour. */
+        }
       }
     }
   }

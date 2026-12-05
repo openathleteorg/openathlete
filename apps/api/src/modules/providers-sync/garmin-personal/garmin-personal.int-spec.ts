@@ -31,6 +31,12 @@ import {
   GarminPersonalError,
 } from './garmin-personal-client';
 import { GarminPersonalController } from './garmin-personal-controller';
+import { GarminPersonalMetricsController } from './garmin-personal-metrics-controller';
+import {
+  GarminPersonalMetricsService,
+  PersonalMetricsJob,
+  personalMetricsRange,
+} from './garmin-personal-metrics-service';
 import { GarminPersonalService, PersonalJob } from './garmin-personal-service';
 
 jest.mock('@garmin/fitsdk', () => {
@@ -100,6 +106,8 @@ const range = { startDate: '2020-01-01', endDate: '2020-01-28' };
 describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   let prisma: PrismaService;
   let service: GarminPersonalService;
+  let metrics: GarminPersonalMetricsService;
+  const metricJobs: PersonalMetricsJob[] = [];
   let app: INestApplication;
   let origin: string;
   let enabled = true;
@@ -113,6 +121,10 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     { data: PersonalJob; getState: () => Promise<string> }
   >();
   const queue = {
+    addBulk: jest.fn(async (tasks: { data: PersonalMetricsJob }[]) => {
+      metricJobs.push(...tasks.map((v) => v.data));
+      return [];
+    }),
     getJob: jest.fn(async (id: string) => jobs.get(id)),
     add: jest.fn(async (_name, data, opts) => {
       const job = { data, getState: async () => 'waiting' };
@@ -122,6 +134,8 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   };
   const processing = {
     addActivityProcessingJob: jest.fn().mockResolvedValue({}),
+    addTrainingLoadRecalcJob: jest.fn().mockResolvedValue({}),
+    isTrainingLoadRecalculationPending: jest.fn().mockResolvedValue(false),
   };
   const emitter = { emit: jest.fn() };
   const client = {
@@ -169,10 +183,22 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       processing as unknown as QueueService,
       emitter as unknown as EventEmitter2,
     );
+    metrics = new GarminPersonalMetricsService(
+      prisma,
+      client as unknown as GarminPersonalClient,
+      config as unknown as ConfigService<ApiEnvSchemaType, true>,
+      queue as unknown as Queue,
+      processing as unknown as QueueService,
+    );
     const module = await Test.createTestingModule({
-      controllers: [GarminPersonalController, InstanceController],
+      controllers: [
+        GarminPersonalController,
+        GarminPersonalMetricsController,
+        InstanceController,
+      ],
       providers: [
         { provide: GarminPersonalService, useValue: service },
+        { provide: GarminPersonalMetricsService, useValue: metrics },
         { provide: ConfigService, useValue: config },
         { provide: PrismaService, useValue: prisma },
         { provide: OidcService, useValue: { info: () => null } },
@@ -209,7 +235,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     // General account lifecycle tests seed both owners; import scenarios start disconnected.
     await prisma.garminPersonalConnection.deleteMany();
     jest.clearAllMocks();
+    processing.isTrainingLoadRecalculationPending
+      .mockReset()
+      .mockResolvedValue(false);
     jobs.clear();
+    metricJobs.length = 0;
     client.authorize.mockResolvedValue({
       apiKey: dto.apiKey,
       token: 'synthetic-bearer',
@@ -222,6 +252,335 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     client.download.mockResolvedValue(activityZip());
     processing.addActivityProcessingJob.mockReset().mockResolvedValue({});
   });
+
+  const history = { startDate: '2020-01-01', endDate: '2020-01-02' };
+  const healthResponses = () =>
+    client.get.mockImplementation(
+      async (
+        _credentials,
+        path: string,
+        params?: { date?: string; startDate?: string },
+      ) => {
+        const calendarDate =
+          params?.date ?? params?.startDate ?? path.split('/').at(-1);
+        if (path.includes('dailySleep'))
+          return {
+            dailySleepDTO: {
+              calendarDate,
+              sleepTimeSeconds: 24600,
+              deepSleepSeconds: 4680,
+              lightSleepSeconds: 16200,
+              remSleepSeconds: 3720,
+            },
+          };
+        if (path.includes('dailyHeartRate'))
+          return { calendarDate, restingHeartRate: 48 };
+        if (path.includes('bodyBattery'))
+          return [{ date: calendarDate, charged: 40, drained: 50 }];
+        if (path.includes('dailysummaries'))
+          return {
+            data: [{ calendarDate, movement: { steps: { value: 100 } } }],
+          };
+        return { hrvSummary: { calendarDate, lastNightAvg: 51 } };
+      },
+    );
+  const startHealth = async () => {
+    await service.connect(DELETED_USER_ID, { ...dto, metrics: true });
+    healthResponses();
+    await metrics.enqueue(DELETED_USER_ID, history);
+  };
+  it('requires separate wellness consent, authentication and ownership', async () => {
+    expect((await send('/metrics', 'GET', undefined, 0)).status).toBe(401);
+    await service.connect(DELETED_USER_ID, dto);
+    expect((await send('/metrics/sync', 'POST', history)).status).toBe(400);
+    expect(
+      (await send('/metrics/sync', 'POST', { ...history, athleteId: 2002 }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await send('/metrics/sync', 'POST', history, COACH_USER_ID)).status,
+    ).toBe(400);
+    expect(metricJobs).toHaveLength(0);
+  });
+  it('imports inclusive historical dates once, preserves manual values and refreshes only Garmin values', async () => {
+    await startHealth();
+    await prisma.athleteMetric.createMany({
+      data: [
+        {
+          athleteId: 2001,
+          type: 'HR_REST',
+          date: new Date('2020-01-01'),
+          value: 55,
+        },
+        {
+          athleteId: 2001,
+          type: 'HRV_LAST_NIGHT_AVG',
+          date: new Date('2020-01-01'),
+          value: 40,
+          source: 'GARMIN',
+        },
+      ],
+    });
+    expect(metricJobs.map((v) => v.date)).toEqual(['2020-01-01', '2020-01-02']);
+    expect(JSON.stringify(metricJobs)).not.toContain(dto.apiKey);
+    // Enqueuing activities changes the connection version, but must not cancel wellness.
+    await service.enqueue(DELETED_USER_ID, history);
+    for (const task of metricJobs) await metrics.run(task);
+    const status = await metrics.status(DELETED_USER_ID);
+    expect(status).toMatchObject({
+      status: 'completed',
+      days: 2,
+      completed: 2,
+      result: { imported: 16, updated: 1, preserved: 1 },
+    });
+    const metric = (
+      type: 'HR_REST' | 'HRV_LAST_NIGHT_AVG' | 'SLEEP_DURATION',
+    ) =>
+      prisma.athleteMetric.findUniqueOrThrow({
+        where: {
+          athleteId_type_date: {
+            athleteId: 2001,
+            type,
+            date: new Date('2020-01-01'),
+          },
+        },
+      });
+    expect((await metric('HR_REST')).value).toBe(55);
+    expect((await metric('HRV_LAST_NIGHT_AVG')).value).toBe(51);
+    expect((await metric('SLEEP_DURATION')).value).toBeCloseTo(6 + 50 / 60);
+    expect((await metric('SLEEP_DURATION')).source).toBe('GARMIN');
+    const count = await prisma.athleteMetric.count();
+    for (const task of metricJobs) await metrics.run(task);
+    expect(await prisma.athleteMetric.count()).toBe(count);
+    await metrics.enqueue(DELETED_USER_ID, history);
+    for (const task of metricJobs.slice(2)) await metrics.run(task);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      result: { imported: 0, updated: 0, preserved: 18 },
+    });
+    expect(await prisma.athleteMetric.count()).toBe(count);
+  });
+  it('stores the flat Garmin sleep DTO and exposes pending derived recalculation', async () => {
+    await startHealth();
+    client.get.mockResolvedValueOnce({
+      calendarDate: history.startDate,
+      sleepTimeSeconds: 24600,
+      deepSleepSeconds: 4680,
+      lightSleepSeconds: 16200,
+      remSleepSeconds: 3720,
+      awakeSleepSeconds: 0,
+      sleepScores: { overall: { value: 80 } },
+    });
+    await metrics.run(metricJobs[0]);
+    expect(
+      await prisma.athleteMetric.count({
+        where: {
+          athleteId: 2001,
+          date: new Date(history.startDate),
+          type: {
+            in: [
+              'SLEEP_DURATION',
+              'SLEEP_DEEP_DURATION',
+              'SLEEP_LIGHT_DURATION',
+              'SLEEP_REM_DURATION',
+              'SLEEP_AWAKE_DURATION',
+              'SLEEP_SCORE',
+            ],
+          },
+          source: 'GARMIN',
+        },
+      }),
+    ).toBe(6);
+    processing.isTrainingLoadRecalculationPending.mockResolvedValueOnce(true);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      recalculating: true,
+      batchId: metricJobs[0].batchId,
+      result: { missing: 0 },
+    });
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      recalculating: false,
+    });
+  });
+  it('keeps the import running until derived recalculation has been queued', async () => {
+    await startHealth();
+    let release: () => void = () => {};
+    let started: () => void = () => {};
+    const ready = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    processing.addTrainingLoadRecalcJob.mockImplementationOnce(() => {
+      started();
+      return new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    const running = metrics.run(metricJobs[0]);
+    await ready;
+    try {
+      expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+        status: 'running',
+        completed: 0,
+      });
+    } finally {
+      release();
+    }
+    await running;
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      completed: 1,
+    });
+  });
+  it('deduplicates daily summary fallbacks against dedicated heart rate and Body Battery data', async () => {
+    await startHealth();
+    const implementation = client.get.getMockImplementation()!;
+    client.get.mockImplementation(async (credentials, path: string, params) => {
+      if (path.includes('dailysummaries'))
+        return {
+          data: [
+            {
+              calendarDate: params.startDate,
+              heartRate: { restingValue: 60 },
+              bodyBattery: { chargedValue: 99, drainedValue: 90 },
+              movement: { steps: { value: 100 } },
+            },
+          ],
+        };
+      return implementation(credentials, path, params);
+    });
+    await metrics.run(metricJobs[0]);
+    const records = await prisma.athleteMetric.findMany({
+      where: {
+        athleteId: 2001,
+        date: new Date(history.startDate),
+        type: {
+          in: ['HR_REST', 'BODY_BATTERY_CHARGED', 'BODY_BATTERY_DRAINED'],
+        },
+      },
+    });
+    expect(records).toHaveLength(3);
+    expect(
+      Object.fromEntries(records.map((row) => [row.type, row.value])),
+    ).toEqual({
+      HR_REST: 48,
+      BODY_BATTERY_CHARGED: 40,
+      BODY_BATTERY_DRAINED: 50,
+    });
+  });
+  it('validates wellness dates against the owner timezone, including dates ahead of UTC', async () => {
+    await prisma.user.update({
+      where: { userId: DELETED_USER_ID },
+      data: { timeZone: 'Pacific/Kiritimati' },
+    });
+    await service.connect(DELETED_USER_ID, { ...dto, metrics: true });
+    const today = personalMetricsRange('Pacific/Kiritimati').endDate;
+    const future = new Date(Date.parse(today) + 86400000)
+      .toISOString()
+      .slice(0, 10);
+    expect(
+      (
+        await send('/metrics/sync', 'POST', {
+          startDate: future,
+          endDate: future,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await send('/metrics/sync', 'POST', {
+          startDate: today,
+          endDate: today,
+        })
+      ).status,
+    ).toBe(202);
+    expect(metricJobs.map((task) => task.date)).toEqual([today]);
+  });
+  it('coalesces duplicate requests and reports unsupported and malformed daily datasets without inventing zeroes', async () => {
+    await startHealth();
+    await metrics.enqueue(DELETED_USER_ID, history);
+    expect(metricJobs).toHaveLength(2);
+    client.get
+      .mockRejectedValueOnce(new GarminPersonalError('not_found'))
+      .mockResolvedValueOnce({
+        restingHeartRate: 48,
+        calendarDate: '2019-12-31',
+      })
+      .mockResolvedValueOnce(null);
+    await metrics.run(metricJobs[0]);
+    await metrics.run(metricJobs[1]);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      status: 'partial',
+      completed: 2,
+      result: { missing: 3, warnings: ['sleep', 'heartRate'] },
+    });
+    expect(
+      await prisma.athleteMetric.count({
+        where: { athleteId: 2001, date: new Date('2020-01-01') },
+      }),
+    ).toBe(3);
+    expect(
+      await prisma.athleteMetric.count({
+        where: { athleteId: 2001, date: new Date('2020-01-02') },
+      }),
+    ).toBe(9);
+  });
+  it('keeps rate-limited days queued, resumes idempotently and marks exhausted failures', async () => {
+    await startHealth();
+    client.get.mockRejectedValueOnce(
+      new GarminPersonalError('rate_limited', 120000),
+    );
+    await expect(metrics.run(metricJobs[0])).rejects.toMatchObject({
+      code: 'rate_limited',
+      retryAfterMs: 120000,
+    });
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      status: 'queued',
+      tasks: [
+        expect.objectContaining({ status: 'queued', error: 'rate_limited' }),
+        expect.anything(),
+      ],
+    });
+    await metrics.run(metricJobs[0]);
+    client.get.mockRejectedValueOnce(new GarminPersonalError('unavailable'));
+    await expect(metrics.run(metricJobs[1], true)).rejects.toMatchObject({
+      code: 'unavailable',
+    });
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      status: 'partial',
+      completed: 1,
+      failed: 1,
+    });
+  });
+  it('cancels in-flight wellness writes after disconnect without restoring credentials', async () => {
+    await startHealth();
+    let release: (value: unknown) => void = () => {};
+    let started: () => void = () => {};
+    const ready = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    client.get.mockImplementationOnce(() => {
+      started();
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    });
+    const running = metrics.run(metricJobs[0]);
+    await ready;
+    await service.disconnect(DELETED_USER_ID);
+    release({ dailySleepDTO: { sleepTimeSeconds: 24600 } });
+    await expect(running).rejects.toMatchObject({ code: 'cancelled' });
+    expect((await connection()).encryptedCredentials).toBeNull();
+    expect(
+      await prisma.athleteMetric.count({
+        where: {
+          athleteId: 2001,
+          date: { gte: new Date('2020-01-01'), lte: new Date('2020-01-02') },
+        },
+      }),
+    ).toBe(0);
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      status: 'failed',
+      failed: 2,
+    });
+  });
+
   it('hides the capability and rejects connection routes when disabled', async () => {
     enabled = false;
     const instance = await fetch(origin + '/instance').then((r) => r.json());
@@ -231,6 +590,8 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       ['', 'POST'],
       ['', 'PATCH'],
       ['/sync', 'POST'],
+      ['/metrics', 'GET'],
+      ['/metrics/sync', 'POST'],
     ]) {
       const response = await send(
         path,
@@ -297,7 +658,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       where: { id: c.id },
       data: { queuedAt: new Date(Date.now() - 6 * 60000) },
     });
+    processing.isTrainingLoadRecalculationPending
+      .mockReset()
+      .mockResolvedValue(false);
     jobs.clear();
+    metricJobs.length = 0;
     expect(await service.status(DELETED_USER_ID)).toMatchObject({
       status: 'failed',
       error: 'unavailable',
@@ -792,6 +1157,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     } as never).deleteAccount(DELETED_USER_ID);
     expect(await prisma.garminPersonalConnection.count()).toBe(0);
     expect(await prisma.garminPersonalItem.count()).toBe(0);
+    expect(await prisma.garminPersonalMetricDay.count()).toBe(0);
     expect(
       await prisma.user.findUnique({ where: { userId: COACH_USER_ID } }),
     ).not.toBeNull();

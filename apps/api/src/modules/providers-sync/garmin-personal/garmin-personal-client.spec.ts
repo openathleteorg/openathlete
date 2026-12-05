@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { Queue } from 'bullmq';
 
 import {
   GarminPersonalClient,
@@ -22,6 +23,40 @@ describe('Garmin documented Personal API transport', () => {
     (axios.isAxiosError as unknown as jest.Mock).mockImplementation(
       (e) => e?.isAxiosError === true,
     );
+  });
+  it('shares a hashed per-key gate across activity and wellness calls and honors provider cooldowns', async () => {
+    const runCommand = jest.fn().mockResolvedValue(0);
+    const redis = { defineCommand: jest.fn(), runCommand };
+    const paced = new GarminPersonalClient({
+      client: Promise.resolve(redis),
+    } as unknown as Queue);
+    request.mockResolvedValue({ data: '{}' });
+    await paced.get(credentials, '/sleep-service/sleep/dailySleep', {
+      date: '2020-01-01',
+    });
+    expect(runCommand).toHaveBeenCalledWith('personalMetricsPace', [
+      expect.stringMatching(/^garmin-personal-requests:[a-f0-9]{64}$/),
+    ]);
+    expect(JSON.stringify(runCommand.mock.calls)).not.toContain(
+      credentials.apiKey,
+    );
+    request.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 429, headers: { 'retry-after': '120' } },
+    });
+    await expect(
+      paced.get(credentials, '/wellness-service/wellness/dailyHeartRate'),
+    ).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 120000 });
+    expect(runCommand).toHaveBeenLastCalledWith('personalMetricsCooldown', [
+      expect.any(String),
+      120000,
+    ]);
+    runCommand.mockResolvedValueOnce(120000);
+    request.mockClear();
+    await expect(
+      paced.get(credentials, '/hrv-service/hrv/2020-01-01'),
+    ).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 120000 });
+    expect(request).not.toHaveBeenCalled();
   });
   it('exchanges the key for the raw JWT returned by Garmin, without OAuth refresh', async () => {
     const token = jwt();
