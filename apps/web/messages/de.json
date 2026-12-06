@@ -2833,6 +2833,8 @@
   "onboarding_connect_title": "Verbinde deine Uhr",
   "onboarding_connect_subtitle": "Wir holen deine letzten Aktivitäten, bis zu 3 Monate zurück. Misst deine Uhr maximale Herzfrequenz und Ruhepuls, kommen sie mit: nichts einzutippen.",
   "onboarding_connect_connected": "{provider} ist verbunden. Deine Aktivitäten kommen weiter an, während du fertig wirst.",
+  "onboarding_connect_personal_connected": "Garmin ist verbunden. Du kannst die Synchronisierung in den Einstellungen verwalten.",
+  "onboarding_connect_personal_subtitle": "Wähle eine Verbindung. Verwende für Garmin Personal API deinen eigenen Schlüssel und wähle, welche Daten synchronisiert werden.",
   "onboarding_connect_another": "Weiteres verbinden",
   "onboarding_connect_none": "Ich habe keine Uhr",
   "onboarding_import_running": "Import von {provider} läuft",

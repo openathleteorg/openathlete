@@ -45,14 +45,28 @@ function statusLabel(status: GarminPersonalStatus['status']) {
   }
 }
 
-export function GarminPersonalSection() {
+export function GarminPersonalSection({
+  onConnected,
+}: {
+  onConnected?: () => void;
+} = {}) {
   const { data: user } = useGetMeQuery();
   return user ? (
-    <PersonalConnection key={user.userId} userId={user.userId} />
+    <PersonalConnection
+      key={user.userId}
+      userId={user.userId}
+      onConnected={onConnected}
+    />
   ) : null;
 }
 
-function PersonalConnection({ userId }: { userId: number }) {
+function PersonalConnection({
+  userId,
+  onConnected,
+}: {
+  userId: number;
+  onConnected?: () => void;
+}) {
   const cache = useQueryClient();
   const key = garminPersonalKeys.status(userId);
   const [apiKey, setApiKey] = useState('');
@@ -92,6 +106,7 @@ function PersonalConnection({ userId }: { userId: number }) {
     onSuccess: (value) => {
       setApiKey('');
       update(value);
+      if (value.connected) onConnected?.();
     },
     onError: (error) => {
       setApiKey('');
@@ -253,7 +268,13 @@ function PersonalConnection({ userId }: { userId: number }) {
                 maxLength={4096}
                 disabled={busy}
               />
-              <Button type="submit" disabled={busy || apiKey.trim().length < 8}>
+              <Button
+                type="submit"
+                isLoading={connect.isPending}
+                aria-label={m.garmin_personal_save()}
+                aria-busy={connect.isPending}
+                disabled={busy || apiKey.trim().length < 8}
+              >
                 {m.garmin_personal_save()}
               </Button>
             </form>

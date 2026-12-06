@@ -2833,6 +2833,8 @@
   "onboarding_connect_title": "Connect your watch",
   "onboarding_connect_subtitle": "We bring in your recent activities, up to the last 3 months. If your watch measures your maximum and resting heart rate, they come too: nothing to type.",
   "onboarding_connect_connected": "{provider} is connected. Your activities keep arriving while you finish.",
+  "onboarding_connect_personal_connected": "Garmin is connected. You can manage syncing in Settings.",
+  "onboarding_connect_personal_subtitle": "Choose a connection. With Garmin Personal API, use your own key and choose which data to sync.",
   "onboarding_connect_another": "Connect another one",
   "onboarding_connect_none": "I don't have a watch",
   "onboarding_import_running": "Importing from {provider}",

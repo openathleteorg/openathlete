@@ -2833,6 +2833,8 @@
   "onboarding_connect_title": "Collega il tuo orologio",
   "onboarding_connect_subtitle": "Importiamo le tue attività recenti, fino agli ultimi 3 mesi. Se il tuo orologio misura la FC massima e a riposo, arrivano anche quelle: niente da digitare.",
   "onboarding_connect_connected": "{provider} è collegato. Le tue attività continuano ad arrivare mentre finisci.",
+  "onboarding_connect_personal_connected": "Garmin è connesso. Puoi gestire la sincronizzazione nelle impostazioni.",
+  "onboarding_connect_personal_subtitle": "Scegli una connessione. Con Garmin Personal API, usa la tua chiave e scegli quali dati sincronizzare.",
   "onboarding_connect_another": "Collegane un altro",
   "onboarding_connect_none": "Non ho un orologio",
   "onboarding_import_running": "Importazione da {provider}",

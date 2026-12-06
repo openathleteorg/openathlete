@@ -2833,6 +2833,8 @@
   "onboarding_connect_title": "Connectez votre montre",
   "onboarding_connect_subtitle": "Nous récupérons vos activités récentes, jusqu'à 3 mois. Si votre montre mesure votre FC max et votre FC de repos, elles arrivent aussi : rien à saisir.",
   "onboarding_connect_connected": "{provider} est connecté. Vos activités continuent d'arriver pendant que vous terminez.",
+  "onboarding_connect_personal_connected": "Garmin est connecté. Vous pouvez gérer la synchronisation dans les paramètres.",
+  "onboarding_connect_personal_subtitle": "Choisissez une connexion. Avec Garmin Personal API, utilisez votre propre clé et choisissez les données à synchroniser.",
   "onboarding_connect_another": "En connecter un autre",
   "onboarding_connect_none": "Je n'ai pas de montre",
   "onboarding_import_running": "Import {provider} en cours",

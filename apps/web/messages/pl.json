@@ -2833,6 +2833,8 @@
   "onboarding_connect_title": "Połącz swój zegarek",
   "onboarding_connect_subtitle": "Pobierzemy Twoje ostatnie aktywności, maksymalnie z 3 miesięcy. Jeśli Twój zegarek mierzy tętno maksymalne i spoczynkowe, one też trafią do aplikacji: nic nie trzeba wpisywać.",
   "onboarding_connect_connected": "{provider} jest połączony. Twoje aktywności napływają, gdy kończysz konfigurację.",
+  "onboarding_connect_personal_connected": "Garmin jest połączony. Synchronizacją możesz zarządzać w ustawieniach.",
+  "onboarding_connect_personal_subtitle": "Wybierz połączenie. W Garmin Personal API użyj własnego klucza i wybierz dane do synchronizacji.",
   "onboarding_connect_another": "Połącz kolejny",
   "onboarding_connect_none": "Nie mam zegarka",
   "onboarding_import_running": "Importowanie z {provider}",

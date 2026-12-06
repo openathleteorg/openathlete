@@ -2833,6 +2833,8 @@
   "onboarding_connect_title": "Koppel je horloge",
   "onboarding_connect_subtitle": "We halen je recente activiteiten op, tot de laatste 3 maanden. Meet je horloge je maximale hartslag en rusthartslag, dan komen die ook mee: niets in te typen.",
   "onboarding_connect_connected": "{provider} is verbonden. Je activiteiten blijven binnenkomen terwijl je afrondt.",
+  "onboarding_connect_personal_connected": "Garmin is verbonden. Je kunt de synchronisatie beheren in Instellingen.",
+  "onboarding_connect_personal_subtitle": "Kies een verbinding. Gebruik voor Garmin Personal API je eigen sleutel en kies welke gegevens je wilt synchroniseren.",
   "onboarding_connect_another": "Nog een koppelen",
   "onboarding_connect_none": "Ik heb geen horloge",
   "onboarding_import_running": "Importeren uit {provider}",
