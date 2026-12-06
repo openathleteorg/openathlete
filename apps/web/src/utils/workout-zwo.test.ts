@@ -38,6 +38,57 @@ const parse = (xml: string) =>
   new DOMParser().parseFromString(xml, 'application/xml');
 
 describe('planned workout ZWO', () => {
+  it('allows at least 15 seconds and extends long messages automatically', () => {
+    const duration = (notes: string | null) =>
+      Number(
+        parse(workoutZwo(event([step({ notes })])).xml)
+          .querySelector('textevent')
+          ?.getAttribute('duration'),
+      );
+    expect(duration(null)).toBe(15);
+    expect(duration('Long instruction '.repeat(30))).toBeGreaterThan(15);
+  });
+  it('clips long messages at the next cue and the block boundary', () => {
+    const doc = parse(
+      workoutZwo(
+        event([
+          step({ durationValue: 30, notes: 'Long instruction '.repeat(30) }),
+        ]),
+        {
+          cues: {
+            1: [
+              { offsetSeconds: 20, message: 'Final instruction '.repeat(30) },
+            ],
+          },
+        },
+      ).xml,
+    );
+    expect(
+      [...doc.querySelectorAll('textevent')].map((c) =>
+        c.getAttribute('duration'),
+      ),
+    ).toEqual(['20', '10']);
+  });
+  it('combines coincident cues before estimating their reading time', () => {
+    const doc = parse(
+      workoutZwo(event(), {
+        cues: {
+          1: [{ offsetSeconds: 0, message: 'Extra instruction '.repeat(30) }],
+        },
+      }).xml,
+    );
+    expect(doc.querySelectorAll('textevent')).toHaveLength(1);
+    expect(doc.querySelector('textevent')?.getAttribute('message')).toContain(
+      'Extra instruction',
+    );
+    expect(
+      Number(doc.querySelector('textevent')?.getAttribute('duration')),
+    ).toBeGreaterThan(15);
+  });
+  it('limits even the minimum display time to a short interval', () => {
+    const doc = parse(workoutZwo(event([step({ durationValue: 8 })])).xml);
+    expect(doc.querySelector('textevent')?.getAttribute('duration')).toBe('8');
+  });
   it('exports well-formed XML, FTP fractions, cadence and escaped notes', () => {
     const output = workoutZwo(
       event([

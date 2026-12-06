@@ -199,12 +199,34 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
             : []),
           ...cues,
         ];
-        const text = [...messages]
-          .sort((a, b) => a.offsetSeconds - b.offsetSeconds)
-          .map(
-            (c) =>
-              `<textevent timeoffset="${numeric(c.offsetSeconds)}" message="${escapeXML(c.message)}"/>`,
-          )
+        const byOffset = new Map<number, ZwoCue>();
+        for (const cue of messages) {
+          const existing = byOffset.get(cue.offsetSeconds);
+          byOffset.set(cue.offsetSeconds, {
+            offsetSeconds: cue.offsetSeconds,
+            message: existing
+              ? `${existing.message} — ${cue.message}`
+              : cue.message,
+          });
+        }
+        const ordered = [...byOffset.values()].sort(
+          (a, b) => a.offsetSeconds - b.offsetSeconds,
+        );
+        const text = ordered
+          .map((cue, index) => {
+            const until = ordered[index + 1]?.offsetSeconds ?? duration;
+            // Allow orientation plus roughly 150 words/minute, accounting for long words.
+            const words = cue.message.trim().split(/\s+/u).length;
+            const readingSeconds = Math.max(
+              15,
+              Math.ceil(
+                Math.max(words / 2.5, Array.from(cue.message).length / 12) + 2,
+              ),
+            );
+            // Never extend a cue beyond the next cue or its own workout block.
+            const display = Math.min(readingSeconds, until - cue.offsetSeconds);
+            return `<textevent timeoffset="${numeric(cue.offsetSeconds)}" duration="${numeric(display)}" message="${escapeXML(cue.message)}"/>`;
+          })
           .join('');
         return [
           `<${tag} Duration="${numeric(duration)}"${attributes}>${text}</${tag}>`,
