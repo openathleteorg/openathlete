@@ -77,6 +77,7 @@ services:
       # Where users open OpenAthlete: email links, allowed origins and device
       # callback URLs follow it
       APP_URL: ${APP_URL:-http://localhost}
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-en}
       FRONTEND_URL: ${APP_URL:-http://localhost}
       # Where AI agents reach the MCP server: APP_URL/api unless the API has
       # its own address (the same value as the web app's API_PUBLIC_URL)
@@ -188,6 +189,7 @@ services:
   web:
     image: ghcr.io/openathleteorg/openathlete-web:${OPENATHLETE_VERSION:-1}
     environment:
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-en}
       # Leave empty: the app calls the API through /api. Only set it to serve
       # the API from another address.
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}

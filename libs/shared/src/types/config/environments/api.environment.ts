@@ -85,6 +85,13 @@ export const ApiEnvSchema = z
       .describe('PostgreSQL database connection URL'),
 
     // Application URLs
+    APP_DEFAULT_LOCALE: z
+      .enum(['en', 'fr', 'it', 'es', 'pt-BR', 'de', 'pl', 'nl'])
+      .optional()
+      .describe(
+        'Web instance fallback locale; defaults to en, after browser preferences',
+      ),
+
     APP_URL: z
       .string()
       .url('APP_URL must be a valid URL')
