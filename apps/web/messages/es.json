@@ -3499,5 +3499,15 @@
     "statistics_intensity_pi_polarized": "Distribución polarizada (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Distribución no polarizada (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "No definido para esta distribución",
-    "statistics_intensity_zones_note": "Los tres dominios de intensidad corresponden al modelo de tres zonas: Z1 por debajo del primer umbral, Z2 entre los dos umbrales, Z3 por encima del segundo. El índice de polarización sigue a Treff et al. (2019)."
+    "statistics_intensity_zones_note": "Los tres dominios de intensidad corresponden al modelo de tres zonas: Z1 por debajo del primer umbral, Z2 entre los dos umbrales, Z3 por encima del segundo. El índice de polarización sigue a Treff et al. (2019).",
+  "workout_zwo_title": "Exportar entrenamiento de ciclismo",
+  "workout_zwo_download": "Descargar ZWO",
+  "workout_zwo_ftp_notice": "La aplicación de destino usa su propio FTP. Comprueba que coincida con tu FTP de ciclismo.",
+  "workout_zwo_ramps": "Usar rampas en el calentamiento y el enfriamiento",
+  "workout_zwo_ranges": "Los rangos sostenidos de potencia y cadencia usan su punto medio. Los rangos originales se conservan en las instrucciones.",
+  "workout_zwo_notes": "Las notas de segmento y el RPE se incluyen como mensajes al inicio de cada bloque. Su visualización depende de la aplicación de destino.",
+  "workout_zwo_free_ride": "Los bloques sin potencia se exportan como pedaleo libre, sin control automático de resistencia.",
+  "workout_zwo_ftp_missing": "Añade tu FTP de ciclismo en Métricas para exportar objetivos expresados en vatios.",
+  "workout_zwo_limit": "La exportación admite hasta 600 bloques expandidos y seis horas.",
+  "workout_zwo_unsupported": "Este entrenamiento contiene objetivos o duraciones no compatibles. Usa bloques de ciclismo por tiempo con potencia, cadencia o RPE."
 }

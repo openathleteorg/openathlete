@@ -1,0 +1,114 @@
+import { useGetLatestMetricsQuery } from '@/api/metric';
+import { m } from '@/paraglide/messages';
+import { isCapacitor } from '@/utils/capacitor';
+import { downloadFile } from '@/utils/csv';
+import {
+  WorkoutZwoError,
+  canExportWorkoutZwo,
+  workoutZwo,
+  workoutZwoFileName,
+} from '@/utils/workout-zwo';
+import { Download } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import type { Event } from '@openathlete/shared';
+
+import { Button } from '../ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog';
+
+export function WorkoutZwoDownload({ event }: { event: Event }) {
+  const [open, setOpen] = useState(false);
+  const [ramps, setRamps] = useState(true);
+  const eligible = canExportWorkoutZwo(event) && !isCapacitor();
+  const { data: metrics, isPending } = useGetLatestMetricsQuery(
+    event.athleteId ?? undefined,
+    { enabled: eligible && open },
+  );
+  const ftp = metrics?.FTP_CYCLING?.value;
+  const preview = useMemo(() => {
+    if (!eligible) return {};
+    try {
+      return { result: workoutZwo(event, { ftp, ramps }) };
+    } catch (error) {
+      return {
+        error: error instanceof WorkoutZwoError ? error.reason : 'unsupported',
+      };
+    }
+  }, [event, eligible, ftp, ramps]);
+  if (!eligible) return null;
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setOpen(true)}
+        data-workout-zwo-open
+      >
+        <Download className="size-4" />
+        {m.workout_zwo_download()}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{m.workout_zwo_title()}</DialogTitle>
+            <DialogDescription>{m.workout_zwo_ftp_notice()}</DialogDescription>
+          </DialogHeader>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={ramps}
+              onChange={(e) => setRamps(e.target.checked)}
+            />
+            {m.workout_zwo_ramps()}
+          </label>
+          <p className="text-sm text-muted-foreground">
+            {m.workout_zwo_ranges()}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {m.workout_zwo_notes()}
+          </p>
+          {preview.result?.hasFreeRide && (
+            <p role="note" className="text-sm">
+              {m.workout_zwo_free_ride()}
+            </p>
+          )}
+          {preview.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {preview.error === 'ftp'
+                ? isPending
+                  ? m.loading()
+                  : m.workout_zwo_ftp_missing()
+                : preview.error === 'limit'
+                  ? m.workout_zwo_limit()
+                  : m.workout_zwo_unsupported()}
+            </p>
+          )}
+          <Button
+            type="button"
+            disabled={!preview.result}
+            data-workout-zwo-download
+            onClick={() => {
+              if (preview.result)
+                downloadFile(
+                  workoutZwoFileName(event),
+                  new Blob([preview.result.xml], {
+                    type: 'application/xml;charset=utf-8',
+                  }),
+                );
+            }}
+          >
+            <Download className="size-4" />
+            {m.workout_zwo_download()}
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

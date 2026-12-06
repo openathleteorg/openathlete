@@ -38,6 +38,7 @@ import {
   activityLinkCandidates,
   isSameLocalDay,
 } from './activity-link-candidates';
+import { WorkoutZwoDownload } from './workout-zwo-download';
 
 interface P {
   event: CompetitionEvent | TrainingEvent;
@@ -92,6 +93,7 @@ export function TrainingCompetitionDetails({ event }: P) {
   return (
     <>
       <div className="space-y-4">
+        {isTraining && <WorkoutZwoDownload event={event} />}
         {canPlay(steps) && (
           <Button
             asChild
