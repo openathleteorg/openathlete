@@ -139,6 +139,7 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       user: 1,
       garmin_personal_connection: 1,
       garmin_personal_item: 1,
+      garmin_personal_metric_day: 1,
       athlete: 1,
       ai_credential: 1,
       ai_model_preference: 1,

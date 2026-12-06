@@ -231,7 +231,10 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     await prisma.$executeRawUnsafe(
       `TRUNCATE ${tables.map((v) => `"${v.table_name}"`).join(',')} RESTART IDENTITY CASCADE`,
     );
-    for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
+    // Seed atomically and avoid a separate disk commit for every fixture row.
+    await prisma.$transaction(
+      accountFixtureSql.map((sql) => prisma.$executeRawUnsafe(sql)),
+    );
     // General account lifecycle tests seed both owners; import scenarios start disconnected.
     await prisma.garminPersonalConnection.deleteMany();
     jest.clearAllMocks();
