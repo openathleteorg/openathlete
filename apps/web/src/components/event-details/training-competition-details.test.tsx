@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +21,7 @@ const calendar = vi.hoisted(() => ({
 const link = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const unlink = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
-// Rendered without the app's query client: the user reads metric units
+// Keep the user's metric unit preference independent of account queries.
 vi.mock('@/hooks/use-units', async () => {
   const { unitsFor } = await import('@/utils/units');
   return { useUnits: () => unitsFor('METRIC') };
@@ -82,23 +83,32 @@ const session = (relatedActivity?: ActivityEvent) =>
 describe('linking an activity to a session', () => {
   let container: HTMLDivElement;
   let root: Root;
+  let queryClient: QueryClient;
 
   beforeEach(() => {
     link.mutate.mockReset();
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
   });
 
   afterEach(() => {
     act(() => root.unmount());
+    queryClient.clear();
     container.remove();
   });
 
   const render = (event: TrainingEvent, events: Event[]) =>
     act(async () => {
       calendar.events = events;
-      root.render(<TrainingCompetitionDetails event={event} />);
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <TrainingCompetitionDetails event={event} />
+        </QueryClientProvider>,
+      );
     });
   const suggestions = () =>
     [
