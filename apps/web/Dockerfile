@@ -30,6 +30,8 @@ RUN pnpm build
 # image works for any deployment.
 ARG VITE_API_BASE_URL="__OPENATHLETE_API_BASE_URL__"
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+ARG VITE_APP_DEFAULT_LOCALE="__OPENATHLETE_DEFAULT_LOCALE__"
+ENV VITE_APP_DEFAULT_LOCALE=$VITE_APP_DEFAULT_LOCALE
 
 WORKDIR /app/apps/web
 RUN pnpm build
@@ -45,6 +47,7 @@ COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 
 # Run by the nginx image entrypoint before nginx starts
 COPY --chmod=755 apps/web/docker/30-api-upstream.sh /docker-entrypoint.d/30-api-upstream.sh
+COPY --chmod=755 apps/web/docker/35-default-locale.sh /docker-entrypoint.d/35-default-locale.sh
 COPY --chmod=755 apps/web/docker/40-api-public-url.sh /docker-entrypoint.d/40-api-public-url.sh
 
 EXPOSE 80

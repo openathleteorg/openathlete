@@ -55,6 +55,22 @@ To build the images from a clone of the repository instead: `docker compose -f d
 
 ### Optional features
 
+#### Initial language
+
+On a first visit without a saved preference, the app uses the first supported
+language in the browser's preferred-language list (for example, `es-CO` uses `es`).
+If none is supported, it uses `APP_DEFAULT_LOCALE`, or English (`en`) when unset.
+Saved cookie/localStorage choices and the existing account-language behavior are preserved.
+
+Set `APP_DEFAULT_LOCALE=es` in your Compose `.env` to use Spanish as the fallback.
+Supported values are `en`, `fr`, `it`, `es`, `pt-BR`, `de`, `pl` and `nl`.
+Apply it with `docker compose up -d --no-deps web`; no image rebuild is needed.
+For Vite development or native builds, use `VITE_APP_DEFAULT_LOCALE` in the web
+environment before starting/building the app. This setting controls the initial
+fallback, not the language of an explicitly selected preference.
+
+#### Integrations
+
 Leave a variable empty to disable the feature:
 
 | Feature                                           | Variables                                                  |
