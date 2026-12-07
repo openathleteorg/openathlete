@@ -5,11 +5,12 @@ import { downloadFile } from '@/utils/csv';
 import {
   WorkoutZwoError,
   canExportWorkoutZwo,
+  exceedsWorkoutZwoLimits,
   workoutZwo,
   workoutZwoFileName,
 } from '@/utils/workout-zwo';
 import { Download } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import type { Event } from '@openathlete/shared';
 
@@ -24,11 +25,13 @@ import {
 
 export function WorkoutZwoDownload({ event }: { event: Event }) {
   const [open, setOpen] = useState(false);
+  const limitMessageId = useId();
+  const tooLarge = exceedsWorkoutZwoLimits(event);
   const [ramps, setRamps] = useState(true);
   const eligible = canExportWorkoutZwo(event) && !isCapacitor();
   const { data: metrics, isPending } = useGetLatestMetricsQuery(
     event.athleteId ?? undefined,
-    { enabled: eligible && open },
+    { enabled: eligible && open && !tooLarge },
   );
   const ftp = metrics?.FTP_CYCLING?.value;
   const preview = useMemo(() => {
@@ -49,11 +52,22 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
         type="button"
         variant="outline"
         onClick={() => setOpen(true)}
+        disabled={tooLarge}
+        aria-describedby={tooLarge ? limitMessageId : undefined}
         data-workout-zwo-open
       >
         <Download className="size-4" />
         {m.workout_zwo_download()}
       </Button>
+      {tooLarge && (
+        <p
+          id={limitMessageId}
+          role="note"
+          className="text-sm text-muted-foreground"
+        >
+          {m.workout_zwo_limit()}
+        </p>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

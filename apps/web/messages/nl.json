@@ -3511,6 +3511,6 @@
   "workout_zwo_notes": "Bloknotities en RPE worden als berichten aan het begin van elk blok opgenomen. De weergave hangt af van de doelapp.",
   "workout_zwo_free_ride": "Blokken zonder vermogensdoel worden vrij fietsen, zonder automatische weerstandsregeling.",
   "workout_zwo_ftp_missing": "Voeg je fiets-FTP toe bij Meetwaarden om doelen in watt te exporteren.",
-  "workout_zwo_limit": "De export is beperkt tot 600 uitgewerkte blokken en zes uur.",
+  "workout_zwo_limit": "De export is beperkt tot 250 uitgewerkte blokken en zes uur.",
   "workout_zwo_unsupported": "Deze training bevat niet-ondersteunde doelen of tijden. Gebruik fietsblokken op tijd met vermogen, cadans of RPE."
 }

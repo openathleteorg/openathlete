@@ -3511,6 +3511,6 @@
   "workout_zwo_notes": "Notatki i RPE są dołączane jako komunikaty na początku każdego bloku. Ich wyświetlanie zależy od aplikacji docelowej.",
   "workout_zwo_free_ride": "Bloki bez celu mocy stają się jazdą swobodną, bez automatycznej regulacji oporu.",
   "workout_zwo_ftp_missing": "Dodaj FTP kolarskie w Metrykach, aby eksportować cele w watach.",
-  "workout_zwo_limit": "Eksport jest ograniczony do 600 rozwiniętych bloków i sześciu godzin.",
+  "workout_zwo_limit": "Eksport jest ograniczony do 250 rozwiniętych bloków i sześciu godzin.",
   "workout_zwo_unsupported": "Ten trening zawiera nieobsługiwane cele lub czasy. Użyj bloków kolarskich na czas z mocą, kadencją lub RPE."
 }

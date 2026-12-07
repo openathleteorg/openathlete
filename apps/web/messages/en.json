@@ -3511,6 +3511,6 @@
   "workout_zwo_notes": "Segment notes and RPE are included as timed messages at the start of each block. Display depends on the receiving app.",
   "workout_zwo_free_ride": "Blocks without power targets become free ride, without automatic resistance control.",
   "workout_zwo_ftp_missing": "Add your cycling FTP in Metrics to export targets expressed in watts.",
-  "workout_zwo_limit": "Export is limited to 600 expanded blocks and six hours.",
+  "workout_zwo_limit": "Export is limited to 250 expanded blocks and six hours.",
   "workout_zwo_unsupported": "This workout contains unsupported targets or durations. Use timed cycling blocks with power, cadence or RPE targets."
 }

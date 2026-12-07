@@ -3511,6 +3511,6 @@
   "workout_zwo_notes": "As notas e o RPE são incluídos como mensagens no início de cada bloco. A exibição depende do aplicativo de destino.",
   "workout_zwo_free_ride": "Blocos sem potência viram pedalada livre, sem controle automático de resistência.",
   "workout_zwo_ftp_missing": "Adicione seu FTP de ciclismo nas Métricas para exportar metas em watts.",
-  "workout_zwo_limit": "A exportação permite até 600 blocos expandidos e seis horas.",
+  "workout_zwo_limit": "A exportação permite até 250 blocos expandidos e seis horas.",
   "workout_zwo_unsupported": "Este treino contém metas ou durações incompatíveis. Use blocos de ciclismo por tempo com potência, cadência ou RPE."
 }

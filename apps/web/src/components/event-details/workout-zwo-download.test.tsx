@@ -94,6 +94,32 @@ describe('ZWO session download', () => {
     );
     expect(state.query).toHaveBeenLastCalledWith(9, { enabled: true });
   });
+  it.each(['blocks', 'duration'] as const)(
+    'disables export and explains an excessive %s limit without fetching FTP',
+    (limit) => {
+      const e = structuredClone(event);
+      if (e.type !== 'TRAINING') throw new Error('Expected a training fixture');
+      const base = e.workout!.steps[0];
+      e.workout!.steps =
+        limit === 'blocks'
+          ? Array.from({ length: 251 }, (_, orderIndex) => ({
+              ...base,
+              orderIndex,
+              durationValue: 1,
+            }))
+          : [{ ...base, durationValue: 21601 }];
+      render(e);
+      const button = container.querySelector<HTMLButtonElement>(
+        '[data-workout-zwo-open]',
+      )!;
+      expect(button.disabled).toBe(true);
+      const reason = container.querySelector('[role="note"]')!;
+      expect(reason.textContent).toBe('workout_zwo_limit');
+      expect(button.getAttribute('aria-describedby')).toBe(reason.id);
+      expect(state.query).toHaveBeenLastCalledWith(9, { enabled: false });
+      expect(state.download).not.toHaveBeenCalled();
+    },
+  );
   it('does not silently export unsupported targets', () => {
     const e = structuredClone(event) as unknown as {
       workout: { steps: { targets: unknown[] }[] };

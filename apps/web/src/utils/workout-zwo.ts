@@ -78,11 +78,55 @@ const bounds = (target: {
 };
 const numeric = (value: number) => String(Number(value.toFixed(8)));
 
+const MAX_ZWO_BLOCKS = 250;
+const MAX_ZWO_SECONDS = 6 * 3600;
+
+/** Check limits without expanding repeats, fetching FTP or building the XML. */
+export function exceedsWorkoutZwoLimits(event: Event): boolean {
+  if (event.type !== 'TRAINING' || !canExportWorkoutZwo(event)) return false;
+  const size = (
+    steps: ExportStep[],
+    depth = 0,
+  ): { blocks: number; seconds: number } => {
+    if (depth > 8) return { blocks: Infinity, seconds: Infinity };
+    let blocks = 0,
+      seconds = 0;
+    for (const step of steps) {
+      if (step.stepType === 'REPEAT') {
+        const repeat = step.repeatBlock;
+        // Malformed repeats are reported separately by the converter.
+        if (
+          !repeat ||
+          !Number.isInteger(repeat.repetitions) ||
+          repeat.repetitions < 1 ||
+          repeat.repetitions > 99
+        )
+          continue;
+        const child = size(repeat.childSteps ?? [], depth + 1);
+        blocks += child.blocks * repeat.repetitions;
+        seconds += child.seconds * repeat.repetitions;
+      } else {
+        blocks++;
+        if (
+          step.durationType === 'TIME' &&
+          Number.isFinite(step.durationValue) &&
+          (step.durationValue ?? 0) > 0
+        )
+          seconds += step.durationValue!;
+      }
+      if (blocks > MAX_ZWO_BLOCKS || seconds > MAX_ZWO_SECONDS) break;
+    }
+    return { blocks, seconds };
+  };
+  const total = size(event.workout!.steps);
+  return total.blocks > MAX_ZWO_BLOCKS || total.seconds > MAX_ZWO_SECONDS;
+}
+
 export function workoutZwo(event: Event, options: ZwoOptions = {}) {
   if (!canExportWorkoutZwo(event) || event.type !== 'TRAINING')
     return unsupported();
-  let blockCount = 0,
-    durationSeconds = 0;
+  if (exceedsWorkoutZwoLimits(event)) throw new WorkoutZwoError('limit');
+  let durationSeconds = 0;
   let hasRanges = false,
     hasRpe = false,
     hasFreeRide = false;
@@ -91,7 +135,6 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
     return [...input]
       .sort((a, b) => a.orderIndex - b.orderIndex)
       .flatMap((step) => {
-        if (++blockCount > 600) throw new WorkoutZwoError('limit');
         if (step.stepType === 'REPEAT') {
           const block = step.repeatBlock;
           if (
@@ -109,7 +152,6 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
         const duration = number(step.durationValue);
         if (step.durationType !== 'TIME' || duration <= 0) return unsupported();
         durationSeconds += duration;
-        if (durationSeconds > 6 * 3600) throw new WorkoutZwoError('limit');
         const targets = step.targets.filter((t) => t.targetType !== 'OPEN');
         if (
           targets.some(

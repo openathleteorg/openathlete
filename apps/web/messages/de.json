@@ -3511,6 +3511,6 @@
   "workout_zwo_notes": "Abschnittsnotizen und RPE erscheinen als Nachrichten zu Beginn jedes Blocks. Die Anzeige hängt von der Ziel-App ab.",
   "workout_zwo_free_ride": "Blöcke ohne Leistungsvorgabe werden zu freiem Fahren ohne automatische Widerstandssteuerung.",
   "workout_zwo_ftp_missing": "Trage deinen Rad-FTP unter Messwerte ein, um Wattvorgaben zu exportieren.",
-  "workout_zwo_limit": "Der Export ist auf 600 aufgelöste Blöcke und sechs Stunden begrenzt.",
+  "workout_zwo_limit": "Der Export ist auf 250 aufgelöste Blöcke und sechs Stunden begrenzt.",
   "workout_zwo_unsupported": "Dieses Training enthält nicht unterstützte Ziele oder Dauern. Verwende zeitbasierte Radblöcke mit Leistung, Trittfrequenz oder RPE."
 }

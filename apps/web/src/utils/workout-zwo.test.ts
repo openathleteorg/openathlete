@@ -238,6 +238,22 @@ describe('planned workout ZWO', () => {
       workoutZwo(event([step({ targets: [power(), power()] })])),
     ).toThrow('unsupported');
   });
+  it('accepts 250 emitted blocks including repeats and rejects the next block', () => {
+    const repeated = step({
+      stepType: 'REPEAT',
+      repeatBlock: {
+        repetitions: 2,
+        childSteps: Array.from({ length: 125 }, (_, orderIndex) =>
+          step({ orderIndex, durationValue: 1 }),
+        ),
+      },
+    });
+    const doc = parse(workoutZwo(event([repeated])).xml);
+    expect(doc.querySelector('workout')?.children).toHaveLength(250);
+    expect(() =>
+      workoutZwo(event([repeated, step({ durationValue: 1 })])),
+    ).toThrow('limit');
+  });
   it('bounds expanded repetitions and total duration', () => {
     expect(() => workoutZwo(event([step({ durationValue: 21601 })]))).toThrow(
       'limit',

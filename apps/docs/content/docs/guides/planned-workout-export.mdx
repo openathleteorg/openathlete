@@ -35,8 +35,23 @@ trainer resistance. Their cadence and RPE instructions remain where supported.
 This first export supports time-based cycling blocks with power, cadence and RPE.
 It refuses unsupported heart-rate or zone-ID targets and distance/open durations,
 rather than silently converting them into a different session. It supports up to
-600 expanded blocks and six hours. A failure explains what needs attention.
+250 expanded blocks and six hours. If either limit is exceeded, the download
+button is disabled with a visible explanation. Saving the session is unaffected.
+Other unsupported targets are explained in the export dialog.
 
 ZWO export is available in the browser. It is separate from provider sync and from
 exporting a completed activity as FIT or GPX. ERG, MRC and planned-workout FIT export
 are not part of this increment.
+
+[Zwift documents a 250-block limit](https://support.zwift.com/en_us/-ryGOTVEPs)
+for custom workouts. ZWO files larger than 64 KB may remain available only on the
+computer used for import into Zwift, rather than syncing to other devices.
+
+ROUVY import has been verified with an exported recovery session. MyWhoosh accepts
+ZWO through its [web Workout Builder](https://workout.mywhoosh.com/); a real import
+and playback check of this exporter in MyWhoosh remains optional validation.
+
+A [synthetic six-minute sample](/examples/openathlete-recovery-demo.zwo) is
+available for import checks. It includes a warm-up, steady block, two repeated
+cadence/recovery pairs and a cool-down, with text cues and FTP-relative power.
+It contains no athlete data.
