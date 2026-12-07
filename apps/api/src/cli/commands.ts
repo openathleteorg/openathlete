@@ -1,4 +1,9 @@
-import { ClubRole, ConnectorProvider, TokenType } from '@openathlete/database';
+import {
+  ClubRole,
+  ConnectorProvider,
+  MigrationStatus,
+  TokenType,
+} from '@openathlete/database';
 
 import { passwordResetUrl } from 'src/modules/auth/helpers/password-reset-url';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
@@ -32,7 +37,13 @@ export const USAGE = `Usage: openathlete <command>
   migration-code <email> --yes
                               Make a personal code for a coach who comes from
                               another platform: half price for the first year of
-                              Coach or Coach Pro, once, by this account only`;
+                              Coach or Coach Pro, once, by this account only
+  migration-analyze <id>... [--import] --yes
+                              Read these imports' kept files again, once the
+                              importer reads more (the worker does it). With
+                              --import, an import that reads becomes imported
+                              again at once: for imports the athlete already
+                              confirmed, what was missing comes over`;
 
 export interface CliDeps {
   prisma: PrismaService;
@@ -42,6 +53,11 @@ export interface CliDeps {
   appUrl: string;
   /** What an account sees of the support campaign, line by line */
   campaignPreview: (userId: number) => Promise<string[]>;
+  /** Queues the analysis of these imports on the worker */
+  queueMigrationAnalyses: (
+    migrationImportIds: number[],
+    thenImport: boolean,
+  ) => Promise<void>;
   /** Queues the historical import of these provider accounts */
   queueFullImports: (providerAccountIds: number[]) => Promise<void>;
   /** The whole standard input */
@@ -65,6 +81,13 @@ function endOfDay(day: string | undefined): Date | undefined {
   const date = new Date(`${day}T23:59:59.999Z`);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
+
+/** A job of the worker holds these imports: a second one would race it */
+const BUSY: MigrationStatus[] = [
+  MigrationStatus.PENDING,
+  MigrationStatus.ANALYZING,
+  MigrationStatus.IMPORTING,
+];
 
 /** How often delete-users reports its progress */
 const PROGRESS_EVERY = 500;
@@ -297,6 +320,60 @@ export async function runCommand(
       out(`Code for ${user.email}: ${code}`);
       out(
         'To type on the Stripe payment page of Coach or Coach Pro (yearly or monthly), from this account.',
+      );
+      return 0;
+    }
+
+    case 'migration-analyze': {
+      const ids = positional.map(Number);
+      if (
+        ids.length === 0 ||
+        ids.some((id) => !Number.isInteger(id) || id <= 0)
+      ) {
+        out(USAGE);
+        return 1;
+      }
+      const rows = await deps.prisma.migrationImport.findMany({
+        where: { migrationImportId: { in: ids } },
+        select: {
+          migrationImportId: true,
+          source: true,
+          status: true,
+          files: true,
+          credentials: true,
+        },
+      });
+      const thenImport = rest.includes('--import');
+      const ready: number[] = [];
+      for (const id of ids) {
+        const row = rows.find((r) => r.migrationImportId === id);
+        const kept =
+          (Array.isArray(row?.files) && row.files.length > 0) ||
+          Boolean(row?.credentials);
+        const why = !row
+          ? 'no such import'
+          : BUSY.includes(row.status)
+            ? `${row.status.toLowerCase()} now`
+            : row.status === MigrationStatus.UNDONE
+              ? 'undone by its owner'
+              : !kept
+                ? 'its files are deleted'
+                : null;
+        out(
+          `${id}\t${row?.source ?? '-'}\t${row?.status ?? '-'}\t${why ? `skipped: ${why}` : 'ok'}`,
+        );
+        if (!why) ready.push(id);
+      }
+      if (ready.length === 0) return 1;
+      if (!rest.includes('--yes')) {
+        out(
+          `This analyses ${ready.length} import${ready.length === 1 ? '' : 's'} again${thenImport ? ' and imports what they read, without asking their owners' : ': their owners confirm them in the app'}. Add --yes to confirm.`,
+        );
+        return 1;
+      }
+      await deps.queueMigrationAnalyses(ready, thenImport);
+      out(
+        `Queued ${ready.length} analys${ready.length === 1 ? 'is' : 'es'}${thenImport ? ', then the import' : ''}: follow them with migration_import.status`,
       );
       return 0;
     }
