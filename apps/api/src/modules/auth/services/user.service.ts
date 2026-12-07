@@ -293,8 +293,8 @@ export class UserService {
     }: { emailFromProvider?: boolean; autoProvision?: boolean } = {},
   ) => {
     // OIDC_AUTO_PROVISION: the OpenID Connect provider already decides who may
-    // sign in, so a first sign-in creates the account whatever SIGNUP_MODE and
-    // ignores any invitation token it came with.
+    // sign in, so a first sign-in creates the account whatever SIGNUP_MODE.
+    // Invitation links keep working as on every other sign-up path.
     const normalizedEmail = email.toLowerCase();
     if (!autoProvision) {
       await this.assertSignupAllowed(
@@ -302,12 +302,12 @@ export class UserService {
         coachInvitationToken,
         clubJoinToken,
       );
-      await this.assertInvitationsUsable(
-        normalizedEmail,
-        { invitationToken, coachInvitationToken },
-        emailFromProvider,
-      );
     }
+    await this.assertInvitationsUsable(
+      normalizedEmail,
+      { invitationToken, coachInvitationToken },
+      emailFromProvider,
+    );
     const hashedPassword = await this.hashPassword(password);
 
     if (!hashedPassword) {
@@ -414,14 +414,14 @@ export class UserService {
         throw error;
       });
 
-    if (!autoProvision && invitationToken) {
+    if (invitationToken) {
       await this.invitationService.consumeInvitation(
         invitationToken,
         created.userId,
       );
     }
 
-    if (!autoProvision && coachInvitationToken) {
+    if (coachInvitationToken) {
       await this.coachInvitationService.consumeInvitation(
         coachInvitationToken,
         created.userId,

@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
@@ -157,23 +158,45 @@ describe('sign-up mode', () => {
     }
   });
 
-  it('ignores unusable invitations when auto-provisioning an OIDC account', async () => {
+  it('consumes a valid invitation when auto-provisioning an OIDC account', async () => {
     const { signUp, prisma, athleteInvitations, coachInvitations } = setup({
       SIGNUP_MODE: 'invite',
     });
+    coachInvitations.verifyInvitationToken.mockResolvedValue({
+      coachInvitationId: 1,
+      email: 'ana@example.com',
+    });
     await expect(
       signUp(
-        { invitationToken: 'expired', coachInvitationToken: 'spent' },
+        { invitationToken: 'valid', coachInvitationToken: 'coach-valid' },
         { emailFromProvider: true, autoProvision: true },
       ),
     ).resolves.toEqual({ userId: 42 });
     expect(prisma.user.create).toHaveBeenCalled();
     expect(prisma.user.count).not.toHaveBeenCalled();
-    expect(athleteInvitations.verifyInvitationToken).not.toHaveBeenCalled();
-    expect(athleteInvitations.consumeInvitation).not.toHaveBeenCalled();
-    expect(coachInvitations.verifyInvitationToken).not.toHaveBeenCalled();
-    expect(coachInvitations.consumeInvitation).not.toHaveBeenCalled();
+    expect(athleteInvitations.consumeInvitation).toHaveBeenCalledWith(
+      'valid',
+      42,
+    );
+    expect(coachInvitations.consumeInvitation).toHaveBeenCalledWith(
+      'coach-valid',
+      42,
+    );
   });
+
+  it.each([
+    { kind: 'athlete', tokens: { invitationToken: 'spent' } },
+    { kind: 'coach', tokens: { coachInvitationToken: 'spent' } },
+  ])(
+    'refuses an unusable $kind invitation when auto-provisioning an OIDC account',
+    async ({ tokens }) => {
+      const { signUp, prisma } = setup({ SIGNUP_MODE: 'invite' });
+      await expect(
+        signUp(tokens, { emailFromProvider: true, autoProvision: true }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps SIGNUP_MODE on local sign-ups when OIDC_AUTO_PROVISION is on', async () => {
     const { signUp, prisma } = setup({
