@@ -25,7 +25,6 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import type { UploadedFile } from './archive';
 import type {
-  BundleActivity,
   BundleSession,
   BundleTemplate,
   BundleWarning,
@@ -482,14 +481,28 @@ export class MigrationImporterService {
           description: activity.description,
           sport: activity.sport,
         });
-        if (result.duplicate) {
+        skipped.activities += result.duplicates;
+        // A multisport file gives one activity per sport, each its own item
+        for (const [index, eventId] of result.eventIds.entries()) {
+          await this.recordActivity(
+            target,
+            index === 0
+              ? activity.externalId
+              : `${activity.externalId}:${index}`,
+            eventId,
+          );
+          created.activities++;
+        }
+        known.add(key(MigrationItemKind.ACTIVITY, activity.externalId));
+      } catch (error) {
+        // Devices also export weighings and settings as FIT files: not ours
+        if (
+          error instanceof HttpException &&
+          error.message === 'FIT_NOT_ACTIVITY'
+        ) {
           skipped.activities++;
           continue;
         }
-        await this.recordActivity(target, activity, result.eventId);
-        known.add(key(MigrationItemKind.ACTIVITY, activity.externalId));
-        created.activities++;
-      } catch (error) {
         report.failed.push({
           kind: MigrationItemKind.ACTIVITY,
           externalId: activity.path,
@@ -505,7 +518,7 @@ export class MigrationImporterService {
   /** The item, or the activity goes: one without the other would stay */
   private async recordActivity(
     target: ImportTarget,
-    activity: BundleActivity,
+    externalId: string,
     eventId: number,
   ) {
     try {
@@ -514,7 +527,7 @@ export class MigrationImporterService {
           kind: MigrationItemKind.ACTIVITY,
           scope: scopeOf(target, MigrationItemKind.ACTIVITY),
           source: target.source,
-          externalId: activity.externalId,
+          externalId,
           migrationImportId: target.migrationImportId,
           eventId,
         },
