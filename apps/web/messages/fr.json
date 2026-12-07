@@ -2374,6 +2374,7 @@
   "sso_signing_in": "Connexion en cours…",
   "sso_failed_title": "Échec de la connexion",
   "sso_failed": "La connexion n'a pas pu aboutir. Réessayez, ou connectez-vous avec votre mot de passe.",
+  "sso_expired": "Cette connexion a expiré ou a été lancée ailleurs. Recommencez depuis l’application.",
   "sso_email_unverified": "Votre fournisseur d'identité n'a pas confirmé votre adresse e-mail, dont OpenAthlete a besoin pour retrouver votre compte.",
   "sso_back_to_login": "Retour à la connexion",
   "training_paces_title": "Allures d'entraînement",

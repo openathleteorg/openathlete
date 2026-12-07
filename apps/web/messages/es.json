@@ -2374,6 +2374,7 @@
   "sso_signing_in": "Iniciando sesión…",
   "sso_failed_title": "No se ha podido iniciar sesión",
   "sso_failed": "No se ha podido completar el inicio de sesión. Vuelve a intentarlo o inicia sesión con tu contraseña.",
+  "sso_expired": "Este inicio de sesión ha caducado o se inició en otro lugar. Vuelve a empezar desde la app.",
   "sso_email_unverified": "Tu proveedor de identidad no ha confirmado tu dirección de correo, que OpenAthlete necesita para encontrar tu cuenta.",
   "sso_back_to_login": "Volver al inicio de sesión",
   "training_paces_title": "Ritmos de entrenamiento",

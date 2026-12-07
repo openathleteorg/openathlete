@@ -160,6 +160,8 @@ services:
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
+    environment:
+      APP_DEFAULT_LOCALE: '${E2E_APP_DEFAULT_LOCALE:-en}'
     # No API_PUBLIC_URL: the app reaches the API through the image's /api
     # proxy, as in the self-hosting setup
     ports: ['127.0.0.1:18080:80']

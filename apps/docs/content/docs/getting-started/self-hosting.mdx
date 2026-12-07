@@ -55,6 +55,22 @@ To build the images from a clone of the repository instead: `docker compose -f d
 
 ### Optional features
 
+#### Initial language
+
+On a first visit without a saved preference, the app uses the first supported
+language in the browser's preferred-language list (for example, `es-CO` uses `es`).
+If none is supported, it uses `APP_DEFAULT_LOCALE`, or English (`en`) when unset.
+Saved cookie/localStorage choices and the existing account-language behavior are preserved.
+
+Set `APP_DEFAULT_LOCALE=es` in your Compose `.env` to use Spanish as the fallback.
+Supported values are `en`, `fr`, `it`, `es`, `pt-BR`, `de`, `pl` and `nl`.
+Apply it with `docker compose up -d --no-deps web`; no image rebuild is needed.
+For Vite development or native builds, use `VITE_APP_DEFAULT_LOCALE` in the web
+environment before starting/building the app. This setting controls the initial
+fallback, not the language of an explicitly selected preference.
+
+#### Integrations
+
 Leave a variable empty to disable the feature:
 
 | Feature                                           | Variables                                                  |
@@ -219,8 +235,10 @@ sign-in page.
   provider you trust to check them.
 - On a first sign-in the account is created within `SIGNUP_MODE`: with
   `invite`, it takes the invitation link the user came from.
-- Password sign-in stays available. Single sign-on works in the web app,
-  not yet in the mobile apps.
+- Password sign-in stays available. Single sign-on works in the web app and
+  the iOS app, which opens the provider in the system browser and uses the
+  same redirect URI: there is nothing more to register. Not yet in the
+  Android app.
 
 ### HTTPS and reverse proxies
 

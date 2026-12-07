@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { SPORT_TYPE } from '@openathlete/shared';
 
 import { expandFiles } from '../archive';
+import { plannedSeconds } from '../bundle';
 import { readWorkoutFiles } from './workout-files.adapter';
 
 // The FIT SDK is native ESM, which Jest's VM cannot load: take Node's copy
@@ -28,6 +29,17 @@ MINUTES PERCENT
 [END COURSE DATA]`;
 
 describe('readWorkoutFiles', () => {
+  it("plans a file's template for its workout's length (#230)", () => {
+    const bundle = readWorkoutFiles(
+      expandFiles([{ path: 'sst.zwo', bytes: Buffer.from(ZWO('SST')) }]),
+    );
+    const [template] = bundle.templates;
+
+    expect(template.plannedDuration ?? null).toBeNull();
+    expect(plannedSeconds(template)).toBe(900);
+    expect(plannedSeconds({ ...template, plannedDuration: 1200.4 })).toBe(1200);
+  });
+
   it('turns a library zip into folders and templates, keeping its tree', () => {
     const archive = new AdmZip();
     archive.addFile('Threshold/Bike/sst.zwo', Buffer.from(ZWO('SST')));

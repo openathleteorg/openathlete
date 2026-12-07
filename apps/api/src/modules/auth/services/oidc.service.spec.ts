@@ -2,7 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 
 import { TokenType } from '@openathlete/database';
 
-import { OidcService } from './oidc.service';
+import { OidcService, pkceChallenge } from './oidc.service';
 
 const claims = jest.fn();
 const authorizationCodeGrant = jest.fn();
@@ -49,10 +49,15 @@ function setup() {
   return { service, auth, tokens };
 }
 
-async function signIn(service: OidcService) {
+const appState = 's'.repeat(43);
+const appVerifier = 'v'.repeat(43);
+const app = { state: appState, challenge: pkceChallenge(appVerifier) };
+
+async function signIn(service: OidcService, fromApp?: typeof app) {
   const { url, cookie } = await service.start({
     invitationToken: 'invite',
     language: 'FR',
+    app: fromApp,
   });
   const callback = new URL(service.redirectUri);
   callback.search = 'code=abc&state=state';
@@ -150,5 +155,84 @@ describe('OidcService', () => {
       TokenType.OIDC_LOGIN,
     );
     expect(auth.sessionFor).toHaveBeenCalledTimes(1);
+  });
+
+  describe('from the native app', () => {
+    it('gives its state back with a code bound to its challenge', async () => {
+      const { service, tokens } = setup();
+      const { result } = await signIn(service, app);
+      expect(result).toEqual({
+        code: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        state: appState,
+      });
+      const { code } = result as { code: string };
+      // The code alone, as in the return URL, is not the stored token
+      expect(tokens.createToken).toHaveBeenCalledWith(
+        { userId: 3 },
+        TokenType.OIDC_LOGIN,
+        `${code}.${app.challenge}`,
+      );
+    });
+
+    it('gives its state back with an error too', async () => {
+      claims.mockReturnValue({
+        email: 'ana@example.com',
+        email_verified: false,
+      });
+      const { service } = setup();
+      expect((await signIn(service, app)).result).toEqual({
+        error: 'email_unverified',
+        state: appState,
+      });
+    });
+
+    it('gives no state for a sign-in started on the web', async () => {
+      const { service } = setup();
+      expect((await signIn(service)).result).not.toHaveProperty('state');
+    });
+
+    it('takes the state from the signed cookie only', async () => {
+      const { service } = setup();
+      const { cookie } = await service.start({ app });
+      // Another key: a cookie whose app part was changed fails as forged
+      const [header, , signature] = cookie.split('.');
+      const payload = Buffer.from(
+        JSON.stringify({ type: 'oidc-state', app: { ...app, state: 'x' } }),
+      ).toString('base64url');
+      await expect(
+        service.callback(
+          new URL(service.redirectUri),
+          `${header}.${payload}.${signature}`,
+        ),
+      ).resolves.toEqual({ error: 'failed' });
+    });
+
+    it('exchanges its code with the verifier only', async () => {
+      const { service, tokens } = setup();
+      tokens.consumeToken.mockResolvedValue(null);
+      await service.exchange('one-time', appVerifier);
+      expect(tokens.consumeToken).toHaveBeenLastCalledWith(
+        `one-time.${app.challenge}`,
+        TokenType.OIDC_LOGIN,
+      );
+      // Without it, or with another one, the lookup misses the bound token
+      await service.exchange('one-time');
+      expect(tokens.consumeToken).toHaveBeenLastCalledWith(
+        'one-time',
+        TokenType.OIDC_LOGIN,
+      );
+      await service.exchange('one-time', 'w'.repeat(43));
+      expect(tokens.consumeToken).toHaveBeenLastCalledWith(
+        `one-time.${pkceChallenge('w'.repeat(43))}`,
+        TokenType.OIDC_LOGIN,
+      );
+    });
+  });
+
+  it('computes the PKCE S256 challenge of RFC 7636', () => {
+    // RFC 7636, appendix B
+    expect(pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk')).toBe(
+      'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    );
   });
 });
