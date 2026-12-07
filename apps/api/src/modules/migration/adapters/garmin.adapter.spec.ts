@@ -100,6 +100,7 @@ function garminExport(): Buffer {
     json([]),
   );
   outer.addFile('customer_data/customer.json', json({}));
+  outer.addFile('INREACH/mapdata-routes.gpx', Buffer.from('<gpx/>'));
   return outer.toBuffer();
 }
 

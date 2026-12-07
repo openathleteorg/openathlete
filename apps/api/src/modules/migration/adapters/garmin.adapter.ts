@@ -24,9 +24,9 @@ import { FIT_FILE_TYPE, fitFileType } from '../formats/fit-file-type';
  * - the daily summaries, sleep, overnight HRV and VO2max (JSON) become
  *   metrics, through the mappers of the Garmin sync so that both give the
  *   same values;
- * - the rest (device backups, hydration, scores, profile, golf...) is
- *   known and left out. A file outside such an export is listed as
- *   unreadable, which keeps the archive for a maintainer.
+ * - the rest (device backups, inReach maps, hydration, scores, profile,
+ *   golf...) is known and left out. A file outside such an export is
+ *   listed as unreadable, which keeps the archive for a maintainer.
  */
 export function readGarmin(files: Iterable<UploadedFile>): MigrationBundle {
   const bundle = emptyBundle();
@@ -46,7 +46,10 @@ export function readGarmin(files: Iterable<UploadedFile>): MigrationBundle {
       }
       // Other types are the devices' own data (monitoring, sleep, settings)
     } else if (format) {
-      bundle.activities.push(bundleActivity(file, format));
+      // inReach map data (waypoints, routes) are plans, not recordings
+      if (!/(^|\/)INREACH\//.test(file.path)) {
+        bundle.activities.push(bundleActivity(file, format));
+      }
     } else if (extensionOf(file.path) === 'json') {
       const read = readWellness(file);
       if (read === null) others.push(file.path);

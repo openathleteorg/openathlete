@@ -72,14 +72,10 @@ describe('readWorkoutFiles', () => {
     expect(byName.easy.folderExternalId).toBe('folder:Threshold');
     expect(byName.Root.folderExternalId).toBeNull();
 
-    // Zips list their entries in their own order
-    expect(bundle.unreadable).toEqual(
-      expect.arrayContaining([
-        { file: 'library.zip/notes.txt', reason: 'unsupported_type' },
-        { file: 'library.zip/Threshold/broken.zwo', reason: 'not_this_format' },
-      ]),
-    );
-    expect(bundle.unreadable).toHaveLength(2);
+    // The notes are left out; a broken workout goes to review
+    expect(bundle.unreadable).toEqual([
+      { file: 'library.zip/Threshold/broken.zwo', reason: 'not_this_format' },
+    ]);
     expect(bundle.warnings).toHaveLength(2);
     expect(bundle.warnings).toEqual(
       expect.arrayContaining([
@@ -119,5 +115,15 @@ describe('readWorkoutFiles', () => {
     ]);
     expect(bundle.templates.map((t) => t.name)).toEqual(['SST']);
     expect(bundle.unreadable).toEqual([]);
+  });
+  it('leaves the notes and pictures of a zip out, without a review', () => {
+    const bundle = readWorkoutFiles([
+      { path: 'export.zip/README_OpenAthlete.txt', bytes: Buffer.from('hi') },
+      { path: 'export.zip/plan.pdf', bytes: Buffer.from('%PDF') },
+      { path: 'export.zip/notes.xlsx', bytes: Buffer.from('?') },
+    ]);
+    expect(bundle.unreadable).toEqual([
+      { file: 'export.zip/notes.xlsx', reason: 'unsupported_type' },
+    ]);
   });
 });
