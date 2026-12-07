@@ -11,6 +11,10 @@ import { CliDeps, runCommand } from './cli/commands';
 import { validateEnv } from './common/config/validate-env';
 import { AccountDeletionService } from './modules/auth/services/account-deletion.service';
 import { TokenService } from './modules/auth/services/token.service';
+import {
+  MIGRATION_QUEUE,
+  type MigrationJobData,
+} from './modules/migration/migration.service';
 import { ResendContactsService } from './modules/notification/services/resend-contacts.service';
 import { PrismaService } from './modules/prisma/services/prisma.service';
 import { StripeService } from './modules/subscription/services/stripe.service';
@@ -55,6 +59,8 @@ async function main() {
     campaignPreview: (userId) =>
       app.get(SupportCampaignService).preview(userId),
     queueFullImports: (ids) => queueFullImports(config.get('REDIS_URL'), ids),
+    queueMigrationAnalyses: (ids, thenImport) =>
+      queueMigrationAnalyses(config.get('REDIS_URL'), ids, thenImport),
     readInput,
     migrationCode: async (user) => {
       const stripe = app.get(StripeService);
@@ -109,6 +115,36 @@ async function queueFullImports(
         await existing.remove();
       }
       await queue.add('full-import', { providerAccountId }, { jobId });
+    }
+  } finally {
+    await queue.close();
+    await connection.quit();
+  }
+}
+
+/** Run by the worker's MigrationProcessor, one import at a time */
+async function queueMigrationAnalyses(
+  redisUrl: string | undefined,
+  migrationImportIds: number[],
+  thenImport: boolean,
+) {
+  const connection = redisUrl
+    ? new Redis(redisUrl, { maxRetriesPerRequest: null })
+    : new Redis({ maxRetriesPerRequest: null });
+  const queue = new Queue<MigrationJobData>(MIGRATION_QUEUE, { connection });
+  try {
+    for (const migrationImportId of migrationImportIds) {
+      await queue.add(
+        'analyze',
+        { kind: 'analyze', migrationImportId, thenImport },
+        {
+          // Not the app's id, which stays taken by the first analysis
+          jobId: `migration-rerun-${migrationImportId}-${Date.now()}`,
+          attempts: 1,
+          removeOnComplete: { age: 7 * 24 * 3600 },
+          removeOnFail: { age: 30 * 24 * 3600 },
+        },
+      );
     }
   } finally {
     await queue.close();

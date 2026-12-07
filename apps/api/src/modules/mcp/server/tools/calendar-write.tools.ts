@@ -587,8 +587,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     'move_sessions',
     {
       title: 'Move sessions',
-      description:
-        'Moves planned sessions, races or notes by a number of days, keeping their local time, all or none. Use it to push a block back after an illness, or to swap days.',
+      description: `Moves planned sessions, races or notes by a number of days, keeping their local time, all or none. Use it to push a block back after ${ctx.healthFree ? 'a time off' : 'an illness'}, or to swap days.`,
       inputSchema: shiftInput,
       outputSchema: itemsOutput,
       annotations: {

@@ -32,13 +32,18 @@ export class TokenService {
     }
   }
 
-  async createToken(user: Pick<UserRow, 'userId'>, type: TokenType) {
+  /** A new token, random unless the caller gives its value */
+  async createToken(
+    user: Pick<UserRow, 'userId'>,
+    type: TokenType,
+    value?: string,
+  ) {
     const token = await this.prisma.token.create({
       data: {
         user: {
           connect: user,
         },
-        token: await this._generateToken(),
+        token: value ?? (await this._generateToken()),
         type,
       },
     });

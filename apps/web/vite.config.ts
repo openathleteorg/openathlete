@@ -74,7 +74,15 @@ export default defineConfig(async () => ({
       // The iOS app runs on capacitor://, where WKWebView keeps no cookie:
       // localStorage holds its choice. The cookie stays first for the web,
       // where the E2E tests and older visits set it
-      strategy: ['cookie', 'localStorage', 'globalVariable', 'baseLocale'],
+      // A first visit follows the browser; an explicit saved choice still wins.
+      strategy: [
+        'cookie',
+        'localStorage',
+        'globalVariable',
+        'preferredLanguage',
+        'custom-instance-default',
+        'baseLocale',
+      ],
     }),
     react(),
     tailwindcss(),

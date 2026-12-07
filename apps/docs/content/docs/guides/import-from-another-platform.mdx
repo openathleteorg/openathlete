@@ -96,7 +96,7 @@ once.
 | From | Becomes |
 | --- | --- |
 | Workout summary, planned workouts | Planned sessions on the same days, past and coming. Comments are added to the description, under the coach's and the athlete's name. |
-| Metrics | Daily values: weight, HRV, sleep, resting heart rate, body fat, SpO2. When a day has several values, the last one wins. |
+| Metrics | Daily values: weight, body fat, BMI, muscle mass, HRV, resting heart rate, SpO2, sleep and its stages. When a day has several values, the last one wins. |
 | Structured workouts (Quick View, or inside the zip) | Library workouts, with their steps and targets. |
 | Activity files of the zip | Recorded activities in the athlete's history. |
 
@@ -181,9 +181,16 @@ Garmin's data export holds the activity files you recorded, among much else.
 
 ### What comes over
 
-The recorded activities come over. The rest of the export (sleep, weight,
-daily wellness) is not read yet: it is kept for us to add it, as for
-[a file we cannot read](#a-file-we-cannot-read).
+| What | How it lands |
+| --- | --- |
+| Recorded activities | The athlete's history. The export also holds every monitoring, sleep and settings file the watch uploaded: those are left out. |
+| Daily summaries | Resting, minimum and maximum heart rate, steps, distance and calories, per day. |
+| Sleep | Duration, stages and score, per night. |
+| Overnight HRV and VO2max | Daily metric values. |
+
+Values your Garmin connection already synced are kept, not replaced. The
+rest of the export (hydration, scores, race predictions, device backups,
+profile) is left out.
 
 ## Workout files from any tool [#workout-files]
 

@@ -1,17 +1,13 @@
 import { z } from 'zod';
 
-import {
-  MetricType,
-  SportType,
-  TrainingLoadCalculationType,
-} from '@openathlete/database';
+import { SportType, TrainingLoadCalculationType } from '@openathlete/database';
 import { SPORT_TYPE, metricUnitMap } from '@openathlete/shared';
 
 import { addDaysToDateKey, zonedClock } from 'src/common/utils/time-zone';
 
 import { ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate, localRange } from '../dates';
-import { GARMIN_ATTRIBUTION } from '../presenters';
+import { GARMIN_ATTRIBUTION, metricTypeInput } from '../presenters';
 import { READ_ONLY, ToolRegistrar, registerTool } from './deps';
 
 const round = (value: number, digits = 0) =>
@@ -348,12 +344,13 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     'get_metrics',
     {
       title: 'Metric history',
-      description:
-        'History of health and performance metrics: weight, resting HR, HRV, sleep, VMA, FTP, VO2max... Use it to spot trends such as a rising resting heart rate or falling HRV (fatigue, illness).',
+      description: ctx.healthFree
+        ? 'History of body and performance metrics: weight, resting HR, HRV, sleep, VMA, FTP, VO2max... Use it to spot trends such as a rising resting heart rate or falling HRV.'
+        : 'History of health and performance metrics: weight, resting HR, HRV, sleep, VMA, FTP, VO2max... Use it to spot trends such as a rising resting heart rate or falling HRV (fatigue, illness).',
       inputSchema: {
         athleteId: athleteIdInput,
         types: z
-          .array(z.nativeEnum(MetricType))
+          .array(metricTypeInput(ctx.healthFree))
           .min(1)
           .max(10)
           .describe(

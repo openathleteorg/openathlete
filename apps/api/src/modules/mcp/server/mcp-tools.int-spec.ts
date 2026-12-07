@@ -34,6 +34,7 @@ import { TrainingLoadService } from 'src/modules/core/services/training-load.ser
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { McpClientCategory } from '../auth/client-category';
 import { McpServerFactory } from './mcp-server.factory';
 import { WORKOUT_STEPS_INCLUDE } from './presenters';
 
@@ -130,15 +131,16 @@ describe('MCP tools (PostgreSQL)', () => {
   async function connect(
     user: AuthUser,
     scopes: McpScope[] = ['read', 'write'],
+    client: McpClientCategory = 'claude',
   ) {
-    const server = factory.create({ user, scopes, grantId: 1 });
+    const server = factory.create({ user, scopes, grantId: 1, client });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);
-    const client = new Client({ name: 'test', version: '1.0.0' });
-    await client.connect(clientSide);
+    const mcpClient = new Client({ name: 'test', version: '1.0.0' });
+    await mcpClient.connect(clientSide);
     const call = async (name: string, args: Record<string, unknown> = {}) =>
-      (await client.callTool({ name, arguments: args })) as ToolResult;
-    return { client, call };
+      (await mcpClient.callTool({ name, arguments: args })) as ToolResult;
+    return { client: mcpClient, call };
   }
 
   const data = <T = Record<string, unknown>>(result: ToolResult) => {
@@ -1222,6 +1224,150 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(await storedExercises(created.eventId)).toEqual([
       ['c:no-such-exercise', 'Mystery'],
     ]);
+  });
+
+  describe('without health data, for ChatGPT', () => {
+    const HEALTH_WORDS = /illness|injur|symptom|pain|fever|hooper|soreness/i;
+
+    beforeEach(async () => {
+      await prisma.athleteInjury.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          location: 'Left knee',
+          painScore: 6,
+          context: 'Pain on descents',
+          status: 'STABLE',
+        },
+      });
+      await prisma.athleteMetric.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          type: 'HOOPER_INDEX',
+          date: new Date('2026-10-01'),
+          value: 14,
+        },
+      });
+      const claude = await connect(athlete);
+      data(
+        await claude.call('create_period', {
+          kind: 'illness',
+          startDate: '2030-03-02',
+          endDate: '2030-03-08',
+          name: 'Flu',
+          description: 'Fever and aches',
+        }),
+      );
+    });
+
+    it('shows ChatGPT no illness, injury or pain', async () => {
+      const { client, call } = await connect(athlete, undefined, 'chatgpt');
+
+      const tools = (await client.listTools()).tools;
+      expect(tools.map((tool) => tool.name)).not.toContain(
+        'get_questionnaire_answers',
+      );
+      for (const tool of tools) {
+        expect([tool.name, JSON.stringify(tool)]).not.toEqual([
+          tool.name,
+          expect.stringMatching(HEALTH_WORDS),
+        ]);
+      }
+      const prompts = (await client.listPrompts()).prompts;
+      expect(prompts.map((prompt) => prompt.name)).not.toContain('adapt_plan');
+      expect(JSON.stringify(prompts)).not.toMatch(HEALTH_WORDS);
+      expect(client.getInstructions()).not.toMatch(HEALTH_WORDS);
+
+      const context = data<{
+        injuries?: unknown;
+        metrics: { type: string }[];
+        periods: unknown[];
+      }>(await call('get_athlete_context'));
+      expect(context).not.toHaveProperty('injuries');
+      expect(context.metrics.map((metric) => metric.type)).not.toContain(
+        'HOOPER_INDEX',
+      );
+      const hidden = {
+        periodId: expect.any(Number),
+        kind: 'unavailable',
+        startDate: '2030-03-02',
+        endDate: '2030-03-08',
+        color: expect.any(String),
+      };
+      expect(context.periods).toEqual([hidden]);
+
+      const calendar = data<{ periods: unknown[] }>(
+        await call('get_calendar', { from: '2030-03-01', to: '2030-03-31' }),
+      );
+      expect(calendar.periods).toEqual([hidden]);
+      expect(
+        (await call('get_metrics', { types: ['HOOPER_INDEX'] })).isError,
+      ).toBe(true);
+
+      expect(
+        errorOf(
+          await call('create_period', {
+            kind: 'injury',
+            startDate: '2030-04-01',
+            endDate: '2030-04-02',
+          }),
+        ),
+      ).toMatch(/kind/);
+      const unavailable = data<{ periodId: number }>(
+        await call('create_period', {
+          kind: 'unavailable',
+          startDate: '2030-04-01',
+          endDate: '2030-04-02',
+        }),
+      );
+      expect(unavailable).toMatchObject({
+        name: 'Unavailable',
+        kind: 'unavailable',
+      });
+      const stored = await prisma.cycle.findUniqueOrThrow({
+        where: { cycleId: unavailable.periodId },
+      });
+      expect(stored.kind).toBe('UNAVAILABLE');
+      // Changing an illness keeps it hidden
+      const updated = data(
+        await call('update_period', {
+          periodId: (context.periods[0] as { periodId: number }).periodId,
+          endDate: '2030-03-05',
+        }),
+      );
+      expect(updated).not.toHaveProperty('name');
+      expect(updated).not.toHaveProperty('description');
+      expect(updated).toMatchObject({ kind: 'unavailable' });
+    });
+
+    it('shows Claude everything, as before', async () => {
+      const { client, call } = await connect(athlete);
+      expect(
+        (await client.listTools()).tools.map((tool) => tool.name),
+      ).toContain('get_questionnaire_answers');
+      expect(
+        (await client.listPrompts()).prompts.map((prompt) => prompt.name),
+      ).toContain('adapt_plan');
+      expect(client.getInstructions()).toContain('Illness, injury or travel');
+
+      const context = data<{
+        injuries: { location: string; painScore: number }[];
+        metrics: { type: string }[];
+        periods: unknown[];
+      }>(await call('get_athlete_context'));
+      expect(context.injuries).toContainEqual(
+        expect.objectContaining({ location: 'Left knee', painScore: 6 }),
+      );
+      expect(context.metrics.map((metric) => metric.type)).toContain(
+        'HOOPER_INDEX',
+      );
+      expect(context.periods).toEqual([
+        expect.objectContaining({
+          name: 'Flu',
+          kind: 'illness',
+          description: 'Fever and aches',
+        }),
+      ]);
+    });
   });
 
   it('records an illness and lists the sessions to adapt', async () => {
