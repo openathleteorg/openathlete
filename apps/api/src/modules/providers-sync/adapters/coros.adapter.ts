@@ -11,7 +11,7 @@ import {
   corosSportType,
   mapWorkoutToCorosCourse,
 } from '../mapping/coros-course.mapper';
-import { parseIdInPlan } from '../mapping/coros-text.parser';
+import { corosExcerpt, parseIdInPlan } from '../mapping/coros-text.parser';
 import type { SuuntoZone } from '../mapping/suunto-guide.mapper';
 import type {
   DeletePlannedWorkoutInput,
@@ -174,7 +174,9 @@ export class CorosAdapter implements ProviderAdapter {
     const externalId = parseIdInPlan(text) ?? idInPlan;
     if (!externalId) {
       // The next run finds it by name instead of sending a second copy
-      throw new Error('COROS gave no id for the workout it saved');
+      throw new Error(
+        `COROS gave no id for the workout it saved: ${corosExcerpt(text)}`,
+      );
     }
     return { externalId, scheduleId: date };
   }
