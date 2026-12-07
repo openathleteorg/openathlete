@@ -94,13 +94,20 @@ export function MigrationWizard({ step, onStepChange, onUploaded }: Props) {
   const { data: athletes = [] } = useGetMyCoachedAthletesQuery({
     enabled: isCoach,
   });
+  const people: Target[] = [
+    ...(isAthlete ? (['me'] as const) : []),
+    ...athletes.map((athlete) => athlete.athleteId),
+  ];
+  // An account archive holds activities and metrics only: nothing for a
+  // library, unless the coach has no one else to send it to
+  const accountArchive =
+    choice === MIGRATION_SOURCE.STRAVA || choice === MIGRATION_SOURCE.GARMIN;
   const targets: Target[] = isCoach
-    ? [
-        ...(isAthlete ? (['me'] as const) : []),
-        ...athletes.map((athlete) => athlete.athleteId),
-        'library',
-      ]
+    ? accountArchive && people.length > 0
+      ? people
+      : [...people, 'library']
     : ['me'];
+  const chosen = targets.includes(target) ? target : targets[0];
   const choosesTarget = targets.length > 1;
 
   const steps: MigrationWizardStep[] =
@@ -170,8 +177,8 @@ export function MigrationWizard({ step, onStepChange, onUploaded }: Props) {
           source,
           files: takesApiKey ? [] : files,
           apiKey: takesApiKey ? apiKey.trim() : undefined,
-          libraryOnly: target === 'library',
-          athleteId: typeof target === 'number' ? target : undefined,
+          libraryOnly: chosen === 'library',
+          athleteId: typeof chosen === 'number' ? chosen : undefined,
         },
         onProgress: setProgress,
       });
@@ -181,7 +188,7 @@ export function MigrationWizard({ step, onStepChange, onUploaded }: Props) {
         megabytes: Math.round(
           files.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024,
         ),
-        target: typeof target === 'number' ? 'athlete' : target,
+        target: typeof chosen === 'number' ? 'athlete' : chosen,
       });
       onUploaded(created.migrationImportId);
     } catch {
@@ -268,7 +275,7 @@ export function MigrationWizard({ step, onStepChange, onUploaded }: Props) {
               {m.migration_target_label()}
             </Label>
             <Select
-              value={targetValue(target)}
+              value={targetValue(chosen)}
               onValueChange={(value) => setTarget(parseTarget(value))}
             >
               <SelectTrigger
