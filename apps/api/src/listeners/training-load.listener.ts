@@ -156,6 +156,47 @@ export class TrainingLoadListener {
           );
         }
       }
+
+      // Calculate POWER_TSS only when the activity actually carries power: a
+      // watts channel in its stream, or recorded power averages. Runs/swims have
+      // GPS/HR streams but no power, so gating on `stream != null` alone made
+      // every such import attempt a POWER_TSS calculation that then errored.
+      const streamHasWatts =
+        activity.stream != null &&
+        typeof activity.stream === 'object' &&
+        'watts' in (activity.stream as object);
+      const hasPowerData =
+        activity.averageWatts != null ||
+        activity.weightedAverageWatts != null ||
+        streamHasWatts;
+      if (hasPowerData) {
+        const ftp = await this.trainingLoadService.getFtp(
+          athleteId,
+          activity.sport,
+        );
+        if (ftp != null) {
+          try {
+            await this.trainingLoadService.calculateActivityLoad(
+              authUser,
+              eventId,
+              'POWER_TSS' as TrainingLoadCalculationType,
+            );
+            this.logger.log(
+              `✓ POWER_TSS training load calculated for activity ${eventActivityId}`,
+            );
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            this.logger.error(
+              `Failed to calculate POWER_TSS for activity ${eventActivityId}: ${message}`,
+            );
+          }
+        } else {
+          this.logger.debug(
+            `No FTP metric for sport ${activity.sport}, skipping POWER_TSS calculation for athlete ${athleteId}`,
+          );
+        }
+      }
     } catch (error) {
       this.logger.error(
         `Error processing training load for activity ${eventActivityId}:`,

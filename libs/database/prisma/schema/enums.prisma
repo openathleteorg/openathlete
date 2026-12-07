@@ -353,6 +353,7 @@ enum MetricType {
 enum TrainingLoadCalculationType {
   FOSTER_RPE // Foster method using RPE x duration
   TRIMP // TRIMP using exponential HR weighting
+  POWER_TSS // Training Stress Score from normalized power and FTP
 
   @@map("training_load_calculation_type")
 }

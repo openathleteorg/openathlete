@@ -3,8 +3,12 @@ import { MetricType } from '@openathlete/database';
 import {
   addUtcDays,
   advanceFitness,
+  calculateNormalizedPower,
   calculateTrimpFromAverage,
   calculateTrimpFromStream,
+  calculateTss,
+  calculateTssFromAverage,
+  calculateTssFromStream,
   estimatePlannedSessionTrimp,
   estimatePlannedTrimp,
   getHeartRateProfile,
@@ -98,6 +102,93 @@ describe('calculateTrimpFromStream', () => {
     expect(() =>
       calculateTrimpFromStream({ time: [0, 1] }, HR_MAX, HR_REST),
     ).toThrow('Heart rate or time data not available');
+  });
+});
+
+describe('calculateNormalizedPower', () => {
+  it('returns the power itself for a constant effort', () => {
+    const watts = Array.from({ length: 3600 }, () => 200);
+    expect(calculateNormalizedPower(watts)).toBeCloseTo(200, 5);
+  });
+
+  it('over-weights hard efforts above the average power', () => {
+    // 29.5 min at 100 W then a 30 s sprint at 400 W: NP must exceed the mean.
+    const watts = [
+      ...Array.from({ length: 1770 }, () => 100),
+      ...Array.from({ length: 30 }, () => 400),
+    ];
+    const average = watts.reduce((sum, w) => sum + w, 0) / watts.length;
+    expect(calculateNormalizedPower(watts)).toBeGreaterThan(average);
+  });
+
+  it('holds the 30 s window on a non-1 Hz stream when time is given', () => {
+    const watts = Array.from({ length: 7200 }, () => 200);
+    const time = watts.map((_, i) => i * 0.5);
+    expect(calculateNormalizedPower(watts, time)).toBeCloseTo(200, 5);
+  });
+
+  it('returns 0 for an empty stream', () => {
+    expect(calculateNormalizedPower([])).toBe(0);
+  });
+});
+
+describe('calculateTss', () => {
+  it('computes IF² × hours × 100', () => {
+    expect(calculateTss(240, 240, 3600)).toEqual({
+      value: 100,
+      intensityFactor: 1,
+    });
+    expect(calculateTss(200, 250, 3600).value).toBeCloseTo(64, 5);
+  });
+
+  it('returns 0 for unusable inputs instead of throwing', () => {
+    expect(calculateTss(200, 0, 3600).value).toBe(0);
+    expect(calculateTss(0, 240, 3600).value).toBe(0);
+    expect(calculateTss(200, 240, 0).value).toBe(0);
+    expect(calculateTss(Number.NaN, 240, 3600).value).toBe(0);
+  });
+});
+
+describe('calculateTssFromStream', () => {
+  it('scores a constant hour at FTP to 100 TSS', () => {
+    const time = Array.from({ length: 3601 }, (_, i) => i);
+    const watts = time.map(() => 240);
+    const result = calculateTssFromStream({ watts, time }, 240);
+    expect(result.value).toBeCloseTo(100, 3);
+    expect(result).toMatchObject({
+      normalizedPower: expect.closeTo(240, 3),
+      ftp: 240,
+      intensityFactor: expect.closeTo(1, 3),
+      duration: 3600,
+      method: 'STREAM',
+    });
+  });
+
+  it('throws without power or time data', () => {
+    expect(() => calculateTssFromStream({ time: [0, 1] }, 240)).toThrow(
+      'Power or time data not available',
+    );
+    expect(() => calculateTssFromStream({ watts: [], time: [] }, 240)).toThrow(
+      'Power or time data not available',
+    );
+  });
+});
+
+describe('calculateTssFromAverage', () => {
+  it('scores a recorded weighted average and keeps its method', () => {
+    const result = calculateTssFromAverage(200, 3600, 250, 'WEIGHTED_AVERAGE');
+    expect(result.value).toBeCloseTo(64, 5);
+    expect(result).toMatchObject({
+      normalizedPower: 200,
+      ftp: 250,
+      intensityFactor: 0.8,
+      duration: 3600,
+      method: 'WEIGHTED_AVERAGE',
+    });
+  });
+
+  it('defaults to the AVERAGE method', () => {
+    expect(calculateTssFromAverage(200, 3600, 250).method).toBe('AVERAGE');
   });
 });
 
