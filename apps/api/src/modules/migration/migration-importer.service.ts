@@ -31,6 +31,7 @@ import type {
   BundleWarning,
   MigrationBundle,
 } from './bundle';
+import { plannedSeconds } from './bundle';
 
 /** Sessions without a time land at noon, as the MCP tools place them */
 const DEFAULT_TIME = '12:00';
@@ -345,9 +346,7 @@ export class MigrationImporterService {
           create: {
             sport: template.sport,
             description: template.description ?? '',
-            goalDuration: template.plannedDuration
-              ? Math.round(template.plannedDuration)
-              : null,
+            goalDuration: plannedSeconds(template),
             goalDistance: template.plannedDistance ?? null,
             ...(steps.length
               ? { workout: { create: mapWorkoutDtoToPrisma({ steps }) } }
@@ -382,9 +381,8 @@ export class MigrationImporterService {
       session.time ?? DEFAULT_TIME,
       timeZone,
     );
-    const end = new Date(
-      start.getTime() + (session.plannedDuration ?? 0) * 1000,
-    );
+    const goalDuration = plannedSeconds(session);
+    const end = new Date(start.getTime() + (goalDuration ?? 0) * 1000);
     const created = await this.events.createEvent(target.user, {
       type: EVENT_TYPE.TRAINING,
       athleteId: target.athleteId,
@@ -393,9 +391,7 @@ export class MigrationImporterService {
       name: session.name.slice(0, 100) || '—',
       sport: session.sport,
       description: session.description ?? '',
-      goalDuration: session.plannedDuration
-        ? Math.round(session.plannedDuration)
-        : null,
+      goalDuration,
       goalDistance: session.plannedDistance ?? null,
       workout: session.steps.length ? { steps: session.steps } : null,
     });
