@@ -176,8 +176,8 @@ test('imports historical wellness independently with the activity date range and
     })),
   );
   await page.locator('summary').filter({ hasText: 'View daily tasks' }).click();
-  await expect(page.getByText('2020-01-01:', { exact: false })).toBeVisible();
-  await expect(page.getByText('2020-01-02:', { exact: false })).toBeVisible();
+  await expect(page.getByText('Jan 1, 2020:', { exact: false })).toBeVisible();
+  await expect(page.getByText('Jan 2, 2020:', { exact: false })).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
