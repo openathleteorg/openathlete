@@ -262,9 +262,18 @@ describe('Manual FIT parsing', () => {
     expect(stream.watts).toEqual([200, 201, 202]);
     expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
   });
+  test('keeps a channel whose first sample after a pause is missing', async () => {
+    // Garmin writes the record that resumes a pause without power or cadence
+    const result = await parse(
+      fixture({ partial: true, seconds: [0, 300, 301] }),
+    );
+    const stream = uncompressActivityStream(result.details.stream);
+    expect(stream.heartrate).toEqual([120, 122, 122]);
+    expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
+  });
   test('omits a channel with a real dropout rather than shifting its timestamps', async () => {
     const result = await parse(
-      fixture({ partial: true, seconds: [0, 60, 200] }),
+      fixture({ partial: true, seconds: [0, 100, 200] }),
     );
     const stream = uncompressActivityStream(result.details.stream);
     expect(stream.heartrate).toBeUndefined();
