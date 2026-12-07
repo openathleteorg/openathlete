@@ -77,7 +77,6 @@ services:
       # Where users open OpenAthlete: email links, allowed origins and device
       # callback URLs follow it
       APP_URL: ${APP_URL:-http://localhost}
-      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-en}
       FRONTEND_URL: ${APP_URL:-http://localhost}
       # Where AI agents reach the MCP server: APP_URL/api unless the API has
       # its own address (the same value as the web app's API_PUBLIC_URL)
