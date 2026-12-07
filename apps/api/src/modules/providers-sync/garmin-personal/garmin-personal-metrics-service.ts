@@ -25,6 +25,8 @@ import {
   garminPersonalMetricsSyncSchema,
 } from '@openathlete/shared';
 
+import { savingCompletesHeartRateProfile } from '../../core/helpers/heart-rate-profile';
+import { roundMetricValue } from '../../core/helpers/round-activity-values';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
 import { GarminPersonalCipher } from './garmin-personal-cipher';
@@ -38,11 +40,13 @@ import {
 } from './garmin-personal-health.mapper';
 
 export const PERSONAL_METRICS_JOB = 'metrics-day';
+export const MAX_METRICS_RATE_LIMIT_RETRIES = 3;
 export interface PersonalMetricsJob {
   connectionId: number;
   batchId: string;
   date: string;
   version: number;
+  rateLimitRetries?: number;
 }
 const DAY_MS = 86400000;
 const QUEUED_TTL = 5 * 60000;
@@ -67,6 +71,7 @@ const keyOf = (date: Date) => date.toISOString().slice(0, 10);
 export function personalMetricsRange(
   timeZone: string | null | undefined,
   now = new Date(),
+  days = 7,
 ): GarminPersonalSync {
   const endDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: timeZone || 'UTC',
@@ -75,7 +80,7 @@ export function personalMetricsRange(
     day: '2-digit',
   }).format(now);
   return {
-    startDate: keyOf(new Date(dateOf(endDate).getTime() - 6 * DAY_MS)),
+    startDate: keyOf(new Date(dateOf(endDate).getTime() - (days - 1) * DAY_MS)),
     endDate,
   };
 }
@@ -98,14 +103,17 @@ export class GarminPersonalMetricsService {
     this.cipher = new GarminPersonalCipher(config.getOrThrow('HASH_PEPPER'));
   }
 
-  private async connection(userId: number) {
+  private async connection(
+    userId: number,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
     // Personal keys belong to their owner, not to an athlete supplied by a caller or coach.
-    const athlete = await this.prisma.athlete.findUnique({
+    const athlete = await db.athlete.findUnique({
       where: { userId },
       select: { athleteId: true },
     });
     if (!athlete) throw new ForbiddenException();
-    return this.prisma.garminPersonalConnection.findUnique({
+    return db.garminPersonalConnection.findUnique({
       where: { athleteId: athlete.athleteId },
       include: {
         athlete: { select: { user: { select: { timeZone: true } } } },
@@ -249,7 +257,7 @@ export class GarminPersonalMetricsService {
     const batchId = randomUUID();
     const jobs = await this.prisma.$transaction(
       async (tx) => {
-        const c = await this.connection(userId);
+        const c = await this.connection(userId, tx);
         if (!c?.encryptedCredentials || c.status === 'key_required')
           throw new BadRequestException('key_required');
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(72468, ${c.athleteId}::integer)`;
@@ -482,12 +490,15 @@ export class GarminPersonalMetricsService {
           this.logger.warn(`Garmin Personal ${dataset}: ${error.code}`);
         }
       }
-      await this.store(job, leaseId, c.athleteId, metrics, result);
-      // One missing resting HR must not block any of the other daily datasets.
-      if (
-        metrics.some((metric) => metric.type === 'HR_REST') &&
-        result.imported + result.updated > 0
-      )
+      const completed = await this.store(
+        job,
+        leaseId,
+        c.athleteId,
+        metrics,
+        result,
+      );
+      // Daily resting-HR changes do not justify recomputing the full history.
+      if (completed)
         await this.processing.addTrainingLoadRecalcJob(c.athleteId);
       // Publish completion after derived work has been queued. A client must not
       // observe a completed import and an empty recalculation queue in between.
@@ -510,7 +521,9 @@ export class GarminPersonalMetricsService {
       const terminal =
         code === 'key_required' ||
         code === 'cancelled' ||
-        (finalAttempt && code !== 'rate_limited');
+        (code === 'rate_limited'
+          ? (job.rateLimitRetries ?? 0) >= MAX_METRICS_RATE_LIMIT_RETRIES
+          : finalAttempt);
       await this.prisma.garminPersonalMetricDay.updateMany({
         where: leased,
         data: {
@@ -543,7 +556,7 @@ export class GarminPersonalMetricsService {
     metrics: PersonalHealthMetric[],
     result: GarminPersonalMetricsResult,
   ) {
-    await this.prisma.$transaction(
+    return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(72468, ${athleteId}::integer)`;
         const c = await tx.garminPersonalConnection.findUnique({
@@ -561,33 +574,44 @@ export class GarminPersonalMetricsService {
         });
         if (!c?.metrics || !c.encryptedCredentials || !task)
           throw new GarminPersonalError('cancelled');
-        for (const metric of metrics) {
-          const key = { athleteId, type: metric.type, date: dateOf(job.date) };
-          const previous = await tx.athleteMetric.findUnique({
-            where: { athleteId_type_date: key },
-          });
-          if (!previous) {
-            const created = await tx.athleteMetric.createMany({
-              data: { ...key, value: metric.value, source: 'GARMIN' },
-              skipDuplicates: true,
-            });
-            result[created.count ? 'imported' : 'preserved']++;
-          } else if (
-            previous.source === 'GARMIN' &&
-            // Fractional hours can differ by an ulp after a database/JSON round trip.
-            Math.abs(previous.value - metric.value) > 1e-9
-          ) {
-            const changed = await tx.athleteMetric.updateMany({
-              where: {
-                athleteMetricId: previous.athleteMetricId,
-                source: 'GARMIN',
-                value: previous.value,
-              },
-              data: { value: metric.value },
-            });
-            result[changed.count ? 'updated' : 'preserved']++;
-          } else result.preserved++;
-        }
+        const completed = await savingCompletesHeartRateProfile(
+          tx,
+          athleteId,
+          metrics.map((metric) => metric.type),
+          async () => {
+            for (const metric of metrics) {
+              const value = roundMetricValue(metric.value);
+              const key = {
+                athleteId,
+                type: metric.type,
+                date: dateOf(job.date),
+              };
+              const previous = await tx.athleteMetric.findUnique({
+                where: { athleteId_type_date: key },
+              });
+              if (!previous) {
+                const created = await tx.athleteMetric.createMany({
+                  data: { ...key, value, source: 'GARMIN' },
+                  skipDuplicates: true,
+                });
+                result[created.count ? 'imported' : 'preserved']++;
+              } else if (
+                previous.source === 'GARMIN' &&
+                previous.value !== value
+              ) {
+                const changed = await tx.athleteMetric.updateMany({
+                  where: {
+                    athleteMetricId: previous.athleteMetricId,
+                    source: 'GARMIN',
+                    value: previous.value,
+                  },
+                  data: { value },
+                });
+                result[changed.count ? 'updated' : 'preserved']++;
+              } else result.preserved++;
+            }
+          },
+        );
         await tx.garminPersonalMetricDay.update({
           where: { id: task.id },
           data: {
@@ -596,6 +620,7 @@ export class GarminPersonalMetricsService {
             leaseUntil: new Date(Date.now() + LEASE_MS),
           },
         });
+        return completed;
       },
       { timeout: 15000 },
     );

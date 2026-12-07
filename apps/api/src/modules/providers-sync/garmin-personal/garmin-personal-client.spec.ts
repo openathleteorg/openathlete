@@ -57,6 +57,7 @@ describe('Garmin documented Personal API transport', () => {
       paced.get(credentials, '/hrv-service/hrv/2020-01-01'),
     ).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 120000 });
     expect(request).not.toHaveBeenCalled();
+    expect(redis.defineCommand).toHaveBeenCalledTimes(2);
   });
   it('exchanges the key for the raw JWT returned by Garmin, without OAuth refresh', async () => {
     const token = jwt();

@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/services/prisma.service';
 import { GarminPersonalError } from './garmin-personal-client';
 import {
   GarminPersonalMetricsService,
+  MAX_METRICS_RATE_LIMIT_RETRIES,
   PERSONAL_METRICS_JOB,
   personalMetricsRange,
 } from './garmin-personal-metrics-service';
@@ -56,7 +57,7 @@ describe('Garmin Personal scheduling', () => {
       processor.process({ data: {} } as Job<PersonalJob>),
     ).rejects.toMatchObject({ code: 'rate_limited' });
   });
-  it('pulls seven UTC days only for opted-in accounts and continues after one enqueue failure', async () => {
+  it('pulls seven activity days and two local wellness days only for opted-in accounts and continues after one enqueue failure', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-01-02T00:05:00Z'));
     const findMany = jest.fn().mockResolvedValue([
       {
@@ -92,7 +93,7 @@ describe('Garmin Personal scheduling', () => {
       }),
     );
     expect(healthEnqueue).toHaveBeenCalledWith(1, {
-      startDate: '2025-12-26',
+      startDate: '2025-12-31',
       endDate: '2026-01-01',
     });
     expect(enqueue.mock.calls).toEqual([
@@ -130,6 +131,7 @@ describe('Garmin Personal scheduling', () => {
     );
     const moveToDelayed = jest.fn().mockResolvedValue(undefined);
     const job = {
+      updateData: jest.fn().mockResolvedValue(undefined),
       name: PERSONAL_METRICS_JOB,
       data: {},
       attemptsMade: 0,
@@ -141,5 +143,75 @@ describe('Garmin Personal scheduling', () => {
     ).rejects.toBeInstanceOf(DelayedError);
     expect(moveToDelayed).toHaveBeenCalledWith(expect.any(Number), 'lock');
     expect(run).toHaveBeenCalledWith({}, false);
+    expect(job.updateData).toHaveBeenCalledWith({ rateLimitRetries: 1 });
+  });
+  it('revisits seven local days daily without queuing activity imports', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-03-09T03:30:00Z'));
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([
+        { athlete: { userId: 1, user: { timeZone: 'America/New_York' } } },
+        { athlete: { userId: 2, user: { timeZone: 'Pacific/Kiritimati' } } },
+      ]);
+    const enqueue = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('disconnected'))
+      .mockResolvedValue({ queued: true });
+    const activityEnqueue = jest.fn();
+    const scheduler = new GarminPersonalScheduler(
+      { garminPersonalConnection: { findMany } } as unknown as PrismaService,
+      { enqueue: activityEnqueue } as unknown as GarminPersonalService,
+      { enqueue } as unknown as GarminPersonalMetricsService,
+    );
+    await scheduler.syncWeeklyMetrics();
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          automatic: true,
+          metrics: true,
+          encryptedCredentials: { not: null },
+          status: { not: 'key_required' },
+        },
+      }),
+    );
+    expect(enqueue.mock.calls).toEqual([
+      [1, { startDate: '2026-03-02', endDate: '2026-03-08' }],
+      [2, { startDate: '2026-03-03', endDate: '2026-03-09' }],
+    ]);
+    expect(activityEnqueue).not.toHaveBeenCalled();
+    expect(personalMetricsRange('America/New_York', new Date(), 2)).toEqual({
+      startDate: '2026-03-07',
+      endDate: '2026-03-08',
+    });
+  });
+
+  it('ends repeated cooldowns using the persisted budget even after a worker restart', async () => {
+    const run = jest
+      .fn()
+      .mockRejectedValue(new GarminPersonalError('rate_limited', 120000));
+    const job = {
+      name: PERSONAL_METRICS_JOB,
+      data: { rateLimitRetries: MAX_METRICS_RATE_LIMIT_RETRIES - 1 },
+      attemptsMade: 0,
+      opts: { attempts: 3 },
+      updateData: jest.fn(async (data) => {
+        job.data = data;
+      }),
+      moveToDelayed: jest.fn().mockResolvedValue(undefined),
+    };
+    const worker = () =>
+      new GarminPersonalProcessor(
+        {} as GarminPersonalService,
+        { run } as unknown as GarminPersonalMetricsService,
+      );
+    await expect(
+      worker().process(job as unknown as Job<PersonalJob>, 'lock'),
+    ).rejects.toBeInstanceOf(DelayedError);
+    expect(job.data.rateLimitRetries).toBe(MAX_METRICS_RATE_LIMIT_RETRIES);
+    await expect(
+      worker().process(job as unknown as Job<PersonalJob>, 'lock'),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
+    expect(job.moveToDelayed).toHaveBeenCalledTimes(1);
+    expect(job.updateData).toHaveBeenCalledTimes(1);
   });
 });

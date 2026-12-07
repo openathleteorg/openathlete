@@ -26,8 +26,10 @@ and [Personal API FAQ](https://developer.garmin.com/gc-developer-program/persona
 4. Select an inclusive range of up to 28 calendar days and start an import.
    Repeat with older ranges for historical data. The selected dates apply to both
    enabled imports; wellness does not require an activity on that date.
-5. Optionally enable automatic sync. It runs hourly and looks back seven calendar
-   days. Wellness uses your OpenAthlete timezone to choose the seven calendar dates.
+5. Optionally enable automatic sync. Activities look back seven calendar days
+   each hour. Wellness checks today and yesterday each hour and revisits the last
+   seven calendar days once a day. Wellness uses your OpenAthlete timezone to
+   choose these dates.
    Activities use UTC calendar dates; Garmin applies its own
    account-local date filtering, so activities near midnight may appear on the
    following pull.
@@ -116,12 +118,14 @@ stages are distinct from missing stages. Unreadable or inaccessible datasets pro
 a partial result without preventing other datasets or days from importing.
 Repeating a range matches metrics by athlete, metric type and date. Values entered
 manually or imported from another provider are preserved; existing Garmin values
-may be refreshed. Sleep durations retain their precision in the existing hours unit.
+may be refreshed. Metric values use the same two-decimal rounding as the official Garmin connector;
+sleep durations remain in hours.
 
 Wellness and activity tasks use conservative shared pacing of one request per
 second per personal key, across workers. This is a local safeguard, not a published
 Garmin quota. HTTP 429 pauses requests using `Retry-After` (or 60 seconds if absent),
-and wellness tasks are delayed rather than spending their transient-error retries.
+and wellness tasks are delayed separately from transient-error retries, with at most
+three cooldown retries per daily task. Further rate limits mark that task failed.
 Transient wellness failures retry with backoff; exhausted failures are shown per day.
 An expired worker lease becomes a retryable failure, and a new import can retry it.
 Turning wellness off, replacing a key or disconnecting cancels active wellness tasks.
