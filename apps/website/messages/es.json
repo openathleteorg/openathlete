@@ -289,6 +289,7 @@
   "home_ai_feature_3_title": "Habla con tu entrenamiento desde Claude o ChatGPT",
   "home_ai_feature_3_body": "Conecta OpenAthlete como servidor MCP. Pregunta por el mes pasado o pídele que planifique tu próximo bloque directamente en tu calendario.",
   "home_ai_cta": "Cómo funciona la IA",
+  "home_ai_guide": "Conectar {name}",
   "home_ai_prompt": "Tengo el gemelo cargado después de la tirada larga del domingo. Ajusta esta semana y mantén la sesión del jueves si puedes.",
   "home_ai_reply": "He pasado las cuestas del martes al miércoles como rodaje suave de 45', he mantenido el 5 × 4' del jueves pero en llano y he cambiado el trail del sábado por una salida en bici. 3 sesiones actualizadas.",
   "home_ai_via": "a través del servidor MCP de OpenAthlete",

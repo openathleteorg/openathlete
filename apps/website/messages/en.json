@@ -289,6 +289,7 @@
   "home_ai_feature_3_title": "Talk to your training from Claude or ChatGPT",
   "home_ai_feature_3_body": "Connect OpenAthlete as an MCP server. Ask about last month, or have it plan your next block straight into your calendar.",
   "home_ai_cta": "How the AI works",
+  "home_ai_guide": "Connect {name}",
   "home_ai_prompt": "My calf is tight after Sunday's long run. Adjust this week, keep Thursday's session if you can.",
   "home_ai_reply": "Moved Tuesday's hills to Wednesday as an easy 45' run, kept Thursday's 5 × 4' but on flat ground, and swapped Saturday's trail for a ride. 3 sessions updated.",
   "home_ai_via": "via the OpenAthlete MCP server",

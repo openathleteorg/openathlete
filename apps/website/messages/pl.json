@@ -289,6 +289,7 @@
   "home_ai_feature_3_title": "Rozmawiaj o swoim treningu z Claude lub ChatGPT",
   "home_ai_feature_3_body": "Podłącz OpenAthlete jako serwer MCP. Zapytaj o ostatni miesiąc albo każ zaplanować kolejny blok prosto w Twoim kalendarzu.",
   "home_ai_cta": "Jak działa AI",
+  "home_ai_guide": "Połącz {name}",
   "home_ai_prompt": "Po niedzielnym długim biegu mam spiętą łydkę. Dopasuj ten tydzień, zostaw czwartkowy trening, jeśli się da.",
   "home_ai_reply": "Przeniosłem wtorkowe podbiegi na środę jako spokojne 45' biegu, zostawiłem czwartkowe 5 × 4', ale po płaskim, a sobotni trail zamieniłem na rower. Zaktualizowano 3 treningi.",
   "home_ai_via": "przez serwer MCP OpenAthlete",

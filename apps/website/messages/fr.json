@@ -289,6 +289,7 @@
   "home_ai_feature_3_title": "Parlez à votre entraînement depuis Claude ou ChatGPT",
   "home_ai_feature_3_body": "Branchez OpenAthlete comme serveur MCP. Interrogez-le sur le mois dernier, ou faites-lui planifier votre prochain bloc directement dans votre calendrier.",
   "home_ai_cta": "Comment fonctionne l'IA",
+  "home_ai_guide": "Connecter {name}",
   "home_ai_prompt": "Mon mollet tire depuis la sortie longue de dimanche. Adapte ma semaine, garde la séance de jeudi si possible.",
   "home_ai_reply": "Côtes de mardi remplacées par 45' faciles mercredi, 5 × 4' de jeudi conservés mais sur le plat, trail de samedi remplacé par du vélo. 3 séances mises à jour.",
   "home_ai_via": "via le serveur MCP OpenAthlete",
