@@ -276,6 +276,21 @@ export function pavementMesh(lines: [number, number, number][][]): THREE.Mesh {
               ],
           kerb,
         );
+      // A gutter out from each kerb over the shoulder: the street is stone
+      // to the tarmac, no strip of verge left between
+      for (const [u1, u2] of [
+        [-h - 1, -h],
+        [h, h + 1],
+      ])
+        quad(
+          [
+            [ax + nx * u1, ay - 0.1, az + nz * u1],
+            [ax + nx * u2, ay - 0.1, az + nz * u2],
+            [bx + nx * u2, by - 0.1, bz + nz * u2],
+            [bx + nx * u1, by - 0.1, bz + nz * u1],
+          ],
+          kerb,
+        );
     }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(

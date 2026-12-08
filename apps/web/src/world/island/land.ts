@@ -493,6 +493,15 @@ export class Land {
     return smoothstep(0.25, 0.5, fbm(this.flowerNoise, x / 120, z / 120, 2));
   }
 
+  /** Under the lake's water: nothing is farmed, grows or grazes there */
+  underLake(x: number, z: number, h = this.ground.macro(x, z)): boolean {
+    return (
+      h < this.lake.level + 0.5 &&
+      Math.hypot(x - this.lake.at[0], z - this.lake.at[1]) <
+        this.lake.radius * 1.7
+    );
+  }
+
   /** A parcel's crop, by cell */
   cropOf(i: number, j: number): Crop {
     const ci = i + OFFSET;
@@ -530,6 +539,7 @@ export class Land {
     if (
       parcel.edge < 1.5 ||
       road < 6.5 ||
+      this.underLake(x, z) ||
       (stream && stream.distance < stream.width / 2 + 7)
     )
       return { crop: CROP.none, ...parcel };
@@ -551,7 +561,7 @@ export class Land {
         this.angles[index] = random() * Math.PI;
         this.borders[index] = BORDER.grass;
         const h = g.macro(x, z);
-        if (h < 4 || h > 300) continue;
+        if (h < 4 || h > 300 || this.underLake(x, z, h)) continue;
         const slope = this.slope(x, z);
         if (slope > 0.24) continue;
         const village = this.villageReach(x, z);

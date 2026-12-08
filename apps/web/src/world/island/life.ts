@@ -67,6 +67,7 @@ export function scatterHerds(
       if (land.roadReach(sx, sz) > HERD_REACH) continue;
       const fits = (x: number, z: number) =>
         shape.edge(x, z) > 3 &&
+        !land.underLake(x, z) &&
         ground.roadDistance(x, z) > 9 &&
         (ground.nearestStream(x, z)?.distance ?? 99) > 10;
       const cows = land.cover(sx, sz).moisture > 0.5 && roll < 0.3;
@@ -277,7 +278,9 @@ export function scatterVillagers(
       }
       while (walked + span >= next) {
         const t = (next - walked) / span;
-        const across = 0.7 + random() * 0.9;
+        // The line runs down the pavement's middle: a metre either side
+        // is the kerb or the house fronts
+        const across = -0.5 + random() * 0.9;
         const x = ax + (bx - ax) * t + nx * across;
         const z = az + (bz - az) * t + nz * across;
         // Most watch the road; some walk along, or talk in twos

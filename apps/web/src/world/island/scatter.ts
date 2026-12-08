@@ -99,7 +99,9 @@ export function scatterScenery(
         continue;
       if (land.villageReach(px, pz) < 0.8) continue;
       const { height: h, road, stream } = ground.probe(px, pz);
-      if (h < 2.5) continue;
+      if (h < 2.5 || land.underLake(px, pz, h)) continue;
+      // Not through a viewpoint's platform nor a house
+      if (ground.onPad(px, pz, 2)) continue;
       // Not in the water, nor on its very edge
       if (stream && stream.distance < stream.width / 2 + 1.5) continue;
       const field = land.cropAt(px, pz, road, stream);
@@ -347,7 +349,7 @@ export function scatterFarmland(
     if (stream && stream.distance < stream.width / 2 + 6 + margin) return false;
     // Nor down the sides of a stream's valley
     if (ground.inStreamValley(x, z, margin)) return false;
-    return ground.macro(x, z) > 3;
+    return ground.macro(x, z) > 3 && !land.underLake(x, z);
   };
   for (let j = -half; j < half; j += 1)
     for (let i = -half; i < half; i += 1) {
@@ -518,7 +520,8 @@ function borders(
       // Walls run in stretches, broken where a road or a stream cuts them
       let line: WallLine = [];
       const flush = () => {
-        if (line.length > 1) out.walls.push(line);
+        // A stub of a few metres reads as a ruin: walls of 18 m or more only
+        if (line.length > 6) out.walls.push(line);
         line = [];
       };
       for (let t = 0; t <= length; t += 3) {
@@ -585,7 +588,7 @@ export function scatterGroundTile(
           });
         continue;
       }
-      if (wet < -0.6 || h < 3.2) continue;
+      if (wet < -0.6 || shore <= -0.3 || h < 3.2) continue;
       const slope = land.slope(px, pz);
       if (slope > 0.7) continue;
       const cover = land.cover(px, pz, h, slope);
@@ -684,7 +687,7 @@ export function scatterAvenues(
       for (const side of [1, -1]) {
         const x = road.xs[k] - (tz / length) * side * 8.5;
         const z = road.zs[k] + (tx / length) * side * 8.5;
-        if (ground.roadDistance(x, z) < 7.5) continue;
+        if (ground.roadDistance(x, z) < 7.5 || ground.onPad(x, z, 2)) continue;
         const h = ground.height(x, z);
         if (h < 3) continue;
         placements.push({

@@ -132,10 +132,14 @@ export function planRoadside(
           const [tx, tz] = heading(road, k);
           const x = road.xs[k] - tz * side * offset;
           const z = road.zs[k] + tx * side * offset;
-          if (land.villageReach(x, z) < 1.05) return null;
+          // Clear of the plane trees lining the approaches (scatterAvenues):
+          // the wires would run through their crowns
+          if (land.villageReach(x, z) < 2.7) return null;
           if (nearCrossing(x, z, 10)) return null;
           if (otherRoad(x, z, offset)) return null;
           if (ground.macro(x, z) < 1.5 || land.slope(x, z) > 0.45) return null;
+          // Not through a wood: the wires would cross the crowns
+          if (land.cover(x, z).wood > 0.35) return null;
           const stream = ground.nearestStream(x, z);
           if (stream && stream.distance < stream.width / 2 + 4) return null;
           return [x, ground.height(x, z), z] as [number, number, number];
@@ -318,8 +322,12 @@ export function planRoadside(
         const z = road.zs[k] + nz * (ROAD_HALF_WIDTH + 7.5);
         if (otherRoad(x, z, ROAD_HALF_WIDTH + 7.5)) continue;
         if (land.villageReach(x, z) < 1.2) continue;
-        lastView = road.distances[k];
         const y = road.ys[k] + 0.05;
+        // On firm ground: not over a stream's banks, its base on the land
+        const stream = ground.nearestStream(x, z);
+        if (stream && stream.distance < stream.width / 2 + 14) continue;
+        if (y - ground.height(x, z) > 1.2) continue;
+        lastView = road.distances[k];
         out.props.push({
           model: 'Belvedere',
           x,

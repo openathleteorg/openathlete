@@ -5,11 +5,16 @@ import { describe, expect, it } from 'vitest';
 import { type BakedRoads, decodeRelief } from './baked';
 import { Ground } from './ground';
 import { Land } from './land';
-import { scatterVillagers } from './life';
+import { scatterHerds, scatterVillagers } from './life';
 import { LAKE, NODES, type PlanNode } from './plan';
 import { ROAD_HALF_WIDTH, roadsFromBaked } from './roads';
 import { PLACE_NAMES, planRoadside } from './roadside';
-import { GROUND_TILE, scatterGroundTile } from './scatter';
+import {
+  GROUND_TILE,
+  scatterFarmland,
+  scatterGroundTile,
+  scatterScenery,
+} from './scatter';
 import {
   UNDER_ROAD_CLEARANCE,
   findCrossings,
@@ -107,12 +112,21 @@ describe('the villages and the roadside', () => {
       );
   });
 
-  it('puts villagers on the pavements and at the cafés, never on the road', () => {
+  it('puts villagers on the pavements and at the cafés, never on the road nor in the houses', () => {
     const people = scatterVillagers(ground, villages, 20261117);
+    const cafes = villages.props.filter((p) => p.model.startsWith('Cafe_'));
+    const nearCafe = (p: { x: number; z: number }) =>
+      cafes.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 5);
     expect(people.length).toBeGreaterThan(150);
+    // The house fronts stand at the pavement's back, ROAD_HALF_WIDTH + 3.4 out
+    const onPavements = people.filter((p) => !nearCafe(p));
     for (const person of people)
       expect(ground.roadDistance(person.x, person.z)).toBeGreaterThan(
         ROAD_HALF_WIDTH + 1,
+      );
+    for (const person of onPavements)
+      expect(ground.roadDistance(person.x, person.z)).toBeLessThan(
+        ROAD_HALF_WIDTH + 3.4 - 0.25,
       );
   });
 
@@ -159,6 +173,23 @@ describe('the villages and the roadside', () => {
             ).toBe(false);
           }
     }
+  });
+
+  it('grows, farms and grazes nothing under the lake', () => {
+    const land = new Land(ground, streams, villages.places, LAKE, 20261117);
+    const farmland = scatterFarmland(ground, land, 20261117);
+    const placed = [
+      ...scatterScenery(ground, land, 20261117),
+      ...farmland.trees,
+      ...farmland.rows,
+      ...scatterHerds(ground, land, 20261117),
+    ];
+    const drowned = placed.filter(
+      (p) =>
+        Math.hypot(p.x - LAKE.at[0], p.z - LAKE.at[1]) < LAKE.radius * 1.7 &&
+        ground.height(p.x, p.z) < LAKE.level,
+    );
+    expect(drowned).toEqual([]);
   });
 
   it('runs every stream under the roads, never over them', () => {

@@ -532,21 +532,21 @@ export function planVillages(
             bank: 5,
           });
           claim(hx, hz, 8);
-          // The garden wall along the road, a gate in it
-          const wall: WallLine = [];
-          for (const u of [-9, -5, -1.2]) {
-            const wx = p.x + nx * (FRONT + 1.5) + p.tx * u;
-            const wz = p.z + nz * (FRONT + 1.5) + p.tz * u;
-            wall.push([wx, ground.height(wx, wz), wz]);
-          }
-          out.walls.push(wall);
-          const wall2: WallLine = [];
-          for (const u of [1.2, 5, 9]) {
-            const wx = p.x + nx * (FRONT + 1.5) + p.tx * u;
-            const wz = p.z + nz * (FRONT + 1.5) + p.tz * u;
-            wall2.push([wx, ground.height(wx, wz), wz]);
-          }
-          out.walls.push(wall2);
+          // The garden wall along the road, a gate in it, and back along
+          // each side to the house: alone, a front wall encloses nothing
+          const at = (u: number, depth: number): [number, number, number] => {
+            const wx = p.x + nx * depth + p.tx * u;
+            const wz = p.z + nz * depth + p.tz * u;
+            return [wx, ground.height(wx, wz), wz];
+          };
+          out.walls.push([
+            at(-9, setback),
+            ...[-9, -5, -1.2].map((u) => at(u, FRONT + 1.5)),
+          ]);
+          out.walls.push([
+            ...[1.2, 5, 9].map((u) => at(u, FRONT + 1.5)),
+            at(9, setback),
+          ]);
           // The car, parked in the garden beside the house, nose to the
           // road, more often than not
           if (random() < 0.6) {

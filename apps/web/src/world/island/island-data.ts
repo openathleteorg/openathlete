@@ -208,6 +208,9 @@ export async function loadIsland(
   onLand(land);
   const roadside = planRoadside(ground, land, roads, crossings, nodeAt, seed);
   ground.addPads(roadside.pads);
+  // The garden walls were planned before the houses' pads levelled the ground
+  for (const wall of villages.walls)
+    for (const point of wall) point[1] = ground.height(point[0], point[2]);
   lap('land');
   const scenery = [
     ...scatterScenery(ground, land, seed, villages.buildings),
