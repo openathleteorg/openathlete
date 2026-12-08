@@ -283,7 +283,10 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
               type: metricTypeInput(ctx.healthFree),
               value: z.number().finite(),
               date: localDate().optional().describe('Default: today'),
-              notes: z.string().max(500).optional(),
+              // Free text that could carry symptoms: not in the health-free profile
+              ...(!ctx.healthFree && {
+                notes: z.string().max(500).optional(),
+              }),
             }),
           )
           .min(1)
@@ -326,7 +329,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
               value: entry.value,
               // Metrics are stored by date, without a time
               date: new Date(`${date}T00:00:00Z`),
-              ...(entry.notes && { notes: entry.notes }),
+              notes: (entry as { notes?: string }).notes || undefined,
             },
             scope.athleteId,
           );

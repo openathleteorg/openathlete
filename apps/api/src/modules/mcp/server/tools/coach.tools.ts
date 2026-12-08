@@ -103,6 +103,7 @@ function alertText(alert: CoachAlertDto, healthFree: boolean): string | null {
         ? 'no activity recorded yet'
         : `no activity for ${alert.days} days`;
     case 'threshold':
+      if (healthFree && HEALTH_METRICS.includes(alert.metricType)) return null;
       return `${alert.metricType} ${alert.value} on ${alert.date}, outside your bounds (${alert.min ?? '-'} to ${alert.max ?? '-'})`;
   }
 }

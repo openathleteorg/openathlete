@@ -7,6 +7,10 @@ import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
 import { registerCalendarReadTools } from './tools/calendar-read.tools';
 import { registerCalendarWriteTools } from './tools/calendar-write.tools';
+import {
+  registerCoachTools,
+  registerCoachWriteTools,
+} from './tools/coach.tools';
 import type { ToolDeps } from './tools/deps';
 import { registerExerciseTools } from './tools/exercise.tools';
 import { registerLoadTools } from './tools/load.tools';
@@ -23,6 +27,8 @@ async function listTools(healthFree = false) {
     registerCalendarWriteTools,
     registerExerciseTools,
     registerLoadTools,
+    registerCoachTools,
+    registerCoachWriteTools,
     // The factory leaves questionnaires out of the health-free profile
     ...(healthFree ? [] : [registerQuestionnaireTools]),
   ]) {
@@ -39,9 +45,17 @@ describe('MCP tool definitions', () => {
     for (const tool of await listTools(true)) {
       expect([tool.name, JSON.stringify(tool)]).not.toEqual([
         tool.name,
-        expect.stringMatching(/illness|injur|symptom|pain|fever/i),
+        expect.stringMatching(
+          /illness|injur|symptom|pain|fever|HOOPER|BLOOD_PRESSURE|SPO2|PULSE_OX|SKIN_TEMP/i,
+        ),
       ]);
     }
+  });
+
+  it('take no free-text metric notes from a health-free client', async () => {
+    const tools = await listTools(true);
+    const log = tools.find((tool) => tool.name === 'log_metrics');
+    expect(JSON.stringify(log?.inputSchema)).not.toContain('"notes"');
   });
 
   it('keep illness and injury periods for other clients', async () => {
