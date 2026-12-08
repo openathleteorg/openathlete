@@ -705,3 +705,73 @@ export function scatterAvenues(
   }
   return placements;
 }
+
+/**
+ * The start, on the harbour road: the first thing every rider sees. Left to
+ * the fields it was a bare pasture; it gets young trees in clumps on both
+ * sides, the green that makes the island, thinning out after 400 m.
+ */
+export function scatterStartGrove(
+  ground: Ground,
+  land: Land,
+  roads: {
+    edge: { from: string; to: string };
+    xs: Float32Array;
+    zs: Float32Array;
+    distances: Float32Array;
+  }[],
+  seed: number,
+): Placement[] {
+  const start = roads.find(
+    (road) => road.edge.from === 'harbour' || road.edge.to === 'harbour',
+  );
+  if (!start) return [];
+  const random = rng(seed + 131);
+  const out: Placement[] = [];
+  const n = start.xs.length;
+  const last = start.distances[n - 1];
+  for (let k = 1; k + 1 < n; k += 1) {
+    const s =
+      start.edge.from === 'harbour'
+        ? start.distances[k]
+        : last - start.distances[k];
+    if (s > 420) continue;
+    const density = 1 - smoothstep(250, 420, s);
+    const tx = start.xs[k + 1] - start.xs[k - 1];
+    const tz = start.zs[k + 1] - start.zs[k - 1];
+    const length = Math.hypot(tx, tz) || 1;
+    for (const side of [1, -1])
+      for (let row = 0; row < 3; row += 1) {
+        if (random() > density * 0.55) continue;
+        const offset = TREE_ROAD_CLEARANCE + row * 9 + random() * 9;
+        const along = (random() - 0.5) * 4;
+        const x =
+          start.xs[k] - (tz / length) * side * offset + (tx / length) * along;
+        const z =
+          start.zs[k] + (tx / length) * side * offset + (tz / length) * along;
+        // In clumps, with glades between: a grove, not a plantation
+        if (random() > 0.35 + land.groves(x, z) * 0.65) continue;
+        if (ground.roadDistance(x, z) < TREE_ROAD_CLEARANCE) continue;
+        if (ground.onPad(x, z, 2)) continue;
+        const h = ground.height(x, z);
+        if (h < 2.5 || ground.slope(x, z) > 0.4) continue;
+        if (out.some((p) => Math.hypot(p.x - x, p.z - z) < 4.5)) continue;
+        const r = random();
+        out.push({
+          model:
+            r < 0.3
+              ? pick(KIT.bush, random())
+              : r < 0.45
+                ? pick(KIT.olive, random())
+                : pick(KIT.broadleaf, random()),
+          x,
+          y: h - 0.2,
+          z,
+          rotation: random() * 6.283,
+          // Young trees: the rider sees over them to the sea and the hills
+          scale: r < 0.3 ? 0.8 + random() * 0.5 : 0.65 + random() * 0.4,
+        });
+      }
+  }
+  return out;
+}

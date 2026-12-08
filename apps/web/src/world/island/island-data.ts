@@ -15,6 +15,7 @@ import {
   scatterAvenues,
   scatterFarmland,
   scatterScenery,
+  scatterStartGrove,
 } from './scatter';
 import { roadSegments } from './segments';
 import {
@@ -215,6 +216,7 @@ export async function loadIsland(
   const scenery = [
     ...scatterScenery(ground, land, seed, villages.buildings),
     ...scatterAvenues(ground, land, roads),
+    ...scatterStartGrove(ground, land, roads, seed),
     ...villages.trees,
   ];
   const farmland = scatterFarmland(ground, land, seed, villages.buildings);
