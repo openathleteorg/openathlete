@@ -1,0 +1,124 @@
+// ============================================================================
+// Migration from another platform
+// ============================================================================
+// What a user brings from TrainingPeaks, intervals.icu, Nolio and others:
+// the exports they upload (or an API key), what we read in them, and every
+// row an import created, so that an import can be undone and run again
+// without duplicates.
+// ============================================================================
+
+/// The platform an import comes from. FILES: files from any tool, read on
+/// their own: structured workouts (.zwo, .fit, .erg, .mrc) and recorded
+/// activities (.fit, .gpx, .tcx)
+enum MigrationSource {
+  TRAININGPEAKS
+  INTERVALS_ICU
+  NOLIO
+  GARMIN
+  STRAVA
+  FILES
+
+  @@map("migration_source")
+}
+
+enum MigrationStatus {
+  /// Waiting for the job that reads the export
+  PENDING
+  ANALYZING
+  /// Read: the preview waits for the user to confirm
+  READY
+  IMPORTING
+  DONE
+  /// We could not read it all. Not an error for the user: the archive is
+  /// kept and a maintainer adapts the importer, then runs it again
+  NEEDS_REVIEW
+  FAILED
+  /// Everything the import created was removed
+  UNDONE
+
+  @@map("migration_status")
+}
+
+model MigrationImport {
+  migrationImportId Int             @id @default(autoincrement()) @map("migration_import_id")
+  source            MigrationSource
+  status            MigrationStatus @default(PENDING)
+  /// Uploaded files, in the bucket (S3_*) or the local upload folder.
+  /// Emptied once they are deleted
+  files             Json            @default("[]")
+  /// Total size of the uploaded files, in bytes
+  bytes             Int             @default(0)
+  /// When the kept files are deleted
+  filesExpireAt     DateTime?       @map("files_expire_at")
+  /// What the analysis found: counts per kind, warnings, unreadable files
+  preview           Json?
+  /// What the import did: created, skipped, warnings
+  report            Json?
+  /// What reads an API instead of files (intervals.icu key and athlete),
+  /// encrypted. Cleared once the import is done
+  credentials       String?
+  /// Why it failed or needs a review, for the maintainer
+  error             String?
+
+  /// Who uploaded: the athlete, or their coach
+  user      User            @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId    Int             @map("user_id")
+  /// Whose calendar and metrics receive the import. Null for a library
+  /// only import (templates go to the uploader's library)
+  athlete   Athlete?        @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId Int?            @map("athlete_id")
+  items     MigrationItem[]
+
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  completedAt DateTime? @map("completed_at")
+
+  @@index([userId])
+  @@index([athleteId])
+  @@index([status])
+  @@map("migration_import")
+}
+
+enum MigrationItemKind {
+  /// A planned session
+  EVENT
+  TEMPLATE
+  TEMPLATE_FOLDER
+  METRIC
+  /// A recorded activity, from a file of the export
+  ACTIVITY
+
+  @@map("migration_item_kind")
+}
+
+/// A row an import created, under the source's own id. The unique key keeps
+/// an export imported twice from creating anything twice; deleting the row
+/// it points to removes the item with it
+model MigrationItem {
+  migrationItemId Int               @id @default(autoincrement()) @map("migration_item_id")
+  kind            MigrationItemKind
+  /// Who the source id is unique for: "athlete:<id>" or "user:<id>"
+  scope           String
+  source          MigrationSource
+  /// The source's id for it, or a hash of its content when it has none
+  externalId      String            @map("external_id")
+
+  migrationImport   MigrationImport @relation(fields: [migrationImportId], references: [migrationImportId], onDelete: Cascade)
+  migrationImportId Int             @map("migration_import_id")
+
+  event                 Event?               @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  eventId               Int?                 @map("event_id")
+  athleteMetric         AthleteMetric?       @relation(fields: [athleteMetricId], references: [athleteMetricId], onDelete: Cascade)
+  athleteMetricId       Int?                 @map("athlete_metric_id")
+  eventTemplateFolder   EventTemplateFolder? @relation(fields: [eventTemplateFolderId], references: [eventTemplateFolderId], onDelete: Cascade)
+  eventTemplateFolderId Int?                 @map("event_template_folder_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([scope, source, kind, externalId])
+  @@index([migrationImportId])
+  @@index([eventId])
+  @@index([athleteMetricId])
+  @@index([eventTemplateFolderId])
+  @@map("migration_item")
+}

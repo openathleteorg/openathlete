@@ -326,10 +326,6 @@ export class MessagesGateway
       this.server.emit('thread_updated', {
         messageThreadId: message.messageThreadId,
       });
-
-      client.emit('message_updated', {
-        messageId: message.messageId,
-      });
     } catch (error) {
       this.logger.error(
         `Error updating message: ${error instanceof Error ? error.message : String(error)}`,

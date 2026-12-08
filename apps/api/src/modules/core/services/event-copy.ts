@@ -135,9 +135,16 @@ export function copyTo(
       eventCompetitionId: _id,
       eventId: _eventId,
       relatedActivityId: _activity,
+      links,
       ...competition
     } = event.competition;
-    return { ...base, competition: { create: competition } };
+    // Links, place and origin go with the copy: it is the same race
+    return {
+      ...base,
+      competition: {
+        create: { ...competition, links: links as Prisma.InputJsonValue },
+      },
+    };
   }
   if (event.note) {
     const { eventNoteId: _id, eventId: _eventId, ...note } = event.note;

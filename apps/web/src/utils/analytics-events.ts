@@ -35,6 +35,9 @@ export const AnalyticsEvent = {
   provider_connect_failed: 'provider_connect_failed',
   provider_sync_preference_changed: 'provider_sync_preference_changed',
   event_deleted: 'event_deleted',
+  /** An "Add to OpenAthlete" link opened, then saved; only its `source` */
+  competition_import_opened: 'competition_import_opened',
+  competition_import_saved: 'competition_import_saved',
   event_duplicated: 'event_duplicated',
   event_template_saved: 'event_template_saved',
   activity_linked: 'activity_linked',
@@ -50,9 +53,21 @@ export const AnalyticsEvent = {
   supporter_gate_dismissed: 'supporter_gate_dismissed',
   supporter_nudge_viewed: 'supporter_nudge_viewed',
   supporter_nudge_clicked: 'supporter_nudge_clicked',
+  /**
+   * The offer's button, at the click and before any call: where the offer
+   * was, the option and amount picked, and whether the terms were accepted
+   */
+  supporter_cta_clicked: 'supporter_cta_clicked',
+  /** A pasted list of athletes invited at once, with how many went out */
+  athletes_invited_bulk: 'athletes_invited_bulk',
+  /** "Try Coach for 30 days" clicked, with where it was */
+  coach_trial_cta_clicked: 'coach_trial_cta_clicked',
+  /** The announcement of a trial that started on its own was shown */
+  coach_trial_modal_viewed: 'coach_trial_modal_viewed',
+  /** "See the plans" clicked from the trial's announcement or banner */
+  coach_trial_plans_clicked: 'coach_trial_plans_clicked',
   subscription_manage_billing_opened: 'subscription_manage_billing_opened',
   subscription_checkout_failed: 'subscription_checkout_failed',
-  checkout_abandoned: 'checkout_abandoned',
   messages_thread_created: 'messages_thread_created',
   messages_thread_deleted: 'messages_thread_deleted',
   messages_message_sent: 'messages_message_sent',
@@ -60,6 +75,12 @@ export const AnalyticsEvent = {
   activity_feedback_skipped: 'activity_feedback_skipped',
   ai_custom_instructions_saved: 'ai_custom_instructions_saved',
   calendar_feed_copied: 'calendar_feed_copied',
+  /** Import from another platform: the funnel, each with its `source` */
+  migration_opened: 'migration_opened',
+  migration_source_chosen: 'migration_source_chosen',
+  migration_uploaded: 'migration_uploaded',
+  migration_confirmed: 'migration_confirmed',
+  migration_undone: 'migration_undone',
 } as const;
 
 export type AnalyticsEventName =

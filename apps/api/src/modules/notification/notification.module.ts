@@ -1,6 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Global, Module, forwardRef } from '@nestjs/common';
 
+import { SubscriptionModule } from '../subscription/subscription.module';
 import { EmailPreferencesController } from './controllers/email-preferences.controller';
+import { ResendWebhookController } from './controllers/resend-webhook.controller';
+import { CoachTrialScheduler } from './lifecycle/coach-trial.scheduler';
+import { CustomerNoticeScheduler } from './lifecycle/customer-notice.scheduler';
 import { LifecycleEmailScheduler } from './lifecycle/lifecycle-email.scheduler';
 import {
   EmailTransportService,
@@ -9,21 +13,30 @@ import {
   TrainingReminderScheduler,
 } from './services';
 import { MetricThresholdScheduler } from './services/metric-threshold.scheduler';
+import { ResendContactsService } from './services/resend-contacts.service';
 import { WeeklyEmailService } from './weekly/weekly-email.service';
 
+// Global: account code (sign-up, settings, deletion) keeps Resend contacts in
+// step without importing this module
+@Global()
 @Module({
+  imports: [forwardRef(() => SubscriptionModule)],
   providers: [
     EmailTransportService,
+    ResendContactsService,
     NotificationService,
     PushNotificationService,
     TrainingReminderScheduler,
     LifecycleEmailScheduler,
+    CoachTrialScheduler,
+    CustomerNoticeScheduler,
     MetricThresholdScheduler,
     WeeklyEmailService,
   ],
-  controllers: [EmailPreferencesController],
+  controllers: [EmailPreferencesController, ResendWebhookController],
   exports: [
     EmailTransportService,
+    ResendContactsService,
     NotificationService,
     PushNotificationService,
     // Sent from the queue module, which spreads the sending

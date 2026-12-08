@@ -2,6 +2,7 @@ import {
   useSetRelatedActivityMutation,
   useUnsetRelatedActivityMutation,
 } from '@/api/event';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { playerPath, worldPath } from '@/routes/paths';
@@ -19,7 +20,6 @@ import {
   type Event,
   TrainingEvent,
   type WorkoutStepDto,
-  formatDistance,
   normalizeWorkoutForCreate,
 } from '@openathlete/shared';
 
@@ -41,6 +41,7 @@ import {
   activityLinkCandidates,
   isSameLocalDay,
 } from './activity-link-candidates';
+import { CompetitionInfo } from './competition-info';
 
 interface P {
   event: CompetitionEvent | TrainingEvent;
@@ -48,6 +49,7 @@ interface P {
 
 export function TrainingCompetitionDetails({ event }: P) {
   const world = useWorldEntry();
+  const units = useUnits();
   const setRelatedActivityMutation = useSetRelatedActivityMutation();
   const unsetRelatedActivityMutation = useUnsetRelatedActivityMutation();
   const { events, openEventDetails } = useCalendarContext();
@@ -75,7 +77,7 @@ export function TrainingCompetitionDetails({ event }: P) {
         });
     const distance =
       activity.type === EVENT_TYPE.ACTIVITY && activity.distance > 0
-        ? ` · ${formatDistance(activity.distance)} km`
+        ? ` · ${units.formatDist(activity.distance)} ${units.distanceUnit}`
         : '';
     return `${activity.name} · ${when}${distance}`;
   };
@@ -245,6 +247,9 @@ export function TrainingCompetitionDetails({ event }: P) {
             </CardContent>
           </Card>
         </div>
+        {event.type === EVENT_TYPE.COMPETITION && (
+          <CompetitionInfo event={event} />
+        )}
         {event.description && (
           <Card>
             <CardHeader>

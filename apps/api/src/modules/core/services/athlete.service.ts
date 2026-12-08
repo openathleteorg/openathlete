@@ -238,6 +238,10 @@ export class AthleteService {
     await this.athleteInvitationService.createInvitation(userId, email);
   }
 
+  inviteAthletes(userId: AuthUser['userId'], emails: string[]) {
+    return this.athleteInvitationService.bulkCreateInvitations(userId, emails);
+  }
+
   async getSentAthleteInvitations(userId: AuthUser['userId']) {
     return this.athleteInvitationService.getSentInvitationsForCoach(userId);
   }

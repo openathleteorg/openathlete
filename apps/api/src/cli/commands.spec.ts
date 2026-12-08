@@ -11,6 +11,45 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
             { providerAccountId: 5 },
           ]),
       },
+      subscription: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn(),
+        update: jest.fn(),
+      },
+      club: { findUnique: jest.fn().mockResolvedValue(null) },
+      clubSubscription: { upsert: jest.fn(), delete: jest.fn() },
+      migrationImport: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            migrationImportId: 6,
+            source: 'TRAININGPEAKS',
+            status: 'NEEDS_REVIEW',
+            files: [{ key: 'migration/6/0' }],
+            credentials: null,
+          },
+          {
+            migrationImportId: 13,
+            source: 'GARMIN',
+            status: 'DONE',
+            files: [{ key: 'migration/13/0' }],
+            credentials: null,
+          },
+          {
+            migrationImportId: 2,
+            source: 'FILES',
+            status: 'DONE',
+            files: [],
+            credentials: null,
+          },
+          {
+            migrationImportId: 1,
+            source: 'INTERVALS_ICU',
+            status: 'UNDONE',
+            files: [],
+            credentials: null,
+          },
+        ]),
+      },
       user: {
         findFirst: jest.fn().mockResolvedValue(users[0] ?? null),
         findMany: jest.fn().mockResolvedValue(
@@ -28,9 +67,15 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
       createToken: jest.fn().mockResolvedValue({ token: 'tok-123' }),
     },
     accountDeletion: { deleteAccount: jest.fn() },
+    resendContacts: { isEnabled: jest.fn(), syncAll: jest.fn() },
     appUrl: 'https://train.example.org/',
+    campaignPreview: jest
+      .fn()
+      .mockResolvedValue(['Banner: shown (running)', 'Letter by email: ...']),
     queueFullImports: jest.fn(),
+    queueMigrationAnalyses: jest.fn(),
     readInput: jest.fn().mockResolvedValue(''),
+    migrationCode: jest.fn().mockResolvedValue('BIENVENUE-ABC234'),
   } as unknown as CliDeps;
   const lines: string[] = [];
   const run = (...args: string[]) =>
@@ -159,5 +204,331 @@ describe('admin commands', () => {
     );
     expect(deps.queueFullImports).toHaveBeenCalledWith([3, 5]);
     expect(lines).toEqual(['Backfill queued for 2 Garmin accounts']);
+  });
+
+  it('refuses to sync Resend contacts without configuration', async () => {
+    const { deps, lines, run } = setup();
+    jest.mocked(deps.resendContacts.isEnabled).mockReturnValue(false);
+    expect(await run('sync-resend-contacts')).toBe(1);
+    expect(deps.resendContacts.syncAll).not.toHaveBeenCalled();
+    expect(lines).toEqual([
+      'Set RESEND_API_KEY and RESEND_NEWS_SEGMENT_ID first',
+    ]);
+  });
+
+  it('syncs Resend contacts and prints the summary', async () => {
+    const { deps, lines, run } = setup();
+    jest.mocked(deps.resendContacts.isEnabled).mockReturnValue(true);
+    jest
+      .mocked(deps.resendContacts.syncAll)
+      .mockResolvedValue({ total: 46, synced: 46, failed: 0 });
+    expect(await run('sync-resend-contacts')).toBe(0);
+    expect(lines).toEqual(['46 of 46 contacts synced']);
+  });
+
+  it('exits with 1 when some contacts fail to sync', async () => {
+    const { deps, lines, run } = setup();
+    jest.mocked(deps.resendContacts.isEnabled).mockReturnValue(true);
+    jest
+      .mocked(deps.resendContacts.syncAll)
+      .mockResolvedValue({ total: 46, synced: 44, failed: 2 });
+    expect(await run('sync-resend-contacts')).toBe(1);
+    expect(lines).toEqual([
+      '44 of 46 contacts synced, 2 failed (see the logs)',
+    ]);
+  });
+
+  it('previews the support campaign for an account, and changes nothing', async () => {
+    const { deps, lines, run } = setup();
+
+    expect(await run('campaign-preview', 'Ana@Example.com')).toBe(0);
+    expect(deps.campaignPreview).toHaveBeenCalledWith(7);
+    expect(lines).toEqual([
+      'ana@example.com',
+      'Banner: shown (running)',
+      'Letter by email: ...',
+    ]);
+    // Asked twice, the same answer
+    expect(await run('campaign-preview', 'ana@example.com')).toBe(0);
+    expect(lines.slice(3)).toEqual(lines.slice(0, 3));
+  });
+
+  it('needs an account to preview the campaign for', async () => {
+    const { deps, lines, run } = setup([]);
+
+    expect(await run('campaign-preview', 'nobody@example.com')).toBe(1);
+    expect(lines).toEqual(['No account with the email nobody@example.com']);
+    expect(deps.campaignPreview).not.toHaveBeenCalled();
+  });
+
+  describe('grant-offer and revoke-offer', () => {
+    const mocks = (deps: CliDeps) =>
+      deps.prisma as unknown as {
+        subscription: Record<'findUnique' | 'upsert' | 'update', jest.Mock>;
+        club: { findUnique: jest.Mock };
+        clubSubscription: Record<'upsert' | 'delete', jest.Mock>;
+      };
+    const club = (over: object = {}) => ({
+      clubId: 12,
+      name: 'AC Lyon',
+      subscription: null,
+      members: [{ userId: 7 }],
+      ...over,
+    });
+
+    it('says what it would do, and does nothing without --yes', async () => {
+      const { deps, lines, run } = setup();
+      expect(
+        await run(
+          'grant-offer',
+          'ana@example.com',
+          'COACH_PRO',
+          '--until',
+          '2027-06-30',
+        ),
+      ).toBe(1);
+      expect(lines).toEqual([
+        'This gives ana@example.com Coach Pro until 2027-06-30, without payment. Add --yes to confirm.',
+      ]);
+      expect(mocks(deps).subscription.upsert).not.toHaveBeenCalled();
+    });
+
+    it('gives Coach Pro until the end of the day, and again changes nothing more', async () => {
+      const { deps, lines, run } = setup();
+      const args = [
+        'grant-offer',
+        'ana@example.com',
+        'coach_pro',
+        '--until',
+        '2027-06-30',
+        '--yes',
+      ];
+      expect(await run(...args)).toBe(0);
+      expect(await run(...args)).toBe(0);
+      const { upsert } = mocks(deps).subscription;
+      expect(upsert).toHaveBeenCalledTimes(2);
+      expect(upsert.mock.calls[0][0]).toMatchObject({
+        where: { userId: 7 },
+        update: {
+          plan: 'COACH_PRO',
+          status: 'active',
+          provider: null,
+          currentPeriodEnd: new Date('2027-06-30T23:59:59.999Z'),
+        },
+      });
+      expect(upsert.mock.calls[1][0]).toEqual(upsert.mock.calls[0][0]);
+      expect(lines.at(-1)).toBe(
+        'ana@example.com has Coach Pro until 2027-06-30',
+      );
+    });
+
+    it('leaves a subscription a store bills alone', async () => {
+      const { deps, lines, run } = setup();
+      mocks(deps).subscription.findUnique.mockResolvedValue({
+        plan: 'SUPPORTER',
+        provider: 'stripe',
+        status: 'active',
+      });
+      expect(
+        await run(
+          'grant-offer',
+          'ana@example.com',
+          'COACH_PRO',
+          '--until',
+          '2027-06-30',
+          '--yes',
+        ),
+      ).toBe(1);
+      expect(lines).toEqual([
+        'ana@example.com has a SUPPORTER subscription billed by stripe: nothing granted',
+      ]);
+      expect(await run('revoke-offer', 'ana@example.com', '--yes')).toBe(1);
+      expect(mocks(deps).subscription.upsert).not.toHaveBeenCalled();
+      expect(mocks(deps).subscription.update).not.toHaveBeenCalled();
+    });
+
+    it('asks for a real day and a known offer', async () => {
+      const { lines, run } = setup();
+      expect(
+        await run(
+          'grant-offer',
+          'ana@example.com',
+          'COACH_PRO',
+          '--until',
+          'june',
+          '--yes',
+        ),
+      ).toBe(1);
+      expect(
+        await run(
+          'grant-offer',
+          'ana@example.com',
+          'SUPPORTER',
+          '--until',
+          '2027-06-30',
+          '--yes',
+        ),
+      ).toBe(1);
+      expect(
+        await run('grant-offer', 'ana@example.com', 'COACH_PRO', '--yes'),
+      ).toBe(1);
+      expect(lines).toEqual([USAGE, USAGE, USAGE]);
+    });
+
+    it('gives the Club plan to a club the account owns', async () => {
+      const { deps, lines, run } = setup();
+      mocks(deps).club.findUnique.mockResolvedValue(club());
+      expect(
+        await run(
+          'grant-offer',
+          'ana@example.com',
+          'CLUB',
+          '--club',
+          '12',
+          '--until',
+          '2027-08-31',
+          '--yes',
+        ),
+      ).toBe(0);
+      expect(mocks(deps).clubSubscription.upsert).toHaveBeenCalledWith({
+        where: { clubId: 12 },
+        create: {
+          clubId: 12,
+          status: 'active',
+          currentPeriodEnd: new Date('2027-08-31T23:59:59.999Z'),
+        },
+        update: {
+          status: 'active',
+          currentPeriodEnd: new Date('2027-08-31T23:59:59.999Z'),
+        },
+      });
+      expect(lines).toEqual([
+        'AC Lyon (club 12) has the Club plan until 2027-08-31',
+      ]);
+    });
+
+    it('refuses a club the account does not own, or one Stripe bills', async () => {
+      const { deps, lines, run } = setup();
+      const grant = () =>
+        run(
+          'grant-offer',
+          'ana@example.com',
+          'CLUB',
+          '--club',
+          '12',
+          '--until',
+          '2027-08-31',
+          '--yes',
+        );
+      mocks(deps).club.findUnique.mockResolvedValue(club({ members: [] }));
+      expect(await grant()).toBe(1);
+      mocks(deps).club.findUnique.mockResolvedValue(
+        club({ subscription: { stripeSubscriptionId: 'sub_1' } }),
+      );
+      expect(await grant()).toBe(1);
+      mocks(deps).club.findUnique.mockResolvedValue(null);
+      expect(await grant()).toBe(1);
+      expect(lines).toEqual([
+        'ana@example.com does not own AC Lyon (club 12)',
+        'AC Lyon pays for the Club plan through Stripe: nothing to grant',
+        'No club 12',
+      ]);
+      expect(mocks(deps).clubSubscription.upsert).not.toHaveBeenCalled();
+    });
+
+    it('takes back what was granted, and nothing twice', async () => {
+      const { deps, lines, run } = setup();
+      const prisma = mocks(deps);
+      prisma.subscription.findUnique.mockResolvedValue({
+        plan: 'COACH_PRO',
+        provider: null,
+      });
+      expect(await run('revoke-offer', 'ana@example.com')).toBe(1);
+      expect(prisma.subscription.update).not.toHaveBeenCalled();
+      expect(await run('revoke-offer', 'ana@example.com', '--yes')).toBe(0);
+      expect(prisma.subscription.update).toHaveBeenCalledWith({
+        where: { userId: 7 },
+        data: { plan: 'FREE', status: 'active', currentPeriodEnd: null },
+      });
+      prisma.subscription.findUnique.mockResolvedValue({
+        plan: 'FREE',
+        provider: null,
+      });
+      expect(await run('revoke-offer', 'ana@example.com', '--yes')).toBe(0);
+      expect(prisma.subscription.update).toHaveBeenCalledTimes(1);
+
+      prisma.club.findUnique.mockResolvedValue(
+        club({ subscription: { stripeSubscriptionId: null } }),
+      );
+      expect(
+        await run('revoke-offer', 'ana@example.com', '--club', '12', '--yes'),
+      ).toBe(0);
+      expect(prisma.clubSubscription.delete).toHaveBeenCalledWith({
+        where: { clubId: 12 },
+      });
+      prisma.club.findUnique.mockResolvedValue(club());
+      expect(
+        await run('revoke-offer', 'ana@example.com', '--club', '12', '--yes'),
+      ).toBe(0);
+      expect(prisma.clubSubscription.delete).toHaveBeenCalledTimes(1);
+      expect(lines.at(-1)).toBe('AC Lyon has no Club plan: nothing to revoke');
+    });
+  });
+
+  describe('migration-code', () => {
+    it('says what it would do, then makes a personal code for the account', async () => {
+      const { deps, lines, run } = setup();
+      expect(await run('migration-code', 'ana@example.com')).toBe(1);
+      expect(lines.at(-1)).toContain('Add --yes to confirm');
+      expect(deps.migrationCode).not.toHaveBeenCalled();
+
+      expect(await run('migration-code', 'ana@example.com', '--yes')).toBe(0);
+      expect(deps.migrationCode).toHaveBeenCalledWith({
+        userId: 7,
+        email: 'ana@example.com',
+      });
+      expect(lines).toContain('Code for ana@example.com: BIENVENUE-ABC234');
+    });
+
+    it('makes nothing for an unknown account', async () => {
+      const { deps, run } = setup([]);
+      expect(await run('migration-code', 'nobody@example.com', '--yes')).toBe(
+        1,
+      );
+      expect(deps.migrationCode).not.toHaveBeenCalled();
+    });
+
+    it('says so on an instance without billing', async () => {
+      const { deps, lines, run } = setup();
+      jest.mocked(deps.migrationCode).mockResolvedValueOnce(null);
+      expect(await run('migration-code', 'ana@example.com', '--yes')).toBe(1);
+      expect(lines.at(-1)).toContain('Billing is not configured');
+    });
+  });
+
+  describe('migration-analyze', () => {
+    it('queues the imports whose files are kept, after a confirmation', async () => {
+      const { deps, lines, run } = setup();
+      expect(await run('migration-analyze', '6', '13', '2', '1', '99')).toBe(1);
+      expect(deps.queueMigrationAnalyses).not.toHaveBeenCalled();
+      expect(lines.slice(0, 5)).toEqual([
+        '6\tTRAININGPEAKS\tNEEDS_REVIEW\tok',
+        '13\tGARMIN\tDONE\tok',
+        '2\tFILES\tDONE\tskipped: its files are deleted',
+        '1\tINTERVALS_ICU\tUNDONE\tskipped: undone by its owner',
+        '99\t-\t-\tskipped: no such import',
+      ]);
+
+      expect(
+        await run('migration-analyze', '6', '13', '2', '--import', '--yes'),
+      ).toBe(0);
+      expect(deps.queueMigrationAnalyses).toHaveBeenCalledWith([6, 13], true);
+    });
+
+    it('refuses what is not an id', async () => {
+      const { deps, run } = setup();
+      expect(await run('migration-analyze', 'six', '--yes')).toBe(1);
+      expect(deps.queueMigrationAnalyses).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,5 +1,6 @@
 export * from './activity-import.dto';
 export * from './event-search.dto';
+export * from './competition-details.dto';
 export * from './create-event.dto';
 export * from './update-event.dto';
 export * from './duplicate-event.dto';
@@ -11,6 +12,7 @@ export * from './create-event-template-folder.dto';
 export * from './update-event-template-folder.dto';
 export * from './invite-coach.dto';
 export * from './invite-athlete.dto';
+export * from './invite-athletes.dto';
 export * from './coach-dashboard.dto';
 export * from './equipment.dto';
 export * from './coach-note.dto';

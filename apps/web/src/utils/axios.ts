@@ -1,4 +1,8 @@
-import { getAccessToken } from '@/utils/auth';
+import {
+  TemporaryAuthError,
+  getAccessToken,
+  refreshFailedTemporarily,
+} from '@/utils/auth';
 import { QueryClient } from '@tanstack/react-query';
 import axios, { isAxiosError } from 'axios';
 
@@ -38,6 +42,7 @@ export const routes = {
     fit: '/activity-import/fit',
     gpx: '/activity-import/gpx',
     tcx: '/activity-import/tcx',
+    appleHealth: '/activity-import/apple-health',
     removeDuplicates: '/activity-duplicates/removal',
   },
   event: {
@@ -54,6 +59,7 @@ export const routes = {
     getMyEvents: '/event',
     season: '/event/season',
     getUpcomingCompetitions: '/event/upcoming-competitions',
+    competitionByRef: '/event/competition-by-ref',
     search: '/event/search',
     getEvent: (eventId: Event['eventId']) => `/event/${eventId}`,
     getEventStream: (eventId: Event['eventId']) => `/event/${eventId}/stream`,
@@ -174,6 +180,7 @@ export const routes = {
     getMetricHistory: (type: string) => `/metric/history/${type}`,
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
     createMetric: '/metric',
+    importAppleHealth: '/metric/apple-health',
     updateMetric: (metricId: number) => `/metric/${metricId}`,
     deleteMetric: (metricId: number) => `/metric/${metricId}`,
   },
@@ -201,6 +208,7 @@ export const routes = {
     getGarminData: '/athlete/garmin-data',
     inviteCoach: '/athlete/invite/coach',
     inviteAthlete: '/athlete/invite/athlete',
+    inviteAthletes: '/athlete/invite/athletes',
     removeAthlete: (athleteId: number) => `/athlete/${athleteId}`,
     removeCoach: (coachId: number) => `/athlete/coach/${coachId}`,
     getAthleteSettings: (athleteId: number) => `/athlete/${athleteId}/settings`,
@@ -263,7 +271,13 @@ export const routes = {
     delete: (clubId: number) => `/club/${clubId}`,
     member: (clubId: number, userId: number) =>
       `/club/${clubId}/members/${userId}`,
+    follow: (clubId: number, athleteId: number) =>
+      `/club/${clubId}/athletes/${athleteId}/follow`,
     transfer: (clubId: number) => `/club/${clubId}/transfer`,
+    planCheckout: (clubId: number) => `/club/${clubId}/subscription/checkout`,
+    planPortal: (clubId: number) => `/club/${clubId}/subscription/portal`,
+    planCancel: (clubId: number) => `/club/${clubId}/subscription/cancel`,
+    planResume: (clubId: number) => `/club/${clubId}/subscription/resume`,
     joinLinks: (clubId: number) => `/club/${clubId}/join-links`,
     rotateJoinLink: (clubId: number) => `/club/${clubId}/join-links/rotate`,
     invitations: (clubId: number) => `/club/${clubId}/invitations`,
@@ -374,12 +388,26 @@ export const routes = {
     badge: '/subscription/badge',
     badges: '/subscription/badges',
     checkout: '/subscription/checkout',
+    coachTrial: '/subscription/coach-trial',
+    coachTrialSeen: '/subscription/coach-trial/seen',
     cancel: '/subscription/cancel',
     resume: '/subscription/resume',
     invoices: '/subscription/invoices',
     portal: '/subscription/portal',
     appleAccountToken: '/subscription/apple/account-token',
     appleTransactions: '/subscription/apple/transactions',
+    googleAccountToken: '/subscription/google/account-token',
+    googlePurchases: '/subscription/google/purchases',
+  },
+  migration: {
+    list: '/migration/imports',
+    create: '/migration/imports',
+    get: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}`,
+    confirm: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/confirm`,
+    undo: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/undo`,
   },
   seoPlan: {
     create: '/seo-plan',
@@ -396,9 +424,24 @@ const client = axios.create({
 export const isNetworkError = (error: unknown) =>
   isAxiosError(error) && !error.response;
 
+/**
+ * A failure that says nothing of the session: no answer, too many
+ * requests, the server down, or a token that could not be renewed for
+ * now. The session stays; the app tries again later.
+ */
+export const isTemporaryFailure = (error: unknown) =>
+  isNetworkError(error) ||
+  error instanceof TemporaryAuthError ||
+  (isAxiosError(error) &&
+    error.response !== undefined &&
+    (error.response.status === 429 || error.response.status >= 500));
+
 client.interceptors.request.use(async (config) => {
   config.baseURL = getApiBaseUrl();
   const token = await getAccessToken();
+  // Sent without its token, the request would come back 401 and end a
+  // session that is only waiting to be renewed
+  if (!token && refreshFailedTemporarily()) throw new TemporaryAuthError();
   if (token?.refreshToken) {
     setItem(REFRESH_TOKEN, token.refreshToken);
     setItem(ACCESS_TOKEN, token.accessToken);

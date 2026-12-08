@@ -82,9 +82,9 @@ WORKOUT TARGETS:
 
 TARGET VALUES:
 - PACE: Pace in minutes per kilometer (e.g., 4.2 = 4:12 min/km)
-  * Can use metricType: VMA or CRITICAL_POWER_RUNNING (values stored as 0-1, e.g., 0.8 = 80% of VMA)
+  * Can use metricType: VMA, PACE_THRESHOLD (threshold pace) or CRITICAL_POWER_RUNNING (values stored as 0-1, e.g., 0.8 = 80% of VMA)
 - HEARTRATE: Heartrate in beats per minute (e.g., 140 = 140 bpm)
-  * Can use metricType: HR_MAX, HR_REST, or HR_RESERVE (values stored as 0-1, e.g., 0.85 = 85% of HR_MAX)
+  * Can use metricType: HR_MAX, HR_THRESHOLD (lactate threshold HR), HR_REST, or HR_RESERVE (values stored as 0-1, e.g., 0.85 = 85% of HR_MAX)
 - POWER: Power in watts (e.g., 200 = 200 W)
   * Can use metricType: FTP_RUNNING, FTP_CYCLING, or CRITICAL_POWER_CYCLING (values stored as 0-1, e.g., 0.9 = 90% of FTP)
 - CADENCE: Cadence in revolutions per minute (e.g., 80 = 80 rpm)

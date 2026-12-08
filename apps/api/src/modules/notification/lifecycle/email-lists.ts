@@ -17,6 +17,19 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   FOUNDER_ANNOUNCEMENT: null,
   WEEKLY_RECAP: 'weekly',
   COACH_WEEKLY: 'coach_weekly',
+  // A notice the terms of sale themselves promise to subscribers
+  TERMS_UPDATED: null,
+  // About a payment they made: its end, which the terms promise to announce
+  SUPPORTER_ONCE_ENDING: null,
+  SUPPORTER_ONCE_ENDED: null,
+  // To those who asked for news; the recap's subscribers may get it too,
+  // from their own list (the email then says which: NextEmail.list)
+  SUPPORT_LETTER: 'news',
+  // About the account's own rights: a trial that started, and its end
+  COACH_TRIAL_STARTED: null,
+  COACH_TRIAL_ENDING: null,
+  // The notice the law asks for before a yearly renewal
+  SUPPORTER_RENEWAL_NOTICE: null,
 };
 
 /** Why the person gets the emails of a list, at their foot */

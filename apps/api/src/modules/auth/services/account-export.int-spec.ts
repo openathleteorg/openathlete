@@ -58,6 +58,7 @@ const EXPORTED_TABLES = [
   'record',
   'scheduled_message',
   'subscription',
+  'supporter_payment',
   'training_load_calculation',
   'training_plan',
   'training_zone',
@@ -82,6 +83,9 @@ const NOT_EXPORTED_TABLES = {
   mcp_grant:
     'accesses given to AI agents: hashed secrets and connection metadata, listed in Settings',
   message_read_receipt: 'read markers, no content',
+  migration_import:
+    'receipts of imports from other platforms; what they created is exported as sessions, templates and metrics',
+  migration_item: 'links from imported rows to their source ids',
   message_thread_participant: 'conversation membership, no content',
   provider_workout_export: 'technical sync state with providers',
   oauth_authorization_code: 'short-lived OAuth secrets, hashed',
@@ -170,7 +174,12 @@ describe('AccountExportService (PostgreSQL)', () => {
       email: 'athlete@example.com',
       firstName: 'Ath',
       subscription: { plan: 'SUPPORTER' },
+      // What was paid, without Stripe's identifiers
+      supporterPayments: [
+        { amountCents: 5000, currency: 'eur', months: 12, refundedAt: null },
+      ],
     });
+    expect(JSON.stringify(data.user)).not.toContain('pi_deleted');
     expect(data.athlete.metrics).toHaveLength(1);
     expect(data.athlete.trainingZones[0].values).toHaveLength(1);
     expect(data.athlete.injuries).toHaveLength(1);

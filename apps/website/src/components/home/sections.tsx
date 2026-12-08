@@ -1,4 +1,5 @@
 import { shots } from '@/assets/screenshots';
+import { priceVars } from '@/components/compare/text';
 import { buttonStyles } from '@/components/site/button';
 import { CostCalculator } from '@/components/site/cost-calculator';
 import { Faq } from '@/components/site/faq';
@@ -66,9 +67,13 @@ export function HomePaths({ locale }: { locale: SupportedLocale }) {
       title: m.home_paths_coach_title(),
       body: m.home_paths_coach_body(prices),
       stat: m.home_paths_coach_stat(prices),
-      statLabel: m.home_paths_coach_stat_label(),
+      statLabel: m.home_paths_coach_stat_label(prices),
       cta: m.home_paths_coach_cta(),
-      note: m.home_paths_coach_compare(),
+      // Same source and day of reading as the simulator
+      note: m.home_paths_coach_compare({
+        ...prices,
+        tp15: priceVars(locale).tp15,
+      }),
       accent: 'from-orchid/25',
     },
   ];
@@ -388,16 +393,31 @@ export function HomeAi({ locale }: { locale: SupportedLocale }) {
                 </RevealItem>
               ))}
             </RevealGroup>
-            <Link
-              href={localePath(locale, '/features/ai-coach')}
-              className={buttonStyles({
-                variant: 'secondary',
-                className: 'mt-10',
-              })}
-            >
-              {m.home_ai_cta()}
-              <ArrowRight />
-            </Link>
+            <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Link
+                href={localePath(locale, '/features/ai-coach')}
+                className={buttonStyles({ variant: 'secondary' })}
+              >
+                {m.home_ai_cta()}
+                <ArrowRight />
+              </Link>
+              {/* AI assistants bring most visitors: give them their guide */}
+              {(
+                [
+                  ['ChatGPT', '/ai/chatgpt'],
+                  ['Claude', '/ai/claude'],
+                ] as const
+              ).map(([name, path]) => (
+                <Link
+                  key={path}
+                  href={localePath(locale, path)}
+                  className="inline-flex items-center gap-1.5 text-[0.95rem] font-medium text-ink underline decoration-border underline-offset-4 hover:decoration-ink"
+                >
+                  {m.home_ai_guide({ name })}
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              ))}
+            </div>
           </div>
           <Reveal delay={0.1} className="lg:col-span-6">
             <div className="ink-band relative overflow-hidden rounded-3xl p-6 sm:p-8 lg:sticky lg:top-28">
@@ -527,13 +547,13 @@ export function HomeOpenSource({ locale }: { locale: SupportedLocale }) {
   );
 }
 
-export function HomePricing({ locale }: { locale: SupportedLocale }) {
+export function HomePricing() {
   return (
     <Section>
       <Container>
         <SectionHeading
           kicker={m.home_pricing_kicker()}
-          title={m.home_pricing_title(supporterPriceVars(locale))}
+          title={m.home_pricing_title()}
           lead={m.home_pricing_lead()}
           align="center"
         />

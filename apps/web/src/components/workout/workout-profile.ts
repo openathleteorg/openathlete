@@ -55,9 +55,11 @@ const MAX_HEART_RATE_INTENSITY_RATIO = 1.15;
 
 const DEFAULT_METRIC_VALUES: Partial<Record<METRIC_TYPE, number>> = {
   [METRIC_TYPE.VMA]: 15.0, // km/h - average VMA (~4:00 min/km pace)
+  [METRIC_TYPE.PACE_THRESHOLD]: 12.5, // km/h - average threshold pace (~4:48 min/km)
   [METRIC_TYPE.FTP_RUNNING]: 275, // W - average running FTP
   [METRIC_TYPE.FTP_CYCLING]: 225, // W - average cycling FTP
   [METRIC_TYPE.HR_MAX]: 190, // bpm - average max HR
+  [METRIC_TYPE.HR_THRESHOLD]: 170, // bpm - average lactate threshold HR
   [METRIC_TYPE.HR_RESERVE]: 130, // bpm - average HR reserve
   [METRIC_TYPE.HR_REST]: 60, // bpm - average rest HR
 };
@@ -336,6 +338,17 @@ function getHeartRateIntensityRatio(
     const rawValue = resolveTargetNumericValue(target);
     if (rawValue === null) {
       continue;
+    }
+
+    // The ratio is one of max HR: a share of threshold HR is converted
+    if (target.metricType === METRIC_TYPE.HR_THRESHOLD) {
+      const threshold = getMetricValueWithFallback(
+        METRIC_TYPE.HR_THRESHOLD,
+        metrics,
+      );
+      return threshold && hrMax && hrMax > 0
+        ? (rawValue * threshold) / hrMax
+        : null;
     }
 
     if (target.metricType) {

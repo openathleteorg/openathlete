@@ -39,6 +39,8 @@ export const paths: Paths = {
   join: '/join/:token',
   // A club's join link (athletes or coaches), opened signed in or out
   clubJoin: '/club-join/:token',
+  // A race another site offers to add, opened signed in or out
+  addCompetition: '/add-competition',
 
   // DASHBOARD
   dashboard: {
@@ -92,6 +94,8 @@ export const paths: Paths = {
       eventId: `${ROOTS.DASHBOARD}/activity/:eventId`,
     },
     messages: `${ROOTS.DASHBOARD}/messages`,
+    // Bring plans, library and metrics from another platform
+    migration: `${ROOTS.DASHBOARD}/migration`,
     profile: `${ROOTS.DASHBOARD}/profile`,
   },
 } as const;

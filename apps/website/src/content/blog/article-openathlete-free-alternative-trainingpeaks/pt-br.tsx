@@ -25,7 +25,7 @@ export function ContentPtBr() {
       <p>
         Este post compara quatro alternativas pelo que custam e pelo que fazem:
         intervals.icu, Nolio, Final Surge e OpenAthlete, que é a nossa. Os
-        preços vêm da página de preços de cada empresa, conferida em 3 de
+        preços vêm da página de preços de cada empresa, conferida em 27 de
         novembro de 2026. Preços em dólar americano são sem impostos, como as
         empresas mostram.
       </p>
@@ -115,14 +115,14 @@ export function ContentPtBr() {
         calendário, editor de treinos, envio de treinos para Garmin, Suunto e
         COROS, carga de treino e assessoria de até cinco atletas. O plano
         Supporter opcional (a partir de {q('oaMonth')} por mês ou {q('oaYear')}{' '}
-        por ano) financia o projeto e acrescenta o Lab, o acesso antecipado às
-        novidades, as ferramentas avançadas de treinador e os clubes, IA com as
-        nossas chaves e atletas ilimitados. O código é AGPL-3.0, então você
-        também pode rodar no seu próprio servidor, de graça e sem limites. Um
-        clube é aberto por um Supporter e os membros entram de graça, sem limite
-        de atletas: grupos com seus treinadores, uma biblioteca de treinos
-        compartilhada, treinos semanais do clube e planos copiados para um grupo
-        inteiro.
+        por ano) financia o projeto e acrescenta IA com as nossas chaves, o Lab
+        e o acesso antecipado às novidades. Acima de cinco atletas, o treinador
+        paga um preço fixo: {q('oaCoachYear')} por ano para até 15 atletas,{' '}
+        {q('oaCoachProYear')} por ano sem limite. O código é AGPL-3.0, então
+        você também pode rodar no seu próprio servidor, de graça e sem limites.
+        Um clube é grátis até 30 atletas e os membros entram de graça: grupos
+        com seus treinadores, uma biblioteca de treinos compartilhada, treinos
+        semanais do clube e planos copiados para um grupo inteiro.
       </p>
       <p>
         A carga de treino é o TRIMP de Banister calculado pela frequência
@@ -138,7 +138,7 @@ export function ContentPtBr() {
         O que ainda não faz: não há loja de planilhas, nem app de treino indoor,
         nem cobrança para clubes, e a análise de potência é menos profunda que
         no intervals.icu. Os treinos não vão para relógios Polar, porque a API
-        da Polar é só de leitura. As unidades são apenas métricas.
+        da Polar é só de leitura.
       </p>
 
       <h2>Os números lado a lado</h2>
@@ -174,12 +174,12 @@ export function ContentPtBr() {
           <tr>
             <td>OpenAthlete</td>
             <td>Grátis</td>
-            <td>{q('oaYear')} (Supporter)</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
         </tbody>
       </table>
       <p>
-        Preços de tabela conferidos em 3 de novembro de 2026. As empresas mudam
+        Preços de tabela conferidos em 27 de novembro de 2026. As empresas mudam
         os preços: confira as páginas delas antes de decidir.
       </p>
 
@@ -204,10 +204,15 @@ export function ContentPtBr() {
         fonte mais fácil. No OpenAthlete, Strava e COROS trazem todo o seu
         histórico, Garmin e Suunto os últimos 30 dias, e Polar só o que você
         gravar depois de conectar; arquivos FIT, GPX e TCX antigos podem ser
-        enviados em lote. Treinos planejados e planilhas não passam de uma
-        plataforma para outra, então recrie seus treinos de sempre como modelos.
-        Não verificamos nós mesmos a exportação em massa do TrainingPeaks, então
-        confira a central de ajuda dele antes de contar com isso.
+        enviados em lote. Sua planilha vem junto também. Envie o que a página
+        Export Data do TrainingPeaks entrega (um recurso Premium, 12 meses por
+        exportação) e o OpenAthlete importa de graça seus treinos planejados,
+        passados e futuros, com os comentários, seus treinos estruturados e suas
+        métricas:{' '}
+        <Link href="/pt-br/switch/trainingpeaks">
+          como mudar do TrainingPeaks
+        </Link>
+        .
       </p>
       <p>
         Se quiser testar o OpenAthlete, a{' '}

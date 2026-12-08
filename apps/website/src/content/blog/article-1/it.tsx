@@ -110,7 +110,6 @@ export function ContentIt() {
           Non prevede gli infortuni. Registra il dolore quando l'atleta lo
           segnala e lo mostra all'allenatore: meno spettacolare, più onesto.
         </li>
-        <li>Le unità sono solo metriche.</li>
         <li>
           Il collegamento con COROS è nuovo: qualche imperfezione è possibile, e
           ci fa piacere se ce la segnali.

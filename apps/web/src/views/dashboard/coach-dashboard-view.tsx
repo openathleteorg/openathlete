@@ -18,10 +18,12 @@ import { CompareAthletesDialog } from '@/components/coach-dashboard/compare-athl
 import { summarizeGroup } from '@/components/coach-dashboard/group-summary';
 import { ThresholdsDialog } from '@/components/coach-dashboard/thresholds-dialog';
 import { useCoachDashboardSettings } from '@/components/coach-dashboard/use-coach-dashboard-settings';
+import { CoachLimitNotice } from '@/components/coach/coach-trial';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
 import { ButtonLock, SupporterMark } from '@/components/supporter-perks/locks';
 import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
+import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,6 +45,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { useFeature } from '@/hooks/use-feature';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
@@ -55,6 +58,7 @@ import {
   Columns3,
   MessageCircle,
   NotebookPen,
+  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -263,6 +267,7 @@ function GroupsOverview({
 }
 
 function Watchlist({ rows }: { rows: Row[] }) {
+  const units = useUnits();
   const flagged = rows.filter(
     (row) => row.alerts.length > 0 || row.unreadMessages > 0,
   );
@@ -305,7 +310,7 @@ function Watchlist({ rows }: { rows: Row[] }) {
                       asChild
                     >
                       <Link to={athletePath('metrics', row)}>
-                        {alertText(alert)}
+                        {alertText(alert, units.unitSystem)}
                       </Link>
                     </Badge>
                   ) : (
@@ -318,7 +323,7 @@ function Watchlist({ rows }: { rows: Row[] }) {
                           'border-red-300 text-red-700 dark:text-red-300',
                       )}
                     >
-                      {alertText(alert)}
+                      {alertText(alert, units.unitSystem)}
                     </Badge>
                   ),
                 )}
@@ -385,6 +390,8 @@ export function CoachDashboardView() {
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
+      <SupportCampaignBanner />
+      <CoachLimitNotice />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <PageTitle>{m.coach_dashboard()}</PageTitle>
@@ -539,6 +546,26 @@ export function CoachDashboardView() {
             <Skeleton key={i} className="h-14 w-full" />
           ))}
         </div>
+      ) : allRows.length === 0 ? (
+        // Nobody to watch yet: "nothing to report" would say everyone trained
+        <Card data-coach-empty>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Users className="h-4 w-4" />
+              {m.coach_dashboard_empty_title()}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-pretty text-muted-foreground">
+              {m.coach_dashboard_empty_body()}
+            </p>
+            <Button asChild>
+              <Link to={`${getPath(['dashboard', 'settings'])}?tab=athletes`}>
+                {m.invite_athlete()}
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
       ) : (
         <>
           {groupOptions.length > 0 && (

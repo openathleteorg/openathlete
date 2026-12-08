@@ -95,7 +95,10 @@ test('a coach gets a join link to share during the onboarding', async ({
   await expect(page.getByText(/\/join\//)).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await page.getByRole('button', { name: 'Skip' }).click();
+  // The source is required; an AI assistant asks which one
+  await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'ChatGPT or another AI' }).click();
+  await page.getByRole('button', { name: 'Claude' }).click();
   await expect(
     page.getByRole('heading', { name: 'Your coach space is ready' }),
   ).toBeVisible();
@@ -106,5 +109,6 @@ test('a coach gets a join link to share during the onboarding', async ({
   expect(await me.json()).toMatchObject({
     onboardingCompleted: true,
     coachTeamSize: 'FROM_6_TO_20',
+    acquisitionSource: 'AI_ASSISTANT',
   });
 });

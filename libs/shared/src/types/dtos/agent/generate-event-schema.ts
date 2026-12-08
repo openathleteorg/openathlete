@@ -28,7 +28,7 @@ const workoutStepTargetSchema = z.object({
     .string()
     .optional()
     .describe(
-      'Metric type to use as percentage reference (e.g., "VMA", "HR_MAX", "FTP_CYCLING"). When set, target values are stored as 0-1 (percentage).',
+      'Metric type to use as percentage reference (e.g., "VMA", "PACE_THRESHOLD", "HR_MAX", "HR_THRESHOLD", "FTP_CYCLING"). When set, target values are stored as 0-1 (percentage).',
     ),
 });
 

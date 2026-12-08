@@ -110,7 +110,6 @@ export function ContentNl() {
           melden en laat die aan hun coach zien. Dat is minder indrukwekkend,
           maar eerlijker.
         </li>
-        <li>Eenheden zijn alleen metrisch.</li>
         <li>
           De koppeling met COROS is nieuw, dus reken op wat ruwe randjes en laat
           het ons weten als je er een tegenkomt.

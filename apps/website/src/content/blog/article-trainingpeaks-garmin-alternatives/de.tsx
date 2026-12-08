@@ -206,18 +206,19 @@ export function ContentDe() {
         In der gehosteten Version ist alles kostenlos, was du zum Trainieren
         brauchst, Coaching von bis zu 5 Athleten eingeschlossen; Supporter ab
         5&nbsp;€ im Monat oder 50&nbsp;€ im Jahr finanziert das Projekt und
-        bringt das Lab, früheren Zugang zu neuen Funktionen, die erweiterten
-        Coach-Werkzeuge und Vereine, unbegrenzt viele betreute Athleten und KI
-        über unsere Schlüssel (<Link href="/de/pricing">Preise</Link>). Einen
-        Verein eröffnet ein Supporter, Mitglieder treten kostenlos bei, ohne
-        Athletenlimit: Gruppen mit eigenen Coaches, eine gemeinsame Bibliothek,
-        wöchentliche Vereinseinheiten und Pläne, die auf eine ganze Gruppe
-        kopiert werden. Geplante Einheiten gehen an Uhren von Garmin, Suunto und
-        COROS; Aktivitäten kommen von diesen dreien sowie von Polar und Strava.
-        Die Trainingsbelastung ist TRIMP aus der Herzfrequenz mit Session-RPE
-        daneben, und Fitness, Ermüdung und Form werden über die geplanten
-        Einheiten vorausberechnet. KI ist optional und läuft über deinen eigenen
-        Schlüssel oder das Supporter-Kontingent.
+        bringt KI über unsere Schlüssel, das Lab und früheren Zugang zu neuen
+        Funktionen; bei mehr als 5 Athleten zahlt ein Coach einen Festpreis,
+        120&nbsp;€ im Jahr für bis zu 15 Athleten und 290&nbsp;€ im Jahr ohne
+        Limit (<Link href="/de/pricing">Preise</Link>). Ein Verein ist bis zu 30
+        Athleten kostenlos, Mitglieder treten kostenlos bei: Gruppen mit eigenen
+        Coaches, eine gemeinsame Bibliothek, wöchentliche Vereinseinheiten und
+        Pläne, die auf eine ganze Gruppe kopiert werden. Geplante Einheiten
+        gehen an Uhren von Garmin, Suunto und COROS; Aktivitäten kommen von
+        diesen dreien sowie von Polar und Strava. Die Trainingsbelastung ist
+        TRIMP aus der Herzfrequenz mit Session-RPE daneben, und Fitness,
+        Ermüdung und Form werden über die geplanten Einheiten vorausberechnet.
+        KI ist optional und läuft über deinen eigenen Schlüssel oder das
+        Supporter-Kontingent.
       </p>
       <p>
         Die Grenzen sind real. Es gibt keinen Marktplatz für den Verkauf von
@@ -251,10 +252,15 @@ export function ContentDe() {
         Massenexport für Abonnenten der Athlete Edition gedacht, und einige
         Forennutzer sagen, er setze Premium voraus. Prüf also, was dein Konto
         anzeigt. Sechs Jahre Historie bedeuten sechs Exporte. Erledige das vor
-        der Kündigung, nicht danach. Einen dokumentierten Weg, deine
-        Workout-Bibliothek oder deinen künftigen Plan als Ganzes zu exportieren,
-        haben wir nicht gefunden. Rechne also damit, die Vorlagen, die du
-        wiederverwendest, neu anzulegen.
+        der Kündigung, nicht danach. Die CSV-Zusammenfassung enthält auch deine
+        geplanten Workouts, vergangene und kommende, mit ihren Kommentaren, und
+        jedes strukturierte Workout lässt sich über seine Quick View
+        exportieren. OpenAthlete importiert all das kostenlos: geplante
+        Einheiten, Workout-Bibliothek und Messwerte (
+        <Link href="/de/switch/trainingpeaks">
+          so wechselst du von TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Verbinde deine Uhrenkonten neu</h3>

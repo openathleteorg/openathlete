@@ -8,6 +8,12 @@ import { SPORT_TYPE, TRAINING_ZONE_TYPE } from '@openathlete/shared';
 import { TrainingZoneTable } from './training-zone-table';
 
 // Every message renders as its key, followed by its parameters.
+// Rendered without the app's query client: the user reads metric units
+vi.mock('@/hooks/use-units', async () => {
+  const { unitsFor } = await import('@/utils/units');
+  return { useUnits: () => unitsFor('METRIC') };
+});
+
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy(
     {},
@@ -96,5 +102,15 @@ describe('TrainingZoneTable', () => {
   it('lists the sports of a specific selection', async () => {
     await render(zones(TRAINING_ZONE_TYPE.PACE, ['TRAIL_RUNNING', 'RUNNING']));
     expect(headings()).toEqual(['sport_running, sport_trail_running']);
+  });
+
+  it('shows pace bounds as m:ss in metric units', async () => {
+    await render(
+      zones(TRAINING_ZONE_TYPE.PACE, ['RUNNING']).map((zone) => ({
+        ...zone,
+        values: [{ min: 10.5333, max: 6.8, sports: ['RUNNING'] }],
+      })),
+    );
+    expect(rows()[0].slice(2, 4)).toEqual(['10:32', '6:48']);
   });
 });

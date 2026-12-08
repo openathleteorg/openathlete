@@ -33,6 +33,7 @@ curl -fsSL https://raw.githubusercontent.com/openathleteorg/openathlete/main/scr
 - **One address.** The web container serves the app and forwards `/api` and `/socket.io` to the API, so `APP_URL` is the only address to configure: email links, allowed origins and device callback URLs follow it.
 - **Images.** The Compose file runs the published multi-architecture images (amd64, arm64): `ghcr.io/openathleteorg/openathlete-api` and `ghcr.io/openathleteorg/openathlete-web`. `OPENATHLETE_VERSION=1` follows every 1.x release; set it to a version such as `1.1.0` to upgrade only when you choose.
 - **Data.** PostgreSQL and Redis are only reachable from the other containers. Database migrations run when the API starts.
+- **Your own PostgreSQL.** The Compose file runs `pgvector/pgvector`. On a database server of your own, the [pgvector](https://github.com/pgvector/pgvector) extension must be installed, and the first migration runs `CREATE EXTENSION IF NOT EXISTS vector`: either the API's database user may create it, or a superuser creates it once in that database beforehand.
 
 ### Mobile app
 
@@ -54,22 +55,39 @@ To build the images from a clone of the repository instead: `docker compose -f d
 
 ### Optional features
 
+#### Initial language
+
+On a first visit without a saved preference, the app uses the first supported
+language in the browser's preferred-language list (for example, `es-CO` uses `es`).
+If none is supported, it uses `APP_DEFAULT_LOCALE`, or English (`en`) when unset.
+Saved cookie/localStorage choices and the existing account-language behavior are preserved.
+
+Set `APP_DEFAULT_LOCALE=es` in your Compose `.env` to use Spanish as the fallback.
+Supported values are `en`, `fr`, `it`, `es`, `pt-BR`, `de`, `pl` and `nl`.
+Apply it with `docker compose up -d --no-deps web`; no image rebuild is needed.
+For Vite development or native builds, use `VITE_APP_DEFAULT_LOCALE` in the web
+environment before starting/building the app. This setting controls the initial
+fallback, not the language of an explicitly selected preference.
+
+#### Integrations
+
 Leave a variable empty to disable the feature:
 
 | Feature                                           | Variables                                                  |
 | ------------------------------------------------- | ---------------------------------------------------------- |
-| Transactional email (password reset, invitations) | `SMTP_*` and `EMAIL_FROM`, or `BREVO_API_KEY` (see below)  |
+| Transactional email (password reset, invitations) | `SMTP_*` and `EMAIL_FROM`, or `RESEND_API_KEY` (see below)  |
 | An email to you for each new account              | `SIGNUP_NOTIFICATION_EMAIL` (needs email)                  |
 | Device sync                                       | `STRAVA_*`, `GARMIN_*`, `POLAR_*`, `SUUNTO_*`              |
 | Single sign-on (OpenID Connect)                   | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` (see below) |
 | Images in notes and messages                      | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` (see below) |
 | AI load estimation fallback for planned sessions  | `ENABLE_TRAINING_LOAD_ESTIMATION`                          |
 | Garmin Personal API (self-hosted personal use only) | `GARMIN_PERSONAL_API_ENABLED=true` (default: off) |
+| Activity weather from your own Open-Meteo or a proxy | `OPEN_METEO_BASE_URL`, serving `/v1/forecast` and `/v1/archive` (default: the public Open-Meteo) |
 | Billing                                           | `STRIPE_*` (not needed for self-hosting)                   |
 
 #### Email
 
-Any SMTP server works: your mail provider's, a relay such as Postmark or Amazon SES, or your own.
+Any SMTP server works: your mail provider's, a relay such as Postmark or Amazon SES, or your own. Resend works too, through its API (see below).
 
 | Variable        | Value                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------- |
@@ -83,7 +101,14 @@ Any SMTP server works: your mail provider's, a relay such as Postmark or Amazon 
 | `EMAIL_REPLY_TO` | Where replies go, when nobody reads the sender address                                     |
 | `EMAIL_SIGNATURE` | Your name, to sign onboarding tips, the monthly recap and news. Setting it turns those emails on; each user can turn them off. |
 
-Brevo works too, through its API: set `BREVO_API_KEY` instead (it wins when both are set) and `EMAIL_FROM` or `BREVO_FROM_EMAIL`.
+[Resend](https://resend.com) works too, through its API: set `RESEND_API_KEY` and `EMAIL_FROM` (an address of a domain verified in Resend). It wins over SMTP when both are set. Optional, for the hosted instance's news emails:
+
+| Variable | Value |
+| --- | --- |
+| `RESEND_WEBHOOK_SECRET` | Signing secret (`whsec_...`) of a Resend webhook pointing at `<API URL>/api/webhooks/resend`, with the events `email.complained`, `email.bounced` and `contact.updated`. Without it the endpoint answers 503. |
+| `RESEND_NEWS_SEGMENT_ID` | Resend segment that holds the people who agreed to receive news. Without it, no contact is synced. Run `docker compose exec api openathlete sync-resend-contacts` once to add the existing ones (safe to run again). |
+
+Brevo (`BREVO_API_KEY`, with `EMAIL_FROM` or `BREVO_FROM_EMAIL`) is deprecated and will be removed: it logs a warning at startup. Order when several are set: Resend, Brevo, SMTP. Brevo's SMTP relay keeps working through `SMTP_*`.
 
 #### Images
 
@@ -128,6 +153,18 @@ Set the client ID and secret in `.env` (`STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRE
 For Garmin, open the [endpoint configuration](https://apis.garmin.com/tools/endpoints) and point every summary type you enable to `APP_URL/api/provider/garmin/webhook`, as **Push** notifications, except `Activity Files`, which Garmin only offers as **Ping**. Enable at least `Deregistration` and `User Permissions` (Garmin requires them), `Activities` and `Activity Files`, and the health summaries you want (`Dailies`, `Sleeps`, `HRV`...). Leave `Epochs`, `Activity Details`, `Stress Details`, `Move IQ` and `MCT` off: OpenAthlete doesn't save them. If you enable `Activity Details` anyway, point it to `APP_URL/api/provider/garmin/webhook/activity-details`, which accepts Garmin's bodies of up to 100 MB without keeping them. Push carries the data in the notification, so there is nothing to pull; a notification left unpulled counts against the app at Garmin, and those of users no longer connected can't be pulled at all.
 
 COROS has no webhooks: OpenAthlete checks for new activities every 30 minutes, and its 50 files a day spread a history import over several days. It creates running, trail running and cycling sessions up to 90 days ahead, and cannot delete them yet: a session moved or removed in OpenAthlete stays on the COROS calendar, marked as cancelled, until the user deletes it in the COROS app.
+
+Strava sends new activities only to an app with a webhook subscription, which you create once, after the instance is reachable over public HTTPS. Pick any `STRAVA_WEBHOOK_TOKEN`, set it in `.env`, restart, then run:
+
+```bash
+curl -X POST https://www.strava.com/api/v3/push_subscriptions \
+  -F client_id=$STRAVA_CLIENT_ID \
+  -F client_secret=$STRAVA_CLIENT_SECRET \
+  -F callback_url=$APP_URL/api/provider/strava/webhook \
+  -F verify_token=$STRAVA_WEBHOOK_TOKEN
+```
+
+Strava calls the callback to check the token and answers with the subscription's `id`. An app has one subscription; `GET` on the same address with your client ID and secret shows it. Without it, connecting Strava imports the history, and nothing after that.
 
 Activities from connected devices, including historical imports, are fetched by background jobs that run inside the API container (`ENABLE_ACTIVITY_IMPORT` and `ENABLE_ACTIVITY_PROCESSING`, both on by default). To run them in a separate worker instead, start a second API container with these two variables set to `true` and `SKIP_MIGRATIONS=true`, and set them to `false` on the API.
 
@@ -198,8 +235,10 @@ sign-in page.
   provider you trust to check them.
 - On a first sign-in the account is created within `SIGNUP_MODE`: with
   `invite`, it takes the invitation link the user came from.
-- Password sign-in stays available. Single sign-on works in the web app,
-  not yet in the mobile apps.
+- Password sign-in stays available. Single sign-on works in the web app and
+  the iOS app, which opens the provider in the system browser and uses the
+  same redirect URI: there is nothing more to register. Not yet in the
+  Android app.
 
 ### HTTPS and reverse proxies
 
@@ -227,6 +266,7 @@ docker compose exec api openathlete reset-password ana@example.com
 docker compose exec api openathlete delete-user ana@example.com --yes
 docker compose exec -T api openathlete delete-users --yes < emails.txt
 docker compose exec api openathlete garmin-backfill
+docker compose exec api openathlete migration-analyze 12 15 --yes
 ```
 
 - `list-users` lists the accounts with their id, name, roles and creation date.
@@ -234,8 +274,9 @@ docker compose exec api openathlete garmin-backfill
 - `delete-user` deletes the account and all its data, as the user would from Settings; it asks for `--yes`.
 - `delete-users` does the same for every email of the file, one per line, after a wave of fake sign-ups for instance. Without `--yes` it only counts the accounts it would delete.
 - `garmin-backfill` asks Garmin to send the last 30 days of activities of every connected Garmin account again, after notifications were lost (the API was down for long, or failed to read them). Activities already imported are skipped.
+- `migration-analyze` reads the kept files of these imports again, after an update taught the importer to read what it could not ([a file we cannot read](/docs/guides/import-from-another-platform#a-file-we-cannot-read)). Their owners then confirm them in the app; with `--import`, they are imported at once, which suits imports the owner had already confirmed. Without `--yes` it only lists what it would do.
 
-Without email (`SMTP_HOST` and `BREVO_API_KEY` empty), "Forgot your password?" still works: the reset link is written to the API logs instead of being sent, and the app tells the user to ask you for it. Find it with `docker compose logs api | grep "reset link"`.
+Without email (`SMTP_HOST`, `RESEND_API_KEY` and `BREVO_API_KEY` empty), "Forgot your password?" still works: the reset link is written to the API logs instead of being sent, and the app tells the user to ask you for it. Find it with `docker compose logs api | grep "reset link"`.
 
 ### Updating
 

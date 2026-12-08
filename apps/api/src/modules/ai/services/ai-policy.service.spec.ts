@@ -30,9 +30,10 @@ describe('AiPolicyService.weeklyAllowanceUsd', () => {
     expect(service.weeklyAllowanceUsd(Offer.SUPPORTER)).toBeCloseTo(
       ((50 / 12) * 0.5) / WEEKS_PER_MONTH,
     );
-    // Coach Pro with two extra coaches: (350 € + 2 × 50 €) a year
+    // Coach Pro: 290 € a year. It sells no extra coach: asking for some
+    // changes nothing
     expect(service.weeklyAllowanceUsd(Offer.COACH_PRO, 2)).toBeCloseTo(
-      ((450 / 12) * 0.5) / WEEKS_PER_MONTH,
+      ((290 / 12) * 0.5) / WEEKS_PER_MONTH,
     );
   });
 
@@ -56,11 +57,13 @@ describe('AiPolicyService.weeklyAllowanceUsd', () => {
       AI_EUR_TO_USD: '1',
     });
 
+    // Club: 150 € a year, at its own share
     expect(service.weeklyAllowanceUsd(Offer.CLUB)).toBeCloseTo(
-      ((290 / 12) * 0.25) / WEEKS_PER_MONTH,
+      ((150 / 12) * 0.25) / WEEKS_PER_MONTH,
     );
-    expect(service.weeklyAllowanceUsd(Offer.CLUB_PLUS)).toBeCloseTo(
-      ((490 / 12) * 0.5) / WEEKS_PER_MONTH,
+    // Coach: 120 € a year, at the general share
+    expect(service.weeklyAllowanceUsd(Offer.COACH)).toBeCloseTo(
+      ((120 / 12) * 0.5) / WEEKS_PER_MONTH,
     );
   });
 

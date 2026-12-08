@@ -22,6 +22,18 @@ export interface StepZoneLike {
   values?: { min: number; max: number; sports?: string[] }[];
 }
 
+/**
+ * The metric a target is a share of, or null for a name we do not know: an AI
+ * model may answer "HEARTRATE" where a metric such as HR_MAX is expected.
+ */
+export function knownMetricType(
+  value: string | null | undefined,
+): METRIC_TYPE | null {
+  return (Object.values(METRIC_TYPE) as string[]).includes(value ?? '')
+    ? (value as METRIC_TYPE)
+    : null;
+}
+
 // ============================================================================
 // Workout Calculations
 // ============================================================================
@@ -104,9 +116,11 @@ export const SECONDS_PER_REP = 3;
  * clamp (0.45–1.15) in apps/web/src/components/workout/workout-profile.ts.
  */
 const DEFAULT_VMA_KMH = 15; // Recreational runner MAS (~4:00 min/km pace)
+const DEFAULT_PACE_THRESHOLD_KMH = 12.5; // Threshold pace (~4:48 min/km), about 83% of MAS
 const DEFAULT_FTP_RUNNING_W = 275; // Average running functional threshold power (W)
 const DEFAULT_FTP_CYCLING_W = 225; // Average cycling functional threshold power (W)
 const DEFAULT_HR_MAX_BPM = 190; // Average adult max heart rate (bpm)
+const DEFAULT_HR_THRESHOLD_BPM = 170; // Lactate threshold heart rate, ~90% of max (bpm)
 const DEFAULT_HR_REST_BPM = 60; // Average adult resting heart rate (bpm)
 const DEFAULT_HR_RESERVE_BPM = DEFAULT_HR_MAX_BPM - DEFAULT_HR_REST_BPM; // Karvonen HR reserve (130 bpm)
 
@@ -149,11 +163,13 @@ const RUNNING_SPORTS = new Set<SPORT_TYPE>([
  */
 const DEFAULT_METRIC_VALUES: Record<string, number> = {
   [METRIC_TYPE.VMA]: DEFAULT_VMA_KMH,
+  [METRIC_TYPE.PACE_THRESHOLD]: DEFAULT_PACE_THRESHOLD_KMH,
   [METRIC_TYPE.FTP_RUNNING]: DEFAULT_FTP_RUNNING_W,
   [METRIC_TYPE.FTP_CYCLING]: DEFAULT_FTP_CYCLING_W,
   [METRIC_TYPE.CRITICAL_POWER_RUNNING]: DEFAULT_FTP_RUNNING_W,
   [METRIC_TYPE.CRITICAL_POWER_CYCLING]: DEFAULT_FTP_CYCLING_W,
   [METRIC_TYPE.HR_MAX]: DEFAULT_HR_MAX_BPM,
+  [METRIC_TYPE.HR_THRESHOLD]: DEFAULT_HR_THRESHOLD_BPM,
   [METRIC_TYPE.HR_REST]: DEFAULT_HR_REST_BPM,
   [METRIC_TYPE.HR_RESERVE]: DEFAULT_HR_RESERVE_BPM,
 };
@@ -216,8 +232,12 @@ function extractPaceSpeed(
       absoluteValue = targetMax * metricValue;
     }
 
-    // Special handling for VMA: convert from km/h to m/s
-    if (metricType === METRIC_TYPE.VMA && absoluteValue !== null) {
+    // VMA and threshold pace are stored in km/h: convert to m/s
+    if (
+      (metricType === METRIC_TYPE.VMA ||
+        metricType === METRIC_TYPE.PACE_THRESHOLD) &&
+      absoluteValue !== null
+    ) {
       return kmhToSpeedMs(absoluteValue);
     }
 
@@ -397,9 +417,13 @@ function extractStepSpeed(
             raw *
               (getMetricValue(METRIC_TYPE.HR_RESERVE, metrics) ??
                 hrMax - hrRest)
-          : hrTarget.metricType || raw <= MAX_RATIO_THRESHOLD
-            ? raw * hrMax
-            : raw;
+          : hrTarget.metricType === METRIC_TYPE.HR_THRESHOLD
+            ? raw *
+              (getMetricValue(METRIC_TYPE.HR_THRESHOLD, metrics) ??
+                DEFAULT_HR_THRESHOLD_BPM)
+            : hrTarget.metricType || raw <= MAX_RATIO_THRESHOLD
+              ? raw * hrMax
+              : raw;
 
       const matchedHrZone = trainingZones?.find((z) => {
         if (z.type !== TRAINING_ZONE_TYPE.HEARTRATE) return false;

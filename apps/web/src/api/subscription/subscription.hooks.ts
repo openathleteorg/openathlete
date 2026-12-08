@@ -1,8 +1,14 @@
 import { activeSupporterTransactions, buySupporter } from '@/utils/app-store';
+import type { StoreChannel } from '@/utils/capacitor';
+import {
+  activeSupporterPurchaseTokens,
+  buySupporter as buySupporterOnPlay,
+} from '@/utils/play-store';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   CreateCheckoutSessionDto,
+  Feature,
   UpdateSupporterWallDto,
 } from '@openathlete/shared';
 
@@ -33,6 +39,28 @@ export function useCreateCheckout() {
   return useMutation({
     mutationFn: (data: CreateCheckoutSessionDto) =>
       SubscriptionAPI.createCheckoutSession(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() });
+    },
+  });
+}
+
+/** Starts the Coach trial; the subscription then says it runs */
+export function useStartCoachTrial() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => SubscriptionAPI.startCoachTrial(),
+    onSuccess: (subscription) => {
+      queryClient.setQueryData(subscriptionKeys.current(), subscription);
+    },
+  });
+}
+
+/** Records that the coach was told of a trial that started on its own */
+export function useMarkCoachTrialSeen() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => SubscriptionAPI.markCoachTrialSeen(),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() });
     },
@@ -119,39 +147,68 @@ export function useCustomerPortal() {
 }
 
 /**
- * Buys the Supporter subscription in the iOS app: StoreKit charges the user,
- * then the API verifies Apple's signature and records it.
+ * Buys the Supporter subscription in the app's store, then has the API
+ * check and record the purchase: a StoreKit transaction signed by the App
+ * Store, or a Google Play purchase token the API reads back from Google.
+ * `productId` is the store's product (see storeProductId).
  */
-export function useAppStorePurchase() {
+export function useStorePurchase(store: StoreChannel) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (productId: string) => {
-      const appAccountToken = await SubscriptionAPI.getAppleAccountToken();
-      const signedTransaction = await buySupporter(productId, appAccountToken);
-      return SubscriptionAPI.recordAppleTransaction(signedTransaction);
+    mutationFn: async ({
+      productId,
+      ...origin
+    }: {
+      productId: string;
+      /** What led to the purchase, for the funnels */
+      feature?: Feature;
+      source?: string;
+    }) => {
+      if (store === 'app-store') {
+        const appAccountToken = await SubscriptionAPI.getAppleAccountToken();
+        const signedTransaction = await buySupporter(
+          productId,
+          appAccountToken,
+        );
+        await SubscriptionAPI.recordAppleTransaction(signedTransaction, origin);
+        return;
+      }
+      const accountToken = await SubscriptionAPI.getGoogleAccountToken();
+      const purchaseToken = await buySupporterOnPlay(productId, accountToken);
+      await SubscriptionAPI.recordGooglePurchase(purchaseToken, origin);
     },
-    onSuccess: (subscription) => {
-      queryClient.setQueryData(subscriptionKeys.current(), subscription);
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() });
     },
   });
 }
 
 /**
- * Restores App Store purchases (required by App Review): records the Apple
- * ID's active Supporter subscription, e.g. on a new device. Resolves to
- * whether there was one.
+ * Restores the store's purchases (required by App Review, and what brings
+ * a subscription back on a new phone): records the active Supporter
+ * subscription of the Apple ID or Google account. Resolves to whether
+ * there was one.
  */
-export function useRestoreAppStorePurchases() {
+export function useRestoreStorePurchases(store: StoreChannel) {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async () => {
-      const transactions = await activeSupporterTransactions();
-      for (const signedTransaction of transactions) {
-        await SubscriptionAPI.recordAppleTransaction(signedTransaction);
+      if (store === 'app-store') {
+        const transactions = await activeSupporterTransactions();
+        for (const signedTransaction of transactions) {
+          await SubscriptionAPI.recordAppleTransaction(signedTransaction);
+        }
+        return transactions.length > 0;
       }
-      return transactions.length > 0;
+      let restored = false;
+      for (const purchaseToken of await activeSupporterPurchaseTokens()) {
+        restored =
+          (await SubscriptionAPI.recordGooglePurchase(purchaseToken)) ||
+          restored;
+      }
+      return restored;
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() });

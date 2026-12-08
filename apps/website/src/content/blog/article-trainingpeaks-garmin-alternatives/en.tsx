@@ -187,17 +187,17 @@ export function ContentEn() {
         Ours, so judge accordingly. It is open source (AGPL), free to self-host,
         or hosted by us in France. Everything you need to train is free on the
         hosted version, coaching up to 5 athletes included; Supporter, from €5 a
-        month or €50 a year, funds the project and adds the Lab, early access to
-        new features, advanced coach tools and clubs, unlimited coached athletes
-        and AI on our keys (<Link href="/pricing">pricing</Link>). A club is
-        opened by a Supporter and members join free, with no athlete limit:
-        groups with their coaches, a shared library, weekly club sessions and
-        plans copied to a whole group. Planned sessions go to Garmin, Suunto and
-        COROS watches; activities come in from those three plus Polar and
-        Strava. Training load is TRIMP from heart rate with session RPE
-        alongside, and fitness, fatigue and form are projected over the sessions
-        you have planned. AI is optional and runs on your own key or the
-        Supporter allowance.
+        month or €50 a year, funds the project and adds AI on our keys, the Lab
+        and early access to new features; beyond 5 athletes a coach pays a fixed
+        price, €120 a year for up to 15 athletes and €290 a year with no limit (
+        <Link href="/pricing">pricing</Link>). A club is free up to 30 athletes
+        and members join free: groups with their coaches, a shared library,
+        weekly club sessions and plans copied to a whole group. Planned sessions
+        go to Garmin, Suunto and COROS watches; activities come in from those
+        three plus Polar and Strava. Training load is TRIMP from heart rate with
+        session RPE alongside, and fitness, fatigue and form are projected over
+        the sessions you have planned. AI is optional and runs on your own key
+        or the Supporter allowance.
       </p>
       <p>
         The limits are real. There is no marketplace for selling plans, no club
@@ -225,9 +225,15 @@ export function ContentEn() {
         <a href={SOURCES.tpExportBlog}>TrainingPeaks blog post</a> says bulk
         export is for Athlete Edition subscribers, and some forum users say it
         needs Premium, so check what your account shows. Six years of history
-        means six exports. Do it before you cancel, not after. We found no
-        documented way to export your workout library or future plan in bulk, so
-        expect to rebuild the templates you reuse.
+        means six exports. Do it before you cancel, not after. The CSV summary
+        also lists your planned workouts, past and coming, with their comments,
+        and each structured workout can be exported from its Quick View.
+        OpenAthlete imports all of it for free: planned sessions, workout
+        library and metrics (
+        <Link href="/switch/trainingpeaks">
+          how to switch from TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Reconnect your watch accounts</h3>

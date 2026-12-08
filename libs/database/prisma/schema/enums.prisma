@@ -305,6 +305,7 @@ enum MetricType {
   HR_AVG_DAILY
   HR_MAX_DAILY
   HR_RESERVE
+  HR_THRESHOLD
   RMSSD
   HRV_LAST_NIGHT_AVG
   HRV_LAST_NIGHT_5MIN_HIGH
@@ -334,6 +335,7 @@ enum MetricType {
 
   // Performance & physiologie
   VMA
+  PACE_THRESHOLD
   CRITICAL_POWER_RUNNING
   CRITICAL_POWER_CYCLING
   VO2MAX
@@ -470,6 +472,10 @@ enum InjuryStatus {
 enum SubscriptionPlan {
   FREE
   SUPPORTER
+  /// Coach: up to 15 athletes outside clubs, and the coach tools
+  COACH
+  /// Coach Pro: athletes without a limit
+  COACH_PRO
 
   @@map("subscription_plan")
 }
@@ -477,6 +483,8 @@ enum SubscriptionPlan {
 enum BillingInterval {
   month
   year
+  /// A single payment for a fixed time: nothing renews
+  once
 
   @@map("billing_interval")
 }
@@ -484,6 +492,8 @@ enum BillingInterval {
 enum BillingProvider {
   stripe
   apple
+  /// Google Play Billing, in the Android app
+  google
 
   @@map("billing_provider")
 }
@@ -510,12 +520,13 @@ enum CompetitionPriority {
 }
 
 /// What a cycle stands for: a block of training, or a period the athlete
-/// cannot train (travel, illness, injury)
+/// cannot train (travel, illness, injury, or unavailable without a reason)
 enum CycleKind {
   TRAINING
   TRAVEL
   ILLNESS
   INJURY
+  UNAVAILABLE
 
   @@map("cycle_kind")
 }
@@ -555,6 +566,21 @@ enum LifecycleEmailKind {
   WEEKLY_RECAP
   /// Monday, to coaches: the athletes to look at (ref: the Monday)
   COACH_WEEKLY
+  /// To subscribers: the terms of sale changed (ref: the new version)
+  TERMS_UPDATED
+  /// A one-time Supporter payment ends in two weeks (ref: its last day)
+  SUPPORTER_ONCE_ENDING
+  /// ...and once it has ended (ref: its last day)
+  SUPPORTER_ONCE_ENDED
+  /// The yearly letter of the support campaign (ref: the campaign's year)
+  SUPPORT_LETTER
+  /// The Coach trial started (ref: its first day)
+  COACH_TRIAL_STARTED
+  /// The Coach trial ends in five days (ref: its last day)
+  COACH_TRIAL_ENDING
+  /// A yearly subscription renews in 45 days: the date, the amount and how
+  /// not to renew (ref: the day of the renewal)
+  SUPPORTER_RENEWAL_NOTICE
 
   @@map("lifecycle_email_kind")
 }

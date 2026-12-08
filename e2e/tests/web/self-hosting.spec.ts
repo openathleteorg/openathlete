@@ -56,6 +56,8 @@ test('hides what the instance has not set up', async ({ page, request }) => {
     oidc: { name: 'Fake IdP' },
     // No S3 bucket: no images in notes and messages
     images: false,
+    // Needs nothing from the instance: the iOS app reads Apple Health
+    appleHealth: true,
   });
 
   await page.goto('/dashboard/settings?tab=connectors');

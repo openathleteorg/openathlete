@@ -134,10 +134,10 @@ export function ContentDe() {
         Einheiten, die an Uhren von Garmin, Suunto und COROS gesendet werden,
         Aktivitäten, die von diesen Marken sowie von Polar und Strava importiert
         werden, und Trainingsbelastung aus der Herzfrequenz mit Session-RPE
-        daneben. Für mehr als fünf Athleten hebt Supporter ab 50&nbsp;€ im Jahr
-        das Limit auf. Du kannst es einen Monat lang mit ein oder zwei Athleten
-        parallel zu deiner Tabelle nutzen, bevor du dich entscheidest. Die{' '}
-        <Link href="/de/coaches">Seite für Coaches</Link> zeigt, wie die
+        daneben. Ab dem sechsten Athleten übernehmen die Coach-Pläne, mit 30
+        Tagen kostenlosem Test. Du kannst es einen Monat lang mit ein oder zwei
+        Athleten parallel zu deiner Tabelle nutzen, bevor du dich entscheidest.
+        Die <Link href="/de/coaches">Seite für Coaches</Link> zeigt, wie die
         Coach-Ansicht aussieht.
       </p>
 

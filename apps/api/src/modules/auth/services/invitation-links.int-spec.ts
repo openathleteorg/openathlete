@@ -39,7 +39,7 @@ describe('invitation links (PostgreSQL)', () => {
       >,
       { emit: jest.fn() } as unknown as EventEmitter2,
       {
-        checkAthleteLimit: jest.fn().mockResolvedValue(true),
+        assertCanAddAthlete: jest.fn().mockResolvedValue(undefined),
       } as unknown as FeatureAccessService,
     ] as const;
     coachInvitations = new CoachInvitationService(...deps);
@@ -146,6 +146,53 @@ describe('invitation links (PostgreSQL)', () => {
         where: { userId: COACH_USER_ID, athlete: { userId: { in: [a, b] } } },
       }),
     ).toBe(1);
+  });
+
+  it('invites a list of athletes and says what became of each address', async () => {
+    const existing = await signUp('has-account@example.com');
+
+    const first = await athleteInvitations.bulkCreateInvitations(
+      COACH_USER_ID,
+      [
+        'new@example.com',
+        'has-account@example.com',
+        // The fixture's athlete, already coached by this coach
+        'athlete@example.com',
+        'coach@example.com',
+        'not-an-email',
+      ],
+    );
+    expect(first).toEqual({
+      invited: 2,
+      results: [
+        { email: 'new@example.com', result: 'INVITED' },
+        { email: 'has-account@example.com', result: 'INVITED' },
+        { email: 'athlete@example.com', result: 'ALREADY_LINKED' },
+        { email: 'coach@example.com', result: 'SELF' },
+        { email: 'not-an-email', result: 'INVALID' },
+      ],
+    });
+
+    // Sent again, both open invitations are kept and not re-sent
+    const again = await athleteInvitations.bulkCreateInvitations(
+      COACH_USER_ID,
+      ['new@example.com', 'has-account@example.com'],
+    );
+    expect(again.results.map((r) => r.result)).toEqual([
+      'ALREADY_INVITED',
+      'ALREADY_INVITED',
+    ]);
+    expect(
+      await prisma.athleteInvitation.count({
+        where: {
+          userId: COACH_USER_ID,
+          email: { in: ['new@example.com', 'has-account@example.com'] },
+        },
+      }),
+    ).toBe(2);
+    expect(
+      await athleteInvitations.getPendingInvitationsForAthlete(existing),
+    ).toHaveLength(1);
   });
 
   // Invited by email, then signed up from the app stores without the link

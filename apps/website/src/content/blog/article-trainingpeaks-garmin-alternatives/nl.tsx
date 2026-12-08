@@ -206,19 +206,19 @@ export function ContentNl() {
         te hosten, of door ons gehost in Frankrijk. In de gehoste versie is
         alles wat je nodig hebt om te trainen gratis, coaching van maximaal 5
         sporters inbegrepen; Supporter, vanaf €&nbsp;5 per maand of €&nbsp;50
-        per jaar, financiert het project en voegt het Lab toe, eerdere toegang
-        tot nieuwe functies, de geavanceerde coachtools en clubs, een onbeperkt
-        aantal gecoachte sporters en AI op onze sleutels (
-        <Link href="/nl/pricing">prijzen</Link>). Een club wordt geopend door
-        een Supporter en leden doen gratis mee, zonder limiet op het aantal
-        sporters: groepen met hun coaches, een gedeelde bibliotheek, wekelijkse
-        clubtrainingen en schema&apos;s die naar een hele groep worden
-        gekopieerd. Geplande trainingen gaan naar horloges van Garmin, Suunto en
-        COROS; activiteiten komen binnen van die drie plus Polar en Strava. De
-        trainingsbelasting is TRIMP op basis van hartslag met session-RPE
-        ernaast, en fitheid, vermoeidheid en vorm worden doorgerekend over de
-        trainingen die je gepland hebt. AI is optioneel en draait op je eigen
-        sleutel of het Supporter-tegoed.
+        per jaar, financiert het project en voegt AI op onze sleutels toe, het
+        Lab en eerdere toegang tot nieuwe functies; met meer dan 5 sporters
+        betaalt een coach een vaste prijs, €&nbsp;120 per jaar voor maximaal 15
+        sporters en €&nbsp;290 per jaar zonder limiet (
+        <Link href="/nl/pricing">prijzen</Link>). Een club is gratis tot 30
+        sporters en leden doen gratis mee: groepen met hun coaches, een gedeelde
+        bibliotheek, wekelijkse clubtrainingen en schema&apos;s die naar een
+        hele groep worden gekopieerd. Geplande trainingen gaan naar horloges van
+        Garmin, Suunto en COROS; activiteiten komen binnen van die drie plus
+        Polar en Strava. De trainingsbelasting is TRIMP op basis van hartslag
+        met session-RPE ernaast, en fitheid, vermoeidheid en vorm worden
+        doorgerekend over de trainingen die je gepland hebt. AI is optioneel en
+        draait op je eigen sleutel of het Supporter-tegoed.
       </p>
       <p>
         De beperkingen zijn echt. Er is geen marketplace om schema&apos;s te
@@ -251,10 +251,15 @@ export function ContentNl() {
         bulkexport bedoeld voor abonnees van Athlete Edition, en sommige
         forumgebruikers zeggen dat er Premium voor nodig is, dus kijk wat je
         account laat zien. Zes jaar geschiedenis betekent zes exports. Doe het
-        vóór je opzegt, niet erna. We vonden geen gedocumenteerde manier om je
-        trainingsbibliotheek of toekomstige schema in één keer te exporteren,
-        dus reken erop dat je de sjablonen die je hergebruikt opnieuw moet
-        maken.
+        vóór je opzegt, niet erna. Het CSV-overzicht bevat ook je geplande
+        trainingen, voorbij en komend, met hun opmerkingen, en elke
+        gestructureerde training kun je exporteren vanuit de Quick View.
+        OpenAthlete importeert dat allemaal gratis: geplande trainingen,
+        bibliotheek en metingen (
+        <Link href="/nl/switch/trainingpeaks">
+          zo stap je over van TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Koppel je horlogeaccounts opnieuw</h3>

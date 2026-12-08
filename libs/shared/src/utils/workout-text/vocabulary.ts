@@ -275,8 +275,11 @@ export const ZONE_TYPE_SUFFIX: Record<TRAINING_ZONE_TYPE, string> = {
   [TRAINING_ZONE_TYPE.POWER]: 'Power',
 };
 
-/** What a percentage is of: "90% VMA", "75% HR", "95% FTP" */
-export type PercentBase = 'HR' | 'FTP' | 'CP' | 'VMA';
+/**
+ * What a percentage is of: "90% VMA", "75% HR", "95% FTP". "LTHR" and "Pace"
+ * (threshold heart rate and pace) are written as intervals.icu writes them.
+ */
+export type PercentBase = 'HR' | 'LTHR' | 'FTP' | 'CP' | 'VMA' | 'Pace';
 
 export const PERCENT_BASE_WORDS: Record<string, PercentBase> = {
   hr: 'HR',
@@ -288,12 +291,15 @@ export const PERCENT_BASE_WORDS: Record<string, PercentBase> = {
   tetno: 'HR',
   hs: 'HR',
   hsmax: 'HR',
+  lthr: 'LTHR',
+  thr: 'LTHR',
   ftp: 'FTP',
   power: 'FTP',
   cp: 'CP',
   vma: 'VMA',
   mas: 'VMA',
   vam: 'VMA',
+  pace: 'Pace',
 };
 
 const CYCLING_SPORTS = new Set<SPORT_TYPE>([
@@ -339,8 +345,12 @@ export function percentBaseMetric(
   switch (base) {
     case 'HR':
       return METRIC_TYPE.HR_MAX;
+    case 'LTHR':
+      return METRIC_TYPE.HR_THRESHOLD;
     case 'VMA':
       return METRIC_TYPE.VMA;
+    case 'Pace':
+      return METRIC_TYPE.PACE_THRESHOLD;
     case 'FTP':
       return isRunningSport(sport)
         ? METRIC_TYPE.FTP_RUNNING
@@ -356,8 +366,12 @@ export function metricPercentBase(metric: string): PercentBase | null {
   switch (metric) {
     case METRIC_TYPE.HR_MAX:
       return 'HR';
+    case METRIC_TYPE.HR_THRESHOLD:
+      return 'LTHR';
     case METRIC_TYPE.VMA:
       return 'VMA';
+    case METRIC_TYPE.PACE_THRESHOLD:
+      return 'Pace';
     case METRIC_TYPE.FTP_CYCLING:
     case METRIC_TYPE.FTP_RUNNING:
       return 'FTP';

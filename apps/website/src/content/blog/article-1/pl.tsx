@@ -107,7 +107,6 @@ export function ContentPl() {
           Nie przewiduje kontuzji. Zapisuje ból, gdy zawodnicy go zgłaszają, i
           pokazuje go trenerowi. To mniej efektowne, ale uczciwsze.
         </li>
-        <li>Jednostki są wyłącznie metryczne.</li>
         <li>
           Połączenie z COROS jest nowe, więc licz się z niedociągnięciami i daj
           nam znać, gdy na jakieś trafisz.

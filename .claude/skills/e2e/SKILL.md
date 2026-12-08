@@ -31,11 +31,13 @@ After changing API or web code, run `stack:up` again: it rebuilds the images. Th
 | `desktop` | `tests/web/*.spec.ts` | Desktop Chrome, logged in as the shared athlete |
 | `mobile` | `tests/mobile/*.spec.ts` | iPhone 13 viewport and touch input on Chromium, logged in |
 | `android` | `tests/mobile/*.spec.ts` | The same phone tests as a Pixel 8 (Chromium), logged in |
+| `billing` | `tests/billing/*.spec.ts` | Desktop Chrome against a second web app and API with billing (stripe-mock), same database: Supporter perks are locked for free accounts |
+| `billing-mobile` | `tests/billing/*.spec.ts` | The same billing tests on the iPhone 13 viewport (Chromium) |
 
 ## Writing tests
 
 - Create users through `createAthlete(request)` from `support/api.ts`. Every test gets its own account, and each test owns its data.
-- API calls go through `apiHeaders()`. It sets a random private `X-Forwarded-For`, so tests don't share the 10 logins per minute rate limit.
+- API calls go through `apiHeaders()`. It sets a random private `X-Forwarded-For`, so tests don't share the 10 logins per minute rate limit. Browser pages get one such address per project from `playwright.config.ts`.
 - For pages, start with `const problems = trackPageProblems(page)` and end with `expect(problems).toEqual([])`. This catches uncaught errors, console errors and failed requests.
 - To test logged out, add `test.use({ storageState: { cookies: [], origins: [] } })`.
 - Prefer role and text locators, or `data-*` attributes already in the app. Never use timeouts as waits: use `expect(...).toBeVisible()` or `toHaveURL` instead.

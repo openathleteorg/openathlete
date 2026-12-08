@@ -1,8 +1,10 @@
+import { BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   CreateWorkoutStepDto,
   EVENT_TYPE,
+  SPORT_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
@@ -159,6 +161,35 @@ describe('replacing the steps of a workout (PostgreSQL)', () => {
       `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
     );
     for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
+  });
+
+  it('creates no session when its workout is refused', async () => {
+    // What an AI model once answered: a target type where a metric goes
+    const refused = events.createEvent(athlete, {
+      type: EVENT_TYPE.TRAINING,
+      athleteId: DELETED_ATHLETE_ID,
+      name: 'Easy run',
+      description: '',
+      sport: SPORT_TYPE.RUNNING,
+      startDate: new Date('2026-12-04T11:00:00Z'),
+      endDate: new Date('2026-12-04T12:00:00Z'),
+      workout: {
+        steps: [
+          step(WORKOUT_STEP_TYPE.STEADY, {
+            targets: [
+              {
+                targetType: WORKOUT_TARGET_TYPE.ZONE,
+                targetValue: 1,
+                metricType: 'HEARTRATE',
+              },
+            ],
+          }),
+        ],
+      },
+    });
+
+    await expect(refused).rejects.toBeInstanceOf(BadRequestException);
+    expect(await prisma.event.count({ where: { name: 'Easy run' } })).toBe(0);
   });
 
   it('replaces the old steps, repeat block and targets, in order', async () => {

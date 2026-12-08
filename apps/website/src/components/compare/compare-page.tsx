@@ -14,6 +14,7 @@ import {
   SectionHeading,
 } from '@/components/site/layout-primitives';
 import { Logo } from '@/components/site/logo';
+import { MigrationHelp } from '@/components/site/migration-help';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import { BUY_ME_A_COFFEE_URL, CONTACT_EMAIL, SITE_URL } from '@/config';
@@ -25,6 +26,7 @@ import {
   OWNERSHIP_TIMELINE,
   QUOTED_PRICES,
 } from '@/content/competitors';
+import { switchSourceFor } from '@/content/switch';
 import { supporterUrl } from '@/lib/links';
 import { m } from '@/paraglide/messages';
 import {
@@ -137,6 +139,13 @@ export function ComparePage({
   const faqs = competitorFaqs(competitor, vars);
   const path = `/compare/${competitor.slug}`;
   const isTp = competitor.slug === 'trainingpeaks';
+  const switchSource = switchSourceFor(competitor.slug);
+  // A platform with its own way over (import, .ics, nothing to bring)
+  // replaces the generic "rebuild" step
+  const switchStep = (index: number, part: 'title' | 'body') =>
+    hasMsg(`compare_${p}_switch_${index}_${part}`)
+      ? t(`switch_${index}_${part}`)
+      : msg(`compare_switch_${index}_${part}`, vars);
 
   return (
     <>
@@ -313,6 +322,9 @@ export function ComparePage({
             kicker={m.compare_better_kicker()}
             title={m.compare_better_heading()}
           />
+          {(isTp || competitor.slug === 'nolio') && (
+            <MigrationHelp className="mx-auto mt-6 max-w-2xl text-center text-[0.95rem] text-ink/80" />
+          )}
           <div className="mt-14 grid gap-5 lg:grid-cols-2">
             <Reveal className="ink-band relative overflow-hidden rounded-3xl p-7 sm:p-10">
               <div className="dot-grid absolute inset-0 opacity-40" />
@@ -460,10 +472,10 @@ export function ComparePage({
                     </span>
                     <div className="pt-1">
                       <h3 className="font-semibold">
-                        {msg(`compare_switch_${index}_title`, vars)}
+                        {switchStep(index, 'title')}
                       </h3>
                       <p className="mt-1.5 leading-relaxed text-muted-foreground">
-                        {msg(`compare_switch_${index}_body`, vars)}
+                        {switchStep(index, 'body')}
                       </p>
                     </div>
                   </RevealItem>
@@ -479,6 +491,15 @@ export function ComparePage({
                 <p className="mt-2 leading-relaxed text-ink/80">
                   {t('switch_note')}
                 </p>
+                {switchSource && (
+                  <Link
+                    href={localePath(locale, `/switch/${switchSource.slug}`)}
+                    className="mt-4 inline-flex items-center gap-1.5 font-medium text-ink underline-offset-4 hover:underline"
+                  >
+                    {m.compare_switch_import_link({ name })}
+                    <ArrowRight className="size-4" />
+                  </Link>
+                )}
               </Reveal>
               <Reveal
                 delay={0.1}
@@ -486,7 +507,7 @@ export function ComparePage({
               >
                 <h3 className="font-semibold">{m.compare_limits_title()}</h3>
                 <ul className="mt-4 grid gap-3">
-                  {range(6).map((index) => (
+                  {range(5).map((index) => (
                     <li
                       key={index}
                       className="flex gap-3 text-[0.93rem] leading-relaxed text-muted-foreground"

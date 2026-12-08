@@ -134,12 +134,15 @@ export function calculateTrimpFromAverage(
 export interface HeartRateProfile {
   hrMax: number;
   hrRest: number;
+  /** Lactate threshold HR, only to read targets set as a share of it */
+  hrThreshold?: number;
   gender: TrimpGender;
 }
 
 /**
  * Resolves the athlete's heart rate profile from their latest recorded
- * metrics and gender. Both HR_MAX and HR_REST are required.
+ * metrics and gender. Both HR_MAX and HR_REST are required; HR_THRESHOLD is
+ * optional.
  */
 export function getHeartRateProfile(
   metrics: Array<{ type: MetricType | string; value: number }>,
@@ -152,9 +155,11 @@ export function getHeartRateProfile(
   const hrMax = latest.get(MetricType.HR_MAX);
   const hrRest = latest.get(MetricType.HR_REST);
   if (hrMax == null || hrRest == null) return null;
+  const hrThreshold = latest.get(MetricType.HR_THRESHOLD);
   return {
     hrMax,
     hrRest,
+    ...(hrThreshold != null ? { hrThreshold } : {}),
     gender: gender === 'FEMALE' ? 'female' : 'male',
   };
 }
@@ -255,6 +260,11 @@ function resolveExplicitHeartRateTarget(
     case 'HR_RESERVE':
       return value >= 0 && value <= 1
         ? profile.hrRest + value * (profile.hrMax - profile.hrRest)
+        : null;
+    // Threshold targets go above 100% (a VO2max interval at 105% LTHR)
+    case 'HR_THRESHOLD':
+      return profile.hrThreshold && value > 0 && value <= 1.2
+        ? value * profile.hrThreshold
         : null;
     case 'HR_REST':
       return null;

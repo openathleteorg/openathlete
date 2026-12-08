@@ -91,7 +91,7 @@ How it works:
 - **Purchases**: the iOS app buys the `org.openathlete.supporter.monthly` or `.yearly` subscription with StoreKit 2, passing the user's account token (`GET /subscription/apple/account-token`). It sends the signed transaction to `POST /subscription/apple/transactions`. The API checks Apple's signature against Apple Root CA - G3 and makes the user a Supporter, billed by the App Store (`subscription.provider = apple`).
 - **Renewals, cancellations, refunds**: Apple posts App Store Server Notifications V2 to `POST /subscription/apple/notifications`, verified the same way.
 - **Sandbox**: TestFlight and App Review buy in the sandbox against the production API, which accepts sandbox transactions. In the sandbox, a monthly subscription renews every 5 minutes, up to 12 times.
-- **Stores**: a user billed by one store cannot subscribe through the other. App Store subscribers manage their subscription in the iOS settings; the Android app sells nothing.
+- **Stores**: a user billed by one store cannot subscribe through another. App Store subscribers manage their subscription in the iOS settings, Google Play subscribers in Google Play.
 
 One-time setup:
 
@@ -102,6 +102,38 @@ One-time setup:
 5. **App Store Connect**, the app, Monetization, Subscriptions: create a "Supporter" group with two auto-renewable subscriptions, `org.openathlete.supporter.monthly` (1 month) and `org.openathlete.supporter.yearly` (1 year). Give each a price, a localized name and description, and a review screenshot of the purchase screen. They are submitted with the next app version.
 6. **App Store Connect**, the app, App Information, App Store Server Notifications: set the production and sandbox URLs to `https://<api>/subscription/apple/notifications`, version 2, then send a test notification.
 7. **API environment**: set `APPLE_IAP_APP_ID` to the app's Apple ID (App Information, General). Without it, the iOS app shows no subscription offer and the endpoints answer 503.
+
+## Google Play purchases
+
+The Android app sells the Supporter subscription through Google Play Billing, as the iOS app does through the App Store: Google's own localized prices, never a web price or a link to a payment elsewhere. Until the API can check those purchases, it sells nothing.
+
+How it works:
+
+- **Products**: one subscription, `supporter`, with a base plan per tier and interval (`month-500`, `month-800`, `month-1200`, `year-5000`, `year-8000`, `year-12000`). A change of tier is a change of plan within the subscription, which Google Play handles.
+- **Purchases**: the Android app buys a base plan with the user's account token (`GET /subscription/google/account-token`, passed as the obfuscated account id) and sends the purchase token to `POST /subscription/google/purchases`. The API reads the purchase back from Google (Android Publisher API, `purchases.subscriptionsv2.get`), makes the user a Supporter billed by Google Play (`subscription.provider = google`), and acknowledges the purchase: Google refunds one left unacknowledged for three days.
+- **Renewals, cancellations, refunds**: Google Play's Real-time developer notifications reach `POST /subscription/google/notifications` through a Cloud Pub/Sub push subscription. The push carries an OIDC token Google signed for `GOOGLE_PLAY_RTDN_AUDIENCE`; the purchase it names is read again from Google.
+- **Testing**: license testers buy without being charged, against the production API. A monthly test subscription renews every 5 minutes.
+- **Switch**: the app shows the offer only when the API answers `playStoreEnabled: true` in `GET /subscription/current`, and remembers it for the next launch.
+
+One-time setup:
+
+1. **Play Console**, Setup, Payments profile: the merchant account must be active.
+2. **Upload a build that has Google Play Billing** (any version from this one) to a testing track: the Play Console only lets subscriptions be created once it has seen the billing permission.
+3. **Google Cloud**: in the project linked to the Play Console (Setup, API access), enable the Google Play Android Developer API and create a service account with a JSON key. In the Play Console, Users and permissions, invite its email with, for the app: _View financial data, orders and cancellation survey responses_ and _Manage orders and subscriptions_. It can be the release service account, with these rights added.
+4. **Products**: create the subscription and its base plans:
+
+   ```bash
+   pnpm shared build
+   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=/path/to/key.json node scripts/google-play/setup-products.ts          # what it would do
+   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON=/path/to/key.json node scripts/google-play/setup-products.ts --apply
+   ```
+
+   Prices are set in euros for France and converted by Google for the other countries; adjust them in the Play Console if needed.
+
+5. **Notifications**: in Google Cloud Pub/Sub, create a topic and give `google-play-developer-notifications@system.gserviceaccount.com` the _Pub/Sub Publisher_ role on it. Add a **push** subscription to `https://<api>/subscription/google/notifications`, with authentication enabled, a service account of the project, and an audience of your choice (the URL itself is fine). In the Play Console, Monetize, Monetization setup, set the topic under Real-time developer notifications, then send a test notification.
+6. **API environment**: set `GOOGLE_PLAY_PACKAGE_NAME` (`org.openathlete`), `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (the key, as JSON or as the path of its file) and `GOOGLE_PLAY_RTDN_AUDIENCE` (the audience of step 5). Without the first two, the Android app shows no offer and the endpoints answer 503.
+7. **Play Console**, Setup, License testing: add the testers' Google accounts, then buy and cancel a subscription with one of them.
+8. **Store listing**: nothing in it may mention a purchase outside Google Play.
 
 ## Releasing
 

@@ -22,7 +22,7 @@ export enum Feature {
   COACH_BROADCAST = 'coach-broadcast',
   /** More than one active (not archived) questionnaire */
   COACH_QUESTIONNAIRES = 'coach-questionnaires',
-  /** Owning clubs: creating one, inviting, adding members and sessions */
+  /** Owning clubs: free for everyone now (see FEATURES) */
   CLUBS = 'clubs',
   /** Attaching images to notes and messages (storage costs) */
   IMAGES = 'images',
@@ -96,10 +96,13 @@ export const FEATURES: Record<Feature, FeatureRule> = {
     teaser: 'locked-entry',
     serverEnforced: true,
   },
+  // Free for every owner since the Club plan: a club is limited by its
+  // members, not by who owns it. The key stays for the apps already
+  // installed, which read it from the API
   [Feature.CLUBS]: {
-    perk: 'supporter',
+    perk: 'everyone',
     teaser: 'locked-entry',
-    serverEnforced: true,
+    serverEnforced: false,
   },
   [Feature.IMAGES]: {
     perk: 'supporter',
@@ -116,7 +119,7 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   // day planned for the hosted instance: move it if the deploy moves
   [Feature.WORLD]: {
     perk: 'everyone',
-    earlyAccess: { since: '2026-12-02', days: 90 },
+    earlyAccess: { since: '2026-12-08', days: 90 },
     teaser: 'locked-entry',
     serverEnforced: true,
   },

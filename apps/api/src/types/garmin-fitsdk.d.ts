@@ -34,8 +34,15 @@ declare module '@garmin/fitsdk' {
   export class Stream {
     constructor(buffer: ArrayBuffer | Buffer);
     static fromBuffer(buffer: ArrayBuffer | Buffer): Stream;
+    static fromByteArray(bytes: number[]): Stream;
     [key: string]: unknown;
   }
+
+  export const Profile: {
+    MesgNum: Record<string, number>;
+    types: Record<string, Record<string, string>>;
+    [key: string]: unknown;
+  };
 
   export interface FitFile {
     // Add type definitions as needed

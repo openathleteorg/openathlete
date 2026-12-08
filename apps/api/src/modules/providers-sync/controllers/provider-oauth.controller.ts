@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { Request, Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
 
@@ -311,62 +312,75 @@ export class ProviderOAuthController {
 
     const athlete = await this.getAthleteForUser(user);
 
-    switch (providerEnum) {
-      case ConnectorProvider.STRAVA:
-        return this.stravaProviderService.connect(
-          user,
-          code,
-          typeof body.scope === 'string' ? body.scope : undefined,
-        );
-      case ConnectorProvider.GARMIN: {
-        // Garmin PKCE requires code_verifier
-        const codeVerifier = body.codeVerifier;
-        if (!codeVerifier) {
-          throw new Error(
-            'codeVerifier is required for Garmin OAuth (PKCE flow)',
+    try {
+      switch (providerEnum) {
+        case ConnectorProvider.STRAVA:
+          return await this.stravaProviderService.connect(
+            user,
+            code,
+            typeof body.scope === 'string' ? body.scope : undefined,
+          );
+        case ConnectorProvider.GARMIN: {
+          // Garmin PKCE requires code_verifier
+          const codeVerifier = body.codeVerifier;
+          if (!codeVerifier) {
+            throw new Error(
+              'codeVerifier is required for Garmin OAuth (PKCE flow)',
+            );
+          }
+          return await this.garminProviderService.connect(
+            code,
+            codeVerifier,
+            athlete.athleteId,
           );
         }
-        return this.garminProviderService.connect(
-          code,
-          codeVerifier,
-          athlete.athleteId,
-        );
-      }
-      case ConnectorProvider.SUUNTO: {
-        const tokenResponse =
-          await this.suuntoProviderService.exchangeCodeForTokens(code);
-        // Try to get user ID or username from token (JWT decode)
-        // Prefer username as webhooks use username
-        const externalUserId = await this.suuntoProviderService.getUserId(
-          tokenResponse.access_token,
-        );
-        this.logger.log(
-          `Suunto OAuth: Extracted external_userId: ${externalUserId || 'none'}`,
-        );
-        return this.suuntoProviderService.saveProviderAccount({
-          athleteId: athlete.athleteId,
-          accessToken: tokenResponse.access_token,
-          refreshToken: tokenResponse.refresh_token || '',
-          expiresIn: tokenResponse.expires_in,
-          scopes: tokenResponse.scope,
-          externalUserId: externalUserId || undefined,
-        });
-      }
-      case ConnectorProvider.COROS: {
-        if (!body.codeVerifier) {
-          throw new BadRequestException('codeVerifier is required for COROS');
+        case ConnectorProvider.SUUNTO: {
+          const tokenResponse =
+            await this.suuntoProviderService.exchangeCodeForTokens(code);
+          // Try to get user ID or username from token (JWT decode)
+          // Prefer username as webhooks use username
+          const externalUserId = await this.suuntoProviderService.getUserId(
+            tokenResponse.access_token,
+          );
+          this.logger.log(
+            `Suunto OAuth: Extracted external_userId: ${externalUserId || 'none'}`,
+          );
+          return await this.suuntoProviderService.saveProviderAccount({
+            athleteId: athlete.athleteId,
+            accessToken: tokenResponse.access_token,
+            refreshToken: tokenResponse.refresh_token || '',
+            expiresIn: tokenResponse.expires_in,
+            scopes: tokenResponse.scope,
+            externalUserId: externalUserId || undefined,
+          });
         }
-        return this.corosProviderService.connect(
-          code,
-          body.codeVerifier,
-          athlete.athleteId,
+        case ConnectorProvider.COROS: {
+          if (!body.codeVerifier) {
+            throw new BadRequestException('codeVerifier is required for COROS');
+          }
+          return await this.corosProviderService.connect(
+            code,
+            body.codeVerifier,
+            athlete.athleteId,
+          );
+        }
+        case ConnectorProvider.POLAR: {
+          return await this.polarProviderService.connect(
+            code,
+            athlete.athleteId,
+          );
+        }
+        default:
+          throw new Error(`Provider ${provider} not supported`);
+      }
+    } catch (error) {
+      // The code was already used, or has expired: the user only has to connect again
+      if (isAxiosError(error) && error.response?.status === 400) {
+        throw new BadRequestException(
+          'The provider refused the authorization code',
         );
       }
-      case ConnectorProvider.POLAR: {
-        return this.polarProviderService.connect(code, athlete.athleteId);
-      }
-      default:
-        throw new Error(`Provider ${provider} not supported`);
+      throw error;
     }
   }
 
@@ -955,16 +969,17 @@ export class ProviderOAuthController {
     const mode = request.query['hub.mode'];
     const token = request.query['hub.verify_token'];
     const challenge = request.query['hub.challenge'];
-    this.logger.log(
-      `Strava webhook verification: mode=${mode}, token=${token}, challenge=${challenge}, STRAVA_WEBHOOK_TOKEN=${this.configService.get('STRAVA_WEBHOOK_TOKEN')}`,
-    );
-
     const verifyToken = this.configService.get('STRAVA_WEBHOOK_TOKEN');
-    if (mode === 'subscribe' && token === verifyToken) {
+    // Without a token set, any caller would pass: refuse instead
+    const verified =
+      mode === 'subscribe' && !!verifyToken && token === verifyToken;
+    this.logger.log(
+      `Strava webhook verification ${verified ? 'accepted' : 'refused'} (mode=${mode})`,
+    );
+    if (verified) {
       return response.status(200).send({ 'hub.challenge': challenge });
-    } else {
-      return response.sendStatus(403);
     }
+    return response.sendStatus(403);
   }
 
   /**

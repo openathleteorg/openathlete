@@ -206,18 +206,18 @@ export function ContentPl() {
         przez nas we Francji. W wersji hostowanej wszystko, czego potrzebujesz
         do treningu, jest darmowe, łącznie z trenowaniem do 5 sportowców;
         Supporter, od 5&nbsp;€ miesięcznie lub 50&nbsp;€ rocznie, finansuje
-        projekt i dodaje Lab, wcześniejszy dostęp do nowych funkcji,
-        zaawansowane narzędzia trenerskie i kluby, nieograniczoną liczbę
-        trenowanych sportowców i AI na naszych kluczach (
-        <Link href="/pl/pricing">cennik</Link>). Klub zakłada Supporter, a
-        członkowie dołączają za darmo, bez limitu sportowców: grupy z ich
-        trenerami, wspólna biblioteka, cotygodniowe treningi klubowe i plany
-        kopiowane na całą grupę. Zaplanowane treningi trafiają na zegarki
-        Garmin, Suunto i COROS; aktywności przychodzą z tych trzech oraz z Polar
-        i Stravy. Obciążenie treningowe to TRIMP z tętna z session-RPE obok, a
-        kondycja, zmęczenie i forma są prognozowane na podstawie zaplanowanych
-        treningów. AI jest opcjonalne i działa na Twoim własnym kluczu albo w
-        ramach limitu Supportera.
+        projekt i dodaje AI na naszych kluczach, Lab i wcześniejszy dostęp do
+        nowych funkcji; powyżej 5 sportowców trener płaci stałą cenę, 120&nbsp;€
+        rocznie do 15 sportowców i 290&nbsp;€ rocznie bez limitu (
+        <Link href="/pl/pricing">cennik</Link>). Klub jest darmowy do 30
+        sportowców, a członkowie dołączają za darmo: grupy z ich trenerami,
+        wspólna biblioteka, cotygodniowe treningi klubowe i plany kopiowane na
+        całą grupę. Zaplanowane treningi trafiają na zegarki Garmin, Suunto i
+        COROS; aktywności przychodzą z tych trzech oraz z Polar i Stravy.
+        Obciążenie treningowe to TRIMP z tętna z session-RPE obok, a kondycja,
+        zmęczenie i forma są prognozowane na podstawie zaplanowanych treningów.
+        AI jest opcjonalne i działa na Twoim własnym kluczu albo w ramach limitu
+        Supportera.
       </p>
       <p>
         Ograniczenia są realne. Nie ma marketplace do sprzedaży planów, nie ma
@@ -250,10 +250,13 @@ export function ContentPl() {
         eksport zbiorczy jest dla subskrybentów Athlete Edition, a niektórzy
         użytkownicy forów twierdzą, że wymaga Premium, więc sprawdź, co pokazuje
         Twoje konto. Sześć lat historii to sześć eksportów. Zrób to przed
-        rezygnacją z subskrypcji, a nie po niej. Nie znaleźliśmy
-        udokumentowanego sposobu na zbiorczy eksport biblioteki treningów ani
-        przyszłego planu, więc licz się z tym, że szablony, których używasz
-        wielokrotnie, będziesz musiał odtworzyć.
+        rezygnacją z subskrypcji, a nie po niej. Podsumowanie CSV zawiera też
+        zaplanowane treningi, przeszłe i przyszłe, z komentarzami, a każdy
+        trening strukturalny można wyeksportować z jego Quick View. OpenAthlete
+        importuje to wszystko za darmo: zaplanowane treningi, bibliotekę i
+        pomiary (
+        <Link href="/pl/switch/trainingpeaks">jak przejść z TrainingPeaks</Link>
+        ).
       </p>
 
       <h3>Połącz ponownie konta zegarków</h3>

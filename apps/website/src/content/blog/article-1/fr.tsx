@@ -115,7 +115,6 @@ export function ContentFr() {
           l'athlète la signale et la montre au coach&nbsp;: c'est moins
           spectaculaire, et plus honnête.
         </li>
-        <li>Les unités sont uniquement métriques.</li>
         <li>
           La connexion COROS est toute récente&nbsp;: attendez-vous à quelques
           imperfections, et signalez-les-nous.

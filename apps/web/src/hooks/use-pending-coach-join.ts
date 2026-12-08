@@ -8,6 +8,7 @@ import {
   forgetCoachJoinToken,
   readPendingCoachJoinToken,
 } from '@/utils/coach-join';
+import { athleteLimitOf } from '@/utils/coach-plans';
 import { useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { useEffect } from 'react';
@@ -23,9 +24,8 @@ export function coachJoinErrorMessage(error: unknown): string | null {
     (data as { message?: unknown } | undefined)?.message ?? '',
   );
   if (status === 404) return m.join_link_invalid_title();
-  if (status === 400 && message.includes('maximum number of athletes')) {
-    return m.join_link_limit_reached();
-  }
+  // The coach is at the limit of their plan, and has had their trial
+  if (athleteLimitOf(error) !== null) return m.join_link_limit_reached();
   if (status === 400 && message.includes('own link')) {
     return m.join_link_own_link();
   }

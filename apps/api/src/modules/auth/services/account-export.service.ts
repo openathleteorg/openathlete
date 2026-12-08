@@ -64,6 +64,19 @@ export class AccountExportService {
             createdAt: true,
           },
         },
+        // One-time Supporter payments; their invoices are in the app
+        supporterPayments: {
+          select: {
+            amountCents: true,
+            currency: true,
+            months: true,
+            termsOfSaleVersion: true,
+            termsAcceptedAt: true,
+            refundedAt: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
         // The onboarding, recap and news emails sent, and when
         lifecycleEmails: { select: { kind: true, ref: true, sentAt: true } },
         athlete: { select: { athleteId: true } },

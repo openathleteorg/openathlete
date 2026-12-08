@@ -23,12 +23,14 @@ import { garminActivityLabel } from '@/components/garmin-attribution/garmin-sour
 import { PushPromptCard } from '@/components/mobile/push-prompt-card';
 import { PendingQuestionnaires } from '@/components/questionnaires/pending-questionnaires';
 import { SportIcon } from '@/components/sport-icon/sport-icon';
+import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { SupporterGoal } from '@/components/supporter/supporter-goal';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { YearReviewButton } from '@/components/year-review/entry/year-review-button';
 import { useAppBar } from '@/hooks/use-app-bar';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { activityPath, getPath } from '@/routes/paths';
@@ -76,6 +78,7 @@ function eventHref(event: Event) {
 }
 
 function EventRow({ event, showDay }: { event: Event; showDay?: boolean }) {
+  const units = useUnits();
   const duration = eventDuration(event);
   const distance = eventDistance(event);
   const compliance = isPlannedEvent(event) ? getCompliance(event) : undefined;
@@ -85,7 +88,8 @@ function EventRow({ event, showDay }: { event: Event; showDay?: boolean }) {
         locale: getDateFnsLocale(getLocale()),
       }),
     !!duration && formatCompactDuration(duration),
-    !!distance && `${formatCompactKilometers(distance, getLocale())} km`,
+    !!distance &&
+      `${formatCompactKilometers(distance, getLocale(), units.unitSystem)} ${units.distanceUnit}`,
   ].filter(Boolean);
   // Garmin requires "Garmin [device model]" beside its activities: a line of
   // its own, which the facts never truncate
@@ -274,6 +278,7 @@ function TodayScreen() {
         {m.today_greeting({ name: me?.firstName ?? '' })}
       </h2>
 
+      <SupportCampaignBanner />
       <PendingQuestionnaires />
       <YearReviewButton variant="card" />
 

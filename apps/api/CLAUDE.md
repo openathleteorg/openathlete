@@ -25,6 +25,7 @@ The same image runs as the HTTP API and as the background worker. Which BullMQ p
   - document with `@ApiOperation` and `@ApiResponse`.
 - **Authorization**: get the user's ability (`this.abilities.getFor({ user })`) and filter queries with `accessibleBy(ability, 'read').Event`. A coach reads their athletes' data through the same rules, so never filter by `athleteId` alone.
 - **Supporter perks**: guard an endpoint with `@RequireFeature(Feature.X)` and `FeatureAccessGuard`, or call `FeatureAccessService.assert(userId, feature, { clubId })` when a club's owner decides. A locked read returns `{ locked: true, teaser }`, a locked write a 403 `FEATURE_LOCKED`. Nothing is locked without Stripe.
+- **Coaching limits**: before linking a coach and an athlete, call `FeatureAccessService.assertCanAddAthlete(coachUserId)`: it passes, starts the coach's trial at the free limit, or throws `ATHLETE_LIMIT_REACHED`. Before adding a club member, `assertClubHasRoom(clubId, kind)`. Both refuse the next addition only and never remove anyone.
 - **Errors**: throw Nest HTTP exceptions (`NotFoundException`, `BadRequestException`...). A plain `Error` becomes a 500.
 - **Rate limits**: a global default applies. Auth and public write endpoints use the presets in `common/security/rate-limits.ts`. Webhooks and `/health` use `@SkipThrottle()`.
 - **Long work**:
@@ -33,18 +34,13 @@ The same image runs as the HTTP API and as the background worker. Which BullMQ p
   - a processor must be idempotent;
   - throw `UnrecoverableError` for failures a retry cannot fix;
   - clear any "in progress" state once the last attempt fails.
-- **Optional third parties** (Stripe, OpenAI, Brevo, Firebase): create the client on first use and throw `ServiceUnavailableException` when it is not configured. The API must boot with only `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET_KEY` and `HASH_PEPPER`.
-- **Emails**: templates in `modules/notification/emails/templates/` hold one translation block per language (`FR`, `EN`, `IT`, `ES`, `PT_BR`, `DE`, `PL`, `NL`). Send through the `SendEmailEvent`; `EmailTransportService` (Brevo) is a no-op without a key.
+- **Optional third parties** (Stripe, OpenAI, Resend, Firebase): create the client on first use and throw `ServiceUnavailableException` when it is not configured. The API must boot with only `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET_KEY` and `HASH_PEPPER`.
+- **Emails**: templates in `modules/notification/emails/templates/` hold one translation block per language (`FR`, `EN`, `IT`, `ES`, `PT_BR`, `DE`, `PL`, `NL`). Send through the `SendEmailEvent`; `EmailTransportService` (Resend, else Brevo (deprecated), else SMTP) is a no-op without a key. Pass `kind` (tag in Resend) and, for a send with a stable id, `idempotencyKey`. `ResendContactsService` keeps the news contacts in step with `emailNewsConsentAt`; it never blocks the user's action. The Resend webhook is `POST /api/webhooks/resend` (Svix signature).
 
 ## Data and deletion
 
 - Prisma comes from `PrismaService`. Use `$transaction` when several writes must succeed together.
-- `AccountDeletionService` erases a user and everything they own. When you add a table with a foreign key to `user`, `athlete`, `event`, `event_activity` or `workout`:
-  - handle it in the service;
-  - add the key to `HANDLED_RESTRICT_KEYS` in `account-deletion.int-spec.ts`;
-  - seed it in `account-deletion.fixture.ts`.
-
-  The integration test fails until you do.
+- `AccountDeletionService` erases a user and everything they own. A new table with a foreign key to `user`, `athlete`, `event`, `event_activity` or `workout` needs coverage there; the `prisma-migration` skill lists the steps, and the integration test fails until you do them.
 
 ## AI features
 

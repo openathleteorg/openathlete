@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   EXERCISE_SIDE,
+  METRIC_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_REPEAT_KIND,
   WORKOUT_STEP_TYPE,
@@ -110,6 +111,18 @@ export const createWorkoutStepTargetSchema = workoutStepTargetSchema
     stepId: true,
     createdAt: true,
     updatedAt: true,
+  })
+  // The column is an enum: any other name is refused here, or the database
+  // refuses it later with a 500
+  .extend({
+    metricType: z
+      .string()
+      .refine(
+        (value) => (Object.values(METRIC_TYPE) as string[]).includes(value),
+        { message: 'Unknown metric' },
+      )
+      .nullable()
+      .optional(),
   })
   .strict();
 

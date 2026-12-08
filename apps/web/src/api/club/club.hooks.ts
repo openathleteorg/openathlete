@@ -1,6 +1,7 @@
 import { athleteKeys } from '@/api/athlete/athlete.keys';
 import { coachKeys } from '@/api/coach/coach.keys';
 import { eventKeys } from '@/api/event/event.keys';
+import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import { useAuthContext } from '@/contexts/auth';
 import {
   QueryClient,
@@ -11,6 +12,7 @@ import {
 
 import {
   ClubJoinLinkKind,
+  ClubPlanCheckoutDto,
   CreateAthleteGroupDto,
   CreateClubDto,
   CreateClubSessionDto,
@@ -93,11 +95,56 @@ export const useUpdateClubMemberMutation = (clubId: number) =>
     }) => ClubAPI.updateMember(clubId, userId, { role }),
   );
 
+/**
+ * Follows or stops following an athlete of the club. The coach's count of
+ * athletes, and perhaps their trial, change with it.
+ */
+export const useClubFollowMutation = (clubId: number) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      athleteId,
+      follow,
+    }: {
+      athleteId: number;
+      follow: boolean;
+    }) =>
+      follow
+        ? ClubAPI.follow(clubId, athleteId)
+        : ClubAPI.unfollow(clubId, athleteId),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidateAfterClubChange(queryClient),
+        queryClient.invalidateQueries({ queryKey: subscriptionKeys.all }),
+      ]);
+    },
+  });
+};
+
 export const useRemoveClubMemberMutation = (clubId: number) =>
   useClubMutation((userId: number) => ClubAPI.removeMember(clubId, userId));
 
 export const useTransferClubMutation = (clubId: number) =>
   useClubMutation((userId: number) => ClubAPI.transfer(clubId, userId));
+
+/** The payment page of the Club plan; the app then leaves for Stripe */
+export const useClubPlanCheckoutMutation = (clubId: number) =>
+  useMutation({
+    mutationFn: (body: ClubPlanCheckoutDto) =>
+      ClubAPI.planCheckout(clubId, body),
+  });
+
+export const useClubPlanPortalMutation = (clubId: number) =>
+  useMutation({
+    mutationFn: (returnUrl: string) =>
+      ClubAPI.planPortal(clubId, { returnUrl }),
+  });
+
+export const useCancelClubPlanMutation = (clubId: number) =>
+  useClubMutation(() => ClubAPI.cancelPlan(clubId));
+
+export const useResumeClubPlanMutation = (clubId: number) =>
+  useClubMutation(() => ClubAPI.resumePlan(clubId));
 
 export const useClubJoinLinksQuery = (clubId: number, enabled: boolean) =>
   useQuery({

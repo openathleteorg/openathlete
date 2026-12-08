@@ -3,7 +3,14 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { McpScope } from '@openathlete/shared';
+import {
+  EXERCISE_SIDE,
+  McpScope,
+  WORKOUT_DURATION_TYPE,
+  WORKOUT_REPEAT_KIND,
+  mapWorkoutDtoToPrisma,
+  strengthSteps,
+} from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -14,6 +21,9 @@ import {
   DELETED_USER_ID,
   accountFixtureSql,
 } from 'src/modules/auth/services/account-deletion.fixture';
+import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
+import { CoachService } from 'src/modules/core/services/coach.service';
+import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
@@ -24,9 +34,14 @@ import { RecordService } from 'src/modules/core/services/record.service';
 import { StatisticsService } from 'src/modules/core/services/statistics.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
+import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
+import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
+import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { McpClientCategory } from '../auth/client-category';
 import { McpServerFactory } from './mcp-server.factory';
+import { WORKOUT_STEPS_INCLUDE } from './presenters';
 
 // An ESM package Jest cannot load, pulled in by the FIT import; unused here
 jest.mock('@garmin/fitsdk', () => ({}));
@@ -50,6 +65,7 @@ type ToolResult = {
 describe('MCP tools (PostgreSQL)', () => {
   let prisma: PrismaService;
   let factory: McpServerFactory;
+  let events: EventService;
   const athlete = {
     userId: DELETED_USER_ID,
     email: 'athlete@example.com',
@@ -61,7 +77,7 @@ describe('MCP tools (PostgreSQL)', () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
     const abilities = new CaslAbilityFactory();
-    const events = new EventService(
+    events = new EventService(
       prisma,
       abilities,
       new EventEmitter2(),
@@ -71,6 +87,8 @@ describe('MCP tools (PostgreSQL)', () => {
       {} as never,
     );
     const bulk = new EventBulkService(prisma, abilities, events);
+    const threads = new MessageThreadService(prisma);
+    const messages = new MessageService(prisma, threads);
     factory = new McpServerFactory(
       prisma,
       abilities,
@@ -88,6 +106,12 @@ describe('MCP tools (PostgreSQL)', () => {
         abilities,
         new TrainingLoadService(prisma, abilities),
       ),
+      new CustomExerciseService(prisma),
+      new CoachService(prisma, new TrainingLoadService(prisma, abilities)),
+      new CoachNoteService(prisma),
+      new EventCommentService(prisma, abilities, messages),
+      threads,
+      messages,
     );
   });
 
@@ -119,15 +143,16 @@ describe('MCP tools (PostgreSQL)', () => {
   async function connect(
     user: AuthUser,
     scopes: McpScope[] = ['read', 'write'],
+    client: McpClientCategory = 'claude',
   ) {
-    const server = factory.create({ user, scopes, grantId: 1 });
+    const server = factory.create({ user, scopes, grantId: 1, client });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);
-    const client = new Client({ name: 'test', version: '1.0.0' });
-    await client.connect(clientSide);
+    const mcpClient = new Client({ name: 'test', version: '1.0.0' });
+    await mcpClient.connect(clientSide);
     const call = async (name: string, args: Record<string, unknown> = {}) =>
-      (await client.callTool({ name, arguments: args })) as ToolResult;
-    return { client, call };
+      (await mcpClient.callTool({ name, arguments: args })) as ToolResult;
+    return { client: mcpClient, call };
   }
 
   const data = <T = Record<string, unknown>>(result: ToolResult) => {
@@ -173,6 +198,8 @@ describe('MCP tools (PostgreSQL)', () => {
           'delete_period',
           'log_metrics',
           'update_training_zone',
+          'save_coach_note',
+          'send_message',
         ].includes(tool.name),
       );
       // ChatGPT's app review requires every tool to say whether it destroys data
@@ -304,6 +331,67 @@ describe('MCP tools (PostgreSQL)', () => {
     }>(await call('get_capacities', { sport: 'RUNNING' }));
     expect(result.verticalSpeedBySlope).toEqual([]);
     expect(result.heartRateByOutput.unit).toBe('km/h');
+  });
+
+  it("keeps a race's place and links, and reads them in the calendar", async () => {
+    const { call } = await connect(athlete);
+    const [race] = data<{ items: { eventId: number }[] }>(
+      await call('plan_sessions', {
+        sessions: [
+          {
+            type: 'race',
+            date: '2026-11-15',
+            name: 'Lake trail',
+            sport: 'TRAIL_RUNNING',
+            location: 'Annecy',
+            links: [{ label: 'Website', url: 'https://example.com/race' }],
+          },
+        ],
+      }),
+    ).items;
+
+    const calendar = data<{ items: Record<string, unknown>[] }>(
+      await call('get_calendar', { from: '2026-11-15', to: '2026-11-15' }),
+    );
+    expect(calendar.items[0]).toMatchObject({
+      location: 'Annecy',
+      links: [{ label: 'Website', url: 'https://example.com/race' }],
+    });
+
+    await call('update_session', {
+      eventId: race.eventId,
+      links: [{ label: 'Results', url: 'https://example.com/results' }],
+    });
+    const stored = await prisma.eventCompetition.findFirstOrThrow({
+      where: { eventId: race.eventId },
+    });
+    expect(stored).toMatchObject({
+      locationName: 'Annecy',
+      links: [{ label: 'Results', url: 'https://example.com/results' }],
+    });
+
+    expect(
+      errorOf(
+        await call('update_session', {
+          eventId: race.eventId,
+          links: [{ label: 'Plain', url: 'http://example.com' }],
+        }),
+      ),
+    ).toContain('https');
+    expect(
+      errorOf(
+        await call('plan_sessions', {
+          sessions: [
+            {
+              date: '2026-11-10',
+              name: 'Easy',
+              sport: 'RUNNING',
+              location: 'Annecy',
+            },
+          ],
+        }),
+      ),
+    ).toContain('for races only');
   });
 
   it('saves nothing when one session is wrong, and says what is', async () => {
@@ -581,6 +669,950 @@ describe('MCP tools (PostgreSQL)', () => {
         .goalDuration;
     expect(await goalOf(byHand.eventId)).toBe(45 * 60);
     expect(await goalOf(following.eventId)).toBe(30 * 60);
+  });
+
+  it('reads a strength session, writes it back unchanged', async () => {
+    const { call } = await connect(athlete);
+    const squat = {
+      exerciseRef: 'c:barbell-full-squat',
+      name: 'Barbell full squat',
+      tempo: '3-1-X-0',
+      side: null,
+      notes: null,
+    };
+    const steps = strengthSteps([
+      {
+        kind: 'exercise',
+        exercise: {
+          ...squat,
+          sets: [1, 2, 3].map(() => ({
+            work: { type: WORKOUT_DURATION_TYPE.REPS as const, value: 5 },
+            load: 61.2349,
+            rpe: 8,
+            rest: 90,
+          })),
+        },
+      },
+      {
+        kind: 'group',
+        group: WORKOUT_REPEAT_KIND.EMOM,
+        name: 'Finisher',
+        rounds: 8,
+        intervalSeconds: 60,
+        timeCapSeconds: null,
+        roundRest: null,
+        exercises: ['c:burpee', 'c:pull-up'].map((ref) => ({
+          ...squat,
+          exerciseRef: ref,
+          tempo: null,
+          side: EXERCISE_SIDE.EACH,
+          sets: [
+            {
+              work: { type: WORKOUT_DURATION_TYPE.REPS as const, value: 6 },
+              load: null,
+              rpe: null,
+              rest: null,
+            },
+          ],
+        })),
+      },
+      // A pyramid: sets that differ, each with its rest
+      {
+        kind: 'exercise',
+        exercise: {
+          ...squat,
+          exerciseRef: 'c:barbell-bench-press',
+          name: 'Bench press',
+          tempo: null,
+          sets: [
+            [10, 60],
+            [8, 70],
+            [6, 80],
+          ].map(([value, load]) => ({
+            work: { type: WORKOUT_DURATION_TYPE.REPS as const, value },
+            load,
+            rpe: null,
+            rest: 120,
+          })),
+        },
+      },
+      // A superset with a rest between its exercises and between rounds
+      {
+        kind: 'group',
+        group: WORKOUT_REPEAT_KIND.SUPERSET,
+        name: null,
+        rounds: 4,
+        intervalSeconds: null,
+        timeCapSeconds: null,
+        roundRest: 60,
+        exercises: [
+          ['c:pull-up', 8, 15],
+          ['c:push-up', 15, null],
+        ].map(([ref, value, rest]) => ({
+          ...squat,
+          exerciseRef: ref as string,
+          tempo: null,
+          sets: [
+            {
+              work: {
+                type: WORKOUT_DURATION_TYPE.REPS as const,
+                value: value as number,
+              },
+              load: null,
+              rpe: null,
+              rest: rest as number | null,
+            },
+          ],
+        })),
+      },
+    ]);
+    const { eventId } = await prisma.event.create({
+      data: {
+        name: 'Strength',
+        type: 'TRAINING',
+        startDate: new Date('2026-10-12T16:00:00Z'),
+        endDate: new Date('2026-10-12T17:00:00Z'),
+        athleteId: DELETED_ATHLETE_ID,
+        training: {
+          create: {
+            sport: 'STRENGTH',
+            workout: { create: mapWorkoutDtoToPrisma({ steps }) },
+          },
+        },
+      },
+    });
+    // Without ids, targets in no set order: what is stored, not where
+    const rowsOf = async () => {
+      const { workout } = await prisma.eventTraining.findUniqueOrThrow({
+        where: { eventId },
+        select: { workout: { include: WORKOUT_STEPS_INCLUDE } },
+      });
+      const clean = (value: unknown, key = ''): unknown => {
+        if (Array.isArray(value)) {
+          const items = value.map((entry) => clean(entry));
+          // Steps keep their order; targets have none
+          return key === 'targets'
+            ? items.sort((a, b) =>
+                JSON.stringify(a).localeCompare(JSON.stringify(b)),
+              )
+            : items;
+        }
+        if (value && typeof value === 'object' && !(value instanceof Date)) {
+          return Object.fromEntries(
+            Object.entries(value)
+              .filter(([name]) => !/Id$|^(createdAt|updatedAt)$/.test(name))
+              .map(([name, entry]) => [name, clean(entry, name)]),
+          );
+        }
+        return value;
+      };
+      return clean(workout?.steps);
+    };
+    const before = await rowsOf();
+
+    const { workoutSteps } = data<{ workoutSteps: unknown[] }>(
+      await call('get_session', { eventId }),
+    );
+    expect(workoutSteps.map((item) => (item as { kind: string }).kind)).toEqual(
+      ['exercise', 'group', 'exercise', 'group'],
+    );
+    data(await call('update_session', { eventId, workoutSteps }));
+
+    expect(await rowsOf()).toEqual(before);
+  });
+
+  /** Custom exercises of the athlete, their coach and a stranger */
+  async function customExercises() {
+    const make = async (userId: number, name: string) =>
+      `u:${
+        (
+          await prisma.customExercise.create({
+            data: { name, userId, bodyPart: 'chest', instructions: 'Press' },
+          })
+        ).customExerciseId
+      }`;
+    return {
+      own: await make(DELETED_USER_ID, 'Own press'),
+      coachs: await make(COACH_USER_ID, 'Coach press'),
+      strangers: await make(STRANGER_USER_ID, 'Stranger press'),
+    };
+  }
+
+  /** What a session stores for its exercises: ref and name of each step */
+  async function storedExercises(eventId: number) {
+    const { workout } = await prisma.eventTraining.findUniqueOrThrow({
+      where: { eventId },
+      select: { workout: { include: WORKOUT_STEPS_INCLUDE } },
+    });
+    return (workout?.steps ?? []).map((step) => [step.exerciseRef, step.name]);
+  }
+
+  const set = { work: { type: 'REPS', value: 5 } };
+  const strength = (...refs: string[]) =>
+    refs.map((exerciseRef) => ({
+      kind: 'exercise',
+      exercise: { exerciseRef, sets: [set] },
+    }));
+
+  it('lists the exercise library to read-only agents, with the custom exercises they may read', async () => {
+    const mine = await customExercises();
+    const reader = await connect(athlete, ['read']);
+    const tools = (await reader.client.listTools()).tools;
+    for (const name of ['list_exercises', 'get_exercise']) {
+      expect(
+        tools.find((tool) => tool.name === name)?.annotations,
+      ).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    }
+
+    const listed = data<{
+      count: number;
+      exercises: { exerciseRef: string; name: string; custom?: boolean }[];
+    }>(await reader.call('list_exercises', { query: 'press', limit: 100 }));
+    const custom = listed.exercises.filter((exercise) => exercise.custom);
+    expect(custom.map((exercise) => exercise.exerciseRef).sort()).toEqual(
+      [mine.own, mine.coachs].sort(),
+    );
+    // Custom exercises come first, then the catalog
+    expect(listed.exercises.slice(0, 2).every((entry) => entry.custom)).toBe(
+      true,
+    );
+    expect(listed.exercises.map((entry) => entry.exerciseRef)).not.toContain(
+      mine.strangers,
+    );
+    expect(listed.count).toBeGreaterThan(2);
+
+    const coach = await connect(
+      {
+        userId: COACH_USER_ID,
+        email: 'coach@example.com',
+        athlete: { athleteId: COACH_ATHLETE_ID },
+        coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+      } as AuthUser,
+      ['read'],
+    );
+    const coachList = data<{ exercises: { exerciseRef: string }[] }>(
+      await coach.call('list_exercises', { query: 'press', limit: 100 }),
+    );
+    const seen = coachList.exercises.map((entry) => entry.exerciseRef);
+    expect(seen).toEqual(expect.arrayContaining([mine.own, mine.coachs]));
+    expect(seen).not.toContain(mine.strangers);
+
+    const detail = data<Record<string, unknown>>(
+      await reader.call('get_exercise', { exerciseRef: mine.coachs }),
+    );
+    expect(detail).toMatchObject({
+      name: 'Coach press',
+      instructions: 'Press',
+      custom: true,
+    });
+    expect(
+      errorOf(
+        await reader.call('get_exercise', { exerciseRef: mine.strangers }),
+      ),
+    ).toBe(
+      `unknown exerciseRef "${mine.strangers}": use list_exercises for valid refs`,
+    );
+    expect(
+      data(await reader.call('get_exercise', { exerciseRef: 'c:burpee' })),
+    ).toMatchObject({ name: 'Burpee' });
+  });
+
+  it('does not share custom exercises between two athletes of one coach', async () => {
+    const SIBLING_USER_ID = 1004;
+    const SIBLING_ATHLETE_ID = 2004;
+    // The fixture links both ways (the athlete also "coaches" their coach):
+    // keep one row, coach -> athlete, so that each half of the lookup is
+    // needed to see the other's exercises
+    await prisma.coachAthlete.deleteMany({
+      where: { userId: DELETED_USER_ID },
+    });
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO "user" (user_id, email, password, first_name, last_name, updated_at) VALUES (${SIBLING_USER_ID}, 'sibling@example.com', 'x', 'Sib', 'Ling', now())`,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (${SIBLING_ATHLETE_ID}, ${SIBLING_USER_ID}, now())`,
+    );
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (${COACH_USER_ID}, ${SIBLING_ATHLETE_ID}, now())`,
+    );
+    const mine = await customExercises();
+    const siblings = `u:${
+      (
+        await prisma.customExercise.create({
+          data: {
+            name: 'Sibling press',
+            userId: SIBLING_USER_ID,
+            bodyPart: 'chest',
+            instructions: 'Press',
+          },
+        })
+      ).customExerciseId
+    }`;
+
+    const refsOf = async (user: AuthUser) => {
+      const { call } = await connect(user, ['read']);
+      return data<{ exercises: { exerciseRef: string }[] }>(
+        await call('list_exercises', { query: 'press', limit: 100 }),
+      ).exercises.map((entry) => entry.exerciseRef);
+    };
+
+    // The athlete reads their coach's, not their coach's other athlete's
+    const asAthlete = await refsOf(athlete);
+    expect(asAthlete).toEqual(expect.arrayContaining([mine.own, mine.coachs]));
+    expect(asAthlete).not.toContain(siblings);
+    expect(asAthlete).not.toContain(mine.strangers);
+
+    const reader = await connect(athlete, ['read']);
+    expect(
+      errorOf(await reader.call('get_exercise', { exerciseRef: siblings })),
+    ).toBe(
+      `unknown exerciseRef "${siblings}": use list_exercises for valid refs`,
+    );
+
+    const writer = await connect(athlete);
+    const before = await prisma.event.count();
+    expect(
+      errorOf(
+        await writer.call('plan_sessions', {
+          sessions: [
+            {
+              date: '2026-10-27',
+              name: 'Press',
+              sport: 'STRENGTH',
+              workoutSteps: strength(siblings),
+            },
+          ],
+        }),
+      ),
+    ).toContain(`unknown exerciseRef "${siblings}"`);
+    expect(await prisma.event.count()).toBe(before);
+
+    // The coach reads their own athletes': both
+    const asCoach = await refsOf({
+      userId: COACH_USER_ID,
+      email: 'coach@example.com',
+      athlete: { athleteId: COACH_ATHLETE_ID },
+      coachAthletes: [
+        { athleteId: DELETED_ATHLETE_ID },
+        { athleteId: SIBLING_ATHLETE_ID },
+      ],
+    } as AuthUser);
+    expect(asCoach).toEqual(
+      expect.arrayContaining([mine.own, mine.coachs, siblings]),
+    );
+    expect(asCoach).not.toContain(mine.strangers);
+  });
+
+  it('refuses an empty exerciseRef, saving and changing nothing', async () => {
+    const { call } = await connect(athlete);
+    const refused = async (promise: Promise<ToolResult>) => {
+      // Refused by the input schema: an error result, or a protocol error
+      const result = await promise.catch(() => undefined);
+      if (result) expect(result.isError).toBe(true);
+    };
+
+    const before = await prisma.event.count();
+    await refused(
+      call('plan_sessions', {
+        sessions: [
+          {
+            date: '2026-10-27',
+            name: 'Empty',
+            sport: 'STRENGTH',
+            workoutSteps: strength(''),
+          },
+        ],
+      }),
+    );
+    expect(await prisma.event.count()).toBe(before);
+
+    const planned = data<{ items: { eventId: number }[] }>(
+      await call('plan_sessions', {
+        sessions: [
+          {
+            date: '2026-10-27',
+            name: 'Strength',
+            sport: 'STRENGTH',
+            workoutSteps: strength('c:burpee'),
+          },
+        ],
+      }),
+    );
+    const { eventId } = planned.items[0];
+    const stored = await storedExercises(eventId);
+    await refused(
+      call('update_session', { eventId, workoutSteps: strength('') }),
+    );
+    await refused(
+      call('update_session', {
+        eventId,
+        workoutSteps: [{ kind: 'work', reps: 5, exerciseRef: '' }],
+      }),
+    );
+    expect(await storedExercises(eventId)).toEqual(stored);
+    expect(await prisma.event.count()).toBe(before + 1);
+  });
+
+  it('reports a bad zone and a bad exercise together, and loads custom exercises once', async () => {
+    const { own } = await customExercises();
+    const list = jest.spyOn(CustomExerciseService.prototype, 'list');
+    try {
+      const { call } = await connect(athlete);
+      const before = await prisma.event.count();
+      const message = errorOf(
+        await call('plan_sessions', {
+          sessions: [
+            {
+              date: '2026-10-27',
+              name: 'Both wrong',
+              sport: 'STRENGTH',
+              workoutSteps: [
+                {
+                  kind: 'work',
+                  durationSeconds: 60,
+                  targets: [{ type: 'zone', zoneId: 999999 }],
+                },
+                ...strength('c:back-squatt'),
+              ],
+            },
+            {
+              date: '2026-10-28',
+              name: 'Fine',
+              sport: 'STRENGTH',
+              workoutSteps: strength(own),
+            },
+            {
+              date: '2026-10-29',
+              name: 'Fine too',
+              sport: 'STRENGTH',
+              workoutSteps: strength(own, 'u:98765'),
+            },
+          ],
+        }),
+      );
+      expect(message).toContain(
+        'sessions[0]: zone 999999 is not one of the athlete',
+      );
+      expect(message).toContain(
+        'sessions[0]: unknown exerciseRef "c:back-squatt"',
+      );
+      expect(message).toContain('sessions[2]: unknown exerciseRef "u:98765"');
+      expect(message).not.toContain('sessions[1]');
+      expect(await prisma.event.count()).toBe(before);
+      expect(list).toHaveBeenCalledTimes(1);
+    } finally {
+      list.mockRestore();
+    }
+  });
+
+  it('names flat steps that have a ref', async () => {
+    const { call } = await connect(athlete);
+    const planned = data<{ items: { eventId: number }[] }>(
+      await call('plan_sessions', {
+        sessions: [
+          {
+            date: '2026-10-27',
+            name: 'Flat',
+            sport: 'STRENGTH',
+            workoutSteps: [{ kind: 'work', reps: 5, exerciseRef: 'c:burpee' }],
+          },
+        ],
+      }),
+    );
+    expect(await storedExercises(planned.items[0].eventId)).toEqual([
+      ['c:burpee', 'Burpee'],
+    ]);
+  });
+
+  it('refuses unknown exercises when planning, saving nothing', async () => {
+    const { strangers } = await customExercises();
+    const { call } = await connect(athlete);
+    const before = await prisma.event.count();
+    const message = errorOf(
+      await call('plan_sessions', {
+        sessions: [
+          { date: '2026-10-27', name: 'Fine', sport: 'STRENGTH' },
+          {
+            date: '2026-10-28',
+            name: 'Typo',
+            sport: 'STRENGTH',
+            workoutSteps: strength('c:burpee', 'c:back-squatt', strangers),
+          },
+        ],
+      }),
+    );
+    expect(message).toContain(
+      `sessions[1]: unknown exerciseRef "c:back-squatt", "${strangers}": use list_exercises for valid refs`,
+    );
+    expect(message).toContain('Nothing was saved');
+    expect(await prisma.event.count()).toBe(before);
+  });
+
+  it('fills exercise names from the catalog and custom exercises, and keeps a given one', async () => {
+    const { own } = await customExercises();
+    const { call } = await connect(athlete);
+    const planned = data<{ items: { eventId: number }[] }>(
+      await call('plan_sessions', {
+        sessions: [
+          {
+            date: '2026-10-27',
+            name: 'Strength',
+            sport: 'STRENGTH',
+            workoutSteps: [
+              ...strength('c:burpee', own),
+              {
+                kind: 'exercise',
+                exercise: {
+                  exerciseRef: 'c:pull-up',
+                  name: 'Strict pull-up',
+                  sets: [set],
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(await storedExercises(planned.items[0].eventId)).toEqual([
+      ['c:burpee', 'Burpee'],
+      [own, 'Own press'],
+      ['c:pull-up', 'Strict pull-up'],
+    ]);
+  });
+
+  it('keeps exercises a session already stores when it is changed, but no new unknown ones', async () => {
+    const { strangers } = await customExercises();
+    // Planned when this exercise still existed, or written by another coach
+    const gone = 'u:98765';
+    const steps = strengthSteps(
+      [gone, strangers].map((exerciseRef) => ({
+        kind: 'exercise' as const,
+        exercise: {
+          exerciseRef,
+          name: 'Kept name',
+          sets: [
+            {
+              work: { type: WORKOUT_DURATION_TYPE.REPS as const, value: 5 },
+              load: null,
+              rpe: null,
+              rest: null,
+            },
+          ],
+          tempo: null,
+          side: null,
+          notes: null,
+        },
+      })),
+    );
+    const { eventId } = await prisma.event.create({
+      data: {
+        name: 'Strength',
+        type: 'TRAINING',
+        startDate: new Date('2026-10-12T16:00:00Z'),
+        endDate: new Date('2026-10-12T17:00:00Z'),
+        athleteId: DELETED_ATHLETE_ID,
+        training: {
+          create: {
+            sport: 'STRENGTH',
+            workout: { create: mapWorkoutDtoToPrisma({ steps }) },
+          },
+        },
+      },
+    });
+    const { call } = await connect(athlete);
+    const { workoutSteps } = data<{ workoutSteps: unknown[] }>(
+      await call('get_session', { eventId }),
+    );
+    data(await call('update_session', { eventId, workoutSteps }));
+    expect(await storedExercises(eventId)).toEqual([
+      [gone, 'Kept name'],
+      [strangers, 'Kept name'],
+    ]);
+
+    expect(
+      errorOf(
+        await call('update_session', {
+          eventId,
+          workoutSteps: strength(gone, 'u:98766'),
+        }),
+      ),
+    ).toBe('unknown exerciseRef "u:98766": use list_exercises for valid refs');
+    expect(await storedExercises(eventId)).toHaveLength(2);
+
+    // A kept ref sent without a name keeps the name stored, not "u:98765"
+    data(
+      await call('update_session', { eventId, workoutSteps: strength(gone) }),
+    );
+    expect(await storedExercises(eventId)).toEqual([[gone, 'Kept name']]);
+
+    // The same on a flat step and on the child of a repeat, which have no
+    // name to fall back on but the one stored
+    data(
+      await call('update_session', {
+        eventId,
+        workoutSteps: [
+          { kind: 'work', reps: 5, exerciseRef: gone },
+          {
+            kind: 'repeat',
+            times: 2,
+            steps: [{ kind: 'work', reps: 5, exerciseRef: gone }],
+          },
+        ],
+      }),
+    );
+    const { workout } = await prisma.eventTraining.findUniqueOrThrow({
+      where: { eventId },
+      select: { workout: { include: WORKOUT_STEPS_INCLUDE } },
+    });
+    const [flat, repeat] = workout?.steps ?? [];
+    expect([flat.exerciseRef, flat.name]).toEqual([gone, 'Kept name']);
+    expect(
+      repeat.repeatBlock?.childSteps.map((child) => [
+        child.exerciseRef,
+        child.name,
+      ]),
+    ).toEqual([[gone, 'Kept name']]);
+  });
+
+  it('still lets the app and REST store a well-formed ref the catalog lacks', async () => {
+    const created = await events.createEvent(athlete, {
+      type: 'TRAINING',
+      name: 'Strength',
+      sport: 'STRENGTH',
+      description: '',
+      startDate: new Date('2026-10-12T16:00:00Z'),
+      endDate: new Date('2026-10-12T17:00:00Z'),
+      athleteId: DELETED_ATHLETE_ID,
+      workout: {
+        steps: [
+          {
+            stepType: 'INTERVAL_ACTIVE',
+            name: 'Mystery',
+            exerciseRef: 'c:no-such-exercise',
+            durationType: 'REPS',
+            durationValue: 5,
+            targets: [],
+          },
+        ],
+      },
+    } as never);
+    expect(await storedExercises(created.eventId)).toEqual([
+      ['c:no-such-exercise', 'Mystery'],
+    ]);
+  });
+
+  describe('without health data, for ChatGPT', () => {
+    const HEALTH_WORDS = /illness|injur|symptom|pain|fever|hooper|soreness/i;
+
+    beforeEach(async () => {
+      await prisma.athleteInjury.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          location: 'Left knee',
+          painScore: 6,
+          context: 'Pain on descents',
+          status: 'STABLE',
+        },
+      });
+      await prisma.athleteMetric.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          type: 'HOOPER_INDEX',
+          date: new Date('2026-10-01'),
+          value: 14,
+        },
+      });
+      const claude = await connect(athlete);
+      data(
+        await claude.call('create_period', {
+          kind: 'illness',
+          startDate: '2030-03-02',
+          endDate: '2030-03-08',
+          name: 'Flu',
+          description: 'Fever and aches',
+        }),
+      );
+    });
+
+    it('shows ChatGPT no illness, injury or pain', async () => {
+      const { client, call } = await connect(athlete, undefined, 'chatgpt');
+
+      const tools = (await client.listTools()).tools;
+      expect(tools.map((tool) => tool.name)).not.toContain(
+        'get_questionnaire_answers',
+      );
+      expect(tools.map((tool) => tool.name)).not.toContain('get_messages');
+      for (const tool of tools) {
+        expect([tool.name, JSON.stringify(tool)]).not.toEqual([
+          tool.name,
+          expect.stringMatching(HEALTH_WORDS),
+        ]);
+      }
+      const prompts = (await client.listPrompts()).prompts;
+      expect(prompts.map((prompt) => prompt.name)).not.toContain('adapt_plan');
+      expect(JSON.stringify(prompts)).not.toMatch(HEALTH_WORDS);
+      expect(client.getInstructions()).not.toMatch(HEALTH_WORDS);
+
+      const context = data<{
+        injuries?: unknown;
+        metrics: { type: string }[];
+        periods: unknown[];
+      }>(await call('get_athlete_context'));
+      expect(context).not.toHaveProperty('injuries');
+      expect(context.metrics.map((metric) => metric.type)).not.toContain(
+        'HOOPER_INDEX',
+      );
+      const hidden = {
+        periodId: expect.any(Number),
+        kind: 'unavailable',
+        startDate: '2030-03-02',
+        endDate: '2030-03-08',
+        color: expect.any(String),
+      };
+      expect(context.periods).toEqual([hidden]);
+
+      const calendar = data<{ periods: unknown[] }>(
+        await call('get_calendar', { from: '2030-03-01', to: '2030-03-31' }),
+      );
+      expect(calendar.periods).toEqual([hidden]);
+      expect(
+        (await call('get_metrics', { types: ['HOOPER_INDEX'] })).isError,
+      ).toBe(true);
+
+      expect(
+        errorOf(
+          await call('create_period', {
+            kind: 'injury',
+            startDate: '2030-04-01',
+            endDate: '2030-04-02',
+          }),
+        ),
+      ).toMatch(/kind/);
+      const unavailable = data<{ periodId: number }>(
+        await call('create_period', {
+          kind: 'unavailable',
+          startDate: '2030-04-01',
+          endDate: '2030-04-02',
+        }),
+      );
+      expect(unavailable).toMatchObject({
+        name: 'Unavailable',
+        kind: 'unavailable',
+      });
+      const stored = await prisma.cycle.findUniqueOrThrow({
+        where: { cycleId: unavailable.periodId },
+      });
+      expect(stored.kind).toBe('UNAVAILABLE');
+      // Changing an illness keeps it hidden
+      const updated = data(
+        await call('update_period', {
+          periodId: (context.periods[0] as { periodId: number }).periodId,
+          endDate: '2030-03-05',
+        }),
+      );
+      expect(updated).not.toHaveProperty('name');
+      expect(updated).not.toHaveProperty('description');
+      expect(updated).toMatchObject({ kind: 'unavailable' });
+    });
+
+    it('shows Claude everything, as before', async () => {
+      const { client, call } = await connect(athlete);
+      expect(
+        (await client.listTools()).tools.map((tool) => tool.name),
+      ).toContain('get_questionnaire_answers');
+      expect(
+        (await client.listPrompts()).prompts.map((prompt) => prompt.name),
+      ).toContain('adapt_plan');
+      expect(client.getInstructions()).toContain('Illness, injury or travel');
+
+      const context = data<{
+        injuries: { location: string; painScore: number }[];
+        metrics: { type: string }[];
+        periods: unknown[];
+      }>(await call('get_athlete_context'));
+      expect(context.injuries).toContainEqual(
+        expect.objectContaining({ location: 'Left knee', painScore: 6 }),
+      );
+      expect(context.metrics.map((metric) => metric.type)).toContain(
+        'HOOPER_INDEX',
+      );
+      expect(context.periods).toEqual([
+        expect.objectContaining({
+          name: 'Flu',
+          kind: 'illness',
+          description: 'Fever and aches',
+        }),
+      ]);
+    });
+  });
+
+  it('lets a coach see their athletes, keep notes and write to them', async () => {
+    await prisma.athleteInjury.create({
+      data: {
+        athleteId: COACH_ATHLETE_ID,
+        location: 'Right knee',
+        painScore: 5,
+        context: 'Running',
+        status: 'STABLE',
+      },
+    });
+    const { call } = await connect(athlete);
+
+    const overview = data<{
+      athletes: { athleteId: number; alerts: string[] }[];
+    }>(await call('get_athletes_overview'));
+    expect(overview.athletes).toEqual([
+      expect.objectContaining({
+        athleteId: COACH_ATHLETE_ID,
+        alerts: expect.arrayContaining([
+          'pain reported: Right knee, 5/10',
+          'no activity recorded yet',
+        ]),
+      }),
+    ]);
+    const chatgpt = await connect(athlete, undefined, 'chatgpt');
+    expect(
+      JSON.stringify(data(await chatgpt.call('get_athletes_overview'))),
+    ).not.toMatch(/pain|knee/i);
+
+    // Notes: private, on athletes the user reaches only
+    const note = data<{ coachNoteId: number }>(
+      await call('save_coach_note', {
+        athleteId: COACH_ATHLETE_ID,
+        title: 'Threshold',
+        content: 'Prefers threshold on Tuesdays',
+      }),
+    );
+    data(
+      await call('save_coach_note', {
+        coachNoteId: note.coachNoteId,
+        pinned: true,
+      }),
+    );
+    // Pinned first, before the fixture's own note
+    const { notes } = data<{ notes: unknown[] }>(
+      await call('get_coach_notes', { athleteId: COACH_ATHLETE_ID }),
+    );
+    expect(notes[0]).toMatchObject({
+      title: 'Threshold',
+      content: 'Prefers threshold on Tuesdays',
+      pinned: true,
+      athleteId: COACH_ATHLETE_ID,
+    });
+    expect(errorOf(await call('save_coach_note', { content: 'x' }))).toMatch(
+      /title/,
+    );
+    expect(
+      errorOf(
+        await call('save_coach_note', {
+          athleteId: STRANGER_ATHLETE_ID,
+          title: 'Spy',
+        }),
+      ),
+    ).toMatch(/No access/);
+
+    // Messages: one conversation, kept; comments on a session
+    data(
+      await call('send_message', { athleteId: COACH_ATHLETE_ID, text: 'Hi' }),
+    );
+    data(
+      await call('send_message', {
+        athleteId: COACH_ATHLETE_ID,
+        text: 'Bravo',
+      }),
+    );
+    // Into the conversation the fixture already holds, not a new one
+    const direct = await prisma.messageThread.findMany({
+      where: { eventActivityId: null },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+    });
+    expect(direct).toHaveLength(1);
+    expect(direct[0].messages.map((message) => message.content)).toEqual([
+      'Nice run',
+      'Thanks',
+      'Hi',
+      'Bravo',
+    ]);
+    const planned = data<{ items: { eventId: number }[] }>(
+      await call('plan_sessions', {
+        athleteId: COACH_ATHLETE_ID,
+        sessions: [{ date: '2030-05-02', name: 'Easy run', sport: 'RUNNING' }],
+      }),
+    ).items[0];
+    data(
+      await call('send_message', {
+        eventId: planned.eventId,
+        text: 'Keep it easy',
+      }),
+    );
+    const all = data<{
+      messages: { text: string; fromYou: boolean; eventId?: number }[];
+    }>(await call('get_messages', { athleteId: COACH_ATHLETE_ID }));
+    expect(all.messages.map((message) => message.text)).toEqual([
+      'Nice run',
+      'Thanks',
+      'Hi',
+      'Bravo',
+      'Keep it easy',
+    ]);
+    expect(all.messages[0].fromYou).toBe(false);
+    expect(all.messages[4]).toMatchObject({
+      fromYou: true,
+      eventId: planned.eventId,
+    });
+    const comments = data<{ messages: unknown[] }>(
+      await call('get_messages', { eventId: planned.eventId }),
+    );
+    expect(comments.messages).toHaveLength(1);
+
+    expect(
+      errorOf(
+        await call('send_message', {
+          athleteId: STRANGER_ATHLETE_ID,
+          text: 'Hello',
+        }),
+      ),
+    ).toMatch(/No access/);
+    expect(errorOf(await call('send_message', { text: 'Coach?' }))).toMatch(
+      /eventId/,
+    );
+  });
+
+  it("lists the templates of the clubs its user coaches in, not others'", async () => {
+    const template = async (name: string, clubId: number | null) =>
+      prisma.eventTemplate.create({
+        data: {
+          user: { connect: { userId: COACH_USER_ID } },
+          ...(clubId && { club: { connect: { clubId } } }),
+          event: {
+            create: {
+              name,
+              type: 'TRAINING',
+              startDate: new Date('2030-01-01T12:00:00Z'),
+              endDate: new Date('2030-01-01T13:00:00Z'),
+              training: { create: { sport: 'RUNNING' } },
+            },
+          },
+        },
+      });
+    const mine = await prisma.club.create({ data: { name: 'Mine' } });
+    const other = await prisma.club.create({ data: { name: 'Other' } });
+    await template('Club intervals', mine.clubId);
+    await template('Other club', other.clubId);
+    await template('Personal of the coach', null);
+    const { call } = await connect({
+      ...athlete,
+      clubMemberships: [{ clubId: mine.clubId, role: 'ASSISTANT' }],
+    } as AuthUser);
+    const { templates } = data<{
+      templates: { name: string; club?: string }[];
+    }>(await call('list_workout_templates'));
+    const names = templates.map((entry) => entry.name);
+    expect(templates).toContainEqual(
+      expect.objectContaining({ name: 'Club intervals', club: 'Mine' }),
+    );
+    expect(names).not.toContain('Other club');
+    expect(names).not.toContain('Personal of the coach');
   });
 
   it('records an illness and lists the sessions to adapt', async () => {

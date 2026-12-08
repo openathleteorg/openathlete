@@ -1,18 +1,30 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { ClubRole } from '@openathlete/database';
+import {
+  ClubRole,
+  ClubSubscription,
+  SubscriptionStatus,
+} from '@openathlete/database';
 import {
   ApiEnvSchemaType,
+  CLUB_MEMBER_LIMIT_ERROR,
+  ClubDetailDto,
+  ClubMemberKind,
+  ClubPlan,
   FEATURE_LOCKED_ERROR,
   Feature,
   FeatureAccessDto,
   FeatureAccessMap,
   FeatureName,
   FeaturePerks,
+  clubHasRoom,
+  clubLimits,
   featureAccess,
   featureAccessMap,
 } from '@openathlete/shared';
+
+import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { StripeService } from './stripe.service';
@@ -25,6 +37,28 @@ export interface FeatureContext {
 
 const NO_PERKS: FeaturePerks = { supporterPerks: false, coachTools: false };
 
+/** The database, or a transaction of it */
+type ClubReader = Pick<PrismaService, 'clubSubscription' | 'clubMember'>;
+
+/**
+ * Whether a Club plan runs: Stripe says so by its status; a plan granted
+ * by hand (bank transfer) runs until its date.
+ */
+export function clubPlanRuns(
+  plan: Pick<
+    ClubSubscription,
+    'status' | 'currentPeriodEnd' | 'stripeSubscriptionId'
+  >,
+  now: Date,
+): boolean {
+  const running =
+    plan.status === SubscriptionStatus.active ||
+    plan.status === SubscriptionStatus.trialing;
+  if (!running) return false;
+  if (plan.stripeSubscriptionId) return true;
+  return plan.currentPeriodEnd === null || plan.currentPeriodEnd > now;
+}
+
 @Injectable()
 export class FeatureAccessService {
   constructor(
@@ -32,6 +66,7 @@ export class FeatureAccessService {
     private readonly stripeService: StripeService,
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   /**
@@ -53,20 +88,23 @@ export class FeatureAccessService {
   }
 
   /**
-   * A club's rights come from its owner: a Supporter owner gives the
-   * club's staff the coach tools, in the club.
+   * A club's staff has the coach tools, in the club, when its owner has
+   * them (Coach, Coach Pro, a trial, or a subscription from before they
+   * were sold) or when the club has the Club plan. A Supporter owner does
+   * not give them: for the price of Supporter, a club would otherwise
+   * coach without limit.
    */
   async clubPerks(clubId: number): Promise<FeaturePerks> {
     const owner = await this.prisma.clubMember.findFirst({
       where: { clubId, role: ClubRole.OWNER },
       select: { userId: true },
     });
-    if (!owner) return NO_PERKS;
-    const perks = await this.perksOf(owner.userId);
-    return {
-      supporterPerks: perks.supporterPerks,
-      coachTools: perks.coachTools || perks.supporterPerks,
-    };
+    const perks = owner ? await this.perksOf(owner.userId) : NO_PERKS;
+    // The Club plan gives the staff the coach tools, whoever owns the club
+    if (!perks.coachTools && (await this.clubPlan(clubId)) === 'club') {
+      return { ...perks, coachTools: true };
+    }
+    return perks;
   }
 
   private async perksIn(
@@ -117,9 +155,9 @@ export class FeatureAccessService {
 
   /**
    * A coach tool the user may use on these athletes: with their own rights,
-   * or for athletes they reach only through clubs whose owner is a
-   * Supporter. Without athletes (a whole dashboard): their own rights, or
-   * staff of such a club.
+   * or for athletes they reach only through clubs whose owner has the coach
+   * tools. Without athletes (a whole dashboard): their own rights, or staff
+   * of such a club.
    */
   async canAsCoach(
     userId: number,
@@ -187,28 +225,107 @@ export class FeatureAccessService {
     }
   }
 
-  /**
-   * Whether a club may grow: new members, invitations, join links and
-   * sessions need a Supporter owner. What the club has keeps running.
-   */
-  async clubIsOpen(clubId: number): Promise<boolean> {
-    if (!this.stripeService.billingEnabled) return true;
-    return (await this.clubPerks(clubId)).supporterPerks;
+  /** The plan a club runs on: its own Club plan, or free within its limits */
+  async clubPlan(
+    clubId: number,
+    client: ClubReader = this.prisma,
+  ): Promise<ClubPlan> {
+    const plan = await client.clubSubscription.findUnique({
+      where: { clubId },
+    });
+    return plan && clubPlanRuns(plan, new Date()) ? 'club' : 'free';
   }
 
-  /** clubIsOpen, or the 403 the app turns into the Clubs paywall */
-  async assertClubOpen(clubId: number): Promise<void> {
-    if (!(await this.clubIsOpen(clubId))) {
-      throw featureLockedException(Feature.CLUBS);
-    }
+  /**
+   * The club's members against the limits of its plan; null without
+   * billing, where nothing is limited.
+   */
+  async clubCapacity(
+    clubId: number,
+    client: ClubReader = this.prisma,
+  ): Promise<ClubDetailDto['capacity']> {
+    if (!this.stripeService.billingEnabled) return null;
+    const [plan, athletes, staff] = await Promise.all([
+      this.clubPlan(clubId, client),
+      client.clubMember.count({ where: { clubId, role: ClubRole.ATHLETE } }),
+      client.clubMember.count({
+        where: { clubId, role: { not: ClubRole.ATHLETE } },
+      }),
+    ]);
+    const limits = clubLimits(plan);
+    return {
+      plan,
+      athletes,
+      maxAthletes: limits.athlete,
+      staff,
+      maxStaff: limits.staff,
+    };
+  }
+
+  /**
+   * Whether the club may take one more member of a kind. A club is never
+   * closed: over its limits it keeps everyone and everything it runs, and
+   * only a new member is refused.
+   */
+  async clubHasRoom(
+    clubId: number,
+    kind: ClubMemberKind,
+    client: ClubReader = this.prisma,
+  ): Promise<boolean> {
+    const capacity = await this.clubCapacity(clubId, client);
+    if (!capacity) return true;
+    return clubHasRoom(
+      capacity.plan,
+      kind,
+      kind === 'athlete' ? capacity.athletes : capacity.staff,
+    );
+  }
+
+  /** clubHasRoom, or the 403 the app turns into "Move to Club" */
+  async assertClubHasRoom(
+    clubId: number,
+    kind: ClubMemberKind,
+    client: ClubReader = this.prisma,
+  ): Promise<void> {
+    const capacity = await this.clubCapacity(clubId, client);
+    if (!capacity) return;
+    const count = kind === 'athlete' ? capacity.athletes : capacity.staff;
+    if (clubHasRoom(capacity.plan, kind, count)) return;
+    throw new ForbiddenException({
+      statusCode: 403,
+      code: CLUB_MEMBER_LIMIT_ERROR,
+      kind,
+      limit: kind === 'athlete' ? capacity.maxAthletes : capacity.maxStaff,
+      message: `The club has reached its number of ${kind === 'athlete' ? 'athletes' : 'staff members'}`,
+    });
+  }
+
+  /**
+   * Before a member changes role: moving between athletes and staff is one
+   * more member of the other kind.
+   */
+  async assertRoleChangeHasRoom(
+    clubId: number,
+    userId: number,
+    newRole: ClubRole,
+  ): Promise<void> {
+    const member = await this.prisma.clubMember.findUnique({
+      where: { clubId_userId: { clubId, userId } },
+      select: { role: true },
+    });
+    if (!member) return;
+    const kindOf = (role: ClubRole): ClubMemberKind =>
+      role === ClubRole.ATHLETE ? 'athlete' : 'staff';
+    if (kindOf(member.role) === kindOf(newRole)) return;
+    await this.assertClubHasRoom(clubId, kindOf(newRole));
   }
 
   /** Every feature for the user, as the app reads it */
   async accessMap(userId: number): Promise<FeatureAccessMap> {
     const billingEnabled = this.stripeService.billingEnabled;
     const perks = billingEnabled ? await this.perksOf(userId) : NO_PERKS;
-    // Staff of a club whose owner is a Supporter get the coach tools there:
-    // the app shows them unlocked, the API checks each athlete
+    // Staff of a club whose owner has the coach tools get them there: the
+    // app shows them unlocked, the API checks each athlete
     if (billingEnabled && !perks.coachTools) {
       perks.coachTools = await this.canAsCoach(userId, Feature.COACH_COLUMNS);
     }
@@ -269,6 +386,11 @@ export class FeatureAccessService {
     return false;
   }
 
+  /** The instance sells plans: limits apply */
+  get billingEnabled(): boolean {
+    return this.stripeService.billingEnabled;
+  }
+
   /**
    * Get max athletes for user
    */
@@ -277,10 +399,21 @@ export class FeatureAccessService {
   }
 
   /**
-   * Check if user can add an athlete
+   * Before linking a coach and one more athlete: passes, starts the coach's
+   * trial at the free limit, or throws ATHLETE_LIMIT_REACHED. A pair already
+   * linked (through a club, say) is no new athlete and always passes.
    */
-  async checkAthleteLimit(userId: number): Promise<boolean> {
-    return await this.subscriptionService.canAddAthlete(userId);
+  async assertCanAddAthlete(userId: number, athleteId?: number): Promise<void> {
+    const { trialStarted } = await this.subscriptionService.admitAthlete(
+      userId,
+      new Date(),
+      athleteId,
+    );
+    if (trialStarted) {
+      await this.analytics?.capture(userId, 'coach_trial_started', {
+        automatic: true,
+      });
+    }
   }
 }
 

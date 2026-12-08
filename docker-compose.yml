@@ -121,7 +121,10 @@ services:
       S3_REGION: ${S3_REGION:-}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
 
-      # Email (Brevo or SMTP, optional)
+      # Email (Resend, Brevo or SMTP, optional)
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+      RESEND_NEWS_SEGMENT_ID: ${RESEND_NEWS_SEGMENT_ID:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_FROM_EMAIL: ${BREVO_FROM_EMAIL:-}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -154,6 +157,13 @@ services:
       STRIPE_PRICE_SUPPORTER_YEARLY: ${STRIPE_PRICE_SUPPORTER_YEARLY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       APPLE_IAP_APP_ID: ${APPLE_IAP_APP_ID:-}
+      GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-}
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
+      GOOGLE_PLAY_RTDN_AUDIENCE: ${GOOGLE_PLAY_RTDN_AUDIENCE:-}
+
+      # Activity weather: empty uses the public Open-Meteo; set it to your own
+      # Open-Meteo or a proxy serving /v1/forecast and /v1/archive
+      OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-}
 
       # Push notifications (optional)
       FIREBASE_FUNCTIONS_URL: ${FIREBASE_FUNCTIONS_URL:-}
@@ -178,6 +188,7 @@ services:
   web:
     image: ghcr.io/openathleteorg/openathlete-web:${OPENATHLETE_VERSION:-1}
     environment:
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-en}
       # Leave empty: the app calls the API through /api. Only set it to serve
       # the API from another address.
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}

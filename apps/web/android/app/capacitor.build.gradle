@@ -13,6 +13,7 @@ dependencies {
     implementation project(':capacitor-community-keep-awake')
     implementation project(':capacitor-community-safe-area')
     implementation project(':capacitor-firebase-authentication')
+    implementation project(':capgo-native-purchases')
     implementation project(':capacitor-app')
     implementation project(':capacitor-browser')
     implementation project(':capacitor-haptics')

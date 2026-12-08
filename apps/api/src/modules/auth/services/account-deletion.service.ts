@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { Prisma } from '@openathlete/database';
+import { ClubRole, Prisma } from '@openathlete/database';
 
 import { AccountDeletingEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
@@ -9,6 +9,11 @@ import {
   handOverClubLibrary,
   releaseOwnedClubs,
 } from 'src/modules/club/club-ownership';
+import {
+  keptFilesOf,
+  removeKeptFiles,
+} from 'src/modules/migration/migration-files.service';
+import { ResendContactsService } from 'src/modules/notification/services/resend-contacts.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { StorageService } from 'src/modules/stored-files/storage.service';
 import { StripeService } from 'src/modules/subscription/services/stripe.service';
@@ -38,12 +43,14 @@ export class AccountDeletionService {
     // Absent from the CLI too: the daily cleanup then deletes the objects
     // left without a row
     @Optional() private readonly storage?: StorageService,
+    @Optional() private readonly resendContacts?: ResendContactsService,
   ) {}
 
   async deleteAccount(userId: number): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { userId },
       select: {
+        email: true,
         analyticsConsentAt: true,
         athlete: { select: { athleteId: true } },
         subscription: {
@@ -64,6 +71,54 @@ export class AccountDeletionService {
       );
     }
 
+    // The same for the Club plan of each club that goes with its owner. A
+    // club that passes to an admin keeps its plan: its invoices then go to
+    // the new owner, once the account is gone
+    const clubHandovers: { customerId: string; email: string }[] = [];
+    const ownedClubs = await this.prisma.clubMember.findMany({
+      where: { userId, role: ClubRole.OWNER },
+      select: {
+        club: {
+          select: {
+            subscription: {
+              select: {
+                stripeSubscriptionId: true,
+                stripeCustomerId: true,
+                status: true,
+              },
+            },
+            // The successor releaseOwnedClubs picks
+            members: {
+              where: { role: ClubRole.ADMIN },
+              orderBy: [{ createdAt: 'asc' }, { clubMemberId: 'asc' }],
+              take: 1,
+              select: { user: { select: { email: true } } },
+            },
+          },
+        },
+      },
+    });
+    for (const { club } of ownedClubs) {
+      const plan = club.subscription;
+      if (
+        !plan?.stripeSubscriptionId ||
+        ENDED_SUBSCRIPTION_STATUSES.has(plan.status)
+      ) {
+        continue;
+      }
+      const successor = club.members[0]?.user;
+      if (!successor) {
+        await this.stripeService.cancelSubscriptionNow(
+          plan.stripeSubscriptionId,
+        );
+      } else if (plan.stripeCustomerId) {
+        clubHandovers.push({
+          customerId: plan.stripeCustomerId,
+          email: successor.email,
+        });
+      }
+    }
+
     const athleteId = user.athlete?.athleteId;
 
     // Images before the rows that reference them: if the bucket fails, the
@@ -77,6 +132,19 @@ export class AccountDeletionService {
         await this.storage.delete(files.map((file) => file.key));
       }
     }
+    // Uploaded exports of other platforms, in the bucket or the local folder:
+    // the user's own, and those a coach uploaded for them (their rows go
+    // with the athlete)
+    const imports = await this.prisma.migrationImport.findMany({
+      where: {
+        OR: [{ userId }, ...(athleteId ? [{ athleteId }] : [])],
+      },
+      select: { files: true },
+    });
+    await removeKeptFiles(
+      this.storage,
+      imports.flatMap((row) => keptFilesOf(row.files)),
+    );
 
     // Providers are told while the tokens still exist (Garmin requires it)
     await this.eventEmitter?.emitAsync(
@@ -136,6 +204,22 @@ export class AccountDeletionService {
       },
       { timeout: 60_000 },
     );
+
+    // Not worth undoing a deletion for: the plan still runs, and the new
+    // owner can change the address from the club page
+    for (const { customerId, email } of clubHandovers) {
+      try {
+        await this.stripeService.updateClubCustomer(customerId, { email });
+      } catch (error) {
+        this.logger.error(
+          `Could not hand a club's Stripe customer over: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    // After the rows are gone, and not awaited: a failed or slow removal
+    // never keeps the account (remove never throws)
+    void this.resendContacts?.remove(user.email);
 
     this.logger.log(`Account deleted for user ${userId}`);
     // After the fact, and read before: the consent went with the row
@@ -228,6 +312,8 @@ export class AccountDeletionService {
     await tx.eventTemplateFolder.deleteMany({ where: { userId } });
     await tx.token.deleteMany({ where: { userId } });
     await tx.subscription.deleteMany({ where: { userId } });
+    // One-time payments: Stripe keeps the invoices the accounts need
+    await tx.supporterPayment.deleteMany({ where: { userId } });
     // Agent messages and their blocks cascade
     await tx.agentThread.deleteMany({ where: { userId } });
     await tx.athleteInvitation.deleteMany({ where: { userId } });

@@ -158,11 +158,25 @@ describe('supporterNudgeAllowed', () => {
     billingEnabled: true,
     isSupporter: false,
     seenAt: null,
+    accountCreatedAt: daysAgo(60),
+    onboardingCompleted: true,
     now,
   };
 
   afterEach(() => {
     platform.name = 'web';
+  });
+
+  it('leaves a new account a week to find its way, and the onboarding alone', () => {
+    expect(
+      supporterNudgeAllowed({ ...hosted, accountCreatedAt: daysAgo(6) }),
+    ).toBe(false);
+    expect(
+      supporterNudgeAllowed({ ...hosted, accountCreatedAt: daysAgo(7) }),
+    ).toBe(true);
+    expect(
+      supporterNudgeAllowed({ ...hosted, onboardingCompleted: false }),
+    ).toBe(false);
   });
 
   it('mentions Supporter once every two weeks at most', () => {

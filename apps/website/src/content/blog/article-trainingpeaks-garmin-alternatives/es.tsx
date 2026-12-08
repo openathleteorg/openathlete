@@ -196,11 +196,11 @@ export function ContentEs() {
         (AGPL), gratis si lo alojas tú, o alojado por nosotros en Francia. Todo
         lo necesario para entrenar es gratis en la versión alojada, incluido el
         coaching de hasta 5 atletas; Supporter, desde 5 € al mes o 50 € al año,
-        financia el proyecto y añade el Lab, el acceso anticipado a las
-        novedades, las herramientas avanzadas para entrenadores y los clubes,
-        atletas ilimitados e IA con nuestras claves (
-        <Link href="/es/pricing">precios</Link>). Un club lo abre un Supporter y
-        sus miembros se unen gratis, sin límite de atletas: grupos con sus
+        financia el proyecto y añade la IA con nuestras claves, el Lab y el
+        acceso anticipado a las novedades; con más de 5 atletas, un entrenador
+        paga un precio fijo, 120 € al año hasta 15 atletas y 290 € al año sin
+        límite (<Link href="/es/pricing">precios</Link>). Un club es gratis
+        hasta 30 atletas y sus miembros se unen gratis: grupos con sus
         entrenadores, biblioteca compartida, sesiones semanales del club y
         planes copiados a todo un grupo. Las sesiones planificadas van a relojes
         Garmin, Suunto y COROS; las actividades llegan de esas tres marcas, de
@@ -240,9 +240,15 @@ export function ContentEs() {
         dice que la exportación masiva es para suscriptores de Athlete Edition,
         y algunos usuarios en foros dicen que requiere Premium, así que revisa
         lo que muestra tu cuenta. Seis años de historial son seis exportaciones.
-        Hazlo antes de darte de baja, no después. No encontramos una forma
-        documentada de exportar en bloque tu biblioteca de entrenamientos ni el
-        plan futuro, así que cuenta con rehacer las plantillas que reutilizas.
+        Hazlo antes de darte de baja, no después. El resumen CSV también incluye
+        tus entrenamientos planificados, pasados y futuros, con sus comentarios,
+        y cada entrenamiento estructurado se puede exportar desde su Quick View.
+        OpenAthlete lo importa todo gratis: sesiones planificadas, biblioteca y
+        métricas (
+        <Link href="/es/switch/trainingpeaks">
+          cómo pasarte de TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Vuelve a conectar las cuentas del reloj</h3>

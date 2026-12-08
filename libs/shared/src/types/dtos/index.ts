@@ -4,6 +4,7 @@ export * from './auth';
 export * from './core';
 export * from './mcp';
 export * from './message';
+export * from './migration';
 export * from './seo';
 export * from './subscription';
 export * from './world';

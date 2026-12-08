@@ -8,6 +8,9 @@ import {
   ClubJoinLinkInfoDto,
   ClubJoinLinkKind,
   ClubJoinLinksDto,
+  ClubPlanCheckoutDto,
+  ClubPlanPortalDto,
+  ClubPlanUrlDto,
   ClubSessionDto,
   ClubSessionForEventDto,
   ClubSummaryDto,
@@ -45,12 +48,51 @@ export class ClubAPI {
     await client.delete(routes.club.delete(clubId));
   }
 
+  /** The Stripe payment page of the Club plan, for the club's owner */
+  static async planCheckout(
+    clubId: number,
+    body: ClubPlanCheckoutDto,
+  ): Promise<ClubPlanUrlDto> {
+    return (await client.post(routes.club.planCheckout(clubId), body)).data;
+  }
+
+  /** The club's Stripe pages: invoices and payment method */
+  static async planPortal(
+    clubId: number,
+    body: ClubPlanPortalDto,
+  ): Promise<ClubPlanUrlDto> {
+    return (await client.post(routes.club.planPortal(clubId), body)).data;
+  }
+
+  static async cancelPlan(clubId: number): Promise<ClubDetailDto> {
+    return (await client.post(routes.club.planCancel(clubId))).data;
+  }
+
+  static async resumePlan(clubId: number): Promise<ClubDetailDto> {
+    return (await client.post(routes.club.planResume(clubId))).data;
+  }
+
   static async updateMember(
     clubId: number,
     userId: number,
     body: UpdateClubMemberDto,
   ): Promise<ClubDetailDto> {
     return (await client.patch(routes.club.member(clubId, userId), body)).data;
+  }
+
+  /** Follows an athlete of the club individually: counts in the coach's limit */
+  static async follow(
+    clubId: number,
+    athleteId: number,
+  ): Promise<ClubDetailDto> {
+    return (await client.post(routes.club.follow(clubId, athleteId))).data;
+  }
+
+  static async unfollow(
+    clubId: number,
+    athleteId: number,
+  ): Promise<ClubDetailDto> {
+    return (await client.delete(routes.club.follow(clubId, athleteId))).data;
   }
 
   /** Removes a member; with the user's own id, leaves the club */

@@ -9,12 +9,14 @@ import { kmhToSpeedMs } from './workout.utils';
  */
 export const DEFAULT_METRIC_VALUES: Record<string, number> = {
   [METRIC_TYPE.VMA]: 15, // km/h - average VMA (~4:00 min/km pace)
+  [METRIC_TYPE.PACE_THRESHOLD]: 12.5, // km/h - ~4:48 min/km, about 83% of VMA
   [METRIC_TYPE.FTP_RUNNING]: 275, // W - average running FTP
   [METRIC_TYPE.FTP_CYCLING]: 225, // W - average cycling FTP
   [METRIC_TYPE.CRITICAL_POWER_RUNNING]: 275, // W - same as FTP_RUNNING
   [METRIC_TYPE.CRITICAL_POWER_CYCLING]: 225, // W - same as FTP_CYCLING
   [METRIC_TYPE.HR_MAX]: 190, // bpm - average max heart rate
   [METRIC_TYPE.HR_REST]: 60, // bpm - average resting heart rate
+  [METRIC_TYPE.HR_THRESHOLD]: 170, // bpm - lactate threshold, ~90% of HR_MAX
   [METRIC_TYPE.HR_RESERVE]: 130, // bpm - average HR reserve (HR_MAX - HR_REST)
 };
 
@@ -124,7 +126,8 @@ export function getTargetIntensity(
   const absoluteMin = convertToAbsolute(targetMin, effectiveMetricType);
   const absoluteMax = convertToAbsolute(targetMax, effectiveMetricType);
 
-  // Special handling for PACE: if metricType is VMA, convert from km/h to m/s
+  // Special handling for PACE: VMA and threshold pace are stored in km/h,
+  // pace targets in m/s
   const convertKmHToMs = (value: number | null | undefined): number | null => {
     if (value === null || value === undefined) {
       return null;
@@ -132,7 +135,11 @@ export function getTargetIntensity(
     return kmhToSpeedMs(value);
   };
 
-  if (targetType === 'PACE' && effectiveMetricType === METRIC_TYPE.VMA) {
+  if (
+    targetType === 'PACE' &&
+    (effectiveMetricType === METRIC_TYPE.VMA ||
+      effectiveMetricType === METRIC_TYPE.PACE_THRESHOLD)
+  ) {
     return {
       value: convertKmHToMs(absoluteValue),
       min: convertKmHToMs(absoluteMin),

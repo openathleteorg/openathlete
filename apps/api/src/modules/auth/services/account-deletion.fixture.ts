@@ -32,6 +32,7 @@ export const accountFixtureSql = [
   `INSERT INTO athlete_invitation (email, user_id, updated_at) VALUES ('friend@example.com', 1001, ${now})`,
   `INSERT INTO token (token, user_id, type, updated_at) VALUES ('reset', 1001, 'PASSWORD_RESET', ${now})`,
   `INSERT INTO subscription (plan, user_id, updated_at) VALUES ('SUPPORTER', 1001, ${now})`,
+  `INSERT INTO supporter_payment (stripe_checkout_session_id, stripe_payment_intent_id, amount_cents, currency, months, user_id) VALUES ('cs_deleted', 'pi_deleted', 5000, 'eur', 12, 1001)`,
 
   // Training plan, cycle and week
   `INSERT INTO training_plan (training_plan_id, name, goal, start_date, end_date, athlete_id, updated_at) VALUES (3901, 'Plan', 'Marathon', '2026-01-01', '2026-06-01', 2001, ${now})`,
@@ -140,6 +141,17 @@ export const accountFixtureSql = [
   `INSERT INTO lifecycle_email (kind, ref, user_id) VALUES ('CONNECT_REMINDER', '', 1001), ('MONTHLY_RECAP', '2026-10', 1001), ('MONTHLY_RECAP', '2026-10', 1002)`,
   `INSERT INTO custom_exercise (name, user_id, updated_at) VALUES ('Pistol squat', 1001, ${now}), ('Pistol squat', 1002, ${now})`,
   `INSERT INTO oauth_authorization_code (code_hash, redirect_uri, code_challenge, scopes, resource, expires_at, client_id, user_id) VALUES ('code-1', 'https://agent.example/callback', 'x', '{read}', 'https://api.example/mcp', now(), 'client-1', 1001)`,
+
+  // Imports from other platforms: the athlete's own, the coach's into the
+  // athlete's calendar (both go with the athlete), and the coach's library
+  // import, which stays
+  `INSERT INTO migration_import (migration_import_id, source, status, user_id, athlete_id, updated_at) VALUES
+    (9501, 'TRAININGPEAKS', 'DONE', 1001, 2001, ${now}),
+    (9502, 'TRAININGPEAKS', 'DONE', 1002, 2001, ${now}),
+    (9503, 'FILES', 'DONE', 1002, NULL, ${now})`,
+  `INSERT INTO migration_item (kind, scope, source, external_id, migration_import_id, event_id) VALUES
+    ('EVENT', 'athlete:2001', 'TRAININGPEAKS', 'tp-1', 9502, 3002),
+    ('TEMPLATE', 'user:1002', 'FILES', 'hash-1', 9503, NULL)`,
 
   // AI assistant conversation
   `INSERT INTO agent_thread (thread_id, user_id, updated_at) VALUES (6001, 1001, ${now})`,

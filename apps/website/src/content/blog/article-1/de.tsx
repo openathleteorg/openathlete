@@ -115,7 +115,6 @@ export function ContentDe() {
           sie melden, und zeigt sie ihrem Coach. Das ist weniger spektakulär,
           aber ehrlicher.
         </li>
-        <li>Es gibt nur metrische Einheiten.</li>
         <li>
           Die COROS-Anbindung ist neu. Rechne mit Ecken und Kanten und sag uns
           Bescheid, wenn du auf eine stößt.

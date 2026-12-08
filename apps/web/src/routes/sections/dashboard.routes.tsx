@@ -106,6 +106,12 @@ const MessagesPage = lazy(() =>
   })),
 );
 
+const MigrationPage = lazy(() =>
+  import('@/pages/dashboard/migration').then((module) => ({
+    default: module.MigrationPage,
+  })),
+);
+
 const questionnairePage = (
   name:
     | 'QuestionnairesPage'
@@ -276,6 +282,10 @@ export const dashboardRoutes: RouteObject[] = [
       {
         path: getPath(['dashboard', 'messages']),
         element: <MessagesPage />,
+      },
+      {
+        path: getPath(['dashboard', 'migration']),
+        element: <MigrationPage />,
       },
       {
         path: getPath(['dashboard', 'profile']),

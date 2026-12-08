@@ -33,6 +33,8 @@ export interface GarminNotificationJobData {
 /** A Suunto webhook, handled out of the request: Suunto waits 2 seconds */
 export type SuuntoNotificationJobData =
   | { kind: 'workout'; username: string | null; workoutKey: string }
+  /** Look again for titles written in the Suunto app since the import */
+  | { kind: 'titles'; providerAccountId: number }
   | {
       kind: 'metrics';
       providerAccountId: number;
@@ -276,7 +278,11 @@ export class QueueService {
     await redis.set(POLAR_WEBHOOK_SECRET_KEY, secret);
   }
 
-  /** Suunto retries a webhook it thinks failed: import the workout once */
+  /**
+   * Suunto retries a webhook it thinks failed: the id gathers the
+   * notifications of ten minutes. A later one, sent when the athlete edits
+   * the workout, is its own job: a finished job keeps its id for a day.
+   */
   async addSuuntoWorkoutJob(
     username: string | null,
     workoutKey: string,
@@ -284,7 +290,27 @@ export class QueueService {
     await this.suuntoNotificationQueue.add(
       'workout',
       { kind: 'workout', username, workoutKey },
-      { jobId: `suunto-workout-${workoutKey}` },
+      {
+        jobId: `suunto-workout-${workoutKey}-${Math.floor(Date.now() / 600_000)}`,
+      },
+    );
+  }
+
+  /**
+   * Look again, after a delay, for the titles an account's athlete wrote in
+   * the Suunto app. Jobs due within the same ten minutes are one.
+   */
+  async addSuuntoTitlesJob(
+    providerAccountId: number,
+    delayMs: number,
+  ): Promise<void> {
+    await this.suuntoNotificationQueue.add(
+      'titles',
+      { kind: 'titles', providerAccountId },
+      {
+        jobId: `suunto-titles-${providerAccountId}-${Math.floor((Date.now() + delayMs) / 600_000)}`,
+        delay: delayMs,
+      },
     );
   }
 

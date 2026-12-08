@@ -105,7 +105,7 @@ test('a coach writes a questionnaire, sends it, and reads the answers', async ({
   await expect(occurrence).toContainText('Answered');
   await expect(occurrence).toContainText('14');
   await page.getByRole('tab', { name: 'By questionnaire' }).click();
-  await expect(page.getByText('Answered: 1 of 1 (100 %)')).toBeVisible();
+  await expect(page.getByText(/Answered: 1 of 1 \(100\s%\)/)).toBeVisible();
   await expect(page.locator('[data-question-widget]')).toHaveCount(4);
   await expect(
     page.getByRole('img', { name: 'Answers to “Fatigue” over time' }),

@@ -17,6 +17,16 @@ test('an instance without billing sells nothing and limits nobody', async ({
     plan: 'FREE',
     billingEnabled: false,
     maxAthletes: null,
+    // Nothing is counted, tried or sold about coaching either
+    coaching: null,
+    // A running free plan is "entitled", without the Supporter perks
+    entitled: true,
+    supporterPerks: false,
+    // No support campaign either: nothing is asked of a self-hosted user
+    supportCampaign: null,
+    // The app asks for the terms itself, unless the payment page is set to
+    termsAtCheckout: false,
+    oncePaymentAvailable: false,
   });
 
   const checkout = (acceptTerms?: true) =>
@@ -36,6 +46,34 @@ test('an instance without billing sells nothing and limits nobody', async ({
     message: 'TERMS_NOT_ACCEPTED',
   });
   expect((await checkout(true)).status()).toBe(503);
+  // No Coach trial to start: there is no limit to lift
+  const trial = await request.post(`${API_URL}/subscription/coach-trial`, {
+    headers,
+  });
+  expect(trial.status()).toBe(503);
+
+  // Nor a Club plan: a club takes any number of members, and its owner is
+  // shown nothing about a plan
+  const created = await request.post(`${API_URL}/club`, {
+    headers,
+    data: { name: 'Self-hosted Club' },
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const { clubId } = (await created.json()) as { clubId: number };
+  const club = await request.get(`${API_URL}/club/${clubId}`, { headers });
+  expect(await club.json()).toMatchObject({ capacity: null, billing: null });
+  const clubCheckout = await request.post(
+    `${API_URL}/club/${clubId}/subscription/checkout`,
+    {
+      headers,
+      data: {
+        acceptTerms: true,
+        successUrl: 'https://example.com/ok',
+        cancelUrl: 'https://example.com/ko',
+      },
+    },
+  );
+  expect(clubCheckout.status()).toBe(503);
 });
 
 // The transparency page belongs to the hosted instance: a self-hosted one

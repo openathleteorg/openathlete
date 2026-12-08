@@ -1,0 +1,401 @@
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
+
+import {
+  BillingInterval,
+  BillingProvider,
+  ClubRole,
+  LifecycleEmailKind,
+  Prisma,
+  SubscriptionPlan,
+  SubscriptionStatus,
+} from '@openathlete/database';
+import {
+  ApiEnvSchemaType,
+  CLUB_PLAN_PRICE_CENTS,
+  EmailLanguage,
+  TERMS_OF_SALE_VERSION,
+} from '@openathlete/shared';
+
+import { maskEmail } from 'src/common/utils/mask-email';
+import {
+  AnalyticsService,
+  stableUuid,
+} from 'src/modules/analytics/analytics.service';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { termsOfSaleUrl } from 'src/modules/subscription/services/checkout-terms';
+import { StripeService } from 'src/modules/subscription/services/stripe.service';
+import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
+
+import { formatEuros } from '../emails/core/format';
+import { LifecycleEmail } from '../emails/templates/lifecycle/common';
+import { buildRenewalNoticeEmail } from '../emails/templates/lifecycle/renewal-notice.template';
+import { buildTermsUpdatedEmail } from '../emails/templates/lifecycle/terms-updated.template';
+import { EmailTransportService } from '../services/email-transport.service';
+import { campaignLink } from './campaign-link';
+import {
+  RENEWAL_NOTICE_DAYS,
+  renewalNoticeDue,
+  renewalRef,
+} from './renewal-notice';
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The day the terms of sale in force went online */
+const TERMS_OF_SALE_SINCE = new Date(`${TERMS_OF_SALE_VERSION}T00:00:00Z`);
+
+const PLAN_NAMES: Record<SubscriptionPlan, string> = {
+  [SubscriptionPlan.FREE]: 'OpenAthlete',
+  [SubscriptionPlan.SUPPORTER]: 'Supporter',
+  [SubscriptionPlan.COACH]: 'Coach',
+  [SubscriptionPlan.COACH_PRO]: 'Coach Pro',
+};
+
+const PAID_PLANS = [
+  SubscriptionPlan.SUPPORTER,
+  SubscriptionPlan.COACH,
+  SubscriptionPlan.COACH_PRO,
+];
+
+interface Recipient {
+  userId: number;
+  email: string;
+  firstName: string;
+  language: string;
+}
+
+/**
+ * The notices a paying customer is owed, whoever they are: the notice of a
+ * yearly renewal, and the notice of new terms of sale for the customers
+ * the lifecycle sequence does not write to. That sequence only knows
+ * onboarded athletes; a coach who pays for a plan may have no athlete
+ * profile, and is owed these two all the same.
+ */
+@Injectable()
+export class CustomerNoticeScheduler {
+  private readonly logger = new Logger(CustomerNoticeScheduler.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly transport: EmailTransportService,
+    private readonly config: ConfigService<ApiEnvSchemaType, true>,
+    private readonly subscriptions: SubscriptionService,
+    private readonly stripe: StripeService,
+    @Optional() private readonly analytics?: AnalyticsService,
+  ) {}
+
+  @Cron('27 * * * *')
+  async run(now = new Date()): Promise<number> {
+    if (!this.stripe.billingEnabled || !this.transport.isEnabled()) return 0;
+    try {
+      const sent =
+        (await this.sendRenewalNotices(now)) +
+        (await this.sendClubRenewalNotices(now)) +
+        (await this.sendTermsNotices(now));
+      if (sent > 0) this.logger.log(`Sent ${sent} customer notices`);
+      return sent;
+    } catch (error) {
+      this.logger.error(
+        `Customer notices: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return 0;
+    }
+  }
+
+  /**
+   * Yearly subscriptions Stripe renews within 45 days. The App Store and
+   * Google Play send their own reminders; a one-time payment renews
+   * nothing.
+   */
+  async sendRenewalNotices(now: Date): Promise<number> {
+    const renewing = await this.prisma.subscription.findMany({
+      where: {
+        plan: { in: PAID_PLANS },
+        provider: BillingProvider.stripe,
+        billingInterval: BillingInterval.year,
+        status: {
+          in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
+        },
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: {
+          gt: now,
+          lte: new Date(now.getTime() + RENEWAL_NOTICE_DAYS * DAY),
+        },
+      },
+      include: {
+        user: {
+          select: {
+            userId: true,
+            email: true,
+            firstName: true,
+            language: true,
+            lifecycleEmails: {
+              where: { kind: LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE },
+              select: { ref: true },
+            },
+          },
+        },
+      },
+    });
+
+    let sent = 0;
+    for (const { user, ...subscription } of renewing) {
+      const renewsAt = subscription.currentPeriodEnd;
+      if (!renewsAt || subscription.amountCents === null) continue;
+      const due = renewalNoticeDue({
+        now,
+        renewsAt,
+        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+        sentFor: user.lifecycleEmails.map((email) => email.ref),
+      });
+      if (!due) continue;
+      const amountCents = subscription.amountCents;
+      const ok = await this.send(
+        user,
+        LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE,
+        renewalRef(renewsAt),
+        now,
+        (base, link) =>
+          buildRenewalNoticeEmail({
+            ...base,
+            plan: PLAN_NAMES[subscription.plan],
+            renewsOn: renewsAt,
+            price: formatEuros(base.language, amountCents),
+            // Opens the cancellation on the subscription page
+            cancelUrl: link(
+              `${this.appUrl()}/dashboard/settings?tab=subscription&cancel=1`,
+            ),
+          }),
+      );
+      if (ok) sent++;
+    }
+    return sent;
+  }
+
+  /**
+   * The same notice for the Club plan of a club, paid online once a year:
+   * to the club's owner, who alone can stop it. An association is owed it
+   * like a consumer is.
+   */
+  async sendClubRenewalNotices(now: Date): Promise<number> {
+    const renewing = await this.prisma.clubSubscription.findMany({
+      where: {
+        // Paid online: a plan granted by hand renews nothing
+        stripeSubscriptionId: { not: null },
+        status: {
+          in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
+        },
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: {
+          gt: now,
+          lte: new Date(now.getTime() + RENEWAL_NOTICE_DAYS * DAY),
+        },
+      },
+      select: {
+        clubId: true,
+        currentPeriodEnd: true,
+        club: {
+          select: {
+            name: true,
+            members: {
+              where: { role: ClubRole.OWNER },
+              select: {
+                user: {
+                  select: {
+                    userId: true,
+                    email: true,
+                    firstName: true,
+                    language: true,
+                    lifecycleEmails: {
+                      where: {
+                        kind: LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE,
+                      },
+                      select: { ref: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    let sent = 0;
+    for (const { clubId, currentPeriodEnd: renewsAt, club } of renewing) {
+      const owner = club.members[0]?.user;
+      if (!renewsAt || !owner) continue;
+      // One notice per club and renewal; a new owner gets their own
+      const ref = `club-${clubId}:${renewalRef(renewsAt)}`;
+      if (owner.lifecycleEmails.some((email) => email.ref === ref)) continue;
+      const ok = await this.send(
+        owner,
+        LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE,
+        ref,
+        now,
+        (base, link) =>
+          buildRenewalNoticeEmail({
+            ...base,
+            plan: `Club (${club.name})`,
+            renewsOn: renewsAt,
+            price: formatEuros(base.language, CLUB_PLAN_PRICE_CENTS),
+            club: true,
+            cancelUrl: link(
+              `${this.appUrl()}/dashboard/settings?tab=clubs&club=${clubId}&cancel=1`,
+            ),
+          }),
+      );
+      if (ok) sent++;
+    }
+    return sent;
+  }
+
+  /**
+   * New terms of sale, for the subscribers the lifecycle sequence skips:
+   * no athlete profile, or an onboarding left unfinished. The same notice,
+   * owed under the same conditions (a paid period that began under the
+   * earlier version).
+   */
+  async sendTermsNotices(now: Date): Promise<number> {
+    // Deployed ahead of the day it is dated: not online for anyone yet
+    if (now < TERMS_OF_SALE_SINCE) return 0;
+    const subscribers = await this.prisma.subscription.findMany({
+      where: {
+        plan: { in: PAID_PLANS },
+        currentPeriodStart: { lt: TERMS_OF_SALE_SINCE },
+        // A one-time payment renews nothing: no later version governs it
+        OR: [
+          { billingInterval: null },
+          { billingInterval: { not: BillingInterval.once } },
+        ],
+        user: {
+          OR: [{ onboardingCompleted: false }, { athlete: { is: null } }],
+          lifecycleEmails: {
+            none: {
+              kind: LifecycleEmailKind.TERMS_UPDATED,
+              ref: TERMS_OF_SALE_VERSION,
+            },
+          },
+        },
+      },
+      include: {
+        user: {
+          select: {
+            userId: true,
+            email: true,
+            firstName: true,
+            language: true,
+          },
+        },
+      },
+    });
+
+    let sent = 0;
+    for (const { user, ...subscription } of subscribers) {
+      if (!this.subscriptions.isEntitled(subscription, now)) continue;
+      const ok = await this.send(
+        user,
+        LifecycleEmailKind.TERMS_UPDATED,
+        TERMS_OF_SALE_VERSION,
+        now,
+        (base, link) =>
+          buildTermsUpdatedEmail({
+            ...base,
+            since: TERMS_OF_SALE_SINCE,
+            // ConfigService may hand back the raw string of process.env
+            termsAtCheckout:
+              String(this.config.get('STRIPE_CHECKOUT_TERMS_CONSENT')) ===
+              'true',
+            termsUrl: link(termsOfSaleUrl(base.language)),
+            subscriptionUrl: link(
+              `${this.appUrl()}/dashboard/settings?tab=subscription`,
+            ),
+          }),
+      );
+      if (ok) sent++;
+    }
+    return sent;
+  }
+
+  private appUrl(): string {
+    return this.config.get('APP_URL').replace(/\/$/, '');
+  }
+
+  /** Claims the (user, kind, ref) row, then sends: never twice */
+  private async send(
+    user: Recipient,
+    kind: LifecycleEmailKind,
+    ref: string,
+    now: Date,
+    build: (
+      base: {
+        language: EmailLanguage;
+        name?: string;
+        signature: string;
+        footer: { kind: 'account' };
+      },
+      link: (url: string) => string,
+    ) => LifecycleEmail,
+  ): Promise<boolean> {
+    // The API and the worker both run this job: the unique row decides
+    const claim = await this.prisma.lifecycleEmail
+      .create({
+        data: { userId: user.userId, kind, ref, sentAt: now },
+        select: { lifecycleEmailId: true },
+      })
+      .catch((error: unknown) => {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          return null;
+        }
+        throw error;
+      });
+    if (!claim) return false;
+
+    try {
+      const instance = this.config.get('EMAIL_FROM_NAME') || 'OpenAthlete';
+      // A notice owed to a customer goes out even on an instance whose
+      // owner signs no email in person
+      const signature = this.config.get('EMAIL_SIGNATURE') || instance;
+      const email = build(
+        {
+          language: user.language as EmailLanguage,
+          name: user.firstName || undefined,
+          signature,
+          // About a subscription they pay for: no list to leave
+          footer: { kind: 'account' },
+        },
+        (url) => campaignLink(url, kind),
+      );
+      await this.transport.send({
+        to: user.email,
+        subject: email.subject,
+        html: email.html,
+        text: email.text,
+        kind: `lifecycle_${kind}`,
+        idempotencyKey: `openathlete-lifecycle-${claim.lifecycleEmailId}`,
+        senderName: instance.includes(signature)
+          ? instance
+          : `${signature} · ${instance}`,
+      });
+      await this.analytics?.capture(
+        user.userId,
+        'lifecycle_email_sent',
+        { kind },
+        { uuid: stableUuid(`lifecycle_email:${claim.lifecycleEmailId}`) },
+      );
+      return true;
+    } catch (error) {
+      await this.prisma.lifecycleEmail.delete({
+        where: { lifecycleEmailId: claim.lifecycleEmailId },
+      });
+      this.logger.error(
+        `Could not send ${kind} to ${maskEmail(user.email)}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+  }
+}

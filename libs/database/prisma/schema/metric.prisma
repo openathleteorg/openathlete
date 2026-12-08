@@ -35,6 +35,7 @@ model AthleteMetric {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // indexes
+  migrationItems MigrationItem[]
   @@unique([athleteId, type, date])
   @@index([athleteId, type])
   @@index([athleteId, date])

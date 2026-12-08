@@ -19,6 +19,8 @@ interface P {
   confirmText?: string;
   cancelText?: string;
   isLoading?: boolean;
+  /** More to read under the message, such as a link */
+  children?: React.ReactNode;
 }
 
 export function ConfirmAction({
@@ -30,6 +32,7 @@ export function ConfirmAction({
   confirmText = m.confirm(),
   cancelText = m.cancel(),
   isLoading = false,
+  children,
 }: P) {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !isLoading) {
@@ -45,6 +48,7 @@ export function ConfirmAction({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogDescription className="mb-4">{message}</DialogDescription>
+        {children}
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isLoading}>

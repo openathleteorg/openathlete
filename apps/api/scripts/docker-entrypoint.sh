@@ -43,6 +43,11 @@ log "Starting NestJS (node dist/main.js)"
 cd /app/apps/api
 
 if [ "$(id -u)" = "0" ]; then
+  # Uploads of imports from other platforms, when no S3 bucket is set. A
+  # volume mounted here (shared by an API and a worker run apart) comes
+  # owned by root: hand it to the app user
+  mkdir -p /tmp/openathlete-migration
+  chown openathlete /tmp/openathlete-migration
   exec su-exec openathlete node dist/main.js
 fi
 

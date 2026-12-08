@@ -1,9 +1,11 @@
 'use client';
 
+import { COACH_ATHLETES } from '@/config';
 import {
   COACH_PRICING,
   PRICES_CHECKED_ON,
   formatPrice,
+  openAthletePlan,
   openAthleteYearly,
 } from '@/content/pricing';
 import { useLocale, useMessageLocale } from '@/i18n/client';
@@ -15,7 +17,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 
 const MIN = 1;
-const MAX = 60;
+const MAX = 100;
 
 export function CostCalculator({
   defaultAthletes = 15,
@@ -36,21 +38,36 @@ export function CostCalculator({
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const onChange = (value: number) => {
-    setAthletes(value);
+  const report = (value: number) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(
-      () => track('cost_calculator_changed', { athletes: value, placement }),
+      () =>
+        track('cost_calculator_changed', {
+          athletes: value,
+          placement,
+          plan: openAthletePlan(value),
+        }),
       800,
     );
+  };
+  const onChange = (value: number) => {
+    setAthletes(value);
+    report(value);
   };
 
   const notes: Record<string, string> = {
     trainingpeaks: m.cost_tp_note({}, { locale: ml }),
     nolio: m.cost_nolio_note({}, { locale: ml }),
     'final-surge': m.cost_fs_note({}, { locale: ml }),
+    vo2: m.cost_vo2_note({}, { locale: ml }),
   };
+  const plan = openAthletePlan(athletes);
   const ours = openAthleteYearly(athletes);
+  const planLabel = {
+    free: m.cost_free_label({}, { locale: ml }),
+    coach: m.cost_plan_coach({ coach: COACH_ATHLETES }, { locale: ml }),
+    'coach-pro': m.cost_plan_coach_pro({}, { locale: ml }),
+  }[plan];
   const rows = COACH_PRICING.map((vendor) => ({
     ...vendor,
     amount: vendor.yearly(athletes),
@@ -115,9 +132,7 @@ export function CostCalculator({
               dark ? 'text-white/60' : 'text-muted-foreground',
             )}
           >
-            {ours === 0
-              ? m.cost_free_label({}, { locale: ml })
-              : m.cost_supporter_label({}, { locale: ml })}
+            {planLabel}
           </p>
         </div>
         <p className="text-right">
@@ -171,7 +186,15 @@ export function CostCalculator({
 
       <p
         className={cn(
-          'mt-6 text-[0.75rem] leading-relaxed',
+          'mt-6 text-[0.9rem] leading-relaxed font-medium',
+          dark ? 'text-white/80' : 'text-ink',
+        )}
+      >
+        {m.cost_fixed_note({}, { locale: ml })}
+      </p>
+      <p
+        className={cn(
+          'mt-3 text-[0.75rem] leading-relaxed',
           dark ? 'text-white/45' : 'text-muted-foreground',
         )}
       >

@@ -1,4 +1,5 @@
 import { useDeleteEventTemplateMutation } from '@/api/event-template';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { useSortable } from '@dnd-kit/sortable';
@@ -15,11 +16,7 @@ import {
 import { useState } from 'react';
 
 import { EventTemplate } from '@openathlete/shared';
-import {
-  EVENT_TYPE,
-  formatDistance,
-  formatDuration,
-} from '@openathlete/shared';
+import { EVENT_TYPE, formatDuration } from '@openathlete/shared';
 
 import { ConfirmAction } from '../confirm-action';
 import { SportIcon } from '../sport-icon/sport-icon';
@@ -50,6 +47,7 @@ export function DraggableTemplate({
   depth = 0,
   showUseButton = true,
 }: Props) {
+  const units = useUnits();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deleteTemplateMutation = useDeleteEventTemplateMutation();
 
@@ -86,7 +84,7 @@ export function DraggableTemplate({
       style={style}
       data-template={template.event?.name}
       className={`
-        group relative flex items-center gap-2 p-2 rounded-lg border bg-card overflow-hidden
+        group relative flex flex-wrap items-center gap-2 p-2 rounded-lg border bg-card overflow-hidden
         transition-all duration-200
         ${
           isDragging
@@ -104,6 +102,9 @@ export function DraggableTemplate({
         "
         {...attributes}
         {...listeners}
+        aria-label={m.builder_drag()}
+        title={m.builder_drag()}
+        data-template-drag
       >
         <GripVertical className="h-4 w-4 text-muted-foreground" />
       </button>
@@ -122,8 +123,8 @@ export function DraggableTemplate({
         <FileText className="h-4 w-4 text-muted-foreground flex-shrink-0" />
       )}
 
-      <div className="flex-1 flex items-center gap-2 min-w-0 overflow-hidden">
-        <span className="font-medium truncate min-w-0">
+      <div className="flex-1 basis-40 flex flex-wrap items-center gap-x-2 min-w-0 overflow-hidden">
+        <span className="font-medium break-words min-w-0">
           {template.event?.name}
         </span>
 
@@ -151,7 +152,8 @@ export function DraggableTemplate({
             {template.event.type === EVENT_TYPE.TRAINING &&
               template.event.goalDistance && (
                 <span className="text-sm text-muted-foreground truncate min-w-0">
-                  {formatDistance(template.event.goalDistance)} km
+                  {units.formatDist(template.event.goalDistance)}{' '}
+                  {units.distanceLabel}
                 </span>
               )}
           </>
@@ -160,7 +162,7 @@ export function DraggableTemplate({
 
       {isCompact ? (
         // Over the name on hover; beside it on a touch screen, which has no hover
-        <div className="absolute inset-0 flex items-center justify-end gap-1 ml-10 pr-2 bg-gradient-to-l from-card via-card/95 to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-coarse:static pointer-coarse:ml-0 pointer-coarse:shrink-0 pointer-coarse:bg-none pointer-coarse:pr-0 pointer-coarse:opacity-100">
+        <div className="absolute inset-0 flex items-center justify-end gap-1 ml-10 pr-2 bg-gradient-to-l from-card via-card/95 to-transparent opacity-0 group-hover:opacity-100 transition-opacity pointer-coarse:static pointer-coarse:ml-auto pointer-coarse:shrink-0 pointer-coarse:bg-none pointer-coarse:pr-0 pointer-coarse:opacity-100">
           {onPlanForAthletes && (
             <Button
               variant="outline"
@@ -191,6 +193,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={onEdit}
+                aria-label={m.edit_template()}
+                title={m.edit_template()}
                 data-template-edit
               >
                 <Edit className="h-4 w-4" />
@@ -199,6 +203,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={() => setDeleteDialogOpen(true)}
+                aria-label={m.delete_template()}
+                title={m.delete_template()}
                 data-template-delete
               >
                 <Trash className="h-4 w-4" />
@@ -207,7 +213,7 @@ export function DraggableTemplate({
           )}
         </div>
       ) : (
-        <div className="flex gap-1 flex-shrink-0">
+        <div className="flex gap-1 flex-shrink-0 ml-auto">
           <Button variant="outline" onClick={onCreate}>
             {m.use()}
           </Button>
@@ -241,6 +247,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={onEdit}
+                aria-label={m.edit_template()}
+                title={m.edit_template()}
                 data-template-edit
               >
                 <Edit className="h-4 w-4" />
@@ -249,6 +257,8 @@ export function DraggableTemplate({
                 variant="outline"
                 size="icon"
                 onClick={() => setDeleteDialogOpen(true)}
+                aria-label={m.delete_template()}
+                title={m.delete_template()}
                 data-template-delete
               >
                 <Trash className="h-4 w-4" />

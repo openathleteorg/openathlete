@@ -35,17 +35,38 @@ model Subscription {
   provider                   BillingProvider?
   /// App Store originalTransactionId, shared by every renewal of the subscription
   appleOriginalTransactionId String?          @unique @map("apple_original_transaction_id")
-  /// UUID the iOS app passes to StoreKit as appAccountToken, tying purchases to this user
+  /// UUID the iOS app passes to StoreKit as appAccountToken, tying purchases to this user.
+  /// The Android app passes the same to Google Play, as the obfuscated account id
   appleAppAccountToken       String?          @unique @map("apple_app_account_token") @db.Uuid
+  /// Google Play purchase token of the subscription: what the Android app sends, what
+  /// Google's notifications name. A change of plan or a resubscription brings a new one
+  googlePurchaseToken        String?          @unique @map("google_purchase_token")
+  /// Google Play order of the latest payment (GPA.…), to find it in the Play Console
+  googleOrderId              String?          @map("google_order_id")
   /// Price of the subscription's tier, in cents (VAT included); null on the free plan
   amountCents                Int?             @map("amount_cents")
   /// ISO currency of amountCents, lowercase as Stripe writes it
   currency                   String?
+  /// What a promotion code brings the price down to (a personal migration
+  /// code); amountCents stays the price the subscription renews at
+  discountAmountCents        Int?             @map("discount_amount_cents")
+  /// When that discount stops; null for one that never does
+  discountEndsAt             DateTime?        @map("discount_ends_at")
   /// Subscribed before the tiered pricing: keeps their price and unlimited
   /// coached athletes until the subscription ends
   isFounder                  Boolean          @default(false) @map("is_founder")
   /// When the founder's subscription started
   founderSince               DateTime?        @map("founder_since")
+  /// Subscribed before Coach went on sale, when Supporter gave unlimited coached
+  /// athletes and the coach tools: keeps both until the subscription ends
+  legacyCoaching             Boolean          @default(false) @map("legacy_coaching")
+  /// End of the Coach trial: 30 days of the Coach offer, free, without a card
+  coachTrialEndsAt           DateTime?        @map("coach_trial_ends_at")
+  /// When the trial started: once per account, whatever became of it
+  coachTrialUsedAt           DateTime?        @map("coach_trial_used_at")
+  /// When the coach was told of a trial that started on its own (an athlete
+  /// joined beyond the free limit); null until then, and before any trial
+  coachTrialSeenAt           DateTime?        @map("coach_trial_seen_at")
   /// The Supporter agreed to appear on the public wall of the transparency page
   showOnSupporterWall        Boolean          @default(false) @map("show_on_supporter_wall")
   /// Name shown on that wall instead of the first name; never the full name
@@ -67,4 +88,67 @@ model Subscription {
   @@index([stripeSubscriptionId])
   @@index([status])
   @@map("subscription")
+}
+
+/// A one-time Supporter payment (Stripe Checkout in payment mode): it adds
+/// months of Supporter to the user's subscription row, and no subscription.
+/// One row per paid checkout session, which makes the webhook idempotent,
+/// and the place a refund finds the months to take back.
+model SupporterPayment {
+  // primary key
+  supporterPaymentId Int @id @default(autoincrement()) @map("supporter_payment_id")
+
+  // fields
+  /// The Stripe Checkout session that was paid
+  stripeCheckoutSessionId String    @unique @map("stripe_checkout_session_id")
+  /// Its payment, which a refund names
+  stripePaymentIntentId   String?   @unique @map("stripe_payment_intent_id")
+  /// What was paid, VAT included, in cents
+  amountCents             Int       @map("amount_cents")
+  currency                String
+  /// Months of Supporter the payment added
+  months                  Int
+  /// Version of the terms of sale the customer accepted, and when
+  termsOfSaleVersion      String?   @map("terms_of_sale_version")
+  termsAcceptedAt         DateTime? @map("terms_accepted_at")
+  /// When the payment was refunded in full: its months were taken back
+  refundedAt              DateTime? @map("refunded_at")
+
+  // relationships
+  user   User @relation(fields: [userId], references: [userId])
+  userId Int  @map("user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("supporter_payment")
+}
+
+/// The Club plan of a club: paid by the club, for the club, so it lives
+/// beside the club and never on a user's subscription
+model ClubSubscription {
+  // primary key
+  clubSubscriptionId Int @id @default(autoincrement()) @map("club_subscription_id")
+
+  // fields
+  status               SubscriptionStatus @default(active)
+  /// End of what is paid for. A plan granted by hand ends there; Stripe
+  /// moves it at each renewal
+  currentPeriodEnd     DateTime?          @map("current_period_end")
+  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  /// The club's own Stripe customer (the association), not a member's
+  stripeCustomerId     String?            @map("stripe_customer_id")
+  /// Null for a plan granted by hand (paid by bank transfer)
+  stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
+
+  // relationships
+  club   Club @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
+  clubId Int  @unique @map("club_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("club_subscription")
 }
