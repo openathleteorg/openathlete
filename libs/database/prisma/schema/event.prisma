@@ -131,6 +131,17 @@ model EventCompetition {
   goalRpe           Float?    @map("goal_rpe")
   /// A (season goal), B or C (training race); unset for unranked races
   priority          CompetitionPriority?
+  /// Website, registration, results...: [{ label, url }], https only, 10 at
+  /// most (shape in libs/shared competitionLinksSchema)
+  links             Json                 @default("[]")
+  /// Where the race takes place, as written by the athlete or the sending site
+  locationName      String?              @map("location_name")
+  latitude          Float?
+  longitude         Float?
+  /// The site the race was added from (slug it chose) and its id there, so
+  /// the same race is not added twice to one calendar
+  source            String?
+  externalId        String?              @map("external_id")
 
   // relationships
   event             Event          @relation(fields: [eventId], references: [eventId])
@@ -138,6 +149,7 @@ model EventCompetition {
   relatedActivity   EventActivity? @relation(fields: [relatedActivityId], references: [eventActivityId])
   relatedActivityId Int?           @unique @map("related_activity_id")
 
+  @@index([source, externalId])
   @@map("event_competition")
 }
 

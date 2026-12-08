@@ -35,6 +35,9 @@ export const AnalyticsEvent = {
   provider_connect_failed: 'provider_connect_failed',
   provider_sync_preference_changed: 'provider_sync_preference_changed',
   event_deleted: 'event_deleted',
+  /** An "Add to OpenAthlete" link opened, then saved; only its `source` */
+  competition_import_opened: 'competition_import_opened',
+  competition_import_saved: 'competition_import_saved',
   event_duplicated: 'event_duplicated',
   event_template_saved: 'event_template_saved',
   activity_linked: 'activity_linked',

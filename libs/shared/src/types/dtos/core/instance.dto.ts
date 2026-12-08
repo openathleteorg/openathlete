@@ -27,4 +27,9 @@ export interface InstanceInfoDto {
   oidc: { name: string } | null;
   /** Images can be added to notes and messages (S3 storage configured) */
   images: boolean;
+  /**
+   * The API takes Apple Health workouts and daily values from the iOS app.
+   * Older instances lack the endpoints, so the app hides the connection.
+   */
+  appleHealth: boolean;
 }

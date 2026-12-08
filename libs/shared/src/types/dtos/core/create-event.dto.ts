@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { COMPETITION_PRIORITY, EVENT_TYPE, SPORT_TYPE } from '../../misc';
+import { competitionDetailsSchema } from './competition-details.dto';
 import { createWorkoutStepDtoSchema } from './workout.dto';
 
 const baseEventSchema = z.object({
@@ -34,16 +35,18 @@ export const trainingEventSchema = baseEventSchema.extend({
     .nullable(),
 });
 
-export const competitionEventSchema = baseEventSchema.extend({
-  type: z.literal(EVENT_TYPE.COMPETITION),
-  sport: z.nativeEnum(SPORT_TYPE),
-  description: z.string(),
-  goalDistance: z.number().optional().nullable(),
-  goalDuration: z.number().optional().nullable(),
-  goalElevationGain: z.number().optional().nullable(),
-  goalRpe: z.number().optional().nullable(),
-  priority: z.nativeEnum(COMPETITION_PRIORITY).optional().nullable(),
-});
+export const competitionEventSchema = baseEventSchema
+  .extend({
+    type: z.literal(EVENT_TYPE.COMPETITION),
+    sport: z.nativeEnum(SPORT_TYPE),
+    description: z.string(),
+    goalDistance: z.number().optional().nullable(),
+    goalDuration: z.number().optional().nullable(),
+    goalElevationGain: z.number().optional().nullable(),
+    goalRpe: z.number().optional().nullable(),
+    priority: z.nativeEnum(COMPETITION_PRIORITY).optional().nullable(),
+  })
+  .merge(competitionDetailsSchema);
 
 export const noteEventSchema = baseEventSchema.extend({
   type: z.literal(EVENT_TYPE.NOTE),

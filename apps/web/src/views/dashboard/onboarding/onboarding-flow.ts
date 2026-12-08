@@ -34,7 +34,20 @@ export interface OnboardingAnswers {
   hours: WeeklyTrainingHours | null;
   coachEmail: string;
   source: AcquisitionSource | null;
+  /** Which assistant, when the source is an AI assistant. PostHog only. */
+  assistant: AiAssistant | null;
 }
+
+export const AI_ASSISTANTS = [
+  'CHATGPT',
+  'CLAUDE',
+  'PERPLEXITY',
+  'GEMINI',
+  'MISTRAL',
+  'OTHER',
+] as const;
+
+export type AiAssistant = (typeof AI_ASSISTANTS)[number];
 
 export interface OnboardingProgress {
   answers: OnboardingAnswers;
@@ -56,6 +69,7 @@ export const EMPTY_ANSWERS: OnboardingAnswers = {
   hours: null,
   coachEmail: '',
   source: null,
+  assistant: null,
 };
 
 export const INITIAL_PROGRESS: OnboardingProgress = {

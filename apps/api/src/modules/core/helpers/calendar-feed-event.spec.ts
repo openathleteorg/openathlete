@@ -175,13 +175,40 @@ describe('describeFeedEvent', () => {
     expect(categories).toEqual(['Compétition', 'Trail']);
   });
 
+  it('gives a race its place and links', () => {
+    const { description, location } = describeFeedEvent(
+      event({
+        type: 'COMPETITION',
+        competition: {
+          ...training({ sport: 'RUNNING' }),
+          priority: null,
+          links: [{ label: 'Website', url: 'https://example.com/race' }],
+          locationName: 'Annecy',
+          latitude: 45.9,
+          longitude: 6.12,
+        },
+      }),
+      { ...context, url: null },
+    );
+
+    expect(description).toContain('Website: https://example.com/race');
+    expect(location).toEqual({
+      title: 'Annecy',
+      geo: { lat: 45.9, lon: 6.12 },
+    });
+  });
+
   it('keeps a note to its text', () => {
     expect(
       describeFeedEvent(
         event({ type: 'NOTE', note: { description: 'Ski trip' } }),
         { ...context, url: null },
       ),
-    ).toEqual({ description: 'Ski trip', categories: ['Note'] });
+    ).toEqual({
+      description: 'Ski trip',
+      categories: ['Note'],
+      location: null,
+    });
   });
 
   it('has no description when there is nothing to say', () => {
