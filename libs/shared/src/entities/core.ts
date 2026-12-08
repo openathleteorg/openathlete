@@ -25,6 +25,7 @@ import {
   type WorkoutStepTarget as PrismaWorkoutStepTarget,
 } from '@openathlete/database';
 
+import type { CompetitionLink } from '../types/dtos/core/competition-details.dto';
 import {
   EQUIPMENT_TYPE,
   EVENT_TYPE,
@@ -97,9 +98,10 @@ export type TrainingEvent = Omit<PrismaEventTraining, 'sport'> &
   };
 
 export type CompetitionEvent = Omit<PrismaEvent, 'type' | 'sport'> &
-  Omit<PrismaEventCompetition, 'sport'> & {
+  Omit<PrismaEventCompetition, 'sport' | 'links'> & {
     type: EVENT_TYPE.COMPETITION;
     sport: SPORT_TYPE;
+    links: CompetitionLink[];
     relatedActivity?: LinkedActivity;
   };
 

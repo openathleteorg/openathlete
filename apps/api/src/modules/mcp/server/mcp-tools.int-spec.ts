@@ -333,6 +333,67 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(result.heartRateByOutput.unit).toBe('km/h');
   });
 
+  it("keeps a race's place and links, and reads them in the calendar", async () => {
+    const { call } = await connect(athlete);
+    const [race] = data<{ items: { eventId: number }[] }>(
+      await call('plan_sessions', {
+        sessions: [
+          {
+            type: 'race',
+            date: '2026-11-15',
+            name: 'Lake trail',
+            sport: 'TRAIL_RUNNING',
+            location: 'Annecy',
+            links: [{ label: 'Website', url: 'https://example.com/race' }],
+          },
+        ],
+      }),
+    ).items;
+
+    const calendar = data<{ items: Record<string, unknown>[] }>(
+      await call('get_calendar', { from: '2026-11-15', to: '2026-11-15' }),
+    );
+    expect(calendar.items[0]).toMatchObject({
+      location: 'Annecy',
+      links: [{ label: 'Website', url: 'https://example.com/race' }],
+    });
+
+    await call('update_session', {
+      eventId: race.eventId,
+      links: [{ label: 'Results', url: 'https://example.com/results' }],
+    });
+    const stored = await prisma.eventCompetition.findFirstOrThrow({
+      where: { eventId: race.eventId },
+    });
+    expect(stored).toMatchObject({
+      locationName: 'Annecy',
+      links: [{ label: 'Results', url: 'https://example.com/results' }],
+    });
+
+    expect(
+      errorOf(
+        await call('update_session', {
+          eventId: race.eventId,
+          links: [{ label: 'Plain', url: 'http://example.com' }],
+        }),
+      ),
+    ).toContain('https');
+    expect(
+      errorOf(
+        await call('plan_sessions', {
+          sessions: [
+            {
+              date: '2026-11-10',
+              name: 'Easy',
+              sport: 'RUNNING',
+              location: 'Annecy',
+            },
+          ],
+        }),
+      ),
+    ).toContain('for races only');
+  });
+
   it('saves nothing when one session is wrong, and says what is', async () => {
     const { call } = await connect(athlete);
     const before = await prisma.event.count();
