@@ -29,7 +29,7 @@ interface TrainingZoneTableProps {
 export function TrainingZoneTable({ zones }: TrainingZoneTableProps) {
   const units = useUnits();
   const formatBound = (type: TrainingZone['type'], value: number) =>
-    type === TRAINING_ZONE_TYPE.PACE && units.unitSystem === 'IMPERIAL'
+    type === TRAINING_ZONE_TYPE.PACE
       ? formatPace(value * units.paceFactor)
       : value;
   const displayData = useMemo(() => {

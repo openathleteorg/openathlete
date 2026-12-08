@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -25,6 +26,7 @@ import {
 } from '@openathlete/database';
 import {
   ActivityStream,
+  CompetitionByRefQuery,
   CompressedActivityStream,
   CreateEventDto,
   DuplicateWorkoutDto,
@@ -555,6 +557,32 @@ export class EventService {
     };
   }
 
+  /**
+   * The race an athlete already has from a site, found by the site's slug
+   * and its id there; null when they don't have it or can't see it. Without
+   * athleteId, the user's own calendar.
+   */
+  async findCompetitionByRef(user: AuthUser, query: CompetitionByRefQuery) {
+    const athleteId = query.athleteId ?? user.athlete?.athleteId;
+    if (!athleteId) return null;
+    const ability = await this.abilities.getFor({ user });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        AND: [
+          accessibleBy(ability, 'read').Event,
+          {
+            athleteId,
+            type: EventType.COMPETITION,
+            competition: { source: query.source, externalId: query.ref },
+          },
+        ],
+      },
+      include: EVENT_INCLUDES,
+      orderBy: { eventId: 'asc' },
+    });
+    return event ? this.prismaEventToEvent(event) : null;
+  }
+
   async getEventsOfAthlete(user: AuthUser, startDate?: Date, endDate?: Date) {
     const ability = await this.abilities.getFor({ user });
 
@@ -631,6 +659,28 @@ export class EventService {
       )
     ) {
       throw new ForbiddenException('You are not allowed to create this event');
+    }
+
+    // A race sent twice by the same site: the athlete updates the first one
+    if (
+      data.type === EVENT_TYPE.COMPETITION &&
+      data.source &&
+      data.externalId
+    ) {
+      const existing = await this.prisma.event.findFirst({
+        where: {
+          athleteId: finalAthleteId,
+          type: EventType.COMPETITION,
+          competition: { source: data.source, externalId: data.externalId },
+        },
+        select: { eventId: true },
+      });
+      if (existing) {
+        throw new ConflictException({
+          message: 'This race is already in the calendar',
+          eventId: existing.eventId,
+        });
+      }
     }
 
     // Checked before anything is written: a refused workout must not leave

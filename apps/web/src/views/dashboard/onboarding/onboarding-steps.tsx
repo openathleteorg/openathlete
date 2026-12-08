@@ -22,7 +22,12 @@ import {
   WeeklyTrainingHours,
 } from '@openathlete/shared';
 
-import { type OnboardingRole, isEmail } from './onboarding-flow';
+import {
+  AI_ASSISTANTS,
+  type AiAssistant,
+  type OnboardingRole,
+  isEmail,
+} from './onboarding-flow';
 import {
   HOURS_LABELS,
   RACE_DISTANCE_LABELS,
@@ -495,6 +500,14 @@ export function InviteCoachStep({
   );
 }
 
+const ASSISTANT_NAMES: Record<Exclude<AiAssistant, 'OTHER'>, string> = {
+  CHATGPT: 'ChatGPT',
+  CLAUDE: 'Claude',
+  PERPLEXITY: 'Perplexity',
+  GEMINI: 'Gemini',
+  MISTRAL: 'Mistral',
+};
+
 const SOURCE_LABELS: Record<AcquisitionSource, () => string> = {
   REDDIT: m.onboarding_acquisition_reddit,
   GOOGLE: m.onboarding_acquisition_google,
@@ -510,8 +523,10 @@ export function SourceStep({
   onSelect,
 }: {
   source: AcquisitionSource | null;
-  onSelect: (source: AcquisitionSource) => void;
+  onSelect: (source: AcquisitionSource, assistant: AiAssistant | null) => void;
 }) {
+  // AI assistants bring most signups: ask which one before finishing
+  const [askAssistant, setAskAssistant] = useState(false);
   return (
     <>
       <StepHeader title={m.onboarding_source_title()} />
@@ -520,11 +535,36 @@ export function SourceStep({
           <ChoiceChip
             key={item}
             label={SOURCE_LABELS[item]()}
-            selected={source === item}
-            onToggle={() => onSelect(item)}
+            selected={askAssistant ? item === 'AI_ASSISTANT' : source === item}
+            onToggle={() =>
+              item === 'AI_ASSISTANT'
+                ? setAskAssistant(true)
+                : onSelect(item, null)
+            }
           />
         ))}
       </div>
+      {askAssistant && (
+        <div className="mt-6">
+          <p className="mb-3 text-sm font-medium">
+            {m.onboarding_source_assistant_title()}
+          </p>
+          <div className="flex flex-wrap gap-2" role="group">
+            {AI_ASSISTANTS.map((assistant) => (
+              <ChoiceChip
+                key={assistant}
+                label={
+                  assistant === 'OTHER'
+                    ? m.onboarding_acquisition_other()
+                    : ASSISTANT_NAMES[assistant]
+                }
+                selected={false}
+                onToggle={() => onSelect('AI_ASSISTANT', assistant)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </>
   );
 }

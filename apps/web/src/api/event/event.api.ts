@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import {
   ActivityCorrection,
   ActivityStream,
+  type CompetitionByRefQuery,
   CreateEventDto,
   DuplicateEventDto,
   DuplicateWorkoutDto,
@@ -135,6 +136,17 @@ export class EventAPI {
       index === undefined ? base : `${base}/${index}`,
     );
     return mapEvent(res.data);
+  }
+
+  /** The race an athlete already has from a site, or null */
+  static async findCompetitionByRef(
+    query: CompetitionByRefQuery,
+  ): Promise<Event | null> {
+    const res = await client.get(routes.event.competitionByRef, {
+      params: query,
+    });
+    const { event } = res.data as { event: Event | null };
+    return event ? mapEvent(event) : null;
   }
 
   static async getEvent(eventId: Event['eventId']): Promise<Event> {

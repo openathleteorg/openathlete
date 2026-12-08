@@ -49,6 +49,7 @@ export function useEventFormSubmission(
   onClose: () => void,
   /** Editing a repeated session: asks whether the following ones change too */
   chooseSeriesScope?: () => Promise<SeriesScope | null>,
+  onSaved?: (event: Event) => void,
 ) {
   const edit = 'event' in props;
   const create = 'type' in props && 'date' in props;
@@ -112,9 +113,10 @@ export function useEventFormSubmission(
   });
 
   const createEventMutation = useCreateEventMutation({
-    onSuccess: (_, variables) => {
+    onSuccess: (created, variables) => {
       posthog?.capture('event_created', { event_type: variables.type });
       toast.success(m.event_created_successfully());
+      onSaved?.(created);
       onClose();
     },
     onError: () => {
@@ -123,9 +125,10 @@ export function useEventFormSubmission(
   });
 
   const updateEventMutation = useUpdateEventMutation({
-    onSuccess: (_, variables) => {
+    onSuccess: (updated, variables) => {
       posthog?.capture('event_updated', { event_type: variables.body.type });
       toast.success(m.event_updated_successfully());
+      onSaved?.(updated);
       onClose();
     },
     onError: () => {

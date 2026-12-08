@@ -520,12 +520,13 @@ enum CompetitionPriority {
 }
 
 /// What a cycle stands for: a block of training, or a period the athlete
-/// cannot train (travel, illness, injury)
+/// cannot train (travel, illness, injury, or unavailable without a reason)
 enum CycleKind {
   TRAINING
   TRAVEL
   ILLNESS
   INJURY
+  UNAVAILABLE
 
   @@map("cycle_kind")
 }

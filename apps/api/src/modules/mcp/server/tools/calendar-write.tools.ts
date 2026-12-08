@@ -4,9 +4,11 @@ import {
   COMPETITION_PRIORITY,
   CreateEventDto,
   EVENT_TYPE,
+  MAX_COMPETITION_LINKS,
   SPORT_TYPE,
   UpdateEventDto,
   calculateWorkoutDuration,
+  competitionLinksSchema,
   isDurationSetByHand,
 } from '@openathlete/shared';
 import {
@@ -80,6 +82,23 @@ const sessionFields = {
     .nativeEnum(COMPETITION_PRIORITY)
     .optional()
     .describe('Races only: A the goal race, B important, C a training race'),
+  location: z
+    .string()
+    .max(200)
+    .optional()
+    .describe('Races only: where it takes place (town, venue)'),
+  links: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(80).describe('Website, Registration...'),
+        url: z.string().max(2000).describe('https URL'),
+      }),
+    )
+    .max(MAX_COMPETITION_LINKS)
+    .optional()
+    .describe(
+      "Races only: the race's pages, https only. On update, replaces the list",
+    ),
   workoutSteps: workoutSchema
     .optional()
     .describe(
@@ -155,6 +174,33 @@ function plannedFields(
   };
 }
 
+/**
+ * A race's place and links, checked as the app checks them; an error
+ * message for anything else than a race carrying them.
+ */
+function raceFields(
+  input: Pick<SessionInput, 'location' | 'links'>,
+  isRace: boolean,
+): { fields: object } | { error: string } {
+  if (!isRace) {
+    return input.location !== undefined || input.links !== undefined
+      ? { error: 'location and links are for races only' }
+      : { fields: {} };
+  }
+  const links = competitionLinksSchema.safeParse(input.links ?? []);
+  if (!links.success) {
+    return { error: 'links need a label and an https URL' };
+  }
+  return {
+    fields: {
+      ...(input.links !== undefined && { links: links.data }),
+      ...(input.location !== undefined && {
+        locationName: input.location.trim() || null,
+      }),
+    },
+  };
+}
+
 function toCreateDto(
   input: SessionInput,
   scope: AthleteScope,
@@ -180,6 +226,8 @@ function toCreateDto(
     athleteId: scope.athleteId,
   };
 
+  const race = raceFields(input, input.type === 'race');
+  if ('error' in race) throw at(index, race.error);
   if (input.type === 'note') {
     return {
       ...base,
@@ -204,6 +252,7 @@ function toCreateDto(
       description: '',
       ...plannedFields(input, seconds),
       priority: input.priority ?? null,
+      ...race.fields,
     } as CreateEventDto;
   }
   if (input.priority) {
@@ -503,6 +552,9 @@ export const registerCalendarWriteTools: ToolRegistrar = (
           ? { startDate, endDate: new Date(startDate.getTime() + lengthMs) }
           : {};
 
+        const race = raceFields(fields, event.type === 'COMPETITION');
+        if ('error' in race) throw new ToolError(`${race.error}.`);
+
         let dto: UpdateEventDto;
         if (event.type === 'QUESTIONNAIRE') {
           if (Object.values(fields).some((value) => value !== undefined)) {
@@ -537,6 +589,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
             ...(fields.sport && { sport: fields.sport }),
             ...plannedFields(fields, seconds),
             ...(fields.priority && { priority: fields.priority }),
+            ...race.fields,
             ...dates,
           };
         } else {
@@ -587,8 +640,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     'move_sessions',
     {
       title: 'Move sessions',
-      description:
-        'Moves planned sessions, races or notes by a number of days, keeping their local time, all or none. Use it to push a block back after an illness, or to swap days.',
+      description: `Moves planned sessions, races or notes by a number of days, keeping their local time, all or none. Use it to push a block back after ${ctx.healthFree ? 'a time off' : 'an illness'}, or to swap days.`,
       inputSchema: shiftInput,
       outputSchema: itemsOutput,
       annotations: {

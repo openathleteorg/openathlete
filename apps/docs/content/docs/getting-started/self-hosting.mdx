@@ -266,6 +266,7 @@ docker compose exec api openathlete reset-password ana@example.com
 docker compose exec api openathlete delete-user ana@example.com --yes
 docker compose exec -T api openathlete delete-users --yes < emails.txt
 docker compose exec api openathlete garmin-backfill
+docker compose exec api openathlete migration-analyze 12 15 --yes
 ```
 
 - `list-users` lists the accounts with their id, name, roles and creation date.
@@ -273,6 +274,7 @@ docker compose exec api openathlete garmin-backfill
 - `delete-user` deletes the account and all its data, as the user would from Settings; it asks for `--yes`.
 - `delete-users` does the same for every email of the file, one per line, after a wave of fake sign-ups for instance. Without `--yes` it only counts the accounts it would delete.
 - `garmin-backfill` asks Garmin to send the last 30 days of activities of every connected Garmin account again, after notifications were lost (the API was down for long, or failed to read them). Activities already imported are skipped.
+- `migration-analyze` reads the kept files of these imports again, after an update taught the importer to read what it could not ([a file we cannot read](/docs/guides/import-from-another-platform#a-file-we-cannot-read)). Their owners then confirm them in the app; with `--import`, they are imported at once, which suits imports the owner had already confirmed. Without `--yes` it only lists what it would do.
 
 Without email (`SMTP_HOST`, `RESEND_API_KEY` and `BREVO_API_KEY` empty), "Forgot your password?" still works: the reset link is written to the API logs instead of being sent, and the app tells the user to ask you for it. Find it with `docker compose logs api | grep "reset link"`.
 

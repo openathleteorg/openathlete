@@ -6,6 +6,8 @@ import type {
 import { z } from 'zod';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
+import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
+import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
@@ -17,6 +19,9 @@ import { RecordService } from 'src/modules/core/services/record.service';
 import { StatisticsService } from 'src/modules/core/services/statistics.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
+import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
+import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
+import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ToolContext } from '../context';
@@ -36,6 +41,11 @@ export type ToolDeps = {
   records: RecordService;
   statistics: StatisticsService;
   customExercises: CustomExerciseService;
+  coach: CoachService;
+  coachNotes: CoachNoteService;
+  comments: EventCommentService;
+  threads: MessageThreadService;
+  messages: MessageService;
 };
 
 export type ToolRegistrar = (
@@ -79,6 +89,14 @@ export const READ_ONLY = {
   readOnlyHint: true,
   destructiveHint: false,
   idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
+/** Tools that change the user's data */
+export const WRITE = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
   openWorldHint: false,
 } as const;
 

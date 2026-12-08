@@ -11,6 +11,7 @@ import {
 } from '@openathlete/shared';
 
 import { fitSport } from '../../core/helpers/manual-fit-import';
+import { FIT_FILE_TYPE, fitFileType } from './fit-file-type';
 import {
   type ImportWarning,
   type ImportedWorkout,
@@ -28,6 +29,11 @@ import {
  * names the first of them.
  */
 export function parseFitWorkout(bytes: Uint8Array): ImportedWorkout {
+  // A recording can name the workout it followed (Wahoo does) without its
+  // steps: it is an activity, not an empty workout
+  if (fitFileType(bytes) === FIT_FILE_TYPE.ACTIVITY) {
+    throw new WorkoutFileError('not_this_format', 'A recorded activity');
+  }
   const stream = Stream.fromByteArray(Array.from(bytes));
   const decoder = new Decoder(stream);
   if (!decoder.isFIT()) {

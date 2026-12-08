@@ -13,6 +13,11 @@ export function ContentEn() {
         right and where it misleads you.
       </p>
 
+      <p>
+        For the short version with a FAQ, see the{' '}
+        <Link href="/learn/trimp">TRIMP glossary entry</Link>.
+      </p>
+
       <h2>The formula</h2>
       <p>
         Banister's TRIMP multiplies the duration of a session by how far into
