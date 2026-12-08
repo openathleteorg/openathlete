@@ -19,6 +19,7 @@ import { Calendar, FileText, Folder, StickyNote } from 'lucide-react';
 
 import { EVENT_TYPE, Event } from '@openathlete/shared';
 
+import { AppleHealthSync } from '../apple-health/apple-health-sync';
 import {
   SharedDndProvider,
   useSharedDnd,
@@ -217,6 +218,7 @@ export function DashboardLayout({ children }: P) {
               <YearReviewProvider>
                 <FeaturePaywallProvider>
                   <AccentThemeSync />
+                  <AppleHealthSync />
                   <LayoutContent>{children}</LayoutContent>
                   <SupportLetter />
                   <CoachTrialDialog />

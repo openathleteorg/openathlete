@@ -3502,5 +3502,16 @@
     "statistics_intensity_pi_polarized": "Distribution polarisée (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Distribution non polarisée (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "Non défini pour cette distribution",
-    "statistics_intensity_zones_note": "Les trois domaines d'intensité correspondent au modèle à trois zones : Z1 sous le premier seuil, Z2 entre les deux seuils, Z3 au-dessus du second. L'indice de polarisation suit Treff et al. (2019)."
+    "statistics_intensity_zones_note": "Les trois domaines d'intensité correspondent au modèle à trois zones : Z1 sous le premier seuil, Z2 entre les deux seuils, Z3 au-dessus du second. L'indice de polarisation suit Treff et al. (2019).",
+  "apple_health_description": "Vos séances Apple Watch et vos données quotidiennes d'Apple Santé : sommeil, FC au repos, VFC, poids, VO2 max.",
+  "apple_health_connected_toast": "Apple Santé est connecté. Vos séances des 30 derniers jours arrivent.",
+  "apple_health_synced_workouts": "Séances importées d'Apple Santé : {count}",
+  "apple_health_up_to_date": "Apple Santé est à jour.",
+  "apple_health_sync_failed": "La synchronisation avec Apple Santé a échoué. Vérifiez votre connexion et réessayez.",
+  "apple_health_unavailable": "Apple Santé n'est pas disponible sur cet appareil.",
+  "apple_health_last_sync": "Synchronisé {when}",
+  "apple_health_sync_now": "Synchroniser",
+  "apple_health_syncing": "Synchronisation…",
+  "apple_health_connected_help": "Les nouvelles séances et valeurs sont envoyées à chaque ouverture de l'app. Déconnecter arrête l'envoi depuis cet iPhone et garde ce qui a été importé. Pour choisir ce qu'OpenAthlete peut lire, ouvrez Réglages > Santé > Accès aux données et appareils.",
+  "apple_health_name": "Apple Santé"
 }

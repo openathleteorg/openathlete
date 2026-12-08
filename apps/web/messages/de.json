@@ -3502,5 +3502,16 @@
     "statistics_intensity_pi_polarized": "Polarisierte Verteilung (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Nicht polarisierte Verteilung (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "Für diese Verteilung nicht definiert",
-    "statistics_intensity_zones_note": "Die drei Intensitätsbereiche entsprechen dem Drei-Zonen-Modell: Z1 unter der ersten Schwelle, Z2 zwischen den beiden Schwellen, Z3 über der zweiten. Der Polarisationsindex folgt Treff et al. (2019)."
+    "statistics_intensity_zones_note": "Die drei Intensitätsbereiche entsprechen dem Drei-Zonen-Modell: Z1 unter der ersten Schwelle, Z2 zwischen den beiden Schwellen, Z3 über der zweiten. Der Polarisationsindex folgt Treff et al. (2019).",
+  "apple_health_description": "Deine Apple-Watch-Trainings und Tageswerte aus Apple Health: Schlaf, Ruhepuls, HRV, Gewicht, VO2max.",
+  "apple_health_connected_toast": "Apple Health ist verbunden. Deine Trainings der letzten 30 Tage werden übertragen.",
+  "apple_health_synced_workouts": "Aus Apple Health importierte Trainings: {count}",
+  "apple_health_up_to_date": "Apple Health ist auf dem neuesten Stand.",
+  "apple_health_sync_failed": "Apple Health konnte nicht synchronisiert werden. Prüfe deine Verbindung und versuche es erneut.",
+  "apple_health_unavailable": "Apple Health ist auf diesem Gerät nicht verfügbar.",
+  "apple_health_last_sync": "Synchronisiert {when}",
+  "apple_health_sync_now": "Jetzt synchronisieren",
+  "apple_health_syncing": "Synchronisiere…",
+  "apple_health_connected_help": "Neue Trainings und Werte werden bei jedem Öffnen der App übertragen. Trennen beendet das auf diesem iPhone, Importiertes bleibt erhalten. Was OpenAthlete lesen darf, wählst du unter Einstellungen > Health > Datenzugriff & Geräte.",
+  "apple_health_name": "Apple Health"
 }

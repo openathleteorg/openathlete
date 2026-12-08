@@ -42,7 +42,7 @@ const providerSpecificCapabilities: Partial<
     writeActivityDescription: false,
   },
   APPLE_HEALTH: {
-    importActivities: false,
+    importActivities: true,
     exportWorkouts: false,
     importMetrics: true,
     supportsFullImport: false,

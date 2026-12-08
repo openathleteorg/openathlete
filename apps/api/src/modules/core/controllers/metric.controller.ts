@@ -27,8 +27,10 @@ import {
 import { Athlete, MetricType } from '@openathlete/database';
 import {
   CreateMetricDto,
+  ImportAppleHealthMetricsDto,
   UpdateMetricDto,
   createMetricDtoSchema,
+  importAppleHealthMetricsDtoSchema,
   updateMetricDtoSchema,
 } from '@openathlete/shared';
 
@@ -137,6 +139,24 @@ export class MetricController {
     athleteId?: Athlete['athleteId'],
   ) {
     return this.metricService.createMetric(user, dto, athleteId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Post('apple-health')
+  @ApiOperation({
+    summary: 'Import daily values from Apple Health',
+    description:
+      "Sent by the iOS app: up to 2,000 daily values (resting heart rate, HRV SDNN, sleep, weight, body fat, VO2max, steps, active calories, respiration, blood oxygen) for the caller's own athlete, each for a calendar day. A value replaces that day's value of the same type, and is marked as coming from Apple Health.",
+  })
+  @ApiResponse({ status: 201, description: '{ saved }: values written' })
+  @ApiResponse({ status: 403, description: 'No athlete profile' })
+  importAppleHealth(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(importAppleHealthMetricsDtoSchema))
+    dto: ImportAppleHealthMetricsDto,
+  ) {
+    return this.metricService.importAppleHealth(user, dto);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

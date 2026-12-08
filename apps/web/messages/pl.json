@@ -3502,5 +3502,16 @@
     "statistics_intensity_pi_polarized": "Rozkład spolaryzowany (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Rozkład niespolaryzowany (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "Niezdefiniowany dla tego rozkładu",
-    "statistics_intensity_zones_note": "Trzy domeny intensywności odpowiadają modelowi trzystrefowemu: Z1 poniżej pierwszego progu, Z2 między dwoma progami, Z3 powyżej drugiego. Wskaźnik polaryzacji opiera się na Treff i in. (2019)."
+    "statistics_intensity_zones_note": "Trzy domeny intensywności odpowiadają modelowi trzystrefowemu: Z1 poniżej pierwszego progu, Z2 między dwoma progami, Z3 powyżej drugiego. Wskaźnik polaryzacji opiera się na Treff i in. (2019).",
+  "apple_health_description": "Twoje treningi z Apple Watch i dzienne wartości z aplikacji Zdrowie: sen, tętno spoczynkowe, HRV, waga, VO2 max.",
+  "apple_health_connected_toast": "Aplikacja Zdrowie jest połączona. Twoje treningi z ostatnich 30 dni są w drodze.",
+  "apple_health_synced_workouts": "Treningi zaimportowane z aplikacji Zdrowie: {count}",
+  "apple_health_up_to_date": "Dane z aplikacji Zdrowie są aktualne.",
+  "apple_health_sync_failed": "Nie udało się zsynchronizować aplikacji Zdrowie. Sprawdź połączenie i spróbuj ponownie.",
+  "apple_health_unavailable": "Aplikacja Zdrowie nie jest dostępna na tym urządzeniu.",
+  "apple_health_last_sync": "Zsynchronizowano {when}",
+  "apple_health_sync_now": "Synchronizuj",
+  "apple_health_syncing": "Synchronizacja…",
+  "apple_health_connected_help": "Nowe treningi i wartości są wysyłane przy każdym otwarciu aplikacji. Rozłączenie zatrzymuje wysyłanie z tego iPhone'a, a zaimportowane dane zostają. Aby wybrać, co OpenAthlete może odczytywać, otwórz Ustawienia > Zdrowie > Dostęp do danych i urządzenia.",
+  "apple_health_name": "Zdrowie"
 }

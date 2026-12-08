@@ -3502,5 +3502,16 @@
     "statistics_intensity_pi_polarized": "Distribuzione polarizzata (PI > 2)",
     "statistics_intensity_pi_non_polarized": "Distribuzione non polarizzata (PI ≤ 2)",
     "statistics_intensity_pi_undefined": "Non definito per questa distribuzione",
-    "statistics_intensity_zones_note": "I tre domini di intensità corrispondono al modello a tre zone: Z1 sotto la prima soglia, Z2 tra le due soglie, Z3 sopra la seconda. L'indice di polarizzazione segue Treff et al. (2019)."
+    "statistics_intensity_zones_note": "I tre domini di intensità corrispondono al modello a tre zone: Z1 sotto la prima soglia, Z2 tra le due soglie, Z3 sopra la seconda. L'indice di polarizzazione segue Treff et al. (2019).",
+  "apple_health_description": "I tuoi allenamenti Apple Watch e i valori giornalieri di Apple Salute: sonno, FC a riposo, HRV, peso, VO2 max.",
+  "apple_health_connected_toast": "Apple Salute è collegato. I tuoi allenamenti degli ultimi 30 giorni stanno arrivando.",
+  "apple_health_synced_workouts": "Allenamenti importati da Apple Salute: {count}",
+  "apple_health_up_to_date": "Apple Salute è aggiornato.",
+  "apple_health_sync_failed": "Sincronizzazione con Apple Salute non riuscita. Controlla la connessione e riprova.",
+  "apple_health_unavailable": "Apple Salute non è disponibile su questo dispositivo.",
+  "apple_health_last_sync": "Sincronizzato {when}",
+  "apple_health_sync_now": "Sincronizza",
+  "apple_health_syncing": "Sincronizzazione…",
+  "apple_health_connected_help": "Nuovi allenamenti e valori vengono inviati a ogni apertura dell'app. Scollegando, l'invio si ferma su questo iPhone e ciò che è stato importato resta. Per scegliere cosa OpenAthlete può leggere, apri Impostazioni > Salute > Accesso ai dati e dispositivi.",
+  "apple_health_name": "Apple Salute"
 }
