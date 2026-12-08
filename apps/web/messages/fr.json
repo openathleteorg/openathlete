@@ -2860,6 +2860,7 @@
   "onboarding_invite_coach_email": "E-mail de votre coach",
   "onboarding_invite_coach_send": "Envoyer l'invitation",
   "onboarding_source_title": "Une dernière chose : comment nous avez-vous connus ?",
+  "onboarding_source_assistant_title": "Lequel ?",
   "onboarding_done_title_athlete": "Votre espace est prêt",
   "onboarding_done_title_coach": "Votre espace coach est prêt",
   "onboarding_done_weeks": "12 dernières semaines",
