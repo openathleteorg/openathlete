@@ -21,6 +21,8 @@ import {
   DELETED_USER_ID,
   accountFixtureSql,
 } from 'src/modules/auth/services/account-deletion.fixture';
+import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
+import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
@@ -32,6 +34,9 @@ import { RecordService } from 'src/modules/core/services/record.service';
 import { StatisticsService } from 'src/modules/core/services/statistics.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
+import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
+import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
+import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { McpClientCategory } from '../auth/client-category';
@@ -82,6 +87,8 @@ describe('MCP tools (PostgreSQL)', () => {
       {} as never,
     );
     const bulk = new EventBulkService(prisma, abilities, events);
+    const threads = new MessageThreadService(prisma);
+    const messages = new MessageService(prisma, threads);
     factory = new McpServerFactory(
       prisma,
       abilities,
@@ -100,6 +107,11 @@ describe('MCP tools (PostgreSQL)', () => {
         new TrainingLoadService(prisma, abilities),
       ),
       new CustomExerciseService(prisma),
+      new CoachService(prisma, new TrainingLoadService(prisma, abilities)),
+      new CoachNoteService(prisma),
+      new EventCommentService(prisma, abilities, messages),
+      threads,
+      messages,
     );
   });
 
@@ -186,6 +198,8 @@ describe('MCP tools (PostgreSQL)', () => {
           'delete_period',
           'log_metrics',
           'update_training_zone',
+          'save_coach_note',
+          'send_message',
         ].includes(tool.name),
       );
       // ChatGPT's app review requires every tool to say whether it destroys data
@@ -1266,6 +1280,7 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(tools.map((tool) => tool.name)).not.toContain(
         'get_questionnaire_answers',
       );
+      expect(tools.map((tool) => tool.name)).not.toContain('get_messages');
       for (const tool of tools) {
         expect([tool.name, JSON.stringify(tool)]).not.toEqual([
           tool.name,
@@ -1368,6 +1383,175 @@ describe('MCP tools (PostgreSQL)', () => {
         }),
       ]);
     });
+  });
+
+  it('lets a coach see their athletes, keep notes and write to them', async () => {
+    await prisma.athleteInjury.create({
+      data: {
+        athleteId: COACH_ATHLETE_ID,
+        location: 'Right knee',
+        painScore: 5,
+        context: 'Running',
+        status: 'STABLE',
+      },
+    });
+    const { call } = await connect(athlete);
+
+    const overview = data<{
+      athletes: { athleteId: number; alerts: string[] }[];
+    }>(await call('get_athletes_overview'));
+    expect(overview.athletes).toEqual([
+      expect.objectContaining({
+        athleteId: COACH_ATHLETE_ID,
+        alerts: expect.arrayContaining([
+          'pain reported: Right knee, 5/10',
+          'no activity recorded yet',
+        ]),
+      }),
+    ]);
+    const chatgpt = await connect(athlete, undefined, 'chatgpt');
+    expect(
+      JSON.stringify(data(await chatgpt.call('get_athletes_overview'))),
+    ).not.toMatch(/pain|knee/i);
+
+    // Notes: private, on athletes the user reaches only
+    const note = data<{ coachNoteId: number }>(
+      await call('save_coach_note', {
+        athleteId: COACH_ATHLETE_ID,
+        title: 'Threshold',
+        content: 'Prefers threshold on Tuesdays',
+      }),
+    );
+    data(
+      await call('save_coach_note', {
+        coachNoteId: note.coachNoteId,
+        pinned: true,
+      }),
+    );
+    // Pinned first, before the fixture's own note
+    const { notes } = data<{ notes: unknown[] }>(
+      await call('get_coach_notes', { athleteId: COACH_ATHLETE_ID }),
+    );
+    expect(notes[0]).toMatchObject({
+      title: 'Threshold',
+      content: 'Prefers threshold on Tuesdays',
+      pinned: true,
+      athleteId: COACH_ATHLETE_ID,
+    });
+    expect(errorOf(await call('save_coach_note', { content: 'x' }))).toMatch(
+      /title/,
+    );
+    expect(
+      errorOf(
+        await call('save_coach_note', {
+          athleteId: STRANGER_ATHLETE_ID,
+          title: 'Spy',
+        }),
+      ),
+    ).toMatch(/No access/);
+
+    // Messages: one conversation, kept; comments on a session
+    data(
+      await call('send_message', { athleteId: COACH_ATHLETE_ID, text: 'Hi' }),
+    );
+    data(
+      await call('send_message', {
+        athleteId: COACH_ATHLETE_ID,
+        text: 'Bravo',
+      }),
+    );
+    // Into the conversation the fixture already holds, not a new one
+    const direct = await prisma.messageThread.findMany({
+      where: { eventActivityId: null },
+      include: { messages: { orderBy: { createdAt: 'asc' } } },
+    });
+    expect(direct).toHaveLength(1);
+    expect(direct[0].messages.map((message) => message.content)).toEqual([
+      'Nice run',
+      'Thanks',
+      'Hi',
+      'Bravo',
+    ]);
+    const planned = data<{ items: { eventId: number }[] }>(
+      await call('plan_sessions', {
+        athleteId: COACH_ATHLETE_ID,
+        sessions: [{ date: '2030-05-02', name: 'Easy run', sport: 'RUNNING' }],
+      }),
+    ).items[0];
+    data(
+      await call('send_message', {
+        eventId: planned.eventId,
+        text: 'Keep it easy',
+      }),
+    );
+    const all = data<{
+      messages: { text: string; fromYou: boolean; eventId?: number }[];
+    }>(await call('get_messages', { athleteId: COACH_ATHLETE_ID }));
+    expect(all.messages.map((message) => message.text)).toEqual([
+      'Nice run',
+      'Thanks',
+      'Hi',
+      'Bravo',
+      'Keep it easy',
+    ]);
+    expect(all.messages[0].fromYou).toBe(false);
+    expect(all.messages[4]).toMatchObject({
+      fromYou: true,
+      eventId: planned.eventId,
+    });
+    const comments = data<{ messages: unknown[] }>(
+      await call('get_messages', { eventId: planned.eventId }),
+    );
+    expect(comments.messages).toHaveLength(1);
+
+    expect(
+      errorOf(
+        await call('send_message', {
+          athleteId: STRANGER_ATHLETE_ID,
+          text: 'Hello',
+        }),
+      ),
+    ).toMatch(/No access/);
+    expect(errorOf(await call('send_message', { text: 'Coach?' }))).toMatch(
+      /eventId/,
+    );
+  });
+
+  it("lists the templates of the clubs its user coaches in, not others'", async () => {
+    const template = async (name: string, clubId: number | null) =>
+      prisma.eventTemplate.create({
+        data: {
+          user: { connect: { userId: COACH_USER_ID } },
+          ...(clubId && { club: { connect: { clubId } } }),
+          event: {
+            create: {
+              name,
+              type: 'TRAINING',
+              startDate: new Date('2030-01-01T12:00:00Z'),
+              endDate: new Date('2030-01-01T13:00:00Z'),
+              training: { create: { sport: 'RUNNING' } },
+            },
+          },
+        },
+      });
+    const mine = await prisma.club.create({ data: { name: 'Mine' } });
+    const other = await prisma.club.create({ data: { name: 'Other' } });
+    await template('Club intervals', mine.clubId);
+    await template('Other club', other.clubId);
+    await template('Personal of the coach', null);
+    const { call } = await connect({
+      ...athlete,
+      clubMemberships: [{ clubId: mine.clubId, role: 'ASSISTANT' }],
+    } as AuthUser);
+    const { templates } = data<{
+      templates: { name: string; club?: string }[];
+    }>(await call('list_workout_templates'));
+    const names = templates.map((entry) => entry.name);
+    expect(templates).toContainEqual(
+      expect.objectContaining({ name: 'Club intervals', club: 'Mine' }),
+    );
+    expect(names).not.toContain('Other club');
+    expect(names).not.toContain('Personal of the coach');
   });
 
   it('records an illness and lists the sessions to adapt', async () => {

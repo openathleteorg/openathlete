@@ -25,7 +25,7 @@ import {
   periodSchema,
   toPeriod,
 } from '../presenters';
-import { ToolRegistrar, registerTool } from './deps';
+import { ToolRegistrar, WRITE, registerTool } from './deps';
 
 const DEFAULT_NAMES: Record<PeriodKind, string> = {
   training: 'Training block',
@@ -81,13 +81,6 @@ const decimalToPace = (minutes: number) => {
   const seconds = Math.round(minutes * 60);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
-
-const WRITE = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: false,
-  openWorldHint: false,
-} as const;
 
 export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
