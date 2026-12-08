@@ -140,7 +140,11 @@ describe('linking an activity to a session', () => {
             durationType: 'TIME',
             durationValue: 120,
             targets: [
-              { targetType: 'POWER', metricType: 'FTP_CYCLING', targetValue: 0.5 },
+              {
+                targetType: 'POWER',
+                metricType: 'FTP_CYCLING',
+                targetValue: 0.5,
+              },
             ],
           },
         ],
