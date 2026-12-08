@@ -8,6 +8,7 @@ import {
 } from '@/api/provider';
 import { GarminLogo, StravaIcon } from '@/assets/icons';
 import { CorosLogo, PolarLogo, SuuntoLogo } from '@/assets/icons/providers';
+import { AppleHealthSection } from '@/components/apple-health/apple-health-section';
 import { ConfirmAction } from '@/components/confirm-action';
 import {
   ConnectorsUnavailable,
@@ -31,6 +32,7 @@ import {
   AnalyticsEvent,
   setOauthConnectSourceForRedirect,
 } from '@/utils/analytics-events';
+import { isIOS } from '@/utils/capacitor';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { openOAuthUrl } from '@/utils/oauth';
 import { cn } from '@/utils/shadcn';
@@ -246,6 +248,9 @@ export function ConnectorsTab() {
   return (
     <div className="space-y-8">
       {instance?.garminPersonalApi && <GarminPersonalSection />}
+      {isIOS() && instance?.appleHealth && roles?.includes('ATHLETE') && (
+        <AppleHealthSection />
+      )}
       {isLoadingConnected ? (
         <SettingsRowsSkeleton count={SUPPORTED_PROVIDERS.length} />
       ) : providers.length === 0 ? (

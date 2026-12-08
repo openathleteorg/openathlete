@@ -42,6 +42,7 @@ export const routes = {
     fit: '/activity-import/fit',
     gpx: '/activity-import/gpx',
     tcx: '/activity-import/tcx',
+    appleHealth: '/activity-import/apple-health',
     removeDuplicates: '/activity-duplicates/removal',
   },
   event: {
@@ -58,6 +59,7 @@ export const routes = {
     getMyEvents: '/event',
     season: '/event/season',
     getUpcomingCompetitions: '/event/upcoming-competitions',
+    competitionByRef: '/event/competition-by-ref',
     search: '/event/search',
     getEvent: (eventId: Event['eventId']) => `/event/${eventId}`,
     getEventStream: (eventId: Event['eventId']) => `/event/${eventId}/stream`,
@@ -167,6 +169,7 @@ export const routes = {
     getMetricHistory: (type: string) => `/metric/history/${type}`,
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
     createMetric: '/metric',
+    importAppleHealth: '/metric/apple-health',
     updateMetric: (metricId: number) => `/metric/${metricId}`,
     deleteMetric: (metricId: number) => `/metric/${metricId}`,
   },

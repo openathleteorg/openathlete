@@ -66,7 +66,9 @@ function warningsOf(row: PlanForAthletesPreviewDto['athletes'][number]) {
         ? m.plan_for_athletes_ill()
         : kind === 'INJURY'
           ? m.plan_for_athletes_injured()
-          : m.plan_for_athletes_travelling(),
+          : kind === 'TRAVEL'
+            ? m.plan_for_athletes_travelling()
+            : m.plan_for_athletes_unavailable(),
     );
   }
   return warnings;

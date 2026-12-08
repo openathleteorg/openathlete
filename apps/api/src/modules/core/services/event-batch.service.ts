@@ -51,6 +51,7 @@ const UNAVAILABLE_KINDS = [
   CycleKind.ILLNESS,
   CycleKind.INJURY,
   CycleKind.TRAVEL,
+  CycleKind.UNAVAILABLE,
 ] as const;
 
 /** Local date and time of an instant: { date: '2026-11-13', time: '18:30' } */

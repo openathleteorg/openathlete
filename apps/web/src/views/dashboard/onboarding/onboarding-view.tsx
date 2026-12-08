@@ -306,6 +306,7 @@ export function OnboardingView() {
       posthog?.capture(AnalyticsEvent.onboarding_completed, {
         roles: dto.roles,
         acquisition_source: dto.acquisitionSource,
+        acquisition_assistant: snapshotRef.current.answers.assistant,
         training_goal: dto.trainingGoal,
         weekly_training_hours: dto.weeklyTrainingHours,
         coach_team_size: dto.coachTeamSize,
@@ -578,20 +579,14 @@ export function OnboardingView() {
           body: (
             <SourceStep
               source={answers.source}
-              onSelect={(source) => finish({ source }, false)}
+              onSelect={(source, assistant) =>
+                !complete.isPending && finish({ source, assistant }, false)
+              }
             />
           ),
-          footer: (
-            <Button
-              variant="ghost"
-              className="h-11 w-full"
-              disabled={complete.isPending}
-              isLoading={complete.isPending}
-              onClick={() => finish({ source: null }, true)}
-            >
-              {m.onboarding_skip()}
-            </Button>
-          ),
+          // No skip: half the signups left it empty, and the channel decides
+          // where the site's effort goes
+          footer: null,
         };
       case 'done':
         return {

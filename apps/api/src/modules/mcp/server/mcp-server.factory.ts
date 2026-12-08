@@ -3,6 +3,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Injectable } from '@nestjs/common';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
+import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
+import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
@@ -14,15 +16,22 @@ import { RecordService } from 'src/modules/core/services/record.service';
 import { StatisticsService } from 'src/modules/core/services/statistics.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
+import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
+import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
+import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { McpPrincipal } from '../auth/mcp-auth.service';
 import { ToolContext } from './context';
-import { SERVER_INSTRUCTIONS, registerPrompts } from './prompts';
+import { registerPrompts, serverInstructions } from './prompts';
 import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
 import { registerCalendarReadTools } from './tools/calendar-read.tools';
 import { registerCalendarWriteTools } from './tools/calendar-write.tools';
+import {
+  registerCoachTools,
+  registerCoachWriteTools,
+} from './tools/coach.tools';
 import { ToolDeps } from './tools/deps';
 import { registerExerciseTools } from './tools/exercise.tools';
 import { registerLoadTools } from './tools/load.tools';
@@ -51,6 +60,11 @@ export class McpServerFactory {
     records: RecordService,
     statistics: StatisticsService,
     customExercises: CustomExerciseService,
+    coach: CoachService,
+    coachNotes: CoachNoteService,
+    comments: EventCommentService,
+    threads: MessageThreadService,
+    messages: MessageService,
   ) {
     this.deps = {
       prisma,
@@ -66,10 +80,16 @@ export class McpServerFactory {
       records,
       statistics,
       customExercises,
+      coach,
+      coachNotes,
+      comments,
+      threads,
+      messages,
     };
   }
 
   create(principal: McpPrincipal): McpServer {
+    const ctx = new ToolContext(principal, this.deps.prisma);
     const server = new McpServer(
       {
         name: 'openathlete',
@@ -78,23 +98,26 @@ export class McpServerFactory {
         websiteUrl: 'https://openathlete.org',
       },
       {
-        instructions: SERVER_INSTRUCTIONS,
+        instructions: serverInstructions(ctx.healthFree),
         capabilities: { tools: {}, prompts: {} },
       },
     );
-    const ctx = new ToolContext(principal, this.deps.prisma);
     if (ctx.can('read')) {
       registerAthleteTools(server, ctx, this.deps);
       registerCalendarReadTools(server, ctx, this.deps);
       registerLoadTools(server, ctx, this.deps);
-      registerQuestionnaireTools(server, ctx, this.deps);
+      // Questionnaires ask about pain and soreness in free words, which no
+      // filter removes reliably: the health-free profile goes without them
+      if (!ctx.healthFree) registerQuestionnaireTools(server, ctx, this.deps);
       registerExerciseTools(server, ctx, this.deps);
+      registerCoachTools(server, ctx, this.deps);
     }
     if (ctx.can('write')) {
       registerCalendarWriteTools(server, ctx, this.deps);
       registerAthleteWriteTools(server, ctx, this.deps);
+      registerCoachWriteTools(server, ctx, this.deps);
     }
-    registerPrompts(server, ctx.can('write'));
+    registerPrompts(server, ctx.can('write'), ctx.healthFree);
     return server;
   }
 }

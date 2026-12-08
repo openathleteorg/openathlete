@@ -8,9 +8,15 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { Athlete, AthleteMetric, MetricType } from '@openathlete/database';
+import {
+  Athlete,
+  AthleteMetric,
+  ConnectorProvider,
+  MetricType,
+} from '@openathlete/database';
 import {
   CreateMetricDto,
+  ImportAppleHealthMetricsDto,
   UpdateMetricDto,
   metricCalculationMap,
 } from '@openathlete/shared';
@@ -19,6 +25,9 @@ import { HeartRateProfileChangedEvent } from 'src/events';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import { savingCompletesHeartRateProfile } from '../helpers/heart-rate-profile';
+import { roundMetricValue } from '../helpers/round-activity-values';
 
 @Injectable()
 export class MetricService {
@@ -68,6 +77,59 @@ export class MetricService {
       }),
     );
     return true;
+  }
+
+  /**
+   * Daily values the iOS app read from Apple Health, for the caller's own
+   * athlete. Saved as a connector's values: the latest source of a day wins,
+   * as with Garmin, and the load is recomputed only when they complete the
+   * heart-rate profile. Returns how many were saved.
+   */
+  async importAppleHealth(
+    user: AuthUser,
+    dto: ImportAppleHealthMetricsDto,
+  ): Promise<{ saved: number }> {
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { userId: user.userId },
+      select: { athleteId: true },
+    });
+    if (!athlete) throw new ForbiddenException();
+    const { athleteId } = athlete;
+    const metrics = dto.metrics
+      .map((metric) => ({
+        type: metric.type as MetricType,
+        date: new Date(`${metric.date}T00:00:00.000Z`),
+        value: roundMetricValue(metric.value),
+      }))
+      .filter((metric) => !Number.isNaN(metric.date.getTime()));
+    if (!metrics.length) return { saved: 0 };
+    const completed = await savingCompletesHeartRateProfile(
+      this.prisma,
+      athleteId,
+      metrics.map((metric) => metric.type),
+      () =>
+        this.prisma.$transaction(
+          metrics.map(({ type, date, value }) =>
+            this.prisma.athleteMetric.upsert({
+              where: { athleteId_type_date: { athleteId, type, date } },
+              create: {
+                athleteId,
+                type,
+                date,
+                value,
+                source: ConnectorProvider.APPLE_HEALTH,
+              },
+              update: { value, source: ConnectorProvider.APPLE_HEALTH },
+            }),
+          ),
+        ),
+    );
+    if (completed)
+      this.eventEmitter?.emit(
+        HeartRateProfileChangedEvent.SLUG,
+        new HeartRateProfileChangedEvent({ athleteId }),
+      );
+    return { saved: metrics.length };
   }
 
   /**

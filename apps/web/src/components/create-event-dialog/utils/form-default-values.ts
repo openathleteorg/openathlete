@@ -20,6 +20,25 @@ type EditProps = {
 
 type Props = CreateProps | EditProps;
 
+/** A race's place, links and origin, as the form holds them */
+function competitionDetailsOf(race: {
+  links?: { label: string; url: string }[];
+  locationName?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  source?: string | null;
+  externalId?: string | null;
+}) {
+  return {
+    links: race.links ?? [],
+    locationName: race.locationName ?? '',
+    latitude: race.latitude ?? null,
+    longitude: race.longitude ?? null,
+    source: race.source ?? null,
+    externalId: race.externalId ?? null,
+  };
+}
+
 export function getFormDefaultValues(
   props: Props,
   startDate?: Date,
@@ -57,6 +76,7 @@ export function getFormDefaultValues(
         goalElevationGain: props.event.goalElevationGain ?? null,
         goalRpe: props.event.goalRpe ?? null,
         priority: props.event.priority ?? null,
+        ...competitionDetailsOf(props.event),
       } as EventFormValues;
     }
 
@@ -105,6 +125,7 @@ export function getFormDefaultValues(
         goalElevationGain: prefilled.goalElevationGain ?? null,
         goalRpe: prefilled.goalRpe ?? null,
         priority: prefilled.priority ?? null,
+        ...competitionDetailsOf(prefilled),
       } as EventFormValues;
     }
 

@@ -141,7 +141,7 @@ export class CalendarFeedService {
       const url = appUrl
         ? `${appUrl}/dashboard/calendar?event=${event.eventId}`
         : null;
-      const { description, categories } = describeFeedEvent(event, {
+      const { description, categories, location } = describeFeedEvent(event, {
         language,
         metrics: metricValues,
         zoneNames,
@@ -154,6 +154,7 @@ export class CalendarFeedService {
         summary: event.name,
         description,
         categories: categories.map((name) => ({ name })),
+        location,
         url,
       });
     }

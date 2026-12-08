@@ -2,6 +2,7 @@ import { GradeAdjustedPace } from '@/components/tools/grade-adjusted-pace';
 import { RelatedLinks } from '@/components/tools/related-links';
 import { ToolPage } from '@/components/tools/tool-page';
 import { initLocale } from '@/i18n/server';
+import { resolveLearnLink } from '@/lib/learn';
 import { m } from '@/paraglide/messages';
 
 import { generateMetadata as pageMetadata } from '../../../metadata';
@@ -48,6 +49,7 @@ export default async function Page({ params }: Props) {
         <RelatedLinks
           locale={locale}
           links={[
+            resolveLearnLink('/learn/grade-adjusted-pace', locale),
             { href: '/features/watch-sync', label: m.tools_links_gap_app() },
             {
               href: '/tools/trail-time-estimator',
