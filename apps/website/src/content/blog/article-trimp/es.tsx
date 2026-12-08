@@ -14,6 +14,11 @@ export function ContentEs() {
         y dónde te puede engañar.
       </p>
 
+      <p>
+        Para la versión corta con su FAQ, consulta la ficha del{' '}
+        <Link href="/learn/trimp">TRIMP en el glosario</Link>.
+      </p>
+
       <h2>La fórmula</h2>
       <p>
         El TRIMP de Banister multiplica la duración de la sesión por la fracción

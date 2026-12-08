@@ -14,6 +14,11 @@ export function ContentDe() {
         verstehen, was er richtig macht und wo er dich in die Irre führt.
       </p>
 
+      <p>
+        Die Kurzfassung mit FAQ findest du im{' '}
+        <Link href="/learn/trimp">TRIMP-Glossareintrag</Link>.
+      </p>
+
       <h2>Die Formel</h2>
       <p>
         Banisters TRIMP multipliziert die Dauer einer Einheit damit, wie weit du
