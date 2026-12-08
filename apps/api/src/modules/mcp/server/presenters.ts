@@ -1,8 +1,14 @@
 import { z } from 'zod';
 
-import { ConnectorProvider, Prisma } from '@openathlete/database';
+import {
+  ConnectorProvider,
+  Cycle,
+  MetricType,
+  Prisma,
+} from '@openathlete/database';
 import {
   SPORT_TYPE,
+  cycleColorName,
   getSportConfig,
   paceDistanceMeters,
 } from '@openathlete/shared';
@@ -338,3 +344,68 @@ export function workoutOf(
   const steps = event.training?.workout?.steps;
   return steps?.length ? fromStoredWorkout(steps, zoneNames) : undefined;
 }
+
+export const PERIOD_KINDS = [
+  'training',
+  'travel',
+  'illness',
+  'injury',
+  'unavailable',
+] as const;
+export type PeriodKind = (typeof PERIOD_KINDS)[number];
+type PeriodKinds = readonly [PeriodKind, ...PeriodKind[]];
+
+/** Without health data, an illness or an injury is only a time off */
+const HEALTH_FREE_PERIOD_KINDS: PeriodKinds = [
+  'training',
+  'travel',
+  'unavailable',
+];
+
+/** The kinds of periods an agent reads and writes */
+export const periodKinds = (healthFree: boolean): PeriodKinds =>
+  healthFree ? HEALTH_FREE_PERIOD_KINDS : PERIOD_KINDS;
+
+export const periodSchema = (healthFree: boolean) =>
+  z.object({
+    periodId: z.number(),
+    name: healthFree ? z.string().optional() : z.string(),
+    kind: z.enum(periodKinds(healthFree)),
+    startDate: z.string(),
+    endDate: z.string(),
+    color: z.string().describe('Palette name, or hex when set outside it'),
+    description: z.string().optional(),
+  });
+
+/**
+ * A period as agents read it. Without health data, an illness or an injury
+ * reads as a time off, without the name and description that tell which.
+ */
+export function toPeriod(
+  period: Cycle,
+  day: (instant: Date) => string,
+  healthFree: boolean,
+) {
+  const kind = period.kind.toLowerCase() as PeriodKind;
+  const hidden = healthFree && (kind === 'illness' || kind === 'injury');
+  return {
+    periodId: period.cycleId,
+    ...(!hidden && { name: period.name }),
+    kind: hidden ? ('unavailable' as const) : kind,
+    startDate: day(period.startDate),
+    endDate: day(period.endDate),
+    color: cycleColorName(period.color),
+    ...(!hidden && period.description && { description: period.description }),
+  };
+}
+
+/** Metrics that tell of pain or soreness: the Hooper index scores soreness */
+export const HEALTH_METRICS: string[] = ['HOOPER_INDEX'];
+
+/** The metric types an agent may name; without health data, not those */
+export const metricTypeInput = (healthFree: boolean) =>
+  z.enum(
+    Object.values(MetricType).filter(
+      (type) => !healthFree || !HEALTH_METRICS.includes(type),
+    ) as [MetricType, ...MetricType[]],
+  );

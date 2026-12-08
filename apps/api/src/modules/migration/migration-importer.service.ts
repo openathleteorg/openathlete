@@ -25,12 +25,12 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import type { UploadedFile } from './archive';
 import type {
-  BundleActivity,
   BundleSession,
   BundleTemplate,
   BundleWarning,
   MigrationBundle,
 } from './bundle';
+import { plannedSeconds } from './bundle';
 
 /** Sessions without a time land at noon, as the MCP tools place them */
 const DEFAULT_TIME = '12:00';
@@ -345,9 +345,7 @@ export class MigrationImporterService {
           create: {
             sport: template.sport,
             description: template.description ?? '',
-            goalDuration: template.plannedDuration
-              ? Math.round(template.plannedDuration)
-              : null,
+            goalDuration: plannedSeconds(template),
             goalDistance: template.plannedDistance ?? null,
             ...(steps.length
               ? { workout: { create: mapWorkoutDtoToPrisma({ steps }) } }
@@ -382,9 +380,8 @@ export class MigrationImporterService {
       session.time ?? DEFAULT_TIME,
       timeZone,
     );
-    const end = new Date(
-      start.getTime() + (session.plannedDuration ?? 0) * 1000,
-    );
+    const goalDuration = plannedSeconds(session);
+    const end = new Date(start.getTime() + (goalDuration ?? 0) * 1000);
     const created = await this.events.createEvent(target.user, {
       type: EVENT_TYPE.TRAINING,
       athleteId: target.athleteId,
@@ -393,9 +390,7 @@ export class MigrationImporterService {
       name: session.name.slice(0, 100) || '—',
       sport: session.sport,
       description: session.description ?? '',
-      goalDuration: session.plannedDuration
-        ? Math.round(session.plannedDuration)
-        : null,
+      goalDuration,
       goalDistance: session.plannedDistance ?? null,
       workout: session.steps.length ? { steps: session.steps } : null,
     });
@@ -486,14 +481,28 @@ export class MigrationImporterService {
           description: activity.description,
           sport: activity.sport,
         });
-        if (result.duplicate) {
+        skipped.activities += result.duplicates;
+        // A multisport file gives one activity per sport, each its own item
+        for (const [index, eventId] of result.eventIds.entries()) {
+          await this.recordActivity(
+            target,
+            index === 0
+              ? activity.externalId
+              : `${activity.externalId}:${index}`,
+            eventId,
+          );
+          created.activities++;
+        }
+        known.add(key(MigrationItemKind.ACTIVITY, activity.externalId));
+      } catch (error) {
+        // Devices also export weighings and settings as FIT files: not ours
+        if (
+          error instanceof HttpException &&
+          error.message === 'FIT_NOT_ACTIVITY'
+        ) {
           skipped.activities++;
           continue;
         }
-        await this.recordActivity(target, activity, result.eventId);
-        known.add(key(MigrationItemKind.ACTIVITY, activity.externalId));
-        created.activities++;
-      } catch (error) {
         report.failed.push({
           kind: MigrationItemKind.ACTIVITY,
           externalId: activity.path,
@@ -509,7 +518,7 @@ export class MigrationImporterService {
   /** The item, or the activity goes: one without the other would stay */
   private async recordActivity(
     target: ImportTarget,
-    activity: BundleActivity,
+    externalId: string,
     eventId: number,
   ) {
     try {
@@ -518,7 +527,7 @@ export class MigrationImporterService {
           kind: MigrationItemKind.ACTIVITY,
           scope: scopeOf(target, MigrationItemKind.ACTIVITY),
           source: target.source,
-          externalId: activity.externalId,
+          externalId,
           migrationImportId: target.migrationImportId,
           eventId,
         },

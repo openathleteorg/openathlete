@@ -28,6 +28,10 @@ const METRICS = [
   '2026-11-30 07:00:00,HRV,62',
   '2026-11-30 07:00:00,Sleep Hours,7.5',
   '2026-11-30 07:00:00,Pulse,48',
+  // As real exports name them
+  '2026-12-01 07:00:00,Weight Kilograms,67.9',
+  '2026-12-01 07:00:00,Percent Fat,7.5',
+  '2026-12-01 07:00:00,Time In Deep Sleep,1.38',
   '2026-11-30 07:00:00,Mood,4',
 ].join('\n');
 
@@ -80,9 +84,16 @@ describe('readTrainingPeaks', () => {
         { type: MetricType.RMSSD, date: '2026-11-30', value: 62 },
         { type: MetricType.SLEEP_DURATION, date: '2026-11-30', value: 7.5 },
         { type: MetricType.HR_REST, date: '2026-11-30', value: 48 },
+        { type: MetricType.WEIGHT, date: '2026-12-01', value: 67.9 },
+        { type: MetricType.BODY_FAT, date: '2026-12-01', value: 7.5 },
+        {
+          type: MetricType.SLEEP_DEEP_DURATION,
+          date: '2026-12-01',
+          value: 1.38,
+        },
       ]),
     );
-    expect(bundle.metrics).toHaveLength(4);
+    expect(bundle.metrics).toHaveLength(7);
   });
 
   it('reports what it does not know without failing', () => {

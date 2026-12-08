@@ -1,5 +1,6 @@
 import { AiErrorCode } from '@openathlete/shared';
 
+import { feedbackQuestionsOutputSchema } from 'src/mastra/agents/outputs';
 import { AiProviderException } from 'src/modules/ai/ai.errors';
 
 import { ActivityFeedbackListener } from './activity-feedback.listener';
@@ -50,5 +51,17 @@ describe('ActivityFeedbackListener question generation', () => {
 
     await expect(generate('context', {})).rejects.toThrow('refused');
     expect(ai.generateObject).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('feedbackQuestionsOutputSchema', () => {
+  it('accepts an answer with an empty question, which the listener drops', () => {
+    const answer = {
+      questions: [
+        { text: '', qcmOptions: null },
+        { text: 'How did it feel?', qcmOptions: null },
+      ],
+    };
+    expect(feedbackQuestionsOutputSchema.safeParse(answer).success).toBe(true);
   });
 });

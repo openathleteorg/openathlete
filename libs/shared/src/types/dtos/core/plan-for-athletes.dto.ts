@@ -54,7 +54,7 @@ export const planForAthletesPreviewAthleteSchema = z.object({
   /** Sessions or races already planned on the days the copies land on */
   sameDayEvents: z.number(),
   /** Illness, injury or travel periods over those days */
-  unavailable: z.array(z.enum(['ILLNESS', 'INJURY', 'TRAVEL'])),
+  unavailable: z.array(z.enum(['ILLNESS', 'INJURY', 'TRAVEL', 'UNAVAILABLE'])),
 });
 export type PlanForAthletesPreviewAthleteDto = z.infer<
   typeof planForAthletesPreviewAthleteSchema
