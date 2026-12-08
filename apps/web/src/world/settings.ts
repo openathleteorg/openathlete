@@ -28,8 +28,11 @@ const settingsSchema = z.object({
   rideWithOthers: z.boolean().catch(true),
   /** The light of the ride: the sun's place in the sky */
   light: z.enum(['morning', 'afternoon', 'evening']).catch('afternoon'),
-  /** Send each saved ride to Strava too: asked on the summary, kept */
-  strava: z.boolean().catch(false),
+  /**
+   * Send each saved ride to Strava too, as Zwift does: on unless turned off
+   * on the summary. Renamed from `strava`, which was off by default.
+   */
+  sendToStrava: z.boolean().catch(true),
   /** The island route ridden, as chosen in the hub */
   routeId: z.string().max(40).catch('island-tour'),
 });

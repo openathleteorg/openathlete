@@ -14,6 +14,7 @@ import { WorldEvent, trackWorld } from '../analytics';
 import { WorldLogo } from '../brand/world-logo';
 import type { RouteDefinition } from '../island/routes';
 import { encodeRideFit } from '../record/fit';
+import { rideBackups } from '../record/ride-backup';
 import { summarize } from '../record/summary';
 import { updateSettings, useSettings } from '../settings';
 import type { WorldWorkout } from '../use-world-workout';
@@ -97,7 +98,7 @@ export function RideSummary({
   const tooShort = summary.timerS < MIN_SAVE_SECONDS;
   // Strava, when it is connected: with the right to upload, the rider
   // chooses; connected before that right was asked, they are told how
-  const { strava: toStrava } = useSettings();
+  const { sendToStrava: toStrava } = useSettings();
   const strava = useGetConnectedProvidersQuery().data?.find(
     (account) => account.provider === 'STRAVA',
   );
@@ -141,6 +142,9 @@ export function RideSummary({
             .catch(() => 'failed' as const);
       }
       setSaved({ activityId: result.eventId, link: linked, strava: sent });
+      // Saved: nothing left to offer back, even if the rider leaves through
+      // the activity's link rather than the hub
+      void rideBackups.clear();
       trackWorld(WorldEvent.ride_saved, {
         route_kind: routeKind,
         with_session: workout !== null,
@@ -321,7 +325,7 @@ export function RideSummary({
                       checked={toStrava}
                       disabled={saving}
                       onCheckedChange={(checked) =>
-                        updateSettings({ strava: checked })
+                        updateSettings({ sendToStrava: checked })
                       }
                     />
                     <label htmlFor="world-strava">
