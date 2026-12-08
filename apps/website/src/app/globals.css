@@ -263,3 +263,15 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * The header over a night-blue first screen (the World page), before the
+ * page scrolls: light text. Outside the layers, to win over the utilities.
+ */
+header[data-night] .header-bar-item {
+  color: rgb(255 255 255 / 0.88);
+}
+header[data-night] .header-bar-item:hover {
+  background-color: rgb(255 255 255 / 0.12);
+  color: #fff;
+}

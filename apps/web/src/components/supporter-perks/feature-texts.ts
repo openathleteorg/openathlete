@@ -45,6 +45,7 @@ export const FEATURE_TEXTS: Record<Feature, FeatureTexts> = {
     title: m.feature_themes_title,
     body: m.feature_themes_body,
   },
+  [Feature.WORLD]: { title: m.feature_world_title, body: m.feature_world_body },
 };
 
 /** Message key prefix of a feature, for the catalogue test */

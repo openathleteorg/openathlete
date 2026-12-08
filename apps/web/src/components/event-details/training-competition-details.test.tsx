@@ -21,6 +21,16 @@ const calendar = vi.hoisted(() => ({
 const link = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const unlink = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
+// World's door is its own matter (see use-world-entry): open here
+vi.mock('@/world/brand/use-world-entry', () => ({
+  useWorldEntry: () => ({
+    shown: true,
+    locked: false,
+    open: true,
+    isLoading: false,
+  }),
+}));
+
 // Keep the user's metric unit preference independent of account queries.
 vi.mock('@/hooks/use-units', async () => {
   const { unitsFor } = await import('@/utils/units');

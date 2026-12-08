@@ -17,6 +17,9 @@
  * ai_allowance_exhausted. The funnels are in PostHog ("Churn
  * funnels" dashboard).
  *
+ * OpenAthlete World's events (`world_*`) are listed in `world/analytics.ts`
+ * ("OpenAthlete World" dashboard).
+ *
  * Every event carries `platform` (web, ios, android), and `app_version` in the
  * native apps. Identified people carry roles, is_coach, plan, language,
  * onboarding_completed, acquisition_source and signed_up_at

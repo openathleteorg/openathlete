@@ -18,6 +18,7 @@ import { GarminNotificationProcessor } from './processors/garmin-notification.pr
 import { PolarNotificationProcessor } from './processors/polar-notification.processor';
 import { ProviderFullImportProcessor } from './processors/provider-full-import.processor';
 import { StravaDescriptionProcessor } from './processors/strava-description.processor';
+import { StravaUploadProcessor } from './processors/strava-upload.processor';
 import { SuuntoNotificationProcessor } from './processors/suunto-notification.processor';
 import { TrainingLoadEstimationProcessor } from './processors/training-load-estimation.processor';
 import { TrainingLoadRecalcProcessor } from './processors/training-load-recalc.processor';
@@ -377,6 +378,18 @@ function parseRedisUrl(redisUrl: string): {
       },
     }),
     BullModule.registerQueue({
+      name: 'strava-upload',
+      defaultJobOptions: {
+        // Strava's quotas reset every 15 minutes: retry over about an hour
+        attempts: 4,
+        backoff: { type: 'exponential', delay: 5 * 60_000 },
+        // The job carries the file: gone a day after it is sent, kept a
+        // week when it failed, to look into it
+        removeOnComplete: { age: 24 * 3600 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    }),
+    BullModule.registerQueue({
       name: 'strava-description',
       defaultJobOptions: {
         // Strava's quotas reset every 15 minutes: retry over about an hour
@@ -444,6 +457,7 @@ function parseRedisUrl(redisUrl: string): {
           PolarNotificationProcessor,
           CorosSyncProcessor,
           StravaDescriptionProcessor,
+          StravaUploadProcessor,
         ]
       : []),
     ...(process.env.ENABLE_ACTIVITY_PROCESSING === 'true'

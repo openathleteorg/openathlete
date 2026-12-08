@@ -5,8 +5,11 @@ import {
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
-import { playerPath } from '@/routes/paths';
+import { playerPath, worldPath } from '@/routes/paths';
 import { getDateLocale } from '@/utils/locales';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldPortal } from '@/world/brand/world-portal';
+import { isRideableSession, isWorldAvailable } from '@/world/can-ride';
 import { Play } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
@@ -46,6 +49,7 @@ interface P {
 }
 
 export function TrainingCompetitionDetails({ event }: P) {
+  const world = useWorldEntry();
   const units = useUnits();
   const setRelatedActivityMutation = useSetRelatedActivityMutation();
   const unsetRelatedActivityMutation = useUnsetRelatedActivityMutation();
@@ -91,20 +95,32 @@ export function TrainingCompetitionDetails({ event }: P) {
   );
   const strength =
     isTraining && isStrengthSport((event as TrainingEvent).sport);
+  const rideable =
+    isTraining &&
+    isRideableSession((event as TrainingEvent).sport, steps.length);
   return (
     <>
       <div className="space-y-4">
         {isTraining && <WorkoutZwoDownload event={event} />}
+        {rideable && world.open && (
+          <WorldPortal
+            to={worldPath(event.eventId)}
+            meta={m.world_portal_session_meta()}
+            available={isWorldAvailable()}
+            data-ride-in-world
+          />
+        )}
         {canPlay(steps) && (
           <Button
             asChild
             size="lg"
+            variant={rideable ? 'outline' : 'default'}
             className="h-14 w-full text-base"
             data-play-session
           >
             <Link to={playerPath(event.eventId)}>
               <Play />
-              {m.player_launch()}
+              {rideable ? m.player_launch_simple() : m.player_launch()}
             </Link>
           </Button>
         )}

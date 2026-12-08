@@ -34,7 +34,8 @@ ARG VITE_APP_DEFAULT_LOCALE="__OPENATHLETE_DEFAULT_LOCALE__"
 ENV VITE_APP_DEFAULT_LOCALE=$VITE_APP_DEFAULT_LOCALE
 
 WORKDIR /app/apps/web
-RUN pnpm build
+# Node's default heap (about 2 GB on a small builder) runs out on World's bundle
+RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm build
 
 # ---- Runtime stage ----
 FROM nginx:alpine AS runtime

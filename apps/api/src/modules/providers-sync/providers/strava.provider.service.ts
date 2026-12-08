@@ -369,6 +369,48 @@ export class StravaProviderService
   }
 
   /**
+   * Sends a recorded FIT file to the athlete's Strava as a virtual ride.
+   * Strava reads it in the background and tells us by webhook, like any
+   * new activity. `externalId` names the file: Strava refuses the same
+   * one twice, which is reported as `duplicate`, never as a failure.
+   */
+  async uploadVirtualRide(
+    account: ProviderAccount,
+    file: { bytes: Buffer; name: string; externalId: string },
+  ): Promise<'sent' | 'duplicate'> {
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array(file.bytes)]),
+      `${file.externalId}.fit`,
+    );
+    form.append('data_type', 'fit');
+    form.append('name', file.name);
+    form.append('sport_type', 'VirtualRide');
+    form.append('trainer', '1');
+    form.append('external_id', `${file.externalId}.fit`);
+    try {
+      await this.makeAuthenticatedRequest(account, async (accessToken) => {
+        await axios.post('https://www.strava.com/api/v3/uploads', form, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          timeout: 30000,
+        });
+      });
+      return 'sent';
+    } catch (error) {
+      // 400 with "duplicate of activity 123": Strava has this ride already
+      if (
+        isAxiosError(error) &&
+        error.response?.status === 400 &&
+        /duplicate/i.test(JSON.stringify(error.response.data ?? ''))
+      ) {
+        return 'duplicate';
+      }
+      this.rethrowRateLimit(error);
+    }
+  }
+
+  /**
    * Import activities from Strava
    */
   async importActivities(

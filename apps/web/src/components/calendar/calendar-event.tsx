@@ -17,6 +17,9 @@ import {
   getSportColor,
 } from '@/utils/color';
 import { cn } from '@/utils/shadcn';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldCalendarMark } from '@/world/brand/world-calendar-mark';
+import { canRideInWorld } from '@/world/can-ride';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -219,6 +222,7 @@ function CommentBadge({
 
 export function CalendarEvent({ event, wrapped, detailed = false }: P) {
   const posthog = usePostHog();
+  const world = useWorldEntry();
   const bulk = useBulkWorkoutSelection();
   const selectable = !!bulk?.selecting && bulk.eligible.has(event.eventId);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -516,6 +520,14 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                     <ActivityIcon className="inline-block w-3 h-3 mr-1 text-muted-foreground" />
                   )}
                 {event.name}
+                {!compact &&
+                  event.type === EVENT_TYPE.TRAINING &&
+                  !event.relatedActivity &&
+                  world.open &&
+                  canRideInWorld(
+                    event.sport,
+                    event.workout?.steps.length ?? 0,
+                  ) && <WorldCalendarMark />}
               </div>
               {display.card.profile &&
                 event.type === EVENT_TYPE.TRAINING &&
