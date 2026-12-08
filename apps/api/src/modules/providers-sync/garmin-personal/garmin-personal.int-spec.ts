@@ -54,13 +54,16 @@ jest.mock('@garmin/fitsdk', () => {
   return { ...sdk, Decoder };
 });
 
-function activityZip(sport = 'cycling', fileType = 'activity') {
+function activityZip(
+  sport = 'cycling',
+  fileType = 'activity',
+  startIso = '2020-01-02T09:00:00Z',
+) {
   const sdk = process.getBuiltinModule('module').createRequire(__filename)(
     '@garmin/fitsdk',
   );
   const encoder = new sdk.Encoder();
-  const start =
-    (Date.parse('2020-01-02T09:00:00Z') - Date.UTC(1989, 11, 31)) / 1000;
+  const start = (Date.parse(startIso) - Date.UTC(1989, 11, 31)) / 1000;
   encoder.onMesg(0, {
     type: fileType,
     manufacturer: 'development',
@@ -801,7 +804,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect(
       (
         await send('/sync', 'POST', {
-          startDate: '2020-01-01',
+          startDate: '2018-01-01',
           endDate: '2020-02-28',
         })
       ).status,
@@ -822,5 +825,72 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       automatic: false,
     });
     expect((await send('/sync', 'POST', range)).status).toBe(400);
+  });
+  it('accepts a full year of history and rejects one day more', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    expect(
+      (
+        await send('/sync', 'POST', {
+          startDate: '2019-01-01',
+          endDate: '2020-01-02',
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await send('/sync', 'POST', {
+          startDate: '2019-01-01',
+          endDate: '2020-01-01',
+        })
+      ).status,
+    ).toBe(202);
+  });
+  it('imports a range longer than one window as consecutive Garmin searches', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    client.activities.mockImplementation(
+      async (
+        _credentials: unknown,
+        startDate: string,
+        _endDate: string,
+        start: number,
+      ) => {
+        if (start !== 0) return [];
+        const activityId = {
+          '2020-01-01': '111',
+          '2020-01-29': '222',
+          '2020-02-26': '333',
+        }[startDate];
+        return activityId
+          ? [{ activityId, activityName: `Ride ${activityId}` }]
+          : [];
+      },
+    );
+    const starts: Record<string, string> = {
+      '111': '2020-01-05T09:00:00Z',
+      '222': '2020-02-01T09:00:00Z',
+      '333': '2020-03-01T09:00:00Z',
+    };
+    client.download.mockImplementation(
+      async (_credentials: unknown, activityId: string) =>
+        activityZip('cycling', 'activity', starts[activityId]),
+    );
+    const c = await connection();
+    const result = await service.run({
+      connectionId: c.id,
+      version: c.version,
+      startDate: '2020-01-01',
+      endDate: '2020-03-10',
+      automatic: false,
+    });
+    expect(result).toMatchObject({ imported: 3, truncated: false });
+    const calls = client.activities.mock.calls as Array<
+      [unknown, string, string, number]
+    >;
+    expect(calls.map((call) => [call[1], call[2]])).toEqual([
+      ['2020-01-01', '2020-01-28'],
+      ['2020-01-29', '2020-02-25'],
+      ['2020-02-26', '2020-03-10'],
+    ]);
+    expect((await connection()).status).toBe('completed');
   });
 });

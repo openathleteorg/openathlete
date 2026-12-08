@@ -22,8 +22,9 @@ and [Personal API FAQ](https://developer.garmin.com/gc-developer-program/persona
 2. In OpenAthlete, open **Settings > Connectors > Garmin Personal API** and enter
    the key. Save validates both the key and access to Garmin's profile endpoint.
 3. Enable activity imports separately. Saving a key alone imports nothing.
-4. Select an inclusive range of up to 28 calendar days and start an import.
-   Repeat with older ranges for historical data.
+4. Select an inclusive range of up to 366 calendar days and start an import.
+   Longer ranges are imported as consecutive windows automatically; repeat with
+   older ranges for data beyond a year.
 5. Optionally enable automatic sync. It runs hourly and looks back seven calendar
    days. The automatic window uses UTC calendar dates; Garmin applies its own
    account-local date filtering, so activities near midnight may appear on the
@@ -42,8 +43,9 @@ old jobs are invalidated so they cannot resume after recovery.
 Disconnecting remains available to stop it. API callers receive HTTP 409
 `sync_in_progress` if they attempt a preference change during that period.
 
-A request queues work; it does not mean import has finished. Each pull stops at
-1,000 recordings and reports truncation; use a smaller date range if needed.
+A request queues work; it does not mean import has finished. Each 28-day
+segment stops at 1,000 recordings and reports truncation; if one saturates,
+import a smaller date range.
 
 ## Data and duplicate handling
 
