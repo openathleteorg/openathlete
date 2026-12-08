@@ -185,6 +185,8 @@
   "site_nav_blog": "Blog",
   "site_nav_tools": "Calcolatori gratuiti",
   "site_nav_training_plans": "Tabelle di allenamento",
+  "notfound_title": "Questa pagina non esiste.",
+  "notfound_body": "Forse il link è vecchio, o l'indirizzo è sbagliato. Una di queste pagine dovrebbe rimetterti in carreggiata.",
   "site_nav_docs": "Documentazione",
   "site_nav_community": "Community Discord",
   "site_nav_login": "Accedi",

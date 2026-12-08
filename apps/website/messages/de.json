@@ -185,6 +185,8 @@
   "site_nav_blog": "Blog",
   "site_nav_tools": "Gratis-Rechner",
   "site_nav_training_plans": "Trainingspläne",
+  "notfound_title": "Diese Seite gibt es nicht.",
+  "notfound_body": "Vielleicht ist der Link alt oder die Adresse vertippt. Eine dieser Seiten bringt dich wieder auf Kurs.",
   "site_nav_docs": "Dokumentation",
   "site_nav_community": "Discord-Community",
   "site_nav_login": "Anmelden",

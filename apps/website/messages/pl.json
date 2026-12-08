@@ -185,6 +185,8 @@
   "site_nav_blog": "Blog",
   "site_nav_tools": "Darmowe kalkulatory",
   "site_nav_training_plans": "Plany treningowe",
+  "notfound_title": "Ta strona nie istnieje.",
+  "notfound_body": "Link może być stary albo adres ma literówkę. Któraś z tych stron pomoże wrócić na trasę.",
   "site_nav_docs": "Dokumentacja",
   "site_nav_community": "Społeczność na Discordzie",
   "site_nav_login": "Zaloguj się",
