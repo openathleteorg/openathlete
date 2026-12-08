@@ -40,7 +40,10 @@ const overviewOutput = z.object({
       alerts: z
         .array(z.string())
         .describe('What to look at, most urgent first'),
-      unreadMessages: z.number().describe('From the athlete, unread by you'),
+      unreadMessages: z
+        .number()
+        .optional()
+        .describe('From the athlete, unread by you'),
       latestMetrics: z.array(
         z.object({ type: z.string(), value: z.number(), date: z.string() }),
       ),
@@ -114,8 +117,9 @@ export const registerCoachTools: ToolRegistrar = (server, ctx, deps) => {
     'get_athletes_overview',
     {
       title: 'Athletes overview',
-      description:
-        'For coaches: every athlete you coach in one call, those who need attention first. Over the last 4 weeks: sessions planned and done, compliance, hours and km, days since the last activity, fitness, fatigue and form, mean effort, unread messages, latest recovery metrics and alerts (inactivity, metrics outside the bounds you set). Then dig into one athlete with get_athlete_context, get_calendar and get_messages.',
+      description: ctx.healthFree
+        ? 'For coaches: every athlete you coach in one call, those who need attention first. Over the last 4 weeks: sessions planned and done, compliance, hours and km, days since the last activity, fitness, fatigue and form, mean effort, latest metrics and alerts (inactivity, metrics outside the bounds you set). Then dig into one athlete with get_athlete_context and get_calendar.'
+        : 'For coaches: every athlete you coach in one call, those who need attention first. Over the last 4 weeks: sessions planned and done, compliance, hours and km, days since the last activity, fitness, fatigue and form, mean effort, unread messages, latest recovery metrics and alerts (inactivity, metrics outside the bounds you set). Then dig into one athlete with get_athlete_context, get_calendar and get_messages.',
       inputSchema: {},
       outputSchema: overviewOutput,
       annotations: READ_ONLY,
@@ -152,7 +156,8 @@ export const registerCoachTools: ToolRegistrar = (server, ctx, deps) => {
             alerts: row.alerts
               .map((alert) => alertText(alert, ctx.healthFree))
               .filter((text): text is string => text !== null),
-            unreadMessages: row.unreadMessages,
+            // Messages are left out of the health-free profile
+            ...(!ctx.healthFree && { unreadMessages: row.unreadMessages }),
             latestMetrics: Object.entries(row.metrics)
               .filter(
                 ([type]) => !ctx.healthFree || !HEALTH_METRICS.includes(type),
@@ -344,7 +349,8 @@ export const registerCoachWriteTools: ToolRegistrar = (server, ctx, deps) => {
         pinned: z.boolean().optional().describe('Pinned notes come first'),
       },
       outputSchema: noteOutput,
-      annotations: WRITE,
+      // With coachNoteId it overwrites the note's text
+      annotations: { ...WRITE, destructiveHint: true },
     },
     ({ coachNoteId, athleteId, title, content, pinned }) =>
       run(noteOutput, async () => {

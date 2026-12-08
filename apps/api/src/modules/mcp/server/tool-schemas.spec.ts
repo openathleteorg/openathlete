@@ -58,6 +58,19 @@ describe('MCP tool definitions', () => {
     expect(JSON.stringify(log?.inputSchema)).not.toContain('"notes"');
   });
 
+  it('point a health-free client at no tool it lacks', async () => {
+    const tools = await listTools(true);
+    expect(JSON.stringify(tools)).not.toMatch(
+      /get_messages|get_questionnaire_answers/,
+    );
+  });
+
+  it('mark the tools that overwrite data as destructive', async () => {
+    const tools = await listTools();
+    const save = tools.find((tool) => tool.name === 'save_coach_note');
+    expect(save?.annotations?.destructiveHint).toBe(true);
+  });
+
   it('keep illness and injury periods for other clients', async () => {
     const tools = await listTools();
     const create = tools.find((tool) => tool.name === 'create_period');
