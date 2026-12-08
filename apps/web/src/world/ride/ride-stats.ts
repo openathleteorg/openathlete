@@ -45,7 +45,16 @@ export class TargetTally {
   private powerSum = 0;
   private powerS = 0;
 
-  add(dtS: number, powerW: number | null, band: [number, number] | null) {
+  /**
+   * `value` is what the band is checked against: the power by default, the
+   * heart rate or the cadence for a step that targets them
+   */
+  add(
+    dtS: number,
+    powerW: number | null,
+    band: [number, number] | null,
+    value: number | null = powerW,
+  ) {
     if (dtS <= 0) return;
     if (powerW !== null) {
       this.powerSum += powerW * dtS;
@@ -53,7 +62,7 @@ export class TargetTally {
     }
     if (!band) return;
     this.targetS += dtS;
-    if (powerW !== null && powerW >= band[0] && powerW <= band[1])
+    if (value !== null && value >= band[0] && value <= band[1])
       this.inBandS += dtS;
   }
 

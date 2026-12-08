@@ -178,6 +178,42 @@ export function targetBand(
   ];
 }
 
+export type GoalMetric = 'power' | 'heartRate' | 'cadence';
+
+/** A single heart rate or cadence counts as held within this, either way */
+const GOAL_SLACK = { heartRate: 5, cadence: 5 } as const;
+
+/**
+ * What the rider aims at now and the band that counts as on it: the power
+ * when the step has one (ERG holds it), else the heart rate, else the
+ * cadence, both up to the rider's legs. Null when the step asks for nothing.
+ */
+export function currentGoal(
+  plan: ErgPlan,
+  state: ErgSessionState,
+): { metric: GoalMetric; band: [number, number] } | null {
+  const power = targetBand(plan, state);
+  if (power) return { metric: 'power', band: power };
+  const interval = currentInterval(plan, state);
+  return interval ? intervalGoal(interval) : null;
+}
+
+/** The heart rate or cadence an interval without power asks for */
+export function intervalGoal(
+  interval: ErgInterval,
+): { metric: 'heartRate' | 'cadence'; band: [number, number] } | null {
+  const metric = interval.heartRateBpm
+    ? 'heartRate'
+    : interval.cadenceRpm
+      ? 'cadence'
+      : null;
+  if (!metric) return null;
+  const [low, high] =
+    metric === 'heartRate' ? interval.heartRateBpm! : interval.cadenceRpm!;
+  const slack = low === high ? GOAL_SLACK[metric] : 0;
+  return { metric, band: [low - slack, high + slack] };
+}
+
 /** s left in a timed interval; null for a distance or a manual one */
 export function timeLeft(plan: ErgPlan, state: ErgSessionState): number | null {
   const interval = currentInterval(plan, state);

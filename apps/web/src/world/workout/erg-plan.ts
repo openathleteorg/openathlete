@@ -61,6 +61,8 @@ export interface ErgContext {
   metrics: Record<string, number | { value: number }> | undefined;
   /** The athlete's power zones for cycling, in watts */
   powerZones: PowerZone[];
+  /** Their heart rate zones for cycling, bpm: a ZONE target may name one */
+  heartRateZones?: { id: number; min: number; max: number }[];
 }
 
 const range = (
@@ -110,7 +112,15 @@ function otherRange(
   context: ErgContext,
 ): [number, number] | null {
   const target = step.targets?.find((t) => t.targetType === type);
-  if (!target) return null;
+  if (!target) {
+    // "Zone 2 (heart rate)": a ZONE target naming one of the rider's zones
+    if (type !== WORKOUT_TARGET_TYPE.HEARTRATE) return null;
+    const zone = step.targets
+      ?.filter((t) => t.targetType === WORKOUT_TARGET_TYPE.ZONE)
+      .map((t) => context.heartRateZones?.find((z) => z.id === t.targetValue))
+      .find(Boolean);
+    return zone ? [Math.round(zone.min), Math.round(zone.max)] : null;
+  }
   const resolved =
     type === WORKOUT_TARGET_TYPE.HEARTRATE
       ? getTargetIntensity(target, context.metrics)

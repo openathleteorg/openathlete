@@ -53,12 +53,15 @@ export function useWorldWorkout(eventId: number | null): {
     const steps = normalizeWorkoutForCreate({
       steps: training.workout.steps as unknown as Partial<WorkoutStepDto>[],
     }).steps;
-    const powerZones = buildZonesByType(zones ?? [], SPORT_TYPE.CYCLING)[
-      TRAINING_ZONE_TYPE.POWER
-    ].map((zone) => ({ id: zone.id, minW: zone.min, maxW: zone.max }));
+    const byType = buildZonesByType(zones ?? [], SPORT_TYPE.CYCLING);
     const plan = buildErgPlan(steps, {
       metrics: metricValues(latest),
-      powerZones,
+      powerZones: byType[TRAINING_ZONE_TYPE.POWER].map((zone) => ({
+        id: zone.id,
+        minW: zone.min,
+        maxW: zone.max,
+      })),
+      heartRateZones: byType[TRAINING_ZONE_TYPE.HEARTRATE],
     });
     return plan.intervals.length
       ? { eventId, name: training.name, plan, done: !!training.relatedActivity }

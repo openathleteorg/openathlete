@@ -30,6 +30,7 @@ import {
   type ErgSessionState,
   adjustBias,
   advanceSession,
+  currentGoal,
   currentInterval,
   initialSession,
   previousInterval,
@@ -43,6 +44,7 @@ import { powerZone } from '../workout/zones';
 import { FlatRideView } from './flat-ride-view';
 import { formatClock, formatGrade, formatKm, formatKmh } from './format';
 import { Countdown } from './hud/countdown';
+import { goalLabel } from './hud/goal-label';
 import { MetricsPanel } from './hud/metrics';
 import { MiniMap } from './hud/mini-map';
 import { MomentStack } from './hud/moments';
@@ -93,7 +95,8 @@ export interface RideOutcome {
 
 interface HudState {
   ride: RideState;
-  power3sW: number | null;
+  powerShownW: number | null;
+  avgPowerW: number | null;
   session: ErgSessionState | null;
   band: [number, number] | null;
   /** The share of drag the riders ahead take away, 0 to 0.35 */
@@ -295,6 +298,7 @@ export function RideScreen({
   rider,
   workout,
   ftpW,
+  riderMassKg = null,
   eventId,
   resumeFrom,
   onSettings,
@@ -315,6 +319,8 @@ export function RideScreen({
   /** A structured session to ride in ERG; none for a free ride */
   workout: { name: string; plan: ErgPlan } | null;
   ftpW: number | null;
+  /** The athlete's weight, for W/kg; null when unknown */
+  riderMassKg?: number | null;
   /** The planned session ridden, written down with the ride */
   eventId: number | null;
   /** A ride the app lost (crash, battery), taken up where it was */
@@ -364,7 +370,17 @@ export function RideScreen({
   const recorder = useRef(
     resumed ? RideRecorder.restore(resumed.recorder) : new RideRecorder(),
   );
-  const power3s = useRef(new RollingAverage(3));
+  // Over one second, as Zwift shows it: three lagged behind the legs
+  const powerShown = useRef(new RollingAverage(1));
+  /** The ride's mean power, zeros counted as Zwift does */
+  const rideTally = useRef(
+    (() => {
+      const tally = new TargetTally();
+      for (const sample of resumed?.recorder.samples ?? [])
+        tally.add(1, sample.powerW, null);
+      return tally;
+    })(),
+  );
   const sessionTally = useRef(
     Object.assign(new TargetTally(), resumed?.tally ?? {}),
   );
@@ -393,7 +409,8 @@ export function RideScreen({
 
   const [hud, setHud] = useState<HudState>(() => ({
     ride: ride.current,
-    power3sW: null,
+    powerShownW: null,
+    avgPowerW: null,
     session: session.current,
     band: null,
     draft: 0,
@@ -562,12 +579,21 @@ export function RideScreen({
           power,
           live.cadenceRpm ?? 0,
         );
-        power3s.current.push(dt, power);
-        let band: [number, number] | null = null;
+        powerShown.current.push(dt, power);
+        rideTally.current.add(dt, live.powerW === null ? null : power, null);
         if (plan && session.current) {
-          band = targetBand(plan, session.current);
-          sessionTally.current.add(dt, live.powerW, band);
-          intervalTally.current.add(dt, live.powerW, band);
+          // On target by the step's own measure: watts, heart rate, cadence
+          const goal = currentGoal(plan, session.current);
+          const value = goal
+            ? {
+                power: live.powerW,
+                heartRate: live.heartRateBpm,
+                cadence: live.cadenceRpm,
+              }[goal.metric]
+            : null;
+          const band = goal?.band ?? null;
+          sessionTally.current.add(dt, live.powerW, band, value);
+          intervalTally.current.add(dt, live.powerW, band, value);
           const index = session.current.index;
           session.current = advanceSession(
             plan,
@@ -665,7 +691,8 @@ export function RideScreen({
         sinceHud = 0;
         setHud({
           ride: ride.current,
-          power3sW: live.powerW === null ? null : power3s.current.value,
+          powerShownW: live.powerW === null ? null : powerShown.current.value,
+          avgPowerW: rideTally.current.meanPowerW,
           session: session.current,
           band:
             plan && session.current ? targetBand(plan, session.current) : null,
@@ -675,7 +702,7 @@ export function RideScreen({
             ride.current.distanceM,
             ride.current.elapsedS,
             ride.current.speedMs,
-            power3s.current.value ?? 0,
+            powerShown.current.value ?? 0,
           ),
         });
       }
@@ -863,7 +890,9 @@ export function RideScreen({
             next.end.type === 'time' ? formatClock(next.end.seconds) : '',
           watts: Math.round(next.target.startW * (1 + (state?.bias ?? 0))),
         })
-      : m.world_countdown_next_free();
+      : next && goalLabel(next)
+        ? m.world_countdown_next_goal({ goal: goalLabel(next)! })
+        : m.world_countdown_next_free();
 
   const pauseButton = (
     <WorldButton
@@ -897,7 +926,7 @@ export function RideScreen({
               metrics={[
                 {
                   label: m.world_hud_power(),
-                  value: hud.power3sW ?? '–',
+                  value: hud.powerShownW ?? '–',
                   unit: 'W',
                 },
                 {
@@ -932,6 +961,16 @@ export function RideScreen({
                       value: formatKm(hud.ride.distanceM, 1),
                       unit: 'km',
                     },
+                    {
+                      label: m.world_hud_ascent(),
+                      value: Math.round(hud.ride.ascentM),
+                      unit: 'm',
+                    },
+                    {
+                      label: m.world_hud_avg_power(),
+                      value: hud.avgPowerW ?? '–',
+                      unit: 'W',
+                    },
                   ]}
                 />
               </div>
@@ -962,7 +1001,12 @@ export function RideScreen({
 
             {/* The power, at the top's middle; on a phone, under the metrics */}
             <div className="absolute top-[calc(var(--safe-top)+1.6vh)] left-1/2 grid -translate-x-1/2 justify-items-center gap-[0.6em] max-sm:hidden">
-              <PowerRing powerW={hud.power3sW} band={hud.band} ftpW={ftpW} />
+              <PowerRing
+                powerW={hud.powerShownW}
+                band={hud.band}
+                ftpW={ftpW}
+                massKg={riderMassKg}
+              />
               <DraftBar draft={hud.draft} />
               {reconnecting && (
                 <Chip tone="mango" dot className="bg-[var(--w-panel)]">
@@ -975,9 +1019,10 @@ export function RideScreen({
               <div className="grid min-w-0 justify-items-start gap-[0.8em]">
                 <div className="grid justify-items-center gap-[0.5em] text-[0.8em] sm:hidden">
                   <PowerRing
-                    powerW={hud.power3sW}
+                    powerW={hud.powerShownW}
                     band={hud.band}
                     ftpW={ftpW}
+                    massKg={riderMassKg}
                   />
                   <DraftBar draft={hud.draft} />
                   {reconnecting && (
@@ -993,6 +1038,8 @@ export function RideScreen({
                     state={state}
                     ftpW={ftpW}
                     erg={!!control?.erg}
+                    heartRateBpm={metrics.heartRateBpm}
+                    cadenceRpm={metrics.cadenceRpm}
                     onSkip={() => updateSession(skipInterval)}
                     onPrevious={() => updateSession(previousInterval)}
                     onBias={(delta) =>
@@ -1060,7 +1107,7 @@ export function RideScreen({
               <PowerGraph
                 samples={powerHistory.current}
                 ftpW={ftpW}
-                powerW={hud.power3sW}
+                powerW={hud.powerShownW}
               />
             </div>
           </>

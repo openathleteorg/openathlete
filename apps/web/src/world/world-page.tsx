@@ -407,6 +407,7 @@ export function WorldPage() {
               rider={rider}
               workout={workout}
               ftpW={ftpW}
+              riderMassKg={riderMassKg}
               eventId={workout?.eventId ?? null}
               resumeFrom={resumeFrom}
               onSettings={() => setSettingsOpen(true)}

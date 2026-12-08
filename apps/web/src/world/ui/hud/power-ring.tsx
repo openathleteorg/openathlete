@@ -8,15 +8,17 @@ import { ringState } from './ring-state';
 const RADIUS = 80;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/** The hero number: 3 s power, in the middle, at the top */
+/** The hero number: 1 s power and W/kg, in the middle, at the top */
 export function PowerRing({
   powerW,
   band,
   ftpW,
+  massKg = null,
 }: {
   powerW: number | null;
   band: [number, number] | null;
   ftpW: number | null;
+  massKg?: number | null;
 }) {
   const zone = powerW !== null && ftpW ? powerZone(powerW, ftpW) : null;
   const { empty, color } = ringState(powerW, band, zone);
@@ -56,7 +58,11 @@ export function PowerRing({
       </svg>
       <div className="relative">
         <div className="w-power-watts">{powerW ?? '–'}</div>
-        <div className="w-power-unit">{m.world_hud_watts_3s()}</div>
+        <div className="w-power-unit">
+          {powerW !== null && massKg
+            ? m.world_hud_watts_per_kg({ wkg: (powerW / massKg).toFixed(1) })
+            : m.world_hud_watts()}
+        </div>
       </div>
       {zone && <Chip zone={zone}>Z{zone}</Chip>}
     </div>

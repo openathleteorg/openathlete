@@ -12,6 +12,7 @@ import { type ErgContext, buildErgPlan } from './erg-plan';
 import {
   adjustBias,
   advanceSession,
+  currentGoal,
   initialSession,
   previousInterval,
   skipInterval,
@@ -208,5 +209,41 @@ describe('targetBand', () => {
   it('counts down a timed interval', () => {
     const state = advanceSession(plan, initialSession(plan), 100, 0);
     expect(timeLeft(plan, state)).toBe(500);
+  });
+});
+
+describe('currentGoal', () => {
+  // This morning's kind of session: heart rate zones, cadence drills
+  const hrContext: ErgContext = {
+    ...context,
+    heartRateZones: [{ id: 7, min: 128, max: 145 }],
+  };
+  const plan = buildErgPlan(
+    [
+      step(S.WARMUP, 600, [{ targetType: T.ZONE, targetValue: 7 }]),
+      step(S.INTERVAL_ACTIVE, 60, [
+        { targetType: T.CADENCE, targetMin: 100, targetMax: 110 },
+      ]),
+      step(S.INTERVAL_ACTIVE, 60, [
+        { targetType: T.HEARTRATE, targetValue: 150 },
+      ]),
+      step(S.INTERVAL_ACTIVE, 60, [{ targetType: T.POWER, targetValue: 200 }]),
+      step(S.COOLDOWN, 60),
+    ],
+    hrContext,
+  );
+  const at = (index: number) =>
+    currentGoal(plan, { ...initialSession(plan), index });
+
+  it('reads a zone naming a heart rate zone as its bpm, in SIM', () => {
+    expect(plan.intervals[0].target.kind).toBe('free');
+    expect(at(0)).toEqual({ metric: 'heartRate', band: [128, 145] });
+  });
+
+  it('falls back on the cadence, widens a single value, prefers the power', () => {
+    expect(at(1)).toEqual({ metric: 'cadence', band: [100, 110] });
+    expect(at(2)).toEqual({ metric: 'heartRate', band: [145, 155] });
+    expect(at(3)?.metric).toBe('power');
+    expect(at(4)).toBeNull();
   });
 });

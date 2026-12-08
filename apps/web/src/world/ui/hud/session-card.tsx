@@ -5,6 +5,7 @@ import type { ErgInterval, ErgPlan } from '../../workout/erg-plan';
 import {
   type ErgSessionState,
   currentInterval,
+  intervalGoal,
   intervalProgress,
   targetBand,
   targetPower,
@@ -19,6 +20,7 @@ import {
   MinusIcon,
   PlusIcon,
 } from '../kit/icons';
+import { goalLabel } from './goal-label';
 
 const intervalName = (interval: ErgInterval) =>
   interval.name || stepTypeLabel(interval.stepType);
@@ -28,6 +30,14 @@ function intervalLength(interval: ErgInterval): string {
   if (interval.end.type === 'distance')
     return `${formatKm(interval.end.meters, 1)} km`;
   return '';
+}
+
+/** Below, on, above the band: the live figure's colour */
+function goalTone(value: number | null, band: [number, number]) {
+  if (value === null) return 'var(--w-mute)';
+  if (value < band[0]) return 'var(--w-sky)';
+  if (value > band[1]) return 'var(--w-mango)';
+  return 'var(--w-mint)';
 }
 
 /** What is left of the interval: a clock, a distance, or nothing */
@@ -50,6 +60,8 @@ export function SessionCard({
   state,
   ftpW,
   erg,
+  heartRateBpm,
+  cadenceRpm,
   onSkip,
   onPrevious,
   onBias,
@@ -60,6 +72,9 @@ export function SessionCard({
   ftpW: number | null;
   /** False when the trainer cannot hold a power */
   erg: boolean;
+  /** Live, for a step that targets them */
+  heartRateBpm: number | null;
+  cadenceRpm: number | null;
   onSkip: () => void;
   onPrevious: () => void;
   onBias: (delta: number) => void;
@@ -69,6 +84,13 @@ export function SessionCard({
   const target = targetPower(plan, state);
   const band = targetBand(plan, state);
   const progress = interval ? (intervalProgress(interval, state) ?? 0) : 1;
+  const goal = interval && target === null ? intervalGoal(interval) : null;
+  const goalValue =
+    goal?.metric === 'heartRate'
+      ? heartRateBpm
+      : goal?.metric === 'cadence' && cadenceRpm !== null
+        ? Math.round(cadenceRpm)
+        : null;
   const color =
     target !== null && ftpW
       ? zoneColor(powerZone(target, ftpW))
@@ -116,6 +138,14 @@ export function SessionCard({
                     {m.world_workout_target()} <b>{target}</b> W
                     {band && ` · ${band[0]}–${band[1]}`}
                   </>
+                ) : goal ? (
+                  <>
+                    {m.world_workout_target()} {goalLabel(interval)}
+                    {' · '}
+                    <b style={{ color: goalTone(goalValue, goal.band) }}>
+                      {goalValue ?? '–'}
+                    </b>
+                  </>
                 ) : (
                   m.world_workout_free()
                 )}
@@ -123,17 +153,18 @@ export function SessionCard({
             </div>
           </div>
 
-          {(interval.cadenceRpm || interval.heartRateBpm) && (
-            <p className="mb-[0.6em] text-[0.8em] text-[var(--w-mute)] tabular-nums">
-              {[
-                interval.cadenceRpm && `${interval.cadenceRpm.join('–')} rpm`,
-                interval.heartRateBpm &&
-                  `${interval.heartRateBpm.join('–')} bpm`,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>
-          )}
+          {target !== null &&
+            (interval.cadenceRpm || interval.heartRateBpm) && (
+              <p className="mb-[0.6em] text-[0.8em] text-[var(--w-mute)] tabular-nums">
+                {[
+                  interval.cadenceRpm && `${interval.cadenceRpm.join('–')} rpm`,
+                  interval.heartRateBpm &&
+                    `${interval.heartRateBpm.join('–')} bpm`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
           {interval.end.type === 'manual' && (
             <p className="mb-[0.6em] text-[0.85em] text-[var(--w-mango)]">
               {m.world_workout_press_next()}
@@ -166,7 +197,12 @@ export function SessionCard({
                 duration: intervalLength(next),
                 watts: Math.round(next.target.startW * (1 + state.bias)),
               })
-            : m.world_workout_next_free({ duration: intervalLength(next) })}
+            : goalLabel(next)
+              ? m.world_workout_next_goal({
+                  duration: intervalLength(next),
+                  goal: goalLabel(next)!,
+                })
+              : m.world_workout_next_free({ duration: intervalLength(next) })}
         </p>
       )}
       {!erg && plan.hasPower && (
