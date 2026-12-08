@@ -107,8 +107,9 @@ describe('linking an activity to a session', () => {
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
+    // These render tests do not contact the API for the workout profile.
     queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+      defaultOptions: { queries: { retry: false, enabled: false } },
     });
   });
 
