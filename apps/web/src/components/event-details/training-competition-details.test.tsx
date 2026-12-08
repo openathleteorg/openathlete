@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -116,7 +117,9 @@ describe('linking an activity to a session', () => {
       calendar.events = events;
       root.render(
         <QueryClientProvider client={queryClient}>
-          <TrainingCompetitionDetails event={event} />
+          <MemoryRouter>
+            <TrainingCompetitionDetails event={event} />
+          </MemoryRouter>
         </QueryClientProvider>,
       );
     });
@@ -124,6 +127,29 @@ describe('linking an activity to a session', () => {
     [
       ...container.querySelectorAll('[data-link-suggestions] button'),
     ] as HTMLButtonElement[];
+
+  it('keeps ZWO download and the World entry together for a cycling workout', async () => {
+    const cycling = {
+      ...session(),
+      sport: SPORT_TYPE.VIRTUAL_RIDE,
+      workout: {
+        steps: [
+          {
+            orderIndex: 0,
+            stepType: 'STEADY',
+            durationType: 'TIME',
+            durationValue: 120,
+            targets: [
+              { targetType: 'POWER', metricType: 'FTP_CYCLING', targetValue: 0.5 },
+            ],
+          },
+        ],
+      },
+    } as unknown as TrainingEvent;
+    await render(cycling, []);
+    expect(container.querySelector('[data-workout-zwo-open]')).not.toBeNull();
+    expect(container.querySelector('[data-ride-in-world]')).not.toBeNull();
+  });
 
   it('suggests the same day activities, same sport first', async () => {
     await render(session(), [
