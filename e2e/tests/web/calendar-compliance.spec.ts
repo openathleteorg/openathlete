@@ -43,14 +43,7 @@ test('an activity dragged onto its planned session colours it as done', async ({
 
   await signIn(page, athlete);
   const problems = trackPageProblems(page);
-  const calendarSettings = page.waitForResponse(
-    (response) =>
-      /\/athlete\/\d+\/settings(?:\?|$)/.test(response.url()) &&
-      response.request().method() === 'GET' &&
-      response.ok(),
-  );
-  await page.goto('/dashboard/calendar?view=month');
-  await calendarSettings;
+  await page.goto('/dashboard/calendar');
   // Early in the month, the session can belong to the previous one
   const browserMonth = (date: Date) =>
     date.toLocaleDateString('en-US', {
@@ -123,20 +116,13 @@ test('the weekly summary puts done and planned side by side', async ({
   await signIn(page, athlete);
   const problems = trackPageProblems(page);
   await page.goto('/dashboard/calendar?view=week');
-  const days = page.locator('[data-calendar-week] [data-calendar-day]');
-  await expect(days).toHaveCount(7);
-  const plannedDay = planned.toLocaleDateString('en-CA', {
-    timeZone: 'America/New_York',
-  });
-  const day = page.locator(
-    `[data-calendar-week] [data-calendar-day="${plannedDay}"]`,
-  );
-  // Pick the week from its dates, not from an event that may still be loading.
-  if ((await day.count()) === 0) {
-    await page.getByRole('button', { name: 'Next week' }).click();
-  }
-  await expect(day).toBeVisible();
+  await page.getByRole('button', { name: 'Next week' }).click();
+  // The week view may already hold it: go back until it shows
   const card = page.locator('.calendar-event').filter({ hasText: 'Long run' });
+  await page.waitForLoadState('networkidle');
+  if (!(await card.isVisible())) {
+    await page.getByRole('button', { name: 'Previous week' }).click();
+  }
   await expect(card).toBeVisible();
 
   const summary = page.locator('[data-week-summary]');

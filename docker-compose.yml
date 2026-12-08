@@ -188,6 +188,7 @@ services:
   web:
     image: ghcr.io/openathleteorg/openathlete-web:${OPENATHLETE_VERSION:-1}
     environment:
+      APP_DEFAULT_LOCALE: ${APP_DEFAULT_LOCALE:-en}
       # Leave empty: the app calls the API through /api. Only set it to serve
       # the API from another address.
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}

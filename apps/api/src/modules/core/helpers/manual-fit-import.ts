@@ -60,33 +60,109 @@ export function fitSport(sport: unknown, subSport: unknown): SPORT_TYPE {
     : SPORT_TYPE.OTHER;
 }
 
+const positive = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : undefined;
+
 const positiveOrZero = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0
     ? value
     : undefined;
 
+/** FIT `sport` values that are not a sport of their own */
+const FIT_TRANSITION = 3;
+const FIT_MULTISPORT = 18;
+
+/**
+ * A multisport recording (triathlon, duathlon, brick) as one parse result
+ * per sport, as Garmin Connect splits it: transitions are left out, and
+ * each part's samples, distance and laps start from its own beginning. A
+ * file with one session, or none, comes back as it is.
+ */
+export function splitFitSessions(
+  parsed: ActivityParseResult,
+): ActivityParseResult[] {
+  const sessions = parsed.fit?.sessions ?? [];
+  if (sessions.length <= 1) return [parsed];
+  const startOf = (session: Record<string, unknown>) =>
+    session.startTime instanceof Date ? session.startTime.getTime() : NaN;
+  const origin = startOf(sessions[0]);
+  const time = parsed.stream.time ?? [];
+  return sessions
+    .filter(
+      (session) =>
+        session.sport !== FIT_TRANSITION && session.sport !== FIT_MULTISPORT,
+    )
+    .map((session) => {
+      const from = (startOf(session) - origin) / 1000;
+      const to =
+        from +
+        (positiveOrZero(session.totalElapsedTime) ??
+          positiveOrZero(session.totalTimerTime) ??
+          0);
+      const first = time.findIndex((t) => t >= from);
+      const end = time.findIndex((t) => t >= to);
+      const [a, b] = [
+        first === -1 ? time.length : first,
+        end === -1 ? time.length : end,
+      ];
+      const stream: ActivityParseResult['stream'] = {};
+      for (const [key, values] of Object.entries(parsed.stream)) {
+        if (!Array.isArray(values) || values.length !== time.length) continue;
+        (stream as Record<string, unknown[]>)[key] = values.slice(a, b);
+      }
+      stream.time = time.slice(a, b).map((t) => t - from);
+      // Cumulative over the whole file: each part starts from zero
+      if (stream.distance?.length) {
+        const zero = stream.distance[0];
+        stream.distance = stream.distance.map((d) => d - zero);
+      }
+      const segments = (parsed.segments ?? [])
+        .filter((s) => s.startTimeSeconds >= from && s.startTimeSeconds < to)
+        .map((s, orderIndex) => ({
+          ...s,
+          orderIndex,
+          startTimeSeconds: s.startTimeSeconds - from,
+          endTimeSeconds: Math.min(s.endTimeSeconds, to) - from,
+        }));
+      return {
+        stream,
+        segments,
+        fit: { ...parsed.fit!, sessions: [session] },
+      };
+    });
+}
+
 export function prepareManualFit(parsed: ActivityParseResult) {
   const metadata = parsed.fit;
   if (!metadata || metadata.decodeErrors)
     throw new BadRequestException('FIT_INVALID');
-  if (metadata.fileType !== 4)
+  // A weighing that scales export as "activity" has no session at all
+  if (metadata.fileType !== 4 || metadata.sessions.length === 0)
     throw new BadRequestException('FIT_NOT_ACTIVITY');
   if (metadata.sessions.length !== 1 || metadata.sessions[0].sport === 18)
     throw new BadRequestException('FIT_MULTISPORT_UNSUPPORTED');
   const session = metadata.sessions[0];
   const startDate =
     session.startTime instanceof Date ? session.startTime : null;
-  const elapsed =
-    positiveOrZero(session.totalElapsedTime) ??
-    positiveOrZero(session.totalTimerTime);
-  const timer = positiveOrZero(session.totalTimerTime) ?? elapsed;
+  // Garmin writes an activity entered by hand (a pool swim) with its timer
+  // only, and some devices a timer a few seconds over the elapsed time
+  const timerSeconds = positive(session.totalTimerTime);
+  const elapsed = Math.max(
+    positive(session.totalElapsedTime) ?? 0,
+    timerSeconds ?? 0,
+  );
+  const timer = timerSeconds ?? elapsed;
+  // An empty recording, no time and no sample: nothing happened
+  if (!elapsed && !parsed.stream.time?.length)
+    throw new BadRequestException('FIT_NOT_ACTIVITY');
   if (
     !startDate ||
     !Number.isFinite(startDate.getTime()) ||
     !elapsed ||
     !timer ||
     elapsed > 7 * 86400 ||
-    timer > elapsed + 1 ||
     startDate.getTime() + elapsed * 1000 > Date.now() + 5 * 60000
   )
     throw new BadRequestException('FIT_INVALID');

@@ -1,3 +1,4 @@
+import { Cycle } from '@openathlete/database';
 import { SPORT_TYPE } from '@openathlete/shared';
 
 import {
@@ -6,6 +7,7 @@ import {
   activitySource,
   speedFields,
   toCalendarItem,
+  toPeriod,
 } from './presenters';
 
 describe('speedFields', () => {
@@ -83,5 +85,47 @@ describe('toCalendarItem attribution', () => {
       expect(result).not.toHaveProperty('source');
       expect(result).not.toHaveProperty('attribution');
     }
+  });
+});
+
+describe('toPeriod', () => {
+  const day = (instant: Date) => instant.toISOString().slice(0, 10);
+  const cycle = (kind: Cycle['kind']) =>
+    ({
+      cycleId: 7,
+      name: 'Flu',
+      description: 'Fever',
+      kind,
+      color: '#3b82f6',
+      startDate: new Date('2026-10-13T00:00:00Z'),
+      endDate: new Date('2026-10-15T00:00:00Z'),
+    }) as Cycle;
+
+  it('keeps everything for clients that may read health data', () => {
+    expect(toPeriod(cycle('INJURY'), day, false)).toMatchObject({
+      name: 'Flu',
+      kind: 'injury',
+      description: 'Fever',
+    });
+  });
+
+  it('turns an illness or injury into a time off without its words', () => {
+    for (const kind of ['ILLNESS', 'INJURY'] as const) {
+      expect(toPeriod(cycle(kind), day, true)).toEqual({
+        periodId: 7,
+        kind: 'unavailable',
+        startDate: '2026-10-13',
+        endDate: '2026-10-15',
+        color: 'blue',
+      });
+    }
+  });
+
+  it('keeps training and travel periods whole', () => {
+    expect(toPeriod(cycle('TRAVEL'), day, true)).toMatchObject({
+      name: 'Flu',
+      kind: 'travel',
+      description: 'Fever',
+    });
   });
 });

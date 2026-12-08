@@ -4,13 +4,16 @@ import {
   FAQPageStructuredData,
   JsonLd,
 } from '@/components/seo/structured-data';
+import { buttonStyles } from '@/components/site/button';
 import { CtaBand } from '@/components/site/cta-band';
 import { Faq } from '@/components/site/faq';
 import { Container, Section } from '@/components/site/layout-primitives';
+import { TrackedLink } from '@/components/site/tracked-link';
 import { learnTerms } from '@/content/learn';
 import type { LearnTheme } from '@/content/learn/types';
 import { SUPPORTED_LOCALES, initLocale } from '@/i18n/server';
 import { getLearnTerm, relatedLearnTerms, resolveLearnLink } from '@/lib/learn';
+import { signupUrl } from '@/lib/links';
 import { m } from '@/paraglide/messages';
 import {
   formatLongDate,
@@ -78,6 +81,7 @@ export default async function LearnTermPage({ params }: Props) {
   const links = term.links.map((link) => resolveLearnLink(link, locale));
   const faq = term.faq[locale];
   const aliases = term.aliases?.[locale] ?? [];
+  const placement = `learn_${slug.replace(/-/g, '_')}`;
 
   return (
     <>
@@ -156,6 +160,28 @@ export default async function LearnTermPage({ params }: Props) {
                 <Body />
               </div>
 
+              {/* Mid-page: readers rarely reach the band at the bottom */}
+              <div className="mt-12 rounded-2xl border border-border bg-paper p-6 sm:p-7">
+                <p className="text-[1.15rem] font-semibold text-ink">
+                  {m.learn_final_title()}
+                </p>
+                <p className="mt-2 text-[0.95rem] leading-relaxed text-muted-foreground">
+                  {m.learn_final_body()}
+                </p>
+                <TrackedLink
+                  href={signupUrl(`${placement}_inline`)}
+                  event="cta_clicked"
+                  properties={{
+                    placement: `${placement}_inline`,
+                    cta: 'signup',
+                  }}
+                  className={buttonStyles({ size: 'md', className: 'mt-5' })}
+                >
+                  {m.tools_common_watch_cta()}
+                  <ArrowRight />
+                </TrackedLink>
+              </div>
+
               {term.sources.length > 0 && (
                 <section className="mt-14 border-t border-border pt-8">
                   <h2 className="kicker text-muted-foreground">
@@ -227,7 +253,7 @@ export default async function LearnTermPage({ params }: Props) {
         <Section tone="paper" className="!py-16 sm:!py-20">
           <Container size="narrow">
             <h2 className="display-3 mb-8 text-ink">{m.learn_term_faq()}</h2>
-            <Faq items={faq} placement={`learn_${slug.replace(/-/g, '_')}`} />
+            <Faq items={faq} placement={placement} />
           </Container>
         </Section>
       )}
@@ -268,9 +294,9 @@ export default async function LearnTermPage({ params }: Props) {
 
       <CtaBand
         locale={locale}
-        placement={`learn_${slug.replace(/-/g, '_')}_final`}
-        title={m.learn_final_title()}
-        body={m.learn_final_body()}
+        placement={`${placement}_final`}
+        title={m.home_final_title()}
+        body={m.home_final_body()}
       />
     </>
   );

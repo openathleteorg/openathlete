@@ -54,6 +54,13 @@ export function hasStravaWriteScope(scopes: string | null | undefined) {
 
 // Strava's quotas reset every 15 minutes
 const STRAVA_RATE_LIMIT_RETRY_MS = 15 * 60 * 1000;
+const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
+
+function tokenExpiry(token: OAuthTokenResponse): Date | null {
+  return token.expires_in
+    ? new Date(Date.now() + token.expires_in * 1000)
+    : null;
+}
 
 @Injectable()
 export class StravaProviderService
@@ -147,14 +154,19 @@ export class StravaProviderService
   }
 
   /**
-   * Strava-specific: Override getValidAccessToken (Strava doesn't provide expires_in)
+   * Strava-specific: an account without an expiry (connected before it was
+   * stored) keeps its token until Strava refuses it with a 401
    */
   override async getValidAccessToken(
     account: ProviderAccount,
   ): Promise<string> {
-    // Strava access tokens don't expire (or expire very rarely)
-    // So we can use stored token if it exists
-    if (account.accessToken) {
+    // Access tokens last six hours: refresh shortly before, rather than
+    // spending a refused request on each first call after the expiry
+    if (
+      account.accessToken &&
+      (!account.expiresAt ||
+        account.expiresAt.getTime() - EXPIRY_MARGIN_MS > Date.now())
+    ) {
       return account.accessToken;
     }
 
@@ -169,17 +181,19 @@ export class StravaProviderService
 
     const tokenResponse = await this.refreshAccessToken(account.refreshToken);
 
-    // Strava doesn't provide expires_in, so we set expires_at to null
-    await this.prisma.providerAccount.update({
+    const updated = await this.prisma.providerAccount.update({
       where: {
         providerAccountId: account.providerAccountId,
       },
       data: {
         accessToken: tokenResponse.access_token,
         refreshToken: tokenResponse.refresh_token ?? account.refreshToken,
-        expiresAt: null, // Strava tokens don't expire
+        expiresAt: tokenExpiry(tokenResponse),
       },
     });
+    account.accessToken = updated.accessToken;
+    account.refreshToken = updated.refreshToken;
+    account.expiresAt = updated.expiresAt;
 
     return tokenResponse.access_token;
   }
@@ -222,7 +236,7 @@ export class StravaProviderService
           data: {
             accessToken: tokenResponse.access_token,
             refreshToken: tokenResponse.refresh_token ?? account.refreshToken,
-            expiresAt: null, // Strava tokens don't expire
+            expiresAt: tokenExpiry(tokenResponse),
           },
         });
 

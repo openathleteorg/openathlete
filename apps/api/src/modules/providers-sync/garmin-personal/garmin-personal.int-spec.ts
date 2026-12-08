@@ -34,6 +34,7 @@ import { GarminPersonalController } from './garmin-personal-controller';
 import { GarminPersonalMetricsController } from './garmin-personal-metrics-controller';
 import {
   GarminPersonalMetricsService,
+  MAX_METRICS_RATE_LIMIT_RETRIES,
   PersonalMetricsJob,
   personalMetricsRange,
 } from './garmin-personal-metrics-service';
@@ -350,7 +351,27 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       });
     expect((await metric('HR_REST')).value).toBe(55);
     expect((await metric('HRV_LAST_NIGHT_AVG')).value).toBe(51);
-    expect((await metric('SLEEP_DURATION')).value).toBeCloseTo(6 + 50 / 60);
+    expect((await metric('SLEEP_DURATION')).value).toBe(6.83);
+    const stages = await prisma.athleteMetric.findMany({
+      where: {
+        athleteId: 2001,
+        date: new Date(history.startDate),
+        type: {
+          in: [
+            'SLEEP_DEEP_DURATION',
+            'SLEEP_LIGHT_DURATION',
+            'SLEEP_REM_DURATION',
+          ],
+        },
+      },
+    });
+    expect(
+      Object.fromEntries(stages.map((row) => [row.type, row.value])),
+    ).toEqual({
+      SLEEP_DEEP_DURATION: 1.3,
+      SLEEP_LIGHT_DURATION: 4.5,
+      SLEEP_REM_DURATION: 1.03,
+    });
     expect((await metric('SLEEP_DURATION')).source).toBe('GARMIN');
     const count = await prisma.athleteMetric.count();
     for (const task of metricJobs) await metrics.run(task);
@@ -405,6 +426,14 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   });
   it('keeps the import running until derived recalculation has been queued', async () => {
     await startHealth();
+    await prisma.athleteMetric.create({
+      data: {
+        athleteId: 2001,
+        type: 'HR_MAX',
+        date: new Date(history.startDate),
+        value: 180,
+      },
+    });
     let release: () => void = () => {};
     let started: () => void = () => {};
     const ready = new Promise<void>((resolve) => {
@@ -431,6 +460,83 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       completed: 1,
     });
   });
+  it('recalculates only when wellness first completes the heart-rate profile', async () => {
+    await startHealth();
+    await prisma.athleteMetric.create({
+      data: {
+        athleteId: 2001,
+        type: 'HR_MAX',
+        date: new Date(history.startDate),
+        value: 180,
+      },
+    });
+    await metrics.run(metricJobs[0]);
+    expect(processing.addTrainingLoadRecalcJob).toHaveBeenCalledTimes(1);
+    await metrics.run(metricJobs[1]);
+    await metrics.enqueue(DELETED_USER_ID, history);
+    const implementation = client.get.getMockImplementation()!;
+    client.get.mockImplementation(async (credentials, path: string, params) =>
+      path.includes('dailyHeartRate')
+        ? { calendarDate: params.date, restingHeartRate: 49 }
+        : implementation(credentials, path, params),
+    );
+    for (const task of metricJobs.slice(2)) await metrics.run(task);
+    expect(processing.addTrainingLoadRecalcJob).toHaveBeenCalledTimes(1);
+    expect(
+      await prisma.athleteMetric.findFirst({
+        where: {
+          athleteId: 2001,
+          type: 'HR_REST',
+          date: new Date(history.startDate),
+        },
+      }),
+    ).toMatchObject({ value: 49 });
+  });
+
+  it('does not recalculate without maximum heart rate or when a complete manual profile is preserved', async () => {
+    await startHealth();
+    await metrics.run(metricJobs[0]);
+    expect(processing.addTrainingLoadRecalcJob).not.toHaveBeenCalled();
+    await prisma.athleteMetric.createMany({
+      data: [
+        {
+          athleteId: 2001,
+          type: 'HR_MAX',
+          date: new Date(history.endDate),
+          value: 180,
+        },
+        {
+          athleteId: 2001,
+          type: 'HR_REST',
+          date: new Date(history.endDate),
+          value: 55,
+        },
+      ],
+    });
+    await metrics.run(metricJobs[1]);
+    expect(processing.addTrainingLoadRecalcJob).not.toHaveBeenCalled();
+  });
+
+  it('marks a persistently rate-limited day failed when its cooldown budget is exhausted', async () => {
+    await startHealth();
+    client.get.mockRejectedValueOnce(
+      new GarminPersonalError('rate_limited', 120000),
+    );
+    await expect(
+      metrics.run({
+        ...metricJobs[0],
+        rateLimitRetries: MAX_METRICS_RATE_LIMIT_RETRIES,
+      }),
+    ).rejects.toMatchObject({ code: 'rate_limited' });
+    expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
+      failed: 1,
+      tasks: [
+        expect.objectContaining({ status: 'failed', error: 'rate_limited' }),
+        expect.anything(),
+      ],
+    });
+  });
+
   it('deduplicates daily summary fallbacks against dedicated heart rate and Body Battery data', async () => {
     await startHealth();
     const implementation = client.get.getMockImplementation()!;

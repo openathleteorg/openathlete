@@ -64,6 +64,8 @@ const EXPORTED_TABLES = [
   'training_zone',
 ];
 const NOT_EXPORTED_TABLES = {
+  garmin_personal_metric_day:
+    'technical daily import progress and leases; wellness values are exported through athlete_metric',
   garmin_personal_item:
     'technical source identity, local deletion and processing receipts; activity data is exported through events',
   activity_chat_notice:

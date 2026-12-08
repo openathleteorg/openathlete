@@ -49,6 +49,24 @@ export class GarminPersonalClient {
     private readonly jobs?: Queue,
   ) {}
 
+  private readonly initializedClients = new WeakSet<object>();
+
+  private async redisClient() {
+    const redis = await this.jobs!.client;
+    if (!this.initializedClients.has(redis)) {
+      redis.defineCommand('personalMetricsPace', {
+        numberOfKeys: 1,
+        lua: "local t=redis.call('pttl',KEYS[1]); if t>0 then return t end; redis.call('set',KEYS[1],'1','PX',1000); return 0",
+      });
+      redis.defineCommand('personalMetricsCooldown', {
+        numberOfKeys: 1,
+        lua: "local t=redis.call('pttl',KEYS[1]); if t<tonumber(ARGV[1]) then redis.call('set',KEYS[1],'1','PX',ARGV[1]) end; return 1",
+      });
+      this.initializedClients.add(redis);
+    }
+    return redis;
+  }
+
   private gate(key: string) {
     return `garmin-personal-requests:${createHash('sha256').update(key).digest('hex')}`;
   }
@@ -57,12 +75,8 @@ export class GarminPersonalClient {
   // activity workers sharing a personal key must use the same request gate.
   private async pace(key: string) {
     if (!this.jobs) return;
-    const redis = await this.jobs.client;
+    const redis = await this.redisClient();
     for (;;) {
-      redis.defineCommand('personalMetricsPace', {
-        numberOfKeys: 1,
-        lua: "local t=redis.call('pttl',KEYS[1]); if t>0 then return t end; redis.call('set',KEYS[1],'1','PX',1000); return 0",
-      });
       const remaining = Number(
         await redis.runCommand('personalMetricsPace', [this.gate(key)]),
       );
@@ -119,11 +133,7 @@ export class GarminPersonalClient {
       const retryAfterMs =
         Number.isFinite(delay) && delay > 0 ? Math.ceil(delay) : 60_000;
       if (status === 429 && this.jobs) {
-        const redis = await this.jobs.client;
-        redis.defineCommand('personalMetricsCooldown', {
-          numberOfKeys: 1,
-          lua: "local t=redis.call('pttl',KEYS[1]); if t<tonumber(ARGV[1]) then redis.call('set',KEYS[1],'1','PX',ARGV[1]) end; return 1",
-        });
+        const redis = await this.redisClient();
         await redis.runCommand('personalMetricsCooldown', [
           this.gate(key),
           retryAfterMs,

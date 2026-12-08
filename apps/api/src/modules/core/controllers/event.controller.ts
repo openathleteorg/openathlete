@@ -35,6 +35,7 @@ import { Event } from '@openathlete/database';
 import {
   ActivityCorrection,
   ActivityStream,
+  CompetitionByRefQuery,
   CreateEventDto,
   DuplicateEventDto,
   DuplicateWorkoutDto,
@@ -51,6 +52,7 @@ import {
   UndoEventBatchResultDto,
   UpdateEventDto,
   activityCorrectionSchema,
+  competitionByRefQuerySchema,
   createEventDtoSchema,
   duplicateEventDtoSchema,
   duplicateWorkoutSchema,
@@ -421,6 +423,34 @@ export class EventController {
     query: EventSearchQuery,
   ) {
     return this.eventService.searchActivities(user, query.q);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('competition-by-ref')
+  @ApiOperation({
+    summary: 'Find a race added from another site',
+    description:
+      'The athlete\'s race with this source and external id, so an "Add to OpenAthlete" link opens it instead of adding it twice. Without athleteId, the user\'s own calendar.',
+  })
+  @ApiQuery({
+    name: 'source',
+    type: String,
+    example: 'example',
+    required: true,
+  })
+  @ApiQuery({ name: 'ref', type: String, example: 'race-123', required: true })
+  @ApiQuery({ name: 'athleteId', type: Number, required: false })
+  @ApiResponse({
+    status: 200,
+    description: '{ event }: the race, or null when the athlete has none',
+  })
+  async findCompetitionByRef(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(competitionByRefQuerySchema))
+    query: CompetitionByRefQuery,
+  ) {
+    return { event: await this.eventService.findCompetitionByRef(user, query) };
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

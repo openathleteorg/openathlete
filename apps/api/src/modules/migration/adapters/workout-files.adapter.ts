@@ -27,6 +27,23 @@ import { parseZwo } from '../formats/zwo.parser';
 
 export const WORKOUT_FILE_EXTENSIONS = ['zwo', 'fit', 'erg', 'mrc'];
 
+/** What people put next to their files: notes, pictures, never training */
+const DOCUMENT_EXTENSIONS = [
+  'txt',
+  'md',
+  'rtf',
+  'pdf',
+  'doc',
+  'docx',
+  'html',
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'heic',
+  'webp',
+];
+
 /**
  * Files from any platform. Structured workouts go to the library, and the
  * folders of a zip become folders of the library, so a coach finds their
@@ -46,6 +63,7 @@ export function readWorkoutFiles(
       bundle.activities.push(bundleActivity(file, activityFormat));
       continue;
     }
+    if (DOCUMENT_EXTENSIONS.includes(extension)) continue;
     if (!WORKOUT_FILE_EXTENSIONS.includes(extension)) {
       bundle.unreadable.push({ file: file.path, reason: 'unsupported_type' });
       continue;

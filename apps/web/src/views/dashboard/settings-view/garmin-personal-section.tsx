@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { useEffect, useState } from 'react';
@@ -406,7 +407,15 @@ function PersonalConnection({
                               <ul className="space-y-1 text-sm">
                                 {metricsStatus.data.tasks.map((task) => (
                                   <li key={task.date}>
-                                    {task.date}: {statusLabel(task.status)}
+                                    {new Intl.DateTimeFormat(getLocale(), {
+                                      year: 'numeric',
+                                      month: 'short',
+                                      day: 'numeric',
+                                      timeZone: 'UTC',
+                                    }).format(
+                                      new Date(`${task.date}T00:00:00Z`),
+                                    )}
+                                    : {statusLabel(task.status)}
                                   </li>
                                 ))}
                               </ul>

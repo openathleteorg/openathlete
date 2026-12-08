@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getLocale } from '@/paraglide/runtime';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
@@ -334,10 +335,20 @@ describe('Garmin Personal settings', () => {
       expect(element.querySelector('details')).not.toBeNull();
     });
     expect(element.querySelector('details')?.textContent).toContain(
-      '2020-01-01',
+      new Intl.DateTimeFormat(getLocale(), {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date('2020-01-01T00:00:00Z')),
     );
     expect(element.querySelector('details')?.textContent).toContain(
-      '2020-01-02',
+      new Intl.DateTimeFormat(getLocale(), {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date('2020-01-02T00:00:00Z')),
     );
     for (const id of ['activities', 'metrics', 'automatic'])
       expect(

@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/services/prisma.service';
 import { GarminPersonalError } from './garmin-personal-client';
 import {
   GarminPersonalMetricsService,
+  MAX_METRICS_RATE_LIMIT_RETRIES,
   PERSONAL_METRICS_JOB,
   PersonalMetricsJob,
   personalMetricsRange,
@@ -40,6 +41,11 @@ export class GarminPersonalProcessor extends WorkerHost {
         error instanceof GarminPersonalError &&
         error.code === 'rate_limited'
       ) {
+        const data = job.data as PersonalMetricsJob;
+        const retries = data.rateLimitRetries ?? 0;
+        if (retries >= MAX_METRICS_RATE_LIMIT_RETRIES)
+          throw new UnrecoverableError('rate_limited');
+        await job.updateData({ ...data, rateLimitRetries: retries + 1 });
         await job.moveToDelayed(
           Date.now() + (error.retryAfterMs ?? 60000),
           token,
@@ -63,7 +69,7 @@ export class GarminPersonalScheduler {
     private readonly personal: GarminPersonalService,
     private readonly metrics: GarminPersonalMetricsService,
   ) {}
-  @Cron('17 * * * *')
+  @Cron('17 * * * *', { timeZone: 'UTC' })
   async sync() {
     // Activities of the last week only: what this sync creates notifies the
     // coach and runs the AI summary, so a wider window would flood them
@@ -101,11 +107,38 @@ export class GarminPersonalScheduler {
         try {
           await this.metrics.enqueue(
             account.athlete.userId,
-            personalMetricsRange(account.athlete.user.timeZone),
+            personalMetricsRange(account.athlete.user.timeZone, new Date(), 2),
           );
         } catch {
           /* Health and activity imports retry independently next hour. */
         }
+      }
+    }
+  }
+
+  @Cron('47 3 * * *', { timeZone: 'UTC' })
+  async syncWeeklyMetrics() {
+    const accounts = await this.prisma.garminPersonalConnection.findMany({
+      where: {
+        automatic: true,
+        metrics: true,
+        encryptedCredentials: { not: null },
+        status: { not: 'key_required' },
+      },
+      select: {
+        athlete: {
+          select: { userId: true, user: { select: { timeZone: true } } },
+        },
+      },
+    });
+    for (const account of accounts) {
+      try {
+        await this.metrics.enqueue(
+          account.athlete.userId,
+          personalMetricsRange(account.athlete.user.timeZone),
+        );
+      } catch {
+        /* Retry the wider lookback tomorrow; hourly recent-day sync stays independent. */
       }
     }
   }

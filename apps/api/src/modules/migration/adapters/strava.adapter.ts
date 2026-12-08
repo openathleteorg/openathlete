@@ -21,6 +21,7 @@ interface StravaRow {
  * name, description and file, and `activities/` holding the files as they
  * were uploaded (.fit, .gpx, .tcx, often gzipped).
  *
+ * Recordings uploaded on their own, out of their folder, come over too.
  * Only the recorded activities come over. The rest of the archive (profile,
  * photos, routes, clubs, gear) is left out on purpose; an archive with no
  * activity we recognise is listed as unreadable, which puts it in review.
@@ -40,6 +41,12 @@ export function readStrava(files: Iterable<UploadedFile>): MigrationBundle {
       } else {
         bundle.unreadable.push({ file: file.path, reason: 'unsupported_type' });
       }
+    } else if (!file.path.includes('/') && activityFormatOf(file.path)) {
+      // Uploaded on its own (unzipped archive, a file downloaded from
+      // Strava): a recording, without the name activities.csv would give
+      bundle.activities.push(
+        bundleActivity(file, activityFormatOf(file.path)!),
+      );
     } else if (fileName(file.path).toLowerCase() === 'activities.csv') {
       withoutFile += readActivitiesCsv(file, rows);
     } else {

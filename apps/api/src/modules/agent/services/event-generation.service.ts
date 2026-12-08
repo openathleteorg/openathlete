@@ -1,13 +1,12 @@
 import { Injectable } from '@nestjs/common';
 
-import { AiTask, trainingEventSchema } from '@openathlete/shared';
+import { AiTask } from '@openathlete/shared';
 
 import { eventGenerationAgent } from 'src/mastra/agents';
 import { AiModelResolverService, AiService } from 'src/modules/ai';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
-  type TrainingEventSchema,
   buildMetricsContext,
   buildQuestionnaireContext,
   buildTrainingProfileContext,
@@ -26,6 +25,10 @@ import {
   validateWorkoutZoneTargets,
   withRetry,
 } from './event-ai-helpers';
+import {
+  type GeneratedTrainingSession,
+  generatedTrainingSessionSchema,
+} from './event-generation.schema';
 
 @Injectable()
 export class EventGenerationService {
@@ -39,7 +42,7 @@ export class EventGenerationService {
     prompt: string,
     athleteId: number,
     userId: number,
-  ): Promise<TrainingEventSchema> {
+  ): Promise<GeneratedTrainingSession> {
     const zones = await fetchAthleteZones(this.prismaService, athleteId);
     const metrics = await fetchAthleteMetrics(this.prismaService, athleteId);
     const latestMetrics = getLatestMetrics(metrics);
@@ -80,7 +83,7 @@ CRITICAL REQUIREMENTS:
 - Return a complete training event with workout structure
 - For intervals (e.g., "10x 30s/30s"), create ONE REPEAT step with repeatBlock
 - Use proper step types: WARMUP, STEADY, INTERVAL_ACTIVE, INTERVAL_REST, COOLDOWN, REPEAT
-- Set appropriate startDate and endDate based on the event date
+- Return session content only; the server assigns startDate and endDate from the calendar day
 
 ${buildWorkoutTargetsInstructions()}`;
 
@@ -98,7 +101,7 @@ ${buildWorkoutTargetsInstructions()}`;
         eventGenerationAgent,
         model,
         fullPrompt,
-        trainingEventSchema,
+        generatedTrainingSessionSchema,
       );
 
       // Invalid structures are retried with a new generation

@@ -41,6 +41,14 @@ export class ToolContext {
     private readonly prisma: PrismaService,
   ) {}
 
+  /**
+   * No health data (illness, injury, pain): what ChatGPT's app directory
+   * requires. Other clients keep the full profile.
+   */
+  get healthFree() {
+    return this.principal.client === 'chatgpt';
+  }
+
   get user() {
     return this.principal.user;
   }

@@ -103,4 +103,14 @@ describe('TrainingZoneTable', () => {
     await render(zones(TRAINING_ZONE_TYPE.PACE, ['TRAIL_RUNNING', 'RUNNING']));
     expect(headings()).toEqual(['sport_running, sport_trail_running']);
   });
+
+  it('shows pace bounds as m:ss in metric units', async () => {
+    await render(
+      zones(TRAINING_ZONE_TYPE.PACE, ['RUNNING']).map((zone) => ({
+        ...zone,
+        values: [{ min: 10.5333, max: 6.8, sports: ['RUNNING'] }],
+      })),
+    );
+    expect(rows()[0].slice(2, 4)).toEqual(['10:32', '6:48']);
+  });
 });

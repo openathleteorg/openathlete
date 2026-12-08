@@ -64,7 +64,12 @@ import {
 export const MIGRATION_QUEUE = 'migration';
 
 export type MigrationJobData =
-  | { kind: 'analyze'; migrationImportId: number }
+  | {
+      kind: 'analyze';
+      migrationImportId: number;
+      /** A maintainer's rerun of a confirmed import: import what is new */
+      thenImport?: boolean;
+    }
   | { kind: 'import'; migrationImportId: number }
   | { kind: 'undo'; migrationImportId: number };
 
@@ -114,6 +119,34 @@ export class MigrationNeedsReviewError extends Error {
       `Migration import ${migrationImportId} (${source}): ${unreadableCount} file(s) could not be read`,
     );
     this.name = 'MigrationNeedsReviewError';
+  }
+}
+
+/**
+ * Raised to the error tracker when items of an import failed one by one:
+ * the import ends, the report lists them, and the most common reasons
+ * tell the maintainer where to look
+ */
+export class MigrationItemsFailedError extends Error {
+  constructor(
+    readonly migrationImportId: number,
+    readonly source: MigrationSource,
+    failed: { kind: string; reason: string }[],
+  ) {
+    const counts = new Map<string, number>();
+    for (const item of failed) {
+      const key = `${item.kind} ${item.reason}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const top = [...counts]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([key, count]) => `${key} x${count}`)
+      .join(', ');
+    super(
+      `Migration import ${migrationImportId} (${source}): ${failed.length} item(s) failed: ${top}`,
+    );
+    this.name = 'MigrationItemsFailedError';
   }
 }
 
@@ -237,7 +270,7 @@ export class MigrationService {
   async runJob(data: MigrationJobData): Promise<void> {
     switch (data.kind) {
       case 'analyze':
-        return this.analyze(data.migrationImportId);
+        return this.analyze(data.migrationImportId, data.thenImport);
       case 'import':
         return this.runImport(data.migrationImportId);
       case 'undo':
@@ -249,7 +282,7 @@ export class MigrationService {
    * Reads the export and stores the preview. Run again by a maintainer
    * after adapting the importer: the preview then counts what is new.
    */
-  async analyze(migrationImportId: number): Promise<void> {
+  async analyze(migrationImportId: number, thenImport = false): Promise<void> {
     const row = await this.prisma.migrationImport.update({
       where: { migrationImportId },
       data: { status: MigrationStatus.ANALYZING, error: null },
@@ -267,13 +300,16 @@ export class MigrationService {
         (preview.activities?.new ?? 0) +
         (preview.activities?.existing ?? 0);
       const needsReview = preview.unreadableCount > 0;
+      const ready = !(readable === 0 && needsReview);
       await this.prisma.migrationImport.update({
         where: { migrationImportId },
         data: {
           status:
-            readable === 0 && needsReview
-              ? MigrationStatus.NEEDS_REVIEW
-              : MigrationStatus.READY,
+            ready && thenImport
+              ? MigrationStatus.IMPORTING
+              : ready
+                ? MigrationStatus.READY
+                : MigrationStatus.NEEDS_REVIEW,
           preview: preview as unknown as Prisma.InputJsonValue,
           filesExpireAt: new Date(
             Date.now() +
@@ -282,6 +318,7 @@ export class MigrationService {
         },
       });
       if (needsReview) this.alert(row, preview.unreadableCount);
+      if (ready && thenImport) await this.runImport(migrationImportId);
     } catch (error) {
       await this.fail(row, error);
     }
@@ -322,6 +359,16 @@ export class MigrationService {
         activities: report.created.activities ?? 0,
         failed: report.failed.length,
       });
+      if (report.failed.length > 0) {
+        this.analytics?.captureException(
+          new MigrationItemsFailedError(
+            migrationImportId,
+            row.source,
+            report.failed,
+          ),
+          { migrationImportId, source: row.source },
+        );
+      }
     } catch (error) {
       await this.fail(row, error);
     }
@@ -489,7 +536,7 @@ export class MigrationService {
       { kind, migrationImportId },
       {
         // One job per import and step: a double click queues nothing twice.
-        // A maintainer runs an analysis again through the CLI, not the queue
+        // A maintainer reruns an analysis with `openathlete migration-analyze`
         jobId: `migration-${kind}-${migrationImportId}`,
         attempts: 2,
         backoff: { type: 'exponential', delay: 30_000 },
