@@ -109,8 +109,6 @@ function body(): string {
     '',
     `> ${m.home_seo_description({}, en)}`,
     '',
-    m.home_hero_lead({}, en),
-    '',
     `- Web app: ${APP_URL}`,
     `- iPhone app: ${APP_STORE_URL}`,
     `- Android app: ${GOOGLE_PLAY_URL}`,
