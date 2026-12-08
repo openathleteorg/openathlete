@@ -59,6 +59,7 @@ export const routes = {
     getMyEvents: '/event',
     season: '/event/season',
     getUpcomingCompetitions: '/event/upcoming-competitions',
+    competitionByRef: '/event/competition-by-ref',
     search: '/event/search',
     getEvent: (eventId: Event['eventId']) => `/event/${eventId}`,
     getEventStream: (eventId: Event['eventId']) => `/event/${eventId}/stream`,

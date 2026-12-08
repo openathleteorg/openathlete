@@ -29,6 +29,7 @@ import { TemplateLibrarySidebar } from '../calendar/template-library-sidebar';
 import { calendarCollisionDetection } from '../calendar/utils/link-drop';
 import { ChatBubble, ChatWindow } from '../chatbot';
 import { CoachTrialDialog } from '../coach/coach-trial';
+import { PendingCompetitionImport } from '../competition-import/pending-competition-import';
 import {
   DraggableData,
   DraggableType,
@@ -198,6 +199,7 @@ function LayoutContent({ children }: P) {
         )}
       </SpaceConsumer>
       <PlanImportHandler />
+      <PendingCompetitionImport />
       <DragOverlay dropAnimation={null} style={{ cursor: 'grabbing' }}>
         {getDragOverlayContent()}
       </DragOverlay>

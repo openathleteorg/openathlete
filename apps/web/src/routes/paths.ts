@@ -39,6 +39,8 @@ export const paths: Paths = {
   join: '/join/:token',
   // A club's join link (athletes or coaches), opened signed in or out
   clubJoin: '/club-join/:token',
+  // A race another site offers to add, opened signed in or out
+  addCompetition: '/add-competition',
 
   // DASHBOARD
   dashboard: {
