@@ -24,7 +24,7 @@ export function HomeHero({ locale }: { locale: SupportedLocale }) {
       <Container className="relative">
         <div className="mx-auto max-w-5xl text-center">
           <Link
-            href={localePath(locale, '/connect/coros')}
+            href={localePath(locale, '/connect/apple-watch')}
             className="group inline-flex items-center gap-2 rounded-full border border-border bg-white/70 py-1 pr-3 pl-1 text-[0.82rem] text-ink/80 shadow-[0_1px_2px_rgb(5_12_52/0.05)] backdrop-blur transition-colors hover:border-ink/20"
           >
             <span className="rounded-full bg-ink px-2 py-0.5 font-mono text-[0.68rem] font-medium tracking-wide text-white">
