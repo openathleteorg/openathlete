@@ -18,6 +18,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { METRIC_TYPE } from '@openathlete/shared';
 
+import { WorldEvent, trackWorld } from './analytics';
 import { sensorHub } from './hub';
 import { lookItems } from './progress/shop';
 import { RideRecorder } from './record/recorder';
@@ -204,6 +205,48 @@ export function WorldPage() {
     startProgress(lookItems(settings.look).map((item) => item.id));
   }, [progress, settings.look, startProgress]);
 
+  // Once per visit: where World was entered from
+  useEffect(() => {
+    trackWorld(WorldEvent.opened, {
+      entry: eventId !== null ? 'session' : 'menu',
+      quality: settings.quality,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the entry only
+  }, []);
+  useEffect(() => {
+    if (broken)
+      trackWorld(WorldEvent.view_lost, { phase, quality: settings.quality });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it breaks
+  }, [broken]);
+  // Each ride as it starts: the route, the session, the sensors it has
+  useEffect(() => {
+    if (phase !== 'riding' || !route) return;
+    const { slots } = sensorHub.getSnapshot();
+    const on = (role: keyof typeof slots) => slots[role].status === 'connected';
+    trackWorld(WorldEvent.ride_started, {
+      route: route.definition.id,
+      route_kind: route.definition.kind,
+      with_session: workout !== null,
+      resumed: resumeFrom !== null,
+      view: flat ? 'flat' : '3d',
+      quality: settings.quality,
+      trainer: on('trainer'),
+      trainer_protocol: slots.trainer.protocol,
+      power: on('power'),
+      cadence: on('cadence'),
+      heart_rate: on('heartRate'),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- at the start only
+  }, [phase]);
+  const openRider = (from: string) => {
+    trackWorld(WorldEvent.rider_editor_opened, { from });
+    setRiderOpen(true);
+  };
+  const openPanel = (panel: string, open: (value: boolean) => void) => {
+    trackWorld(WorldEvent.panel_opened, { panel });
+    open(true);
+  };
+
   useIdleCamera(showcase.stage, phase !== 'riding');
   // On the trainer: the screen stays on, and the phone may turn
   useKeepAwake(phase === 'pairing' || phase === 'riding');
@@ -252,6 +295,7 @@ export function WorldPage() {
   };
 
   const resumeLost = (backup: RideBackup) => {
+    trackWorld(WorldEvent.ride_recovered, { action: 'resume' });
     setLost(null);
     setResumeFrom(backup);
     updateSettings({ routeId: backup.routeId });
@@ -260,6 +304,7 @@ export function WorldPage() {
 
   // Straight to the summary, as if the rider had ended it there
   const saveLost = (backup: RideBackup) => {
+    trackWorld(WorldEvent.ride_recovered, { action: 'save' });
     setLost(null);
     chooseSession(backup.eventId);
     const tally = backup.tally;
@@ -284,6 +329,7 @@ export function WorldPage() {
   };
 
   const discardLost = () => {
+    trackWorld(WorldEvent.ride_recovered, { action: 'discard' });
     setLost(null);
     void rideBackups.clear();
   };
@@ -328,16 +374,16 @@ export function WorldPage() {
             <HubScreen
               route={route}
               todayWorkout={today}
-              onRoutes={() => setRoutesOpen(true)}
+              onRoutes={() => openPanel('routes', setRoutesOpen)}
               ftpW={ftpW}
               onStart={start}
               onSensors={() => setPhase('pairing')}
-              onSettings={() => setSettingsOpen(true)}
-              onRider={() => setRiderOpen(true)}
+              onSettings={() => openPanel('settings', setSettingsOpen)}
+              onRider={() => openRider('hub')}
               onExit={exit}
               routes={routes ?? []}
-              onBadges={() => setBadgesOpen(true)}
-              onWeek={() => setWeekOpen(true)}
+              onBadges={() => openPanel('badges', setBadgesOpen)}
+              onWeek={() => openPanel('week', setWeekOpen)}
             />
           )}
           {phase === 'pairing' && !worldPending && (
@@ -376,7 +422,7 @@ export function WorldPage() {
               workout={workout}
               routeName={routeName(route)}
               routeKind={route.definition.kind}
-              onShop={() => setRiderOpen(true)}
+              onShop={() => openRider('summary')}
               onDone={() => {
                 // Saved or let go: nothing left to offer back
                 void rideBackups.clear();
@@ -404,7 +450,13 @@ export function WorldPage() {
           container={root.current}
           routes={routes}
           selected={route?.id ?? ''}
-          onSelect={(routeId) => updateSettings({ routeId })}
+          onSelect={(routeId) => {
+            trackWorld(WorldEvent.route_selected, {
+              route: routeId,
+              from: 'picker',
+            });
+            updateSettings({ routeId });
+          }}
         />
       )}
       {routes && (
@@ -413,7 +465,13 @@ export function WorldPage() {
           onOpenChange={setBadgesOpen}
           container={root.current}
           routes={routes}
-          onRide={(routeId) => updateSettings({ routeId })}
+          onRide={(routeId) => {
+            trackWorld(WorldEvent.route_selected, {
+              route: routeId,
+              from: 'badges',
+            });
+            updateSettings({ routeId });
+          }}
         />
       )}
       {broken && (
@@ -451,7 +509,7 @@ export function WorldPage() {
         riderMassKg={riderMassKg}
         onEditRider={() => {
           setSettingsOpen(false);
-          setRiderOpen(true);
+          openRider('settings');
         }}
       />
       <RiderEditor

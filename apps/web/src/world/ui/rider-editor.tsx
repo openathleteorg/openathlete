@@ -22,6 +22,7 @@ import {
   unlocked,
 } from '@openathlete/shared';
 
+import { WorldEvent, trackWorld } from '../analytics';
 import { WorldLoader } from '../brand/world-loader';
 import { LOOK_KEY, itemFor, keepOwned, owns, triedOn } from '../progress/shop';
 import {
@@ -339,6 +340,12 @@ function TryOn({
                       onClick={() =>
                         purchase.mutate(item.id, {
                           onSuccess: () => {
+                            trackWorld(WorldEvent.item_bought, {
+                              item: item.id,
+                              kind: item.kind,
+                              price: item.price,
+                              dream: !!item.dream,
+                            });
                             setBought(item.id);
                             playPurchase();
                           },

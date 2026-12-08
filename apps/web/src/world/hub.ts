@@ -2,6 +2,7 @@ import { BleClient } from '@capacitor-community/bluetooth-le';
 import { Capacitor } from '@capacitor/core';
 import { useSyncExternalStore } from 'react';
 
+import { trackSensors } from './analytics';
 import { DeviceChooser } from './devices/chooser';
 import { NativeBluetoothTransport } from './devices/native-bluetooth';
 import { SensorHub } from './devices/sensor-hub';
@@ -23,6 +24,7 @@ export const platformTransport = (): Transport =>
  * page, not to a component.
  */
 export const sensorHub = new SensorHub(platformTransport());
+trackSensors(sensorHub);
 
 export function useHub() {
   return useSyncExternalStore(sensorHub.subscribe, sensorHub.getSnapshot);

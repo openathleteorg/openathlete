@@ -3,6 +3,7 @@ import { WORLD_PATH, worldPath } from '@/routes/paths';
 import type { MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { WorldEvent, trackWorld } from '../analytics';
 import preview from './assets/world-preview.webp';
 import { riseCurtain } from './curtain';
 import './world-brand.css';
@@ -22,6 +23,7 @@ export function WorldTodayCard({
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
       return;
     event.preventDefault();
+    trackWorld(WorldEvent.entry_clicked, { place: 'today_card' });
     const card = event.currentTarget.closest<HTMLElement>('.w-door');
     riseCurtain(card ?? event.currentTarget, () => navigate(to));
   };

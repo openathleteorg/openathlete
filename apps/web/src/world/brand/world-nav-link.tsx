@@ -17,6 +17,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { Feature } from '@openathlete/shared';
 
+import { WorldEvent, trackWorld } from '../analytics';
 import { riseCurtain } from './curtain';
 import { useWorldEntry } from './use-world-entry';
 import './world-brand.css';
@@ -39,6 +40,10 @@ export function WorldNavLink() {
       return;
     event.preventDefault();
     if (isMobile) setOpenMobile(false);
+    trackWorld(WorldEvent.entry_clicked, {
+      place: 'sidebar',
+      locked: entry.locked,
+    });
     if (entry.locked) {
       paywall.open(Feature.WORLD, 'sidebar');
       return;

@@ -4,6 +4,7 @@ import { reportError } from '@/utils/error-monitoring';
 import { useEffect, useRef, useState } from 'react';
 
 import { Ambience } from '../ambience';
+import { WorldEvent, trackWorld } from '../analytics';
 import type { SensorSlot } from '../devices/sensor-hub';
 import { sensorHub, useHub } from '../hub';
 import { islandToLatLon, placeOnRoute } from '../island/geo';
@@ -14,6 +15,7 @@ import { WorldNet } from '../net/world-net';
 import type { RiderSetup } from '../physics/cycling-model';
 import { type RideRecord, RideRecorder } from '../record/recorder';
 import { type RideBackup, rideBackups } from '../record/ride-backup';
+import { summarize } from '../record/summary';
 import { GEAR_COUNT, NEUTRAL_GEAR, clampGear } from '../ride/gears';
 import { type RideState, advanceRide, initialRide } from '../ride/ride-sim';
 import { RollingAverage, TargetTally } from '../ride/ride-stats';
@@ -367,6 +369,8 @@ export function RideScreen({
     Object.assign(new TargetTally(), resumed?.tally ?? {}),
   );
   const intervalTally = useRef(new TargetTally());
+  /** The most real riders seen on the road at once, for the analytics */
+  const peakRiders = useRef(0);
   const session = useRef<ErgSessionState | null>(
     plan
       ? resumed?.session && resumed.session.index < plan.intervals.length
@@ -495,6 +499,7 @@ export function RideScreen({
         }
       }
       const others = net.current?.riders() ?? [];
+      peakRiders.current = Math.max(peakRiders.current, others.length);
       // The draft: from the 3D world's road, everyone on it; without it,
       // from the real riders alone
       let drag = rendererRef.current?.draftFactor?.();
@@ -728,11 +733,32 @@ export function RideScreen({
   const end = () => {
     // Kept until the summary saves or discards it
     backup.current(true);
-    onEnd({
+    const outcome: RideOutcome = {
       record: recorder.current.finish(),
       inTargetShare: plan ? sessionTally.current.inBandShare : null,
       progress: progress.finish(),
+    };
+    const summary = summarize(outcome.record);
+    trackWorld(WorldEvent.ride_ended, {
+      route: routeId,
+      with_session: plan !== null,
+      view: flat ? 'flat' : '3d',
+      duration_min: Math.round(summary.timerS / 60),
+      distance_km: Math.round(summary.distanceM / 100) / 10,
+      ascent_m: summary.ascentM,
+      avg_power_w: summary.avgPowerW,
+      in_target_pct:
+        outcome.inTargetShare === null
+          ? null
+          : Math.round(outcome.inTargetShare * 100),
+      sparks: outcome.progress.sparks,
+      segment_records: outcome.progress.records.length,
+      route_badge: outcome.progress.badge,
+      goals_reached: outcome.progress.goals.length,
+      peak_riders: peakRiders.current,
+      ride_with_others: rideWithOthers,
     });
+    onEnd(outcome);
   };
 
   // Closing the tab mid-ride would lose it: the browser asks first

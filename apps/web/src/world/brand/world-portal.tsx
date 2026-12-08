@@ -3,6 +3,7 @@ import { cn } from '@/utils/shadcn';
 import type { MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { WorldEvent, trackWorld } from '../analytics';
 import preview from './assets/world-preview.webp';
 import { riseCurtain } from './curtain';
 import './world-brand.css';
@@ -73,6 +74,9 @@ export function WorldPortal({
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
       return;
     event.preventDefault();
+    trackWorld(WorldEvent.entry_clicked, {
+      place: to.includes('event=') ? 'session_portal' : 'portal',
+    });
     riseCurtain(event.currentTarget, () => navigate(to));
   };
 

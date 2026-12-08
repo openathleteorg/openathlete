@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { WorldEvent, trackWorld } from '../analytics';
 import { WorldLogo } from '../brand/world-logo';
 import type { RouteDefinition } from '../island/routes';
 import { encodeRideFit } from '../record/fit';
@@ -140,7 +141,18 @@ export function RideSummary({
             .catch(() => 'failed' as const);
       }
       setSaved({ activityId: result.eventId, link: linked, strava: sent });
+      trackWorld(WorldEvent.ride_saved, {
+        route_kind: routeKind,
+        with_session: workout !== null,
+        session_link: linked,
+        strava: sent ?? (strava ? 'off' : 'not_connected'),
+        renamed:
+          name.trim() !== (workout?.name ?? m.world_default_activity_name()),
+      });
     } catch (error) {
+      trackWorld(WorldEvent.ride_save_failed, {
+        code: error instanceof Error ? error.name : 'unknown',
+      });
       toast.error(errorText(error, 'fit'));
     } finally {
       setSaving(false);
@@ -272,7 +284,14 @@ export function RideSummary({
               detail={m.world_summary_discard_confirm()}
             />
             <div className="flex flex-wrap gap-2.5">
-              <WorldButton variant="danger" onClick={onDone} autoFocus>
+              <WorldButton
+                variant="danger"
+                onClick={() => {
+                  trackWorld(WorldEvent.ride_discarded, { too_short: false });
+                  onDone();
+                }}
+                autoFocus
+              >
                 {m.world_summary_discard()}
               </WorldButton>
               <WorldButton
@@ -329,7 +348,11 @@ export function RideSummary({
                 size="sm"
                 className="ml-auto"
                 disabled={saving}
-                onClick={() => (tooShort ? onDone() : setConfirmDiscard(true))}
+                onClick={() => {
+                  if (!tooShort) return setConfirmDiscard(true);
+                  trackWorld(WorldEvent.ride_discarded, { too_short: true });
+                  onDone();
+                }}
               >
                 {m.world_summary_discard()}
               </WorldButton>
