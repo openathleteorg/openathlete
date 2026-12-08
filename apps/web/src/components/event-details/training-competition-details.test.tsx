@@ -48,6 +48,12 @@ vi.mock('../calendar/hooks/use-calendar-context', () => ({
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_target, key) => () => String(key) }),
+  // WorkoutSummary still imports the legacy named message functions.
+  step: () => 'step',
+  workout_repetitions: () => 'workout_repetitions',
+  workout_summary_empty: () => 'workout_summary_empty',
+  workout_estimated_duration: () => 'workout_estimated_duration',
+  workout_estimated_distance: () => 'workout_estimated_distance',
 }));
 vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'es' }));
 
