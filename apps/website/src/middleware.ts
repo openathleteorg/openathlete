@@ -8,17 +8,22 @@ import { NextRequest, NextResponse } from 'next/server';
  * search engines must see one language per URL. Visitors whose browser
  * prefers another language get a banner suggesting it (LocaleSuggestion).
  */
-/** Home test variant's own route, under the locale (app/[locale]/(experiments)). */
-const HOME_TEST_PATH = 'home-b';
+/** Home test variants' route, under the locale (app/[locale]/(experiments)). */
+const HOME_TEST_PATH = 'home-v';
+const HOME_VARIANTS = ['control', 'b', 'c', 'd'] as const;
 
 /**
- * Half the visitors see the home hero's test variant. The split hashes the
- * IP address and browser instead of setting a cookie: nothing is stored on
- * the device, so it needs no consent, covers visitors who refuse cookies,
- * and the variant is in the prerendered HTML (no flicker on the headline).
+ * Visitors are split in four equal groups, one per home hero variant. The
+ * split hashes the IP address and browser instead of setting a cookie:
+ * nothing is stored on the device, so it needs no consent, covers visitors
+ * who refuse cookies, and the variant is in the prerendered HTML (no flicker
+ * on the headline).
  * A visitor keeps their variant while their IP and browser stay the same.
  */
-export function homeVariant(ip: string, userAgent: string): 'control' | 'test' {
+export function homeVariant(
+  ip: string,
+  userAgent: string,
+): (typeof HOME_VARIANTS)[number] {
   let hash = 0x811c9dc5;
   for (const char of `${ip}|${userAgent}`) {
     hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
@@ -28,7 +33,7 @@ export function homeVariant(ip: string, userAgent: string): 'control' | 'test' {
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
   hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
   hash ^= hash >>> 16;
-  return (hash & 1) === 0 ? 'control' : 'test';
+  return HOME_VARIANTS[(hash >>> 0) % HOME_VARIANTS.length];
 }
 
 export function middleware(request: NextRequest) {
@@ -52,8 +57,8 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(`${APP_URL}/auth/login`, 308);
   }
 
-  // The variant's URL is not a page of its own
-  if (rest.length === 1 && rest[0] === HOME_TEST_PATH) {
+  // The variants' URLs are not pages of their own
+  if (rest[0] === HOME_TEST_PATH) {
     const url = request.nextUrl.clone();
     url.pathname = hasLocale ? `/${first}` : '/';
     return NextResponse.redirect(url, 308);
@@ -70,9 +75,10 @@ export function middleware(request: NextRequest) {
   if (rest.length === 0) {
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0] ?? '';
     const userAgent = request.headers.get('user-agent') ?? '';
-    if (homeVariant(ip.trim(), userAgent) === 'test') {
+    const variant = homeVariant(ip.trim(), userAgent);
+    if (variant !== 'control') {
       const url = request.nextUrl.clone();
-      url.pathname = `/${locale}/${HOME_TEST_PATH}`;
+      url.pathname = `/${locale}/${HOME_TEST_PATH}/${variant}`;
       return NextResponse.rewrite(url);
     }
   }

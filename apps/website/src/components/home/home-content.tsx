@@ -1,6 +1,6 @@
 import { homeFaqEntries } from '@/components/home/faq-entries';
 import { HomeHero } from '@/components/home/hero';
-import type { HomeHeroVariant } from '@/components/home/hero-experiment';
+import type { HomeHeroVariant } from '@/components/home/hero-variants';
 import {
   HomeAi,
   HomeCost,

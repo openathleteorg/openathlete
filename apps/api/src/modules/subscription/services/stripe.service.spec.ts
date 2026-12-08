@@ -75,6 +75,7 @@ describe('StripeService', () => {
         automatic_tax: { enabled: true },
         customer_update: { address: 'auto', name: 'auto' },
         tax_id_collection: { enabled: true },
+        excluded_payment_method_types: ['paypal'],
       }),
     );
     expect(create.mock.calls[0][0]).not.toHaveProperty(
@@ -397,6 +398,8 @@ describe('StripeService', () => {
       });
       // Nothing of a subscription: nothing renews
       expect(params).not.toHaveProperty('subscription_data');
+      // PayPal pays once without Reference Transactions
+      expect(params).not.toHaveProperty('excluded_payment_method_types');
     });
 
     it('lets the payment page ask for the terms, like a subscription', async () => {
