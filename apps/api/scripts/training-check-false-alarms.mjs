@@ -50,6 +50,40 @@ const quartiles = (values) => {
   return [at(0.25), at(0.5), at(0.75)].map((v) => Math.round(v * 10) / 10);
 };
 
+const CHANNELS = ['time', 'distance', 'altitude', 'heartrate', 'watts', 'gap'];
+
+/**
+ * A channel as recorded. Streams are stored compressed: `{ r, v }` is a value
+ * repeated r times, `{ s, i }` counts i values up from s. Same reading as
+ * uncompressStream in src/modules/core/helpers/activity-stream.ts, copied so
+ * that the script stays one file; a spec checks the two against each other.
+ */
+function uncompress(channel) {
+  const values = [];
+  for (const unit of channel) {
+    if (unit === null || typeof unit !== 'object' || Array.isArray(unit)) {
+      values.push(unit);
+    } else if ('r' in unit && 'v' in unit) {
+      for (let i = 0; i < unit.r; i++) values.push(unit.v);
+    } else if ('s' in unit && 'i' in unit) {
+      for (let i = 0; i < unit.i; i++) values.push(unit.s + i);
+    }
+  }
+  return values;
+}
+
+/** The channels the check reads, out of a stream as the database holds it */
+export function readStream(stored) {
+  const stream = {};
+  for (const key of CHANNELS) {
+    const channel = stored?.[key];
+    if (Array.isArray(channel) && channel.length) {
+      stream[key] = uncompress(channel);
+    }
+  }
+  return stream;
+}
+
 /** A generator with a seed: two runs of the script print the same counts */
 function seeded(seed) {
   let state = seed >>> 0;
@@ -415,19 +449,13 @@ export async function measure(query, options = {}) {
     );
     const runs = [];
     for (const row of list) {
+      // The whole value, read once: each `->` would decompress it again
       const [{ stream }] = await query(
-        `SELECT jsonb_build_object(
-           'time', a.stream::jsonb->'time', 'distance', a.stream::jsonb->'distance',
-           'altitude', a.stream::jsonb->'altitude', 'heartrate', a.stream::jsonb->'heartrate',
-           'watts', a.stream::jsonb->'watts', 'gap', a.stream::jsonb->'gap') AS stream
+        `SELECT a.stream AS stream
          FROM event_activity a WHERE a.event_activity_id = $1`,
         row.id,
       );
-      const read = profile(
-        Object.fromEntries(
-          Object.entries(stream).filter(([, value]) => value !== null),
-        ),
-      );
+      const read = profile(readStream(stream));
       if (!read) {
         withoutStream++;
         continue;
@@ -506,6 +534,8 @@ async function main() {
   const prisma = new PrismaClient({ datasourceUrl: url.toString() });
   try {
     await prisma.$executeRawUnsafe('SET default_transaction_read_only = on');
+    // A query that hangs must not hold the database
+    await prisma.$executeRawUnsafe("SET statement_timeout = '60s'");
     const report = await measure(
       (sql, ...params) => prisma.$queryRawUnsafe(sql, ...params),
       {
@@ -528,7 +558,14 @@ const direct =
   import.meta.url === pathToFileURL(process.argv[1]).href;
 if (direct) {
   main().catch((error) => {
-    console.error(error);
+    // The message only: a database error may carry the parameters of its
+    // query, an athlete id among them
+    console.error(
+      String(error?.message ?? error)
+        .split('\n')
+        .filter((line) => line.trim())
+        .at(-1),
+    );
     process.exit(1);
   });
 }
