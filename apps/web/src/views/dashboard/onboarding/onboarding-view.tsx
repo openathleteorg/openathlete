@@ -6,6 +6,7 @@ import {
   useGetMeQuery,
   useRecordSignupAttributionMutation,
 } from '@/api/user';
+import { userKeys } from '@/api/user/user.keys';
 import logoDarkSrc from '@/assets/logos/logo_dark.svg';
 import logoWhiteSrc from '@/assets/logos/logo_white.svg';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
@@ -23,6 +24,7 @@ import {
   forgetSignupAttribution,
   readSignupAttribution,
 } from '@/utils/signup-attribution';
+import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft } from 'lucide-react';
 import { useTheme } from 'next-themes';
@@ -130,6 +132,7 @@ function localToday() {
 
 export function OnboardingView() {
   const navigate = useNavigate();
+  const cache = useQueryClient();
   const posthog = usePostHog();
   const reduceMotion = useReducedMotion();
   const { resolvedTheme } = useTheme();
@@ -303,6 +306,8 @@ export function OnboardingView() {
   const complete = useCompleteOnboardingMutation({
     onSuccess: async (_, dto) => {
       finishedRef.current = true;
+      // The route guard reads this cache, independently of auth.initialize().
+      await cache.invalidateQueries({ queryKey: [userKeys.getMe] });
       posthog?.capture(AnalyticsEvent.onboarding_completed, {
         roles: dto.roles,
         acquisition_source: dto.acquisitionSource,

@@ -75,6 +75,8 @@ test('an athlete answers in a few taps and finds their race on the calendar', as
 
   await page.getByRole('button', { name: 'Open my calendar' }).click();
   await expect(page).toHaveURL(/\/dashboard\/calendar/);
+  await page.reload();
+  await expect(page).toHaveURL(/\/dashboard\/calendar/);
   expect(problems).toEqual([]);
 });
 
