@@ -51,7 +51,7 @@ describe('AuthService.loginWithFirebase', () => {
     expect(userService.createAccount).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'runner@example.com' }),
       // The provider sets the address: no need to match an invitation's
-      { emailFromProvider: true },
+      { emailFromProvider: true, autoProvision: false },
     );
     expect(tokens).toEqual({
       accessToken: expect.any(String),
@@ -67,7 +67,7 @@ describe('AuthService.loginWithFirebase', () => {
 
     expect(userService.createAccount).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'runner@example.com', language: 'IT' }),
-      { emailFromProvider: true },
+      { emailFromProvider: true, autoProvision: false },
     );
   });
 
@@ -78,6 +78,25 @@ describe('AuthService.loginWithFirebase', () => {
     await expect(
       service.loginWithFirebase({ idToken: 'token' }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('AuthService.providerAccount', () => {
+  it('forwards auto-provisioning to the account creation', async () => {
+    const { service, prisma, userService } = setup();
+    prisma.user.findFirst.mockReset().mockResolvedValue(null);
+    userService.createAccount.mockReset().mockResolvedValue({ userId: 7 });
+
+    await expect(
+      service.providerAccount(
+        { email: 'Ana@Example.com' },
+        { autoProvision: true },
+      ),
+    ).resolves.toEqual({ userId: 7, email: 'ana@example.com' });
+    expect(userService.createAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'ana@example.com' }),
+      { emailFromProvider: true, autoProvision: true },
+    );
   });
 });
 
