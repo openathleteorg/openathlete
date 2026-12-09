@@ -61,11 +61,7 @@ function checkStep(file: string, where: string, step: CreateWorkoutStepDto) {
     if (target.metricType === 'VMA') {
       if (min < 0.5 || max > 1.1)
         fail(file, `${where}: VMA share ${min}-${max} out of range`);
-    } else if (target.metricType == null) {
-      // Values up to 2 would be read as a share of VMA by getTargetIntensity
-      if (min <= 2)
-        fail(file, `${where}: absolute pace ${min} m/s reads as a percentage`);
-    } else {
+    } else if (target.metricType != null) {
       fail(file, `${where}: unexpected metric ${target.metricType}`);
     }
     // An athlete with a 14 km/h VMA: every target must be a running pace

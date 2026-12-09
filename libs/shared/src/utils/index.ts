@@ -48,7 +48,6 @@ export {
   getCompatibleMetrics,
   isMetricCompatibleWithTarget,
   targetMetricMap,
-  defaultMetricForTarget,
 } from './target-metric.map';
 export { getTargetIntensity, DEFAULT_METRIC_VALUES } from './target-intensity';
 export * from './activity-decoupling';

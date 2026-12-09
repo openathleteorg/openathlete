@@ -51,7 +51,7 @@ TARGET CONVERSION TO HR:
    - If range: use midpoint
 
 3. POWER targets:
-   - If metricType is FTP_RUNNING, FTP_CYCLING, or CRITICAL_POWER_CYCLING: target value is percentage (0-1) of the metric
+   - If metricType is FTP_RUNNING, FTP_CYCLING, CRITICAL_POWER_RUNNING, or CRITICAL_POWER_CYCLING: target value is percentage (0-1) of the metric
      * Convert percentage to absolute power: power_w = percentage × FTP
      * If FTP not available, use defaults: FTP_RUNNING = ${DEFAULT_FTP_RUNNING}W, FTP_CYCLING = ${DEFAULT_FTP_CYCLING}W
    - If no metricType: target value is already in watts
@@ -66,7 +66,7 @@ TARGET CONVERSION TO HR:
 
 4. PACE targets:
    - IMPORTANT: Pace targets are stored in m/s (meters per second), NOT min/km
-   - If metricType is VMA or CRITICAL_POWER_RUNNING: target value is percentage (0-1) of the metric
+   - If metricType is VMA: target value is percentage (0-1) of VMA
      * Convert percentage to absolute pace: pace_m/s = (percentage × VMA_kmh) / ${1 / KMH_TO_MS}
      * If VMA not available, use default VMA = ${DEFAULT_VMA_KMH} km/h (~4:00 min/km)
    - If metricType is PACE_THRESHOLD (threshold pace, stored in km/h like VMA): pace_m/s = (percentage × PACE_THRESHOLD_kmh) / ${1 / KMH_TO_MS}; 100% of threshold pace is about 90% HRmax. If not available, use ${Math.round(DEFAULT_VMA_KMH * 0.83 * 10) / 10} km/h
