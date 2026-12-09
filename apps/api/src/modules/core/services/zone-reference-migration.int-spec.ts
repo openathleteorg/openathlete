@@ -14,9 +14,9 @@ const migrationsDir = join(
   dirname(require.resolve('@openathlete/database/package.json')),
   'prisma/schema/migrations',
 );
-const COLUMN_MIGRATION = '20261202090000_workout_target_zone_reference';
+const COLUMN_MIGRATION = '20261209090100_workout_target_zone_reference';
 const BACKFILL_MIGRATION =
-  '20261202090100_backfill_workout_target_zone_reference';
+  '20261209090200_backfill_workout_target_zone_reference';
 const migrationFile = (folder: string) =>
   readFileSync(join(migrationsDir, folder, 'migration.sql'), 'utf8');
 const backfill = migrationFile(BACKFILL_MIGRATION);
