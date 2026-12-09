@@ -6,6 +6,7 @@ import { buildAthleteInvitationEmail } from './templates/athlete-invitation.temp
 import { buildClubInvitationEmail } from './templates/club-invitation.template';
 import { buildCoachInvitationExistingEmail } from './templates/coach-invitation-existing.template';
 import { buildCoachInvitationNewEmail } from './templates/coach-invitation-new.template';
+import { buildCoachSearchRequestEmail } from './templates/coach-search-request.template';
 import { buildPasswordResetEmail } from './templates/password-reset.template';
 import { buildSignupNotificationEmail } from './templates/signup-notification.template';
 import { buildSubscriptionConfirmationEmail } from './templates/subscription-confirmation.template';
@@ -25,4 +26,5 @@ export const emailTemplates: {
   'coach-invitation-existing': buildCoachInvitationExistingEmail,
   'signup-notification': buildSignupNotificationEmail,
   'club-invitation': buildClubInvitationEmail,
+  'coach-search-request': buildCoachSearchRequestEmail,
 };

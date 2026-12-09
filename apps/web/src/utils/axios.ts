@@ -113,6 +113,7 @@ export const routes = {
   instance: {
     getInstanceInfo: '/instance',
   },
+  coachSearch: '/coach-search',
   record: {
     getRecords: '/record',
     getRecordSports: '/record/sports',

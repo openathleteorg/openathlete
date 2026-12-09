@@ -130,6 +130,7 @@ model User {
   mcpGrants                 McpGrant[]
   oauthCodes                OAuthAuthorizationCode[]
   lifecycleEmails           LifecycleEmail[]
+  coachSearchRequest        CoachSearchRequest?
   customExercises           CustomExercise[]
   clubMemberships           ClubMember[]
   ownedAthleteGroups        AthleteGroup[]
@@ -310,4 +311,31 @@ model LifecycleEmail {
   @@unique([userId, kind, ref])
   @@index([userId, sentAt])
   @@map("lifecycle_email")
+}
+
+/// An athlete's "I'm looking for a coach" request, to measure the demand
+/// before building a coach directory. One per user: sending it again
+/// replaces it. Choices are validated by the shared Zod schema.
+model CoachSearchRequest {
+  // primary key
+  coachSearchRequestId Int @id @default(autoincrement()) @map("coach_search_request_id")
+
+  // fields
+  sport    String
+  goal     String
+  language String
+  format   String
+  city     String?
+  /// Monthly range in euros, or UNKNOWN
+  budget   String
+
+  // relationships
+  user   User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId Int  @unique @map("user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("coach_search_request")
 }

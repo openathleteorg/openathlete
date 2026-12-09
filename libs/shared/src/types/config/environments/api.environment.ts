@@ -373,6 +373,15 @@ export const ApiEnvSchema = z
         'Receives an email for each new account (optional, needs email)',
       ),
 
+    // Where the hosted instance hears about athletes looking for a coach
+    COACH_SEARCH_NOTIFY_EMAIL: z
+      .string()
+      .email('COACH_SEARCH_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the "I\'m looking for a coach" requests of athletes; unset hides the form (optional, needs email)',
+      ),
+
     // AI Services (optional)
     OPENAI_API_KEY: z
       .string()

@@ -79,6 +79,19 @@ export class AccountExportService {
         },
         // The onboarding, recap and news emails sent, and when
         lifecycleEmails: { select: { kind: true, ref: true, sentAt: true } },
+        // "I'm looking for a coach", as last sent
+        coachSearchRequest: {
+          select: {
+            sport: true,
+            goal: true,
+            language: true,
+            format: true,
+            city: true,
+            budget: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
         athlete: { select: { athleteId: true } },
       },
     });

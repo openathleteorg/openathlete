@@ -169,6 +169,21 @@ describe('EmailTransportService through Resend', () => {
     });
   });
 
+  it("sends answers to the email's own reply address when it has one", async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }));
+    const service = createService({
+      RESEND_API_KEY: 'k',
+      EMAIL_REPLY_TO: 'hello@example.com',
+    });
+
+    await service.send({ ...email, replyTo: 'runner@example.com' });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      reply_to: 'runner@example.com',
+    });
+  });
+
   it('retries after a 429, as told by retry-after', async () => {
     fetchMock
       .mockResolvedValueOnce(

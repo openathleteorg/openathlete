@@ -103,6 +103,9 @@ services:
       # A support campaign that always runs, for its banner's tests
       SUPPORT_CAMPAIGN_START: '2000-01-01'
       SUPPORT_CAMPAIGN_END: '2999-12-31'
+      # The "I'm looking for a coach" form; without an email transport the
+      # requests are only saved
+      COACH_SEARCH_NOTIFY_EMAIL: coach-search@example.org
     ports: ['127.0.0.1:13001:3000']
     depends_on:
       api: { condition: service_healthy }

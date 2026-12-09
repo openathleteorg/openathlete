@@ -30,6 +30,8 @@ export interface OutgoingEmail {
   kind?: string;
   /** Stable id of this send, so that a retry never sends it twice (Resend) */
   idempotencyKey?: string;
+  /** Where answers go, instead of EMAIL_REPLY_TO */
+  replyTo?: string;
 }
 
 const DEFAULT_SENDER_NAME = 'OpenAthlete';
@@ -118,7 +120,7 @@ export class EmailTransportService {
           address: this.fromEmail,
         },
         to: email.to,
-        replyTo: this.replyTo,
+        replyTo: email.replyTo ?? this.replyTo,
         subject: email.subject,
         html: email.html,
         text: email.text,
@@ -132,10 +134,11 @@ export class EmailTransportService {
   private async sendWithResend(email: OutgoingEmail) {
     const from = `${(email.senderName ?? this.fromName).replace(/["<>]/g, '')} <${this.fromEmail}>`;
     const kind = email.kind?.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 256);
+    const replyTo = email.replyTo ?? this.replyTo;
     const body = JSON.stringify({
       from,
       to: [email.to],
-      ...(this.replyTo ? { reply_to: this.replyTo } : {}),
+      ...(replyTo ? { reply_to: replyTo } : {}),
       subject: email.subject,
       html: email.html,
       ...(email.text ? { text: email.text } : {}),
@@ -184,6 +187,7 @@ export class EmailTransportService {
   }
 
   private async sendWithBrevo(email: OutgoingEmail) {
+    const replyTo = email.replyTo ?? this.replyTo;
     const response = await fetch(BREVO_SEND_URL, {
       method: 'POST',
       headers: {
@@ -197,7 +201,7 @@ export class EmailTransportService {
           name: email.senderName ?? this.fromName,
         },
         to: [{ email: email.to }],
-        ...(this.replyTo ? { replyTo: { email: this.replyTo } } : {}),
+        ...(replyTo ? { replyTo: { email: replyTo } } : {}),
         subject: email.subject,
         htmlContent: email.html,
         ...(email.text ? { textContent: email.text } : {}),

@@ -77,3 +77,26 @@ describe('NotificationService.sendEmail language', () => {
     expect(sent().html).toContain('<html lang="fr">');
   });
 });
+
+describe('NotificationService.sendEmail reply address', () => {
+  it('passes the reply address of the send to the transport', async () => {
+    const transport = { isEnabled: () => true, send: jest.fn() };
+    const service = new NotificationService(
+      transport as unknown as EmailTransportService,
+      {
+        user: { findUnique: jest.fn().mockResolvedValue(null) },
+      } as unknown as PrismaService,
+    );
+
+    await service.sendEmail({
+      type: 'signup-notification',
+      to: 'team@example.com',
+      params: { email: 'runner@example.com' },
+      replyTo: 'runner@example.com',
+    });
+
+    expect(transport.send).toHaveBeenCalledWith(
+      expect.objectContaining({ replyTo: 'runner@example.com' }),
+    );
+  });
+});

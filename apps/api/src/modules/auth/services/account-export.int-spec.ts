@@ -43,6 +43,7 @@ const EXPORTED_TABLES = [
   'coach_metric_threshold',
   'coach_activity_alert_settings',
   'coach_note',
+  'coach_search_request',
   'coach_notebook',
   'custom_exercise',
   'stored_file',
@@ -176,6 +177,7 @@ describe('AccountExportService (PostgreSQL)', () => {
       email: 'athlete@example.com',
       firstName: 'Ath',
       subscription: { plan: 'SUPPORTER' },
+      coachSearchRequest: { sport: 'RUNNING', goal: 'First marathon' },
       // What was paid, without Stripe's identifiers
       supporterPayments: [
         { amountCents: 5000, currency: 'eur', months: 12, refundedAt: null },
