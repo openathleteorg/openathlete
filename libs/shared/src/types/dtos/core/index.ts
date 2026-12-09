@@ -50,3 +50,4 @@ export * from './metric-threshold.dto';
 export * from './club-session.dto';
 export * from './garmin-data.dto';
 export * from './questionnaire.dto';
+export * from './missing-targets.dto';

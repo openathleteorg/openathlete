@@ -57,7 +57,7 @@ const emptyResult = (): GarminPersonalResult => ({
   pending: 0,
   truncated: false,
 });
-const defaults = { activities: false, automatic: false };
+const defaults = { activities: false, metrics: false, automatic: false };
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 
 export function extractPersonalFit(zipBytes: Buffer): Buffer {
@@ -173,7 +173,11 @@ export class GarminPersonalService {
       connected: !!c?.encryptedCredentials,
       activeUntil: this.activeUntil(c)?.toISOString() ?? null,
       preferences: c
-        ? { activities: c.activities, automatic: c.automatic }
+        ? {
+            activities: c.activities,
+            metrics: c.metrics,
+            automatic: c.automatic,
+          }
         : defaults,
       status: c?.status ?? 'disconnected',
       error: c?.error ?? null,
@@ -209,6 +213,7 @@ export class GarminPersonalService {
           JSON.stringify(credentials),
         ),
         activities: dto.activities,
+        ...(dto.metrics !== undefined ? { metrics: dto.metrics } : {}),
         automatic: dto.automatic,
         status: 'idle',
         error: null,
@@ -221,6 +226,15 @@ export class GarminPersonalService {
         where: { athleteId },
         create: { athleteId, ...values },
         update: { ...values, version: { increment: 1 } },
+      });
+      await tx.garminPersonalMetricDay.updateMany({
+        where: { connectionId: c.id, status: { in: ['queued', 'running'] } },
+        data: {
+          status: 'failed',
+          error: 'cancelled',
+          leaseId: null,
+          leaseUntil: null,
+        },
       });
       return this.statusOf(c);
     });
@@ -260,6 +274,16 @@ export class GarminPersonalService {
         },
       });
       if (!changed.count) throw new ConflictException('sync_in_progress');
+      if (preferences.metrics === false)
+        await tx.garminPersonalMetricDay.updateMany({
+          where: { connectionId: c.id, status: { in: ['queued', 'running'] } },
+          data: {
+            status: 'failed',
+            error: 'cancelled',
+            leaseId: null,
+            leaseUntil: null,
+          },
+        });
     });
     return this.status(userId);
   }
@@ -267,6 +291,18 @@ export class GarminPersonalService {
     const athleteId = await this.athlete(userId);
     await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, athleteId);
+      await tx.garminPersonalMetricDay.updateMany({
+        where: {
+          connection: { athleteId },
+          status: { in: ['queued', 'running'] },
+        },
+        data: {
+          status: 'failed',
+          error: 'cancelled',
+          leaseId: null,
+          leaseUntil: null,
+        },
+      });
       await tx.garminPersonalConnection.updateMany({
         where: { athleteId },
         data: {

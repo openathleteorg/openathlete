@@ -1,0 +1,146 @@
+name: Hosted frontends
+
+# Builds the hosted instance's web app (app.openathlete.org) and marketing
+# site (openathlete.org) into private images, then deploys them on Coolify.
+# Built here, not on the production server: the web build alone needs 4 GB
+# of memory, which the API and the database would lose.
+#
+# Repository variables: COOLIFY_URL, COOLIFY_WEB_UUID, COOLIFY_WEBSITE_UUID,
+# the web app's VITE_* values and the site's NEXT_PUBLIC_* values. Secret:
+# COOLIFY_TOKEN (Coolify API token allowed to deploy). An app without its
+# Coolify UUID is skipped.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      app:
+        description: What to build and deploy, whatever changed
+        type: choice
+        options: [both, web, website]
+        default: both
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: ${{ matrix.app }}
+    # Private mirror only: production deploys from it
+    if: github.repository == 'tblt-lab/openathlete'
+    runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && fromJSON('["self-hosted", "coolify"]') || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: web
+            image: openathlete-web-hosted
+            dockerfile: apps/web/Dockerfile
+          - app: website
+            image: openathlete-website
+            dockerfile: apps/website/Dockerfile
+    # One deployment at a time. Not cancelled: a push that leaves this app
+    # alone would stop its build halfway
+    concurrency:
+      group: hosted-${{ matrix.app }}
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+      COOLIFY_UUID: ${{ matrix.app == 'web' && vars.COOLIFY_WEB_UUID || vars.COOLIFY_WEBSITE_UUID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Anything to deploy?
+        id: changes
+        env:
+          APP: ${{ matrix.app }}
+          WANTED: ${{ inputs.app }}
+          VERCEL_GIT_PREVIOUS_SHA: ${{ github.event.before }}
+          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$COOLIFY_UUID" ]; then
+            echo "::notice::No Coolify app for $APP yet: nothing to deploy."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [ "$WANTED" = both ] || [ "$WANTED" = "$APP" ] && echo "deploy=true" >> "$GITHUB_OUTPUT" || echo "deploy=false" >> "$GITHUB_OUTPUT"
+          # Same paths as the Vercel builds had (exit 0 means nothing changed)
+          elif bash scripts/vercel-ignore-build.sh "$APP"; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.changes.outputs.deploy == 'true'
+
+      - uses: docker/login-action@v4
+        if: steps.changes.outputs.deploy == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Public client settings, visible in any browser: variables, not
+      # secrets. Each Dockerfile ignores the other app's.
+      - uses: docker/build-push-action@v7
+        if: steps.changes.outputs.deploy == 'true'
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:main
+            ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=hosted-${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=hosted-${{ matrix.app }}
+          build-args: |
+            VITE_WEBSITE_URL=${{ vars.VITE_WEBSITE_URL }}
+            VITE_PUBLIC_POSTHOG_PROJECT_TOKEN=${{ vars.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN }}
+            VITE_PUBLIC_POSTHOG_HOST=${{ vars.VITE_PUBLIC_POSTHOG_HOST }}
+            VITE_CONTENTSQUARE_TAG_ID=${{ vars.VITE_CONTENTSQUARE_TAG_ID }}
+            VITE_FIREBASE_API_KEY=${{ vars.VITE_FIREBASE_API_KEY }}
+            VITE_FIREBASE_AUTH_DOMAIN=${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+            VITE_FIREBASE_PROJECT_ID=${{ vars.VITE_FIREBASE_PROJECT_ID }}
+            VITE_FIREBASE_APP_ID=${{ vars.VITE_FIREBASE_APP_ID }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL }}
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN=${{ vars.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN }}
+            NEXT_PUBLIC_POSTHOG_HOST=${{ vars.NEXT_PUBLIC_POSTHOG_HOST }}
+
+      # Coolify pulls :main and swaps the container once the new one is
+      # healthy. Waits for the end, so a failed deployment fails this run.
+      - name: Deploy on Coolify
+        if: steps.changes.outputs.deploy == 'true'
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          api() { curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "${COOLIFY_URL%/}/api/v1/$1" "${@:2}"; }
+          # POST since Coolify 4.2
+          deployment=$(api "deploy?uuid=$COOLIFY_UUID&force=false" -X POST | jq -er '.deployments[0].deployment_uuid')
+          echo "Coolify deployment $deployment"
+          for _ in $(seq 90); do
+            status=$(api "deployments/$deployment" | jq -r '.status')
+            case "$status" in
+              finished) echo "Deployed"; exit 0 ;;
+              failed|cancelled*) echo "::error::Coolify deployment $deployment: $status"; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Coolify deployment $deployment still '$status' after 15 minutes"
+          exit 1
+
+      # What Vercel's deployment event used to start
+      - name: Smoke checks against production
+        if: steps.changes.outputs.deploy == 'true' && matrix.app == 'web'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run post-deploy.yml -R "$GITHUB_REPOSITORY" -f target=web

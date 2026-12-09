@@ -6,6 +6,7 @@ import {
 import { undoable } from '@/components/calendar/utils/undo';
 import { AthletePicker } from '@/components/clubs/athlete-picker';
 import { useCoachedAthletes } from '@/components/clubs/use-coached-athletes';
+import { MissingTargetsList } from '@/components/missing-targets/missing-targets-list';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,11 +20,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
+import { missingTargetsOf } from '@/utils/missing-targets';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  AthleteMissingTargets,
   METRIC_TYPE,
   PlanForAthletesDto,
   PlanForAthletesPreviewDto,
@@ -97,6 +100,7 @@ export function PlanForAthletesDialog({
   const [preview, setPreview] = useState<PlanForAthletesPreviewDto | null>(
     null,
   );
+  const [refused, setRefused] = useState<AthleteMissingTargets[] | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -104,6 +108,7 @@ export function PlanForAthletesDialog({
     setDate(defaultDate);
     setTime(defaultTime ?? '');
     setPreview(null);
+    setRefused(null);
   }, [open, defaultDate, defaultTime]);
 
   const athletes = useCoachedAthletes(sourceAthleteId);
@@ -134,7 +139,11 @@ export function PlanForAthletesDialog({
           },
         );
       },
-      onError: () => toast.error(m.plan_for_athletes_failed()),
+      onError: (error) => {
+        const athletes = missingTargetsOf(error);
+        if (athletes) setRefused(athletes);
+        else toast.error(m.plan_for_athletes_failed());
+      },
     });
 
   return (
@@ -186,10 +195,28 @@ export function PlanForAthletesDialog({
                 );
               })}
             </ul>
+            {refused && (
+              <div
+                role="alert"
+                className="space-y-1 rounded-xl border border-destructive/50 px-3 py-2.5 text-sm"
+              >
+                <p className="font-medium">{m.missing_targets_title()}</p>
+                <MissingTargetsList
+                  athletes={refused}
+                  className="text-muted-foreground"
+                />
+                <p className="text-xs text-muted-foreground">
+                  {m.missing_targets_hint()}
+                </p>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button
                 variant="outline"
-                onClick={() => setPreview(null)}
+                onClick={() => {
+                  setPreview(null);
+                  setRefused(null);
+                }}
                 disabled={planMutation.isPending}
               >
                 {m.plan_for_athletes_back()}

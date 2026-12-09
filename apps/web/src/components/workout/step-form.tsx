@@ -79,6 +79,7 @@ type TargetWithId = {
   targetMax: WorkoutStepTargetDto['targetMax'];
   targetValue: WorkoutStepTargetDto['targetValue'];
   metricType: WorkoutStepTargetDto['metricType'];
+  zoneReference?: WorkoutStepTargetDto['zoneReference'];
 };
 
 interface StepFormProps {
@@ -106,6 +107,7 @@ export function StepForm({
       targetMax: t.targetMax,
       targetValue: t.targetValue,
       metricType: t.metricType ?? null,
+      zoneReference: t.zoneReference ?? null,
     })) || [],
   );
   const [isTargetDialogOpen, setIsTargetDialogOpen] = useState(false);
@@ -141,6 +143,7 @@ export function StepForm({
                 targetMax: targetValues.targetMax ?? null,
                 targetValue: targetValues.targetValue ?? null,
                 metricType: targetValues.metricType ?? null,
+                zoneReference: targetValues.zoneReference ?? null,
               }
             : t,
         ),
@@ -157,6 +160,7 @@ export function StepForm({
           targetMax: targetValues.targetMax ?? null,
           targetValue: targetValues.targetValue ?? null,
           metricType: targetValues.metricType ?? null,
+          zoneReference: targetValues.zoneReference ?? null,
         },
       ]);
     }
@@ -362,6 +366,7 @@ export function StepForm({
                           targetMax: target.targetMax,
                           targetValue: target.targetValue,
                           metricType: target.metricType,
+                          zoneReference: target.zoneReference,
                         } as unknown as WorkoutStepTargetDto
                       }
                       sport={SPORT_TYPE[sport]}

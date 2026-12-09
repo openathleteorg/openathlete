@@ -209,9 +209,10 @@ export class UserService {
   };
 
   /**
-   * Applies SIGNUP_MODE to a new account, by password or by Google. The
-   * first account of an instance is always allowed: it is its
-   * administrator's.
+   * Applies SIGNUP_MODE to a new account, by password or by a provider that
+   * follows it (Google or Apple through Firebase). OIDC accounts
+   * auto-provisioned with OIDC_AUTO_PROVISION skip this check. The first
+   * account of an instance is always allowed: it is its administrator's.
    */
   private async assertSignupAllowed(
     invitationToken?: string,
@@ -286,14 +287,22 @@ export class UserService {
       emailNews,
       unitSystem,
     }: CreateAccountDto,
-    { emailFromProvider = false }: { emailFromProvider?: boolean } = {},
+    {
+      emailFromProvider = false,
+      autoProvision = false,
+    }: { emailFromProvider?: boolean; autoProvision?: boolean } = {},
   ) => {
-    await this.assertSignupAllowed(
-      invitationToken,
-      coachInvitationToken,
-      clubJoinToken,
-    );
+    // OIDC_AUTO_PROVISION: the OpenID Connect provider already decides who may
+    // sign in, so a first sign-in creates the account whatever SIGNUP_MODE.
+    // Invitation links keep working as on every other sign-up path.
     const normalizedEmail = email.toLowerCase();
+    if (!autoProvision) {
+      await this.assertSignupAllowed(
+        invitationToken,
+        coachInvitationToken,
+        clubJoinToken,
+      );
+    }
     await this.assertInvitationsUsable(
       normalizedEmail,
       { invitationToken, coachInvitationToken },

@@ -19,7 +19,20 @@ test('Garmin Personal opt-in matches the booted API configuration', async ({
     headers,
   });
   expect(status.status()).toBe(enabled ? 200 : 503);
+  const metrics = await request.get(
+    `${API_URL}/provider/garmin-personal/metrics`,
+    { headers },
+  );
+  expect(metrics.status()).toBe(enabled ? 200 : 503);
   if (enabled) {
+    expect(await metrics.json()).toMatchObject({ status: 'idle', tasks: [] });
+    const day = new Date().toISOString().slice(0, 10);
+    const healthSync = await request.post(
+      `${API_URL}/provider/garmin-personal/metrics/sync`,
+      { headers, data: { startDate: day, endDate: day } },
+    );
+    expect(healthSync.status()).toBe(400);
+    expect(await healthSync.json()).toMatchObject({ message: 'key_required' });
     expect(await status.json()).toMatchObject({
       connected: false,
       activeUntil: null,

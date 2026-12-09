@@ -10,22 +10,111 @@ import {
 import {
   EventTemplate,
   EventType,
+  Prisma,
   Event as PrismaEvent,
 } from '@openathlete/database';
-import { CreateEventTemplateDto, Event, startOfDay } from '@openathlete/shared';
+import {
+  CreateEventTemplateDto,
+  Event,
+  startOfDay,
+  zoneReferenceSchema,
+} from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
+  OWN_SESSION,
+  copiedFrom,
+  resolveStepsOrRefuse,
+} from '../helpers/athlete-targets';
+import {
   libraryWhere,
   requireLibrary,
   requireLibraryItem,
 } from '../helpers/template-library';
-import { remapZonesForAthlete } from '../helpers/workout-zones';
+import { resolveTargetsForAthlete } from '../helpers/workout-zones';
 import { EVENT_INCLUDES } from './event-includes';
 import { EventService } from './event.service';
+
+const WORKOUT_STEPS_INCLUDE = {
+  steps: {
+    include: {
+      targets: true,
+      repeatBlock: {
+        include: {
+          childSteps: {
+            include: { targets: true },
+          },
+        },
+      },
+    },
+    orderBy: { orderIndex: 'asc' },
+  },
+} as const satisfies Prisma.WorkoutInclude;
+
+type StepRow = Prisma.WorkoutGetPayload<{
+  include: typeof WORKOUT_STEPS_INCLUDE;
+}>['steps'][number];
+
+function copyTarget(target: StepRow['targets'][number]) {
+  const reference = zoneReferenceSchema.safeParse(target.zoneReference);
+  return {
+    targetType: target.targetType,
+    targetMin: target.targetMin,
+    targetMax: target.targetMax,
+    targetValue: target.targetValue,
+    metricType: target.metricType,
+    // Prisma refuses null for a JSON column: leaving it out stores NULL
+    ...(reference.success ? { zoneReference: reference.data } : {}),
+  };
+}
+
+function copySteps(steps: StepRow[]) {
+  return steps.map((step) => ({
+    orderIndex: step.orderIndex,
+    stepType: step.stepType,
+    name: step.name,
+    notes: step.notes,
+    durationType: step.durationType,
+    durationValue: step.durationValue,
+    durationTarget: step.durationTarget,
+    exerciseRef: step.exerciseRef,
+    tempo: step.tempo,
+    side: step.side,
+    targets: {
+      create: step.targets.map(copyTarget),
+    },
+    repeatBlock: step.repeatBlock
+      ? {
+          create: {
+            repetitions: step.repeatBlock.repetitions,
+            kind: step.repeatBlock.kind,
+            intervalSeconds: step.repeatBlock.intervalSeconds,
+            timeCapSeconds: step.repeatBlock.timeCapSeconds,
+            childSteps: {
+              create: step.repeatBlock.childSteps.map((childStep) => ({
+                orderIndex: childStep.orderIndex,
+                stepType: childStep.stepType,
+                name: childStep.name,
+                notes: childStep.notes,
+                durationType: childStep.durationType,
+                durationValue: childStep.durationValue,
+                durationTarget: childStep.durationTarget,
+                exerciseRef: childStep.exerciseRef,
+                tempo: childStep.tempo,
+                side: childStep.side,
+                targets: {
+                  create: childStep.targets.map(copyTarget),
+                },
+              })),
+            },
+          },
+        }
+      : undefined,
+  }));
+}
 
 @Injectable()
 export class EventTemplateService {
@@ -91,7 +180,11 @@ export class EventTemplateService {
     await this.assertFolderIn(body.folderId, user.userId, clubId);
     const source = await this.prisma.event.findUnique({
       where: { eventId: body.eventId },
-      select: { type: true },
+      select: {
+        type: true,
+        athleteId: true,
+        training: { select: { sport: true } },
+      },
     });
     // The library holds sessions; questionnaires have their own
     if (source?.type === EventType.QUESTIONNAIRE) {
@@ -137,85 +230,27 @@ export class EventTemplateService {
             })
           )?.eventTrainingId,
         },
-        include: {
-          steps: {
-            include: {
-              targets: true,
-              repeatBlock: {
-                include: {
-                  childSteps: {
-                    include: { targets: true },
-                  },
-                },
-              },
-            },
-            orderBy: { orderIndex: 'asc' },
-          },
-        },
+        include: WORKOUT_STEPS_INCLUDE,
       });
 
       if (originalWorkout) {
-        // Duplicate workout to the template training
+        // Each zone target names its zone, as the source athlete calls it:
+        // the athletes the template is applied to get theirs by that name
+        const steps = source?.athleteId
+          ? (
+              await resolveTargetsForAthlete(
+                this.prisma,
+                source.athleteId,
+                source.training?.sport,
+                originalWorkout.steps,
+              )
+            ).steps
+          : originalWorkout.steps;
         await this.prisma.workout.create({
           data: {
             eventTrainingId: eventWithIncludes.training.eventTrainingId,
             steps: {
-              create: originalWorkout.steps.map((step) => ({
-                orderIndex: step.orderIndex,
-                stepType: step.stepType,
-                name: step.name,
-                notes: step.notes,
-                durationType: step.durationType,
-                durationValue: step.durationValue,
-                durationTarget: step.durationTarget,
-                exerciseRef: step.exerciseRef,
-                tempo: step.tempo,
-                side: step.side,
-                targets: {
-                  create: step.targets.map((t) => ({
-                    targetType: t.targetType,
-                    targetMin: t.targetMin,
-                    targetMax: t.targetMax,
-                    targetValue: t.targetValue,
-                    metricType: t.metricType,
-                  })),
-                },
-                repeatBlock: step.repeatBlock
-                  ? {
-                      create: {
-                        repetitions: step.repeatBlock.repetitions,
-                        kind: step.repeatBlock.kind,
-                        intervalSeconds: step.repeatBlock.intervalSeconds,
-                        timeCapSeconds: step.repeatBlock.timeCapSeconds,
-                        childSteps: {
-                          create: step.repeatBlock.childSteps.map(
-                            (childStep) => ({
-                              orderIndex: childStep.orderIndex,
-                              stepType: childStep.stepType,
-                              name: childStep.name,
-                              notes: childStep.notes,
-                              durationType: childStep.durationType,
-                              durationValue: childStep.durationValue,
-                              durationTarget: childStep.durationTarget,
-                              exerciseRef: childStep.exerciseRef,
-                              tempo: childStep.tempo,
-                              side: childStep.side,
-                              targets: {
-                                create: childStep.targets.map((t) => ({
-                                  targetType: t.targetType,
-                                  targetMin: t.targetMin,
-                                  targetMax: t.targetMax,
-                                  targetValue: t.targetValue,
-                                  metricType: t.metricType,
-                                })),
-                              },
-                            }),
-                          ),
-                        },
-                      },
-                    }
-                  : undefined,
-              })),
+              create: copySteps(steps),
             },
           },
         });
@@ -358,127 +393,66 @@ export class EventTemplateService {
       delete subEntityData.estimatedLoad; // Don't copy estimatedLoad from template
     }
 
-    // Create the new event from template
-    const newEvent = await this.prisma.event.create({
-      data: {
-        startDate: dto.startDate,
-        endDate: dto.endDate,
-        name: templateEvent.name,
-        type: templateEvent.type,
-        athleteId,
-        createdById: user.userId,
-        [templateEvent.type.toLocaleLowerCase()]: {
-          create: subEntityData,
-        },
-      },
-      include: EVENT_INCLUDES,
-    });
-
-    // If training event with workout, duplicate the workout
-    if (templateEvent.type === 'TRAINING' && templateEvent.training?.workout) {
-      const templateWorkout = await this.prisma.workout.findUnique({
-        where: { eventTrainingId: templateEvent.training.eventTrainingId },
-        include: {
-          steps: {
-            include: {
-              targets: true,
-              repeatBlock: {
-                include: {
-                  childSteps: {
-                    include: { targets: true },
-                  },
-                },
-              },
-            },
-            orderBy: { orderIndex: 'asc' },
-          },
-        },
-      });
-
-      if (templateWorkout && newEvent.training) {
-        // The template keeps the zones of the session it was made from: the
-        // athlete it is applied to gets their own equivalent zones
-        const templateSteps = await remapZonesForAthlete(
+    const templateWorkout =
+      templateEvent.type === 'TRAINING' && templateEvent.training?.workout
+        ? await this.prisma.workout.findUnique({
+            where: { eventTrainingId: templateEvent.training.eventTrainingId },
+            include: WORKOUT_STEPS_INCLUDE,
+          })
+        : null;
+    // The template names its zones; the athlete gets their own zones of
+    // those names, or nothing is written
+    const steps = templateWorkout
+      ? await resolveStepsOrRefuse(
           this.prisma,
           athleteId,
-          newEvent.training.sport,
+          templateEvent.training?.sport,
           templateWorkout.steps,
-        );
-        const createdWorkout = await this.prisma.workout.create({
+          // The caller's own template on their own calendar is their plan
+          athleteId === user.athlete?.athleteId
+            ? OWN_SESSION
+            : copiedFrom(null),
+        )
+      : null;
+
+    const { newEvent, workoutId } = await this.prisma.$transaction(
+      async (tx) => {
+        const created = await tx.event.create({
           data: {
-            eventTrainingId: newEvent.training.eventTrainingId,
-            steps: {
-              create: templateSteps.map((step) => ({
-                orderIndex: step.orderIndex,
-                stepType: step.stepType,
-                name: step.name,
-                notes: step.notes,
-                durationType: step.durationType,
-                durationValue: step.durationValue,
-                durationTarget: step.durationTarget,
-                exerciseRef: step.exerciseRef,
-                tempo: step.tempo,
-                side: step.side,
-                targets: {
-                  create: step.targets.map((t) => ({
-                    targetType: t.targetType,
-                    targetMin: t.targetMin,
-                    targetMax: t.targetMax,
-                    targetValue: t.targetValue,
-                    metricType: t.metricType,
-                  })),
-                },
-                repeatBlock: step.repeatBlock
-                  ? {
-                      create: {
-                        repetitions: step.repeatBlock.repetitions,
-                        kind: step.repeatBlock.kind,
-                        intervalSeconds: step.repeatBlock.intervalSeconds,
-                        timeCapSeconds: step.repeatBlock.timeCapSeconds,
-                        childSteps: {
-                          create: step.repeatBlock.childSteps.map(
-                            (childStep) => ({
-                              orderIndex: childStep.orderIndex,
-                              stepType: childStep.stepType,
-                              name: childStep.name,
-                              notes: childStep.notes,
-                              durationType: childStep.durationType,
-                              durationValue: childStep.durationValue,
-                              durationTarget: childStep.durationTarget,
-                              exerciseRef: childStep.exerciseRef,
-                              tempo: childStep.tempo,
-                              side: childStep.side,
-                              targets: {
-                                create: childStep.targets.map((t) => ({
-                                  targetType: t.targetType,
-                                  targetMin: t.targetMin,
-                                  targetMax: t.targetMax,
-                                  targetValue: t.targetValue,
-                                  metricType: t.metricType,
-                                })),
-                              },
-                            }),
-                          ),
-                        },
-                      },
-                    }
-                  : undefined,
-              })),
+            startDate: dto.startDate,
+            endDate: dto.endDate,
+            name: templateEvent.name,
+            type: templateEvent.type,
+            athleteId,
+            createdById: user.userId,
+            [templateEvent.type.toLocaleLowerCase()]: {
+              create: subEntityData,
             },
           },
+          include: EVENT_INCLUDES,
         });
+        const workout =
+          steps && created.training
+            ? await tx.workout.create({
+                data: {
+                  eventTrainingId: created.training.eventTrainingId,
+                  steps: { create: copySteps(steps) },
+                },
+              })
+            : null;
+        return { newEvent: created, workoutId: workout?.workoutId ?? null };
+      },
+    );
 
-        // Emit event for workout export sync if within 7 days
-        if (newEvent.athleteId && newEvent.training) {
-          this.eventService.emitWorkoutPlannedChanged(
-            newEvent.eventId,
-            newEvent.athleteId,
-            createdWorkout.workoutId,
-            newEvent.startDate,
-            newEvent.training.sport,
-          );
-        }
-      }
+    // Emit event for workout export sync if within 7 days
+    if (workoutId && newEvent.athleteId && newEvent.training) {
+      this.eventService.emitWorkoutPlannedChanged(
+        newEvent.eventId,
+        newEvent.athleteId,
+        workoutId,
+        newEvent.startDate,
+        newEvent.training.sport,
+      );
     }
 
     // Compute training load or schedule AI estimation for created training events

@@ -68,6 +68,7 @@ export const accountFixtureSql = [
   // Personal API credentials/receipts are owned by each athlete and cascade.
   `INSERT INTO garmin_personal_connection (id, athlete_id, encrypted_credentials, updated_at) VALUES (8001, 2001, 'fixture-encrypted-personal-key', ${now}), (8002, 2002, 'coach-encrypted-personal-key', ${now})`,
   `INSERT INTO garmin_personal_item (connection_id, external_id, event_activity_id) VALUES (8001, 'personal-activity', 3501), (8002, 'coach-personal-activity', NULL)`,
+  `INSERT INTO garmin_personal_metric_day (connection_id, date, batch_id, version, queued_at, updated_at) VALUES (8001, '2026-01-01', 'fixture-health-batch', 1, ${now}, ${now}), (8002, '2026-01-01', 'coach-health-batch', 1, ${now}, ${now})`,
 
   // Competition and note
   `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, updated_at) VALUES (3003, '2026-05-01', '2026-05-01', 'Race', 'COMPETITION', 2001, ${now}), (3004, '2026-01-07', '2026-01-07', 'Note', 'NOTE', 2001, ${now})`,
@@ -157,4 +158,13 @@ export const accountFixtureSql = [
   `INSERT INTO agent_thread (thread_id, user_id, updated_at) VALUES (6001, 1001, ${now})`,
   `INSERT INTO agent_message (message_id, role, thread_id, updated_at) VALUES (6101, 'USER', 6001, ${now})`,
   `INSERT INTO agent_message_block (type, "order", content, message_id, updated_at) VALUES ('TEXT', 0, 'hi', 6101, ${now})`,
+
+  // World: Sparks, items, badges, segment times, days ridden, goals; the
+  // coach keeps a badge
+  `INSERT INTO world_wallet (user_id, sparks, lifetime, updated_at) VALUES (1001, 120, 400, ${now})`,
+  `INSERT INTO world_purchase (user_id, item_id, price) VALUES (1001, 'frame:climber', 4000)`,
+  `INSERT INTO world_badge (user_id, route_id) VALUES (1001, 'harbour'), (1002, 'harbour')`,
+  `INSERT INTO world_effort (user_id, segment_id, time_ms, avg_power_w) VALUES (1001, 'sprint:seafront-east:f:0', 31200, 640)`,
+  `INSERT INTO world_ride_day (user_id, day, riding_s, distance_m, ascent_m, updated_at) VALUES (1001, '2026-11-18', 3600, 30000, 400, ${now})`,
+  `INSERT INTO world_goal (user_id, goal_id, sparks) VALUES (1001, '151:days:3', 250)`,
 ];

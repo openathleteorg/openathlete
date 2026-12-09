@@ -10,7 +10,7 @@ import {
 import { METRIC_TYPE } from '../../types/misc/core/metric-type.enum';
 import { SPORT_TYPE } from '../../types/misc/core/sport-type.enum';
 import { parseWorkoutText } from './parse';
-import { serializeWorkoutText } from './serialize';
+import { keepUnwrittenTargets, serializeWorkoutText } from './serialize';
 import type { WorkoutTextZone } from './types';
 
 // Zone ids as the database gives them: unrelated to the zone number
@@ -633,5 +633,90 @@ describe('serialize in imperial units', () => {
   it('stays metric in metric units', () => {
     const steps = only('- 1mi 8:00/mi');
     expect(serializeWorkoutText(steps, run)).toBe('- 1.609km 4:58/km');
+  });
+});
+
+describe('zone targets made on another athlete', () => {
+  const named: WorkoutTextZone[] = [
+    {
+      trainingZoneId: 11,
+      type: TRAINING_ZONE_TYPE.HEARTRATE,
+      index: 0,
+      name: 'Recovery',
+    },
+    {
+      trainingZoneId: 12,
+      type: TRAINING_ZONE_TYPE.HEARTRATE,
+      index: 1,
+      name: 'Zone 2',
+    },
+  ];
+  const context = { sport: SPORT_TYPE.RUNNING, zones: named };
+  const step = (
+    targets: CreateWorkoutStepDto['targets'],
+  ): CreateWorkoutStepDto => ({
+    stepType: S.STEADY,
+    durationType: D.TIME,
+    durationValue: 1200,
+    targets,
+  });
+  const foreign = (name: string) => ({
+    targetType: T.ZONE,
+    targetValue: 999,
+    zoneReference: { type: TRAINING_ZONE_TYPE.HEARTRATE, name },
+  });
+
+  it('writes the zone of the same name', () => {
+    expect(serializeWorkoutText([step([foreign('zone 2')])], context)).toBe(
+      '- 20m Z2',
+    );
+  });
+
+  it('keeps a target the text cannot write when the text reads back', () => {
+    const before = [step([foreign('Threshold')])];
+    const text = serializeWorkoutText(before, context);
+    expect(text).toBe('- 20m');
+    const after = parseWorkoutText(text, context).steps;
+    expect(keepUnwrittenTargets(before, after, context)[0].targets).toEqual([
+      foreign('Threshold'),
+    ]);
+  });
+
+  it('writes a target known by its zone name only, and keeps no open one', () => {
+    const byName = { ...foreign('Zone 2'), targetValue: null };
+    expect(serializeWorkoutText([step([byName])], context)).toBe('- 20m Z2');
+    const open = step([{ targetType: T.OPEN }]);
+    expect(
+      keepUnwrittenTargets(
+        [open],
+        parseWorkoutText('- 20m', context).steps,
+        context,
+      )[0].targets,
+    ).toEqual([]);
+  });
+
+  it('keeps them inside repeats, and lets a written target of the type win', () => {
+    const repeat = (child: CreateWorkoutStepDto): CreateWorkoutStepDto => ({
+      stepType: S.REPEAT,
+      repeatBlock: { repetitions: 3, childSteps: [child] },
+    });
+    const before = [repeat(step([foreign('Threshold')]))];
+    const kept = keepUnwrittenTargets(
+      before,
+      parseWorkoutText('3x\n- 20m 150bpm', context).steps,
+      context,
+    );
+    expect(kept[0].repeatBlock?.childSteps?.[0].targets).toEqual([
+      { targetType: T.HEARTRATE, targetValue: 150 },
+      foreign('Threshold'),
+    ]);
+    const replaced = keepUnwrittenTargets(
+      before,
+      parseWorkoutText('3x\n- 20m Z1', context).steps,
+      context,
+    );
+    expect(replaced[0].repeatBlock?.childSteps?.[0].targets).toEqual([
+      { targetType: T.ZONE, targetValue: 11 },
+    ]);
   });
 });

@@ -5,6 +5,9 @@
 #
 #   bash ../../scripts/vercel-ignore-build.sh web|website|docs
 #
+# .github/workflows/hosted-frontends.yml asks it too, for the web app and the
+# website, with the push's previous commit in VERCEL_GIT_PREVIOUS_SHA.
+#
 # A push carries several commits, so the comparison is against
 # VERCEL_GIT_PREVIOUS_SHA, not HEAD^. When that commit is unknown (first deployment, shallow clone, history rewritten), the
 # app builds: a useless build costs minutes, a skipped one ships stale code.

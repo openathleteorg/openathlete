@@ -78,7 +78,7 @@ Leave a variable empty to disable the feature:
 | Transactional email (password reset, invitations) | `SMTP_*` and `EMAIL_FROM`, or `RESEND_API_KEY` (see below)  |
 | An email to you for each new account              | `SIGNUP_NOTIFICATION_EMAIL` (needs email)                  |
 | Device sync                                       | `STRAVA_*`, `GARMIN_*`, `POLAR_*`, `SUUNTO_*`              |
-| Single sign-on (OpenID Connect)                   | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME` (see below) |
+| Single sign-on (OpenID Connect)                   | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_AUTO_PROVISION` (see below) |
 | Images in notes and messages                      | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` (see below) |
 | AI load estimation fallback for planned sessions  | `ENABLE_TRAINING_LOAD_ESTIMATION`                          |
 | Garmin Personal API (self-hosted personal use only) | `GARMIN_PERSONAL_API_ENABLED=true` (default: off) |
@@ -228,13 +228,17 @@ sign-in page.
 | `OIDC_CLIENT_ID`     | The client ID                                                                      |
 | `OIDC_CLIENT_SECRET` | The client secret (leave empty for a public client: PKCE protects the sign-in)     |
 | `OIDC_NAME`          | The name on the button, for example `Authentik` (default `SSO`)                    |
+| `OIDC_AUTO_PROVISION` | `true` creates the account on a first sign-in whatever `SIGNUP_MODE` (default `false`) |
 
 - The provider's email address names the account: a user who already has
-  an account with that address signs into it. Addresses the provider marks
-  as unverified (`email_verified: false`) are refused, so only use a
-  provider you trust to check them.
+  an account with that address signs into it. Only an explicit
+  `email_verified: false` is refused; a missing claim is accepted, so
+  configure the provider to emit only verified addresses, especially with
+  `OIDC_AUTO_PROVISION=true`.
 - On a first sign-in the account is created within `SIGNUP_MODE`: with
-  `invite`, it takes the invitation link the user came from.
+  `invite`, it takes the invitation link the user came from. With
+  `OIDC_AUTO_PROVISION=true`, it is created whatever the mode: the provider
+  already decides who may sign in.
 - Password sign-in stays available. Single sign-on works in the web app and
   the iOS app, which opens the provider in the system browser and uses the
   same redirect URI: there is nothing more to register. Not yet in the
@@ -246,13 +250,13 @@ The `https` profile runs Caddy with automatic certificates (see the quick start)
 
 ### Sign-up
 
-`SIGNUP_MODE` decides who can create an account, with a password, with Google or through single sign-on:
+`SIGNUP_MODE` decides who can create an account, with a password, with Google or through single sign-on. An instance with `OIDC_AUTO_PROVISION=true` creates the account on any first single sign-on: the provider already decides who may sign in.
 
 | Value            | Who can sign up                                                              |
 | ---------------- | ---------------------------------------------------------------------------- |
 | `open` (default) | Anyone who reaches the instance                                              |
 | `invite`         | Only people a coach or athlete invited, through the link of their invitation |
-| `closed`         | Nobody                                                                       |
+| `closed`         | Nobody, except OIDC sign-ins when `OIDC_AUTO_PROVISION=true`                 |
 
 The first account of the instance is always allowed: it is yours. The install script sets `invite` when it sets up a public domain. Existing accounts keep signing in whatever the mode.
 

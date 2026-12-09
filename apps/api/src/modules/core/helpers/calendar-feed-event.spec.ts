@@ -130,6 +130,33 @@ describe('describeFeedEvent', () => {
     expect(categories).toEqual(['Session', 'Running']);
   });
 
+  it('reads a slow pace without metric as a pace, not a share of VMA', () => {
+    const { description } = describeFeedEvent(
+      event({
+        training: training({
+          workout: {
+            steps: [
+              step({
+                targets: [
+                  {
+                    targetType: 'PACE',
+                    targetMin: 1.5,
+                    targetMax: 2,
+                    targetValue: null,
+                    metricType: null,
+                  },
+                ],
+              }),
+            ],
+          },
+        }),
+      }),
+      context,
+    );
+
+    expect(description).toContain('11:07 - 8:20 min/km');
+  });
+
   it("gives a percentage rather than an average athlete's pace", () => {
     const { description } = describeFeedEvent(
       event({

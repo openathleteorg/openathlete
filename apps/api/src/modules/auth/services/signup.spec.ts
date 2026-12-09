@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
@@ -41,6 +42,18 @@ function setup(env: Record<string, string> = {}) {
       ),
     },
   };
+  const athleteInvitations = {
+    verifyInvitationToken: jest.fn(async (token: string) =>
+      token === 'valid'
+        ? { athleteInvitationId: 1, email: 'ana@example.com' }
+        : null,
+    ),
+    consumeInvitation: jest.fn(),
+  };
+  const coachInvitations = {
+    verifyInvitationToken: jest.fn().mockResolvedValue(null),
+    consumeInvitation: jest.fn(),
+  };
   const service = new UserService(
     prisma as unknown as PrismaService,
     {
@@ -49,18 +62,8 @@ function setup(env: Record<string, string> = {}) {
     } as unknown as ConfigService<ApiEnvSchemaType, true>,
     emitter as unknown as EventEmitter2,
     {} as TokenService,
-    {
-      verifyInvitationToken: jest.fn(async (token: string) =>
-        token === 'valid'
-          ? { athleteInvitationId: 1, email: 'ana@example.com' }
-          : null,
-      ),
-      consumeInvitation: jest.fn(),
-    } as unknown as AthleteInvitationService,
-    {
-      verifyInvitationToken: jest.fn().mockResolvedValue(null),
-      consumeInvitation: jest.fn(),
-    } as unknown as CoachInvitationService,
+    athleteInvitations as unknown as AthleteInvitationService,
+    coachInvitations as unknown as CoachInvitationService,
     {} as AccountDeletionService,
     undefined,
     resendContacts as unknown as ResendContactsService,
@@ -84,7 +87,15 @@ function setup(env: Record<string, string> = {}) {
       .filter(([slug]) => slug === SendEmailEvent.SLUG)
       .map(([, event]) => (event as SendEmailEvent<EmailId>).payload);
   const emailsTo = () => emails().map((email) => email.to);
-  return { prisma, signUp, emails, emailsTo, resendContacts };
+  return {
+    prisma,
+    signUp,
+    emails,
+    emailsTo,
+    resendContacts,
+    athleteInvitations,
+    coachInvitations,
+  };
 }
 
 describe('sign-up notification', () => {
@@ -135,6 +146,65 @@ describe('sign-up mode', () => {
     await expect(signUp({ invitationToken: 'valid' })).resolves.toEqual({
       userId: 42,
     });
+  });
+
+  it('lets OpenID Connect auto-provisioning create an account whatever the mode', async () => {
+    for (const mode of ['invite', 'closed']) {
+      const { signUp, prisma } = setup({ SIGNUP_MODE: mode });
+      await expect(
+        signUp({}, { emailFromProvider: true, autoProvision: true }),
+      ).resolves.toEqual({ userId: 42 });
+      expect(prisma.user.count).not.toHaveBeenCalled();
+    }
+  });
+
+  it('consumes a valid invitation when auto-provisioning an OIDC account', async () => {
+    const { signUp, prisma, athleteInvitations, coachInvitations } = setup({
+      SIGNUP_MODE: 'invite',
+    });
+    coachInvitations.verifyInvitationToken.mockResolvedValue({
+      coachInvitationId: 1,
+      email: 'ana@example.com',
+    });
+    await expect(
+      signUp(
+        { invitationToken: 'valid', coachInvitationToken: 'coach-valid' },
+        { emailFromProvider: true, autoProvision: true },
+      ),
+    ).resolves.toEqual({ userId: 42 });
+    expect(prisma.user.create).toHaveBeenCalled();
+    expect(prisma.user.count).not.toHaveBeenCalled();
+    expect(athleteInvitations.consumeInvitation).toHaveBeenCalledWith(
+      'valid',
+      42,
+    );
+    expect(coachInvitations.consumeInvitation).toHaveBeenCalledWith(
+      'coach-valid',
+      42,
+    );
+  });
+
+  it.each([
+    { kind: 'athlete', tokens: { invitationToken: 'spent' } },
+    { kind: 'coach', tokens: { coachInvitationToken: 'spent' } },
+  ])(
+    'refuses an unusable $kind invitation when auto-provisioning an OIDC account',
+    async ({ tokens }) => {
+      const { signUp, prisma } = setup({ SIGNUP_MODE: 'invite' });
+      await expect(
+        signUp(tokens, { emailFromProvider: true, autoProvision: true }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps SIGNUP_MODE on local sign-ups when OIDC_AUTO_PROVISION is on', async () => {
+    const { signUp, prisma } = setup({
+      SIGNUP_MODE: 'invite',
+      OIDC_AUTO_PROVISION: 'true',
+    });
+    await expect(signUp()).rejects.toThrow('SIGNUP_INVITE_ONLY');
+    expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
   it('lets in someone a club invited, with its link or a personal invitation', async () => {

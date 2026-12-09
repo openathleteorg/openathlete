@@ -52,14 +52,33 @@ describe('criticalFit', () => {
     expect(fit.margin).toBeGreaterThan(0.01);
   });
 
-  it('finds the critical power from work', () => {
+  it.each([
+    SPORT_TYPE.CYCLING,
+    SPORT_TYPE.GRAVEL_RIDE,
+    SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
+    SPORT_TYPE.VIRTUAL_RIDE,
+  ])('finds the same critical power from work for %s', (sport) => {
     const fit = criticalFit(
       [120, 300, 600, 1200].map((t) => power(t, 250 + 20000 / t)),
-      SPORT_TYPE.CYCLING,
+      sport,
     )!;
     expect(fit.kind).toBe('power');
     expect(fit.critical).toBeCloseTo(250, 5);
     expect(fit.reserve).toBeCloseTo(20000, 2);
+  });
+
+  it.each([
+    SPORT_TYPE.E_BIKE_RIDE,
+    SPORT_TYPE.E_MOUNTAIN_BIKE_RIDE,
+    SPORT_TYPE.HANDCYCLE,
+    SPORT_TYPE.VELOMOBILE,
+  ])('does not extend critical-power eligibility to %s', (sport) => {
+    expect(
+      criticalFit(
+        [120, 300, 600, 1200].map((t) => power(t, 250 + 20000 / t)),
+        sport,
+      ),
+    ).toBeNull();
   });
 
   it('leaves out efforts outside the model', () => {

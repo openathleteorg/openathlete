@@ -51,7 +51,12 @@ describe('activityIntensity', () => {
     expect(seconds.map((value) => Math.round(value / 60))).toEqual([2, 1, 2]);
   });
 
-  it('reads power zones first on a bike with a power meter', () => {
+  it.each([
+    SPORT_TYPE.CYCLING,
+    SPORT_TYPE.GRAVEL_RIDE,
+    SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
+    SPORT_TYPE.VIRTUAL_RIDE,
+  ])('reads power zones first for %s with a power meter', (sport) => {
     const powerZones = [0, 150, 200, 250, 300].map((min, index) => ({
       id: index + 10,
       min,
@@ -59,11 +64,50 @@ describe('activityIntensity', () => {
     }));
     const { seconds } = activityIntensity(
       stream([190, 190, 190], () => ({ watts: 120 })),
-      SPORT_TYPE.CYCLING,
+      sport,
       zones,
       powerZones,
     );
     expect(Math.round(seconds[0] / 60)).toBe(3);
+  });
+
+  it.each([SPORT_TYPE.CYCLING, SPORT_TYPE.VIRTUAL_RIDE])(
+    'reads power-zone time without HR for %s',
+    (sport) => {
+      const source = stream([190, 190, 190], () => ({ watts: 120 }));
+      delete source.heartrate;
+      const powerZones = [0, 150, 200, 250, 300].map((min, id) => ({
+        id,
+        min,
+        max: min + 49,
+      }));
+      const data = activityIntensity(source, sport, zones, powerZones);
+      expect(data.seconds).toEqual([179, 0, 0]);
+      expect(data.efficiencyFactor).toBeNull();
+      expect(data.decouplingPercent).toBeNull();
+    },
+  );
+
+  it('does not truncate power-zone time to a shorter HR recording', () => {
+    const source = stream([190, 190, 190], () => ({ watts: 120 }));
+    source.heartrate = source.heartrate!.slice(0, 30);
+    const powerZones = [0, 150, 200, 250, 300].map((min, id) => ({
+      id,
+      min,
+      max: min + 49,
+    }));
+    expect(
+      activityIntensity(source, SPORT_TYPE.VIRTUAL_RIDE, zones, powerZones)
+        .seconds,
+    ).toEqual([179, 0, 0]);
+  });
+
+  it('falls back to HR zones for virtual cycling without watts', () => {
+    const source = stream([190, 190, 190]);
+    delete source.watts;
+    expect(
+      activityIntensity(source, SPORT_TYPE.VIRTUAL_RIDE, zones).seconds,
+    ).toEqual([0, 0, 179]);
   });
 
   it('keeps heart rate for a run, whatever the power zones', () => {
@@ -87,15 +131,18 @@ describe('activityIntensity', () => {
     expect(decouplingPercent).toBeCloseTo(0, 5);
   });
 
-  it('sees heart rate drifting for the same power', () => {
-    const hr = Array.from({ length: 30 }, (_, i) => (i < 15 ? 140 : 154));
-    const { decouplingPercent } = activityIntensity(
-      stream(hr, () => ({ watts: 200 })),
-      SPORT_TYPE.CYCLING,
-      zones,
-    );
-    expect(decouplingPercent).toBeCloseTo(10 / 1.1, 0);
-  });
+  it.each([SPORT_TYPE.CYCLING, SPORT_TYPE.VIRTUAL_RIDE])(
+    'sees heart rate drifting for the same power in %s',
+    (sport) => {
+      const hr = Array.from({ length: 30 }, (_, i) => (i < 15 ? 140 : 154));
+      const { decouplingPercent } = activityIntensity(
+        stream(hr, () => ({ watts: 200 })),
+        sport,
+        zones,
+      );
+      expect(decouplingPercent).toBeCloseTo(10 / 1.1, 0);
+    },
+  );
 
   it('has no efficiency for a sport without a validated output', () => {
     expect(

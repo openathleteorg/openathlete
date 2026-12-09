@@ -1,3 +1,5 @@
+import { m } from '@/paraglide/messages';
+
 import type { CreateWorkoutStepTarget, UnitSystem } from '@openathlete/shared';
 import {
   KG_TO_LB,
@@ -9,10 +11,15 @@ import {
   formatSpeed,
   getSportConfig,
   getTargetIntensity,
+  lacksPercentageMetric,
   localSpeedUnit,
 } from '@openathlete/shared';
 
-import type { ZoneInfo, ZonesByType } from '../workout/workout-profile';
+import {
+  type ZoneInfo,
+  type ZonesByType,
+  zoneInfoForTarget,
+} from '../workout/workout-profile';
 
 /**
  * What a target means for the athlete: "Z3" with its bounds, "95% VMA"
@@ -68,8 +75,9 @@ function paceMinutes(minutes: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-function zoneBounds(
-  zone: ZoneInfo,
+/** "132–142 bpm", "180–220 W", "5:00–5:30/km": a zone's bounds for its athlete */
+export function zoneBounds(
+  zone: Pick<ZoneInfo, 'min' | 'max'>,
   type: TRAINING_ZONE_TYPE,
   unitSystem: UnitSystem = 'METRIC',
 ): string {
@@ -106,20 +114,6 @@ const KIND_OF_TARGET: Partial<
   [WORKOUT_TARGET_TYPE.RPE]: 'rpe',
   [WORKOUT_TARGET_TYPE.WEIGHT]: 'weight',
 };
-
-export function findZone(
-  zonesByType: ZonesByType,
-  id: number | null | undefined,
-): { zone: ZoneInfo; type: TRAINING_ZONE_TYPE } | null {
-  if (id === null || id === undefined) return null;
-  for (const type of Object.values(
-    TRAINING_ZONE_TYPE,
-  ) as TRAINING_ZONE_TYPE[]) {
-    const zone = zonesByType[type]?.find((z) => z.id === id);
-    if (zone) return { zone, type };
-  }
-  return null;
-}
 
 function bounds(target: CreateWorkoutStepTarget): [number, number] | null {
   if (target.targetValue !== null && target.targetValue !== undefined) {
@@ -166,6 +160,20 @@ function speedRange(
   return `${faster.replace(/\/.*$/, '')}–${slower}`;
 }
 
+// A template made for another athlete still says which zone it means
+function unknownZoneLabel({
+  zoneReference,
+}: CreateWorkoutStepTarget): TargetLabel | null {
+  if (!zoneReference) return null;
+  return {
+    primary: zoneReference.name,
+    secondary: null,
+    kind: KIND_OF_ZONE[zoneReference.type],
+    color: null,
+    zoneIndex: null,
+  };
+}
+
 export function describeTarget(
   target: CreateWorkoutStepTarget,
   sport: SPORT_TYPE,
@@ -175,8 +183,8 @@ export function describeTarget(
 ): TargetLabel | null {
   const values = bounds(target);
   if (target.targetType === WORKOUT_TARGET_TYPE.ZONE) {
-    const found = findZone(zonesByType, target.targetValue);
-    if (!found) return null;
+    const found = zoneInfoForTarget(target, zonesByType);
+    if (!found) return unknownZoneLabel(target);
     const suffix = found.type === TRAINING_ZONE_TYPE.HEARTRATE ? ' FC' : '';
     return {
       primary: `Z${found.zone.index + 1}${suffix}`,
@@ -188,6 +196,15 @@ export function describeTarget(
   }
   if (!values) return null;
   const kind = KIND_OF_TARGET[target.targetType] ?? 'other';
+  if (lacksPercentageMetric(target)) {
+    return {
+      primary: m.workout_target_needs_metric(),
+      secondary: null,
+      kind,
+      color: null,
+      zoneIndex: null,
+    };
+  }
 
   if (target.metricType) {
     const percent = range(values, (v) => String(Math.round(v * 100)), '%');

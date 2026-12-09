@@ -70,12 +70,12 @@ import {
   reductActivityStreamToResolution,
   uncompressActivityStream,
 } from '../helpers/activity-stream';
+import { OWN_SESSION, resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import {
   PlannedWorkoutStep,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
 } from '../helpers/training-load';
-import { remapZonesForAthlete } from '../helpers/workout-zones';
 import { EVENT_INCLUDES } from './event-includes';
 import { WorkoutService } from './workout.service';
 
@@ -692,6 +692,16 @@ export class EventService {
     if (parsedWorkout && !parsedWorkout.success) {
       throw new BadRequestException(parsedWorkout.error.format());
     }
+    const stepsForCreate =
+      parsedWorkout?.success && data.type === EVENT_TYPE.TRAINING
+        ? await resolveStepsOrRefuse(
+            this.prisma,
+            finalAthleteId,
+            data.sport,
+            parsedWorkout.data.steps,
+            OWN_SESSION,
+          )
+        : null;
 
     const created = await this.prisma.event.create({
       data: {
@@ -715,14 +725,7 @@ export class EventService {
       include: EVENT_INCLUDES,
     });
 
-    if (parsedWorkout?.success && created.training) {
-      // Leftover zones of another athlete become the athlete's own
-      const stepsForCreate = await remapZonesForAthlete(
-        this.prisma,
-        finalAthleteId,
-        created.training.sport,
-        parsedWorkout.data.steps,
-      );
+    if (stepsForCreate && created.training) {
       const workoutData = await this.prisma.workout.create({
         data: {
           eventTrainingId: created.training.eventTrainingId,
@@ -1014,16 +1017,14 @@ export class EventService {
     startDate: Date,
     sport: string,
   ) {
-    const eventDate = new Date(startDate);
-    eventDate.setUTCHours(0, 0, 0, 0);
-
+    // The full start instant: its day depends on the athlete's time zone
     this.eventEmitter.emit(
       WorkoutPlannedChangedEvent.SLUG,
       new WorkoutPlannedChangedEvent({
         eventId,
         athleteId,
         workoutId: workoutId ?? null,
-        startDate: eventDate,
+        startDate,
         sport,
       }),
     );
@@ -1089,17 +1090,16 @@ export class EventService {
         }
       }
     }
-    // Leftover zones of another athlete become the athlete's own; a coach
-    // is never blocked from saving. Templates have no athlete: their zones
-    // are remapped once applied.
+    // Templates have no athlete: their targets are resolved once applied
     const workoutSteps =
       event.athleteId && workout?.steps
-        ? await remapZonesForAthlete(
+        ? await resolveStepsOrRefuse(
             this.prisma,
             event.athleteId,
             (data.type === EVENT_TYPE.TRAINING ? data.sport : undefined) ??
               event.training?.sport,
             workout.steps,
+            OWN_SESSION,
           )
         : workout?.steps;
     const activityMoved =
@@ -1866,10 +1866,45 @@ export class EventService {
       throw new NotFoundException('Event not found');
     }
 
-    // Duplicate the event
+    // The copy stays with the same athlete: resolving repairs zones of
+    // another athlete the original may still carry, before anything is written
+    const originalWorkout =
+      originalEvent.type === 'TRAINING' && originalEvent.training?.workout
+        ? await this.prisma.workout.findUnique({
+            where: { eventTrainingId: originalEvent.training.eventTrainingId },
+            include: {
+              steps: {
+                include: {
+                  targets: true,
+                  repeatBlock: {
+                    include: {
+                      childSteps: {
+                        include: { targets: true },
+                      },
+                    },
+                  },
+                },
+                orderBy: { orderIndex: 'asc' },
+              },
+            },
+          })
+        : null;
+    const originalSteps = originalWorkout
+      ? mapPrismaWorkoutToDto(originalWorkout).steps
+      : null;
+    const steps =
+      originalSteps && originalEvent.athleteId
+        ? await resolveStepsOrRefuse(
+            this.prisma,
+            originalEvent.athleteId,
+            originalEvent.training?.sport,
+            originalSteps,
+            OWN_SESSION,
+          )
+        : originalSteps;
+
     const duplicatedEvent = await this.duplicateEvent(user, eventId);
 
-    // Override dates if provided
     if (dto?.startDate || dto?.endDate) {
       const updateData: Prisma.EventUpdateInput = {};
       if (dto.startDate) updateData.startDate = dto.startDate;
@@ -1881,52 +1916,19 @@ export class EventService {
       });
     }
 
-    if (originalEvent.type === 'TRAINING' && originalEvent.training?.workout) {
-      const originalWorkout = await this.prisma.workout.findUnique({
-        where: { eventTrainingId: originalEvent.training.eventTrainingId },
-        include: {
-          steps: {
-            include: {
-              targets: true,
-              repeatBlock: {
-                include: {
-                  childSteps: {
-                    include: { targets: true },
-                  },
-                },
-              },
-            },
-            orderBy: { orderIndex: 'asc' },
-          },
+    const duplicatedTraining = steps
+      ? await this.prisma.eventTraining.findUnique({
+          where: { eventId: duplicatedEvent.eventId },
+          select: { eventTrainingId: true },
+        })
+      : null;
+    if (steps && duplicatedTraining) {
+      await this.prisma.workout.create({
+        data: {
+          eventTrainingId: duplicatedTraining.eventTrainingId,
+          ...mapWorkoutDtoToPrisma({ steps }),
         },
       });
-
-      if (originalWorkout) {
-        const duplicatedEventWithIncludes = await this.prisma.event.findUnique({
-          where: { eventId: duplicatedEvent.eventId },
-          include: EVENT_INCLUDES,
-        });
-
-        if (duplicatedEventWithIncludes?.training) {
-          const originalDto = mapPrismaWorkoutToDto(originalWorkout);
-          // Repairs zones of another athlete the original may still carry
-          const steps = duplicatedEventWithIncludes.athleteId
-            ? await remapZonesForAthlete(
-                this.prisma,
-                duplicatedEventWithIncludes.athleteId,
-                duplicatedEventWithIncludes.training.sport,
-                originalDto.steps,
-              )
-            : originalDto.steps;
-          await this.prisma.workout.create({
-            data: {
-              eventTrainingId:
-                duplicatedEventWithIncludes.training.eventTrainingId,
-              ...mapWorkoutDtoToPrisma({ steps }),
-            },
-          });
-        }
-      }
     }
 
     // Get the final duplicated event with updated dates

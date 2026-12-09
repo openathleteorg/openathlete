@@ -114,6 +114,45 @@ describe('repeated sessions (PostgreSQL)', () => {
     ]);
   });
 
+  it('repeats a workout naming a zone the athlete has yet to create', async () => {
+    const tempo = await plannedTempo();
+    const { eventTrainingId } = await prisma.eventTraining.findUniqueOrThrow({
+      where: { eventId: tempo.eventId },
+    });
+    await prisma.workout.create({
+      data: {
+        eventTrainingId,
+        steps: {
+          create: {
+            orderIndex: 0,
+            stepType: 'STEADY',
+            durationType: 'TIME',
+            durationValue: 1200,
+            targets: {
+              create: {
+                targetType: 'ZONE',
+                zoneReference: { type: 'HEARTRATE', name: 'Nowhere' },
+              },
+            },
+          },
+        },
+      },
+    });
+    const created = await series.repeat(athlete, tempo.eventId, {
+      everyWeeks: 1,
+      until: new Date('2026-11-03T22:59:59Z'),
+    });
+
+    expect(created).toHaveLength(4);
+    expect(
+      await prisma.workoutStepTarget.count({
+        where: {
+          zoneReference: { equals: { type: 'HEARTRATE', name: 'Nowhere' } },
+        },
+      }),
+    ).toBe(5);
+  });
+
   it('refuses a repetition that ends before the next occurrence', async () => {
     const tempo = await plannedTempo();
     await expect(

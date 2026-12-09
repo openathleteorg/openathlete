@@ -139,6 +139,7 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       user: 1,
       garmin_personal_connection: 1,
       garmin_personal_item: 1,
+      garmin_personal_metric_day: 1,
       athlete: 1,
       ai_credential: 1,
       ai_model_preference: 1,
@@ -154,6 +155,7 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       coach_note: 1,
       coach_notebook: 1,
       stored_file: 1,
+      world_badge: 1,
       // The coach's library import and its template's item
       migration_import: 1,
       migration_item: 1,

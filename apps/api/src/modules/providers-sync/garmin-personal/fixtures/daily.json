@@ -1,0 +1,102 @@
+{
+  "data": [
+    {
+      "uuid": "ANONYMIZED",
+      "userProfilePk": 1,
+      "calendarDate": "2000-01-01",
+      "source": "ANONYMIZED",
+      "includesWellnessData": true,
+      "includesActivityData": true,
+      "wellnessChronology": {
+        "startTimestampGmt": "ANONYMIZED",
+        "startTimestampLocal": "ANONYMIZED",
+        "endTimestampGmt": "ANONYMIZED",
+        "endTimestampLocal": "ANONYMIZED",
+        "totalDurationInMillis": 3600000
+      },
+      "movement": {
+        "steps": {
+          "goal": 1,
+          "value": 9300,
+          "distanceInMeters": 7400
+        },
+        "pushes": {},
+        "floorsAscended": {
+          "goal": 1,
+          "value": 9,
+          "distanceInMeters": 7400
+        },
+        "floorsDescended": {
+          "value": 1,
+          "distanceInMeters": 7400
+        }
+      },
+      "calories": {
+        "burnedResting": 1700,
+        "burnedActive": 650,
+        "burnedTotal": 2350,
+        "consumedGoal": 1,
+        "consumedRemaining": 1
+      },
+      "heartRate": {
+        "minValue": 42,
+        "maxValue": 155,
+        "restingValue": 52
+      },
+      "intensityMinutes": {
+        "goal": 1,
+        "moderate": 20,
+        "vigorous": 10
+      },
+      "stress": {
+        "avgLevel": 25,
+        "maxLevel": 70,
+        "restProportion": 1,
+        "activityProportion": 1,
+        "uncategorizedProportion": 1,
+        "lowStressProportion": 1,
+        "mediumStressProportion": 1,
+        "highStressProportion": 1,
+        "qualifier": "ANONYMIZED",
+        "totalDurationInMillis": 3600000,
+        "restDurationInMillis": 3600000,
+        "activityDurationInMillis": 3600000,
+        "uncategorizedDurationInMillis": 3600000,
+        "lowStressDurationInMillis": 3600000,
+        "mediumStressDurationInMillis": 3600000,
+        "highStressDurationInMillis": 3600000
+      },
+      "bodyBattery": {
+        "minValue": 42,
+        "maxValue": 155,
+        "chargedValue": 64,
+        "drainedValue": 60,
+        "latestValue": 1,
+        "featureVersion": "ANONYMIZED"
+      },
+      "hydration": {
+        "goalInMl": 1,
+        "goalInFractionalMl": 1,
+        "consumedInMl": 1,
+        "consumedInFractionalMl": 1
+      },
+      "respiration": {
+        "avgValue": 14,
+        "maxValue": 155,
+        "minValue": 42,
+        "latestValue": 1,
+        "latestTimestampGmt": "ANONYMIZED",
+        "algorithmVersion": 1
+      },
+      "pulseOx": {
+        "avgValue": 97,
+        "minValue": 90,
+        "latestValue": 1,
+        "latestTimestampGmt": "ANONYMIZED",
+        "latestTimestampLocal": "ANONYMIZED",
+        "avgAltitudeInMeters": 1
+      },
+      "jetLag": {}
+    }
+  ]
+}

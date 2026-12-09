@@ -8,6 +8,7 @@ import {
   startOfDay,
 } from '@openathlete/shared';
 
+import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
 import { WorkoutPlannedChangedEvent } from 'src/events';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { ProviderExportService } from 'src/modules/providers-sync/export.service';
@@ -111,6 +112,7 @@ export class WorkoutSyncListener {
       where: { eventId: eventId },
       include: {
         training: true,
+        athlete: { select: { user: { select: { timeZone: true } } } },
       },
     });
 
@@ -123,7 +125,11 @@ export class WorkoutSyncListener {
       workout: workoutDto,
     });
 
-    const dateStr = eventDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    // The athlete's local day: a 06:00 session in Perth is the previous day in UTC
+    const dateStr = zonedClock(
+      new Date(startDate),
+      validTimeZone(eventEntity?.athlete?.user.timeZone),
+    ).date;
 
     // Export to all connected providers
     const exportPromises = providerAccounts.map(async (account) => {

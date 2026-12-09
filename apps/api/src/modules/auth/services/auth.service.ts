@@ -155,10 +155,11 @@ export class AuthService {
   /**
    * The account of an address a provider vouched for (Google,
    * Apple, an OpenID Connect provider), creating it on first sign-in within
-   * the instance's sign-up mode.
+   * the instance's sign-up mode, unless autoProvision (OIDC_AUTO_PROVISION).
    */
   async providerAccount(
     identity: ProviderIdentity,
+    { autoProvision = false }: { autoProvision?: boolean } = {},
   ): Promise<{ userId: number; email: string }> {
     const email = identity.email.toLowerCase();
 
@@ -187,7 +188,7 @@ export class AuthService {
             language: identity.language,
             unitSystem: identity.unitSystem,
           },
-          { emailFromProvider: true },
+          { emailFromProvider: true, autoProvision },
         );
         user = { userId: created.userId, email };
       } catch (error) {

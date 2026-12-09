@@ -7,13 +7,13 @@ description: Read your training by period and by sport, from volume to capacitie
 them, and can compare it with the period before or the same period last year.
 Filters stay in the address of the page, so a view can be shared with a coach.
 
-| View | What it answers |
-| --- | --- |
-| Overview | How much you trained, how regularly, and what changed |
-| Load | Your load and form, your time by intensity and your recovery |
-| Capacities | What you can do: profile, terrain, endurance, physiology, performance |
-| Trends | How your pace, heart rate and power evolve for one sport |
-| Year in review | Your year in figures, which you can share as an image |
+| View           | What it answers                                                       |
+| -------------- | --------------------------------------------------------------------- |
+| Overview       | How much you trained, how regularly, and what changed                 |
+| Load           | Your load and form, your time by intensity and your recovery          |
+| Capacities     | What you can do: profile, terrain, endurance, physiology, performance |
+| Trends         | How your pace, heart rate and power evolve for one sport              |
+| Year in review | Your year in figures, which you can share as an image                 |
 
 Capacities and Trends read one sport at a time, the one you practise most by
 default. Each capacity states what the figures show and what they cannot
@@ -22,3 +22,39 @@ compares your last 12 months with the 12 before.
 
 Figures derived from your data are explained on the page, and in
 [The science behind the statistics](/docs/guides/statistics-science).
+
+## Cycling capacities
+
+Road cycling, gravel, mountain biking and virtual cycling share the existing
+capacity and intensity calculations. Their eligibility is defined per calculation in one shared
+policy, also used by modeled cycling FTP. The statistics filter continues to
+read each sport separately; no recording is reclassified or pooled with another
+modality.
+
+Each calculation needs its own signals:
+
+- Power/heart-rate profiles need both recorded watts and heart rate. GPS is not
+  required. The first five minutes are left out; a band needs at least one minute
+  in each of at least three activities to appear in the comparison.
+- Power-zone time needs a power stream and configured power zones, even without
+  heart rate. Without watts, intensity can use the athlete's heart-rate zones.
+- Efficiency and aerobic decoupling need output and heart rate; missing signals
+  leave those figures unavailable rather than estimated from another channel.
+- Terrain needs recorded time, cumulative distance and altitude. For virtual
+  cycling these are the simulated route already identified by the sport filter.
+- Endurance profiles compare the first and last thirds of outings of at least
+  one hour. Deliberate changes of effort, heat and hydration affect these
+  figures, so a change alone does not establish fatigue.
+- Critical power uses the sport's power efforts and the existing model and
+  minimum-data checks; it does not use simulated speed or distance as power.
+
+The current power-analysis policy does not include e-bike, e-MTB, handcycle or
+velomobile. This change leaves their existing activity and heart-rate handling
+in place. Assisted-power provenance and the validation/reference data for
+adaptive cycling remain separate decisions, rather than a claim that those
+activities cannot be analysed.
+
+Historical recordings are recomputed by the existing intensity backfill. No
+new Garmin/Strava requests or database migration are needed. If another change
+also advances the computation version, the combined version must advance again
+so every recording receives both updates.

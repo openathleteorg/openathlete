@@ -16,6 +16,15 @@ const state = vi.hoisted(() => ({
   coaches: [] as { userId: number }[],
 }));
 
+// World's door is its own matter (see use-world-entry): open here
+vi.mock('@/world/brand/use-world-entry', () => ({
+  useWorldEntry: () => ({
+    shown: true,
+    locked: false,
+    open: true,
+    isLoading: false,
+  }),
+}));
 vi.mock('@/contexts/finder', () => ({
   useFinder: () => ({ openFinder: vi.fn() }),
 }));

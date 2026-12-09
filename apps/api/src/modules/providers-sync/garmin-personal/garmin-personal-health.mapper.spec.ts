@@ -1,0 +1,336 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { MetricType } from '@openathlete/database';
+
+import { mapPersonalHealth } from './garmin-personal-health.mapper';
+
+// Synthetic responses shaped like the official Personal API datasets; no athlete data.
+const date = '2026-12-05';
+describe('Garmin Personal daily wellness mapping', () => {
+  it.each([
+    ['sleep', 9],
+    ['heartRate', 1],
+    ['hrv', 2],
+    ['bodyBattery', 2],
+    ['daily', 24],
+  ] as const)('reads the anonymized recorded %s response', (dataset, count) => {
+    // Dates/readings/identifiers are replaced; optional fields and envelope
+    // shapes come from actual responses, and long sample arrays are truncated.
+    const payload: unknown = JSON.parse(
+      readFileSync(join(__dirname, 'fixtures', dataset + '.json'), 'utf8'),
+    );
+    const result = mapPersonalHealth(dataset, payload, '2000-01-01');
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toHaveLength(count);
+  });
+  it('keeps sleep in hours without rounding and includes measured zero stages', () => {
+    const result = mapPersonalHealth(
+      'sleep',
+      {
+        dailySleepDTO: {
+          calendarDate: date,
+          sleepTimeSeconds: 24600,
+          deepSleepSeconds: 4680,
+          lightSleepSeconds: 16200,
+          remSleepSeconds: 3720,
+          awakeSleepSeconds: 0,
+          sleepScores: { overall: { value: 80 } },
+        },
+      },
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toEqual(
+      expect.arrayContaining([
+        { type: MetricType.SLEEP_DURATION, value: 6 + 50 / 60 },
+        { type: MetricType.SLEEP_REM_DURATION, value: 1 + 2 / 60 },
+        { type: MetricType.SLEEP_AWAKE_DURATION, value: 0 },
+        { type: MetricType.SLEEP_SCORE, value: 80 },
+      ]),
+    );
+  });
+  it('reads the flat sleep record returned by the Personal API as well as a wrapped record', () => {
+    // Synthetic values with the flat shape observed at dailySleep; no personal payload.
+    const dto = {
+      calendarDate: date,
+      sleepTimeSeconds: 24600,
+      deepSleepSeconds: 4680,
+      lightSleepSeconds: 16200,
+      remSleepSeconds: 3720,
+      awakeSleepSeconds: 0,
+      sleepScores: { overall: { value: 80 } },
+    };
+    const flat = mapPersonalHealth('sleep', dto, date);
+    const wrapped = mapPersonalHealth('sleep', { dailySleepDTO: dto }, date);
+    expect(flat).toEqual(wrapped);
+    expect(flat.invalid).toBe(false);
+    expect(flat.metrics).toHaveLength(6);
+    expect(flat.metrics).toContainEqual({
+      type: MetricType.SLEEP_DURATION,
+      value: 24600 / 3600,
+    });
+    expect(flat.metrics).toContainEqual({
+      type: MetricType.SLEEP_REM_DURATION,
+      value: 3720 / 3600,
+    });
+  });
+  it('reports an unrecognized sleep envelope instead of silently treating it as an empty night', () => {
+    expect(
+      mapPersonalHealth('sleep', { message: 'unexpected response' }, date),
+    ).toEqual({ metrics: [], invalid: true });
+    expect(mapPersonalHealth('sleep', { dailySleepDTO: null }, date)).toEqual({
+      metrics: [],
+      invalid: false,
+    });
+  });
+  it.each([false, true])(
+    'treats Garmin null-date empty sleep records as missing, wrapped=%s',
+    (wrapped) => {
+      const dto = {
+        calendarDate: null,
+        sleepTimeSeconds: null,
+        deepSleepSeconds: null,
+        lightSleepSeconds: null,
+        remSleepSeconds: null,
+        awakeSleepSeconds: null,
+        napTimeSeconds: null,
+      };
+      expect(
+        mapPersonalHealth(
+          'sleep',
+          wrapped ? { dailySleepDTO: dto } : dto,
+          date,
+        ),
+      ).toEqual({ metrics: [], invalid: false });
+    },
+  );
+  it('does not turn absent, zero-duration or off-wrist stages into measurements', () => {
+    expect(mapPersonalHealth('sleep', null, date).metrics).toEqual([]);
+    expect(
+      mapPersonalHealth(
+        'sleep',
+        { dailySleepDTO: { sleepTimeSeconds: 0, deepSleepSeconds: 0 } },
+        date,
+      ).metrics,
+    ).toEqual([]);
+    expect(
+      mapPersonalHealth(
+        'sleep',
+        {
+          dailySleepDTO: {
+            sleepTimeSeconds: 3600,
+            validation: 'OFF_WRIST',
+            deepSleepSeconds: 0,
+          },
+        },
+        date,
+      ).metrics,
+    ).toEqual([{ type: MetricType.SLEEP_DURATION, value: 1 }]);
+  });
+  it('maps charged and drained Body Battery without inventing missing totals', () => {
+    expect(
+      mapPersonalHealth(
+        'bodyBattery',
+        [{ date, charged: 60, drained: 45 }],
+        date,
+      ).metrics,
+    ).toEqual([
+      { type: MetricType.BODY_BATTERY_CHARGED, value: 60 },
+      { type: MetricType.BODY_BATTERY_DRAINED, value: 45 },
+    ]);
+    expect(mapPersonalHealth('bodyBattery', [], date)).toEqual({
+      metrics: [],
+      invalid: false,
+    });
+    expect(
+      mapPersonalHealth(
+        'bodyBattery',
+        [{ date, charged: null, drained: null }],
+        date,
+      ).metrics,
+    ).toEqual([]);
+    expect(
+      mapPersonalHealth(
+        'bodyBattery',
+        [{ date, charged: 0, drained: 0, bodyBatteryValuesArray: [] }],
+        date,
+      ).metrics,
+    ).toEqual([]);
+    expect(
+      mapPersonalHealth(
+        'bodyBattery',
+        [{ date, charged: 0, drained: 40 }],
+        date,
+      ).metrics,
+    ).toContainEqual({ type: MetricType.BODY_BATTERY_CHARGED, value: 0 });
+  });
+  it('maps nested daily V2 topics using the existing metric types and units', () => {
+    const mapped = mapPersonalHealth(
+      'daily',
+      {
+        data: [
+          {
+            calendarDate: date,
+            includesWellnessData: true,
+            movement: {
+              steps: { value: 9000, distanceInMeters: 7123 },
+              floorsAscended: { value: 0 },
+            },
+            calories: {
+              burnedResting: 1600,
+              burnedActive: 800,
+              burnedTotal: 2400,
+            },
+            heartRate: { minValue: 45, maxValue: 160, restingValue: 48 },
+            intensityMinutes: { moderate: 30, vigorous: 10 },
+            stress: {
+              avgLevel: 25,
+              maxLevel: 70,
+              restDurationInMillis: 3600000,
+              highStressDurationInMillis: 900000,
+            },
+            bodyBattery: { chargedValue: 60, drainedValue: 45 },
+            respiration: { avgValue: 14.5 },
+            pulseOx: { avgValue: 97, minValue: 90 },
+          },
+        ],
+      },
+      date,
+    );
+    expect(mapped.invalid).toBe(false);
+    expect(mapped.metrics).toEqual(
+      expect.arrayContaining([
+        { type: MetricType.DAILY_STEPS, value: 9000 },
+        { type: MetricType.DAILY_DISTANCE, value: 7.12 },
+        { type: MetricType.DAILY_FLOORS, value: 0 },
+        { type: MetricType.DAILY_CALORIES, value: 2400 },
+        { type: MetricType.HR_MAX_DAILY, value: 160 },
+        { type: MetricType.HR_REST, value: 48 },
+        { type: MetricType.DAILY_MODERATE_MINUTES, value: 30 },
+        { type: MetricType.STRESS_REST_DURATION, value: 60 },
+        { type: MetricType.STRESS_HIGH_DURATION, value: 15 },
+        { type: MetricType.BODY_BATTERY_CHARGED, value: 60 },
+        { type: MetricType.RESPIRATION_RATE_AVG, value: 14.5 },
+        { type: MetricType.PULSE_OX_AVG, value: 97 },
+      ]),
+    );
+    expect(
+      mapped.metrics.some((metric) => metric.type === MetricType.HR_MAX),
+    ).toBe(false);
+  });
+  it('preserves absence and ignores sentinel values and explicitly empty daily records', () => {
+    expect(mapPersonalHealth('daily', { data: [] }, date).metrics).toEqual([]);
+    expect(mapPersonalHealth('daily', { data: null }, date)).toEqual({
+      metrics: [],
+      invalid: false,
+    });
+    expect(
+      mapPersonalHealth(
+        'daily',
+        {
+          data: [
+            {
+              calendarDate: date,
+              includesWellnessData: false,
+              includesActivityData: false,
+              movement: { steps: { value: 0 } },
+            },
+          ],
+        },
+        date,
+      ).metrics,
+    ).toEqual([]);
+    expect(
+      mapPersonalHealth(
+        'daily',
+        {
+          data: [
+            {
+              calendarDate: date,
+              stress: { avgLevel: -1 },
+              heartRate: { minValue: 0 },
+              pulseOx: { avgValue: 0 },
+            },
+          ],
+        },
+        date,
+      ).metrics,
+    ).toEqual([]);
+  });
+  it('maps sleep respiration, oxygen and naps when the flat response provides them', () => {
+    expect(
+      mapPersonalHealth(
+        'sleep',
+        {
+          calendarDate: date,
+          sleepTimeSeconds: 24600,
+          napTimeSeconds: 1800,
+          averageSpO2Value: 97,
+          averageRespirationValue: 14.5,
+        },
+        date,
+      ).metrics,
+    ).toEqual(
+      expect.arrayContaining([
+        { type: MetricType.SLEEP_DURATION, value: 24600 / 3600 },
+        { type: MetricType.NAP_DURATION, value: 0.5 },
+        { type: MetricType.SLEEP_SPO2_AVG, value: 97 },
+        { type: MetricType.SLEEP_RESPIRATION_AVG, value: 14.5 },
+      ]),
+    );
+  });
+  it('maps resting HR, not the daily maximum, and only positive HRV', () => {
+    expect(
+      mapPersonalHealth(
+        'heartRate',
+        { calendarDate: date, restingHeartRate: 58, maxHeartRate: 160 },
+        date,
+      ).metrics,
+    ).toEqual([{ type: MetricType.HR_REST, value: 58 }]);
+    expect(
+      mapPersonalHealth(
+        'hrv',
+        {
+          hrvSummary: {
+            calendarDate: date,
+            lastNightAvg: 40,
+            lastNight5MinHigh: 0,
+          },
+        },
+        date,
+      ).metrics,
+    ).toEqual([{ type: MetricType.HRV_LAST_NIGHT_AVG, value: 40 }]);
+  });
+  it.each([
+    [
+      'sleep',
+      { dailySleepDTO: { calendarDate: '2026-12-04', sleepTimeSeconds: 3600 } },
+    ],
+    ['heartRate', { restingHeartRate: '58' }],
+    ['hrv', { hrvSummary: { lastNightAvg: -1 } }],
+    ['sleep', []],
+    ['bodyBattery', [{ date: '2026-12-04', charged: 40 }]],
+    ['bodyBattery', { charged: 40 }],
+    [
+      'daily',
+      {
+        data: [
+          { calendarDate: '2026-12-04', movement: { steps: { value: 100 } } },
+        ],
+      },
+    ],
+    [
+      'daily',
+      { data: [{ calendarDate: date, movement: { steps: { value: '100' } } }] },
+    ],
+    ['sleep', { calendarDate: '2026-12-04', sleepTimeSeconds: 3600 }],
+    ['sleep', { calendarDate: date, sleepTimeSeconds: '3600' }],
+    ['heartRate', '<html>unavailable</html>'],
+  ] as const)('rejects unreadable or misdated %s data', (dataset, payload) => {
+    expect(mapPersonalHealth(dataset, payload, date)).toEqual({
+      metrics: [],
+      invalid: true,
+    });
+  });
+});
