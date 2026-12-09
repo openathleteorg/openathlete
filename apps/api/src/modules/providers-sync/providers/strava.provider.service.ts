@@ -565,7 +565,8 @@ export class StravaProviderService
         },
       );
     } else {
-      this.logger.warn(
+      // A manual entry has no recording: nothing is wrong
+      this.logger.debug(
         `Skipping stream fetch for Strava activity ${activity.id} (manual: ${activity.manual}, hasPolyline: ${!!activity.map?.summary_polyline?.length}, distance: ${activity.distance})`,
       );
     }
