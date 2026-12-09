@@ -1,6 +1,6 @@
 # Web app (React + Vite)
 
-The same build ships to Vercel (hosted), to the Docker image (self-hosted) and to the Capacitor iOS and Android apps.
+The same build ships to the Docker image (self-hosted, and hosted with its services baked in by `hosted-frontends.yml`) and to the Capacitor iOS and Android apps.
 
 ## Layout
 
