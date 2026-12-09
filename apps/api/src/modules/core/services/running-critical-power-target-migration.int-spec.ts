@@ -15,7 +15,7 @@ if (!databaseUrl)
 const migration = readFileSync(
   join(
     dirname(require.resolve('@openathlete/database/package.json')),
-    'prisma/schema/migrations/20261202090000_running_critical_power_power_target/migration.sql',
+    'prisma/schema/migrations/20261209090000_running_critical_power_power_target/migration.sql',
   ),
   'utf8',
 );
