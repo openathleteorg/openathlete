@@ -18,6 +18,7 @@ import { uncompressActivityStream } from '../helpers/activity-stream';
 import {
   MAX_MANUAL_FIT_BYTES,
   prepareManualFit,
+  splitFitSessions,
 } from '../helpers/manual-fit-import';
 import { FitParserStrategy } from '../helpers/strategies/fit-parser.strategy';
 import { ActivityDuplicateService } from './activity-duplicate.service';
@@ -262,9 +263,18 @@ describe('Manual FIT parsing', () => {
     expect(stream.watts).toEqual([200, 201, 202]);
     expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
   });
+  test('keeps a channel whose first sample after a pause is missing', async () => {
+    // Garmin writes the record that resumes a pause without power or cadence
+    const result = await parse(
+      fixture({ partial: true, seconds: [0, 300, 301] }),
+    );
+    const stream = uncompressActivityStream(result.details.stream);
+    expect(stream.heartrate).toEqual([120, 122, 122]);
+    expect(result.warnings).not.toContain('FIT_INCOMPLETE_CHANNELS');
+  });
   test('omits a channel with a real dropout rather than shifting its timestamps', async () => {
     const result = await parse(
-      fixture({ partial: true, seconds: [0, 60, 200] }),
+      fixture({ partial: true, seconds: [0, 100, 200] }),
     );
     const stream = uncompressActivityStream(result.details.stream);
     expect(stream.heartrate).toBeUndefined();
@@ -313,13 +323,89 @@ describe('Manual FIT parsing', () => {
   });
   test('rejects invalid duration and nonmonotonic timelines', async () => {
     await expect(
-      parse(fixture({ session: { totalTimerTime: 0 } })),
+      parse(fixture({ session: { totalElapsedTime: 0, totalTimerTime: 0 } })),
     ).rejects.toThrow('FIT_INVALID');
     const parsed = await new FitParserStrategy().parse(
       Uint8Array.from(fixture().buffer).buffer,
     );
     parsed.stream.time = [2, 1, 0];
     expect(() => prepareManualFit(parsed)).toThrow('Invalid FIT timeline');
+  });
+});
+
+describe('FIT files that are not plain recordings', () => {
+  test('takes the timer of a hand-entered activity, or a timer a little long', async () => {
+    const handEntered = await parse(
+      fixture({
+        records: false,
+        session: { totalElapsedTime: 0, totalTimerTime: 1800 },
+      }),
+    );
+    expect(handEntered.activity.movingTime).toBe(1800);
+    expect(
+      handEntered.endDate.getTime() - handEntered.startDate.getTime(),
+    ).toBe(1800_000);
+    const longTimer = await parse(
+      fixture({ session: { totalElapsedTime: 2, totalTimerTime: 3 } }),
+    );
+    expect(longTimer.activity.movingTime).toBe(3);
+  });
+
+  test('tells weighings and empty recordings from activities', async () => {
+    // As scales export them: an "activity" file without a session
+    await expect(parse(fixture({ sessions: 0 }))).rejects.toThrow(
+      'FIT_NOT_ACTIVITY',
+    );
+    await expect(
+      parse(
+        fixture({
+          records: false,
+          session: { totalElapsedTime: 0, totalTimerTime: 0 },
+        }),
+      ),
+    ).rejects.toThrow('FIT_NOT_ACTIVITY');
+  });
+
+  test('splits a triathlon into one recording per sport, without transitions', () => {
+    const start = new Date('2026-06-01T07:00:00Z');
+    const at = (seconds: number) => new Date(start.getTime() + seconds * 1000);
+    const session = (sport: number, from: number, seconds: number) => ({
+      sport,
+      startTime: at(from),
+      totalElapsedTime: seconds,
+      totalTimerTime: seconds,
+    });
+    const parts = splitFitSessions({
+      // One sample a second: swim 0-3, transition 4, bike 5-7
+      stream: {
+        time: [0, 1, 2, 3, 4, 5, 6, 7],
+        distance: [0, 10, 20, 30, 35, 100, 200, 300],
+        heartrate: [100, 101, 102, 103, 104, 105, 106, 107],
+      },
+      segments: [
+        { startTimeSeconds: 0, endTimeSeconds: 4, orderIndex: 0 },
+        { startTimeSeconds: 5, endTimeSeconds: 8, orderIndex: 1 },
+      ],
+      fit: {
+        fileType: 4,
+        decodeErrors: false,
+        sessions: [session(5, 0, 4), session(3, 4, 1), session(2, 5, 3)],
+      },
+    });
+
+    expect(parts).toHaveLength(2);
+    const [swim, bike] = parts;
+    expect(swim.fit?.sessions).toEqual([session(5, 0, 4)]);
+    expect(swim.stream.time).toEqual([0, 1, 2, 3]);
+    expect(bike.stream).toEqual({
+      time: [0, 1, 2],
+      distance: [0, 100, 200],
+      heartrate: [105, 106, 107],
+    });
+    expect(bike.segments).toEqual([
+      { startTimeSeconds: 0, endTimeSeconds: 3, orderIndex: 0 },
+    ]);
+    expect(prepareManualFit(bike).activity.sport).toBe('CYCLING');
   });
 });
 

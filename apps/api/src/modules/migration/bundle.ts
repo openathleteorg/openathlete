@@ -1,5 +1,9 @@
 import type { MetricType } from '@openathlete/database';
-import type { CreateWorkoutStepDto, SPORT_TYPE } from '@openathlete/shared';
+import {
+  type CreateWorkoutStepDto,
+  type SPORT_TYPE,
+  calculateWorkoutDuration,
+} from '@openathlete/shared';
 
 import type { ImportWarning } from './formats/imported-workout';
 
@@ -118,4 +122,18 @@ export function mergeBundles(bundles: MigrationBundle[]): MigrationBundle {
     merged.unreadable.push(...bundle.unreadable);
   }
   return merged;
+}
+
+/**
+ * The planned duration in seconds: the source's, else its workout's total, as
+ * the session dialog does. Workout files (.zwo, .erg…) state none, and a
+ * session without one counts for nothing in the week's planned time.
+ */
+export function plannedSeconds(
+  item: Pick<BundleTemplate, 'plannedDuration' | 'steps' | 'sport'>,
+): number | null {
+  const seconds =
+    item.plannedDuration ||
+    calculateWorkoutDuration({ steps: item.steps }, {}, item.sport);
+  return seconds ? Math.round(seconds) : null;
 }

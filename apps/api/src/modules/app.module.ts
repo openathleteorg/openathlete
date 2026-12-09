@@ -41,6 +41,7 @@ import { SeoPlanModule } from './seo/seo-plan.module';
 import { FilesModule } from './stored-files/files.module';
 import { StorageModule } from './stored-files/storage.module';
 import { SubscriptionModule } from './subscription';
+import { WorldModule } from './world/world.module';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { SubscriptionModule } from './subscription';
     QueueModule,
     SeoPlanModule,
     SubscriptionModule,
+    WorldModule,
   ],
   controllers: [AppController],
   providers: [

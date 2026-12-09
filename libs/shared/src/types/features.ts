@@ -28,6 +28,8 @@ export enum Feature {
   IMAGES = 'images',
   /** Accent colour themes */
   THEMES = 'themes',
+  /** OpenAthlete World: riding the island on a trainer */
+  WORLD = 'world',
 }
 
 /** Who gets a feature once its early access is over */
@@ -109,6 +111,15 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   },
   [Feature.THEMES]: {
     perk: 'supporter',
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // Free for everyone in the end: Supporters ride it first, for the three
+  // months of the beta (2 December 2026 to 2 March 2027). `since` is the
+  // day planned for the hosted instance: move it if the deploy moves
+  [Feature.WORLD]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-08', days: 90 },
     teaser: 'locked-entry',
     serverEnforced: true,
   },

@@ -39,6 +39,8 @@ export const paths: Paths = {
   join: '/join/:token',
   // A club's join link (athletes or coaches), opened signed in or out
   clubJoin: '/club-join/:token',
+  // A race another site offers to add, opened signed in or out
+  addCompetition: '/add-competition',
 
   // DASHBOARD
   dashboard: {
@@ -130,6 +132,11 @@ export const joinPath = (token: string): string =>
 /** The full-screen player of a planned session */
 export const PLAYER_PATH = '/play/:eventId';
 export const playerPath = (eventId: number): string => `/play/${eventId}`;
+
+/** OpenAthlete World, the virtual riding world */
+export const WORLD_PATH = '/world';
+export const worldPath = (eventId?: number): string =>
+  eventId ? `${WORLD_PATH}?event=${eventId}` : WORLD_PATH;
 
 export const activityPath = (eventId: number): string =>
   `${getPath(['dashboard', 'activity'])}/${eventId}`;

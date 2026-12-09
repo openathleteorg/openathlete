@@ -7,7 +7,6 @@ import {
   CYCLE_KIND,
   METRIC_TYPE,
   SPORT_TYPE,
-  cycleColorName,
   metricUnitMap,
 } from '@openathlete/shared';
 
@@ -19,33 +18,33 @@ import {
 
 import { AthleteScope, ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate } from '../dates';
-import { ToolRegistrar, registerTool } from './deps';
+import {
+  PeriodKind,
+  metricTypeInput,
+  periodKinds,
+  periodSchema,
+  toPeriod,
+} from '../presenters';
+import { ToolRegistrar, WRITE, registerTool } from './deps';
 
-const KINDS = ['training', 'travel', 'illness', 'injury'] as const;
-type Kind = (typeof KINDS)[number];
-const DEFAULT_NAMES: Record<Kind, string> = {
+const DEFAULT_NAMES: Record<PeriodKind, string> = {
   training: 'Training block',
   travel: 'Travel',
   illness: 'Illness',
   injury: 'Injury',
+  unavailable: 'Unavailable',
 };
 
-const periodOutput = z.object({
-  periodId: z.number(),
-  name: z.string(),
-  kind: z.enum(KINDS),
-  startDate: z.string(),
-  endDate: z.string(),
-  color: z.string().describe('Palette name, or hex when set outside it'),
-  description: z.string().optional(),
-  sessionsInside: z
-    .array(
-      z.object({ eventId: z.number(), name: z.string(), date: z.string() }),
-    )
-    .describe(
-      'Sessions still planned during the period: move, lighten or delete them',
-    ),
-});
+const periodOutput = (healthFree: boolean) =>
+  periodSchema(healthFree).extend({
+    sessionsInside: z
+      .array(
+        z.object({ eventId: z.number(), name: z.string(), date: z.string() }),
+      )
+      .describe(
+        'Sessions still planned during the period: move, lighten or delete them',
+      ),
+  });
 
 const colorInput = z
   .enum(CYCLE_COLOR_NAMES)
@@ -83,15 +82,10 @@ const decimalToPace = (minutes: number) => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
-const WRITE = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: false,
-  openWorldHint: false,
-} as const;
-
 export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
+  const kinds = periodKinds(ctx.healthFree);
+  const periodResult = periodOutput(ctx.healthFree);
 
   /** First instant of `start` to the last of `end`, local days included */
   const span = (scope: AthleteScope, start: string, end: string) => {
@@ -129,13 +123,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
     });
     const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
     return {
-      periodId: period.cycleId,
-      name: period.name,
-      kind: period.kind.toLowerCase() as Kind,
-      startDate: day(period.startDate),
-      endDate: day(period.endDate),
-      color: cycleColorName(period.color),
-      ...(period.description && { description: period.description }),
+      ...toPeriod(period, day, ctx.healthFree),
       sessionsInside: sessions.map((session) => ({
         eventId: session.eventId,
         name: session.name,
@@ -162,11 +150,12 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
     'create_period',
     {
       title: 'Add a period',
-      description:
-        'Marks days on the calendar: a training block (base, build, peak, taper...) or a time without training (travel, illness, injury). Returns the sessions still planned inside it: adapt them next (move_sessions, update_session to lighten, delete_sessions). Record an illness or injury as soon as the athlete reports it.',
+      description: ctx.healthFree
+        ? 'Marks days on the calendar: a training block (base, build, peak, taper...) or a time without training (travel, or unavailable). Returns the sessions still planned inside it: adapt them next (move_sessions, update_session to lighten, delete_sessions).'
+        : 'Marks days on the calendar: a training block (base, build, peak, taper...) or a time without training (travel, illness, injury, or unavailable). Returns the sessions still planned inside it: adapt them next (move_sessions, update_session to lighten, delete_sessions). Record an illness or injury as soon as the athlete reports it.',
       inputSchema: {
         athleteId: athleteIdInput,
-        kind: z.enum(KINDS),
+        kind: z.enum(kinds),
         startDate: localDate(),
         endDate: localDate().describe(
           'Last day, included; a guess is fine, it can be changed',
@@ -181,14 +170,18 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
           .string()
           .max(2000)
           .optional()
-          .describe('E.g. symptoms, or the goal of the block'),
+          .describe(
+            ctx.healthFree
+              ? 'E.g. the goal of the block'
+              : 'E.g. symptoms, or the goal of the block',
+          ),
         color: colorInput.optional(),
       },
-      outputSchema: periodOutput,
+      outputSchema: periodResult,
       annotations: WRITE,
     },
     ({ athleteId, kind, startDate, endDate, name, description, color }) =>
-      run(periodOutput, async () => {
+      run(periodResult, async () => {
         const scope = await ctx.athlete(athleteId);
         const cycle = await deps.cycles.createCycle(ctx.user, {
           athleteId: scope.athleteId,
@@ -207,22 +200,23 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
     'update_period',
     {
       title: 'Change a period',
-      description:
-        'Changes the dates, name, kind, description or colour of a period, e.g. to end an illness earlier or later than first thought.',
+      description: ctx.healthFree
+        ? 'Changes the dates, name, kind, description or colour of a period, e.g. to end a time off earlier or later than first thought.'
+        : 'Changes the dates, name, kind, description or colour of a period, e.g. to end an illness earlier or later than first thought.',
       inputSchema: {
         periodId: z.number().int(),
         startDate: localDate().optional(),
         endDate: localDate().optional(),
-        kind: z.enum(KINDS).optional(),
+        kind: z.enum(kinds).optional(),
         name: z.string().min(1).max(100).optional(),
         description: z.string().max(2000).optional(),
         color: colorInput.optional(),
       },
-      outputSchema: periodOutput,
+      outputSchema: periodResult,
       annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
     },
     ({ periodId, startDate, endDate, kind, name, description, color }) =>
-      run(periodOutput, async () => {
+      run(periodResult, async () => {
         const { period, scope } = await periodOf(periodId);
         const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
         await deps.cycles.updateCycle(ctx.user, periodId, {
@@ -286,10 +280,13 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         entries: z
           .array(
             z.object({
-              type: z.nativeEnum(MetricType),
+              type: metricTypeInput(ctx.healthFree),
               value: z.number().finite(),
               date: localDate().optional().describe('Default: today'),
-              notes: z.string().max(500).optional(),
+              // Free text that could carry symptoms: not in the health-free profile
+              ...(!ctx.healthFree && {
+                notes: z.string().max(500).optional(),
+              }),
             }),
           )
           .min(1)
@@ -332,7 +329,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
               value: entry.value,
               // Metrics are stored by date, without a time
               date: new Date(`${date}T00:00:00Z`),
-              ...(entry.notes && { notes: entry.notes }),
+              notes: (entry as { notes?: string }).notes || undefined,
             },
             scope.athleteId,
           );

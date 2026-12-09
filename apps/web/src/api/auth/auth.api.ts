@@ -37,6 +37,9 @@ export class AuthAPI {
     clubJoin?: string;
     language?: EmailLanguage;
     unitSystem?: UnitSystem;
+    /** From the native app (native-sso.ts) */
+    appState?: string;
+    appChallenge?: string;
   }): string {
     const query = new URLSearchParams(
       Object.entries(params).filter(

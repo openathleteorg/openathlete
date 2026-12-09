@@ -1,5 +1,6 @@
 export * from './activity-import.dto';
 export * from './event-search.dto';
+export * from './competition-details.dto';
 export * from './create-event.dto';
 export * from './update-event.dto';
 export * from './duplicate-event.dto';

@@ -18,6 +18,38 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
       },
       club: { findUnique: jest.fn().mockResolvedValue(null) },
       clubSubscription: { upsert: jest.fn(), delete: jest.fn() },
+      migrationImport: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            migrationImportId: 6,
+            source: 'TRAININGPEAKS',
+            status: 'NEEDS_REVIEW',
+            files: [{ key: 'migration/6/0' }],
+            credentials: null,
+          },
+          {
+            migrationImportId: 13,
+            source: 'GARMIN',
+            status: 'DONE',
+            files: [{ key: 'migration/13/0' }],
+            credentials: null,
+          },
+          {
+            migrationImportId: 2,
+            source: 'FILES',
+            status: 'DONE',
+            files: [],
+            credentials: null,
+          },
+          {
+            migrationImportId: 1,
+            source: 'INTERVALS_ICU',
+            status: 'UNDONE',
+            files: [],
+            credentials: null,
+          },
+        ]),
+      },
       user: {
         findFirst: jest.fn().mockResolvedValue(users[0] ?? null),
         findMany: jest.fn().mockResolvedValue(
@@ -41,6 +73,7 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
       .fn()
       .mockResolvedValue(['Banner: shown (running)', 'Letter by email: ...']),
     queueFullImports: jest.fn(),
+    queueMigrationAnalyses: jest.fn(),
     readInput: jest.fn().mockResolvedValue(''),
     migrationCode: jest.fn().mockResolvedValue('BIENVENUE-ABC234'),
   } as unknown as CliDeps;
@@ -470,6 +503,32 @@ describe('admin commands', () => {
       jest.mocked(deps.migrationCode).mockResolvedValueOnce(null);
       expect(await run('migration-code', 'ana@example.com', '--yes')).toBe(1);
       expect(lines.at(-1)).toContain('Billing is not configured');
+    });
+  });
+
+  describe('migration-analyze', () => {
+    it('queues the imports whose files are kept, after a confirmation', async () => {
+      const { deps, lines, run } = setup();
+      expect(await run('migration-analyze', '6', '13', '2', '1', '99')).toBe(1);
+      expect(deps.queueMigrationAnalyses).not.toHaveBeenCalled();
+      expect(lines.slice(0, 5)).toEqual([
+        '6\tTRAININGPEAKS\tNEEDS_REVIEW\tok',
+        '13\tGARMIN\tDONE\tok',
+        '2\tFILES\tDONE\tskipped: its files are deleted',
+        '1\tINTERVALS_ICU\tUNDONE\tskipped: undone by its owner',
+        '99\t-\t-\tskipped: no such import',
+      ]);
+
+      expect(
+        await run('migration-analyze', '6', '13', '2', '--import', '--yes'),
+      ).toBe(0);
+      expect(deps.queueMigrationAnalyses).toHaveBeenCalledWith([6, 13], true);
+    });
+
+    it('refuses what is not an id', async () => {
+      const { deps, run } = setup();
+      expect(await run('migration-analyze', 'six', '--yes')).toBe(1);
+      expect(deps.queueMigrationAnalyses).not.toHaveBeenCalled();
     });
   });
 });

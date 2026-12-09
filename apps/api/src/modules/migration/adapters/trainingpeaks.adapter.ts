@@ -153,6 +153,7 @@ const METRICS: Record<
 > = {
   weight: { type: MetricType.WEIGHT },
   'weight (kg)': { type: MetricType.WEIGHT },
+  'weight kilograms': { type: MetricType.WEIGHT },
   'weight (lbs)': { type: MetricType.WEIGHT, convert: (v) => v * 0.45359237 },
   pulse: { type: MetricType.HR_REST },
   'resting heart rate': { type: MetricType.HR_REST },
@@ -161,6 +162,14 @@ const METRICS: Record<
   'time asleep': { type: MetricType.SLEEP_DURATION },
   'body fat': { type: MetricType.BODY_FAT },
   'body fat percentage': { type: MetricType.BODY_FAT },
+  'percent fat': { type: MetricType.BODY_FAT },
+  bmi: { type: MetricType.BMI },
+  'muscle mass kilograms': { type: MetricType.MUSCLE_MASS },
+  // Sleep stages come in decimal hours, as Sleep Hours does
+  'time in deep sleep': { type: MetricType.SLEEP_DEEP_DURATION },
+  'time in light sleep': { type: MetricType.SLEEP_LIGHT_DURATION },
+  'time in rem sleep': { type: MetricType.SLEEP_REM_DURATION },
+  'time awake': { type: MetricType.SLEEP_AWAKE_DURATION },
   spo2: { type: MetricType.PULSE_OX_AVG },
 };
 
@@ -206,6 +215,7 @@ const SPORTS: Record<string, SPORT_TYPE> = {
   brick: SPORT_TYPE.TRIATHLON,
   other: SPORT_TYPE.OTHER,
   custom: SPORT_TYPE.OTHER,
+  'x-train': SPORT_TYPE.OTHER,
 };
 
 function sportOf(type: string): SPORT_TYPE | null {

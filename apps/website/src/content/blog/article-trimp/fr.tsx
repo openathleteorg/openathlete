@@ -14,6 +14,11 @@ export function ContentFr() {
         là où il vous induit en erreur.
       </p>
 
+      <p>
+        Pour la version courte avec sa FAQ, voyez la fiche{' '}
+        <Link href="/learn/trimp">TRIMP du glossaire</Link>.
+      </p>
+
       <h2>La formule</h2>
       <p>
         Le TRIMP de Banister multiplie la durée de la séance par la part de

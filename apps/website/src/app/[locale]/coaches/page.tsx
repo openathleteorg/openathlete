@@ -400,6 +400,15 @@ export default async function CoachesPage({ params }: Props) {
               <p className="mt-6 border-l-2 border-mint/60 pl-4 text-[0.95rem] leading-relaxed text-white/60">
                 {m.coachespage_ai_note()}
               </p>
+              <p className="mt-6 text-[0.95rem] leading-relaxed text-white/70">
+                {m.coachespage_ai_mcp()}{' '}
+                <Link
+                  href={localePath(locale, '/features/mcp-server')}
+                  className="font-medium text-white underline decoration-white/40 underline-offset-4 hover:decoration-white"
+                >
+                  {m.coachespage_ai_mcp_link()}
+                </Link>
+              </p>
             </Reveal>
             <Reveal delay={0.15} className="lg:col-span-5 lg:col-start-8">
               <AiKeyFlow />

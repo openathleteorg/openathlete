@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
 import { Prisma, SportType } from '@openathlete/database';
-import { cycleColorName } from '@openathlete/shared';
+import { isClubStaff } from '@openathlete/shared';
 
 import { zonedClock } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
+import { libraryWhere } from 'src/modules/core/helpers/template-library';
 
 import { ToolError, athleteIdInput, run } from '../context';
 import { localDate, localRange } from '../dates';
@@ -12,8 +13,10 @@ import {
   CALENDAR_INCLUDE,
   EVENT_TYPE_OF_KIND,
   calendarItemSchema,
+  periodSchema,
   speedFields,
   toCalendarItem,
+  toPeriod,
   workoutOf,
 } from '../presenters';
 import { workoutOutputSchema } from '../workout-format';
@@ -22,25 +25,16 @@ import { READ_ONLY, ToolRegistrar, registerTool, zoneNamesOf } from './deps';
 const round = (value: number, digits = 0) =>
   Math.round(value * 10 ** digits) / 10 ** digits;
 
-const periodSchema = z.object({
-  periodId: z.number(),
-  name: z.string(),
-  kind: z.enum(['training', 'travel', 'illness', 'injury']),
-  startDate: z.string(),
-  endDate: z.string(),
-  color: z.string().describe('Palette name, or hex when set outside it'),
-  description: z.string().optional(),
-});
-
-const calendarOutput = z.object({
-  athleteId: z.number(),
-  timeZone: z.string(),
-  today: z.string(),
-  from: z.string(),
-  to: z.string(),
-  items: z.array(calendarItemSchema()),
-  periods: z.array(periodSchema),
-});
+const calendarOutput = (healthFree: boolean) =>
+  z.object({
+    athleteId: z.number(),
+    timeZone: z.string(),
+    today: z.string(),
+    from: z.string(),
+    to: z.string(),
+    items: z.array(calendarItemSchema()),
+    periods: z.array(periodSchema(healthFree)),
+  });
 
 const sessionOutput = z.object({
   session: calendarItemSchema(),
@@ -95,6 +89,12 @@ const templateSchema = calendarItemSchema()
   .extend({
     templateId: z.number(),
     folder: z.string().optional(),
+    club: z
+      .string()
+      .optional()
+      .describe(
+        "The club whose shared library holds it; omitted: the user's own",
+      ),
     workoutSteps: workoutOutputSchema.optional(),
   });
 
@@ -107,6 +107,7 @@ const kindsInput = z
 
 export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
+  const calendar = calendarOutput(ctx.healthFree);
 
   registerTool(
     server,
@@ -121,11 +122,11 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
         to: localDate().describe('Last day, included, YYYY-MM-DD'),
         types: kindsInput,
       },
-      outputSchema: calendarOutput,
+      outputSchema: calendar,
       annotations: READ_ONLY,
     },
     ({ athleteId, from, to, types }) =>
-      run(calendarOutput, async () => {
+      run(calendar, async () => {
         const scope = await ctx.athlete(athleteId);
         const { start, end } = localRange(from, to, scope.timeZone, 92);
         const ability = await deps.abilities.getFor({ user: ctx.user });
@@ -170,17 +171,9 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
           items: events.map((event) =>
             toCalendarItem(event, scope.timeZone, scope.today, zoneNames),
           ),
-          periods: periods.map((period) => ({
-            periodId: period.cycleId,
-            name: period.name,
-            kind: period.kind.toLowerCase() as z.infer<
-              typeof periodSchema
-            >['kind'],
-            startDate: day(period.startDate),
-            endDate: day(period.endDate),
-            color: cycleColorName(period.color),
-            ...(period.description && { description: period.description }),
-          })),
+          periods: periods.map((period) =>
+            toPeriod(period, day, ctx.healthFree),
+          ),
         };
       }),
   );
@@ -253,8 +246,9 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     'get_activity',
     {
       title: 'Activity details',
-      description:
-        "One done activity in full: metrics, laps, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
+      description: ctx.healthFree
+        ? 'One done activity in full: metrics, laps and the planned session it fulfilled.'
+        : "One done activity in full: metrics, laps, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
       inputSchema: {
         eventId: z.number().int().describe('eventId of the activity'),
       },
@@ -322,10 +316,14 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               ? speedFields(sport, segment.averageSpeed)
               : {}),
           })),
-          feedback: details.feedbackQuestions.map((entry) => ({
-            question: entry.questionText,
-            answer: entry.answerText ?? '',
-          })),
+          // Free answers to questions on pain and injuries: no filter is
+          // reliable enough, so the health-free profile gets none
+          feedback: (ctx.healthFree ? [] : details.feedbackQuestions).map(
+            (entry) => ({
+              question: entry.questionText,
+              answer: entry.answerText ?? '',
+            }),
+          ),
           ...(planned && {
             plannedSession: toCalendarItem(
               planned,
@@ -398,7 +396,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Workout library',
       description:
-        "The user's saved session templates, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
+        "The user's saved session templates, and those of the clubs they coach in, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
       inputSchema: {
         search: z.string().max(100).optional().describe('Part of the name'),
       },
@@ -407,15 +405,25 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     },
     ({ search }) =>
       run(templatesOutput, async () => {
+        // Club libraries are for their staff only (template-library.ts)
+        const clubIds = (ctx.user.clubMemberships ?? [])
+          .filter((member) => isClubStaff(member.role))
+          .map((member) => member.clubId);
         const templates = await prisma.eventTemplate.findMany({
           where: {
-            userId: ctx.user.userId,
-            clubId: null,
+            OR: [
+              libraryWhere(ctx.user.userId, null),
+              ...(clubIds.length ? [{ clubId: { in: clubIds } }] : []),
+            ],
             ...(search && {
               event: { name: { contains: search, mode: 'insensitive' } },
             }),
           },
-          include: { event: { include: CALENDAR_INCLUDE }, folder: true },
+          include: {
+            event: { include: CALENDAR_INCLUDE },
+            folder: true,
+            club: { select: { name: true } },
+          },
           orderBy: { event: { name: 'asc' } },
           take: 100,
         });
@@ -429,6 +437,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               ...toCalendarItem(template.event, 'UTC', '', zoneNames),
               templateId: template.eventTemplateId,
               ...(template.folder && { folder: template.folder.name }),
+              ...(template.club && { club: template.club.name }),
               ...(workoutSteps && { workoutSteps }),
             };
           }),

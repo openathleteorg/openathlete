@@ -134,3 +134,59 @@ describe('Strava webhook', () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe('Strava access token', () => {
+  function setup() {
+    const prisma = {
+      providerAccount: {
+        update: jest.fn(({ data }) => ({ providerAccountId: 9, ...data })),
+      },
+    };
+    const service = new StravaProviderService(
+      prisma as never,
+      { get: jest.fn().mockReturnValue(''), getOrThrow: jest.fn() } as never,
+      {} as never,
+    );
+    const refresh = jest
+      .spyOn(service, 'refreshAccessToken')
+      .mockResolvedValue({
+        access_token: 'fresh',
+        refresh_token: 'r2',
+        expires_in: 21600,
+      });
+    return { service, prisma, refresh };
+  }
+  const account = (expiresAt: Date | null) =>
+    ({
+      providerAccountId: 9,
+      status: 'active',
+      accessToken: 'old',
+      refreshToken: 'r',
+      expiresAt,
+    }) as never;
+
+  it('refreshes a token about to expire, and stores its expiry', async () => {
+    const { service, prisma, refresh } = setup();
+    const soon = new Date(Date.now() + 60_000);
+
+    await expect(service.getValidAccessToken(account(soon))).resolves.toBe(
+      'fresh',
+    );
+    expect(refresh).toHaveBeenCalledWith('r');
+    const { expiresAt } = prisma.providerAccount.update.mock.calls[0][0].data;
+    expect(expiresAt.getTime()).toBeGreaterThan(Date.now() + 5 * 3600_000);
+  });
+
+  it('keeps a token still valid, or one with no known expiry', async () => {
+    const { service, refresh } = setup();
+    const later = new Date(Date.now() + 3600_000);
+
+    await expect(service.getValidAccessToken(account(later))).resolves.toBe(
+      'old',
+    );
+    await expect(service.getValidAccessToken(account(null))).resolves.toBe(
+      'old',
+    );
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});

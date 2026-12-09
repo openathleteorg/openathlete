@@ -56,11 +56,13 @@ export function SyncFlow({
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
         <div className="grid gap-2">
           <p className="kicker mb-1 text-muted-foreground">{labels.in}</p>
-          {['garmin', 'coros', 'suunto', 'polar', 'strava'].map((slug) => (
-            <Node key={slug}>
-              <Logo slug={slug} />
-            </Node>
-          ))}
+          {['garmin', 'coros', 'suunto', 'polar', 'strava', 'apple-watch'].map(
+            (slug) => (
+              <Node key={slug}>
+                <Logo slug={slug} />
+              </Node>
+            ),
+          )}
           <Node className="gap-2 text-[0.8rem]">
             <FileUp className="size-4" />
             {labels.files}
