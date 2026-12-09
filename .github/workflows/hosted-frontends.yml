@@ -45,10 +45,11 @@ jobs:
           - app: website
             image: openathlete-website
             dockerfile: apps/website/Dockerfile
-    # The newest push wins; an interrupted deployment goes on in Coolify
+    # One deployment at a time. Not cancelled: a push that leaves this app
+    # alone would stop its build halfway
     concurrency:
       group: hosted-${{ matrix.app }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
       COOLIFY_UUID: ${{ matrix.app == 'web' && vars.COOLIFY_WEB_UUID || vars.COOLIFY_WEBSITE_UUID }}
