@@ -548,7 +548,7 @@ export type OrganisationCurrency = (typeof ORGANISATION_CURRENCIES)[number];
 export const ORGANISATION_COMMITMENT_MONTHS = 12;
 
 /** What going without the commitment adds to the monthly price */
-const ORGANISATION_FLEXIBLE_MARKUP = 1.2;
+export const ORGANISATION_FLEXIBLE_MARKUP = 1.2;
 
 /**
  * Dollars per euro for the Organisation prices, rounded to the nearest

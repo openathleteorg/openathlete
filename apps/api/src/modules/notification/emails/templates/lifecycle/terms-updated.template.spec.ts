@@ -30,7 +30,7 @@ describe('terms updated email', () => {
       'les conditions de vente de votre abonnement changent',
     );
     expect(email.text).toContain('Bonjour Ana,');
-    expect(email.text).toContain('depuis le 30 novembre');
+    expect(email.text).toContain('depuis le 9 décembre');
     expect(email.text).toContain('au plus tôt 30 jours après ce message');
     expect(email.text).toContain('résilier à tout moment');
     expect(email.text).toContain(props.termsUrl);
@@ -40,10 +40,9 @@ describe('terms updated email', () => {
   it('says everything one release changes, and the consent on the payment page when it is on', () => {
     const plain = buildTermsUpdatedEmail({ ...props, language: 'FR' }).text;
     for (const part of [
-      'Coach et Coach Pro',
-      'plan Club',
-      'paiement unique',
-      'Android',
+      'offre Organisation',
+      'hors TVA',
+      'données que le club traite',
       'vous gardez tout',
     ]) {
       expect(plain).toContain(part);
