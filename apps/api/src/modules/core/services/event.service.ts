@@ -1017,16 +1017,14 @@ export class EventService {
     startDate: Date,
     sport: string,
   ) {
-    const eventDate = new Date(startDate);
-    eventDate.setUTCHours(0, 0, 0, 0);
-
+    // The full start instant: its day depends on the athlete's time zone
     this.eventEmitter.emit(
       WorkoutPlannedChangedEvent.SLUG,
       new WorkoutPlannedChangedEvent({
         eventId,
         athleteId,
         workoutId: workoutId ?? null,
-        startDate: eventDate,
+        startDate,
         sport,
       }),
     );
