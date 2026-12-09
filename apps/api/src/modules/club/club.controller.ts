@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import {
@@ -9,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -39,6 +41,7 @@ import {
   CreateClubDto,
   InviteToClubDto,
   InviteToClubResultDto,
+  OrganisationChangeDto,
   RotateClubJoinLinkDto,
   TransferClubDto,
   UpdateClubDto,
@@ -55,6 +58,7 @@ import {
   clubPlanPortalSchema,
   createClubDtoSchema,
   inviteToClubDtoSchema,
+  organisationChangeSchema,
   rotateClubJoinLinkDtoSchema,
   transferClubDtoSchema,
   updateClubDtoSchema,
@@ -69,6 +73,7 @@ import { UserTypeGuard } from 'src/modules/auth/guards';
 import { ClubPlanService } from 'src/modules/subscription/services/club-plan.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
+import { ClubExportService } from './club-export.service';
 import { ClubInvitationService } from './club-invitation.service';
 import { ClubJoinLinkService } from './club-join-link.service';
 import { ClubSessionService } from './club-session.service';
@@ -91,6 +96,7 @@ export class ClubController {
     private readonly sessions: ClubSessionService,
     private readonly features: FeatureAccessService,
     private readonly plans: ClubPlanService,
+    private readonly exports: ClubExportService,
   ) {}
 
   /** The club with its members against the limits of its plan */
@@ -106,7 +112,12 @@ export class ClubController {
       // Read by the apps installed before the limits
       acceptsMembers:
         capacity === null ||
-        clubHasRoom(capacity.plan, 'athlete', capacity.athletes),
+        clubHasRoom(
+          capacity.plan,
+          'athlete',
+          capacity.athletes,
+          capacity.maxAthletes,
+        ),
     };
   }
 
@@ -205,6 +216,54 @@ export class ClubController {
     body: ClubPlanCheckoutDto,
   ): Promise<ClubPlanUrlDto> {
     return this.plans.checkout(user.userId, params.clubId, body);
+  }
+
+  @Post(':clubId/subscription/organisation')
+  @ApiOperation({
+    summary: 'Move the plan paid online to an Organisation tier (owner)',
+    description:
+      'From the Club plan, or to another tier: prorated at once, in the currency the plan is paid in. 400 TIER_TOO_SMALL for a tier below the club’s athletes; 404 NO_CLUB_PLAN without a plan paid online.',
+  })
+  @ApiResponse({ status: 201, description: 'The club, on its new tier' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  async changeOrganisation(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Body(new ZodValidationPipe(organisationChangeSchema))
+    body: OrganisationChangeDto,
+  ): Promise<ClubDetailDto> {
+    await this.plans.changeOrganisation(user.userId, params.clubId, body);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
+  }
+
+  @Throttle(RATE_LIMITS.dataExport)
+  @Get(':clubId/export')
+  @ApiOperation({
+    summary: 'Download the full export of the club (owner)',
+    description:
+      'The club, its staff and athletes, and the sessions, activities and questionnaire answers of the athletes it follows, as one JSON file streamed as it is read. Owners of a club on Organisation, and of any club on an instance without billing.',
+  })
+  @ApiResponse({ status: 200, description: 'JSON file download' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not the owner, or no Organisation',
+  })
+  @ApiResponse(NOT_A_MEMBER)
+  async exportClub(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    // Refused before the headers of the file are sent
+    await this.exports.assertOwner(user.userId, params.clubId);
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="openathlete-club-${params.clubId}-${date}.json"`,
+    );
+    await this.exports.export(params.clubId, res);
   }
 
   @Post(':clubId/subscription/portal')
@@ -326,8 +385,12 @@ export class ClubController {
     @Param(new ZodValidationPipe(clubAthleteParamsSchema))
     params: ClubAthleteParamsDto,
   ): Promise<ClubDetailDto> {
+    // An Organisation pays for its coaches' follows: no coach limit there
+    const counts = await this.features.followCountsInLimit(params.clubId);
     await this.clubs.follow(user.userId, params.clubId, params.athleteId, () =>
-      this.features.assertCanAddAthlete(user.userId, params.athleteId),
+      counts
+        ? this.features.assertCanAddAthlete(user.userId, params.athleteId)
+        : Promise.resolve(),
     );
     return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
   }

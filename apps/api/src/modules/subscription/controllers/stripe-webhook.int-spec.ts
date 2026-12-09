@@ -405,6 +405,78 @@ describe('Stripe webhook, one-time payments (PostgreSQL)', () => {
       expect(await row()).toBeNull();
     });
 
+    it('saves an Organisation with its tier, and confirms it before VAT', async () => {
+      const club = await prisma.club.create({
+        data: {
+          name: 'Lakeside Coaching',
+          members: { create: { userId, role: 'OWNER' } },
+        },
+      });
+      const organisation = {
+        ...clubSubscription(club.clubId),
+        start_date: PAID_AT,
+        metadata: { kind: 'organisation', club_id: String(club.clubId) },
+        items: {
+          data: [
+            {
+              current_period_end: PAID_AT + 30 * 86_400,
+              price: {
+                lookup_key: 'organisation_600_monthly',
+                unit_amount: 52500,
+                recurring: { interval: 'month' },
+              },
+            },
+          ],
+        },
+      };
+      jest
+        .spyOn(stripeService, 'getSubscription')
+        .mockResolvedValue(organisation as never);
+
+      await receive(
+        completed({
+          mode: 'subscription',
+          customer: 'cus_club',
+          subscription: 'sub_club',
+          payment_intent: null,
+          amount_total: 60500,
+          currency: 'usd',
+          metadata: {
+            kind: 'organisation',
+            club_id: String(club.clubId),
+            user_id: String(userId),
+          },
+        }),
+      );
+
+      expect(
+        await prisma.clubSubscription.findUnique({
+          where: { clubId: club.clubId },
+        }),
+      ).toMatchObject({
+        offer: 'ORGANISATION',
+        athleteLimit: 600,
+        status: 'active',
+      });
+      expect(await row()).toBeNull();
+      expect(analytics.send.mock.calls[0][1]).toBe('club_plan_started');
+      expect(analytics.send.mock.calls[0][2]).toMatchObject({
+        offer: 'ORGANISATION',
+        tier: 600,
+        currency: 'usd',
+      });
+      expect(emit.mock.calls[0][1]).toMatchObject({
+        payload: {
+          params: expect.objectContaining({
+            offer: 'ORGANISATION',
+            athlete_limit: 600,
+            currency: 'usd',
+            interval: 'month',
+          }),
+        },
+      });
+    });
+
     it('does not fail the webhook when the club was deleted meanwhile', async () => {
       await expect(
         receive({

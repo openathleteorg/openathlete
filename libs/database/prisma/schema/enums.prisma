@@ -510,6 +510,14 @@ enum SubscriptionStatus {
   @@map("subscription_status")
 }
 
+/// The plan a club pays for: the Club plan, or Organisation at a tier
+enum ClubPlanOffer {
+  CLUB
+  ORGANISATION
+
+  @@map("club_plan_offer")
+}
+
 /// How much a race matters in the season: A is the goal, C a training race
 enum CompetitionPriority {
   A

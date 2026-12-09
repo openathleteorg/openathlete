@@ -40,6 +40,10 @@ function stripeSubscription(
     cancel_at_period_end: boolean;
     periodEnd: number;
     metadata: Record<string, string>;
+    lookupKey: string;
+    interval: string;
+    startDate: number;
+    cancelAt: number;
   }> = {},
 ) {
   return {
@@ -47,6 +51,8 @@ function stripeSubscription(
     status: over.status ?? 'active',
     customer: over.customer ?? 'cus_club',
     cancel_at_period_end: over.cancel_at_period_end ?? false,
+    cancel_at: over.cancelAt ?? null,
+    start_date: over.startDate ?? nowSeconds(),
     trial_end: null,
     metadata: over.metadata ?? { kind: 'club_plan', club_id: String(clubId) },
     items: {
@@ -55,10 +61,10 @@ function stripeSubscription(
           current_period_start: nowSeconds(),
           current_period_end: over.periodEnd ?? nowSeconds() + YEAR,
           price: {
-            lookup_key: 'club_15000_year',
+            lookup_key: over.lookupKey ?? 'club_15000_year',
             unit_amount: 15000,
             currency: 'eur',
-            recurring: { interval: 'year' },
+            recurring: { interval: over.interval ?? 'year' },
           },
         },
       ],
@@ -73,16 +79,22 @@ describe("A club's Club plan (PostgreSQL)", () => {
   let seq = 0;
   let emitted: SendEmailEvent<'subscription-confirmation'>[];
   let sent: [number, string, Record<string, unknown>][];
+  let subscriptions: SubscriptionService;
 
   const stripe = {
     billingEnabled: true,
     termsAtCheckout: false,
     sellsClubPlan: true,
+    sellsOrganisation: false,
     clubPlanPriceId: jest.fn(),
     getOrCreateClubCustomer: jest.fn(),
     createClubCheckoutSession: jest.fn(),
     createCustomerPortalSession: jest.fn(),
+    clubPortalConfigurationId: jest.fn(),
     cancelSubscriptionAtPeriodEnd: jest.fn(),
+    cancelSubscriptionAt: jest.fn(),
+    organisationPriceId: jest.fn(),
+    changeClubPlanPrice: jest.fn(),
     resumeSubscription: jest.fn(),
     cancelSubscriptionNow: jest.fn(),
     updateClubCustomer: jest.fn(),
@@ -118,7 +130,7 @@ describe("A club's Club plan (PostgreSQL)", () => {
     });
     emitted = [];
     sent = [];
-    const subscriptions = new SubscriptionService(prisma, stripe as never);
+    subscriptions = new SubscriptionService(prisma, stripe as never);
     plans = new ClubPlanService(
       prisma,
       stripe as unknown as StripeService,
@@ -231,6 +243,8 @@ describe("A club's Club plan (PostgreSQL)", () => {
         CHECKOUT.successUrl,
         CHECKOUT.cancelUrl,
         'FR',
+        // The Club plan, no Organisation tier
+        undefined,
       );
       expect(sent).toEqual([
         [
@@ -409,6 +423,8 @@ describe("A club's Club plan (PostgreSQL)", () => {
         currentPeriodEnd: new Date(renewed * 1000),
         cancelAtPeriodEnd: false,
         pastDue: false,
+        organisationPurchasable: false,
+        commitmentEndsAt: null,
       });
 
       await plans.subscriptionChanged(
@@ -440,6 +456,8 @@ describe("A club's Club plan (PostgreSQL)", () => {
         currentPeriodEnd: null,
         cancelAtPeriodEnd: false,
         pastDue: false,
+        organisationPurchasable: false,
+        commitmentEndsAt: null,
       });
       // The club and its members are untouched
       expect(await prisma.clubMember.count({ where: { clubId } })).toBe(1);
@@ -520,12 +538,15 @@ describe("A club's Club plan (PostgreSQL)", () => {
       stripe.createCustomerPortalSession.mockResolvedValue({
         url: 'https://billing.stripe.test/p',
       });
+      stripe.clubPortalConfigurationId.mockResolvedValue('bpc_club');
       await expect(
         plans.portal(owner.userId, clubId, 'https://app.example/club'),
       ).resolves.toEqual({ url: 'https://billing.stripe.test/p' });
+      // The club plans' portal: no cancelling nor changing tier there
       expect(stripe.createCustomerPortalSession).toHaveBeenCalledWith(
         'cus_club',
         'https://app.example/club',
+        'bpc_club',
       );
     });
 
@@ -626,6 +647,276 @@ describe("A club's Club plan (PostgreSQL)", () => {
       await expect(
         plans.ownerChanged(clubId, admin!.email),
       ).resolves.toBeUndefined();
+    });
+  });
+
+  describe('Organisation', () => {
+    const ORG = { kind: 'organisation' };
+
+    /** Athlete members of the club, made straight in the database */
+    const athletes = async (clubId: number, count: number) => {
+      const made = [];
+      for (let i = 0; i < count; i++) {
+        const member = await prisma.user.create({
+          data: {
+            email: `athlete-${++seq}@example.com`,
+            password: 'x',
+            firstName: 'Athlete',
+            lastName: String(i),
+            athlete: { create: {} },
+            clubMemberships: { create: { clubId, role: ClubRole.ATHLETE } },
+          },
+          select: { userId: true, athlete: { select: { athleteId: true } } },
+        });
+        made.push(member.athlete!.athleteId);
+      }
+      return made;
+    };
+
+    it('is saved from the price Stripe bills, with its tier and commitment', async () => {
+      const { clubId } = await club();
+      const start = nowSeconds() - 30 * 24 * 3600;
+      await plans.saveFromStripe(
+        stripeSubscription(clubId, {
+          metadata: { ...ORG, club_id: String(clubId) },
+          lookupKey: 'organisation_300_monthly',
+          interval: 'month',
+          startDate: start,
+        }),
+      );
+      const saved = await row(clubId);
+      expect(saved).toMatchObject({ offer: 'ORGANISATION', athleteLimit: 300 });
+      // The first anniversary: what a cancellation waits for
+      expect(saved!.commitmentEndsAt!.getTime()).toBe(
+        new Date(start * 1000).setUTCMonth(
+          new Date(start * 1000).getUTCMonth() + 12,
+        ),
+      );
+      expect(await features.clubCapacity(clubId)).toMatchObject({
+        plan: 'organisation',
+        maxAthletes: 300,
+        maxStaff: null,
+      });
+      expect(await features.clubPerks(clubId)).toMatchObject({
+        coachTools: true,
+      });
+
+      // Paid by the year: committed by the payment itself
+      await plans.saveFromStripe(
+        stripeSubscription(clubId, {
+          lookupKey: 'organisation_600_yearly',
+        }),
+      );
+      expect(await row(clubId)).toMatchObject({
+        athleteLimit: 600,
+        commitmentEndsAt: null,
+      });
+    });
+
+    it('waits for the end of the commitment to stop', async () => {
+      const { clubId, owner } = await club();
+      await plans.saveFromStripe(
+        stripeSubscription(clubId, {
+          lookupKey: 'organisation_150_monthly',
+          interval: 'month',
+        }),
+      );
+      const { commitmentEndsAt } = (await row(clubId))!;
+      const cancelAt = Math.floor(commitmentEndsAt!.getTime() / 1000);
+      stripe.cancelSubscriptionAt.mockResolvedValue(
+        stripeSubscription(clubId, {
+          lookupKey: 'organisation_150_monthly',
+          interval: 'month',
+          cancelAt,
+        }),
+      );
+      await plans.cancel(owner.userId, clubId);
+      expect(stripe.cancelSubscriptionAt).toHaveBeenCalledWith(
+        'sub_club',
+        commitmentEndsAt,
+      );
+      expect(stripe.cancelSubscriptionAtPeriodEnd).not.toHaveBeenCalled();
+      expect(await row(clubId)).toMatchObject({
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: new Date(cancelAt * 1000),
+      });
+    });
+
+    it('keeps its commitment when Stripe is told to stop at a month end', async () => {
+      const { clubId } = await club();
+      const monthly = {
+        lookupKey: 'organisation_150_monthly',
+        interval: 'month',
+      };
+      await plans.saveFromStripe(stripeSubscription(clubId, monthly));
+      const { commitmentEndsAt } = (await row(clubId))!;
+      const cancelAt = Math.floor(commitmentEndsAt!.getTime() / 1000);
+      const kept = stripeSubscription(clubId, { ...monthly, cancelAt });
+      stripe.cancelSubscriptionAt.mockResolvedValue(kept);
+
+      // Cancelled from Stripe's pages: the plan would end next month
+      await plans.subscriptionChanged(
+        stripeSubscription(clubId, {
+          ...monthly,
+          cancel_at_period_end: true,
+          periodEnd: nowSeconds() + 30 * 24 * 3600,
+        }),
+        'evt_portal_cancel',
+      );
+      expect(stripe.cancelSubscriptionAt).toHaveBeenCalledTimes(1);
+      expect(stripe.cancelSubscriptionAt).toHaveBeenCalledWith(
+        'sub_club',
+        commitmentEndsAt,
+      );
+      expect(await row(clubId)).toMatchObject({
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: new Date(cancelAt * 1000),
+      });
+
+      // The event of that change leaves it as it is
+      await plans.subscriptionChanged(kept, 'evt_kept');
+      expect(stripe.cancelSubscriptionAt).toHaveBeenCalledTimes(1);
+
+      // Ended at once (a refund, the club deleted): nothing to keep
+      await plans.subscriptionChanged(
+        stripeSubscription(clubId, { ...monthly, status: 'canceled' }),
+        'evt_ended',
+      );
+      expect(stripe.cancelSubscriptionAt).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a plan without commitment stop at the end of its period', async () => {
+      const { clubId } = await club();
+      for (const over of [
+        {},
+        { lookupKey: 'organisation_150_yearly' },
+      ] as const) {
+        await plans.subscriptionChanged(
+          stripeSubscription(clubId, { ...over, cancel_at_period_end: true }),
+          'evt_cancel',
+        );
+        expect(await row(clubId)).toMatchObject({ cancelAtPeriodEnd: true });
+      }
+      expect(stripe.cancelSubscriptionAt).not.toHaveBeenCalled();
+    });
+
+    it('is bought at a tier that takes the club’s athletes', async () => {
+      const { clubId, owner } = await club();
+      await athletes(clubId, 2);
+      stripe.organisationPriceId.mockResolvedValue('price_org');
+      const organisation = {
+        maxAthletes: 150,
+        billing: 'yearly' as const,
+        currency: 'usd' as const,
+      };
+      await plans.checkout(owner.userId, clubId, {
+        ...CHECKOUT,
+        organisation,
+      });
+      expect(stripe.organisationPriceId).toHaveBeenCalledWith(150, 'yearly');
+      expect(stripe.createClubCheckoutSession).toHaveBeenCalledWith(
+        clubId,
+        'cus_club',
+        'price_org',
+        owner.userId,
+        CHECKOUT.successUrl,
+        CHECKOUT.cancelUrl,
+        'FR',
+        organisation,
+      );
+      await expect(
+        plans.checkout(owner.userId, clubId, {
+          ...CHECKOUT,
+          organisation: { ...organisation, maxAthletes: 151 },
+        }),
+      ).rejects.toThrow('UNKNOWN_TIER');
+    });
+
+    it('moves a Club plan to the tier asked, never below the athletes', async () => {
+      const { clubId, owner } = await club();
+      await plans.saveFromStripe(stripeSubscription(clubId));
+      await athletes(clubId, 3);
+      stripe.organisationPriceId.mockResolvedValue('price_org_300');
+      stripe.changeClubPlanPrice.mockResolvedValue(
+        stripeSubscription(clubId, { lookupKey: 'organisation_300_yearly' }),
+      );
+      await plans.changeOrganisation(owner.userId, clubId, {
+        maxAthletes: 300,
+        billing: 'yearly',
+        acceptTerms: true,
+      });
+      expect(stripe.changeClubPlanPrice).toHaveBeenCalledWith(
+        'sub_club',
+        'price_org_300',
+        true,
+      );
+      expect(await features.clubPlan(clubId)).toBe('organisation');
+
+      await prisma.clubSubscription.update({
+        where: { clubId },
+        data: { athleteLimit: 2 },
+      });
+      // A full tier is refused one more athlete, with the next one proposed
+      await expect(
+        features.assertClubHasRoom(clubId, 'athlete'),
+      ).rejects.toMatchObject({
+        response: {
+          code: 'CLUB_MEMBER_LIMIT_REACHED',
+          limit: 2,
+          nextTier: 150,
+        },
+      });
+      // ...and everyone stays
+      expect(
+        await prisma.clubMember.count({
+          where: { clubId, role: ClubRole.ATHLETE },
+        }),
+      ).toBe(3);
+    });
+
+    it('lets its coaches follow its athletes outside their own limit, while it runs', async () => {
+      const { clubId, coach } = await club({ coach: true });
+      const ids = await athletes(clubId, 7);
+      // Five of the coach's own athletes: the free limit is reached
+      const own = await athletes((await club()).clubId, 5);
+      await prisma.coachAthlete.createMany({
+        data: own.map((athleteId) => ({ userId: coach!.userId, athleteId })),
+      });
+      await prisma.subscription.create({
+        data: {
+          userId: coach!.userId,
+          plan: 'FREE',
+          coachTrialUsedAt: new Date('2026-01-01'),
+        },
+      });
+      await plans.saveFromStripe(
+        stripeSubscription(clubId, { lookupKey: 'organisation_150_yearly' }),
+      );
+      expect(await features.followCountsInLimit(clubId)).toBe(false);
+      await prisma.coachAthlete.createMany({
+        data: ids.map((athleteId) => ({
+          userId: coach!.userId,
+          athleteId,
+          clubId,
+        })),
+      });
+      expect(await subscriptions.coachedAthletes(coach!.userId)).toBe(5);
+
+      // Ended: the follows are the coach's to count again, and a new one
+      // of their own is refused
+      await plans.saveFromStripe(
+        stripeSubscription(clubId, {
+          lookupKey: 'organisation_150_yearly',
+          status: 'canceled',
+        }),
+      );
+      expect(await features.followCountsInLimit(clubId)).toBe(true);
+      expect(await subscriptions.coachedAthletes(coach!.userId)).toBe(12);
+      await expect(
+        subscriptions.admitAthlete(coach!.userId),
+      ).rejects.toMatchObject({
+        response: { code: 'ATHLETE_LIMIT_REACHED' },
+      });
     });
   });
 });

@@ -125,13 +125,22 @@ model SupporterPayment {
   @@map("supporter_payment")
 }
 
-/// The Club plan of a club: paid by the club, for the club, so it lives
-/// beside the club and never on a user's subscription
+/// The Club plan or Organisation of a club: paid by the club, for the club,
+/// so it lives beside the club and never on a user's subscription
 model ClubSubscription {
   // primary key
   clubSubscriptionId Int @id @default(autoincrement()) @map("club_subscription_id")
 
   // fields
+  /// What the club pays for. Saved from the Stripe price, so a change of
+  /// tier or from Club to Organisation shows at the next webhook
+  offer                ClubPlanOffer      @default(CLUB)
+  /// Athlete members an Organisation's tier takes; null on the Club plan,
+  /// and for an Organisation agreed by hand without a limit
+  athleteLimit         Int?               @map("athlete_limit")
+  /// End of the year an Organisation paid monthly committed to, which a
+  /// cancellation waits for; null without such a commitment
+  commitmentEndsAt     DateTime?          @map("commitment_ends_at")
   status               SubscriptionStatus @default(active)
   /// End of what is paid for. A plan granted by hand ends there; Stripe
   /// moves it at each renewal

@@ -14,6 +14,7 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
+  ClubPlanOffer,
   ClubRole,
   ClubSubscription,
   SubscriptionStatus,
@@ -26,7 +27,11 @@ import {
   ClubPlanCheckoutDto,
   EmailLanguage,
   OFFERS,
+  ORGANISATION_COMMITMENT_MONTHS,
+  ORGANISATION_TIERS,
   Offer,
+  OrganisationChangeDto,
+  organisationPriceOf,
 } from '@openathlete/shared';
 
 import { SendEmailEvent } from 'src/events';
@@ -36,9 +41,16 @@ import {
 } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { clubPlanRuns } from './feature-access.service';
-import { CLUB_PLAN_KIND, StripeService } from './stripe.service';
+import { clubPlanRuns } from './club-plan-runs';
+import { CLUB_KINDS, StripeService } from './stripe.service';
 import { SubscriptionService } from './subscription.service';
+
+/** How often a club's subscription is paid */
+function subscriptionInterval(subscription: Stripe.Subscription) {
+  return subscription.items?.data?.[0]?.price?.recurring?.interval === 'month'
+    ? ('month' as const)
+    : ('year' as const);
+}
 
 /** A plan Stripe has ended: nothing left to manage, and it can be bought again */
 const ENDED: SubscriptionStatus[] = [
@@ -53,6 +65,40 @@ function runsOnStripe(plan: ClubSubscription | null): boolean {
     plan.stripeSubscriptionId !== null &&
     !ENDED.includes(plan.status)
   );
+}
+
+/**
+ * The end of the commitment of a plan that started at `start`: its next
+ * anniversary after `now`. The commitment renews by year, like the plan.
+ */
+export function commitmentEnd(start: Date, now: Date): Date {
+  const end = new Date(start);
+  while (end <= now) {
+    end.setUTCMonth(end.getUTCMonth() + ORGANISATION_COMMITMENT_MONTHS);
+  }
+  return end;
+}
+
+/** What the price of a club's Stripe subscription buys */
+function planOfStripe(subscription: Stripe.Subscription, now: Date) {
+  const organisation = organisationPriceOf(
+    subscription.items?.data?.[0]?.price?.lookup_key,
+  );
+  if (!organisation) {
+    return {
+      offer: ClubPlanOffer.CLUB,
+      athleteLimit: null,
+      commitmentEndsAt: null,
+    };
+  }
+  return {
+    offer: ClubPlanOffer.ORGANISATION,
+    athleteLimit: organisation.tier.maxAthletes,
+    commitmentEndsAt:
+      organisation.billing === 'monthly'
+        ? commitmentEnd(new Date(subscription.start_date * 1000), now)
+        : null,
+  };
 }
 
 /**
@@ -98,6 +144,8 @@ export class ClubPlanService {
         online &&
         (plan?.status === SubscriptionStatus.past_due ||
           plan?.status === SubscriptionStatus.unpaid),
+      organisationPurchasable: this.stripe.sellsOrganisation,
+      commitmentEndsAt: shown?.commitmentEndsAt ?? null,
     };
   }
 
@@ -120,7 +168,15 @@ export class ClubPlanService {
     if (!dto.acceptTerms && !this.stripe.termsAtCheckout) {
       throw new BadRequestException('TERMS_NOT_ACCEPTED');
     }
-    const priceId = await this.stripe.clubPlanPriceId();
+    const organisation = dto.organisation;
+    if (organisation)
+      await this.assertTierFits(clubId, organisation.maxAthletes);
+    const priceId = organisation
+      ? await this.stripe.organisationPriceId(
+          organisation.maxAthletes,
+          organisation.billing,
+        )
+      : await this.stripe.clubPlanPriceId();
     const owner = await this.prisma.user.findUniqueOrThrow({
       where: { userId },
       select: { email: true, language: true },
@@ -139,18 +195,84 @@ export class ClubPlanService {
       dto.successUrl,
       dto.cancelUrl,
       owner.language as EmailLanguage,
+      organisation,
     );
     if (!session.url) {
       throw new ServiceUnavailableException('CLUB_PLAN_UNAVAILABLE');
     }
-    await this.analytics?.send(userId, 'club_plan_checkout_started', {
-      club_id: clubId,
-      amount_cents: CLUB_PLAN_PRICE_CENTS,
-    });
+    await this.analytics?.send(
+      userId,
+      'club_plan_checkout_started',
+      organisation
+        ? {
+            club_id: clubId,
+            offer: Offer.ORGANISATION,
+            tier: organisation.maxAthletes,
+            billing: organisation.billing,
+            currency: organisation.currency,
+          }
+        : { club_id: clubId, amount_cents: CLUB_PLAN_PRICE_CENTS },
+    );
     return { url: session.url };
   }
 
-  /** Stripe's own pages for the club: invoices and payment method */
+  /**
+   * Moves a plan paid online to an Organisation tier: from the Club plan,
+   * up when the club is full, or down as long as the tier takes its
+   * athletes. Prorated at once; the currency stays the one it is paid in.
+   */
+  async changeOrganisation(
+    userId: number,
+    clubId: number,
+    dto: OrganisationChangeDto,
+  ): Promise<void> {
+    const plan = await this.onlinePlan(userId, clubId);
+    if (!dto.acceptTerms && !this.stripe.termsAtCheckout) {
+      throw new BadRequestException('TERMS_NOT_ACCEPTED');
+    }
+    await this.assertTierFits(clubId, dto.maxAthletes);
+    const priceId = await this.stripe.organisationPriceId(
+      dto.maxAthletes,
+      dto.billing,
+    );
+    const updated = await this.stripe.changeClubPlanPrice(
+      plan.stripeSubscriptionId as string,
+      priceId,
+      Boolean(dto.acceptTerms),
+    );
+    await this.saveFromStripe(updated);
+    await this.analytics?.send(userId, 'organisation_changed', {
+      club_id: clubId,
+      tier: dto.maxAthletes,
+      billing: dto.billing,
+      from_offer: plan.offer,
+      from_tier: plan.athleteLimit,
+    });
+  }
+
+  /**
+   * A tier of the table that takes the club's athletes as they are: a
+   * smaller one would leave the club over its limit from the first day.
+   */
+  private async assertTierFits(
+    clubId: number,
+    maxAthletes: number,
+  ): Promise<void> {
+    if (!ORGANISATION_TIERS.some((tier) => tier.maxAthletes === maxAthletes)) {
+      throw new BadRequestException('UNKNOWN_TIER');
+    }
+    const athletes = await this.prisma.clubMember.count({
+      where: { clubId, role: ClubRole.ATHLETE },
+    });
+    if (athletes > maxAthletes) {
+      throw new BadRequestException('TIER_TOO_SMALL');
+    }
+  }
+
+  /**
+   * Stripe's own pages for the club: invoices, payment method and billing
+   * details. Changing tier or cancelling stays in the app.
+   */
   async portal(
     userId: number,
     clubId: number,
@@ -167,19 +289,26 @@ export class ClubPlanService {
     const session = await this.stripe.createCustomerPortalSession(
       plan.stripeCustomerId,
       returnUrl,
+      await this.stripe.clubPortalConfigurationId(),
     );
     return { url: session.url };
   }
 
   /**
-   * Stops the renewal: the plan runs to the end of the year paid for, and
-   * the club then goes back to the free limits, keeping every member.
+   * Stops the renewal: the plan runs to the end of the period paid for, or
+   * of the year an Organisation paid monthly committed to, and the club
+   * then goes back to the free limits, keeping every member.
    */
   async cancel(userId: number, clubId: number): Promise<void> {
     const plan = await this.onlinePlan(userId, clubId);
-    const updated = await this.stripe.cancelSubscriptionAtPeriodEnd(
-      plan.stripeSubscriptionId as string,
-    );
+    const subscriptionId = plan.stripeSubscriptionId as string;
+    const updated =
+      plan.commitmentEndsAt && plan.commitmentEndsAt > new Date()
+        ? await this.stripe.cancelSubscriptionAt(
+            subscriptionId,
+            plan.commitmentEndsAt,
+          )
+        : await this.stripe.cancelSubscriptionAtPeriodEnd(subscriptionId);
     await this.saveFromStripe(updated);
     await this.analytics?.send(userId, 'club_plan_cancel_scheduled', {
       club_id: clubId,
@@ -191,6 +320,7 @@ export class ClubPlanService {
     const plan = await this.onlinePlan(userId, clubId);
     const updated = await this.stripe.resumeSubscription(
       plan.stripeSubscriptionId as string,
+      true,
     );
     await this.saveFromStripe(updated);
     await this.analytics?.send(userId, 'club_plan_cancel_reverted', {
@@ -235,7 +365,7 @@ export class ClubPlanService {
   /** Whether a Stripe subscription is a club's plan, not a user's */
   async isClubPlan(subscription: Stripe.Subscription): Promise<boolean> {
     const { kind, club_id: clubId } = subscription.metadata ?? {};
-    if (kind === CLUB_PLAN_KIND || clubId) return true;
+    if ((kind && CLUB_KINDS.includes(kind)) || clubId) return true;
     const plan = await this.prisma.clubSubscription.findUnique({
       where: { stripeSubscriptionId: subscription.id },
       select: { clubId: true },
@@ -247,9 +377,12 @@ export class ClubPlanService {
    * Saves what Stripe says of a club's plan. Tells whether the plan
    * started or ended with it, for the events; null when the club is gone.
    */
-  async saveFromStripe(
-    subscription: Stripe.Subscription,
-  ): Promise<{ clubId: number; started: boolean; ended: boolean } | null> {
+  async saveFromStripe(subscription: Stripe.Subscription): Promise<{
+    clubId: number;
+    started: boolean;
+    ended: boolean;
+    saved?: ClubSubscription;
+  } | null> {
     const known = await this.prisma.clubSubscription.findUnique({
       where: { stripeSubscriptionId: subscription.id },
     });
@@ -281,8 +414,15 @@ export class ClubPlanService {
       return null;
     }
     const customer = subscription.customer;
+    const now = new Date();
+    // An end set on a date (an Organisation's commitment) is when it stops
+    const cancelAt = subscription.cancel_at
+      ? new Date(subscription.cancel_at * 1000)
+      : null;
     const data = {
       ...fields,
+      ...planOfStripe(subscription, now),
+      ...(cancelAt && { cancelAtPeriodEnd: true, currentPeriodEnd: cancelAt }),
       stripeSubscriptionId: subscription.id,
       stripeCustomerId: typeof customer === 'string' ? customer : customer.id,
     };
@@ -291,10 +431,9 @@ export class ClubPlanService {
       create: { clubId, ...data },
       update: data,
     });
-    const now = new Date();
     const ran = before ? clubPlanRuns(before, now) : false;
     const runs = clubPlanRuns(saved, now);
-    return { clubId, started: !ran && runs, ended: ran && !runs };
+    return { clubId, started: !ran && runs, ended: ran && !runs, saved };
   }
 
   /** The payment page was completed: the club is on the Club plan */
@@ -341,13 +480,21 @@ export class ClubPlanService {
     });
     const owner = club?.members[0]?.user;
     const payer = Number(session.metadata?.user_id) || owner?.userId;
-    this.logger.log(`Club plan started for club ${saved.clubId}`);
+    const organisation = saved.saved?.offer === ClubPlanOffer.ORGANISATION;
+    const athleteLimit = organisation
+      ? saved.saved?.athleteLimit
+      : OFFERS[Offer.CLUB].maxClubAthletes;
+    this.logger.log(
+      `${organisation ? 'Organisation' : 'Club plan'} started for club ${saved.clubId}`,
+    );
     if (payer) {
       this.analytics?.send(
         payer,
         'club_plan_started',
         {
           club_id: saved.clubId,
+          offer: organisation ? Offer.ORGANISATION : Offer.CLUB,
+          ...(organisation && { tier: athleteLimit ?? null }),
           amount_cents: session.amount_total ?? CLUB_PLAN_PRICE_CENTS,
           currency: session.currency ?? 'eur',
         },
@@ -365,10 +512,11 @@ export class ClubPlanService {
             name: owner.firstName || undefined,
             subscription_settings_url: `${appUrl}/dashboard/settings?tab=clubs&club=${saved.clubId}`,
             amount_cents: session.amount_total ?? CLUB_PLAN_PRICE_CENTS,
-            interval: 'year',
-            offer: 'CLUB',
+            currency: session.currency ?? 'eur',
+            interval: subscriptionInterval(subscription),
+            offer: organisation ? 'ORGANISATION' : 'CLUB',
             club_name: club.name,
-            athlete_limit: OFFERS[Offer.CLUB].maxClubAthletes ?? undefined,
+            athlete_limit: athleteLimit ?? undefined,
           },
         }),
       );
@@ -380,7 +528,9 @@ export class ClubPlanService {
     subscription: Stripe.Subscription,
     eventId: string,
   ): Promise<void> {
-    const saved = await this.saveFromStripe(subscription);
+    const saved = await this.saveFromStripe(
+      await this.keepCommitment(subscription),
+    );
     if (!saved?.ended) return;
     const owner = await this.prisma.clubMember.findFirst({
       where: { clubId: saved.clubId, role: ClubRole.OWNER },
@@ -394,6 +544,36 @@ export class ClubPlanService {
         { uuid: stableUuid(`club_plan_ended:${eventId}`) },
       );
     }
+  }
+
+  /**
+   * An Organisation paid monthly is committed for a year. A cancellation
+   * that would end it sooner, made outside the app (Stripe's Dashboard or
+   * default portal), is moved to the end of the commitment, as the app's
+   * own cancel does. Once moved, the plan ends on that date: the event of
+   * the change does not move it again. Ending it at once stays possible.
+   */
+  private async keepCommitment(
+    subscription: Stripe.Subscription,
+  ): Promise<Stripe.Subscription> {
+    if (ENDED.includes(subscription.status as SubscriptionStatus)) {
+      return subscription;
+    }
+    const { commitmentEndsAt } = planOfStripe(subscription, new Date());
+    const { currentPeriodEnd } =
+      this.subscriptions.timelineOfStripe(subscription);
+    const endsAt = subscription.cancel_at
+      ? new Date(subscription.cancel_at * 1000)
+      : subscription.cancel_at_period_end
+        ? currentPeriodEnd
+        : null;
+    if (!commitmentEndsAt || !endsAt || endsAt >= commitmentEndsAt) {
+      return subscription;
+    }
+    this.logger.warn(
+      `Organisation ${subscription.id} was set to end on ${endsAt.toISOString()}, before its commitment: moved to ${commitmentEndsAt.toISOString()}`,
+    );
+    return this.stripe.cancelSubscriptionAt(subscription.id, commitmentEndsAt);
   }
 
   private assertBilling(): void {

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   portal: vi.fn(),
   cancel: vi.fn(),
   resume: vi.fn(),
+  change: vi.fn(),
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
@@ -33,6 +34,11 @@ vi.mock('@/api/club', () => ({
   }),
   useCancelClubPlanMutation: () => ({ mutate: mocks.cancel, isPending: false }),
   useResumeClubPlanMutation: () => ({ mutate: mocks.resume, isPending: false }),
+  useChangeOrganisationMutation: () => ({
+    mutateAsync: mocks.change,
+    isPending: false,
+  }),
+  ClubAPI: {},
 }));
 vi.mock('@/utils/capacitor', () => ({ purchaseChannel: mocks.channel }));
 vi.mock('@/utils/supporter', () => ({
@@ -93,9 +99,17 @@ const billing = (over: object = {}) => ({
   currentPeriodEnd: null,
   cancelAtPeriodEnd: false,
   pastDue: false,
+  organisationPurchasable: false,
+  commitmentEndsAt: null as Date | null,
   ...over,
 });
 const RENEWS = new Date('2027-11-27T12:00:00Z');
+const ORGANISATION = {
+  ...CLUB,
+  plan: 'organisation' as const,
+  athletes: 150,
+  maxAthletes: 150,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -184,7 +198,10 @@ describe('ClubPlanBuy', () => {
 });
 
 describe('ClubPlanPanel', () => {
-  const panel = (capacity: typeof FREE | typeof CLUB, state: object) => (
+  const panel = (
+    capacity: typeof FREE | typeof CLUB | typeof ORGANISATION,
+    state: object,
+  ) => (
     <ClubPlanPanel
       clubId={7}
       clubName="Lakeside"
@@ -313,4 +330,120 @@ describe('ClubLimitPanel', () => {
       expect(container.querySelector('button')).toBeNull();
     },
   );
+});
+
+describe('Organisation', () => {
+  it('sells a tier that takes the club, priced before VAT, through Stripe', async () => {
+    mocks.checkout.mockResolvedValue({ url: '#stripe' });
+    await render(
+      <ClubPlanPanel
+        clubId={7}
+        clubName="Lakeside"
+        capacity={FREE}
+        billing={billing({ organisationPurchasable: true })}
+      />,
+    );
+    expect(
+      container.querySelector('[data-organisation-price]')?.textContent,
+    ).toBe('organisation_price_month{"price":"€150"}');
+    await click('#organisation-terms');
+    await click('[data-organisation-buy]');
+    expect(mocks.checkout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acceptTerms: true,
+        organisation: { maxAthletes: 150, billing: 'monthly', currency: 'eur' },
+      }),
+    );
+  });
+
+  it('moves a Club plan paid online to Organisation without a new payment page', async () => {
+    mocks.change.mockResolvedValue({});
+    await render(
+      <ClubPlanPanel
+        clubId={7}
+        clubName="Lakeside"
+        capacity={CLUB}
+        billing={billing({
+          online: true,
+          currentPeriodEnd: RENEWS,
+          organisationPurchasable: true,
+        })}
+      />,
+    );
+    await click('#organisation-terms');
+    await click('[data-organisation-buy]');
+    expect(mocks.change).toHaveBeenCalledWith({
+      acceptTerms: true,
+      maxAthletes: 150,
+      billing: 'monthly',
+    });
+    expect(mocks.checkout).not.toHaveBeenCalled();
+  });
+
+  it('says until when a monthly Organisation is committed, and stops it then', async () => {
+    const COMMITTED = new Date('2027-06-15T12:00:00Z');
+    await render(
+      <ClubPlanPanel
+        clubId={7}
+        clubName="Lakeside"
+        capacity={ORGANISATION}
+        billing={billing({
+          online: true,
+          currentPeriodEnd: RENEWS,
+          commitmentEndsAt: COMMITTED,
+          organisationPurchasable: true,
+        })}
+      />,
+    );
+    expect(container.textContent).toContain(
+      'organisation_current{"athletes":150}',
+    );
+    expect(container.textContent).toContain(
+      'organisation_commitment{"date":"June 15, 2027"}',
+    );
+    await click('[data-club-plan-cancel]');
+    expect(document.body.textContent).toContain(
+      'organisation_cancel_confirm{"date":"June 15, 2027"}',
+    );
+  });
+
+  it('offers the next tier to a full Organisation, and keeps everyone', async () => {
+    mocks.change.mockResolvedValue({});
+    await render(
+      <ClubLimitPanel
+        clubId={7}
+        clubName="Lakeside"
+        capacity={ORGANISATION}
+        billing={billing({ online: true, organisationPurchasable: true })}
+      />,
+    );
+    expect(container.textContent).toContain(
+      'organisation_full{"athletes":150,"next":300}',
+    );
+    await click('#organisation-terms');
+    await click('[data-organisation-buy]');
+    expect(mocks.change).toHaveBeenCalledWith(
+      expect.objectContaining({ maxAthletes: 300 }),
+    );
+  });
+
+  it('asks for a quote beyond the last tier', async () => {
+    await render(
+      <ClubLimitPanel
+        clubId={7}
+        clubName="Lakeside"
+        capacity={{ ...ORGANISATION, athletes: 1000, maxAthletes: 1000 }}
+        billing={billing({ online: true, organisationPurchasable: true })}
+      />,
+    );
+    expect(container.textContent).toContain(
+      'organisation_full_quote{"athletes":1000}',
+    );
+    expect(container.querySelector('[data-organisation-buy]')).toBeNull();
+    expect(
+      container
+        .querySelector('[data-organisation-quote]')
+        ?.getAttribute('href'),
+    ).toMatch(/^mailto:contact@openathlete\.org/);
+  });
 });

@@ -488,7 +488,8 @@ export class AccountExportService {
     };
   }
 
-  private async writeEvents(
+  /** The events of an athlete, as items of a JSON array already open */
+  async writeEvents(
     athleteId: number,
     sink: ExportSink,
     includeStreams: boolean,

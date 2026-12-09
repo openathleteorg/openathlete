@@ -279,6 +279,9 @@ export const routes = {
     planPortal: (clubId: number) => `/club/${clubId}/subscription/portal`,
     planCancel: (clubId: number) => `/club/${clubId}/subscription/cancel`,
     planResume: (clubId: number) => `/club/${clubId}/subscription/resume`,
+    organisation: (clubId: number) =>
+      `/club/${clubId}/subscription/organisation`,
+    export: (clubId: number) => `/club/${clubId}/export`,
     joinLinks: (clubId: number) => `/club/${clubId}/join-links`,
     rotateJoinLink: (clubId: number) => `/club/${clubId}/join-links/rotate`,
     invitations: (clubId: number) => `/club/${clubId}/invitations`,

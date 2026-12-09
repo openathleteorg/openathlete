@@ -1,4 +1,5 @@
 import { type APIRequestContext, expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 import { type TestUser, apiHeaders, createAthlete } from '../../support/api';
 import { addClubAthletes } from '../../support/billing';
@@ -307,8 +308,25 @@ test('a self-hosted club takes any number of members and shows nothing to buy', 
     '[data-club-plan]',
     '[data-club-upgrade]',
     '[data-club-invitations-blocked]',
+    '[data-organisation-offer]',
   ]) {
     await expect(page.locator(selector), selector).toHaveCount(0);
   }
-  await expect(page.locator('body')).not.toContainText(/Club plan|€150/);
+  await expect(page.locator('body')).not.toContainText(
+    /Club plan|€150|Organisation/,
+  );
+
+  // Its owner exports the whole club, streamed by the API like the
+  // account export: no storage shared with the worker
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('[data-club-export-download]').click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(
+    new RegExp(`^openathlete-club-${clubId}-\\d{4}-\\d{2}-\\d{2}\\.json$`),
+  );
+  const exported = JSON.parse(await readFile((await file.path())!, 'utf8')) as {
+    format: string;
+  };
+  expect(exported.format).toBe('openathlete-club-export-v1');
 });

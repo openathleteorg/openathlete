@@ -19,6 +19,7 @@ import {
   CreateClubSessionDto,
   InviteToClubDto,
   InviteToClubResultDto,
+  OrganisationChangeDto,
   UpdateClubDto,
   UpdateClubJoinLinksDto,
   UpdateClubMemberDto,
@@ -70,6 +71,21 @@ export class ClubAPI {
 
   static async resumePlan(clubId: number): Promise<ClubDetailDto> {
     return (await client.post(routes.club.planResume(clubId))).data;
+  }
+
+  /** Moves the plan paid online to an Organisation tier */
+  static async changeOrganisation(
+    clubId: number,
+    body: OrganisationChangeDto,
+  ): Promise<ClubDetailDto> {
+    return (await client.post(routes.club.organisation(clubId), body)).data;
+  }
+
+  /** The full export of the club, one JSON file */
+  static async exportClub(clubId: number): Promise<Blob> {
+    return (
+      await client.get(routes.club.export(clubId), { responseType: 'blob' })
+    ).data;
   }
 
   static async updateMember(

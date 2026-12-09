@@ -155,8 +155,10 @@ export const emailLibrary = {
       /** A one-time payment: the day its months end, as an ISO date */
       ends_at?: string;
       /** What was bought: Supporter when absent */
-      offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB';
-      /** Athletes the Coach plan covers, or the Club plan */
+      offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB' | 'ORGANISATION';
+      /** ISO currency of amount_cents, lowercase; euros when absent */
+      currency?: string;
+      /** Athletes the Coach plan covers, or the Club plan, or the tier */
       athlete_limit?: number;
       /** The club a Club plan was paid for */
       club_name?: string;
