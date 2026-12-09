@@ -9,7 +9,6 @@ import {
 
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { PrismaService } from '../../prisma/services/prisma.service';
-import { MissingAthleteTargetsException } from '../helpers/athlete-targets';
 import { TrainingPlanService } from './training-plan.service';
 
 const ATHLETE = 7;
@@ -73,24 +72,15 @@ const fakePrisma = () => ({
 const user = { userId: 3, athlete: { athleteId: ATHLETE } } as AuthUser;
 
 describe('TrainingPlanService.importSeoPlan', () => {
-  it('refuses before creating the plan when the athlete lacks a metric', async () => {
+  it("imports the plan into the athlete's own calendar even without the metric", async () => {
     const prisma = fakePrisma();
     const service = new TrainingPlanService(prisma as unknown as PrismaService);
 
-    const imported = service.importSeoPlan(user, plan(2), '2026-12-07');
+    // The session keeps its % FTP target and resolves once FTP is entered;
+    // the fake stops at the cycles, after the refusal would have struck
+    await service.importSeoPlan(user, plan(2), '2026-12-07').catch(() => null);
 
-    await expect(imported).rejects.toBeInstanceOf(
-      MissingAthleteTargetsException,
-    );
-    await expect(imported).rejects.toMatchObject({
-      athletes: [
-        {
-          athleteId: ATHLETE,
-          missing: [{ kind: 'metric', metricType: 'FTP_CYCLING' }],
-        },
-      ],
-    });
-    expect(prisma.trainingPlan.create).not.toHaveBeenCalled();
+    expect(prisma.trainingPlan.create).toHaveBeenCalled();
   });
 
   it('checks only the weeks the plan places', async () => {

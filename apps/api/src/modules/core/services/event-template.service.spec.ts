@@ -207,7 +207,7 @@ async function saveTemplate(): Promise<CreatedWorkout> {
   return workoutCreate.mock.calls[0][0] as CreatedWorkout;
 }
 
-async function planFromTemplate() {
+async function planFromTemplate(athleteId?: number) {
   const workoutCreate = jest.fn().mockResolvedValue({ workoutId: 3 });
   const prisma: Record<string, unknown> = {
     eventTemplate: {
@@ -253,6 +253,7 @@ async function planFromTemplate() {
   );
 
   const planned = service.useEventTemplate(user, 1, {
+    athleteId,
     startDate: new Date('2000-01-01T09:00:00Z'),
     endDate: new Date('2000-01-01T10:00:00Z'),
   });
@@ -303,7 +304,7 @@ describe('EventTemplateService', () => {
     ).toEqual(zoneTarget.zoneReference);
   });
 
-  it('gives the athlete the zones the template names', async () => {
+  it("plans the caller's template on their own calendar as their own session", async () => {
     const created = await plannedWorkout();
 
     expect(resolveOrRefuse).toHaveBeenCalledWith(
@@ -311,11 +312,24 @@ describe('EventTemplateService', () => {
       70,
       'RUNNING',
       workout.steps,
-      { kind: 'copy', athleteId: null },
+      { kind: 'own' },
     );
     expect(
       created.data.steps.create[0].targets.create[1].zoneReference,
     ).toEqual(zoneTarget.zoneReference);
+  });
+
+  it('sends a template to another athlete as a copy, refused if they lack a target', async () => {
+    const { planned } = await planFromTemplate(71);
+    await planned;
+
+    expect(resolveOrRefuse).toHaveBeenCalledWith(
+      expect.anything(),
+      71,
+      'RUNNING',
+      workout.steps,
+      { kind: 'copy', athleteId: null },
+    );
   });
 
   it('writes nothing for an athlete who lacks a target', async () => {

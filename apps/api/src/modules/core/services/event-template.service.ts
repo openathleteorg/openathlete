@@ -24,7 +24,11 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { copiedFrom, resolveStepsOrRefuse } from '../helpers/athlete-targets';
+import {
+  OWN_SESSION,
+  copiedFrom,
+  resolveStepsOrRefuse,
+} from '../helpers/athlete-targets';
 import {
   libraryWhere,
   requireLibrary,
@@ -404,7 +408,10 @@ export class EventTemplateService {
           athleteId,
           templateEvent.training?.sport,
           templateWorkout.steps,
-          copiedFrom(null),
+          // The caller's own template on their own calendar is their plan
+          athleteId === user.athlete?.athleteId
+            ? OWN_SESSION
+            : copiedFrom(null),
         )
       : null;
 
