@@ -24,6 +24,7 @@ import {
   formatRecordDuration,
 } from '../records/record-metrics';
 import { RecordsCurveChart } from '../records/records-curve-chart';
+import { SimulatedRecordsLabel } from '../records/simulated-records-label';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Skeleton, SkeletonChart } from '../ui/skeleton';
@@ -430,13 +431,16 @@ export function PerformanceSection({
     >
       {(visible) =>
         period && (
-          <Performance
-            athleteId={athleteId}
-            period={period}
-            compared={compared}
-            sport={sport}
-            visible={visible}
-          />
+          <>
+            <SimulatedRecordsLabel sport={sport} />
+            <Performance
+              athleteId={athleteId}
+              period={period}
+              compared={compared}
+              sport={sport}
+              visible={visible}
+            />
+          </>
         )
       }
     </StatSection>

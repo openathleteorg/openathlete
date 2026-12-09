@@ -6,6 +6,11 @@ description: Best efforts by distance and duration, compared across seasons.
 **Records** shows your best efforts for one sport at a time, the one you
 practise most by default. Runs and rides never share a curve.
 
+Virtual cycling records are kept separately and labelled **Simulated**. Their
+simulated distance and speed depend on the platform's physics and route. They
+never replace outdoor cycling records; select virtual cycling explicitly to
+read them, including through the AI tools. The year review's cycling records cover outdoor rides.
+
 Each kind of record has its own tab, with a chart and a table:
 
 | Record | Read along | Unit |
@@ -45,7 +50,8 @@ hint, not a verdict: choose **Ignore** when the record is real.
 Records come from the recorded stream of each activity, whatever the source:
 connected devices or imported FIT, GPX and TCX files.
 
-- Distance records need a GPS route. Each stretch ends exactly at the target
+- Distance records use a continuous recorded-distance stream when available,
+  with a GPS route as a fallback. Each stretch ends exactly at the target
   distance, so they do not depend on how often the device recorded a point.
   Stops stay in the elapsed time: they make a stretch slower, never faster.
 - Duration records weigh each sample by the time it covers. A gap of more than

@@ -102,6 +102,8 @@ const metricsOutput = z.object({
 
 const recordsOutput = z.object({
   athleteId: z.number(),
+  sport: z.nativeEnum(SportType).nullable(),
+  simulated: z.boolean(),
   sportsWithRecords: z.array(z.string()),
   records: z.array(
     z.object({
@@ -465,13 +467,15 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Personal records',
       description:
-        'Best efforts of one sport: best times over distances (5 km, 10 km, half marathon...) and best heart rate or power over durations. Use them to set realistic paces and race goals.',
+        'Best efforts of one sport: best times over distances (5 km, 10 km, half marathon...) and best heart rate or power over durations. Virtual cycling records are kept separate from outdoor records; simulated distance and speed depend on platform physics and route. Request VIRTUAL_RIDE explicitly for them.',
       inputSchema: {
         athleteId: athleteIdInput,
         sport: z
           .nativeEnum(SportType)
           .optional()
-          .describe('Default: the sport with the most records'),
+          .describe(
+            'Default: the non-virtual sport with the most records; request VIRTUAL_RIDE explicitly for simulated records',
+          ),
         since: localDate()
           .optional()
           .describe('Only records set since this date'),
@@ -486,7 +490,9 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
           ctx.user,
           scope.athleteId,
         );
-        const chosen = sport ?? sports[0];
+        const chosen =
+          sport ??
+          sports.find((candidate) => candidate !== SportType.VIRTUAL_RIDE);
         const records = chosen
           ? await deps.records.getRecords(ctx.user, {
               sport: chosen,
@@ -505,6 +511,8 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
         return {
           athleteId: scope.athleteId,
           sportsWithRecords: sports,
+          sport: chosen ?? null,
+          simulated: chosen === SportType.VIRTUAL_RIDE,
           records: records
             .sort(
               (a, b) =>

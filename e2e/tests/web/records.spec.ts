@@ -93,3 +93,35 @@ test('restores an excluded effort', async ({ page, request }) => {
   await exclusions.getByRole('button', { name: 'Restore' }).click();
   await expect(page.locator('[data-record-row="1 km"]')).toBeVisible();
 });
+
+test('keeps virtual records visible as simulated and out of unfiltered bests', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await importRunWithRecords(request, athlete, 'VIRTUAL_RIDE');
+  await signIn(page, athlete);
+  const problems = trackPageProblems(page);
+  await page.goto('/dashboard/records');
+  await expect(page.locator('[data-simulated-records]')).toHaveText(
+    'Simulated',
+  );
+  const kilometre = page.locator(
+    '[data-records-metric="SPEED"] [data-record-row="1 km"]',
+  );
+  await expect(kilometre).toBeVisible();
+  const unfiltered = await request.get(`${API_URL}/record`, {
+    headers: apiHeaders(undefined, athlete.accessToken),
+  });
+  expect(unfiltered.status()).toBe(200);
+  expect(await unfiltered.json()).toEqual([]);
+  await kilometre.click();
+  const detail = page.getByRole('dialog');
+  await expect(detail.locator('[data-simulated-records]')).toHaveText(
+    'Simulated',
+  );
+  await expect(detail.locator('[data-record-effort]').first()).toContainText(
+    'Records virtual ride',
+  );
+  expect(problems).toEqual([]);
+});

@@ -2208,6 +2208,7 @@
   "activity_alert_rpe_removed": "RPE eliminado",
   "activity_alert_open": "Abrir actividad",
   "activity_alert_unavailable": "La actividad ya no está disponible o no tienes acceso.",
+  "records_simulated": "Simuladas",
   "records_help": "Mejores marcas en cada distancia o duración, obtenidas de las actividades registradas.",
   "records_open_activity": "Abrir la actividad",
   "records_record": "Récord",

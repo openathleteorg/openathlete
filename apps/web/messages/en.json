@@ -2188,6 +2188,7 @@
   "activity_alert_rpe_removed": "RPE removed",
   "activity_alert_open": "Open activity",
   "activity_alert_unavailable": "The activity is no longer available or you do not have access.",
+  "records_simulated": "Simulated",
   "records_help": "Best efforts over each distance or duration, taken from recorded activities.",
   "records_open_activity": "Open activity",
   "records_record": "Record",
