@@ -122,8 +122,9 @@ jobs:
           COOLIFY_URL: ${{ vars.COOLIFY_URL }}
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
         run: |
-          api() { curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "${COOLIFY_URL%/}/api/v1/$1"; }
-          deployment=$(api "deploy?uuid=$COOLIFY_UUID&force=false" | jq -r '.deployments[0].deployment_uuid')
+          api() { curl -fsS -H "Authorization: Bearer $COOLIFY_TOKEN" "${COOLIFY_URL%/}/api/v1/$1" "${@:2}"; }
+          # POST since Coolify 4.2
+          deployment=$(api "deploy?uuid=$COOLIFY_UUID&force=false" -X POST | jq -er '.deployments[0].deployment_uuid')
           echo "Coolify deployment $deployment"
           for _ in $(seq 90); do
             status=$(api "deployments/$deployment" | jq -r '.status')
