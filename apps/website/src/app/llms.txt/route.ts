@@ -67,6 +67,7 @@ const SEO_TITLES: Record<string, () => string> = {
   '/athletes': () => m.athletes_seo_title({}, en),
   '/coaches': () => m.coachespage_seo_title({}, en),
   '/clubs': () => m.clubspage_seo_title({}, en),
+  '/world': () => m.worldpage_seo_title({}, en),
   '/pricing': () => m.pricing_page_seo_title(prices, en),
   '/open-source': () => m.opensource_seo_title({}, en),
   '/mobile': () => m.mobile_seo_title({}, en),

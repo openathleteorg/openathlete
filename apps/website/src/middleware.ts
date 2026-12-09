@@ -73,7 +73,12 @@ export function middleware(request: NextRequest) {
 
   const locale = hasLocale ? first : DEFAULT_LOCALE;
   if (rest.length === 0) {
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0] ?? '';
+    // Behind Cloudflare, x-forwarded-for names Cloudflare's edge, not the
+    // visitor: every visitor of a city would share one variant
+    const ip =
+      request.headers.get('cf-connecting-ip') ??
+      request.headers.get('x-forwarded-for')?.split(',')[0] ??
+      '';
     const userAgent = request.headers.get('user-agent') ?? '';
     const variant = homeVariant(ip.trim(), userAgent);
     if (variant !== 'control') {

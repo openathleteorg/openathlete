@@ -70,6 +70,11 @@ for (const width of [1280, 390]) {
     });
     const problems = trackPageProblems(page);
     await reachDevices(page, request);
+    await expect(
+      page.getByText(
+        /then choose which data to sync in Settings → Connections/,
+      ),
+    ).toBeVisible();
     await page.getByRole('button', { name: /Garmin Connect/ }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel('Personal API key')).toBeVisible();
@@ -124,6 +129,8 @@ for (const width of [1280, 390]) {
       page.getByRole('button', { name: 'Connect a watch', exact: true }),
     ).toHaveCount(0);
     await page.getByRole('button', { name: 'Open my calendar' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/calendar/);
+    await page.reload();
     await expect(page).toHaveURL(/\/dashboard\/calendar/);
     expect(problems).toEqual([]);
   });

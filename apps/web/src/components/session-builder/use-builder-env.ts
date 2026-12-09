@@ -56,6 +56,7 @@ export function useBuilderEnv(
         trainingZoneId: zone.id,
         type,
         index: zone.index,
+        name: zone.name,
       })),
     );
     return {

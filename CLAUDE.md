@@ -4,7 +4,7 @@ Open-source (AGPL-3.0) training platform for endurance athletes and coaches: pla
 
 Two deployments, both first-class:
 
-- **Hosted**: API and worker on Coolify (OVH), web app and website on Vercel.
+- **Hosted**: API, worker, web app and website on Coolify (OVH) behind Cloudflare, docs on Vercel. `.github/workflows/hosted-frontends.yml` builds the web app and website images on GitHub and deploys them.
 - **Self-hosted**: `docker-compose.yml` or the GHCR images. Anything that only makes sense for the hosted instance (analytics, error monitoring, billing, AI keys) must be off unless its environment variable is set. Self-hosted instances must never send data to our services; an E2E test enforces it.
 
 ## Repository map
@@ -124,5 +124,5 @@ Project workflows live in `.claude/skills/`:
 - Jest cannot load Mastra's ESM providers. Agent tests use `node:test` against the build (`pnpm api build && pnpm api test:agents`).
 - Paraglide output (`apps/web/src/paraglide`) is generated: recompile after editing `apps/web/messages/*.json`.
 - Login is limited to 10 requests per minute per IP. Tests set `X-Forwarded-For`, which the API trusts only from private networks.
-- Vercel builds web, website and docs only when the paths listed for them in `scripts/vercel-ignore-build.sh` changed since the last deployment. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
+- The hosted web app and website (`hosted-frontends.yml`) and the docs (Vercel) deploy only when the paths listed for them in `scripts/vercel-ignore-build.sh` changed. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
 - `apps/docs` must be installed with pnpm 9.15.9 (the root `packageManager` field); pnpm 10 rewrites its lockfile.

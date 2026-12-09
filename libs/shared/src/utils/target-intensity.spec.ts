@@ -144,3 +144,94 @@ describe('step estimates on threshold targets', () => {
     ).toBeCloseTo(2500);
   });
 });
+
+const target = (
+  targetType: WORKOUT_TARGET_TYPE,
+  values: { value?: number; min?: number; max?: number },
+  metricType?: METRIC_TYPE,
+) => ({
+  targetType,
+  targetValue: values.value,
+  targetMin: values.min,
+  targetMax: values.max,
+  metricType,
+});
+
+describe('getTargetIntensity defaults', () => {
+  it.each([0.5, 1, 2, 4])(
+    'reads a pace of %d m/s without metric as absolute',
+    (speed) => {
+      expect(
+        getTargetIntensity(
+          target(WORKOUT_TARGET_TYPE.PACE, {
+            value: speed,
+            min: speed,
+            max: speed,
+          }),
+          { [METRIC_TYPE.VMA]: 18 },
+        ),
+      ).toEqual({ value: speed, min: speed, max: speed });
+    },
+  );
+
+  it.each([METRIC_TYPE.VMA, METRIC_TYPE.PACE_THRESHOLD])(
+    'reads a pace with metric %s as a share of that pace in m/s',
+    (metricType) => {
+      const result = getTargetIntensity(
+        target(WORKOUT_TARGET_TYPE.PACE, { min: 0.8, max: 1 }, metricType),
+        { [metricType]: 18 },
+      );
+
+      expect(result.min).toBeCloseTo(4);
+      expect(result.max).toBeCloseTo(5);
+    },
+  );
+
+  it('gives no speed for a pace that is a share of a power metric', () => {
+    expect(
+      getTargetIntensity(
+        target(
+          WORKOUT_TARGET_TYPE.PACE,
+          { value: 0.9 },
+          METRIC_TYPE.CRITICAL_POWER_RUNNING,
+        ),
+        { [METRIC_TYPE.CRITICAL_POWER_RUNNING]: 300 },
+      ),
+    ).toEqual({ value: null, min: null, max: null });
+  });
+
+  it('reads a heart rate share without metric against HR max', () => {
+    expect(
+      getTargetIntensity(
+        target(WORKOUT_TARGET_TYPE.HEARTRATE, { value: 0.8 }),
+        {
+          [METRIC_TYPE.HR_MAX]: 200,
+        },
+      ).value,
+    ).toBeCloseTo(160);
+  });
+
+  it('reads a power share without metric against cycling FTP', () => {
+    expect(
+      getTargetIntensity(target(WORKOUT_TARGET_TYPE.POWER, { value: 0.9 }), {
+        [METRIC_TYPE.FTP_CYCLING]: 300,
+      }).value,
+    ).toBeCloseTo(270);
+  });
+
+  it('keeps absolute heart rate and power values', () => {
+    expect(
+      getTargetIntensity(
+        target(WORKOUT_TARGET_TYPE.HEARTRATE, { value: 150 }),
+        {
+          [METRIC_TYPE.HR_MAX]: 200,
+        },
+      ).value,
+    ).toBe(150);
+    expect(
+      getTargetIntensity(target(WORKOUT_TARGET_TYPE.POWER, { value: 250 }), {
+        [METRIC_TYPE.FTP_CYCLING]: 300,
+      }).value,
+    ).toBe(250);
+  });
+});

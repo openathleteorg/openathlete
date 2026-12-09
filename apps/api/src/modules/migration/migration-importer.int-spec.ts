@@ -293,6 +293,31 @@ describe('MigrationImporterService (PostgreSQL)', () => {
     expect(await prisma.event.count({ where: { athleteId } })).toBe(2);
   });
 
+  it('imports a percentage session for an athlete with no threshold yet', async () => {
+    const { user, athleteId } = await coachAndAthlete();
+    const target = await newImport({
+      source: MigrationSource.INTERVALS_ICU,
+      user,
+      athleteId,
+    });
+
+    const report = await importer.import(target, bundle());
+
+    expect(report.failed).toEqual([]);
+    expect(
+      await prisma.workoutStepTarget.findMany({
+        where: {
+          step: {
+            repeatParent: {
+              step: { workout: { eventTraining: { event: { athleteId } } } },
+            },
+          },
+        },
+        select: { metricType: true, targetValue: true },
+      }),
+    ).toEqual([{ metricType: 'FTP_CYCLING', targetValue: 1.05 }]);
+  });
+
   it('undoes an import: what it created goes, the rest stays', async () => {
     const { user, athleteId } = await coachAndAthlete();
     const target = await newImport({

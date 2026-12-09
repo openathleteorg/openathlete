@@ -80,6 +80,8 @@
     </dict>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>OpenAthlete World connects to your smart trainer, power meter, cadence sensor and heart rate strap over Bluetooth.</string>
     <key>NSHealthShareUsageDescription</key>
     <string>OpenAthlete reads your workouts (route, heart rate, power), sleep, resting heart rate, HRV, weight and other daily values from Apple Health and sends them to your OpenAthlete account, to show them in your calendar and compute your training load. You choose what to share, and nothing is written to Apple Health.</string>
     <key>NSHealthUpdateUsageDescription</key>
@@ -118,9 +120,12 @@
     <array>
       <string>armv7</string>
     </array>
+    <!-- The app is held in portrait at start; World lets the phone turn -->
     <key>UISupportedInterfaceOrientations</key>
     <array>
       <string>UIInterfaceOrientationPortrait</string>
+      <string>UIInterfaceOrientationLandscapeLeft</string>
+      <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>UISupportedInterfaceOrientations~ipad</key>
     <array>

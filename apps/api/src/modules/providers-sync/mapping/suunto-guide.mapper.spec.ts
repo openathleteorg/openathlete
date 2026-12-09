@@ -231,6 +231,24 @@ describe('mapWorkoutDtoToSuuntoGuide', () => {
     });
   });
 
+  it('reads a slow pace without metric as a speed, not a share of VMA', () => {
+    const guide = guideOf(
+      [
+        step({
+          targets: [{ targetType: 'PACE', targetMin: 1.5, targetMax: 2 }],
+        } as Partial<WorkoutStepDto>),
+      ],
+      SportType.RUNNING,
+      { metrics: { VMA: { value: 18 } } },
+    );
+
+    expect(fieldsStep(guide.steps[0]).fields[0]).toEqual({
+      type: 'targetPace',
+      min: 1.5,
+      max: 2,
+    });
+  });
+
   it('does not guess a target from a reference the athlete has not set', () => {
     const guide = guideOf(
       [

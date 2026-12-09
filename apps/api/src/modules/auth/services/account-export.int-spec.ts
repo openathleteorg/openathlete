@@ -62,6 +62,12 @@ const EXPORTED_TABLES = [
   'training_load_calculation',
   'training_plan',
   'training_zone',
+  'world_badge',
+  'world_effort',
+  'world_goal',
+  'world_purchase',
+  'world_ride_day',
+  'world_wallet',
 ];
 const NOT_EXPORTED_TABLES = {
   garmin_personal_metric_day:

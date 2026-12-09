@@ -1,4 +1,5 @@
 import { useImportPlan } from '@/api/seo-plan';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { m } from '@/paraglide/messages';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect } from 'react';
@@ -53,7 +54,9 @@ export function ImportPlanDialog({
     },
     onError: (error) => {
       console.error('Failed to import plan:', error);
-      toast.error(m.failed_to_import_training_plan());
+      if (!toastMissingTargets(error)) {
+        toast.error(m.failed_to_import_training_plan());
+      }
     },
   });
 

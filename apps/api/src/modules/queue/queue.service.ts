@@ -73,6 +73,17 @@ export interface StravaDescriptionJobData {
   eventActivityId: number;
 }
 
+/** Sending a ride recorded in World to the athlete's Strava */
+export interface StravaUploadJobData {
+  providerAccountId: number;
+  /** The activity's name on Strava */
+  name: string;
+  /** Names the file for Strava, which refuses the same one twice */
+  externalId: string;
+  /** The FIT file, base64: a ride is a few hundred kilobytes at most */
+  fit: string;
+}
+
 /** TRIMP of all an athlete's activities, after HR max or resting HR changed */
 export interface TrainingLoadRecalcJobData {
   athleteId: number;
@@ -107,6 +118,8 @@ export class QueueService {
     private readonly duplicateActivitiesQueue: Queue<DuplicateActivitiesJobData>,
     @InjectQueue('strava-description')
     private readonly stravaDescriptionQueue: Queue<StravaDescriptionJobData>,
+    @InjectQueue('strava-upload')
+    private readonly stravaUploadQueue: Queue<StravaUploadJobData>,
     @InjectQueue('training-load-recalc')
     private readonly trainingLoadRecalcQueue: Queue<TrainingLoadRecalcJobData>,
   ) {}
@@ -185,6 +198,13 @@ export class QueueService {
     await this.stravaDescriptionQueue.add('write', data, {
       jobId: `strava-description-${data.stravaActivityId}`,
       delay: delayMs,
+    });
+  }
+
+  /** The same file queued twice is sent once: its id is the file's */
+  async addStravaUploadJob(data: StravaUploadJobData): Promise<void> {
+    await this.stravaUploadQueue.add('upload', data, {
+      jobId: `strava-upload-${data.externalId}`,
     });
   }
 

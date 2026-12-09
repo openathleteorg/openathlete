@@ -1,0 +1,179 @@
+/*
+ * World's door while Supporters ride first (world-locked.tsx): the island
+ * across the screen, night closing in from the left where the words are.
+ */
+.w-locked {
+  --w-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --w-display: 'Fredoka Variable', ui-rounded, system-ui, sans-serif;
+  position: relative;
+  display: flex;
+  min-height: 100dvh;
+  align-items: center;
+  overflow: hidden;
+  background: #050c34;
+  color: #eef2ff;
+  isolation: isolate;
+}
+.w-locked-art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% 50%;
+  animation: w-locked-push 24s ease-out both;
+}
+@keyframes w-locked-push {
+  from {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.w-locked-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(5 12 52 / 0.94) 0%,
+      rgb(5 12 52 / 0.82) 34%,
+      rgb(5 12 52 / 0.15) 72%,
+      rgb(5 12 52 / 0) 100%
+    ),
+    linear-gradient(180deg, rgb(5 12 52 / 0) 60%, rgb(5 12 52 / 0.6) 100%);
+}
+.w-locked-body {
+  display: grid;
+  justify-items: start;
+  width: min(100%, 640px);
+  padding: 48px clamp(24px, 6vw, 88px);
+  animation: w-locked-rise 0.8s cubic-bezier(0.21, 0.65, 0.3, 1) both;
+}
+@keyframes w-locked-rise {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.w-locked-kicker {
+  margin-top: 34px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgb(76 255 169 / 0.14);
+  color: #4cffa9;
+  font-size: 13px;
+  font-weight: 600;
+}
+.w-locked h1 {
+  margin-top: 18px;
+  font: 600 clamp(34px, 4.6vw, 58px) / 1 var(--w-display);
+  letter-spacing: -0.02em;
+  color: #fff;
+  text-wrap: balance;
+}
+.w-locked-lead {
+  margin-top: 20px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: #c3cbee;
+  text-wrap: pretty;
+}
+.w-locked ul {
+  display: grid;
+  gap: 12px;
+  margin-top: 26px;
+}
+.w-locked li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+.w-locked li svg {
+  flex: none;
+  margin-top: 2px;
+  color: #4cffa9;
+}
+.w-locked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+  margin-top: 34px;
+}
+.w-locked-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 28px;
+  border-radius: 17px;
+  background: #4cffa9;
+  color: #050c34;
+  font: 600 18px var(--w-display);
+  box-shadow:
+    0 0 0 rgb(110 193 252 / 0),
+    0 0 0 rgb(208 120 247 / 0),
+    0 0 0 rgb(255 140 92 / 0),
+    0 0 0 rgb(76 255 169 / 0);
+  transition:
+    box-shadow 0.3s var(--w-spring),
+    transform 0.3s var(--w-spring);
+}
+.w-locked-go:hover {
+  box-shadow:
+    -1px 2px 0 rgb(110 193 252 / 0.9),
+    -2px 4px 0 rgb(208 120 247 / 0.8),
+    -3px 6px 0 rgb(255 140 92 / 0.7),
+    -4px 8px 0 rgb(76 255 169 / 0.6);
+  transform: translate(2px, -4px);
+}
+.w-locked-go:active {
+  transform: none;
+  transition-duration: 0.08s;
+}
+.w-locked-back {
+  font-size: 15px;
+  font-weight: 500;
+  color: #c3cbee;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.w-locked-back:hover {
+  color: #fff;
+}
+.w-locked-go:focus-visible,
+.w-locked-back:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.w-locked-note {
+  margin-top: 22px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #9aa4d6;
+}
+/* Narrow windows: the words over the whole picture */
+@media (max-width: 760px) {
+  .w-locked-shade {
+    background: rgb(5 12 52 / 0.86);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .w-locked-art,
+  .w-locked-body {
+    animation: none;
+  }
+  .w-locked-go {
+    transition: none;
+  }
+}

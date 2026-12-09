@@ -5,6 +5,7 @@ import {
   useUnsetRelatedActivityMutation,
 } from '@/api/event';
 import { useCreateEventTemplateMutation } from '@/api/event-template';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { useIsEventValidated } from '@/hooks/use-event-validation';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
@@ -17,6 +18,9 @@ import {
   getSportColor,
 } from '@/utils/color';
 import { cn } from '@/utils/shadcn';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldCalendarMark } from '@/world/brand/world-calendar-mark';
+import { canRideInWorld } from '@/world/can-ride';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -219,6 +223,7 @@ function CommentBadge({
 
 export function CalendarEvent({ event, wrapped, detailed = false }: P) {
   const posthog = usePostHog();
+  const world = useWorldEntry();
   const bulk = useBulkWorkoutSelection();
   const selectable = !!bulk?.selecting && bulk.eligible.has(event.eventId);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -286,6 +291,9 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
       posthog?.capture(AnalyticsEvent.event_duplicated, {
         event_type: duplicated.type,
       });
+    },
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
   const createEventTemplateMutation = useCreateEventTemplateMutation({
@@ -516,6 +524,14 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                     <ActivityIcon className="inline-block w-3 h-3 mr-1 text-muted-foreground" />
                   )}
                 {event.name}
+                {!compact &&
+                  event.type === EVENT_TYPE.TRAINING &&
+                  !event.relatedActivity &&
+                  world.open &&
+                  canRideInWorld(
+                    event.sport,
+                    event.workout?.steps.length ?? 0,
+                  ) && <WorldCalendarMark />}
               </div>
               {display.card.profile &&
                 event.type === EVENT_TYPE.TRAINING &&

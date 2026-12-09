@@ -237,6 +237,7 @@ function PersonalConnection({
             <div className="flex items-center gap-2">
               <Checkbox
                 id="garmin-personal-automatic"
+                aria-describedby="garmin-personal-automatic-help"
                 disabled={busy || running || healthRunning}
                 checked={selected.automatic}
                 onCheckedChange={(v) => setPreference('automatic', v === true)}
@@ -245,6 +246,12 @@ function PersonalConnection({
                 {m.garmin_personal_automatic()}
               </Label>
             </div>
+            <p
+              id="garmin-personal-automatic-help"
+              className="text-sm text-muted-foreground"
+            >
+              {m.garmin_personal_automatic_help()}
+            </p>
             {(running || healthRunning) && (
               <p className="text-sm text-muted-foreground">
                 {m.garmin_personal_preferences_locked()}

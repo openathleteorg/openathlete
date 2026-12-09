@@ -1,0 +1,77 @@
+# Git & IDE
+.git
+.gitignore
+.github
+.cursor
+.vscode
+.idea
+*.swp
+*.swo
+.DS_Store
+
+# Dependencies (reinstalled in container)
+**/node_modules
+
+# Build outputs (rebuilt in container)
+**/dist
+**/build
+**/.next
+**/.turbo
+**/.vite
+**/coverage
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Prisma generated (regenerated during build)
+libs/database/generated
+
+# Mobile & native
+**/ios
+**/android
+**/.capacitor
+apps/web/ios
+apps/web/android
+
+# Documentation (the site needs apps/website and its Markdown)
+apps/docs
+lab
+
+# Infrastructure as code (not needed at runtime)
+infra
+
+# Deployment docs (not needed in image)
+deploy
+
+# Test & dev artifacts
+**/*.test.ts
+**/*.spec.ts
+**/__tests__
+**/__mocks__
+**/e2e
+!apps/api/assets/**
+
+# Logs & temp
+*.log
+npm-debug.log*
+pnpm-debug.log*
+tmp
+temp
+
+# Vercel
+.vercel
+
+# Large/binary assets not required for build
+**/*.mp4
+**/*.mov
+**/*.zip
+**/*.tar
+**/*.gz
+
+# Local screenshot keys (scripts/screenshots/api.env)
+scripts/screenshots/*.env

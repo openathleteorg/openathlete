@@ -139,6 +139,12 @@ model User {
   clubInvitationsSent       ClubInvitation[]
   clubSessionsCreated       ClubSession[]
   clubSessionAttendance     ClubSessionAttendance[]
+  worldWallet               WorldWallet?
+  worldPurchases            WorldPurchase[]
+  worldBadges               WorldBadge[]
+  worldEfforts              WorldEffort[]
+  worldRideDays             WorldRideDay[]
+  worldGoals                WorldGoal[]
   eventsCreated             Event[]                    @relation("EventsCreated")
 
   // timestamps

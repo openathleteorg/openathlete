@@ -13,6 +13,8 @@ import {
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import {
+  COACH_ATHLETE_ID,
+  COACH_USER_ID,
   DELETED_ATHLETE_ID,
   DELETED_USER_ID,
   accountFixtureSql,
@@ -190,6 +192,124 @@ describe('replacing the steps of a workout (PostgreSQL)', () => {
 
     await expect(refused).rejects.toBeInstanceOf(BadRequestException);
     expect(await prisma.event.count({ where: { name: 'Easy run' } })).toBe(0);
+  });
+
+  // The fixture's athlete has a weight and no FTP
+  const ftpSteps = (): StepInput[] => [
+    step(WORKOUT_STEP_TYPE.STEADY, {
+      targets: [
+        {
+          targetType: WORKOUT_TARGET_TYPE.POWER,
+          targetMin: 0.9,
+          targetMax: 1,
+          metricType: 'FTP_CYCLING',
+        },
+      ],
+    }),
+  ];
+
+  const ftpTargets = (eventName: string) =>
+    prisma.workoutStepTarget.findMany({
+      where: {
+        step: { workout: { eventTraining: { event: { name: eventName } } } },
+      },
+      select: { targetType: true, metricType: true, targetMin: true },
+    });
+
+  const ownSweetSpot = (user: AuthUser) =>
+    events.createEvent(user, {
+      type: EVENT_TYPE.TRAINING,
+      athleteId: DELETED_ATHLETE_ID,
+      name: 'Sweet spot',
+      description: '',
+      sport: SPORT_TYPE.CYCLING,
+      startDate: new Date('2026-12-04T11:00:00Z'),
+      endDate: new Date('2026-12-04T12:00:00Z'),
+      workout: { steps: ftpSteps() },
+    });
+
+  const sweetSpotTarget = {
+    targetType: 'POWER',
+    metricType: 'FTP_CYCLING',
+    targetMin: 0.9,
+  };
+
+  it("creates the athlete's own session with a target they have no threshold for", async () => {
+    await ownSweetSpot(athlete);
+
+    expect(await ftpTargets('Sweet spot')).toEqual([sweetSpotTarget]);
+  });
+
+  it("lets a coach write such a session into their athlete's calendar", async () => {
+    const coach = {
+      userId: COACH_USER_ID,
+      email: 'coach@example.com',
+      athlete: { athleteId: COACH_ATHLETE_ID },
+      coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+    } as unknown as AuthUser;
+
+    const created = await ownSweetSpot(coach);
+
+    expect(created.athleteId).toBe(DELETED_ATHLETE_ID);
+    expect(await ftpTargets('Sweet spot')).toEqual([sweetSpotTarget]);
+  });
+
+  it("updates the athlete's own session with a target they have no threshold for", async () => {
+    await events.updateEvent(athlete, EVENT_ID, {
+      type: EVENT_TYPE.TRAINING,
+      name: 'Sweet spot',
+      workout: { steps: ftpSteps() },
+    });
+
+    expect(await ftpTargets('Sweet spot')).toEqual([sweetSpotTarget]);
+    expect(await orphans()).toEqual({ steps: 0, repeats: 0, targets: 0 });
+  });
+
+  it('duplicates such a session for the same athlete', async () => {
+    const created = await ownSweetSpot(athlete);
+
+    await events.duplicateEventComplete(athlete, created.eventId);
+
+    expect(await ftpTargets('Sweet spot')).toEqual([
+      sweetSpotTarget,
+      sweetSpotTarget,
+    ]);
+  });
+
+  it('creates a session with a slow absolute pace, which reads like a fraction', async () => {
+    await events.createEvent(athlete, {
+      type: EVENT_TYPE.TRAINING,
+      athleteId: DELETED_ATHLETE_ID,
+      name: 'Brisk walk',
+      description: '',
+      sport: SPORT_TYPE.RUNNING,
+      startDate: new Date('2026-12-04T11:00:00Z'),
+      endDate: new Date('2026-12-04T12:00:00Z'),
+      workout: {
+        steps: [
+          step(WORKOUT_STEP_TYPE.STEADY, {
+            targets: [
+              {
+                targetType: WORKOUT_TARGET_TYPE.PACE,
+                targetMin: 1.5,
+                targetMax: 1.8,
+              },
+            ],
+          }),
+        ],
+      },
+    });
+
+    expect(
+      await prisma.workoutStepTarget.findMany({
+        where: {
+          step: {
+            workout: { eventTraining: { event: { name: 'Brisk walk' } } },
+          },
+        },
+        select: { targetType: true, targetMin: true, targetMax: true },
+      }),
+    ).toEqual([{ targetType: 'PACE', targetMin: 1.5, targetMax: 1.8 }]);
   });
 
   it('replaces the old steps, repeat block and targets, in order', async () => {

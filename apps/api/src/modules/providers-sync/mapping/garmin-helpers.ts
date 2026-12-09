@@ -356,8 +356,8 @@ export function mapTargetToGarmin(
         // A default VMA would put a stranger's pace on the watch
         return percentNote(target);
       }
-      // Speeds in m/s, or a fraction of VMA or threshold pace converted by
-      // getTargetIntensity
+      // Speeds in m/s; metricType VMA or PACE_THRESHOLD marks a fraction of
+      // that pace, converted by getTargetIntensity
       const intensity = getTargetIntensity(target, metrics);
       const bounds = range(
         intensity.min,

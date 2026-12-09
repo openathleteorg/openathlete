@@ -1,5 +1,6 @@
 import { useAiTaskAvailable } from '@/api/ai-settings';
 import { useDuplicateEventMutation } from '@/api/event';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { m } from '@/paraglide/messages';
 import {
   Activity,
@@ -71,8 +72,8 @@ export function CalendarDayActions({
     onSuccess: () => {
       toast.success(m.event_created_successfully());
     },
-    onError: () => {
-      toast.error(m.failed_to_create_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
 

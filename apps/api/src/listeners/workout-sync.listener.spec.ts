@@ -7,7 +7,7 @@ import { WorkoutSyncListener } from './workout-sync.listener';
 // An ESM package Jest cannot load, pulled in through the export service
 jest.mock('@garmin/fitsdk', () => ({}));
 
-function setup(storedSport: SPORT_TYPE) {
+function setup(storedSport: SPORT_TYPE, timeZone: string | null = null) {
   const prisma = {
     providerAccount: {
       findMany: jest.fn().mockResolvedValue([{ provider: 'GARMIN' }]),
@@ -21,6 +21,7 @@ function setup(storedSport: SPORT_TYPE) {
       findUnique: jest.fn().mockResolvedValue({
         name: 'Endurance ride',
         training: { sport: storedSport, description: null },
+        athlete: { user: { timeZone } },
       }),
     },
   };
@@ -54,6 +55,33 @@ describe('WorkoutSyncListener', () => {
         provider: 'garmin',
         normalized: expect.objectContaining({ sport: SPORT_TYPE.CYCLING }),
       }),
+    );
+  });
+
+  it("schedules the session on the athlete's local day, not the UTC one", async () => {
+    const { listener, exportService } = setup(
+      SPORT_TYPE.RUNNING,
+      'Australia/Perth',
+    );
+    // 22:00 UTC tomorrow is 06:00 the day after in Perth (UTC+8)
+    const startDate = new Date(Date.now() + 86400_000);
+    startDate.setUTCHours(22, 0, 0, 0);
+    const perthDay = new Date(startDate.getTime() + 8 * 3600_000)
+      .toISOString()
+      .slice(0, 10);
+
+    await listener.handle(
+      new WorkoutPlannedChangedEvent({
+        eventId: 1,
+        athleteId: 9,
+        workoutId: 7,
+        startDate,
+        sport: SPORT_TYPE.RUNNING,
+      }),
+    );
+
+    expect(exportService.upsertPlannedExport).toHaveBeenCalledWith(
+      expect.objectContaining({ date: perthDay }),
     );
   });
 });
