@@ -95,6 +95,7 @@ const NOT_EXPORTED_TABLES = {
   provider_workout_export: 'technical sync state with providers',
   oauth_authorization_code: 'short-lived OAuth secrets, hashed',
   token: 'password reset and invitation secrets',
+  user: 'the account itself is exported as user; demo_owner_id only links the sample demo athletes a coach added',
 };
 
 /** The parts of the export document these tests read. */

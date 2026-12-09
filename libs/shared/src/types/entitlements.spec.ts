@@ -134,6 +134,20 @@ describe('effectiveEntitlements', () => {
         .maxCoachedAthletes,
     ).toBeNull();
   });
+
+  it('gives the coach tools during the preview, and nothing else', () => {
+    expect(rights({ offer: Offer.FREE, coachToolsPreview: true })).toEqual({
+      ...rights({ offer: Offer.FREE }),
+      coachTools: true,
+    });
+    // Neither the athletes nor the perks of the trial, and nothing lowered
+    expect(rights({ offer: Offer.SUPPORTER, coachToolsPreview: true })).toEqual(
+      { ...rights({ offer: Offer.SUPPORTER }), coachTools: true },
+    );
+    expect(
+      rights({ offer: Offer.FREE, coachTrial: true, coachToolsPreview: true }),
+    ).toEqual(rights({ offer: Offer.FREE, coachTrial: true }));
+  });
 });
 
 describe('club limits', () => {

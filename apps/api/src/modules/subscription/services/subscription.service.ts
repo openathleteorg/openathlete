@@ -26,6 +26,7 @@ import {
 import {
   ATHLETE_LIMIT_REACHED_ERROR,
   BillingInterval,
+  COACH_TOOLS_PREVIEW_DAYS,
   COACH_TRIAL_DAYS,
   COACH_TRIAL_ENTITLEMENTS,
   COACH_TRIAL_USED_ERROR,
@@ -40,6 +41,8 @@ import {
   googleSupporterProduct,
   stripePricesOf,
 } from '@openathlete/shared';
+
+import { REAL_ATHLETE_LINK } from 'src/common/utils/demo-athlete';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { GoogleSubscriptionPurchase } from '../google/google-play.service';
@@ -973,6 +976,17 @@ export class SubscriptionService {
     );
   }
 
+  /** Whether the user's coach tools preview is running */
+  coachToolsPreviewRunning(
+    subscription: Pick<Subscription, 'coachToolsPreviewEndsAt'>,
+    now = new Date(),
+  ): boolean {
+    return (
+      subscription.coachToolsPreviewEndsAt !== null &&
+      subscription.coachToolsPreviewEndsAt > now
+    );
+  }
+
   /** What a subscription gives right now, founders' rights included. */
   entitlements(
     subscription: Subscription,
@@ -983,6 +997,7 @@ export class SubscriptionService {
       isFounder: subscription.isFounder,
       legacyCoaching: subscription.legacyCoaching,
       coachTrial: this.coachTrialRunning(subscription, now),
+      coachToolsPreview: this.coachToolsPreviewRunning(subscription, now),
     });
   }
 
@@ -1010,7 +1025,10 @@ export class SubscriptionService {
       .prisma,
   ): Promise<number> {
     return client.coachAthlete.count({
-      where: await countedLinksOf(client, userId),
+      where: {
+        ...(await countedLinksOf(client, userId)),
+        ...REAL_ATHLETE_LINK,
+      },
     });
   }
 
@@ -1081,7 +1099,13 @@ export class SubscriptionService {
       if (subscription.coachTrialUsedAt !== null) {
         throw new ConflictException(COACH_TRIAL_USED_ERROR);
       }
-      if (this.entitlements(subscription, now).coachTools) {
+      // The preview leaves the trial to take: it gives no more athletes
+      if (
+        this.entitlements(
+          { ...subscription, coachToolsPreviewEndsAt: null },
+          now,
+        ).coachTools
+      ) {
         throw new ConflictException('COACH_TRIAL_NOT_NEEDED');
       }
       return tx.subscription.update({
@@ -1089,6 +1113,52 @@ export class SubscriptionService {
         // Started by the coach: nothing to tell them later
         data: { ...coachTrialPeriod(now), coachTrialSeenAt: now },
       });
+    });
+  }
+
+  /**
+   * Gives the coach tools preview at a coach's first athlete, once per
+   * account, to someone who never had the coach tools nor the Coach trial.
+   * True when it starts now. Nothing is sold without billing: nothing to
+   * preview either.
+   */
+  async startCoachToolsPreview(
+    userId: number,
+    now = new Date(),
+  ): Promise<boolean> {
+    if (!this.stripeService.billingEnabled) return false;
+    if ((await this.coachedAthletes(userId)) > 0) return false;
+    const subscription = await this.getOrCreateSubscription(userId);
+    if (
+      subscription.coachToolsPreviewEndsAt !== null ||
+      subscription.coachTrialUsedAt !== null ||
+      this.entitlements(subscription, now).coachTools
+    ) {
+      return false;
+    }
+    // Conditional: two first athletes at once start one preview
+    const { count } = await this.prisma.subscription.updateMany({
+      where: {
+        userId,
+        coachToolsPreviewEndsAt: null,
+        coachTrialUsedAt: null,
+      },
+      data: {
+        coachToolsPreviewEndsAt: new Date(
+          now.getTime() + COACH_TOOLS_PREVIEW_DAYS * DAY_MS,
+        ),
+      },
+    });
+    return count === 1;
+  }
+
+  /** Previews that ended between two instants: what the hourly job reports */
+  coachToolsPreviewsEndedBetween(
+    from: Date,
+    to: Date,
+  ): Promise<Subscription[]> {
+    return this.prisma.subscription.findMany({
+      where: { coachToolsPreviewEndsAt: { gt: from, lte: to } },
     });
   }
 
@@ -1129,6 +1199,7 @@ export class SubscriptionService {
           subscription.coachTrialUsedAt !== null &&
           subscription.coachTrialSeenAt === null,
       },
+      previewEndsAt: subscription.coachToolsPreviewEndsAt,
     };
   }
 

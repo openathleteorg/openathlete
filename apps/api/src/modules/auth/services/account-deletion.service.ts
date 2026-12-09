@@ -146,6 +146,14 @@ export class AccountDeletionService {
       imports.flatMap((row) => keptFilesOf(row.files)),
     );
 
+    // A demo athlete the user added goes with them, as an account of its own, once
+    // the files are gone so a failing bucket keeps both accounts
+    const demos = await this.prisma.user.findMany({
+      where: { demoOwnerId: userId },
+      select: { userId: true },
+    });
+    for (const demo of demos) await this.deleteAccount(demo.userId);
+
     // Providers are told while the tokens still exist (Garmin requires it)
     await this.eventEmitter?.emitAsync(
       AccountDeletingEvent.SLUG,

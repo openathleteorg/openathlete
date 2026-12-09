@@ -259,6 +259,7 @@ export const routes = {
     threshold: (id: number) => `/coach/thresholds/${id}`,
     calendarExport: (athleteId: number) =>
       `/coach/athletes/${athleteId}/calendar-export`,
+    demoAthlete: '/coach/demo-athlete',
     getPendingInvitations: '/coach/invitations/pending',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,

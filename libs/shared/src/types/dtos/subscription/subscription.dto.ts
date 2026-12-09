@@ -84,6 +84,11 @@ export const currentSubscriptionDtoSchema = z.object({
          */
         unseen: z.boolean(),
       }),
+      /**
+       * End of the coach tools preview, given once at the first athlete;
+       * null before it was given
+       */
+      previewEndsAt: z.date().nullable(),
     })
     .nullable(),
   /** The instance sells subscriptions (Stripe is configured) */

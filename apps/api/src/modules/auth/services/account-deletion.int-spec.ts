@@ -67,6 +67,7 @@ const HANDLED_RESTRICT_KEYS = [
   'token.user_id -> user',
   'training_zone.athlete_id -> athlete',
   'training_zone_value.training_zone_id -> training_zone',
+  'user.demo_owner_id -> user',
 ];
 
 describe('AccountDeletionService (PostgreSQL)', () => {

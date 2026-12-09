@@ -366,6 +366,46 @@ describe('CoachLimitNotice', () => {
     expect(container.textContent).toContain('coach_trial_banner');
     expect(container.textContent).not.toContain('coach_trial_see_plans');
   });
+
+  it('announces the coach tools preview as it starts and as it ends', async () => {
+    const endsIn = (days: number) =>
+      free({
+        coaching: coaching(
+          {},
+          {
+            athletes: 1,
+            previewEndsAt: new Date(Date.now() + days * 86_400_000),
+          },
+        ),
+      });
+    const banner = () =>
+      container.querySelector('[data-coach-tools-preview-banner]');
+
+    mocks.subscription = endsIn(29);
+    await render(<CoachLimitNotice />);
+    expect(banner()?.textContent).toContain(
+      'coach_tools_preview_started_banner',
+    );
+    act(() => root.unmount());
+
+    mocks.subscription = endsIn(15);
+    await render(<CoachLimitNotice />);
+    expect(banner()).toBeNull();
+    act(() => root.unmount());
+
+    mocks.subscription = endsIn(4);
+    await render(<CoachLimitNotice />);
+    expect(banner()?.textContent).toContain(
+      'coach_tools_preview_ending_banner',
+    );
+    expect(banner()?.textContent).toContain('coach_trial_see_plans');
+    act(() => root.unmount());
+
+    // The mobile apps sell no coach plan: nothing about tools that lock
+    mocks.channel.mockReturnValue('app-store');
+    await render(<CoachLimitNotice />);
+    expect(banner()).toBeNull();
+  });
 });
 
 describe('CoachTrialDialog', () => {

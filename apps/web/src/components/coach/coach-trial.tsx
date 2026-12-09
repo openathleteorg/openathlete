@@ -31,6 +31,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
+  COACH_TOOLS_PREVIEW_DAYS,
   COACH_TRIAL_DAYS,
   CurrentSubscriptionDto,
   FREE_PLAN_MAX_ATHLETES,
@@ -42,6 +43,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Days before its end from which the coach dashboard announces it */
 const ENDING_NOTICE_DAYS = 5;
+
+/** Days the coach dashboard announces the coach tools preview once given */
+const PREVIEW_STARTED_NOTICE_DAYS = 3;
 
 /** Athletes from which a free coach sees how close the limit is */
 const COUNTER_FROM = FREE_PLAN_MAX_ATHLETES - 1;
@@ -152,6 +156,44 @@ export function CoachLimitNotice({ className }: { className?: string }) {
         )}
       </div>
     );
+  }
+
+  // The preview, as it starts and as it ends; the mobile apps, which sell
+  // no coach plan, say nothing of tools that would lock again
+  const previewEnd = coaching.previewEndsAt
+    ? new Date(coaching.previewEndsAt).getTime()
+    : 0;
+  const now = Date.now();
+  if (sells && previewEnd > now && !coachPlanOf(subscription)) {
+    const ending = previewEnd - now <= ENDING_NOTICE_DAYS * DAY_MS;
+    const starting =
+      now - (previewEnd - COACH_TOOLS_PREVIEW_DAYS * DAY_MS) <=
+      PREVIEW_STARTED_NOTICE_DAYS * DAY_MS;
+    if (ending || starting) {
+      const date = longDate(new Date(previewEnd));
+      return (
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm',
+            className,
+          )}
+          data-coach-tools-preview-banner
+        >
+          <p className="text-pretty">
+            {ending
+              ? m.coach_tools_preview_ending_banner({ date })
+              : m.coach_tools_preview_started_banner({ date })}
+          </p>
+          {ending && (
+            <Button size="sm" asChild>
+              <Link to={coachPlansPath('coach_tools_preview_banner')}>
+                {m.coach_trial_see_plans()}
+              </Link>
+            </Button>
+          )}
+        </div>
+      );
+    }
   }
 
   // Only the free limit is counted down: a paid plan's is its own matter

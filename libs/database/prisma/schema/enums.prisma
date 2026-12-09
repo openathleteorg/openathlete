@@ -591,6 +591,8 @@ enum LifecycleEmailKind {
   /// A yearly subscription renews in 45 days: the date, the amount and how
   /// not to renew (ref: the day of the renewal)
   SUPPORTER_RENEWAL_NOTICE
+  /// The coach tools preview ended (ref: none, once per account)
+  COACH_TOOLS_PREVIEW_ENDED
 
   @@map("lifecycle_email_kind")
 }

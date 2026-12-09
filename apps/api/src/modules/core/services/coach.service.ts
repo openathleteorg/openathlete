@@ -218,6 +218,7 @@ export class CoachService {
             firstName: true,
             lastName: true,
             email: true,
+            demoOwnerId: true,
           },
         },
       },
@@ -370,7 +371,9 @@ export class CoachService {
           userId: a.user?.userId ?? null,
           firstName: a.user?.firstName ?? null,
           lastName: a.user?.lastName ?? null,
-          email: a.user?.email ?? null,
+          // A demo athlete's address is a placeholder no one reads
+          email: a.user.demoOwnerId ? null : a.user.email,
+          demo: a.user.demoOwnerId !== null,
           start: start.toISOString(),
           end: end.toISOString(),
           plannedSessions: own.plannedSessions,

@@ -13,8 +13,12 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { InvitationStatus } from '@openathlete/database';
-import { ApiEnvSchemaType } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  DEMO_ATHLETE_NOT_ALLOWED,
+} from '@openathlete/shared';
 
+import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { linkCoachAndAthlete } from 'src/modules/club/club-access';
@@ -77,6 +81,14 @@ export class CoachInvitationService {
 
     if (athleteUser.email.toLowerCase() === normalizedEmail) {
       throw new BadRequestException('You cannot invite yourself');
+    }
+
+    if (isDemoEmail(normalizedEmail)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: DEMO_ATHLETE_NOT_ALLOWED,
+        message: 'A demo athlete coaches no one',
+      });
     }
 
     // Check if user already exists

@@ -45,6 +45,7 @@ import { CalendarFeedService } from './services/calendar-feed.service';
 import { CoachNoteService } from './services/coach-note.service';
 import { CoachService } from './services/coach.service';
 import { CustomExerciseService } from './services/custom-exercise.service';
+import { DemoAthleteService } from './services/demo-athlete.service';
 import { EquipmentService } from './services/equipment.service';
 import { EventBatchService } from './services/event-batch.service';
 import { EventBulkService } from './services/event-bulk.service';
@@ -120,6 +121,7 @@ import { YearReviewService } from './services/year-review.service';
     AthleteService,
     AthleteSettingsService,
     CoachService,
+    DemoAthleteService,
     AthleteCalendarExportService,
     StatisticsService,
     YearReviewService,

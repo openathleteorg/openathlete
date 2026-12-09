@@ -28,6 +28,7 @@ import { Throttle } from '@nestjs/throttler';
 
 import { InvitationStatus } from '@openathlete/database';
 import {
+  DemoAthleteDto,
   Feature,
   MetricThresholdDto,
   MetricThresholdParamsDto,
@@ -46,6 +47,7 @@ import { FeatureAccessService } from 'src/modules/subscription/services/feature-
 
 import { AthleteCalendarExportService } from '../services/athlete-calendar-export.service';
 import { CoachService } from '../services/coach.service';
+import { DemoAthleteService } from '../services/demo-athlete.service';
 import { MetricThresholdService } from '../services/metric-threshold.service';
 
 @ApiTags('Coach')
@@ -57,6 +59,7 @@ export class CoachController {
     private readonly thresholds: MetricThresholdService,
     private readonly features: FeatureAccessService,
     private readonly calendarExport: AthleteCalendarExportService,
+    private readonly demoAthletes: DemoAthleteService,
   ) {}
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
@@ -272,6 +275,32 @@ export class CoachController {
     params: MetricThresholdParamsDto,
   ): Promise<void> {
     await this.thresholds.delete(user, params.metricThresholdId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.publicWrite)
+  @Post('demo-athlete')
+  @ApiOperation({
+    summary: 'Add a demo athlete',
+    description:
+      'For a coach without athletes: a demo athlete with eight weeks of training, to try the coach views. It cannot sign in, receives nothing and counts in no limit.',
+  })
+  @ApiResponse({ status: 201, description: 'The demo athlete' })
+  @ApiResponse({ status: 409, description: 'The coach already has athletes' })
+  async addDemoAthlete(@JwtUser() user: AuthUser): Promise<DemoAthleteDto> {
+    return this.demoAthletes.add(user.userId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Delete('demo-athlete')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Remove the demo athlete and all its data' })
+  @ApiResponse({ status: 204, description: 'Removed' })
+  @ApiResponse({ status: 404, description: 'No demo athlete' })
+  async removeDemoAthlete(@JwtUser() user: AuthUser): Promise<void> {
+    await this.demoAthletes.remove(user.userId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

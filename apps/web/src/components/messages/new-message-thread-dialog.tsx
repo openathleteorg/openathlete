@@ -4,6 +4,7 @@ import {
 } from '@/api/athlete';
 import { useGetMeQuery } from '@/api/user';
 import { CoachSearchLink } from '@/components/coach-search/coach-search-link';
+import { DemoBadge } from '@/components/coach/demo-athlete';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -118,9 +119,13 @@ export function NewMessageThreadDialog({
                     <p className="text-sm font-medium">
                       {user.firstName} {user.lastName}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      {user.email}
-                    </p>
+                    {user.demoOwnerId != null ? (
+                      <DemoBadge />
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {user.email}
+                      </p>
+                    )}
                   </div>
                 </div>
               ))

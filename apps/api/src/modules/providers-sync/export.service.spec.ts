@@ -23,6 +23,7 @@ function setup(existing: Record<string, unknown> | null) {
     scheduleId: '77',
   };
   const prisma = {
+    athlete: { count: jest.fn().mockResolvedValue(0) },
     providerWorkoutExport: {
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue(existing),
@@ -126,6 +127,20 @@ describe('ProviderExportService.upsertPlannedExport', () => {
 
     expect(again.garmin.upsertPlannedWorkout).not.toHaveBeenCalled();
     expect(result).toEqual({ skipped: true, externalId: '55' });
+  });
+
+  it('never sends a demo athlete’s sessions', async () => {
+    const { service, prisma, garmin } = setup(null);
+    prisma.athlete.count.mockResolvedValue(1);
+
+    expect(await service.upsertPlannedExport(params)).toEqual({
+      skipped: true,
+    });
+    expect(prisma.athlete.count).toHaveBeenCalledWith({
+      where: { athleteId: 1, user: { demoOwnerId: { not: null } } },
+    });
+    expect(garmin.upsertPlannedWorkout).not.toHaveBeenCalled();
+    expect(prisma.providerWorkoutExport.findMany).not.toHaveBeenCalled();
   });
 
   it('skips a session without steps, which is no failure', async () => {

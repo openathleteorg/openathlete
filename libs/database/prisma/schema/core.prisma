@@ -113,6 +113,13 @@ model User {
   /// Units the app shows values in
   unitSystem          UnitSystem   @default(METRIC) @map("unit_system")
 
+  /// Set on a demo athlete: the coach who added it from their dashboard. A
+  /// demo account cannot sign in, gets no email or push, counts in no limit
+  /// or statistic, and goes with its coach's account
+  demoOwnerId         Int?         @map("demo_owner_id")
+  demoOwner           User?        @relation("DemoAthletes", fields: [demoOwnerId], references: [userId], onDelete: Restrict)
+  demoAthletes        User[]       @relation("DemoAthletes")
+
   // relationships
   athlete                   Athlete?
   coachAthletes             CoachAthlete[]
@@ -167,6 +174,7 @@ model User {
 
   migrationImports          MigrationImport[]
   @@index([referredById])
+  @@index([demoOwnerId])
   @@map("user")
 }
 

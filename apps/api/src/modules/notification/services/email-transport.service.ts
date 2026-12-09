@@ -5,6 +5,8 @@ import { ConfigService } from '@nestjs/config';
 
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
+import { isDemoEmail } from 'src/common/utils/demo-athlete';
+
 const RESEND_SEND_URL = 'https://api.resend.com/emails';
 const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email';
 const DEFAULT_FROM_EMAIL = 'noreply@openathlete.org';
@@ -105,6 +107,8 @@ export class EmailTransportService {
    * @throws when the provider rejects the email.
    */
   async send(email: OutgoingEmail): Promise<boolean> {
+    // Whatever asks for it, a demo athlete is no one to write to
+    if (isDemoEmail(email.to)) return false;
     if (this.kind === 'resend') {
       await this.sendWithResend(email);
       return true;

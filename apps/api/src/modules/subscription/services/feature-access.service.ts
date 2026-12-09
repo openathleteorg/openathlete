@@ -426,6 +426,19 @@ export class FeatureAccessService {
         automatic: true,
       });
     }
+    await this.startCoachToolsPreview(userId, 'athlete');
+  }
+
+  /** The coach tools preview, at the coach's first athlete (real or demo) */
+  async startCoachToolsPreview(
+    userId: number,
+    source: 'athlete' | 'demo',
+  ): Promise<void> {
+    if (await this.subscriptionService.startCoachToolsPreview(userId)) {
+      await this.analytics?.capture(userId, 'coach_tools_preview_started', {
+        source,
+      });
+    }
   }
 }
 

@@ -33,6 +33,13 @@ export const accountFixtureSql = [
   `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1002, 2001, ${now}), (1001, 2002, ${now})`,
   `INSERT INTO coach_invitation (email, coach_user_id, athlete_user_id, updated_at) VALUES ('athlete@example.com', 1002, 1001, ${now}), ('coach@example.com', 1001, 1002, ${now})`,
   `INSERT INTO athlete_invitation (email, user_id, updated_at) VALUES ('friend@example.com', 1001, ${now})`,
+
+  // A demo athlete the deleted user added from their coach dashboard
+  `INSERT INTO "user" (user_id, email, password, first_name, last_name, demo_owner_id, updated_at) VALUES (1009, 'demo-fixture@demo.invalid', '', 'Alex', '(demo)', 1001, ${now})`,
+  `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (2009, 1009, ${now})`,
+  `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1001, 2009, ${now})`,
+  `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, updated_at) VALUES (3997, '2026-01-07', '2026-01-07', 'Demo run', 'TRAINING', 2009, ${now})`,
+  `INSERT INTO event_training (event_training_id, event_id, sport) VALUES (3197, 3997, 'RUNNING')`,
   `INSERT INTO token (token, user_id, type, updated_at) VALUES ('reset', 1001, 'PASSWORD_RESET', ${now})`,
   `INSERT INTO subscription (plan, user_id, updated_at) VALUES ('SUPPORTER', 1001, ${now})`,
   `INSERT INTO supporter_payment (stripe_checkout_session_id, stripe_payment_intent_id, amount_cents, currency, months, user_id) VALUES ('cs_deleted', 'pi_deleted', 5000, 'eur', 12, 1001)`,

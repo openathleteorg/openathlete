@@ -213,6 +213,13 @@ export const COACH_TRIAL_ENTITLEMENTS: OfferEntitlements = {
   raceAnalysis: false,
 };
 
+/**
+ * Days of the coach tools preview: given once, at a coach's first athlete,
+ * to someone who never had the coach tools. It gives the coach tools only,
+ * not the Coach trial's athletes, and leaves that trial to take later.
+ */
+export const COACH_TOOLS_PREVIEW_DAYS = 30;
+
 export interface SubscriberRights {
   /** The offer paid for and running; FREE otherwise */
   offer: Offer;
@@ -225,6 +232,8 @@ export interface SubscriberRights {
   legacyCoaching?: boolean;
   /** A Coach trial is running */
   coachTrial?: boolean;
+  /** The coach tools preview is running */
+  coachToolsPreview?: boolean;
 }
 
 /**
@@ -237,6 +246,7 @@ export function effectiveEntitlements({
   isFounder = false,
   legacyCoaching = false,
   coachTrial = false,
+  coachToolsPreview = false,
 }: SubscriberRights): OfferEntitlements {
   let rights = entitlementsOf(offer, isFounder);
   // Kept by a subscription that runs, never by a free account, and whatever
@@ -256,6 +266,7 @@ export function effectiveEntitlements({
       coachTools: rights.coachTools || trial.coachTools,
     };
   }
+  if (coachToolsPreview) rights = { ...rights, coachTools: true };
   return rights;
 }
 
