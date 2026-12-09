@@ -391,7 +391,8 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
                 // Stored by date, without a time
                 date: value.date.toISOString().slice(0, 10),
                 value: value.value,
-                ...(value.notes && { notes: value.notes }),
+                // Free text that could carry symptoms
+                ...(!ctx.healthFree && value.notes && { notes: value.notes }),
                 // Garmin's attribution, which its data keeps through an API
                 ...(value.source === 'GARMIN' && {
                   source: 'Garmin',

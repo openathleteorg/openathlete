@@ -9,6 +9,7 @@ import { Faq, type FaqEntry } from '@/components/site/faq';
 import { Container, Section } from '@/components/site/layout-primitives';
 import { Reveal } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
+import { resolveLearnLink } from '@/lib/learn';
 import { signupUrl } from '@/lib/links';
 import { m } from '@/paraglide/messages';
 import {
@@ -46,6 +47,8 @@ export function ToolPage({
 }) {
   const url = localizedUrl(locale, `/tools/${slug}`);
   const placement = `tools_${slug.replace(/-/g, '_')}`;
+  const tool = TOOLS.find((t) => t.slug === slug)!;
+  const related = tool.related.map((href) => resolveLearnLink(href, locale));
   return (
     <>
       <WebApplicationStructuredData
@@ -82,7 +85,32 @@ export function ToolPage({
       </section>
 
       <section className="pb-16 sm:pb-24">
-        <Container>{calculator}</Container>
+        <Container>
+          {calculator}
+          {/* Right under the result: lower down, almost nobody clicked */}
+          <div className="mt-8 flex flex-col gap-5 rounded-2xl border border-border bg-paper p-6 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+            <div className="max-w-2xl">
+              <p className="kicker text-muted-foreground">
+                {m.tools_next_kicker()}
+              </p>
+              <p className="mt-2 text-[1.15rem] font-semibold text-ink">
+                {tool.next()}
+              </p>
+              <p className="mt-2 text-[0.95rem] leading-relaxed text-muted-foreground">
+                {m.tools_next_body()}
+              </p>
+            </div>
+            <TrackedLink
+              href={signupUrl(`${placement}_result`)}
+              event="cta_clicked"
+              properties={{ placement: `${placement}_result`, cta: 'signup' }}
+              className={buttonStyles({ size: 'md', className: 'shrink-0' })}
+            >
+              {m.tools_common_watch_cta()}
+              <ArrowRight />
+            </TrackedLink>
+          </div>
+        </Container>
       </section>
 
       <Section tone="paper" className="!py-16 sm:!py-24">
@@ -96,6 +124,26 @@ export function ToolPage({
                 {method}
               </div>
               {extra}
+              {related.length > 0 && (
+                <div className="mt-10">
+                  <h3 className="text-[1.15rem] font-semibold text-ink">
+                    {m.tools_links_title()}
+                  </h3>
+                  <ul className="mt-4 space-y-2.5">
+                    {related.map((link) => (
+                      <li key={link.href}>
+                        <Link
+                          href={localePath(locale, link.href)}
+                          className="group inline-flex items-center gap-2 text-[0.98rem] font-medium text-ink underline decoration-border underline-offset-4 transition-colors hover:decoration-ink"
+                        >
+                          {link.label}
+                          <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </Reveal>
             <Reveal delay={0.1}>
               <div className="rounded-2xl border border-border bg-white p-7 shadow-[0_20px_40px_-30px_rgb(5_12_52/0.35)]">

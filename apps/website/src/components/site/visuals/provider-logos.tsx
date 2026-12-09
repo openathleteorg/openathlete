@@ -3,7 +3,7 @@ import Image from 'next/image';
 
 import { PROVIDERS } from '../providers';
 
-/** The five services in a row, all drawn at the same cap height. */
+/** The connected services in a row, all drawn at the same cap height. */
 export function ProviderLogos({
   className,
   height = 22,

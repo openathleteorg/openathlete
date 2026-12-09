@@ -11,35 +11,41 @@ PODS:
     - PromisesObjC (~> 2.4)
     - PromisesSwift (~> 2.4)
     - RecaptchaInterop (~> 101.0)
-  - Capacitor (8.5.3):
+  - Capacitor (8.6.2):
     - CapacitorCordova
   - CapacitorApp (8.1.2):
     - Capacitor
   - CapacitorBrowser (8.0.5):
     - Capacitor
+  - CapacitorCommunityBluetoothLe (8.4.0):
+    - Capacitor
+  - CapacitorCommunityKeepAwake (8.0.1):
+    - Capacitor
   - CapacitorCommunitySafeArea (8.0.1):
     - Capacitor
-  - CapacitorCordova (8.5.3)
-  - CapacitorFirebaseAuthentication (8.5.2):
+  - CapacitorCordova (8.6.2)
+  - CapacitorFirebaseAuthentication (8.6.0):
     - Capacitor
-    - CapacitorFirebaseAuthentication/Lite (= 8.5.2)
+    - CapacitorFirebaseAuthentication/Lite (= 8.6.0)
     - FirebaseAuth (~> 12.7)
-  - CapacitorFirebaseAuthentication/Google (8.5.2):
+  - CapacitorFirebaseAuthentication/Google (8.6.0):
     - Capacitor
     - FirebaseAuth (~> 12.7)
     - GoogleSignIn (~> 9.0)
-  - CapacitorFirebaseAuthentication/Lite (8.5.2):
+  - CapacitorFirebaseAuthentication/Lite (8.6.0):
     - Capacitor
     - FirebaseAuth (~> 12.7)
   - CapacitorHaptics (8.0.2):
     - Capacitor
   - CapacitorPushNotifications (8.1.3):
     - Capacitor
+  - CapacitorScreenOrientation (8.0.2):
+    - Capacitor
   - CapacitorStatusBar (8.0.4):
     - Capacitor
   - CapacitorVoiceRecorder (7.0.6):
     - Capacitor
-  - CapgoNativePurchases (8.9.6):
+  - CapgoNativePurchases (8.9.13):
     - Capacitor
   - Firebase/Core (12.8.0):
     - Firebase/CoreOnly
@@ -171,24 +177,27 @@ PODS:
     - nanopb/encode (= 3.30910.0)
   - nanopb/decode (3.30910.0)
   - nanopb/encode (3.30910.0)
-  - PromisesObjC (2.4.0)
-  - PromisesSwift (2.4.0):
-    - PromisesObjC (= 2.4.0)
+  - PromisesObjC (2.4.1)
+  - PromisesSwift (2.4.1):
+    - PromisesObjC (= 2.4.1)
   - RecaptchaInterop (101.0.0)
 
 DEPENDENCIES:
-  - "Capacitor (from `../../../../node_modules/.pnpm/@capacitor+ios@8.5.3_@capacitor+core@8.5.3/node_modules/@capacitor/ios`)"
-  - "CapacitorApp (from `../../../../node_modules/.pnpm/@capacitor+app@8.1.2_@capacitor+core@8.5.3/node_modules/@capacitor/app`)"
-  - "CapacitorBrowser (from `../../../../node_modules/.pnpm/@capacitor+browser@8.0.5_@capacitor+core@8.5.3/node_modules/@capacitor/browser`)"
-  - "CapacitorCommunitySafeArea (from `../../../../node_modules/.pnpm/@capacitor-community+safe-area@8.0.1_@capacitor+core@8.5.3/node_modules/@capacitor-community/safe-area`)"
-  - "CapacitorCordova (from `../../../../node_modules/.pnpm/@capacitor+ios@8.5.3_@capacitor+core@8.5.3/node_modules/@capacitor/ios`)"
-  - "CapacitorFirebaseAuthentication (from `../../../../node_modules/.pnpm/@capacitor-firebase+authentication@8.5.2_@capacitor+core@8.5.3_firebase@12.19.0/node_modules/@capacitor-firebase/authentication`)"
-  - "CapacitorFirebaseAuthentication/Google (from `../../../../node_modules/.pnpm/@capacitor-firebase+authentication@8.5.2_@capacitor+core@8.5.3_firebase@12.19.0/node_modules/@capacitor-firebase/authentication`)"
-  - "CapacitorHaptics (from `../../../../node_modules/.pnpm/@capacitor+haptics@8.0.2_@capacitor+core@8.5.3/node_modules/@capacitor/haptics`)"
-  - "CapacitorPushNotifications (from `../../../../node_modules/.pnpm/@capacitor+push-notifications@8.1.3_@capacitor+core@8.5.3/node_modules/@capacitor/push-notifications`)"
-  - "CapacitorStatusBar (from `../../../../node_modules/.pnpm/@capacitor+status-bar@8.0.4_@capacitor+core@8.5.3/node_modules/@capacitor/status-bar`)"
-  - "CapacitorVoiceRecorder (from `../../../../node_modules/.pnpm/capacitor-voice-recorder@7.0.6_@capacitor+core@8.5.3_@capacitor+filesystem@8.1.4_@capacitor+core@8.5.3_/node_modules/capacitor-voice-recorder`)"
-  - "CapgoNativePurchases (from `../../../../node_modules/.pnpm/@capgo+native-purchases@8.9.6_@capacitor+core@8.5.3/node_modules/@capgo/native-purchases`)"
+  - "Capacitor (from `../../../../node_modules/.pnpm/@capacitor+ios@8.6.2_@capacitor+core@8.6.2/node_modules/@capacitor/ios`)"
+  - "CapacitorApp (from `../../../../node_modules/.pnpm/@capacitor+app@8.1.2_@capacitor+core@8.6.2/node_modules/@capacitor/app`)"
+  - "CapacitorBrowser (from `../../../../node_modules/.pnpm/@capacitor+browser@8.0.5_@capacitor+core@8.6.2/node_modules/@capacitor/browser`)"
+  - "CapacitorCommunityBluetoothLe (from `../../../../node_modules/.pnpm/@capacitor-community+bluetooth-le@8.4.0_@capacitor+core@8.6.2/node_modules/@capacitor-community/bluetooth-le`)"
+  - "CapacitorCommunityKeepAwake (from `../../../../node_modules/.pnpm/@capacitor-community+keep-awake@8.0.1_@capacitor+core@8.6.2/node_modules/@capacitor-community/keep-awake`)"
+  - "CapacitorCommunitySafeArea (from `../../../../node_modules/.pnpm/@capacitor-community+safe-area@8.0.1_@capacitor+core@8.6.2/node_modules/@capacitor-community/safe-area`)"
+  - "CapacitorCordova (from `../../../../node_modules/.pnpm/@capacitor+ios@8.6.2_@capacitor+core@8.6.2/node_modules/@capacitor/ios`)"
+  - "CapacitorFirebaseAuthentication (from `../../../../node_modules/.pnpm/@capacitor-firebase+authentication@8.6.0_@capacitor+core@8.6.2_firebase@12.19.0/node_modules/@capacitor-firebase/authentication`)"
+  - "CapacitorFirebaseAuthentication/Google (from `../../../../node_modules/.pnpm/@capacitor-firebase+authentication@8.6.0_@capacitor+core@8.6.2_firebase@12.19.0/node_modules/@capacitor-firebase/authentication`)"
+  - "CapacitorHaptics (from `../../../../node_modules/.pnpm/@capacitor+haptics@8.0.2_@capacitor+core@8.6.2/node_modules/@capacitor/haptics`)"
+  - "CapacitorPushNotifications (from `../../../../node_modules/.pnpm/@capacitor+push-notifications@8.1.3_@capacitor+core@8.6.2/node_modules/@capacitor/push-notifications`)"
+  - "CapacitorScreenOrientation (from `../../../../node_modules/.pnpm/@capacitor+screen-orientation@8.0.2_@capacitor+core@8.6.2/node_modules/@capacitor/screen-orientation`)"
+  - "CapacitorStatusBar (from `../../../../node_modules/.pnpm/@capacitor+status-bar@8.0.4_@capacitor+core@8.6.2/node_modules/@capacitor/status-bar`)"
+  - "CapacitorVoiceRecorder (from `../../../../node_modules/.pnpm/capacitor-voice-recorder@7.0.6_@capacitor+core@8.6.2_@capacitor+filesystem@8.1.4_@capacitor+core@8.6.2_/node_modules/capacitor-voice-recorder`)"
+  - "CapgoNativePurchases (from `../../../../node_modules/.pnpm/@capgo+native-purchases@8.9.13_@capacitor+core@8.6.2/node_modules/@capgo/native-purchases`)"
   - Firebase/Core (~> 12.7)
   - Firebase/Messaging (~> 12.7)
 
@@ -220,42 +229,51 @@ SPEC REPOS:
 
 EXTERNAL SOURCES:
   Capacitor:
-    :path: "../../../../node_modules/.pnpm/@capacitor+ios@8.5.3_@capacitor+core@8.5.3/node_modules/@capacitor/ios"
+    :path: "../../../../node_modules/.pnpm/@capacitor+ios@8.6.2_@capacitor+core@8.6.2/node_modules/@capacitor/ios"
   CapacitorApp:
-    :path: "../../../../node_modules/.pnpm/@capacitor+app@8.1.2_@capacitor+core@8.5.3/node_modules/@capacitor/app"
+    :path: "../../../../node_modules/.pnpm/@capacitor+app@8.1.2_@capacitor+core@8.6.2/node_modules/@capacitor/app"
   CapacitorBrowser:
-    :path: "../../../../node_modules/.pnpm/@capacitor+browser@8.0.5_@capacitor+core@8.5.3/node_modules/@capacitor/browser"
+    :path: "../../../../node_modules/.pnpm/@capacitor+browser@8.0.5_@capacitor+core@8.6.2/node_modules/@capacitor/browser"
+  CapacitorCommunityBluetoothLe:
+    :path: "../../../../node_modules/.pnpm/@capacitor-community+bluetooth-le@8.4.0_@capacitor+core@8.6.2/node_modules/@capacitor-community/bluetooth-le"
+  CapacitorCommunityKeepAwake:
+    :path: "../../../../node_modules/.pnpm/@capacitor-community+keep-awake@8.0.1_@capacitor+core@8.6.2/node_modules/@capacitor-community/keep-awake"
   CapacitorCommunitySafeArea:
-    :path: "../../../../node_modules/.pnpm/@capacitor-community+safe-area@8.0.1_@capacitor+core@8.5.3/node_modules/@capacitor-community/safe-area"
+    :path: "../../../../node_modules/.pnpm/@capacitor-community+safe-area@8.0.1_@capacitor+core@8.6.2/node_modules/@capacitor-community/safe-area"
   CapacitorCordova:
-    :path: "../../../../node_modules/.pnpm/@capacitor+ios@8.5.3_@capacitor+core@8.5.3/node_modules/@capacitor/ios"
+    :path: "../../../../node_modules/.pnpm/@capacitor+ios@8.6.2_@capacitor+core@8.6.2/node_modules/@capacitor/ios"
   CapacitorFirebaseAuthentication:
-    :path: "../../../../node_modules/.pnpm/@capacitor-firebase+authentication@8.5.2_@capacitor+core@8.5.3_firebase@12.19.0/node_modules/@capacitor-firebase/authentication"
+    :path: "../../../../node_modules/.pnpm/@capacitor-firebase+authentication@8.6.0_@capacitor+core@8.6.2_firebase@12.19.0/node_modules/@capacitor-firebase/authentication"
   CapacitorHaptics:
-    :path: "../../../../node_modules/.pnpm/@capacitor+haptics@8.0.2_@capacitor+core@8.5.3/node_modules/@capacitor/haptics"
+    :path: "../../../../node_modules/.pnpm/@capacitor+haptics@8.0.2_@capacitor+core@8.6.2/node_modules/@capacitor/haptics"
   CapacitorPushNotifications:
-    :path: "../../../../node_modules/.pnpm/@capacitor+push-notifications@8.1.3_@capacitor+core@8.5.3/node_modules/@capacitor/push-notifications"
+    :path: "../../../../node_modules/.pnpm/@capacitor+push-notifications@8.1.3_@capacitor+core@8.6.2/node_modules/@capacitor/push-notifications"
+  CapacitorScreenOrientation:
+    :path: "../../../../node_modules/.pnpm/@capacitor+screen-orientation@8.0.2_@capacitor+core@8.6.2/node_modules/@capacitor/screen-orientation"
   CapacitorStatusBar:
-    :path: "../../../../node_modules/.pnpm/@capacitor+status-bar@8.0.4_@capacitor+core@8.5.3/node_modules/@capacitor/status-bar"
+    :path: "../../../../node_modules/.pnpm/@capacitor+status-bar@8.0.4_@capacitor+core@8.6.2/node_modules/@capacitor/status-bar"
   CapacitorVoiceRecorder:
-    :path: "../../../../node_modules/.pnpm/capacitor-voice-recorder@7.0.6_@capacitor+core@8.5.3_@capacitor+filesystem@8.1.4_@capacitor+core@8.5.3_/node_modules/capacitor-voice-recorder"
+    :path: "../../../../node_modules/.pnpm/capacitor-voice-recorder@7.0.6_@capacitor+core@8.6.2_@capacitor+filesystem@8.1.4_@capacitor+core@8.6.2_/node_modules/capacitor-voice-recorder"
   CapgoNativePurchases:
-    :path: "../../../../node_modules/.pnpm/@capgo+native-purchases@8.9.6_@capacitor+core@8.5.3/node_modules/@capgo/native-purchases"
+    :path: "../../../../node_modules/.pnpm/@capgo+native-purchases@8.9.13_@capacitor+core@8.6.2/node_modules/@capgo/native-purchases"
 
 SPEC CHECKSUMS:
   AppAuth: ef4da5a3fc2e10b90c09a0a94a9baeaedc0341d5
   AppCheckCore: be8fce5469f68d7f6a29aa94b25f097409ff7fdc
-  Capacitor: 2f67eaeb8ed79909cd35b5e7439a5c2a9ca58e0f
+  Capacitor: 0a406b8a50b1ddcfe49fbc5795515918d5294708
   CapacitorApp: 7b7e43debe505bc61beedb83796aa1368c86078b
   CapacitorBrowser: f94f92654e92a97981bf346b3681af76527dace0
+  CapacitorCommunityBluetoothLe: 9d2c6c67072de3dae21e1ced58a79511e1ee580e
+  CapacitorCommunityKeepAwake: d41922812644562e94a79acaf7f41e6d9413af8c
   CapacitorCommunitySafeArea: 91738f4ae7f47d2d94e06e429e16fb73cd8fdc48
-  CapacitorCordova: 0b7326439c7a09fc5d20eced5e0dab986327a493
-  CapacitorFirebaseAuthentication: 826e1dae433819492daff947f3d674d1579a6ee7
+  CapacitorCordova: 8e68a712e47128cf5b97e88b9c2b406b9b956b22
+  CapacitorFirebaseAuthentication: 0d870395f25f75930d94c8c78e1dd90e20e67e1f
   CapacitorHaptics: 296f771ecd89c7a1bd92a7b6826a7d268e2e70f5
   CapacitorPushNotifications: a31b62e18764ab855537dfcdade1e6ecf5aba29f
+  CapacitorScreenOrientation: 0ccb98cbbfbb1dce509da837a3e35848128417ce
   CapacitorStatusBar: ff844df1f126da6c4fbc4028272425fa3a91e7e3
   CapacitorVoiceRecorder: 9158861be982f32d411769723a4d813d6ce46135
-  CapgoNativePurchases: d7a08ed3e94ba4408bb64b70fbb00adeb2266386
+  CapgoNativePurchases: 95a4775be8ea5ea987d8cae293cc232cc12c6d11
   Firebase: 9a58fdbc9d8655ed7b79a19cf9690bb007d3d46d
   FirebaseAnalytics: f20bbad8cb7f65d8a5eaefeb424ae8800a31bdfc
   FirebaseAppCheckInterop: ba3dc604a89815379e61ec2365101608d365cf7d
@@ -274,10 +292,10 @@ SPEC CHECKSUMS:
   GTMAppAuth: 217a876b249c3c585a54fd6f73e6b58c4f5c4238
   GTMSessionFetcher: 5aea5ba6bd522a239e236100971f10cb71b96ab6
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
-  PromisesObjC: f5707f49cb48b9636751c5b2e7d227e43fba9f47
-  PromisesSwift: 9d77319bbe72ebf6d872900551f7eeba9bce2851
+  PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
+  PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
 
-PODFILE CHECKSUM: 61a7885098a1bed6372ff97c68d720c736f2db0e
+PODFILE CHECKSUM: 733bcc7b0705abeb82506276670670628d2b83e8
 
 COCOAPODS: 1.17.0

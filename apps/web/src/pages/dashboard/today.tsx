@@ -43,6 +43,9 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldTodayCard } from '@/world/brand/world-today-card';
+import { isRideableSession, isWorldAvailable } from '@/world/can-ride';
 import {
   addDays,
   differenceInCalendarDays,
@@ -56,7 +59,7 @@ import { ChevronRight, Flag } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
-import { EVENT_TYPE, Event } from '@openathlete/shared';
+import { EVENT_TYPE, Event, TrainingEvent } from '@openathlete/shared';
 
 function eventDuration(event: Event) {
   if (event.type === EVENT_TYPE.ACTIVITY) return event.movingTime;
@@ -165,6 +168,7 @@ const List = ({ children }: { children: React.ReactNode }) => (
 
 /** What matters now: today's session, form, the week and the next race. */
 function TodayScreen() {
+  const world = useWorldEntry();
   const { data: me } = useGetMeQuery();
   const { data: athlete } = useGetMyAthleteQuery();
   const athleteId = athlete?.athleteId;
@@ -210,6 +214,15 @@ function TodayScreen() {
     (event) => !(isPlannedEvent(event) && event.relatedActivity),
   );
   const todayEvents = shown.filter((event) => isSameDay(event.startDate, now));
+  // Bike days, where the browser can reach a trainer: World is one tap away
+  const ride =
+    world.open && isWorldAvailable()
+      ? todayEvents.find(
+          (event): event is TrainingEvent =>
+            event.type === EVENT_TYPE.TRAINING &&
+            isRideableSession(event.sport, event.workout?.steps.length ?? 0),
+        )
+      : undefined;
   const coming = shown
     .filter(
       (event) =>
@@ -278,7 +291,13 @@ function TodayScreen() {
               <EventRow key={event.eventId} event={event} />
             ))}
           </List>
-        ) : (
+        ) : null}
+        {ride && (
+          <WorldTodayCard
+            session={{ eventId: ride.eventId, name: ride.name }}
+          />
+        )}
+        {!isPending && todayEvents.length === 0 && (
           <div className="rounded-2xl border bg-card px-4 py-5">
             <p className="font-medium">{m.today_rest_day()}</p>
             <p className="mt-0.5 text-sm text-muted-foreground">

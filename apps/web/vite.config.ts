@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+import { worldCapturePlugin } from './scripts/world-capture-plugin';
 import { APP_LOCALE_COOKIE } from './src/utils/locale-cookie';
 
 // Only the hosted builds have the key: the others ship no source map
@@ -86,6 +87,8 @@ export default defineConfig(async () => ({
     }),
     react(),
     tailwindcss(),
+    // The World explorer's captures, on the dev server only
+    worldCapturePlugin(),
     posthogApiKey &&
       (await import('@posthog/rollup-plugin')).default({
         personalApiKey: posthogApiKey,

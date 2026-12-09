@@ -1,9 +1,11 @@
 import { z } from 'zod';
 
 import { Prisma, SportType } from '@openathlete/database';
+import { isClubStaff } from '@openathlete/shared';
 
 import { zonedClock } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
+import { libraryWhere } from 'src/modules/core/helpers/template-library';
 
 import { ToolError, athleteIdInput, run } from '../context';
 import { localDate, localRange } from '../dates';
@@ -87,6 +89,12 @@ const templateSchema = calendarItemSchema()
   .extend({
     templateId: z.number(),
     folder: z.string().optional(),
+    club: z
+      .string()
+      .optional()
+      .describe(
+        "The club whose shared library holds it; omitted: the user's own",
+      ),
     workoutSteps: workoutOutputSchema.optional(),
   });
 
@@ -388,7 +396,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Workout library',
       description:
-        "The user's saved session templates, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
+        "The user's saved session templates, and those of the clubs they coach in, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
       inputSchema: {
         search: z.string().max(100).optional().describe('Part of the name'),
       },
@@ -397,15 +405,25 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     },
     ({ search }) =>
       run(templatesOutput, async () => {
+        // Club libraries are for their staff only (template-library.ts)
+        const clubIds = (ctx.user.clubMemberships ?? [])
+          .filter((member) => isClubStaff(member.role))
+          .map((member) => member.clubId);
         const templates = await prisma.eventTemplate.findMany({
           where: {
-            userId: ctx.user.userId,
-            clubId: null,
+            OR: [
+              libraryWhere(ctx.user.userId, null),
+              ...(clubIds.length ? [{ clubId: { in: clubIds } }] : []),
+            ],
             ...(search && {
               event: { name: { contains: search, mode: 'insensitive' } },
             }),
           },
-          include: { event: { include: CALENDAR_INCLUDE }, folder: true },
+          include: {
+            event: { include: CALENDAR_INCLUDE },
+            folder: true,
+            club: { select: { name: true } },
+          },
           orderBy: { event: { name: 'asc' } },
           take: 100,
         });
@@ -419,6 +437,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               ...toCalendarItem(template.event, 'UTC', '', zoneNames),
               templateId: template.eventTemplateId,
               ...(template.folder && { folder: template.folder.name }),
+              ...(template.club && { club: template.club.name }),
               ...(workoutSteps && { workoutSteps }),
             };
           }),

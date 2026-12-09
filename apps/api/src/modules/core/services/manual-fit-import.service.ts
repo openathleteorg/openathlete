@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { Athlete, Prisma } from '@openathlete/database';
+import { Athlete, ConnectorProvider, Prisma } from '@openathlete/database';
 import {
   CompressedActivityStream,
   SPORT_TYPE,
@@ -142,6 +142,35 @@ export class ManualFitImportService {
   }
 
   /**
+   * A workout the iOS app read from Apple Health, written as TCX on the
+   * phone. Saved under HealthKit's id, so sending it again changes nothing,
+   * and processed like an activity synced from a watch.
+   */
+  async importAppleHealth(
+    user: AuthUser,
+    file: ManualFitFile | undefined,
+    name: string,
+    sport: SPORT_TYPE,
+    workoutId: string,
+  ) {
+    const athlete = await this.ownAthlete(user);
+    this.checkFile(file, 'TCX');
+    let tcx: ReturnType<typeof prepareManualTcx>;
+    try {
+      tcx = prepareManualTcx(file.buffer, sport);
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException('TCX_INVALID');
+    }
+    return this.save(athlete, tcx, file, name, 'TCX', {
+      source: {
+        provider: 'APPLE_HEALTH',
+        externalId: `apple-health:${athlete.athleteId}:${workoutId.toLowerCase()}`,
+      },
+    });
+  }
+
+  /**
    * A recorded file brought by an import from another platform, for an
    * athlete the caller may already write to. Handled as history: no coach
    * notice, processed with the bulk priority. A multisport FIT becomes one
@@ -236,9 +265,14 @@ export class ManualFitImportService {
       history?: boolean;
       /** Which sport of a multisport file: each has an id of its own */
       part?: number;
+      /** A connector's own id, instead of the file's hash */
+      source?: { provider: ConnectorProvider; externalId: string };
     } = {},
   ) {
-    const externalId = `${format.toLowerCase()}-manual:${athlete.athleteId}:${createHash('sha256').update(file.buffer).digest('hex')}${options.part === undefined ? '' : `:${options.part}`}`;
+    const externalId =
+      options.source?.externalId ??
+      `${format.toLowerCase()}-manual:${athlete.athleteId}:${createHash('sha256').update(file.buffer).digest('hex')}${options.part === undefined ? '' : `:${options.part}`}`;
+    const provider = options.source?.provider ?? null;
     const findExisting = () =>
       this.prisma.eventActivity.findUnique({
         where: { externalId },
@@ -294,7 +328,7 @@ export class ManualFitImportService {
             (await this.duplicates.findDuplicate(
               athlete.athleteId,
               {
-                source: 'FILE',
+                source: provider ?? 'FILE',
                 startDate: fit.startDate,
                 endDate: fit.endDate,
                 movingTime: fit.activity.movingTime,
@@ -317,7 +351,7 @@ export class ManualFitImportService {
                     ? { description: options.description }
                     : {}),
                   externalId,
-                  provider: null,
+                  provider,
                   stream: fit.details
                     .stream as unknown as Prisma.InputJsonObject,
                   segments: { create: fit.details.segments },

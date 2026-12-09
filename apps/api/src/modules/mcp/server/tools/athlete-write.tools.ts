@@ -25,7 +25,7 @@ import {
   periodSchema,
   toPeriod,
 } from '../presenters';
-import { ToolRegistrar, registerTool } from './deps';
+import { ToolRegistrar, WRITE, registerTool } from './deps';
 
 const DEFAULT_NAMES: Record<PeriodKind, string> = {
   training: 'Training block',
@@ -81,13 +81,6 @@ const decimalToPace = (minutes: number) => {
   const seconds = Math.round(minutes * 60);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
-
-const WRITE = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: false,
-  openWorldHint: false,
-} as const;
 
 export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
@@ -290,7 +283,10 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
               type: metricTypeInput(ctx.healthFree),
               value: z.number().finite(),
               date: localDate().optional().describe('Default: today'),
-              notes: z.string().max(500).optional(),
+              // Free text that could carry symptoms: not in the health-free profile
+              ...(!ctx.healthFree && {
+                notes: z.string().max(500).optional(),
+              }),
             }),
           )
           .min(1)
@@ -333,7 +329,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
               value: entry.value,
               // Metrics are stored by date, without a time
               date: new Date(`${date}T00:00:00Z`),
-              ...(entry.notes && { notes: entry.notes }),
+              notes: (entry as { notes?: string }).notes || undefined,
             },
             scope.athleteId,
           );

@@ -22,9 +22,9 @@ export const vma: LearnTerm = {
     nl: 'VMA (maximale aerobe snelheid)',
   },
   title: {
-    en: 'VMA (maximal aerobic speed): definition, formula, example',
+    en: 'VMA in English: maximal aerobic speed (MAS)',
     fr: 'Qu’est-ce que la VMA\u00a0? Définition, calcul, exemple',
-    es: '¿Qué es la VAM? Definición, cálculo y ejemplo',
+    es: 'VAM o VMA: velocidad aeróbica máxima y cálculo',
     it: 'Cos’è la VAM? Definizione, calcolo, esempio',
     'pt-br': 'O que é VAM? Definição, cálculo e exemplo',
     de: 'VMA (max. aerobe Geschwindigkeit): Definition, Formel, Beispiel',
@@ -32,9 +32,9 @@ export const vma: LearnTerm = {
     nl: 'VMA (maximale aerobe snelheid): definitie, formule, voorbeeld',
   },
   description: {
-    en: 'VMA, maximal aerobic speed, is the slowest pace that reaches your VO2max. How to calculate it with a 6-minute test or a race, and train at % of VMA.',
+    en: 'VMA in English is maximal aerobic speed (MAS), close to vVO2max: the slowest pace that reaches your VO2max. Calculate it with a 6-minute test and train at % of VMA.',
     fr: 'La VMA est la vitesse à laquelle vous atteignez votre VO2max. Calcul de la VMA avec un test de 6 minutes ou une course, et entraînement en % de VMA.',
-    es: 'La VAM es la velocidad a la que alcanzas tu VO2max. Cómo calcularla con un test de 6 minutos o una carrera, y cómo entrenar en % de VAM.',
+    es: 'La VAM (VMA en francés, MAS en inglés) es la velocidad a la que alcanzas tu VO2max. Cómo calcularla con un test de 6 minutos y entrenar en % de VAM.',
     it: 'La VAM è la velocità a cui raggiungi il tuo VO2max. Come calcolarla con un test di 6 minuti o una gara, e come allenarti in % di VAM.',
     'pt-br':
       'A VAM é a velocidade em que você atinge o seu VO2máx. Como calcular com um teste de 6 minutos ou uma prova, e como treinar em % da VAM.',

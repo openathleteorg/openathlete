@@ -93,6 +93,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
             <Item href={p('/connect')}>{m.site_nav_integrations()}</Item>
             <Item href={p('/pricing')}>{m.site_nav_pricing()}</Item>
             <Item href={p('/mobile')}>{m.site_nav_mobile()}</Item>
+            <Item href={p('/world')}>{m.site_nav_world()}</Item>
           </Column>
 
           <Column title={m.site_footer_use_cases()}>

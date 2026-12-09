@@ -9,12 +9,15 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { usePushPermission } from '@/hooks/use-push-permission';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
-import { getPath } from '@/routes/paths';
+import { WORLD_PATH, getPath } from '@/routes/paths';
 import { SUPPORTED_LOCALES, getLocaleName } from '@/utils/locales';
 import {
   SETTINGS_TAB_ICONS,
   useSettingsTabs,
 } from '@/views/dashboard/settings-view/use-settings-tabs';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldPortal } from '@/world/brand/world-portal';
+import { isWorldAvailable } from '@/world/can-ride';
 import {
   Bell,
   ChevronRight,
@@ -126,6 +129,7 @@ function NotificationsRow() {
 
 /** The Me tab: who is signed in, and everything that is set up once. */
 function MeScreen() {
+  const world = useWorldEntry();
   const { user, logout } = useAuthContext();
   const roles = useUserRoles();
   const { space, setSpace } = useSpaceContext();
@@ -169,6 +173,14 @@ function MeScreen() {
             ))}
           </TabsList>
         </Tabs>
+      )}
+
+      {space === 'ATHLETE' && world.open && (
+        <WorldPortal
+          to={WORLD_PATH}
+          meta={m.world_portal_free_meta()}
+          available={isWorldAvailable()}
+        />
       )}
 
       <Group title={m.me_section_training()}>

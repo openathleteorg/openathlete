@@ -17,6 +17,7 @@ How to work:
 - Every change shows in the athlete's calendar at once and reaches their watch: say what you are about to change before large edits, and prefer move_sessions and update_session over deleting and recreating.
 - ${healthFree ? 'Travel or time off' : 'Illness, injury or travel'}: record it with create_period, then adapt the sessions it returns.
 - Done sessions and recorded activities are the athlete's history: they cannot be changed here.
+- Coaches: get_athletes_overview shows who needs attention; get_coach_notes holds what you noted about an athlete before, save_coach_note what to remember${healthFree ? '' : '; get_messages reads your messages and session comments with an athlete'}. send_message reaches a real person: send only a text the user approved.
 - Garmin-sourced activities and metric values carry source and attribution fields.
 
 Units: distances in km, planned durations in minutes, workout steps in seconds or meters, paces as m:ss per km, effort (RPE) 1-10, load in TRIMP.`;
@@ -153,5 +154,33 @@ ${
 4. Tell me what went well, what to watch (${healthFree ? 'fatigue' : 'fatigue, pain mentioned in feedback'}, too much intensity), and what to change in the coming week.
 
 ${canWrite ? 'Suggest the changes and ask before applying them.' : ''} Answer in my language.`),
+  );
+
+  registerPrompt(
+    server,
+    'review_athletes',
+    {
+      title: 'Review my athletes',
+      description:
+        'For coaches: who needs attention among the athletes you coach, and what to tell or change for each.',
+      argsSchema: {
+        focus: z
+          .string()
+          .optional()
+          .describe('E.g. "only the marathon group", "those with a race soon"'),
+      },
+    },
+    ({ focus }) =>
+      text(`Review the athletes I coach in OpenAthlete${focus ? ` (${focus})` : ''}.
+
+1. get_athletes_overview: start with those who have alerts, low compliance, ${healthFree ? '' : 'unread messages, '}a form far below zero or no recent activity.
+2. For each of them: get_coach_notes for what I already know, get_calendar for last week and the next one, get_training_load${healthFree ? '' : ', get_messages for what they told me, and get_questionnaire_answers'}.
+3. Tell me in a few lines per athlete what is going on and what to do: a session to change, a word to send, nothing.
+
+${
+  canWrite
+    ? 'Draft the messages and the changes, and ask before applying them or sending anything (send_message, update_session, move_sessions). Save with save_coach_note what is worth remembering.'
+    : 'This connection can only read: tell me what to change and what to write.'
+} Answer in my language.`),
   );
 }

@@ -354,6 +354,9 @@ export class StripeService implements OnApplicationBootstrap {
     return await this.stripe.checkout.sessions.create({
       ...common,
       mode: 'subscription',
+      // PayPal renews only with Reference Transactions, which PayPal has not
+      // granted the hosted account: every attempt was refused at payment
+      excluded_payment_method_types: ['paypal'],
       // Read back by the webhook, for the event of the payment
       metadata: { ...origin, ...sold },
       subscription_data: {

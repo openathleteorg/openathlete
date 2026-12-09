@@ -1,4 +1,6 @@
 import { shots } from '@/assets/screenshots';
+import { HeroExperiment } from '@/components/home/hero-experiment';
+import type { HomeHeroVariant } from '@/components/home/hero-variants';
 import { buttonStyles } from '@/components/site/button';
 import { Container } from '@/components/site/layout-primitives';
 import { TrackedLink } from '@/components/site/tracked-link';
@@ -10,7 +12,25 @@ import { type SupportedLocale, localePath } from '@/utils/locales';
 import { ArrowRight, Check } from 'lucide-react';
 import Link from 'next/link';
 
-export function HomeHero({ locale }: { locale: SupportedLocale }) {
+/** Headline and lead of each variant of the hero test (HOME_HERO_FLAG). */
+const COPY: Record<
+  HomeHeroVariant,
+  [() => string, () => string, () => string]
+> = {
+  control: [m.home_hero_title_1, m.home_hero_title_2, m.home_hero_lead],
+  b: [m.home_hero_b_title_1, m.home_hero_b_title_2, m.home_hero_b_lead],
+  c: [m.home_hero_c_title_1, m.home_hero_c_title_2, m.home_hero_c_lead],
+  d: [m.home_hero_d_title_1, m.home_hero_d_title_2, m.home_hero_d_lead],
+};
+
+export function HomeHero({
+  locale,
+  variant,
+}: {
+  locale: SupportedLocale;
+  variant: HomeHeroVariant;
+}) {
+  const [title1, title2, lead] = COPY[variant];
   return (
     <section className="relative -mt-[var(--header-height)] overflow-hidden pt-[calc(var(--header-height)+3.5rem)] sm:pt-[calc(var(--header-height)+5rem)]">
       {/* Aurora in the logo's colours, behind the headline and the screenshot */}
@@ -21,10 +41,11 @@ export function HomeHero({ locale }: { locale: SupportedLocale }) {
         <div className="absolute top-[22rem] right-[6%] h-[26rem] w-[26rem] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--coral)_20%,transparent),transparent)] blur-2xl" />
       </div>
 
+      <HeroExperiment variant={variant} />
       <Container className="relative">
         <div className="mx-auto max-w-5xl text-center">
           <Link
-            href={localePath(locale, '/connect/coros')}
+            href={localePath(locale, '/connect/apple-watch')}
             className="group inline-flex items-center gap-2 rounded-full border border-border bg-white/70 py-1 pr-3 pl-1 text-[0.82rem] text-ink/80 shadow-[0_1px_2px_rgb(5_12_52/0.05)] backdrop-blur transition-colors hover:border-ink/20"
           >
             <span className="rounded-full bg-ink px-2 py-0.5 font-mono text-[0.68rem] font-medium tracking-wide text-white">
@@ -36,11 +57,11 @@ export function HomeHero({ locale }: { locale: SupportedLocale }) {
 
           {/* No entrance animation: the headline is the largest paint */}
           <h1 className="display-1 mt-7">
-            {m.home_hero_title_1()}
+            {title1()}
             <br />
-            <span className="brand-gradient-text">{m.home_hero_title_2()}</span>
+            <span className="brand-gradient-text">{title2()}</span>
           </h1>
-          <p className="lead mx-auto mt-6 max-w-2xl">{m.home_hero_lead()}</p>
+          <p className="lead mx-auto mt-6 max-w-2xl">{lead()}</p>
 
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <TrackedLink

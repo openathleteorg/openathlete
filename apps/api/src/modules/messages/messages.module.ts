@@ -40,6 +40,6 @@ import { MessageService } from './services/message.service';
     MessageNotificationScheduler,
     MessageBroadcastService,
   ],
-  exports: [MessageThreadService, MessageService],
+  exports: [MessageThreadService, MessageService, EventCommentService],
 })
 export class MessagesModule {}

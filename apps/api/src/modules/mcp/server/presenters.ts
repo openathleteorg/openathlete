@@ -8,6 +8,7 @@ import {
 } from '@openathlete/database';
 import {
   SPORT_TYPE,
+  competitionLinksSchema,
   cycleColorName,
   getSportConfig,
   paceDistanceMeters,
@@ -123,6 +124,11 @@ export const calendarItemSchema = () =>
     estimatedLoad: optionalNumber().describe('Planned load (TRIMP)'),
     workout: z.string().optional().describe('Structured workout, in one line'),
     priority: z.enum(['A', 'B', 'C']).optional(),
+    location: z.string().optional().describe('Races: where it takes place'),
+    links: z
+      .array(z.object({ label: z.string(), url: z.string() }))
+      .optional()
+      .describe("Races: the race's pages (website, registration...)"),
     repeats: z
       .boolean()
       .optional()
@@ -254,6 +260,8 @@ export function toCalendarItem(
           ? summarizeWorkout(fromStoredWorkout(workoutSteps, zoneNames))
           : undefined,
         priority: event.competition?.priority ?? undefined,
+        location: event.competition?.locationName ?? undefined,
+        links: raceLinks(event.competition?.links),
         repeats: event.seriesId ? true : undefined,
         status: done ? 'done' : date < today ? 'missed' : 'planned',
         doneActivityId: done?.eventId,
@@ -399,8 +407,22 @@ export function toPeriod(
   };
 }
 
-/** Metrics that tell of pain or soreness: the Hooper index scores soreness */
-export const HEALTH_METRICS: string[] = ['HOOPER_INDEX'];
+/**
+ * Metrics that are medical rather than training data: the Hooper index
+ * scores soreness, blood pressure and blood oxygen are clinical readings,
+ * and a skin temperature deviation flags a fever
+ */
+export const HEALTH_METRICS: string[] = [
+  'HOOPER_INDEX',
+  'BLOOD_PRESSURE_SYSTOLIC',
+  'BLOOD_PRESSURE_DIASTOLIC',
+  'BLOOD_PRESSURE_PULSE',
+  'PULSE_OX_AVG',
+  'PULSE_OX_MIN',
+  'SLEEP_SPO2_AVG',
+  'SNAPSHOT_SPO2_AVG',
+  'SKIN_TEMP_DEVIATION',
+];
 
 /** The metric types an agent may name; without health data, not those */
 export const metricTypeInput = (healthFree: boolean) =>
@@ -409,3 +431,9 @@ export const metricTypeInput = (healthFree: boolean) =>
       (type) => !healthFree || !HEALTH_METRICS.includes(type),
     ) as [MetricType, ...MetricType[]],
   );
+
+/** A race's links as stored, none when empty or unreadable */
+function raceLinks(stored: Prisma.JsonValue | undefined) {
+  const links = competitionLinksSchema.safeParse(stored ?? []);
+  return links.success && links.data.length ? links.data : undefined;
+}
