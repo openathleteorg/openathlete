@@ -152,6 +152,7 @@ describe('planned workout ZWO', () => {
     );
     expect(result.xml).toContain('SteadyState');
     expect(result.xml).toContain('Power="0.35"');
+    expect(result.xml).toContain('30–40% FTP');
   });
   it('does not invent cadence or power for an RPE-only segment', () => {
     const result = workoutZwo(
@@ -201,9 +202,9 @@ describe('planned workout ZWO', () => {
           cue.getAttribute('message'),
         ),
       ).toEqual([
-        'Ride — 44.81–51.91% FTP',
+        'Ride — 44.81 → 51.91% FTP',
         'Ride — 51.91–65.03% FTP',
-        'Ride — 44.81–51.91% FTP',
+        'Ride — 51.91 → 44.81% FTP',
       ]);
       expect(JSON.stringify(e)).toBe(before);
     },

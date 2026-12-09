@@ -185,19 +185,23 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
             low = raw[0] / divisor,
             high = raw[1] / divisor;
           if (high > 5) return unsupported();
-          if (low !== high) {
-            hasRanges = true;
-            annotations.push(`${powerPercent(low)}–${powerPercent(high)}% FTP`);
-          }
-          if (
+          const ramp =
             options.ramps !== false &&
             low !== high &&
-            ['WARMUP', 'COOLDOWN'].includes(step.stepType)
-          ) {
+            ['WARMUP', 'COOLDOWN'].includes(step.stepType);
+          const start = step.stepType === 'COOLDOWN' ? high : low,
+            end = step.stepType === 'COOLDOWN' ? low : high;
+          if (low !== high) {
+            hasRanges = true;
+            annotations.push(
+              ramp
+                ? `${powerPercent(start)} → ${powerPercent(end)}% FTP`
+                : `${powerPercent(low)}–${powerPercent(high)}% FTP`,
+            );
+          }
+          if (ramp) {
             tag = step.stepType === 'WARMUP' ? 'Warmup' : 'Cooldown';
             // In ZWO these attributes mean start/end, including a decreasing cooldown.
-            const start = tag === 'Warmup' ? low : high,
-              end = tag === 'Warmup' ? high : low;
             attributes = ` PowerLow="${powerFraction(start)}" PowerHigh="${powerFraction(end)}"`;
           } else {
             tag = 'SteadyState';

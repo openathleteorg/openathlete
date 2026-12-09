@@ -60,3 +60,8 @@ Power attributes use FTP fractions with up to four decimal places (for example,
 `0.4481`); generated instruction percentages use up to two (`44.81% FTP`).
 This is the exporter's precision policy, retaining 0.01 percentage points of FTP;
 rounding applies to the exported file and leaves saved workout targets unchanged.
+
+Ramp instructions show start → end power, for example `51.91 → 44.81% FTP`
+for a cooldown. ZWO uses `PowerLow` for the start and `PowerHigh` for the end
+of a ramp, including descending cooldowns; see the
+[format reference example](https://github.com/h4l/zwift-workout-file-reference/blob/master/zwift_workout_file_tag_reference.md#fixed-power-workout).
