@@ -162,6 +162,52 @@ describe('planned workout ZWO', () => {
     expect(doc.querySelector('FreeRide')?.hasAttribute('Power')).toBe(false);
     expect(doc.querySelector('FreeRide')?.hasAttribute('Cadence')).toBe(false);
   });
+  it.each(['watts', 'fraction'] as const)(
+    'rounds %s targets to four fraction decimals and two percentage decimals',
+    (unit) => {
+      const target = (min: number, max: number) =>
+        unit === 'watts'
+          ? { targetType: 'POWER', targetMin: min, targetMax: max }
+          : power(min / 183, max / 183);
+      const e = event([
+        step({ stepType: 'WARMUP', targets: [target(82, 95)] }),
+        step({ orderIndex: 1, targets: [target(95, 119)] }),
+        step({
+          orderIndex: 2,
+          stepType: 'COOLDOWN',
+          targets: [target(82, 95)],
+        }),
+      ]);
+      const before = JSON.stringify(e);
+      const doc = parse(workoutZwo(e, { ftp: 183 }).xml);
+      expect(doc.querySelector('parsererror')).toBeNull();
+      expect(doc.querySelector('Warmup')?.getAttribute('PowerLow')).toBe(
+        '0.4481',
+      );
+      expect(doc.querySelector('Warmup')?.getAttribute('PowerHigh')).toBe(
+        '0.5191',
+      );
+      expect(doc.querySelector('SteadyState')?.getAttribute('Power')).toBe(
+        '0.5847',
+      );
+      expect(doc.querySelector('Cooldown')?.getAttribute('PowerLow')).toBe(
+        '0.5191',
+      );
+      expect(doc.querySelector('Cooldown')?.getAttribute('PowerHigh')).toBe(
+        '0.4481',
+      );
+      expect(
+        [...doc.querySelectorAll('textevent')].map((cue) =>
+          cue.getAttribute('message'),
+        ),
+      ).toEqual([
+        'Ride — 44.81–51.91% FTP',
+        'Ride — 51.91–65.03% FTP',
+        'Ride — 44.81–51.91% FTP',
+      ]);
+      expect(JSON.stringify(e)).toBe(before);
+    },
+  );
   it('requires measured FTP for watt targets and converts them to fractions', () => {
     const e = event([
       step({ targets: [{ targetType: 'POWER', targetValue: 100 }] }),

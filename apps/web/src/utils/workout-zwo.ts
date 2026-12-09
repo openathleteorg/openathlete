@@ -76,7 +76,11 @@ const bounds = (target: {
   if (max < min) return unsupported();
   return [min, max] as const;
 };
-const numeric = (value: number) => String(Number(value.toFixed(8)));
+const numeric = (value: number, decimals = 8) =>
+  String(Number(value.toFixed(decimals)));
+// Four fraction decimals retain 0.01 percentage points of FTP.
+const powerFraction = (value: number) => numeric(value, 4);
+const powerPercent = (value: number) => numeric(value * 100, 2);
 
 const MAX_ZWO_BLOCKS = 250;
 const MAX_ZWO_SECONDS = 6 * 3600;
@@ -183,9 +187,7 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
           if (high > 5) return unsupported();
           if (low !== high) {
             hasRanges = true;
-            annotations.push(
-              `${numeric(low * 100)}–${numeric(high * 100)}% FTP`,
-            );
+            annotations.push(`${powerPercent(low)}–${powerPercent(high)}% FTP`);
           }
           if (
             options.ramps !== false &&
@@ -196,10 +198,10 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
             // In ZWO these attributes mean start/end, including a decreasing cooldown.
             const start = tag === 'Warmup' ? low : high,
               end = tag === 'Warmup' ? high : low;
-            attributes = ` PowerLow="${numeric(start)}" PowerHigh="${numeric(end)}"`;
+            attributes = ` PowerLow="${powerFraction(start)}" PowerHigh="${powerFraction(end)}"`;
           } else {
             tag = 'SteadyState';
-            attributes = ` Power="${numeric((low + high) / 2)}"`;
+            attributes = ` Power="${powerFraction((low + high) / 2)}"`;
           }
         } else hasFreeRide = true;
         if (cadence[0]) {

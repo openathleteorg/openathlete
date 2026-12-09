@@ -55,3 +55,8 @@ A [synthetic six-minute sample](/examples/openathlete-recovery-demo.zwo) is
 available for import checks. It includes a warm-up, steady block, two repeated
 cadence/recovery pairs and a cool-down, with text cues and FTP-relative power.
 It contains no athlete data.
+
+Power attributes use FTP fractions with up to four decimal places (for example,
+`0.4481`); generated instruction percentages use up to two (`44.81% FTP`).
+This is the exporter's precision policy, retaining 0.01 percentage points of FTP;
+rounding applies to the exported file and leaves saved workout targets unchanged.
