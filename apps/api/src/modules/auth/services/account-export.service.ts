@@ -298,6 +298,7 @@ export class AccountExportService {
         garminPersonalConnection: {
           select: {
             activities: true,
+            metrics: true,
             automatic: true,
             status: true,
             lastSyncedAt: true,

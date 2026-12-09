@@ -48,3 +48,21 @@ export function useGarminPersonalStatus(userId: number) {
     },
   };
 }
+
+/** Shared with the dashboard observer, so leaving Settings does not stop a pull. */
+export function useGarminPersonalMetricsStatus(
+  userId: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: garminPersonalKeys.metricsStatus(userId),
+    queryFn: GarminPersonalAPI.metricsStatus,
+    enabled,
+    refetchOnMount: 'always',
+    refetchInterval: (query) =>
+      query.state.data?.recalculating ||
+      ['queued', 'running'].includes(query.state.data?.status ?? '')
+        ? 3000
+        : 60000,
+  });
+}

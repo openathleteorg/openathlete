@@ -1,0 +1,31 @@
+[
+  {
+    "date": "2000-01-01",
+    "charged": 64,
+    "drained": 60,
+    "startTimestampGMT": "ANONYMIZED",
+    "endTimestampGMT": "ANONYMIZED",
+    "startTimestampLocal": "ANONYMIZED",
+    "endTimestampLocal": "ANONYMIZED",
+    "bodyBatteryValuesArray": [
+      [
+        1,
+        1
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "bodyBatteryValueDescriptorDTOList": [
+      {
+        "bodyBatteryValueDescriptorIndex": 1,
+        "bodyBatteryValueDescriptorKey": "ANONYMIZED"
+      },
+      {
+        "bodyBatteryValueDescriptorIndex": 1,
+        "bodyBatteryValueDescriptorKey": "ANONYMIZED"
+      }
+    ]
+  }
+]
