@@ -7,11 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import {
-  CycleKind,
-  MetricType,
-  Event as PrismaEvent,
-} from '@openathlete/database';
+import { CycleKind, Event as PrismaEvent } from '@openathlete/database';
 import {
   PlanForAthletesDto,
   PlanForAthletesPreviewAthleteDto,
@@ -34,8 +30,12 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import {
+  copiedFrom,
+  missingTargetsException,
+  resolvePlacements,
+} from '../helpers/athlete-targets';
 import { requireLibraryItem } from '../helpers/template-library';
-import { remapZonesForAthlete, zoneTargetIds } from '../helpers/workout-zones';
 import { EventBulkService } from './event-bulk.service';
 import {
   SHIFTABLE_TYPES,
@@ -80,23 +80,6 @@ type TargetAthlete = {
   lastName: string;
   timeZone: string;
 };
-
-/** The metrics percentage targets refer to: "95% VMA" needs a VMA */
-function referencedMetrics(steps: WorkoutSteps | null): Set<string> {
-  const metrics = new Set<string>();
-  type Step = {
-    targets?: { metricType?: string | null }[] | null;
-    repeatBlock?: { childSteps?: Step[] | null } | null;
-  };
-  const visit = (step: Step) => {
-    for (const target of step.targets ?? []) {
-      if (target.metricType) metrics.add(target.metricType);
-    }
-    (step.repeatBlock?.childSteps ?? []).forEach(visit);
-  };
-  ((steps ?? []) as Step[]).forEach(visit);
-  return metrics;
-}
 
 /**
  * Plans the same sessions for several athletes at once: from a template, or
@@ -226,16 +209,37 @@ export class EventBatchService {
     };
   }
 
-  /** The workout of a session with the athlete's own zones */
-  private async stepsFor(slot: Slot, athleteId: number) {
-    const steps = stepsOf(slot.event);
-    if (!steps) return null;
-    return remapZonesForAthlete(
-      this.prisma,
-      athleteId,
-      slot.event.training?.sport,
-      steps,
+  /**
+   * Every session's workout resolved for every athlete, slot by slot, and
+   * what each athlete lacks for them. Preview and plan read the same answer.
+   */
+  private async resolveAll(slots: Slot[], athletes: TargetAthlete[]) {
+    const placements = athletes.flatMap((athlete) =>
+      slots.flatMap((slot) => {
+        const steps = stepsOf(slot.event);
+        if (!steps) return [];
+        return [
+          {
+            athleteId: athlete.athleteId,
+            sport: slot.event.training?.sport,
+            steps,
+            origin: copiedFrom(slot.event.athleteId),
+            slot,
+          },
+        ];
+      }),
     );
+    const { steps, missing } = await resolvePlacements(this.prisma, placements);
+    const resolved = new Map<Slot, Map<number, WorkoutSteps>>();
+    placements.forEach(({ slot, athleteId }, i) => {
+      const bySlot = resolved.get(slot) ?? new Map<number, WorkoutSteps>();
+      resolved.set(slot, bySlot.set(athleteId, steps[i]));
+    });
+    return {
+      stepsFor: (slot: Slot, athleteId: number) =>
+        resolved.get(slot)?.get(athleteId) ?? null,
+      missing,
+    };
   }
 
   async preview(
@@ -251,13 +255,7 @@ export class EventBatchService {
         slots.map((slot) => addDaysToDateKey(dto.date, slot.dayOffset)).sort(),
       ),
     ];
-    const metrics = new Set(
-      slots.flatMap((slot) => [...referencedMetrics(stepsOf(slot.event))]),
-    );
-    const zoneTargetCount = slots.reduce(
-      (count, slot) => count + zoneTargetIds(stepsOf(slot.event) ?? []).length,
-      0,
-    );
+    const { missing } = await this.resolveAll(slots, athletes);
 
     const rows: PlanForAthletesPreviewAthleteDto[] = [];
     for (const athlete of athletes) {
@@ -266,17 +264,7 @@ export class EventBatchService {
         addDaysToDateKey(dto.date, lastOffset + 1),
         athlete.timeZone,
       );
-      const [known, planned, periods] = await Promise.all([
-        metrics.size
-          ? this.prisma.athleteMetric.findMany({
-              where: {
-                athleteId: athlete.athleteId,
-                type: { in: [...metrics] as MetricType[] },
-              },
-              distinct: ['type'],
-              select: { type: true },
-            })
-          : [],
+      const [planned, periods] = await Promise.all([
         this.prisma.event.findMany({
           where: {
             athleteId: athlete.athleteId,
@@ -296,23 +284,16 @@ export class EventBatchService {
         }),
       ]);
 
-      let remappedZones = 0;
-      if (zoneTargetCount > 0) {
-        for (const slot of slots) {
-          remappedZones += zoneTargetIds(
-            (await this.stepsFor(slot, athlete.athleteId)) ?? [],
-          ).length;
-        }
-      }
-
+      const lacks = missing.get(athlete.athleteId) ?? [];
       const landing = new Set(dates);
-      const knownTypes = new Set<string>(known.map((metric) => metric.type));
       rows.push({
         athleteId: athlete.athleteId,
         firstName: athlete.firstName,
         lastName: athlete.lastName,
-        missingMetrics: [...metrics].filter((type) => !knownTypes.has(type)),
-        missingZones: remappedZones < zoneTargetCount,
+        missingMetrics: lacks.flatMap((item) =>
+          item.kind === 'metric' ? [item.metricType] : [],
+        ),
+        missingZones: lacks.some((item) => item.kind === 'zone'),
         sameDayEvents: planned.filter((event) =>
           landing.has(localClock(event.startDate, athlete.timeZone).date),
         ).length,
@@ -338,7 +319,9 @@ export class EventBatchService {
     const athletes = await this.loadAthletes(user, dto);
     const batchId = randomUUID();
 
-    // Zones are read before the transaction: the copies are written at once
+    // All or nothing: one athlete lacking a zone or a metric refuses the plan
+    const { stepsFor, missing } = await this.resolveAll(slots, athletes);
+    if (missing.size) throw await missingTargetsException(this.prisma, missing);
     const inputs = [];
     for (const athlete of athletes) {
       for (const slot of slots) {
@@ -346,7 +329,7 @@ export class EventBatchService {
           copyTo(slot.event, {
             athleteId: athlete.athleteId,
             ...this.datesFor(slot, athlete, dto),
-            steps: await this.stepsFor(slot, athlete.athleteId),
+            steps: stepsFor(slot, athlete.athleteId),
             // Another athlete, another load: estimated again below
             keepLoad: false,
             batchId,

@@ -430,24 +430,24 @@ export const registerCalendarWriteTools: ToolRegistrar = (
               custom,
               session.workoutSteps,
             );
+            const zones = await zoneProblems(
+              deps,
+              scope.athleteId,
+              session.workoutSteps,
+            );
             for (const message of [
               ...workoutProblems(session.workoutSteps ?? []),
-              ...(await zoneProblems(
-                deps,
-                scope.athleteId,
-                session.workoutSteps,
-              )),
+              ...zones,
               ...exercises.problems,
             ]) {
               problems.push(at(index, message).message);
             }
-            dtos.push(
-              toCreateDto(
-                { ...session, workoutSteps: exercises.workout },
-                scope,
-                index,
-              ),
+            const dto = toCreateDto(
+              { ...session, workoutSteps: exercises.workout },
+              scope,
+              index,
             );
+            dtos.push(dto);
           } catch (error) {
             if (!(error instanceof ToolError)) throw error;
             problems.push(error.message);

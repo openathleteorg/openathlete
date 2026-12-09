@@ -87,12 +87,14 @@ function StepBar({
   maxHeight,
   metrics,
   zones,
+  sport,
 }: {
   segment: StepSegment;
   maxHeight: number;
   metrics?: Record<string, { value: number }>;
   /** The zones of the workout's athlete, undefined while loading */
   zones?: TrainingZone[];
+  sport?: SPORT_TYPE;
 }) {
   const units = useUnits();
   const height = Math.max(
@@ -159,6 +161,7 @@ function StepBar({
                           zones,
                           zones ? m.workout_target_unknown_zone() : '…',
                           units.unitSystem,
+                          sport,
                         )}
                       </span>
                     ),
@@ -276,6 +279,7 @@ export function WorkoutGraph({
                   maxHeight={maxHeight}
                   metrics={metrics}
                   zones={athleteZones}
+                  sport={sport}
                 />
               </div>
             );

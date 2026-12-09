@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   EXERCISE_SIDE,
   METRIC_TYPE,
+  TRAINING_ZONE_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_REPEAT_KIND,
   WORKOUT_STEP_TYPE,
@@ -32,6 +33,18 @@ const repeatModeFields = {
   timeCapSeconds: z.number().int().min(30).max(14400).nullable().optional(),
 };
 
+/**
+ * The zone a ZONE target means, by type and name. `targetValue` holds the id
+ * of the session athlete's zone; the name finds the matching zone when the
+ * session is copied to another athlete.
+ */
+export const zoneReferenceSchema = z.object({
+  type: z.nativeEnum(TRAINING_ZONE_TYPE),
+  name: z.string().trim().min(1),
+});
+
+export type ZoneReference = z.infer<typeof zoneReferenceSchema>;
+
 export const workoutStepTargetSchema = z.object({
   workoutStepTargetId: z.number().optional(),
   targetType: z.nativeEnum(WORKOUT_TARGET_TYPE),
@@ -39,6 +52,7 @@ export const workoutStepTargetSchema = z.object({
   targetMax: z.number().nullable().optional(),
   targetValue: z.number().nullable().optional(),
   metricType: z.string().nullable().optional(),
+  zoneReference: zoneReferenceSchema.nullable().optional(),
   stepId: z.number().optional(),
   createdAt: z.coerce.date().optional(),
   updatedAt: z.coerce.date().optional(),

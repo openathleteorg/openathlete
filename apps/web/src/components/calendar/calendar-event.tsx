@@ -5,6 +5,7 @@ import {
   useUnsetRelatedActivityMutation,
 } from '@/api/event';
 import { useCreateEventTemplateMutation } from '@/api/event-template';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { useIsEventValidated } from '@/hooks/use-event-validation';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
@@ -290,6 +291,9 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
       posthog?.capture(AnalyticsEvent.event_duplicated, {
         event_type: duplicated.type,
       });
+    },
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
   const createEventTemplateMutation = useCreateEventTemplateMutation({

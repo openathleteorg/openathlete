@@ -2,9 +2,11 @@ import { useDeleteEventTemplateMutation } from '@/api/event-template';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
+import { templateNeedsEdit } from '@/utils/template-needs-edit';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
+  AlertTriangle,
   Edit,
   FileText,
   GripVertical,
@@ -127,6 +129,18 @@ export function DraggableTemplate({
         <span className="font-medium break-words min-w-0">
           {template.event?.name}
         </span>
+
+        {templateNeedsEdit(template) && (
+          <span
+            role="img"
+            aria-label={m.template_needs_edit()}
+            title={m.template_needs_edit()}
+            className="flex-shrink-0"
+            data-template-needs-edit
+          >
+            <AlertTriangle className="h-4 w-4 text-oa-warning" />
+          </span>
+        )}
 
         {!isCompact && (
           <>
