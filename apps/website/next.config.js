@@ -1,7 +1,17 @@
+import { fileURLToPath } from 'node:url';
+
+// The Docker image (apps/website/Dockerfile) runs the standalone server;
+// tracing from the monorepo root brings libs/shared along
+const standalone = process.env.NEXT_OUTPUT === 'standalone';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  ...(standalone && {
+    output: 'standalone',
+    outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
+  }),
   compress: true,
   // Lint and types are checked in CI: skipping them here saves build minutes
   // on Vercel's two cores
