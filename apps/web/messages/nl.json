@@ -3919,5 +3919,15 @@
   "apple_health_sync_now": "Nu synchroniseren",
   "apple_health_syncing": "Synchroniseren…",
   "apple_health_connected_help": "Nieuwe trainingen en waarden worden verstuurd telkens als je de app opent. Ontkoppelen stopt dit op deze iPhone en houdt wat al geïmporteerd is. Kies wat OpenAthlete mag lezen via Instellingen > Gezondheid > Gegevenstoegang en apparaten.",
-  "apple_health_name": "Apple Gezondheid"
+  "apple_health_name": "Apple Gezondheid",
+  "workout_zwo_title": "Fietstraining exporteren",
+  "workout_zwo_download": "ZWO downloaden",
+  "workout_zwo_ftp_notice": "De doelapp gebruikt zijn eigen FTP. Controleer of die overeenkomt met je fiets-FTP.",
+  "workout_zwo_ramps": "Opbouw en afbouw gebruiken bij warming-up en cooling-down",
+  "workout_zwo_ranges": "Constante vermogens- en cadansbereiken gebruiken het midden. De oorspronkelijke bereiken blijven in de instructies.",
+  "workout_zwo_notes": "Bloknotities en RPE worden als berichten aan het begin van elk blok opgenomen. De weergave hangt af van de doelapp.",
+  "workout_zwo_free_ride": "Blokken zonder vermogensdoel worden vrij fietsen, zonder automatische weerstandsregeling.",
+  "workout_zwo_ftp_missing": "Voeg je fiets-FTP toe bij Meetwaarden om doelen in watt te exporteren.",
+  "workout_zwo_limit": "De export is beperkt tot 250 uitgewerkte blokken en zes uur.",
+  "workout_zwo_unsupported": "Deze training bevat niet-ondersteunde doelen of tijden. Gebruik fietsblokken op tijd met vermogen, cadans of RPE."
 }

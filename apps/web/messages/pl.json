@@ -3919,5 +3919,15 @@
   "apple_health_sync_now": "Synchronizuj",
   "apple_health_syncing": "Synchronizacja…",
   "apple_health_connected_help": "Nowe treningi i wartości są wysyłane przy każdym otwarciu aplikacji. Rozłączenie zatrzymuje wysyłanie z tego iPhone'a, a zaimportowane dane zostają. Aby wybrać, co OpenAthlete może odczytywać, otwórz Ustawienia > Zdrowie > Dostęp do danych i urządzenia.",
-  "apple_health_name": "Zdrowie"
+  "apple_health_name": "Zdrowie",
+  "workout_zwo_title": "Eksportuj trening kolarski",
+  "workout_zwo_download": "Pobierz ZWO",
+  "workout_zwo_ftp_notice": "Aplikacja docelowa używa własnego FTP. Sprawdź, czy odpowiada on Twojemu FTP w kolarstwie.",
+  "workout_zwo_ramps": "Używaj ramp podczas rozgrzewki i schłodzenia",
+  "workout_zwo_ranges": "Stałe zakresy mocy i kadencji wykorzystują wartość środkową. Oryginalne zakresy pozostają w instrukcjach.",
+  "workout_zwo_notes": "Notatki i RPE są dołączane jako komunikaty na początku każdego bloku. Ich wyświetlanie zależy od aplikacji docelowej.",
+  "workout_zwo_free_ride": "Bloki bez celu mocy stają się jazdą swobodną, bez automatycznej regulacji oporu.",
+  "workout_zwo_ftp_missing": "Dodaj FTP kolarskie w Metrykach, aby eksportować cele w watach.",
+  "workout_zwo_limit": "Eksport jest ograniczony do 250 rozwiniętych bloków i sześciu godzin.",
+  "workout_zwo_unsupported": "Ten trening zawiera nieobsługiwane cele lub czasy. Użyj bloków kolarskich na czas z mocą, kadencją lub RPE."
 }

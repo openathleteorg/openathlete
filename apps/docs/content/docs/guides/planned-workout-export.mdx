@@ -1,0 +1,67 @@
+---
+title: Export a planned cycling workout
+---
+
+Open a saved cycling or virtual cycling session in the calendar and choose
+**Download ZWO**. Review the options, then download the file. Import it with the
+workout-file importer in ROUVY, Zwift or MyWhoosh. The file uses the receiving
+application's FTP; check that it matches the FTP you intended for the session.
+
+## What the file preserves
+
+- Timed blocks and repetitions, in the saved order.
+- FTP-relative power targets. Absolute watt targets require the athlete's cycling
+  FTP from Metrics; no population default is substituted.
+- Optional cadence. An unspecified cadence stays unspecified.
+- Step names, notes, original ranges and RPE as text messages at the start of each
+  block. Whether those messages appear depends on the receiving application.
+
+The exporter automatically allows at least 15 seconds to read each message,
+with extra time for longer text. It limits the display to the next cue or the end
+of the current block, including blocks shorter than 15 seconds. Messages at the
+same instant are combined before estimating reading time. Receiving applications
+may use their own display timing.
+
+The export options let you choose linear ramps for power ranges in warm-up and
+cool-down blocks. Otherwise, they use a constant midpoint. Sustained power and
+cadence ranges use their midpoint, with the original range retained in the text.
+Export does not edit the saved session.
+
+Blocks with no power target become free ride: they do not prescribe automatic
+trainer resistance. Their cadence and RPE instructions remain where supported.
+
+## Limits
+
+This first export supports time-based cycling blocks with power, cadence and RPE.
+It refuses unsupported heart-rate or zone-ID targets and distance/open durations,
+rather than silently converting them into a different session. It supports up to
+250 expanded blocks and six hours. If either limit is exceeded, the download
+button is disabled with a visible explanation. Saving the session is unaffected.
+Other unsupported targets are explained in the export dialog.
+
+ZWO export is available in the browser. It is separate from provider sync and from
+exporting a completed activity as FIT or GPX. ERG, MRC and planned-workout FIT export
+are not part of this increment.
+
+[Zwift documents a 250-block limit](https://support.zwift.com/en_us/-ryGOTVEPs)
+for custom workouts. ZWO files larger than 64 KB may remain available only on the
+computer used for import into Zwift, rather than syncing to other devices.
+
+ROUVY import has been verified with an exported recovery session. MyWhoosh accepts
+ZWO through its [web Workout Builder](https://workout.mywhoosh.com/); a real import
+and playback check of this exporter in MyWhoosh remains optional validation.
+
+A [synthetic six-minute sample](/examples/openathlete-recovery-demo.zwo) is
+available for import checks. It includes a warm-up, steady block, two repeated
+cadence/recovery pairs and a cool-down, with text cues and FTP-relative power.
+It contains no athlete data.
+
+Power attributes use FTP fractions with up to four decimal places (for example,
+`0.4481`); generated instruction percentages use up to two (`44.81% FTP`).
+This is the exporter's precision policy, retaining 0.01 percentage points of FTP;
+rounding applies to the exported file and leaves saved workout targets unchanged.
+
+Ramp instructions show start → end power, for example `51.91 → 44.81% FTP`
+for a cooldown. ZWO uses `PowerLow` for the start and `PowerHigh` for the end
+of a ramp, including descending cooldowns; see the
+[format reference example](https://github.com/h4l/zwift-workout-file-reference/blob/master/zwift_workout_file_tag_reference.md#fixed-power-workout).

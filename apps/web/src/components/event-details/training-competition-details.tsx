@@ -42,6 +42,7 @@ import {
   isSameLocalDay,
 } from './activity-link-candidates';
 import { CompetitionInfo } from './competition-info';
+import { WorkoutZwoDownload } from './workout-zwo-download';
 
 interface P {
   event: CompetitionEvent | TrainingEvent;
@@ -100,6 +101,7 @@ export function TrainingCompetitionDetails({ event }: P) {
   return (
     <>
       <div className="space-y-4">
+        {isTraining && <WorkoutZwoDownload event={event} />}
         {rideable && world.open && (
           <WorldPortal
             to={worldPath(event.eventId)}

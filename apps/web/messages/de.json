@@ -3919,5 +3919,15 @@
   "apple_health_sync_now": "Jetzt synchronisieren",
   "apple_health_syncing": "Synchronisiere…",
   "apple_health_connected_help": "Neue Trainings und Werte werden bei jedem Öffnen der App übertragen. Trennen beendet das auf diesem iPhone, Importiertes bleibt erhalten. Was OpenAthlete lesen darf, wählst du unter Einstellungen > Health > Datenzugriff & Geräte.",
-  "apple_health_name": "Apple Health"
+  "apple_health_name": "Apple Health",
+  "workout_zwo_title": "Radtraining exportieren",
+  "workout_zwo_download": "ZWO herunterladen",
+  "workout_zwo_ftp_notice": "Die Ziel-App nutzt ihren eigenen FTP. Prüfe, ob er deinem Rad-FTP entspricht.",
+  "workout_zwo_ramps": "Rampen beim Aufwärmen und Abkühlen verwenden",
+  "workout_zwo_ranges": "Konstante Leistungs- und Trittfrequenzbereiche verwenden den Mittelwert. Die ursprünglichen Bereiche bleiben in den Anweisungen.",
+  "workout_zwo_notes": "Abschnittsnotizen und RPE erscheinen als Nachrichten zu Beginn jedes Blocks. Die Anzeige hängt von der Ziel-App ab.",
+  "workout_zwo_free_ride": "Blöcke ohne Leistungsvorgabe werden zu freiem Fahren ohne automatische Widerstandssteuerung.",
+  "workout_zwo_ftp_missing": "Trage deinen Rad-FTP unter Messwerte ein, um Wattvorgaben zu exportieren.",
+  "workout_zwo_limit": "Der Export ist auf 250 aufgelöste Blöcke und sechs Stunden begrenzt.",
+  "workout_zwo_unsupported": "Dieses Training enthält nicht unterstützte Ziele oder Dauern. Verwende zeitbasierte Radblöcke mit Leistung, Trittfrequenz oder RPE."
 }

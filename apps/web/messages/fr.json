@@ -3919,5 +3919,15 @@
   "apple_health_sync_now": "Synchroniser",
   "apple_health_syncing": "Synchronisation…",
   "apple_health_connected_help": "Les nouvelles séances et valeurs sont envoyées à chaque ouverture de l'app. Déconnecter arrête l'envoi depuis cet iPhone et garde ce qui a été importé. Pour choisir ce qu'OpenAthlete peut lire, ouvrez Réglages > Santé > Accès aux données et appareils.",
-  "apple_health_name": "Apple Santé"
+  "apple_health_name": "Apple Santé",
+  "workout_zwo_title": "Exporter la séance de vélo",
+  "workout_zwo_download": "Télécharger ZWO",
+  "workout_zwo_ftp_notice": "L’application cible utilise son propre FTP. Vérifiez qu’il correspond à votre FTP cycliste.",
+  "workout_zwo_ramps": "Utiliser des rampes pour l’échauffement et le retour au calme",
+  "workout_zwo_ranges": "Les plages constantes de puissance et de cadence utilisent leur valeur médiane. Les plages originales restent dans les consignes.",
+  "workout_zwo_notes": "Les notes et le RPE sont inclus comme messages au début de chaque bloc. Leur affichage dépend de l’application cible.",
+  "workout_zwo_free_ride": "Les blocs sans puissance deviennent du pédalage libre, sans contrôle automatique de la résistance.",
+  "workout_zwo_ftp_missing": "Ajoutez votre FTP cycliste dans Mesures pour exporter des objectifs en watts.",
+  "workout_zwo_limit": "L’export est limité à 250 blocs développés et six heures.",
+  "workout_zwo_unsupported": "Cette séance contient des objectifs ou durées non pris en charge. Utilisez des blocs cyclistes chronométrés avec puissance, cadence ou RPE."
 }
