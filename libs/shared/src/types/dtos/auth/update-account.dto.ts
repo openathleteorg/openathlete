@@ -42,6 +42,8 @@ export const updateAccountDtoSchema = trainingProfileSchema.extend({
   supporterNudgeSeen: z.literal(true).optional(),
   /** The user closed the support campaign's banner: the server dates it */
   supportCampaignDismissed: z.literal(true).optional(),
+  /** The user closed or followed the support card: the server dates it */
+  supporterValueCardDismissed: z.literal(true).optional(),
   /** The app just showed the support campaign's letter: the server dates it */
   supportLetterSeen: z.literal(true).optional(),
   /** The athlete just opened their year review: the server dates it */

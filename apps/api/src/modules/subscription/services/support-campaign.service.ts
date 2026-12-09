@@ -6,6 +6,7 @@ import {
   SUPPORT_LETTER_MIN_ACCOUNT_AGE_DAYS,
   SupportCampaignDto,
   SupportCampaignWindow,
+  SupporterValueCardDto,
   owedSupportLetter,
   showsSupportCampaignBanner,
   supportCampaignPhase,
@@ -20,6 +21,10 @@ import { supportLetterDelivery } from 'src/modules/notification/lifecycle/suppor
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { StripeService } from './stripe.service';
 import { SubscriptionService } from './subscription.service';
+import {
+  pendingValueMoment,
+  valueMomentsReachedAt,
+} from './supporter-value-moment';
 import { TransparencyService } from './transparency.service';
 
 /** The year of a campaign: the one its letter is dated, and sent once in */
@@ -126,6 +131,47 @@ export class SupportCampaignService implements OnApplicationBootstrap {
           }
         : null,
     };
+  }
+
+  /**
+   * The support card after a moment of value, for this user at `now`: on
+   * an instance that sells subscriptions, never during a campaign (in the
+   * user's time zone) nor to someone with Supporter rights.
+   */
+  async valueCardFor(
+    userId: number,
+    now = new Date(),
+  ): Promise<SupporterValueCardDto | null> {
+    if (!this.stripeService.billingEnabled) return null;
+    const user = await this.prisma.user.findUnique({
+      where: { userId },
+      select: { timeZone: true, createdAt: true, supporterValueCardAt: true },
+    });
+    if (!user) return null;
+    const today = zonedClock(now, validTimeZone(user.timeZone)).date;
+    if (supportCampaignPhase(this.window(), today)) return null;
+
+    const subscription =
+      await this.subscriptionService.getOrCreateSubscription(userId);
+    if (
+      this.subscriptionService.entitlements(subscription, now).supporterPerks
+    ) {
+      return null;
+    }
+
+    const moment = pendingValueMoment({
+      now,
+      lastCardAt: user.supporterValueCardAt,
+      reachedAt: await valueMomentsReachedAt(
+        this.prisma,
+        userId,
+        user.createdAt,
+        now,
+      ),
+    });
+    return moment
+      ? { moment, coveragePercent: await this.coveragePercent() }
+      : null;
   }
 
   /** Activities of the user since 1 January (UTC) of the year of `today` */

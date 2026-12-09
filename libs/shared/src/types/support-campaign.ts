@@ -167,3 +167,24 @@ export const supportCampaignDtoSchema = z.object({
 });
 
 export type SupportCampaignDto = z.infer<typeof supportCampaignDtoSchema>;
+
+/**
+ * Moments the app proved useful, when a non-Supporter is shown one support
+ * card outside of a campaign: the history came in, the 10th session went to
+ * the watch, a month of regular training.
+ */
+export const supporterValueMomentSchema = z.enum([
+  'import_done',
+  'watch_sessions_10',
+  'active_30d',
+]);
+export type SupporterValueMoment = z.infer<typeof supporterValueMomentSchema>;
+
+/** The support card the app shows, decided by the server */
+export const supporterValueCardDtoSchema = z.object({
+  moment: supporterValueMomentSchema,
+  /** As in the campaign: whole percent of the costs covered, or null */
+  coveragePercent: z.number().int().min(0).max(100).nullable(),
+});
+
+export type SupporterValueCardDto = z.infer<typeof supporterValueCardDtoSchema>;

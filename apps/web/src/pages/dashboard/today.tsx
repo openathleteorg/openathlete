@@ -25,6 +25,7 @@ import { PendingQuestionnaires } from '@/components/questionnaires/pending-quest
 import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { SupporterGoal } from '@/components/supporter/supporter-goal';
+import { SupporterValueCard } from '@/components/supporter/supporter-value-card';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { YearReviewButton } from '@/components/year-review/entry/year-review-button';
@@ -279,6 +280,7 @@ function TodayScreen() {
       </h2>
 
       <SupportCampaignBanner />
+      <SupporterValueCard />
       <PendingQuestionnaires />
       <YearReviewButton variant="card" />
 
