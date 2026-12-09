@@ -1,5 +1,6 @@
 import type { ModeledFtpDto } from '../types/dtos/core/records.dto';
 import { SPORT_TYPE } from '../types/misc/core/sport-type.enum';
+import { CYCLING_ANALYSIS_SPORTS } from './cycling-analysis';
 
 /** Days of activities an FTP is modelled from */
 export const FTP_MODEL_DAYS = 90;
@@ -11,8 +12,8 @@ export const FTP_MODEL_EFFORTS = [
 ] as const;
 
 /**
- * Sports whose power counts. E-bikes are left out: the motor's watts are
- * not the rider's.
+ * Sports whose power counts, using the shared analysis policy. Assisted
+ * power needs verified rider-power provenance before that policy expands.
  */
 export const FTP_MODEL_SPORTS = {
   running: [
@@ -20,12 +21,7 @@ export const FTP_MODEL_SPORTS = {
     SPORT_TYPE.TRAIL_RUNNING,
     SPORT_TYPE.VIRTUAL_RUN,
   ],
-  cycling: [
-    SPORT_TYPE.CYCLING,
-    SPORT_TYPE.GRAVEL_RIDE,
-    SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
-    SPORT_TYPE.VIRTUAL_RIDE,
-  ],
+  cycling: CYCLING_ANALYSIS_SPORTS.modeledFtp,
 } as const;
 
 export interface PowerEffort {

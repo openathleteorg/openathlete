@@ -1,6 +1,7 @@
 import type { BestRecordDto } from '../types/dtos/core/records.dto';
 import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
 import { SPORT_TYPE } from '../types/misc/core/sport-type.enum';
+import { supportsCyclingAnalysis } from './cycling-analysis';
 
 /** The hyperbolic model holds for efforts of a few minutes to about twenty */
 const MIN_EFFORT_SECONDS = 120;
@@ -9,12 +10,6 @@ const MIN_EFFORTS = 3;
 
 /** Two-sided 95% Student's t, by degrees of freedom */
 const T_95 = [12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23];
-
-const CYCLING = new Set([
-  SPORT_TYPE.CYCLING,
-  SPORT_TYPE.GRAVEL_RIDE,
-  SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
-]);
 
 export interface CriticalFit {
   kind: 'speed' | 'power';
@@ -42,7 +37,7 @@ export function criticalFit(
   const kind =
     sport === SPORT_TYPE.RUNNING
       ? 'speed'
-      : CYCLING.has(sport)
+      : supportsCyclingAnalysis(sport, 'criticalPower')
         ? 'power'
         : null;
   if (!kind) return null;

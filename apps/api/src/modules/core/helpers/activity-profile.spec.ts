@@ -95,3 +95,69 @@ describe('activityProfile', () => {
     );
   });
 });
+
+describe('cycling profile eligibility', () => {
+  it.each([
+    SPORT_TYPE.CYCLING,
+    SPORT_TYPE.GRAVEL_RIDE,
+    SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
+    SPORT_TYPE.VIRTUAL_RIDE,
+  ])('shares the same cycling profiles for %s', (sport) => {
+    const stream = steady(70, 6, 0.03);
+    stream.watts = stream.time!.map(() => 200);
+    stream.heartrate = stream.time!.map((t) => (t < 2100 ? 140 : 154));
+    const bins = activityProfile(stream, sport);
+    expect(bins).toEqual(activityProfile(stream, SPORT_TYPE.CYCLING));
+    expect(bins.find(({ kind }) => kind === 'POWER')).toMatchObject({
+      bin: 20,
+      value: expect.any(Number),
+    });
+    expect(bins.some(({ kind }) => kind === 'GRADE')).toBe(true);
+    expect(
+      bins.find(({ kind }) => kind === 'DRIFT_HEARTRATE')?.value,
+    ).toBeCloseTo(10, 0);
+  });
+
+  it('reads virtual power and pulse without GPS or route data', () => {
+    const stream = steady(70, 6);
+    delete stream.distance;
+    delete stream.altitude;
+    stream.watts = stream.time!.map(() => 200);
+    stream.heartrate = stream.time!.map(() => 140);
+    const bins = activityProfile(stream, SPORT_TYPE.VIRTUAL_RIDE);
+    expect(bins.map(({ kind }) => kind).sort()).toEqual([
+      'DRIFT_HEARTRATE',
+      'DRIFT_POWER',
+      'POWER',
+    ]);
+  });
+
+  it('keeps virtual HR and terrain when power is absent', () => {
+    const stream = steady(70, 6, 0.03);
+    stream.heartrate = stream.time!.map(() => 140);
+    const bins = activityProfile(stream, SPORT_TYPE.VIRTUAL_RIDE);
+    expect(bins.some(({ kind }) => kind === 'GRADE')).toBe(true);
+    expect(bins.some(({ kind }) => kind === 'DRIFT_HEARTRATE')).toBe(true);
+    expect(
+      bins.some(({ kind }) => kind === 'POWER' || kind === 'DRIFT_POWER'),
+    ).toBe(false);
+  });
+
+  it('does not invent a power/HR profile when HR is absent', () => {
+    const stream = steady(30, 6);
+    stream.watts = stream.time!.map(() => 200);
+    expect(activityProfile(stream, SPORT_TYPE.VIRTUAL_RIDE)).toEqual([]);
+  });
+
+  it.each([
+    SPORT_TYPE.E_BIKE_RIDE,
+    SPORT_TYPE.E_MOUNTAIN_BIKE_RIDE,
+    SPORT_TYPE.HANDCYCLE,
+    SPORT_TYPE.VELOMOBILE,
+  ])('keeps the current model eligibility unchanged for %s', (sport) => {
+    const stream = steady(70, 6, 0.03);
+    stream.watts = stream.time!.map(() => 200);
+    stream.heartrate = stream.time!.map(() => 140);
+    expect(activityProfile(stream, sport)).toEqual([]);
+  });
+});

@@ -3,6 +3,7 @@ import {
   ActivityStream,
   SPORT_TYPE,
   smoothAltitude,
+  supportsCyclingAnalysis,
 } from '@openathlete/shared';
 
 export interface ProfileBin {
@@ -13,11 +14,7 @@ export interface ProfileBin {
 }
 
 const RUNNING = new Set<string>([SPORT_TYPE.RUNNING, SPORT_TYPE.TRAIL_RUNNING]);
-const CYCLING = new Set<string>([
-  SPORT_TYPE.CYCLING,
-  SPORT_TYPE.GRAVEL_RIDE,
-  SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
-]);
+
 /** Sports where slope decides the pace, on top of running and cycling */
 const CLIMBING = new Set<string>([
   SPORT_TYPE.HIKING,
@@ -152,7 +149,7 @@ export function activityProfile(
 ): ProfileBin[] {
   const { time, gap, watts, heartrate } = stream;
   const running = RUNNING.has(sport);
-  const cycling = CYCLING.has(sport);
+  const cycling = supportsCyclingAnalysis(sport, 'profile');
   if (!running && !cycling && !CLIMBING.has(sport)) return [];
   const riding = cycling && !!watts?.some((value) => value > 0);
   return [

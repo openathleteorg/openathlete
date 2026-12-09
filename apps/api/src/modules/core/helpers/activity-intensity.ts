@@ -3,15 +3,11 @@ import {
   SPORT_TYPE,
   ZoneRange,
   aerobicDecoupling,
+  supportsCyclingAnalysis,
   timeInZones,
 } from '@openathlete/shared';
 
 const RUNNING = new Set<string>([SPORT_TYPE.RUNNING, SPORT_TYPE.TRAIL_RUNNING]);
-const CYCLING = new Set<string>([
-  SPORT_TYPE.CYCLING,
-  SPORT_TYPE.GRAVEL_RIDE,
-  SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
-]);
 
 export interface ActivityIntensity {
   /** Seconds below, between and above the thresholds; empty when unknown */
@@ -36,7 +32,7 @@ function output(
   stream: ActivityStream,
   sport: string,
 ): { values: number[]; perMinute: boolean } | null {
-  if (CYCLING.has(sport) && stream.watts?.length) {
+  if (supportsCyclingAnalysis(sport, 'intensity') && stream.watts?.length) {
     return { values: stream.watts, perMinute: false };
   }
   if (RUNNING.has(sport) && stream.gap?.length) {
@@ -59,24 +55,20 @@ export function activityIntensity(
 ): ActivityIntensity {
   const { heartrate, time } = stream;
   const none = { seconds: [], efficiencyFactor: null, decouplingPercent: null };
-  if (!heartrate?.length || !time?.length) return none;
-  const end = Math.min(heartrate.length, time.length) - 1;
-  if (end < 1) return none;
+  if (!time?.length) return none;
 
   const usePower =
-    CYCLING.has(sport) &&
+    supportsCyclingAnalysis(sport, 'intensity') &&
     !!stream.watts?.some((watts) => watts > 0) &&
     !!threeZoneSplit(powerZones.length);
+  const signal = usePower ? stream.watts : heartrate;
+  if (!signal?.length) return none;
+  const end = Math.min(signal.length, time.length) - 1;
+  if (end < 1) return none;
   const sorted = usePower ? powerZones : zones;
   const split = threeZoneSplit(sorted.length);
   const inZones = split
-    ? timeInZones(
-        usePower ? stream.watts! : heartrate,
-        time,
-        sorted,
-        [0, Math.min(end, (usePower ? stream.watts! : heartrate).length - 1)],
-        (value) => value <= 0,
-      )
+    ? timeInZones(signal, time, sorted, [0, end], (value) => value <= 0)
     : [];
   const seconds = split
     ? [
@@ -88,14 +80,18 @@ export function activityIntensity(
 
   const produced = output(stream, sport);
   const decoupling =
-    produced &&
-    aerobicDecoupling(
-      produced.values,
-      heartrate,
-      time,
-      [0, Math.min(end, produced.values.length - 1)],
-      (value) => value <= 0,
-    );
+    produced && heartrate?.length
+      ? aerobicDecoupling(
+          produced.values,
+          heartrate,
+          time,
+          [
+            0,
+            Math.min(time.length, heartrate.length, produced.values.length) - 1,
+          ],
+          (value) => value <= 0,
+        )
+      : null;
   return {
     seconds,
     efficiencyFactor: decoupling
