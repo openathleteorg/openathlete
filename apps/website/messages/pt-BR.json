@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Acima de {athletes} atletas, o preço é sob orçamento.",
   "organisation_sim_quote_cta": "Pedir um orçamento",
   "organisation_sim_cta": "Crie seu clube e mude para o Organisation",
-  "organisation_sim_vat": "Preços sem impostos. Na UE, informe seu número de IVA no pagamento: aplica-se a autoliquidação. O compromisso de 12 meses se renova por ano e pode ser encerrado no aniversário seguinte.",
+  "organisation_sim_vat": "Preços sem impostos: para uma estrutura na França, soma-se o IVA francês (20%); uma empresa de outro país da UE que informa seu número de IVA no pagamento fica em autoliquidação; sem IVA fora da UE. O compromisso de 12 meses se renova por ano e pode ser encerrado no aniversário seguinte.",
   "sustain_kicker": "Continuidade",
   "sustain_title": "Seu trabalho sobrevive a qualquer fornecedor",
   "sustain_lead": "Uma estrutura planeja para anos. Isto é o que protege seus dados, aconteça o que acontecer com o OpenAthlete.",

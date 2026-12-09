@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Über {athletes} Athleten gibt es den Preis auf Anfrage.",
   "organisation_sim_quote_cta": "Angebot anfragen",
   "organisation_sim_cta": "Erstelle deinen Club und wechsle dann zu Organisation",
-  "organisation_sim_vat": "Preise zzgl. MwSt. Innerhalb der EU gibst du beim Bezahlen deine USt-IdNr. an: Es gilt das Reverse-Charge-Verfahren. Die 12-monatige Laufzeit verlängert sich jährlich und endet auf Wunsch zum nächsten Jahrestag.",
+  "organisation_sim_vat": "Preise zzgl. MwSt.: Für eine Organisation in Frankreich kommt die französische MwSt. (20 %) hinzu; ein Unternehmen aus einem anderen EU-Land, das beim Bezahlen seine USt-IdNr. angibt, unterliegt dem Reverse-Charge-Verfahren; außerhalb der EU keine MwSt. Die 12-monatige Laufzeit verlängert sich jährlich und endet auf Wunsch zum nächsten Jahrestag.",
   "sustain_kicker": "Beständigkeit",
   "sustain_title": "Deine Arbeit überdauert jeden Anbieter",
   "sustain_lead": "Eine Organisation plant über Jahre. Das schützt ihre Daten, was auch immer mit OpenAthlete geschieht.",

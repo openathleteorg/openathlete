@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Oltre {athletes} atleti, il prezzo è su preventivo.",
   "organisation_sim_quote_cta": "Chiedi un preventivo",
   "organisation_sim_cta": "Crea il tuo club, poi passa a Organisation",
-  "organisation_sim_vat": "Prezzi IVA esclusa. Nell'UE inserisci la partita IVA al pagamento: si applica l'inversione contabile. L'impegno di 12 mesi si rinnova di anno in anno e si interrompe alla scadenza annuale successiva.",
+  "organisation_sim_vat": "Prezzi IVA esclusa: per una struttura in Francia si aggiunge l'IVA francese (20%); un'impresa di un altro paese dell'UE che inserisce la partita IVA al pagamento applica l'inversione contabile; nessuna IVA fuori dall'UE. L'impegno di 12 mesi si rinnova di anno in anno e si interrompe alla scadenza annuale successiva.",
   "sustain_kicker": "Continuità",
   "sustain_title": "Il tuo lavoro sopravvive a qualsiasi fornitore",
   "sustain_lead": "Una struttura pianifica su più anni. Ecco cosa protegge i suoi dati, qualunque cosa accada a OpenAthlete.",

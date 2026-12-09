@@ -78,11 +78,14 @@ export function OrganisationOffer({
   clubName,
   capacity,
   billing,
+  upgradeOnly = false,
 }: {
   clubId: number;
   clubName: string;
   capacity: Capacity;
   billing: Billing;
+  /** A full club: only a larger tier helps, not its billing */
+  upgradeOnly?: boolean;
 }) {
   const checkout = useClubPlanCheckoutMutation(clubId);
   const change = useChangeOrganisationMutation(clubId);
@@ -90,18 +93,31 @@ export function OrganisationOffer({
   const termsAtCheckout = Boolean(subscription?.termsAtCheckout);
   const current =
     capacity.plan === 'organisation' ? capacity.maxAthletes : null;
+  // What the plan paid online bills now, or will once a switch is applied
+  const currentBilling = billing.flexibleFrom
+    ? 'flexible'
+    : billing.organisationBilling;
   // A tier smaller than the club would leave it over its limit at once
-  const tiers = ORGANISATION_TIERS.filter(
-    (tier) =>
-      tier.maxAthletes >= capacity.athletes && tier.maxAthletes !== current,
+  const tiers = ORGANISATION_TIERS.filter((tier) =>
+    upgradeOnly
+      ? tier.maxAthletes >= capacity.athletes && tier.maxAthletes !== current
+      : tier.maxAthletes >= capacity.athletes || tier.maxAthletes === current,
   );
+  // A subscriber starts from their plan as it is, so changing only the
+  // billing takes one click; the full club's block offers the next tier
   const [maxAthletes, setMaxAthletes] = useState(
     () =>
+      (upgradeOnly ? undefined : (current ?? undefined)) ??
       tiers.find((tier) => current === null || tier.maxAthletes > current)
-        ?.maxAthletes ?? tiers[0]?.maxAthletes,
+        ?.maxAthletes ??
+      tiers[0]?.maxAthletes,
   );
-  const [period, setPeriod] = useState<OrganisationBilling>('monthly');
-  const [currency, setCurrency] = useState<OrganisationCurrency>('eur');
+  const [period, setPeriod] = useState<OrganisationBilling>(
+    () => currentBilling ?? 'monthly',
+  );
+  const [currency, setCurrency] = useState<OrganisationCurrency>(
+    () => billing.currency ?? 'eur',
+  );
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [termsMissing, setTermsMissing] = useState(false);
   const termsRef = useRef<HTMLButtonElement>(null);
@@ -125,6 +141,24 @@ export function OrganisationOffer({
   }
 
   const pending = checkout.isPending || change.isPending;
+  // Tier and billing change apart; the plan as it is has nothing to submit
+  const unchanged =
+    billing.online && tier.maxAthletes === current && period === currentBilling;
+  // Leaving a running commitment for flexible billing waits for its end
+  const commitmentEnd =
+    billing.commitmentEndsAt && new Date(billing.commitmentEndsAt) > new Date()
+      ? billing.commitmentEndsAt
+      : null;
+  const deferredTo =
+    billing.online &&
+    period === 'flexible' &&
+    currentBilling !== 'flexible' &&
+    commitmentEnd
+      ? new Date(commitmentEnd).toLocaleDateString(getLocale(), {
+          dateStyle: 'long',
+        })
+      : null;
+  const priceLabel = organisationPriceLabel(tier, period, currency);
   const terms = !termsAtCheckout && { acceptTerms: true as const };
 
   const buy = async () => {
@@ -180,7 +214,13 @@ export function OrganisationOffer({
                 key={option.maxAthletes}
                 value={String(option.maxAthletes)}
               >
-                {m.organisation_tier_option({ athletes: option.maxAthletes })}
+                {option.maxAthletes === current
+                  ? m.organisation_tier_current({
+                      athletes: option.maxAthletes,
+                    })
+                  : m.organisation_tier_option({
+                      athletes: option.maxAthletes,
+                    })}
               </SelectItem>
             ))}
           </SelectContent>
@@ -227,11 +267,11 @@ export function OrganisationOffer({
           </Select>
         )}
       </div>
-      {!billing.online && (
-        <p className="font-medium" data-organisation-price>
-          {organisationPriceLabel(tier, period, currency)}
-        </p>
-      )}
+      <p className="font-medium" data-organisation-price>
+        {deferredTo
+          ? m.organisation_price_from({ price: priceLabel, date: deferredTo })
+          : priceLabel}
+      </p>
       {!termsAtCheckout && (
         <>
           <div className="flex items-start gap-3">
@@ -253,7 +293,7 @@ export function OrganisationOffer({
               htmlFor="organisation-terms"
               className="text-xs leading-relaxed font-normal text-muted-foreground"
             >
-              {m.supporter_terms_consent()}
+              {m.organisation_terms_consent()}
             </Label>
           </div>
           {termsMissing && (
@@ -271,7 +311,7 @@ export function OrganisationOffer({
         <Button
           size="sm"
           onClick={buy}
-          disabled={pending}
+          disabled={pending || unchanged}
           data-organisation-buy
         >
           {pending

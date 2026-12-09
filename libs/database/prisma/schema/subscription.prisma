@@ -141,9 +141,16 @@ model ClubSubscription {
   /// Athlete members an Organisation's tier takes; null on the Club plan,
   /// and for an Organisation agreed by hand without a limit
   athleteLimit         Int?               @map("athlete_limit")
-  /// End of the year an Organisation paid monthly committed to, which a
-  /// cancellation waits for; null without such a commitment
+  /// How an Organisation is billed; null on the Club plan
+  billing              ClubPlanBilling?
+  /// Currency the club pays in (eur, usd), as Stripe bills it
+  currency             String?
+  /// End of the year an Organisation committed to, paid monthly or at once,
+  /// which a cancellation waits for; null without a commitment
   commitmentEndsAt     DateTime?          @map("commitment_ends_at")
+  /// A switch to monthly billing without commitment, asked for while a
+  /// commitment runs: applied when it ends, on this day
+  flexibleFrom         DateTime?          @map("flexible_from")
   status               SubscriptionStatus @default(active)
   /// End of what is paid for. A plan granted by hand ends there; Stripe
   /// moves it at each renewal

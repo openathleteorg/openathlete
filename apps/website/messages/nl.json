@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Boven {athletes} atleten is de prijs op offerte.",
   "organisation_sim_quote_cta": "Offerte aanvragen",
   "organisation_sim_cta": "Maak je club aan en stap over naar Organisation",
-  "organisation_sim_vat": "Prijzen excl. btw. Binnen de EU vul je bij het betalen je btw-nummer in: de btw wordt verlegd. De verbintenis van 12 maanden verlengt per jaar en stopt op de volgende verjaardag.",
+  "organisation_sim_vat": "Prijzen excl. btw: voor een organisatie in Frankrijk komt er Franse btw (20%) bij; een bedrijf in een ander EU-land dat bij het betalen zijn btw-nummer invult, valt onder btw-verlegging; buiten de EU geen btw. De verbintenis van 12 maanden verlengt per jaar en stopt op de volgende verjaardag.",
   "sustain_kicker": "Duurzaamheid",
   "sustain_title": "Je werk overleeft elke leverancier",
   "sustain_lead": "Een organisatie plant voor jaren. Dit beschermt haar gegevens, wat er ook met OpenAthlete gebeurt.",

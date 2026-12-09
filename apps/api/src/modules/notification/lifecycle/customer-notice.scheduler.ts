@@ -5,6 +5,7 @@ import { Cron } from '@nestjs/schedule';
 import {
   BillingInterval,
   BillingProvider,
+  ClubPlanOffer,
   ClubRole,
   LifecycleEmailKind,
   Prisma,
@@ -15,6 +16,8 @@ import {
   ApiEnvSchemaType,
   CLUB_PLAN_PRICE_CENTS,
   EmailLanguage,
+  ORGANISATION_CURRENCIES,
+  ORGANISATION_TIERS,
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
 
@@ -28,7 +31,7 @@ import { termsOfSaleUrl } from 'src/modules/subscription/services/checkout-terms
 import { StripeService } from 'src/modules/subscription/services/stripe.service';
 import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
 
-import { formatEuros } from '../emails/core/format';
+import { formatEuros, formatPrice } from '../emails/core/format';
 import { LifecycleEmail } from '../emails/templates/lifecycle/common';
 import { buildRenewalNoticeEmail } from '../emails/templates/lifecycle/renewal-notice.template';
 import { buildTermsUpdatedEmail } from '../emails/templates/lifecycle/terms-updated.template';
@@ -174,11 +177,17 @@ export class CustomerNoticeScheduler {
   }
 
   /**
-   * The same notice for the Club plan of a club, paid online once a year:
-   * to the club's owner, who alone can stop it. An association is owed it
-   * like a consumer is.
+   * The same notice for the plan of a club paid online, to the club's
+   * owner, who alone can stop it: an association is owed it like a
+   * consumer is. The Club plan renews each year; an Organisation renews
+   * its 12-month commitment, paid monthly or at once, and has no renewal
+   * to announce when billed monthly without commitment (or moving to it).
    */
   async sendClubRenewalNotices(now: Date): Promise<number> {
+    const window = {
+      gt: now,
+      lte: new Date(now.getTime() + RENEWAL_NOTICE_DAYS * DAY),
+    };
     const renewing = await this.prisma.clubSubscription.findMany({
       where: {
         // Paid online: a plan granted by hand renews nothing
@@ -187,14 +196,23 @@ export class CustomerNoticeScheduler {
           in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
         },
         cancelAtPeriodEnd: false,
-        currentPeriodEnd: {
-          gt: now,
-          lte: new Date(now.getTime() + RENEWAL_NOTICE_DAYS * DAY),
-        },
+        OR: [
+          { offer: ClubPlanOffer.CLUB, currentPeriodEnd: window },
+          {
+            offer: ClubPlanOffer.ORGANISATION,
+            flexibleFrom: null,
+            commitmentEndsAt: window,
+          },
+        ],
       },
       select: {
         clubId: true,
         currentPeriodEnd: true,
+        offer: true,
+        athleteLimit: true,
+        billing: true,
+        currency: true,
+        commitmentEndsAt: true,
         club: {
           select: {
             name: true,
@@ -223,9 +241,29 @@ export class CustomerNoticeScheduler {
     });
 
     let sent = 0;
-    for (const { clubId, currentPeriodEnd: renewsAt, club } of renewing) {
+    for (const { clubId, club, ...plan } of renewing) {
       const owner = club.members[0]?.user;
+      const organisation = plan.offer === ClubPlanOffer.ORGANISATION;
+      const renewsAt = organisation
+        ? plan.commitmentEndsAt
+        : plan.currentPeriodEnd;
+      const currency = ORGANISATION_CURRENCIES.find(
+        (code) => code === plan.currency,
+      );
+      const tier = ORGANISATION_TIERS.find(
+        (option) => option.maxAthletes === plan.athleteLimit,
+      );
+      // shortcut: the price list, not the Stripe price; read the price's
+      // currency_options once an Organisation price changes for clubs on it
+      const cents =
+        tier && currency && plan.billing
+          ? tier.prices[currency][plan.billing]
+          : null;
       if (!renewsAt || !owner) continue;
+      if (organisation && (!tier || !currency || cents === null)) {
+        this.logger.warn(`No price to announce for the plan of club ${clubId}`);
+        continue;
+      }
       // One notice per club and renewal; a new owner gets their own
       const ref = `club-${clubId}:${renewalRef(renewsAt)}`;
       if (owner.lifecycleEmails.some((email) => email.ref === ref)) continue;
@@ -237,9 +275,21 @@ export class CustomerNoticeScheduler {
         (base, link) =>
           buildRenewalNoticeEmail({
             ...base,
-            plan: `Club (${club.name})`,
+            ...(organisation && tier && currency && cents !== null
+              ? {
+                  plan: 'Organisation',
+                  price: formatPrice(base.language, cents, currency),
+                  organisation: {
+                    clubName: club.name,
+                    athletes: tier.maxAthletes,
+                    monthly: plan.billing === 'monthly',
+                  },
+                }
+              : {
+                  plan: `Club (${club.name})`,
+                  price: formatEuros(base.language, CLUB_PLAN_PRICE_CENTS),
+                }),
             renewsOn: renewsAt,
-            price: formatEuros(base.language, CLUB_PLAN_PRICE_CENTS),
             club: true,
             cancelUrl: link(
               `${this.appUrl()}/dashboard/settings?tab=clubs&club=${clubId}&cancel=1`,

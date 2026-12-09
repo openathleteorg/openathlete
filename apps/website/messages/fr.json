@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Au-delà de {athletes} athlètes, le prix est sur devis.",
   "organisation_sim_quote_cta": "Demander un devis",
   "organisation_sim_cta": "Créez votre club, puis passez en Organisation",
-  "organisation_sim_vat": "Prix hors TVA. Dans l'UE, saisissez votre numéro de TVA au paiement : la TVA est autoliquidée. L'engagement de 12 mois se renouvelle par année et s'arrête pour la date anniversaire suivante.",
+  "organisation_sim_vat": "Prix hors TVA : la TVA française (20 %) s'ajoute pour une structure en France ; une entreprise d'un autre pays de l'UE qui saisit son numéro de TVA au paiement est en autoliquidation ; pas de TVA hors UE. L'engagement de 12 mois se renouvelle par année et s'arrête pour la date anniversaire suivante.",
   "sustain_kicker": "Pérennité",
   "sustain_title": "Votre travail survit à tout prestataire",
   "sustain_lead": "Une structure se projette sur des années. Voici ce qui protège ses données, quoi qu'il arrive à OpenAthlete.",

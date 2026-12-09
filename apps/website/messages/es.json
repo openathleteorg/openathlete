@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Por encima de {athletes} atletas, el precio es bajo presupuesto.",
   "organisation_sim_quote_cta": "Pedir un presupuesto",
   "organisation_sim_cta": "Crea tu club y pasa a Organisation",
-  "organisation_sim_vat": "Precios sin IVA. En la UE, introduce tu número de IVA al pagar: se aplica la inversión del sujeto pasivo. El compromiso de 12 meses se renueva por años y se detiene en el siguiente aniversario.",
+  "organisation_sim_vat": "Precios sin IVA: para una estructura en Francia se añade el IVA francés (20 %); una empresa de otro país de la UE que introduce su número de IVA al pagar aplica la inversión del sujeto pasivo; sin IVA fuera de la UE. El compromiso de 12 meses se renueva por años y se detiene en el siguiente aniversario.",
   "sustain_kicker": "Continuidad",
   "sustain_title": "Tu trabajo sobrevive a cualquier proveedor",
   "sustain_lead": "Una estructura planifica a varios años. Esto es lo que protege sus datos, pase lo que pase con OpenAthlete.",

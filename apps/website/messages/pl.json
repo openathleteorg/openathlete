@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Powyżej {athletes} sportowców cena jest ustalana indywidualnie.",
   "organisation_sim_quote_cta": "Poproś o wycenę",
   "organisation_sim_cta": "Utwórz klub, a potem przejdź na Organisation",
-  "organisation_sim_vat": "Ceny netto. W UE podaj numer VAT przy płatności: obowiązuje odwrotne obciążenie. Zobowiązanie 12-miesięczne odnawia się co rok i można je zakończyć z następną rocznicą.",
+  "organisation_sim_vat": "Ceny netto: dla organizacji we Francji doliczany jest francuski VAT (20%); firma z innego kraju UE, która poda numer VAT przy płatności, rozlicza VAT w ramach odwrotnego obciążenia; poza UE bez VAT. Zobowiązanie 12-miesięczne odnawia się co rok i można je zakończyć z następną rocznicą.",
   "sustain_kicker": "Trwałość",
   "sustain_title": "Twoja praca przetrwa każdego dostawcę",
   "sustain_lead": "Organizacja planuje na lata. Oto co chroni jej dane, cokolwiek stanie się z OpenAthlete.",

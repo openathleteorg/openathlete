@@ -116,6 +116,12 @@ export const CLUB_PLAN_KIND = 'club_plan';
 /** The same for an Organisation: a club's plan too, at a tier */
 export const ORGANISATION_KIND = 'organisation';
 
+/**
+ * Metadata of an Organisation paid monthly: when its 12-month commitment
+ * started, in seconds, when not at the start of the subscription
+ */
+export const COMMITMENT_START_KEY = 'commitment_start';
+
 /** Kinds of checkout a club pays, for the club */
 export const CLUB_KINDS: readonly string[] = [
   CLUB_PLAN_KIND,
@@ -912,21 +918,36 @@ export class StripeService implements OnApplicationBootstrap {
 
   /**
    * Moves a club's plan to another price (an Organisation tier), at once:
-   * the unused part is credited and the difference invoiced.
+   * the unused part is credited and the difference invoiced. Without
+   * proration, the new price only bills from the next period.
    */
   async changeClubPlanPrice(
     subscriptionId: string,
     priceId: string,
     acceptedTerms: boolean,
+    options: {
+      prorate?: boolean;
+      /** A new year paid from today, the unused part credited */
+      newPeriod?: boolean;
+      /** Start of a 12-month commitment paid monthly */
+      commitmentStart?: Date;
+    } = {},
   ): Promise<Stripe.Subscription> {
     const subscription = await this.getSubscription(subscriptionId);
     if (!subscription) throw new Error('Subscription not found');
+    const { prorate = true, newPeriod, commitmentStart } = options;
     return await this.stripe.subscriptions.update(subscriptionId, {
       items: [{ id: subscription.items.data[0].id, price: priceId }],
-      proration_behavior: 'always_invoice',
+      proration_behavior: prorate ? 'always_invoice' : 'none',
+      ...(newPeriod && { billing_cycle_anchor: 'now' as const }),
       metadata: {
         kind: ORGANISATION_KIND,
         ...(acceptedTerms && termsAcceptance(new Date())),
+        ...(commitmentStart && {
+          [COMMITMENT_START_KEY]: String(
+            Math.floor(commitmentStart.getTime() / 1000),
+          ),
+        }),
       },
     });
   }

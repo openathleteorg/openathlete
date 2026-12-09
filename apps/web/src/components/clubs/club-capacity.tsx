@@ -107,6 +107,7 @@ export function ClubLimitPanel({
             clubName={clubName}
             capacity={capacity}
             billing={billing}
+            upgradeOnly
           />
         )}
     </div>

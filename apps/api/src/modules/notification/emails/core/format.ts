@@ -23,9 +23,18 @@ export function formatNumber(
 
 /** A price in euros from cents, without decimals when there are none: 50 € */
 export function formatEuros(language: EmailLanguage, cents: number) {
+  return formatPrice(language, cents, 'EUR');
+}
+
+/** A price from cents in a currency (EUR, USD), decimals only when needed */
+export function formatPrice(
+  language: EmailLanguage,
+  cents: number,
+  currency: string,
+) {
   return new Intl.NumberFormat(locales[language], {
     style: 'currency',
-    currency: 'EUR',
+    currency: currency.toUpperCase(),
     minimumFractionDigits: cents % 100 ? 2 : 0,
   }).format(cents / 100);
 }

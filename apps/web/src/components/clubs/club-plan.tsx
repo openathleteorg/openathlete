@@ -208,6 +208,10 @@ export function ClubPlanPanel({
       ? day(billing.commitmentEndsAt)
       : null;
   const ends = committed ?? until;
+  const flexibleFrom =
+    billing.flexibleFrom && !billing.cancelAtPeriodEnd
+      ? day(billing.flexibleFrom)
+      : null;
   // Organisation on top of the Club plan, or another tier: only a plan paid
   // online changes its price; one paid by transfer asks by mail
   const offer = (
@@ -310,7 +314,15 @@ export function ClubPlanPanel({
                 : m.club_plan_granted_open()}
       </p>
       {organisation && <p>{m.organisation_follow_free()}</p>}
-      {committed && <p>{m.organisation_commitment({ date: committed })}</p>}
+      {/* Paid by the year, the renewal date already says it */}
+      {committed && committed !== until && (
+        <p>{m.organisation_commitment({ date: committed })}</p>
+      )}
+      {flexibleFrom && (
+        <p data-organisation-flexible-from>
+          {m.organisation_flexible_from({ date: flexibleFrom })}
+        </p>
+      )}
       {billing.pastDue && (
         <p role="alert" className="text-destructive">
           {m.club_plan_past_due()}

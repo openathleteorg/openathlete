@@ -477,6 +477,59 @@ describe('Stripe webhook, one-time payments (PostgreSQL)', () => {
       });
     });
 
+    it('keeps the commitment of an Organisation whatever price Stripe moves it to', async () => {
+      const club = await prisma.club.create({
+        data: {
+          name: 'Lakeside Coaching',
+          members: { create: { userId, role: 'OWNER' } },
+        },
+      });
+      const start = Math.floor(Date.now() / 1000) - 30 * 86_400;
+      const priced = (lookupKey: string) => ({
+        ...clubSubscription(club.clubId),
+        start_date: start,
+        currency: 'usd',
+        metadata: { kind: 'organisation', club_id: String(club.clubId) },
+        items: {
+          data: [
+            {
+              current_period_end: start + 60 * 86_400,
+              price: {
+                lookup_key: lookupKey,
+                unit_amount: 15000,
+                recurring: { interval: 'month' },
+              },
+            },
+          ],
+        },
+      });
+      const saved = () =>
+        prisma.clubSubscription.findUnique({ where: { clubId: club.clubId } });
+
+      await receive({
+        id: 'evt_monthly',
+        type: 'customer.subscription.updated',
+        object: priced('organisation_150_monthly'),
+      });
+      const { commitmentEndsAt } = (await saved())!;
+      expect(await saved()).toMatchObject({
+        billing: 'monthly',
+        currency: 'usd',
+      });
+      expect(commitmentEndsAt!.getTime()).toBeGreaterThan(Date.now());
+
+      // Moved to flexible billing from Stripe's Dashboard, mid-commitment
+      await receive({
+        id: 'evt_flexible',
+        type: 'customer.subscription.updated',
+        object: priced('organisation_150_flexible'),
+      });
+      expect(await saved()).toMatchObject({
+        billing: 'flexible',
+        commitmentEndsAt,
+      });
+    });
+
     it('does not fail the webhook when the club was deleted meanwhile', async () => {
       await expect(
         receive({

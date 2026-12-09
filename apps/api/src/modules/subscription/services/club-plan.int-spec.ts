@@ -425,6 +425,9 @@ describe("A club's Club plan (PostgreSQL)", () => {
         pastDue: false,
         organisationPurchasable: false,
         commitmentEndsAt: null,
+        flexibleFrom: null,
+        organisationBilling: null,
+        currency: null,
       });
 
       await plans.subscriptionChanged(
@@ -458,6 +461,9 @@ describe("A club's Club plan (PostgreSQL)", () => {
         pastDue: false,
         organisationPurchasable: false,
         commitmentEndsAt: null,
+        flexibleFrom: null,
+        organisationBilling: null,
+        currency: null,
       });
       // The club and its members are untouched
       expect(await prisma.clubMember.count({ where: { clubId } })).toBe(1);
@@ -701,15 +707,260 @@ describe("A club's Club plan (PostgreSQL)", () => {
         coachTools: true,
       });
 
-      // Paid by the year: committed by the payment itself
+      // Paid by the year: committed to the end of the year paid for
       await plans.saveFromStripe(
         stripeSubscription(clubId, {
           lookupKey: 'organisation_600_yearly',
         }),
       );
-      expect(await row(clubId)).toMatchObject({
-        athleteLimit: 600,
-        commitmentEndsAt: null,
+      const yearly = (await row(clubId))!;
+      expect(yearly).toMatchObject({ athleteLimit: 600, billing: 'yearly' });
+      expect(yearly.commitmentEndsAt).toEqual(yearly.currentPeriodEnd);
+    });
+
+    describe('moving to monthly billing without commitment', () => {
+      const MONTHLY = {
+        lookupKey: 'organisation_150_monthly',
+        interval: 'month',
+      };
+      const FLEXIBLE = {
+        lookupKey: 'organisation_150_flexible',
+        interval: 'month',
+      };
+      const change = (userId: number, clubId: number, over: object) =>
+        plans.changeOrganisation(userId, clubId, {
+          maxAthletes: 150,
+          billing: 'flexible',
+          acceptTerms: true,
+          ...over,
+        });
+
+      it('waits for the end of the commitment, and says when', async () => {
+        const { clubId, owner } = await club();
+        await plans.saveFromStripe(stripeSubscription(clubId, MONTHLY));
+        const { commitmentEndsAt } = (await row(clubId))!;
+
+        await change(owner.userId, clubId, {});
+        // Nothing billed differently yet
+        expect(stripe.changeClubPlanPrice).not.toHaveBeenCalled();
+        expect(await row(clubId)).toMatchObject({
+          billing: 'monthly',
+          commitmentEndsAt,
+          flexibleFrom: commitmentEndsAt,
+        });
+        expect(await plans.billingOf(clubId, ClubRole.OWNER)).toMatchObject({
+          commitmentEndsAt,
+          flexibleFrom: commitmentEndsAt,
+        });
+        // Its commitment is not renewed: the next monthly invoices stay
+        await plans.saveFromStripe(stripeSubscription(clubId, MONTHLY));
+        expect(await row(clubId)).toMatchObject({
+          flexibleFrom: commitmentEndsAt,
+        });
+      });
+
+      it('changes the tier at once, and the billing at the end', async () => {
+        const { clubId, owner } = await club();
+        await plans.saveFromStripe(stripeSubscription(clubId, MONTHLY));
+        const { commitmentEndsAt } = (await row(clubId))!;
+        stripe.organisationPriceId.mockResolvedValue('price_300_monthly');
+        stripe.changeClubPlanPrice.mockResolvedValue(
+          stripeSubscription(clubId, {
+            ...MONTHLY,
+            lookupKey: 'organisation_300_monthly',
+          }),
+        );
+        await change(owner.userId, clubId, { maxAthletes: 300 });
+        expect(stripe.organisationPriceId).toHaveBeenCalledWith(300, 'monthly');
+        expect(await row(clubId)).toMatchObject({
+          athleteLimit: 300,
+          billing: 'monthly',
+          commitmentEndsAt,
+          flexibleFrom: commitmentEndsAt,
+        });
+      });
+
+      it('is immediate without a commitment running', async () => {
+        const { clubId, owner } = await club();
+        // The Club plan commits to nothing beyond its year
+        await plans.saveFromStripe(stripeSubscription(clubId));
+        stripe.organisationPriceId.mockResolvedValue('price_flexible');
+        stripe.changeClubPlanPrice.mockResolvedValue(
+          stripeSubscription(clubId, FLEXIBLE),
+        );
+        await change(owner.userId, clubId, {});
+        expect(stripe.changeClubPlanPrice).toHaveBeenCalledWith(
+          'sub_club',
+          'price_flexible',
+          true,
+          { newPeriod: false },
+        );
+        expect(await row(clubId)).toMatchObject({
+          billing: 'flexible',
+          commitmentEndsAt: null,
+          flexibleFrom: null,
+        });
+      });
+
+      it('is replaced by another choice, which keeps or extends the commitment', async () => {
+        const { clubId, owner } = await club();
+        await plans.saveFromStripe(stripeSubscription(clubId, MONTHLY));
+        const { commitmentEndsAt } = (await row(clubId))!;
+        await change(owner.userId, clubId, {});
+
+        // To yearly: the year paid for now is the commitment
+        const yearEnd = nowSeconds() + 2 * YEAR;
+        stripe.changeClubPlanPrice.mockResolvedValue(
+          stripeSubscription(clubId, {
+            lookupKey: 'organisation_150_yearly',
+            periodEnd: yearEnd,
+          }),
+        );
+        await change(owner.userId, clubId, { billing: 'yearly' });
+        expect(await row(clubId)).toMatchObject({
+          billing: 'yearly',
+          flexibleFrom: null,
+          commitmentEndsAt: new Date(yearEnd * 1000),
+        });
+        expect(yearEnd * 1000).toBeGreaterThan(commitmentEndsAt!.getTime());
+
+        // Back to monthly: the year paid for still binds
+        stripe.changeClubPlanPrice.mockResolvedValue(
+          stripeSubscription(clubId, MONTHLY),
+        );
+        await change(owner.userId, clubId, { billing: 'monthly' });
+        expect(await row(clubId)).toMatchObject({
+          billing: 'monthly',
+          commitmentEndsAt: new Date(yearEnd * 1000),
+        });
+      });
+
+      it('commits for 12 months from the day a plan moves to monthly billing', async () => {
+        const longAgo = nowSeconds() - 300 * 24 * 3600;
+        // Started long ago, on the Club plan or without commitment
+        for (const [id, before] of [
+          ['sub_club', {}],
+          ['sub_flexible', FLEXIBLE],
+        ] as const) {
+          const { clubId, owner } = await club();
+          await plans.saveFromStripe(
+            stripeSubscription(clubId, { ...before, id, startDate: longAgo }),
+          );
+          stripe.changeClubPlanPrice.mockReset();
+          stripe.changeClubPlanPrice.mockImplementation(
+            async (_id: string, _price: string, _terms: boolean, options) =>
+              stripeSubscription(clubId, {
+                ...MONTHLY,
+                id,
+                startDate: longAgo,
+                metadata: {
+                  kind: 'organisation',
+                  club_id: String(clubId),
+                  commitment_start: String(
+                    Math.floor(options.commitmentStart.getTime() / 1000),
+                  ),
+                },
+              }),
+          );
+          const before12 = new Date();
+          await plans.changeOrganisation(owner.userId, clubId, {
+            maxAthletes: 150,
+            billing: 'monthly',
+            acceptTerms: true,
+          });
+          const { commitmentStart } =
+            stripe.changeClubPlanPrice.mock.calls[0][3];
+          expect(commitmentStart.getTime()).toBeGreaterThanOrEqual(
+            before12.getTime(),
+          );
+          const expected = new Date(
+            Math.floor(commitmentStart.getTime() / 1000) * 1000,
+          );
+          expected.setUTCMonth(expected.getUTCMonth() + 12);
+          expect((await row(clubId))!.commitmentEndsAt).toEqual(expected);
+        }
+      });
+
+      it('takes back a switch asked for by choosing the committed billing again', async () => {
+        const { clubId, owner } = await club();
+        await plans.saveFromStripe(stripeSubscription(clubId, MONTHLY));
+        await change(owner.userId, clubId, {});
+        expect((await row(clubId))!.flexibleFrom).not.toBeNull();
+        await change(owner.userId, clubId, { billing: 'monthly' });
+        // Its price is unchanged: nothing billed
+        expect(stripe.changeClubPlanPrice).not.toHaveBeenCalled();
+        expect(await row(clubId)).toMatchObject({
+          billing: 'monthly',
+          flexibleFrom: null,
+        });
+      });
+
+      describe('when the commitment ends', () => {
+        const pending = async (endsInHours: number, id = 'sub_club') => {
+          const { clubId } = await club();
+          await plans.saveFromStripe(
+            stripeSubscription(clubId, { ...MONTHLY, id }),
+          );
+          const flexibleFrom = new Date(Date.now() + endsInHours * 3600_000);
+          await prisma.clubSubscription.update({
+            where: { clubId },
+            data: { commitmentEndsAt: flexibleFrom, flexibleFrom },
+          });
+          stripe.organisationPriceId.mockResolvedValue('price_flexible');
+          return { clubId, flexibleFrom };
+        };
+
+        it('moves to the flexible price for the next period, without proration', async () => {
+          const { clubId, flexibleFrom } = await pending(12);
+          stripe.changeClubPlanPrice.mockResolvedValue(
+            stripeSubscription(clubId, FLEXIBLE),
+          );
+          expect(await plans.applyFlexibleSwitches()).toBe(1);
+          expect(stripe.organisationPriceId).toHaveBeenCalledWith(
+            150,
+            'flexible',
+          );
+          expect(stripe.changeClubPlanPrice).toHaveBeenCalledWith(
+            'sub_club',
+            'price_flexible',
+            false,
+            { prorate: false },
+          );
+          // Still committed until then: a cancellation waits for it
+          expect(await row(clubId)).toMatchObject({
+            billing: 'flexible',
+            flexibleFrom: null,
+            commitmentEndsAt: flexibleFrom,
+          });
+          expect(await plans.applyFlexibleSwitches()).toBe(0);
+        });
+
+        it('waits until the last day, and skips a plan set to stop', async () => {
+          await pending(48, 'sub_later');
+          const { clubId } = await pending(12);
+          await prisma.clubSubscription.update({
+            where: { clubId },
+            data: { cancelAtPeriodEnd: true },
+          });
+          expect(await plans.applyFlexibleSwitches()).toBe(0);
+          expect(stripe.changeClubPlanPrice).not.toHaveBeenCalled();
+        });
+
+        it('tries again when Stripe fails, and drops a commitment renewed meanwhile', async () => {
+          const { clubId, flexibleFrom } = await pending(-2);
+          stripe.changeClubPlanPrice.mockRejectedValueOnce(new Error('down'));
+          expect(await plans.applyFlexibleSwitches()).toBe(0);
+          expect(await row(clubId)).toMatchObject({ flexibleFrom });
+
+          stripe.changeClubPlanPrice.mockResolvedValue(
+            stripeSubscription(clubId, FLEXIBLE),
+          );
+          expect(await plans.applyFlexibleSwitches()).toBe(1);
+          expect(await row(clubId)).toMatchObject({
+            flexibleFrom: null,
+            commitmentEndsAt: null,
+          });
+        });
       });
     });
 
@@ -845,10 +1096,12 @@ describe("A club's Club plan (PostgreSQL)", () => {
         billing: 'yearly',
         acceptTerms: true,
       });
+      // A full year paid from today, the Club plan's unused part credited
       expect(stripe.changeClubPlanPrice).toHaveBeenCalledWith(
         'sub_club',
         'price_org_300',
         true,
+        { newPeriod: true },
       );
       expect(await features.clubPlan(clubId)).toBe('organisation');
 

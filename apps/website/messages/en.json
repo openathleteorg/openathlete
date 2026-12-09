@@ -4155,7 +4155,7 @@
   "organisation_sim_quote": "Above {athletes} athletes, the price is on quote.",
   "organisation_sim_quote_cta": "Ask for a quote",
   "organisation_sim_cta": "Create your club, then move to Organisation",
-  "organisation_sim_vat": "Prices exclude VAT. Within the EU, enter your VAT number at checkout: VAT is reverse-charged. The 12-month commitment renews by year and can be stopped for the next anniversary.",
+  "organisation_sim_vat": "Prices exclude VAT: French VAT (20%) is added for an organisation in France; a business elsewhere in the EU that enters its VAT number at checkout is reverse-charged; no VAT outside the EU. The 12-month commitment renews by year and can be stopped for the next anniversary.",
   "sustain_kicker": "Sustainability",
   "sustain_title": "Your work outlives any provider",
   "sustain_lead": "A structure plans for years. This is what protects its data, whatever happens to OpenAthlete.",

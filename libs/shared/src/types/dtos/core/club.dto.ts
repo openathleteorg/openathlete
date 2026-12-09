@@ -135,10 +135,19 @@ export const clubDetailSchema = clubSummarySchema.extend({
       /** Stripe has every Organisation price: it can be paid online */
       organisationPurchasable: z.boolean(),
       /**
-       * End of the year an Organisation paid monthly committed to: a
-       * cancellation takes effect then. Null without a commitment
+       * End of the year an Organisation committed to, paid monthly or at
+       * once: a cancellation takes effect then. Null without a commitment
        */
       commitmentEndsAt: z.coerce.date().nullable(),
+      /**
+       * The day an Organisation moves to monthly billing without
+       * commitment, asked for during its commitment. Null without one
+       */
+      flexibleFrom: z.coerce.date().nullable(),
+      /** How an Organisation paid online is billed; null otherwise */
+      organisationBilling: z.enum(ORGANISATION_BILLINGS).nullable(),
+      /** The currency the plan is paid in, once Stripe has said it */
+      currency: z.enum(ORGANISATION_CURRENCIES).nullable(),
     })
     .nullable(),
 });

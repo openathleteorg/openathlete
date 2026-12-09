@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Cron } from '@nestjs/schedule';
 
 import {
   ClubPlanOffer,
@@ -28,8 +29,10 @@ import {
   EmailLanguage,
   OFFERS,
   ORGANISATION_COMMITMENT_MONTHS,
+  ORGANISATION_CURRENCIES,
   ORGANISATION_TIERS,
   Offer,
+  OrganisationBilling,
   OrganisationChangeDto,
   organisationPriceOf,
 } from '@openathlete/shared';
@@ -42,7 +45,11 @@ import {
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { clubPlanRuns } from './club-plan-runs';
-import { CLUB_KINDS, StripeService } from './stripe.service';
+import {
+  CLUB_KINDS,
+  COMMITMENT_START_KEY,
+  StripeService,
+} from './stripe.service';
 import { SubscriptionService } from './subscription.service';
 
 /** How often a club's subscription is paid */
@@ -51,6 +58,8 @@ function subscriptionInterval(subscription: Stripe.Subscription) {
     ? ('month' as const)
     : ('year' as const);
 }
+
+const DAY = 24 * 60 * 60 * 1000;
 
 /** A plan Stripe has ended: nothing left to manage, and it can be bought again */
 const ENDED: SubscriptionStatus[] = [
@@ -79,8 +88,19 @@ export function commitmentEnd(start: Date, now: Date): Date {
   return end;
 }
 
-/** What the price of a club's Stripe subscription buys */
-function planOfStripe(subscription: Stripe.Subscription, now: Date) {
+/** The later of two dates, either of which may be missing */
+const later = (a: Date | null, b: Date | null) =>
+  a && b ? (a > b ? a : b) : (a ?? b);
+
+/**
+ * What the price of a club's Stripe subscription buys. An Organisation
+ * paid by the year is committed to the end of the year paid for.
+ */
+function planOfStripe(
+  subscription: Stripe.Subscription,
+  now: Date,
+  currentPeriodEnd: Date | null,
+) {
   const organisation = organisationPriceOf(
     subscription.items?.data?.[0]?.price?.lookup_key,
   );
@@ -88,17 +108,49 @@ function planOfStripe(subscription: Stripe.Subscription, now: Date) {
     return {
       offer: ClubPlanOffer.CLUB,
       athleteLimit: null,
+      billing: null,
       commitmentEndsAt: null,
     };
   }
+  const { billing } = organisation;
+  // Committed from a change to monthly billing, or from the subscription
+  const committedFrom =
+    Number(subscription.metadata?.[COMMITMENT_START_KEY]) ||
+    subscription.start_date;
   return {
     offer: ClubPlanOffer.ORGANISATION,
     athleteLimit: organisation.tier.maxAthletes,
+    billing,
     commitmentEndsAt:
-      organisation.billing === 'monthly'
-        ? commitmentEnd(new Date(subscription.start_date * 1000), now)
-        : null,
+      billing === 'monthly'
+        ? commitmentEnd(new Date(committedFrom * 1000), now)
+        : billing === 'yearly'
+          ? currentPeriodEnd
+          : null,
   };
+}
+
+/**
+ * The commitment a club's plan is under: what its price commits to, or a
+ * commitment saved earlier that still runs. A change of tier or billing
+ * never shortens it (yearly back to monthly, or to flexible).
+ */
+function commitmentOf(
+  subscription: Stripe.Subscription,
+  saved: ClubSubscription | null,
+  now: Date,
+  currentPeriodEnd: Date | null,
+): Date | null {
+  const running =
+    saved?.stripeSubscriptionId === subscription.id &&
+    saved.commitmentEndsAt &&
+    saved.commitmentEndsAt > now
+      ? saved.commitmentEndsAt
+      : null;
+  return later(
+    planOfStripe(subscription, now, currentPeriodEnd).commitmentEndsAt,
+    running,
+  );
 }
 
 /**
@@ -146,6 +198,11 @@ export class ClubPlanService {
           plan?.status === SubscriptionStatus.unpaid),
       organisationPurchasable: this.stripe.sellsOrganisation,
       commitmentEndsAt: shown?.commitmentEndsAt ?? null,
+      flexibleFrom: shown?.flexibleFrom ?? null,
+      organisationBilling: shown?.billing ?? null,
+      currency:
+        ORGANISATION_CURRENCIES.find((code) => code === shown?.currency) ??
+        null,
     };
   }
 
@@ -220,6 +277,8 @@ export class ClubPlanService {
    * Moves a plan paid online to an Organisation tier: from the Club plan,
    * up when the club is full, or down as long as the tier takes its
    * athletes. Prorated at once; the currency stays the one it is paid in.
+   * Leaving a running commitment for flexible billing waits for its end:
+   * the tier changes now, the billing then (applyFlexibleSwitches).
    */
   async changeOrganisation(
     userId: number,
@@ -231,23 +290,110 @@ export class ClubPlanService {
       throw new BadRequestException('TERMS_NOT_ACCEPTED');
     }
     await this.assertTierFits(clubId, dto.maxAthletes);
-    const priceId = await this.stripe.organisationPriceId(
-      dto.maxAthletes,
-      dto.billing,
-    );
-    const updated = await this.stripe.changeClubPlanPrice(
-      plan.stripeSubscriptionId as string,
-      priceId,
-      Boolean(dto.acceptTerms),
-    );
-    await this.saveFromStripe(updated);
+    const now = new Date();
+    const committed =
+      plan.commitmentEndsAt && plan.commitmentEndsAt > now
+        ? plan.commitmentEndsAt
+        : null;
+    const flexibleFrom =
+      dto.billing === 'flexible' && committed && plan.billing
+        ? committed
+        : null;
+    const billing: OrganisationBilling = flexibleFrom
+      ? (plan.billing as OrganisationBilling)
+      : dto.billing;
+    // The same price again (a switch to flexible taken back): nothing to bill
+    if (dto.maxAthletes !== plan.athleteLimit || billing !== plan.billing) {
+      const priceId = await this.stripe.organisationPriceId(
+        dto.maxAthletes,
+        billing,
+      );
+      const updated = await this.stripe.changeClubPlanPrice(
+        plan.stripeSubscriptionId as string,
+        priceId,
+        Boolean(dto.acceptTerms),
+        {
+          // Moving to yearly pays a full year from today: its commitment
+          newPeriod: billing === 'yearly' && plan.billing !== 'yearly',
+          // Moving to monthly commits for 12 months from today, or from the
+          // end of a commitment that still runs (a year paid at once)
+          ...(billing === 'monthly' &&
+            plan.billing !== 'monthly' && {
+              commitmentStart: committed ?? now,
+            }),
+        },
+      );
+      await this.saveFromStripe(updated);
+    }
+    // Any other choice replaces a switch asked for earlier
+    if (flexibleFrom || plan.flexibleFrom) {
+      await this.prisma.clubSubscription.update({
+        where: { clubId },
+        data: { flexibleFrom },
+      });
+    }
     await this.analytics?.send(userId, 'organisation_changed', {
       club_id: clubId,
       tier: dto.maxAthletes,
       billing: dto.billing,
       from_offer: plan.offer,
       from_tier: plan.athleteLimit,
+      deferred: flexibleFrom !== null,
     });
+  }
+
+  /**
+   * Applies the switches to flexible billing whose commitment ends within
+   * a day. Without proration: the period running stays paid at the
+   * committed price, and the next one, after the commitment, is flexible.
+   */
+  @Cron('41 * * * *')
+  async applyFlexibleSwitches(now = new Date()): Promise<number> {
+    if (!this.stripe.billingEnabled) return 0;
+    const due = await this.prisma.clubSubscription.findMany({
+      where: {
+        flexibleFrom: { lte: new Date(now.getTime() + DAY) },
+        stripeSubscriptionId: { not: null },
+        status: { notIn: ENDED },
+        // A plan set to stop has nothing to switch; resumed, it switches
+        cancelAtPeriodEnd: false,
+      },
+    });
+    let applied = 0;
+    for (const plan of due) {
+      const { clubId, flexibleFrom, athleteLimit } = plan;
+      if (!flexibleFrom || athleteLimit === null) continue;
+      // Claimed first: every container runs this
+      const claimed = await this.prisma.clubSubscription.updateMany({
+        where: { clubId, flexibleFrom },
+        data: { flexibleFrom: null },
+      });
+      if (claimed.count === 0) continue;
+      try {
+        const updated = await this.stripe.changeClubPlanPrice(
+          plan.stripeSubscriptionId as string,
+          await this.stripe.organisationPriceId(athleteLimit, 'flexible'),
+          false,
+          { prorate: false },
+        );
+        await this.saveFromStripe(updated);
+        // Late (the job did not run), the commitment Stripe renewed is not kept
+        await this.prisma.clubSubscription.update({
+          where: { clubId },
+          data: { commitmentEndsAt: flexibleFrom > now ? flexibleFrom : null },
+        });
+        applied++;
+      } catch (error) {
+        await this.prisma.clubSubscription.update({
+          where: { clubId },
+          data: { flexibleFrom },
+        });
+        this.logger.error(
+          `Could not move the Organisation of club ${clubId} to flexible billing: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    return applied;
   }
 
   /**
@@ -421,7 +567,14 @@ export class ClubPlanService {
       : null;
     const data = {
       ...fields,
-      ...planOfStripe(subscription, now),
+      ...planOfStripe(subscription, now, fields.currentPeriodEnd),
+      commitmentEndsAt: commitmentOf(
+        subscription,
+        before,
+        now,
+        fields.currentPeriodEnd,
+      ),
+      currency: subscription.currency ?? null,
       ...(cancelAt && { cancelAtPeriodEnd: true, currentPeriodEnd: cancelAt }),
       stripeSubscriptionId: subscription.id,
       stripeCustomerId: typeof customer === 'string' ? customer : customer.id,
@@ -547,7 +700,8 @@ export class ClubPlanService {
   }
 
   /**
-   * An Organisation paid monthly is committed for a year. A cancellation
+   * An Organisation paid monthly or yearly is committed for a year, which
+   * a change of billing never shortens (commitmentOf). A cancellation
    * that would end it sooner, made outside the app (Stripe's Dashboard or
    * default portal), is moved to the end of the commitment, as the app's
    * own cancel does. Once moved, the plan ends on that date: the event of
@@ -559,9 +713,17 @@ export class ClubPlanService {
     if (ENDED.includes(subscription.status as SubscriptionStatus)) {
       return subscription;
     }
-    const { commitmentEndsAt } = planOfStripe(subscription, new Date());
     const { currentPeriodEnd } =
       this.subscriptions.timelineOfStripe(subscription);
+    const saved = await this.prisma.clubSubscription.findUnique({
+      where: { stripeSubscriptionId: subscription.id },
+    });
+    const commitmentEndsAt = commitmentOf(
+      subscription,
+      saved,
+      new Date(),
+      currentPeriodEnd,
+    );
     const endsAt = subscription.cancel_at
       ? new Date(subscription.cancel_at * 1000)
       : subscription.cancel_at_period_end

@@ -520,6 +520,15 @@ enum ClubPlanOffer {
   @@map("club_plan_offer")
 }
 
+/// How an Organisation is billed: ORGANISATION_BILLINGS in libs/shared
+enum ClubPlanBilling {
+  monthly
+  yearly
+  flexible
+
+  @@map("club_plan_billing")
+}
+
 /// How much a race matters in the season: A is the goal, C a training race
 enum CompetitionPriority {
   A
