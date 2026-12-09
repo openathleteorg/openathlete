@@ -45,6 +45,11 @@ model User {
   /// Campaign, referring site and website pages that led to the signup,
   /// recorded once (see signupAttributionSchema)
   signupAttribution   Json?        @map("signup_attribution")
+  /// Opaque code of the user's invitation link for training partners.
+  /// Created on first request; never the email or the id
+  referralCode        String?      @unique @map("referral_code")
+  /// Who invited this user with their link; cleared if they delete their account
+  referredById        Int?         @map("referred_by_id")
   /// User's preferred language (FR, EN, IT, ES, PT_BR, DE, PL or NL)
   language            UserLanguage @default(FR)
   /// Push notification token for mobile devices
@@ -82,6 +87,9 @@ model User {
   /// When the user opened or put off the year review: the dashboard stops
   /// announcing that year's review, on every device
   yearReviewSeenAt     DateTime?     @map("year_review_seen_at")
+  /// When the user closed or used Today's invitation card: it stays away
+  /// 30 days, on every device
+  inviteCardDismissedAt DateTime?    @map("invite_card_dismissed_at")
   /// When the user allowed their data to be sent to third-party AI
   /// providers; no AI runs on their data while unset (App Store 5.1.2(i), GDPR)
   aiDataSharingConsentAt DateTime? @map("ai_data_sharing_consent_at")
@@ -150,12 +158,15 @@ model User {
   worldRideDays             WorldRideDay[]
   worldGoals                WorldGoal[]
   eventsCreated             Event[]                    @relation("EventsCreated")
+  referredBy                User?                      @relation("Referrals", fields: [referredById], references: [userId], onDelete: SetNull)
+  referrals                 User[]                     @relation("Referrals")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   migrationImports          MigrationImport[]
+  @@index([referredById])
   @@map("user")
 }
 

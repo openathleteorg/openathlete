@@ -84,6 +84,10 @@ export const AnalyticsEvent = {
   migration_uploaded: 'migration_uploaded',
   migration_confirmed: 'migration_confirmed',
   migration_undone: 'migration_undone',
+  /** "Invite your coach" clicked, with its `source` (today, year_review) */
+  invite_coach_clicked: 'invite_coach_clicked',
+  /** The partner link went out: `source`, and `method` shared or copied */
+  invite_partner_shared: 'invite_partner_shared',
 } as const;
 
 export type AnalyticsEventName =

@@ -14,14 +14,17 @@ export const ATTRIBUTION_PARAMS = {
   landingPage: 'oa_landing',
   sitePage: 'oa_page',
   cta: 'oa_cta',
+  inviter: 'oa_inviter',
 } as const satisfies Record<keyof SignupAttribution, string>;
 
-const UTM_KEYS = [
+/** What a link from outside puts on the landing page */
+const CAMPAIGN_KEYS = [
   'utmSource',
   'utmMedium',
   'utmCampaign',
   'utmTerm',
   'utmContent',
+  'inviter',
 ] as const;
 
 const KEYS = Object.keys(ATTRIBUTION_PARAMS) as (keyof SignupAttribution)[];
@@ -57,11 +60,14 @@ export function readAttribution(search: QueryParams): SignupAttribution {
   return attribution;
 }
 
-/** Only UTM parameters: what a campaign link put on the landing page. */
+/**
+ * Only what a campaign link put on the landing page: its UTM parameters and
+ * the code of the member who shared it.
+ */
 export function readUtm(search: QueryParams): SignupAttribution {
   const all = readAttribution(search);
   return Object.fromEntries(
-    UTM_KEYS.filter((key) => all[key]).map((key) => [key, all[key]]),
+    CAMPAIGN_KEYS.filter((key) => all[key]).map((key) => [key, all[key]]),
   );
 }
 

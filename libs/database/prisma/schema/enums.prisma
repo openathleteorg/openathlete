@@ -52,6 +52,8 @@ enum AcquisitionSource {
   DISCORD
   YOUTUBE
   OTHER
+  /// Not asked: set when the signup came through a member's invitation link
+  REFERRAL
 
   @@map("acquisition_source")
 }

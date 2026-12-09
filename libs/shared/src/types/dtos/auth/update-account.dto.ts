@@ -48,6 +48,8 @@ export const updateAccountDtoSchema = trainingProfileSchema.extend({
   supportLetterSeen: z.literal(true).optional(),
   /** The athlete just opened their year review: the server dates it */
   yearReviewSeen: z.literal(true).optional(),
+  /** The user closed or used Today's invitation card: the server dates it */
+  inviteCardDismissed: z.literal(true).optional(),
   /** Units the app shows distances, weights and speeds in */
   unitSystem: unitSystemSchema.optional(),
 });

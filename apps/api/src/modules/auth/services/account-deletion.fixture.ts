@@ -16,6 +16,9 @@ export const accountFixtureSql = [
   `INSERT INTO "user" (user_id, email, password, first_name, last_name, updated_at) VALUES
     (1001, 'athlete@example.com', 'x', 'Ath', 'Lete', ${now}),
     (1002, 'coach@example.com', 'x', 'Co', 'Ach', ${now})`,
+  // The coach signed up through the deleted user's partner invitation link
+  `UPDATE "user" SET referred_by_id = 1001 WHERE user_id = 1002`,
+  `UPDATE "user" SET referral_code = 'athlete-code' WHERE user_id = 1001`,
   `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (2001, 1001, ${now}), (2002, 1002, ${now})`,
   `INSERT INTO athlete_settings (athlete_id, updated_at) VALUES (2001, ${now})`,
   `INSERT INTO athlete_metric (type, date, value, athlete_id, updated_at) VALUES ('WEIGHT', '2026-01-01', 70, 2001, ${now})`,

@@ -63,6 +63,8 @@ const EXPORTED_TABLES = [
   'training_load_calculation',
   'training_plan',
   'training_zone',
+  // The profile; the inviter (referred_by_id) is exported by first name only
+  'user',
   'world_badge',
   'world_effort',
   'world_goal',
@@ -184,6 +186,11 @@ describe('AccountExportService (PostgreSQL)', () => {
       ],
     });
     expect(JSON.stringify(data.user)).not.toContain('pi_deleted');
+    // The code of their own invitation link; nobody invited them
+    expect(data.user).toMatchObject({
+      referralCode: 'athlete-code',
+      referredBy: null,
+    });
     expect(data.athlete.metrics).toHaveLength(1);
     expect(data.athlete.trainingZones[0].values).toHaveLength(1);
     expect(data.athlete.injuries).toHaveLength(1);
@@ -274,6 +281,11 @@ describe('AccountExportService (PostgreSQL)', () => {
     const coach = await exportOf(COACH_USER_ID);
 
     expect(text).not.toContain('coach@example.com');
+    // The athlete invited the coach: named, by first name only
+    expect(coach.data.user).toMatchObject({ referredBy: { firstName: 'Ath' } });
+    expect(coach.text).not.toContain('athlete@example.com');
+    expect(coach.text).not.toContain('athlete-code');
+    expect(coach.text).not.toContain('"referredById"');
     // As an athlete, the coach has only the questionnaires sent to them
     expect(coach.data.events.map((event) => event.eventId)).toEqual([
       3007, 3008,

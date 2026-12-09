@@ -172,6 +172,8 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       include: { athlete: true },
     });
     expect(coach?.athlete?.athleteId).toBe(COACH_ATHLETE_ID);
+    // Who invited them is forgotten with the inviter's account
+    expect(coach?.referredById).toBeNull();
 
     for (const key of await foreignKeys()) {
       const id =

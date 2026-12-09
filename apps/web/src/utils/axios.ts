@@ -27,6 +27,7 @@ export const routes = {
     deleteAccount: '/user',
     analyticsConsent: '/user/me/analytics-consent',
     signupAttribution: '/user/me/signup-attribution',
+    referralCode: '/user/me/referral-code',
     exportData: '/user/me/export',
     updateLanguage: '/user/language',
     passwordReset: '/user/password-reset',

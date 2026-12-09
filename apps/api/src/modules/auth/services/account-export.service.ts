@@ -55,6 +55,10 @@ export class AccountExportService {
         onboardingCompleted: true,
         acquisitionSource: true,
         signupAttribution: true,
+        referralCode: true,
+        // Who invited the user, by first name like their coaches: never
+        // another person's email or id
+        referredBy: { select: { firstName: true } },
         createdAt: true,
         subscription: {
           select: {
