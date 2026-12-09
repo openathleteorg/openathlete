@@ -24,7 +24,7 @@ x-api-env: &api-env
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg17-trixie
     environment:
       POSTGRES_USER: oa
       POSTGRES_PASSWORD: oa
