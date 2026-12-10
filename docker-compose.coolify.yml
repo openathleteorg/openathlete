@@ -41,6 +41,12 @@ services:
       - random_page_cost=1.1
       - -c
       - effective_io_concurrency=200
+      # Which queries cost the most (pg_stat_statements view, extension created
+      # by hand on the hosted database) and the slow ones in the logs
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=1000
     shm_size: 256m
     volumes:
       - postgres_data:/var/lib/postgresql/data
