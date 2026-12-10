@@ -194,7 +194,7 @@ describe("watching athletes' metrics (PostgreSQL)", () => {
       expect.objectContaining({
         userId: coach.userId,
         // In the coach's language: French by default
-        body: 'FC de repos 64, au-dessus de 58',
+        body: 'FC Repos 64, au-dessus de 58',
       }),
     );
 
