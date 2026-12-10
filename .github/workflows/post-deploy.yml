@@ -1,8 +1,8 @@
 name: Post-deploy checks
 
 # The smoke suite (e2e/smoke) against production after each deployment, its
-# result sent to Constellation. Public repository only: its Actions minutes
-# are free.
+# result sent to Constellation. Runs on the public repository, whose Actions
+# minutes are free, except the API checks Constellation starts (see the job).
 on:
   # Constellation sends this when it sees a new API deployment
   repository_dispatch:
@@ -22,7 +22,11 @@ permissions:
 jobs:
   smoke:
     name: Smoke checks against production
-    if: github.repository == 'openathleteorg/openathlete'
+    # Constellation's token can only reach the private mirror, whose runs go
+    # to the Coolify runner (CI_SELF_HOSTED=true there): no paid minutes.
+    if: >-
+      github.repository == 'openathleteorg/openathlete' ||
+      (github.repository == 'tblt-lab/openathlete' && github.event_name == 'repository_dispatch')
     # CI_SELF_HOSTED=true sends the job to the Coolify runner.
     runs-on: ${{ vars.CI_SELF_HOSTED == 'true' && fromJSON('["self-hosted", "coolify"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
