@@ -964,7 +964,7 @@
   "metrics_quick_add_other": "Dodaj inny parametr",
   "metrics_quick_saved": "Zapisane wartości: {count}",
   "metrics_quick_nothing": "Wpisz co najmniej jedną wartość.",
-  "metrics_value_positive": "Wpisz liczbę dodatnią.",
+  "metrics_value_positive": "Wpisz wartość możliwą dla tego pomiaru.",
   "metrics_of": "Parametry: {firstName} {lastName}",
   "injury_logs": "Dziennik kontuzji",
   "injury_logs_description": "To dziennik kontuzji. Data wskazuje, kiedy zawodnik ostatni raz wspomniał o tej kontuzji.",

@@ -1,13 +1,38 @@
 import { z } from 'zod';
 
+import {
+  ZERO_MEANS_MISSING,
+  metricValueLimits,
+} from '../../../utils/monitoring/metric-profile';
 import { METRIC_TYPE } from '../../misc';
 
-export const createMetricDtoSchema = z.object({
+/** Physically possible values only: a skin temperature gap can be negative */
+export const isMetricValueAllowed = (type: METRIC_TYPE, value: number) => {
+  const { min, max } = metricValueLimits(type);
+  return (
+    Number.isFinite(value) &&
+    value >= min &&
+    value <= max &&
+    // A 0 there means "not measured", never a value someone enters
+    !(ZERO_MEANS_MISSING.has(type) && value === 0)
+  );
+};
+
+/** The fields without the range check, for forms that build their own */
+export const createMetricBaseSchema = z.object({
   type: z.nativeEnum(METRIC_TYPE),
   date: z.coerce.date(),
-  value: z.coerce.number().positive('Value must be positive'),
+  value: z.coerce.number().finite(),
   notes: z.string().optional(),
 });
+
+export const createMetricDtoSchema = createMetricBaseSchema.refine(
+  (dto) => isMetricValueAllowed(dto.type, dto.value),
+  {
+    message: 'Value out of range for this metric',
+    path: ['value'],
+  },
+);
 
 export const updateMetricDtoSchema = z.object({
   value: z.number().optional(),

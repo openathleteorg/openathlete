@@ -964,7 +964,7 @@
   "metrics_quick_add_other": "Andere meting toevoegen",
   "metrics_quick_saved": "Waarden opgeslagen: {count}",
   "metrics_quick_nothing": "Vul minstens één waarde in.",
-  "metrics_value_positive": "Vul een positief getal in.",
+  "metrics_value_positive": "Voer een mogelijke waarde voor deze meting in.",
   "metrics_of": "Metingen van {firstName} {lastName}",
   "injury_logs": "Blessurelogboek",
   "injury_logs_description": "Dit is een logboek van blessures. De datum geeft aan wanneer de atleet deze blessure voor het laatst noemde.",

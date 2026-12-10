@@ -964,7 +964,7 @@
   "metrics_quick_add_other": "Ajouter une autre métrique",
   "metrics_quick_saved": "Valeurs enregistrées : {count}",
   "metrics_quick_nothing": "Saisissez au moins une valeur.",
-  "metrics_value_positive": "Saisissez un nombre positif.",
+  "metrics_value_positive": "Saisissez une valeur possible pour cette mesure.",
   "metrics_of": "Métriques de {firstName} {lastName}",
   "injury_logs": "Logs de Blessures",
   "injury_logs_description": "Ceci est un log de blessures. La date indique la dernière fois que l'athlète a mentionné cette blessure.",

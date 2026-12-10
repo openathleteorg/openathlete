@@ -944,7 +944,7 @@
   "metrics_quick_add_other": "Add another metric",
   "metrics_quick_saved": "Values saved: {count}",
   "metrics_quick_nothing": "Enter at least one value.",
-  "metrics_value_positive": "Enter a positive number.",
+  "metrics_value_positive": "Enter a value possible for this metric.",
   "metrics_of": "Metrics of {firstName} {lastName}",
   "injury_logs": "Injury Logs",
   "injury_logs_description": "This is a log of injuries. The date indicates the last time the athlete mentioned this injury.",

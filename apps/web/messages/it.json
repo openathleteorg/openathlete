@@ -964,7 +964,7 @@
   "metrics_quick_add_other": "Aggiungi un'altra metrica",
   "metrics_quick_saved": "Valori salvati: {count}",
   "metrics_quick_nothing": "Inserisci almeno un valore.",
-  "metrics_value_positive": "Inserisci un numero positivo.",
+  "metrics_value_positive": "Inserisci un valore possibile per questa misura.",
   "metrics_of": "Metriche di {firstName} {lastName}",
   "injury_logs": "Registro infortuni",
   "injury_logs_description": "Questo è un registro degli infortuni. La data indica l'ultima volta che l'atleta ha menzionato questo infortunio.",
