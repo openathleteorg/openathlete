@@ -6,7 +6,7 @@ import { Feature } from '@openathlete/shared';
 
 import { featureMessageKey } from './feature-texts';
 
-const LOCALES = ['en', 'fr', 'it', 'es', 'pt-BR', 'de', 'pl', 'nl'];
+const LOCALES = ['en', 'fr', 'it', 'es', 'pt-BR', 'de', 'pl', 'nl', 'ja'];
 
 const catalogue = (locale: string): Record<string, string> =>
   JSON.parse(

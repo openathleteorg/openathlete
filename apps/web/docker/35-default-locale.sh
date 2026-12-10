@@ -4,8 +4,8 @@ set -eu
 
 LOCALE="${APP_DEFAULT_LOCALE:-en}"
 case "$LOCALE" in
-  en|fr|it|es|pt-BR|de|pl|nl) ;;
-  *) echo "APP_DEFAULT_LOCALE must be en, fr, it, es, pt-BR, de, pl or nl" >&2; exit 1 ;;
+  en|fr|it|es|pt-BR|de|pl|nl|ja) ;;
+  *) echo "APP_DEFAULT_LOCALE must be en, fr, it, es, pt-BR, de, pl, nl or ja" >&2; exit 1 ;;
 esac
 
 INDEX=/usr/share/nginx/html/index.html

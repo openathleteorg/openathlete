@@ -429,6 +429,7 @@ for (const [locale, section] of [
   ['de', 'Regelmäßigkeit'],
   ['pl', 'Regularność'],
   ['nl', 'Regelmaat'],
+  ['ja', '規則性'],
 ]) {
   test(`every statistics text exists in ${locale}`, async ({
     page,
