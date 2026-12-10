@@ -14,10 +14,9 @@ test('downloads athlete power zones as compact intervals without changing the wo
 }) => {
   const athlete = await createAthlete(request);
   const headers = apiHeaders(undefined, athlete.accessToken);
-  const me = (await (
-    await request.get(`${API_URL}/user/me`, { headers })
-  ).json()) as { athlete: { athleteId: number } };
-  const athleteId = me.athlete.athleteId;
+  const profile = await request.get(`${API_URL}/athlete/me`, { headers });
+  expect(profile.status(), await profile.text()).toBe(200);
+  const { athleteId } = (await profile.json()) as { athleteId: number };
   const date = new Date().toISOString().slice(0, 10);
   const metric = await request.post(`${API_URL}/metric`, {
     headers,

@@ -1,4 +1,7 @@
-import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
+import {
+  useGetMyAthleteQuery,
+  useGetMyCoachedAthletesQuery,
+} from '@/api/athlete';
 import { useGetLatestMetricsQuery } from '@/api/metric';
 import { useGetTrainingZones } from '@/api/training-zone';
 import { useGetMeQuery } from '@/api/user';
@@ -36,8 +39,17 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
   const { data: me, isPending: userPending } = useGetMeQuery({
     enabled: lookup,
   });
-  const own = me?.athlete?.athleteId === event.athleteId;
-  const coachedEnabled = lookup && !!me && !own && me.roles.includes('COACH');
+  const athleteEnabled = lookup && !!me?.roles.includes('ATHLETE');
+  const { data: myAthlete, isPending: athletePending } = useGetMyAthleteQuery({
+    enabled: athleteEnabled,
+  });
+  const own = myAthlete?.athleteId === event.athleteId;
+  const coachedEnabled =
+    lookup &&
+    !!me &&
+    !own &&
+    (!athleteEnabled || !athletePending) &&
+    me.roles.includes('COACH');
   const { data: coached, isPending: coachedPending } =
     useGetMyCoachedAthletesQuery({ enabled: coachedEnabled });
   const timeZone = own
@@ -55,6 +67,7 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
   const loading =
     lookup &&
     (userPending ||
+      (athleteEnabled && athletePending) ||
       (coachedEnabled && coachedPending) ||
       (event.athleteId != null && zonesPending));
   const preview = useMemo(() => {

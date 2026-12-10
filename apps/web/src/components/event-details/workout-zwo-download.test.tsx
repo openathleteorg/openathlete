@@ -15,8 +15,8 @@ const state = vi.hoisted(() => ({
   download: vi.fn(),
   zones: [] as unknown[],
   zoneQuery: vi.fn(),
+  athlete: { athleteId: 9 } as unknown,
   me: {
-    athlete: { athleteId: 9 },
     roles: ['ATHLETE'],
     timeZone: 'UTC',
   } as unknown,
@@ -33,6 +33,7 @@ vi.mock('@/api/user', () => ({
   useGetMeQuery: () => ({ data: state.me, isPending: false }),
 }));
 vi.mock('@/api/athlete', () => ({
+  useGetMyAthleteQuery: () => ({ data: state.athlete, isPending: false }),
   useGetMyCoachedAthletesQuery: () => ({
     data: state.coached,
     isPending: false,
@@ -99,8 +100,8 @@ describe('ZWO session download', () => {
     state.pending = false;
     state.zones = [];
     state.zonesPending = false;
+    state.athlete = { athleteId: 9 };
     state.me = {
-      athlete: { athleteId: 9 },
       roles: ['ATHLETE'],
       timeZone: 'UTC',
     };
@@ -222,9 +223,19 @@ describe('ZWO session download', () => {
     ).toBe(false);
     expect(state.zoneQuery).toHaveBeenLastCalledWith(9, { enabled: true });
   });
+  it('uses the athlete profile with a user response that contains no athlete', () => {
+    state.me = { roles: ['ATHLETE', 'COACH'], timeZone: 'America/Bogota' };
+    render({ ...event, startDate: new Date('2026-12-11T01:00:00Z') } as Event);
+    click('[data-workout-zwo-open]');
+    click('[data-workout-zwo-download]');
+    expect(state.download).toHaveBeenCalledWith(
+      '2026-12-10-Recovery.zwo',
+      expect.any(Blob),
+    );
+  });
   it('uses the coached athlete timezone rather than the coach timezone', () => {
+    state.athlete = undefined;
     state.me = {
-      athlete: { athleteId: 1 },
       roles: ['COACH'],
       timeZone: 'Asia/Tokyo',
     };
