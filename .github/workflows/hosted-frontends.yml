@@ -1,11 +1,13 @@
 name: Hosted frontends
 
-# Builds the hosted instance's web app (app.openathlete.org) and marketing
-# site (openathlete.org) into private images, then deploys them on Coolify.
+# Builds the hosted instance's web app (app.openathlete.org), marketing site
+# (openathlete.org) and documentation (docs.openathlete.org) into private
+# images, then deploys them on Coolify.
 # Built here, not on the production server: the web build alone needs 4 GB
 # of memory, which the API and the database would lose.
 #
 # Repository variables: COOLIFY_URL, COOLIFY_WEB_UUID, COOLIFY_WEBSITE_UUID,
+# COOLIFY_DOCS_UUID,
 # the web app's VITE_* values and the site's NEXT_PUBLIC_* values. Secret:
 # COOLIFY_TOKEN (Coolify API token allowed to deploy). An app without its
 # Coolify UUID is skipped.
@@ -18,8 +20,8 @@ on:
       app:
         description: What to build and deploy, whatever changed
         type: choice
-        options: [both, web, website]
-        default: both
+        options: [all, web, website, docs]
+        default: all
 
 permissions:
   contents: read
@@ -45,6 +47,11 @@ jobs:
           - app: website
             image: openathlete-website
             dockerfile: apps/website/Dockerfile
+          # Standalone project, with its own lockfile
+          - app: docs
+            image: openathlete-docs
+            dockerfile: apps/docs/Dockerfile
+            context: apps/docs
     # One deployment at a time. Not cancelled: a push that leaves this app
     # alone would stop its build halfway
     concurrency:
@@ -52,7 +59,7 @@ jobs:
       cancel-in-progress: false
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
-      COOLIFY_UUID: ${{ matrix.app == 'web' && vars.COOLIFY_WEB_UUID || vars.COOLIFY_WEBSITE_UUID }}
+      COOLIFY_UUID: ${{ matrix.app == 'web' && vars.COOLIFY_WEB_UUID || matrix.app == 'website' && vars.COOLIFY_WEBSITE_UUID || vars.COOLIFY_DOCS_UUID }}
     steps:
       - uses: actions/checkout@v7
 
@@ -80,7 +87,7 @@ jobs:
             echo "::notice::No Coolify app for $APP yet: nothing to deploy."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            [ "$WANTED" = both ] || [ "$WANTED" = "$APP" ] && echo "deploy=true" >> "$GITHUB_OUTPUT" || echo "deploy=false" >> "$GITHUB_OUTPUT"
+            [ "$WANTED" = all ] || [ "$WANTED" = "$APP" ] && echo "deploy=true" >> "$GITHUB_OUTPUT" || echo "deploy=false" >> "$GITHUB_OUTPUT"
           # Same paths as the Vercel builds had (exit 0 means nothing changed)
           elif bash scripts/vercel-ignore-build.sh "$APP"; then
             echo "deploy=false" >> "$GITHUB_OUTPUT"
@@ -103,7 +110,7 @@ jobs:
       - uses: docker/build-push-action@v7
         if: steps.changes.outputs.deploy == 'true'
         with:
-          context: .
+          context: ${{ matrix.context || '.' }}
           file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
