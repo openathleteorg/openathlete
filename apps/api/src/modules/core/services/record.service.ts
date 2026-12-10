@@ -238,7 +238,10 @@ export class RecordService {
         JOIN event_activity a ON a.event_activity_id = r.event_activity_id
         WHERE r.athlete_id = ${targetAthleteId}
           AND r.date < ${to}
-          AND r.type IN ('SPEED', 'POWER')
+          -- On the sports, not the family: PostgreSQL cannot estimate the
+          -- CASE, expected one row and checked every exclusion per record
+          AND ((r.type = 'SPEED' AND a.sport::text IN (${Prisma.join([...YEAR_REVIEW_RECORD_SPORTS.RUN, ...YEAR_REVIEW_RECORD_SPORTS.SWIM])}))
+            OR (r.type = 'POWER' AND a.sport::text IN (${Prisma.join([...YEAR_REVIEW_RECORD_SPORTS.RIDE])})))
           AND ${notExcluded}
       )
       SELECT family, type, distance, duration,
@@ -246,8 +249,6 @@ export class RecordService {
         (array_agg(date ORDER BY rank) FILTER (WHERE date >= ${from}))[1] AS date,
         (array_agg(value ORDER BY rank) FILTER (WHERE date < ${from}))[1] AS previous
       FROM efforts
-      WHERE (type = 'SPEED' AND family IN ('RUN', 'SWIM'))
-        OR (type = 'POWER' AND family = 'RIDE')
       GROUP BY family, type, distance, duration
       HAVING bool_or(date >= ${from})`;
     return rows;

@@ -198,10 +198,16 @@ export class AthleteService {
   async getGarminDataAthleteIds(
     userId: AuthUser['userId'],
   ): Promise<GarminDataAthletes> {
+    // In two steps: with the visible athletes and Garmin data in one OR,
+    // PostgreSQL scanned every Garmin activity and metric (0.7 s a call)
+    const visible = await this.prisma.athlete.findMany({
+      where: { OR: [{ userId }, { coachAthletes: { some: { userId } } }] },
+      select: { athleteId: true },
+    });
     const athletes = await this.prisma.athlete.findMany({
       where: {
         AND: [
-          { OR: [{ userId }, { coachAthletes: { some: { userId } } }] },
+          { athleteId: { in: visible.map(({ athleteId }) => athleteId) } },
           {
             OR: [
               { events: { some: { activity: { provider: 'GARMIN' } } } },
