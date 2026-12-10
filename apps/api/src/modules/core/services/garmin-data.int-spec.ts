@@ -81,4 +81,18 @@ describe('AthleteService.getGarminDataAthleteIds (PostgreSQL)', () => {
       athleteIds: [],
     });
   });
+  it('includes the coached athlete timezone for exports instead of the coach timezone', async () => {
+    await prisma.user.update({
+      where: { userId: 1001 },
+      data: { timeZone: 'Europe/Paris' },
+    });
+    await prisma.user.update({
+      where: { userId: 1002 },
+      data: { timeZone: 'America/Bogota' },
+    });
+    const athletes = await service.getMyCoachedAthletes(1001);
+    expect(
+      athletes.find((athlete) => athlete.athleteId === 2002)?.user.timeZone,
+    ).toBe('America/Bogota');
+  });
 });

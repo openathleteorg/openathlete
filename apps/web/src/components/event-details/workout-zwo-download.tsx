@@ -1,4 +1,7 @@
+import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
 import { useGetLatestMetricsQuery } from '@/api/metric';
+import { useGetTrainingZones } from '@/api/training-zone';
+import { useGetMeQuery } from '@/api/user';
 import { m } from '@/paraglide/messages';
 import { isCapacitor } from '@/utils/capacitor';
 import { downloadFile } from '@/utils/csv';
@@ -29,21 +32,41 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
   const tooLarge = exceedsWorkoutZwoLimits(event);
   const [ramps, setRamps] = useState(true);
   const eligible = canExportWorkoutZwo(event) && !isCapacitor();
+  const lookup = eligible && open && !tooLarge;
+  const { data: me, isPending: userPending } = useGetMeQuery({
+    enabled: lookup,
+  });
+  const own = me?.athlete?.athleteId === event.athleteId;
+  const coachedEnabled = lookup && !!me && !own && me.roles.includes('COACH');
+  const { data: coached, isPending: coachedPending } =
+    useGetMyCoachedAthletesQuery({ enabled: coachedEnabled });
+  const timeZone = own
+    ? me?.timeZone
+    : coached?.find((a) => a.athleteId === event.athleteId)?.user?.timeZone;
+  const { data: zones, isPending: zonesPending } = useGetTrainingZones(
+    event.athleteId ?? 0,
+    { enabled: lookup && event.athleteId != null },
+  );
   const { data: metrics, isPending } = useGetLatestMetricsQuery(
     event.athleteId ?? undefined,
-    { enabled: eligible && open && !tooLarge },
+    { enabled: lookup },
   );
   const ftp = metrics?.FTP_CYCLING?.value;
+  const loading =
+    lookup &&
+    (userPending ||
+      (coachedEnabled && coachedPending) ||
+      (event.athleteId != null && zonesPending));
   const preview = useMemo(() => {
     if (!eligible) return {};
     try {
-      return { result: workoutZwo(event, { ftp, ramps }) };
+      return { result: workoutZwo(event, { ftp, ramps, zones }) };
     } catch (error) {
       return {
         error: error instanceof WorkoutZwoError ? error.reason : 'unsupported',
       };
     }
-  }, [event, eligible, ftp, ramps]);
+  }, [event, eligible, ftp, ramps, zones]);
   if (!eligible) return null;
 
   return (
@@ -93,7 +116,8 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
               {m.workout_zwo_free_ride()}
             </p>
           )}
-          {preview.error && (
+          {loading && <p role="status">{m.loading()}</p>}
+          {preview.error && !loading && (
             <p role="alert" className="text-sm text-destructive">
               {preview.error === 'ftp'
                 ? isPending
@@ -106,12 +130,12 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
           )}
           <Button
             type="button"
-            disabled={!preview.result}
+            disabled={loading || !preview.result}
             data-workout-zwo-download
             onClick={() => {
-              if (preview.result)
+              if (preview.result && !loading)
                 downloadFile(
-                  workoutZwoFileName(event),
+                  workoutZwoFileName(event, timeZone),
                   new Blob([preview.result.xml], {
                     type: 'application/xml;charset=utf-8',
                   }),

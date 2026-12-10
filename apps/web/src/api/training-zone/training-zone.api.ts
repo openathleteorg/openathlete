@@ -2,11 +2,15 @@ import client from '@/utils/axios';
 
 import {
   CreateTrainingZoneDto,
+  type TrainingZone,
+  type TrainingZoneValue,
   UpdateTrainingZoneDto,
 } from '@openathlete/shared';
 
 export class TrainingZoneAPI {
-  static async getAllForAthlete(athleteId: number) {
+  static async getAllForAthlete(
+    athleteId: number,
+  ): Promise<(TrainingZone & { values: TrainingZoneValue[] })[]> {
     const res = await client.get(`/training-zone/athlete/${athleteId}`);
     return res.data;
   }

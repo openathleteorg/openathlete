@@ -13,6 +13,30 @@ const state = vi.hoisted(() => ({
   pending: false,
   query: vi.fn(),
   download: vi.fn(),
+  zones: [] as unknown[],
+  zoneQuery: vi.fn(),
+  me: {
+    athlete: { athleteId: 9 },
+    roles: ['ATHLETE'],
+    timeZone: 'UTC',
+  } as unknown,
+  coached: [] as unknown[],
+  zonesPending: false,
+}));
+vi.mock('@/api/training-zone', () => ({
+  useGetTrainingZones: (...args: unknown[]) => {
+    state.zoneQuery(...args);
+    return { data: state.zones, isPending: state.zonesPending };
+  },
+}));
+vi.mock('@/api/user', () => ({
+  useGetMeQuery: () => ({ data: state.me, isPending: false }),
+}));
+vi.mock('@/api/athlete', () => ({
+  useGetMyCoachedAthletesQuery: () => ({
+    data: state.coached,
+    isPending: false,
+  }),
 }));
 vi.mock('@/api/metric', () => ({
   useGetLatestMetricsQuery: (...args: unknown[]) => {
@@ -48,7 +72,7 @@ const event = {
   type: 'TRAINING',
   sport: 'VIRTUAL_RIDE',
   name: 'Recovery',
-  startDate: new Date(2026, 11, 6),
+  startDate: new Date('2026-12-06T12:00:00Z'),
   workout: {
     steps: [
       {
@@ -73,6 +97,14 @@ describe('ZWO session download', () => {
     state.native = false;
     state.metrics = undefined;
     state.pending = false;
+    state.zones = [];
+    state.zonesPending = false;
+    state.me = {
+      athlete: { athleteId: 9 },
+      roles: ['ATHLETE'],
+      timeZone: 'UTC',
+    };
+    state.coached = [];
     vi.clearAllMocks();
   });
   afterEach(() => {
@@ -153,6 +185,57 @@ describe('ZWO session download', () => {
       container.querySelector<HTMLButtonElement>('[data-workout-zwo-download]')
         ?.disabled,
     ).toBe(false);
+    expect(state.query).toHaveBeenLastCalledWith(9, { enabled: true });
+  });
+  it('waits for the athlete zones and then enables a power-zone workout', () => {
+    const e = structuredClone(event);
+    if (e.type !== 'TRAINING') throw new Error('Expected a training fixture');
+    e.workout!.steps[0].targets[0] = {
+      ...e.workout!.steps[0].targets[0],
+      targetType: 'ZONE',
+      metricType: null,
+      targetValue: 36,
+    };
+    state.zonesPending = true;
+    state.metrics = { FTP_CYCLING: { value: 200 } };
+    render(e);
+    click('[data-workout-zwo-open]');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-workout-zwo-download]')
+        ?.disabled,
+    ).toBe(true);
+    state.zonesPending = false;
+    state.zones = [
+      {
+        trainingZoneId: 36,
+        type: 'POWER',
+        index: 0,
+        name: 'Recovery',
+        values: [{ min: 0, max: 100, sports: ['VIRTUAL_RIDE'] }],
+      },
+    ];
+    render(e);
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-workout-zwo-download]')
+        ?.disabled,
+    ).toBe(false);
+    expect(state.zoneQuery).toHaveBeenLastCalledWith(9, { enabled: true });
+  });
+  it('uses the coached athlete timezone rather than the coach timezone', () => {
+    state.me = {
+      athlete: { athleteId: 1 },
+      roles: ['COACH'],
+      timeZone: 'Asia/Tokyo',
+    };
+    state.coached = [{ athleteId: 9, user: { timeZone: 'America/Bogota' } }];
+    render({ ...event, startDate: new Date('2026-12-11T01:00:00Z') } as Event);
+    click('[data-workout-zwo-open]');
+    click('[data-workout-zwo-download]');
+    expect(state.download).toHaveBeenCalledWith(
+      '2026-12-10-Recovery.zwo',
+      expect.any(Blob),
+    );
     expect(state.query).toHaveBeenLastCalledWith(9, { enabled: true });
   });
   it('does not offer downloads or request metrics for native or non-cycling views', () => {

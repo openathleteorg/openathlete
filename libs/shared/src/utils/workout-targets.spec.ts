@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { TRAINING_ZONE_TYPE, WORKOUT_TARGET_TYPE } from '../types';
+import { zoneValueForSport } from './workout-targets';
 import {
   lacksPercentageMetric,
   stepsLackPercentageMetric,
@@ -223,5 +224,20 @@ describe('lacksPercentageMetric', () => {
     ];
     expect(stepsLackPercentageMetric(steps)).toBe(true);
     expect(stepsLackPercentageMetric([{ targets: [] }])).toBe(false);
+  });
+});
+
+describe('zone values for a sport', () => {
+  it('selects sport-specific values before generic values and refuses unrelated sports', () => {
+    const generic = { sports: [], min: 0, max: 100 };
+    const virtual = { sports: ['VIRTUAL_RIDE'], min: 50, max: 80 };
+    expect(zoneValueForSport([generic, virtual], 'VIRTUAL_RIDE')).toEqual(
+      virtual,
+    );
+    expect(zoneValueForSport([generic], 'VIRTUAL_RIDE')).toEqual(generic);
+    expect(zoneValueForSport([virtual], 'RUNNING')).toBeUndefined();
+    expect(
+      zoneValueForSport([{ sports: null, min: 0, max: 10 }], 'CYCLING')?.max,
+    ).toBe(10);
   });
 });
