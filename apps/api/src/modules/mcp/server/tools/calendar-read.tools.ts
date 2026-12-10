@@ -84,6 +84,7 @@ const templateSchema = calendarItemSchema()
     start: true,
     status: true,
     doneActivityId: true,
+    doneWithoutRecording: true,
     completion: true,
   })
   .extend({

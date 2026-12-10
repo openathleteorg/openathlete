@@ -4,6 +4,7 @@ export * from './competition-details.dto';
 export * from './create-event.dto';
 export * from './update-event.dto';
 export * from './duplicate-event.dto';
+export * from './mark-session-done.dto';
 export * from './repeat-event.dto';
 export * from './shift-events.dto';
 export * from './use-event-template.dto';

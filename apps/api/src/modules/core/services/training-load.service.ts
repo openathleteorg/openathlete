@@ -976,7 +976,9 @@ export class TrainingLoadService {
         },
         select: {
           startDate: true,
-          training: { select: { ...goals.select, estimatedLoad: true } },
+          training: {
+            select: { ...goals.select, estimatedLoad: true, doneAt: true },
+          },
           competition: goals,
         },
       }),
@@ -997,7 +999,8 @@ export class TrainingLoadService {
         {
           startDate,
           load: training?.estimatedLoad ?? fallback,
-          done: session.relatedActivityId !== null,
+          // Done without a recording: no load to project, none to count
+          done: session.relatedActivityId !== null || !!training?.doneAt,
         },
       ];
     });

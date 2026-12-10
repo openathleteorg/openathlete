@@ -115,6 +115,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         // Done sessions are history, not something to rearrange
         NOT: [
           { training: { relatedActivityId: { not: null } } },
+          { training: { doneAt: { not: null } } },
           { competition: { relatedActivityId: { not: null } } },
         ],
       },

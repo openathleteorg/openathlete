@@ -147,6 +147,11 @@ export function copyTo(
       messageThreadId: _thread,
       workout,
       estimatedLoad,
+      // A copy is still to do
+      doneAt: _doneAt,
+      doneDuration: _doneDuration,
+      doneRpe: _doneRpe,
+      doneNote: _doneNote,
       ...training
     } = event.training;
     if (workout && !target.steps && target.athleteId !== event.athleteId) {

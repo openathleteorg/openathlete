@@ -4039,5 +4039,13 @@
   "workout_zwo_free_ride": "Los bloques sin potencia se exportan como pedaleo libre, sin control automático de resistencia.",
   "workout_zwo_ftp_missing": "Añade tu FTP de ciclismo en Métricas para exportar objetivos expresados en vatios.",
   "workout_zwo_limit": "La exportación admite hasta 250 bloques expandidos y seis horas.",
-  "workout_zwo_unsupported": "Este entrenamiento contiene objetivos o duraciones no compatibles. Usa bloques de ciclismo por tiempo con potencia, cadencia o RPE."
+  "workout_zwo_unsupported": "Este entrenamiento contiene objetivos o duraciones no compatibles. Usa bloques de ciclismo por tiempo con potencia, cadencia o RPE.",
+  "session_mark_done": "Marcar como hecha",
+  "session_mark_done_hint": "Para una sesión hecha sin grabarla. Cuenta como hecha, con lo que indiques aquí, sin ritmo, frecuencia cardiaca ni carga. Una actividad vinculada más tarde la reemplaza.",
+  "session_done_unrecorded": "Hecha, sin grabación",
+  "session_done_note": "Nota",
+  "session_marked_done": "Sesión marcada como hecha",
+  "session_unmark_done": "No hecha",
+  "session_unmarked_done": "Sesión de nuevo planificada",
+  "session_mark_done_failed": "No se pudo actualizar la sesión"
 }

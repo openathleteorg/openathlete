@@ -39,7 +39,7 @@ import {
   type SeriesScope,
   SeriesScopeDialog,
 } from '../calendar/series-scope-dialog';
-import { isPlannedEvent } from '../calendar/utils/compliance';
+import { isPlannedEvent, isSessionDone } from '../calendar/utils/compliance';
 import { restoreDeleted } from '../calendar/utils/restore-deleted';
 import { undoable } from '../calendar/utils/undo';
 import { ConfirmAction } from '../confirm-action/confirm-action';
@@ -271,7 +271,7 @@ export function CreateEventDialog({
           other.startDate >= deletedEvent.startDate &&
           (other.eventId === deletedEvent.eventId ||
             !isPlannedEvent(other) ||
-            !other.relatedActivity),
+            !isSessionDone(other)),
       );
       undoable(m.calendar_items_deleted({ count: deleted }), () =>
         restoreDeleted(queryClient, occurrences),

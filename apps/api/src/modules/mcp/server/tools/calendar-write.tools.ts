@@ -307,7 +307,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         ],
       },
       include: {
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         competition: { select: { relatedActivityId: true } },
       },
     });
@@ -846,6 +846,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         const done = events.filter(
           (event) =>
             event.training?.relatedActivityId ||
+            event.training?.doneAt ||
             event.competition?.relatedActivityId,
         );
         if (done.length) {

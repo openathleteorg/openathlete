@@ -502,7 +502,7 @@ export class WeeklyEmailService {
           athleteId,
           type: 'TRAINING',
           startDate: { gte: past.from, lt: past.to },
-          training: { relatedActivityId: null },
+          training: { relatedActivityId: null, doneAt: null },
         },
         _count: { _all: true },
       }),
@@ -586,7 +586,10 @@ export class WeeklyEmailService {
     };
   }
 
-  /** Trainings and races of the range, done when an activity is linked */
+  /**
+   * Trainings and races of the range, done when an activity is linked or
+   * the athlete marked them done
+   */
   private async plannedSessions(athleteId: number, range: Range) {
     const goal = { select: { goalDuration: true, relatedActivityId: true } };
     const events = await this.prisma.event.findMany({
@@ -599,7 +602,7 @@ export class WeeklyEmailService {
       select: {
         name: true,
         startDate: true,
-        training: goal,
+        training: { select: { ...goal.select, doneAt: true } },
         competition: goal,
       },
     });
@@ -609,7 +612,7 @@ export class WeeklyEmailService {
         name: event.name,
         startDate: event.startDate,
         duration: session?.goalDuration ?? null,
-        done: session?.relatedActivityId != null,
+        done: session?.relatedActivityId != null || !!event.training?.doneAt,
       };
     });
   }

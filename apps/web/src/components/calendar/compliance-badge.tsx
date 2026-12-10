@@ -39,6 +39,11 @@ export function ComplianceBadge({
         {complianceLabel[compliance.status]()}
       </span>
       {ratio && <span className="text-muted-foreground">· {ratio}</span>}
+      {compliance.unrecorded && (
+        <span className="text-muted-foreground">
+          · {m.session_done_unrecorded()}
+        </span>
+      )}
     </div>
   );
 }

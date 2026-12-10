@@ -96,6 +96,14 @@ model EventTraining {
   goalRpe           Float?    @map("goal_rpe")
   /// Estimated training load (TRIMP) for this session (optional)
   estimatedLoad     Float?    @map("estimated_load")
+  /// Set when the athlete marked the session done without a recording
+  /// (gym, forgotten watch): it counts as done, with no pace, heart rate or
+  /// load. A linked activity takes precedence over it
+  doneAt            DateTime? @map("done_at")
+  /// What the athlete reported then: seconds, RPE (0.0-1.0) and a note
+  doneDuration      Int?      @map("done_duration")
+  doneRpe           Float?    @map("done_rpe")
+  doneNote          String?   @map("done_note")
 
   // relationships
   event             Event          @relation(fields: [eventId], references: [eventId])

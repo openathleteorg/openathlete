@@ -4039,5 +4039,13 @@
   "workout_zwo_free_ride": "Blocks without power targets become free ride, without automatic resistance control.",
   "workout_zwo_ftp_missing": "Add your cycling FTP in Metrics to export targets expressed in watts.",
   "workout_zwo_limit": "Export is limited to 250 expanded blocks and six hours.",
-  "workout_zwo_unsupported": "This workout contains unsupported targets or durations. Use timed cycling blocks with power, cadence or RPE targets."
+  "workout_zwo_unsupported": "This workout contains unsupported targets or durations. Use timed cycling blocks with power, cadence or RPE targets.",
+  "session_mark_done": "Mark as done",
+  "session_mark_done_hint": "For a session done without recording it. It counts as done, with what you enter here, and no pace, heart rate or load. An activity linked later replaces it.",
+  "session_done_unrecorded": "Done, no recording",
+  "session_done_note": "Note",
+  "session_marked_done": "Session marked as done",
+  "session_unmark_done": "Not done",
+  "session_unmarked_done": "Session back to planned",
+  "session_mark_done_failed": "Could not update the session"
 }

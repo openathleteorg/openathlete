@@ -5,7 +5,7 @@ import {
   UnitSystem,
 } from '@openathlete/shared';
 
-import { getCompliance, isPlannedEvent } from './compliance';
+import { getCompliance, isMarkedDone, isPlannedEvent } from './compliance';
 
 export interface PlannedDone {
   planned: number;
@@ -23,7 +23,8 @@ export interface WeekTotals {
 /**
  * Planned and done volumes of a week, side by side. Planned counts every
  * training and competition of the week, done or not; done counts every
- * activity. A session and its activity are never added together.
+ * activity, and the time reported for sessions marked done without one. A
+ * session and its activity are never added together.
  */
 export function summarizeWeek(
   events: Event[],
@@ -45,6 +46,8 @@ export function summarizeWeek(
       totals.duration.planned += event.goalDuration || 0;
       totals.distance.planned += event.goalDistance || 0;
       totals.elevation.planned += event.goalElevationGain || 0;
+      // Done without a recording: only the time the athlete reported
+      if (isMarkedDone(event)) totals.duration.done += event.doneDuration || 0;
 
       const { status } = getCompliance(event, now);
       if (status === 'missed') totals.sessions.missed++;

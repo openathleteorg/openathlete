@@ -4039,5 +4039,13 @@
   "workout_zwo_free_ride": "Blokken zonder vermogensdoel worden vrij fietsen, zonder automatische weerstandsregeling.",
   "workout_zwo_ftp_missing": "Voeg je fiets-FTP toe bij Meetwaarden om doelen in watt te exporteren.",
   "workout_zwo_limit": "De export is beperkt tot 250 uitgewerkte blokken en zes uur.",
-  "workout_zwo_unsupported": "Deze training bevat niet-ondersteunde doelen of tijden. Gebruik fietsblokken op tijd met vermogen, cadans of RPE."
+  "workout_zwo_unsupported": "Deze training bevat niet-ondersteunde doelen of tijden. Gebruik fietsblokken op tijd met vermogen, cadans of RPE.",
+  "session_mark_done": "Markeren als gedaan",
+  "session_mark_done_hint": "Voor een training die je deed zonder op te nemen. Die telt als gedaan, met wat je hier invult, zonder tempo, hartslag of belasting. Een later gekoppelde activiteit vervangt dit.",
+  "session_done_unrecorded": "Gedaan, zonder opname",
+  "session_done_note": "Notitie",
+  "session_marked_done": "Training gemarkeerd als gedaan",
+  "session_unmark_done": "Niet gedaan",
+  "session_unmarked_done": "Training weer gepland",
+  "session_mark_done_failed": "Kon de training niet bijwerken"
 }

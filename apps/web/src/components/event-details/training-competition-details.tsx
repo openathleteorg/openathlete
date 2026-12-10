@@ -1,4 +1,5 @@
 import {
+  useSessionDoneMutation,
   useSetRelatedActivityMutation,
   useUnsetRelatedActivityMutation,
 } from '@/api/event';
@@ -10,9 +11,10 @@ import { getDateLocale } from '@/utils/locales';
 import { useWorldEntry } from '@/world/brand/use-world-entry';
 import { WorldPortal } from '@/world/brand/world-portal';
 import { isRideableSession, isWorldAvailable } from '@/world/can-ride';
-import { Play } from 'lucide-react';
-import { useMemo } from 'react';
+import { CircleCheck, Play } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 
 import {
   CompetitionEvent,
@@ -24,6 +26,8 @@ import {
 } from '@openathlete/shared';
 
 import { useCalendarContext } from '../calendar/hooks/use-calendar-context';
+import { isMarkedDone } from '../calendar/utils/compliance';
+import { formatCompactDuration } from '../calendar/utils/week-summary';
 import {
   DistanceStat,
   DurationStat,
@@ -42,6 +46,7 @@ import {
   isSameLocalDay,
 } from './activity-link-candidates';
 import { CompetitionInfo } from './competition-info';
+import { MarkDoneDialog } from './mark-done-dialog';
 import { WorkoutZwoDownload } from './workout-zwo-download';
 
 interface P {
@@ -53,6 +58,8 @@ export function TrainingCompetitionDetails({ event }: P) {
   const units = useUnits();
   const setRelatedActivityMutation = useSetRelatedActivityMutation();
   const unsetRelatedActivityMutation = useUnsetRelatedActivityMutation();
+  const sessionDoneMutation = useSessionDoneMutation();
+  const [markingDone, setMarkingDone] = useState(false);
   const { events, openEventDetails } = useCalendarContext();
   const { sameDay, nearby } = useMemo(
     () => activityLinkCandidates(event, events),
@@ -100,6 +107,13 @@ export function TrainingCompetitionDetails({ event }: P) {
     isRideableSession((event as TrainingEvent).sport, steps.length);
   return (
     <>
+      {event.type === EVENT_TYPE.TRAINING && (
+        <MarkDoneDialog
+          event={event}
+          open={markingDone}
+          onClose={() => setMarkingDone(false)}
+        />
+      )}
       <div className="space-y-4">
         {isTraining && <WorkoutZwoDownload event={event} />}
         {rideable && world.open && (
@@ -181,6 +195,70 @@ export function TrainingCompetitionDetails({ event }: P) {
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-2">
+                {/* Done without a watch: what the athlete said, never as data */}
+                {isMarkedDone(event) && (
+                  <div className="space-y-1 text-sm" data-session-done>
+                    <div className="flex items-center gap-1.5 font-medium">
+                      <CircleCheck className="size-4 text-green-600 dark:text-green-400" />
+                      {m.session_done_unrecorded()}
+                    </div>
+                    {(event.doneDuration || event.doneRpe != null) && (
+                      <div className="text-muted-foreground tabular-nums">
+                        {[
+                          event.doneDuration &&
+                            formatCompactDuration(event.doneDuration),
+                          event.doneRpe != null &&
+                            `${m.rpe()} ${Math.round(event.doneRpe * 10)}/10`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    )}
+                    {event.doneNote && (
+                      <p className="whitespace-pre-line">{event.doneNote}</p>
+                    )}
+                    <div className="flex gap-2 pt-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setMarkingDone(true)}
+                      >
+                        {m.edit()}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        isLoading={sessionDoneMutation.isPending}
+                        onClick={() =>
+                          sessionDoneMutation.mutate(
+                            { eventId: event.eventId, done: null },
+                            {
+                              onSuccess: () =>
+                                toast.success(m.session_unmarked_done()),
+                              onError: () =>
+                                toast.error(m.session_mark_done_failed()),
+                            },
+                          )
+                        }
+                      >
+                        {m.session_unmark_done()}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {isTraining &&
+                  !event.relatedActivity?.eventId &&
+                  !isMarkedDone(event) && (
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setMarkingDone(true)}
+                      data-mark-done
+                    >
+                      <CircleCheck />
+                      {m.session_mark_done()}
+                    </Button>
+                  )}
                 {/* Not linked yet: the same day's activities, one click away. */}
                 {!event.relatedActivity?.eventId && sameDay.length > 0 && (
                   <div className="space-y-2" data-link-suggestions>

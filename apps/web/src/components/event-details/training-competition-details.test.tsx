@@ -21,6 +21,7 @@ const calendar = vi.hoisted(() => ({
 }));
 const link = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const unlink = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const sessionDone = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
 // World's door is its own matter (see use-world-entry): open here
 vi.mock('@/world/brand/use-world-entry', () => ({
@@ -41,6 +42,7 @@ vi.mock('@/hooks/use-units', async () => {
 vi.mock('@/api/event', () => ({
   useSetRelatedActivityMutation: () => link,
   useUnsetRelatedActivityMutation: () => unlink,
+  useSessionDoneMutation: () => sessionDone,
 }));
 vi.mock('../calendar/hooks/use-calendar-context', () => ({
   useCalendarContext: () => calendar,
@@ -160,6 +162,37 @@ describe('linking an activity to a session', () => {
     await render(cycling, []);
     expect(container.querySelector('[data-workout-zwo-open]')).not.toBeNull();
     expect(container.querySelector('[data-ride-in-world]')).not.toBeNull();
+  });
+
+  it('marks a session done without a recording, and undoes it', async () => {
+    sessionDone.mutate.mockReset();
+    await render(session(), []);
+    expect(container.querySelector('[data-mark-done]')).not.toBeNull();
+    expect(container.querySelector('[data-session-done]')).toBeNull();
+
+    const marked = {
+      ...session(),
+      doneAt: at(6, 19),
+      doneDuration: 2700,
+      doneRpe: 0.6,
+      doneNote: 'Gym, no watch',
+    } as TrainingEvent;
+    await render(marked, []);
+    const done = container.querySelector('[data-session-done]')!;
+    expect(done.textContent).toContain('session_done_unrecorded');
+    expect(done.textContent).toContain('45min');
+    expect(done.textContent).toContain('rpe 6/10');
+    expect(done.textContent).toContain('Gym, no watch');
+    expect(container.querySelector('[data-mark-done]')).toBeNull();
+
+    const undo = [...done.querySelectorAll('button')].find(
+      (button) => button.textContent === 'session_unmark_done',
+    )!;
+    await act(async () => undo.click());
+    expect(sessionDone.mutate).toHaveBeenCalledWith(
+      { eventId: 1, done: null },
+      expect.anything(),
+    );
   });
 
   it('suggests the same day activities, same sport first', async () => {
