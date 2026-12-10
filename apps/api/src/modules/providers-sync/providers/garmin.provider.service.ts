@@ -1,6 +1,6 @@
 import axios, { isAxiosError } from 'axios';
 import Redis from 'ioredis';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import {
   BadRequestException,
@@ -194,7 +194,7 @@ export function formatGarminPermissions(permissions: string[]): string {
 /**
  * Splits a Garmin webhook body into one job per entry. Garmin sends every
  * summary type to its configured URL, as `{ "<summaryType>": [entries] }`,
- * with a callback URL (ping) or the data itself (push).
+ * with a callback URL (ping) or the data itself (push, which the job ignores).
  */
 export function parseGarminNotifications(
   body: unknown,
@@ -753,6 +753,27 @@ export class GarminProviderService
    * are applied at once; data notifications are queued, so the webhook
    * answers within Garmin's 30 seconds.
    */
+  /**
+   * Whether a notification comes from Garmin, which signs nothing: the URL
+   * set in its endpoint configuration carries GARMIN_WEBHOOK_SECRET as a path
+   * segment. Without the variable every notification is refused, since an
+   * unchecked one can revoke a connection or change its permissions.
+   */
+  verifyWebhookSecret(received: string | undefined): boolean {
+    const secret = this.configService.get('GARMIN_WEBHOOK_SECRET');
+    if (!secret) {
+      this.logger.warn(
+        'GARMIN_WEBHOOK_SECRET is not set: Garmin notification refused',
+      );
+      return false;
+    }
+    if (!received) return false;
+    // Hashed first so the comparison takes the same time whatever the length
+    const digest = (value: string) =>
+      createHash('sha256').update(value).digest();
+    return timingSafeEqual(digest(received), digest(secret));
+  }
+
   async handleWebhook(body: unknown): Promise<void> {
     if (!isObject(body)) return;
 
@@ -847,9 +868,19 @@ export class GarminProviderService
       return;
     }
 
-    const summaries = callbackURL
-      ? await this.pullSummaries(callbackURL, account, summaryType)
-      : [notification.entry];
+    // Pushed data is never trusted: only a pull, made with the user's own
+    // token, says what Garmin holds for them
+    if (!callbackURL) {
+      this.logger.debug(
+        `Garmin ${summaryType} notification without callbackURL ignored: set the summary type to Ping`,
+      );
+      return;
+    }
+    const summaries = await this.pullSummaries(
+      callbackURL,
+      account,
+      summaryType,
+    );
 
     if (!account) {
       this.logger.debug(

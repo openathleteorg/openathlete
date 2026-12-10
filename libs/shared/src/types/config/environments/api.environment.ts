@@ -159,6 +159,13 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Garmin OAuth redirect URI (optional)'),
 
+    GARMIN_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe(
+        'Secret path segment of the Garmin webhook URLs, APP_URL/api/provider/garmin/webhook/<secret>; Garmin notifications are refused without it',
+      ),
+
     // Suunto OAuth (optional)
     SUUNTO_CLIENT_ID: z
       .string()

@@ -298,20 +298,23 @@ describe('GarminProviderService.processNotification', () => {
     expect(data.refreshToken).toBeNull();
   });
 
-  it('saves pushed data without pulling anything', async () => {
+  it("saves pulled data as Garmin's", async () => {
     const { service, prisma } = setup([account]);
+    mockedGet.mockResolvedValue({
+      data: [{ summaryId: 'd', calendarDate: '2026-10-27', steps: 1000 }],
+    });
 
     await service.processNotification(
       {
         summaryType: 'dailies',
         userId: 'u1',
-        entry: { summaryId: 'd', calendarDate: '2026-10-27', steps: 1000 },
+        callbackURL:
+          'https://apis.garmin.com/wellness-api/rest/dailies?token=t',
+        entry: {},
       },
       { lastAttempt: false },
     );
 
-    expect(mockedGet).not.toHaveBeenCalled();
-    expect(prisma.$transaction).toHaveBeenCalled();
     // Labelled as Garmin's, for the attribution the app shows
     expect(prisma.athleteMetric.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -321,14 +324,19 @@ describe('GarminProviderService.processNotification', () => {
     );
   });
 
-  it('drops pushed data of unknown users, with nothing left to answer', async () => {
-    const { service, prisma } = setup([]);
+  // GHSA-9g8m-3434-chjh: a body could carry made-up activities
+  it("ignores pushed data: only a pull with the user's token is trusted", async () => {
+    const { service, prisma } = setup([account]);
 
     await service.processNotification(
       {
-        summaryType: 'dailies',
-        userId: 'gone',
-        entry: { summaryId: 'd', calendarDate: '2026-10-27', steps: 1000 },
+        summaryType: 'activities',
+        userId: 'u1',
+        entry: {
+          activityId: 1,
+          startTimeInSeconds: 1,
+          activityType: 'RUNNING',
+        },
       },
       { lastAttempt: false },
     );
@@ -469,5 +477,31 @@ describe('garminSharesHistory', () => {
   it('leaves it to Garmin while the permissions are unknown', () => {
     expect(garminSharesHistory(null)).toBe(true);
     expect(garminSharesHistory('PARTNER_READ CONNECT_READ')).toBe(true);
+  });
+});
+
+describe('verifyWebhookSecret', () => {
+  function service(secret?: string) {
+    const config = { get: jest.fn(() => secret) };
+    const garmin = new GarminProviderService(
+      {} as never,
+      config as never,
+      {} as never,
+      {} as never,
+    );
+    jest.spyOn(garmin['logger'], 'warn').mockImplementation(() => undefined);
+    return garmin;
+  }
+
+  it('accepts only the configured secret', () => {
+    expect(service('s3cret').verifyWebhookSecret('s3cret')).toBe(true);
+    expect(service('s3cret').verifyWebhookSecret('s3cre')).toBe(false);
+    expect(service('s3cret').verifyWebhookSecret(undefined)).toBe(false);
+  });
+
+  // GHSA-9g8m-3434-chjh: anyone could revoke a connection
+  it('refuses everything while no secret is set', () => {
+    expect(service(undefined).verifyWebhookSecret('activity-ping')).toBe(false);
+    expect(service('').verifyWebhookSecret('')).toBe(false);
   });
 });
