@@ -6,7 +6,7 @@ import {
   mapGarminRpe,
 } from './garmin';
 import { fitSport } from './manual-fit-import';
-import { stravaActivitySport } from './strava';
+import { stravaActivitySport, stravaRpe } from './strava';
 import { mapSuuntoActivityId } from './suunto';
 
 describe('mobility sport mapping', () => {
@@ -63,6 +63,17 @@ describe('Strava sport mapping', () => {
   it('falls back on type for payloads without sport_type', () => {
     expect(stravaActivitySport({ type: 'Run' })).toBe(SportType.RUNNING);
     expect(stravaActivitySport({})).toBe(SportType.OTHER);
+  });
+});
+
+describe('Strava RPE mapping', () => {
+  it('maps perceived_exertion 1-10 to the 0-1 scale and ignores the rest', () => {
+    expect(stravaRpe(7)).toBe(0.7);
+    expect(stravaRpe(10)).toBe(1);
+    expect(stravaRpe(0)).toBeNull();
+    expect(stravaRpe(11)).toBeNull();
+    expect(stravaRpe(null)).toBeNull();
+    expect(stravaRpe(undefined)).toBeNull();
   });
 });
 

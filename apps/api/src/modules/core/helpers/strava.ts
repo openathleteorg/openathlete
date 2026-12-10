@@ -125,3 +125,14 @@ export const stravaActivitySport = (activity: {
   sport_type?: string | null;
   type?: string | null;
 }): SportType => mapStravaSportType(activity.sport_type || activity.type || '');
+
+/** Strava's perceived exertion (1-10) on our 0-1 RPE scale. */
+export const stravaRpe = (
+  perceivedExertion: number | null | undefined,
+): number | null =>
+  perceivedExertion != null &&
+  Number.isFinite(perceivedExertion) &&
+  perceivedExertion >= 1 &&
+  perceivedExertion <= 10
+    ? perceivedExertion / 10
+    : null;
