@@ -1,4 +1,5 @@
 import { useCurrentSubscription } from '@/api/subscription';
+import { useInviteActions } from '@/components/invite/use-invite-actions';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { purchaseChannel } from '@/utils/capacitor';
@@ -40,22 +41,31 @@ export default function YearReviewStory({ review, onClose }: P) {
     subscription.billingEnabled &&
     !hasSupporterPerks(subscription) &&
     purchaseChannel() !== null;
+  const { onInviteCoach, sharePartner } = useInviteActions('year_review');
   const slides = useMemo(
     () =>
-      storySlides(
-        review,
-        asks
-          ? {
-              onSupport: () => {
-                onClose();
-                navigate(
-                  `${getPath(['dashboard', 'settings'])}?tab=subscription&source=${YEAR_REVIEW_SUPPORT_SOURCE}`,
-                );
-              },
-            }
-          : {},
-      ),
-    [review, asks, onClose, navigate],
+      storySlides(review, {
+        ...(asks && {
+          onSupport: () => {
+            onClose();
+            navigate(
+              `${getPath(['dashboard', 'settings'])}?tab=subscription&source=${YEAR_REVIEW_SUPPORT_SOURCE}`,
+            );
+          },
+        }),
+        // The invitation dialog lives in the settings, under the story
+        ...(onInviteCoach && {
+          onInviteCoach: () => {
+            onInviteCoach();
+            onClose();
+            navigate(
+              `${getPath(['dashboard', 'settings'])}?tab=coaches&invite=coach`,
+            );
+          },
+        }),
+        ...(sharePartner && { onInvitePartner: () => void sharePartner() }),
+      }),
+    [review, asks, onClose, navigate, onInviteCoach, sharePartner],
   );
   const player = useStoryPlayer(slides.length);
   const slide = slides[player.index];

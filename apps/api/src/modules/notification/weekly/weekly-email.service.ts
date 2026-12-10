@@ -12,6 +12,7 @@ import {
   isPaidPlan,
 } from '@openathlete/shared';
 
+import { REAL_ATHLETE_LINK } from 'src/common/utils/demo-athlete';
 import { maskEmail } from 'src/common/utils/mask-email';
 import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
 import {
@@ -176,7 +177,7 @@ export class WeeklyEmailService {
       where: {
         onboardingCompleted: true,
         emailCoachWeekly: true,
-        coachAthletes: { some: {} },
+        coachAthletes: { some: REAL_ATHLETE_LINK },
       },
       select: {
         userId: true,
@@ -364,6 +365,7 @@ export class WeeklyEmailService {
         timeZone: true,
         emailCoachWeekly: true,
         coachAthletes: {
+          where: REAL_ATHLETE_LINK,
           select: {
             athlete: {
               select: {

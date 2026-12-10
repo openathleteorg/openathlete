@@ -1035,25 +1035,18 @@ export class ProviderOAuthController {
   /**
    * Garmin notifications. Garmin posts each summary type (activities,
    * activity files, dailies, sleeps..., deregistrations and permission
-   * changes) to the URL set for it in its endpoint configuration tool; all
-   * of these routes accept any of them. Data notifications are queued and
-   * the 200 goes out at once: Garmin gives up after 30 seconds.
+   * changes) to the URL set for it in its endpoint configuration tool, which
+   * carries GARMIN_WEBHOOK_SECRET; any suffix after it is accepted, so each
+   * type may have its own URL. Data notifications are queued and the 200
+   * goes out at once: Garmin gives up after 30 seconds.
    */
   @SkipThrottle()
-  @Post([
-    'garmin/webhook',
-    'garmin/webhook/activity-ping',
-    'garmin/webhook/health-ping',
-    'garmin/webhook/activity-files',
-    'garmin/webhook/activity-details',
-    'garmin/webhook/deregistration',
-    'garmin/webhook/user-permissions-change',
-  ])
+  @Post(['garmin/webhook/:secret', 'garmin/webhook/:secret/*path'])
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Garmin notification webhook',
     description:
-      'Receives Garmin ping and push notifications of every summary type, as { "<summaryType>": [entries] }. Pings carry a callbackURL that the worker pulls; pushes carry the data. Deregistrations and user permission changes are applied immediately. Answers 200 once the notifications are queued.',
+      'Receives Garmin notifications of every summary type, as { "<summaryType>": [entries] }, at a URL holding the webhook secret. Pings carry a callbackURL that the worker pulls with the user\'s token; data pushed in the body is ignored. Deregistrations and user permission changes are applied immediately. Answers 200 once the notifications are queued, 401 without the right secret.',
   })
   @ApiBody({
     description: 'Garmin notification body',
@@ -1081,7 +1074,11 @@ export class ProviderOAuthController {
     },
   })
   @ApiResponse({ status: 200, description: 'Notifications accepted' })
-  async garminWebhook(@Body() body: unknown) {
+  @ApiResponse({ status: 401, description: 'Missing or wrong secret' })
+  async garminWebhook(@Param('secret') secret: string, @Body() body: unknown) {
+    if (!this.garminProviderService.verifyWebhookSecret(secret)) {
+      throw new UnauthorizedException();
+    }
     await this.garminProviderService.handleWebhook(body);
     return { success: true };
   }

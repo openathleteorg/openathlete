@@ -1,3 +1,5 @@
+import { coachKeys } from '@/api/coach/coach.keys';
+import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import {
   MutationOptions,
   QueryOptions,
@@ -133,6 +135,9 @@ export const useRemoveAthleteMutation = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getCoachedAthletes],
       });
+      // The dashboard lists them, and the count sets what the plan allows
+      queryClient.invalidateQueries({ queryKey: coachKeys.all });
+      queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() });
     },
   });
 };

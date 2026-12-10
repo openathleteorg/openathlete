@@ -24,6 +24,8 @@ test('an instance without billing sells nothing and limits nobody', async ({
     supporterPerks: false,
     // No support campaign either: nothing is asked of a self-hosted user
     supportCampaign: null,
+    // Nor a support card after a moment of value
+    supporterValueCard: null,
     // The app asks for the terms itself, unless the payment page is set to
     termsAtCheckout: false,
     oncePaymentAvailable: false,

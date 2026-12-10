@@ -40,6 +40,12 @@ describe('onboardingPath', () => {
     );
   });
 
+  it('does not ask how they heard of us those a member invited', () => {
+    expect(
+      onboardingPath(EMPTY_ANSWERS, { hasCoach: false, referred: true }),
+    ).not.toContain('source');
+  });
+
   it('takes a coach who also trains through both parts', () => {
     expect(onboardingPath({ ...EMPTY_ANSWERS, role: 'BOTH' }, noCoach)).toEqual(
       [

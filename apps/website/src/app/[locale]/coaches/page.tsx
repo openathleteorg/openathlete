@@ -48,6 +48,10 @@ import {
 import Link from 'next/link';
 
 import { generateMetadata as pageMetadata } from '../../metadata';
+import {
+  OrganisationSection,
+  SustainabilitySection,
+} from '../pricing/organisation';
 import { CheckList, PHOTOS, Photo, faqEntries } from '../pricing/page-kit';
 import {
   AiKeyFlow,
@@ -442,6 +446,8 @@ export default async function CoachesPage({ params }: Props) {
         </Container>
       </Section>
 
+      <OrganisationSection locale={locale} placement="coaches" />
+
       {/* Switching */}
       <Section tone="paper">
         <Container>
@@ -613,6 +619,8 @@ export default async function CoachesPage({ params }: Props) {
           </Reveal>
         </Container>
       </section>
+
+      <SustainabilitySection />
 
       {/* FAQ */}
       <Section id="faq">

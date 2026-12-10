@@ -134,6 +134,7 @@ export function OnboardingView() {
   const navigate = useNavigate();
   const cache = useQueryClient();
   const posthog = usePostHog();
+  const queryClient = useQueryClient();
   const reduceMotion = useReducedMotion();
   const { resolvedTheme } = useTheme();
   const { initialize, authenticated } = useAuthContext();
@@ -153,8 +154,9 @@ export function OnboardingView() {
   const context = useMemo(
     () => ({
       hasCoach: (coaches?.length ?? 0) > 0 || !!readPendingCoachJoinToken(),
+      referred: user?.acquisitionSource === 'REFERRAL',
     }),
-    [coaches],
+    [coaches, user?.acquisitionSource],
   );
   const path = onboardingPath(answers, context);
   // A save from another path (role changed in another tab) restarts cleanly
@@ -186,7 +188,13 @@ export function OnboardingView() {
   // Sent when the onboarding opens, not when it ends: the source of the
   // users who give up along the way counts too
   const { mutate: recordSignupAttribution } =
-    useRecordSignupAttributionMutation({ onSuccess: forgetSignupAttribution });
+    useRecordSignupAttributionMutation({
+      onSuccess: () => {
+        forgetSignupAttribution();
+        // An invitation link sets the source, which skips its question
+        void queryClient.invalidateQueries({ queryKey: [userKeys.getMe] });
+      },
+    });
   const pendingUserId =
     user && !user.onboardingCompleted ? user.userId : undefined;
   useEffect(() => {
@@ -273,6 +281,12 @@ export function OnboardingView() {
     { skipped = false }: { skipped?: boolean } = {},
   ) => {
     const merged = { ...answers, ...patch };
+    const target = nextStep(current, merged, context);
+    // Without the source question (an invited user), this step was the last
+    if (target === 'done') {
+      if (!complete.isPending) finish(patch, skipped);
+      return;
+    }
     posthog?.capture(
       skipped
         ? AnalyticsEvent.onboarding_step_skipped
@@ -285,7 +299,6 @@ export function OnboardingView() {
         variant: VARIANT,
       },
     );
-    const target = nextStep(current, merged, context);
     setProgress((p) => ({
       ...p,
       answers: merged,
@@ -310,7 +323,8 @@ export function OnboardingView() {
       await cache.invalidateQueries({ queryKey: [userKeys.getMe] });
       posthog?.capture(AnalyticsEvent.onboarding_completed, {
         roles: dto.roles,
-        acquisition_source: dto.acquisitionSource,
+        acquisition_source:
+          dto.acquisitionSource ?? (context.referred ? 'REFERRAL' : undefined),
         acquisition_assistant: snapshotRef.current.answers.assistant,
         training_goal: dto.trainingGoal,
         weekly_training_hours: dto.weeklyTrainingHours,

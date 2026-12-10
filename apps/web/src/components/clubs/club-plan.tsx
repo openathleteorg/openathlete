@@ -26,6 +26,8 @@ import {
   Offer,
 } from '@openathlete/shared';
 
+import { OrganisationOffer } from './organisation-plan';
+
 type Billing = NonNullable<ClubDetailDto['billing']>;
 type Capacity = NonNullable<ClubDetailDto['capacity']>;
 
@@ -197,8 +199,29 @@ export function ClubPlanPanel({
   const cancel = useCancelClubPlanMutation(clubId);
   const resume = useResumeClubPlanMutation(clubId);
   const club = OFFERS[Offer.CLUB];
-  const onClub = capacity.plan === 'club' || billing.online;
+  const organisation = capacity.plan === 'organisation';
+  const onClub = capacity.plan !== 'free' || billing.online;
   const until = billing.currentPeriodEnd ? day(billing.currentPeriodEnd) : null;
+  // An Organisation paid monthly stops at the end of the year it committed to
+  const committed =
+    billing.commitmentEndsAt && !billing.cancelAtPeriodEnd
+      ? day(billing.commitmentEndsAt)
+      : null;
+  const ends = committed ?? until;
+  const flexibleFrom =
+    billing.flexibleFrom && !billing.cancelAtPeriodEnd
+      ? day(billing.flexibleFrom)
+      : null;
+  // Organisation on top of the Club plan, or another tier: only a plan paid
+  // online changes its price; one paid by transfer asks by mail
+  const offer = (
+    <OrganisationOffer
+      clubId={clubId}
+      clubName={clubName}
+      capacity={capacity}
+      billing={billing}
+    />
+  );
 
   const openPortal = async () => {
     try {
@@ -249,6 +272,12 @@ export function ClubPlanPanel({
               clubName={clubName}
               billing={billing}
             />
+            {billing.organisationPurchasable && (
+              <div className="border-t pt-3">
+                <p className="font-medium">{m.organisation_title()}</p>
+                {offer}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -256,18 +285,44 @@ export function ClubPlanPanel({
   }
 
   return (
-    <div className="space-y-3 text-sm text-pretty" data-club-plan="club">
+    <div
+      className="space-y-3 text-sm text-pretty"
+      data-club-plan={organisation ? 'organisation' : 'club'}
+    >
+      {organisation && (
+        <p className="font-medium">
+          {capacity.maxAthletes === null
+            ? m.organisation_current_open()
+            : m.organisation_current({ athletes: capacity.maxAthletes })}
+        </p>
+      )}
       <p>
-        {!billing.online
-          ? until
-            ? m.club_plan_granted({ date: until })
-            : m.club_plan_granted_open()
-          : billing.cancelAtPeriodEnd && until
-            ? m.club_plan_ends({ date: until })
+        {organisation
+          ? billing.cancelAtPeriodEnd && until
+            ? m.organisation_ends({ date: until })
             : until
-              ? m.club_plan_renews({ date: until })
-              : m.club_plan_granted_open()}
+              ? m.organisation_renews({ date: until })
+              : null
+          : !billing.online
+            ? until
+              ? m.club_plan_granted({ date: until })
+              : m.club_plan_granted_open()
+            : billing.cancelAtPeriodEnd && until
+              ? m.club_plan_ends({ date: until })
+              : until
+                ? m.club_plan_renews({ date: until })
+                : m.club_plan_granted_open()}
       </p>
+      {organisation && <p>{m.organisation_follow_free()}</p>}
+      {/* Paid by the year, the renewal date already says it */}
+      {committed && committed !== until && (
+        <p>{m.organisation_commitment({ date: committed })}</p>
+      )}
+      {flexibleFrom && (
+        <p data-organisation-flexible-from>
+          {m.organisation_flexible_from({ date: flexibleFrom })}
+        </p>
+      )}
       {billing.pastDue && (
         <p role="alert" className="text-destructive">
           {m.club_plan_past_due()}
@@ -317,8 +372,10 @@ export function ClubPlanPanel({
         onClose={() => setCancelOpen(false)}
         title={m.club_plan_cancel()}
         message={
-          until
-            ? m.club_plan_cancel_confirm({ date: until })
+          ends
+            ? (organisation
+                ? m.organisation_cancel_confirm
+                : m.club_plan_cancel_confirm)({ date: ends })
             : m.club_plan_cancel()
         }
         isLoading={cancel.isPending}
@@ -332,6 +389,12 @@ export function ClubPlanPanel({
           })
         }
       />
+      {!billing.cancelAtPeriodEnd && (
+        <div className="border-t pt-3">
+          <p className="font-medium">{m.organisation_title()}</p>
+          {offer}
+        </div>
+      )}
     </div>
   );
 }

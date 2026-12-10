@@ -1,4 +1,5 @@
 import { athleteKeys } from '@/api/athlete/athlete.keys';
+import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import {
   MutationOptions,
   QueryOptions,
@@ -116,3 +117,28 @@ export const useSetThresholdsMutation = () =>
 
 export const useDeleteThresholdMutation = () =>
   useThresholdMutation(CoachAPI.deleteThreshold);
+
+/**
+ * Adds or removes the demo athlete: the dashboard, the athlete lists and
+ * the coaching rights (the demo may start the coach tools preview) change.
+ */
+function useDemoAthleteMutation<T>(mutationFn: () => Promise<T>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: coachKeys.all }),
+        queryClient.invalidateQueries({
+          queryKey: [athleteKeys.getCoachedAthletes],
+        }),
+        queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() }),
+      ]),
+  });
+}
+
+export const useAddDemoAthleteMutation = () =>
+  useDemoAthleteMutation(CoachAPI.addDemoAthlete);
+
+export const useRemoveDemoAthleteMutation = () =>
+  useDemoAthleteMutation(CoachAPI.removeDemoAthlete);

@@ -45,6 +45,11 @@ model User {
   /// Campaign, referring site and website pages that led to the signup,
   /// recorded once (see signupAttributionSchema)
   signupAttribution   Json?        @map("signup_attribution")
+  /// Opaque code of the user's invitation link for training partners.
+  /// Created on first request; never the email or the id
+  referralCode        String?      @unique @map("referral_code")
+  /// Who invited this user with their link; cleared if they delete their account
+  referredById        Int?         @map("referred_by_id")
   /// User's preferred language (FR, EN, IT, ES, PT_BR, DE, PL or NL)
   language            UserLanguage @default(FR)
   /// Push notification token for mobile devices
@@ -74,11 +79,17 @@ model User {
   /// When the user closed the banner of a support campaign: it comes back
   /// once, for the campaign's last days
   supportCampaignDismissedAt DateTime? @map("support_campaign_dismissed_at")
+  /// When the user closed or followed the support card shown after a moment
+  /// of value: one card every 30 days at most, on every device
+  supporterValueCardAt       DateTime? @map("supporter_value_card_at")
   /// When the app showed the letter of a support campaign, once a campaign
   supportLetterSeenAt        DateTime? @map("support_letter_seen_at")
   /// When the user opened or put off the year review: the dashboard stops
   /// announcing that year's review, on every device
   yearReviewSeenAt     DateTime?     @map("year_review_seen_at")
+  /// When the user closed or used Today's invitation card: it stays away
+  /// 30 days, on every device
+  inviteCardDismissedAt DateTime?    @map("invite_card_dismissed_at")
   /// When the user allowed their data to be sent to third-party AI
   /// providers; no AI runs on their data while unset (App Store 5.1.2(i), GDPR)
   aiDataSharingConsentAt DateTime? @map("ai_data_sharing_consent_at")
@@ -101,6 +112,13 @@ model User {
 
   /// Units the app shows values in
   unitSystem          UnitSystem   @default(METRIC) @map("unit_system")
+
+  /// Set on a demo athlete: the coach who added it from their dashboard. A
+  /// demo account cannot sign in, gets no email or push, counts in no limit
+  /// or statistic, and goes with its coach's account
+  demoOwnerId         Int?         @map("demo_owner_id")
+  demoOwner           User?        @relation("DemoAthletes", fields: [demoOwnerId], references: [userId], onDelete: Restrict)
+  demoAthletes        User[]       @relation("DemoAthletes")
 
   // relationships
   athlete                   Athlete?
@@ -130,6 +148,7 @@ model User {
   mcpGrants                 McpGrant[]
   oauthCodes                OAuthAuthorizationCode[]
   lifecycleEmails           LifecycleEmail[]
+  coachSearchRequest        CoachSearchRequest?
   customExercises           CustomExercise[]
   clubMemberships           ClubMember[]
   ownedAthleteGroups        AthleteGroup[]
@@ -146,12 +165,16 @@ model User {
   worldRideDays             WorldRideDay[]
   worldGoals                WorldGoal[]
   eventsCreated             Event[]                    @relation("EventsCreated")
+  referredBy                User?                      @relation("Referrals", fields: [referredById], references: [userId], onDelete: SetNull)
+  referrals                 User[]                     @relation("Referrals")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   migrationImports          MigrationImport[]
+  @@index([referredById])
+  @@index([demoOwnerId])
   @@map("user")
 }
 
@@ -310,4 +333,31 @@ model LifecycleEmail {
   @@unique([userId, kind, ref])
   @@index([userId, sentAt])
   @@map("lifecycle_email")
+}
+
+/// An athlete's "I'm looking for a coach" request, to measure the demand
+/// before building a coach directory. One per user: sending it again
+/// replaces it. Choices are validated by the shared Zod schema.
+model CoachSearchRequest {
+  // primary key
+  coachSearchRequestId Int @id @default(autoincrement()) @map("coach_search_request_id")
+
+  // fields
+  sport    String
+  goal     String
+  language String
+  format   String
+  city     String?
+  /// Monthly range in euros, or UNKNOWN
+  budget   String
+
+  // relationships
+  user   User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId Int  @unique @map("user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("coach_search_request")
 }

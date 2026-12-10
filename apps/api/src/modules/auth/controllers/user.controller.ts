@@ -36,6 +36,7 @@ import {
   Feature,
   PasswordResetDto,
   PasswordResetRequestDto,
+  ReferralCodeDto,
   SignupAttribution,
   UpdateAccountDto,
   UpdatePushTokenDto,
@@ -104,6 +105,21 @@ export class UserController {
     attribution: SignupAttribution,
   ): Promise<void> {
     await this.userService.recordSignupAttribution(user.userId, attribution);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('me/referral-code')
+  @ApiOperation({
+    summary: 'Code of the user’s link to invite training partners',
+    description:
+      'Opaque code, created on first request, that the partner invitation link carries to the signup of whoever follows it.',
+  })
+  @ApiResponse({ status: 200, description: '{ code }' })
+  async getReferralCode(@JwtUser() user: AuthUser): Promise<ReferralCodeDto> {
+    return {
+      code: await this.userService.getOrCreateReferralCode(user.userId),
+    };
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

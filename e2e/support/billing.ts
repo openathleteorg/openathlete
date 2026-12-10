@@ -127,6 +127,8 @@ export function setClubPlan(
     endsInDays: number;
     online?: boolean;
     cancelAtPeriodEnd?: boolean;
+    /** Organisation at this tier, instead of the Club plan */
+    organisationAthletes?: number;
   } | null,
 ): void {
   const id = Math.trunc(clubId);
@@ -135,20 +137,25 @@ export function setClubPlan(
     return;
   }
   const online = plan.online ?? true;
+  const tier = plan.organisationAthletes;
   runSql(`
     INSERT INTO club_subscription (club_id, status, current_period_end,
       cancel_at_period_end, stripe_customer_id, stripe_subscription_id,
-      updated_at)
+      offer, athlete_limit, updated_at)
     VALUES (${id}, 'active', now() + interval '${Math.trunc(plan.endsInDays)} days',
       ${plan.cancelAtPeriodEnd ? 'true' : 'false'},
       ${online ? quoted(`cus_e2e_club_${id}`) : 'NULL'},
-      ${online ? quoted(`sub_e2e_club_${id}`) : 'NULL'}, now())
+      ${online ? quoted(`sub_e2e_club_${id}`) : 'NULL'},
+      ${tier ? "'ORGANISATION'" : "'CLUB'"}, ${tier ? Math.trunc(tier) : 'NULL'},
+      now())
     ON CONFLICT (club_id) DO UPDATE SET
       status = EXCLUDED.status,
       current_period_end = EXCLUDED.current_period_end,
       cancel_at_period_end = EXCLUDED.cancel_at_period_end,
       stripe_customer_id = EXCLUDED.stripe_customer_id,
       stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+      offer = EXCLUDED.offer,
+      athlete_limit = EXCLUDED.athlete_limit,
       updated_at = now();`);
 }
 

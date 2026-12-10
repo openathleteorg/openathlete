@@ -82,6 +82,8 @@ export const INITIAL_PROGRESS: OnboardingProgress = {
 export interface FlowContext {
   /** Already linked to a coach, or about to be through a join link */
   hasCoach: boolean;
+  /** Came through a member's invitation link: the API knows the source */
+  referred?: boolean;
 }
 
 const coaches = (role: OnboardingRole | null) =>
@@ -102,7 +104,8 @@ export function onboardingPath(
       path.push('invite-coach');
     }
   }
-  path.push('source', 'done');
+  if (!context.referred) path.push('source');
+  path.push('done');
   return path;
 }
 

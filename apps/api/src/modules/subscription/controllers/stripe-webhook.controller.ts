@@ -33,8 +33,10 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ClubPlanService } from '../services/club-plan.service';
 import {
+  CLUB_KINDS,
   CLUB_PLAN_KIND,
   ONCE_PAYMENT_KIND,
+  ORGANISATION_KIND,
   StripeService,
 } from '../services/stripe.service';
 import {
@@ -235,7 +237,7 @@ export class StripeWebhookController {
     eventCreated: number,
   ) {
     // Paid by a club, for the club: never a subscription of who paid
-    if (session.metadata?.kind === CLUB_PLAN_KIND) {
+    if (CLUB_KINDS.includes(session.metadata?.kind ?? '')) {
       await this.clubPlans.checkoutCompleted(session, eventId, eventCreated);
       return;
     }
@@ -403,11 +405,16 @@ export class StripeWebhookController {
     const userId = Number(metadata.user_id);
     if (!Number.isInteger(userId) || userId <= 0) return;
     const club = metadata.kind === CLUB_PLAN_KIND;
+    const organisation = metadata.kind === ORGANISATION_KIND;
     this.analytics?.send(
       userId,
       'checkout_abandoned',
       {
-        offer: club ? 'CLUB' : (metadata.offer ?? null),
+        offer: club
+          ? 'CLUB'
+          : organisation
+            ? 'ORGANISATION'
+            : (metadata.offer ?? null),
         interval: club ? 'year' : (metadata.interval ?? null),
         amount_cents: Number(metadata.amount_cents) || null,
         source: metadata.source ?? null,

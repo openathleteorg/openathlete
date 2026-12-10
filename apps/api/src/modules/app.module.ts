@@ -27,6 +27,7 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth';
 import { CalendarModule } from './calendar/calendar.module';
 import { ClubModule } from './club/club.module';
+import { CoachSearchModule } from './coach-search/coach-search.module';
 import { CoreModule } from './core';
 import { InstanceModule } from './instance/instance.module';
 import { McpModule } from './mcp/mcp.module';
@@ -60,6 +61,7 @@ import { WorldModule } from './world/world.module';
     ThrottlerModule.forRoot(DEFAULT_RATE_LIMIT),
     AuthModule,
     CoreModule,
+    CoachSearchModule,
     InstanceModule,
     AgentModule,
     AiModule,

@@ -32,4 +32,9 @@ export interface InstanceInfoDto {
    * Older instances lack the endpoints, so the app hides the connection.
    */
   appleHealth: boolean;
+  /**
+   * Athletes can tell the hosted instance they are looking for a coach
+   * (COACH_SEARCH_NOTIFY_EMAIL is set)
+   */
+  coachSearch: boolean;
 }

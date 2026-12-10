@@ -2,6 +2,7 @@ import client, { routes } from '@/utils/axios';
 
 import {
   CoachDashboardResponseDto,
+  DemoAthleteDto,
   MetricThresholdDto,
   SetMetricThresholdsDto,
 } from '@openathlete/shared';
@@ -28,6 +29,14 @@ export class CoachAPI {
       responseType: 'blob',
     });
     return res.data;
+  }
+
+  static async addDemoAthlete(): Promise<DemoAthleteDto> {
+    return (await client.post(routes.coach.demoAthlete)).data;
+  }
+
+  static async removeDemoAthlete(): Promise<void> {
+    await client.delete(routes.coach.demoAthlete);
   }
 
   static async getThresholds(): Promise<MetricThresholdDto[]> {

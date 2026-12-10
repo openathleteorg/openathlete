@@ -39,6 +39,7 @@ import Link from 'next/link';
 import { generateMetadata as pageMetadata } from '../../metadata';
 import { AthletePrices } from './athlete-prices';
 import { FeatureTable } from './feature-table';
+import { OrganisationSection, SustainabilitySection } from './organisation';
 import { CheckList, faqEntries } from './page-kit';
 
 type Props = { params: Promise<{ locale: string }> };
@@ -181,6 +182,8 @@ export default async function PricingPage({ params }: Props) {
           </div>
         </Container>
       </Section>
+
+      <OrganisationSection locale={locale} placement="pricing" />
 
       {/* Feature table */}
       <Section>
@@ -347,6 +350,8 @@ export default async function PricingPage({ params }: Props) {
           </Reveal>
         </Container>
       </Section>
+
+      <SustainabilitySection />
 
       {/* FAQ */}
       <Section>

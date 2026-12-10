@@ -7,6 +7,7 @@ import { ConsistencySlide } from './consistency-slide';
 import { FitnessSlide } from './fitness-slide';
 import { HighlightSlide } from './highlight-slide';
 import { IntroSlide } from './intro-slide';
+import { InviteSlide } from './invite-slide';
 import { PersonaSlide } from './persona-slide';
 import { RecapSlide } from './recap-slide';
 import { RecordsSlide } from './records-slide';
@@ -37,6 +38,10 @@ export interface StoryContext {
    * instance, no Supporter rights, a build that sells): opens the offer
    */
   onSupport?: () => void;
+  /** Set when the athlete has no coach yet */
+  onInviteCoach?: () => void;
+  /** Set where a partner can be invited (the hosted instance) */
+  onInvitePartner?: () => void;
 }
 
 /**
@@ -46,7 +51,7 @@ export interface StoryContext {
  */
 export function storySlides(
   review: YearReviewDto,
-  { onSupport }: StoryContext = {},
+  { onSupport, onInviteCoach, onInvitePartner }: StoryContext = {},
 ): StorySlide[] {
   const monthsWithActivity = review.months.filter(
     (month) => month.movingTime > 0,
@@ -103,6 +108,17 @@ export function storySlides(
       render: ({ replay }) => <RecapSlide review={review} onReplay={replay} />,
     },
     // After the card to share, which stays the picture of the year
+    (onInviteCoach !== undefined || onInvitePartner !== undefined) && {
+      id: 'invite',
+      glow: [MINT, SKY, ORCHID],
+      render: () => (
+        <InviteSlide
+          review={review}
+          onInviteCoach={onInviteCoach}
+          onInvitePartner={onInvitePartner}
+        />
+      ),
+    },
     onSupport !== undefined && {
       id: 'support',
       glow: [CORAL, ORCHID, MINT],

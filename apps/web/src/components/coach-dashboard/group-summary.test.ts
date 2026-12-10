@@ -11,6 +11,7 @@ const row = (
   firstName: 'Ana',
   lastName: 'Test',
   email: null,
+  demo: false,
   start: '2026-11-01',
   end: '2026-11-28',
   plannedSessions: 0,

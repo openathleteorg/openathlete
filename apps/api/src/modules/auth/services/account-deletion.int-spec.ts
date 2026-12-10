@@ -67,6 +67,7 @@ const HANDLED_RESTRICT_KEYS = [
   'token.user_id -> user',
   'training_zone.athlete_id -> athlete',
   'training_zone_value.training_zone_id -> training_zone',
+  'user.demo_owner_id -> user',
 ];
 
 describe('AccountDeletionService (PostgreSQL)', () => {
@@ -172,6 +173,8 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       include: { athlete: true },
     });
     expect(coach?.athlete?.athleteId).toBe(COACH_ATHLETE_ID);
+    // Who invited them is forgotten with the inviter's account
+    expect(coach?.referredById).toBeNull();
 
     for (const key of await foreignKeys()) {
       const id =

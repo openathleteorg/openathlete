@@ -276,6 +276,7 @@ describe("an athlete's coaches (PostgreSQL)", () => {
       new CaslAbilityFactory(),
       {} as AthleteInvitationService,
       {} as CoachInvitationService,
+      null as never,
     );
   });
 

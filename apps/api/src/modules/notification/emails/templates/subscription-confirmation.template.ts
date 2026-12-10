@@ -26,6 +26,13 @@ const translations = {
       perks:
         'Con el plan Coach Pro puedes entrenar a tantos atletas como quieras con las herramientas de entrenador, y tienes todas las ventajas Supporter, IA incluida.',
     },
+    organisation: {
+      preview: 'Tu estructura tiene Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} tiene ahora Organisation: hasta ${limit} atletas, entrenadores ilimitados, y tus entrenadores siguen a tus atletas sin que cuente en su propio límite.`,
+      contribution: (price: string, monthly: boolean) =>
+        `El plan: ${price} sin IVA ${monthly ? 'al mes' : 'al año'}.`,
+    },
     club: {
       preview: 'Tu club tiene el plan Club',
       perks: (club: string, limit: number) =>
@@ -69,6 +76,13 @@ const translations = {
       preview: 'Vous avez le plan Coach Pro',
       perks:
         "Avec le plan Coach Pro, vous coachez autant d'athlètes que vous voulez avec les outils coach, et vous avez tous les avantages Supporter, IA comprise.",
+    },
+    organisation: {
+      preview: 'Votre structure a Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} a maintenant Organisation : jusqu'à ${limit} athlètes, entraîneurs illimités, et vos entraîneurs suivent vos athlètes sans que cela compte dans leur propre limite.`,
+      contribution: (price: string, monthly: boolean) =>
+        `Le plan : ${price} HT ${monthly ? 'par mois' : 'par an'}.`,
     },
     club: {
       preview: 'Votre club a le plan Club',
@@ -114,6 +128,13 @@ const translations = {
       perks:
         'With the Coach Pro plan you can coach as many athletes as you like with the coach tools, and you have every Supporter perk, AI included.',
     },
+    organisation: {
+      preview: 'Your organisation is on Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} is now on Organisation: up to ${limit} athletes, unlimited coaches, and your coaches follow your athletes without it counting in their own limit.`,
+      contribution: (price: string, monthly: boolean) =>
+        `The plan: ${price} excl. VAT ${monthly ? 'a month' : 'a year'}.`,
+    },
     club: {
       preview: 'Your club is on the Club plan',
       perks: (club: string, limit: number) =>
@@ -157,6 +178,13 @@ const translations = {
       preview: 'Ora hai il piano Coach Pro',
       perks:
         'Con il piano Coach Pro puoi allenare tutti gli atleti che vuoi con gli strumenti coach, e hai tutti i vantaggi Supporter, IA inclusa.',
+    },
+    organisation: {
+      preview: 'La tua struttura ha Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} ha ora Organisation: fino a ${limit} atleti, allenatori illimitati, e i tuoi allenatori seguono i tuoi atleti senza che conti nel loro limite.`,
+      contribution: (price: string, monthly: boolean) =>
+        `Il piano: ${price} IVA esclusa ${monthly ? 'al mese' : 'all’anno'}.`,
     },
     club: {
       preview: 'Il tuo club ha il piano Club',
@@ -202,6 +230,13 @@ const translations = {
       perks:
         'Com o plano Coach Pro, você pode treinar quantos atletas quiser com as ferramentas de treinador, e tem todas as vantagens Supporter, IA incluída.',
     },
+    organisation: {
+      preview: 'Sua estrutura tem o Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} agora tem o Organisation: até ${limit} atletas, treinadores ilimitados, e seus treinadores acompanham seus atletas sem contar no limite deles.`,
+      contribution: (price: string, monthly: boolean) =>
+        `O plano: ${price} sem impostos ${monthly ? 'por mês' : 'por ano'}.`,
+    },
     club: {
       preview: 'Seu clube tem o plano Club',
       perks: (club: string, limit: number) =>
@@ -245,6 +280,13 @@ const translations = {
       preview: 'Du hast jetzt den Coach-Pro-Tarif',
       perks:
         'Mit dem Coach-Pro-Tarif kannst du so viele Athleten betreuen, wie du möchtest, mit den Coach-Werkzeugen, und hast alle Supporter-Vorteile, KI inklusive.',
+    },
+    organisation: {
+      preview: 'Deine Struktur hat Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} hat jetzt Organisation: bis zu ${limit} Athleten, unbegrenzt viele Trainer, und deine Trainer betreuen deine Athleten, ohne dass es in ihr eigenes Limit zählt.`,
+      contribution: (price: string, monthly: boolean) =>
+        `Der Plan: ${price} zzgl. MwSt. ${monthly ? 'pro Monat' : 'pro Jahr'}.`,
     },
     club: {
       preview: 'Dein Verein hat den Club-Tarif',
@@ -290,6 +332,13 @@ const translations = {
       perks:
         'Z planem Coach Pro możesz prowadzić dowolną liczbę zawodników z narzędziami trenera i masz wszystkie korzyści Supportera, w tym AI.',
     },
+    organisation: {
+      preview: 'Twoja struktura ma Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} ma teraz Organisation: do ${limit} sportowców, bez limitu trenerów, a twoi trenerzy prowadzą twoich sportowców bez wliczania do własnego limitu.`,
+      contribution: (price: string, monthly: boolean) =>
+        `Plan: ${price} netto ${monthly ? 'miesięcznie' : 'rocznie'}.`,
+    },
     club: {
       preview: 'Twój klub ma plan Club',
       perks: (club: string, limit: number) =>
@@ -333,6 +382,13 @@ const translations = {
       preview: 'Je hebt nu het Coach Pro-abonnement',
       perks:
         'Met het Coach Pro-abonnement coach je zoveel atleten als je wilt met de coachtools, en heb je alle Supporter-voordelen, AI inbegrepen.',
+    },
+    organisation: {
+      preview: 'Je structuur heeft Organisation',
+      perks: (club: string, limit: number) =>
+        `${club} heeft nu Organisation: tot ${limit} atleten, onbeperkt trainers, en je trainers volgen je atleten zonder dat het meetelt in hun eigen limiet.`,
+      contribution: (price: string, monthly: boolean) =>
+        `Het plan: ${price} excl. btw ${monthly ? 'per maand' : 'per jaar'}.`,
     },
     club: {
       preview: 'Je club heeft het Club-abonnement',
@@ -381,6 +437,7 @@ export function buildSubscriptionConfirmationEmail({
   offer,
   athlete_limit,
   club_name,
+  currency = 'eur',
   language = Language.FR,
 }: {
   name?: string;
@@ -391,7 +448,9 @@ export function buildSubscriptionConfirmationEmail({
   /** A one-time payment: the day its months end, as an ISO date */
   ends_at?: string;
   /** What was bought: Supporter when absent */
-  offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB';
+  offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB' | 'ORGANISATION';
+  /** ISO currency of amount_cents, lowercase; euros when absent */
+  currency?: string;
   /** Athletes the Coach plan covers, or the Club plan */
   athlete_limit?: number;
   /** The club a Club plan was paid for */
@@ -403,7 +462,7 @@ export function buildSubscriptionConfirmationEmail({
     amount_cents !== undefined
       ? new Intl.NumberFormat(LOCALES[language], {
           style: 'currency',
-          currency: 'EUR',
+          currency: currency.toUpperCase(),
           minimumFractionDigits: amount_cents % 100 ? 2 : 0,
         }).format(amount_cents / 100)
       : null;
@@ -417,6 +476,30 @@ export function buildSubscriptionConfirmationEmail({
   const preview = plan.preview;
   // A one-time payment renews nothing: no billing to manage, an end date
   const once = interval === 'once' && ends_at ? new Date(ends_at) : null;
+
+  // An Organisation: prices before VAT, by month or year
+  if (offer === 'ORGANISATION' && club_name && athlete_limit !== undefined) {
+    return renderEmail({
+      language,
+      title,
+      preview: t.organisation.preview,
+      blocks: [
+        heading(title),
+        paragraph(t.greeting(name)),
+        paragraph(t.organisation.perks(club_name, athlete_limit)),
+        ...(price
+          ? [
+              paragraph(
+                t.organisation.contribution(price, interval === 'month'),
+              ),
+            ]
+          : []),
+        paragraph(t.club.description),
+        button({ href: subscription_settings_url, label: t.club.buttonLabel }),
+        note(t.helpNote),
+      ],
+    });
+  }
 
   // Paid by a club for itself: its own words, and nothing about Supporter
   if (offer === 'CLUB' && club_name && athlete_limit !== undefined) {

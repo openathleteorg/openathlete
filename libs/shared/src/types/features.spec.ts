@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { OFFERS, Offer, entitlementsOf } from './entitlements';
+import {
+  OFFERS,
+  Offer,
+  effectiveEntitlements,
+  entitlementsOf,
+} from './entitlements';
 import {
   FEATURES,
   Feature,
@@ -132,6 +137,17 @@ describe('featureAccess', () => {
     expect(entitlementsOf(Offer.SUPPORTER, true).supporterPerks).toBe(
       OFFERS[Offer.SUPPORTER].supporterPerks,
     );
+  });
+
+  it('opens the coach tools during the preview, not the Supporter perks', () => {
+    const { supporterPerks, coachTools } = effectiveEntitlements({
+      offer: Offer.FREE,
+      coachToolsPreview: true,
+    });
+    const perks = { supporterPerks, coachTools };
+    const now = at('2027-06-01T00:00:00Z');
+    expect(access('tools', perks, now).available).toBe(true);
+    expect(access('lab', perks, now).available).toBe(false);
   });
 
   it('builds the map the API sends, one entry per feature', () => {

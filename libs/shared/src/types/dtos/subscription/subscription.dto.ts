@@ -8,7 +8,10 @@ import {
   subscriptionPlanSchema,
   subscriptionStatusSchema,
 } from '../../subscription.types';
-import { supportCampaignDtoSchema } from '../../support-campaign';
+import {
+  supportCampaignDtoSchema,
+  supporterValueCardDtoSchema,
+} from '../../support-campaign';
 
 /**
  * Current subscription DTO
@@ -81,6 +84,11 @@ export const currentSubscriptionDtoSchema = z.object({
          */
         unseen: z.boolean(),
       }),
+      /**
+       * End of the coach tools preview, given once at the first athlete;
+       * null before it was given
+       */
+      previewEndsAt: z.date().nullable(),
     })
     .nullable(),
   /** The instance sells subscriptions (Stripe is configured) */
@@ -112,6 +120,11 @@ export const currentSubscriptionDtoSchema = z.object({
    * for someone with Supporter rights and on an instance that sells nothing
    */
   supportCampaign: supportCampaignDtoSchema.nullable(),
+  /**
+   * The support card after a moment of value, outside of a campaign; null
+   * when none is due, and always on an instance that sells nothing
+   */
+  supporterValueCard: supporterValueCardDtoSchema.nullable(),
 });
 
 /** Users one request about badges may name */

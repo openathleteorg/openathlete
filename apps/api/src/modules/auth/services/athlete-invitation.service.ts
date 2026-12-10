@@ -15,11 +15,13 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InvitationStatus } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
+  DEMO_ATHLETE_NOT_ALLOWED,
   INVITE_ATHLETE_RESULT,
   InviteAthletesResponseDto,
   isValidInvitationEmail,
 } from '@openathlete/shared';
 
+import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { maskEmail } from 'src/common/utils/mask-email';
 import { SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
@@ -92,6 +94,14 @@ export class AthleteInvitationService {
       throw new InvitationBadRequestException(
         'You cannot invite yourself',
         INVITE_ATHLETE_RESULT.SELF,
+      );
+    }
+
+    // A demo athlete is the coach's already, and no one reads its address
+    if (isDemoEmail(normalizedEmail)) {
+      throw new InvitationBadRequestException(
+        DEMO_ATHLETE_NOT_ALLOWED,
+        INVITE_ATHLETE_RESULT.INVALID,
       );
     }
 

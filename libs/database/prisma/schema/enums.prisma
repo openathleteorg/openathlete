@@ -52,6 +52,8 @@ enum AcquisitionSource {
   DISCORD
   YOUTUBE
   OTHER
+  /// Not asked: set when the signup came through a member's invitation link
+  REFERRAL
 
   @@map("acquisition_source")
 }
@@ -510,6 +512,23 @@ enum SubscriptionStatus {
   @@map("subscription_status")
 }
 
+/// The plan a club pays for: the Club plan, or Organisation at a tier
+enum ClubPlanOffer {
+  CLUB
+  ORGANISATION
+
+  @@map("club_plan_offer")
+}
+
+/// How an Organisation is billed: ORGANISATION_BILLINGS in libs/shared
+enum ClubPlanBilling {
+  monthly
+  yearly
+  flexible
+
+  @@map("club_plan_billing")
+}
+
 /// How much a race matters in the season: A is the goal, C a training race
 enum CompetitionPriority {
   A
@@ -581,6 +600,8 @@ enum LifecycleEmailKind {
   /// A yearly subscription renews in 45 days: the date, the amount and how
   /// not to renew (ref: the day of the renewal)
   SUPPORTER_RENEWAL_NOTICE
+  /// The coach tools preview ended (ref: none, once per account)
+  COACH_TOOLS_PREVIEW_ENDED
 
   @@map("lifecycle_email_kind")
 }

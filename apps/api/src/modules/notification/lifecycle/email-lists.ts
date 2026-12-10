@@ -28,6 +28,7 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   // About the account's own rights: a trial that started, and its end
   COACH_TRIAL_STARTED: null,
   COACH_TRIAL_ENDING: null,
+  COACH_TOOLS_PREVIEW_ENDED: null,
   // The notice the law asks for before a yearly renewal
   SUPPORTER_RENEWAL_NOTICE: null,
 };

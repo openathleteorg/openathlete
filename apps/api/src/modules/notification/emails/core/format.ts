@@ -23,9 +23,18 @@ export function formatNumber(
 
 /** A price in euros from cents, without decimals when there are none: 50 € */
 export function formatEuros(language: EmailLanguage, cents: number) {
+  return formatPrice(language, cents, 'EUR');
+}
+
+/** A price from cents in a currency (EUR, USD), decimals only when needed */
+export function formatPrice(
+  language: EmailLanguage,
+  cents: number,
+  currency: string,
+) {
   return new Intl.NumberFormat(locales[language], {
     style: 'currency',
-    currency: 'EUR',
+    currency: currency.toUpperCase(),
     minimumFractionDigits: cents % 100 ? 2 : 0,
   }).format(cents / 100);
 }
@@ -121,4 +130,28 @@ export function polishPlural(
   const tens = n % 100;
   const units = n % 10;
   return units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? few : many;
+}
+
+/** Whole euros, or a range of them: €50–€100, 50 €–100 € */
+export function formatEuroRange(
+  language: EmailLanguage,
+  min: number,
+  max?: number,
+) {
+  const format = new Intl.NumberFormat(locales[language], {
+    style: 'currency',
+    currency: 'EUR',
+    maximumFractionDigits: 0,
+  });
+  return max === undefined
+    ? format.format(min)
+    : `${format.format(min)}–${format.format(max)}`;
+}
+
+/** A language's name in the email's language, from its code: Portuguese */
+export function formatLanguageName(language: EmailLanguage, code: string) {
+  const name = new Intl.DisplayNames(locales[language], {
+    type: 'language',
+  }).of(code);
+  return name ? name.charAt(0).toUpperCase() + name.slice(1) : code;
 }

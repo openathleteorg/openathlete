@@ -241,3 +241,115 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await expect(attribution()).resolves.toBeNull();
   });
 });
+
+describe('UserService referrals (PostgreSQL)', () => {
+  let prisma: PrismaService;
+  let service: UserService;
+
+  beforeAll(async () => {
+    prisma = new PrismaService({ datasourceUrl: databaseUrl });
+    await prisma.$connect();
+    const config = {
+      get: (key: string) =>
+        ({
+          HASH_PEPPER: 'test-pepper-at-least-32-characters-long',
+          APP_URL: 'http://localhost',
+        })[key],
+    };
+    service = new UserService(
+      prisma,
+      config as never,
+      { emit: jest.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await prisma.$executeRawUnsafe(
+      'TRUNCATE "user", athlete RESTART IDENTITY CASCADE',
+    );
+  });
+
+  const signUp = (name: string) =>
+    service.createAccount({
+      email: `${name}@example.com`,
+      password: 'Referral-Passw0rd',
+      firstName: name,
+      lastName: 'Runner',
+    });
+
+  it('gives each user one stable code, even to concurrent first requests', async () => {
+    const { userId } = await signUp('inviter');
+
+    const codes = await Promise.all([
+      service.getOrCreateReferralCode(userId),
+      service.getOrCreateReferralCode(userId),
+    ]);
+
+    expect(codes[0]).toMatch(/^[\w-]{12}$/);
+    expect(codes[1]).toBe(codes[0]);
+    await expect(service.getOrCreateReferralCode(userId)).resolves.toBe(
+      codes[0],
+    );
+  });
+
+  it('records who invited a new user, without keeping the code', async () => {
+    const inviter = await signUp('inviter');
+    const code = await service.getOrCreateReferralCode(inviter.userId);
+    const { userId } = await signUp('partner');
+
+    await service.recordSignupAttribution(userId, {
+      utmSource: 'referral',
+      utmCampaign: 'partner',
+      inviter: code,
+    });
+
+    await expect(
+      prisma.user.findUniqueOrThrow({
+        where: { userId },
+        select: {
+          referredById: true,
+          acquisitionSource: true,
+          signupAttribution: true,
+        },
+      }),
+    ).resolves.toEqual({
+      referredById: inviter.userId,
+      acquisitionSource: 'REFERRAL',
+      signupAttribution: { utmSource: 'referral', utmCampaign: 'partner' },
+    });
+  });
+
+  it('ignores an unknown code or the user’s own', async () => {
+    const { userId } = await signUp('partner');
+    const own = await service.getOrCreateReferralCode(userId);
+
+    await service.recordSignupAttribution(userId, { inviter: own });
+    await service.recordSignupAttribution(userId, {
+      utmSource: 'referral',
+      inviter: 'unknown-code',
+    });
+
+    await expect(
+      prisma.user.findUniqueOrThrow({
+        where: { userId },
+        select: {
+          referredById: true,
+          acquisitionSource: true,
+          signupAttribution: true,
+        },
+      }),
+    ).resolves.toEqual({
+      referredById: null,
+      acquisitionSource: null,
+      signupAttribution: { utmSource: 'referral' },
+    });
+  });
+});
