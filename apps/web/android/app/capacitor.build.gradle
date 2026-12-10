@@ -16,9 +16,11 @@ dependencies {
     implementation project(':capgo-native-purchases')
     implementation project(':capacitor-app')
     implementation project(':capacitor-browser')
+    implementation project(':capacitor-filesystem')
     implementation project(':capacitor-haptics')
     implementation project(':capacitor-push-notifications')
     implementation project(':capacitor-screen-orientation')
+    implementation project(':capacitor-share')
     implementation project(':capacitor-status-bar')
     implementation project(':capacitor-voice-recorder')
 
