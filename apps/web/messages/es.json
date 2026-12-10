@@ -3955,7 +3955,7 @@
   "club_plan_success": "Gracias. {club} tiene ahora el plan Club.",
   "club_plan_pending": "Tu pago se está confirmando. El plan Club empieza en cuanto lo esté, normalmente en menos de un minuto; un adeudo SEPA puede tardar unos días.",
   "organisation_title": "Organisation",
-  "organisation_pitch": "¿Varios entrenadores y muchos atletas? Con Organisation, tus entrenadores siguen a tus atletas de forma individual sin que cuente en su propio límite. Entrenadores ilimitados, un precio fijo según el número de atletas, nunca por atleta.",
+  "organisation_pitch": "¿Varios entrenadores y muchos atletas? Con Organisation, tus entrenadores siguen a tus atletas individualmente sin que cuente en su propio límite. Entrenadores ilimitados, un plan según tu número de atletas.",
   "organisation_tier_label": "Atletas",
   "organisation_tier_option": "Hasta {athletes} atletas",
   "organisation_tier_current": "Hasta {athletes} atletas (actual)",

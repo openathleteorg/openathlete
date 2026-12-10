@@ -3955,7 +3955,7 @@
   "club_plan_success": "Dziękujemy. {club} ma teraz plan Club.",
   "club_plan_pending": "Twoja płatność jest potwierdzana. Plan Club ruszy, gdy tylko to nastąpi, zwykle w ciągu minuty; polecenie zapłaty SEPA może potrwać kilka dni.",
   "organisation_title": "Organisation",
-  "organisation_pitch": "Kilku trenerów i wielu sportowców? Z Organisation twoi trenerzy prowadzą twoich sportowców indywidualnie, bez wliczania do własnego limitu. Bez limitu trenerów, stała cena zależna od liczby sportowców, nigdy za sportowca.",
+  "organisation_pitch": "Kilku trenerów i wielu sportowców? Z Organisation trenerzy prowadzą sportowców indywidualnie, bez wliczania do własnego limitu. Bez limitu trenerów, plan według liczby sportowców.",
   "organisation_tier_label": "Sportowcy",
   "organisation_tier_option": "Do {athletes} sportowców",
   "organisation_tier_current": "Do {athletes} sportowców (obecny)",

@@ -3933,7 +3933,7 @@
   "club_plan_success": "Thank you. {club} is now on the Club plan.",
   "club_plan_pending": "Your payment is being confirmed. The Club plan starts as soon as it is, usually within a minute; a SEPA debit can take a few days.",
   "organisation_title": "Organisation",
-  "organisation_pitch": "Several coaches and many athletes? With Organisation, your coaches follow your athletes individually without it counting in their own limit. Unlimited coaches, a fixed price by number of athletes, never per athlete.",
+  "organisation_pitch": "Several coaches and many athletes? With Organisation, your coaches follow your athletes individually without it counting in their own limit. Unlimited coaches, one plan sized by your number of athletes.",
   "organisation_tier_label": "Athletes",
   "organisation_tier_option": "Up to {athletes} athletes",
   "organisation_tier_current": "Up to {athletes} athletes (current)",

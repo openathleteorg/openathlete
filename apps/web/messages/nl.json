@@ -3955,7 +3955,7 @@
   "club_plan_success": "Bedankt. {club} heeft nu het Club-abonnement.",
   "club_plan_pending": "Je betaling wordt bevestigd. Het Club-abonnement start zodra dat gebeurd is, meestal binnen een minuut; een SEPA-incasso kan enkele dagen duren.",
   "organisation_title": "Organisation",
-  "organisation_pitch": "Meerdere trainers en veel atleten? Met Organisation volgen je trainers je atleten individueel zonder dat het meetelt in hun eigen limiet. Onbeperkt trainers, een vaste prijs per aantal atleten, nooit per atleet.",
+  "organisation_pitch": "Meerdere trainers en veel atleten? Met Organisation volgen je trainers je atleten individueel zonder dat het meetelt in hun eigen limiet. Onbeperkt trainers, één plan op basis van je aantal atleten.",
   "organisation_tier_label": "Atleten",
   "organisation_tier_option": "Tot {athletes} atleten",
   "organisation_tier_current": "Tot {athletes} atleten (huidig)",

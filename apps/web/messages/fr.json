@@ -3955,7 +3955,7 @@
   "club_plan_success": "Merci. {club} a maintenant le plan Club.",
   "club_plan_pending": "Votre paiement est en cours de confirmation. Le plan Club démarre dès qu'il l'est, en général en moins d'une minute ; un prélèvement SEPA peut prendre quelques jours.",
   "organisation_title": "Organisation",
-  "organisation_pitch": "Plusieurs entraîneurs et beaucoup d'athlètes ? Avec Organisation, vos entraîneurs suivent vos athlètes individuellement sans que cela compte dans leur propre limite. Entraîneurs illimités, un prix fixe selon le nombre d'athlètes, jamais par athlète.",
+  "organisation_pitch": "Plusieurs entraîneurs et beaucoup d'athlètes ? Avec Organisation, vos entraîneurs suivent vos athlètes individuellement sans que cela compte dans leur propre limite. Entraîneurs illimités, un forfait selon votre nombre d'athlètes.",
   "organisation_tier_label": "Athlètes",
   "organisation_tier_option": "Jusqu'à {athletes} athlètes",
   "organisation_tier_current": "Jusqu'à {athletes} athlètes (actuel)",

@@ -3955,7 +3955,7 @@
   "club_plan_success": "Danke. {club} hat jetzt den Club-Tarif.",
   "club_plan_pending": "Deine Zahlung wird bestätigt. Der Club-Tarif startet, sobald das geschehen ist, meist innerhalb einer Minute; eine SEPA-Lastschrift kann einige Tage dauern.",
   "organisation_title": "Organisation",
-  "organisation_pitch": "Mehrere Trainer und viele Athleten? Mit Organisation betreuen deine Trainer deine Athleten einzeln, ohne dass es in ihr eigenes Limit zählt. Unbegrenzt viele Trainer, ein Festpreis nach Anzahl der Athleten, nie pro Athlet.",
+  "organisation_pitch": "Mehrere Trainer und viele Athleten? Mit Organisation betreuen deine Trainer deine Athleten einzeln, ohne dass es auf ihr eigenes Limit angerechnet wird. Unbegrenzt viele Trainer, ein Plan nach Anzahl der Athleten.",
   "organisation_tier_label": "Athleten",
   "organisation_tier_option": "Bis zu {athletes} Athleten",
   "organisation_tier_current": "Bis zu {athletes} Athleten (aktuell)",
