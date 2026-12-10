@@ -616,13 +616,21 @@ export class EventService {
           }
         : {};
 
+    // The athletes the rules let the user read. Templates have no athlete, so
+    // this keeps the same events, but lets PostgreSQL use the athlete index:
+    // with only the rules' OR, it scanned the whole table (0.3 s a call)
+    const athleteIds = [
+      ...(user.athlete ? [user.athlete.athleteId] : []),
+      ...(user.coachAthletes ?? []).map(({ athleteId }) => athleteId),
+    ];
+
     return this.prisma.event.findMany({
       where: {
         AND: [
           accessibleBy(ability, 'read').Event,
-          {
-            athleteId: { not: null },
-          },
+          { athleteId: { in: athleteIds } },
+          // Implied by every case of the range: bounds the index scan
+          startDate && endDate ? { startDate: { lte: endDate } } : {},
           dateFilter,
         ],
       },
