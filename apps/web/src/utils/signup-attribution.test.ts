@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { attributionParams, readUtm } from '@openathlete/shared';
+
 import {
   captureSignupAttribution,
   forgetSignupAttribution,
@@ -12,6 +14,25 @@ const app = (search: string) => ({ search, hostname: 'app.openathlete.org' });
 
 describe('signup attribution', () => {
   beforeEach(() => sessionStorage.clear());
+
+  it('carries a partner invitation from the landing page to the signup', () => {
+    // The website keeps the campaign of its landing page, inviter included
+    const landing = readUtm(
+      new URLSearchParams(
+        '?utm_source=referral&utm_campaign=partner&oa_inviter=abc123&oa_cta=x',
+      ),
+    );
+    expect(landing).toEqual({
+      utmSource: 'referral',
+      utmCampaign: 'partner',
+      inviter: 'abc123',
+    });
+
+    captureSignupAttribution(
+      app(`?${new URLSearchParams(attributionParams(landing))}`),
+    );
+    expect(readSignupAttribution()).toEqual(landing);
+  });
 
   it('keeps what a website link carries, the campaign of the landing page included', () => {
     // What the website sends after a visit that came from a Reddit campaign

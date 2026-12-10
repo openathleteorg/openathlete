@@ -54,6 +54,7 @@ export class NotificationService {
         html,
         text,
         kind: payload.type,
+        replyTo: payload.replyTo,
       });
     } catch (error) {
       this.logger.error(

@@ -55,6 +55,10 @@ export class AccountExportService {
         onboardingCompleted: true,
         acquisitionSource: true,
         signupAttribution: true,
+        referralCode: true,
+        // Who invited the user, by first name like their coaches: never
+        // another person's email or id
+        referredBy: { select: { firstName: true } },
         createdAt: true,
         subscription: {
           select: {
@@ -79,6 +83,19 @@ export class AccountExportService {
         },
         // The onboarding, recap and news emails sent, and when
         lifecycleEmails: { select: { kind: true, ref: true, sentAt: true } },
+        // "I'm looking for a coach", as last sent
+        coachSearchRequest: {
+          select: {
+            sport: true,
+            goal: true,
+            language: true,
+            format: true,
+            city: true,
+            budget: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
         athlete: { select: { athleteId: true } },
       },
     });
@@ -475,7 +492,8 @@ export class AccountExportService {
     };
   }
 
-  private async writeEvents(
+  /** The events of an athlete, as items of a JSON array already open */
+  async writeEvents(
     athleteId: number,
     sink: ExportSink,
     includeStreams: boolean,

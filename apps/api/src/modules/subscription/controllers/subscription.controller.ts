@@ -323,6 +323,7 @@ export class SubscriptionController {
       showSupporterBadge: subscription.showSupporterBadge,
       features: await this.featureAccessService.accessMap(userId),
       supportCampaign: await this.supportCampaign.stateFor(userId),
+      supporterValueCard: await this.supportCampaign.valueCardFor(userId),
     };
   }
 

@@ -10,6 +10,8 @@ import {
  * website display it, and texts receive its values as parameters.
  *
  * Prices are in euro cents, VAT included. Yearly prices cost ten months.
+ * The Organisation offer is the exception: sold to businesses, its prices
+ * (ORGANISATION_TIERS) are before VAT, which Stripe Tax adds at checkout.
  */
 export enum Offer {
   FREE = 'FREE',
@@ -18,6 +20,11 @@ export enum Offer {
   COACH_PRO = 'COACH_PRO',
   CLUB = 'CLUB',
   CLUB_PLUS = 'CLUB_PLUS',
+  /**
+   * A coaching structure: its coaches follow its athletes individually
+   * without it counting in their own limit. Priced by ORGANISATION_TIERS
+   */
+  ORGANISATION = 'ORGANISATION',
   /** Supporter rights a coach gives one of their athletes */
   COACH_SEAT = 'COACH_SEAT',
 }
@@ -147,6 +154,16 @@ export const OFFERS: Record<Offer, OfferEntitlements> = {
     maxClubStaff: null,
     coachTools: true,
   },
+  // Paid by the club, like the Club plan, at the tier of its athletes
+  // (ORGANISATION_TIERS): the limit of athletes is the tier's
+  [Offer.ORGANISATION]: {
+    ...free,
+    offer: Offer.ORGANISATION,
+    prices: null,
+    maxClubAthletes: null,
+    maxClubStaff: null,
+    coachTools: true,
+  },
   [Offer.COACH_SEAT]: {
     ...free,
     offer: Offer.COACH_SEAT,
@@ -196,6 +213,13 @@ export const COACH_TRIAL_ENTITLEMENTS: OfferEntitlements = {
   raceAnalysis: false,
 };
 
+/**
+ * Days of the coach tools preview: given once, at a coach's first athlete,
+ * to someone who never had the coach tools. It gives the coach tools only,
+ * not the Coach trial's athletes, and leaves that trial to take later.
+ */
+export const COACH_TOOLS_PREVIEW_DAYS = 30;
+
 export interface SubscriberRights {
   /** The offer paid for and running; FREE otherwise */
   offer: Offer;
@@ -208,6 +232,8 @@ export interface SubscriberRights {
   legacyCoaching?: boolean;
   /** A Coach trial is running */
   coachTrial?: boolean;
+  /** The coach tools preview is running */
+  coachToolsPreview?: boolean;
 }
 
 /**
@@ -220,6 +246,7 @@ export function effectiveEntitlements({
   isFounder = false,
   legacyCoaching = false,
   coachTrial = false,
+  coachToolsPreview = false,
 }: SubscriberRights): OfferEntitlements {
   let rights = entitlementsOf(offer, isFounder);
   // Kept by a subscription that runs, never by a free account, and whatever
@@ -239,6 +266,7 @@ export function effectiveEntitlements({
       coachTools: rights.coachTools || trial.coachTools,
     };
   }
+  if (coachToolsPreview) rights = { ...rights, coachTools: true };
   return rights;
 }
 
@@ -456,16 +484,23 @@ export const ATHLETE_LIMIT_REACHED_ERROR = 'ATHLETE_LIMIT_REACHED';
 /** Error code of starting a Coach trial that was already used */
 export const COACH_TRIAL_USED_ERROR = 'COACH_TRIAL_USED';
 
-/** What a club runs on: free up to its limits, or the Club plan */
-export type ClubPlan = 'free' | 'club';
+/** What a club runs on: free up to its limits, the Club plan, or Organisation */
+export type ClubPlan = 'free' | 'club' | 'organisation';
 
 /** Whom a club's limits count: its athlete members, or its staff */
 export type ClubMemberKind = 'athlete' | 'staff';
 
-/** The members a club may have on its plan; null: no limit */
+/**
+ * The members a club may have on its plan; null: no limit. Organisation
+ * takes the athletes of its tier (null: agreed by hand, without a limit).
+ */
 export function clubLimits(
   plan: ClubPlan,
+  organisationAthletes: number | null = null,
 ): Record<ClubMemberKind, number | null> {
+  if (plan === 'organisation') {
+    return { athlete: organisationAthletes, staff: null };
+  }
   const offer = OFFERS[plan === 'club' ? Offer.CLUB : Offer.FREE];
   return { athlete: offer.maxClubAthletes, staff: offer.maxClubStaff };
 }
@@ -478,8 +513,9 @@ export function clubHasRoom(
   plan: ClubPlan,
   kind: ClubMemberKind,
   count: number,
+  organisationAthletes: number | null = null,
 ): boolean {
-  const limit = clubLimits(plan)[kind];
+  const limit = clubLimits(plan, organisationAthletes)[kind];
   return limit === null || count < limit;
 }
 
@@ -494,3 +530,130 @@ export const CLUB_PLAN_PRICE_CENTS = tierPrices(
 
 /** Error code of a checkout for a club whose Club plan already runs */
 export const CLUB_PLAN_ACTIVE_ERROR = 'CLUB_PLAN_ACTIVE';
+
+/**
+ * How an Organisation is billed. Every way commits for a year:
+ * - `monthly`: committed for 12 months, paid each month;
+ * - `yearly`: the 12 months paid at once;
+ * - `flexible`: paid each month without commitment, 20 % more.
+ */
+export const ORGANISATION_BILLINGS = ['monthly', 'yearly', 'flexible'] as const;
+export type OrganisationBilling = (typeof ORGANISATION_BILLINGS)[number];
+
+/** Organisation is sold in euros, and in dollars for North America */
+export const ORGANISATION_CURRENCIES = ['eur', 'usd'] as const;
+export type OrganisationCurrency = (typeof ORGANISATION_CURRENCIES)[number];
+
+/** Months an Organisation on `monthly` commits to, renewed by year */
+export const ORGANISATION_COMMITMENT_MONTHS = 12;
+
+/** What going without the commitment adds to the monthly price */
+export const ORGANISATION_FLEXIBLE_MARKUP = 1.2;
+
+/**
+ * Dollars per euro for the Organisation prices, rounded to the nearest
+ * 5 $ so that they read as prices, not as a conversion.
+ */
+const ORGANISATION_USD_PER_EUR = 1.15;
+const nearest5Dollars = (cents: number) => Math.round(cents / 500) * 500;
+
+export interface OrganisationTier {
+  /** Athlete members the club may have on this tier */
+  maxAthletes: number;
+  /** Cents, before VAT, of each billing: a month, or the year at once */
+  prices: Record<OrganisationCurrency, Record<OrganisationBilling, number>>;
+}
+
+function organisationTier(
+  maxAthletes: number,
+  monthlyEurCents: number,
+): OrganisationTier {
+  const monthlyUsd = nearest5Dollars(
+    monthlyEurCents * ORGANISATION_USD_PER_EUR,
+  );
+  return {
+    maxAthletes,
+    prices: {
+      eur: {
+        monthly: monthlyEurCents,
+        yearly: monthlyEurCents * 12,
+        flexible: Math.round(monthlyEurCents * ORGANISATION_FLEXIBLE_MARKUP),
+      },
+      usd: {
+        monthly: monthlyUsd,
+        yearly: monthlyUsd * 12,
+        flexible: nearest5Dollars(monthlyUsd * ORGANISATION_FLEXIBLE_MARKUP),
+      },
+    },
+  };
+}
+
+/**
+ * The Organisation tiers, by the number of athlete members, never per
+ * athlete: coaches are unlimited and athletes pay nothing. Beyond the last
+ * tier, on quote. Prices exclude VAT (businesses): Stripe Tax adds it, or
+ * reverse-charges it to an EU business with a VAT number.
+ */
+export const ORGANISATION_TIERS: readonly OrganisationTier[] = [
+  organisationTier(150, 15000),
+  organisationTier(300, 29000),
+  organisationTier(600, 52500),
+  organisationTier(1000, 82500),
+];
+
+/** The smallest tier that takes `athletes`; null beyond the last: on quote */
+export function organisationTierFor(athletes: number): OrganisationTier | null {
+  return (
+    ORGANISATION_TIERS.find((tier) => athletes <= tier.maxAthletes) ?? null
+  );
+}
+
+/** The tier above one, to propose when a club is full; null: on quote */
+export function nextOrganisationTier(
+  maxAthletes: number | null,
+): OrganisationTier | null {
+  if (maxAthletes === null) return null;
+  return (
+    ORGANISATION_TIERS.find((tier) => tier.maxAthletes > maxAthletes) ?? null
+  );
+}
+
+/**
+ * Lookup key of an Organisation price. One Stripe price per tier and
+ * billing, in euros with a dollar amount in its currency_options.
+ */
+export function organisationLookupKey(
+  maxAthletes: number,
+  billing: OrganisationBilling,
+): string {
+  return `organisation_${maxAthletes}_${billing}`;
+}
+
+/** The tier and billing of an Organisation lookup key; null for another */
+export function organisationPriceOf(
+  lookupKey: string | null | undefined,
+): { tier: OrganisationTier; billing: OrganisationBilling } | null {
+  const match = /^organisation_(\d+)_(monthly|yearly|flexible)$/.exec(
+    lookupKey ?? '',
+  );
+  if (!match) return null;
+  const tier = ORGANISATION_TIERS.find(
+    (item) => item.maxAthletes === Number(match[1]),
+  );
+  return tier ? { tier, billing: match[2] as OrganisationBilling } : null;
+}
+
+/** Every Organisation price of the Stripe catalogue, by its euro amount */
+export function organisationStripePrices(): StripePriceSpec[] {
+  return ORGANISATION_TIERS.flatMap((tier) =>
+    ORGANISATION_BILLINGS.map((billing) => ({
+      lookupKey: organisationLookupKey(tier.maxAthletes, billing),
+      interval:
+        billing === 'yearly' ? BillingInterval.YEAR : BillingInterval.MONTH,
+      amountCents: tier.prices.eur[billing],
+    })),
+  );
+}
+
+/** Error code of a checkout for a club whose Organisation already runs */
+export const ORGANISATION_ACTIVE_ERROR = 'ORGANISATION_ACTIVE';

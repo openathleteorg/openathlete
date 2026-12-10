@@ -16,6 +16,9 @@ export const accountFixtureSql = [
   `INSERT INTO "user" (user_id, email, password, first_name, last_name, updated_at) VALUES
     (1001, 'athlete@example.com', 'x', 'Ath', 'Lete', ${now}),
     (1002, 'coach@example.com', 'x', 'Co', 'Ach', ${now})`,
+  // The coach signed up through the deleted user's partner invitation link
+  `UPDATE "user" SET referred_by_id = 1001 WHERE user_id = 1002`,
+  `UPDATE "user" SET referral_code = 'athlete-code' WHERE user_id = 1001`,
   `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (2001, 1001, ${now}), (2002, 1002, ${now})`,
   `INSERT INTO athlete_settings (athlete_id, updated_at) VALUES (2001, ${now})`,
   `INSERT INTO athlete_metric (type, date, value, athlete_id, updated_at) VALUES ('WEIGHT', '2026-01-01', 70, 2001, ${now})`,
@@ -30,6 +33,13 @@ export const accountFixtureSql = [
   `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1002, 2001, ${now}), (1001, 2002, ${now})`,
   `INSERT INTO coach_invitation (email, coach_user_id, athlete_user_id, updated_at) VALUES ('athlete@example.com', 1002, 1001, ${now}), ('coach@example.com', 1001, 1002, ${now})`,
   `INSERT INTO athlete_invitation (email, user_id, updated_at) VALUES ('friend@example.com', 1001, ${now})`,
+
+  // A demo athlete the deleted user added from their coach dashboard
+  `INSERT INTO "user" (user_id, email, password, first_name, last_name, demo_owner_id, updated_at) VALUES (1009, 'demo-fixture@demo.invalid', '', 'Alex', '(demo)', 1001, ${now})`,
+  `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (2009, 1009, ${now})`,
+  `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1001, 2009, ${now})`,
+  `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, updated_at) VALUES (3997, '2026-01-07', '2026-01-07', 'Demo run', 'TRAINING', 2009, ${now})`,
+  `INSERT INTO event_training (event_training_id, event_id, sport) VALUES (3197, 3997, 'RUNNING')`,
   `INSERT INTO token (token, user_id, type, updated_at) VALUES ('reset', 1001, 'PASSWORD_RESET', ${now})`,
   `INSERT INTO subscription (plan, user_id, updated_at) VALUES ('SUPPORTER', 1001, ${now})`,
   `INSERT INTO supporter_payment (stripe_checkout_session_id, stripe_payment_intent_id, amount_cents, currency, months, user_id) VALUES ('cs_deleted', 'pi_deleted', 5000, 'eur', 12, 1001)`,
@@ -140,6 +150,7 @@ export const accountFixtureSql = [
   `INSERT INTO mcp_grant (mcp_grant_id, kind, name, scopes, token_hash, user_id, client_id, updated_at) VALUES (7101, 'OAUTH', 'Agent', '{read,write}', NULL, 1001, 'client-1', ${now}), (7102, 'PERSONAL_TOKEN', 'Script', '{read}', 'hash-1', 1001, NULL, ${now}), (7103, 'OAUTH', 'Agent', '{read}', NULL, 1002, 'client-1', ${now})`,
   `INSERT INTO mcp_token (token_hash, type, expires_at, grant_id) VALUES ('access-1', 'ACCESS', now(), 7101), ('access-2', 'ACCESS', now(), 7103)`,
   `INSERT INTO lifecycle_email (kind, ref, user_id) VALUES ('CONNECT_REMINDER', '', 1001), ('MONTHLY_RECAP', '2026-10', 1001), ('MONTHLY_RECAP', '2026-10', 1002)`,
+  `INSERT INTO coach_search_request (sport, goal, language, format, budget, user_id, updated_at) VALUES ('RUNNING', 'First marathon', 'fr', 'REMOTE', 'UNKNOWN', 1001, ${now})`,
   `INSERT INTO custom_exercise (name, user_id, updated_at) VALUES ('Pistol squat', 1001, ${now}), ('Pistol squat', 1002, ${now})`,
   `INSERT INTO oauth_authorization_code (code_hash, redirect_uri, code_challenge, scopes, resource, expires_at, client_id, user_id) VALUES ('code-1', 'https://agent.example/callback', 'x', '{read}', 'https://api.example/mcp', now(), 'client-1', 1001)`,
 

@@ -54,10 +54,29 @@ test('refuses oversized JSON bodies and arrays', async ({ request }) => {
   expect(tooLong.status()).toBe(413);
 });
 
+const GARMIN_WEBHOOK = `${API_URL}/provider/garmin/webhook/e2e-garmin-webhook-secret`;
+
+// GHSA-9g8m-3434-chjh: Garmin signs nothing, the secret URL is the proof
+test('refuses Garmin notifications without the secret', async ({ request }) => {
+  const body = { deregistrations: [{ userId: 'any' }] };
+  for (const url of [
+    `${API_URL}/provider/garmin/webhook`,
+    `${API_URL}/provider/garmin/webhook/deregistration`,
+    `${API_URL}/provider/garmin/webhook/wrong-secret/deregistration`,
+  ]) {
+    const response = await request.post(url, { data: body });
+    expect([401, 404]).toContain(response.status());
+  }
+  const accepted = await request.post(`${GARMIN_WEBHOOK}/deregistration`, {
+    data: body,
+  });
+  expect(accepted.status()).toBe(200);
+});
+
 test('accepts large Garmin notifications, as its review requires', async ({
   request,
 }) => {
-  const response = await request.post(`${API_URL}/provider/garmin/webhook`, {
+  const response = await request.post(GARMIN_WEBHOOK, {
     data: { activities: [], padding: 'x'.repeat(2_000_000) },
   });
   expect(response.status()).toBe(200);
@@ -71,9 +90,9 @@ test('accepts pushed Garmin activity details past the JSON limit', async ({
     activityDetails: [],
     padding: 'x'.repeat(15 * 1024 * 1024),
   });
-  const response = await request.post(
-    `${API_URL}/provider/garmin/webhook/activity-details`,
-    { data: body, headers: { 'Content-Type': 'application/json' } },
-  );
+  const response = await request.post(`${GARMIN_WEBHOOK}/activity-details`, {
+    data: body,
+    headers: { 'Content-Type': 'application/json' },
+  });
   expect(response.status()).toBe(200);
 });

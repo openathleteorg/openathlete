@@ -1469,6 +1469,8 @@ describe('MCP tools (PostgreSQL)', () => {
           'no activity recorded yet',
         ]),
       }),
+      // The fixture's demo athlete is coached like the others
+      expect.objectContaining({ athleteId: 2009, name: 'Alex (demo)' }),
     ]);
     const chatgpt = await connect(athlete, undefined, 'chatgpt');
     expect(

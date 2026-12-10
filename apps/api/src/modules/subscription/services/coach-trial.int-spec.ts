@@ -7,6 +7,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   ATHLETE_LIMIT_REACHED_ERROR,
   ApiEnvSchemaType,
+  COACH_TOOLS_PREVIEW_DAYS,
   COACH_TRIAL_DAYS,
   COACH_TRIAL_USED_ERROR,
 } from '@openathlete/shared';
@@ -665,6 +666,145 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       ).toEqual([
         [ended, 'coach_trial_expired', { athletes: 7 }, expect.anything()],
       ]);
+    });
+  });
+  describe('the coach tools preview', () => {
+    const joinFirst = async (coachUserId: number) => {
+      const { token } = await joinLinks.getOrCreateLink(coachUserId);
+      return joinLinks.accept((await athlete()).userId, token);
+    };
+    const started = () =>
+      analytics.capture.mock.calls.filter(
+        ([, event]) => event === 'coach_tools_preview_started',
+      );
+
+    it('gives the coach tools only, once, at the first athlete', async () => {
+      const userId = await coach(0);
+      const before = Date.now();
+      await joinFirst(userId);
+
+      const { coachToolsPreviewEndsAt, coachTrialUsedAt } = await row(userId);
+      expect(coachToolsPreviewEndsAt!.getTime()).toBeGreaterThanOrEqual(
+        before + COACH_TOOLS_PREVIEW_DAYS * DAY,
+      );
+      // The tools, not the trial's athletes, and the trial left to take
+      expect(await features.can(userId, 'coach-columns' as never)).toBe(true);
+      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(5);
+      expect(coachTrialUsedAt).toBeNull();
+      expect(
+        (await subscriptions.coachingOf(await row(userId)))?.trial.status,
+      ).toBe('available');
+      expect(started()).toEqual([
+        [userId, 'coach_tools_preview_started', { source: 'athlete' }],
+      ]);
+
+      // A second athlete, or a first one again later, gives nothing more
+      await joinFirst(userId);
+      await prisma.coachAthlete.deleteMany({ where: { userId } });
+      await prisma.subscription.update({
+        where: { userId },
+        data: { coachToolsPreviewEndsAt: new Date(Date.now() - DAY) },
+      });
+      await joinFirst(userId);
+      expect(started()).toHaveLength(1);
+      expect(await features.can(userId, 'coach-columns' as never)).toBe(false);
+    });
+
+    it('is not given after a Coach trial, nor to a coach who has the tools', async () => {
+      const tried = await coach(0, {
+        coachTrialUsedAt: new Date(Date.now() - 60 * DAY),
+        coachTrialEndsAt: new Date(Date.now() - 30 * DAY),
+      });
+      const paying = await coach(0, { plan: 'COACH', status: 'active' });
+      for (const userId of [tried, paying]) {
+        await joinFirst(userId);
+        expect((await row(userId)).coachToolsPreviewEndsAt).toBeNull();
+      }
+      expect(started()).toHaveLength(0);
+    });
+
+    it('leaves the Coach trial to start by hand during the preview', async () => {
+      const userId = await coach(0);
+      await joinFirst(userId);
+      const trial = await subscriptions.startCoachTrial(userId);
+      expect(trial.coachTrialUsedAt).not.toBeNull();
+      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(15);
+    });
+
+    it('gives nothing on an instance that sells nothing', async () => {
+      billing.billingEnabled = false;
+      const userId = await coach(0);
+      await joinFirst(userId);
+      expect((await row(userId)).coachToolsPreviewEndsAt).toBeNull();
+      expect(started()).toHaveLength(0);
+    });
+
+    it('reports its end and writes once, unless the coach kept the tools', async () => {
+      const ended = await coach(1);
+      const kept = await coach(1, { plan: 'COACH', status: 'active' });
+      const end = new Date('2027-02-09T09:20:00Z');
+      for (const userId of [ended, kept]) {
+        await prisma.subscription.update({
+          where: { userId },
+          data: { coachToolsPreviewEndsAt: end },
+        });
+      }
+      const transport = {
+        isEnabled: () => true,
+        send: jest.fn().mockResolvedValue(true),
+      };
+      const job = new CoachTrialScheduler(
+        prisma,
+        transport as never,
+        {
+          get: (key: string) =>
+            ({ EMAIL_SIGNATURE: 'Tristan', APP_URL: 'https://app.example' })[
+              key
+            ],
+        } as never,
+        subscriptions,
+        billing as never,
+        analytics as never,
+      );
+
+      expect(
+        await job.reportPreviewsEnded(new Date('2027-02-09T10:47:00Z')),
+      ).toBe(2);
+      expect(
+        analytics.capture.mock.calls.filter(
+          ([, event]) => event === 'coach_tools_preview_ended',
+        ),
+      ).toEqual([
+        [
+          ended,
+          'coach_tools_preview_ended',
+          { athletes: 1, kept_coach_tools: false },
+          expect.anything(),
+        ],
+        [
+          kept,
+          'coach_tools_preview_ended',
+          { athletes: 1, kept_coach_tools: true },
+          expect.anything(),
+        ],
+      ]);
+
+      // Not before its end, once after it, and not days later
+      expect(
+        await job.sendPreviewEndedEmails(new Date('2027-02-09T09:00:00Z')),
+      ).toBe(0);
+      expect(
+        await job.sendPreviewEndedEmails(new Date('2027-02-09T10:00:00Z')),
+      ).toBe(1);
+      expect(
+        await job.sendPreviewEndedEmails(new Date('2027-02-10T10:00:00Z')),
+      ).toBe(0);
+      const [[email]] = transport.send.mock.calls as [
+        [{ to: string; subject: string; text: string }],
+      ];
+      expect(email.subject).toBe('votre aperçu des outils coach est terminé');
+      // The trial was never used: it is what the email offers
+      expect(email.text).toContain('gratuitement pendant 30 jours');
     });
   });
 });

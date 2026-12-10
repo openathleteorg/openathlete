@@ -6,6 +6,7 @@ import {
   Offer,
   TERMS_OF_SALE_VERSION,
   WEB_OFFERS,
+  organisationStripePrices,
 } from '@openathlete/shared';
 
 import { CheckoutTracking, StripeService } from './stripe.service';
@@ -40,10 +41,11 @@ function catalogue(
 }
 
 /**
- * A read of the catalogue: one request per offer sold to a user, and one
- * for the Club plan (ten keys at most each)
+ * A read of the catalogue: one request per offer sold to a user, one for
+ * the Club plan, and two for the twelve Organisation prices (ten keys at
+ * most each)
  */
-const REQUESTS_PER_READ = WEB_OFFERS.length + 1;
+const REQUESTS_PER_READ = WEB_OFFERS.length + 1 + 2;
 
 describe('StripeService', () => {
   it('charges tax on an existing customer, at the chosen tier', async () => {
@@ -662,6 +664,57 @@ describe('StripeService', () => {
       });
     });
 
+    it('sells Organisation once Stripe has the price of every tier', async () => {
+      const prices = organisationStripePrices().map((price) => ({
+        id: `price_${price.lookupKey}`,
+        lookup_key: price.lookupKey,
+        amount: price.amountCents,
+        interval: price.interval,
+      }));
+      const partial = service();
+      catalogue(partial, prices.slice(1));
+      await expect(partial.organisationPriceId(150, 'monthly')).rejects.toThrow(
+        'ORGANISATION_UNAVAILABLE',
+      );
+      expect(partial.sellsOrganisation).toBe(false);
+
+      const ready = service();
+      catalogue(ready, prices);
+      await expect(ready.organisationPriceId(300, 'flexible')).resolves.toBe(
+        'price_organisation_300_flexible',
+      );
+      expect(ready.sellsOrganisation).toBe(true);
+    });
+
+    it('takes an Organisation in the currency chosen, with its commitment', async () => {
+      const stripe = service();
+      const create = sessionsOf(stripe);
+      await stripe.createClubCheckoutSession(
+        12,
+        'cus_club',
+        'price_org',
+        7,
+        'a',
+        'b',
+        'EN',
+        { maxAthletes: 300, billing: 'monthly', currency: 'usd' },
+      );
+      const [params] = create.mock.calls[0];
+      expect(params).toMatchObject({
+        currency: 'usd',
+        automatic_tax: { enabled: true },
+        tax_id_collection: { enabled: true },
+        billing_address_collection: 'required',
+        metadata: { kind: 'organisation', club_id: '12' },
+        subscription_data: { metadata: { kind: 'organisation' } },
+      });
+      const message = (
+        params as { custom_text?: { submit?: { message: string } } }
+      ).custom_text?.submit?.message;
+      expect(message).toContain('up to 300 athletes');
+      expect(message).toContain('12-month commitment');
+    });
+
     it('is in the language of the owner and says what the club gets', async () => {
       const stripe = service();
       const create = sessionsOf(stripe);
@@ -791,6 +844,95 @@ describe('StripeService', () => {
         stripe.getOrCreateCustomer(7, 'o@x.io'),
       ).resolves.toMatchObject({ id: 'cus_user' });
       expect(create).not.toHaveBeenCalled();
+    });
+
+    describe('its portal', () => {
+      /** The active configurations Stripe lists, page after page */
+      const configurations = (stripe: StripeService, found: object[]) =>
+        jest
+          .spyOn(stripe['stripe'].billingPortal.configurations, 'list')
+          .mockImplementation(
+            () =>
+              (async function* () {
+                yield* found;
+              })() as never,
+          );
+
+      it('is created once, without cancelling nor changing tier', async () => {
+        const stripe = service();
+        const list = configurations(stripe, [
+          { id: 'bpc_default', metadata: {} },
+        ]);
+        const create = jest
+          .spyOn(stripe['stripe'].billingPortal.configurations, 'create')
+          .mockResolvedValue({ id: 'bpc_club' } as never);
+
+        await expect(stripe.clubPortalConfigurationId()).resolves.toBe(
+          'bpc_club',
+        );
+        await expect(stripe.clubPortalConfigurationId()).resolves.toBe(
+          'bpc_club',
+        );
+        expect(list).toHaveBeenCalledTimes(1);
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            features: {
+              invoice_history: { enabled: true },
+              payment_method_update: { enabled: true },
+              customer_update: {
+                enabled: true,
+                allowed_updates: ['address', 'tax_id', 'name'],
+              },
+              subscription_cancel: { enabled: false },
+              subscription_update: { enabled: false },
+            },
+            metadata: { openathlete: 'club_plan_portal' },
+          }),
+        );
+      });
+
+      it('is found again by its metadata, and asked again after a failure', async () => {
+        const stripe = service();
+        const list = jest
+          .spyOn(stripe['stripe'].billingPortal.configurations, 'list')
+          .mockImplementationOnce(() => {
+            throw new Error('Stripe is down');
+          });
+        await expect(stripe.clubPortalConfigurationId()).rejects.toThrow(
+          'Stripe is down',
+        );
+        list.mockRestore();
+        configurations(stripe, [
+          { id: 'bpc_default', metadata: {} },
+          { id: 'bpc_club', metadata: { openathlete: 'club_plan_portal' } },
+        ]);
+        const create = jest.spyOn(
+          stripe['stripe'].billingPortal.configurations,
+          'create',
+        );
+        await expect(stripe.clubPortalConfigurationId()).resolves.toBe(
+          'bpc_club',
+        );
+        expect(create).not.toHaveBeenCalled();
+      });
+
+      it('opens on that configuration', async () => {
+        const stripe = service();
+        const create = jest
+          .spyOn(stripe['stripe'].billingPortal.sessions, 'create')
+          .mockResolvedValue({ url: 'https://billing.test' } as never);
+        await stripe.createCustomerPortalSession(
+          'cus_club',
+          'https://app.test',
+          'bpc_club',
+        );
+        expect(create).toHaveBeenCalledWith({
+          customer: 'cus_club',
+          return_url: 'https://app.test',
+          configuration: 'bpc_club',
+        });
+      });
     });
   });
 

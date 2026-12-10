@@ -59,6 +59,15 @@ export const useGetMeQuery = (
     queryKey: [userKeys.getMe],
   });
 
+export const useReferralCodeQuery = (opt?: { enabled?: boolean }) =>
+  useQuery({
+    ...opt,
+    queryFn: UserAPI.getReferralCode,
+    queryKey: [userKeys.getReferralCode],
+    // The code never changes
+    staleTime: Infinity,
+  });
+
 export const usePasswordResetRequestMutation = (
   opt?: MutationOptions<
     Awaited<ReturnType<typeof UserAPI.passwordResetRequest>>,

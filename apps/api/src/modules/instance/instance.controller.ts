@@ -61,6 +61,11 @@ export class InstanceController {
           description:
             'Images can be added to notes and messages (S3 storage configured)',
         },
+        coachSearch: {
+          type: 'boolean',
+          description:
+            'Athletes can send an "I\'m looking for a coach" request (COACH_SEARCH_NOTIFY_EMAIL is set)',
+        },
         signup: {
           type: 'string',
           enum: ['open', 'invite', 'closed'],
@@ -87,6 +92,7 @@ export class InstanceController {
       oidc: this.oidc.info(),
       images: this.storage.isEnabled(),
       appleHealth: true,
+      coachSearch: !!get('COACH_SEARCH_NOTIFY_EMAIL'),
     };
   }
 }

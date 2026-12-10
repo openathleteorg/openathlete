@@ -17,6 +17,7 @@ import { ClubPlanPanel } from '@/components/clubs/club-plan';
 import { clubRoleLabel } from '@/components/clubs/club-role';
 import { GroupsManager } from '@/components/clubs/groups-manager';
 import { NameDialog } from '@/components/clubs/name-dialog';
+import { ClubExportPanel } from '@/components/clubs/organisation-plan';
 import { ConfirmAction } from '@/components/confirm-action';
 import { PaywallDialog } from '@/components/paywall';
 import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
@@ -366,6 +367,18 @@ export function ClubDetail({ clubId }: { clubId: number }) {
           </SettingsPanel>
         </SettingsSection>
       )}
+
+      {/* Everyone's where nothing is sold; Organisation's where it is */}
+      {role === 'OWNER' &&
+        (capacity === null || capacity.plan === 'organisation') && (
+          <SettingsSection title={m.club_export_title()}>
+            <SettingsPanel>
+              <div className="px-4 py-3">
+                <ClubExportPanel clubId={clubId} />
+              </div>
+            </SettingsPanel>
+          </SettingsSection>
+        )}
 
       <SettingsSection
         title={m.club_staff_title()}

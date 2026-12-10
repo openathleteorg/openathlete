@@ -680,11 +680,13 @@ export class LifecycleEmailScheduler {
       }
 
       // Their own schedules: Mondays (WeeklyEmailService), the Coach
-      // trial's days (CoachTrialScheduler) and the yearly renewals
+      // trial's days and the coach tools preview's end
+      // (CoachTrialScheduler) and the yearly renewals
       // (CustomerNoticeScheduler)
       case LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE:
       case LifecycleEmailKind.COACH_TRIAL_STARTED:
       case LifecycleEmailKind.COACH_TRIAL_ENDING:
+      case LifecycleEmailKind.COACH_TOOLS_PREVIEW_ENDED:
       case LifecycleEmailKind.WEEKLY_RECAP:
       case LifecycleEmailKind.COACH_WEEKLY:
         throw new Error(`${next.kind} is not sent from this sequence`);

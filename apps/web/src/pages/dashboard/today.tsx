@@ -20,11 +20,13 @@ import {
 } from '@/components/calendar/utils/week-summary';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import { garminActivityLabel } from '@/components/garmin-attribution/garmin-source';
+import { InviteCard } from '@/components/invite/invite-card';
 import { PushPromptCard } from '@/components/mobile/push-prompt-card';
 import { PendingQuestionnaires } from '@/components/questionnaires/pending-questionnaires';
 import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { SupporterGoal } from '@/components/supporter/supporter-goal';
+import { SupporterValueCard } from '@/components/supporter/supporter-value-card';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { YearReviewButton } from '@/components/year-review/entry/year-review-button';
@@ -279,6 +281,7 @@ function TodayScreen() {
       </h2>
 
       <SupportCampaignBanner />
+      <SupporterValueCard />
       <PendingQuestionnaires />
       <YearReviewButton variant="card" />
 
@@ -419,6 +422,8 @@ function TodayScreen() {
           </List>
         </Section>
       )}
+
+      <InviteCard />
 
       <SupporterGoal className="px-1" />
     </div>

@@ -228,6 +228,69 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
         expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
       });
 
+      describe('of an Organisation', () => {
+        const organisation = (plan: Record<string, unknown>) =>
+          clubPlan({
+            offer: 'ORGANISATION',
+            athleteLimit: 300,
+            currency: 'eur',
+            ...plan,
+          });
+
+        it('announces a yearly one at its tier and price, before VAT, once', async () => {
+          const { clubId, owner } = await organisation({
+            billing: 'yearly',
+            commitmentEndsAt: inDays(40),
+          });
+          expect(await job.sendClubRenewalNotices(NOW)).toBe(1);
+          expect(await job.sendClubRenewalNotices(inDays(1))).toBe(0);
+          const [email] = sent();
+          expect(email.text).toMatch(
+            /abonnement Organisation \(Lakeside Runners, jusqu'à 300 athlètes\) .* se renouvelle le 20 octobre 2027, pour un an, au prix de 3\s480\s€ HT/,
+          );
+          expect(email.text).not.toContain('Club (');
+          expect(await kindsOf(owner.userId)).toEqual([
+            `SUPPORTER_RENEWAL_NOTICE:club-${clubId}:2027-10-20`,
+          ]);
+        });
+
+        it('announces the end of a monthly commitment, not each month', async () => {
+          await organisation({
+            billing: 'monthly',
+            currency: 'usd',
+            // Its month renews within the notice window, its year does not
+            currentPeriodEnd: inDays(20),
+            commitmentEndsAt: inDays(200),
+          });
+          expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
+
+          expect(await job.sendClubRenewalNotices(inDays(160))).toBe(1);
+          expect(await job.sendClubRenewalNotices(inDays(170))).toBe(0);
+          const [email] = sent();
+          expect(email.subject).toBe(
+            'votre abonnement se renouvelle le 28 mars 2028',
+          );
+          expect(email.text).toMatch(
+            /engagement de 12 mois le 28 mars 2028\. Il se renouvelle alors pour un nouvel engagement de 12 mois, au prix de 335\s\$US HT par mois/,
+          );
+          expect(email.text).toContain("fin de l'engagement en cours");
+        });
+
+        it('announces nothing billed without commitment, or moving to it', async () => {
+          await organisation({
+            billing: 'flexible',
+            currentPeriodEnd: inDays(20),
+            commitmentEndsAt: null,
+          });
+          await organisation({
+            billing: 'monthly',
+            commitmentEndsAt: inDays(40),
+            flexibleFrom: inDays(40),
+          });
+          expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
+        });
+      });
+
       it('comes beside the notice of the owner’s own subscription', async () => {
         const { owner } = await clubPlan();
         await prisma.subscription.create({

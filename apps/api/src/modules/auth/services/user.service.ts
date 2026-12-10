@@ -1,4 +1,5 @@
 import * as argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
 
 import {
   BadRequestException,
@@ -114,17 +115,56 @@ export class UserService {
    */
   async recordSignupAttribution(
     userId: number,
-    attribution: SignupAttribution,
+    { inviter, ...attribution }: SignupAttribution,
   ): Promise<void> {
-    if (Object.keys(attribution).length === 0) return;
+    // An unknown or own code is ignored: the link only says who shared it
+    const referrer = inviter
+      ? await this.prisma.user.findUnique({
+          where: { referralCode: inviter },
+          select: { userId: true },
+        })
+      : null;
+    const referredById =
+      referrer && referrer.userId !== userId ? referrer.userId : undefined;
+    if (Object.keys(attribution).length === 0 && !referredById) return;
     await this.prisma.user.updateMany({
       where: {
         userId,
         onboardingCompleted: false,
         signupAttribution: { equals: Prisma.DbNull },
       },
-      data: { signupAttribution: attribution },
+      data: {
+        signupAttribution: attribution,
+        ...(referredById && { referredById, acquisitionSource: 'REFERRAL' }),
+      },
     });
+  }
+
+  /** The code of the user's partner invitation link, created on first use */
+  async getOrCreateReferralCode(userId: number): Promise<string> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { referralCode } = await this.prisma.user.findUniqueOrThrow({
+        where: { userId },
+        select: { referralCode: true },
+      });
+      if (referralCode) return referralCode;
+      try {
+        // Conditional: of two first requests at once, both get the same code
+        await this.prisma.user.updateMany({
+          where: { userId, referralCode: null },
+          data: { referralCode: randomBytes(9).toString('base64url') },
+        });
+      } catch (error) {
+        // Another user's code, astronomically unlikely: draw again
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== 'P2002'
+        ) {
+          throw error;
+        }
+      }
+    }
+    throw new ConflictException('Could not create the invitation link');
   }
 
   async findOneOrFail(where: Prisma.UserWhereInput): Promise<UserRow> {
@@ -166,6 +206,7 @@ export class UserService {
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,
         yearReviewSeenAt: true,
+        inviteCardDismissedAt: true,
         emailTips: true,
         emailRecap: true,
         emailQuestionnaires: true,
@@ -498,8 +539,14 @@ export class UserService {
         supportCampaignDismissedAt: data.supportCampaignDismissed
           ? new Date()
           : undefined,
+        supporterValueCardAt: data.supporterValueCardDismissed
+          ? new Date()
+          : undefined,
         supportLetterSeenAt: data.supportLetterSeen ? new Date() : undefined,
         yearReviewSeenAt: data.yearReviewSeen ? new Date() : undefined,
+        inviteCardDismissedAt: data.inviteCardDismissed
+          ? new Date()
+          : undefined,
         emailTips: data.emailTips,
         emailRecap: data.emailRecap,
         emailQuestionnaires: data.emailQuestionnaires,
@@ -531,6 +578,7 @@ export class UserService {
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,
         yearReviewSeenAt: true,
+        inviteCardDismissedAt: true,
         emailTips: true,
         emailRecap: true,
         emailQuestionnaires: true,

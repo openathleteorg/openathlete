@@ -3,6 +3,8 @@ import {
   useGetMyCoachesQuery,
 } from '@/api/athlete';
 import { useGetMeQuery } from '@/api/user';
+import { CoachSearchLink } from '@/components/coach-search/coach-search-link';
+import { DemoBadge } from '@/components/coach/demo-athlete';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -98,8 +100,9 @@ export function NewMessageThreadDialog({
         <ScrollArea className="max-h-[400px]">
           <div className="space-y-2 p-2">
             {availableUsers.length === 0 ? (
-              <div className="flex items-center justify-center py-8 text-muted-foreground">
+              <div className="flex flex-col items-center justify-center gap-2 py-8 text-muted-foreground">
                 <p className="text-sm">{m.messages_no_available_people()}</p>
+                <CoachSearchLink onClick={() => onOpenChange(false)} />
               </div>
             ) : (
               availableUsers.map((user) => (
@@ -116,9 +119,13 @@ export function NewMessageThreadDialog({
                     <p className="text-sm font-medium">
                       {user.firstName} {user.lastName}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      {user.email}
-                    </p>
+                    {user.demoOwnerId != null ? (
+                      <DemoBadge />
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {user.email}
+                      </p>
+                    )}
                   </div>
                 </div>
               ))

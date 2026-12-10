@@ -86,7 +86,7 @@ export enum SubscriptionStatus {
  * the version goes online, with TERMS_CHANGES_VERSION (API), just before
  * merging.
  */
-export const TERMS_OF_SALE_VERSION = '2026-11-30';
+export const TERMS_OF_SALE_VERSION = '2026-12-09';
 
 /**
  * Where the count of Supporters is headed: enough to cover the costs and

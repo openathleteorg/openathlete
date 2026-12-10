@@ -7,14 +7,17 @@
 -- Apply as the database owner, and again after a migration that adds a table
 -- (new tables stay hidden until listed below):
 --   psql -v reader_password='...' -f reader.sql
+-- Without reader_password, the existing role keeps its password.
 -- Idempotent.
 
 \set ON_ERROR_STOP on
 begin;
 
+\if :{?reader_password}
 select format('create role posthog_reader login password %L', :'reader_password')
 where not exists (select from pg_roles where rolname = 'posthog_reader') \gexec
 alter role posthog_reader password :'reader_password';
+\endif
 alter role posthog_reader connection limit 4;
 alter role posthog_reader set default_transaction_read_only = on;
 alter role posthog_reader set statement_timeout = '15min';
@@ -53,7 +56,7 @@ insert into posthog_tables values
   ('message_read_receipt'),
   ('club'), ('club_member'), ('club_invitation'), ('club_session'),
   ('club_session_attendance'), ('athlete_group'), ('athlete_group_member'),
-  ('athlete_group_staff');
+  ('athlete_group_staff'), ('coach_search_request');
 
 -- Credentials, other people's emails, and heavy columns.
 create temp table posthog_hidden (tbl text, col text, primary key (tbl, col)) on commit drop;
@@ -133,5 +136,22 @@ select format('create policy posthog_reader_no_garmin on public.%I for select to
 from posthog_garmin \gexec
 select format('alter table public.%I enable row level security', tbl)
 from posthog_garmin \gexec
+
+-- Demo athletes are fake accounts a coach adds to try the coach tools: they
+-- would count as signups and coached athletes. Hidden like Garmin rows, through
+-- the user they belong to. Policies of one role are OR-ed, so a table must not
+-- appear in both lists.
+create temp table posthog_demo (tbl text primary key, rule text) on commit drop;
+insert into posthog_demo values
+  ('user', $$demo_owner_id is null$$),
+  ('athlete', $$exists (select from public."user" u where u.user_id = athlete.user_id)$$),
+  ('coach_athlete', $$exists (select from public.athlete a where a.athlete_id = coach_athlete.athlete_id)$$);
+
+select format('drop policy if exists posthog_reader_no_demo on public.%I', tbl)
+from posthog_demo \gexec
+select format('create policy posthog_reader_no_demo on public.%I for select to posthog_reader using (%s)', tbl, rule)
+from posthog_demo \gexec
+select format('alter table public.%I enable row level security', tbl)
+from posthog_demo \gexec
 
 commit;

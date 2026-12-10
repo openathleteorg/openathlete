@@ -10,4 +10,6 @@ export interface SendEmail<T extends EmailId> {
    * saved on their account wins
    */
   language?: EmailLanguage;
+  /** Where answers go, instead of the instance's EMAIL_REPLY_TO */
+  replyTo?: string;
 }

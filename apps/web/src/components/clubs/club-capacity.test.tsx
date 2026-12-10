@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/utils/capacitor', () => ({ purchaseChannel: mocks.channel }));
 vi.mock('@/utils/club-plan', () => ({ clubPlanPrice: () => '€150' }));
 vi.mock('./club-plan', () => ({ ClubPlanBuy: () => null }));
+vi.mock('./organisation-plan', () => ({ OrganisationOffer: () => null }));
 vi.mock('@/paraglide/messages', () => ({
   m: {
     club_capacity_club: (v: { athletes: number; maxAthletes: number }) =>

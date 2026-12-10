@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages';
 import { clubPath } from '@/routes/paths';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { CoachSearchSection } from './coach-search-section';
 import { SentInvitationsSection } from './sent-invitations-section';
 import {
   SettingsEmpty,
@@ -26,8 +27,11 @@ export function CoachesTab() {
   const { data: coaches, isPending: isLoadingCoaches } = useGetMyCoachesQuery();
   const { data: sentInvitations, isLoading: sentInvitationsLoading } =
     useGetSentCoachInvitationsQuery({ enabled: true });
-  const [inviteCoachDialogOpen, setInviteCoachDialogOpen] =
-    useState<boolean>(false);
+  const [searchParams] = useSearchParams();
+  // Opened from the year review's invitation
+  const [inviteCoachDialogOpen, setInviteCoachDialogOpen] = useState<boolean>(
+    () => searchParams.get('invite') === 'coach',
+  );
   const [deleteCoachDialog, setDeleteEventDialog] = useState<number | null>(
     null,
   );
@@ -93,6 +97,7 @@ export function CoachesTab() {
           </SettingsPanel>
         )}
       </SettingsSection>
+      {!isLoadingCoaches && !coaches?.length && <CoachSearchSection />}
       <InviteCoachDialog
         open={inviteCoachDialogOpen}
         onClose={() => setInviteCoachDialogOpen(false)}

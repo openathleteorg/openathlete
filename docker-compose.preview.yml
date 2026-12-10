@@ -54,6 +54,7 @@ x-api-environment: &api-environment
   # Empty: no lifecycle emails (onboarding, recaps)
   EMAIL_SIGNATURE: ""
   SIGNUP_NOTIFICATION_EMAIL: ""
+  COACH_SEARCH_NOTIFY_EMAIL: ""
   RESEND_API_KEY: ""
   BREVO_API_KEY: ""
 
@@ -96,7 +97,7 @@ x-api-environment: &api-environment
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg17-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: openathlete

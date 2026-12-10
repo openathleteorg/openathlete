@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { CoachSearchRequestDto } from '../types/dtos/core/coach-search.dto';
+
 /** A user's saved language, which their emails are written in. */
 export const emailLanguageSchema = z.enum([
   'FR',
@@ -24,7 +26,18 @@ const emailSubjects: {
   'coach-invitation-existing': Record<EmailLanguage, string>;
   'signup-notification': Record<EmailLanguage, string>;
   'club-invitation': Record<EmailLanguage, string>;
+  'coach-search-request': Record<EmailLanguage, string>;
 } = {
+  'coach-search-request': {
+    ES: 'Un atleta busca entrenador',
+    FR: 'Un athlète cherche un coach',
+    EN: 'An athlete is looking for a coach',
+    IT: 'Un atleta cerca un coach',
+    PT_BR: 'Um atleta procura um treinador',
+    DE: 'Ein Athlet sucht einen Coach',
+    PL: 'Sportowiec szuka trenera',
+    NL: 'Een atleet zoekt een coach',
+  },
   'club-invitation': {
     ES: 'Únete a tu club en OpenAthlete',
     FR: 'Rejoignez votre club sur OpenAthlete',
@@ -142,8 +155,10 @@ export const emailLibrary = {
       /** A one-time payment: the day its months end, as an ISO date */
       ends_at?: string;
       /** What was bought: Supporter when absent */
-      offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB';
-      /** Athletes the Coach plan covers, or the Club plan */
+      offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB' | 'ORGANISATION';
+      /** ISO currency of amount_cents, lowercase; euros when absent */
+      currency?: string;
+      /** Athletes the Coach plan covers, or the Club plan, or the tier */
       athlete_limit?: number;
       /** The club a Club plan was paid for */
       club_name?: string;
@@ -178,6 +193,20 @@ export const emailLibrary = {
   'signup-notification': {
     defaultSubject: emailSubjects['signup-notification'],
     props: {} as { email: string; firstName?: string; lastName?: string },
+  },
+  'coach-search-request': {
+    defaultSubject: emailSubjects['coach-search-request'],
+    // The athlete asked to be contacted: their email is how to answer
+    props: {} as Pick<
+      CoachSearchRequestDto,
+      'sport' | 'goal' | 'format' | 'budget'
+    > & {
+      email: string;
+      firstName: string;
+      /** The coach's language; `language` is the email's */
+      coachLanguage: CoachSearchRequestDto['language'];
+      city: string | null;
+    },
   },
 } as const;
 

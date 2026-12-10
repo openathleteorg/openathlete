@@ -163,6 +163,8 @@ export async function runCommand(
   switch (command) {
     case 'list-users': {
       const users = await deps.prisma.user.findMany({
+        // A coach's demo athlete is no one's account
+        where: { demoOwnerId: null },
         select: {
           userId: true,
           email: true,

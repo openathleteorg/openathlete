@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -13,12 +14,14 @@ import { ClubRole } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   ClubInvitationDto,
+  DEMO_ATHLETE_NOT_ALLOWED,
   EmailLanguage,
   InviteToClubDto,
   InviteToClubResultDto,
   isClubAdmin,
 } from '@openathlete/shared';
 
+import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { SendEmailEvent } from 'src/events';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
@@ -88,6 +91,13 @@ export class ClubInvitationService {
     dto: InviteToClubDto,
   ): Promise<InviteToClubResultDto> {
     await this.requireAdmin(userId, clubId);
+    if (dto.people.some((person) => isDemoEmail(person.email))) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: DEMO_ATHLETE_NOT_ALLOWED,
+        message: 'A demo athlete joins no club',
+      });
+    }
     const skipped: InviteToClubResultDto['skipped'] = [];
 
     const seen = new Set<string>();

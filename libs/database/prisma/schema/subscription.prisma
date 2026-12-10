@@ -67,6 +67,9 @@ model Subscription {
   /// When the coach was told of a trial that started on its own (an athlete
   /// joined beyond the free limit); null until then, and before any trial
   coachTrialSeenAt           DateTime?        @map("coach_trial_seen_at")
+  /// End of the coach tools preview, given once at the first athlete: the
+  /// coach tools only, for COACH_TOOLS_PREVIEW_DAYS. Null until then
+  coachToolsPreviewEndsAt    DateTime?        @map("coach_tools_preview_ends_at")
   /// The Supporter agreed to appear on the public wall of the transparency page
   showOnSupporterWall        Boolean          @default(false) @map("show_on_supporter_wall")
   /// Name shown on that wall instead of the first name; never the full name
@@ -125,13 +128,29 @@ model SupporterPayment {
   @@map("supporter_payment")
 }
 
-/// The Club plan of a club: paid by the club, for the club, so it lives
-/// beside the club and never on a user's subscription
+/// The Club plan or Organisation of a club: paid by the club, for the club,
+/// so it lives beside the club and never on a user's subscription
 model ClubSubscription {
   // primary key
   clubSubscriptionId Int @id @default(autoincrement()) @map("club_subscription_id")
 
   // fields
+  /// What the club pays for. Saved from the Stripe price, so a change of
+  /// tier or from Club to Organisation shows at the next webhook
+  offer                ClubPlanOffer      @default(CLUB)
+  /// Athlete members an Organisation's tier takes; null on the Club plan,
+  /// and for an Organisation agreed by hand without a limit
+  athleteLimit         Int?               @map("athlete_limit")
+  /// How an Organisation is billed; null on the Club plan
+  billing              ClubPlanBilling?
+  /// Currency the club pays in (eur, usd), as Stripe bills it
+  currency             String?
+  /// End of the year an Organisation committed to, paid monthly or at once,
+  /// which a cancellation waits for; null without a commitment
+  commitmentEndsAt     DateTime?          @map("commitment_ends_at")
+  /// A switch to monthly billing without commitment, asked for while a
+  /// commitment runs: applied when it ends, on this day
+  flexibleFrom         DateTime?          @map("flexible_from")
   status               SubscriptionStatus @default(active)
   /// End of what is paid for. A plan granted by hand ends there; Stripe
   /// moves it at each renewal

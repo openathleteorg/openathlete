@@ -51,6 +51,8 @@ export const coachDashboardAthleteRowSchema = z.object({
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
   email: z.string().email().nullable(),
+  /** The demo athlete the coach added to try the dashboard */
+  demo: z.boolean(),
   start: z.string(),
   end: z.string(),
   plannedSessions: z.number(),
@@ -108,3 +110,14 @@ export type CoachDashboardAthleteRowDto = z.infer<
 export type CoachDashboardResponseDto = z.infer<
   typeof coachDashboardResponseSchema
 >;
+
+/** The demo athlete a coach without athletes adds from their dashboard */
+export const demoAthleteDtoSchema = z.object({ athleteId: z.number().int() });
+
+export type DemoAthleteDto = z.infer<typeof demoAthleteDtoSchema>;
+
+/**
+ * Error code of a demo athlete refused where real people go (a club, a
+ * group, an invitation): it exists to try one coach's views.
+ */
+export const DEMO_ATHLETE_NOT_ALLOWED = 'DEMO_ATHLETE_NOT_ALLOWED';

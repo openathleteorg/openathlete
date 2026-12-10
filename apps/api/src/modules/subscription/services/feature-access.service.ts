@@ -2,9 +2,9 @@ import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
+  ClubPlanOffer,
   ClubRole,
   ClubSubscription,
-  SubscriptionStatus,
 } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
@@ -22,11 +22,13 @@ import {
   clubLimits,
   featureAccess,
   featureAccessMap,
+  nextOrganisationTier,
 } from '@openathlete/shared';
 
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { clubPlanRuns } from './club-plan-runs';
 import { StripeService } from './stripe.service';
 import { SubscriptionService } from './subscription.service';
 
@@ -40,23 +42,9 @@ const NO_PERKS: FeaturePerks = { supporterPerks: false, coachTools: false };
 /** The database, or a transaction of it */
 type ClubReader = Pick<PrismaService, 'clubSubscription' | 'clubMember'>;
 
-/**
- * Whether a Club plan runs: Stripe says so by its status; a plan granted
- * by hand (bank transfer) runs until its date.
- */
-export function clubPlanRuns(
-  plan: Pick<
-    ClubSubscription,
-    'status' | 'currentPeriodEnd' | 'stripeSubscriptionId'
-  >,
-  now: Date,
-): boolean {
-  const running =
-    plan.status === SubscriptionStatus.active ||
-    plan.status === SubscriptionStatus.trialing;
-  if (!running) return false;
-  if (plan.stripeSubscriptionId) return true;
-  return plan.currentPeriodEnd === null || plan.currentPeriodEnd > now;
+function planName(plan: ClubSubscription | null): ClubPlan {
+  if (!plan) return 'free';
+  return plan.offer === ClubPlanOffer.ORGANISATION ? 'organisation' : 'club';
 }
 
 @Injectable()
@@ -90,7 +78,7 @@ export class FeatureAccessService {
   /**
    * A club's staff has the coach tools, in the club, when its owner has
    * them (Coach, Coach Pro, a trial, or a subscription from before they
-   * were sold) or when the club has the Club plan. A Supporter owner does
+   * were sold) or when the club has the Club plan or Organisation. A Supporter owner does
    * not give them: for the price of Supporter, a club would otherwise
    * coach without limit.
    */
@@ -101,7 +89,7 @@ export class FeatureAccessService {
     });
     const perks = owner ? await this.perksOf(owner.userId) : NO_PERKS;
     // The Club plan gives the staff the coach tools, whoever owns the club
-    if (!perks.coachTools && (await this.clubPlan(clubId)) === 'club') {
+    if (!perks.coachTools && (await this.clubPlan(clubId)) !== 'free') {
       return { ...perks, coachTools: true };
     }
     return perks;
@@ -225,15 +213,31 @@ export class FeatureAccessService {
     }
   }
 
-  /** The plan a club runs on: its own Club plan, or free within its limits */
+  /** The club's plan that runs now; null when the club is on the free one */
+  private async runningPlan(
+    clubId: number,
+    client: ClubReader,
+  ): Promise<ClubSubscription | null> {
+    const plan = await client.clubSubscription.findUnique({
+      where: { clubId },
+    });
+    return plan && clubPlanRuns(plan, new Date()) ? plan : null;
+  }
+
+  /** The plan a club runs on: Club, Organisation, or free within its limits */
   async clubPlan(
     clubId: number,
     client: ClubReader = this.prisma,
   ): Promise<ClubPlan> {
-    const plan = await client.clubSubscription.findUnique({
-      where: { clubId },
-    });
-    return plan && clubPlanRuns(plan, new Date()) ? 'club' : 'free';
+    return planName(await this.runningPlan(clubId, client));
+  }
+
+  /**
+   * Whether following an athlete of the club counts in the coach's own
+   * limit: not while the club's Organisation runs, which pays for it.
+   */
+  async followCountsInLimit(clubId: number): Promise<boolean> {
+    return (await this.clubPlan(clubId)) !== 'organisation';
   }
 
   /**
@@ -245,14 +249,15 @@ export class FeatureAccessService {
     client: ClubReader = this.prisma,
   ): Promise<ClubDetailDto['capacity']> {
     if (!this.stripeService.billingEnabled) return null;
-    const [plan, athletes, staff] = await Promise.all([
-      this.clubPlan(clubId, client),
+    const [running, athletes, staff] = await Promise.all([
+      this.runningPlan(clubId, client),
       client.clubMember.count({ where: { clubId, role: ClubRole.ATHLETE } }),
       client.clubMember.count({
         where: { clubId, role: { not: ClubRole.ATHLETE } },
       }),
     ]);
-    const limits = clubLimits(plan);
+    const plan = planName(running);
+    const limits = clubLimits(plan, running?.athleteLimit ?? null);
     return {
       plan,
       athletes,
@@ -278,6 +283,7 @@ export class FeatureAccessService {
       capacity.plan,
       kind,
       kind === 'athlete' ? capacity.athletes : capacity.staff,
+      capacity.maxAthletes,
     );
   }
 
@@ -290,12 +296,18 @@ export class FeatureAccessService {
     const capacity = await this.clubCapacity(clubId, client);
     if (!capacity) return;
     const count = kind === 'athlete' ? capacity.athletes : capacity.staff;
-    if (clubHasRoom(capacity.plan, kind, count)) return;
+    if (clubHasRoom(capacity.plan, kind, count, capacity.maxAthletes)) return;
     throw new ForbiddenException({
       statusCode: 403,
       code: CLUB_MEMBER_LIMIT_ERROR,
       kind,
       limit: kind === 'athlete' ? capacity.maxAthletes : capacity.maxStaff,
+      // An Organisation full of athletes moves to the next tier, or asks
+      // for a quote beyond the last one (null)
+      ...(capacity.plan === 'organisation' && {
+        nextTier:
+          nextOrganisationTier(capacity.maxAthletes)?.maxAthletes ?? null,
+      }),
       message: `The club has reached its number of ${kind === 'athlete' ? 'athletes' : 'staff members'}`,
     });
   }
@@ -414,8 +426,23 @@ export class FeatureAccessService {
         automatic: true,
       });
     }
+    await this.startCoachToolsPreview(userId, 'athlete');
+  }
+
+  /** The coach tools preview, at the coach's first athlete (real or demo) */
+  async startCoachToolsPreview(
+    userId: number,
+    source: 'athlete' | 'demo',
+  ): Promise<void> {
+    if (await this.subscriptionService.startCoachToolsPreview(userId)) {
+      await this.analytics?.capture(userId, 'coach_tools_preview_started', {
+        source,
+      });
+    }
   }
 }
+
+export { clubPlanRuns };
 
 export function featureLockedException(feature: Feature): ForbiddenException {
   return new ForbiddenException({

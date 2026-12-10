@@ -7,6 +7,7 @@ import {
 } from '@/api/athlete';
 import { GroupsManager } from '@/components/clubs/groups-manager';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
+import { AddDemoAthlete, DemoBadge } from '@/components/coach/demo-athlete';
 import { ConfirmAction } from '@/components/confirm-action';
 import { InviteAthleteDialog } from '@/components/invite-athlete-dialog/invite-athlete.dialog';
 import { ActivityAlertSettings } from '@/components/messages/activity-alert-settings';
@@ -42,6 +43,9 @@ import {
   SettingsSection,
 } from './settings-section';
 
+const isDemo = (athlete: { user?: { demoOwnerId: number | null } }) =>
+  athlete.user?.demoOwnerId != null;
+
 export function AthletesTab() {
   const { data: athletes, isPending: isLoadingAthletes } =
     useGetMyCoachedAthletesQuery();
@@ -60,9 +64,14 @@ export function AthletesTab() {
     subscription,
     isLoading: isLoadingLimit,
   } = useAthleteLimit();
-  // Athletes coached through a club do not count towards the plan's limit
+  // Athletes coached through a club do not count towards the plan's limit,
+  // nor does the demo athlete
   const currentAthleteCount =
-    athletes?.filter((athlete) => !athlete.club).length || 0;
+    athletes?.filter((athlete) => !athlete.club && !isDemo(athlete)).length ||
+    0;
+  const removing = athletes?.find(
+    (athlete) => athlete.athleteId === deleteAthleteDialog,
+  );
   // A coach who never tried Coach may invite past the free limit: their
   // trial starts when the athlete joins
   const trialOpensRoom =
@@ -127,17 +136,28 @@ export function AthletesTab() {
         {isLoadingAthletes ? (
           <SettingsRowsSkeleton count={3} />
         ) : !athletes?.length ? (
-          <SettingsEmpty>{m.no_athletes_yet()}</SettingsEmpty>
+          <>
+            <SettingsEmpty>{m.no_athletes_yet()}</SettingsEmpty>
+            {/* A coach without athletes cannot open the coach space yet */}
+            <AddDemoAthlete />
+          </>
         ) : (
           <SettingsPanel>
             {athletes.map((athlete) => (
               <SettingsRow
                 key={athlete.athleteId}
-                title={`${athlete.user?.firstName} ${athlete.user?.lastName}`}
+                title={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    {`${athlete.user?.firstName} ${athlete.user?.lastName}`}
+                    {isDemo(athlete) && <DemoBadge />}
+                  </span>
+                }
                 description={
-                  athlete.club
-                    ? `${athlete.user?.email} · ${m.via_club({ club: athlete.club.name })}`
-                    : athlete.user?.email
+                  isDemo(athlete)
+                    ? undefined
+                    : athlete.club
+                      ? `${athlete.user?.email} · ${m.via_club({ club: athlete.club.name })}`
+                      : athlete.user?.email
                 }
               >
                 <Button
@@ -185,6 +205,7 @@ export function AthletesTab() {
                     {!athlete.club && (
                       <DropdownMenuItem
                         variant="destructive"
+                        data-remove-athlete
                         onClick={() =>
                           setDeleteAthleteDialog(athlete.athleteId)
                         }
@@ -202,11 +223,14 @@ export function AthletesTab() {
       <GroupsManager
         clubId={null}
         canManage
-        athletes={(athletes ?? []).map((athlete) => ({
-          id: athlete.athleteId,
-          name: `${athlete.user?.firstName} ${athlete.user?.lastName}`,
-          detail: athlete.user?.email,
-        }))}
+        // A demo athlete joins no group (the API refuses it too)
+        athletes={(athletes ?? [])
+          .filter((athlete) => !isDemo(athlete))
+          .map((athlete) => ({
+            id: athlete.athleteId,
+            name: `${athlete.user?.firstName} ${athlete.user?.lastName}`,
+            detail: athlete.user?.email,
+          }))}
       />
       <SettingsSection
         title={m.join_link_title()}
@@ -245,8 +269,16 @@ export function AthletesTab() {
           }
           setDeleteAthleteDialog(null);
         }}
-        title={m.delete_athlete()}
-        message={m.confirm_delete_athlete()}
+        title={
+          removing && isDemo(removing)
+            ? m.coach_demo_remove()
+            : m.delete_athlete()
+        }
+        message={
+          removing && isDemo(removing)
+            ? m.coach_demo_remove_confirm()
+            : m.confirm_delete_athlete()
+        }
         isLoading={removeAthleteMutation.isPending}
       />
       <PaywallDialog

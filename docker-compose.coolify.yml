@@ -17,12 +17,37 @@ name: openathlete
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    # The Debian release is pinned: a new glibc changes the collation and asks
+    # for a reindex (pg17 moved from bookworm to trixie on 2026-12-08).
+    image: pgvector/pgvector:pg17-trixie
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+    # Sized for the shared 4 vCPU / 7.6 GB server and SSD storage; the defaults
+    # (128 MB of buffers, random_page_cost 4) suit neither.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      # Which queries cost the most (pg_stat_statements view, extension created
+      # by hand on the hosted database) and the slow ones in the logs
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=1000
+    shm_size: 256m
     volumes:
       - postgres_data:/var/lib/postgresql/data
     # Loopback only: the PostHog data warehouse reaches it through an SSH
@@ -103,6 +128,7 @@ services:
       GARMIN_CLIENT_ID: ${GARMIN_CLIENT_ID:-}
       GARMIN_CLIENT_SECRET: ${GARMIN_CLIENT_SECRET:-}
       GARMIN_REDIRECT_URI: ${GARMIN_REDIRECT_URI:-}
+      GARMIN_WEBHOOK_SECRET: ${GARMIN_WEBHOOK_SECRET:-}
       SUUNTO_CLIENT_ID: ${SUUNTO_CLIENT_ID:-}
       SUUNTO_CLIENT_SECRET: ${SUUNTO_CLIENT_SECRET:-}
       SUUNTO_REDIRECT_URI: ${SUUNTO_REDIRECT_URI:-}
@@ -191,6 +217,7 @@ services:
       GARMIN_CLIENT_ID: ${GARMIN_CLIENT_ID:-}
       GARMIN_CLIENT_SECRET: ${GARMIN_CLIENT_SECRET:-}
       GARMIN_REDIRECT_URI: ${GARMIN_REDIRECT_URI:-}
+      GARMIN_WEBHOOK_SECRET: ${GARMIN_WEBHOOK_SECRET:-}
       POLAR_CLIENT_ID: ${POLAR_CLIENT_ID:-}
       POLAR_CLIENT_SECRET: ${POLAR_CLIENT_SECRET:-}
       POLAR_REDIRECT_URI: ${POLAR_REDIRECT_URI:-}

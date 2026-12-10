@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { apiHeaders, createAthlete } from '../../support/api';
 import { API_URL, WEB_URL } from '../../support/env';
 
 // Without API_PUBLIC_URL, the web image proxies the API under /api
@@ -58,6 +59,8 @@ test('hides what the instance has not set up', async ({ page, request }) => {
     images: false,
     // Needs nothing from the instance: the iOS app reads Apple Health
     appleHealth: true,
+    // Asks the hosted instance's team for a coach: never on a bare instance
+    coachSearch: false,
   });
 
   await page.goto('/dashboard/settings?tab=connectors');
@@ -70,6 +73,21 @@ test('hides what the instance has not set up', async ({ page, request }) => {
   await page.keyboard.press('Escape');
   // Files remain the way in
   await expect(page.locator('[data-import-fit-trigger]')).toBeVisible();
+});
+
+test('keeps coach search requests on a bare instance', async ({ request }) => {
+  const athlete = await createAthlete(request);
+  const response = await request.put(`${API_URL}/coach-search`, {
+    headers: apiHeaders(undefined, athlete.accessToken),
+    data: {
+      sport: 'RUNNING',
+      goal: 'A first marathon',
+      language: 'en',
+      format: 'REMOTE',
+      budget: 'UNKNOWN',
+    },
+  });
+  expect(response.status()).toBe(503);
 });
 
 test('signs in without a Google button on a bare instance', async ({

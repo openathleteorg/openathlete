@@ -6,6 +6,7 @@ import {
   EmailLanguage,
   PasswordResetDto,
   PasswordResetRequestDto,
+  ReferralCodeDto,
   SignupAttribution,
   UpdateAccountDto,
   User,
@@ -72,6 +73,11 @@ export class UserAPI {
     attribution: SignupAttribution,
   ): Promise<void> {
     await client.put(routes.user.signupAttribution, attribution);
+  }
+
+  static async getReferralCode(): Promise<ReferralCodeDto> {
+    const res = await client.get(routes.user.referralCode);
+    return res.data;
   }
 
   static async deleteAccount(): Promise<{ success: boolean }> {

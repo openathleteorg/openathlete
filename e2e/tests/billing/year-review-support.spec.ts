@@ -49,7 +49,7 @@ test('the year review of a free account ends by asking, and leads to the offer',
   await expect(
     story.getByText(`Help it stay independent in ${year + 1}`),
   ).toBeVisible();
-  // The card to share stays the slide before: this one is not shared
+  // The card to share comes before: this one is not shared
   await expect(
     story.getByRole('button', { name: 'Share my year' }),
   ).toHaveCount(0);
@@ -59,16 +59,26 @@ test('the year review of a free account ends by asking, and leads to the offer',
   await expect(page).toHaveURL(/tab=subscription&source=year_review_slide/);
 });
 
-test('the year review of a Supporter ends on the card to share', async ({
+test('the year review of a Supporter ends on inviting a coach, after the card to share', async ({
   page,
   request,
 }) => {
   const { story } = await openStory(page, request, 'supporter');
 
-  await expect(
-    story.getByRole('button', { name: 'Share my year' }),
-  ).toBeVisible();
   await expect(story.getByText('made possible by its Supporters')).toHaveCount(
     0,
   );
+  await page.keyboard.press('ArrowLeft');
+  await expect(
+    story.getByRole('button', { name: 'Share my year' }),
+  ).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+
+  // The coach invitation is the one of the settings, opened for them
+  await story.getByRole('button', { name: 'Invite your coach' }).click();
+  await expect(story).toBeHidden();
+  await expect(page).toHaveURL(/tab=coaches&invite=coach/);
+  await expect(
+    page.getByRole('dialog').getByRole('heading', { name: 'Invite a coach' }),
+  ).toBeVisible();
 });
