@@ -41,6 +41,8 @@ model Athlete {
   coachNotes               CoachNote[]
   groupMemberships         AthleteGroupMember[]
   metricThresholds         CoachMetricThreshold[]
+  monitoringEpisodes       CoachMonitoringEpisode[]
+  monitoringChecks         CoachMonitoringCheck[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

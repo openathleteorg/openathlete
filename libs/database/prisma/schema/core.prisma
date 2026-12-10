@@ -155,6 +155,8 @@ model User {
   athleteGroupStaff         AthleteGroupStaff[]
   scheduledMessages         ScheduledMessage[]
   metricThresholds          CoachMetricThreshold[]
+  monitoringEpisodes        CoachMonitoringEpisode[] @relation("CoachMonitoringEpisodes")
+  monitoringChecks          CoachMonitoringCheck[]   @relation("CoachMonitoringChecks")
   clubInvitationsSent       ClubInvitation[]
   clubSessionsCreated       ClubSession[]
   clubSessionAttendance     ClubSessionAttendance[]

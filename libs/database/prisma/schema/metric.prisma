@@ -70,3 +70,75 @@ model CoachMetricThreshold {
   @@index([athleteId])
   @@map("coach_metric_threshold")
 }
+
+/// Level of an automatic alert episode
+enum MonitoringLevel {
+  WATCH
+  ALERT
+
+  @@map("monitoring_level")
+}
+
+/// A stretch of days an athlete's metric stayed away from their norm, as one
+/// coach follows it: opened when it reaches an alert, closed after two days
+/// back in the norm, notified once.
+model CoachMonitoringEpisode {
+  // primary key
+  episodeId Int @id @default(autoincrement()) @map("episode_id")
+
+  // fields
+  /// A metric type, or custom:<id> for a coach's own measurement
+  metricKey      String          @map("metric_key")
+  level          MonitoringLevel
+  /// First day of the episode, in the athlete's calendar
+  startedOn      DateTime        @map("started_on") @db.Date
+  /// First day back in the norm; two in a row close the episode
+  normalSince    DateTime?       @map("normal_since") @db.Date
+  notifiedAt     DateTime?       @map("notified_at")
+  resolvedAt     DateTime?       @map("resolved_at")
+  /// The coach marked it as seen: it stays shown, faded
+  acknowledgedAt DateTime?       @map("acknowledged_at")
+  /// What the signal read when last evaluated, for the push and the app
+  current        Float?
+  low            Float?
+  high           Float?
+
+  // relationships
+  coach       User    @relation("CoachMonitoringEpisodes", fields: [coachUserId], references: [userId], onDelete: Cascade)
+  coachUserId Int     @map("coach_user_id")
+  athlete     Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId   Int     @map("athlete_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // One open episode per coach, athlete and metric: a partial unique index
+  // in the migration (resolved_at IS NULL)
+  @@index([coachUserId, athleteId])
+  @@index([athleteId])
+  @@map("coach_monitoring_episode")
+}
+
+/// When a coach's automatic alerts last looked at an athlete: on each new
+/// value, and at most once a day otherwise.
+model CoachMonitoringCheck {
+  // primary key
+  monitoringCheckId Int @id @default(autoincrement()) @map("monitoring_check_id")
+
+  // fields
+  /// Values updated up to then were evaluated
+  checkedAt   DateTime @default(now()) @map("checked_at")
+  /// The last day evaluated without a new value
+  evaluatedOn DateTime @default(now()) @map("evaluated_on") @db.Date
+
+  // relationships
+  coach       User    @relation("CoachMonitoringChecks", fields: [coachUserId], references: [userId], onDelete: Cascade)
+  coachUserId Int     @map("coach_user_id")
+  athlete     Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId   Int     @map("athlete_id")
+
+  @@unique([coachUserId, athleteId])
+  @@index([athleteId])
+  @@map("coach_monitoring_check")
+}

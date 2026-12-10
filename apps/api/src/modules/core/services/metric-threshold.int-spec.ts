@@ -1,6 +1,8 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
 import { MetricThresholdScheduler } from 'src/modules/notification/services/metric-threshold.scheduler';
 import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -29,9 +31,16 @@ describe("watching athletes' metrics (PostgreSQL)", () => {
     await prisma.$connect();
     thresholds = new MetricThresholdService(prisma);
     // No load in these tests: the form stays empty
-    coachService = new CoachService(prisma, {
-      getTrainingLoadMetrics: () => Promise.reject(new Error('no load')),
-    } as unknown as TrainingLoadService);
+    coachService = new CoachService(
+      prisma,
+      {
+        getTrainingLoadMetrics: () => Promise.reject(new Error('no load')),
+      } as unknown as TrainingLoadService,
+      new MonitoringService(prisma),
+      new MonitoringEpisodeService(prisma, {
+        sendPushNotification: () => Promise.resolve(true),
+      } as unknown as PushNotificationService),
+    );
     scheduler = new MetricThresholdScheduler(prisma, {
       sendPushNotification,
     } as unknown as PushNotificationService);

@@ -27,6 +27,30 @@ export function alertText(
       return alert.days === null
         ? m.coach_alert_never_active()
         : m.coach_alert_inactive({ days: alert.days });
+    case 'baseline': {
+      const isType = alert.metricKey in metricTypeLabelMap;
+      const type = alert.metricKey as METRIC_TYPE;
+      const metric = isType
+        ? metricTypeLabelMap[type]
+        : (alert.label ?? alert.metricKey);
+      const format = (value: number | null) =>
+        value === null
+          ? '–'
+          : isType
+            ? formatMetricValue(type, value, unitSystem)
+            : `${Number(value.toFixed(1))}${alert.unit ? ` ${alert.unit}` : ''}`;
+      const values = {
+        metric,
+        value: format(alert.current),
+        low: format(alert.low),
+        high: format(alert.high),
+      };
+      return alert.high !== null &&
+        alert.current !== null &&
+        alert.current > alert.high
+        ? m.coach_alert_baseline_above(values)
+        : m.coach_alert_baseline_below(values);
+    }
     case 'threshold': {
       const type = alert.metricType as METRIC_TYPE;
       const metric = metricTypeLabelMap[type] ?? alert.metricType;

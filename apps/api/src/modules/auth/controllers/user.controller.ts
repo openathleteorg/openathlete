@@ -40,6 +40,7 @@ import {
   SignupAttribution,
   UpdateAccountDto,
   UpdatePushTokenDto,
+  autoAlertsChanged,
   completeOnboardingDtoSchema,
   createAccountDtoSchema,
   passwordResetRequestSchema,
@@ -362,15 +363,19 @@ export class UserController {
       where: { userId: user.userId },
       select: { coachDashboard: true },
     });
-    const before = new Set(
-      readCoachDashboardSettings(stored?.coachDashboard).columns,
-    );
+    const saved = readCoachDashboardSettings(stored?.coachDashboard);
+    const before = new Set(saved.columns);
     const after = new Set(body.coachDashboard?.columns ?? []);
     const same =
       before.size === after.size &&
       [...after].every((column) => before.has(column));
     if (!same) {
       await this.features.assertAsCoach(user.userId, Feature.COACH_COLUMNS);
+    }
+    // Muting the pushes stays free; choosing what alerts is the coach tool
+    const next = readCoachDashboardSettings(body.coachDashboard).autoAlerts;
+    if (autoAlertsChanged(saved.autoAlerts, next)) {
+      await this.features.assertAsCoach(user.userId, Feature.COACH_AUTO_ALERTS);
     }
   }
 

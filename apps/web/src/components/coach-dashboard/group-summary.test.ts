@@ -28,6 +28,8 @@ const row = (
   metrics: {},
   previous: null,
   questionnaires: { due: 0, answered: 0, lastAnsweredAt: null },
+  readiness: { locked: true },
+  customMetrics: {},
   ...overrides,
 });
 

@@ -4,6 +4,7 @@ import { AuthModule } from '../auth';
 import { CalendarModule } from '../calendar/calendar.module';
 import { OAuthTokensModule } from '../mcp/auth/oauth-tokens.module';
 import { MessagesModule } from '../messages/messages.module';
+import { MonitoringModule } from '../monitoring/monitoring.module';
 import { ProvidersSyncModule } from '../providers-sync/providers-sync.module';
 import { QueueModule } from '../queue';
 import { SubscriptionModule } from '../subscription/subscription.module';
@@ -86,6 +87,7 @@ import { YearReviewService } from './services/year-review.service';
     forwardRef(() => QueueModule),
     forwardRef(() => ProvidersSyncModule),
     forwardRef(() => SubscriptionModule),
+    MonitoringModule,
   ],
   controllers: [
     ExerciseController,

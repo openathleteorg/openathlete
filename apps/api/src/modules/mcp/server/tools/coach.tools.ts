@@ -109,6 +109,10 @@ function alertText(alert: CoachAlertDto, healthFree: boolean): string | null {
     case 'threshold':
       if (healthFree && HEALTH_METRICS.includes(alert.metricType)) return null;
       return `${alert.metricType} ${alert.value} on ${alert.date}, outside your bounds (${alert.min ?? '-'} to ${alert.max ?? '-'})`;
+    case 'baseline':
+      // Health data, like pain: never in a health-free context
+      if (healthFree) return null;
+      return `${alert.label ?? alert.metricKey} ${alert.level === 'alert' ? 'well ' : ''}outside the athlete's usual range since ${alert.since ?? 'today'} (${alert.current ?? '-'} ${alert.unit}, usual ${alert.low ?? '-'} to ${alert.high ?? '-'})`;
   }
 }
 

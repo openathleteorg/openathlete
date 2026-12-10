@@ -37,6 +37,9 @@ import { TrainingZoneService } from 'src/modules/core/services/training-zone.ser
 import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
 import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
 import { MessageService } from 'src/modules/messages/services/message.service';
+import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
+import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { McpClientCategory } from '../auth/client-category';
@@ -107,7 +110,14 @@ describe('MCP tools (PostgreSQL)', () => {
         new TrainingLoadService(prisma, abilities),
       ),
       new CustomExerciseService(prisma),
-      new CoachService(prisma, new TrainingLoadService(prisma, abilities)),
+      new CoachService(
+        prisma,
+        new TrainingLoadService(prisma, abilities),
+        new MonitoringService(prisma),
+        new MonitoringEpisodeService(prisma, {
+          sendPushNotification: () => Promise.resolve(true),
+        } as unknown as PushNotificationService),
+      ),
       new CoachNoteService(prisma),
       new EventCommentService(prisma, abilities, messages),
       threads,

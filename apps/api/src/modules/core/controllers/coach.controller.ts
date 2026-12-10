@@ -219,8 +219,14 @@ export class CoachController {
     const comparePrevious =
       compare === 'previous' &&
       (await this.features.canAsCoach(user.userId, Feature.COACH_COMPARE));
+    // Without the readiness tool, its column gets a teaser, not the values
+    const readiness = await this.features.canAsCoach(
+      user.userId,
+      Feature.COACH_READINESS,
+    );
     return this.coachService.getCoachDashboard(user, period, {
       comparePrevious,
+      readiness,
     });
   }
 

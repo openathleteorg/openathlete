@@ -363,6 +363,7 @@ export function CoachDashboardView() {
   );
   const toggleColumn = (column: CoachDashboardColumn) =>
     updateSettings((current) => ({
+      ...current,
       columns: current.columns.includes(column)
         ? current.columns.filter((value) => value !== column)
         : [...current.columns, column],

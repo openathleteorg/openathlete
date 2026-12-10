@@ -41,6 +41,7 @@ const EXPORTED_TABLES = [
   'club_session_attendance',
   'coach_athlete',
   'coach_metric_threshold',
+  'coach_monitoring_episode',
   'coach_activity_alert_settings',
   'coach_note',
   'coach_search_request',
@@ -73,6 +74,8 @@ const EXPORTED_TABLES = [
   'world_wallet',
 ];
 const NOT_EXPORTED_TABLES = {
+  coach_monitoring_check:
+    'technical: when the automatic alerts last looked at an athlete',
   garmin_personal_metric_day:
     'technical daily import progress and leases; wellness values are exported through athlete_metric',
   garmin_personal_item:

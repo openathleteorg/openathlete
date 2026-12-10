@@ -196,6 +196,26 @@ export class AccountExportService {
         orderBy: { metricThresholdId: 'asc' },
       }),
     );
+    // Automatic alerts the user received as a coach
+    write(
+      'monitoringEpisodes',
+      await this.prisma.coachMonitoringEpisode.findMany({
+        where: { coachUserId: userId },
+        select: {
+          athleteId: true,
+          metricKey: true,
+          level: true,
+          startedOn: true,
+          resolvedAt: true,
+          notifiedAt: true,
+          acknowledgedAt: true,
+          current: true,
+          low: true,
+          high: true,
+        },
+        orderBy: { episodeId: 'asc' },
+      }),
+    );
     // The user's private notes as a coach, whoever they are about
     write(
       'coachNotes',
