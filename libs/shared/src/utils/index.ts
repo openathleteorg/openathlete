@@ -70,3 +70,4 @@ export * from './strength';
 export * from './questionnaire';
 export * from './critical-model';
 export * from './capacity-profile';
+export * from './monitoring';

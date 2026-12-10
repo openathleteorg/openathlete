@@ -1309,7 +1309,7 @@ describe('MCP tools (PostgreSQL)', () => {
         data: {
           athleteId: DELETED_ATHLETE_ID,
           location: 'Left knee',
-          painScore: 6,
+          painScore: 0.6,
           context: 'Pain on descents',
           status: 'STABLE',
         },
@@ -1451,7 +1451,7 @@ describe('MCP tools (PostgreSQL)', () => {
       data: {
         athleteId: COACH_ATHLETE_ID,
         location: 'Right knee',
-        painScore: 5,
+        painScore: 0.5,
         context: 'Running',
         status: 'STABLE',
       },

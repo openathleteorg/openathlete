@@ -14,8 +14,9 @@ vi.mock('@/paraglide/messages', () => ({
 
 describe('coach dashboard', () => {
   it('words each alert', () => {
-    expect(alertText({ type: 'pain', location: 'knee', painScore: 6.25 })).toBe(
-      'coach_alert_pain{"location":"knee","score":6.3}',
+    // Pain is stored from 0 to 1 and read out of 10
+    expect(alertText({ type: 'pain', location: 'knee', painScore: 0.6 })).toBe(
+      'coach_alert_pain{"location":"knee","score":6}',
     );
     expect(alertText({ type: 'inactive', days: 12 })).toBe(
       'coach_alert_inactive{"days":12}',
@@ -27,6 +28,8 @@ describe('coach dashboard', () => {
 
   it('reads the form on the zones of the training status', () => {
     expect(formTone(-25)).toBe('tired');
+    // The API's threshold (-20), not the former -10
+    expect(formTone(-15)).toBe('ready');
     expect(formTone(0)).toBe('ready');
     expect(formTone(30)).toBe('detraining');
   });

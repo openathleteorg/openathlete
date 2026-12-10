@@ -4,6 +4,7 @@ import {
   COACH_NOTE_CONTENT_MAX,
   COACH_NOTE_TITLE_MAX,
   CoachAlertDto,
+  painOutOf10,
 } from '@openathlete/shared';
 
 import { formatZoned } from 'src/common/utils/time-zone';
@@ -100,7 +101,7 @@ function alertText(alert: CoachAlertDto, healthFree: boolean): string | null {
     case 'pain':
       return healthFree
         ? null
-        : `pain reported: ${alert.location}, ${alert.painScore}/10`;
+        : `pain reported: ${alert.location}, ${painOutOf10(alert.painScore)}/10`;
     case 'inactive':
       return alert.days === null
         ? 'no activity recorded yet'
