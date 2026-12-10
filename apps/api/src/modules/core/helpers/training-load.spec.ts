@@ -1,6 +1,7 @@
 import { MetricType } from '@openathlete/database';
 
 import {
+  activityDayStart,
   addUtcDays,
   advanceFitness,
   calculateTrimpFromAverage,
@@ -11,6 +12,7 @@ import {
   getUtcWeekStart,
   startOfUtcDay,
   toUtcDateKey,
+  toZonedDateKey,
 } from './training-load';
 
 const HR_MAX = 190;
@@ -510,5 +512,68 @@ describe('getHeartRateProfile', () => {
       getHeartRateProfile([{ type: MetricType.HR_REST, value: 50 }], 'MALE'),
     ).toBeNull();
     expect(getHeartRateProfile([], 'MALE')).toBeNull();
+  });
+});
+
+describe('toZonedDateKey / activityDayStart', () => {
+  const MONTREAL = 'America/Montreal';
+
+  it('keeps a late-evening instant on the athlete local day', () => {
+    // 23:30 in Montreal (EST, UTC-5) is already 04:30 the next day in UTC.
+    const instant = new Date('2026-12-07T23:30:00-05:00');
+    expect(toUtcDateKey(instant)).toBe('2026-12-08');
+    expect(toZonedDateKey(instant, MONTREAL)).toBe('2026-12-07');
+    expect(activityDayStart(instant, MONTREAL)).toEqual(
+      new Date('2026-12-07T00:00:00.000Z'),
+    );
+  });
+
+  it('handles daylight-time offsets', () => {
+    // 23:30 in Montreal (EDT, UTC-4) in July.
+    const instant = new Date('2026-07-15T23:30:00-04:00');
+    expect(toZonedDateKey(instant, MONTREAL)).toBe('2026-07-15');
+  });
+
+  it('keeps the previous local day for early-UTC instants', () => {
+    // 04:30 UTC is 23:30 the day before in Montreal.
+    const instant = new Date('2026-12-08T04:30:00.000Z');
+    expect(toZonedDateKey(instant, MONTREAL)).toBe('2026-12-07');
+  });
+
+  it('falls back to UTC when no zone is set', () => {
+    const instant = new Date('2026-12-07T23:30:00-05:00');
+    expect(toZonedDateKey(instant)).toBe('2026-12-08');
+    expect(toZonedDateKey(instant, null)).toBe('2026-12-08');
+    expect(activityDayStart(instant, undefined)).toEqual(
+      new Date('2026-12-08T00:00:00.000Z'),
+    );
+    expect(activityDayStart(instant, null)).toEqual(
+      new Date('2026-12-08T00:00:00.000Z'),
+    );
+  });
+
+  it('falls back to UTC on an invalid zone instead of throwing', () => {
+    const instant = new Date('2026-12-07T12:00:00.000Z');
+    expect(toZonedDateKey(instant, 'Not/AZone')).toBe('2026-12-07');
+    expect(activityDayStart(instant, 'Not/AZone')).toEqual(
+      new Date('2026-12-07T00:00:00.000Z'),
+    );
+  });
+
+  it('rolls over the year boundary', () => {
+    // 23:30 on Dec 31 in Montreal is already Jan 1 in UTC.
+    const instant = new Date('2026-12-31T23:30:00-05:00');
+    expect(toUtcDateKey(instant)).toBe('2027-01-01');
+    expect(toZonedDateKey(instant, MONTREAL)).toBe('2026-12-31');
+    expect(activityDayStart(instant, MONTREAL)).toEqual(
+      new Date('2026-12-31T00:00:00.000Z'),
+    );
+  });
+
+  it('handles a half-hour offset zone', () => {
+    // 02:00 in Kolkata (UTC+5:30) is 20:30 the previous day in UTC.
+    const instant = new Date('2026-12-07T02:00:00+05:30');
+    expect(toUtcDateKey(instant)).toBe('2026-12-06');
+    expect(toZonedDateKey(instant, 'Asia/Kolkata')).toBe('2026-12-07');
   });
 });

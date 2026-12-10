@@ -79,7 +79,7 @@ Behaviour changes come with tests at the lowest level that can catch the regress
   - auth endpoints use the `RATE_LIMITS` presets;
   - webhooks verify their signature and skip throttling;
   - deleting data goes through `AccountDeletionService` (see `apps/api/CLAUDE.md`).
-- **Dates**: store and bucket in UTC (`core/helpers/training-load.ts`). Tests run in several timezones.
+- **Dates**: store at UTC midnight, bucket under the athlete's local day (`activityDayStart`, `core/helpers/training-load.ts`) — an evening ride counts for the day the rider lived it; `TrainingLoadBackfillService` re-buckets the entries written under the old UTC-day convention once at startup. Tests run in several timezones.
 - **Comments**: explain why, not what. Match the density of the surrounding code.
 
 ## Supporter perks and early access

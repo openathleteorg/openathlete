@@ -228,7 +228,7 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
             .getTrainingLoadMetrics(
               ctx.user,
               TrainingLoadCalculationType.TRIMP,
-              now,
+              undefined,
               id,
             )
             .catch(() => null),
