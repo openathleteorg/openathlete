@@ -89,8 +89,7 @@ test('downloads athlete power zones as compact intervals without changing the wo
   const problems = trackPageProblems(page);
   await page.goto('/dashboard/calendar');
   await page
-    .getByText('ZWO power zone intervals', { exact: true })
-    .first()
+    .getByRole('button', { name: /ZWO power zone intervals/ })
     .click();
   await page.locator('[data-workout-zwo-open]').click();
   const button = page.locator('[data-workout-zwo-download]');
