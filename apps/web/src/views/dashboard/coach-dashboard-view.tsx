@@ -12,6 +12,7 @@ import {
   alertText,
   columnLabel,
   formTone,
+  formToneClass,
   formatSeconds,
 } from '@/components/coach-dashboard/coach-dashboard-format';
 import { CompareAthletesDialog } from '@/components/coach-dashboard/compare-athletes-dialog';
@@ -193,11 +194,7 @@ function GroupTiles({ rows, label }: { rows: Row[]; label: string }) {
               ? '–'
               : `${summary.averageTsb > 0 ? '+' : ''}${summary.averageTsb.toFixed(0)}`
           }
-          valueClassName={cn(
-            tone === 'tired' && 'text-red-600 dark:text-red-400',
-            tone === 'ready' && 'text-green-600 dark:text-green-400',
-            tone === 'detraining' && 'text-blue-600 dark:text-blue-400',
-          )}
+          valueClassName={cn(tone && formToneClass[tone])}
         />
         <MetricTile
           label={m.coach_group_to_watch()}
@@ -287,7 +284,7 @@ function Watchlist({ rows }: { rows: Row[] }) {
       <CardContent>
         {flagged.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-green-600" />
+            <CheckCircle2 className="h-4 w-4 text-status-ok" aria-hidden />
             {m.coach_watch_none()}
           </p>
         ) : (
@@ -311,7 +308,7 @@ function Watchlist({ rows }: { rows: Row[] }) {
                       key={`${alert.type}-${index}`}
                       variant="outline"
                       data-coach-alert={alert.type}
-                      className="border-red-300 text-red-700 max-md:py-1.5 dark:text-red-300"
+                      className="border-status-alert/40 text-status-alert max-md:py-1.5"
                       asChild
                     >
                       <Link to={athletePath('metrics', row)}>
@@ -325,7 +322,7 @@ function Watchlist({ rows }: { rows: Row[] }) {
                       data-coach-alert={alert.type}
                       className={cn(
                         alert.type === 'pain' &&
-                          'border-red-300 text-red-700 dark:text-red-300',
+                          'border-status-alert/40 text-status-alert',
                       )}
                     >
                       {alertText(alert, units.unitSystem)}

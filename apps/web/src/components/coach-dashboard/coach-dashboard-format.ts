@@ -98,3 +98,10 @@ export function formTone(tsb: number): 'tired' | 'ready' | 'detraining' {
       ? 'detraining'
       : 'ready';
 }
+
+/** Text colour of a form tone, from the theme's status tokens */
+export const formToneClass: Record<ReturnType<typeof formTone>, string> = {
+  tired: 'text-status-alert',
+  ready: 'text-status-ok',
+  detraining: 'text-status-info',
+};

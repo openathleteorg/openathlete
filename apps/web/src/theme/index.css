@@ -50,6 +50,18 @@
   --chart-5: #12a594;
   --chart-6: #d05ab4;
   --chart-7: #8a93ad;
+  /* Status of an athlete or a value: text colours pass AA on their soft
+     background and on the page. Always paired with an icon or a word. */
+  --status-ok: #11703f;
+  --status-ok-soft: #e3f4ea;
+  --status-watch: #8a5300;
+  --status-watch-soft: #fcefd4;
+  --status-alert: #b42318;
+  --status-alert-soft: #fde7e4;
+  --status-info: #1d5fb8;
+  --status-info-soft: #e5eefb;
+  --status-unknown: var(--muted-foreground);
+  --status-unknown-soft: var(--muted);
   --event-activity: #e9f7ef;
   --event-activity-hover: #dcf1e5;
   --event-activity-border: #cfebdb;
@@ -121,6 +133,16 @@
   --chart-5: #4cd7b0;
   --chart-6: #e58ad0;
   --chart-7: #9aa4d6;
+  --status-ok: oklch(0.8 0.13 155);
+  --status-ok-soft: oklch(0.31 0.05 155);
+  --status-watch: oklch(0.85 0.13 80);
+  --status-watch-soft: oklch(0.33 0.06 75);
+  --status-alert: oklch(0.78 0.14 25);
+  --status-alert-soft: oklch(0.33 0.08 25);
+  --status-info: oklch(0.8 0.1 245);
+  --status-info-soft: oklch(0.32 0.06 250);
+  --status-unknown: var(--muted-foreground);
+  --status-unknown-soft: var(--muted);
   --event-activity: oklch(0.32 0.05 160);
   --event-activity-hover: oklch(0.36 0.05 160);
   --event-activity-border: oklch(0.4 0.05 160);
@@ -279,6 +301,16 @@
   --font-sans:
     'Geist Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --color-background: var(--background);
+  --color-status-ok: var(--status-ok);
+  --color-status-ok-soft: var(--status-ok-soft);
+  --color-status-watch: var(--status-watch);
+  --color-status-watch-soft: var(--status-watch-soft);
+  --color-status-alert: var(--status-alert);
+  --color-status-alert-soft: var(--status-alert-soft);
+  --color-status-info: var(--status-info);
+  --color-status-info-soft: var(--status-info-soft);
+  --color-status-unknown: var(--status-unknown);
+  --color-status-unknown-soft: var(--status-unknown-soft);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
