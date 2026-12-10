@@ -288,6 +288,8 @@ model EventActivity {
   feedbackEmbedding   ActivityFeedbackEmbedding? // vector embedding of feedback responses
 
   @@unique([externalId]) // Index for fast lookup by external provider ID
+  // The intensity backfill looks for the few activities left behind
+  @@index([intensityVersion])
   @@map("event_activity")
 }
 

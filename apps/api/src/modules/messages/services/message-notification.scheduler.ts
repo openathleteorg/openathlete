@@ -42,6 +42,13 @@ export class MessageNotificationScheduler {
               not: '',
             },
           },
+          // Only threads with something to announce: every minute, it loaded
+          // every participant of every thread
+          thread: {
+            messages: {
+              some: { activityNotice: null, createdAt: { gte: since } },
+            },
+          },
         },
         include: {
           user: {
