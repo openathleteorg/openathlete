@@ -162,6 +162,12 @@ async function prepare(
     headers: apiHeaders(undefined, athlete.accessToken),
   });
   const { athleteId } = (await me.json()) as { athleteId: number };
+  // From 10 December the year review would come up over the page
+  const seen = await request.patch(`${API_URL}/user`, {
+    headers: apiHeaders(undefined, athlete.accessToken),
+    data: { yearReviewSeen: true },
+  });
+  expect(seen.ok(), await seen.text()).toBe(true);
   await setHeartRateProfile(request, athlete);
   for (const session of sessions)
     await importSession(request, athlete, session);

@@ -299,7 +299,9 @@ test('the owner buys Organisation from the club page, priced before VAT', async 
   await signIn(page, owner);
   await page.goto(clubUrl);
   const offer = page.locator('[data-club-plan] [data-organisation-offer]');
-  await expect(offer).toContainText('never per athlete');
+  await expect(offer).toContainText(
+    'one plan sized by your number of athletes',
+  );
   await expect(offer.locator('[data-organisation-price]')).toHaveText(
     '€150/month excl. VAT',
   );
