@@ -54,7 +54,11 @@ import {
   parseLine,
   parseTargets,
 } from './line-parse';
-import { type TargetLabel, describeTarget } from './step-format';
+import {
+  type TargetLabel,
+  describeTarget,
+  describeTargets,
+} from './step-format';
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
@@ -302,23 +306,7 @@ function TargetEditor({
         <p className="mt-1.5 min-h-4 text-xs text-muted-foreground">
           {text.trim()
             ? parsed
-              ? parsed
-                  .map((target) =>
-                    describeTarget(
-                      target,
-                      env.sport,
-                      env.zonesByType,
-                      env.metrics,
-                      env.unitSystem,
-                    ),
-                  )
-                  .filter(Boolean)
-                  .map((label) =>
-                    [label!.primary, label!.secondary]
-                      .filter(Boolean)
-                      .join(' · '),
-                  )
-                  .join(' + ') || m.builder_target_none()
+              ? describeTargets(parsed, env) || m.builder_target_none()
               : m.builder_not_understood()
             : m.builder_target_hint({
                 pace: env.unitSystem === 'IMPERIAL' ? '7:15/mi' : '4:30/km',
