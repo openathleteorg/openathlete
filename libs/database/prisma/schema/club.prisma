@@ -29,33 +29,33 @@ model Club {
   clubId Int @id @default(autoincrement()) @map("club_id")
 
   // fields
-  name             String
-  description      String?
+  name                 String
+  description          String?
   /// Token of the link athletes join through. Rotated to revoke the link.
-  athleteJoinToken String? @unique @map("athlete_join_token")
+  athleteJoinToken     String?       @unique @map("athlete_join_token")
   /// Token of the link coaches join through, as COACH. Rotated to revoke it.
-  staffJoinToken   String? @unique @map("staff_join_token")
+  staffJoinToken       String?       @unique @map("staff_join_token")
   /// Short code athletes type to join (the athlete link, by hand). Rotated
   /// with the athlete link.
-  athleteJoinCode      String?   @unique @map("athlete_join_code")
+  athleteJoinCode      String?       @unique @map("athlete_join_code")
   /// After this, the athlete link and code stop working
-  athleteJoinExpiresAt DateTime? @map("athlete_join_expires_at")
+  athleteJoinExpiresAt DateTime?     @map("athlete_join_expires_at")
   /// After this, the coaches' link stops working
-  staffJoinExpiresAt   DateTime? @map("staff_join_expires_at")
+  staffJoinExpiresAt   DateTime?     @map("staff_join_expires_at")
   /// The group athletes joining through the link land in
   athleteJoinGroup     AthleteGroup? @relation("ClubArrivalGroup", fields: [athleteJoinGroupId], references: [athleteGroupId], onDelete: SetNull)
-  athleteJoinGroupId   Int?      @map("athlete_join_group_id")
+  athleteJoinGroupId   Int?          @map("athlete_join_group_id")
 
   // relationships
   /// The Club plan, when the club has one
-  subscription ClubSubscription?
-  members       ClubMember[]
-  groups        AthleteGroup[]
-  coachAthletes CoachAthlete[]
-  templates     EventTemplate[]
-  invitations   ClubInvitation[]
-  sessions      ClubSession[]
-  folders       EventTemplateFolder[]
+  subscription        ClubSubscription?
+  members             ClubMember[]
+  groups              AthleteGroup[]
+  coachAthletes       CoachAthlete[]
+  templates           EventTemplate[]
+  invitations         ClubInvitation[]
+  sessions            ClubSession[]
+  folders             EventTemplateFolder[]
   questionnaireEvents EventQuestionnaire[]
 
   // timestamps
@@ -98,16 +98,16 @@ model AthleteGroup {
   name String
 
   // relationships
-  parent      AthleteGroup?  @relation("AthleteGroupParent", fields: [parentId], references: [athleteGroupId], onDelete: Cascade)
-  parentId    Int?           @map("parent_id")
-  children    AthleteGroup[] @relation("AthleteGroupParent")
-  club        Club?          @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
-  clubId      Int?           @map("club_id")
-  ownerUser   User?          @relation(fields: [ownerUserId], references: [userId], onDelete: Cascade)
-  ownerUserId Int?           @map("owner_user_id")
+  parent      AthleteGroup?        @relation("AthleteGroupParent", fields: [parentId], references: [athleteGroupId], onDelete: Cascade)
+  parentId    Int?                 @map("parent_id")
+  children    AthleteGroup[]       @relation("AthleteGroupParent")
+  club        Club?                @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
+  clubId      Int?                 @map("club_id")
+  ownerUser   User?                @relation(fields: [ownerUserId], references: [userId], onDelete: Cascade)
+  ownerUserId Int?                 @map("owner_user_id")
   members     AthleteGroupMember[]
   staff       AthleteGroupStaff[]
-  arrivalOf   Club[]              @relation("ClubArrivalGroup")
+  arrivalOf   Club[]               @relation("ClubArrivalGroup")
   sessions    ClubSession[]
   invitations ClubInvitation[]
 
@@ -213,16 +213,16 @@ model ClubSession {
   canceledDates   DateTime[] @map("canceled_dates") @db.Date
 
   // relationships
-  club        Club           @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
-  clubId      Int            @map("club_id")
+  club        Club                    @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
+  clubId      Int                     @map("club_id")
   /// Its athletes only; null for all the club's athletes
-  group       AthleteGroup?  @relation(fields: [groupId], references: [athleteGroupId], onDelete: SetNull)
-  groupId     Int?           @map("group_id")
+  group       AthleteGroup?           @relation(fields: [groupId], references: [athleteGroupId], onDelete: SetNull)
+  groupId     Int?                    @map("group_id")
   /// The structured session from the club's library, if any
-  template    EventTemplate? @relation(fields: [templateId], references: [eventTemplateId], onDelete: SetNull)
-  templateId  Int?           @map("template_id")
-  createdBy   User?          @relation(fields: [createdById], references: [userId], onDelete: SetNull)
-  createdById Int?           @map("created_by_id")
+  template    EventTemplate?          @relation(fields: [templateId], references: [eventTemplateId], onDelete: SetNull)
+  templateId  Int?                    @map("template_id")
+  createdBy   User?                   @relation(fields: [createdById], references: [userId], onDelete: SetNull)
+  createdById Int?                    @map("created_by_id")
   events      Event[]
   attendance  ClubSessionAttendance[]
 

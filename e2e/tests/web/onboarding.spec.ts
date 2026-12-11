@@ -89,6 +89,17 @@ test('a coach gets a join link to share during the onboarding', async ({
   await page.getByRole('button', { name: /^Coach athletes/ }).click();
   await page.getByRole('button', { name: '6 to 20' }).click();
 
+  // A team: their tool and how they begin come before the invitation
+  await page.getByRole('button', { name: 'TrainingPeaks' }).click();
+  await expect(
+    page.getByText('Your athletes keep their whole history and pay nothing.', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: /^Try it first with 2 or 3 athletes/ })
+    .click();
+
   await expect(
     page.getByRole('heading', { name: 'Invite your athletes' }),
   ).toBeVisible();
@@ -111,4 +122,27 @@ test('a coach gets a join link to share during the onboarding', async ({
     coachTeamSize: 'FROM_6_TO_20',
     acquisitionSource: 'AI_ASSISTANT',
   });
+});
+
+test('a coach with a team opens the import on their tool', async ({
+  page,
+  request,
+}) => {
+  const user = await createNewUser(request);
+  await signIn(page, user);
+
+  await page.goto('/dashboard/onboarding');
+  await page.getByRole('button', { name: /^Coach athletes/ }).click();
+  await page.getByRole('button', { name: 'More than 20' }).click();
+  await page.getByRole('button', { name: 'TrainingPeaks' }).click();
+  await page.getByRole('button', { name: /^Import it myself/ }).click();
+  await page.getByRole('button', { name: 'Reddit' }).click();
+
+  await page.getByRole('button', { name: 'Open the import' }).click();
+  await expect(page).toHaveURL(
+    /\/dashboard\/migration\?.*source=TRAININGPEAKS/,
+  );
+  await expect(
+    page.getByRole('heading', { name: 'Get your export from TrainingPeaks' }),
+  ).toBeVisible();
 });

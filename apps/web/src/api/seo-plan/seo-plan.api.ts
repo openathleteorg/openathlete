@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import {
   CreateTemporaryPlanDto,
   ImportPlanDto,
+  ImportPlanResultDto,
   SEOPlanData,
 } from '@openathlete/shared';
 
@@ -31,18 +32,17 @@ export class SeoPlanAPI {
   }
 
   /**
-   * Import a temporary training plan into the authenticated user's account
+   * Import a temporary training plan into the user's calendar, or their athletes'
    * Creates a TrainingPlan with all cycles, weeks, and events
    * Marks the temporary plan as imported
    */
-  static async importPlan(
-    data: ImportPlanDto,
-  ): Promise<{ trainingPlanId: number; name: string }> {
-    // Only send startDate in the body, token is in the URL
-    const res = await client.post<{ trainingPlanId: number; name: string }>(
+  static async importPlan(data: ImportPlanDto): Promise<ImportPlanResultDto> {
+    // The token is in the URL
+    const res = await client.post<ImportPlanResultDto>(
       routes.seoPlan.import(data.planToken),
       {
         startDate: data.startDate,
+        athleteIds: data.athleteIds,
       },
     );
     return res.data;

@@ -28,15 +28,18 @@ import { Throttle } from '@nestjs/throttler';
 
 import { InvitationStatus } from '@openathlete/database';
 import {
+  CoachGettingStartedDto,
   DemoAthleteDto,
   Feature,
   MetricThresholdDto,
   MetricThresholdParamsDto,
   MetricThresholdsQueryDto,
   SetMetricThresholdsDto,
+  SkipGettingStartedStepDto,
   metricThresholdParamsSchema,
   metricThresholdsQuerySchema,
   setMetricThresholdsDtoSchema,
+  skipGettingStartedStepSchema,
 } from '@openathlete/shared';
 
 import { RATE_LIMITS } from 'src/common/security/rate-limits';
@@ -46,6 +49,7 @@ import { CoachInvitationService } from 'src/modules/auth/services/coach-invitati
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { AthleteCalendarExportService } from '../services/athlete-calendar-export.service';
+import { CoachGettingStartedService } from '../services/coach-getting-started.service';
 import { CoachService } from '../services/coach.service';
 import { DemoAthleteService } from '../services/demo-athlete.service';
 import { MetricThresholdService } from '../services/metric-threshold.service';
@@ -60,7 +64,41 @@ export class CoachController {
     private readonly features: FeatureAccessService,
     private readonly calendarExport: AthleteCalendarExportService,
     private readonly demoAthletes: DemoAthleteService,
+    private readonly gettingStarted: CoachGettingStartedService,
   ) {}
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('getting-started')
+  @ApiOperation({
+    summary: "The coach's first steps",
+    description:
+      'Athletes invited or linked (the demo athlete aside), and whether a session the coach planned reached a watch, a week was planned for one athlete (three sessions or more) and an import from another platform finished. The dashboard lists them until all are done.',
+  })
+  @ApiResponse({ status: 200, description: 'Where the coach stands' })
+  getGettingStarted(
+    @JwtUser() user: AuthUser,
+  ): Promise<CoachGettingStartedDto> {
+    return this.gettingStarted.get(user.userId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Post('getting-started/skip')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Skip one of the first steps',
+    description:
+      'The coach marks a step of their getting-started list as done without doing it, for example when their athletes have no watch.',
+  })
+  @ApiResponse({ status: 200, description: 'The list, with the step skipped' })
+  skipGettingStartedStep(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(skipGettingStartedStepSchema))
+    body: SkipGettingStartedStepDto,
+  ): Promise<CoachGettingStartedDto> {
+    return this.gettingStarted.skip(user.userId, body.step);
+  }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
@@ -219,8 +257,14 @@ export class CoachController {
     const comparePrevious =
       compare === 'previous' &&
       (await this.features.canAsCoach(user.userId, Feature.COACH_COMPARE));
+    // Without the readiness tool, its column gets a teaser, not the values
+    const readiness = await this.features.canAsCoach(
+      user.userId,
+      Feature.COACH_READINESS,
+    );
     return this.coachService.getCoachDashboard(user, period, {
       comparePrevious,
+      readiness,
     });
   }
 

@@ -35,6 +35,17 @@ export type Subjects = CASLSubjects<{
 
 export type AppAbility = PureAbility<[CRUD, Subjects | 'all'], PrismaQuery>;
 
+/**
+ * The athletes whose events the rules let the user read. Adding
+ * `athleteId: { in: ... }` next to the rules keeps the same athlete events
+ * (templates have no athlete) but lets PostgreSQL use the athlete index:
+ * with only the rules' OR, it scans the whole event table.
+ */
+export const readableAthleteIds = (user: AuthUser): number[] => [
+  ...(user.athlete ? [user.athlete.athleteId] : []),
+  ...(user.coachAthletes ?? []).map(({ athleteId }) => athleteId),
+];
+
 @Injectable()
 export class CaslAbilityFactory {
   constructor() {}

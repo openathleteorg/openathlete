@@ -28,6 +28,8 @@ const row = (
   metrics: {},
   previous: null,
   questionnaires: { due: 0, answered: 0, lastAnsweredAt: null },
+  readiness: { locked: true },
+  customMetrics: {},
   ...overrides,
 });
 
@@ -65,5 +67,25 @@ describe('summarizeGroup', () => {
     expect(summary.averageTsb).toBe(-3);
     expect(summary.toWatch).toBe(2);
     expect(summary.completedTime).toBe(3600);
+  });
+
+  it('counts athletes per state, only for a coach with the tool', () => {
+    const ready = (level: 'ok' | 'watch' | 'alert' | 'unknown') =>
+      row({
+        readiness: {
+          level,
+          signals: [],
+          building: [],
+          latestDay: null,
+          latestSource: null,
+          hasDevice: true,
+          hasHooper: false,
+        },
+      });
+    expect(summarizeGroup([row({})]).readiness).toBeNull();
+    expect(
+      summarizeGroup([ready('alert'), ready('ok'), ready('ok'), row({})])
+        .readiness,
+    ).toEqual({ alert: 1, watch: 0, ok: 2, unknown: 0 });
   });
 });

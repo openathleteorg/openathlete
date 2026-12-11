@@ -93,6 +93,7 @@ export const useInviteAthleteMutation = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getSentAthleteInvitations],
       });
+      queryClient.invalidateQueries({ queryKey: coachKeys.gettingStarted });
     },
   });
 };
@@ -114,6 +115,7 @@ export const useInviteAthletesMutation = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getSentAthleteInvitations],
       });
+      queryClient.invalidateQueries({ queryKey: coachKeys.gettingStarted });
     },
   });
 };

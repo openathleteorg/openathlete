@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { SportType, TrainingLoadCalculationType } from '@openathlete/database';
-import { metricUnitMap } from '@openathlete/shared';
+import { metricUnitMap, painOutOf10 } from '@openathlete/shared';
 
 import {
   addDaysToDateKey,
@@ -384,7 +384,7 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
           ...(!ctx.healthFree && {
             injuries: injuries.map((injury) => ({
               location: injury.location,
-              painScore: injury.painScore,
+              painScore: painOutOf10(injury.painScore),
               status: injury.status,
               reportedOn: localDay(injury.createdAt),
               context: injury.context,

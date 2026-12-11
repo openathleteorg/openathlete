@@ -219,6 +219,11 @@ export function ContentDe() {
         .
       </p>
       <p>
+        Du kommst von Nolio oder Final Surge? Was sich exportieren lässt, und
+        was nicht: <Link href="/de/switch/nolio">Nolio verlassen</Link> und{' '}
+        <Link href="/de/switch/final-surge">Final Surge verlassen</Link>.
+      </p>
+      <p>
         Wenn du OpenAthlete ausprobieren willst, zeigt die{' '}
         <Link href="/de/pricing">Preisseite</Link> genau, was kostenlos ist und
         was Supporter hinzufügt.

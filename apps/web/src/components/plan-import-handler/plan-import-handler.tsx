@@ -60,6 +60,7 @@ export function PlanImportHandler() {
       onClose={handleClose}
       planToken={planToken}
       planName={planData?.plan.name}
+      planWeeks={planData?.plan.duration}
     />
   );
 }

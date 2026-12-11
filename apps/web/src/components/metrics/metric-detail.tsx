@@ -12,6 +12,7 @@ import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getMetricUnit } from '@/utils/metric-unit';
 import { cn } from '@/utils/shadcn';
+import { statusToneClass } from '@/utils/status-tone';
 import {
   AlertTriangle,
   Check,
@@ -60,9 +61,9 @@ function StatusChip({ analysis }: { analysis: MetricAnalysis }) {
       data-metric-status={status}
       className={cn(
         'inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-medium',
-        warns && 'bg-(--event-note)',
-        status === 'better' && 'bg-(--event-activity)',
-        !warns && status !== 'better' && 'bg-muted text-muted-foreground',
+        warns && statusToneClass.watch,
+        status === 'better' && statusToneClass.ok,
+        !warns && status !== 'better' && statusToneClass.unknown,
       )}
     >
       <Icon className="size-3.5" aria-hidden />

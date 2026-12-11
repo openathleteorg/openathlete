@@ -136,7 +136,7 @@ async function queueMigrationAnalyses(
     for (const migrationImportId of migrationImportIds) {
       await queue.add(
         'analyze',
-        { kind: 'analyze', migrationImportId, thenImport },
+        { kind: 'analyze', migrationImportId, thenImport, byMaintainer: true },
         {
           // Not the app's id, which stays taken by the first analysis
           jobId: `migration-rerun-${migrationImportId}-${Date.now()}`,

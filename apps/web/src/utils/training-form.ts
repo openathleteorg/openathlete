@@ -1,8 +1,12 @@
 import { m } from '@/paraglide/messages';
 
-// Same thresholds as the API's training status (training-formulas.constants)
-export const TSB_OVERREACHING = -20;
-export const TSB_DETRAINING = 25;
+import {
+  TSB_DETRAINING_THRESHOLD,
+  TSB_OVERREACHING_THRESHOLD,
+} from '@openathlete/shared';
+
+export const TSB_OVERREACHING = TSB_OVERREACHING_THRESHOLD;
+export const TSB_DETRAINING = TSB_DETRAINING_THRESHOLD;
 
 export type FormStatus = 'overtraining' | 'optimal' | 'detraining';
 

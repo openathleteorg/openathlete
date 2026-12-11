@@ -19,6 +19,7 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
       club: { findUnique: jest.fn().mockResolvedValue(null) },
       clubSubscription: { upsert: jest.fn(), delete: jest.fn() },
       migrationImport: {
+        update: jest.fn(),
         findMany: jest.fn().mockResolvedValue([
           {
             migrationImportId: 6,
@@ -26,6 +27,8 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
             status: 'NEEDS_REVIEW',
             files: [{ key: 'migration/6/0' }],
             credentials: null,
+            athleteId: null,
+            user: { athlete: { athleteId: 41 } },
           },
           {
             migrationImportId: 13,
@@ -33,6 +36,8 @@ function setup(users = [{ userId: 7, email: 'ana@example.com' }]) {
             status: 'DONE',
             files: [{ key: 'migration/13/0' }],
             credentials: null,
+            athleteId: 7,
+            user: { athlete: null },
           },
           {
             migrationImportId: 2,
@@ -523,6 +528,20 @@ describe('admin commands', () => {
         await run('migration-analyze', '6', '13', '2', '--import', '--yes'),
       ).toBe(0);
       expect(deps.queueMigrationAnalyses).toHaveBeenCalledWith([6, 13], true);
+    });
+
+    it("sends a library import to its uploader's calendar", async () => {
+      const { deps, run } = setup();
+      expect(
+        await run('migration-analyze', '6', '13', '--to-owner', '--yes'),
+      ).toBe(0);
+      // 13 already has a calendar: only 6 moves
+      expect(deps.prisma.migrationImport.update).toHaveBeenCalledTimes(1);
+      expect(deps.prisma.migrationImport.update).toHaveBeenCalledWith({
+        where: { migrationImportId: 6 },
+        data: { athleteId: 41 },
+      });
+      expect(deps.queueMigrationAnalyses).toHaveBeenCalledWith([6, 13], false);
     });
 
     it('refuses what is not an id', async () => {

@@ -13,6 +13,7 @@ import { articleFutureAiCoaching } from './article-future-ai-coaching';
 import { articleGenerativeAiSports } from './article-generative-ai-sports';
 import { articleHybridCoaching } from './article-hybrid-coaching';
 import { articleInjuryPrevention2 } from './article-injury-prevention-2';
+import { articleMigrateTeamWeekend } from './article-migrate-team-weekend';
 import { articleNolioTrainingpeaksComparison } from './article-nolio-trainingpeaks-comparison';
 import { articleOpenathleteFreeAlternativeTrainingpeaks } from './article-openathlete-free-alternative-trainingpeaks';
 import { articleOpenathleteOpensourceBenefits } from './article-openathlete-opensource-benefits';
@@ -31,6 +32,7 @@ import type { BlogPost, LocalizedText } from './types';
 
 // Export all blog posts
 export const blogPosts: BlogPost[] = [
+  articleMigrateTeamWeekend,
   articleTrainingpeaksGarminAlternatives,
   article1,
   article2,

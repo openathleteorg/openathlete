@@ -13,7 +13,6 @@
 // ============================================================================
 
 model TrainingLoadCalculation {
-
   // primary key
   trainingLoadCalculationId Int @id @default(autoincrement()) @map("training_load_calculation_id")
 
@@ -38,7 +37,6 @@ model TrainingLoadCalculation {
 }
 
 model TrainingLoadEntry {
-
   // primary key
   trainingLoadEntryId Int @id @default(autoincrement()) @map("training_load_entry_id")
 
