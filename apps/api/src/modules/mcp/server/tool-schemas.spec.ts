@@ -13,6 +13,10 @@ import {
   registerCoachWriteTools,
 } from './tools/coach.tools';
 import type { ToolDeps } from './tools/deps';
+import {
+  registerEquipmentTools,
+  registerEquipmentWriteTools,
+} from './tools/equipment.tools';
 import { registerExerciseTools } from './tools/exercise.tools';
 import { registerLoadTools } from './tools/load.tools';
 import { registerQuestionnaireTools } from './tools/questionnaire.tools';
@@ -22,13 +26,15 @@ async function listTools(healthFree = false) {
   const ctx = { healthFree } as ToolContext;
   const deps = {} as ToolDeps;
   for (const register of [
-    // The factory leaves recorded-activity deletion out of the health-free
+    // The factory leaves recorded-activity changes out of the health-free
     // profile, while the ChatGPT plugin is in OpenAI's review
     ...(healthFree ? [] : [registerActivityWriteTools]),
     registerAthleteTools,
     registerAthleteWriteTools,
     registerCalendarReadTools,
     registerCalendarWriteTools,
+    registerEquipmentTools,
+    registerEquipmentWriteTools,
     registerExerciseTools,
     registerLoadTools,
     registerCoachTools,
@@ -65,7 +71,7 @@ describe('MCP tool definitions', () => {
   it('point a health-free client at no tool it lacks', async () => {
     const tools = await listTools(true);
     expect(JSON.stringify(tools)).not.toMatch(
-      /get_messages|get_questionnaire_answers|delete_activity/,
+      /get_messages|get_questionnaire_answers|delete_activity|set_activity_equipment/,
     );
   });
 

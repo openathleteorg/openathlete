@@ -7,7 +7,7 @@ import { ActivityPipelineContext, ActivityProcessor } from '../types';
 /**
  * Attaches the athlete's default equipment for the activity's sport, such
  * as the shoes set as default for running, so its distance adds up. An
- * activity that already has equipment keeps it.
+ * activity that already has equipment keeps it; retired gear is never attached.
  */
 @Injectable()
 export class EquipmentProcessor implements ActivityProcessor {
@@ -31,6 +31,7 @@ export class EquipmentProcessor implements ActivityProcessor {
       where: {
         athleteId: activity.event.athleteId,
         isDefault: true,
+        retiredAt: null,
         sports: { has: activity.sport },
       },
       orderBy: { createdAt: 'asc' },
