@@ -3,7 +3,12 @@ import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { useMemo } from 'react';
 
-import { ActivityEvent, getSportConfig, isPaceUnit } from '@openathlete/shared';
+import {
+  ActivityEvent,
+  ActivityStream,
+  getSportConfig,
+  isPaceUnit,
+} from '@openathlete/shared';
 
 import {
   Table,
@@ -15,8 +20,9 @@ import {
 } from '../ui/table';
 import {
   COMPARED_SIDES,
-  ComparisonStatKey,
+  ComparisonRow,
   comparisonRows,
+  streamComparisonRows,
 } from './activity-comparison';
 
 export function ComparedSideBadge({
@@ -40,7 +46,7 @@ export function ComparedSideBadge({
   );
 }
 
-const LABELS: Record<ComparisonStatKey, () => string> = {
+const LABELS: Record<ComparisonRow['key'], () => string> = {
   distance: m.distance,
   averageSpeed: m.average_speed,
   maxSpeed: m.max_speed,
@@ -55,20 +61,35 @@ const LABELS: Record<ComparisonStatKey, () => string> = {
   maxPower: m.max_power,
   averageCadence: m.average_cadence,
   trainingLoad: m.training_load,
+  efficiencyFactor: m.activity_efficiency_factor,
+  decoupling: m.activity_decoupling_title,
 };
 
 const MISSING = '–';
 
-/** The summaries of A and B side by side, with A minus B */
+/**
+ * The summaries of A and B side by side, with A minus B, then what their
+ * streams tell once they are loaded
+ */
 export function ActivityComparisonTable({
   a,
   b,
+  streams,
 }: {
   a: ActivityEvent;
   b: ActivityEvent;
+  streams?: { a: ActivityStream | undefined; b: ActivityStream | undefined };
 }) {
   const units = useUnits();
-  const rows = useMemo(() => comparisonRows(a, b, units), [a, b, units]);
+  const summaryRows = useMemo(() => comparisonRows(a, b, units), [a, b, units]);
+  const streamA = streams?.a;
+  const streamB = streams?.b;
+  const streamRows = useMemo(
+    () =>
+      streamA || streamB ? streamComparisonRows(streamA, streamB, a.sport) : [],
+    [streamA, streamB, a.sport],
+  );
+  const rows = [...summaryRows, ...streamRows];
   const pace = isPaceUnit(units.speedUnit(getSportConfig(a.sport).speedUnit));
 
   return (

@@ -3,9 +3,12 @@ import { Units } from '@/utils/units';
 
 import {
   ActivityEvent,
+  ActivityStream,
   EVENT_TYPE,
   Event,
+  MIN_DECOUPLING_SECONDS,
   MS_TO_MPH,
+  SPORT_TYPE,
   SpeedUnit,
   formatDuration,
   formatSpeedUnit,
@@ -21,6 +24,13 @@ import {
   getActivityStatKeys,
   getElapsedSeconds,
 } from '../event-details/activity-stat-keys';
+import {
+  DecouplingOutput,
+  decouplingOutput,
+  displayedEfficiencyFactor,
+  rowsDecoupling,
+} from './stream-decoupling';
+import { buildChartRows } from './tracks';
 
 /**
  * A row of the comparison: the activity page's tiles, but equipment, which
@@ -29,6 +39,9 @@ import {
  */
 export type ComparisonStatKey =
   Exclude<ActivityStatKey, 'equipment'> | 'trainingLoad';
+
+/** The rows read from the streams, once they are loaded */
+export type StreamStatKey = 'efficiencyFactor' | 'decoupling';
 
 /**
  * A and B, everywhere the comparison shows them: the table's columns, and
@@ -197,7 +210,7 @@ function display(
 const MINUS = '−';
 
 export interface ComparisonRow {
-  key: ComparisonStatKey;
+  key: ComparisonStatKey | StreamStatKey;
   /** What the values are in, empty for durations */
   unit: string;
   a: string | null;
@@ -219,43 +232,113 @@ export function comparisonRows(
   units: Units,
 ): ComparisonRow[] {
   const speedUnit = units.speedUnit(getSportConfig(a.sport).speedUnit);
-  return comparisonStatKeys(a, b).map((key) => {
-    const { value, text, differenceText, unit } = display(
+  return comparisonStatKeys(a, b).map((key) =>
+    compareValues(
       key,
-      units,
-      speedUnit,
-    );
-    const storedA = comparisonStatValue(a, key);
-    const storedB = comparisonStatValue(b, key);
-    const shownA = storedA === null ? null : value(storedA);
-    const shownB = storedB === null ? null : value(storedB);
-    const format = (shown: number | null) =>
-      shown === null ? null : text(shown);
+      comparisonStatValue(a, key),
+      comparisonStatValue(b, key),
+      display(key, units, speedUnit),
+    ),
+  );
+}
 
-    if (shownA === null || shownB === null) {
-      return {
-        key,
-        unit,
-        a: format(shownA),
-        b: format(shownB),
-        difference: null,
-        sign: null,
-      };
-    }
-    // Rounded again: 10.07 - 10.02 is 0.04999... in floating point
-    const delta = round(shownA - shownB, 6);
-    const sign = delta > 0 ? 1 : delta < 0 ? -1 : 0;
-    const magnitude = differenceText(Math.abs(delta));
+/** A row of two stored values, written as `display` shows them */
+function compareValues(
+  key: ComparisonRow['key'],
+  storedA: number | null,
+  storedB: number | null,
+  { value, text, differenceText, unit }: Display,
+): ComparisonRow {
+  const shownA = storedA === null ? null : value(storedA);
+  const shownB = storedB === null ? null : value(storedB);
+  const format = (shown: number | null) =>
+    shown === null ? null : text(shown);
+
+  if (shownA === null || shownB === null) {
     return {
       key,
       unit,
       a: format(shownA),
       b: format(shownB),
-      difference:
-        sign === 0 ? magnitude : `${sign > 0 ? '+' : MINUS}${magnitude}`,
-      sign,
+      difference: null,
+      sign: null,
     };
-  });
+  }
+  // Rounded again: 10.07 - 10.02 is 0.04999... in floating point
+  const delta = round(shownA - shownB, 6);
+  const sign = delta > 0 ? 1 : delta < 0 ? -1 : 0;
+  const magnitude = differenceText(Math.abs(delta));
+  return {
+    key,
+    unit,
+    a: format(shownA),
+    b: format(shownB),
+    difference:
+      sign === 0 ? magnitude : `${sign > 0 ? '+' : MINUS}${magnitude}`,
+    sign,
+  };
+}
+
+function streamDecoupling(
+  rows: ReturnType<typeof buildChartRows>['rows'],
+  output: DecouplingOutput,
+) {
+  return rows.length > 1
+    ? rowsDecoupling(rows, output, [0, rows.length - 1])
+    : null;
+}
+
+/**
+ * The efficiency factor and aerobic decoupling of both activities, over
+ * the whole of each, as their decoupling cards read them before leaving a
+ * warm-up out. Both read heart rate against the same output, power or
+ * pace, or the rows are left out: watts per beat do not compare with
+ * metres per beat. A decoupling under 20 minutes says nothing and is left
+ * blank.
+ */
+export function streamComparisonRows(
+  a: ActivityStream | undefined,
+  b: ActivityStream | undefined,
+  sport: SPORT_TYPE,
+): ComparisonRow[] {
+  const rowsA = buildChartRows(a, sport, 'time', { smooth: false });
+  const rowsB = buildChartRows(b, sport, 'time', { smooth: false });
+  const output = decouplingOutput(rowsA.tracks, rowsB.tracks);
+  if (!output) return [];
+  const resultA = streamDecoupling(rowsA.rows, output);
+  const resultB = streamDecoupling(rowsB.rows, output);
+
+  const efficiency = (result: typeof resultA) =>
+    result ? displayedEfficiencyFactor(result, output) : null;
+  const decoupling = (result: typeof resultA) =>
+    result && result.durationSec >= MIN_DECOUPLING_SECONDS
+      ? result.percent
+      : null;
+  const rows = [
+    compareValues(
+      'efficiencyFactor',
+      efficiency(resultA),
+      efficiency(resultB),
+      {
+        value: (ef) => round(ef, 2),
+        ...fixed(2),
+        unit:
+          output === 'power'
+            ? m.activity_ef_unit_power()
+            : m.activity_ef_unit_speed(),
+      },
+    ),
+    compareValues('decoupling', decoupling(resultA), decoupling(resultB), {
+      value: (percent) => round(percent, 1),
+      ...fixed(1),
+      unit: `${m.percent_symbol()} · ${
+        output === 'power'
+          ? m.activity_decoupling_kind_power()
+          : m.activity_decoupling_kind_pace()
+      }`,
+    }),
+  ];
+  return rows.filter((row) => row.a !== null || row.b !== null);
 }
 
 export type ComparisonProblem = 'notFound' | 'notComparable';

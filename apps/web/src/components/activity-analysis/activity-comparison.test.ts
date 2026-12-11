@@ -1,13 +1,19 @@
 import { unitsFor } from '@/utils/units';
 import { describe, expect, it } from 'vitest';
 
-import { EVENT_TYPE, Event, SPORT_TYPE } from '@openathlete/shared';
+import {
+  ActivityStream,
+  EVENT_TYPE,
+  Event,
+  SPORT_TYPE,
+} from '@openathlete/shared';
 
 import {
   ComparableActivity,
   comparisonProblem,
   comparisonRows,
   comparisonStatKeys,
+  streamComparisonRows,
 } from './activity-comparison';
 
 const start = new Date('2026-10-29T07:00:00Z');
@@ -235,5 +241,76 @@ describe('comparisonProblem', () => {
         event({ eventId: 2, sport: SPORT_TYPE.CYCLING } as Partial<Event>),
       ),
     ).toBe('notComparable');
+  });
+});
+
+describe('streamComparisonRows', () => {
+  interface Sample {
+    distance: number;
+    heartrate: number;
+    watts?: number;
+  }
+  // A sample a minute, for n minutes
+  const minutes = (n: number, of: (i: number) => Sample): ActivityStream => {
+    const samples = Array.from({ length: n + 1 }, (_, i) => of(i));
+    const stream: ActivityStream = {
+      time: samples.map((_, i) => i * 60),
+      distance: samples.map((sample) => sample.distance),
+      heartrate: samples.map((sample) => sample.heartrate),
+    };
+    if (samples[0].watts !== undefined)
+      stream.watts = samples.map((sample) => sample.watts ?? 0);
+    return stream;
+  };
+  // An hour at 3 m/s: steady at 140 bpm, or 140 then 150 bpm
+  const steady = minutes(60, (i) => ({ distance: i * 180, heartrate: 140 }));
+  const drifting = minutes(60, (i) => ({
+    distance: i * 180,
+    heartrate: i < 30 ? 140 : 150,
+  }));
+
+  it('compares efficiency and drift, pace against heart rate', () => {
+    const rows = streamComparisonRows(steady, drifting, SPORT_TYPE.RUNNING);
+    expect(rows.map((r) => r.key)).toEqual(['efficiencyFactor', 'decoupling']);
+    const [efficiency, decoupling] = rows;
+    // 180 m/min over 140 bpm, against 180 over 145
+    expect(efficiency).toMatchObject({ a: '1.29', b: '1.24', sign: 1 });
+    expect(efficiency.unit).toBe('m/min per beat');
+    // (1 - 140/150) = 6.7% of drift for B, none for A
+    expect(decoupling).toMatchObject({
+      a: '0.0',
+      b: '6.7',
+      difference: '−6.7',
+      sign: -1,
+    });
+  });
+
+  it('reads both against power only when both have some', () => {
+    const withPower = minutes(60, (i) => ({
+      distance: i * 180,
+      heartrate: 140,
+      watts: 280,
+    }));
+    const rows = streamComparisonRows(withPower, drifting, SPORT_TYPE.RUNNING);
+    expect(rows[0].unit).toBe('m/min per beat');
+    expect(
+      streamComparisonRows(withPower, withPower, SPORT_TYPE.RUNNING)[0],
+    ).toMatchObject({ a: '2.00', unit: 'W per beat' });
+  });
+
+  it('leaves a decoupling under 20 minutes blank', () => {
+    const short = minutes(15, (i) => ({ distance: i * 180, heartrate: 140 }));
+    const rows = streamComparisonRows(short, drifting, SPORT_TYPE.RUNNING);
+    expect(rows[1]).toMatchObject({ a: null, b: '6.7', difference: null });
+  });
+
+  it('has no rows without heart rate on both sides', () => {
+    const noHeartrate = { time: steady.time, distance: steady.distance };
+    expect(
+      streamComparisonRows(steady, noHeartrate, SPORT_TYPE.RUNNING),
+    ).toEqual([]);
+    expect(streamComparisonRows(steady, undefined, SPORT_TYPE.RUNNING)).toEqual(
+      [],
+    );
   });
 });
