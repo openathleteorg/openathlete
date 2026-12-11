@@ -20,6 +20,8 @@ import {
 } from 'src/common/utils/time-zone';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { CustomMetricService } from './custom-metric.service';
+
 /** Days of values the panel's mini chart shows */
 const RECENT_DAYS = 14;
 
@@ -62,17 +64,14 @@ const dayKey = (date: Date) => date.toISOString().slice(0, 10);
  */
 @Injectable()
 export class MonitoringService {
-  /** Custom measurements join in once they exist (CustomMetricService) */
-  private customLoader?: (
-    athleteIds: number[],
-    from: Date,
-    coachUserId: number,
-  ) => Promise<Map<number, CustomSeries[]>>;
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly customMetrics: CustomMetricService,
+  ) {}
 
-  constructor(private readonly prisma: PrismaService) {}
-
-  registerCustomLoader(loader: NonNullable<MonitoringService['customLoader']>) {
-    this.customLoader = loader;
+  /** The latest value of each of the coach's measures, per athlete */
+  latestCustomValues(coachUserId: number, athleteIds: number[]) {
+    return this.customMetrics.latestFor(coachUserId, athleteIds);
   }
 
   /** The athlete's calendar day at `now` */
@@ -115,8 +114,7 @@ export class MonitoringService {
           source: true,
         },
       }),
-      this.customLoader?.(athleteIds, from, coachUserId) ??
-        Promise.resolve(new Map<number, CustomSeries[]>()),
+      this.customMetrics.seriesFor(coachUserId, athleteIds, from),
     ]);
 
     for (const athleteId of athleteIds) {

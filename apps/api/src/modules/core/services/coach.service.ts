@@ -306,6 +306,11 @@ export class CoachService {
           }),
         ])
       : [null, null, null];
+    // Custom measures are no health data the readiness tool withholds
+    const customValues = await this.monitoring.latestCustomValues(
+      user.userId,
+      athleteIds,
+    );
     const thresholds = await this.prisma.coachMetricThreshold.findMany({
       where: { coachUserId: user.userId, athleteId: { in: athleteIds } },
       select: { athleteId: true, metricType: true, min: true, max: true },
@@ -436,7 +441,7 @@ export class CoachService {
           form,
           alerts,
           readiness,
-          customMetrics: {},
+          customMetrics: customValues.get(a.athleteId) ?? {},
           unreadMessages:
             unread.find((u) => u.senderId === a.userId)?._count._all ?? 0,
           averageRpe: own.averageRpe,

@@ -1,11 +1,13 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
 import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
 import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
 import { MetricThresholdScheduler } from 'src/modules/notification/services/metric-threshold.scheduler';
 import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { CoachService } from './coach.service';
 import { MetricThresholdService } from './metric-threshold.service';
@@ -36,7 +38,10 @@ describe("watching athletes' metrics (PostgreSQL)", () => {
       {
         getTrainingLoadMetrics: () => Promise.reject(new Error('no load')),
       } as unknown as TrainingLoadService,
-      new MonitoringService(prisma),
+      new MonitoringService(
+        prisma,
+        new CustomMetricService(prisma, {} as FeatureAccessService),
+      ),
       new MonitoringEpisodeService(prisma, {
         sendPushNotification: () => Promise.resolve(true),
       } as unknown as PushNotificationService),

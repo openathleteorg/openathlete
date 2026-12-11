@@ -153,6 +153,8 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       message: 1,
       lifecycle_email: 1,
       custom_exercise: 1,
+      // The coach's measure stays, without the deleted athlete's value
+      custom_metric: 1,
       coach_note: 1,
       coach_notebook: 1,
       stored_file: 1,

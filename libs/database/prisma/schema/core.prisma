@@ -157,6 +157,8 @@ model User {
   metricThresholds          CoachMetricThreshold[]
   monitoringEpisodes        CoachMonitoringEpisode[] @relation("CoachMonitoringEpisodes")
   monitoringChecks          CoachMonitoringCheck[]   @relation("CoachMonitoringChecks")
+  customMetrics             CustomMetric[]           @relation("CustomMetrics")
+  customMetricValuesEntered CustomMetricValue[]      @relation("CustomMetricValuesEntered")
   clubInvitationsSent       ClubInvitation[]
   clubSessionsCreated       ClubSession[]
   clubSessionAttendance     ClubSessionAttendance[]

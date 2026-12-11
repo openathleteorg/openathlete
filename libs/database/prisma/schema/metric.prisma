@@ -15,13 +15,13 @@ model AthleteMetric {
 
   // fields
   /// Metric type (WEIGHT, HRV_LAST_NIGHT_AVG, VO2MAX, DAILY_STEPS, etc.)
-  type  MetricType
+  type   MetricType
   /// Date for this metric entry
-  date  DateTime   @db.Date
+  date   DateTime           @db.Date
   /// Metric value (units depend on metric type)
-  value Float
+  value  Float
   /// Optional notes
-  notes String?
+  notes  String?
   /// Provider the value was imported from; null when entered by hand.
   /// Garmin requires its data to be attributed wherever it is shown
   source ConnectorProvider?
@@ -36,6 +36,7 @@ model AthleteMetric {
 
   // indexes
   migrationItems MigrationItem[]
+
   @@unique([athleteId, type, date])
   @@index([athleteId, type])
   @@index([athleteId, date])
@@ -49,12 +50,12 @@ model CoachMetricThreshold {
   metricThresholdId Int @id @default(autoincrement()) @map("metric_threshold_id")
 
   // fields
-  metricType MetricType @map("metric_type")
-  min        Float?
-  max        Float?
+  metricType    MetricType @map("metric_type")
+  min           Float?
+  max           Float?
   /// Values written up to then were checked for a notification: each new
   /// or updated value is notified once
-  lastCheckedAt DateTime @default(now()) @map("last_checked_at")
+  lastCheckedAt DateTime   @default(now()) @map("last_checked_at")
 
   // relationships
   coach       User    @relation(fields: [coachUserId], references: [userId], onDelete: Cascade)
@@ -141,4 +142,71 @@ model CoachMonitoringCheck {
   @@unique([coachUserId, athleteId])
   @@index([athleteId])
   @@map("coach_monitoring_check")
+}
+
+enum CustomMetricDirection {
+  UP
+  DOWN
+  NEUTRAL
+
+  @@map("custom_metric_direction")
+}
+
+/// A measurement a coach defines for their athletes (skinfolds, jump
+/// height, grip strength...), next to the built-in metric types.
+model CustomMetric {
+  // primary key
+  customMetricId Int @id @default(autoincrement()) @map("custom_metric_id")
+
+  // fields
+  name          String
+  unit          String                @default("")
+  /// Which way is better; neutral ones never alert
+  direction     CustomMetricDirection @default(NEUTRAL)
+  decimals      Int                   @default(1)
+  /// The athletes can enter it themselves on their metrics page
+  athleteCanLog Boolean               @default(false) @map("athlete_can_log")
+  /// The gallery entry it started from, if any
+  template      String?
+  /// Archived: hidden from entry and columns, values kept
+  archivedAt    DateTime?             @map("archived_at")
+
+  // relationships
+  coach       User                @relation("CustomMetrics", fields: [coachUserId], references: [userId], onDelete: Cascade)
+  coachUserId Int                 @map("coach_user_id")
+  values      CustomMetricValue[]
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([coachUserId])
+  @@map("custom_metric")
+}
+
+/// One day's value of a coach's measurement for one athlete
+model CustomMetricValue {
+  // primary key
+  customMetricValueId Int @id @default(autoincrement()) @map("custom_metric_value_id")
+
+  // fields
+  date  DateTime @db.Date
+  value Float
+
+  // relationships
+  customMetric    CustomMetric @relation(fields: [customMetricId], references: [customMetricId], onDelete: Cascade)
+  customMetricId  Int          @map("custom_metric_id")
+  athlete         Athlete      @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId       Int          @map("athlete_id")
+  /// Who typed it: the coach, or the athlete
+  enteredBy       User?        @relation("CustomMetricValuesEntered", fields: [enteredByUserId], references: [userId], onDelete: SetNull)
+  enteredByUserId Int?         @map("entered_by_user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([customMetricId, athleteId, date])
+  @@index([athleteId, date])
+  @@map("custom_metric_value")
 }

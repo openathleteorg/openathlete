@@ -2,6 +2,7 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { CoachService } from 'src/modules/core/services/coach.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
 import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
@@ -45,7 +46,10 @@ describe('automatic alerts on the athlete’s norm (PostgreSQL)', () => {
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
-    monitoring = new MonitoringService(prisma);
+    monitoring = new MonitoringService(
+      prisma,
+      new CustomMetricService(prisma, {} as FeatureAccessService),
+    );
     coachService = new CoachService(
       prisma,
       {
@@ -266,6 +270,42 @@ describe('automatic alerts on the athlete’s norm (PostgreSQL)', () => {
       signals: [expect.objectContaining({ kind: 'hrv', acknowledged: true })],
     });
     expect(row.alerts.some((alert) => alert.type === 'baseline')).toBe(false);
+  });
+
+  it("reads the coach's custom measures: their norm and the latest value", async () => {
+    const { user, coach, lea } = await setUp();
+    const { customMetricId } = await prisma.customMetric.create({
+      data: {
+        coachUserId: coach.userId,
+        name: 'CMJ',
+        unit: 'cm',
+        direction: 'UP',
+      },
+    });
+    await prisma.customMetricValue.createMany({
+      data: [
+        ...Array.from({ length: 30 }, (_, index) => ({
+          customMetricId,
+          athleteId: lea.athleteId,
+          date: day(2 * index - 66),
+          value: 40 + WAVE[index % 4],
+        })),
+        { customMetricId, athleteId: lea.athleteId, date: day(-1), value: 33 },
+      ],
+    });
+
+    const [row] = (
+      await coachService.getCoachDashboard(user, undefined, { readiness: true })
+    ).athletes;
+    expect(row.customMetrics).toEqual({
+      [`custom:${customMetricId}`]: {
+        value: 33,
+        date: day(-1).toISOString().slice(0, 10),
+      },
+    });
+    expect(row.readiness).toMatchObject({
+      signals: [expect.objectContaining({ kind: 'custom', customMetricId })],
+    });
   });
 
   it('sends a teaser instead of the state without the tool', async () => {

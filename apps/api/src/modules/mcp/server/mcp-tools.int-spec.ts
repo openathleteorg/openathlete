@@ -37,10 +37,12 @@ import { TrainingZoneService } from 'src/modules/core/services/training-zone.ser
 import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
 import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
 import { MessageService } from 'src/modules/messages/services/message.service';
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
 import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
 import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
 import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { McpClientCategory } from '../auth/client-category';
 import { McpServerFactory } from './mcp-server.factory';
@@ -113,7 +115,10 @@ describe('MCP tools (PostgreSQL)', () => {
       new CoachService(
         prisma,
         new TrainingLoadService(prisma, abilities),
-        new MonitoringService(prisma),
+        new MonitoringService(
+          prisma,
+          new CustomMetricService(prisma, {} as FeatureAccessService),
+        ),
         new MonitoringEpisodeService(prisma, {
           sendPushNotification: () => Promise.resolve(true),
         } as unknown as PushNotificationService),
@@ -427,6 +432,50 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(message).toContain('sessions[2]: sport is required');
     expect(message).toContain('Nothing was saved');
     expect(await prisma.event.count()).toBe(before);
+  });
+
+  it("reads a coach's own custom measures, never another coach's", async () => {
+    const measure = (coachUserId: number, name: string, value: number) =>
+      prisma.customMetric.create({
+        data: {
+          coachUserId,
+          name,
+          unit: 'cm',
+          direction: 'UP',
+          values: {
+            create: {
+              athleteId: DELETED_ATHLETE_ID,
+              date: new Date('2026-10-01'),
+              value,
+            },
+          },
+        },
+      });
+    await measure(COACH_USER_ID, 'CMJ', 41.5);
+    await measure(DELETED_USER_ID, 'Grip', 50);
+    const { call } = await connect({
+      userId: COACH_USER_ID,
+      email: 'coach@example.com',
+      athlete: { athleteId: COACH_ATHLETE_ID },
+      coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+    } as AuthUser);
+
+    const read = data<{ measures: unknown[] }>(
+      await call('get_custom_metrics', {
+        athleteId: DELETED_ATHLETE_ID,
+        from: '2026-09-01',
+        to: '2026-10-05',
+      }),
+    );
+    expect(read.measures).toEqual([
+      {
+        name: 'CMJ',
+        unit: 'cm',
+        direction: 'UP',
+        coach: expect.any(String),
+        values: [{ date: '2026-10-01', value: 41.5 }],
+      },
+    ]);
   });
 
   it("works on a coached athlete's calendar, never on a stranger's", async () => {
@@ -1352,6 +1401,9 @@ describe('MCP tools (PostgreSQL)', () => {
         'get_questionnaire_answers',
       );
       expect(tools.map((tool) => tool.name)).not.toContain('get_messages');
+      expect(tools.map((tool) => tool.name)).not.toContain(
+        'get_custom_metrics',
+      );
       for (const tool of tools) {
         expect([tool.name, JSON.stringify(tool)]).not.toEqual([
           tool.name,

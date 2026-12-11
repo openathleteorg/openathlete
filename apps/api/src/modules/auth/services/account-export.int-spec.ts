@@ -47,6 +47,8 @@ const EXPORTED_TABLES = [
   'coach_search_request',
   'coach_notebook',
   'custom_exercise',
+  'custom_metric',
+  'custom_metric_value',
   'stored_file',
   'cycle',
   'equipment',
