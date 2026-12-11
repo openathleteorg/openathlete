@@ -1297,6 +1297,10 @@
   grid-template-columns: 1fr 1fr;
   gap: 2.6cqw;
 }
+/* Replay alone, where the image cannot be saved or Save is the main action */
+.yr-actions-row > :only-child {
+  grid-column: 1 / -1;
+}
 .yr-button {
   display: inline-flex;
   align-items: center;
