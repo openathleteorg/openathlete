@@ -391,6 +391,10 @@ export class EventTemplateService {
     if (templateEvent.type === 'TRAINING') {
       delete subEntityData.workout;
       delete subEntityData.estimatedLoad; // Don't copy estimatedLoad from template
+      delete subEntityData.doneAt;
+      delete subEntityData.doneDuration;
+      delete subEntityData.doneRpe;
+      delete subEntityData.doneNote;
     }
 
     const templateWorkout =

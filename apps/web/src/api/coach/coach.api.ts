@@ -2,9 +2,13 @@ import client, { routes } from '@/utils/axios';
 
 import {
   CoachDashboardResponseDto,
+  CoachGettingStartedDto,
   DemoAthleteDto,
+  GettingStartedStep,
   MetricThresholdDto,
+  MonitoringViewDto,
   SetMetricThresholdsDto,
+  StaffReportDto,
 } from '@openathlete/shared';
 
 export class CoachAPI {
@@ -31,12 +35,42 @@ export class CoachAPI {
     return res.data;
   }
 
+  static async getGettingStarted(): Promise<CoachGettingStartedDto> {
+    return (await client.get(routes.coach.gettingStarted)).data;
+  }
+
+  static async skipGettingStartedStep(
+    step: GettingStartedStep,
+  ): Promise<CoachGettingStartedDto> {
+    return (await client.post(routes.coach.gettingStartedSkip, { step })).data;
+  }
+
   static async addDemoAthlete(): Promise<DemoAthleteDto> {
     return (await client.post(routes.coach.demoAthlete)).data;
   }
 
   static async removeDemoAthlete(): Promise<void> {
     await client.delete(routes.coach.demoAthlete);
+  }
+
+  /** The coach saw the athlete's signals: they fade until they change */
+  static async getMonitoring(
+    athleteId: number,
+    from: string,
+    to: string,
+  ): Promise<MonitoringViewDto> {
+    const res = await client.get(routes.coach.monitoring(athleteId, from, to));
+    return res.data;
+  }
+
+  /** The staff's weekly point; the last finished week without one */
+  static async getStaffReport(week?: string): Promise<StaffReportDto> {
+    const res = await client.get(routes.coach.staffReport(week));
+    return res.data;
+  }
+
+  static async acknowledgeReadiness(athleteId: number): Promise<void> {
+    await client.post(routes.coach.acknowledgeReadiness(athleteId));
   }
 
   static async getThresholds(): Promise<MetricThresholdDto[]> {

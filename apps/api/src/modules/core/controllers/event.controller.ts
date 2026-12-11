@@ -14,6 +14,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Res,
   UseGuards,
@@ -42,6 +43,7 @@ import {
   EVENT_TYPE,
   EventBatchParamsDto,
   EventSearchQuery,
+  MarkSessionDoneDto,
   PlanForAthletesDto,
   PlanForAthletesPreviewDto,
   PlanForAthletesResultDto,
@@ -58,6 +60,7 @@ import {
   duplicateWorkoutSchema,
   eventBatchParamsSchema,
   eventSearchQuerySchema,
+  markSessionDoneDtoSchema,
   planForAthletesDtoSchema,
   reorderWorkoutStepsSchema,
   repeatEventDtoSchema,
@@ -1504,6 +1507,46 @@ export class EventController {
     @Param('eventId', ParseIntPipe) eventId: Event['eventId'],
   ) {
     return this.eventService.unsetRelatedActivity(user, eventId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Put(':eventId/done')
+  @ApiOperation({
+    summary: 'Mark a training done without a recording',
+    description:
+      'For a session done without a watch (gym, mobility, forgotten recording): it counts as done and stops being missed, with the duration, RPE (0-1) and note the athlete reports, and no activity data. Marking it again replaces the report. An activity linked later takes precedence.',
+  })
+  @ApiParam({ name: 'eventId', type: Number, example: 1 })
+  @ApiResponse({ status: 200, description: 'Session marked done' })
+  @ApiResponse({ status: 400, description: 'Not a training' })
+  @ApiResponse({ status: 404, description: 'Not found or not editable' })
+  markSessionDone(
+    @JwtUser() user: AuthUser,
+    @Param('eventId', ParseIntPipe) eventId: Event['eventId'],
+    @Body(new ZodValidationPipe(markSessionDoneDtoSchema))
+    dto: MarkSessionDoneDto,
+  ) {
+    return this.eventService.markSessionDone(user, eventId, dto);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Delete(':eventId/done')
+  @ApiOperation({
+    summary: 'Undo marking a training done',
+    description:
+      'Clears what markSessionDone saved. A linked activity is left as it is.',
+  })
+  @ApiParam({ name: 'eventId', type: Number, example: 1 })
+  @ApiResponse({ status: 200, description: 'Done mark removed' })
+  @ApiResponse({ status: 400, description: 'Not a training' })
+  @ApiResponse({ status: 404, description: 'Not found or not editable' })
+  unmarkSessionDone(
+    @JwtUser() user: AuthUser,
+    @Param('eventId', ParseIntPipe) eventId: Event['eventId'],
+  ) {
+    return this.eventService.unmarkSessionDone(user, eventId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

@@ -1,4 +1,8 @@
-import { LifecycleState, nextLifecycleEmail } from './next-lifecycle-email';
+import {
+  LifecycleState,
+  coachEmailOptions,
+  nextLifecycleEmail,
+} from './next-lifecycle-email';
 
 const NOW = new Date('2026-11-10T10:00:00Z');
 const HOUR = 3_600_000;
@@ -30,6 +34,10 @@ function state(overrides: Partial<LifecycleState> = {}): LifecycleState {
     cancellation: null,
     oncePayment: null,
     supportLetter: null,
+    trains: true,
+    coach: null,
+    platform: null,
+    migrationHelp: false,
     sent: [],
     ...overrides,
   };
@@ -45,6 +53,136 @@ const garmin = (
   fullImportCompletedAt: ago(3 * DAY),
   disconnectedByUser: false,
   ...overrides,
+});
+
+const coachOnly = (
+  coach: Partial<NonNullable<LifecycleState['coach']>> = {},
+  overrides: Partial<LifecycleState> = {},
+) =>
+  state({
+    trains: false,
+    coach: {
+      athleteCount: 0,
+      teamSize: null,
+      tool: null,
+      helpRequested: false,
+      ...coach,
+    },
+    ...overrides,
+  });
+
+describe('a coach getting started', () => {
+  it('shows the three ways in a day after signing up, not before', () => {
+    expect(
+      nextLifecycleEmail(coachOnly({}, { createdAt: ago(20 * HOUR) })),
+    ).toBeNull();
+    expect(nextLifecycleEmail(coachOnly())).toEqual({
+      kind: 'COACH_START',
+      ref: '',
+    });
+  });
+
+  it('explains how to bring athletes on day 3', () => {
+    const started = coachOnly(
+      {},
+      {
+        createdAt: ago(3 * DAY),
+        sent: [{ kind: 'COACH_START', ref: '', sentAt: ago(2 * DAY) }],
+      },
+    );
+    expect(nextLifecycleEmail(started)).toEqual({
+      kind: 'COACH_INVITE',
+      ref: '',
+    });
+  });
+
+  const day7 = (migrationHelp: boolean) =>
+    coachOnly(
+      {},
+      {
+        createdAt: ago(7 * DAY),
+        migrationHelp,
+        sent: [
+          { kind: 'COACH_START', ref: '', sentAt: ago(6 * DAY) },
+          { kind: 'COACH_INVITE', ref: '', sentAt: ago(4 * DAY) },
+        ],
+      },
+    );
+
+  it('asks what holds them back on day 7, where someone reads the answer', () => {
+    expect(nextLifecycleEmail(day7(true))).toEqual({
+      kind: 'COACH_QUESTION',
+      ref: '',
+    });
+    expect(nextLifecycleEmail(day7(false))).toBeNull();
+  });
+
+  it('stops at the first athlete linked', () => {
+    expect(nextLifecycleEmail(coachOnly({ athleteCount: 1 }))).toBeNull();
+    const linked = day7(true);
+    linked.coach!.athleteCount = 1;
+    expect(nextLifecycleEmail(linked)).toBeNull();
+  });
+
+  it('asks a coach who does not train for no watch', () => {
+    expect(
+      nextLifecycleEmail(
+        coachOnly(
+          {},
+          { sent: [{ kind: 'COACH_START', ref: '', sentAt: ago(1 * DAY) }] },
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it('respects the setting of the tips', () => {
+    expect(nextLifecycleEmail(coachOnly({}, { emailTips: false }))).toBeNull();
+  });
+
+  describe('what the emails say', () => {
+    it('suggests a computer only to those who signed up on a phone', () => {
+      expect(coachEmailOptions(coachOnly()).computer).toBe(false);
+      expect(
+        coachEmailOptions(coachOnly({}, { platform: 'WEB' })).computer,
+      ).toBe(false);
+      for (const platform of ['MOBILE_WEB', 'IOS', 'ANDROID'] as const) {
+        expect(coachEmailOptions(coachOnly({}, { platform })).computer).toBe(
+          true,
+        );
+      }
+    });
+
+    it("offers the team's help only where there is one", () => {
+      expect(coachEmailOptions(coachOnly())).toMatchObject({
+        help: false,
+        team: false,
+      });
+      expect(
+        coachEmailOptions(coachOnly({}, { migrationHelp: true })),
+      ).toMatchObject({ help: true, team: false });
+    });
+
+    it('puts the offer first for a coach with a team', () => {
+      const withTeam = coachOnly(
+        { teamSize: 'FROM_6_TO_20' },
+        { migrationHelp: true },
+      );
+      expect(coachEmailOptions(withTeam).team).toBe(true);
+      withTeam.coach!.teamSize = 'FROM_1_TO_5';
+      expect(coachEmailOptions(withTeam).team).toBe(false);
+    });
+
+    it('does not offer it again to a coach who already asked', () => {
+      expect(
+        coachEmailOptions(
+          coachOnly(
+            { teamSize: 'OVER_20', helpRequested: true },
+            { migrationHelp: true },
+          ),
+        ),
+      ).toMatchObject({ help: false, team: false });
+    });
+  });
 });
 
 describe('nextLifecycleEmail', () => {

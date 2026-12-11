@@ -1,4 +1,5 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
+import { useInstanceInfoQuery } from '@/api/instance';
 import {
   useConfirmMigrationImportMutation,
   useMigrationImportQuery,
@@ -374,10 +375,15 @@ function Report({
 export function MigrationImportPanel({
   migrationImportId,
   onRestart,
+  onHandOver,
 }: {
   migrationImportId: number;
   onRestart: () => void;
+  /** Starts a new import handed to the instance's team */
+  onHandOver: () => void;
 }) {
+  const { data: instance } = useInstanceInfoQuery();
+  const withTeam = !!instance?.migrationHelp;
   // Asked to undo: the import stays DONE until the job removed everything
   const [undoRequested, setUndoRequested] = useState(false);
   const {
@@ -440,10 +446,20 @@ export function MigrationImportPanel({
           />
         ) : null;
       case 'review':
-        return (
+        // A self-hosted instance has no team to promise
+        return withTeam ? (
           <StatusMessage
             title={m.migration_review_title()}
-            body={m.migration_review_body()}
+            body={
+              item.assisted
+                ? m.migration_review_assisted_body()
+                : m.migration_review_body()
+            }
+          />
+        ) : (
+          <StatusMessage
+            title={m.migration_review_self_title()}
+            body={m.migration_review_self_body()}
           />
         );
       case 'failed':
@@ -452,9 +468,24 @@ export function MigrationImportPanel({
             title={m.migration_failed_title()}
             body={failureMessage(item.failure)}
           >
-            <Button variant="outline" className="min-h-11" onClick={onRestart}>
-              {m.migration_new()}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={onRestart}
+              >
+                {m.migration_new()}
+              </Button>
+              {withTeam && (
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  onClick={onHandOver}
+                >
+                  {m.migration_failed_team()}
+                </Button>
+              )}
+            </div>
           </StatusMessage>
         );
       case 'undone':

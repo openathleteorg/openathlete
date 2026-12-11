@@ -138,7 +138,6 @@ export function AthletesTab() {
         ) : !athletes?.length ? (
           <>
             <SettingsEmpty>{m.no_athletes_yet()}</SettingsEmpty>
-            {/* A coach without athletes cannot open the coach space yet */}
             <AddDemoAthlete />
           </>
         ) : (

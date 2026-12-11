@@ -13,7 +13,6 @@
 // ============================================================================
 
 model MessageThread {
-
   // primary key
   messageThreadId Int @id @default(autoincrement()) @map("message_thread_id")
 
@@ -46,7 +45,6 @@ model MessageThread {
 }
 
 model MessageThreadParticipant {
-
   // primary key
   messageThreadParticipantId Int @id @default(autoincrement()) @map("message_thread_participant_id")
 
@@ -72,7 +70,6 @@ model MessageThreadParticipant {
 }
 
 model Message {
-
   // primary key
   messageId Int @id @default(autoincrement()) @map("message_id")
 
@@ -85,7 +82,7 @@ model Message {
   messageThreadId Int                  @map("message_thread_id")
   sender          User                 @relation(fields: [senderId], references: [userId], onDelete: Cascade)
   senderId        Int                  @map("sender_id")
-  activityNotice ActivityChatNotice?
+  activityNotice  ActivityChatNotice?
   readReceipts    MessageReadReceipt[]
 
   // timestamps
@@ -98,7 +95,6 @@ model Message {
 }
 
 model MessageReadReceipt {
-
   // primary key
   messageReadReceiptId Int @id @default(autoincrement()) @map("message_read_receipt_id")
 

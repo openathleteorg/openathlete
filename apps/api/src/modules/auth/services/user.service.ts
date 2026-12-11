@@ -218,6 +218,7 @@ export class UserService {
         trainingGoal: true,
         weeklyTrainingHours: true,
         coachTeamSize: true,
+        coachCurrentTool: true,
         createdAt: true,
         unitSystem: true,
       },
@@ -705,10 +706,44 @@ export class UserService {
         trainingGoal: data.trainingGoal,
         weeklyTrainingHours: data.weeklyTrainingHours,
         coachTeamSize: data.coachTeamSize,
+        coachCurrentTool: data.coachCurrentTool,
+        onboardingPlatform: data.platform,
+        onboardingRoles: data.roles as UserRole[],
         onboardingCompleted: true,
       },
-      select: { timeZone: true },
+      select: { timeZone: true, email: true, firstName: true },
     });
+
+    // Few enough for the team to write to each coach who brings athletes; the
+    // inbox that takes their migration requests. Opt-in: a self-hosted
+    // instance must not tell anyone about its users
+    const notificationEmail = this.configService.get(
+      'MIGRATION_HELP_NOTIFY_EMAIL',
+    );
+    const teamSize = data.coachTeamSize;
+    if (
+      notificationEmail &&
+      data.roles.includes('COACH') &&
+      teamSize &&
+      teamSize !== 'STARTING'
+    ) {
+      this.eventEmitter.emit(
+        SendEmailEvent.SLUG,
+        new SendEmailEvent({
+          type: 'coach-signup-notification',
+          to: notificationEmail,
+          replyTo: updated.email,
+          params: {
+            email: updated.email,
+            firstName: updated.firstName,
+            teamSize,
+            tool: data.coachCurrentTool,
+            source: data.acquisitionSource,
+            timeZone: updated.timeZone ?? undefined,
+          },
+        }),
+      );
+    }
 
     // Get athlete record
     const athlete = await this.prisma.athlete.findUnique({

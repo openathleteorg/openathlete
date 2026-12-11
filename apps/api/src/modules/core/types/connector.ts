@@ -43,6 +43,8 @@ export interface StravaSummaryActivity {
   trainer: boolean;
   commute: boolean;
   manual: boolean;
+  // Detailed activity only, 1-10; absent from the activity list
+  perceived_exertion?: number | null;
   private: boolean;
   flagged: boolean;
   gear_id: string;

@@ -9,7 +9,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { Event, ShiftEventsDto } from '@openathlete/shared';
+import { Event, MarkSessionDoneDto, ShiftEventsDto } from '@openathlete/shared';
 
 import {
   invalidateTrainingLoadQueries,
@@ -19,6 +19,7 @@ import { EventAPI } from './event.api';
 import { eventKeys } from './event.keys';
 import {
   linkActivityInEvents,
+  markDoneInEvents,
   shiftEventsInCache,
   unlinkActivityInEvents,
 } from './events.cache';
@@ -524,6 +525,47 @@ export const useUnsetRelatedActivityMutation = (
       queryClient.invalidateQueries({
         queryKey: [eventKeys.getMyEvents],
       });
+      invalidateTrainingLoadQueries(queryClient);
+    },
+  });
+};
+
+/**
+ * Marks a training done without a recording, or undoes it with
+ * `done: null`; shown at once in the calendar
+ */
+export const useSessionDoneMutation = (
+  opt?: MutationOptions<
+    void,
+    Error,
+    {
+      eventId: Event['eventId'];
+      done: MarkSessionDoneDto | null;
+    },
+    EventsSnapshot
+  >,
+) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...opt,
+    mutationFn: ({ eventId, done }) =>
+      done
+        ? EventAPI.markSessionDone({ eventId, ...done })
+        : EventAPI.unmarkSessionDone(eventId),
+    onMutate: ({ eventId, done }) =>
+      updateCachedEvents(queryClient, (events) =>
+        markDoneInEvents(events, eventId, done),
+      ),
+    onError: (error, variables, snapshot, context) => {
+      restoreCachedEvents(queryClient, snapshot);
+      opt?.onError?.(error, variables, snapshot, context);
+    },
+    onSettled: (data, error, variables, snapshot, context) => {
+      opt?.onSettled?.(data, error, variables, snapshot, context);
+      queryClient.invalidateQueries({
+        queryKey: [eventKeys.getEvent, variables.eventId],
+      });
+      queryClient.invalidateQueries({ queryKey: [eventKeys.getMyEvents] });
       invalidateTrainingLoadQueries(queryClient);
     },
   });

@@ -197,7 +197,7 @@ export class EventSeriesService {
         ],
       },
       include: {
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         competition: { select: { relatedActivityId: true } },
         questionnaire: { select: { answeredAt: true } },
       },
@@ -208,6 +208,7 @@ export class EventSeriesService {
       (occurrence) =>
         occurrence.eventId === eventId ||
         (!occurrence.training?.relatedActivityId &&
+          !occurrence.training?.doneAt &&
           !occurrence.competition?.relatedActivityId &&
           !occurrence.questionnaire?.answeredAt),
     );

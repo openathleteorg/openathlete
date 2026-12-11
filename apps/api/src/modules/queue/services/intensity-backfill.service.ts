@@ -70,7 +70,8 @@ export class IntensityBackfillService
           stream: { not: Prisma.DbNull },
         },
         select: { eventActivityId: true, eventId: true },
-        orderBy: { eventActivityId: 'asc' },
+        // No ORDER BY: sorting on the id made PostgreSQL walk the primary key
+        // past every activity (0.24 s) instead of the intensity_version index
         take: BATCH_SIZE,
       });
       if (batch.length === 0) break;

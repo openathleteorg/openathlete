@@ -50,7 +50,7 @@ export const ROSTER: RosterAthlete[] = [
   {
     firstName: 'Amélie', lastName: 'Dubois', gender: 'FEMALE', provider: 'GARMIN',
     sports: ['RUNNING', 'CYCLING'], frequency: 4, runSpeed: 2.95, hrRest: 52, hrMax: 190, compliance: 0.7,
-    injury: { location: 'Right Achilles', painScore: 3, context: 'Stiff in the morning, eases after 10 minutes of running.' },
+    injury: { location: 'Right Achilles', painScore: 0.3, context: 'Stiff in the morning, eases after 10 minutes of running.' },
   },
   {
     firstName: 'Hugo', lastName: 'Lefèvre', gender: 'MALE', provider: 'POLAR',

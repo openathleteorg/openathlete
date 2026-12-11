@@ -9,12 +9,18 @@ import {
 import {
   ApiEnvSchemaType,
   EmailLanguage,
+  Feature,
   isPaidPlan,
+  isoWeekOf,
 } from '@openathlete/shared';
 
 import { REAL_ATHLETE_LINK } from 'src/common/utils/demo-athlete';
 import { maskEmail } from 'src/common/utils/mask-email';
-import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
+import {
+  addDaysToDateKey,
+  validTimeZone,
+  zonedClock,
+} from 'src/common/utils/time-zone';
 import {
   AnalyticsService,
   stableUuid,
@@ -25,11 +31,16 @@ import {
   startOfUtcDay,
   toUtcDateKey,
 } from 'src/modules/core/helpers/training-load';
+import { StaffReportService } from 'src/modules/monitoring/services/staff-report.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 import { oncePaymentLapsed } from 'src/modules/subscription/services/once-payment';
 import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
-import { buildCoachWeeklyEmail } from '../emails/templates/lifecycle/coach-weekly.template';
+import {
+  buildCoachWeeklyEmail,
+  staffReportHasNews,
+} from '../emails/templates/lifecycle/coach-weekly.template';
 import {
   WeeklyTotals,
   buildWeeklyRecapEmail,
@@ -58,10 +69,6 @@ const ACTIVE_STATUSES: SubscriptionStatus[] = [
 ];
 const KIND = LifecycleEmailKind.WEEKLY_RECAP;
 const COACH_KIND = LifecycleEmailKind.COACH_WEEKLY;
-/** A week's TRIMP this much above the 4 weeks before is a sharp rise */
-const LOAD_RISE_RATIO = 0.3;
-/** ...and by at least this much, so that small loads don't count */
-const LOAD_RISE_MIN = 50;
 
 export interface WeeklyEmailJob {
   /** The athlete's recap, or the coach's athletes to look at */
@@ -85,6 +92,8 @@ export class WeeklyEmailService {
     private readonly transport: EmailTransportService,
     private readonly config: ConfigService<ApiEnvSchemaType, true>,
     private readonly transparency: TransparencyService,
+    private readonly features: FeatureAccessService,
+    private readonly staffReports: StaffReportService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -386,47 +395,60 @@ export class WeeklyEmailService {
         coach.coachAthletes.map(({ athlete }) => [athlete.athleteId, athlete]),
       ).values(),
     ];
-    const signals = await this.coachSignals(
-      userId,
-      athletes.map((athlete) => athlete.athleteId),
-      weeks.past,
-    );
+    const athleteIds = athletes.map((athlete) => athlete.athleteId);
+    // Health data: only with the readiness tool, as on the dashboard
+    const readiness =
+      athleteIds.length > 0 &&
+      (await this.features.canAsCoach(userId, Feature.COACH_READINESS));
+    const week = isoWeekOf(addDaysToDateKey(monday, -7));
+    const report = readiness
+      ? await this.staffReports.build(userId, week, now)
+      : null;
+    const signals = report
+      ? new Map(report.athletes.map((athlete) => [athlete.athleteId, athlete]))
+      : await this.staffReports.trainingSignals(userId, athleteIds, weeks.past);
     const config = this.listConfig();
     const link = (url: string) => campaignLink(url, COACH_KIND);
     const flagged = athletes
       .map((athlete) => {
-        const signal = signals.get(athlete.athleteId)!;
+        const { missed, loadRise, answers } = signals.get(athlete.athleteId)!;
         const name =
           [athlete.user?.firstName, athlete.user?.lastName]
             .filter(Boolean)
             .join(' ') || `#${athlete.athleteId}`;
         return {
           name,
-          ...signal,
+          missed,
+          loadRise,
+          answers,
           calendarUrl: link(
             `${config.appUrl}/dashboard/calendar/${athlete.athleteId}`,
           ),
           athleteId: athlete.athleteId,
           count:
-            (signal.missed > 0 ? 1 : 0) +
-            (signal.loadRise !== null ? 1 : 0) +
-            (signal.answers > 0 ? 1 : 0),
+            (missed > 0 ? 1 : 0) +
+            (loadRise !== null ? 1 : 0) +
+            (answers > 0 ? 1 : 0),
         };
       })
       .filter((athlete) => athlete.count > 0)
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
     // A quiet week asks nothing of the coach: no email
-    if (flagged.length === 0) return false;
+    if (flagged.length === 0 && !(report && staffReportHasNews(report))) {
+      return false;
+    }
+    const language = coach.language as EmailLanguage;
 
     const claim = await this.claim(userId, COACH_KIND, monday, now);
     if (!claim) return false;
     try {
-      const language = coach.language as EmailLanguage;
-      const garmin = await this.anyGarminData(
-        flagged
-          .filter((athlete) => athlete.loadRise !== null)
-          .map((athlete) => athlete.athleteId),
-      );
+      const garmin =
+        report?.garmin ||
+        (await this.anyGarminData(
+          flagged
+            .filter((athlete) => athlete.loadRise !== null)
+            .map((athlete) => athlete.athleteId),
+        ));
       const email = buildCoachWeeklyEmail({
         language,
         name: coach.firstName || undefined,
@@ -434,6 +456,14 @@ export class WeeklyEmailService {
         footer: listFooter(config, userId, 'coach_weekly', language),
         athletes: flagged,
         dashboardUrl: link(`${config.appUrl}/dashboard/coach`),
+        state: report && {
+          report,
+          monitoringUrl: (athleteId) =>
+            link(`${config.appUrl}/dashboard/monitoring/${athleteId}`),
+          reportUrl: link(
+            `${config.appUrl}/dashboard/coach/report?week=${week}`,
+          ),
+        },
         garmin,
       });
       await this.transport.send({
@@ -465,77 +495,6 @@ export class WeeklyEmailService {
       );
       throw error;
     }
-  }
-
-  /** Per athlete: sessions missed, sharp rise of load, answers to the coach */
-  private async coachSignals(
-    coachUserId: number,
-    athleteIds: number[],
-    past: Range,
-  ) {
-    const athleteId = { in: athleteIds };
-    // The four weeks before the past one, as the baseline of its load
-    const baselineFrom = new Date(past.from.getTime() - 28 * DAY);
-    const trimpBetween = async (from: Date, to: Date) => {
-      const entries = await this.prisma.trainingLoadEntry.findMany({
-        where: {
-          calculation: { type: 'TRIMP' },
-          activity: { event: { athleteId, startDate: { gte: from, lt: to } } },
-        },
-        select: {
-          value: true,
-          activity: { select: { event: { select: { athleteId: true } } } },
-        },
-      });
-      const byAthlete = new Map<number, number>();
-      for (const entry of entries) {
-        const id = entry.activity.event.athleteId;
-        if (id !== null)
-          byAthlete.set(id, (byAthlete.get(id) ?? 0) + entry.value);
-      }
-      return byAthlete;
-    };
-    const [missed, week, baseline, answers] = await Promise.all([
-      this.prisma.event.groupBy({
-        by: ['athleteId'],
-        where: {
-          athleteId,
-          type: 'TRAINING',
-          startDate: { gte: past.from, lt: past.to },
-          training: { relatedActivityId: null },
-        },
-        _count: { _all: true },
-      }),
-      trimpBetween(past.from, past.to),
-      trimpBetween(baselineFrom, past.from),
-      this.prisma.event.groupBy({
-        by: ['athleteId'],
-        where: {
-          athleteId,
-          questionnaire: {
-            questionnaire: { coachUserId },
-            answeredAt: { gte: past.from, lt: past.to },
-          },
-        },
-        _count: { _all: true },
-      }),
-    ]);
-    return new Map(
-      athleteIds.map((id) => {
-        const load = week.get(id) ?? 0;
-        const usual = (baseline.get(id) ?? 0) / 4;
-        return [
-          id,
-          {
-            missed:
-              missed.find((row) => row.athleteId === id)?._count._all ?? 0,
-            loadRise: sharpLoadRise(load, usual),
-            answers:
-              answers.find((row) => row.athleteId === id)?._count._all ?? 0,
-          },
-        ];
-      }),
-    );
   }
 
   /** The API and the worker can both send: the unique row decides */
@@ -586,7 +545,10 @@ export class WeeklyEmailService {
     };
   }
 
-  /** Trainings and races of the range, done when an activity is linked */
+  /**
+   * Trainings and races of the range, done when an activity is linked or
+   * the athlete marked them done
+   */
   private async plannedSessions(athleteId: number, range: Range) {
     const goal = { select: { goalDuration: true, relatedActivityId: true } };
     const events = await this.prisma.event.findMany({
@@ -599,7 +561,7 @@ export class WeeklyEmailService {
       select: {
         name: true,
         startDate: true,
-        training: goal,
+        training: { select: { ...goal.select, doneAt: true } },
         competition: goal,
       },
     });
@@ -609,7 +571,7 @@ export class WeeklyEmailService {
         name: event.name,
         startDate: event.startDate,
         duration: session?.goalDuration ?? null,
-        done: session?.relatedActivityId != null,
+        done: session?.relatedActivityId != null || !!event.training?.doneAt,
       };
     });
   }
@@ -702,8 +664,3 @@ export class WeeklyEmailService {
  * The rise of a week's load over the usual weekly load, when sharp enough to
  * flag to a coach; null otherwise, or without a usual load to compare with.
  */
-export function sharpLoadRise(load: number, usual: number): number | null {
-  if (usual <= 0) return null;
-  const rise = load / usual - 1;
-  return rise >= LOAD_RISE_RATIO && load - usual >= LOAD_RISE_MIN ? rise : null;
-}

@@ -91,7 +91,14 @@ export function* expandFiles(
       if (isNoise(entry.name)) continue;
       // Checked before inflating: the header's size is what it would take
       count(budget, 0, entry.size);
-      const bytes = entry.read();
+      let bytes: Buffer;
+      try {
+        bytes = entry.read();
+      } catch {
+        // One damaged entry (a truncated download) must not lose the rest:
+        // it goes on empty, and the adapter reports it as unreadable
+        bytes = Buffer.alloc(0);
+      }
       budget.bytes -= entry.size;
       yield* expandFiles(
         [{ path: `${file.path}/${entry.name}`, bytes }],

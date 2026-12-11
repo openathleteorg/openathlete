@@ -137,9 +137,19 @@ export const calendarItemSchema = () =>
       .enum(['done', 'missed', 'planned'])
       .optional()
       .describe(
-        'Planned sessions: done (an activity is linked), missed or planned. Questionnaires: done once the athlete answered',
+        'Planned sessions: done (an activity is linked, or the athlete marked it done without a recording), missed or planned. Questionnaires: done once the athlete answered',
       ),
     doneActivityId: optionalNumber().describe('eventId of the activity done'),
+    doneWithoutRecording: z
+      .object({
+        minutes: optionalNumber(),
+        rpe: optionalNumber().describe('1-10'),
+        note: z.string().optional(),
+      })
+      .optional()
+      .describe(
+        'Marked done by the athlete with no activity: what they reported, and no pace, heart rate or load',
+      ),
     completion: optionalNumber().describe('Done moving time / planned time, %'),
     movingMinutes: optionalNumber(),
     distanceKm: optionalNumber(),
@@ -178,13 +188,23 @@ export type CalendarItem = z.infer<ReturnType<typeof calendarItemSchema>>;
 const round = (value: number, digits = 0) =>
   Math.round(value * 10 ** digits) / 10 ** digits;
 
+/**
+ * The distance a pace counts for a sport (1000 m, 100 m swimming, 500 m
+ * rowing), or null where the sport reads a speed
+ */
+export function paceMeters(sport: string): number | null {
+  const config = getSportConfig(sport as SPORT_TYPE);
+  // Swimmers count per 100 m, rowers per 500 m
+  return config?.speedLabel === 'pace'
+    ? paceDistanceMeters(config.speedUnit)
+    : null;
+}
+
 /** A pace for foot and swim sports, a speed otherwise */
 export function speedFields(sport: string, metersPerSecond: number) {
   if (!metersPerSecond || metersPerSecond <= 0) return {};
-  const config = getSportConfig(sport as SPORT_TYPE);
-  if (config?.speedLabel === 'pace') {
-    // Swimmers count per 100 m, rowers per 500 m
-    const meters = paceDistanceMeters(config.speedUnit);
+  const meters = paceMeters(sport);
+  if (meters) {
     const seconds = Math.round(meters / metersPerSecond);
     return {
       avgPace: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}/${meters === 1000 ? 'km' : `${meters}m`}`,
@@ -239,6 +259,8 @@ export function toCalendarItem(
   if (planned) {
     const workoutSteps = event.training?.workout?.steps ?? [];
     const done = planned.relatedActivity;
+    // A linked activity takes precedence over a done mark
+    const marked = !done && event.training?.doneAt ? event.training : null;
     return {
       ...base,
       ...definedOnly({
@@ -263,8 +285,17 @@ export function toCalendarItem(
         location: event.competition?.locationName ?? undefined,
         links: raceLinks(event.competition?.links),
         repeats: event.seriesId ? true : undefined,
-        status: done ? 'done' : date < today ? 'missed' : 'planned',
+        status: done || marked ? 'done' : date < today ? 'missed' : 'planned',
         doneActivityId: done?.eventId,
+        doneWithoutRecording: marked
+          ? definedOnly({
+              minutes: marked.doneDuration
+                ? round(marked.doneDuration / 60)
+                : undefined,
+              rpe: rpeOutOfTen(marked.doneRpe),
+              note: marked.doneNote ?? undefined,
+            })
+          : undefined,
         completion:
           done && planned.goalDuration
             ? round((done.movingTime / planned.goalDuration) * 100)

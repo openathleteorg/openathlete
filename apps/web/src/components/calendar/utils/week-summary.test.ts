@@ -83,6 +83,24 @@ describe('summarizeWeek', () => {
     });
   });
 
+  it('counts a session marked done, with only the time reported', () => {
+    const events: Event[] = [
+      planned(1, 5, {
+        goalDuration: 3600,
+        goalDistance: 10000,
+        doneAt: new Date(2026, 9, 5, 20),
+        doneDuration: 2700,
+      }),
+    ];
+
+    expect(summarizeWeek(events, NOW)).toEqual({
+      duration: { planned: 3600, done: 2700 },
+      distance: { planned: 10000, done: 0 },
+      elevation: { planned: 0, done: 0 },
+      sessions: { done: 1, missed: 0, pending: 0 },
+    });
+  });
+
   it('gives no progress when nothing was planned', () => {
     expect(progressOf({ planned: 0, done: 3600 })).toBeNull();
     expect(progressOf({ planned: 7200, done: 3600 })).toBe(0.5);

@@ -58,18 +58,23 @@ export function supporterPriceLabel(
 }
 
 /**
- * The terms of sale on the website, in the language of the app (the website
- * serves English without a prefix). Only the hosted instance sells
- * subscriptions, so the website defaults to openathlete.org.
+ * A page of the website, in the language of the app (the website serves
+ * English without a prefix). Only the hosted instance sells subscriptions,
+ * so the website defaults to openathlete.org.
  */
-export function termsOfSaleUrl(): string {
+export function websiteUrl(path: string): string {
   const website = (
     (import.meta.env.VITE_WEBSITE_URL as string | undefined) ||
     'https://openathlete.org'
   ).replace(/\/$/, '');
   const locale = getLocale();
   const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
-  return `${website}${prefix}/terms-of-sale`;
+  return `${website}${prefix}${path}`;
+}
+
+/** The terms of sale on the website */
+export function termsOfSaleUrl(): string {
+  return websiteUrl('/terms-of-sale');
 }
 
 /** The name of a way to pay: yearly, monthly, once */

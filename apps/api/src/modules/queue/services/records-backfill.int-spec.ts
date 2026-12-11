@@ -92,7 +92,7 @@ describe('records backfill (PostgreSQL)', () => {
     expect(await backfill.run()).toBe(0);
   });
 
-  it('repairs a stale virtual GPS record from the recorded distance', async () => {
+  it('recomputes stale virtual cycling records from recorded distance without GPS', async () => {
     const time = Array.from({ length: 1001 }, (_, i) => i);
     await prisma.eventActivity.update({
       where: { eventActivityId: ACTIVITY_ID },
@@ -102,7 +102,6 @@ describe('records backfill (PostgreSQL)', () => {
         stream: compressActivityStream({
           time,
           distance: time.map((t) => t * 10),
-          latlng: time.map((t) => [t < 500 ? 45 : 5, 5]),
         }) as object,
       },
     });

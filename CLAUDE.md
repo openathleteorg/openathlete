@@ -4,7 +4,7 @@ Open-source (AGPL-3.0) training platform for endurance athletes and coaches: pla
 
 Two deployments, both first-class:
 
-- **Hosted**: API, worker, web app, website and docs on Coolify (OVH) behind Cloudflare. `.github/workflows/hosted-frontends.yml` builds the web app, website and docs images on GitHub and deploys them.
+- **Hosted**: API, worker, web app, website and docs on Coolify (OVH) behind Cloudflare. `.github/workflows/hosted-frontends.yml` builds the API, web app, website and docs images on GitHub and deploys them as Coolify "Docker Image" apps, which swap containers without downtime. PostgreSQL and Redis stay in `docker-compose.coolify.yml`.
 - **Self-hosted**: `docker-compose.yml` or the GHCR images. Anything that only makes sense for the hosted instance (analytics, error monitoring, billing, AI keys) must be off unless its environment variable is set. Self-hosted instances must never send data to our services; an E2E test enforces it.
 
 ## Repository map
@@ -79,7 +79,7 @@ Behaviour changes come with tests at the lowest level that can catch the regress
   - auth endpoints use the `RATE_LIMITS` presets;
   - webhooks verify their signature and skip throttling;
   - deleting data goes through `AccountDeletionService` (see `apps/api/CLAUDE.md`).
-- **Dates**: store and bucket in UTC (`core/helpers/training-load.ts`). Tests run in several timezones.
+- **Dates**: store at UTC midnight, bucket under the athlete's local day (`activityDayStart`, `core/helpers/training-load.ts`) — an evening ride counts for the day the rider lived it; `TrainingLoadBackfillService` re-buckets the entries written under the old UTC-day convention once at startup. Tests run in several timezones.
 - **Comments**: explain why, not what. Match the density of the surrounding code.
 
 ## Supporter perks and early access
@@ -124,5 +124,5 @@ Project workflows live in `.claude/skills/`:
 - Jest cannot load Mastra's ESM providers. Agent tests use `node:test` against the build (`pnpm api build && pnpm api test:agents`).
 - Paraglide output (`apps/web/src/paraglide`) is generated: recompile after editing `apps/web/messages/*.json`.
 - Login is limited to 10 requests per minute per IP. Tests set `X-Forwarded-For`, which the API trusts only from private networks.
-- The hosted web app, website and docs (`hosted-frontends.yml`) deploy only when the paths listed for them in `scripts/vercel-ignore-build.sh` changed. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
+- The hosted API, web app, website and docs (`hosted-frontends.yml`) deploy only when the paths listed for them in `scripts/vercel-ignore-build.sh` changed. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
 - `apps/docs` must be installed with pnpm 9.15.9 (the root `packageManager` field); pnpm 10 rewrites its lockfile.

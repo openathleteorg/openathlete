@@ -195,6 +195,11 @@ export function ContentPl() {
         <Link href="/pl/switch/trainingpeaks">jak przejść z TrainingPeaks</Link>
         .
       </p>
+      <p>
+        Przechodzisz z Nolio lub Final Surge? Co da się wyeksportować, a co nie:{' '}
+        <Link href="/pl/switch/nolio">odejście z Nolio</Link> i{' '}
+        <Link href="/pl/switch/final-surge">odejście z Final Surge</Link>.
+      </p>
     </div>
   );
 }

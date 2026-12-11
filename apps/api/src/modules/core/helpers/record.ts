@@ -1,4 +1,8 @@
-import { Record as PrismaRecord, RecordType } from '@openathlete/database';
+import {
+  Record as PrismaRecord,
+  RecordType,
+  SportType,
+} from '@openathlete/database';
 import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
 // Target distances for all record types (in meters)
@@ -222,7 +226,10 @@ function computeElevationGainRecords(
  * Records of an activity: pace and climbing by recorded distance, with GPS
  * as a fallback; power and heart rate by duration.
  */
-export const computeRecords = (stream: ActivityStream): ComputedRecord[] => {
+export const computeRecords = (
+  stream: ActivityStream,
+  sport: SportType,
+): ComputedRecord[] => {
   const { time, distance, latlng, altitude, heartrate, watts } = stream;
   if (!time || time.length === 0) return [];
 
@@ -233,8 +240,18 @@ export const computeRecords = (stream: ActivityStream): ComputedRecord[] => {
       : []),
   ];
 
-  // Virtual routes can relocate between consecutive GPS points. The device's
-  // cumulative distance stays continuous and also works for indoor recordings.
+  const firstPoint = latlng?.find(isValidGpsPoint);
+  const hasRoute =
+    latlng?.length === time.length &&
+    firstPoint &&
+    latlng.some(
+      (point) =>
+        isValidGpsPoint(point) &&
+        (point[0] !== firstPoint[0] || point[1] !== firstPoint[1]),
+    );
+  if (!hasRoute && sport !== 'VIRTUAL_RIDE') return records;
+
+  // Recorded distance can stay continuous when a virtual route relocates.
   const recordedDistance =
     distance?.length === time.length &&
     distance.every(
@@ -248,8 +265,8 @@ export const computeRecords = (stream: ActivityStream): ComputedRecord[] => {
     );
   const cumulativeDistances = recordedDistance
     ? distance!
-    : latlng?.length === time.length && latlng.some(isValidGpsPoint)
-      ? calculateCumulativeDistances(latlng, time)
+    : hasRoute
+      ? calculateCumulativeDistances(latlng!, time)
       : null;
   if (!cumulativeDistances) return records;
   return [

@@ -348,6 +348,7 @@ export function CoachTrialDialog() {
             <MigrationHelp
               className="text-sm text-muted-foreground"
               onNavigate={close}
+              source="coach_trial"
             />
           </>
         )}

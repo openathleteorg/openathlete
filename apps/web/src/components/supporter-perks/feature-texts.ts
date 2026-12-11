@@ -46,6 +46,26 @@ export const FEATURE_TEXTS: Record<Feature, FeatureTexts> = {
     body: m.feature_themes_body,
   },
   [Feature.WORLD]: { title: m.feature_world_title, body: m.feature_world_body },
+  [Feature.COACH_AUTO_ALERTS]: {
+    title: m.feature_coach_auto_alerts_title,
+    body: m.feature_coach_auto_alerts_body,
+  },
+  [Feature.COACH_READINESS]: {
+    title: m.feature_coach_readiness_title,
+    body: m.feature_coach_readiness_body,
+  },
+  [Feature.CUSTOM_METRICS]: {
+    title: m.feature_custom_metrics_title,
+    body: m.feature_custom_metrics_body,
+  },
+  [Feature.COACH_BULK_MEASURES]: {
+    title: m.feature_coach_bulk_measures_title,
+    body: m.feature_coach_bulk_measures_body,
+  },
+  [Feature.COACH_MONITORING_VIEW]: {
+    title: m.feature_coach_monitoring_view_title,
+    body: m.feature_coach_monitoring_view_body,
+  },
 };
 
 /** Message key prefix of a feature, for the catalogue test */

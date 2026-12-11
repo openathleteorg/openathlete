@@ -16,12 +16,19 @@ import router from './routes/sections';
 import { isCapacitor } from './utils/capacitor';
 import { onOpenServerSelection } from './utils/mobile-server';
 import { listenForNativeOAuthReturn } from './utils/native-oauth';
+import { listenForPushTaps } from './utils/push-notifications';
 import { queryClient } from './utils/query-client';
 
 function AppContent() {
   useEffect(() => {
     if (!isCapacitor()) return;
-    return listenForNativeOAuthReturn((path) => void router.navigate(path));
+    const navigate = (path: string) => void router.navigate(path);
+    const stopOAuth = listenForNativeOAuthReturn(navigate);
+    const stopPush = listenForPushTaps(navigate);
+    return () => {
+      stopOAuth();
+      stopPush();
+    };
   }, []);
 
   return (

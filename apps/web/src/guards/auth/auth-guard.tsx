@@ -53,20 +53,14 @@ export function AuthGuard({ children }: Props) {
       setChecked(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authenticated, navigate, user, isLoading, pathname]);
+  }, [authenticated, navigate, user, isLoading]);
 
   useEffect(() => {
     check();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authenticated, user, isLoading, pathname]);
+  }, [authenticated, user, isLoading]);
 
-  // A dashboard child can redirect too. Do not mount it while onboarding wins.
-  if (
-    !checked ||
-    (user &&
-      !user.onboardingCompleted &&
-      pathname !== getPath(['dashboard', 'onboarding']))
-  ) {
+  if (!checked) {
     return null;
   }
 

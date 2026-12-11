@@ -2,7 +2,7 @@ import {
   formatMetricValue,
   hasOwnUnit,
 } from '@/components/metrics/metric-stats';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -10,20 +10,25 @@ import { getPath } from '@/routes/paths';
 import { getDateFnsLocale } from '@/utils/locales';
 import { getMetricUnit } from '@/utils/metric-unit';
 import { cn } from '@/utils/shadcn';
+import { statusTextClass } from '@/utils/status-tone';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { Link } from 'react-router-dom';
 
 import {
   CoachDashboardAthleteRowDto,
   CoachDashboardColumn,
+  CustomMetricDto,
   METRIC_TYPE,
 } from '@openathlete/shared';
 
 import {
   formTone,
+  formToneClass,
+  formatCustomValue,
   formatMeters,
   formatSeconds,
 } from './coach-dashboard-format';
+import { ReadinessCell } from './readiness';
 
 type Row = CoachDashboardAthleteRowDto;
 
@@ -32,18 +37,12 @@ export function ComplianceBadge({ row }: { row: Row }) {
   if (row.plannedSessions === 0) return null;
   const compliance = row.compliancePercent;
   return (
-    <Badge
-      className={cn(
-        compliance >= 80
-          ? 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
-          : compliance >= 50
-            ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300'
-            : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
-      )}
+    <StatusBadge
+      tone={compliance >= 80 ? 'ok' : compliance >= 50 ? 'watch' : 'alert'}
     >
       {compliance}
       {m.percent_symbol()}
-    </Badge>
+    </StatusBadge>
   );
 }
 
@@ -60,14 +59,7 @@ export function Form({ row }: { row: Row }) {
       <span className="tabular-nums">
         {ctl.toFixed(0)} / {atl.toFixed(0)}
       </span>
-      <span
-        className={cn(
-          'text-xs tabular-nums',
-          tone === 'tired' && 'text-red-600 dark:text-red-400',
-          tone === 'ready' && 'text-green-600 dark:text-green-400',
-          tone === 'detraining' && 'text-blue-600 dark:text-blue-400',
-        )}
-      >
+      <span className={cn('text-xs tabular-nums', formToneClass[tone])}>
         {m.coach_form_value({ tsb: (tsb > 0 ? '+' : '') + tsb.toFixed(0) })}
       </span>
     </div>
@@ -102,7 +94,7 @@ export function Questionnaires({ row }: { row: Row }) {
         <span
           className={cn(
             'tabular-nums',
-            answered < due && 'text-amber-700 dark:text-amber-300',
+            answered < due && statusTextClass.watch,
           )}
         >
           {answered} / {due}
@@ -149,9 +141,12 @@ export function Delta({
 export function ColumnCell({
   column,
   row,
+  custom,
 }: {
   column: CoachDashboardColumn;
   row: Row;
+  /** The coach's measure, for a custom:<id> column */
+  custom?: CustomMetricDto;
 }) {
   const units = useUnits();
   const formatDist = (meters: number) => formatMeters(meters, units);
@@ -216,7 +211,19 @@ export function ColumnCell({
       return <LastActivity row={row} />;
     case 'questionnaires':
       return <Questionnaires row={row} />;
+    case 'readiness':
+      return <ReadinessCell row={row} />;
     default: {
+      if (custom) {
+        const value = row.customMetrics[column];
+        return value ? (
+          <span className="tabular-nums" title={value.date}>
+            {formatCustomValue(value.value, custom, getLocale())}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">–</span>
+        );
+      }
       const type = column as METRIC_TYPE;
       const reading = row.metrics[type];
       if (!reading) return <span className="text-muted-foreground">–</span>;
@@ -227,7 +234,7 @@ export function ColumnCell({
         <span
           className={cn(
             'tabular-nums',
-            flagged && 'font-semibold text-red-700 dark:text-red-300',
+            flagged && cn('font-semibold', statusTextClass.alert),
           )}
           title={reading.date}
         >

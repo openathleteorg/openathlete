@@ -209,6 +209,11 @@ export function ContentEn() {
         .
       </p>
       <p>
+        Coming from Nolio or Final Surge? What exports from them, and what does
+        not: <Link href="/switch/nolio">leaving Nolio</Link> and{' '}
+        <Link href="/switch/final-surge">leaving Final Surge</Link>.
+      </p>
+      <p>
         If you want to try OpenAthlete, the{' '}
         <Link href="/pricing">pricing page</Link> lists exactly what is free and
         what Supporter adds.

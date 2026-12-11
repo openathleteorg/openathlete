@@ -11,7 +11,9 @@ import {
 } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
+  COACH_TRIAL_DAYS,
   EmailLanguage,
+  FREE_PLAN_MAX_ATHLETES,
   ONCE_PAYMENT_MONTHS,
   Offer,
   BillingInterval as OfferInterval,
@@ -36,10 +38,14 @@ import { TransparencyService } from 'src/modules/subscription/services/transpare
 import { providerName } from '../emails/core/format';
 import { formatEuros } from '../emails/core/format';
 import { EmailFooter } from '../emails/core/layout';
-import {
+import { buildCoachInviteEmail } from '../emails/templates/lifecycle/coach-invite.template';
+import { buildCoachQuestionEmail } from '../emails/templates/lifecycle/coach-question.template';
+import { buildCoachStartEmail } from '../emails/templates/lifecycle/coach-start.template';
+import type {
   LifecycleEmail,
   LifecycleEmailProps,
 } from '../emails/templates/lifecycle/common';
+import { teamSignature } from '../emails/templates/lifecycle/common';
 import { buildConnectQuestionEmail } from '../emails/templates/lifecycle/connect-question.template';
 import { buildConnectReminderEmail } from '../emails/templates/lifecycle/connect-reminder.template';
 import { buildConnectionLostEmail } from '../emails/templates/lifecycle/connection-lost.template';
@@ -65,6 +71,7 @@ import { LIST_OF_KIND, LIST_REASONS, WEBSITE_LOCALES } from './email-lists';
 import {
   LifecycleState,
   NextEmail,
+  coachEmailOptions,
   nextLifecycleEmail,
 } from './next-lifecycle-email';
 import { supportLetterDelivery } from './support-letter-recipient';
@@ -73,6 +80,12 @@ import { createUnsubscribeToken } from './unsubscribe-token';
 const DAY = 24 * 3_600_000;
 /** A one-time payment that lasted this long was not cut short by a refund */
 const ONCE_FULL_COURSE = (ONCE_PAYMENT_MONTHS * 30 - 5) * DAY;
+/** The getting-started emails of a coach without athletes */
+const COACH_KINDS: LifecycleEmailKind[] = [
+  LifecycleEmailKind.COACH_START,
+  LifecycleEmailKind.COACH_INVITE,
+  LifecycleEmailKind.COACH_QUESTION,
+];
 const ACTIVE_STATUSES: SubscriptionStatus[] = [
   SubscriptionStatus.active,
   SubscriptionStatus.trialing,
@@ -122,6 +135,11 @@ const userSelect = {
   emailRecap: true,
   emailWeekly: true,
   emailNewsConsentAt: true,
+  onboardingRoles: true,
+  coachTeamSize: true,
+  coachCurrentTool: true,
+  migrationHelpRequestedAt: true,
+  onboardingPlatform: true,
   athlete: {
     select: {
       athleteId: true,
@@ -208,26 +226,28 @@ export class LifecycleEmailScheduler {
 
     const facts = await this.loadFacts(
       users.map((user) => user.athlete.athleteId),
+      users
+        .filter((user) => user.onboardingRoles.includes('COACH'))
+        .map((user) => user.userId),
       now,
     );
     const billingEnabled = Boolean(this.config.get('STRIPE_SECRET_KEY'));
 
     let sent = 0;
     for (const user of users) {
-      const next = nextLifecycleEmail(
-        this.stateOf(user, facts, now, billingEnabled),
-      );
+      const state = this.stateOf(user, facts, now, billingEnabled);
+      const next = nextLifecycleEmail(state);
       if (!next) continue;
-      if (await this.send(user, next, signature, now)) sent++;
+      if (await this.send(user, state, next, signature, now)) sent++;
     }
     if (sent > 0) this.logger.log(`Sent ${sent} lifecycle emails`);
     return sent;
   }
 
-  private async loadFacts(athleteIds: number[], now: Date) {
+  private async loadFacts(athleteIds: number[], coachIds: number[], now: Date) {
     const athleteId = { in: athleteIds };
     const previousMonth = monthStart(now, -1);
-    const [activities, planned, races, lastMonth] = await Promise.all([
+    const [activities, planned, races, lastMonth, coached] = await Promise.all([
       this.prisma.event.groupBy({
         by: ['athleteId'],
         where: { athleteId, type: 'ACTIVITY' },
@@ -252,6 +272,15 @@ export class LifecycleEmailScheduler {
         },
         _count: { _all: true },
       }),
+      // A demo athlete is no athlete of theirs; an invitation is no link
+      this.prisma.coachAthlete.groupBy({
+        by: ['userId'],
+        where: {
+          userId: { in: coachIds },
+          athlete: { user: { demoOwnerId: null } },
+        },
+        _count: { _all: true },
+      }),
     ]);
     const byAthlete = (
       rows: { athleteId: number | null; _count: { _all: number } }[],
@@ -261,6 +290,7 @@ export class LifecycleEmailScheduler {
       planned: byAthlete(planned),
       races: byAthlete(races),
       lastMonth: byAthlete(lastMonth),
+      coached: new Map(coached.map((row) => [row.userId, row._count._all])),
       previousMonth: monthKey(previousMonth),
     };
   }
@@ -341,6 +371,21 @@ export class LifecycleEmailScheduler {
             }
           : null,
       supportLetter: this.supportLetterFor(user, date, now, billingEnabled),
+      // Every account holds both roles: what they said at the onboarding
+      // decides, and accounts from before it was kept train
+      trains:
+        user.onboardingRoles.length === 0 ||
+        user.onboardingRoles.includes('ATHLETE'),
+      coach: user.onboardingRoles.includes('COACH')
+        ? {
+            athleteCount: facts.coached.get(user.userId) ?? 0,
+            teamSize: user.coachTeamSize,
+            tool: user.coachCurrentTool,
+            helpRequested: user.migrationHelpRequestedAt !== null,
+          }
+        : null,
+      platform: user.onboardingPlatform,
+      migrationHelp: Boolean(this.migrationHelpEmail()),
       sent: user.lifecycleEmails,
     };
   }
@@ -377,10 +422,20 @@ export class LifecycleEmailScheduler {
   /** Claims the email, then sends it; gives the claim back if sending fails */
   private async send(
     user: Candidate,
+    state: LifecycleState,
     next: NextEmail,
-    signature: string,
+    personalSignature: string,
     now: Date,
   ): Promise<boolean> {
+    const language = user.language as EmailLanguage;
+    // A coach's first emails are signed by the person who answers them, on
+    // an instance whose team helps coaches move; by its team otherwise
+    const coachEmail = COACH_KINDS.includes(next.kind);
+    const team = coachEmail && !state.migrationHelp;
+    const signature = team
+      ? teamSignature(language, this.instanceName())
+      : personalSignature;
+    const replyTo = coachEmail ? this.migrationHelpEmail() : undefined;
     // The API and the worker both run this job: the unique row decides
     const claim = await this.prisma.lifecycleEmail
       .create({
@@ -404,8 +459,14 @@ export class LifecycleEmailScheduler {
     if (!claim) return false;
 
     try {
-      const language = user.language as EmailLanguage;
-      const email = await this.build(user, next, language, signature, now);
+      const email = await this.build(
+        user,
+        state,
+        next,
+        language,
+        signature,
+        now,
+      );
       const list = next.list ?? LIST_OF_KIND[next.kind];
       const token = list
         ? createUnsubscribeToken(
@@ -421,7 +482,8 @@ export class LifecycleEmailScheduler {
         text: email.text,
         kind: `lifecycle_${next.kind}`,
         idempotencyKey: `openathlete-lifecycle-${claim.lifecycleEmailId}`,
-        senderName: this.senderName(signature),
+        senderName: team ? this.instanceName() : this.senderName(signature),
+        ...(replyTo && { replyTo }),
         headers: token
           ? {
               'List-Unsubscribe': `<${this.apiUrl()}/emails/unsubscribe?token=${token}>`,
@@ -450,6 +512,7 @@ export class LifecycleEmailScheduler {
 
   private async build(
     user: Candidate,
+    state: LifecycleState,
     next: NextEmail,
     language: EmailLanguage,
     signature: string,
@@ -661,6 +724,11 @@ export class LifecycleEmailScheduler {
           subscriptionUrl: link(
             `${appUrl}/dashboard/settings?tab=subscription&source=support_letter`,
           ),
+          freeAthletes: FREE_PLAN_MAX_ATHLETES,
+          coachTrialDays: COACH_TRIAL_DAYS,
+          coachesUrl: link(
+            `https://openathlete.org${language === 'EN' ? '' : `/${WEBSITE_LOCALES[language]}`}/coaches`,
+          ),
         });
       }
 
@@ -677,6 +745,33 @@ export class LifecycleEmailScheduler {
         return next.kind === LifecycleEmailKind.SUPPORTER_ONCE_ENDING
           ? buildSupporterOnceEndingEmail(props)
           : buildSupporterOnceEndedEmail(props);
+      }
+
+      case LifecycleEmailKind.COACH_START:
+      case LifecycleEmailKind.COACH_INVITE:
+      case LifecycleEmailKind.COACH_QUESTION: {
+        const options = coachEmailOptions(state);
+        const inviteUrl = link(`${appUrl}/dashboard/coach?open=invite`);
+        const helpUrl = link(`${appUrl}/dashboard/coach?open=help`);
+        if (next.kind === LifecycleEmailKind.COACH_START) {
+          return buildCoachStartEmail({
+            ...base,
+            options,
+            tool: user.coachCurrentTool,
+            inviteUrl,
+            importUrl: link(`${appUrl}/dashboard/migration?from=coach_email`),
+            helpUrl,
+            appUrl,
+          });
+        }
+        return next.kind === LifecycleEmailKind.COACH_INVITE
+          ? buildCoachInviteEmail({
+              ...base,
+              help: options.help,
+              inviteUrl,
+              helpUrl,
+            })
+          : buildCoachQuestionEmail({ ...base, help: options.help, helpUrl });
       }
 
       // Their own schedules: Mondays (WeeklyEmailService), the Coach
@@ -723,9 +818,18 @@ export class LifecycleEmailScheduler {
     };
   }
 
+  /** The inbox of the team that helps coaches move; unset when self-hosted */
+  private migrationHelpEmail(): string | undefined {
+    return this.config.get('MIGRATION_HELP_NOTIFY_EMAIL') || undefined;
+  }
+
+  private instanceName() {
+    return this.config.get('EMAIL_FROM_NAME') || 'OpenAthlete';
+  }
+
   /** The person who signs, then the instance's sender name */
   private senderName(signature: string) {
-    const instance = this.config.get('EMAIL_FROM_NAME') || 'OpenAthlete';
+    const instance = this.instanceName();
     return instance.includes(signature)
       ? instance
       : `${signature} · ${instance}`;

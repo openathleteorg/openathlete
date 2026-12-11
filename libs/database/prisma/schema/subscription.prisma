@@ -14,69 +14,69 @@ model Subscription {
 
   // fields
   /// Subscription plan: FREE or SUPPORTER
-  plan                 SubscriptionPlan
+  plan                       SubscriptionPlan
   /// Billing interval of a Supporter subscription
-  billingInterval      BillingInterval?   @map("billing_interval")
+  billingInterval            BillingInterval?   @map("billing_interval")
   /// Subscription status: active, canceled, past_due, trialing, incomplete, incomplete_expired, or unpaid
-  status               SubscriptionStatus @default(active)
+  status                     SubscriptionStatus @default(active)
   /// Stripe customer ID
-  stripeCustomerId     String?            @unique @map("stripe_customer_id")
+  stripeCustomerId           String?            @unique @map("stripe_customer_id")
   /// Stripe subscription ID
-  stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
+  stripeSubscriptionId       String?            @unique @map("stripe_subscription_id")
   /// Current billing period start date
-  currentPeriodStart   DateTime?          @map("current_period_start")
+  currentPeriodStart         DateTime?          @map("current_period_start")
   /// Current billing period end date
-  currentPeriodEnd     DateTime?          @map("current_period_end")
+  currentPeriodEnd           DateTime?          @map("current_period_end")
   /// Trial end date (if applicable)
-  trialEnd             DateTime?          @map("trial_end")
+  trialEnd                   DateTime?          @map("trial_end")
   /// Whether subscription is set to cancel at period end
-  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  cancelAtPeriodEnd          Boolean            @default(false) @map("cancel_at_period_end")
   /// Store that bills the Supporter subscription; null on the free plan
   provider                   BillingProvider?
   /// App Store originalTransactionId, shared by every renewal of the subscription
-  appleOriginalTransactionId String?          @unique @map("apple_original_transaction_id")
+  appleOriginalTransactionId String?            @unique @map("apple_original_transaction_id")
   /// UUID the iOS app passes to StoreKit as appAccountToken, tying purchases to this user.
   /// The Android app passes the same to Google Play, as the obfuscated account id
-  appleAppAccountToken       String?          @unique @map("apple_app_account_token") @db.Uuid
+  appleAppAccountToken       String?            @unique @map("apple_app_account_token") @db.Uuid
   /// Google Play purchase token of the subscription: what the Android app sends, what
   /// Google's notifications name. A change of plan or a resubscription brings a new one
-  googlePurchaseToken        String?          @unique @map("google_purchase_token")
+  googlePurchaseToken        String?            @unique @map("google_purchase_token")
   /// Google Play order of the latest payment (GPA.…), to find it in the Play Console
-  googleOrderId              String?          @map("google_order_id")
+  googleOrderId              String?            @map("google_order_id")
   /// Price of the subscription's tier, in cents (VAT included); null on the free plan
-  amountCents                Int?             @map("amount_cents")
+  amountCents                Int?               @map("amount_cents")
   /// ISO currency of amountCents, lowercase as Stripe writes it
   currency                   String?
   /// What a promotion code brings the price down to (a personal migration
   /// code); amountCents stays the price the subscription renews at
-  discountAmountCents        Int?             @map("discount_amount_cents")
+  discountAmountCents        Int?               @map("discount_amount_cents")
   /// When that discount stops; null for one that never does
-  discountEndsAt             DateTime?        @map("discount_ends_at")
+  discountEndsAt             DateTime?          @map("discount_ends_at")
   /// Subscribed before the tiered pricing: keeps their price and unlimited
   /// coached athletes until the subscription ends
-  isFounder                  Boolean          @default(false) @map("is_founder")
+  isFounder                  Boolean            @default(false) @map("is_founder")
   /// When the founder's subscription started
-  founderSince               DateTime?        @map("founder_since")
+  founderSince               DateTime?          @map("founder_since")
   /// Subscribed before Coach went on sale, when Supporter gave unlimited coached
   /// athletes and the coach tools: keeps both until the subscription ends
-  legacyCoaching             Boolean          @default(false) @map("legacy_coaching")
+  legacyCoaching             Boolean            @default(false) @map("legacy_coaching")
   /// End of the Coach trial: 30 days of the Coach offer, free, without a card
-  coachTrialEndsAt           DateTime?        @map("coach_trial_ends_at")
+  coachTrialEndsAt           DateTime?          @map("coach_trial_ends_at")
   /// When the trial started: once per account, whatever became of it
-  coachTrialUsedAt           DateTime?        @map("coach_trial_used_at")
+  coachTrialUsedAt           DateTime?          @map("coach_trial_used_at")
   /// When the coach was told of a trial that started on its own (an athlete
   /// joined beyond the free limit); null until then, and before any trial
-  coachTrialSeenAt           DateTime?        @map("coach_trial_seen_at")
+  coachTrialSeenAt           DateTime?          @map("coach_trial_seen_at")
   /// End of the coach tools preview, given once at the first athlete: the
   /// coach tools only, for COACH_TOOLS_PREVIEW_DAYS. Null until then
-  coachToolsPreviewEndsAt    DateTime?        @map("coach_tools_preview_ends_at")
+  coachToolsPreviewEndsAt    DateTime?          @map("coach_tools_preview_ends_at")
   /// The Supporter agreed to appear on the public wall of the transparency page
-  showOnSupporterWall        Boolean          @default(false) @map("show_on_supporter_wall")
+  showOnSupporterWall        Boolean            @default(false) @map("show_on_supporter_wall")
   /// Name shown on that wall instead of the first name; never the full name
-  wallName                   String?          @map("wall_name")
+  wallName                   String?            @map("wall_name")
   /// Shows the Supporter badge to coaches, athletes and club members.
   /// On by default; only an entitled Supporter shows it
-  showSupporterBadge         Boolean          @default(true) @map("show_supporter_badge")
+  showSupporterBadge         Boolean            @default(true) @map("show_supporter_badge")
 
   // relationships
   user   User @relation(fields: [userId], references: [userId])

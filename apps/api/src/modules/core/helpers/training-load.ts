@@ -12,11 +12,15 @@ import {
   TRIMP_COEFFICIENT_Y_FEMALE,
   TRIMP_COEFFICIENT_Y_MALE,
 } from 'src/common/constants/training-formulas.constants';
+import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
 
 /**
- * Training load is bucketed by UTC calendar day: entries are stored at UTC
- * midnight and keyed by `YYYY-MM-DD`. Every helper below works on UTC date
- * parts so results do not depend on the server timezone.
+ * Training load is bucketed by calendar day: entries are stored at midnight
+ * (UTC midnight, as a @db.Date value) and keyed by `YYYY-MM-DD`. The day an
+ * activity belongs to is resolved in the athlete's timezone when their user
+ * has one set (UTC otherwise), so a late-evening session lands on the
+ * athlete's local day instead of the next UTC day. Every helper below works
+ * on date parts so results do not depend on the server timezone.
  */
 
 export type TrimpGender = 'male' | 'female';
@@ -29,6 +33,31 @@ export interface TrimpResult {
 
 export function toUtcDateKey(date: Date): string {
   return date.toISOString().split('T')[0];
+}
+
+/**
+ * Calendar day (`YYYY-MM-DD`) an instant falls on in `timeZone`, or in UTC
+ * when no zone is given or it is not a valid IANA name — the day a training
+ * load entry belongs to. Built on the shared zoned-clock utilities so the
+ * "activity day = local day" convention matches the rest of the API (and
+ * keeps the formatter cache).
+ */
+export function toZonedDateKey(date: Date, timeZone?: string | null): string {
+  return zonedClock(date, validTimeZone(timeZone)).date;
+}
+
+/**
+ * UTC midnight of the calendar day `date` falls on in `timeZone` — the shape
+ * `TrainingLoadEntry.date` is stored in (@db.Date, no time component).
+ * Named apart from common/utils `startOfZonedDay` (date-key string in, local
+ * midnight instant out) to avoid two same-named helpers with different
+ * contracts.
+ */
+export function activityDayStart(date: Date, timeZone?: string | null): Date {
+  const [year, month, day] = toZonedDateKey(date, timeZone)
+    .split('-')
+    .map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
 }
 
 export function startOfUtcDay(date: Date): Date {

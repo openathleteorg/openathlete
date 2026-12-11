@@ -78,6 +78,7 @@ export const routes = {
     ) => `/event/${eventId}/related-activity/${activityId}`,
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
+    sessionDone: (eventId: Event['eventId']) => `/event/${eventId}/done`,
     getMyIcalCalendarSecret: '/event/ical/secret',
     getUnvalidatedSessions: (
       athleteId: number,
@@ -244,6 +245,22 @@ export const routes = {
     load: '/statistics/load',
   },
   yearReview: '/year-review',
+  bulkMeasures: {
+    save: '/metric/bulk',
+    undo: (batchId: number) => `/metric/bulk/${batchId}/undo`,
+    latest: '/metric/bulk/latest',
+  },
+  customMetric: {
+    list: '/coach/custom-metrics',
+    one: (customMetricId: number) => `/coach/custom-metrics/${customMetricId}`,
+    value: (customMetricId: number, athleteId: number) =>
+      `/coach/custom-metrics/${customMetricId}/athletes/${athleteId}/values`,
+    own: '/athlete/custom-metrics',
+    ownValue: (customMetricId: number) =>
+      `/athlete/custom-metrics/${customMetricId}/values`,
+    ownValueOn: (customMetricId: number, date: string) =>
+      `/athlete/custom-metrics/${customMetricId}/values/${date}`,
+  },
   coach: {
     dashboard: (start?: string, end?: string, compare?: boolean) => {
       const params = new URLSearchParams();
@@ -260,6 +277,14 @@ export const routes = {
     calendarExport: (athleteId: number) =>
       `/coach/athletes/${athleteId}/calendar-export`,
     demoAthlete: '/coach/demo-athlete',
+    gettingStarted: '/coach/getting-started',
+    gettingStartedSkip: '/coach/getting-started/skip',
+    staffReport: (week?: string) =>
+      week ? `/coach/report?week=${week}` : '/coach/report',
+    monitoring: (athleteId: number, from: string, to: string) =>
+      `/coach/athletes/${athleteId}/monitoring?from=${from}&to=${to}`,
+    acknowledgeReadiness: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/monitoring/acknowledge`,
     getPendingInvitations: '/coach/invitations/pending',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,
@@ -414,6 +439,7 @@ export const routes = {
       `/migration/imports/${migrationImportId}/confirm`,
     undo: (migrationImportId: number) =>
       `/migration/imports/${migrationImportId}/undo`,
+    help: '/migration/help',
   },
   seoPlan: {
     create: '/seo-plan',

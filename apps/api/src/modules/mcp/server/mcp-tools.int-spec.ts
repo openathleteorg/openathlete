@@ -1,9 +1,11 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
+  ApiEnvSchemaType,
   EXERCISE_SIDE,
   McpScope,
   WORKOUT_DURATION_TYPE,
@@ -37,7 +39,12 @@ import { TrainingZoneService } from 'src/modules/core/services/training-zone.ser
 import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
 import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
 import { MessageService } from 'src/modules/messages/services/message.service';
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
+import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
+import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { McpClientCategory } from '../auth/client-category';
 import { McpServerFactory } from './mcp-server.factory';
@@ -61,6 +68,28 @@ type ToolResult = {
   content: { type: string; text: string }[];
   structuredContent?: Record<string, unknown>;
 };
+
+/** A recorded activity: an ACTIVITY event with its one activity row */
+function activityData(name: string, externalId: string) {
+  return {
+    athleteId: DELETED_ATHLETE_ID,
+    name,
+    startDate: new Date('2026-12-01T07:00:00.000Z'),
+    endDate: new Date('2026-12-01T08:00:00.000Z'),
+    type: 'ACTIVITY' as const,
+    activity: {
+      create: {
+        sport: 'CYCLING' as const,
+        distance: 30_000,
+        elevationGain: 250,
+        movingTime: 3600,
+        averageSpeed: 8.3,
+        maxSpeed: 12.5,
+        externalId,
+      },
+    },
+  };
+}
 
 describe('MCP tools (PostgreSQL)', () => {
   let prisma: PrismaService;
@@ -107,11 +136,24 @@ describe('MCP tools (PostgreSQL)', () => {
         new TrainingLoadService(prisma, abilities),
       ),
       new CustomExerciseService(prisma),
-      new CoachService(prisma, new TrainingLoadService(prisma, abilities)),
+      new CoachService(
+        prisma,
+        new TrainingLoadService(prisma, abilities),
+        new MonitoringService(
+          prisma,
+          new CustomMetricService(prisma, {} as FeatureAccessService),
+        ),
+        new MonitoringEpisodeService(prisma, {
+          sendPushNotification: () => Promise.resolve(true),
+        } as unknown as PushNotificationService),
+      ),
       new CoachNoteService(prisma),
       new EventCommentService(prisma, abilities, messages),
       threads,
       messages,
+      new ConfigService({
+        JWT_SECRET_KEY: 'in...32ch',
+      }) as unknown as ConfigService<ApiEnvSchemaType, true>,
     );
   });
 
@@ -178,6 +220,7 @@ describe('MCP tools (PostgreSQL)', () => {
       expect.arrayContaining([
         'plan_sessions',
         'delete_sessions',
+        'delete_activity',
         'create_period',
       ]),
     );
@@ -193,6 +236,7 @@ describe('MCP tools (PostgreSQL)', () => {
           'copy_sessions_to_athletes',
           'repeat_session',
           'delete_sessions',
+          'delete_activity',
           'create_period',
           'update_period',
           'delete_period',
@@ -205,6 +249,161 @@ describe('MCP tools (PostgreSQL)', () => {
       // ChatGPT's app review requires every tool to say whether it destroys data
       expect(typeof tool.annotations?.destructiveHint).toBe('boolean');
     }
+  });
+
+  it('deletes recorded activities only after a matching confirm token', async () => {
+    const { call } = await connect(athlete);
+    const event = await prisma.event.create({
+      data: activityData('Morning ride', 'mcp-int-spec-activity'),
+    });
+
+    // The preview names what would go, and deletes nothing
+    const preview = data<{
+      status: string;
+      activities: {
+        name: string;
+        sport: string;
+        distanceKm: number;
+        movingMinutes: number;
+      }[];
+      alsoDeleted: string[];
+      confirmToken: string;
+    }>(await call('delete_activity', { eventIds: [event.eventId] }));
+    expect(preview.status).toBe('preview');
+    expect(preview.activities[0]).toMatchObject({
+      name: 'Morning ride',
+      sport: 'CYCLING',
+      distanceKm: 30,
+      movingMinutes: 60,
+    });
+    expect(preview.alsoDeleted).toContain('its records');
+    expect(
+      await prisma.event.findUnique({ where: { eventId: event.eventId } }),
+    ).not.toBeNull();
+
+    // The token, with the same ids, deletes the activity
+    const deleted = data<{
+      status: string;
+      deleted: number[];
+      failed: { eventId: number }[];
+    }>(
+      await call('delete_activity', {
+        eventIds: [event.eventId],
+        confirmToken: preview.confirmToken,
+      }),
+    );
+    expect(deleted).toEqual({
+      status: 'deleted',
+      deleted: [event.eventId],
+      failed: [],
+    });
+    expect(
+      await prisma.event.findUnique({ where: { eventId: event.eventId } }),
+    ).toBeNull();
+  });
+
+  it('refuses a confirm token used with different ids', async () => {
+    const { call } = await connect(athlete);
+    const first = await prisma.event.create({
+      data: activityData('Ride A', 'mcp-int-spec-a'),
+    });
+    const second = await prisma.event.create({
+      data: activityData('Ride B', 'mcp-int-spec-b'),
+    });
+
+    const preview = data<{ confirmToken: string }>(
+      await call('delete_activity', { eventIds: [first.eventId] }),
+    );
+    expect(
+      errorOf(
+        await call('delete_activity', {
+          eventIds: [first.eventId, second.eventId],
+          confirmToken: preview.confirmToken,
+        }),
+      ),
+    ).toMatch(/Confirmation token/);
+    expect(
+      await prisma.event.count({
+        where: { eventId: { in: [first.eventId, second.eventId] } },
+      }),
+    ).toBe(2);
+  });
+
+  it('confirms a full batch whose token outgrows the old 500-character cap', async () => {
+    const { call } = await connect(athlete);
+    // 50 seven-digit ids: the sealed token runs past 500 characters, so the
+    // input schema must not cap confirmToken below what the tool itself
+    // issues, or the confirm step of a full batch could never pass
+    const ids = Array.from({ length: 50 }, (_, i) => 9_000_001 + i);
+    await prisma.event.createMany({
+      data: ids.map((eventId) => ({
+        eventId,
+        athleteId: DELETED_ATHLETE_ID,
+        name: `Bulk ride ${eventId}`,
+        startDate: new Date('2026-12-02T07:00:00.000Z'),
+        endDate: new Date('2026-12-02T08:00:00.000Z'),
+        type: 'ACTIVITY' as const,
+      })),
+    });
+
+    const preview = data<{ confirmToken: string }>(
+      await call('delete_activity', { eventIds: ids }),
+    );
+    expect(preview.confirmToken.length).toBeGreaterThan(500);
+
+    const deleted = data<{ deleted: number[]; failed: { eventId: number }[] }>(
+      await call('delete_activity', {
+        eventIds: ids,
+        confirmToken: preview.confirmToken,
+      }),
+    );
+    expect(deleted.deleted).toHaveLength(50);
+    expect(deleted.failed).toHaveLength(0);
+  });
+
+  it('refuses planned sessions and points at delete_sessions', async () => {
+    const { call } = await connect(athlete);
+    const session = await prisma.event.create({
+      data: {
+        athleteId: DELETED_ATHLETE_ID,
+        name: 'Intervals',
+        startDate: new Date('2026-12-03T17:00:00.000Z'),
+        endDate: new Date('2026-12-03T18:00:00.000Z'),
+        type: 'TRAINING',
+      },
+    });
+    expect(
+      errorOf(await call('delete_activity', { eventIds: [session.eventId] })),
+    ).toMatch(/delete_sessions/);
+  });
+
+  it('refuses a coach deleting an athlete recorded activity', async () => {
+    const coach = {
+      userId: COACH_USER_ID,
+      email: 'coach@example.com',
+      athlete: { athleteId: COACH_ATHLETE_ID },
+      coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+    } as AuthUser;
+    const { call } = await connect(coach);
+    const event = await prisma.event.create({
+      data: activityData('Coached ride', 'mcp-int-spec-coached'),
+    });
+
+    // CASL lets a coach manage an athlete's events; recorded activities are
+    // the athlete's history, so the tool refuses the coach explicitly
+    expect(
+      errorOf(await call('delete_activity', { eventIds: [event.eventId] })),
+    ).toMatch(/not one of your own/);
+    expect(
+      await prisma.event.findUnique({ where: { eventId: event.eventId } }),
+    ).not.toBeNull();
+  });
+
+  it('keeps delete_activity away from the health-free client', async () => {
+    const { client } = await connect(athlete, ['read', 'write'], 'chatgpt');
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(names).not.toContain('delete_activity');
+    expect(names).toContain('delete_sessions');
   });
 
   it('plans sessions at local times, with their structured workouts', async () => {
@@ -417,6 +616,50 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(message).toContain('sessions[2]: sport is required');
     expect(message).toContain('Nothing was saved');
     expect(await prisma.event.count()).toBe(before);
+  });
+
+  it("reads a coach's own custom measures, never another coach's", async () => {
+    const measure = (coachUserId: number, name: string, value: number) =>
+      prisma.customMetric.create({
+        data: {
+          coachUserId,
+          name,
+          unit: 'cm',
+          direction: 'UP',
+          values: {
+            create: {
+              athleteId: DELETED_ATHLETE_ID,
+              date: new Date('2026-10-01'),
+              value,
+            },
+          },
+        },
+      });
+    await measure(COACH_USER_ID, 'CMJ', 41.5);
+    await measure(DELETED_USER_ID, 'Grip', 50);
+    const { call } = await connect({
+      userId: COACH_USER_ID,
+      email: 'coach@example.com',
+      athlete: { athleteId: COACH_ATHLETE_ID },
+      coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+    } as AuthUser);
+
+    const read = data<{ measures: unknown[] }>(
+      await call('get_custom_metrics', {
+        athleteId: DELETED_ATHLETE_ID,
+        from: '2026-09-01',
+        to: '2026-10-05',
+      }),
+    );
+    expect(read.measures).toEqual([
+      {
+        name: 'CMJ',
+        unit: 'cm',
+        direction: 'UP',
+        coach: expect.any(String),
+        values: [{ date: '2026-10-01', value: 41.5 }],
+      },
+    ]);
   });
 
   it("works on a coached athlete's calendar, never on a stranger's", async () => {
@@ -1309,7 +1552,7 @@ describe('MCP tools (PostgreSQL)', () => {
         data: {
           athleteId: DELETED_ATHLETE_ID,
           location: 'Left knee',
-          painScore: 6,
+          painScore: 0.6,
           context: 'Pain on descents',
           status: 'STABLE',
         },
@@ -1342,6 +1585,9 @@ describe('MCP tools (PostgreSQL)', () => {
         'get_questionnaire_answers',
       );
       expect(tools.map((tool) => tool.name)).not.toContain('get_messages');
+      expect(tools.map((tool) => tool.name)).not.toContain(
+        'get_custom_metrics',
+      );
       for (const tool of tools) {
         expect([tool.name, JSON.stringify(tool)]).not.toEqual([
           tool.name,
@@ -1451,7 +1697,7 @@ describe('MCP tools (PostgreSQL)', () => {
       data: {
         athleteId: COACH_ATHLETE_ID,
         location: 'Right knee',
-        painScore: 5,
+        painScore: 0.5,
         context: 'Running',
         status: 'STABLE',
       },

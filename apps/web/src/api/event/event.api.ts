@@ -11,6 +11,7 @@ import {
   EventNormalizationFactorDto,
   EventSearchResult,
   GetEventWeatherResponseDto,
+  MarkSessionDoneDto,
   PlanForAthletesDto,
   PlanForAthletesPreviewDto,
   PlanForAthletesResultDto,
@@ -212,6 +213,17 @@ export class EventAPI {
 
   static async unsetRelatedActivity(eventId: Event['eventId']): Promise<void> {
     await client.delete(routes.event.unsetRelatedActivity(eventId));
+  }
+
+  static async markSessionDone({
+    eventId,
+    ...dto
+  }: MarkSessionDoneDto & { eventId: Event['eventId'] }): Promise<void> {
+    await client.put(routes.event.sessionDone(eventId), dto);
+  }
+
+  static async unmarkSessionDone(eventId: Event['eventId']): Promise<void> {
+    await client.delete(routes.event.sessionDone(eventId));
   }
 
   static async getMyIcalCalendarSecret(): Promise<string> {
