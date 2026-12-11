@@ -16,6 +16,7 @@ export const ACQUISITION_SOURCES = [
   'COACH_OR_FRIEND',
   'DISCORD',
   'YOUTUBE',
+  'INSTAGRAM',
   'OTHER',
 ] as const;
 

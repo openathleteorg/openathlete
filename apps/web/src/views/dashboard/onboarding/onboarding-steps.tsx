@@ -672,6 +672,7 @@ const SOURCE_LABELS: Record<AcquisitionSource, () => string> = {
   COACH_OR_FRIEND: m.onboarding_acquisition_coach_or_friend,
   DISCORD: m.onboarding_acquisition_discord,
   YOUTUBE: m.onboarding_acquisition_youtube,
+  INSTAGRAM: m.onboarding_acquisition_instagram,
   OTHER: m.onboarding_acquisition_other,
 };
 
