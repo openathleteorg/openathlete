@@ -88,7 +88,7 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
         ({
           HASH_PEPPER: 'test-pepper-at-least-32-characters-long',
           APP_URL: 'http://localhost',
-          SIGNUP_NOTIFICATION_EMAIL: 'team@example.org',
+          MIGRATION_HELP_NOTIFY_EMAIL: 'team@example.org',
         })[key],
     };
     service = new UserService(

@@ -712,10 +712,11 @@ export class UserService {
       select: { timeZone: true, email: true, firstName: true },
     });
 
-    // Few enough for the team to write to each coach who brings athletes.
-    // Opt-in: a self-hosted instance must not tell anyone about its users
+    // Few enough for the team to write to each coach who brings athletes; the
+    // inbox that takes their migration requests. Opt-in: a self-hosted
+    // instance must not tell anyone about its users
     const notificationEmail = this.configService.get(
-      'SIGNUP_NOTIFICATION_EMAIL',
+      'MIGRATION_HELP_NOTIFY_EMAIL',
     );
     const teamSize = data.coachTeamSize;
     if (
