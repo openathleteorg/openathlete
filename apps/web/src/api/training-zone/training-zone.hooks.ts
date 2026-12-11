@@ -16,7 +16,7 @@ export const useGetTrainingZones = (
   athleteId: number,
   opt?: QueryOptions<
     Awaited<ReturnType<typeof TrainingZoneAPI.getAllForAthlete>>
-  >,
+  > & { enabled?: boolean },
 ) =>
   useQuery({
     ...opt,
