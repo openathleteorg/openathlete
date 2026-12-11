@@ -54,6 +54,9 @@ function setup({
         updates.push(data);
         return current;
       }),
+      findMany: jest.fn(async () => [] as unknown[]),
+      // The first container to claim a reminder sends it
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
     user: {
       findUniqueOrThrow: jest.fn(async () => ({
@@ -91,7 +94,7 @@ function setup({
     emitter.emit.mock.calls
       .filter(([slug]) => slug === SendEmailEvent.SLUG)
       .map(([, event]) => (event as SendEmailEvent<never>).payload);
-  return { service, updates, emails };
+  return { service, updates, emails, prisma };
 }
 
 describe('MigrationService review', () => {
@@ -165,5 +168,38 @@ describe('MigrationService review', () => {
     const selfHosted = setup({ team: '', unreadableCount: 2 });
     await selfHosted.service.analyze(7);
     expect(selfHosted.emails()).toEqual([]);
+  });
+});
+
+describe('MigrationService reminders', () => {
+  it('reminds each user once of imports they never confirmed', async () => {
+    const { service, emails, prisma } = setup({ team: '' });
+    const ready = { status: MigrationStatus.READY, source: 'STRAVA' };
+    prisma.migrationImport.findMany.mockResolvedValueOnce([
+      { ...ready, migrationImportId: 21, userId: 1 },
+      { ...ready, migrationImportId: 20, userId: 1 },
+      { ...ready, migrationImportId: 9, userId: 2 },
+    ]);
+    prisma.migrationImport.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 })
+      // Claimed by another container meanwhile
+      .mockResolvedValueOnce({ count: 0 });
+
+    expect(await service.remindUnconfirmed()).toBe(1);
+    // Every import is marked, so none is reminded again
+    expect(prisma.migrationImport.updateMany).toHaveBeenCalledTimes(3);
+    // Sent on a self-hosted instance too: no team needed to confirm
+    expect(emails()).toEqual([
+      expect.objectContaining({
+        type: 'migration-review',
+        replyTo: undefined,
+        params: expect.objectContaining({
+          stage: 'waiting',
+          source: 'Strava',
+          url: 'https://app.example.org/dashboard/migration?import=21',
+        }),
+      }),
+    ]);
   });
 });

@@ -16,7 +16,12 @@ describe('migration review emails', () => {
     expect(named.text).toContain('/dashboard/migration?import=7');
 
     for (const language of emailLanguageSchema.options) {
-      for (const stage of ['received', 'assisted', 'ready'] as const) {
+      for (const stage of [
+        'received',
+        'assisted',
+        'ready',
+        'waiting',
+      ] as const) {
         const { text } = buildMigrationReviewEmail({
           stage,
           source: null,

@@ -15,6 +15,8 @@ interface Translation {
   /** The user handed it to the team themselves */
   assisted: Stage;
   ready: Stage;
+  /** Read days ago, never confirmed */
+  waiting: Stage;
   button: string;
   reply: string;
 }
@@ -36,6 +38,11 @@ const translations: Record<EmailLanguage, Translation> = {
       body: (source) =>
         `Hemos adaptado la importación a ${source ? `tu exportación de ${source}` : 'tu exportación'}. Revisa lo que se va a importar y confírmalo.`,
     },
+    waiting: {
+      title: 'Tu importación te espera',
+      body: (source) =>
+        `${source ? `Tu exportación de ${source}` : 'Tu exportación'} ya está leída. Solo queda revisar lo que se va a importar y confirmarlo: no se importa nada sin ti. Sin confirmación, tus archivos se eliminarán dentro de unas semanas.`,
+    },
     button: 'Ver la importación',
     reply: '¿Una pregunta o un detalle que contarnos? Responde a este correo.',
   },
@@ -54,6 +61,11 @@ const translations: Record<EmailLanguage, Translation> = {
       title: 'Votre import est prêt',
       body: (source) =>
         `Nous avons adapté l’import à ${source ? `votre export ${source}` : 'votre export'}. Vérifiez ce qui sera importé, puis confirmez.`,
+    },
+    waiting: {
+      title: 'Votre import vous attend',
+      body: (source) =>
+        `${source ? `Votre export ${source}` : 'Votre export'} est lu. Il ne reste qu’à vérifier ce qui sera importé, puis confirmer : rien n’est importé sans vous. Sans confirmation, vos fichiers seront supprimés d’ici quelques semaines.`,
     },
     button: 'Voir l’import',
     reply: 'Une question, un détail à nous dire ? Répondez à cet e-mail.',
@@ -74,6 +86,11 @@ const translations: Record<EmailLanguage, Translation> = {
       body: (source) =>
         `We adapted the import to ${source ? `your ${source} export` : 'your export'}. Check what will be imported, then confirm.`,
     },
+    waiting: {
+      title: 'Your import is waiting for you',
+      body: (source) =>
+        `${source ? `Your ${source} export` : 'Your export'} has been read. All that is left is to check what will be imported and confirm: nothing is imported without you. Without a confirmation, your files are deleted in a few weeks.`,
+    },
     button: 'See the import',
     reply: 'A question, or something to tell us? Reply to this email.',
   },
@@ -92,6 +109,11 @@ const translations: Record<EmailLanguage, Translation> = {
       title: 'La tua importazione è pronta',
       body: (source) =>
         `Abbiamo adattato l’importazione alla ${source ? `tua esportazione da ${source}` : 'tua esportazione'}. Controlla cosa verrà importato, poi conferma.`,
+    },
+    waiting: {
+      title: 'La tua importazione ti aspetta',
+      body: (source) =>
+        `${source ? `La tua esportazione di ${source}` : 'La tua esportazione'} è stata letta. Resta solo da controllare cosa verrà importato e confermare: non importiamo nulla senza di te. Senza conferma, i tuoi file verranno eliminati tra qualche settimana.`,
     },
     button: 'Vedi l’importazione',
     reply: 'Una domanda o un dettaglio da dirci? Rispondi a questa email.',
@@ -112,6 +134,11 @@ const translations: Record<EmailLanguage, Translation> = {
       body: (source) =>
         `Adaptamos a importação à ${source ? `sua exportação do ${source}` : 'sua exportação'}. Confira o que será importado e confirme.`,
     },
+    waiting: {
+      title: 'Sua importação está esperando por você',
+      body: (source) =>
+        `${source ? `Sua exportação do ${source}` : 'Sua exportação'} já foi lida. Só falta conferir o que será importado e confirmar: nada é importado sem você. Sem confirmação, seus arquivos serão apagados em algumas semanas.`,
+    },
     button: 'Ver a importação',
     reply: 'Alguma dúvida ou detalhe para nos contar? Responda a este e-mail.',
   },
@@ -130,6 +157,11 @@ const translations: Record<EmailLanguage, Translation> = {
       title: 'Dein Import ist bereit',
       body: (source) =>
         `Wir haben den Import an ${source ? `deinen ${source}-Export` : 'deinen Export'} angepasst. Prüfe, was importiert wird, und bestätige.`,
+    },
+    waiting: {
+      title: 'Dein Import wartet auf dich',
+      body: (source) =>
+        `${source ? `Dein ${source}-Export` : 'Dein Export'} ist gelesen. Du musst nur noch prüfen, was importiert wird, und bestätigen: Ohne dich wird nichts importiert. Ohne Bestätigung werden deine Dateien in einigen Wochen gelöscht.`,
     },
     button: 'Import ansehen',
     reply: 'Eine Frage oder ein Detail für uns? Antworte auf diese E-Mail.',
@@ -150,6 +182,11 @@ const translations: Record<EmailLanguage, Translation> = {
       body: (source) =>
         `Dostosowaliśmy import do ${source ? `Twojego eksportu z ${source}` : 'Twojego eksportu'}. Sprawdź, co zostanie zaimportowane, i potwierdź.`,
     },
+    waiting: {
+      title: 'Twój import czeka na Ciebie',
+      body: (source) =>
+        `${source ? `Twój eksport z ${source}` : 'Twój eksport'} jest już odczytany. Zostało tylko sprawdzić, co zostanie zaimportowane, i potwierdzić: bez Ciebie nic nie importujemy. Bez potwierdzenia Twoje pliki zostaną usunięte za kilka tygodni.`,
+    },
     button: 'Zobacz import',
     reply: 'Masz pytanie albo coś do dodania? Odpowiedz na tę wiadomość.',
   },
@@ -168,6 +205,11 @@ const translations: Record<EmailLanguage, Translation> = {
       title: 'Je import is klaar',
       body: (source) =>
         `We hebben de import aangepast aan ${source ? `je ${source}-export` : 'je export'}. Controleer wat er geïmporteerd wordt en bevestig.`,
+    },
+    waiting: {
+      title: 'Je import wacht op je',
+      body: (source) =>
+        `${source ? `Je ${source}-export` : 'Je export'} is gelezen. Je hoeft alleen nog te controleren wat er geïmporteerd wordt en te bevestigen: zonder jou wordt niets geïmporteerd. Zonder bevestiging worden je bestanden over een paar weken verwijderd.`,
     },
     button: 'Import bekijken',
     reply: 'Een vraag of iets om ons te vertellen? Beantwoord deze e-mail.',

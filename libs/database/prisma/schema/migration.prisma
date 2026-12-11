@@ -69,6 +69,8 @@ model MigrationImport {
   /// When it first went to review. Cleared, with an email to the user, once
   /// a maintainer's rerun has read it
   reviewSince       DateTime?       @map("review_since")
+  /// When the user was reminded of an import read but never confirmed
+  remindedAt        DateTime?       @map("reminded_at")
 
   /// Who uploaded: the athlete, or their coach
   user      User            @relation(fields: [userId], references: [userId], onDelete: Cascade)

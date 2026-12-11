@@ -281,8 +281,11 @@ export const emailLibrary = {
   'migration-review': {
     defaultSubject: emailSubjects['migration-review'],
     props: {} as {
-      /** It reached the team, the user handed it over, or it is ready */
-      stage: 'received' | 'assisted' | 'ready';
+      /**
+       * It reached the team, the user handed it over, it is ready after the
+       * team's work, or it was read days ago and waits for the user
+       */
+      stage: 'received' | 'assisted' | 'ready' | 'waiting';
       /** The platform's name; null for files of any tool */
       source: string | null;
       url: string;
