@@ -36,6 +36,8 @@ import { TargetChip } from './step-row';
 import { STEP_TONE } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
+import { toggleZoneTarget } from './zone-type';
+import { ZoneTypeSwitch } from './zone-type-switch';
 
 const TYPES = [
   WORKOUT_STEP_TYPE.WARMUP,
@@ -495,24 +497,9 @@ function IntensitySection({
     .map((target, index) => ({ target, index }))
     .filter(({ target }) => target !== activeZone);
 
-  const toggleZone = (id: number) => {
-    const rest = targets.filter(
-      (target) =>
-        target !== activeZone && target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
-    );
-    update({
-      targets:
-        activeZone?.targetValue === id
-          ? rest
-          : [
-              { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id },
-              ...rest,
-            ],
-    });
-  };
-
   return (
     <div className="space-y-2">
+      <ZoneTypeSwitch env={env} />
       {zones.length > 0 && (
         <div
           className="grid gap-1"
@@ -528,7 +515,9 @@ function IntensitySection({
                 type="button"
                 aria-pressed={active}
                 title={zone.name}
-                onClick={() => toggleZone(zone.id)}
+                onClick={() =>
+                  update({ targets: toggleZoneTarget(targets, zone.id) })
+                }
                 className={cn(
                   'flex h-11 flex-col items-center justify-center gap-1 rounded-md border text-xs font-semibold transition-colors hover:bg-accent',
                   active && 'border-foreground bg-accent ring-2 ring-ring/30',

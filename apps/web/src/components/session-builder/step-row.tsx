@@ -58,6 +58,7 @@ import { type TargetLabel, describeTarget } from './step-format';
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
+import { ZoneTypeSwitch } from './zone-type-switch';
 
 const EDITABLE_TYPES = [
   WORKOUT_STEP_TYPE.WARMUP,
@@ -263,6 +264,7 @@ function TargetEditor({
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-3" align="start">
+        <ZoneTypeSwitch env={env} className="mb-2" />
         {zones.length > 0 && (
           <div className="mb-3 grid grid-cols-5 gap-1">
             {zones.map((zone) => (
