@@ -245,6 +245,11 @@ export const routes = {
     load: '/statistics/load',
   },
   yearReview: '/year-review',
+  bulkMeasures: {
+    save: '/metric/bulk',
+    undo: (batchId: number) => `/metric/bulk/${batchId}/undo`,
+    latest: '/metric/bulk/latest',
+  },
   customMetric: {
     list: '/coach/custom-metrics',
     one: (customMetricId: number) => `/coach/custom-metrics/${customMetricId}`,

@@ -80,6 +80,7 @@ import {
   MessageCircle,
   NotebookPen,
   Ruler,
+  TableProperties,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -441,6 +442,7 @@ export function CoachDashboardView() {
   const compareTool = useFeature(Feature.COACH_COMPARE);
   const readinessTool = useFeature(Feature.COACH_READINESS);
   const customTool = useFeature(Feature.CUSTOM_METRICS);
+  const bulkTool = useFeature(Feature.COACH_BULK_MEASURES);
   const paywall = useFeaturePaywall();
   const { data, isLoading } = useCoachDashboardQuery(
     start,
@@ -614,6 +616,26 @@ export function CoachDashboardView() {
             >
               <Ruler className="h-4 w-4" />
               {m.custom_metrics_button()}
+            </Button>
+          )}
+          {bulkTool.locked ? (
+            <Button
+              variant="outline"
+              data-bulk-measures-button
+              onClick={() =>
+                paywall.open(Feature.COACH_BULK_MEASURES, 'coach_dashboard')
+              }
+            >
+              <TableProperties className="h-4 w-4" />
+              {m.bulk_button()}
+              <ButtonLock />
+            </Button>
+          ) : bulkTool.hidden ? null : (
+            <Button variant="outline" asChild data-bulk-measures-button>
+              <Link to={getPath(['dashboard', 'coachMeasures'])}>
+                <TableProperties className="h-4 w-4" />
+                {m.bulk_button()}
+              </Link>
             </Button>
           )}
           <Button variant="outline" asChild>

@@ -47,6 +47,8 @@ export const paths: Paths = {
     root: ROOTS.DASHBOARD,
     onboarding: `${ROOTS.DASHBOARD}/onboarding`,
     coach: `${ROOTS.DASHBOARD}/coach`,
+    // A session's measurements for a whole squad
+    coachMeasures: `${ROOTS.DASHBOARD}/coach/measures`,
     // The first tab of the app on a phone
     today: `${ROOTS.DASHBOARD}/today`,
     calendar: {
