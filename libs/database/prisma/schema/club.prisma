@@ -213,18 +213,19 @@ model ClubSession {
   canceledDates   DateTime[] @map("canceled_dates") @db.Date
 
   // relationships
-  club        Club                    @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
-  clubId      Int                     @map("club_id")
+  club          Club                      @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
+  clubId        Int                       @map("club_id")
   /// Its athletes only; null for all the club's athletes
-  group       AthleteGroup?           @relation(fields: [groupId], references: [athleteGroupId], onDelete: SetNull)
-  groupId     Int?                    @map("group_id")
+  group         AthleteGroup?             @relation(fields: [groupId], references: [athleteGroupId], onDelete: SetNull)
+  groupId       Int?                      @map("group_id")
   /// The structured session from the club's library, if any
-  template    EventTemplate?          @relation(fields: [templateId], references: [eventTemplateId], onDelete: SetNull)
-  templateId  Int?                    @map("template_id")
-  createdBy   User?                   @relation(fields: [createdById], references: [userId], onDelete: SetNull)
-  createdById Int?                    @map("created_by_id")
-  events      Event[]
-  attendance  ClubSessionAttendance[]
+  template      EventTemplate?            @relation(fields: [templateId], references: [eventTemplateId], onDelete: SetNull)
+  templateId    Int?                      @map("template_id")
+  createdBy     User?                     @relation(fields: [createdById], references: [userId], onDelete: SetNull)
+  createdById   Int?                      @map("created_by_id")
+  events        Event[]
+  attendance    ClubSessionAttendance[]
+  targetNotices ClubSessionTargetNotice[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -252,4 +253,29 @@ model ClubSessionAttendance {
   @@id([clubSessionId, date, userId])
   @@index([userId])
   @@map("club_session_attendance")
+}
+
+/// The coach was told the hourly job leaves an athlete out of a session, as
+/// the athlete lacks a zone or metric its workout uses. One row per state of
+/// what they lack, so a change or a new lapse after a fix is told again.
+model ClubSessionTargetNotice {
+  // primary key
+  clubSessionTargetNoticeId Int @id @default(autoincrement()) @map("club_session_target_notice_id")
+
+  // fields
+  /// What the athlete lacks, as sorted missing-target keys
+  stateKey String @map("state_key")
+
+  // relationships
+  session       ClubSession @relation(fields: [clubSessionId], references: [clubSessionId], onDelete: Cascade)
+  clubSessionId Int         @map("club_session_id")
+  athlete       Athlete     @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId     Int         @map("athlete_id")
+
+  // timestamps
+  sentAt DateTime @default(now()) @map("sent_at")
+
+  @@unique([clubSessionId, athleteId, stateKey])
+  @@index([athleteId])
+  @@map("club_session_target_notice")
 }

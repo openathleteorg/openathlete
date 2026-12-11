@@ -313,6 +313,8 @@ export class AccountDeletionService {
     await tx.coachAthlete.deleteMany({ where: ofAthlete });
     // Training weeks cascade from cycles; cycles only lose the athlete
     await tx.cycle.deleteMany({ where: ofAthlete });
+    // Cascades too; the coach was told this athlete lacked a target
+    await tx.clubSessionTargetNotice.deleteMany({ where: ofAthlete });
     // Metrics, availability, training plans and load calculations cascade
   }
 
