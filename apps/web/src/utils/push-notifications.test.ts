@@ -88,4 +88,16 @@ describe('push notifications', () => {
     expect(pushTapPath({ type: 'monitoring_alert' })).toBe(null);
     expect(pushTapPath(undefined)).toBe(null);
   });
+
+  it('opens the club whose session skipped members', async () => {
+    const { pushTapPath } = await import('./push-notifications');
+    expect(
+      pushTapPath({
+        type: 'club_session_skipped',
+        clubSessionId: '9',
+        clubId: '7',
+      }),
+    ).toBe('/dashboard/settings?tab=clubs&club=7');
+    expect(pushTapPath({ type: 'club_session_skipped' })).toBe(null);
+  });
 });
