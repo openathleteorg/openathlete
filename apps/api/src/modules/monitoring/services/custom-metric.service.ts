@@ -230,6 +230,7 @@ export class CustomMetricService {
           customMetricId: metric.customMetricId,
           name: metric.name,
           unit: metric.unit,
+          decimals: metric.decimals,
           profile,
           series,
         });

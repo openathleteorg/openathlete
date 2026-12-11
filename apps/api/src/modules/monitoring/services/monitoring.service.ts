@@ -35,6 +35,7 @@ export interface CustomSeries {
   customMetricId: number;
   name: string;
   unit: string;
+  decimals: number;
   profile: MetricProfile;
   series: MetricPoint[];
 }
