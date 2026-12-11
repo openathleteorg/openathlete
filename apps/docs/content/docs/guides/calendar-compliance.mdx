@@ -58,17 +58,24 @@ of weekly load and form over several months is in the
 Planned sessions and races are estimated in the same unit as the load of your
 activities (Banister TRIMP), using the first method that applies:
 
-1. **Workout heart-rate targets**: if every timed step of a structured workout
-   has a heart-rate target (explicit bpm, heart-rate zone, % HR max, or % HR
-   reserve), load is summed step by step over the workout.
-2. **AI fallback**: if a structured workout uses targets that cannot be
-   resolved from heart rate alone (such as pace, power, or distance steps) and
-   AI load estimation is enabled, the AI estimates the session's load.
+1. **Workout targets**: if every step of a structured workout has a
+   heart-rate target (explicit bpm, heart-rate zone, % HR max, % HR reserve or
+   % threshold HR) or, in running, a pace target (a pace, a pace zone, % VMA
+   or % threshold pace), load is summed step by step over the workout. A pace
+   is read as the heart rate it brings: the share of your heart-rate reserve
+   grows in proportion to speed, through your threshold pace and threshold
+   heart rate when you have both, or reaching your maximum heart rate at your
+   VMA otherwise. A distance step lasts its distance at its pace; with only a
+   heart-rate target, its duration is unknown. When a step has both, the
+   heart-rate target sets the effort and the pace the duration.
+2. **AI fallback**: if a structured workout has steps that cannot be read this
+   way (power targets, open steps, a pace without your VMA or threshold pace)
+   and AI load estimation is enabled, the AI estimates the session's load.
 3. **Duration and target RPE**: for unstructured sessions, races, or when AI is
    unavailable, load is estimated from the planned duration and target RPE.
 
-Deterministic estimation (heart-rate targets or duration and RPE) requires
+Deterministic estimation (workout targets or duration and RPE) requires
 both your maximum and resting heart rates (`HR_MAX` and `HR_REST`) in
-**Metrics**, plus either heart-rate targets on every workout step (with your
-heart-rate zones configured when steps target zones) or a planned duration and
-target RPE.
+**Metrics**, plus either a target on every workout step (with your zones
+configured when steps target zones, and `VMA`, or `PACE_THRESHOLD` with
+`HR_THRESHOLD`, for paces) or a planned duration and target RPE.
