@@ -16,7 +16,7 @@ The schema is split by domain in `libs/database/prisma/schema/*.prisma`. Migrati
    ```
 3. **Read the generated SQL** and make it safe for live data:
    - A new column on an existing table needs a default or must be nullable. Backfill it in the same migration if needed.
-   - Never drop or rename a column that a running version still reads. Add the new one, deploy, migrate the reads, then drop it in a later release.
+   - Never drop or rename a column that a running version still reads. Add the new one, deploy, migrate the reads, then drop it in a later release. On the hosted instance the previous API keeps serving on the migrated schema until the new one is healthy, so this holds for every deployment, not only releases.
    - Enum values: `ALTER TYPE ... ADD VALUE` is fine. Removing a value needs a data migration.
    - Indexes on large tables (`event`, `event_activity`, `record`): consider `CREATE INDEX CONCURRENTLY` in a separate migration.
 4. Apply and regenerate: `pnpm database run db:migrate` then `pnpm database run db:generate`.

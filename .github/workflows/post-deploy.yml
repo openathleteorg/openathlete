@@ -7,7 +7,7 @@ on:
   # Constellation sends this when it sees a new API deployment
   repository_dispatch:
     types: [api-deployed]
-  # hosted-frontends.yml starts it after deploying the web app
+  # hosted-frontends.yml starts it after deploying the API or the web app
   workflow_dispatch:
     inputs:
       target:
