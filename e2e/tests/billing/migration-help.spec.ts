@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { apiHeaders, createAthlete, createNewUser } from '../../support/api';
+import {
+  apiHeaders,
+  createAthlete,
+  createNewUser,
+  createUser,
+} from '../../support/api';
 import { signIn } from '../../support/browser';
 import { BILLING_API_URL } from '../../support/env';
 
@@ -51,6 +56,43 @@ test('a coach with a team asks the team to move it with them', async ({
     headers: apiHeaders(undefined, user.accessToken),
   });
   expect(await me.json()).toMatchObject({ coachTeamSize: 'FROM_6_TO_20' });
+});
+
+// The website's "Get help with the move" button signs up with this intent
+test('the website button leads a new coach to the help form', async ({
+  page,
+  request,
+}) => {
+  const user = await createNewUser(request);
+  await signIn(page, user);
+
+  await page.goto('/dashboard/onboarding?start=migration-help');
+  // The role is chosen: coach
+  await expect(
+    page.getByRole('heading', { name: 'How many athletes do you coach?' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: '1 to 5' }).click();
+  await page.getByRole('button', { name: 'Nolio' }).click();
+  await expect(
+    page.getByRole('heading', { name: "Let's prepare your move" }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nolio' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('a coach stuck in the import assistant can move with the team', async ({
+  page,
+  request,
+}) => {
+  const coach = await createUser(request, ['COACH']);
+  await signIn(page, coach);
+
+  await page.goto('/dashboard/migration');
+  await page.locator('[data-migration-source="TRAININGPEAKS"]').click();
+  await page.locator('[data-migration-help-with-us]').click();
+  await expect(page.locator('[data-migration-help-dialog]')).toBeVisible();
 });
 
 test('an export the app cannot read goes to the team, who answers by email', async ({

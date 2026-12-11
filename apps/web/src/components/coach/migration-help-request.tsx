@@ -82,10 +82,13 @@ export function MigrationHelpDialog({
   open,
   onClose,
   defaultTool,
+  source,
 }: {
   open: boolean;
   onClose: () => void;
   defaultTool: CoachCurrentTool | null;
+  /** Where it was opened, for migration_help_requested */
+  source: string;
 }) {
   const { request, fields } = useMigrationHelpDraft(defaultTool);
   const send = useRequestMigrationHelpMutation();
@@ -109,13 +112,16 @@ export function MigrationHelpDialog({
             isLoading={send.isPending}
             onClick={() =>
               request &&
-              send.mutate(request, {
-                onSuccess: () => {
-                  toast.success(m.onboarding_help_sent());
-                  onClose();
+              send.mutate(
+                { ...request, source },
+                {
+                  onSuccess: () => {
+                    toast.success(m.onboarding_help_sent());
+                    onClose();
+                  },
+                  onError: () => toast.error(m.onboarding_error()),
                 },
-                onError: () => toast.error(m.onboarding_error()),
-              })
+              )
             }
           >
             {m.onboarding_help_send()}

@@ -1,6 +1,7 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
 import { useInstanceInfoQuery } from '@/api/instance';
 import { useCreateMigrationImportMutation } from '@/api/migration';
+import { MigrationHelpWithUs } from '@/components/coach/migration-help';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -358,6 +359,19 @@ export function MigrationWizard({
     </p>
   );
 
+  // A coach stuck on their export can move with the team instead; "Other"
+  // already goes to the team
+  const helpLine = isCoach && withTeam && choice !== 'OTHER' && (
+    <p className="px-1 text-sm text-pretty text-muted-foreground">
+      {m.migration_wizard_help_prefix()}{' '}
+      <MigrationHelpWithUs
+        source={`migration_${step}`}
+        label={m.migration_wizard_help_action()}
+        className="text-foreground"
+      />
+    </p>
+  );
+
   if (step === 'source' || choice === null) {
     return (
       <div className="space-y-6">
@@ -420,6 +434,7 @@ export function MigrationWizard({
             <MigrationGuide choice={choice} withTeam={withTeam} />
           </SettingsPanel>
         </SettingsSection>
+        {helpLine}
         {steps.length > 2 && (
           <div className="flex justify-end">
             <Button className="min-h-11 max-sm:w-full" onClick={next}>
@@ -627,6 +642,7 @@ export function MigrationWizard({
           )}
         </SettingsPanel>
       </SettingsSection>
+      {helpLine}
       <div className="flex justify-end">
         <Button
           type="submit"

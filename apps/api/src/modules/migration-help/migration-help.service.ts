@@ -38,13 +38,19 @@ export class MigrationHelpService {
         type: 'migration-help-request',
         to,
         replyTo: user.email,
-        params: { ...user, ...dto },
+        params: {
+          ...user,
+          tool: dto.tool,
+          athleteCount: dto.athleteCount,
+          hasExport: dto.hasExport,
+        },
       }),
     );
     await this.analytics?.capture(userId, 'migration_help_requested', {
       tool: dto.tool,
       athlete_count: dto.athleteCount,
       has_export: dto.hasExport,
+      source: dto.source,
     });
   }
 }

@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   toast: { error: vi.fn(), success: vi.fn() },
   capture: vi.fn(),
   announcement: 'none',
+  migrationHelp: false,
+  requestHelp: vi.fn(),
 }));
 
 vi.mock('@/api/subscription', () => ({
@@ -37,6 +39,20 @@ vi.mock('@/api/subscription', () => ({
     isPending: false,
   }),
   useMarkCoachTrialSeen: () => ({ mutate: mocks.markSeen }),
+}));
+vi.mock('@/api/instance', () => ({
+  useInstanceInfoQuery: () => ({
+    data: { migrationHelp: mocks.migrationHelp },
+  }),
+}));
+vi.mock('@/api/user', () => ({
+  useGetMeQuery: () => ({ data: { coachCurrentTool: 'NOLIO' } }),
+}));
+vi.mock('@/api/migration', () => ({
+  useRequestMigrationHelpMutation: () => ({
+    mutate: mocks.requestHelp,
+    isPending: false,
+  }),
 }));
 vi.mock('@/utils/capacitor', () => ({ purchaseChannel: mocks.channel }));
 vi.mock('../year-review/year-review-context', () => ({
@@ -103,6 +119,7 @@ beforeEach(() => {
   mocks.channel.mockReturnValue('stripe');
   mocks.subscription = free();
   mocks.announcement = 'none';
+  mocks.migrationHelp = false;
 });
 
 afterEach(() => {
@@ -123,6 +140,49 @@ describe('MigrationHelp', () => {
     await render(<MigrationHelp onNavigate={onNavigate} />);
     await click('[data-migration-help] a');
     expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers nothing more on an instance without a team to help', async () => {
+    await render(<MigrationHelp />);
+    expect(container.querySelector('[data-migration-help-with-us]')).toBeNull();
+  });
+
+  it('offers to do it with the team, and sends where it was asked', async () => {
+    mocks.migrationHelp = true;
+    await render(<MigrationHelp source="coach_trial" />);
+    const button = container.querySelector('[data-migration-help-with-us]');
+    expect(button?.textContent).toBe('coach_migration_help_with_us');
+
+    await click('[data-migration-help-with-us]');
+    const dialog = document.body.querySelector('[data-migration-help-dialog]');
+    expect(dialog).not.toBeNull();
+    // The tool named during the onboarding is already chosen
+    const input = dialog!.querySelector('input[type="number"]')!;
+    await act(async () => {
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )!.set!;
+      setValue.call(input, '12');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const chips = [...dialog!.querySelectorAll('[role="group"] button')];
+    await act(async () => {
+      (chips.at(-2) as HTMLElement).click();
+    });
+    const send = [...dialog!.querySelectorAll('button')].find(
+      (b) => b.textContent === 'onboarding_help_send',
+    )!;
+    await act(async () => send.click());
+    expect(mocks.requestHelp).toHaveBeenCalledWith(
+      {
+        tool: 'NOLIO',
+        athleteCount: 12,
+        hasExport: true,
+        source: 'coach_trial',
+      },
+      expect.anything(),
+    );
   });
 });
 

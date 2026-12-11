@@ -29,6 +29,7 @@ import {
   forgetSignupAttribution,
   readSignupAttribution,
 } from '@/utils/signup-attribution';
+import { takeSignupIntent } from '@/utils/signup-intent';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft } from 'lucide-react';
@@ -182,6 +183,24 @@ export function OnboardingView() {
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
+
+  // The website's "move with us" button: a coach, then their team and tool,
+  // then the help form. Only where the team helps; ignored once begun
+  const migrationHelp = instance?.migrationHelp;
+  useEffect(() => {
+    if (migrationHelp === undefined) return;
+    if (takeSignupIntent() !== 'migration-help' || !migrationHelp) return;
+    setProgress((p) =>
+      p.step !== 'role' || p.answers.role
+        ? p
+        : {
+            ...p,
+            answers: { ...p.answers, role: 'COACH', wantsHelp: true },
+            step: 'team',
+            history: ['role'],
+          },
+    );
+  }, [migrationHelp]);
 
   // Somebody who finished it elsewhere has nothing to do here
   useEffect(() => {
@@ -482,13 +501,16 @@ export function OnboardingView() {
               disabled={!request || requestHelp.isPending}
               onClick={() =>
                 request &&
-                requestHelp.mutate(request, {
-                  onSuccess: () => {
-                    toast.success(m.onboarding_help_sent());
-                    advance({ currentTool: request.tool });
+                requestHelp.mutate(
+                  { ...request, source: 'onboarding' },
+                  {
+                    onSuccess: () => {
+                      toast.success(m.onboarding_help_sent());
+                      advance({ currentTool: request.tool });
+                    },
+                    onError: () => toast.error(m.onboarding_error()),
                   },
-                  onError: () => toast.error(m.onboarding_error()),
-                })
+                )
               }
             >
               {m.onboarding_help_send()}

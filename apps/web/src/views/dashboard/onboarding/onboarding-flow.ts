@@ -32,6 +32,11 @@ export interface OnboardingAnswers {
   /** Asked of coaches with a team, as is `start` */
   currentTool: CoachCurrentTool | null;
   start: CoachStart | null;
+  /**
+   * Came from the website's "move with us" button, on an instance whose
+   * team helps: their tool, then straight to the help form
+   */
+  wantsHelp: boolean;
   athleteEmails: string[];
   sports: SPORT_TYPE[];
   goal: TrainingGoal | null;
@@ -74,6 +79,7 @@ export const EMPTY_ANSWERS: OnboardingAnswers = {
   teamSize: null,
   currentTool: null,
   start: null,
+  wantsHelp: false,
   athleteEmails: [],
   sports: [],
   goal: null,
@@ -109,9 +115,12 @@ const hasTeam = (answers: OnboardingAnswers) =>
   coaches(answers.role) &&
   (answers.teamSize === 'FROM_6_TO_20' || answers.teamSize === 'OVER_20');
 
+const wantsHelp = (answers: OnboardingAnswers) =>
+  coaches(answers.role) && answers.wantsHelp;
+
 /** How the coach begins, unless a later answer made the question moot */
 export const coachStart = (answers: OnboardingAnswers): CoachStart | null =>
-  hasTeam(answers) ? answers.start : null;
+  wantsHelp(answers) ? 'WITH_TEAM' : hasTeam(answers) ? answers.start : null;
 
 /** The screens this user goes through, given their answers so far. */
 export function onboardingPath(
@@ -121,7 +130,8 @@ export function onboardingPath(
   const path: OnboardingStep[] = ['role'];
   if (coaches(answers.role)) {
     path.push('team');
-    if (hasTeam(answers)) path.push('current-tool', 'start');
+    if (hasTeam(answers) || wantsHelp(answers)) path.push('current-tool');
+    if (hasTeam(answers) && !wantsHelp(answers)) path.push('start');
     const start = coachStart(answers);
     if (start === 'WITH_TEAM') path.push('migration-help');
     // Importing or being helped comes first: inviting can wait
@@ -179,7 +189,7 @@ export function toCompleteOnboardingDto(
     roles,
     ...(answers.source && { acquisitionSource: answers.source }),
     ...(coach && answers.teamSize && { coachTeamSize: answers.teamSize }),
-    ...(hasTeam(answers) &&
+    ...((hasTeam(answers) || wantsHelp(answers)) &&
       answers.currentTool && { coachCurrentTool: answers.currentTool }),
     ...(coach && athleteEmails.length > 0 && { athleteEmails }),
     ...(athlete && {

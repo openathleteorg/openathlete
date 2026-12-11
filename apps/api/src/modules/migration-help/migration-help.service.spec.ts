@@ -12,6 +12,7 @@ const request = {
 
 function setup(notifyEmail: string | undefined) {
   const emit = jest.fn();
+  const capture = jest.fn();
   const prisma = {
     user: {
       findUniqueOrThrow: jest
@@ -23,8 +24,9 @@ function setup(notifyEmail: string | undefined) {
     prisma as never,
     { get: () => notifyEmail } as never,
     { emit } as never,
+    { capture } as never,
   );
-  return { service, emit };
+  return { service, emit, capture };
 }
 
 describe('MigrationHelpService', () => {
@@ -41,6 +43,22 @@ describe('MigrationHelpService', () => {
       replyTo: 'coach@example.com',
       params: { email: 'coach@example.com', firstName: 'Lea', ...request },
     });
+  });
+
+  it('tells the analytics where the coach asked, not the email', async () => {
+    const { service, emit, capture } = setup('team@example.org');
+
+    await service.request(7, { ...request, source: 'migration_upload' });
+
+    expect(capture).toHaveBeenCalledWith(7, 'migration_help_requested', {
+      tool: 'NOLIO',
+      athlete_count: 12,
+      has_export: false,
+      source: 'migration_upload',
+    });
+    const event = emit.mock
+      .calls[0][1] as SendEmailEvent<'migration-help-request'>;
+    expect(event.payload.params).not.toHaveProperty('source');
   });
 
   it('sends nothing on an instance without MIGRATION_HELP_NOTIFY_EMAIL', async () => {

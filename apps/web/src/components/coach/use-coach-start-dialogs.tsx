@@ -34,6 +34,7 @@ export function useCoachStartDialogs(currentTool: CoachCurrentTool | null) {
         open={open === 'help'}
         onClose={() => setOpen(null)}
         defaultTool={currentTool}
+        source="coach_dashboard"
       />
       <PaywallDialog
         open={open === 'paywall'}

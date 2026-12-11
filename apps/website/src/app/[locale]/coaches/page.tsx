@@ -210,7 +210,6 @@ export default async function CoachesPage({ params }: Props) {
               sizes="(min-width: 1200px) 1150px, 100vw"
             />
           </TiltIn>
-          <MigrationHelp className="mt-8 rounded-2xl border border-border bg-white px-5 py-4 text-[0.95rem] leading-relaxed" />
           <p className="mt-6 max-w-3xl text-[0.75rem] leading-relaxed text-muted-foreground">
             {m.coachespage_hero_footnote({ ...prices, date: checkedOn })}
           </p>
@@ -511,6 +510,7 @@ export default async function CoachesPage({ params }: Props) {
               </RevealItem>
             ))}
           </RevealGroup>
+          <MigrationHelp placement="coaches_switch" className="mt-8" />
           <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-[0.92rem] text-muted-foreground">
               {m.coachespage_switch_tip()}

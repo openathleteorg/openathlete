@@ -46,6 +46,43 @@ describe('onboardingPath', () => {
     ).not.toContain('source');
   });
 
+  describe('a coach who came for help with the move', () => {
+    const helped = {
+      ...EMPTY_ANSWERS,
+      role: 'COACH' as const,
+      wantsHelp: true,
+    };
+
+    it('goes from their team and tool straight to the help form', () => {
+      for (const teamSize of [null, 'STARTING', 'OVER_20'] as const) {
+        expect(onboardingPath({ ...helped, teamSize }, noCoach)).toEqual([
+          'role',
+          'team',
+          'current-tool',
+          'migration-help',
+          'source',
+          'done',
+        ]);
+      }
+    });
+
+    it('saves the tool they named, whatever the size of their team', () => {
+      expect(
+        toCompleteOnboardingDto({
+          ...helped,
+          teamSize: 'FROM_1_TO_5',
+          currentTool: 'NOLIO',
+        }),
+      ).toMatchObject({ roles: ['COACH'], coachCurrentTool: 'NOLIO' });
+    });
+
+    it('forgets it when they turn out to be an athlete', () => {
+      expect(
+        onboardingPath({ ...helped, role: 'ATHLETE' }, noCoach),
+      ).not.toContain('migration-help');
+    });
+  });
+
   describe('a coach with a team', () => {
     const coach = {
       ...EMPTY_ANSWERS,
