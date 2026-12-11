@@ -11,7 +11,9 @@ import {
 } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
+  COACH_TRIAL_DAYS,
   EmailLanguage,
+  FREE_PLAN_MAX_ATHLETES,
   ONCE_PAYMENT_MONTHS,
   Offer,
   BillingInterval as OfferInterval,
@@ -660,6 +662,11 @@ export class LifecycleEmailScheduler {
             : null,
           subscriptionUrl: link(
             `${appUrl}/dashboard/settings?tab=subscription&source=support_letter`,
+          ),
+          freeAthletes: FREE_PLAN_MAX_ATHLETES,
+          coachTrialDays: COACH_TRIAL_DAYS,
+          coachesUrl: link(
+            `https://openathlete.org${language === 'EN' ? '' : `/${WEBSITE_LOCALES[language]}`}/coaches`,
           ),
         });
       }
