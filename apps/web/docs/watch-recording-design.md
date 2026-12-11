@@ -37,7 +37,7 @@ This is the part to weigh, and the reason for asking first:
 ## What we can and cannot contribute
 
 - We can write the Swift package, the watch app and the plugin, with unit tests, a simulator build on a macOS runner in CI, and simulator screenshots of the data pages in each PR.
-- We **cannot** build or run it on a device ourselves: we have no Xcode setup and no Apple developer account. Device testing would depend on a TestFlight build and on testers, as for #250.
+- We **cannot** build or run it on a device ourselves for now: the Apple developer account on our side is not active, and we have never worked with Xcode. Device testing would depend on a TestFlight build and on testers, as for #250.
 
 ## If the idea fits: small steps
 
