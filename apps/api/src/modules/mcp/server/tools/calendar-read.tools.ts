@@ -469,15 +469,33 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
           where: { eventActivityId: activity.eventActivityId },
           select: { stream: true },
         });
+        // Only what the means read: route, temperature and the rest stay packed
+        const needed = new Set<string>([
+          'time',
+          'timerPaused',
+          'distance',
+          ...(channels ?? STREAM_CHANNELS),
+        ]);
         const averaged = stream
           ? averageStreams(
-              uncompressActivityStream(stream as CompressedActivityStream),
+              uncompressActivityStream(
+                Object.fromEntries(
+                  Object.entries(stream as CompressedActivityStream).filter(
+                    ([key]) => needed.has(key),
+                  ),
+                ) as CompressedActivityStream,
+              ),
               { intervalSeconds, fromSeconds, toSeconds, channels },
             )
           : null;
         if (!averaged) {
           throw new ToolError(
             `Activity ${eventId} has no recorded streams: it was entered by hand or imported without samples.`,
+          );
+        }
+        if (fromSeconds !== undefined && fromSeconds > averaged.fromSeconds) {
+          throw new ToolError(
+            `The window starts after the activity ends (${round(averaged.toSeconds)} s).`,
           );
         }
         const source = activitySource(activity.provider, activity.deviceName);

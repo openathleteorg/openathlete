@@ -116,7 +116,7 @@ describe('get_activity_streams', () => {
     expect(result.structuredContent).not.toHaveProperty('attribution');
   });
 
-  it('refuses a planned session, a window that ends before it starts, and an activity without samples', async () => {
+  it('refuses a planned session, a window that ends before it starts or starts after the end, and an activity without samples', async () => {
     const planned = await setup(null).tools.get_activity_streams({
       eventId: 7,
       intervalSeconds: 30,
@@ -130,6 +130,13 @@ describe('get_activity_streams', () => {
       toSeconds: 30,
     });
     expect(backwards.isError).toBe(true);
+
+    const pastEnd = await setup(run).tools.get_activity_streams({
+      eventId: 7,
+      intervalSeconds: 30,
+      fromSeconds: 100_000,
+    });
+    expect(pastEnd.isError).toBe(true);
 
     const empty = await setup(run, null as never).tools.get_activity_streams({
       eventId: 7,

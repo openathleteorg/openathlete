@@ -70,7 +70,8 @@ export const registerActivityWriteTools: ToolRegistrar = (
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,
-        idempotentHint: true,
+        // A second call with the same token answers "not found"
+        idempotentHint: false,
         openWorldHint: false,
       },
     },
