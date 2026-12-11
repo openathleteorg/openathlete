@@ -37,7 +37,7 @@
    <a href="https://github.com/openathleteorg/openathlete/pulse"><img src="https://img.shields.io/github/commit-activity/m/openathleteorg/openathlete" alt="Commits per month"></a>
    <a href="https://apps.apple.com/app/id6756783342"><img src="https://img.shields.io/badge/App_Store-iPhone-0D96F6?logo=apple&logoColor=white" alt="Download on the App Store"></a>
    <a href="https://play.google.com/store/apps/details?id=org.openathlete"><img src="https://img.shields.io/badge/Google_Play-Android-34A853?logo=googleplay&logoColor=white" alt="Get it on Google Play"></a>
-   <a href="https://discord.gg/j4PP6tDwuP"><img src="https://img.shields.io/badge/Discord-Community-5865F2" alt="Discord"></a>
+   <a href="https://discord.gg/j4PP6tDwuP"><img src="https://img.shields.io/discord/1458087510826549442?label=Discord&logo=discord&logoColor=white&color=5865F2" alt="Discord members"></a>
    <a href="https://www.youtube.com/@openathlete"><img src="https://img.shields.io/badge/YouTube-@openathlete-FF0000?logo=youtube&logoColor=white" alt="YouTube"></a>
    <a href="https://www.instagram.com/openathleteorg/"><img src="https://img.shields.io/badge/Instagram-@openathleteorg-E4405F?logo=instagram&logoColor=white" alt="Instagram"></a>
    <a href="https://buymeacoffee.com/openathlete"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
