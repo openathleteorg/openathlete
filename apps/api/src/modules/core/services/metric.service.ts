@@ -21,13 +21,17 @@ import {
   metricCalculationMap,
 } from '@openathlete/shared';
 
-import { HeartRateProfileChangedEvent } from 'src/events';
+import {
+  HeartRateProfileChangedEvent,
+  PlannedLoadInputsChangedEvent,
+} from 'src/events';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { savingCompletesHeartRateProfile } from '../helpers/heart-rate-profile';
 import { roundMetricValue } from '../helpers/round-activity-values';
+import { PLANNED_LOAD_METRICS } from '../helpers/training-load';
 
 @Injectable()
 export class MetricService {
@@ -37,7 +41,11 @@ export class MetricService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
-  /** TRIMP depends on HR max and resting HR: a change recomputes it */
+  /**
+   * TRIMP depends on HR max and resting HR: a change recomputes it. The load
+   * of planned sessions also reads threshold HR, VMA and threshold pace: a
+   * change of those recomputes it alone.
+   */
   private afterChange<T extends Pick<AthleteMetric, 'athleteId' | 'type'>>(
     metric: T,
   ): T {
@@ -48,6 +56,11 @@ export class MetricService {
       this.eventEmitter?.emit(
         HeartRateProfileChangedEvent.SLUG,
         new HeartRateProfileChangedEvent({ athleteId: metric.athleteId }),
+      );
+    } else if (PLANNED_LOAD_METRICS.some((type) => type === metric.type)) {
+      this.eventEmitter?.emit(
+        PlannedLoadInputsChangedEvent.SLUG,
+        new PlannedLoadInputsChangedEvent({ athleteId: metric.athleteId }),
       );
     }
     return metric;

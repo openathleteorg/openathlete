@@ -3,7 +3,7 @@ import { Job } from 'bullmq';
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 
-import { MetricType, SportType } from '@openathlete/database';
+import { SportType } from '@openathlete/database';
 import {
   AiErrorCode,
   AiTask,
@@ -23,6 +23,7 @@ import {
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { reportJobFailure } from 'src/modules/analytics/job-failure';
 import {
+  PLANNED_LOAD_METRICS,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
 } from 'src/modules/core/helpers/training-load';
@@ -117,15 +118,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
             include: {
               user: { select: { gender: true } },
               metrics: {
-                where: {
-                  type: {
-                    in: [
-                      MetricType.HR_MAX,
-                      MetricType.HR_REST,
-                      MetricType.HR_THRESHOLD,
-                    ],
-                  },
-                },
+                where: { type: { in: [...PLANNED_LOAD_METRICS] } },
                 orderBy: { date: 'desc' },
                 distinct: ['type'],
               },

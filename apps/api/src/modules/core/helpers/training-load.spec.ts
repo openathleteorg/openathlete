@@ -1,6 +1,15 @@
 import { MetricType } from '@openathlete/database';
+import {
+  CreateWorkoutStepDto,
+  SPORT_TYPE,
+  TRAINING_ZONE_TYPE,
+  parseWorkoutText,
+} from '@openathlete/shared';
 
 import {
+  HeartRateProfile,
+  PlannedTrimpEstimationInput,
+  PlannedWorkoutStep,
   activityDayStart,
   addUtcDays,
   advanceFitness,
@@ -575,5 +584,306 @@ describe('toZonedDateKey / activityDayStart', () => {
     const instant = new Date('2026-12-07T02:00:00+05:30');
     expect(toUtcDateKey(instant)).toBe('2026-12-06');
     expect(toZonedDateKey(instant, 'Asia/Kolkata')).toBe('2026-12-07');
+  });
+});
+
+describe('estimatePlannedSessionTrimp with pace targets', () => {
+  // The athlete of issue #258: threshold HR 168 at 3:20/km (18 km/h)
+  const profile: HeartRateProfile = {
+    hrMax: HR_MAX,
+    hrRest: HR_REST,
+    hrThreshold: 168,
+    paceThreshold: 18,
+    vma: 20.5,
+    gender: 'male',
+  };
+  const hrZones = [
+    [95, 120],
+    [121, 130],
+    [131, 144],
+    [145, 160],
+    [161, 190],
+  ];
+  // Decimal minutes per km, slow to fast
+  const paceZones = [
+    [4.6667, 6.6667],
+    [4, 4.65],
+    [3.6833, 3.9833],
+    [3.4167, 3.6667],
+    [2.5, 3.4],
+  ];
+  const zones = [
+    ...hrZones.map(([min, max], index) => ({
+      trainingZoneId: 10 + index,
+      type: TRAINING_ZONE_TYPE.HEARTRATE,
+      index,
+      values: [{ min, max, sports: [] }],
+    })),
+    ...paceZones.map(([min, max], index) => ({
+      trainingZoneId: 20 + index,
+      type: TRAINING_ZONE_TYPE.PACE,
+      index,
+      values: [{ min, max, sports: [] }],
+    })),
+  ];
+
+  /** The steps the session builder saves for this text, as stored */
+  const persisted = (step: CreateWorkoutStepDto): PlannedWorkoutStep => ({
+    durationType: step.durationType ?? 'OPEN',
+    durationValue: step.durationValue,
+    targets: step.targets ?? [],
+    repeatBlock: step.repeatBlock && {
+      repetitions: step.repeatBlock.repetitions,
+      childSteps: step.repeatBlock.childSteps?.map(persisted),
+    },
+  });
+  const workout = (text: string, sport = SPORT_TYPE.RUNNING) => {
+    const result = parseWorkoutText(text, { sport, zones });
+    expect(result.issues).toEqual([]);
+    return { steps: result.steps.map(persisted) };
+  };
+  const estimate = (
+    text: string,
+    input: Partial<PlannedTrimpEstimationInput> = {},
+  ) =>
+    estimatePlannedSessionTrimp({
+      sport: 'RUNNING',
+      zones,
+      profile,
+      workout: workout(
+        text,
+        (input.sport as SPORT_TYPE | undefined) ?? SPORT_TYPE.RUNNING,
+      ),
+      ...input,
+    });
+
+  const trimp = (hr: number, seconds: number) =>
+    calculateTrimpFromAverage(hr, seconds, HR_MAX, HR_REST).value;
+  /** Share of HR reserve in proportion to speed, through threshold */
+  const hrAt = (speed: number) =>
+    HR_REST +
+    Math.min(1, (((168 - HR_REST) / (HR_MAX - HR_REST)) * speed) / (18 / 3.6)) *
+      (HR_MAX - HR_REST);
+  const MILE = 1609.34;
+  const perMile = (minutes: number, seconds: number) =>
+    Math.round((MILE / (minutes * 60 + seconds)) * 10000) / 10000;
+
+  describe('the workouts of the issue', () => {
+    it('keeps the loads it already had', () => {
+      expect(estimate("- 6x(6'10 Z4 / 2' Z1)")).toEqual({
+        value: expect.closeTo(77.6, 0),
+        method: 'WORKOUT_HR_TARGETS',
+      });
+      expect(estimate("- 10' Z4")?.value).toBeCloseTo(19.1, 1);
+    });
+
+    it('lets a heart rate target win over a pace on the same step', () => {
+      expect(estimate("- 10' Z4 4:30/km")).toEqual(estimate("- 10' Z4"));
+    });
+
+    it('reads mile repeats at a pace close to their timed heart rate equivalent', () => {
+      const result = estimate("- 6x(1mi 6:10/mi / 2' 9:00/mi)");
+      expect(result?.method).toBe('WORKOUT_PACE_TARGETS');
+      const fast = perMile(6, 10);
+      const easy = perMile(9, 0);
+      expect(result?.value).toBeCloseTo(
+        6 * (trimp(hrAt(fast), MILE / fast) + trimp(hrAt(easy), 120)),
+        6,
+      );
+      // 6:10/mi is this athlete's Z4 by heart rate, as 6'10 is a mile at it
+      const reference = estimate("- 6x(6'10 Z4 / 2' Z1)")!.value;
+      expect(result!.value / reference).toBeGreaterThan(0.9);
+      expect(result!.value / reference).toBeLessThan(1.1);
+    });
+
+    it('still cannot time a distance at a heart rate', () => {
+      expect(estimate("- 6x(1mi Z4 / 2' Z1)")).toBeNull();
+    });
+
+    it('reads an absolute pace in m/s', () => {
+      expect(estimate("- 10' 4:30/km")).toEqual({
+        value: expect.closeTo(trimp(hrAt(1000 / 270), 600), 3),
+        method: 'WORKOUT_PACE_TARGETS',
+      });
+    });
+
+    it('reads a pace zone in minutes per km', () => {
+      const [slow, fast] = paceZones[3].map((pace) => 1000 / (pace * 60));
+      expect(estimate("- 10' Z4pace")?.value).toBeCloseTo(
+        trimp(hrAt((slow + fast) / 2), 600),
+        6,
+      );
+    });
+
+    it('reads a share of VMA in km/h', () => {
+      expect(estimate("- 10' 95% VMA")?.value).toBeCloseTo(
+        trimp(hrAt((0.95 * 20.5) / 3.6), 600),
+        6,
+      );
+    });
+  });
+
+  it('reads a share of threshold pace', () => {
+    const steps = workout("- 10' 90% Pace").steps;
+    expect(steps[0].targets).toEqual([
+      expect.objectContaining({ metricType: 'PACE_THRESHOLD' }),
+    ]);
+    expect(estimate("- 10' 90% Pace")?.value).toBeCloseTo(
+      trimp(hrAt((0.9 * 18) / 3.6), 600),
+      6,
+    );
+  });
+
+  it('times a distance at its pace, in miles as in kilometres', () => {
+    expect(estimate('- 1mi 6:10/mi')?.value).toBeCloseTo(
+      estimate("- 6'10 6:10/mi")!.value,
+      2,
+    );
+    expect(estimate('- 2km 4:00/km')?.value).toBeCloseTo(
+      estimate("- 8' 4:00/km")!.value,
+      3,
+    );
+  });
+
+  it('times a distance at its pace and reads its heart rate target', () => {
+    expect(estimate('- 1mi Z4 6:10/mi')).toEqual({
+      value: expect.closeTo(trimp(152.5, MILE / perMile(6, 10)), 6),
+      method: 'WORKOUT_PACE_TARGETS',
+    });
+  });
+
+  it('reads the middle of a range of paces or shares', () => {
+    expect(estimate("- 10' 4:30-4:40/km")?.value).toBeCloseTo(
+      trimp(hrAt((1000 / 270 + 1000 / 280) / 2), 600),
+      3,
+    );
+    expect(estimate("- 10' 90-95% VMA")?.value).toBeCloseTo(
+      trimp(hrAt((0.925 * 20.5) / 3.6), 600),
+      6,
+    );
+  });
+
+  it('stops at HR max beyond the pace the anchor allows', () => {
+    expect(estimate("- 2' 110% VMA")?.value).toBeCloseTo(trimp(HR_MAX, 120), 6);
+  });
+
+  it('anchors on VMA at HR max without a threshold pair', () => {
+    const vmaOnly = { ...profile, paceThreshold: undefined };
+    const atVma = (speed: number) =>
+      HR_REST + Math.min(1, speed / (20.5 / 3.6)) * (HR_MAX - HR_REST);
+    expect(estimate("- 10' 4:30/km", { profile: vmaOnly })?.value).toBeCloseTo(
+      trimp(atVma(1000 / 270), 600),
+      3,
+    );
+    expect(
+      estimate("- 10' 4:30/km", {
+        profile: { ...profile, hrThreshold: undefined },
+      })?.value,
+    ).toBeCloseTo(trimp(atVma(1000 / 270), 600), 3);
+  });
+
+  it('gives null without the pace the target or the model needs', () => {
+    const none = { ...profile, paceThreshold: undefined, vma: undefined };
+    for (const text of [
+      "- 10' 4:30/km",
+      "- 10' Z4pace",
+      "- 6x(1mi 6:10/mi / 2' 9:00/mi)",
+    ]) {
+      expect(estimate(text, { profile: none })).toBeNull();
+    }
+    // A threshold pace without its heart rate anchors nothing
+    expect(
+      estimate("- 10' 4:30/km", {
+        profile: { ...none, hrThreshold: undefined, paceThreshold: 18 },
+      }),
+    ).toBeNull();
+    // The share of a metric the athlete has not set
+    expect(
+      estimate("- 10' 95% VMA", { profile: { ...profile, vma: undefined } }),
+    ).toBeNull();
+    expect(
+      estimate("- 10' 90% Pace", {
+        profile: { ...profile, paceThreshold: undefined },
+      }),
+    ).toBeNull();
+    // One step out of reach leaves the whole session to the fallback
+    expect(estimate("- 10' Z4\n- 10' 4:30/km", { profile: none })).toBeNull();
+  });
+
+  it('reads paces in running only', () => {
+    expect(estimate("- 10' 4:30/km", { sport: SPORT_TYPE.CYCLING })).toBeNull();
+    expect(
+      estimate('- 400m 1:40/100m', { sport: SPORT_TYPE.SWIMMING }),
+    ).toBeNull();
+    expect(
+      estimate("- 10' 4:30/km", { sport: SPORT_TYPE.TRAIL_RUNNING }),
+    ).not.toBeNull();
+  });
+
+  it('refuses conflicting paces and paces it cannot read', () => {
+    expect(estimate("- 10' Z4pace 4:30/km")).toBeNull();
+    const step = (target: Record<string, unknown>) =>
+      estimatePlannedSessionTrimp({
+        sport: 'RUNNING',
+        profile,
+        zones: [
+          {
+            trainingZoneId: 30,
+            type: 'PACE',
+            values: [{ min: 0, max: 4, sports: [] }],
+          },
+        ],
+        workout: {
+          steps: [
+            {
+              durationType: 'TIME',
+              durationValue: 600,
+              targets: [target as { targetType: string }],
+            },
+          ],
+        },
+      });
+    // A zone open on its fast side
+    expect(step({ targetType: 'ZONE', targetValue: 30 })).toBeNull();
+    // A share of a power metric is no pace
+    expect(
+      step({ targetType: 'PACE', targetValue: 0.9, metricType: 'FTP_RUNNING' }),
+    ).toBeNull();
+    expect(step({ targetType: 'PACE', targetValue: 0 })).toBeNull();
+    // An open step has no duration, whatever its pace
+    expect(
+      estimatePlannedSessionTrimp({
+        sport: 'RUNNING',
+        profile,
+        workout: {
+          steps: [
+            {
+              durationType: 'OPEN',
+              targets: [{ targetType: 'PACE', targetValue: 3.7 }],
+            },
+          ],
+        },
+      }),
+    ).toBeNull();
+  });
+
+  it('reads VMA and threshold pace from the metrics', () => {
+    expect(
+      getHeartRateProfile(
+        [
+          { type: MetricType.HR_MAX, value: 190 },
+          { type: MetricType.HR_REST, value: 50 },
+          { type: MetricType.VMA, value: 20.5 },
+          { type: MetricType.PACE_THRESHOLD, value: 18 },
+        ],
+        'MALE',
+      ),
+    ).toEqual({
+      hrMax: 190,
+      hrRest: 50,
+      vma: 20.5,
+      paceThreshold: 18,
+      gender: 'male',
+    });
   });
 });
