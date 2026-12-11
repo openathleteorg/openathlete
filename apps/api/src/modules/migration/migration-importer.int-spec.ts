@@ -488,6 +488,16 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       user,
       athleteId,
     });
+    // Told before the import: the calendar already holds it
+    expect(
+      (
+        await importer.preview(
+          garmin,
+          { ...emptyBundle(), activities: [activities.activities[0]] },
+          files(),
+        )
+      ).activities,
+    ).toEqual({ new: 0, existing: 1 });
     const third = await importer.import(
       garmin,
       { ...emptyBundle(), activities: [activities.activities[0]] },

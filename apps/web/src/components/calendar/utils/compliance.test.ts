@@ -7,7 +7,7 @@ import {
   TrainingEvent,
 } from '@openathlete/shared';
 
-import { getCompliance } from './compliance';
+import { getCompliance, isSessionDone } from './compliance';
 
 // Local dates: run with several TZ values in CI
 const MONDAY_MORNING = new Date(2026, 9, 5, 7, 0);
@@ -40,6 +40,42 @@ describe('compliance of a planned session', () => {
   it('stays pending until its local day is over', () => {
     expect(getCompliance(training({}), MONDAY_EVENING).status).toBe('pending');
     expect(getCompliance(training({}), TUESDAY).status).toBe('missed');
+  });
+
+  it('counts a session marked done without a recording, never missed', () => {
+    const marked = training({
+      goalDuration: 3600,
+      doneAt: MONDAY_EVENING,
+      doneDuration: 3000,
+    });
+    expect(getCompliance(marked, TUESDAY)).toEqual({
+      status: 'complete',
+      ratio: 3000 / 3600,
+      metric: 'duration',
+      unrecorded: true,
+    });
+    expect(isSessionDone(marked)).toBe(true);
+    // Nothing reported: done, with nothing to compare
+    expect(
+      getCompliance(training({ doneAt: MONDAY_EVENING }), TUESDAY),
+    ).toEqual({ status: 'complete', unrecorded: true });
+  });
+
+  it('grades a linked activity first, over a done mark', () => {
+    const compliance = getCompliance(
+      training({
+        goalDuration: 3600,
+        doneAt: MONDAY_EVENING,
+        doneDuration: 600,
+        relatedActivity: activity({ movingTime: 3600 }),
+      }),
+      TUESDAY,
+    );
+    expect(compliance).toEqual({
+      status: 'complete',
+      ratio: 1,
+      metric: 'duration',
+    });
   });
 
   it('grades the done duration against the planned one', () => {

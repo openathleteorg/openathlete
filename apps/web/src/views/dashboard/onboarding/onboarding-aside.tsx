@@ -9,6 +9,9 @@ import type { OnboardingStep } from './onboarding-flow';
 const STEP_LABELS: Record<Exclude<OnboardingStep, 'done'>, () => string> = {
   role: m.onboarding_step_label_role,
   team: m.onboarding_step_label_team,
+  'current-tool': m.onboarding_step_label_current_tool,
+  start: m.onboarding_step_label_start,
+  'migration-help': m.onboarding_step_label_migration_help,
   'invite-athletes': m.onboarding_step_label_invite_athletes,
   sports: m.onboarding_step_label_sports,
   goal: m.onboarding_step_label_goal,

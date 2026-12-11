@@ -191,6 +191,11 @@ export function ContentEs() {
         </Link>
         .
       </p>
+      <p>
+        ¿Vienes de Nolio o de Final Surge? Lo que se exporta, y lo que no:{' '}
+        <Link href="/es/switch/nolio">dejar Nolio</Link> y{' '}
+        <Link href="/es/switch/final-surge">dejar Final Surge</Link>.
+      </p>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   MutationOptions,
   QueryOptions,
   UseQueryOptions,
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -30,6 +31,26 @@ export function useCoachDashboardQuery(
     ...options,
   });
 }
+
+export const useMonitoringViewQuery = (
+  athleteId: number,
+  from: string,
+  to: string,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: coachKeys.monitoring(athleteId, from, to),
+    queryFn: () => CoachAPI.getMonitoring(athleteId, from, to),
+    enabled,
+  });
+
+export const useStaffReportQuery = (week: string | null) =>
+  useQuery({
+    queryKey: coachKeys.staffReport(week),
+    queryFn: () => CoachAPI.getStaffReport(week ?? undefined),
+    // Changing week keeps the page, and the focus on its buttons
+    placeholderData: keepPreviousData,
+  });
 
 export const useGetPendingInvitationsQuery = (
   { enabled }: { enabled?: boolean },
@@ -118,6 +139,9 @@ export const useSetThresholdsMutation = () =>
 export const useDeleteThresholdMutation = () =>
   useThresholdMutation(CoachAPI.deleteThreshold);
 
+export const useAcknowledgeReadinessMutation = () =>
+  useThresholdMutation(CoachAPI.acknowledgeReadiness);
+
 /**
  * Adds or removes the demo athlete: the dashboard, the athlete lists and
  * the coaching rights (the demo may start the coach tools preview) change.
@@ -142,3 +166,24 @@ export const useAddDemoAthleteMutation = () =>
 
 export const useRemoveDemoAthleteMutation = () =>
   useDemoAthleteMutation(CoachAPI.removeDemoAthlete);
+
+export const useCoachGettingStartedQuery = ({
+  enabled,
+}: {
+  enabled: boolean;
+}) =>
+  useQuery({
+    queryKey: coachKeys.gettingStarted,
+    queryFn: CoachAPI.getGettingStarted,
+    enabled,
+  });
+
+/** The coach skips a step of their list: it counts as done */
+export const useSkipGettingStartedStepMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: CoachAPI.skipGettingStartedStep,
+    onSuccess: (steps) =>
+      queryClient.setQueryData(coachKeys.gettingStarted, steps),
+  });
+};

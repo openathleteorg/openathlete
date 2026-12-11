@@ -15,6 +15,10 @@ test('bulk selection excludes activities, races, notes and completed training', 
     canBulkDeleteWorkout({ type: 'TRAINING', relatedActivityId: 42 }),
     false,
   );
+  assert.equal(
+    canBulkDeleteWorkout({ type: 'TRAINING', doneAt: new Date() }),
+    false,
+  );
   for (const type of ['ACTIVITY', 'COMPETITION', 'NOTE']) {
     assert.equal(canBulkDeleteWorkout({ type }), false);
   }

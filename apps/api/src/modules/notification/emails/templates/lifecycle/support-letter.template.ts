@@ -1,4 +1,4 @@
-import type { EmailLanguage } from '@openathlete/shared';
+import { type EmailLanguage, PROJECT_LINKS } from '@openathlete/shared';
 
 import { button, paragraph, signature } from '../../core/blocks';
 import { formatNumber } from '../../core/format';
@@ -8,8 +8,10 @@ import { LifecycleEmail, LifecycleEmailProps, greeting } from './common';
 /**
  * The letter of the support campaign, once a year: a personal word from
  * whoever signs, what the app did for the reader this year, who pays for
- * it, and one ask. The app shows the same letter in full screen
- * (support_letter_* in the web catalogs): change both together.
+ * it, and one ask; under the signature, the Coach offer and where to follow
+ * the project, which most readers hear of here first. The app shows the
+ * same letter in full screen (support_letter_* in the web catalogs): change
+ * both together.
  */
 const translations = {
   FR: {
@@ -28,6 +30,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} pour l'année, ou ${once} une seule fois, sans abonnement.`,
     cta: (nextYear: number) => `Je soutiens OpenAthlete pour ${nextYear}`,
+    news: "Rien qu'en novembre : l'app iPhone sur l'App Store, vos cinq zones calculées depuis un seul seuil, l'import de plans iCalendar, l'export FIT et GPX, et les clubs pour les coachs.",
+    coach: (free: number, days: number) =>
+      `P.-S. Vous entraînez des athlètes ? Le coaching est gratuit jusqu'à ${free} athlètes, et le plan Coach s'essaie ${days} jours, sans carte.`,
+    coachLink: 'OpenAthlete pour les coachs',
+    follow: 'Pour suivre ce qui se prépare, retrouvez OpenAthlete sur',
+    and: 'et',
     thanks: "Merci d'être là,",
   },
   EN: {
@@ -45,6 +53,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} for the year, or ${once} just once, with no subscription.`,
     cta: (nextYear: number) => `I support OpenAthlete for ${nextYear}`,
+    news: 'In November alone: the iPhone app on the App Store, your five zones from a single threshold, iCalendar plan import, FIT and GPX export, and clubs for coaches.',
+    coach: (free: number, days: number) =>
+      `P.S. Do you coach athletes? Coaching is free for up to ${free} athletes, and you can try the Coach plan for ${days} days, with no card.`,
+    coachLink: 'OpenAthlete for coaches',
+    follow: 'To follow what comes next, find OpenAthlete on',
+    and: 'and',
     thanks: 'Thank you for being here,',
   },
   IT: {
@@ -62,6 +76,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} per l'anno, oppure ${once} una volta sola, senza abbonamento.`,
     cta: (nextYear: number) => `Sostengo OpenAthlete per il ${nextYear}`,
+    news: "Solo a novembre: l'app per iPhone sull'App Store, le tue cinque zone calcolate da una sola soglia, l'importazione di piani iCalendar, l'esportazione FIT e GPX, e i club per i coach.",
+    coach: (free: number, days: number) =>
+      `P.S. Alleni degli atleti? Il coaching è gratuito fino a ${free} atleti, e puoi provare il piano Coach per ${days} giorni, senza carta.`,
+    coachLink: 'OpenAthlete per i coach',
+    follow: 'Per seguire le novità in arrivo, trovi OpenAthlete su',
+    and: 'e',
     thanks: 'Grazie di esserci,',
   },
   ES: {
@@ -79,6 +99,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} por el año, o ${once} una sola vez, sin suscripción.`,
     cta: (nextYear: number) => `Apoyo a OpenAthlete en ${nextYear}`,
+    news: 'Solo en noviembre: la app para iPhone en la App Store, tus cinco zonas calculadas a partir de un solo umbral, la importación de planes iCalendar, la exportación FIT y GPX, y los clubes para entrenadores.',
+    coach: (free: number, days: number) =>
+      `P. D.: ¿Entrenas a atletas? El coaching es gratuito hasta ${free} atletas, y puedes probar el plan Coach durante ${days} días, sin tarjeta.`,
+    coachLink: 'OpenAthlete para entrenadores',
+    follow: 'Para seguir lo que viene, encuentra OpenAthlete en',
+    and: 'y',
     thanks: 'Gracias por estar aquí,',
   },
   PT_BR: {
@@ -96,6 +122,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} pelo ano, ou ${once} uma única vez, sem assinatura.`,
     cta: (nextYear: number) => `Eu apoio o OpenAthlete em ${nextYear}`,
+    news: 'Só em novembro: o app para iPhone na App Store, suas cinco zonas calculadas a partir de um único limiar, a importação de planos iCalendar, a exportação em FIT e GPX, e os clubes para treinadores.',
+    coach: (free: number, days: number) =>
+      `P.S. Você treina atletas? O coaching é gratuito para até ${free} atletas, e você pode testar o plano Coach por ${days} dias, sem cartão.`,
+    coachLink: 'OpenAthlete para treinadores',
+    follow: 'Para acompanhar o que vem por aí, siga o OpenAthlete no',
+    and: 'e no',
     thanks: 'Obrigado por estar aqui,',
   },
   DE: {
@@ -113,6 +145,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} für das Jahr oder ${once} einmalig, ohne Abo.`,
     cta: (nextYear: number) => `Ich unterstütze OpenAthlete für ${nextYear}`,
+    news: 'Allein im November: die iPhone-App im App Store, deine fünf Zonen aus einer einzigen Schwelle berechnet, der Import von iCalendar-Plänen, der Export als FIT und GPX und Clubs für Coaches.',
+    coach: (free: number, days: number) =>
+      `PS: Du trainierst Athleten? Coaching ist bis zu ${free} Athleten kostenlos, und den Coach-Plan kannst du ${days} Tage lang ohne Karte testen.`,
+    coachLink: 'OpenAthlete für Coaches',
+    follow: 'Was als Nächstes kommt, siehst du auf',
+    and: 'und',
     thanks: 'Danke, dass du dabei bist,',
   },
   PL: {
@@ -130,6 +168,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} za rok albo ${once} jednorazowo, bez subskrypcji.`,
     cta: (nextYear: number) => `Wspieram OpenAthlete na ${nextYear} rok`,
+    news: "Tylko w listopadzie: aplikacja na iPhone'a w App Store, pięć stref obliczanych z jednego progu, import planów iCalendar, eksport FIT i GPX oraz kluby dla trenerów.",
+    coach: (free: number, days: number) =>
+      `PS Trenujesz sportowców? Coaching jest bezpłatny do ${free} sportowców, a plan Coach możesz wypróbować przez ${days} dni, bez karty.`,
+    coachLink: 'OpenAthlete dla trenerów',
+    follow: 'Aby śledzić, co się szykuje, znajdź OpenAthlete na',
+    and: 'i',
     thanks: 'Dziękuję, że jesteś,',
   },
   NL: {
@@ -147,6 +191,12 @@ const translations = {
     priceYearOrOnce: (year: string, once: string) =>
       `${year} voor het jaar, of ${once} eenmalig, zonder abonnement.`,
     cta: (nextYear: number) => `Ik steun OpenAthlete voor ${nextYear}`,
+    news: "Alleen al in november: de iPhone-app in de App Store, je vijf zones berekend vanuit één drempel, iCalendar-schema's importeren, exporteren als FIT en GPX, en clubs voor coaches.",
+    coach: (free: number, days: number) =>
+      `PS Train je atleten? Coachen is gratis tot ${free} atleten, en het Coach-plan kun je ${days} dagen proberen, zonder kaart.`,
+    coachLink: 'OpenAthlete voor coaches',
+    follow: 'Volg wat eraan komt: OpenAthlete staat op',
+    and: 'en',
     thanks: 'Bedankt dat je er bent,',
   },
 } satisfies Record<EmailLanguage, unknown>;
@@ -186,6 +236,11 @@ export interface SupportLetterProps extends LifecycleEmailProps {
   /** The one-time price, formatted; null while it cannot be paid */
   oncePrice: string | null;
   subscriptionUrl: string;
+  /** Athletes a free account may coach, and the days of the Coach trial */
+  freeAthletes: number;
+  coachTrialDays: number;
+  /** The website's page for coaches */
+  coachesUrl: string;
 }
 
 export function buildSupportLetterEmail(
@@ -217,10 +272,22 @@ export function buildSupportLetterEmail(
         paragraph(greeting(language, props.name)),
         paragraph(t.intro),
         paragraph(year),
+        paragraph(t.news),
         paragraph(`${t.ask(props.nextYear)} ${price}`),
         button({ href: props.subscriptionUrl, label: t.cta(props.nextYear) }),
         paragraph(t.thanks),
         signature(props.signature),
+        paragraph(`${t.coach(props.freeAthletes, props.coachTrialDays)} `, {
+          href: props.coachesUrl,
+          label: t.coachLink,
+        }),
+        paragraph(
+          `${t.follow} `,
+          { href: PROJECT_LINKS.youtube, label: 'YouTube' },
+          ` ${t.and} `,
+          { href: PROJECT_LINKS.instagram, label: 'Instagram' },
+          '.',
+        ),
       ],
     }),
   };

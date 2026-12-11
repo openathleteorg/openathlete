@@ -37,4 +37,9 @@ export interface InstanceInfoDto {
    * (COACH_SEARCH_NOTIFY_EMAIL is set)
    */
   coachSearch: boolean;
+  /**
+   * Coaches can ask the hosted team to move their team over with them
+   * (MIGRATION_HELP_NOTIFY_EMAIL is set)
+   */
+  migrationHelp: boolean;
 }

@@ -1,9 +1,13 @@
 import { ForbiddenException } from '@nestjs/common';
 
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
+import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
 import { MetricThresholdScheduler } from 'src/modules/notification/services/metric-threshold.scheduler';
 import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { CoachService } from './coach.service';
 import { MetricThresholdService } from './metric-threshold.service';
@@ -29,9 +33,19 @@ describe("watching athletes' metrics (PostgreSQL)", () => {
     await prisma.$connect();
     thresholds = new MetricThresholdService(prisma);
     // No load in these tests: the form stays empty
-    coachService = new CoachService(prisma, {
-      getTrainingLoadMetrics: () => Promise.reject(new Error('no load')),
-    } as unknown as TrainingLoadService);
+    coachService = new CoachService(
+      prisma,
+      {
+        getTrainingLoadMetrics: () => Promise.reject(new Error('no load')),
+      } as unknown as TrainingLoadService,
+      new MonitoringService(
+        prisma,
+        new CustomMetricService(prisma, {} as FeatureAccessService),
+      ),
+      new MonitoringEpisodeService(prisma, {
+        sendPushNotification: () => Promise.resolve(true),
+      } as unknown as PushNotificationService),
+    );
     scheduler = new MetricThresholdScheduler(prisma, {
       sendPushNotification,
     } as unknown as PushNotificationService);
@@ -194,7 +208,7 @@ describe("watching athletes' metrics (PostgreSQL)", () => {
       expect.objectContaining({
         userId: coach.userId,
         // In the coach's language: French by default
-        body: 'FC de repos 64, au-dessus de 58',
+        body: 'FC Repos 64, au-dessus de 58',
       }),
     );
 

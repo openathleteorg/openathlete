@@ -133,6 +133,54 @@ describe('Strava webhook', () => {
       }),
     ).resolves.toBeUndefined();
   });
+
+  it('takes the effort rated after the upload, never over the athlete’s own', async () => {
+    const account = {
+      providerAccountId: 9,
+      importActivitiesEnabled: true,
+      athlete: { athleteId: 7, user: { userId: 1 } },
+    };
+    const stored = {
+      eventActivityId: 5,
+      eventId: 6,
+      provider: 'STRAVA',
+      rpe: null as number | null,
+    };
+    const prisma = {
+      providerAccount: { findFirst: jest.fn().mockResolvedValue(account) },
+      eventActivity: {
+        findFirst: jest.fn(() => Promise.resolve(stored)),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const queue = { addActivityProcessingJob: jest.fn() };
+    const service = new StravaProviderService(
+      prisma as never,
+      { get: jest.fn().mockReturnValue('') } as never,
+      queue as never,
+    );
+    jest
+      .spyOn(service as never, 'makeAuthenticatedRequest')
+      .mockResolvedValue({ id: 123456, perceived_exertion: 7 } as never);
+    const update = () =>
+      service.handleWebhook({
+        object_id: 123456,
+        owner_id: 42,
+        aspect_type: 'update',
+      });
+
+    await update();
+    expect(prisma.eventActivity.updateMany).toHaveBeenCalledWith({
+      where: { eventActivityId: 5, rpe: null },
+      data: { rpe: 0.7 },
+    });
+    expect(queue.addActivityProcessingJob).toHaveBeenCalledWith(5, 6);
+
+    stored.rpe = 0.4;
+    prisma.eventActivity.updateMany.mockClear();
+    await update();
+    expect(prisma.eventActivity.updateMany).not.toHaveBeenCalled();
+  });
 });
 
 describe('Strava access token', () => {

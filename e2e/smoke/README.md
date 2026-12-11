@@ -53,5 +53,5 @@ alert and a « roll back? » decision card. When the suite could not even start
 (runner, install), nothing is reported: that is not a broken production. The
 Playwright traces of a failed run are kept 7 days as an artifact.
 
-Secrets of the mirror: `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `DEPLOY_CHECK_TOKEN`,
+Secrets of the public repository (openathleteorg/openathlete): `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `DEPLOY_CHECK_TOKEN`,
 `CONSTELLATION_DEPLOY_CHECK_URL`.

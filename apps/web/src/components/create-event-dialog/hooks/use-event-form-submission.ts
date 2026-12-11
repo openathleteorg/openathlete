@@ -68,10 +68,11 @@ export function useEventFormSubmission(
   });
 
   /**
-   * Repeats a session just created. The dialog has closed by then, so this
-   * talks to the API directly rather than through a component's mutation.
+   * Repeats a session just created or saved. The dialog has closed by then,
+   * so this talks to the API directly rather than through a component's
+   * mutation.
    */
-  const repeatCreated = async (
+  const repeatSaved = async (
     eventId: Event['eventId'],
     everyWeeks: number,
     until: string,
@@ -89,8 +90,16 @@ export function useEventFormSubmission(
     invalidateTrainingLoadQueries(queryClient);
   };
 
-  /** Updates one occurrence, or it and the following ones, as chosen */
-  const update = async (eventId: Event['eventId'], body: UpdateEventDto) => {
+  /**
+   * Updates one occurrence, or it and the following ones, as chosen. A
+   * session not in a series yet can be repeated once saved, so the copies
+   * take its new content and date.
+   */
+  const update = async (
+    eventId: Event['eventId'],
+    body: UpdateEventDto,
+    afterSave?: (saved: Event) => void,
+  ) => {
     const seriesEvent =
       'event' in props && props.event?.seriesId ? props.event : null;
     const scope =
@@ -99,7 +108,7 @@ export function useEventFormSubmission(
     if (scope === 'following') {
       updateSeriesMutation.mutate({ eventId, body });
     } else {
-      updateEventMutation.mutate({ eventId, body });
+      updateEventMutation.mutate({ eventId, body }, { onSuccess: afterSave });
     }
   };
 
@@ -153,15 +162,18 @@ export function useEventFormSubmission(
           } = data;
           const shouldSaveAsTemplate = saveAsTemplate === true;
           const everyWeeks = Number(repeatEveryWeeks ?? 0);
+          const repeat = (savedEvent: Event) => {
+            if (everyWeeks > 0 && repeatUntil && savedEvent.eventId) {
+              void repeatSaved(savedEvent.eventId, everyWeeks, repeatUntil);
+            }
+          };
           const afterCreate = (createdEvent: Event) => {
             if (shouldSaveAsTemplate && createdEvent.eventId) {
               createEventTemplateMutation.mutate({
                 eventId: createdEvent.eventId,
               });
             }
-            if (everyWeeks > 0 && repeatUntil && createdEvent.eventId) {
-              void repeatCreated(createdEvent.eventId, everyWeeks, repeatUntil);
-            }
+            repeat(createdEvent);
           };
           const eventData = withEquipmentId(formData);
 
@@ -190,6 +202,7 @@ export function useEventFormSubmission(
               await update(
                 props.event.eventId,
                 eventWithWorkout as UpdateEventDto,
+                repeat,
               );
             }
           } else {
@@ -206,6 +219,7 @@ export function useEventFormSubmission(
               await update(
                 props.event.eventId,
                 baseEventData as UpdateEventDto,
+                repeat,
               );
             }
           }
@@ -214,7 +228,7 @@ export function useEventFormSubmission(
           // Form validation failed
         },
       ),
-    // update and repeatCreated only use the props and mutations listed here
+    // update and repeatSaved only use the props and mutations listed here
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       workoutSteps,

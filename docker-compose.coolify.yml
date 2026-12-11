@@ -1,4 +1,12 @@
-# OpenAthlete — Backend stack for Coolify / VPS
+# OpenAthlete — data services of the hosted instance on Coolify
+#
+# PostgreSQL, Redis and the nightly backup. The API and the worker are two
+# Coolify "Docker Image" apps that .github/workflows/hosted-frontends.yml
+# deploys: they swap containers without downtime, which Coolify never does
+# for a compose file (it stops every service, these ones included, then
+# starts them again). So this file only redeploys when it changes.
+# The apps reach these services on Coolify's `coolify` network, as
+# openathlete-postgres and openathlete-redis.
 #
 # MUST live at the monorepo root so Coolify build context is correct.
 # (Coolify resolves relative paths against --project-directory = repo root.)
@@ -7,11 +15,6 @@
 #   Base Directory:          (empty / repository root)
 #   Docker Compose Location: docker-compose.coolify.yml
 #
-# Local usage:
-#   cp deploy/coolify/.env.example deploy/coolify/.env
-#   docker compose -f docker-compose.coolify.yml --env-file deploy/coolify/.env up -d --build
-#
-# See deploy/coolify/MIGRATION.md
 
 name: openathlete
 
@@ -41,6 +44,12 @@ services:
       - random_page_cost=1.1
       - -c
       - effective_io_concurrency=200
+      # Which queries cost the most (pg_stat_statements view, extension created
+      # by hand on the hosted database) and the slow ones in the logs
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=1000
     shm_size: 256m
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -55,7 +64,9 @@ services:
       retries: 5
       start_period: 30s
     networks:
-      - openathlete
+      openathlete:
+      coolify:
+        aliases: [openathlete-postgres]
 
   redis:
     image: redis:7-alpine
@@ -72,184 +83,9 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - openathlete
-
-  api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    image: openathlete-api:latest
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    environment:
-      ENV: ${ENV}
-      NODE_ENV: ${NODE_ENV}
-      PORT: ${PORT:-3000}
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      HASH_PEPPER: ${HASH_PEPPER}
-      APP_URL: ${APP_URL}
-      FRONTEND_URL: ${FRONTEND_URL}
-      CORS_ORIGINS: ${CORS_ORIGINS}
-      S3_BUCKET: ${S3_BUCKET:-}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
-      S3_ENDPOINT: ${S3_ENDPOINT:-}
-      S3_REGION: ${S3_REGION:-}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
-      RESEND_NEWS_SEGMENT_ID: ${RESEND_NEWS_SEGMENT_ID:-}
-      BREVO_API_KEY: ${BREVO_API_KEY:-}
-      BREVO_FROM_EMAIL: ${BREVO_FROM_EMAIL:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
-      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-}
-      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
-      EMAIL_SIGNATURE: ${EMAIL_SIGNATURE:-}
-      STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:-}
-      STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:-}
-      STRAVA_REDIRECT_URI: ${STRAVA_REDIRECT_URI:-}
-      STRAVA_WEBHOOK_TOKEN: ${STRAVA_WEBHOOK_TOKEN:-}
-      POLAR_CLIENT_ID: ${POLAR_CLIENT_ID:-}
-      POLAR_CLIENT_SECRET: ${POLAR_CLIENT_SECRET:-}
-      POLAR_REDIRECT_URI: ${POLAR_REDIRECT_URI:-}
-      POLAR_WEBHOOK_URL: ${POLAR_WEBHOOK_URL:-}
-      POLAR_WEBHOOK_SECRET_KEY: ${POLAR_WEBHOOK_SECRET_KEY:-}
-      GARMIN_CLIENT_ID: ${GARMIN_CLIENT_ID:-}
-      GARMIN_CLIENT_SECRET: ${GARMIN_CLIENT_SECRET:-}
-      GARMIN_REDIRECT_URI: ${GARMIN_REDIRECT_URI:-}
-      SUUNTO_CLIENT_ID: ${SUUNTO_CLIENT_ID:-}
-      SUUNTO_CLIENT_SECRET: ${SUUNTO_CLIENT_SECRET:-}
-      SUUNTO_REDIRECT_URI: ${SUUNTO_REDIRECT_URI:-}
-      SUUNTO_SUBSCRIPTION_KEY: ${SUUNTO_SUBSCRIPTION_KEY:-}
-      SUUNTO_WEBHOOK_SECRET: ${SUUNTO_WEBHOOK_SECRET:-}
-      COROS_REDIRECT_URI: ${COROS_REDIRECT_URI:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AI_MODEL_DEFAULT: ${AI_MODEL_DEFAULT:-}
-      AI_HOSTED_ACCESS: ${AI_HOSTED_ACCESS:-}
-      AI_HOSTED_MONTHLY_BUDGET_USD: ${AI_HOSTED_MONTHLY_BUDGET_USD:-}
-      AI_HOSTED_BUDGET_SHARE: ${AI_HOSTED_BUDGET_SHARE:-}
-      AI_HOSTED_BUDGET_SHARE_SUPPORTER: ${AI_HOSTED_BUDGET_SHARE_SUPPORTER:-}
-      AI_EUR_TO_USD: ${AI_EUR_TO_USD:-}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      STRIPE_CHECKOUT_TERMS_CONSENT: ${STRIPE_CHECKOUT_TERMS_CONSENT:-}
-      SUPPORT_CAMPAIGN_START: ${SUPPORT_CAMPAIGN_START:-}
-      SUPPORT_CAMPAIGN_END: ${SUPPORT_CAMPAIGN_END:-}
-      SUPPORT_LETTER_INCLUDE_RECAP: ${SUPPORT_LETTER_INCLUDE_RECAP:-}
-      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      STRIPE_PRICE_SUPPORTER_MONTHLY: ${STRIPE_PRICE_SUPPORTER_MONTHLY:-}
-      STRIPE_PRICE_SUPPORTER_YEARLY: ${STRIPE_PRICE_SUPPORTER_YEARLY:-}
-      APPLE_IAP_APP_ID: ${APPLE_IAP_APP_ID:-}
-      GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-}
-      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
-      GOOGLE_PLAY_RTDN_AUDIENCE: ${GOOGLE_PLAY_RTDN_AUDIENCE:-}
-      FIREBASE_FUNCTIONS_URL: ${FIREBASE_FUNCTIONS_URL:-}
-      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
-      POSTHOG_PROJECT_TOKEN: ${POSTHOG_PROJECT_TOKEN:-}
-      OPENAI_APPS_CHALLENGE_TOKEN: ${OPENAI_APPS_CHALLENGE_TOKEN:-}
-      ENABLE_ACTIVITY_IMPORT: "false"
-      ENABLE_ACTIVITY_PROCESSING: "false"
-      ENABLE_TRAINING_LOAD_ESTIMATION: "false"
-      SKIP_MIGRATIONS: "false"
-    expose:
-      - "3000"
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          'wget -qO- http://127.0.0.1:3000/health 2>/dev/null | grep -q ''"status":"ok"'' || exit 1',
-        ]
-      interval: 15s
-      timeout: 5s
-      start_period: 120s
-      retries: 8
-    networks:
-      - openathlete
-    labels:
-      - "coolify.managed=true"
-
-  worker:
-    # The API's image. Declared buildable too: Coolify pulls every service
-    # without a build section before deploying, and this image exists only
-    # on the server (the build reuses the API's cached layers).
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    image: openathlete-api:latest
-    restart: unless-stopped
-    depends_on:
-      api:
-        condition: service_healthy
-    environment:
-      ENV: ${ENV}
-      NODE_ENV: ${NODE_ENV}
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      HASH_PEPPER: ${HASH_PEPPER}
-      RESEND_API_KEY: ${RESEND_API_KEY:-}
-      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
-      RESEND_NEWS_SEGMENT_ID: ${RESEND_NEWS_SEGMENT_ID:-}
-      BREVO_API_KEY: ${BREVO_API_KEY:-}
-      BREVO_FROM_EMAIL: ${BREVO_FROM_EMAIL:-}
-      EMAIL_FROM: ${EMAIL_FROM:-}
-      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-}
-      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
-      EMAIL_SIGNATURE: ${EMAIL_SIGNATURE:-}
-      STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:-}
-      STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:-}
-      STRAVA_REDIRECT_URI: ${STRAVA_REDIRECT_URI:-}
-      STRAVA_WEBHOOK_TOKEN: ${STRAVA_WEBHOOK_TOKEN:-}
-      GARMIN_CLIENT_ID: ${GARMIN_CLIENT_ID:-}
-      GARMIN_CLIENT_SECRET: ${GARMIN_CLIENT_SECRET:-}
-      GARMIN_REDIRECT_URI: ${GARMIN_REDIRECT_URI:-}
-      POLAR_CLIENT_ID: ${POLAR_CLIENT_ID:-}
-      POLAR_CLIENT_SECRET: ${POLAR_CLIENT_SECRET:-}
-      POLAR_REDIRECT_URI: ${POLAR_REDIRECT_URI:-}
-      POLAR_WEBHOOK_URL: ${POLAR_WEBHOOK_URL:-}
-      POLAR_WEBHOOK_SECRET_KEY: ${POLAR_WEBHOOK_SECRET_KEY:-}
-      SUUNTO_CLIENT_ID: ${SUUNTO_CLIENT_ID:-}
-      SUUNTO_CLIENT_SECRET: ${SUUNTO_CLIENT_SECRET:-}
-      SUUNTO_REDIRECT_URI: ${SUUNTO_REDIRECT_URI:-}
-      SUUNTO_SUBSCRIPTION_KEY: ${SUUNTO_SUBSCRIPTION_KEY:-}
-      SUUNTO_WEBHOOK_SECRET: ${SUUNTO_WEBHOOK_SECRET:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AI_MODEL_DEFAULT: ${AI_MODEL_DEFAULT:-}
-      AI_HOSTED_ACCESS: ${AI_HOSTED_ACCESS:-}
-      AI_HOSTED_MONTHLY_BUDGET_USD: ${AI_HOSTED_MONTHLY_BUDGET_USD:-}
-      AI_HOSTED_BUDGET_SHARE: ${AI_HOSTED_BUDGET_SHARE:-}
-      AI_HOSTED_BUDGET_SHARE_SUPPORTER: ${AI_HOSTED_BUDGET_SHARE_SUPPORTER:-}
-      AI_EUR_TO_USD: ${AI_EUR_TO_USD:-}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      STRIPE_CHECKOUT_TERMS_CONSENT: ${STRIPE_CHECKOUT_TERMS_CONSENT:-}
-      SUPPORT_CAMPAIGN_START: ${SUPPORT_CAMPAIGN_START:-}
-      SUPPORT_CAMPAIGN_END: ${SUPPORT_CAMPAIGN_END:-}
-      SUPPORT_LETTER_INCLUDE_RECAP: ${SUPPORT_LETTER_INCLUDE_RECAP:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      STRIPE_PRICE_SUPPORTER_MONTHLY: ${STRIPE_PRICE_SUPPORTER_MONTHLY:-}
-      STRIPE_PRICE_SUPPORTER_YEARLY: ${STRIPE_PRICE_SUPPORTER_YEARLY:-}
-      APPLE_IAP_APP_ID: ${APPLE_IAP_APP_ID:-}
-      GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-}
-      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
-      GOOGLE_PLAY_RTDN_AUDIENCE: ${GOOGLE_PLAY_RTDN_AUDIENCE:-}
-      FIREBASE_FUNCTIONS_URL: ${FIREBASE_FUNCTIONS_URL:-}
-      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
-      POSTHOG_PROJECT_TOKEN: ${POSTHOG_PROJECT_TOKEN:-}
-      ENABLE_ACTIVITY_IMPORT: "true"
-      ENABLE_ACTIVITY_PROCESSING: "true"
-      ENABLE_TRAINING_LOAD_ESTIMATION: "true"
-      SKIP_MIGRATIONS: "true"
-    networks:
-      - openathlete
+      openathlete:
+      coolify:
+        aliases: [openathlete-redis]
 
   # Idles until the Coolify scheduled task "backup" (command `backup`, nightly)
   # sends the database to the restic repository. See deploy/coolify/backup.
@@ -286,3 +122,6 @@ volumes:
 networks:
   openathlete:
     driver: bridge
+  # The network of every Coolify app on this server
+  coolify:
+    external: true

@@ -21,8 +21,8 @@ test('a coach without athletes tries the dashboard with a demo athlete, then rem
   await signIn(page, coach);
   const problems = trackPageProblems(page);
 
-  // Without athletes the coach space is closed: the demo is offered where
-  // the coach invites athletes, and opens the coach dashboard
+  // The demo is also offered where the coach invites athletes, and opens
+  // the coach dashboard
   await page.goto('/dashboard/settings?tab=athletes');
   await page.locator('[data-demo-athlete-add]').click();
   await expect(page).toHaveURL(/\/dashboard\/coach$/);
@@ -63,9 +63,9 @@ test('a coach without athletes tries the dashboard with a demo athlete, then rem
   });
   expect(again.status()).toBe(409);
 
-  // Removed, the coach is back to having no athletes, and to their own space
+  // Removed, the coach is back to having no athletes, and to the ways to start
   await notice.locator('[data-demo-athlete-remove]').click();
-  await expect(page).toHaveURL(/\/dashboard\/calendar$/);
+  await expect(page.locator('[data-coach-empty]')).toBeVisible();
   await expect(notice).toHaveCount(0);
   expect(
     (await (
@@ -117,8 +117,8 @@ test('removing the demo athlete from the athletes settings deletes it, and its a
   ).toBeVisible();
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
 
-  // The coach has no athlete again, and is back to their own space
-  await expect(page).toHaveURL(/\/dashboard\/calendar$/);
+  // The coach has no athlete again, and stays where they were
+  await expect(page.getByText('No athletes yet')).toBeVisible();
   expect(
     (await (
       await request.get(`${API_URL}/athlete/coached`, { headers })

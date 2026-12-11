@@ -376,7 +376,7 @@ export class EventBatchService {
       where: { batchId },
       select: {
         eventId: true,
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         competition: { select: { relatedActivityId: true } },
       },
     });
@@ -395,6 +395,7 @@ export class EventBatchService {
     for (const event of batch) {
       const done =
         event.training?.relatedActivityId ||
+        event.training?.doneAt ||
         event.competition?.relatedActivityId;
       if (!allowed.has(event.eventId) || done) continue;
       await this.eventService.removeEvent(event.eventId);

@@ -1,4 +1,5 @@
 import { downloadFile } from '@/utils/csv';
+import { canShareFiles, shareFile } from '@/utils/share-file';
 
 const SIZE = { width: 1080, height: 1350 };
 
@@ -56,7 +57,8 @@ function draw(
 
 /**
  * Builds the image in the browser: nothing leaves the device until the athlete
- * picks where to send it. Without a share sheet, it is saved instead.
+ * picks where to send it. Without a share sheet (most desktops), it is saved
+ * instead, and the button says so.
  */
 export async function shareYearCard({
   title,
@@ -72,11 +74,10 @@ export async function shareYearCard({
     draw(title, lines, attribution).toBlob(resolve, 'image/png'),
   );
   if (!blob) return;
-  const name = 'openathlete-year.png';
-  const file = new File([blob], name, { type: 'image/png' });
-  if (navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title }).catch(() => undefined);
+  const file = new File([blob], 'openathlete-year.png', { type: 'image/png' });
+  if (canShareFiles()) {
+    await shareFile(file, { title });
     return;
   }
-  downloadFile(name, blob);
+  downloadFile(file.name, file);
 }

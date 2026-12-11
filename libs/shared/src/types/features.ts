@@ -30,6 +30,16 @@ export enum Feature {
   THEMES = 'themes',
   /** OpenAthlete World: riding the island on a trainer */
   WORLD = 'world',
+  /** Alerts when a metric leaves the athlete's own norm */
+  COACH_AUTO_ALERTS = 'coach-auto-alerts',
+  /** The "today" column and panel: who is fine, who to watch, why */
+  COACH_READINESS = 'coach-readiness',
+  /** Creating and changing one's own measurements */
+  CUSTOM_METRICS = 'custom-metrics',
+  /** Entering measurements for a whole group in one grid */
+  COACH_BULK_MEASURES = 'coach-bulk-measures',
+  /** An athlete's measurements and load on one screen */
+  COACH_MONITORING_VIEW = 'coach-monitoring-view',
 }
 
 /** Who gets a feature once its early access is over */
@@ -56,6 +66,9 @@ export const EARLY_ACCESS_DEFAULT_DAYS = 30;
 
 /** Days an early-access entry may stay in FEATURES after going public */
 export const EARLY_ACCESS_CLEANUP_DAYS = 60;
+
+/** The monitoring tools' day on the hosted instance (YYYY-MM-DD, UTC) */
+const MONITORING_RELEASE_DAY = '2026-12-11';
 
 export const FEATURES: Record<Feature, FeatureRule> = {
   // Each period stays readable on its own: only the overlay is a perk, so
@@ -120,6 +133,39 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   [Feature.WORLD]: {
     perk: 'everyone',
     earlyAccess: { since: '2026-12-08', days: 90 },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // The monitoring tools. `since` is the day planned for the hosted
+  // instance: set it to the day of the deploy
+  [Feature.COACH_AUTO_ALERTS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.COACH_READINESS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // Reading and entering values of an existing measurement is never locked
+  [Feature.CUSTOM_METRICS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.COACH_BULK_MEASURES]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.COACH_MONITORING_VIEW]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
     teaser: 'locked-entry',
     serverEnforced: true,
   },

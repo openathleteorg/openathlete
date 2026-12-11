@@ -192,6 +192,57 @@ Values your Garmin connection already synced are kept, not replaced. The
 rest of the export (hydration, scores, race predictions, device backups,
 profile) is left out.
 
+## Nolio [#nolio]
+
+Nolio has no full export: neither the library nor plans come out as files.
+What does come out is one planned session at a time.
+
+### Get the files
+
+1. In the Nolio calendar, open a planned session and export it as `.zwo` or
+   `.erg` from its menu. Repeat for each session you reuse.
+2. Put the files in a zip: its folders become library folders.
+3. In the import, choose **Workout files** and drop the zip.
+
+### What comes over
+
+- The exported sessions, into your library with their steps and targets.
+
+### What doesn't, and why
+
+- **Library and plans as a whole**: Nolio does not export them as files.
+- **Completed sessions**: Nolio exports them as a spreadsheet and a PDF,
+  which the import does not read. Connect your watch or Strava instead, or
+  import your Strava or Garmin Connect archive (see
+  [Recorded activities](#recorded-activities)).
+
+## Final Surge [#final-surge]
+
+Final Surge has no bulk export either. Each structured workout downloads as
+a file, and the upcoming calendar is shared as iCalendar.
+
+### Get the files
+
+1. In Final Surge, open a workout in the Workout Builder and download it as
+   `.fit`. Repeat for each workout you reuse.
+2. Put the files in a zip: its folders become library folders.
+3. In the import, choose **Workout files** and drop the zip.
+
+### What comes over
+
+- The downloaded workouts, into your library with their steps and targets.
+- The upcoming calendar, through its `.ics` file: see
+  [the calendar import](#runna-final-surge-trainerroad-calendars). It fills
+  your own calendar; for your athletes, plan from your library.
+
+### What doesn't, and why
+
+- **Library and plans as a whole**: Final Surge does not export them in one
+  go.
+- **Recorded activities**: connect your watch or Strava, or import your
+  Strava or Garmin Connect archive (see
+  [Recorded activities](#recorded-activities)).
+
 ## Workout files from any tool [#workout-files]
 
 Choose **Workout files** to bring structured workouts from Zwift (`.zwo`),

@@ -154,6 +154,21 @@ function mondayOf(date: string) {
   return addDaysToDateKey(date, -weekday);
 }
 
+const customMetricsOutput = z.object({
+  athleteId: z.number(),
+  measures: z.array(
+    z.object({
+      name: z.string(),
+      unit: z.string(),
+      direction: z
+        .enum(['UP', 'DOWN', 'NEUTRAL'])
+        .describe('Which way is better for the athlete, if any'),
+      coach: z.string().describe('Coach who defined the measure'),
+      values: z.array(z.object({ date: z.string(), value: z.number() })),
+    }),
+  ),
+});
+
 export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
   registerTool(
     server,
@@ -530,6 +545,71 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
               ...(record.eventId && { activityEventId: record.eventId }),
               ...(record.activityName && { activityName: record.activityName }),
             })),
+        };
+      }),
+  );
+  // Measures a coach defines (skinfolds, jumps, urine colour...): health
+  // data, so out of the ChatGPT profile
+  if (ctx.healthFree) return;
+  registerTool(
+    server,
+    'get_custom_metrics',
+    {
+      title: 'Custom measures',
+      description:
+        'Measures a coach defined and recorded for the athlete, such as skinfolds, jump height, grip strength or urine colour. A coach reads the measures they defined; the athlete reads those of all their coaches.',
+      inputSchema: {
+        athleteId: athleteIdInput,
+        from: localDate().optional().describe('Default: 90 days ago'),
+        to: localDate().optional().describe('Default: today'),
+      },
+      outputSchema: customMetricsOutput,
+      annotations: READ_ONLY,
+    },
+    ({ athleteId, from, to }) =>
+      run(customMetricsOutput, async () => {
+        const scope = await ctx.athlete(athleteId);
+        const range = {
+          gte: utcDay(from ?? addDaysToDateKey(scope.today, -90)),
+          lte: utcDay(to ?? scope.today),
+        };
+        const coaches = scope.isSelf
+          ? (
+              await deps.prisma.coachAthlete.findMany({
+                where: { athleteId: scope.athleteId },
+                select: { userId: true },
+              })
+            ).map((link) => link.userId)
+          : [ctx.user.userId];
+        const measures = await deps.prisma.customMetric.findMany({
+          where: {
+            coachUserId: { in: coaches },
+            archivedAt: null,
+            values: { some: { athleteId: scope.athleteId, date: range } },
+          },
+          include: {
+            coach: { select: { firstName: true, lastName: true } },
+            values: {
+              where: { athleteId: scope.athleteId, date: range },
+              orderBy: { date: 'asc' },
+              take: 1000,
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+        });
+        return {
+          athleteId: scope.athleteId,
+          measures: measures.map((measure) => ({
+            name: measure.name,
+            unit: measure.unit,
+            direction: measure.direction,
+            coach:
+              `${measure.coach.firstName} ${measure.coach.lastName}`.trim(),
+            values: measure.values.map((value) => ({
+              date: dateKey(value.date),
+              value: value.value,
+            })),
+          })),
         };
       }),
   );

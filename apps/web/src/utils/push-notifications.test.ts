@@ -76,4 +76,16 @@ describe('push notifications', () => {
       expect(validateAndDecodeToken('ab'.repeat(32))).toBeNull();
     });
   });
+
+  it('opens the athlete a monitoring alert is about, and nothing else', async () => {
+    const { pushTapPath } = await import('./push-notifications');
+    expect(pushTapPath({ type: 'monitoring_alert', athleteId: '12' })).toBe(
+      '/dashboard/coach?readiness=12',
+    );
+    expect(pushTapPath({ type: 'metric_threshold', athleteId: '12' })).toBe(
+      null,
+    );
+    expect(pushTapPath({ type: 'monitoring_alert' })).toBe(null);
+    expect(pushTapPath(undefined)).toBe(null);
+  });
 });

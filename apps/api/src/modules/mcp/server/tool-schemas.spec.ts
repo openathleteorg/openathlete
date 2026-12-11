@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import type { ToolContext } from './context';
+import { registerActivityWriteTools } from './tools/activity-write.tools';
 import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
 import { registerCalendarReadTools } from './tools/calendar-read.tools';
@@ -21,6 +22,9 @@ async function listTools(healthFree = false) {
   const ctx = { healthFree } as ToolContext;
   const deps = {} as ToolDeps;
   for (const register of [
+    // The factory leaves recorded-activity deletion out of the health-free
+    // profile, while the ChatGPT plugin is in OpenAI's review
+    ...(healthFree ? [] : [registerActivityWriteTools]),
     registerAthleteTools,
     registerAthleteWriteTools,
     registerCalendarReadTools,
@@ -61,7 +65,7 @@ describe('MCP tool definitions', () => {
   it('point a health-free client at no tool it lacks', async () => {
     const tools = await listTools(true);
     expect(JSON.stringify(tools)).not.toMatch(
-      /get_messages|get_questionnaire_answers/,
+      /get_messages|get_questionnaire_answers|delete_activity/,
     );
   });
 

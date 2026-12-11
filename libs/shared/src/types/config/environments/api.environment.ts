@@ -159,6 +159,13 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Garmin OAuth redirect URI (optional)'),
 
+    GARMIN_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe(
+        'Secret path segment of the Garmin webhook URLs, APP_URL/api/provider/garmin/webhook/<secret>; Garmin notifications are refused without it',
+      ),
+
     // Suunto OAuth (optional)
     SUUNTO_CLIENT_ID: z
       .string()
@@ -380,6 +387,15 @@ export const ApiEnvSchema = z
       .optional()
       .describe(
         'Receives the "I\'m looking for a coach" requests of athletes; unset hides the form (optional, needs email)',
+      ),
+
+    // Where the hosted instance hears about coaches who want help moving over
+    MIGRATION_HELP_NOTIFY_EMAIL: z
+      .string()
+      .email('MIGRATION_HELP_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the requests of coaches who want help moving their team from another tool; unset hides the offer (optional, needs email)',
       ),
 
     // AI Services (optional)

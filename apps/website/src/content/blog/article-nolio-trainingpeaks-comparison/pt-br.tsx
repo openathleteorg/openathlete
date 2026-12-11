@@ -190,6 +190,11 @@ export function ContentPtBr() {
         </Link>
         .
       </p>
+      <p>
+        Vem do Nolio ou do Final Surge? O que sai deles, e o que não sai:{' '}
+        <Link href="/pt-br/switch/nolio">sair do Nolio</Link> e{' '}
+        <Link href="/pt-br/switch/final-surge">sair do Final Surge</Link>.
+      </p>
     </div>
   );
 }

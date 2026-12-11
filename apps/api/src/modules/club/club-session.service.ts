@@ -355,7 +355,7 @@ export class ClubSessionService {
         eventId: true,
         athleteId: true,
         startDate: true,
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         athlete: {
           select: { user: { select: { userId: true, language: true } } },
         },
@@ -363,7 +363,7 @@ export class ClubSessionService {
     });
     const informed = new Map<number, { language: string; date: string }>();
     for (const event of events) {
-      if (event.training?.relatedActivityId) continue; // done: history now
+      if (event.training?.relatedActivityId || event.training?.doneAt) continue; // done: history now
       if (!event.athleteId || !keptAthletes.has(event.athleteId)) {
         await this.eventService.removeEvent(event.eventId, { notify: false });
       }
@@ -435,13 +435,17 @@ export class ClubSessionService {
         eventId: true,
         athleteId: true,
         startDate: true,
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
       },
     });
     const have = new Set<string>();
     for (const event of existing) {
       const key = `${event.athleteId}|${localDay(event.startDate, session.timeZone)}`;
-      if (wanted.has(key) || event.training?.relatedActivityId) {
+      if (
+        wanted.has(key) ||
+        event.training?.relatedActivityId ||
+        event.training?.doneAt
+      ) {
         have.add(key);
       } else {
         await this.eventService.removeEvent(event.eventId, { notify: false });
@@ -549,12 +553,12 @@ export class ClubSessionService {
       select: {
         eventId: true,
         startDate: true,
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
       },
     });
     const moved: number[] = [];
     for (const event of events) {
-      if (event.training?.relatedActivityId) continue;
+      if (event.training?.relatedActivityId || event.training?.doneAt) continue;
       const startDate = zonedInstant(
         localDay(event.startDate, previousTimeZone),
         session.startTime,

@@ -11,13 +11,17 @@ import { getLocale } from '@/paraglide/runtime';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { purchaseChannel } from '@/utils/capacitor';
+import { websiteUrl } from '@/utils/supporter';
 import { usePostHog } from 'posthog-js/react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import {
   BillingInterval,
+  COACH_TRIAL_DAYS,
+  FREE_PLAN_MAX_ATHLETES,
   Offer,
+  PROJECT_LINKS,
   SupportCampaignDto,
   tierPrices,
 } from '@openathlete/shared';
@@ -55,7 +59,8 @@ function euros(interval: BillingInterval): string {
 
 /**
  * The letter of the support campaign: once a year, in full screen, a
- * personal word from whoever builds the app and one ask. The server decides
+ * personal word from whoever builds the app and one ask, then the Coach
+ * offer (web only) and where to follow the project. The server decides
  * who is owed it (the letter is out, an account old enough, no Supporter
  * rights, not seen yet); showing it is recorded at once, so it never comes
  * twice. Builds that sell nothing never show it, and it waits for another
@@ -163,6 +168,7 @@ export function SupportLetter() {
                 )}
                 <p>{m.support_letter_intro()}</p>
                 <p>{year}</p>
+                <p>{m.support_letter_news()}</p>
                 <p>
                   {m.support_letter_ask({ nextYear: letter.nextYear })}
                   {price && ` ${price}`}
@@ -188,6 +194,46 @@ export function SupportLetter() {
                 {m.support_letter_thanks()}
                 <br />
                 <span className="font-semibold">{SIGNATURE}</span>
+              </p>
+            </div>
+            <div className="mt-6 space-y-4 text-base leading-relaxed text-pretty">
+              {/* The mobile apps name no Coach plan */}
+              {channel === 'stripe' && (
+                <p>
+                  {m.support_letter_coach({
+                    free: FREE_PLAN_MAX_ATHLETES,
+                    days: COACH_TRIAL_DAYS,
+                  })}{' '}
+                  <a
+                    href={websiteUrl('/coaches')}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    {m.support_letter_coach_link()}
+                  </a>
+                </p>
+              )}
+              <p>
+                {m.support_letter_follow()}{' '}
+                <a
+                  href={PROJECT_LINKS.youtube}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline"
+                >
+                  YouTube
+                </a>{' '}
+                {m.support_letter_and()}{' '}
+                <a
+                  href={PROJECT_LINKS.instagram}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline"
+                >
+                  Instagram
+                </a>
+                .
               </p>
             </div>
           </div>

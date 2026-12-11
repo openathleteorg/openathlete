@@ -16,6 +16,8 @@ import {
 } from '@openathlete/shared';
 
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { TrainingLoadService } from './training-load.service';
@@ -62,6 +64,8 @@ export class CoachService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly trainingLoad: TrainingLoadService,
+    private readonly monitoring: MonitoringService,
+    private readonly episodes: MonitoringEpisodeService,
   ) {}
 
   /** Fitness, fatigue and form today; null when the athlete has no load. */
@@ -199,7 +203,7 @@ export class CoachService {
   async getCoachDashboard(
     user: AuthUser,
     period?: { start?: Date; end?: Date },
-    options: { comparePrevious?: boolean } = {},
+    options: { comparePrevious?: boolean; readiness?: boolean } = {},
   ): Promise<CoachDashboardResponseDto> {
     // Resolve period
     const { start, end } = (() => {
@@ -219,6 +223,7 @@ export class CoachService {
             lastName: true,
             email: true,
             demoOwnerId: true,
+            timeZone: true,
           },
         },
       },
@@ -264,7 +269,12 @@ export class CoachService {
           },
         },
         orderBy: { painScore: 'desc' },
-        select: { athleteId: true, location: true, painScore: true },
+        select: {
+          athleteId: true,
+          location: true,
+          painScore: true,
+          updatedAt: true,
+        },
       }),
       // Messages from each athlete, in conversations the coach is part of
       this.prisma.message.groupBy({
@@ -278,6 +288,29 @@ export class CoachService {
       }),
       Promise.all(athleteIds.map((id) => this.form(user, id))),
     ]);
+    // Today's state: every athlete's followed metrics in one query
+    const [series, episodes, coach] = options.readiness
+      ? await Promise.all([
+          this.monitoring.loadSeries(
+            coachedAthletes.map((a) => ({
+              athleteId: a.athleteId,
+              timeZone: a.user.timeZone,
+            })),
+            now,
+            user.userId,
+          ),
+          this.episodes.openEpisodes(user.userId, athleteIds),
+          this.prisma.user.findUnique({
+            where: { userId: user.userId },
+            select: { coachDashboard: true },
+          }),
+        ])
+      : [null, null, null];
+    // Custom measures are no health data the readiness tool withholds
+    const customValues = await this.monitoring.latestCustomValues(
+      user.userId,
+      athleteIds,
+    );
     const thresholds = await this.prisma.coachMetricThreshold.findMany({
       where: { coachUserId: user.userId, athleteId: { in: athleteIds } },
       select: { athleteId: true, metricType: true, min: true, max: true },
@@ -362,6 +395,28 @@ export class CoachService {
             });
           }
         }
+        const readiness = (() => {
+          const athleteSeries = series?.get(a.athleteId);
+          if (!athleteSeries) return { locked: true as const };
+          const reportedPains = injuries
+            .filter((injury) => injury.athleteId === a.athleteId)
+            .map((injury) => ({
+              location: injury.location,
+              painScore: injury.painScore,
+              reportedOn: injury.updatedAt.toISOString().slice(0, 10),
+            }));
+          const assessed = this.monitoring.assess(athleteSeries, {
+            tsb: form?.tsb ?? null,
+            pains: reportedPains,
+          });
+          const applied = this.episodes.applyToReadiness(
+            assessed,
+            episodes?.get(a.athleteId),
+            coach?.coachDashboard,
+          );
+          alerts.push(...applied.alerts);
+          return applied.readiness;
+        })();
         const compliance =
           own.plannedSessions > 0
             ? Math.round((own.completedSessions / own.plannedSessions) * 100)
@@ -385,6 +440,8 @@ export class CoachService {
           compliancePercent: compliance,
           form,
           alerts,
+          readiness,
+          customMetrics: customValues.get(a.athleteId) ?? {},
           unreadMessages:
             unread.find((u) => u.senderId === a.userId)?._count._all ?? 0,
           averageRpe: own.averageRpe,
@@ -410,9 +467,14 @@ export class CoachService {
       },
     );
 
-    // Athletes who need attention first
+    // Athletes who need attention first: by state, then by alerts
+    const rank = (row: CoachDashboardAthleteRowDto) =>
+      'locked' in row.readiness
+        ? 0
+        : { alert: 0, watch: 1, unknown: 2, ok: 3 }[row.readiness.level];
     rows.sort(
       (a, b) =>
+        rank(a) - rank(b) ||
         b.alerts.length - a.alerts.length ||
         `${a.firstName} ${a.lastName}`.localeCompare(
           `${b.firstName} ${b.lastName}`,

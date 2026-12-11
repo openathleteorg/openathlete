@@ -5,6 +5,8 @@ import {
   OFFERS,
   ONCE_PAYMENT_MONTHS,
   Offer,
+  PROJECT_LINKS,
+  SOCIAL_ACCOUNTS,
   tierPrices,
 } from '@openathlete/shared';
 
@@ -15,12 +17,14 @@ export const SITE_URL =
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
-export const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/openathlete';
-export const GITHUB_URL = 'https://github.com/openathleteorg/openathlete';
+export const BUY_ME_A_COFFEE_URL = PROJECT_LINKS.buyMeACoffee;
+export const GITHUB_URL = PROJECT_LINKS.github;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6756783342';
 export const GOOGLE_PLAY_URL =
   'https://play.google.com/store/apps/details?id=org.openathlete';
-export const DISCORD_URL = 'https://discord.gg/j4PP6tDwuP';
+export const DISCORD_URL = PROJECT_LINKS.discord;
+/** The project's accounts, from libs/shared: the footer, sameAs, llms.txt */
+export const SOCIAL_LINKS = SOCIAL_ACCOUNTS;
 export const DOCS_URL = 'https://docs.openathlete.org';
 export const SELF_HOSTING_DOCS_URL = `${DOCS_URL}/docs/getting-started/self-hosting`;
 export const MCP_URL = 'https://api.openathlete.org/mcp';

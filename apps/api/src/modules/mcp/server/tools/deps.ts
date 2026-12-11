@@ -5,6 +5,10 @@ import type {
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { ConfigService } from '@nestjs/config';
+
+import { ApiEnvSchemaType } from '@openathlete/shared';
+
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
 import { CoachService } from 'src/modules/core/services/coach.service';
@@ -46,6 +50,8 @@ export type ToolDeps = {
   comments: EventCommentService;
   threads: MessageThreadService;
   messages: MessageService;
+  /** Server config, for the secrets destructive tools seal their tokens with */
+  config: ConfigService<ApiEnvSchemaType, true>;
 };
 
 export type ToolRegistrar = (

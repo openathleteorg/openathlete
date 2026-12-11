@@ -1,4 +1,4 @@
-import type { EmailLanguage } from '@openathlete/shared';
+import { type EmailLanguage, formZone } from '@openathlete/shared';
 
 import {
   Block,
@@ -436,9 +436,6 @@ const translations = {
   },
 } satisfies Record<EmailLanguage, unknown>;
 
-/** Same thresholds as the app (apps/web/src/utils/training-form.ts) */
-const TSB_OVERREACHING = -20;
-const TSB_DETRAINING = 25;
 /** Below this change, two weeks count as the same */
 const SAME_WEEK_THRESHOLD = 0.1;
 /** ATL change over the week, in points, that counts as a trend */
@@ -446,9 +443,7 @@ const TREND_POINTS = 3;
 const MAX_SESSIONS_SHOWN = 10;
 
 export function formStatus(tsb: number): FormStatus {
-  if (tsb < TSB_OVERREACHING) return 'fatigue';
-  if (tsb > TSB_DETRAINING) return 'fresh';
-  return 'balanced';
+  return formZone(tsb);
 }
 
 export function fatigueTrend(atl: number, atlWeekBefore: number): Trend {

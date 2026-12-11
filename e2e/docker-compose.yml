@@ -19,6 +19,8 @@ x-api-env: &api-env
   AI_ALLOW_CUSTOM_ENDPOINTS: 'true'
   # Default remains bare/off; opt in only for the targeted real-startup smoke.
   GARMIN_PERSONAL_API_ENABLED: '${E2E_GARMIN_PERSONAL_API_ENABLED:-false}'
+  # Garmin notifications must carry it in their URL
+  GARMIN_WEBHOOK_SECRET: e2e-garmin-webhook-secret
   # Activity weather comes from the fake-open-meteo service, never the internet
   OPEN_METEO_BASE_URL: http://fake-open-meteo:8080
 
@@ -106,6 +108,8 @@ services:
       # The "I'm looking for a coach" form; without an email transport the
       # requests are only saved
       COACH_SEARCH_NOTIFY_EMAIL: coach-search@example.org
+      # The offer to move a coach's team over with them
+      MIGRATION_HELP_NOTIFY_EMAIL: migration-help@example.org
     ports: ['127.0.0.1:13001:3000']
     depends_on:
       api: { condition: service_healthy }

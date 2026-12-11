@@ -2,9 +2,15 @@ import { ConfigService } from '@nestjs/config';
 
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
+import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
+import { StaffReportService } from 'src/modules/monitoring/services/staff-report.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 import { TransparencyService } from 'src/modules/subscription/services/transparency.service';
 
+import { PushNotificationService } from '../services';
 import {
   EmailTransportService,
   OutgoingEmail,
@@ -32,6 +38,7 @@ describe('weekly email (PostgreSQL)', () => {
   let failNext: boolean;
   let env: Partial<ApiEnvSchemaType>;
   let service: WeeklyEmailService;
+  let readiness: boolean;
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -73,11 +80,24 @@ describe('weekly email (PostgreSQL)', () => {
     const config = {
       get: (key: keyof ApiEnvSchemaType) => env[key],
     } as unknown as ConfigService<ApiEnvSchemaType, true>;
+    readiness = true;
+    const features = {
+      canAsCoach: async () => readiness,
+    } as unknown as FeatureAccessService;
     service = new WeeklyEmailService(
       prisma,
       transport,
       config,
       new TransparencyService(prisma, config),
+      features,
+      new StaffReportService(
+        prisma,
+        new MonitoringService(
+          prisma,
+          new CustomMetricService(prisma, features),
+        ),
+        new MonitoringEpisodeService(prisma, {} as PushNotificationService),
+      ),
     );
   });
 
@@ -473,6 +493,46 @@ describe('weekly email (PostgreSQL)', () => {
       expect(
         await prisma.lifecycleEmail.count({ where: { kind: 'COACH_WEEKLY' } }),
       ).toBe(0);
+    });
+
+    it('tells what moved in the week, with the readiness tool only', async () => {
+      const athlete = await createUser();
+      const athleteId = athlete.athlete!.athleteId;
+      await addActivity(athleteId, ago(2 * DAY));
+      const coach = await coachOf(athleteId);
+      await prisma.athleteMetric.createMany({
+        data: [
+          {
+            athleteId,
+            type: 'WEIGHT',
+            value: 70,
+            date: new Date('2026-11-12'),
+          },
+          {
+            athleteId,
+            type: 'WEIGHT',
+            value: 71.6,
+            date: new Date('2026-11-20'),
+          },
+        ],
+      });
+
+      readiness = false;
+      const [job] = await service.dueCoaches(NOW);
+      expect(await service.sendJob(job, NOW)).toBe(false);
+
+      readiness = true;
+      expect(await service.sendJob(job, NOW)).toBe(true);
+      const email = sent.find(
+        (e) => e.to === `runner${coach.userId}@example.com`,
+      )!;
+      expect(email.subject).toBe('Your athletes: what moved this week');
+      expect(email.text).toContain(
+        'Ana Lopez: weight +2.3% over the week (71.6 kg).',
+      );
+      expect(email.text).toContain(
+        '/dashboard/coach/report?week=2026-W47&utm_source=openathlete',
+      );
     });
 
     it('respects the coach setting', async () => {

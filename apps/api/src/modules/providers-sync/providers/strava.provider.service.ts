@@ -24,7 +24,7 @@ import {
   roundPower,
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
-import { stravaActivitySport } from '../../core/helpers/strava';
+import { stravaActivitySport, stravaRpe } from '../../core/helpers/strava';
 import { StravaSteam, StravaSummaryActivity } from '../../core/types/connector';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
@@ -607,6 +607,7 @@ export class StravaProviderService
         averageHeartrate: roundHeartrate(activity.average_heartrate),
         maxHeartrate: roundHeartrate(activity.max_heartrate),
         kilojoules: roundEnergy(activity.kilojoules),
+        rpe: stravaRpe(activity.perceived_exertion),
         sport,
         stream: compressedActivityStream as object,
         externalId: activity.id.toString(),
@@ -758,14 +759,15 @@ export class StravaProviderService
   async handleWebhook(payload: {
     object_id: number;
     owner_id: number;
-    // Writing a description sends an update back: only creations import
+    // Writing a description sends an update back: only creations import,
+    // updates only fill an effort rated after the upload
     aspect_type: 'create' | 'update' | 'delete';
   }): Promise<void> {
     this.logger.log(
       `Handling Strava webhook: objectId=${payload.object_id}, ownerId=${payload.owner_id}, aspectType=${payload.aspect_type}`,
     );
     if (
-      payload.aspect_type === 'create' &&
+      (payload.aspect_type === 'create' || payload.aspect_type === 'update') &&
       payload.object_id &&
       payload.owner_id
     ) {
@@ -816,6 +818,16 @@ export class StravaProviderService
         },
       });
 
+      if (payload.aspect_type === 'update') {
+        if (
+          existingActivity?.provider === ConnectorProvider.STRAVA &&
+          existingActivity.rpe == null
+        ) {
+          await this.importRpe(account, existingActivity, activityId);
+        }
+        return;
+      }
+
       if (existingActivity) {
         this.logger.debug(
           `Activity ${payload.object_id} already imported, skipping`,
@@ -823,34 +835,8 @@ export class StravaProviderService
         return;
       }
 
-      // Fetch activity details from Strava
-      let activity: StravaSummaryActivity;
-      try {
-        activity = await this.makeAuthenticatedRequest<StravaSummaryActivity>(
-          account,
-          async (accessToken) => {
-            const response = await axios.get<StravaSummaryActivity>(
-              this.getStravaActivityUrl(activityId),
-              {
-                headers: {
-                  Authorization: `Bearer ${accessToken}`,
-                },
-                timeout: 15000, // 15 seconds timeout for activity details
-              },
-            );
-            return response.data;
-          },
-        );
-      } catch (error) {
-        // Deleted or made private before we read it: nothing to import
-        if (isAxiosError(error) && error.response?.status === 404) {
-          this.logger.warn(
-            `Strava activity ${payload.object_id} is gone, skipping webhook`,
-          );
-          return;
-        }
-        throw error;
-      }
+      const activity = await this.fetchActivityDetails(account, activityId);
+      if (!activity) return;
 
       const endDate = new Date(activity.start_date);
       endDate.setSeconds(endDate.getSeconds() + activity.elapsed_time);
@@ -873,6 +859,61 @@ export class StravaProviderService
       );
 
       this.logger.log(`Queued activity ${activityId} from webhook for import`);
+    }
+  }
+
+  /** The detailed activity, or null once deleted or made private. */
+  private async fetchActivityDetails(
+    account: ProviderAccount,
+    activityId: string,
+  ): Promise<StravaSummaryActivity | null> {
+    try {
+      return await this.makeAuthenticatedRequest<StravaSummaryActivity>(
+        account,
+        async (accessToken) => {
+          const response = await axios.get<StravaSummaryActivity>(
+            this.getStravaActivityUrl(activityId),
+            {
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+              },
+              timeout: 15000, // 15 seconds timeout for activity details
+            },
+          );
+          return response.data;
+        },
+      );
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 404) {
+        this.logger.warn(`Strava activity ${activityId} is gone, skipping`);
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Athletes often rate their effort on Strava after the watch uploaded the
+   * activity: take it while ours has none, never over the athlete's own.
+   */
+  private async importRpe(
+    account: ProviderAccount,
+    existing: EventActivity,
+    activityId: string,
+  ): Promise<void> {
+    const activity = await this.fetchActivityDetails(account, activityId);
+    const rpe = stravaRpe(activity?.perceived_exertion);
+    if (rpe == null) return;
+
+    const { count } = await this.prisma.eventActivity.updateMany({
+      where: { eventActivityId: existing.eventActivityId, rpe: null },
+      data: { rpe },
+    });
+    if (count > 0 && existing.eventId) {
+      await this.queueService.addActivityProcessingJob(
+        existing.eventActivityId,
+        existing.eventId,
+      );
     }
   }
 }

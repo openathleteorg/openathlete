@@ -3,6 +3,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@openathlete/database';
 import { SPORT_TYPE } from '@openathlete/shared';
 
+import { SendEmailEvent } from 'src/events/send-email.event';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { UserService } from './user.service';
@@ -77,6 +78,7 @@ describe('UserService.createAccount (PostgreSQL)', () => {
 describe('UserService.completeOnboarding (PostgreSQL)', () => {
   let prisma: PrismaService;
   let service: UserService;
+  const emit = jest.fn();
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -86,12 +88,13 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
         ({
           HASH_PEPPER: 'test-pepper-at-least-32-characters-long',
           APP_URL: 'http://localhost',
+          MIGRATION_HELP_NOTIFY_EMAIL: 'team@example.org',
         })[key],
     };
     service = new UserService(
       prisma,
       config as never,
-      { emit: jest.fn() } as never,
+      { emit } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -104,6 +107,7 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    emit.mockClear();
     await prisma.$executeRawUnsafe(
       'TRUNCATE "user", athlete RESTART IDENTITY CASCADE',
     );
@@ -194,7 +198,9 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await service.completeOnboarding({ userId } as never, {
       roles: ['COACH'],
       coachTeamSize: 'FROM_6_TO_20',
+      coachCurrentTool: 'TRAININGPEAKS',
       targetRace: { distance: '10K', date: '2027-04-11' },
+      platform: 'MOBILE_WEB',
     });
 
     await expect(
@@ -203,9 +209,51 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await expect(
       prisma.user.findUniqueOrThrow({
         where: { userId },
-        select: { coachTeamSize: true },
+        select: {
+          coachTeamSize: true,
+          coachCurrentTool: true,
+          onboardingRoles: true,
+          onboardingPlatform: true,
+        },
       }),
-    ).resolves.toEqual({ coachTeamSize: 'FROM_6_TO_20' });
+    ).resolves.toEqual({
+      coachTeamSize: 'FROM_6_TO_20',
+      coachCurrentTool: 'TRAININGPEAKS',
+      // Every account holds both roles; this is what they said they do
+      onboardingRoles: ['COACH'],
+      onboardingPlatform: 'MOBILE_WEB',
+    });
+    expect(emit).toHaveBeenCalledWith(SendEmailEvent.SLUG, {
+      payload: expect.objectContaining({
+        type: 'coach-signup-notification',
+        to: 'team@example.org',
+        replyTo: 'coach@example.com',
+        params: expect.objectContaining({
+          firstName: 'Co',
+          teamSize: 'FROM_6_TO_20',
+          tool: 'TRAININGPEAKS',
+        }),
+      }),
+    });
+  });
+
+  it('tells the team nothing about a coach who is only starting', async () => {
+    const { userId } = await service.createAccount({
+      email: 'starter@example.com',
+      password: 'Starter-Passw0rd',
+      firstName: 'Star',
+      lastName: 'Ter',
+    });
+    emit.mockClear();
+
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['COACH'],
+      coachTeamSize: 'STARTING',
+    });
+
+    expect(emit).not.toHaveBeenCalledWith(SendEmailEvent.SLUG, {
+      payload: expect.objectContaining({ type: 'coach-signup-notification' }),
+    });
   });
 
   it('records the signup attribution once, and not after the onboarding', async () => {

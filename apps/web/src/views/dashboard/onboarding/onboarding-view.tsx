@@ -1,4 +1,6 @@
 import { useGetMyAthleteQuery, useGetMyCoachesQuery } from '@/api/athlete';
+import { useInstanceInfoQuery } from '@/api/instance';
+import { useRequestMigrationHelpMutation } from '@/api/migration';
 import { ProviderAPI, useGetConnectedProvidersQuery } from '@/api/provider';
 import { useStatisticsOverviewQuery } from '@/api/statistics';
 import {
@@ -10,13 +12,17 @@ import { userKeys } from '@/api/user/user.keys';
 import logoDarkSrc from '@/assets/logos/logo_dark.svg';
 import logoWhiteSrc from '@/assets/logos/logo_white.svg';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
+import { MigrationHelpFields } from '@/components/coach/migration-help-request';
+import { useMigrationHelpDraft } from '@/components/coach/use-migration-help-draft';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import { useAuthContext } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent, isLeavingForOauth } from '@/utils/analytics-events';
+import { onboardingPlatform } from '@/utils/capacitor';
 import { readPendingCoachJoinToken } from '@/utils/coach-join';
+import { migrationPath } from '@/utils/coach-tool';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { takeReturnTo } from '@/utils/return-to';
 import { cn } from '@/utils/shadcn';
@@ -24,6 +30,7 @@ import {
   forgetSignupAttribution,
   readSignupAttribution,
 } from '@/utils/signup-attribution';
+import { takeSignupIntent } from '@/utils/signup-intent';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft } from 'lucide-react';
@@ -45,6 +52,7 @@ import {
   type OnboardingAnswers,
   type OnboardingProgress,
   type OnboardingStep,
+  coachStart,
   isEmail,
   lastWeeksRange,
   nextStep,
@@ -54,6 +62,7 @@ import {
 } from './onboarding-flow';
 import { RACE_DISTANCE_LABELS } from './onboarding-labels';
 import {
+  CurrentToolStep,
   EmailListInput,
   GoalStep,
   HoursStep,
@@ -61,6 +70,7 @@ import {
   RoleStep,
   SourceStep,
   SportsStep,
+  StartStep,
   StepHeader,
   TeamStep,
 } from './onboarding-steps';
@@ -141,8 +151,12 @@ export function OnboardingView() {
     enabled: authenticated,
   });
   const { data: coaches } = useGetMyCoachesQuery();
+  const { data: instance } = useInstanceInfoQuery();
+  const requestHelp = useRequestMigrationHelpMutation();
   const [progress, setProgress] = useState(loadProgress);
   const { answers, step, history } = progress;
+  // The help form, kept out of the saved answers: it is sent, not stored
+  const help = useMigrationHelpDraft(answers.currentTool);
 
   const isAthlete = answers.role === 'ATHLETE' || answers.role === 'BOTH';
   const isCoach = answers.role === 'COACH' || answers.role === 'BOTH';
@@ -170,6 +184,24 @@ export function OnboardingView() {
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
+
+  // The website's "move with us" button: a coach, then their team and tool,
+  // then the help form. Only where the team helps; ignored once begun
+  const migrationHelp = instance?.migrationHelp;
+  useEffect(() => {
+    if (migrationHelp === undefined) return;
+    if (takeSignupIntent() !== 'migration-help' || !migrationHelp) return;
+    setProgress((p) =>
+      p.step !== 'role' || p.answers.role
+        ? p
+        : {
+            ...p,
+            answers: { ...p.answers, role: 'COACH', wantsHelp: true },
+            step: 'team',
+            history: ['role'],
+          },
+    );
+  }, [migrationHelp]);
 
   // Somebody who finished it elsewhere has nothing to do here
   useEffect(() => {
@@ -326,6 +358,8 @@ export function OnboardingView() {
         training_goal: dto.trainingGoal,
         weekly_training_hours: dto.weeklyTrainingHours,
         coach_team_size: dto.coachTeamSize,
+        coach_current_tool: dto.coachCurrentTool,
+        coach_start: coachStart(snapshotRef.current.answers),
         sports_count: dto.practicedSports?.length ?? 0,
         target_race: !!dto.targetRace,
         device_connected: connected.length > 0,
@@ -352,17 +386,25 @@ export function OnboardingView() {
       { step: current, role: merged.role, variant: VARIANT },
     );
     setProgress((p) => ({ ...p, answers: merged }));
-    complete.mutate(
-      toCompleteOnboardingDto(merged, {
+    complete.mutate({
+      ...toCompleteOnboardingDto(merged, {
         raceName: merged.raceDistance
           ? RACE_DISTANCE_LABELS[merged.raceDistance]()
           : undefined,
       }),
-    );
+      platform: onboardingPlatform(),
+    });
   };
+
+  const importsFirst = isCoach && coachStart(answers) === 'IMPORT';
 
   const leave = () => {
     clearProgress();
+    // The coach chose to import first: the assistant opens on their tool
+    if (importsFirst) {
+      navigate(migrationPath(answers.currentTool, 'onboarding'));
+      return;
+    }
     navigate(
       takeReturnTo(
         isAthlete
@@ -414,6 +456,70 @@ export function OnboardingView() {
             </Button>
           ),
         };
+      case 'current-tool':
+        return {
+          body: (
+            <CurrentToolStep
+              tool={answers.currentTool}
+              onSelect={(currentTool) => advance({ currentTool })}
+            />
+          ),
+          footer: (
+            <Button
+              variant="ghost"
+              className="h-11 w-full"
+              onClick={() => advance({}, { skipped: true })}
+            >
+              {m.onboarding_skip()}
+            </Button>
+          ),
+        };
+      case 'start':
+        return {
+          body: (
+            <StartStep
+              start={answers.start}
+              withTeam={!!instance?.migrationHelp}
+              onSelect={(start) => advance({ start })}
+            />
+          ),
+          footer: null,
+        };
+      case 'migration-help': {
+        const { request, fields } = help;
+        return {
+          body: (
+            <>
+              <StepHeader
+                title={m.onboarding_help_title()}
+                subtitle={m.onboarding_help_subtitle()}
+              />
+              <MigrationHelpFields {...fields} />
+            </>
+          ),
+          footer: (
+            <Button
+              className="h-12 w-full"
+              disabled={!request || requestHelp.isPending}
+              onClick={() =>
+                request &&
+                requestHelp.mutate(
+                  { ...request, source: 'onboarding' },
+                  {
+                    onSuccess: () => {
+                      toast.success(m.onboarding_help_sent());
+                      advance({ currentTool: request.tool });
+                    },
+                    onError: () => toast.error(m.onboarding_error()),
+                  },
+                )
+              }
+            >
+              {m.onboarding_help_send()}
+            </Button>
+          ),
+        };
+      }
       case 'invite-athletes':
         return {
           body: (
@@ -617,16 +723,22 @@ export function OnboardingView() {
               onConnect={() => {
                 clearProgress();
                 navigate(
-                  `${getPath(['dashboard', 'settings', 'root'])}?tab=connectors`,
+                  `${getPath([
+                    'dashboard',
+                    'settings',
+                    'root',
+                  ])}?tab=connectors`,
                 );
               }}
             />
           ),
           footer: (
             <Button className="h-12 w-full" onClick={leave}>
-              {isAthlete
-                ? m.onboarding_done_open_calendar()
-                : m.onboarding_done_open_coach()}
+              {importsFirst
+                ? m.onboarding_done_open_import()
+                : isAthlete
+                  ? m.onboarding_done_open_calendar()
+                  : m.onboarding_done_open_coach()}
             </Button>
           ),
         };
