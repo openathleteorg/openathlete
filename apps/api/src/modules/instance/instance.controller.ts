@@ -66,6 +66,11 @@ export class InstanceController {
           description:
             'Athletes can send an "I\'m looking for a coach" request (COACH_SEARCH_NOTIFY_EMAIL is set)',
         },
+        migrationHelp: {
+          type: 'boolean',
+          description:
+            'Coaches can ask the team to move their team over with them (MIGRATION_HELP_NOTIFY_EMAIL is set)',
+        },
         signup: {
           type: 'string',
           enum: ['open', 'invite', 'closed'],
@@ -93,6 +98,7 @@ export class InstanceController {
       images: this.storage.isEnabled(),
       appleHealth: true,
       coachSearch: !!get('COACH_SEARCH_NOTIFY_EMAIL'),
+      migrationHelp: !!get('MIGRATION_HELP_NOTIFY_EMAIL'),
     };
   }
 }

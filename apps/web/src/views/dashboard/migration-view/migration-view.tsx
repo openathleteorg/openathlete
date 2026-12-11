@@ -6,6 +6,7 @@ import { useAppBar } from '@/hooks/use-app-bar';
 import { m } from '@/paraglide/messages';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import {
+  MIGRATION_CHOICES,
   formatImportDate,
   isMigrationRunning,
   migrationSourceLabel,
@@ -48,7 +49,13 @@ export function MigrationView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const openedId = idParam(searchParams.get('import'));
-  const [step, setStep] = useState<MigrationWizardStep>('source');
+  // The onboarding opens it on the coach's tool
+  const initialChoice = MIGRATION_CHOICES.find(
+    (choice) => choice === searchParams.get('source'),
+  );
+  const [step, setStep] = useState<MigrationWizardStep>(
+    initialChoice ? 'guide' : 'source',
+  );
   // The wizard restarts from scratch for each new import
   const [wizardKey, setWizardKey] = useState(0);
   const { data: imports = [], isPending } = useMigrationImportsQuery();
@@ -120,6 +127,7 @@ export function MigrationView() {
             <MigrationWizard
               key={wizardKey}
               step={step}
+              initialChoice={initialChoice}
               onStepChange={setStep}
               onUploaded={(migrationImportId) => {
                 setStep('source');

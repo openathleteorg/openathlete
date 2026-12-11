@@ -1,4 +1,6 @@
 import { useGetMyAthleteQuery, useGetMyCoachesQuery } from '@/api/athlete';
+import { useInstanceInfoQuery } from '@/api/instance';
+import { useRequestMigrationHelpMutation } from '@/api/migration';
 import { ProviderAPI, useGetConnectedProvidersQuery } from '@/api/provider';
 import { useStatisticsOverviewQuery } from '@/api/statistics';
 import {
@@ -34,6 +36,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
+  CoachCurrentTool,
   getProviderSyncCapabilities,
   isFullImportInProgress,
 } from '@openathlete/shared';
@@ -45,8 +48,10 @@ import {
   type OnboardingAnswers,
   type OnboardingProgress,
   type OnboardingStep,
+  coachStart,
   isEmail,
   lastWeeksRange,
+  migrationSourceFor,
   nextStep,
   onboardingPath,
   parseProgress,
@@ -54,13 +59,16 @@ import {
 } from './onboarding-flow';
 import { RACE_DISTANCE_LABELS } from './onboarding-labels';
 import {
+  CurrentToolStep,
   EmailListInput,
   GoalStep,
   HoursStep,
   InviteCoachStep,
+  MigrationHelpStep,
   RoleStep,
   SourceStep,
   SportsStep,
+  StartStep,
   StepHeader,
   TeamStep,
 } from './onboarding-steps';
@@ -141,6 +149,14 @@ export function OnboardingView() {
     enabled: authenticated,
   });
   const { data: coaches } = useGetMyCoachesQuery();
+  const { data: instance } = useInstanceInfoQuery();
+  const requestHelp = useRequestMigrationHelpMutation();
+  // The help form, kept out of the saved answers: it is sent, not stored
+  const [help, setHelp] = useState<{
+    tool?: CoachCurrentTool;
+    athleteCount: string;
+    hasExport: boolean | null;
+  }>({ athleteCount: '', hasExport: null });
   const [progress, setProgress] = useState(loadProgress);
   const { answers, step, history } = progress;
 
@@ -326,6 +342,8 @@ export function OnboardingView() {
         training_goal: dto.trainingGoal,
         weekly_training_hours: dto.weeklyTrainingHours,
         coach_team_size: dto.coachTeamSize,
+        coach_current_tool: dto.coachCurrentTool,
+        coach_start: coachStart(snapshotRef.current.answers),
         sports_count: dto.practicedSports?.length ?? 0,
         target_race: !!dto.targetRace,
         device_connected: connected.length > 0,
@@ -361,8 +379,21 @@ export function OnboardingView() {
     );
   };
 
+  const importSource =
+    isCoach && coachStart(answers) === 'IMPORT'
+      ? migrationSourceFor(answers.currentTool)
+      : undefined;
+
   const leave = () => {
     clearProgress();
+    // The coach chose to import first: the assistant opens on their tool
+    if (importSource !== undefined) {
+      const source = importSource ? `&source=${importSource}` : '';
+      navigate(
+        `${getPath(['dashboard', 'migration'])}?from=onboarding${source}`,
+      );
+      return;
+    }
     navigate(
       takeReturnTo(
         isAthlete
@@ -414,6 +445,75 @@ export function OnboardingView() {
             </Button>
           ),
         };
+      case 'current-tool':
+        return {
+          body: (
+            <CurrentToolStep
+              tool={answers.currentTool}
+              onSelect={(currentTool) => advance({ currentTool })}
+            />
+          ),
+          footer: (
+            <Button
+              variant="ghost"
+              className="h-11 w-full"
+              onClick={() => advance({}, { skipped: true })}
+            >
+              {m.onboarding_skip()}
+            </Button>
+          ),
+        };
+      case 'start':
+        return {
+          body: (
+            <StartStep
+              start={answers.start}
+              withTeam={!!instance?.migrationHelp}
+              onSelect={(start) => advance({ start })}
+            />
+          ),
+          footer: null,
+        };
+      case 'migration-help': {
+        const tool = help.tool ?? answers.currentTool;
+        const athleteCount = Number(help.athleteCount);
+        const request =
+          tool &&
+          help.hasExport !== null &&
+          Number.isInteger(athleteCount) &&
+          athleteCount >= 1 &&
+          athleteCount <= 1000
+            ? { tool, athleteCount, hasExport: help.hasExport }
+            : null;
+        return {
+          body: (
+            <MigrationHelpStep
+              tool={tool}
+              athleteCount={help.athleteCount}
+              hasExport={help.hasExport}
+              onChange={(patch) => setHelp((h) => ({ ...h, ...patch }))}
+            />
+          ),
+          footer: (
+            <Button
+              className="h-12 w-full"
+              disabled={!request || requestHelp.isPending}
+              onClick={() =>
+                request &&
+                requestHelp.mutate(request, {
+                  onSuccess: () => {
+                    toast.success(m.onboarding_help_sent());
+                    advance({ currentTool: tool });
+                  },
+                  onError: () => toast.error(m.onboarding_error()),
+                })
+              }
+            >
+              {m.onboarding_help_send()}
+            </Button>
+          ),
+        };
+      }
       case 'invite-athletes':
         return {
           body: (
@@ -624,9 +724,11 @@ export function OnboardingView() {
           ),
           footer: (
             <Button className="h-12 w-full" onClick={leave}>
-              {isAthlete
-                ? m.onboarding_done_open_calendar()
-                : m.onboarding_done_open_coach()}
+              {importSource !== undefined
+                ? m.onboarding_done_open_import()
+                : isAthlete
+                  ? m.onboarding_done_open_calendar()
+                  : m.onboarding_done_open_coach()}
             </Button>
           ),
         };

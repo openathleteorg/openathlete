@@ -11,7 +11,9 @@ import { type ReactNode, useState } from 'react';
 import {
   ACQUISITION_SOURCES,
   AcquisitionSource,
+  COACH_CURRENT_TOOLS,
   COACH_TEAM_SIZES,
+  CoachCurrentTool,
   CoachTeamSize,
   ONBOARDING_SPORTS,
   SPORT_TYPE,
@@ -25,6 +27,7 @@ import {
 import {
   AI_ASSISTANTS,
   type AiAssistant,
+  type CoachStart,
   type OnboardingRole,
   isEmail,
 } from './onboarding-flow';
@@ -32,6 +35,7 @@ import {
   HOURS_LABELS,
   RACE_DISTANCE_LABELS,
   TEAM_LABELS,
+  TOOL_LABELS,
 } from './onboarding-labels';
 
 export function StepHeader({
@@ -205,6 +209,159 @@ export function TeamStep({
             onSelect={() => onSelect(size)}
           />
         ))}
+      </div>
+    </>
+  );
+}
+
+export function CurrentToolStep({
+  tool,
+  onSelect,
+}: {
+  tool: CoachCurrentTool | null;
+  onSelect: (tool: CoachCurrentTool) => void;
+}) {
+  return (
+    <>
+      <StepHeader title={m.onboarding_tool_title()} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        {COACH_CURRENT_TOOLS.map((item) => (
+          <ChoiceCard
+            key={item}
+            title={TOOL_LABELS[item]()}
+            selected={tool === item}
+            onSelect={() => onSelect(item)}
+          />
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function StartStep({
+  start,
+  withTeam,
+  onSelect,
+}: {
+  start: CoachStart | null;
+  /** The instance's team takes migration requests (hosted only) */
+  withTeam: boolean;
+  onSelect: (start: CoachStart) => void;
+}) {
+  const choices: { start: CoachStart; title: string; description: string }[] = [
+    {
+      start: 'IMPORT',
+      title: m.onboarding_start_import_title(),
+      description: m.onboarding_start_import_desc(),
+    },
+    ...(withTeam
+      ? [
+          {
+            start: 'WITH_TEAM' as const,
+            title: m.onboarding_start_with_team_title(),
+            description: m.onboarding_start_with_team_desc(),
+          },
+        ]
+      : []),
+    {
+      start: 'TRIAL',
+      title: m.onboarding_start_trial_title(),
+      description: m.onboarding_start_trial_desc(),
+    },
+  ];
+  return (
+    <>
+      <StepHeader title={m.onboarding_start_title()} />
+      <div className="flex flex-col gap-2">
+        {choices.map((choice) => (
+          <ChoiceCard
+            key={choice.start}
+            title={choice.title}
+            description={choice.description}
+            selected={start === choice.start}
+            onSelect={() => onSelect(choice.start)}
+          />
+        ))}
+      </div>
+      <div className="bg-secondary text-muted-foreground flex flex-col gap-2 rounded-xl p-4 text-sm leading-relaxed">
+        <p>{m.onboarding_start_note()}</p>
+        {withTeam && (
+          <>
+            <p>{m.onboarding_start_note_help()}</p>
+            <p className="text-foreground font-medium">
+              {m.onboarding_start_signature()}
+            </p>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** What the team needs to prepare the move: the rest goes by email */
+export function MigrationHelpStep({
+  tool,
+  athleteCount,
+  hasExport,
+  onChange,
+}: {
+  tool: CoachCurrentTool | null;
+  athleteCount: string;
+  hasExport: boolean | null;
+  onChange: (patch: {
+    tool?: CoachCurrentTool;
+    athleteCount?: string;
+    hasExport?: boolean;
+  }) => void;
+}) {
+  return (
+    <>
+      <StepHeader
+        title={m.onboarding_help_title()}
+        subtitle={m.onboarding_help_subtitle()}
+      />
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium">{m.onboarding_help_tool()}</p>
+        <div className="flex flex-wrap gap-2" role="group">
+          {COACH_CURRENT_TOOLS.map((item) => (
+            <ChoiceChip
+              key={item}
+              label={TOOL_LABELS[item]()}
+              selected={tool === item}
+              onToggle={() => onChange({ tool: item })}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="onboarding-help-athletes">
+          {m.onboarding_help_athletes()}
+        </Label>
+        <Input
+          id="onboarding-help-athletes"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1000}
+          value={athleteCount}
+          onChange={(event) => onChange({ athleteCount: event.target.value })}
+          className="h-11 w-32"
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium">{m.onboarding_help_export()}</p>
+        <div className="flex flex-wrap gap-2" role="group">
+          <ChoiceChip
+            label={m.onboarding_help_export_yes()}
+            selected={hasExport === true}
+            onToggle={() => onChange({ hasExport: true })}
+          />
+          <ChoiceChip
+            label={m.onboarding_help_export_no()}
+            selected={hasExport === false}
+            onToggle={() => onChange({ hasExport: false })}
+          />
+        </div>
       </div>
     </>
   );

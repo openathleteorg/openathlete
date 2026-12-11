@@ -61,6 +61,8 @@ test('hides what the instance has not set up', async ({ page, request }) => {
     appleHealth: true,
     // Asks the hosted instance's team for a coach: never on a bare instance
     coachSearch: false,
+    // Same for the offer to move a coach's team over
+    migrationHelp: false,
   });
 
   await page.goto('/dashboard/settings?tab=connectors');

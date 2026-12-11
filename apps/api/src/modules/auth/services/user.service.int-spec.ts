@@ -194,6 +194,7 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await service.completeOnboarding({ userId } as never, {
       roles: ['COACH'],
       coachTeamSize: 'FROM_6_TO_20',
+      coachCurrentTool: 'TRAININGPEAKS',
       targetRace: { distance: '10K', date: '2027-04-11' },
     });
 
@@ -203,9 +204,12 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await expect(
       prisma.user.findUniqueOrThrow({
         where: { userId },
-        select: { coachTeamSize: true },
+        select: { coachTeamSize: true, coachCurrentTool: true },
       }),
-    ).resolves.toEqual({ coachTeamSize: 'FROM_6_TO_20' });
+    ).resolves.toEqual({
+      coachTeamSize: 'FROM_6_TO_20',
+      coachCurrentTool: 'TRAININGPEAKS',
+    });
   });
 
   it('records the signup attribution once, and not after the onboarding', async () => {

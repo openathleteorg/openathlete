@@ -437,6 +437,7 @@ export const routes = {
       `/migration/imports/${migrationImportId}/confirm`,
     undo: (migrationImportId: number) =>
       `/migration/imports/${migrationImportId}/undo`,
+    help: '/migration/help',
   },
   seoPlan: {
     create: '/seo-plan',

@@ -1,6 +1,10 @@
 import client, { routes } from '@/utils/axios';
 
-import { MIGRATION_SOURCE, MigrationImportDto } from '@openathlete/shared';
+import {
+  MIGRATION_SOURCE,
+  MigrationHelpRequestDto,
+  MigrationImportDto,
+} from '@openathlete/shared';
 
 export interface CreateMigrationImportInput {
   source: MIGRATION_SOURCE;
@@ -15,6 +19,11 @@ export interface CreateMigrationImportInput {
 }
 
 export class MigrationAPI {
+  /** Asks the instance's team to move the coach's team over with them */
+  static async requestHelp(dto: MigrationHelpRequestDto) {
+    await client.post(routes.migration.help, dto);
+  }
+
   static async list() {
     const res = await client.get<MigrationImportDto[]>(routes.migration.list);
     return res.data;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { CoachSearchRequestDto } from '../types/dtos/core/coach-search.dto';
+import type { MigrationHelpRequestDto } from '../types/dtos/migration/migration-help.dto';
 
 /** A user's saved language, which their emails are written in. */
 export const emailLanguageSchema = z.enum([
@@ -27,7 +28,18 @@ const emailSubjects: {
   'signup-notification': Record<EmailLanguage, string>;
   'club-invitation': Record<EmailLanguage, string>;
   'coach-search-request': Record<EmailLanguage, string>;
+  'migration-help-request': Record<EmailLanguage, string>;
 } = {
+  'migration-help-request': {
+    ES: 'Un entrenador quiere ayuda para traer a su equipo',
+    FR: 'Un coach veut de l’aide pour migrer son effectif',
+    EN: 'A coach wants help moving their team over',
+    IT: 'Un coach vuole aiuto per trasferire la sua squadra',
+    PT_BR: 'Um treinador quer ajuda para migrar sua equipe',
+    DE: 'Ein Coach möchte Hilfe beim Umzug seines Teams',
+    PL: 'Trener prosi o pomoc w przeniesieniu zespołu',
+    NL: 'Een coach wil hulp bij het overzetten van zijn team',
+  },
   'coach-search-request': {
     ES: 'Un atleta busca entrenador',
     FR: 'Un athlète cherche un coach',
@@ -206,6 +218,14 @@ export const emailLibrary = {
       /** The coach's language; `language` is the email's */
       coachLanguage: CoachSearchRequestDto['language'];
       city: string | null;
+    },
+  },
+  'migration-help-request': {
+    defaultSubject: emailSubjects['migration-help-request'],
+    // The coach asked to be contacted: their email is how to answer
+    props: {} as MigrationHelpRequestDto & {
+      email: string;
+      firstName: string;
     },
   },
 } as const;

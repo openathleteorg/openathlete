@@ -705,6 +705,7 @@ export class UserService {
         trainingGoal: data.trainingGoal,
         weeklyTrainingHours: data.weeklyTrainingHours,
         coachTeamSize: data.coachTeamSize,
+        coachCurrentTool: data.coachCurrentTool,
         onboardingCompleted: true,
       },
       select: { timeZone: true },

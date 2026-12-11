@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  coachCurrentToolSchema,
   coachTeamSizeSchema,
   practicedSportsSchema,
   targetRaceSchema,
@@ -37,6 +38,7 @@ export const completeOnboardingDtoSchema = z.object({
   trainingGoal: trainingGoalSchema.optional(),
   weeklyTrainingHours: weeklyTrainingHoursSchema.optional(),
   coachTeamSize: coachTeamSizeSchema.optional(),
+  coachCurrentTool: coachCurrentToolSchema.optional(),
   targetRace: targetRaceSchema.optional(),
 });
 

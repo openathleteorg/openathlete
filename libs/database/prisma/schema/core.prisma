@@ -16,109 +16,111 @@ model User {
 
   // fields
   /// User's email address (unique identifier for authentication)
-  email               String       @unique
+  email                       String               @unique
   /// Hashed password for authentication
-  password            String
+  password                    String
   /// User roles: ATHLETE (can have athlete profile), COACH (can coach athletes)
-  roles               UserRole[]
+  roles                       UserRole[]
   /// User's first name
-  firstName           String       @map("first_name")
+  firstName                   String               @map("first_name")
   /// User's last name
-  lastName            String       @map("last_name")
+  lastName                    String               @map("last_name")
   /// User's gender (optional)
-  gender              Gender?
+  gender                      Gender?
   /// Whether the user has completed the onboarding flow
-  onboardingCompleted Boolean      @default(false) @map("onboarding_completed")
+  onboardingCompleted         Boolean              @default(false) @map("onboarding_completed")
   /// How the user heard of OpenAthlete, asked during onboarding (optional)
-  acquisitionSource   AcquisitionSource? @map("acquisition_source")
+  acquisitionSource           AcquisitionSource?   @map("acquisition_source")
   /// Sports the athlete said they practise, asked during onboarding
-  practicedSports     SportType[]  @default([]) @map("practiced_sports")
+  practicedSports             SportType[]          @default([]) @map("practiced_sports")
   /// What the athlete came for (optional)
-  trainingGoal        TrainingGoal? @map("training_goal")
+  trainingGoal                TrainingGoal?        @map("training_goal")
   /// Time the athlete can train each week (optional)
-  weeklyTrainingHours WeeklyTrainingHours? @map("weekly_training_hours")
+  weeklyTrainingHours         WeeklyTrainingHours? @map("weekly_training_hours")
   /// How many athletes the coach follows (optional)
-  coachTeamSize       CoachTeamSize? @map("coach_team_size")
+  coachTeamSize               CoachTeamSize?       @map("coach_team_size")
+  /// The tool a coach with a team planned with before (optional)
+  coachCurrentTool            CoachCurrentTool?    @map("coach_current_tool")
   /// Token of the coach's shareable join link. Created on first request,
   /// replaced to revoke the previous link.
-  coachJoinToken      String?      @unique @map("coach_join_token")
+  coachJoinToken              String?              @unique @map("coach_join_token")
   /// Campaign, referring site and website pages that led to the signup,
   /// recorded once (see signupAttributionSchema)
-  signupAttribution   Json?        @map("signup_attribution")
+  signupAttribution           Json?                @map("signup_attribution")
   /// Opaque code of the user's invitation link for training partners.
   /// Created on first request; never the email or the id
-  referralCode        String?      @unique @map("referral_code")
+  referralCode                String?              @unique @map("referral_code")
   /// Who invited this user with their link; cleared if they delete their account
-  referredById        Int?         @map("referred_by_id")
+  referredById                Int?                 @map("referred_by_id")
   /// User's preferred language (FR, EN, IT, ES, PT_BR, DE, PL or NL)
-  language            UserLanguage @default(FR)
+  language                    UserLanguage         @default(FR)
   /// Push notification token for mobile devices
-  pushToken           String?      @map("push_token")
+  pushToken                   String?              @map("push_token")
   /// IANA time zone of the user's device (e.g. Europe/Paris), set by the app
-  timeZone            String?      @map("time_zone")
+  timeZone                    String?              @map("time_zone")
   /// Push the evening before planned training sessions
-  trainingReminders   Boolean      @default(true) @map("training_reminders")
+  trainingReminders           Boolean              @default(true) @map("training_reminders")
   /// Local date of the last evening reminded, so it goes out once
-  trainingReminderSentOn DateTime? @map("training_reminder_sent_on") @db.Date
+  trainingReminderSentOn      DateTime?            @map("training_reminder_sent_on") @db.Date
   /// What calendar cards and summaries show (see calendarDisplaySchema)
-  calendarDisplay     Json?        @map("calendar_display")
+  calendarDisplay             Json?                @map("calendar_display")
   /// Accent colour of the app (a Supporter perk); null: the default
-  accentTheme         String?      @map("accent_theme")
+  accentTheme                 String?              @map("accent_theme")
   /// How the user set up their coach dashboard (columns)
-  coachDashboard      Json?        @map("coach_dashboard")
+  coachDashboard              Json?                @map("coach_dashboard")
   /// Tracks hidden from activity charts, per sport (see hiddenActivityTracksSchema)
-  hiddenActivityTracks Json?       @map("hidden_activity_tracks")
+  hiddenActivityTracks        Json?                @map("hidden_activity_tracks")
   /// When the user dismissed the request to support the project
-  supportReminderDismissedAt DateTime? @map("support_reminder_dismissed_at")
+  supportReminderDismissedAt  DateTime?            @map("support_reminder_dismissed_at")
   /// How many times the request was dismissed: on the hosted instance it
   /// comes back a few times, then stops
-  supportReminderDismissCount Int    @default(0) @map("support_reminder_dismiss_count")
+  supportReminderDismissCount Int                  @default(0) @map("support_reminder_dismiss_count")
   /// When the app last showed a Supporter mention in context (race, year
   /// review, AI preview), so they stay rare
-  supporterNudgeSeenAt DateTime?     @map("supporter_nudge_seen_at")
+  supporterNudgeSeenAt        DateTime?            @map("supporter_nudge_seen_at")
   /// When the user closed the banner of a support campaign: it comes back
   /// once, for the campaign's last days
-  supportCampaignDismissedAt DateTime? @map("support_campaign_dismissed_at")
+  supportCampaignDismissedAt  DateTime?            @map("support_campaign_dismissed_at")
   /// When the user closed or followed the support card shown after a moment
   /// of value: one card every 30 days at most, on every device
-  supporterValueCardAt       DateTime? @map("supporter_value_card_at")
+  supporterValueCardAt        DateTime?            @map("supporter_value_card_at")
   /// When the app showed the letter of a support campaign, once a campaign
-  supportLetterSeenAt        DateTime? @map("support_letter_seen_at")
+  supportLetterSeenAt         DateTime?            @map("support_letter_seen_at")
   /// When the user opened or put off the year review: the dashboard stops
   /// announcing that year's review, on every device
-  yearReviewSeenAt     DateTime?     @map("year_review_seen_at")
+  yearReviewSeenAt            DateTime?            @map("year_review_seen_at")
   /// When the user closed or used Today's invitation card: it stays away
   /// 30 days, on every device
-  inviteCardDismissedAt DateTime?    @map("invite_card_dismissed_at")
+  inviteCardDismissedAt       DateTime?            @map("invite_card_dismissed_at")
   /// When the user allowed their data to be sent to third-party AI
   /// providers; no AI runs on their data while unset (App Store 5.1.2(i), GDPR)
-  aiDataSharingConsentAt DateTime? @map("ai_data_sharing_consent_at")
+  aiDataSharingConsentAt      DateTime?            @map("ai_data_sharing_consent_at")
   /// When the user accepted product analytics; the API sends no event about
   /// them while unset (GDPR)
-  analyticsConsentAt  DateTime?    @map("analytics_consent_at")
+  analyticsConsentAt          DateTime?            @map("analytics_consent_at")
   /// Onboarding tips and alerts about the account (sync stopped), by email
-  emailTips           Boolean      @default(true) @map("email_tips")
+  emailTips                   Boolean              @default(true) @map("email_tips")
   /// Monthly email recap of the training
-  emailRecap          Boolean      @default(true) @map("email_recap")
+  emailRecap                  Boolean              @default(true) @map("email_recap")
   /// Monday email: the past week, the form, the week to come
-  emailWeekly         Boolean      @default(true) @map("email_weekly")
+  emailWeekly                 Boolean              @default(true) @map("email_weekly")
   /// Monday email to coaches: the athletes to look at
-  emailCoachWeekly    Boolean      @default(true) @map("email_coach_weekly")
+  emailCoachWeekly            Boolean              @default(true) @map("email_coach_weekly")
   /// Emails telling an athlete a questionnaire from their coach is waiting
-  emailQuestionnaires Boolean      @default(true) @map("email_questionnaires")
+  emailQuestionnaires         Boolean              @default(true) @map("email_questionnaires")
   /// When the user asked for news about the project, Supporter included:
   /// commercial emails need this consent (CNIL), unset by default
-  emailNewsConsentAt  DateTime?    @map("email_news_consent_at")
+  emailNewsConsentAt          DateTime?            @map("email_news_consent_at")
 
   /// Units the app shows values in
-  unitSystem          UnitSystem   @default(METRIC) @map("unit_system")
+  unitSystem UnitSystem @default(METRIC) @map("unit_system")
 
   /// Set on a demo athlete: the coach who added it from their dashboard. A
   /// demo account cannot sign in, gets no email or push, counts in no limit
   /// or statistic, and goes with its coach's account
-  demoOwnerId         Int?         @map("demo_owner_id")
-  demoOwner           User?        @relation("DemoAthletes", fields: [demoOwnerId], references: [userId], onDelete: Restrict)
-  demoAthletes        User[]       @relation("DemoAthletes")
+  demoOwnerId  Int?   @map("demo_owner_id")
+  demoOwner    User?  @relation("DemoAthletes", fields: [demoOwnerId], references: [userId], onDelete: Restrict)
+  demoAthletes User[] @relation("DemoAthletes")
 
   // relationships
   athlete                   Athlete?
@@ -132,13 +134,13 @@ model User {
   aiUsage                   AiUsage[]
   eventTemplateFolder       EventTemplateFolder[]
   athleteInvitations        AthleteInvitation[]
-  coachInvitationsSent      CoachInvitation[]          @relation("CoachInvitationsSent")
-  coachInvitationsReceived  CoachInvitation[]          @relation("CoachInvitationsReceived")
+  coachInvitationsSent      CoachInvitation[]            @relation("CoachInvitationsSent")
+  coachInvitationsReceived  CoachInvitation[]            @relation("CoachInvitationsReceived")
   messageThreadParticipants MessageThreadParticipant[]
   sentMessages              Message[]
   messageReadReceipts       MessageReadReceipt[]
   activityAlertSettings     CoachActivityAlertSettings[]
-  activityChatNotices        ActivityChatNotice[]
+  activityChatNotices       ActivityChatNotice[]
   coachNotes                CoachNote[]
   coachNotebook             CoachNotebook?
   questionnaires            Questionnaire[]
@@ -155,11 +157,11 @@ model User {
   athleteGroupStaff         AthleteGroupStaff[]
   scheduledMessages         ScheduledMessage[]
   metricThresholds          CoachMetricThreshold[]
-  monitoringEpisodes        CoachMonitoringEpisode[] @relation("CoachMonitoringEpisodes")
-  monitoringChecks          CoachMonitoringCheck[]   @relation("CoachMonitoringChecks")
-  customMetrics             CustomMetric[]           @relation("CustomMetrics")
-  customMetricValuesEntered CustomMetricValue[]      @relation("CustomMetricValuesEntered")
-  metricBatches             MetricBatch[]            @relation("MetricBatches")
+  monitoringEpisodes        CoachMonitoringEpisode[]     @relation("CoachMonitoringEpisodes")
+  monitoringChecks          CoachMonitoringCheck[]       @relation("CoachMonitoringChecks")
+  customMetrics             CustomMetric[]               @relation("CustomMetrics")
+  customMetricValuesEntered CustomMetricValue[]          @relation("CustomMetricValuesEntered")
+  metricBatches             MetricBatch[]                @relation("MetricBatches")
   clubInvitationsSent       ClubInvitation[]
   clubSessionsCreated       ClubSession[]
   clubSessionAttendance     ClubSessionAttendance[]
@@ -169,15 +171,16 @@ model User {
   worldEfforts              WorldEffort[]
   worldRideDays             WorldRideDay[]
   worldGoals                WorldGoal[]
-  eventsCreated             Event[]                    @relation("EventsCreated")
-  referredBy                User?                      @relation("Referrals", fields: [referredById], references: [userId], onDelete: SetNull)
-  referrals                 User[]                     @relation("Referrals")
+  eventsCreated             Event[]                      @relation("EventsCreated")
+  referredBy                User?                        @relation("Referrals", fields: [referredById], references: [userId], onDelete: SetNull)
+  referrals                 User[]                       @relation("Referrals")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  migrationImports          MigrationImport[]
+  migrationImports MigrationImport[]
+
   @@index([referredById])
   @@index([demoOwnerId])
   @@map("user")
@@ -193,43 +196,43 @@ model ProviderAccount {
 
   // fields
   /// External provider type (STRAVA, GARMIN, SUUNTO, COROS, POLAR, etc.)
-  provider                ConnectorProvider
+  provider                    ConnectorProvider
   /// OAuth access token for API requests
-  accessToken             String                @map("access_token")
+  accessToken                 String                @map("access_token")
   /// OAuth refresh token for obtaining new access tokens
-  refreshToken            String?               @map("refresh_token")
+  refreshToken                String?               @map("refresh_token")
   /// When the access token expires (if applicable)
-  expiresAt               DateTime?             @map("expires_at")
+  expiresAt                   DateTime?             @map("expires_at")
   /// OAuth scopes granted by the user
-  scopes                  String?
+  scopes                      String?
   /// Account status: active (connected) or revoked (disconnected)
-  status                  ProviderAccountStatus @default(active)
+  status                      ProviderAccountStatus @default(active)
   /// External user ID from the provider (for webhook matching)
-  externalUserId          String?               @map("external_user_id")
+  externalUserId              String?               @map("external_user_id")
   /// OAuth client this account's tokens belong to, for providers that
   /// register a client per connection (COROS)
-  oauthClientId           String?               @map("oauth_client_id")
+  oauthClientId               String?               @map("oauth_client_id")
   /// Provider region holding this account, whose API serves it (COROS)
-  region                  String?
+  region                      String?
   /// Whether to automatically import activities from this provider
-  importActivitiesEnabled Boolean               @default(true) @map("import_activities_enabled")
+  importActivitiesEnabled     Boolean               @default(true) @map("import_activities_enabled")
   /// Whether to export planned workouts to this provider
-  exportWorkoutsEnabled   Boolean               @default(true) @map("export_workouts_enabled")
+  exportWorkoutsEnabled       Boolean               @default(true) @map("export_workouts_enabled")
   /// Whether to import health metrics (HRV, sleep, etc.) from this provider
-  importMetricsEnabled    Boolean               @default(false) @map("import_metrics_enabled")
+  importMetricsEnabled        Boolean               @default(false) @map("import_metrics_enabled")
   /// Timestamp when a full historical import was requested
-  fullImportRequestedAt   DateTime?             @map("full_import_requested_at")
+  fullImportRequestedAt       DateTime?             @map("full_import_requested_at")
   /// Timestamp when a full historical import was completed
-  fullImportCompletedAt   DateTime?             @map("full_import_completed_at")
+  fullImportCompletedAt       DateTime?             @map("full_import_completed_at")
   /// Revoked from Settings by the user, as opposed to a connection that
   /// broke (refused token, revoked at the provider), which they are told of
-  disconnectedByUser      Boolean               @default(false) @map("disconnected_by_user")
+  disconnectedByUser          Boolean               @default(false) @map("disconnected_by_user")
   /// Writes OpenAthlete's analysis into the description of new activities
   /// (Strava). Off for accounts connected before the feature: only a new
   /// connection that grants write access starts with it on
-  activityDescriptionEnabled Boolean            @default(false) @map("activity_description_enabled")
+  activityDescriptionEnabled  Boolean               @default(false) @map("activity_description_enabled")
   /// Language of that analysis; null follows the user's language
-  activityDescriptionLanguage UserLanguage?     @map("activity_description_language")
+  activityDescriptionLanguage UserLanguage?         @map("activity_description_language")
 
   // relationships
   athlete   Athlete @relation(fields: [athleteId], references: [athleteId])

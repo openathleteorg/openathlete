@@ -43,6 +43,17 @@ enum CoachTeamSize {
   @@map("coach_team_size")
 }
 
+enum CoachCurrentTool {
+  TRAININGPEAKS
+  NOLIO
+  FINAL_SURGE
+  INTERVALS_ICU
+  SPREADSHEET
+  OTHER
+
+  @@map("coach_current_tool")
+}
+
 /// How a user heard of OpenAthlete, asked during onboarding
 enum AcquisitionSource {
   REDDIT

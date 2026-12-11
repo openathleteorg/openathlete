@@ -1,7 +1,9 @@
 import {
   AcquisitionSource,
+  CoachCurrentTool,
   CoachTeamSize,
   CompleteOnboardingDto,
+  MIGRATION_SOURCE,
   SPORT_TYPE,
   TargetRaceDistance,
   TrainingGoal,
@@ -13,6 +15,9 @@ export type OnboardingRole = 'ATHLETE' | 'COACH' | 'BOTH';
 export type OnboardingStep =
   | 'role'
   | 'team'
+  | 'current-tool'
+  | 'start'
+  | 'migration-help'
   | 'invite-athletes'
   | 'sports'
   | 'goal'
@@ -25,6 +30,9 @@ export type OnboardingStep =
 export interface OnboardingAnswers {
   role: OnboardingRole | null;
   teamSize: CoachTeamSize | null;
+  /** Asked of coaches with a team, as is `start` */
+  currentTool: CoachCurrentTool | null;
+  start: CoachStart | null;
   athleteEmails: string[];
   sports: SPORT_TYPE[];
   goal: TrainingGoal | null;
@@ -49,6 +57,10 @@ export const AI_ASSISTANTS = [
 
 export type AiAssistant = (typeof AI_ASSISTANTS)[number];
 
+/** How a coach with a team wants to begin */
+export const COACH_STARTS = ['IMPORT', 'WITH_TEAM', 'TRIAL'] as const;
+export type CoachStart = (typeof COACH_STARTS)[number];
+
 export interface OnboardingProgress {
   answers: OnboardingAnswers;
   step: OnboardingStep;
@@ -61,6 +73,8 @@ export interface OnboardingProgress {
 export const EMPTY_ANSWERS: OnboardingAnswers = {
   role: null,
   teamSize: null,
+  currentTool: null,
+  start: null,
   athleteEmails: [],
   sports: [],
   goal: null,
@@ -91,13 +105,31 @@ const coaches = (role: OnboardingRole | null) =>
 const trains = (role: OnboardingRole | null) =>
   role === 'ATHLETE' || role === 'BOTH';
 
+/** A team to move over: the coach is asked how they want to begin */
+const hasTeam = (answers: OnboardingAnswers) =>
+  coaches(answers.role) &&
+  (answers.teamSize === 'FROM_6_TO_20' || answers.teamSize === 'OVER_20');
+
+/** How the coach begins, unless a later answer made the question moot */
+export const coachStart = (answers: OnboardingAnswers): CoachStart | null =>
+  hasTeam(answers) ? answers.start : null;
+
 /** The screens this user goes through, given their answers so far. */
 export function onboardingPath(
   answers: OnboardingAnswers,
   context: FlowContext,
 ): OnboardingStep[] {
   const path: OnboardingStep[] = ['role'];
-  if (coaches(answers.role)) path.push('team', 'invite-athletes');
+  if (coaches(answers.role)) {
+    path.push('team');
+    if (hasTeam(answers)) path.push('current-tool', 'start');
+    const start = coachStart(answers);
+    if (start === 'WITH_TEAM') path.push('migration-help');
+    // Importing or being helped comes first: inviting can wait
+    if (start !== 'IMPORT' && start !== 'WITH_TEAM') {
+      path.push('invite-athletes');
+    }
+  }
   if (trains(answers.role)) {
     path.push('sports', 'goal', 'connect', 'hours');
     if (answers.goal === 'FOLLOW_COACH' && !context.hasCoach) {
@@ -121,6 +153,29 @@ export function nextStep(
   return path[Math.min(index + 1, path.length - 1)];
 }
 
+/**
+ * Where the import page opens for the coach's tool: a file export for the
+ * tools it has no guide of, its own choice when we don't know the tool
+ */
+export function migrationSourceFor(
+  tool: CoachCurrentTool | null,
+): MIGRATION_SOURCE | 'OTHER' | null {
+  switch (tool) {
+    case 'TRAININGPEAKS':
+      return MIGRATION_SOURCE.TRAININGPEAKS;
+    case 'INTERVALS_ICU':
+      return MIGRATION_SOURCE.INTERVALS_ICU;
+    case 'NOLIO':
+    case 'FINAL_SURGE':
+    case 'SPREADSHEET':
+      return MIGRATION_SOURCE.FILES;
+    case 'OTHER':
+      return 'OTHER';
+    default:
+      return null;
+  }
+}
+
 export const isEmail = (value: string) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
@@ -137,15 +192,19 @@ export function toCompleteOnboardingDto(
         : ['ATHLETE'];
   const athlete = trains(answers.role);
   const coach = coaches(answers.role);
-  const athleteEmails = answers.athleteEmails
-    .map((email) => email.trim())
-    .filter(isEmail);
+  const start = coachStart(answers);
+  const invites = start !== 'IMPORT' && start !== 'WITH_TEAM';
+  const athleteEmails = invites
+    ? answers.athleteEmails.map((email) => email.trim()).filter(isEmail)
+    : [];
   const coachEmail = answers.coachEmail.trim();
 
   return {
     roles,
     ...(answers.source && { acquisitionSource: answers.source }),
     ...(coach && answers.teamSize && { coachTeamSize: answers.teamSize }),
+    ...(hasTeam(answers) &&
+      answers.currentTool && { coachCurrentTool: answers.currentTool }),
     ...(coach && athleteEmails.length > 0 && { athleteEmails }),
     ...(athlete && {
       ...(answers.sports.length > 0 && { practicedSports: answers.sports }),

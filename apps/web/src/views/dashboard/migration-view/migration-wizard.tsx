@@ -67,6 +67,8 @@ const megabytes = (bytes: number) =>
 
 interface Props {
   step: MigrationWizardStep;
+  /** Already chosen, the wizard opens on its guide */
+  initialChoice?: MigrationChoice;
   onStepChange: (step: MigrationWizardStep) => void;
   /** The import was sent: the page shows it */
   onUploaded: (migrationImportId: number) => void;
@@ -76,12 +78,19 @@ interface Props {
  * Choose the platform, read how to export from it, choose whose calendar
  * receives it, then send the export
  */
-export function MigrationWizard({ step, onStepChange, onUploaded }: Props) {
+export function MigrationWizard({
+  step,
+  initialChoice,
+  onStepChange,
+  onUploaded,
+}: Props) {
   const roles = useUserRoles();
   const isCoach = roles?.includes('COACH') ?? false;
   const isAthlete = roles?.includes('ATHLETE') ?? false;
   const posthog = usePostHog();
-  const [choice, setChoice] = useState<MigrationChoice | null>(null);
+  const [choice, setChoice] = useState<MigrationChoice | null>(
+    initialChoice ?? null,
+  );
   const [target, setTarget] = useState<Target>(isAthlete ? 'me' : 'library');
   const [files, setFiles] = useState<File[]>([]);
   const [apiKey, setApiKey] = useState('');

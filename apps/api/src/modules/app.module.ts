@@ -32,6 +32,7 @@ import { CoreModule } from './core';
 import { InstanceModule } from './instance/instance.module';
 import { McpModule } from './mcp/mcp.module';
 import { MessagesModule } from './messages/messages.module';
+import { MigrationHelpModule } from './migration-help/migration-help.module';
 import { MigrationModule } from './migration/migration.module';
 import { MonitoringModule } from './monitoring/monitoring.module';
 import { NotificationModule } from './notification';
@@ -63,6 +64,7 @@ import { WorldModule } from './world/world.module';
     AuthModule,
     CoreModule,
     CoachSearchModule,
+    MigrationHelpModule,
     InstanceModule,
     AgentModule,
     AiModule,
