@@ -210,3 +210,38 @@ model CustomMetricValue {
   @@index([athleteId, date])
   @@map("custom_metric_value")
 }
+
+/// A coach's bulk entry, kept a day so it can be undone: what each cell
+/// wrote and what it replaced
+model MetricBatch {
+  metricBatchId Int @id @default(autoincrement()) @map("metric_batch_id")
+
+  coachUserId Int       @map("coach_user_id")
+  coach       User      @relation("MetricBatches", fields: [coachUserId], references: [userId], onDelete: Cascade)
+  date        DateTime  @db.Date
+  undoneAt    DateTime? @map("undone_at")
+  entries     MetricBatchEntry[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("metric_batch")
+}
+
+model MetricBatchEntry {
+  metricBatchEntryId Int @id @default(autoincrement()) @map("metric_batch_entry_id")
+
+  metricBatchId  Int                @map("metric_batch_id")
+  batch          MetricBatch        @relation(fields: [metricBatchId], references: [metricBatchId], onDelete: Cascade)
+  athleteId      Int                @map("athlete_id")
+  athlete        Athlete            @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  /// A metric type, or custom:<id>
+  key            String
+  value          Float
+  previousValue  Float?             @map("previous_value")
+  previousSource ConnectorProvider? @map("previous_source")
+
+  @@index([metricBatchId])
+  @@index([athleteId])
+  @@map("metric_batch_entry")
+}

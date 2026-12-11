@@ -50,6 +50,7 @@ export * from './plan-for-athletes.dto';
 export * from './coach-dashboard-settings.dto';
 export * from './metric-threshold.dto';
 export * from './custom-metric.dto';
+export * from './bulk-measures.dto';
 export * from './club-session.dto';
 export * from './garmin-data.dto';
 export * from './questionnaire.dto';

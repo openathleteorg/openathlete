@@ -155,6 +155,8 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       custom_exercise: 1,
       // The coach's measure stays, without the deleted athlete's value
       custom_metric: 1,
+      // The coach's bulk entry stays, without the deleted athlete's cell
+      metric_batch: 1,
       coach_note: 1,
       coach_notebook: 1,
       stored_file: 1,

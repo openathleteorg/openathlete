@@ -44,6 +44,7 @@ model Athlete {
   monitoringEpisodes       CoachMonitoringEpisode[]
   monitoringChecks         CoachMonitoringCheck[]
   customMetricValues       CustomMetricValue[]
+  metricBatchEntries       MetricBatchEntry[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

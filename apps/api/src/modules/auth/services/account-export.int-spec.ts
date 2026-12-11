@@ -76,6 +76,9 @@ const EXPORTED_TABLES = [
   'world_wallet',
 ];
 const NOT_EXPORTED_TABLES = {
+  metric_batch: 'undo copies of a bulk entry, kept a day',
+  metric_batch_entry:
+    'undo copies of a bulk entry, kept a day; the values are exported as metrics',
   coach_monitoring_check:
     'technical: when the automatic alerts last looked at an athlete',
   garmin_personal_metric_day:

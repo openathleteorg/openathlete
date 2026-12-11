@@ -159,6 +159,7 @@ model User {
   monitoringChecks          CoachMonitoringCheck[]   @relation("CoachMonitoringChecks")
   customMetrics             CustomMetric[]           @relation("CustomMetrics")
   customMetricValuesEntered CustomMetricValue[]      @relation("CustomMetricValuesEntered")
+  metricBatches             MetricBatch[]            @relation("MetricBatches")
   clubInvitationsSent       ClubInvitation[]
   clubSessionsCreated       ClubSession[]
   clubSessionAttendance     ClubSessionAttendance[]
