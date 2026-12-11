@@ -18,7 +18,7 @@ vi.mock('@/paraglide/runtime', () => ({
   getLocale: () => paraglide.locale,
   setLocale: paraglide.setLocale,
   isLocale: (value: unknown) =>
-    ['en', 'fr', 'it', 'es', 'pt-BR', 'de', 'pl', 'nl'].includes(
+    ['en', 'fr', 'it', 'es', 'pt-BR', 'de', 'pl', 'nl', 'ja'].includes(
       value as string,
     ),
 }));
@@ -118,6 +118,11 @@ describe('alignLanguage', () => {
     expect(api.updateLanguage).toHaveBeenCalledWith('PL');
     await alignLanguage('EN', '?lang=nl');
     expect(api.updateLanguage).toHaveBeenCalledWith('NL');
+  });
+
+  it('sends Japanese users the English emails', async () => {
+    await alignLanguage('FR', '?lang=ja');
+    expect(api.updateLanguage).toHaveBeenCalledWith('EN');
   });
 
   it('prefers a ?lang= link, and ignores unknown languages', async () => {
