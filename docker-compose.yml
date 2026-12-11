@@ -141,6 +141,7 @@ services:
       EMAIL_SIGNATURE: ${EMAIL_SIGNATURE:-}
       SIGNUP_NOTIFICATION_EMAIL: ${SIGNUP_NOTIFICATION_EMAIL:-}
       COACH_SEARCH_NOTIFY_EMAIL: ${COACH_SEARCH_NOTIFY_EMAIL:-}
+      MIGRATION_HELP_NOTIFY_EMAIL: ${MIGRATION_HELP_NOTIFY_EMAIL:-}
 
       # AI (optional): users can bring their own keys in Settings > AI; keys
       # here are the instance's, see .env.example

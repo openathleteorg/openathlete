@@ -12,8 +12,9 @@ application's FTP; check that it matches the FTP you intended for the session.
 - Timed blocks and repetitions, in the saved order.
 - FTP-relative power targets. Absolute watt targets require the athlete's cycling
   FTP from Metrics; no population default is substituted.
-- Configured power zones, resolved using the session athlete’s zones for that sport
-  and cycling FTP. Heart-rate and pace zones are not converted to power.
+- Configured power zones, using the athlete’s bounds for the session sport and
+  cycling FTP. The exported block holds the zone midpoint and its message shows
+  the original range.
 - Optional cadence. An unspecified cadence stays unspecified.
 - Step names, notes, original ranges and RPE as text messages at the start of each
   block. Whether those messages appear depends on the receiving application.
@@ -24,9 +25,10 @@ of the current block, including blocks shorter than 15 seconds. Messages at the
 same instant are combined before estimating reading time. Receiving applications
 may use their own display timing.
 
-The export options let you choose linear ramps for power ranges in warm-up and
-cool-down blocks. Otherwise, they use a constant midpoint. Sustained power and
-cadence ranges use their midpoint, with the original range retained in the text.
+The export options let you choose linear ramps for explicit power ranges in
+warm-up and cool-down blocks. Otherwise, they use a constant midpoint. Sustained
+power and cadence ranges use their midpoint, with the original range retained in
+the text.
 Export does not edit the saved session.
 
 Blocks with no power target become free ride: they do not prescribe automatic
@@ -35,13 +37,12 @@ trainer resistance. Their cadence and RPE instructions remain where supported.
 ## Limits
 
 The export supports time-based cycling blocks with power, configured power zones,
-cadence and RPE. Heart-rate targets, non-power or unresolved zones, and
-distance/open durations cannot be exported.
-
-Compatible repeated effort/recovery pairs use compact interval blocks, preserving
-their cadence and timed messages. Other repeats are expanded in order. The file
-supports up to 250 exported blocks and six hours, including all repetitions. If either limit is exceeded, the download
-button is disabled with a visible explanation. Saving the session is unaffected.
+cadence and RPE. Heart-rate targets, non-power or unresolved zones, and distance
+or open durations cannot be exported. Matching effort/recovery pairs can share
+one interval block while keeping each segment’s instructions. The limits are
+250 exported blocks and six hours including all repetitions. If either limit is
+exceeded, the download button is disabled with a visible explanation. Saving the
+session is unaffected.
 Other unsupported targets are explained in the export dialog.
 
 ZWO export is available in the browser. It is separate from provider sync and from
@@ -52,10 +53,21 @@ are not part of this increment.
 for custom workouts. ZWO files larger than 64 KB may remain available only on the
 computer used for import into Zwift, rather than syncing to other devices.
 
+ROUVY import has been verified with an exported recovery session. A workout with
+compact intervals was also imported successfully in ROUVY and in the [MyWhoosh
+Workout Builder](https://workout.mywhoosh.com/).
+
 A [synthetic six-minute sample](/examples/openathlete-recovery-demo.zwo) is
 available for import checks. It includes a warm-up, steady block, two repeated
 cadence/recovery pairs and a cool-down, with text cues and FTP-relative power.
 It contains no athlete data.
 
-The filename uses the athlete’s timezone when available, with the stored UTC date
-as a fallback. A coach’s browser timezone does not change it.
+Power attributes use FTP fractions with up to four decimal places (for example,
+`0.4481`); generated instruction percentages use up to two (`44.81% FTP`).
+This is the exporter's precision policy, retaining 0.01 percentage points of FTP;
+rounding applies to the exported file and leaves saved workout targets unchanged.
+
+Ramp instructions show start → end power, for example `51.91 → 44.81% FTP`
+for a cooldown. ZWO uses `PowerLow` for the start and `PowerHigh` for the end
+of a ramp, including descending cooldowns; see the
+[format reference example](https://github.com/h4l/zwift-workout-file-reference/blob/master/zwift_workout_file_tag_reference.md#fixed-power-workout).

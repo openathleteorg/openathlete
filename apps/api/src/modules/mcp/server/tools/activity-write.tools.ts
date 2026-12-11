@@ -1,0 +1,180 @@
+import { z } from 'zod';
+
+import { formatZoned } from 'src/common/utils/time-zone';
+
+import { ToolError, run } from '../context';
+import { confirmTokenProblem, issueConfirmToken } from './confirm-token';
+import { ToolRegistrar, registerTool } from './deps';
+
+/** What goes with a recorded activity when it is deleted */
+const DELETED_WITH_IT = [
+  'its training-load entries',
+  'its records',
+  'its feedback and its AI summary',
+  'its weather and GPS normalization data',
+  'its segments',
+  'its comments',
+];
+
+const activityPreview = z.object({
+  eventId: z.number(),
+  name: z.string(),
+  start: z.string(),
+  sport: z.string(),
+  distanceKm: z.number().nullable(),
+  movingMinutes: z.number().nullable(),
+  averageWatts: z.number().nullable(),
+  normalizedWatts: z.number().nullable(),
+});
+
+const deleteActivityOutput = z.object({
+  status: z.enum(['preview', 'deleted']),
+  activities: z.array(activityPreview).optional(),
+  alsoDeleted: z.array(z.string()).optional(),
+  confirmToken: z.string().optional(),
+  confirmExpiresAt: z.string().optional(),
+  deleted: z.array(z.number()).optional(),
+  failed: z
+    .array(z.object({ eventId: z.number(), reason: z.string() }))
+    .optional(),
+});
+
+export const registerActivityWriteTools: ToolRegistrar = (
+  server,
+  ctx,
+  deps,
+) => {
+  registerTool(
+    server,
+    'delete_activity',
+    {
+      title: 'Delete recorded activities',
+      description:
+        'Deletes recorded activities, in two steps. First call, without confirmToken: nothing is deleted; the tool previews each activity and returns a confirmToken valid for 10 minutes. Second call, with that token and the same eventIds: each activity is deleted, one by one, together with its training load, records, feedback, weather, GPS normalization and segments. The result reports which ids were deleted and which failed: a failure does not undo the ones already deleted, so retry the failed ids alone. Only the athlete who recorded an activity may delete it through this tool; a coach is refused. The token binds the exact list of ids: previewing one set and deleting another is refused. Planned sessions are not recorded activities: delete_sessions deletes those.',
+      inputSchema: {
+        eventIds: z
+          .array(z.number().int().positive())
+          .min(1)
+          .max(50)
+          .describe('Ids of the recorded activities to delete, at most 50'),
+        confirmToken: z
+          .string()
+          // A token sealing a full 50-id batch runs past 500 characters:
+          // capping below what the tool itself issues would deadlock the
+          // confirm step, so the cap stays well above the longest token
+          .max(4096)
+          .optional()
+          .describe('The token of a preview call; omit it to preview'),
+      },
+      outputSchema: deleteActivityOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        // A second call with the same token answers "not found"
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    ({ eventIds, confirmToken }) =>
+      run(deleteActivityOutput, async () => {
+        const secret = deps.config.get('JWT_SECRET_KEY');
+        if (!secret) {
+          throw new ToolError('The server has no signing secret configured.');
+        }
+        // Recorded activities are the athlete's history: CASL lets a coach
+        // manage an athlete's events, but here only the athlete who recorded
+        // the activity may delete it, so the ownership filter is explicit.
+        const ownAthleteId = ctx.user.athlete?.athleteId;
+        if (!ownAthleteId) {
+          throw new ToolError(
+            'delete_activity deletes your own recorded activities: this account has no athlete profile.',
+          );
+        }
+        // The own scope, for the time zone dates are read in: ctx.athlete()
+        // without an id would fall back to a coached athlete, so the own id
+        // is passed explicitly
+        const scope = await ctx.athlete(ownAthleteId);
+        const ids = [...new Set(eventIds)];
+        const events = await deps.prisma.event.findMany({
+          where: {
+            eventId: { in: ids },
+            athleteId: ownAthleteId,
+            type: 'ACTIVITY',
+          },
+          include: {
+            activity: {
+              select: {
+                sport: true,
+                distance: true,
+                movingTime: true,
+                averageWatts: true,
+                weightedAverageWatts: true,
+              },
+            },
+          },
+          orderBy: { startDate: 'asc' },
+        });
+        const found = new Set(events.map((event) => event.eventId));
+        const missing = ids.filter((id) => !found.has(id));
+        if (missing.length) {
+          throw new ToolError(
+            `${missing.join(', ')}: not found, not a recorded activity, or not one of your own. Only the athlete who recorded an activity may delete it through delete_activity. delete_sessions deletes planned sessions.`,
+          );
+        }
+        if (!confirmToken) {
+          const { token, expiresAt } = issueConfirmToken(
+            secret,
+            ctx.user.userId,
+            ids,
+          );
+          return {
+            status: 'preview' as const,
+            activities: events.map((event) => ({
+              eventId: event.eventId,
+              name: event.name,
+              start: formatZoned(event.startDate, scope.timeZone),
+              sport: event.activity?.sport ?? 'UNKNOWN',
+              distanceKm: event.activity
+                ? Math.round((event.activity.distance / 1000) * 100) / 100
+                : null,
+              movingMinutes: event.activity
+                ? Math.round(event.activity.movingTime / 60)
+                : null,
+              averageWatts: event.activity?.averageWatts ?? null,
+              normalizedWatts: event.activity?.weightedAverageWatts ?? null,
+            })),
+            alsoDeleted: DELETED_WITH_IT,
+            confirmToken: token,
+            confirmExpiresAt: new Date(expiresAt).toISOString(),
+          };
+        }
+        const problem = confirmTokenProblem(
+          secret,
+          confirmToken,
+          ctx.user.userId,
+          ids,
+        );
+        if (problem) {
+          throw new ToolError(
+            `Confirmation token ${problem}. Call delete_activity without confirmToken to preview and get a fresh token, then call it again with that token.`,
+          );
+        }
+        // One delete per id, reported per id: a failure halfway does not
+        // undo what went before, and the athlete sees exactly what remains.
+        const deleted: number[] = [];
+        const failed: { eventId: number; reason: string }[] = [];
+        for (const eventId of ids) {
+          try {
+            await deps.events.deleteEvent(ctx.user, eventId);
+            deleted.push(eventId);
+          } catch (error) {
+            failed.push({
+              eventId,
+              reason: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+        return { status: 'deleted' as const, deleted, failed };
+      }),
+  );
+};

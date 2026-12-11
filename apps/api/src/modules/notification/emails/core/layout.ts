@@ -1,4 +1,4 @@
-import type { EmailLanguage } from '@openathlete/shared';
+import { type EmailLanguage, SOCIAL_ACCOUNTS } from '@openathlete/shared';
 
 import { Block } from './blocks';
 import { brand } from './brand';
@@ -110,6 +110,14 @@ export function renderEmail({
           escapeHtml(footer.reason),
           `<a href="${escapeAttribute(footer.unsubscribeUrl)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(t.unsubscribe)}</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escapeAttribute(footer.preferencesUrl)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(t.preferences)}</a>`,
         ];
+  if (showsProjectAccounts()) {
+    footerLines.push(
+      SOCIAL_ACCOUNTS.map(
+        (account) =>
+          `<a href="${escapeAttribute(account.url)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(account.name)}</a>`,
+      ).join('&nbsp;&nbsp;·&nbsp;&nbsp;'),
+    );
+  }
   const footerHtml = footerLines
     .map(
       (line) =>
@@ -184,9 +192,25 @@ export function renderEmail({
     footer.kind === 'account'
       ? t.account
       : `${footer.reason}\n${t.unsubscribe}: ${footer.unsubscribeUrl}\n${t.preferences}: ${footer.preferencesUrl}`;
-  const text = `${blocks.map((block) => block.text).join('\n\n')}\n\n--\n${footerText}\n`;
+  const accountsText = showsProjectAccounts()
+    ? `\n${SOCIAL_ACCOUNTS.map((account) => `${account.name}: ${account.url}`).join('\n')}`
+    : '';
+  const text = `${blocks.map((block) => block.text).join('\n\n')}\n\n--\n${footerText}${accountsText}\n`;
 
   return { html, text };
+}
+
+/**
+ * The project's accounts sit at the foot of the hosted instance's emails
+ * only: a self-hosted instance never points its users to them. Read like
+ * `personalEmails` of GET /instance: EMAIL_SIGNATURE is set by the team that
+ * writes the hosted instance's emails.
+ * shortcut: reads the environment directly rather than through ConfigService,
+ * since 35 templates call renderEmail; pass a flag down if a second setting
+ * ever decides the footer.
+ */
+function showsProjectAccounts() {
+  return Boolean(process.env.EMAIL_SIGNATURE?.trim());
 }
 
 /**

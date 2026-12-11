@@ -350,15 +350,22 @@ describe('ZWO configured zones and compact intervals', () => {
     targetValue: 36,
     zoneReference: { type: 'POWER', name: 'Zona 1' },
   };
-  it('resolves an athlete power zone without changing the saved target', () => {
-    const workout = event([step({ stepType: 'COOLDOWN', targets: [target] })]);
-    const original = structuredClone(workout);
-    const result = workoutZwo(workout, { zones, ftp: 185 });
-    const node = parse(result.xml).querySelector('Cooldown')!;
-    expect(node.getAttribute('PowerLow')).toBe('0.5514');
-    expect(node.getAttribute('PowerHigh')).toBe('0');
-    expect(workout).toEqual(original);
-  });
+  it.each(['WARMUP', 'COOLDOWN'] as const)(
+    'exports a %s zone at its midpoint even with ramps enabled',
+    (stepType) => {
+      const workout = event([step({ stepType, targets: [target] })]);
+      const original = structuredClone(workout);
+      const result = workoutZwo(workout, { zones, ftp: 185, ramps: true });
+      const doc = parse(result.xml);
+      expect(doc.querySelector('Warmup, Cooldown')).toBeNull();
+      const block = doc.querySelector('SteadyState');
+      expect(block?.getAttribute('Power')).toBe('0.2757');
+      expect(
+        block?.querySelector('textevent')?.getAttribute('message'),
+      ).toContain('0–55.14% FTP');
+      expect(workout).toEqual(original);
+    },
+  );
   it('uses a copied zone reference and prefers sport-specific bounds over generic bounds', () => {
     const workout = event([
       step({ targets: [{ ...target, targetValue: 999 }] }),
@@ -460,105 +467,92 @@ describe('ZWO configured zones and compact intervals', () => {
       workoutZwo(event([repeated(99), repeated(99), repeated(99)])),
     ).toThrow('limit');
   });
-  it('uses the athlete timezone across the date boundary, with UTC as the deterministic fallback', () => {
-    const workout = event(undefined, {
-      startDate: new Date('2026-12-11T01:00:00Z'),
-      name: 'Ride',
-    });
-    expect(workoutZwoFileName(workout, 'America/Bogota')).toBe(
-      '2026-12-10-Ride.zwo',
-    );
-    expect(workoutZwoFileName(workout, 'Europe/Paris')).toBe(
-      '2026-12-11-Ride.zwo',
-    );
-    expect(workoutZwoFileName(workout)).toBe('2026-12-11-Ride.zwo');
-  });
-});
 
-it('compacts three distinct effort/recovery pairs inside each series and keeps the long rest', () => {
-  const leaves = Array.from({ length: 6 }, (_, index) =>
-    step({
-      workoutStepId: index + 101,
-      orderIndex: index,
-      stepType: index % 2 ? 'INTERVAL_REST' : 'INTERVAL_ACTIVE',
-      durationValue: 60,
-      notes: `Instruction ${index + 1}`,
-      targets: [power(index % 2 ? 0.5 : 1.2)],
-    }),
-  );
-  const workout = event([
-    step({ stepType: 'WARMUP', durationValue: 1500 }),
-    step({
-      orderIndex: 1,
-      stepType: 'REPEAT',
-      repeatBlock: {
-        repetitions: 2,
-        childSteps: [
-          ...leaves,
-          step({
-            orderIndex: 6,
-            stepType: 'INTERVAL_REST',
-            durationValue: 300,
-            notes: 'Long rest',
-            targets: [power(0.5)],
-          }),
-        ],
-      },
-    }),
-    step({ orderIndex: 2, stepType: 'COOLDOWN', durationValue: 780 }),
-  ]);
-  const original = structuredClone(workout);
-  const result = workoutZwo(workout);
-  const doc = parse(result.xml);
-  expect(result.durationSeconds).toBe(3600);
-  expect(
-    [...doc.querySelectorAll('IntervalsT')].map((node) =>
-      node.getAttribute('Repeat'),
-    ),
-  ).toEqual(['3', '3']);
-  expect(
-    [...doc.querySelectorAll('SteadyState')].map((node) =>
-      node.getAttribute('Duration'),
-    ),
-  ).toEqual(['1500', '300', '300', '780']);
-  for (const node of doc.querySelectorAll('IntervalsT')) {
-    const messages = [...node.querySelectorAll('textevent')];
-    expect(messages.map((cue) => cue.getAttribute('timeoffset'))).toEqual([
-      '0',
-      '60',
-      '120',
-      '180',
-      '240',
-      '300',
-    ]);
-    expect(
-      messages.map((cue, index) =>
-        cue.getAttribute('message')?.includes(`Instruction ${index + 1}`),
-      ),
-    ).toEqual(Array(6).fill(true));
-  }
-  expect(workout).toEqual(original);
-});
-
-it.each(['power', 'cadence', 'duration'] as const)(
-  'keeps different %s prescriptions as independent intervals',
-  (different) => {
+  it('compacts three distinct effort/recovery pairs inside each series and keeps the long rest', () => {
     const leaves = Array.from({ length: 6 }, (_, index) =>
       step({
+        workoutStepId: index + 101,
         orderIndex: index,
         stepType: index % 2 ? 'INTERVAL_REST' : 'INTERVAL_ACTIVE',
-        durationValue: different === 'duration' ? 60 + index : 60,
-        targets: [
-          power(different === 'power' ? 0.5 + index / 10 : 0.5),
-          {
-            targetType: 'CADENCE',
-            targetValue: different === 'cadence' ? 80 + index : 80,
-          },
-        ],
+        durationValue: 60,
+        notes: `Instruction ${index + 1}`,
+        targets: [power(index % 2 ? 0.5 : 1.2)],
       }),
     );
-    const doc = parse(workoutZwo(event(leaves)).xml);
-    expect(doc.querySelector('IntervalsT')).toBeNull();
-    expect(doc.querySelectorAll('SteadyState')).toHaveLength(6);
-  },
-);
+    const workout = event([
+      step({ stepType: 'WARMUP', durationValue: 1500 }),
+      step({
+        orderIndex: 1,
+        stepType: 'REPEAT',
+        repeatBlock: {
+          repetitions: 2,
+          childSteps: [
+            ...leaves,
+            step({
+              orderIndex: 6,
+              stepType: 'INTERVAL_REST',
+              durationValue: 300,
+              notes: 'Long rest',
+              targets: [power(0.5)],
+            }),
+          ],
+        },
+      }),
+      step({ orderIndex: 2, stepType: 'COOLDOWN', durationValue: 780 }),
+    ]);
+    const original = structuredClone(workout);
+    const result = workoutZwo(workout);
+    const doc = parse(result.xml);
+    expect(result.durationSeconds).toBe(3600);
+    expect(
+      [...doc.querySelectorAll('IntervalsT')].map((node) =>
+        node.getAttribute('Repeat'),
+      ),
+    ).toEqual(['3', '3']);
+    expect(
+      [...doc.querySelectorAll('SteadyState')].map((node) =>
+        node.getAttribute('Duration'),
+      ),
+    ).toEqual(['1500', '300', '300', '780']);
+    for (const node of doc.querySelectorAll('IntervalsT')) {
+      const messages = [...node.querySelectorAll('textevent')];
+      expect(messages.map((cue) => cue.getAttribute('timeoffset'))).toEqual([
+        '0',
+        '60',
+        '120',
+        '180',
+        '240',
+        '300',
+      ]);
+      expect(
+        messages.map((cue, index) =>
+          cue.getAttribute('message')?.includes(`Instruction ${index + 1}`),
+        ),
+      ).toEqual(Array(6).fill(true));
+    }
+    expect(workout).toEqual(original);
+  });
+
+  it.each(['power', 'cadence', 'duration'] as const)(
+    'keeps different %s prescriptions as independent intervals',
+    (different) => {
+      const leaves = Array.from({ length: 6 }, (_, index) =>
+        step({
+          orderIndex: index,
+          stepType: index % 2 ? 'INTERVAL_REST' : 'INTERVAL_ACTIVE',
+          durationValue: different === 'duration' ? 60 + index : 60,
+          targets: [
+            power(different === 'power' ? 0.5 + index / 10 : 0.5),
+            {
+              targetType: 'CADENCE',
+              targetValue: different === 'cadence' ? 80 + index : 80,
+            },
+          ],
+        }),
+      );
+      const doc = parse(workoutZwo(event(leaves)).xml);
+      expect(doc.querySelector('IntervalsT')).toBeNull();
+      expect(doc.querySelectorAll('SteadyState')).toHaveLength(6);
+    },
+  );
+});

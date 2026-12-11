@@ -1,5 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 
+import type { OnboardingPlatform } from '@openathlete/shared';
+
 import { getSelectedServerUrl } from './mobile-server';
 
 /**
@@ -34,6 +36,15 @@ export function isAndroid(): boolean {
  *   benefits. VITE_DISABLE_PAYMENTS does the same for a web or Android
  *   build.
  */
+/** Where the user is: a mobile app, a phone's browser or a computer */
+export function onboardingPlatform(): OnboardingPlatform {
+  if (isIOS()) return 'IOS';
+  if (isAndroid()) return 'ANDROID';
+  return window.matchMedia?.('(max-width: 767px)').matches
+    ? 'MOBILE_WEB'
+    : 'WEB';
+}
+
 export type PurchaseChannel = 'stripe' | 'app-store' | 'play-store' | null;
 
 /** A channel that is a store's in-app purchase */

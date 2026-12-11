@@ -44,6 +44,9 @@ export const useCreateTrainingZone = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getMyAthlete],
       });
+      queryClient.invalidateQueries({
+        queryKey: [athleteKeys.getCoachedAthletes],
+      });
     },
   });
 };
@@ -69,6 +72,9 @@ export const useUpdateTrainingZone = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getMyAthlete],
       });
+      queryClient.invalidateQueries({
+        queryKey: [athleteKeys.getCoachedAthletes],
+      });
     },
   });
 };
@@ -92,6 +98,9 @@ export const useDeleteTrainingZone = (
       });
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getMyAthlete],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [athleteKeys.getCoachedAthletes],
       });
     },
   });

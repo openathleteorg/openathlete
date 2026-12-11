@@ -219,6 +219,26 @@ export function exceedsWorkoutZwoLimits(event: Event): boolean {
   return total.blocks > MAX_ZWO_BLOCKS || total.seconds > MAX_ZWO_SECONDS;
 }
 
+type TimedCue = ZwoCue & { display: number };
+type ZwoBlock = {
+  tag: string;
+  attributes: Record<string, string>;
+  cues: TimedCue[];
+};
+
+function serializeBlock({ tag, attributes, cues }: ZwoBlock) {
+  const fields = Object.entries(attributes)
+    .map(([key, value]) => ` ${key}="${value}"`)
+    .join('');
+  const text = cues
+    .map(
+      ({ offsetSeconds, display, message }) =>
+        `<textevent timeoffset="${numeric(offsetSeconds)}" duration="${numeric(display)}" message="${escapeXML(message)}"/>`,
+    )
+    .join('');
+  return `<${tag}${fields}>${text}</${tag}>`;
+}
+
 export function workoutZwo(event: Event, options: ZwoOptions = {}) {
   if (!canExportWorkoutZwo(event) || event.type !== 'TRAINING')
     return unsupported();
@@ -227,7 +247,7 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
   let hasRanges = false,
     hasRpe = false,
     hasFreeRide = false;
-  const steps = (input: ExportStep[], depth = 0): string[] => {
+  const steps = (input: ExportStep[], depth = 0): ZwoBlock[] => {
     if (depth > 8) throw new WorkoutZwoError('limit');
     return groupedSteps(input).flatMap((step) => {
       if (step.stepType === 'REPEAT') {
@@ -245,23 +265,19 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
           const rendered = step.intervalSteps
             ? step.intervalSteps.flatMap((leaf) => steps([leaf], depth + 1))
             : steps(block.childSteps, depth + 1);
-          const shape =
-            /^<SteadyState Duration="([^"]+)" Power="([^"]+)"(?: Cadence="([^"]+)")?>(.*)<\/SteadyState>$/s;
-          const pairs = rendered.map((xml) => shape.exec(xml));
-          const on = pairs[0],
-            off = pairs[1];
+          const [on, off] = rendered;
           const valid =
             on &&
             off &&
-            pairs.every(
-              (part, index) =>
-                part &&
-                part
-                  .slice(1, 4)
-                  .every(
-                    (value, attr) => value === (index % 2 ? off : on)[attr + 1],
-                  ),
-            );
+            rendered.every((part, index) => {
+              const expected = index % 2 ? off : on;
+              return (
+                part.tag === 'SteadyState' &&
+                part.attributes.Duration === expected.attributes.Duration &&
+                part.attributes.Power === expected.attributes.Power &&
+                part.attributes.Cadence === expected.attributes.Cadence
+              );
+            });
           if (!valid || !on || !off)
             return step.intervalSteps
               ? rendered
@@ -271,26 +287,33 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
                     steps(block.childSteps, depth + 1),
                   ),
                 ].flat();
-          const cycleDuration = Number(on[1]) + Number(off[1]);
+          const onDuration = Number(on.attributes.Duration);
+          const cycleDuration = onDuration + Number(off.attributes.Duration);
           if (!step.intervalSteps)
             durationSeconds = before + cycleDuration * block.repetitions;
-          const cues = Array.from({ length: block.repetitions }, (_, index) =>
-            [0, 1]
-              .map((side) => {
-                const part =
-                  pairs[step.intervalSteps ? index * 2 + side : side]!;
-                return part[4].replace(
-                  /timeoffset="([^"]+)"/g,
-                  (_, offset: string) =>
-                    `timeoffset="${numeric(Number(offset) + index * cycleDuration + (side ? Number(on[1]) : 0))}"`,
-                );
-              })
-              .join(''),
-          ).join('');
-          const cadence = `${on[3] ? ` Cadence="${on[3]}"` : ''}${off[3] ? ` CadenceResting="${off[3]}"` : ''}`;
-          return [
-            `<IntervalsT Repeat="${block.repetitions}" OnDuration="${on[1]}" OffDuration="${off[1]}" OnPower="${on[2]}" OffPower="${off[2]}"${cadence}>${cues}</IntervalsT>`,
-          ];
+          const cues = Array.from({ length: block.repetitions }, (_, index) => {
+            const pair = step.intervalSteps
+              ? rendered.slice(index * 2, index * 2 + 2)
+              : [on, off];
+            return pair.flatMap((part, side) =>
+              part.cues.map((cue) => ({
+                ...cue,
+                offsetSeconds:
+                  cue.offsetSeconds + index * cycleDuration + side * onDuration,
+              })),
+            );
+          }).flat();
+          const attributes: Record<string, string> = {
+            Repeat: String(block.repetitions),
+            OnDuration: on.attributes.Duration,
+            OffDuration: off.attributes.Duration,
+            OnPower: on.attributes.Power,
+            OffPower: off.attributes.Power,
+          };
+          if (on.attributes.Cadence) attributes.Cadence = on.attributes.Cadence;
+          if (off.attributes.Cadence)
+            attributes.CadenceResting = off.attributes.Cadence;
+          return [{ tag: 'IntervalsT', attributes, cues }];
         }
         return Array.from({ length: block.repetitions }, () =>
           steps(block.childSteps, depth + 1),
@@ -335,8 +358,10 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
       if (power.length > 1 || cadence.length > 1 || rpe.length > 1)
         return unsupported();
       const annotations = [step.name, step.notes].filter(Boolean) as string[];
-      let tag = 'FreeRide',
-        attributes = '';
+      let tag = 'FreeRide';
+      const attributes: Record<string, string> = {
+        Duration: numeric(duration),
+      };
       if (power[0]) {
         const target = power[0];
         if (target.metricType && target.metricType !== 'FTP_CYCLING')
@@ -353,6 +378,7 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
         if (high > 5) return unsupported();
         const ramp =
           options.ramps !== false &&
+          !step.targets.some((target) => target.targetType === 'ZONE') &&
           low !== high &&
           ['WARMUP', 'COOLDOWN'].includes(step.stepType);
         const start = step.stepType === 'COOLDOWN' ? high : low,
@@ -368,17 +394,18 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
         if (ramp) {
           tag = step.stepType === 'WARMUP' ? 'Warmup' : 'Cooldown';
           // In ZWO these attributes mean start/end, including a decreasing cooldown.
-          attributes = ` PowerLow="${powerFraction(start)}" PowerHigh="${powerFraction(end)}"`;
+          attributes.PowerLow = powerFraction(start);
+          attributes.PowerHigh = powerFraction(end);
         } else {
           tag = 'SteadyState';
-          attributes = ` Power="${powerFraction((low + high) / 2)}"`;
+          attributes.Power = powerFraction((low + high) / 2);
         }
       } else hasFreeRide = true;
       if (cadence[0]) {
         if (cadence[0].metricType) return unsupported();
         const [low, high] = bounds(cadence[0]);
         if (low <= 0 || high > 300) return unsupported();
-        attributes += ` Cadence="${numeric((low + high) / 2)}"`;
+        attributes.Cadence = numeric((low + high) / 2);
         if (low !== high) {
           hasRanges = true;
           annotations.push(`${numeric(low)}–${numeric(high)} rpm`);
@@ -426,38 +453,31 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
       const ordered = [...byOffset.values()].sort(
         (a, b) => a.offsetSeconds - b.offsetSeconds,
       );
-      const text = ordered
-        .map((cue, index) => {
-          const until = ordered[index + 1]?.offsetSeconds ?? duration;
-          // Allow orientation plus roughly 150 words/minute, accounting for long words.
-          const words = cue.message.trim().split(/\s+/u).length;
-          const readingSeconds = Math.max(
-            15,
-            Math.ceil(
-              Math.max(words / 2.5, Array.from(cue.message).length / 12) + 2,
-            ),
-          );
-          // Never extend a cue beyond the next cue or its own workout block.
-          const display = Math.min(readingSeconds, until - cue.offsetSeconds);
-          return `<textevent timeoffset="${numeric(cue.offsetSeconds)}" duration="${numeric(display)}" message="${escapeXML(cue.message)}"/>`;
-        })
-        .join('');
-      return [
-        `<${tag} Duration="${numeric(duration)}"${attributes}>${text}</${tag}>`,
-      ];
+      const timedCues = ordered.map((cue, index) => {
+        const until = ordered[index + 1]?.offsetSeconds ?? duration;
+        // Allow orientation plus roughly 150 words/minute, accounting for long words.
+        const words = cue.message.trim().split(/\s+/u).length;
+        const readingSeconds = Math.max(
+          15,
+          Math.ceil(
+            Math.max(words / 2.5, Array.from(cue.message).length / 12) + 2,
+          ),
+        );
+        // Never extend a cue beyond the next cue or its own workout block.
+        const display = Math.min(readingSeconds, until - cue.offsetSeconds);
+        return { ...cue, display };
+      });
+      return [{ tag, attributes, cues: timedCues }];
     });
   };
   const xmlSteps = steps(event.workout!.steps);
   if (!xmlSteps.length) return unsupported();
   if (xmlSteps.length > MAX_ZWO_BLOCKS) throw new WorkoutZwoError('limit');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file><author>OpenAthlete</author><name>${escapeXML(event.name)}</name><description>${escapeXML(event.description ?? '')}</description><sportType>bike</sportType><tags/><workout>${xmlSteps.join('')}</workout></workout_file>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file><author>OpenAthlete</author><name>${escapeXML(event.name)}</name><description>${escapeXML(event.description ?? '')}</description><sportType>bike</sportType><tags/><workout>${xmlSteps.map(serializeBlock).join('')}</workout></workout_file>`;
   return { xml, durationSeconds, hasRanges, hasRpe, hasFreeRide };
 }
 
-export function workoutZwoFileName(
-  event: Pick<Event, 'name' | 'startDate'>,
-  timeZone?: string | null,
-) {
+export function workoutZwoFileName(event: Pick<Event, 'name' | 'startDate'>) {
   const name =
     event.name
       .normalize('NFKD')
@@ -466,19 +486,6 @@ export function workoutZwoFileName(
       .replace(/\s+/g, '-')
       .slice(0, 60) || 'workout';
   const date = new Date(event.startDate);
-  // Without an athlete timezone use the stored date, never the coach's browser zone.
-  let day = date.toISOString().slice(0, 10);
-  if (timeZone) {
-    try {
-      day = new Intl.DateTimeFormat('en-CA', {
-        timeZone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(date);
-    } catch {
-      // Legacy invalid timezone settings retain the deterministic UTC fallback.
-    }
-  }
+  const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   return `${day}-${name}.zwo`;
 }

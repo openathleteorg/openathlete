@@ -1,10 +1,5 @@
-import {
-  useGetMyAthleteQuery,
-  useGetMyCoachedAthletesQuery,
-} from '@/api/athlete';
 import { useGetLatestMetricsQuery } from '@/api/metric';
 import { useGetTrainingZones } from '@/api/training-zone';
-import { useGetMeQuery } from '@/api/user';
 import { m } from '@/paraglide/messages';
 import { isCapacitor } from '@/utils/capacitor';
 import { downloadFile } from '@/utils/csv';
@@ -36,25 +31,6 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
   const [ramps, setRamps] = useState(true);
   const eligible = canExportWorkoutZwo(event) && !isCapacitor();
   const lookup = eligible && open && !tooLarge;
-  const { data: me, isPending: userPending } = useGetMeQuery({
-    enabled: lookup,
-  });
-  const athleteEnabled = lookup && !!me?.roles.includes('ATHLETE');
-  const { data: myAthlete, isPending: athletePending } = useGetMyAthleteQuery({
-    enabled: athleteEnabled,
-  });
-  const own = myAthlete?.athleteId === event.athleteId;
-  const coachedEnabled =
-    lookup &&
-    !!me &&
-    !own &&
-    (!athleteEnabled || !athletePending) &&
-    me.roles.includes('COACH');
-  const { data: coached, isPending: coachedPending } =
-    useGetMyCoachedAthletesQuery({ enabled: coachedEnabled });
-  const timeZone = own
-    ? me?.timeZone
-    : coached?.find((a) => a.athleteId === event.athleteId)?.user?.timeZone;
   const { data: zones, isPending: zonesPending } = useGetTrainingZones(
     event.athleteId ?? 0,
     { enabled: lookup && event.athleteId != null },
@@ -64,12 +40,7 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
     { enabled: lookup },
   );
   const ftp = metrics?.FTP_CYCLING?.value;
-  const loading =
-    lookup &&
-    (userPending ||
-      (athleteEnabled && athletePending) ||
-      (coachedEnabled && coachedPending) ||
-      (event.athleteId != null && zonesPending));
+  const loading = lookup && event.athleteId != null && zonesPending;
   const preview = useMemo(() => {
     if (!eligible) return {};
     try {
@@ -148,7 +119,7 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
             onClick={() => {
               if (preview.result && !loading)
                 downloadFile(
-                  workoutZwoFileName(event, timeZone),
+                  workoutZwoFileName(event),
                   new Blob([preview.result.xml], {
                     type: 'application/xml;charset=utf-8',
                   }),

@@ -2,8 +2,8 @@ import client from '@/utils/axios';
 
 import {
   CreateTrainingZoneDto,
-  type TrainingZone,
-  type TrainingZoneValue,
+  TrainingZone,
+  TrainingZoneValue,
   UpdateTrainingZoneDto,
 } from '@openathlete/shared';
 

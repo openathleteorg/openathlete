@@ -5,6 +5,7 @@ import {
   JsonLd,
 } from '@/components/seo/structured-data';
 import { buttonStyles } from '@/components/site/button';
+import { CoachLine } from '@/components/site/coach-line';
 import { CtaBand } from '@/components/site/cta-band';
 import { Faq } from '@/components/site/faq';
 import { Container, Section } from '@/components/site/layout-primitives';
@@ -291,6 +292,12 @@ export default async function LearnTermPage({ params }: Props) {
           </Container>
         </section>
       )}
+
+      <CoachLine
+        locale={locale}
+        placement={placement}
+        body={m.learn_coach_line()}
+      />
 
       <CtaBand
         locale={locale}

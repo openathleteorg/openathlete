@@ -43,6 +43,28 @@ enum CoachTeamSize {
   @@map("coach_team_size")
 }
 
+/// Where the onboarding was completed: the web app on a computer, on a
+/// phone's browser, or a mobile app
+enum OnboardingPlatform {
+  WEB
+  MOBILE_WEB
+  IOS
+  ANDROID
+
+  @@map("onboarding_platform")
+}
+
+enum CoachCurrentTool {
+  TRAININGPEAKS
+  NOLIO
+  FINAL_SURGE
+  INTERVALS_ICU
+  SPREADSHEET
+  OTHER
+
+  @@map("coach_current_tool")
+}
+
 /// How a user heard of OpenAthlete, asked during onboarding
 enum AcquisitionSource {
   REDDIT
@@ -51,6 +73,7 @@ enum AcquisitionSource {
   COACH_OR_FRIEND
   DISCORD
   YOUTUBE
+  INSTAGRAM
   OTHER
   /// Not asked: set when the signup came through a member's invitation link
   REFERRAL
@@ -602,6 +625,12 @@ enum LifecycleEmailKind {
   SUPPORTER_RENEWAL_NOTICE
   /// The coach tools preview ended (ref: none, once per account)
   COACH_TOOLS_PREVIEW_ENDED
+  /// A coach without athletes, a day in: three ways to start
+  COACH_START
+  /// ...two days later: bringing athletes in five minutes
+  COACH_INVITE
+  /// ...four days later: what holds them back? (with a team to help only)
+  COACH_QUESTION
 
   @@map("lifecycle_email_kind")
 }

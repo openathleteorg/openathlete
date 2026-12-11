@@ -9,8 +9,10 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   MigrationImport,
@@ -34,6 +36,7 @@ import {
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { formatZoned, validTimeZone } from 'src/common/utils/time-zone';
+import { SendEmailEvent } from 'src/events/send-email.event';
 import { AiCredentialCipher } from 'src/modules/ai/services/ai-credential-cipher';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import type { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -50,6 +53,7 @@ import {
   type UploadedFile,
   expandFiles,
 } from './archive';
+import { detectSource } from './detect';
 import {
   type KeptFile,
   MigrationFilesService,
@@ -69,6 +73,11 @@ export type MigrationJobData =
       migrationImportId: number;
       /** A maintainer's rerun of a confirmed import: import what is new */
       thenImport?: boolean;
+      /**
+       * Run by a maintainer (`openathlete migration-analyze`): an import
+       * the user handed to the team is released to them
+       */
+      byMaintainer?: boolean;
     }
   | { kind: 'import'; migrationImportId: number }
   | { kind: 'undo'; migrationImportId: number };
@@ -99,6 +108,13 @@ const USER_FIXABLE: [new (...args: never[]) => Error, MigrationFailure][] = [
 const KEEP_AFTER_DONE_MS = 7 * DAY_MS;
 const KEEP_FOR_REVIEW_MS = 60 * DAY_MS;
 const KEEP_UNCONFIRMED_MS = 30 * DAY_MS;
+/** Read, never confirmed: the user hears about it once, after this long */
+const REMIND_UNCONFIRMED_MS = 2 * DAY_MS;
+
+const ACCOUNT_ARCHIVES: MigrationSource[] = [
+  MigrationSource.GARMIN,
+  MigrationSource.STRAVA,
+];
 
 const USER_SELECT = {
   userId: true,
@@ -160,7 +176,8 @@ export class MigrationService {
     private readonly importer: MigrationImporterService,
     @InjectQueue(MIGRATION_QUEUE)
     private readonly queue: Queue<MigrationJobData>,
-    config: ConfigService<ApiEnvSchemaType, true>,
+    private readonly config: ConfigService<ApiEnvSchemaType, true>,
+    private readonly emitter: EventEmitter2,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {
     this.cipher = new AiCredentialCipher(
@@ -190,6 +207,9 @@ export class MigrationService {
     if (bytes > MAX_MIGRATION_UPLOAD_BYTES) {
       throw new BadRequestException('Upload too large');
     }
+    if (body.assisted && !this.teamEmail()) {
+      throw new ServiceUnavailableException('Migration help is off');
+    }
     const athleteId = body.libraryOnly
       ? null
       : this.targetAthlete(user, body.athleteId);
@@ -200,6 +220,8 @@ export class MigrationService {
         userId: user.userId,
         athleteId,
         bytes,
+        assisted: body.assisted,
+        note: body.note || null,
         filesExpireAt: new Date(Date.now() + KEEP_UNCONFIRMED_MS),
         credentials: body.apiKey
           ? this.cipher.encrypt(
@@ -270,7 +292,11 @@ export class MigrationService {
   async runJob(data: MigrationJobData): Promise<void> {
     switch (data.kind) {
       case 'analyze':
-        return this.analyze(data.migrationImportId, data.thenImport);
+        return this.analyze(
+          data.migrationImportId,
+          data.thenImport,
+          data.byMaintainer,
+        );
       case 'import':
         return this.runImport(data.migrationImportId);
       case 'undo':
@@ -282,14 +308,22 @@ export class MigrationService {
    * Reads the export and stores the preview. Run again by a maintainer
    * after adapting the importer: the preview then counts what is new.
    */
-  async analyze(migrationImportId: number, thenImport = false): Promise<void> {
+  async analyze(
+    migrationImportId: number,
+    thenImport = false,
+    byMaintainer = false,
+  ): Promise<void> {
     const row = await this.prisma.migrationImport.update({
       where: { migrationImportId },
       data: { status: MigrationStatus.ANALYZING, error: null },
     });
     try {
-      const { bundle, target } = await this.load(row);
-      const preview = await this.importer.preview(target, bundle);
+      const { bundle, target, uploads } = await this.load(row);
+      const preview = await this.importer.preview(
+        target,
+        bundle,
+        expandFiles(uploads),
+      );
       const readable =
         preview.templates.new +
         preview.templates.existing +
@@ -299,25 +333,51 @@ export class MigrationService {
         preview.metrics.existing +
         (preview.activities?.new ?? 0) +
         (preview.activities?.existing ?? 0);
-      const needsReview = preview.unreadableCount > 0;
-      const ready = !(readable === 0 && needsReview);
+      // Files we could not read, or nothing at all to import: the team looks
+      const unreadable = preview.unreadableCount > 0 || readable === 0;
+      // The user asked the team to do it: the team looks before they do
+      const heldForTeam = row.assisted && !byMaintainer;
+      // Nothing to import is never "ready": an empty export, or an account
+      // archive sent to a library, goes to the team instead
+      const ready = readable > 0 && !heldForTeam;
+      const status =
+        ready && thenImport
+          ? MigrationStatus.IMPORTING
+          : ready
+            ? MigrationStatus.READY
+            : MigrationStatus.NEEDS_REVIEW;
+      const toReview = (unreadable || heldForTeam) && !row.reviewSince;
+      const released = byMaintainer && !!row.reviewSince && ready;
       await this.prisma.migrationImport.update({
         where: { migrationImportId },
         data: {
-          status:
-            ready && thenImport
-              ? MigrationStatus.IMPORTING
-              : ready
-                ? MigrationStatus.READY
-                : MigrationStatus.NEEDS_REVIEW,
+          status,
           preview: preview as unknown as Prisma.InputJsonValue,
           filesExpireAt: new Date(
             Date.now() +
-              (needsReview ? KEEP_FOR_REVIEW_MS : KEEP_UNCONFIRMED_MS),
+              (unreadable ? KEEP_FOR_REVIEW_MS : KEEP_UNCONFIRMED_MS),
           ),
+          ...(toReview ? { reviewSince: new Date() } : {}),
+          ...(released ? { reviewSince: null } : {}),
         },
       });
-      if (needsReview) this.alert(row, preview.unreadableCount);
+      if (preview.unreadableCount > 0) {
+        this.alert(row, preview.unreadableCount);
+      }
+      if (toReview) {
+        await this.notifyReview(row, {
+          reason: heldForTeam ? 'assisted' : 'unreadable',
+          unreadableCount: preview.unreadableCount,
+          // A partial preview already tells the user on the page
+          userStage:
+            status !== MigrationStatus.NEEDS_REVIEW
+              ? null
+              : heldForTeam
+                ? 'assisted'
+                : 'received',
+        });
+      }
+      if (released) await this.notifyUser(row, 'ready');
       if (ready && thenImport) await this.runImport(migrationImportId);
     } catch (error) {
       await this.fail(row, error);
@@ -383,6 +443,34 @@ export class MigrationService {
     this.logger.log(`Import ${migrationImportId} undone: ${removed} item(s)`);
   }
 
+  /**
+   * Imports read but never confirmed: most were left at the preview, as if
+   * importing were done. One reminder each, whichever container runs first
+   */
+  async remindUnconfirmed(now = new Date()): Promise<number> {
+    const rows = await this.prisma.migrationImport.findMany({
+      where: {
+        status: MigrationStatus.READY,
+        remindedAt: null,
+        updatedAt: { lt: new Date(now.getTime() - REMIND_UNCONFIRMED_MS) },
+        filesExpireAt: { gt: now },
+      },
+      // The latest first: several imports of one user make one email
+      orderBy: { migrationImportId: 'desc' },
+    });
+    const reminded = new Set<number>();
+    for (const row of rows) {
+      const claimed = await this.prisma.migrationImport.updateMany({
+        where: { migrationImportId: row.migrationImportId, remindedAt: null },
+        data: { remindedAt: now },
+      });
+      if (claimed.count === 0 || reminded.has(row.userId)) continue;
+      await this.notifyUser(row, 'waiting', this.teamEmail());
+      reminded.add(row.userId);
+    }
+    return reminded.size;
+  }
+
   /** Deletes kept uploads whose time is up. Idempotent */
   async deleteExpiredFiles(now = new Date()): Promise<number> {
     const rows = await this.prisma.migrationImport.findMany({
@@ -419,12 +507,30 @@ export class MigrationService {
     const uploads: UploadedFile[] = row.credentials
       ? []
       : await this.readFiles(row);
+    // The archive says what it is, whatever tile was picked
+    const detected = row.credentials ? null : detectSource(uploads);
+    const source = detected ?? row.source;
+    // An account archive holds activities and metrics, nothing a library
+    // keeps: it goes to its uploader's calendar, when they have one
+    const athleteId =
+      row.athleteId ??
+      (ACCOUNT_ARCHIVES.includes(source)
+        ? (user.athlete?.athleteId ?? null)
+        : null);
+    if (source !== row.source || athleteId !== row.athleteId) {
+      await this.prisma.migrationImport.update({
+        where: { migrationImportId: row.migrationImportId },
+        data: { source, athleteId },
+      });
+      row.source = source;
+      row.athleteId = athleteId;
+    }
     const bundle = row.credentials
       ? await this.readApi(row, validTimeZone(timeZone))
-      : readMigration(row.source, uploads, language);
+      : readMigration(source, uploads, language);
     const target: ImportTarget = {
       migrationImportId: row.migrationImportId,
-      source: row.source,
+      source,
       user,
       athleteId: row.athleteId,
       language,
@@ -477,8 +583,19 @@ export class MigrationService {
         filesExpireAt: new Date(Date.now() + KEEP_FOR_REVIEW_MS),
         // A refused key will not work later either
         ...(userFixable ? { credentials: null } : {}),
+        ...(!userFixable && !row.reviewSince
+          ? { reviewSince: new Date() }
+          : {}),
       },
     });
+    if (!userFixable && !row.reviewSince) {
+      await this.notifyReview(row, {
+        reason: row.assisted ? 'assisted' : 'error',
+        unreadableCount: 0,
+        error: reason,
+        userStage: row.assisted ? 'assisted' : 'received',
+      });
+    }
     // An export that breaks the importer is ours to fix, not the user's
     if (!userFixable) {
       this.analytics?.captureException(error, {
@@ -500,6 +617,98 @@ export class MigrationService {
         unreadableCount,
       ),
       { migrationImportId: row.migrationImportId, source: row.source },
+    );
+  }
+
+  /** Where the instance's team reads migration requests; unset: no team */
+  private teamEmail(): string | undefined {
+    return this.config.get('MIGRATION_HELP_NOTIFY_EMAIL') || undefined;
+  }
+
+  /**
+   * The import went to the team: the team is told, with the user as
+   * Reply-To, and the user learns when to expect news. Nothing without a
+   * team (a self-hosted instance never sends these anywhere)
+   */
+  private async notifyReview(
+    row: MigrationImport,
+    {
+      reason,
+      unreadableCount,
+      error = null,
+      userStage,
+    }: {
+      reason: 'assisted' | 'unreadable' | 'error';
+      unreadableCount: number;
+      error?: string | null;
+      userStage: 'received' | 'assisted' | null;
+    },
+  ) {
+    const to = this.teamEmail();
+    if (!to) return;
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { userId: row.userId },
+      select: {
+        email: true,
+        firstName: true,
+        athlete: { select: { athleteId: true } },
+      },
+    });
+    const files = keptFiles(row.files);
+    this.emitter.emit(
+      SendEmailEvent.SLUG,
+      new SendEmailEvent({
+        type: 'migration-review-team',
+        to,
+        replyTo: user.email,
+        params: {
+          reason,
+          migrationImportId: row.migrationImportId,
+          firstName: user.firstName,
+          email: user.email,
+          source: sourceName(row.source) ?? row.source,
+          files: `${files.length} × ${Math.max(1, Math.round(row.bytes / 1024 / 1024))} MB`,
+          target:
+            row.athleteId === null
+              ? 'library'
+              : row.athleteId === user.athlete?.athleteId
+                ? 'self'
+                : 'athlete',
+          unreadableCount,
+          error,
+          note: row.note,
+        },
+      }),
+    );
+    if (userStage) await this.notifyUser(row, userStage, to);
+  }
+
+  private async notifyUser(
+    row: MigrationImport,
+    stage: 'received' | 'assisted' | 'ready' | 'waiting',
+    replyTo: string | undefined = this.teamEmail(),
+  ) {
+    // Only the reminder goes out without a team to answer
+    if (!replyTo && stage !== 'waiting') return;
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { userId: row.userId },
+      select: { email: true },
+    });
+    const appUrl = (
+      this.config.get('APP_URL') || this.config.get('FRONTEND_URL')
+    ).replace(/\/$/, '');
+    this.emitter.emit(
+      SendEmailEvent.SLUG,
+      new SendEmailEvent({
+        type: 'migration-review',
+        to: user.email,
+        replyTo,
+        params: {
+          stage,
+          source: sourceName(row.source),
+          url: `${appUrl}/dashboard/migration?import=${row.migrationImportId}`,
+        },
+      }),
     );
   }
 
@@ -547,6 +756,25 @@ export class MigrationService {
   }
 }
 
+/** The platform's name in emails; null for files of any tool */
+function sourceName(source: MigrationSource): string | null {
+  switch (source) {
+    case MigrationSource.TRAININGPEAKS:
+      return 'TrainingPeaks';
+    case MigrationSource.INTERVALS_ICU:
+      return 'intervals.icu';
+    case MigrationSource.NOLIO:
+      return 'Nolio';
+    case MigrationSource.GARMIN:
+      return 'Garmin Connect';
+    case MigrationSource.STRAVA:
+      return 'Strava';
+    case MigrationSource.FILES:
+    case MigrationSource.OTHER:
+      return null;
+  }
+}
+
 function keptFiles(files: Prisma.JsonValue): KeptFile[] {
   return keptFilesOf(files);
 }
@@ -568,5 +796,6 @@ function toDto(row: MigrationImport): MigrationImportDto {
     report: (row.report as unknown as MigrationReportDto | null) ?? null,
     createdAt: row.createdAt,
     completedAt: row.completedAt,
+    assisted: row.assisted,
   };
 }

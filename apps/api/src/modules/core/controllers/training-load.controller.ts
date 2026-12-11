@@ -352,7 +352,8 @@ export class TrainingLoadController {
     @Query('athleteId', new ParseIntPipe({ optional: true }))
     athleteId?: Athlete['athleteId'],
   ): Promise<TrainingLoadMetrics> {
-    const date = targetDate ? new Date(targetDate) : new Date();
+    // Without a target date, the service resolves the athlete's local today
+    const date = targetDate ? new Date(targetDate) : undefined;
     return this.trainingLoadService.getTrainingLoadMetrics(
       user,
       calculationType,

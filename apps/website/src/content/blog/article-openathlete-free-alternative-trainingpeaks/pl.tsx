@@ -215,6 +215,11 @@ export function ContentPl() {
         .
       </p>
       <p>
+        Przechodzisz z Nolio lub Final Surge? Co da się wyeksportować, a co nie:{' '}
+        <Link href="/pl/switch/nolio">odejście z Nolio</Link> i{' '}
+        <Link href="/pl/switch/final-surge">odejście z Final Surge</Link>.
+      </p>
+      <p>
         Jeśli chcesz wypróbować OpenAthlete,{' '}
         <Link href="/pl/pricing">strona z cennikiem</Link> pokazuje dokładnie,
         co jest darmowe, a co dodaje Supporter.

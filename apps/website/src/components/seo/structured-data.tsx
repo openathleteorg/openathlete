@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, DISCORD_URL, GITHUB_URL, SITE_URL } from '@/config';
+import { CONTACT_EMAIL, SITE_URL, SOCIAL_LINKS } from '@/config';
 import { coachOffers, supporterOffers } from '@/lib/supporter-prices';
 import { type SupportedLocale, htmlLang, localizedUrl } from '@/utils/locales';
 
@@ -27,7 +27,7 @@ export function OrganizationStructuredData() {
         logo: `${SITE_URL}/logo_dark.png`,
         email: CONTACT_EMAIL,
         foundingLocation: 'Grenoble, France',
-        sameAs: [GITHUB_URL, DISCORD_URL],
+        sameAs: SOCIAL_LINKS.map((account) => account.url),
       }}
     />
   );

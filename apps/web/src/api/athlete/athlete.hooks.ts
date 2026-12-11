@@ -12,9 +12,7 @@ import { AthleteAPI } from './athlete.api';
 import { athleteKeys } from './athlete.keys';
 
 export const useGetMyAthleteQuery = (
-  opt?: QueryOptions<Awaited<ReturnType<typeof AthleteAPI.getMyAthlete>>> & {
-    enabled?: boolean;
-  },
+  opt?: QueryOptions<Awaited<ReturnType<typeof AthleteAPI.getMyAthlete>>>,
 ) =>
   useQuery({
     ...opt,
@@ -95,6 +93,7 @@ export const useInviteAthleteMutation = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getSentAthleteInvitations],
       });
+      queryClient.invalidateQueries({ queryKey: coachKeys.gettingStarted });
     },
   });
 };
@@ -116,6 +115,7 @@ export const useInviteAthletesMutation = (
       queryClient.invalidateQueries({
         queryKey: [athleteKeys.getSentAthleteInvitations],
       });
+      queryClient.invalidateQueries({ queryKey: coachKeys.gettingStarted });
     },
   });
 };

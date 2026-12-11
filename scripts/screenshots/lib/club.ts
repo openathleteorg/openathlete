@@ -83,7 +83,7 @@ export const CLUB_MEMBERS: (RosterAthlete & { group: GroupKey })[] = [
   member('Baptiste', 'Faure', 'MALE', 'trail', { compliance: 0.9 }),
   member('Clara', 'Mercier', 'FEMALE', 'trail'),
   member('Théo', 'Bonnet', 'MALE', 'trail', {
-    injury: { location: 'Left knee', painScore: 4, context: 'Outside of the knee after long descents.' },
+    injury: { location: 'Left knee', painScore: 0.4, context: 'Outside of the knee after long descents.' },
   }),
   member('Camille', 'Perrin', 'FEMALE', 'triathlon'),
   member('Louis', 'Robin', 'MALE', 'triathlon'),

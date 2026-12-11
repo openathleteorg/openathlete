@@ -132,3 +132,101 @@ describe('buildDailyLoads', () => {
     expect(days[6].fitness).toEqual(week.fitness);
   });
 });
+
+describe('load bucketing in the athlete time zone', () => {
+  const utc = (day: number, hour = 0) => new Date(Date.UTC(2026, 9, day, hour));
+  // October 2026: Montreal runs UTC-4 and Kolkata UTC+5:30, so their days
+  // drift away from the UTC one in opposite directions
+  const MONTREAL = 'America/Montreal';
+  const KOLKATA = 'Asia/Kolkata';
+
+  it('counts a session of the local evening as still to do, not missed', () => {
+    // 23:00 UTC on the 14th is 19:00 in Montreal on the 13th
+    const today = utc(14, 3);
+    const sessions = [{ startDate: utc(13, 23), load: 60, done: false }];
+
+    const weeks = buildWeeklyLoads({
+      from: utc(5),
+      to: utc(25),
+      entries: [],
+      sessions,
+      today,
+      timeZone: MONTREAL,
+    });
+    // The 13th is today in Montreal: the week of the 12th still expects it
+    expect(weeks[1].planned).toBe(60);
+    expect(weeks[1].estimated).toBe(60);
+
+    // Under the UTC convention the same session is already missed
+    const utcWeeks = buildWeeklyLoads({
+      from: utc(5),
+      to: utc(25),
+      entries: [],
+      sessions,
+      today,
+    });
+    expect(utcWeeks[1].planned).toBe(60);
+    expect(utcWeeks[1].estimated).toBe(0);
+  });
+
+  it('buckets a Sunday night session into the week the rider lived', () => {
+    // 03:00 UTC on the 12th is 23:00 in Montreal on the 11th, Sunday
+    const sessions = [{ startDate: utc(12, 3), load: 80, done: false }];
+
+    const weeks = buildWeeklyLoads({
+      from: utc(5),
+      to: utc(25),
+      entries: [],
+      sessions,
+      today: utc(14, 10),
+      timeZone: MONTREAL,
+    });
+
+    expect(weeks[0].planned).toBe(80); // the week of the 5th
+    expect(weeks[1].planned).toBe(0); // not the week of the 12th
+  });
+
+  it('calls a session of the previous local day missed, east of UTC', () => {
+    // 20:00 UTC on the 13th is 01:30 in Kolkata on the 14th; the session at
+    // 18:00 UTC happened at 23:30 there, on the previous day
+    const today = utc(13, 20);
+    const sessions = [{ startDate: utc(13, 18), load: 70, done: false }];
+
+    const weeks = buildWeeklyLoads({
+      from: utc(5),
+      to: utc(25),
+      entries: [],
+      sessions,
+      today,
+      timeZone: KOLKATA,
+    });
+    expect(weeks[1].estimated).toBe(0); // missed in Kolkata
+
+    const utcWeeks = buildWeeklyLoads({
+      from: utc(5),
+      to: utc(25),
+      entries: [],
+      sessions,
+      today,
+    });
+    expect(utcWeeks[1].estimated).toBe(70); // still "today" under UTC
+  });
+
+  it('projects the daily load onto the local day', () => {
+    // 23:00 UTC on the 13th is 19:00 in Montreal on the 13th, and today is
+    // the 14th in UTC but the 13th in Montreal
+    const days = buildDailyLoads({
+      warmupFrom: utc(12),
+      from: utc(12),
+      to: utc(18),
+      entries: [],
+      sessions: [{ startDate: utc(13, 23), load: 60, done: false }],
+      today: utc(14, 3),
+      timeZone: MONTREAL,
+    });
+
+    expect(days[1].date).toEqual(utc(13));
+    expect(days[1].load).toBe(60);
+    expect(days[1].projected).toBe(true);
+  });
+});

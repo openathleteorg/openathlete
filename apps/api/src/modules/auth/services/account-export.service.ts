@@ -196,6 +196,44 @@ export class AccountExportService {
         orderBy: { metricThresholdId: 'asc' },
       }),
     );
+    // Automatic alerts the user received as a coach
+    write(
+      'monitoringEpisodes',
+      await this.prisma.coachMonitoringEpisode.findMany({
+        where: { coachUserId: userId },
+        select: {
+          athleteId: true,
+          metricKey: true,
+          level: true,
+          startedOn: true,
+          resolvedAt: true,
+          notifiedAt: true,
+          acknowledgedAt: true,
+          current: true,
+          low: true,
+          high: true,
+        },
+        orderBy: { episodeId: 'asc' },
+      }),
+    );
+    // Measures the user defined as a coach, without athletes' values
+    write(
+      'customMetrics',
+      await this.prisma.customMetric.findMany({
+        where: { coachUserId: userId },
+        select: {
+          name: true,
+          unit: true,
+          direction: true,
+          decimals: true,
+          athleteCanLog: true,
+          template: true,
+          archivedAt: true,
+          createdAt: true,
+        },
+        orderBy: { customMetricId: 'asc' },
+      }),
+    );
     // The user's private notes as a coach, whoever they are about
     write(
       'coachNotes',
@@ -304,6 +342,15 @@ export class AccountExportService {
         createdAt: true,
         settings: true,
         metrics: { orderBy: { date: 'asc' } },
+        // Measures the athlete's coaches defined, with the athlete's values
+        customMetricValues: {
+          select: {
+            date: true,
+            value: true,
+            customMetric: { select: { name: true, unit: true } },
+          },
+          orderBy: { date: 'asc' },
+        },
         trainingZones: { include: { values: true } },
         equipment: true,
         injuries: true,

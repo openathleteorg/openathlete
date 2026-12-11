@@ -7,7 +7,12 @@ import {
   DELETED_USER_ID,
   accountFixtureSql,
 } from 'src/modules/auth/services/account-deletion.fixture';
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
+import { MonitoringEpisodeService } from 'src/modules/monitoring/services/monitoring-episode.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
+import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { CoachService } from './coach.service';
 import { TrainingLoadService } from './training-load.service';
@@ -38,6 +43,13 @@ describe('coach dashboard (PostgreSQL)', () => {
     service = new CoachService(
       prisma,
       new TrainingLoadService(prisma, abilities),
+      new MonitoringService(
+        prisma,
+        new CustomMetricService(prisma, {} as FeatureAccessService),
+      ),
+      new MonitoringEpisodeService(prisma, {
+        sendPushNotification: () => Promise.resolve(true),
+      } as unknown as PushNotificationService),
     );
   });
 

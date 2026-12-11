@@ -70,6 +70,8 @@ export class MigrationImporterService {
   async preview(
     target: ImportTarget,
     bundle: MigrationBundle,
+    /** The upload, opened: recordings the calendar already holds count as existing */
+    files: Iterable<UploadedFile> = [],
   ): Promise<MigrationPreviewDto> {
     const known = await this.knownIds(target);
     const existingMetrics = await this.existingMetricKeys(target, bundle);
@@ -103,10 +105,7 @@ export class MigrationImporterService {
           }
         : { new: 0, existing: 0 },
       activities: target.athleteId
-        ? count(
-            MigrationItemKind.ACTIVITY,
-            bundle.activities.map((a) => a.externalId),
-          )
+        ? await this.countActivities(target.athleteId, bundle, files, known)
         : { new: 0, existing: 0 },
       firstDate: firstDate(bundle.sessions),
       lastDate: lastDate(bundle.sessions),
@@ -114,6 +113,40 @@ export class MigrationImporterService {
       unreadable: bundle.unreadable.slice(0, MAX_UNREADABLE_LISTED),
       unreadableCount: bundle.unreadable.length,
     };
+  }
+
+  /**
+   * An archive mostly holds what the athlete's watch or Strava already
+   * synced: counting it as new promised hundreds of activities the import
+   * then skipped
+   */
+  private async countActivities(
+    athleteId: number,
+    bundle: MigrationBundle,
+    files: Iterable<UploadedFile>,
+    known: Set<string>,
+  ) {
+    const wanted = new Map(
+      bundle.activities
+        .filter(
+          (a) => !known.has(key(MigrationItemKind.ACTIVITY, a.externalId)),
+        )
+        .map((a) => [a.path, a]),
+    );
+    let fresh = 0;
+    for (const file of files) {
+      const activity = wanted.get(file.path);
+      if (!activity) continue;
+      wanted.delete(file.path);
+      const recorded = await this.recordings.alreadyRecorded(athleteId, {
+        bytes: file.bytes,
+        format: activity.format,
+      });
+      if (!recorded) fresh++;
+    }
+    // Not found among the files: counted new, as before
+    fresh += wanted.size;
+    return { new: fresh, existing: bundle.activities.length - fresh };
   }
 
   /**

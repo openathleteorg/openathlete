@@ -34,7 +34,6 @@ const ATHLETE_INCLUDES = {
       lastName: true,
       email: true,
       demoOwnerId: true,
-      timeZone: true,
     },
   },
 };

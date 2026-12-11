@@ -7,16 +7,20 @@
  */
 
 /**
- * Helper function to get allowed origins from environment variables
- * Reads from CORS_ORIGINS (comma-separated) or APP_URL, with fallback to localhost
+ * Origins of the iOS (capacitor://) and Android (https://) app WebViews. The
+ * apps can point at any instance, so every instance accepts them (#269).
+ */
+const NATIVE_APP_ORIGINS = ['capacitor://localhost', 'https://localhost'];
+
+/**
+ * Allowed origins: CORS_ORIGINS (comma-separated), else APP_URL, else the
+ * Vite dev server, always with the native apps' origins.
  */
 export const getAllowedOrigins = (): string[] => {
-  if (process.env.CORS_ORIGINS) {
-    return process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim());
-  }
-  return process.env.APP_URL
-    ? [process.env.APP_URL]
-    : ['http://localhost:5173'];
+  const configured = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim())
+    : [process.env.APP_URL || 'http://localhost:5173'];
+  return [...new Set([...configured, ...NATIVE_APP_ORIGINS])];
 };
 
 /**

@@ -3,10 +3,10 @@
 # builds only when a path the app depends on changed since the last
 # successful deployment. Exit 0 skips the build, exit 1 builds.
 #
-#   bash ../../scripts/vercel-ignore-build.sh web|website|docs
+#   bash ../../scripts/vercel-ignore-build.sh api|web|website|docs
 #
-# .github/workflows/hosted-frontends.yml asks it too, for the web app and the
-# website, with the push's previous commit in VERCEL_GIT_PREVIOUS_SHA.
+# .github/workflows/hosted-frontends.yml asks it for every hosted app, with
+# the last deployed commit in VERCEL_GIT_PREVIOUS_SHA.
 #
 # A push carries several commits, so the comparison is against
 # VERCEL_GIT_PREVIOUS_SHA, not HEAD^. When that commit is unknown (first deployment, shallow clone, history rewritten), the
@@ -22,9 +22,12 @@ current="${VERCEL_GIT_COMMIT_SHA:-HEAD}"
 common=(package.json pnpm-lock.yaml pnpm-workspace.yaml
   scripts/vercel-ignore-build.sh
   ':(exclude,glob)**/*.test.ts' ':(exclude,glob)**/*.test.tsx'
-  ':(exclude,glob)**/*.spec.ts')
+  ':(exclude,glob)**/*.spec.ts' ':(exclude,glob)**/*.int-spec.ts')
 
 case "${1:-}" in
+  api)
+    # The API's image, which the worker runs too
+    paths=(apps/api libs/shared libs/database "${common[@]}") ;;
   web)
     paths=(apps/web libs/shared libs/database/prisma "${common[@]}"
       ':!apps/web/ios' ':!apps/web/android' ':!apps/web/fastlane'
