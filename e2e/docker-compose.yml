@@ -108,6 +108,8 @@ services:
       # The "I'm looking for a coach" form; without an email transport the
       # requests are only saved
       COACH_SEARCH_NOTIFY_EMAIL: coach-search@example.org
+      # The offer to move a coach's team over with them
+      MIGRATION_HELP_NOTIFY_EMAIL: migration-help@example.org
     ports: ['127.0.0.1:13001:3000']
     depends_on:
       api: { condition: service_healthy }

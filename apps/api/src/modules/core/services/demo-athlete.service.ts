@@ -9,9 +9,14 @@ import {
 } from '@nestjs/common';
 
 import { Prisma, UserLanguage } from '@openathlete/database';
-import { DemoAthleteDto } from '@openathlete/shared';
+import { DemoAthleteDto, READINESS_HISTORY_DAYS } from '@openathlete/shared';
 
 import { demoEmail } from 'src/common/utils/demo-athlete';
+import {
+  addDaysToDateKey,
+  validTimeZone,
+  zonedClock,
+} from 'src/common/utils/time-zone';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -250,6 +255,78 @@ function wobble(seed: number, spread: number): number {
   return 1 + (x - Math.floor(x) - 0.5) * 2 * spread;
 }
 
+/** Days of the recent dip: low HRV, short nights, a worse Hooper */
+export const DEMO_DIP_DAYS = 5;
+
+/**
+ * Wellness of the demo, oldest first up to `today`: enough history for a
+ * norm, then a dip of the last days, so the coach's views show signals.
+ */
+export function demoWellness(
+  athleteId: number,
+  today: string,
+): Prisma.AthleteMetricCreateManyInput[] {
+  const rows: Prisma.AthleteMetricCreateManyInput[] = [];
+  const days = READINESS_HISTORY_DAYS;
+  for (let index = 0; index < days; index++) {
+    const day = addDaysToDateKey(today, index - (days - 1));
+    const date = new Date(`${day}T00:00:00Z`);
+    const dip = index >= days - DEMO_DIP_DAYS;
+    // HRV and sleep move together over the week: lower after the hard days
+    const week = Math.sin((index / 7) * 2 * Math.PI);
+    const round = (value: number, digits: number) =>
+      Math.round(value * 10 ** digits) / 10 ** digits;
+    rows.push(
+      {
+        athleteId,
+        type: 'HRV_LAST_NIGHT_AVG',
+        date,
+        value: Math.round(
+          (dip ? 47 : 62 + 2.5 * week) * wobble(index + 500, 0.05),
+        ),
+      },
+      {
+        athleteId,
+        type: 'HR_REST',
+        date,
+        value: Math.round(
+          (dip ? 53 : HR_REST - week) * wobble(index + 600, 0.02),
+        ),
+      },
+      {
+        athleteId,
+        type: 'SLEEP_DURATION',
+        date,
+        // Nights vary by half an hour or so: a short one is no outlier
+        value: round(
+          (dip ? 6.2 : 7.5 + 0.25 * week) * wobble(index + 700, 0.07),
+          2,
+        ),
+      },
+    );
+    // Weighed every third day, slowly down over the block
+    if (index % 3 === 0) {
+      rows.push({
+        athleteId,
+        type: 'WEIGHT',
+        date,
+        value: round((68.6 - index * 0.008) * wobble(index + 800, 0.003), 1),
+      });
+    }
+    // The Hooper questionnaire on Mondays and Thursdays
+    const weekday = (date.getUTCDay() + 6) % 7;
+    if (weekday === 0 || weekday === 3) {
+      rows.push({
+        athleteId,
+        type: 'HOOPER_INDEX',
+        date,
+        value: dip ? 17 : Math.round(11 * wobble(index + 900, 0.12)),
+      });
+    }
+  }
+  return rows;
+}
+
 function mondayOf(date: Date): Date {
   const day = new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
@@ -324,11 +401,27 @@ export class DemoAthleteService {
           data: { userId: coachUserId, athleteId },
         });
         const since = new Date(now.getTime() - DEMO_WEEKS * 7 * DAY);
+        const today = zonedClock(now, validTimeZone(coach.timeZone)).date;
         await tx.athleteMetric.createMany({
           data: [
             { athleteId, type: 'HR_MAX', value: HR_MAX, date: since },
-            { athleteId, type: 'HR_REST', value: HR_REST, date: since },
+            ...demoWellness(athleteId, today),
           ],
+        });
+        // The dip as the automatic alerts saw it, already notified: no push
+        await tx.coachMonitoringEpisode.createMany({
+          data: (['HRV_LAST_NIGHT_AVG', 'SLEEP_DURATION'] as const).map(
+            (metricKey) => ({
+              coachUserId,
+              athleteId,
+              metricKey,
+              level: 'ALERT' as const,
+              startedOn: new Date(
+                `${addDaysToDateKey(today, 1 - DEMO_DIP_DAYS)}T00:00:00Z`,
+              ),
+              notifiedAt: now,
+            }),
+          ),
         });
         const activities = await this.createSessions(
           tx,

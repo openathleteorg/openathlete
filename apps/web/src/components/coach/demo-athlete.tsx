@@ -20,10 +20,33 @@ export function DemoBadge() {
   );
 }
 
-/** For a coach without athletes: a demo athlete to explore the dashboard */
-export function AddDemoAthlete() {
+/**
+ * For a coach without athletes: a demo athlete to explore the dashboard.
+ * `link` is the discreet way, under the real first steps.
+ */
+export function AddDemoAthlete({ link = false }: { link?: boolean }) {
   const add = useAddDemoAthleteMutation();
   const { setSpace } = useSpaceContext();
+  // Not mutate's callbacks: the fresh athlete list unmounts this button
+  // before they run. Once it is fresh, the coach space stays open.
+  const start = () =>
+    add.mutateAsync().then(
+      () => setSpace('COACH'),
+      () => toast.error(m.coach_demo_add_failed()),
+    );
+  if (link) {
+    return (
+      <Button
+        variant="link"
+        className="h-11 px-0 text-muted-foreground"
+        disabled={add.isPending}
+        data-demo-athlete-add
+        onClick={start}
+      >
+        {add.isPending ? m.loading() : m.coach_demo_link()}
+      </Button>
+    );
+  }
   return (
     <div className="space-y-2 border-t pt-4">
       <p className="text-sm text-pretty text-muted-foreground">
@@ -34,14 +57,7 @@ export function AddDemoAthlete() {
         className="h-11"
         disabled={add.isPending}
         data-demo-athlete-add
-        onClick={() =>
-          // Not mutate's callbacks: the fresh athlete list unmounts this button
-          // before they run. Once it is fresh, the coach space stays open.
-          add.mutateAsync().then(
-            () => setSpace('COACH'),
-            () => toast.error(m.coach_demo_add_failed()),
-          )
-        }
+        onClick={start}
       >
         {add.isPending ? m.loading() : m.coach_demo_add()}
       </Button>

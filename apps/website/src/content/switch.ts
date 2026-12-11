@@ -49,6 +49,29 @@ export const SWITCH_SOURCES: readonly SwitchSource[] = [
     stays: 2,
     faqs: 4,
   },
+  // No full export: sessions come out one by one, history through the watch
+  {
+    slug: 'nolio',
+    name: 'Nolio',
+    prefix: 'nolio',
+    compare: 'nolio',
+    docsAnchor: 'nolio',
+    steps: 3,
+    comes: 2,
+    stays: 2,
+    faqs: 4,
+  },
+  {
+    slug: 'final-surge',
+    name: 'Final Surge',
+    prefix: 'fs',
+    compare: 'final-surge',
+    docsAnchor: 'final-surge',
+    steps: 3,
+    comes: 2,
+    stays: 2,
+    faqs: 4,
+  },
 ];
 
 export function findSwitchSource(slug: string): SwitchSource | undefined {

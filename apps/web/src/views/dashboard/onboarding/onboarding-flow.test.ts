@@ -46,6 +46,116 @@ describe('onboardingPath', () => {
     ).not.toContain('source');
   });
 
+  describe('a coach who came for help with the move', () => {
+    const helped = {
+      ...EMPTY_ANSWERS,
+      role: 'COACH' as const,
+      wantsHelp: true,
+    };
+
+    it('goes from their team and tool straight to the help form', () => {
+      for (const teamSize of [null, 'STARTING', 'OVER_20'] as const) {
+        expect(onboardingPath({ ...helped, teamSize }, noCoach)).toEqual([
+          'role',
+          'team',
+          'current-tool',
+          'migration-help',
+          'source',
+          'done',
+        ]);
+      }
+    });
+
+    it('saves the tool they named, whatever the size of their team', () => {
+      expect(
+        toCompleteOnboardingDto({
+          ...helped,
+          teamSize: 'FROM_1_TO_5',
+          currentTool: 'NOLIO',
+        }),
+      ).toMatchObject({ roles: ['COACH'], coachCurrentTool: 'NOLIO' });
+    });
+
+    it('forgets it when they turn out to be an athlete', () => {
+      expect(
+        onboardingPath({ ...helped, role: 'ATHLETE' }, noCoach),
+      ).not.toContain('migration-help');
+    });
+  });
+
+  describe('a coach with a team', () => {
+    const coach = {
+      ...EMPTY_ANSWERS,
+      role: 'COACH' as const,
+      teamSize: 'OVER_20' as const,
+    };
+
+    it('asks their tool and how they begin, before the invitation', () => {
+      expect(onboardingPath(coach, noCoach)).toEqual([
+        'role',
+        'team',
+        'current-tool',
+        'start',
+        'invite-athletes',
+        'source',
+        'done',
+      ]);
+      expect(
+        onboardingPath({ ...coach, teamSize: 'FROM_1_TO_5' }, noCoach),
+      ).toEqual(['role', 'team', 'invite-athletes', 'source', 'done']);
+    });
+
+    it('invites only when they test with a few athletes first', () => {
+      expect(onboardingPath({ ...coach, start: 'TRIAL' }, noCoach)).toContain(
+        'invite-athletes',
+      );
+      expect(
+        onboardingPath({ ...coach, start: 'IMPORT' }, noCoach),
+      ).not.toContain('invite-athletes');
+      expect(onboardingPath({ ...coach, start: 'WITH_TEAM' }, noCoach)).toEqual(
+        [
+          'role',
+          'team',
+          'current-tool',
+          'start',
+          'migration-help',
+          'source',
+          'done',
+        ],
+      );
+    });
+
+    it('saves the tool, and invites nobody once they chose to import', () => {
+      expect(
+        toCompleteOnboardingDto({
+          ...coach,
+          currentTool: 'NOLIO',
+          start: 'IMPORT',
+          athleteEmails: ['ana@example.com'],
+        }),
+      ).toEqual({
+        roles: ['COACH'],
+        coachTeamSize: 'OVER_20',
+        coachCurrentTool: 'NOLIO',
+      });
+    });
+
+    it('forgets the answers once the team turns out small', () => {
+      const small = {
+        ...coach,
+        teamSize: 'FROM_1_TO_5' as const,
+        currentTool: 'NOLIO' as const,
+        start: 'IMPORT' as const,
+        athleteEmails: ['ana@example.com'],
+      };
+      expect(toCompleteOnboardingDto(small)).toEqual({
+        roles: ['COACH'],
+        coachTeamSize: 'FROM_1_TO_5',
+        athleteEmails: ['ana@example.com'],
+      });
+    });
+  });
+
   it('takes a coach who also trains through both parts', () => {
     expect(onboardingPath({ ...EMPTY_ANSWERS, role: 'BOTH' }, noCoach)).toEqual(
       [

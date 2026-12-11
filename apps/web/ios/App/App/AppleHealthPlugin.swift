@@ -105,7 +105,8 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
       default: return nil
       }
     }()
-    async let heartRate = samples(.heartRate, unit: HKUnit.count().unitDivided(by: .minute()), in: workout)
+    async let heartRate = samples(
+      .heartRate, unit: HKUnit.count().unitDivided(by: .minute()), in: workout, anySource: true)
     async let distance = distanceSamples(distanceType, workout)
     async let power = powerSamples(workout)
     async let cadence = cadenceSamples(workout)
@@ -148,6 +149,7 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     let start: Date
     let end: Date
     let value: Double
+    var source = ""
   }
 
   struct Series {
@@ -160,14 +162,25 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
 
   /// The workout's own samples, else those its app recorded during it: the
   /// iPhone and the Watch both count distance, and only one may be kept.
-  private func samples(_ id: HKQuantityTypeIdentifier, unit: HKUnit, in workout: HKWorkout) async -> [Sample] {
+  /// Heart rate (`anySource`) falls back to the source that wrote the most
+  /// samples during the workout: when a third-party app records it, the
+  /// Watch saves heart rate under its own source, not tied to the workout.
+  private func samples(
+    _ id: HKQuantityTypeIdentifier, unit: HKUnit, in workout: HKWorkout, anySource: Bool = false
+  ) async -> [Sample] {
     let own = await query(id, unit: unit, HKQuery.predicateForObjects(from: workout))
     if !own.isEmpty { return own }
+    let during = HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate, options: [])
+    if anySource {
+      let all = await query(id, unit: unit, during)
+      let counts = Dictionary(grouping: all, by: \.source).mapValues(\.count)
+      guard let source = counts.max(by: { $0.value < $1.value })?.key else { return [] }
+      return all.filter { $0.source == source }
+    }
     return await query(
       id, unit: unit,
       NSCompoundPredicate(andPredicateWithSubpredicates: [
-        HKQuery.predicateForSamples(withStart: workout.startDate, end: workout.endDate, options: []),
-        HKQuery.predicateForObjects(from: [workout.sourceRevision.source]),
+        during, HKQuery.predicateForObjects(from: [workout.sourceRevision.source]),
       ]))
   }
 
@@ -180,7 +193,9 @@ public class AppleHealthPlugin: CAPPlugin, CAPBridgedPlugin {
       ) { _, results, _ in
         continuation.resume(
           returning: ((results as? [HKQuantitySample]) ?? []).map {
-            Sample(start: $0.startDate, end: $0.endDate, value: $0.quantity.doubleValue(for: unit))
+            Sample(
+              start: $0.startDate, end: $0.endDate, value: $0.quantity.doubleValue(for: unit),
+              source: $0.sourceRevision.source.bundleIdentifier)
           })
       }
       store.execute(query)

@@ -12,6 +12,9 @@ const props = {
   yearPrice: '50 €',
   oncePrice: '50 €',
   subscriptionUrl: 'https://app.example/dashboard/settings?tab=subscription',
+  freeAthletes: 5,
+  coachTrialDays: 30,
+  coachesUrl: 'https://openathlete.org/fr/coaches',
 };
 
 describe('the letter of the support campaign', () => {
@@ -33,6 +36,24 @@ describe('the letter of the support campaign', () => {
     expect(email.text).toContain(props.subscriptionUrl);
     expect(email.text).toContain("Merci d'être là,");
     expect(email.text).toContain('Tristan');
+  });
+
+  it('ends with the Coach offer and where to follow the project', () => {
+    const { html, text } = buildSupportLetterEmail({
+      ...props,
+      language: 'FR',
+    });
+
+    expect(text).toContain(
+      "Le coaching est gratuit jusqu'à 5 athlètes, et le plan Coach s'essaie 30 jours, sans carte.",
+    );
+    expect(html).toContain('href="https://openathlete.org/fr/coaches"');
+    expect(html).toContain('href="https://www.youtube.com/@openathlete"');
+    expect(html).toContain('href="https://www.instagram.com/openathleteorg/"');
+    // After the ask: the letter keeps one button, for the Supporter offer
+    expect(text.indexOf('Instagram')).toBeGreaterThan(
+      text.indexOf("Merci d'être là"),
+    );
   });
 
   it('leaves out what it does not know', () => {
@@ -58,6 +79,8 @@ describe('the letter of the support campaign', () => {
       expect(email.text).toContain('2027');
       expect(email.text).toContain('34');
       expect(email.text).toContain('50 €');
+      expect(email.text).toContain('30');
+      expect(email.text).toContain('YouTube');
       expect(`${email.subject}${email.text}`).not.toMatch(/[{}]|undefined/);
     },
   );

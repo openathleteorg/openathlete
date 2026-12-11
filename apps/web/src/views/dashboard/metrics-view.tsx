@@ -1,4 +1,6 @@
+import { useOwnCustomMetricsQuery } from '@/api/custom-metric';
 import { useGetLatestMetricsQuery, useGetMetricsQuery } from '@/api/metric';
+import { CoachMeasures } from '@/components/metrics/coach-measures';
 import { InjuryLogsTable } from '@/components/metrics/injury-logs-table';
 import { MetricDetail } from '@/components/metrics/metric-detail';
 import { MetricList } from '@/components/metrics/metric-list';
@@ -42,6 +44,8 @@ export function MetricsView({ athleteId }: P) {
   const { data: metrics = [], isPending: isLoadingMetrics } =
     useGetMetricsQuery(undefined, athleteId, from);
   const { athlete, isCurrentUser } = useAthleteInfo({ athleteId });
+  // The coach's measures, on the athlete's own page
+  const { data: coachMeasures = [] } = useOwnCustomMetricsQuery(isCurrentUser);
   const {
     pinned,
     togglePinned,
@@ -99,6 +103,11 @@ export function MetricsView({ athleteId }: P) {
         <TabsList>
           <TabsTrigger value="tracking">{m.metrics_tab_tracking()}</TabsTrigger>
           <TabsTrigger value="injuries">{m.injury_logs()}</TabsTrigger>
+          {isCurrentUser && coachMeasures.length > 0 && (
+            <TabsTrigger value="coach">
+              {m.custom_metrics_athlete_title()}
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="tracking">
@@ -125,6 +134,12 @@ export function MetricsView({ athleteId }: P) {
         <TabsContent value="injuries">
           <InjuryLogsTable athleteId={athleteId} />
         </TabsContent>
+
+        {isCurrentUser && coachMeasures.length > 0 && (
+          <TabsContent value="coach">
+            <CoachMeasures metrics={coachMeasures} />
+          </TabsContent>
+        )}
       </Tabs>
 
       {isMobile && (

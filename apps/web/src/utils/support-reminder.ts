@@ -1,7 +1,5 @@
 import { purchaseChannel } from './capacitor';
 
-export const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/openathlete';
-
 const DAYS_BEFORE_REMINDER = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

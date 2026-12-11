@@ -11,6 +11,7 @@ import {
   SectionHeading,
 } from '@/components/site/layout-primitives';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
+import { FollowProject } from '@/components/site/social-links';
 import { TrackedLink } from '@/components/site/tracked-link';
 import {
   BUY_ME_A_COFFEE_URL,
@@ -597,6 +598,10 @@ export default async function OpenSourcePage({ params }: Props) {
               </RevealItem>
             ))}
           </RevealGroup>
+          <FollowProject
+            placement="open_source_follow"
+            className="mt-10 justify-center"
+          />
         </Container>
       </Section>
 

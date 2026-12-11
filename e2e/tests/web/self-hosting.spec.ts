@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { apiHeaders, createAthlete } from '../../support/api';
+import { apiHeaders, createAthlete, createUser } from '../../support/api';
+import { signIn } from '../../support/browser';
 import { API_URL, WEB_URL } from '../../support/env';
 
 // Without API_PUBLIC_URL, the web image proxies the API under /api
@@ -61,6 +62,8 @@ test('hides what the instance has not set up', async ({ page, request }) => {
     appleHealth: true,
     // Asks the hosted instance's team for a coach: never on a bare instance
     coachSearch: false,
+    // Same for the offer to move a coach's team over
+    migrationHelp: false,
   });
 
   await page.goto('/dashboard/settings?tab=connectors');
@@ -88,6 +91,28 @@ test('keeps coach search requests on a bare instance', async ({ request }) => {
     },
   });
   expect(response.status()).toBe(503);
+});
+
+// The website's help button and the app's "do it with us" reach the hosted
+// instance's team: a bare instance shows neither
+test('offers no help with the move on a bare instance', async ({
+  browser,
+  request,
+}) => {
+  const coach = await createUser(request, ['COACH']);
+  const context = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+  });
+  const page = await context.newPage();
+  await signIn(page, coach);
+
+  await page.goto('/dashboard/migration');
+  await page.locator('[data-migration-source="TRAININGPEAKS"]').click();
+  await expect(
+    page.getByRole('heading', { name: /TrainingPeaks/ }),
+  ).toBeVisible();
+  await expect(page.locator('[data-migration-help-with-us]')).toHaveCount(0);
+  await context.close();
 });
 
 test('signs in without a Google button on a bare instance', async ({

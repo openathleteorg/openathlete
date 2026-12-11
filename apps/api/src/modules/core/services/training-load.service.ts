@@ -36,6 +36,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { uncompressActivityStream } from '../helpers/activity-stream';
 import {
   HeartRateProfile,
+  activityDayStart,
   addUtcDays,
   advanceFitness,
   calculateTrimpFromAverage,
@@ -414,6 +415,7 @@ export class TrainingLoadService {
         user: {
           select: {
             gender: true,
+            timeZone: true,
           },
         },
       },
@@ -517,17 +519,9 @@ export class TrainingLoadService {
     });
 
     const startDate = new Date(event.startDate);
-    const activityDate = new Date(
-      Date.UTC(
-        startDate.getUTCFullYear(),
-        startDate.getUTCMonth(),
-        startDate.getUTCDate(),
-        0,
-        0,
-        0,
-        0,
-      ),
-    );
+    // Bucket on the athlete's local calendar day (UTC fallback) so an evening
+    // session doesn't leak into the next UTC day and shift the daily load.
+    const activityDate = activityDayStart(startDate, athlete.user?.timeZone);
 
     if (existingEntry) {
       return await this.prisma.trainingLoadEntry.update({
@@ -655,18 +649,20 @@ export class TrainingLoadService {
   async getTrainingLoadMetrics(
     user: AuthUser,
     calculationType: TrainingLoadCalculationType,
-    targetDate: Date = new Date(),
+    targetDate?: Date,
     athleteId?: Athlete['athleteId'],
   ): Promise<TrainingLoadMetrics> {
     const ability = await this.abilities.getFor({ user });
 
     // Determine which athlete's training load to fetch
     let targetAthleteId: number;
+    let timeZone: string | null;
 
     if (athleteId) {
       // Check if user can access this athlete's data
       const athlete = await this.prisma.athlete.findUnique({
         where: { athleteId: athleteId },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -678,6 +674,7 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     } else {
       // Use current user's athlete ID
       const athlete = await this.prisma.athlete.findFirst({
@@ -686,6 +683,7 @@ export class TrainingLoadService {
             userId: user.userId,
           },
         },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -693,16 +691,24 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athlete.athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     }
 
-    const periodStart = addUtcDays(targetDate, -42);
+    // Without an explicit target, today is the athlete's local day: an evening
+    // ride east of UTC belongs to the day the rider lived it, and must count in
+    // today's form instead of appearing as a future day
+    const targetDay = targetDate
+      ? startOfUtcDay(targetDate)
+      : activityDayStart(new Date(), timeZone);
+
+    const periodStart = addUtcDays(targetDay, -42);
     const startDate = await this.fitnessStart(targetAthleteId, periodStart);
 
     const dailyLoads = await this.getTrainingLoadByPeriod(
       user,
       calculationType,
       startDate,
-      targetDate,
+      targetDay,
       targetAthleteId,
     );
 
@@ -713,12 +719,12 @@ export class TrainingLoadService {
       loadMap.set(dateKey, day.load);
     });
 
-    // Generate ALL days from startDate to targetDate (including days without activity)
+    // Generate ALL days from startDate to targetDay (including days without activity)
     const allDays: Array<{ date: Date; load: number }> = [];
     const dailyLoadLookup = new Map<string, number>();
     const currentDate = startOfUtcDay(startDate);
 
-    while (currentDate <= targetDate) {
+    while (currentDate <= targetDay) {
       const dateKey = toUtcDateKey(currentDate);
       const load = loadMap.get(dateKey) || 0; // 0 load for rest days
 
@@ -756,10 +762,7 @@ export class TrainingLoadService {
       status = 'optimal';
     }
 
-    const weeklyLoads = this.getRecentWeeklyLoads(
-      dailyLoadLookup,
-      startOfUtcDay(targetDate),
-    );
+    const weeklyLoads = this.getRecentWeeklyLoads(dailyLoadLookup, targetDay);
 
     const recommendedLoadRange =
       this.calculateRecommendedRangeFromWeeklyLoads(weeklyLoads);
@@ -976,7 +979,9 @@ export class TrainingLoadService {
         },
         select: {
           startDate: true,
-          training: { select: { ...goals.select, estimatedLoad: true } },
+          training: {
+            select: { ...goals.select, estimatedLoad: true, doneAt: true },
+          },
           competition: goals,
         },
       }),
@@ -997,7 +1002,8 @@ export class TrainingLoadService {
         {
           startDate,
           load: training?.estimatedLoad ?? fallback,
-          done: session.relatedActivityId !== null,
+          // Done without a recording: no load to project, none to count
+          done: session.relatedActivityId !== null || !!training?.doneAt,
         },
       ];
     });
@@ -1018,6 +1024,7 @@ export class TrainingLoadService {
     const ability = await this.abilities.getFor({ user });
     const athlete = await this.prisma.athlete.findFirst({
       where: athleteId ? { athleteId } : { user: { userId: user.userId } },
+      include: { user: { select: { timeZone: true } } },
     });
     if (!athlete) {
       throw new NotFoundException('Athlete not found');
@@ -1068,6 +1075,7 @@ export class TrainingLoadService {
       entries,
       sessions,
       today: new Date(),
+      timeZone: athlete.user?.timeZone ?? null,
     }).map(({ date, load, fitness, projected }) => {
       const key = toUtcDateKey(date);
       return {
@@ -1091,10 +1099,12 @@ export class TrainingLoadService {
     const ability = await this.abilities.getFor({ user });
 
     let targetAthleteId: number;
+    let timeZone: string | null;
 
     if (athleteId) {
       const athlete = await this.prisma.athlete.findUnique({
         where: { athleteId: athleteId },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -1106,6 +1116,7 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     } else {
       const athlete = await this.prisma.athlete.findFirst({
         where: {
@@ -1113,6 +1124,7 @@ export class TrainingLoadService {
             userId: user.userId,
           },
         },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -1120,6 +1132,7 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athlete.athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     }
 
     const normalizedStart = getUtcWeekStart(startDate);
@@ -1148,6 +1161,7 @@ export class TrainingLoadService {
       entries,
       sessions,
       today: new Date(),
+      timeZone,
     });
 
     const recommendations: Array<{ min: number; max: number } | null> =

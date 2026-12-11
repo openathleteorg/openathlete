@@ -251,7 +251,7 @@ export function CoachPlans({ placement }: { placement: string }) {
 
       <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-[0.92rem] text-muted-foreground">
         <p>{m.coachplans_trial_note(vars, { locale: ml })}</p>
-        <MigrationHelp locale={ml} className="font-medium text-ink" />
+        <MigrationHelp locale={ml} placement={placement} className="mt-4" />
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { useGetMeQuery } from '@/api/user';
 import { ImportIcsPlanDialog } from '@/components/import-ics-plan-dialog/import-ics-plan-dialog';
 import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
@@ -27,8 +28,16 @@ function Note({ children }: { children: string }) {
 }
 
 /** The exact steps to get the export out of the platform the user leaves */
-export function MigrationGuide({ choice }: { choice: MigrationChoice }) {
+export function MigrationGuide({
+  choice,
+  withTeam,
+}: {
+  choice: MigrationChoice;
+  /** The instance's team takes any export: "other" sends it to them */
+  withTeam: boolean;
+}) {
   const roles = useUserRoles();
+  const { data: me } = useGetMeQuery();
   switch (choice) {
     case MIGRATION_SOURCE.TRAININGPEAKS:
       return (
@@ -100,12 +109,20 @@ export function MigrationGuide({ choice }: { choice: MigrationChoice }) {
               m.migration_files_step_loose(),
             ]}
           />
+          {/* Their files are read like any other: only the export differs */}
+          {me?.coachCurrentTool === 'NOLIO' && (
+            <Note>{m.migration_files_nolio()}</Note>
+          )}
+          {me?.coachCurrentTool === 'FINAL_SURGE' && (
+            <Note>{m.migration_files_final_surge()}</Note>
+          )}
           <Note>{m.migration_activities_known()}</Note>
         </div>
       );
     case 'OTHER':
       return (
         <div className="space-y-4" data-migration-guide={choice}>
+          {withTeam && <Note>{m.migration_team_body()}</Note>}
           <Note>{m.migration_other_body()}</Note>
           {/* The calendar import fills the user's own calendar */}
           {roles?.includes('ATHLETE') && <ImportIcsPlanDialog />}

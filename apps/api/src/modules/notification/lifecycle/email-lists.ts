@@ -31,6 +31,10 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   COACH_TOOLS_PREVIEW_ENDED: null,
   // The notice the law asks for before a yearly renewal
   SUPPORTER_RENEWAL_NOTICE: null,
+  // Getting started as a coach: tips, as the watch reminders are
+  COACH_START: 'tips',
+  COACH_INVITE: 'tips',
+  COACH_QUESTION: 'tips',
 };
 
 /** Why the person gets the emails of a list, at their foot */

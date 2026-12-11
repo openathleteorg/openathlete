@@ -12,10 +12,11 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { CookieSettingsButton } from './cookie-settings';
-import { CoffeeIcon, DiscordIcon, GithubIcon } from './icons';
+import { CoffeeIcon } from './icons';
 import { Container } from './layout-primitives';
 import { LocaleSwitcher } from './locale-switcher';
 import { Logo } from './logo';
+import { SocialLinks } from './social-links';
 import { TrackedLink } from './tracked-link';
 
 function Column({ title, children }: { title: string; children: ReactNode }) {
@@ -54,25 +55,8 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
             <p className="mt-4 text-[0.92rem] leading-relaxed text-white/65">
               {m.site_footer_tagline()}
             </p>
-            <div className="mt-6 flex items-center gap-2">
-              <TrackedLink
-                href={GITHUB_URL}
-                event="github_clicked"
-                properties={{ placement: 'footer' }}
-                aria-label="GitHub"
-                className="grid size-9 place-items-center rounded-full border border-white/15 text-white/80 hover:border-white/35 hover:text-white"
-              >
-                <GithubIcon className="size-4" />
-              </TrackedLink>
-              <a
-                href={DISCORD_URL}
-                target="_blank"
-                rel="noopener"
-                aria-label="Discord"
-                className="grid size-9 place-items-center rounded-full border border-white/15 text-white/80 hover:border-white/35 hover:text-white"
-              >
-                <DiscordIcon className="size-4" />
-              </a>
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <SocialLinks placement="footer_social" />
               <TrackedLink
                 href={BUY_ME_A_COFFEE_URL}
                 event="donation_clicked"

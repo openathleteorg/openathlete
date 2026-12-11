@@ -51,7 +51,8 @@ test('the year review of a free account ends by asking, and leads to the offer',
   ).toBeVisible();
   // The card to share comes before: this one is not shared
   await expect(
-    story.getByRole('button', { name: 'Share my year' }),
+    // Save image where the browser cannot share files
+    story.getByRole('button', { name: /^(Share my year|Save image)$/ }),
   ).toHaveCount(0);
 
   await story.getByRole('button', { name: 'Become a Supporter' }).click();
@@ -70,7 +71,8 @@ test('the year review of a Supporter ends on inviting a coach, after the card to
   );
   await page.keyboard.press('ArrowLeft');
   await expect(
-    story.getByRole('button', { name: 'Share my year' }),
+    // Save image where the browser cannot share files
+    story.getByRole('button', { name: /^(Share my year|Save image)$/ }),
   ).toBeVisible();
   await page.keyboard.press('ArrowRight');
 

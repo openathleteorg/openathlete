@@ -17,6 +17,9 @@ enum MigrationSource {
   GARMIN
   STRAVA
   FILES
+  /// A platform we have no reader for, or the user does not know: read as
+  /// FILES, and the instance's team takes it from there
+  OTHER
 
   @@map("migration_source")
 }
@@ -59,6 +62,15 @@ model MigrationImport {
   credentials       String?
   /// Why it failed or needs a review, for the maintainer
   error             String?
+  /// The user asked the instance's team to handle it
+  assisted          Boolean         @default(false)
+  /// What the user told the team with the upload
+  note              String?
+  /// When it first went to review. Cleared, with an email to the user, once
+  /// a maintainer's rerun has read it
+  reviewSince       DateTime?       @map("review_since")
+  /// When the user was reminded of an import read but never confirmed
+  remindedAt        DateTime?       @map("reminded_at")
 
   /// Who uploaded: the athlete, or their coach
   user      User            @relation(fields: [userId], references: [userId], onDelete: Cascade)

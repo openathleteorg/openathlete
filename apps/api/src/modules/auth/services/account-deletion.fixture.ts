@@ -33,6 +33,15 @@ export const accountFixtureSql = [
   `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1002, 2001, ${now}), (1001, 2002, ${now})`,
   `INSERT INTO coach_invitation (email, coach_user_id, athlete_user_id, updated_at) VALUES ('athlete@example.com', 1002, 1001, ${now}), ('coach@example.com', 1001, 1002, ${now})`,
   `INSERT INTO athlete_invitation (email, user_id, updated_at) VALUES ('friend@example.com', 1001, ${now})`,
+  // Automatic alerts, the deleted user as athlete and as coach
+  `INSERT INTO coach_monitoring_episode (metric_key, level, started_on, coach_user_id, athlete_id, updated_at) VALUES ('HRV_LAST_NIGHT_AVG', 'ALERT', '2026-01-01', 1002, 2001, ${now}), ('HR_REST', 'ALERT', '2026-01-01', 1001, 2002, ${now})`,
+  `INSERT INTO coach_monitoring_check (coach_user_id, athlete_id) VALUES (1002, 2001), (1001, 2002)`,
+  // Measures each defined as a coach, with values of the other's athlete;
+  // the athlete typed the coach's one in themselves
+  `INSERT INTO custom_metric (custom_metric_id, name, coach_user_id, updated_at) VALUES (2601, 'Grip', 1002, ${now}), (2602, 'Jump', 1001, ${now})`,
+  `INSERT INTO custom_metric_value (date, value, custom_metric_id, athlete_id, entered_by_user_id, updated_at) VALUES ('2026-01-01', 40, 2601, 2001, 1001, ${now}), ('2026-01-01', 30, 2602, 2002, 1001, ${now})`,
+  `INSERT INTO metric_batch (metric_batch_id, coach_user_id, date) VALUES (2701, 1002, '2026-01-01'), (2702, 1001, '2026-01-01')`,
+  `INSERT INTO metric_batch_entry (metric_batch_id, athlete_id, key, value) VALUES (2701, 2001, 'WEIGHT', 60), (2702, 2002, 'WEIGHT', 70)`,
 
   // A demo athlete the deleted user added from their coach dashboard
   `INSERT INTO "user" (user_id, email, password, first_name, last_name, demo_owner_id, updated_at) VALUES (1009, 'demo-fixture@demo.invalid', '', 'Alex', '(demo)', 1001, ${now})`,

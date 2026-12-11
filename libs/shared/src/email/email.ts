@@ -1,6 +1,32 @@
 import { z } from 'zod';
 
+import type { AcquisitionSource } from '../types/dtos/auth/complete-onboarding.dto';
+import type {
+  CoachCurrentTool,
+  CoachTeamSize,
+} from '../types/dtos/auth/training-profile.dto';
 import type { CoachSearchRequestDto } from '../types/dtos/core/coach-search.dto';
+import type { MigrationHelpRequestDto } from '../types/dtos/migration/migration-help.dto';
+
+/** An athlete invites someone without an account to coach them */
+export type CoachInvitationNewProps = {
+  athleteName: string;
+  url: string;
+  /** Null without billing: then everything is free and no price is named */
+  pricing?: { freeAthletes: number; monthFromCents: number } | null;
+  /** The team helps coaches move (MIGRATION_HELP_NOTIFY_EMAIL set) */
+  migrationHelp?: boolean;
+  /** The hosted instance, the only one that links to our website */
+  hosted?: boolean;
+};
+
+/** An athlete invites a coach who already has an account */
+export type CoachInvitationExistingProps = {
+  athleteName: string;
+  url: string;
+  /** Athletes a coach follows for free; null without billing */
+  freeAthletes?: number | null;
+};
 
 /** A user's saved language, which their emails are written in. */
 export const emailLanguageSchema = z.enum([
@@ -27,7 +53,51 @@ const emailSubjects: {
   'signup-notification': Record<EmailLanguage, string>;
   'club-invitation': Record<EmailLanguage, string>;
   'coach-search-request': Record<EmailLanguage, string>;
+  'migration-help-request': Record<EmailLanguage, string>;
+  'coach-signup-notification': Record<EmailLanguage, string>;
+  'migration-review': Record<EmailLanguage, string>;
+  'migration-review-team': Record<EmailLanguage, string>;
 } = {
+  'migration-review': {
+    ES: 'Tu importación en OpenAthlete',
+    FR: 'Votre import dans OpenAthlete',
+    EN: 'Your import into OpenAthlete',
+    IT: 'La tua importazione in OpenAthlete',
+    PT_BR: 'Sua importação no OpenAthlete',
+    DE: 'Dein Import in OpenAthlete',
+    PL: 'Twój import do OpenAthlete',
+    NL: 'Je import in OpenAthlete',
+  },
+  'migration-review-team': {
+    ES: 'Una importación espera al equipo',
+    FR: 'Un import attend l’équipe',
+    EN: 'An import is waiting for the team',
+    IT: 'Un’importazione attende il team',
+    PT_BR: 'Uma importação aguarda a equipe',
+    DE: 'Ein Import wartet auf das Team',
+    PL: 'Import czeka na zespół',
+    NL: 'Een import wacht op het team',
+  },
+  'coach-signup-notification': {
+    ES: 'Un entrenador con equipo se ha registrado',
+    FR: 'Un coach avec un effectif vient de s’inscrire',
+    EN: 'A coach with a team just signed up',
+    IT: 'Un coach con una squadra si è appena iscritto',
+    PT_BR: 'Um treinador com equipe acabou de se cadastrar',
+    DE: 'Ein Coach mit Team hat sich gerade registriert',
+    PL: 'Trener z zespołem właśnie się zarejestrował',
+    NL: 'Een coach met een team heeft zich net aangemeld',
+  },
+  'migration-help-request': {
+    ES: 'Un entrenador quiere ayuda para traer a su equipo',
+    FR: 'Un coach veut de l’aide pour migrer son effectif',
+    EN: 'A coach wants help moving their team over',
+    IT: 'Un coach vuole aiuto per trasferire la sua squadra',
+    PT_BR: 'Um treinador quer ajuda para migrar sua equipe',
+    DE: 'Ein Coach möchte Hilfe beim Umzug seines Teams',
+    PL: 'Trener prosi o pomoc w przeniesieniu zespołu',
+    NL: 'Een coach wil hulp bij het overzetten van zijn team',
+  },
   'coach-search-request': {
     ES: 'Un atleta busca entrenador',
     FR: 'Un athlète cherche un coach',
@@ -174,11 +244,11 @@ export const emailLibrary = {
   },
   'coach-invitation-new': {
     defaultSubject: emailSubjects['coach-invitation-new'],
-    props: {} as { athleteName: string; url: string },
+    props: {} as CoachInvitationNewProps,
   },
   'coach-invitation-existing': {
     defaultSubject: emailSubjects['coach-invitation-existing'],
-    props: {} as { athleteName: string; url: string },
+    props: {} as CoachInvitationExistingProps,
   },
   'club-invitation': {
     defaultSubject: emailSubjects['club-invitation'],
@@ -206,6 +276,56 @@ export const emailLibrary = {
       /** The coach's language; `language` is the email's */
       coachLanguage: CoachSearchRequestDto['language'];
       city: string | null;
+    },
+  },
+  'coach-signup-notification': {
+    defaultSubject: emailSubjects['coach-signup-notification'],
+    props: {} as {
+      email: string;
+      firstName: string;
+      teamSize: Exclude<CoachTeamSize, 'STARTING'>;
+      tool?: CoachCurrentTool;
+      source?: AcquisitionSource;
+      /** The closest thing to a country we store */
+      timeZone?: string;
+    },
+  },
+  'migration-help-request': {
+    defaultSubject: emailSubjects['migration-help-request'],
+    // The coach asked to be contacted: their email is how to answer
+    props: {} as MigrationHelpRequestDto & {
+      email: string;
+      firstName: string;
+    },
+  },
+  'migration-review': {
+    defaultSubject: emailSubjects['migration-review'],
+    props: {} as {
+      /**
+       * It reached the team, the user handed it over, it is ready after the
+       * team's work, or it was read days ago and waits for the user
+       */
+      stage: 'received' | 'assisted' | 'ready' | 'waiting';
+      /** The platform's name; null for files of any tool */
+      source: string | null;
+      url: string;
+    },
+  },
+  'migration-review-team': {
+    defaultSubject: emailSubjects['migration-review-team'],
+    // Replying answers the user: their email is how to reach them
+    props: {} as {
+      reason: 'assisted' | 'unreadable' | 'error';
+      migrationImportId: number;
+      firstName: string;
+      email: string;
+      source: string;
+      /** "3 files, 284 MB" */
+      files: string;
+      target: 'self' | 'athlete' | 'library';
+      unreadableCount: number;
+      error: string | null;
+      note: string | null;
     },
   },
 } as const;

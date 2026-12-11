@@ -1,6 +1,15 @@
+import { subject } from '@casl/ability';
 import { ZodValidationPipe } from 'nestjs-zod';
 
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import {
   ApiBearerAuth,
@@ -12,9 +21,11 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
+import { Event } from '@openathlete/database';
 import {
   CreateTemporaryPlanDto,
   ImportPlanBodyDto,
+  ImportPlanResultDto,
   SEOPlanData,
   createTemporaryPlanDtoSchema,
   importPlanBodyDtoSchema,
@@ -22,7 +33,7 @@ import {
 
 import { RATE_LIMITS } from 'src/common/security/rate-limits';
 
-import { JwtUser } from '../auth';
+import { CaslAbilityFactory, JwtUser } from '../auth';
 import { AuthUser } from '../auth/decorators/user.decorator';
 import { TrainingPlanService } from '../core/services/training-plan.service';
 import { SeoPlanService } from './seo-plan.service';
@@ -33,6 +44,7 @@ export class SeoPlanController {
   constructor(
     private readonly seoPlanService: SeoPlanService,
     private readonly trainingPlanService: TrainingPlanService,
+    private readonly abilities: CaslAbilityFactory,
   ) {}
 
   @Throttle(RATE_LIMITS.publicWrite)
@@ -113,7 +125,7 @@ export class SeoPlanController {
   @ApiOperation({
     summary: 'Import a temporary training plan',
     description:
-      "Imports a temporary training plan into the authenticated user's account. Creates a TrainingPlan with all cycles, weeks, and events. Marks the temporary plan as imported.",
+      "Imports a temporary training plan into the authenticated user's calendar, or into the calendars of the athletes they coach (athleteIds). Creates a TrainingPlan with all cycles, weeks, and events per calendar. Marks the temporary plan as imported.",
   })
   @ApiParam({
     name: 'token',
@@ -132,6 +144,12 @@ export class SeoPlanController {
           format: 'date-time',
           description: 'Start date for the training plan',
         },
+        athleteIds: {
+          type: 'array',
+          items: { type: 'integer' },
+          description:
+            "Athletes the user coaches; without it, the user's own calendar",
+        },
       },
       required: ['startDate'],
     },
@@ -141,8 +159,12 @@ export class SeoPlanController {
     description: 'Plan imported successfully',
     schema: {
       type: 'object',
-      description: 'Created TrainingPlan with all cycles and events',
+      description: 'The plan name and one training plan id per calendar',
     },
+  })
+  @ApiResponse({
+    status: 403,
+    description: 'An athlete of athleteIds is not one the user may plan for',
   })
   @ApiResponse({
     status: 400,
@@ -157,20 +179,35 @@ export class SeoPlanController {
     @Param('token') token: string,
     @Body(new ZodValidationPipe(importPlanBodyDtoSchema))
     body: ImportPlanBodyDto,
-  ) {
-    // Get the plan data
+  ): Promise<ImportPlanResultDto> {
     const planData = await this.seoPlanService.getTemporaryPlan(token);
 
-    // Import the plan
-    const trainingPlan = await this.trainingPlanService.importSeoPlan(
-      user,
-      planData,
-      body.startDate,
-    );
+    const athleteIds = body.athleteIds
+      ? [...new Set(body.athleteIds)]
+      : [undefined];
+    // Every calendar is checked before the first is written
+    if (body.athleteIds) {
+      const ability = await this.abilities.getFor({ user });
+      for (const athleteId of athleteIds) {
+        if (!ability.can('create', subject('Event', { athleteId } as Event))) {
+          throw new ForbiddenException('You cannot plan for this athlete');
+        }
+      }
+    }
 
-    // Mark as imported
+    const trainingPlanIds: number[] = [];
+    for (const athleteId of athleteIds) {
+      const trainingPlan = await this.trainingPlanService.importSeoPlan(
+        user,
+        planData,
+        body.startDate,
+        athleteId,
+      );
+      if (trainingPlan) trainingPlanIds.push(trainingPlan.trainingPlanId);
+    }
+
     await this.seoPlanService.markAsImported(token);
 
-    return trainingPlan;
+    return { name: planData.plan.name, trainingPlanIds };
   }
 }

@@ -1,7 +1,6 @@
 import corosLogo from '@/assets/providers/coros.png';
 import corosDarkLogo from '@/assets/providers/coros_dark.png';
-import garminLogo from '@/assets/providers/garmin.svg';
-import garminDarkLogo from '@/assets/providers/garmin_dark.svg';
+import garminConnectTile from '@/assets/providers/garmin-connect.png';
 import polarLogo from '@/assets/providers/polar.svg';
 import polarDarkLogo from '@/assets/providers/polar_dark.svg';
 import stravaLogo from '@/assets/providers/strava.svg';
@@ -15,20 +14,14 @@ export function StravaLogo({ className }: { className?: string }) {
   );
 }
 
+// Garmin requires the official Garmin Connect app tile on connection screens (API brand guidelines)
 export function GarminLogo({ className }: { className?: string }) {
-  const { resolvedTheme } = useTheme();
-
-  if (resolvedTheme === 'dark') {
-    return (
-      <img
-        src={garminDarkLogo}
-        alt="Garmin"
-        className={className || 'h-6 w-auto'}
-      />
-    );
-  }
   return (
-    <img src={garminLogo} alt="Garmin" className={className || 'h-6 w-auto'} />
+    <img
+      src={garminConnectTile}
+      alt="Garmin Connect"
+      className={className || 'h-6 w-auto'}
+    />
   );
 }
 

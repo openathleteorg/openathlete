@@ -279,3 +279,68 @@ describe('TrainingLoadService weekly planned load', () => {
     expect(summary.estimatedLoad).toBe(0);
   });
 });
+
+describe('TrainingLoadService training load metrics in the athlete time zone', () => {
+  // 22:00 UTC on the 7th is 01:30 the next day in Kolkata: the rider's local
+  // today is already the 8th there
+  beforeAll(() => {
+    jest.useFakeTimers({ now: new Date('2026-12-07T22:00:00Z') });
+  });
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  /** Stand-in database: one TRIMP entry on the athlete's local today */
+  function metricsService(timeZone: string | null) {
+    const entries = [{ date: new Date('2026-12-08T00:00:00Z'), value: 60 }];
+    const prisma = {
+      athlete: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ athleteId: 12, user: { timeZone } }),
+        findUnique: jest.fn().mockResolvedValue({ athleteId: 12 }),
+      },
+      trainingLoadCalculation: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ trainingLoadCalculationId: 1 }),
+      },
+      trainingLoadEntry: {
+        // The real read is bounded by date; the stand-in obeys, so a day
+        // past the target never leaks into the metrics
+        findMany: jest.fn(
+          async ({ where }: { where: { date: { gte: Date; lte: Date } } }) =>
+            entries.filter(
+              (entry) =>
+                entry.date >= where.date.gte && entry.date <= where.date.lte,
+            ),
+        ),
+      },
+      event: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new TrainingLoadService(
+      prisma as unknown as PrismaService,
+      {
+        getFor: jest.fn().mockResolvedValue({ can: () => true }),
+      } as unknown as CaslAbilityFactory,
+    );
+    return { prisma, service };
+  }
+
+  it('ends todays read on the local day, east of UTC', async () => {
+    const { service } = metricsService('Asia/Kolkata');
+    const metrics = await service.getTrainingLoadMetrics(athlete, 'TRIMP');
+    // The entry of the 8th belongs to today in Kolkata and feeds the form,
+    // where the UTC convention would leave it outside the read
+    expect(metrics.totalLoad).toBe(60);
+    expect(metrics.ctl).toBeGreaterThan(0);
+  });
+
+  it('reads the UTC day when the athlete has no time zone', async () => {
+    const { service } = metricsService(null);
+    const metrics = await service.getTrainingLoadMetrics(athlete, 'TRIMP');
+    // The same entry falls on the day after the UTC today: missed
+    expect(metrics.totalLoad).toBe(0);
+    expect(metrics.ctl).toBe(0);
+  });
+});

@@ -307,7 +307,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         ],
       },
       include: {
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         competition: { select: { relatedActivityId: true } },
       },
     });
@@ -322,7 +322,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     const activities = events.filter((event) => event.type === 'ACTIVITY');
     if (activities.length) {
       throw new ToolError(
-        `${activities.map((event) => event.eventId).join(', ')}: recorded activities cannot be changed here, only planned sessions, races and notes.`,
+        `${activities.map((event) => event.eventId).join(', ')}: recorded activities cannot be changed here${ctx.healthFree ? ', only planned sessions, races and notes.' : '. delete_activity deletes one, after a preview and a confirm token; this tool changes planned sessions, races and notes.'}`,
       );
     }
     const athletes = new Set(events.map((event) => event.athleteId));
@@ -818,8 +818,9 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     'delete_sessions',
     {
       title: 'Delete sessions',
-      description:
-        'Deletes planned sessions, races or notes. Sessions already done (linked to an activity) and recorded activities are kept: they are the athlete\'s history. For one repeated session, scope "following" also deletes the next occurrences still to do.',
+      description: ctx.healthFree
+        ? 'Deletes planned sessions, races or notes. Sessions already done (linked to an activity) and recorded activities are kept: they are the athlete\'s history. For one repeated session, scope "following" also deletes the next occurrences still to do.'
+        : 'Deletes planned sessions, races or notes. Sessions already done (linked to an activity) and recorded activities are kept: they are the athlete\'s history. A recorded activity that is a duplicate or a broken recording is deleted with delete_activity, which previews it first and then deletes it with the confirm token it returns. For one repeated session, scope "following" also deletes the next occurrences still to do.',
       inputSchema: {
         eventIds: shiftInput.eventIds.describe(
           'Planned sessions, races or notes',
@@ -846,6 +847,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         const done = events.filter(
           (event) =>
             event.training?.relatedActivityId ||
+            event.training?.doneAt ||
             event.competition?.relatedActivityId,
         );
         if (done.length) {
