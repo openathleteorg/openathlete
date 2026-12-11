@@ -1,4 +1,5 @@
 import { useGetMyAthleteQuery, useGetMyCoachesQuery } from '@/api/athlete';
+import { useGarminPersonalStatus } from '@/api/garmin-personal/garmin-personal.hooks';
 import { useInstanceInfoQuery } from '@/api/instance';
 import { useRequestMigrationHelpMutation } from '@/api/migration';
 import { ProviderAPI, useGetConnectedProvidersQuery } from '@/api/provider';
@@ -163,6 +164,14 @@ export function OnboardingView() {
   const { data: athlete } = useGetMyAthleteQuery();
   const { data: connected = [], isLoading: isLoadingConnected } =
     useGetConnectedProvidersQuery();
+  const { data: personal, isLoading: isLoadingPersonal } =
+    useGarminPersonalStatus(
+      user?.userId ?? 0,
+      !!user && instance?.garminPersonalApi === true,
+    );
+  const personalConnected =
+    instance?.garminPersonalApi === true && personal?.connected === true;
+  const hasDevice = connected.length > 0 || personalConnected;
 
   const context = useMemo(
     () => ({
@@ -350,6 +359,8 @@ export function OnboardingView() {
   const complete = useCompleteOnboardingMutation({
     onSuccess: async (_, dto) => {
       finishedRef.current = true;
+      // The route guard reads this cache, independently of auth.initialize().
+      await queryClient.invalidateQueries({ queryKey: [userKeys.getMe] });
       posthog?.capture(AnalyticsEvent.onboarding_completed, {
         roles: dto.roles,
         acquisition_source:
@@ -362,7 +373,7 @@ export function OnboardingView() {
         coach_start: coachStart(snapshotRef.current.answers),
         sports_count: dto.practicedSports?.length ?? 0,
         target_race: !!dto.targetRace,
-        device_connected: connected.length > 0,
+        device_connected: hasDevice,
         variant: VARIANT,
       });
       setProgress((p) => ({
@@ -633,23 +644,23 @@ export function OnboardingView() {
           body: (
             <ConnectStep
               connected={connected}
-              isLoadingConnected={isLoadingConnected}
+              personalConnected={personalConnected}
+              isLoadingConnected={isLoadingConnected || isLoadingPersonal}
             />
           ),
-          footer:
-            connected.length > 0 ? (
-              <Button className="h-12 w-full" onClick={() => advance()}>
-                {m.onboarding_continue()}
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                className="h-11 w-full"
-                onClick={() => advance({}, { skipped: true })}
-              >
-                {m.onboarding_connect_none()}
-              </Button>
-            ),
+          footer: hasDevice ? (
+            <Button className="h-12 w-full" onClick={() => advance()}>
+              {m.onboarding_continue()}
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              className="h-11 w-full"
+              onClick={() => advance({}, { skipped: true })}
+            >
+              {m.onboarding_connect_none()}
+            </Button>
+          ),
         };
       case 'hours':
         return {
@@ -717,7 +728,7 @@ export function OnboardingView() {
               athlete={isAthlete}
               coach={isCoach}
               athleteId={athlete?.athleteId}
-              hasDevice={connected.length > 0}
+              hasDevice={hasDevice}
               importing={!!importing}
               race={race}
               onConnect={() => {
