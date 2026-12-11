@@ -482,6 +482,14 @@
     color: black !important;
   }
 
+  /* The app's navigation has no place on paper */
+  [data-slot='sidebar'],
+  [data-slot='sidebar-gap'],
+  [data-slot='sidebar-trigger'],
+  [data-chat-bubble] {
+    display: none !important;
+  }
+
   /* Utility helpers */
   .no-print {
     display: none !important;

@@ -31,6 +31,18 @@ export function useCoachDashboardQuery(
   });
 }
 
+export const useMonitoringViewQuery = (
+  athleteId: number,
+  from: string,
+  to: string,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: coachKeys.monitoring(athleteId, from, to),
+    queryFn: () => CoachAPI.getMonitoring(athleteId, from, to),
+    enabled,
+  });
+
 export const useGetPendingInvitationsQuery = (
   { enabled }: { enabled?: boolean },
   opt?: QueryOptions<

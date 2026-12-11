@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/popover';
 import { StatusBadge, StatusTone } from '@/components/ui/status-badge';
 import { Textarea } from '@/components/ui/textarea';
+import { useFeature } from '@/hooks/use-feature';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -251,6 +252,8 @@ export function ReadinessDetails({
   readiness: ReadinessDto;
 }) {
   const acknowledge = useAcknowledgeReadinessMutation();
+  const monitoringTool = useFeature(Feature.COACH_MONITORING_VIEW);
+  const paywall = useFeaturePaywall();
   const [draft, setDraft] = useState<string | null>(null);
   const name = firstName(row);
   const notable = readiness.signals.filter(
@@ -388,6 +391,34 @@ export function ReadinessDetails({
               {m.readiness_tomorrow()}
             </Link>
           </Button>
+          {monitoringTool.locked ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-md:min-h-11"
+              onClick={() =>
+                paywall.open(Feature.COACH_MONITORING_VIEW, 'readiness')
+              }
+              data-readiness-monitoring
+            >
+              {m.monitoring_open()}
+              <ButtonLock />
+            </Button>
+          ) : monitoringTool.hidden ? null : (
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-md:min-h-11"
+              asChild
+              data-readiness-monitoring
+            >
+              <Link
+                to={`${getPath(['dashboard', 'monitoring', 'root'])}/${row.athleteId}`}
+              >
+                {m.monitoring_open()}
+              </Link>
+            </Button>
+          )}
           {activeSignals(readiness).length > 0 && (
             <Button
               size="sm"

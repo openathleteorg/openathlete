@@ -4,6 +4,7 @@ import {
   CoachDashboardResponseDto,
   DemoAthleteDto,
   MetricThresholdDto,
+  MonitoringViewDto,
   SetMetricThresholdsDto,
 } from '@openathlete/shared';
 
@@ -40,6 +41,15 @@ export class CoachAPI {
   }
 
   /** The coach saw the athlete's signals: they fade until they change */
+  static async getMonitoring(
+    athleteId: number,
+    from: string,
+    to: string,
+  ): Promise<MonitoringViewDto> {
+    const res = await client.get(routes.coach.monitoring(athleteId, from, to));
+    return res.data;
+  }
+
   static async acknowledgeReadiness(athleteId: number): Promise<void> {
     await client.post(routes.coach.acknowledgeReadiness(athleteId));
   }
