@@ -2285,7 +2285,7 @@
   "features_mcp_t_context": "Datum en tijdzone van vandaag, metingen, zones, fitheid en vorm, de laatste 4 weken, komende wedstrijden, periodes en blessures. Agents roepen dit als eerste aan.",
   "features_mcp_t_calendar": "Geplande trainingen (gedaan, gemist of te doen), wedstrijden, notities, activiteiten en periodes tussen twee datums.",
   "features_mcp_t_session": "De gestructureerde training van een sessie; de ronden van een activiteit en je antwoorden op de vragen na de activiteit.",
-  "features_mcp_t_history": "Trainingshistorie en weekvolume per sport.",
+  "features_mcp_t_history": "Trainingshistorie en volume per week, maand of jaar, per sport of per uitrusting.",
   "features_mcp_t_load": "Weekbelasting, gedaan en gepland, met fitheid, vermoeidheid en vorm doorgetrokken over de geplande trainingen.",
   "features_mcp_t_metrics": "Historie van metingen (gewicht, rusthartslag, HRV, slaap), capaciteiten en beste prestaties.",
   "features_mcp_t_library": "Je trainingsbibliotheek; voor coaches de atleten die ze coachen.",

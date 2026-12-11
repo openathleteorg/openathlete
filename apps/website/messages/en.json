@@ -2285,7 +2285,7 @@
   "features_mcp_t_context": "Today's date and time zone, metrics, zones, fitness and form, the last 4 weeks, coming races, periods and injuries. Agents call it first.",
   "features_mcp_t_calendar": "Planned sessions (done, missed or to do), races, notes, activities and periods between two dates.",
   "features_mcp_t_session": "A session's structured workout; an activity's laps and your answers to the post-activity questions.",
-  "features_mcp_t_history": "Training history and weekly volume per sport.",
+  "features_mcp_t_history": "Training history and volume by week, month or year, per sport or per piece of gear.",
   "features_mcp_t_load": "Weekly load, done and planned, with fitness, fatigue and form projected over the planned sessions.",
   "features_mcp_t_metrics": "Metric history (weight, resting HR, HRV, sleep), capacities and best efforts.",
   "features_mcp_t_library": "Your workout library; for coaches, the athletes they coach.",

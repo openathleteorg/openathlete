@@ -2285,7 +2285,7 @@
   "features_mcp_t_context": "Fecha y zona horaria actuales, métricas, zonas, forma física y frescura, las últimas 4 semanas, próximas carreras, periodos y lesiones. Los agentes la llaman primero.",
   "features_mcp_t_calendar": "Sesiones planificadas (realizadas, no realizadas o pendientes), carreras, notas, actividades y periodos entre dos fechas.",
   "features_mcp_t_session": "El entrenamiento estructurado de una sesión; las vueltas de una actividad y tus respuestas a las preguntas posteriores.",
-  "features_mcp_t_history": "Historial de entrenamiento y volumen semanal por deporte.",
+  "features_mcp_t_history": "Historial de entrenamiento y volumen por semana, mes o año, por deporte o por material.",
   "features_mcp_t_load": "Carga semanal, realizada y planificada, con forma física, fatiga y frescura proyectadas sobre las sesiones planificadas.",
   "features_mcp_t_metrics": "Historial de métricas (peso, FC en reposo, VFC, sueño), capacidades y mejores esfuerzos.",
   "features_mcp_t_library": "Tu biblioteca de entrenamientos; para entrenadores, los atletas que entrenan.",

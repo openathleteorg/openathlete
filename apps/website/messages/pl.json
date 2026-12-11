@@ -2285,7 +2285,7 @@
   "features_mcp_t_context": "Dzisiejsza data i strefa czasowa, wskaźniki, strefy, kondycja i forma, ostatnie 4 tygodnie, nadchodzące starty, okresy i kontuzje. Agenci wywołują to jako pierwsze.",
   "features_mcp_t_calendar": "Zaplanowane treningi (wykonane, opuszczone lub do zrobienia), starty, notatki, aktywności i okresy między dwiema datami.",
   "features_mcp_t_session": "Ustrukturyzowany trening danej sesji; okrążenia aktywności i Twoje odpowiedzi na pytania po aktywności.",
-  "features_mcp_t_history": "Historia treningów i tygodniowa objętość w każdej dyscyplinie.",
+  "features_mcp_t_history": "Historia treningów i objętość w tygodniu, miesiącu lub roku, według dyscypliny lub sprzętu.",
   "features_mcp_t_load": "Tygodniowe obciążenie, wykonane i planowane, z kondycją, zmęczeniem i formą prognozowanymi na zaplanowane treningi.",
   "features_mcp_t_metrics": "Historia wskaźników (waga, tętno spoczynkowe, HRV, sen), możliwości i najlepsze wyniki.",
   "features_mcp_t_library": "Twoja biblioteka treningów; dla trenerów — zawodnicy, których prowadzą.",
