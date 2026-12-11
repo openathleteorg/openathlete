@@ -124,6 +124,28 @@ describe('MigrationService review', () => {
     });
   });
 
+  it('sends an account archive to its uploader, and never calls nothing ready', async () => {
+    const { service, updates, emails } = setup({
+      row: { athleteId: null, source: MigrationSource.GARMIN },
+    });
+    await service.analyze(7);
+
+    // A library keeps nothing of a Garmin archive: the uploader's calendar does
+    expect(updates).toContainEqual({
+      source: MigrationSource.GARMIN,
+      athleteId: 10,
+    });
+    // The (mocked) archive holds nothing: the team looks, not the user
+    expect(updates.at(-1)).toMatchObject({
+      status: MigrationStatus.NEEDS_REVIEW,
+      reviewSince: expect.any(Date),
+    });
+    expect(emails().map((email) => email.type)).toEqual([
+      'migration-review-team',
+      'migration-review',
+    ]);
+  });
+
   it('holds an import handed to the team, even when it reads', async () => {
     const { service, updates, emails } = setup({
       row: { assisted: true, note: 'All my athletes' },

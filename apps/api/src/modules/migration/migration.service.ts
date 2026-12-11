@@ -111,6 +111,11 @@ const KEEP_UNCONFIRMED_MS = 30 * DAY_MS;
 /** Read, never confirmed: the user hears about it once, after this long */
 const REMIND_UNCONFIRMED_MS = 2 * DAY_MS;
 
+const ACCOUNT_ARCHIVES: MigrationSource[] = [
+  MigrationSource.GARMIN,
+  MigrationSource.STRAVA,
+];
+
 const USER_SELECT = {
   userId: true,
   email: true,
@@ -328,10 +333,13 @@ export class MigrationService {
         preview.metrics.existing +
         (preview.activities?.new ?? 0) +
         (preview.activities?.existing ?? 0);
-      const unreadable = preview.unreadableCount > 0;
+      // Files we could not read, or nothing at all to import: the team looks
+      const unreadable = preview.unreadableCount > 0 || readable === 0;
       // The user asked the team to do it: the team looks before they do
       const heldForTeam = row.assisted && !byMaintainer;
-      const ready = !(readable === 0 && unreadable) && !heldForTeam;
+      // Nothing to import is never "ready": an empty export, or an account
+      // archive sent to a library, goes to the team instead
+      const ready = readable > 0 && !heldForTeam;
       const status =
         ready && thenImport
           ? MigrationStatus.IMPORTING
@@ -353,7 +361,9 @@ export class MigrationService {
           ...(released ? { reviewSince: null } : {}),
         },
       });
-      if (unreadable) this.alert(row, preview.unreadableCount);
+      if (preview.unreadableCount > 0) {
+        this.alert(row, preview.unreadableCount);
+      }
       if (toReview) {
         await this.notifyReview(row, {
           reason: heldForTeam ? 'assisted' : 'unreadable',
@@ -500,12 +510,20 @@ export class MigrationService {
     // The archive says what it is, whatever tile was picked
     const detected = row.credentials ? null : detectSource(uploads);
     const source = detected ?? row.source;
-    if (source !== row.source) {
+    // An account archive holds activities and metrics, nothing a library
+    // keeps: it goes to its uploader's calendar, when they have one
+    const athleteId =
+      row.athleteId ??
+      (ACCOUNT_ARCHIVES.includes(source)
+        ? (user.athlete?.athleteId ?? null)
+        : null);
+    if (source !== row.source || athleteId !== row.athleteId) {
       await this.prisma.migrationImport.update({
         where: { migrationImportId: row.migrationImportId },
-        data: { source },
+        data: { source, athleteId },
       });
       row.source = source;
+      row.athleteId = athleteId;
     }
     const bundle = row.credentials
       ? await this.readApi(row, validTimeZone(timeZone))
