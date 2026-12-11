@@ -20,9 +20,16 @@ const equipmentShape = {
   type: z.string(),
   sports: z.array(z.string()),
   isDefault: z.boolean(),
+  distanceOffset: z
+    .number()
+    .describe(
+      'Manual career baseline in meters, added to the activity-computed total',
+    ),
   totalDistance: z
     .number()
-    .describe('Distance covered with this equipment, in meters'),
+    .describe(
+      'Distance covered with this equipment, in meters (baseline + activities)',
+    ),
 };
 
 const listOutput = z.object({
@@ -49,7 +56,7 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'List equipment',
       description:
-        'The athlete inventory: bikes, shoes, chains, cassettes... with the sports each is used for, whether it is the default of its type for a sport, and the distance already covered with it (sum of the activities carrying it). create_equipment adds one; set_activity_equipment attaches equipment to a recorded activity.',
+        'The athlete inventory: bikes, shoes, chains, cassettes... with the sports each is used for, whether it is the default of its type for a sport, and the distance already covered with it (manual career baseline plus the sum of the activities carrying it). create_equipment adds one; set_activity_equipment attaches equipment to a recorded activity.',
       inputSchema: {
         athleteId: athleteIdInput,
       },
@@ -68,6 +75,7 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
             type: true,
             sports: true,
             isDefault: true,
+            distanceOffset: true,
           },
         });
         // Distances come from the activities carrying each equipment
@@ -89,7 +97,8 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
         return {
           equipment: equipment.map((e) => ({
             ...e,
-            totalDistance: totals.get(e.equipmentId) ?? 0,
+            totalDistance:
+              (totals.get(e.equipmentId) ?? 0) + (e.distanceOffset ?? 0),
           })),
         };
       }),
@@ -120,11 +129,18 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
           .boolean()
           .optional()
           .describe('Default: false. One default per type and sport'),
+        distanceOffset: z
+          .number()
+          .min(0)
+          .optional()
+          .describe(
+            'Manual career baseline in meters (e.g. mileage logged before OpenAthlete), added to the activity-computed total',
+          ),
       },
       outputSchema: equipmentOutput,
       annotations: { ...WRITE, idempotentHint: false },
     },
-    async ({ athleteId, name, type, sports, isDefault }) =>
+    async ({ athleteId, name, type, sports, isDefault, distanceOffset }) =>
       run(equipmentOutput, async () => {
         const scope = await ctx.athlete(athleteId);
         if (!scope.isSelf) {
@@ -137,6 +153,7 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
           type,
           sports,
           isDefault: isDefault ?? false,
+          distanceOffset,
         });
         return {
           equipmentId: created.equipmentId,
@@ -144,7 +161,8 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
           type: created.type,
           sports: created.sports,
           isDefault: created.isDefault,
-          totalDistance: 0,
+          distanceOffset: created.distanceOffset ?? 0,
+          totalDistance: created.distanceOffset ?? 0,
         };
       }),
   );
