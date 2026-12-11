@@ -2052,6 +2052,8 @@
   "migration_files_step_loose": "You can also send the unzipped folder, or the files as they are.",
   "migration_activities_note": "Recorded activities don't come from here: connect your watch or Strava in Connectors, and they come with their whole history.",
   "migration_activities_known": "Activities your watch or Strava already synced are recognised and skipped: no duplicates.",
+  "migration_files_nolio": "From Nolio: open each planned session and export it as .zwo or .erg from its menu. Nolio exports neither the library nor plans as files.",
+  "migration_files_final_surge": "From Final Surge: download each structured workout as .fit from the Workout Builder. Upcoming sessions can also come through a calendar file (.ics), imported into your calendar.",
   "migration_next": "Next",
   "migration_back": "Back",
   "migration_target_title": "Where should it go?",

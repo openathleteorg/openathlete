@@ -2072,6 +2072,8 @@
   "migration_files_step_loose": "Você também pode enviar a pasta descompactada, ou os arquivos como estão.",
   "migration_activities_note": "As atividades registradas não vêm por aqui: conecte seu relógio ou o Strava em Conectores e elas chegam com todo o histórico.",
   "migration_activities_known": "As atividades que seu relógio ou o Strava já sincronizaram são reconhecidas e ignoradas: sem duplicatas.",
+  "migration_files_nolio": "Do Nolio: abra cada treino planejado e exporte em .zwo ou .erg pelo menu dele. O Nolio não exporta em arquivos nem a biblioteca nem os planos.",
+  "migration_files_final_surge": "Do Final Surge: baixe cada treino estruturado em .fit pelo Workout Builder. Os próximos treinos também podem vir por um arquivo de calendário (.ics), importado no seu calendário.",
   "migration_next": "Próximo",
   "migration_back": "Voltar",
   "migration_target_title": "Para onde vai?",

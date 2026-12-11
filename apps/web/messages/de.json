@@ -2072,6 +2072,8 @@
   "migration_files_step_loose": "Du kannst auch den entpackten Ordner oder die Dateien so senden, wie sie sind.",
   "migration_activities_note": "Aufgezeichnete Aktivitäten kommen nicht über diesen Weg: Verbinde deine Uhr oder Strava unter Verbindungen, dann kommen sie mit ihrem ganzen Verlauf.",
   "migration_activities_known": "Aktivitäten, die deine Uhr oder Strava schon synchronisiert hat, werden erkannt und übersprungen: keine Duplikate.",
+  "migration_files_nolio": "Aus Nolio: Öffne jede geplante Einheit und exportiere sie über ihr Menü als .zwo oder .erg. Bibliothek und Pläne exportiert Nolio nicht als Dateien.",
+  "migration_files_final_surge": "Aus Final Surge: Lade jede strukturierte Einheit im Workout Builder als .fit herunter. Kommende Einheiten können auch über eine Kalenderdatei (.ics) kommen, die du in deinen Kalender importierst.",
   "migration_next": "Weiter",
   "migration_back": "Zurück",
   "migration_target_title": "Wohin soll es?",

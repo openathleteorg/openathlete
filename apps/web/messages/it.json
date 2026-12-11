@@ -2072,6 +2072,8 @@
   "migration_files_step_loose": "Puoi anche inviare la cartella decompressa, o i file così come sono.",
   "migration_activities_note": "Le attività registrate non passano da qui: collega il tuo orologio o Strava in Connettori e arriveranno con tutto il loro storico.",
   "migration_activities_known": "Le attività già sincronizzate dal tuo orologio o da Strava vengono riconosciute e saltate: nessun doppione.",
+  "migration_files_nolio": "Da Nolio: apri ogni seduta pianificata ed esportala in .zwo o .erg dal suo menu. Nolio non esporta in file né la libreria né i piani.",
+  "migration_files_final_surge": "Da Final Surge: scarica ogni allenamento strutturato in .fit dal Workout Builder. Le sedute in arrivo possono passare anche da un file di calendario (.ics), da importare nel tuo calendario.",
   "migration_next": "Avanti",
   "migration_back": "Indietro",
   "migration_target_title": "Dove importarlo?",

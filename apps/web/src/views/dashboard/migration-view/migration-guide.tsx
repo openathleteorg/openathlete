@@ -1,3 +1,4 @@
+import { useGetMeQuery } from '@/api/user';
 import { ImportIcsPlanDialog } from '@/components/import-ics-plan-dialog/import-ics-plan-dialog';
 import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
@@ -36,6 +37,7 @@ export function MigrationGuide({
   withTeam: boolean;
 }) {
   const roles = useUserRoles();
+  const { data: me } = useGetMeQuery();
   switch (choice) {
     case MIGRATION_SOURCE.TRAININGPEAKS:
       return (
@@ -107,6 +109,13 @@ export function MigrationGuide({
               m.migration_files_step_loose(),
             ]}
           />
+          {/* Their files are read like any other: only the export differs */}
+          {me?.coachCurrentTool === 'NOLIO' && (
+            <Note>{m.migration_files_nolio()}</Note>
+          )}
+          {me?.coachCurrentTool === 'FINAL_SURGE' && (
+            <Note>{m.migration_files_final_surge()}</Note>
+          )}
           <Note>{m.migration_activities_known()}</Note>
         </div>
       );

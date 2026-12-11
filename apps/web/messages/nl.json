@@ -2072,6 +2072,8 @@
   "migration_files_step_loose": "Je kunt ook de uitgepakte map sturen, of de bestanden zoals ze zijn.",
   "migration_activities_note": "Opgenomen activiteiten komen niet via deze weg: koppel je horloge of Strava bij Koppelingen, dan komen ze met hun hele geschiedenis.",
   "migration_activities_known": "Activiteiten die je horloge of Strava al heeft gesynchroniseerd, worden herkend en overgeslagen: geen dubbele.",
+  "migration_files_nolio": "Vanuit Nolio: open elke geplande training en exporteer hem via het menu als .zwo of .erg. Bibliotheek en schema's exporteert Nolio niet als bestanden.",
+  "migration_files_final_surge": "Vanuit Final Surge: download elke gestructureerde training als .fit in de Workout Builder. Komende trainingen kunnen ook via een kalenderbestand (.ics), dat je in je kalender importeert.",
   "migration_next": "Volgende",
   "migration_back": "Terug",
   "migration_target_title": "Waar moet het heen?",
