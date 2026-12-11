@@ -170,6 +170,16 @@ it('sends archive requests to OPEN_METEO_ARCHIVE_BASE_URL when set', async () =>
   ]);
 });
 
+it('sends archive requests to OPEN_METEO_BASE_URL when the archive override is empty', async () => {
+  fetchMock.mockResolvedValue(answer(200));
+  await provider({
+    OPEN_METEO_BASE_URL: 'http://weather.local:8080',
+    OPEN_METEO_ARCHIVE_BASE_URL: '',
+  }).fetchSamples(onePoint);
+  const [[url]] = fetchMock.mock.calls as [string][];
+  expect(url).toMatch(/^http:\/\/weather\.local:8080\/v1\/archive\?/);
+});
+
 it('keeps the public forecast host when only the archive is overridden', async () => {
   fetchMock.mockResolvedValue(answer(200));
   const custom = provider({
