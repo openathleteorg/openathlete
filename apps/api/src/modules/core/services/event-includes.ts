@@ -98,6 +98,18 @@ export const EVENT_INCLUDES = {
           type: true,
         },
       },
+      equipmentAssignments: {
+        select: {
+          equipmentId: true,
+          equipment: {
+            select: {
+              equipmentId: true,
+              name: true,
+              type: true,
+            },
+          },
+        },
+      },
       segments: {
         orderBy: {
           orderIndex: 'asc' as const,

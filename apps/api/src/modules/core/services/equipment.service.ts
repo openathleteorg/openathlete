@@ -36,6 +36,9 @@ export class EquipmentService {
           sports: {
             hasSome: dto.sports,
           },
+          // One default per type and sport: a default bike does not un-default
+          // the default chain or cassette of the same sport
+          type: dto.type as EquipmentType,
           isDefault: true,
         },
         data: {
@@ -50,6 +53,7 @@ export class EquipmentService {
         type: dto.type as EquipmentType,
         sports: dto.sports as SportType[],
         isDefault: dto.isDefault,
+        distanceOffset: dto.distanceOffset,
         athlete: {
           connect: {
             athleteId: athlete.athleteId,
@@ -100,6 +104,9 @@ export class EquipmentService {
           sports: {
             hasSome: dto.sports || equipment.sports,
           },
+          // One default per type and sport: a default bike does not un-default
+          // the default chain or cassette of the same sport
+          type: (dto.type ?? equipment.type) as EquipmentType,
           isDefault: true,
         },
         data: {
@@ -117,6 +124,7 @@ export class EquipmentService {
         type: dto.type as EquipmentType,
         sports: dto.sports as SportType[],
         isDefault: dto.isDefault,
+        distanceOffset: dto.distanceOffset,
       },
     });
   }
@@ -180,17 +188,28 @@ export class EquipmentService {
       },
     });
     // The distance comes from the activities it is attached to: moving it
-    // to another activity, or deleting one, keeps the total right
-    const distances = await this.prisma.eventActivity.groupBy({
-      by: ['equipmentId'],
+    // to another activity, or deleting one, keeps the total right. Every
+    // equipment carried by an activity counts (bike, chain, cassette...).
+    const assignments = await this.prisma.eventActivityEquipment.findMany({
       where: { equipmentId: { in: equipment.map((e) => e.equipmentId) } },
-      _sum: { distance: true },
+      select: {
+        equipmentId: true,
+        eventActivity: { select: { distance: true } },
+      },
     });
+    const totals = new Map<number, number>();
+    for (const assignment of assignments) {
+      totals.set(
+        assignment.equipmentId,
+        (totals.get(assignment.equipmentId) ?? 0) +
+          assignment.eventActivity.distance,
+      );
+    }
     return equipment.map((item) => ({
       ...item,
+      // Career baseline (manual offset) + distance from attached activities
       totalDistance:
-        distances.find((d) => d.equipmentId === item.equipmentId)?._sum
-          .distance ?? 0,
+        (totals.get(item.equipmentId) ?? 0) + (item.distanceOffset ?? 0),
     }));
   }
 

@@ -11,6 +11,7 @@ import {
 import {
   FormProvider,
   RHFCheckbox,
+  RHFDistance,
   RHFMultiSportSelector,
   RHFSelect,
   RHFTextField,
@@ -70,9 +71,15 @@ export function EquipmentForm({
         >
           <SelectItem value={EQUIPMENT_TYPE.SHOE}>{m.shoe()}</SelectItem>
           <SelectItem value={EQUIPMENT_TYPE.BIKE}>{m.bike()}</SelectItem>
+          <SelectItem value={EQUIPMENT_TYPE.CHAIN}>{m.chain()}</SelectItem>
+          <SelectItem value={EQUIPMENT_TYPE.CASSETTE}>
+            {m.cassette()}
+          </SelectItem>
         </RHFSelect>
 
         <RHFMultiSportSelector name="sports" label={m.sports()} />
+
+        <RHFDistance name="distanceOffset" label={m.initial_mileage()} />
 
         <RHFCheckbox name="isDefault" label={m.default_equipment()} />
 

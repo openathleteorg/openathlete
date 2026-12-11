@@ -58,6 +58,9 @@ export async function moveActivityToAthlete(
       data: { equipmentId: null },
       select: { eventId: true },
     });
+    await tx.eventActivityEquipment.deleteMany({
+      where: { eventActivityId },
+    });
     await tx.event.update({
       where: { eventId: activity.eventId },
       data: { athleteId, trainingWeekId: null },

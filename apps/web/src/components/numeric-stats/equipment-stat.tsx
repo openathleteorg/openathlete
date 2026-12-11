@@ -5,31 +5,43 @@ import { m } from '@/paraglide/messages';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 interface P {
+  /** The legacy primary equipment of the activity */
   equipmentId: number;
+  /** Every equipment carried, when the event was read with the include */
+  equipmentIds?: number[];
 }
 
-export function EquipmentStat({ equipmentId }: P) {
+export function EquipmentStat({ equipmentId, equipmentIds }: P) {
   const units = useUnits();
   const { data: equipment = [] } = useGetMyEquipmentQuery();
-  const equipmentItem = equipment.find((e) => e.equipmentId === equipmentId);
+  const ids = equipmentIds?.length ? equipmentIds : [equipmentId];
+  const items = ids
+    .map((id) => equipment.find((e) => e.equipmentId === id))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+  const [primary, ...rest] = items;
 
-  if (!equipmentItem) return null;
+  if (!primary) return null;
 
   return (
     <Popover>
       <PopoverTrigger className="text-left">
         <div className="text-sm font-semibold">{m.equipment()}</div>
-        <div>{equipmentItem.name}</div>
+        <div>
+          {primary.name}
+          {rest.length > 0 ? ` +${rest.length}` : ''}
+        </div>
       </PopoverTrigger>
       <PopoverContent>
         <div className="space-y-2">
-          <div>
-            {m.total_distance()}:{' '}
-            <span className="text-muted-foreground text-sm">
-              {units.distanceValue(equipmentItem.totalDistance).toFixed(1)}{' '}
-              {units.distanceLabel}
-            </span>
-          </div>
+          {items.map((item) => (
+            <div key={item.equipmentId}>
+              {item.name}:{' '}
+              <span className="text-muted-foreground text-sm">
+                {units.distanceValue(item.totalDistance).toFixed(1)}{' '}
+                {units.distanceLabel}
+              </span>
+            </div>
+          ))}
         </div>
       </PopoverContent>
     </Popover>
