@@ -761,6 +761,11 @@ async function seedRosterAthlete(
     metrics.push({ athleteId, type: 'HRV_LAST_NIGHT_AVG', value: Math.round(rng.normal(hrvBase, 4) - hrvDrop), date, source });
     metrics.push({ athleteId, type: 'SLEEP_DURATION', value: Math.round((rng.normal(7.3, 0.45) - shortNight) * 10) / 10, date, source });
     metrics.push({ athleteId, type: 'HR_REST', value: Math.round(rng.normal(spec.hrRest, 1.5) + restUp), date, source });
+    // A weight loss over last week, for the staff report's "what moved"
+    if (index === 3 && i % 2 === 0) {
+      const kg = 74 + rng.normal(0, 0.2) - (date >= addDays(mondayOf(today), -4) ? 1.9 : 0);
+      metrics.push({ athleteId, type: 'WEIGHT', value: Math.round(kg * 10) / 10, date, source });
+    }
   }
   await db.athleteMetric.createMany({ data: metrics, skipDuplicates: true });
 

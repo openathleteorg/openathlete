@@ -668,6 +668,16 @@ export const SHOTS: Shot[] = [
     path: (ids) => `/dashboard/calendar/${ids.camilleAthleteId}`,
     prepare: steps(calendarView('Week'), async (p) => p.getByRole('button', { name: /Template Library/i }).click()),
   },
+  // Monitoring: the readiness column and its panel, one athlete's weeks, the staff report
+  {
+    name: 'desktop-coach-readiness',
+    who: 'coach',
+    path: '/dashboard/coach',
+    prepare: async (p) => p.getByRole('button', { name: /^Amélie's state today/ }).click(),
+  },
+  { name: 'desktop-coach-monitoring', who: 'coach', path: (ids) => `/dashboard/monitoring/${ids.camilleAthleteId}` },
+  { name: 'desktop-coach-staff-report', who: 'coach', path: '/dashboard/coach/report' },
+  { name: 'mobile-coach-monitoring', who: 'coach', device: 'mobile', path: (ids) => `/dashboard/monitoring/${ids.camilleAthleteId}` },
   // Questionnaires
   { name: 'desktop-questionnaire-answers', who: 'coach', path: (ids) => `/dashboard/questionnaires/q/${ids.hooperId}` },
   {
