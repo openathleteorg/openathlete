@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { apiHeaders, createNewUser } from '../../support/api';
+import { apiHeaders, createAthlete, createNewUser } from '../../support/api';
 import { signIn } from '../../support/browser';
 import { BILLING_API_URL } from '../../support/env';
 
@@ -57,7 +57,7 @@ test('an export the app cannot read goes to the team, who answers by email', asy
   page,
   request,
 }) => {
-  const user = await createNewUser(request);
+  const user = await createAthlete(request);
   await signIn(page, user);
 
   await page.goto('/dashboard/migration');
