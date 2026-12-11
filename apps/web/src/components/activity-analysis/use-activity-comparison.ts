@@ -1,7 +1,11 @@
-import { useGetEventQuery } from '@/api/event';
+import { useGetEventQuery, useGetEventStreamQuery } from '@/api/event';
 
-import { ActivityEvent } from '@openathlete/shared';
+import { ActivityEvent, ActivityStream } from '@openathlete/shared';
 
+import {
+  ACTIVITY_STREAM_KEYS,
+  ACTIVITY_STREAM_RESOLUTION,
+} from '../event-details/activity-stream-keys';
 import { ComparisonProblem, comparisonProblem } from './activity-comparison';
 
 export type ActivityComparison =
@@ -29,4 +33,38 @@ export function useActivityComparison(
     a: a.data as ActivityEvent,
     b: b.data as ActivityEvent,
   };
+}
+
+export type ComparedStreams =
+  | { status: 'pending' }
+  | {
+      status: 'settled';
+      /** Undefined for an activity without streams, such as a manual one */
+      a: ActivityStream | undefined;
+      b: ActivityStream | undefined;
+    };
+
+/**
+ * The streams of A and B, at the same resolution and from the same cache as
+ * their activity pages, so that both are sampled as finely.
+ */
+export function useComparedStreams(
+  eventId: number,
+  otherEventId: number,
+  enabled: boolean,
+): ComparedStreams {
+  const a = useGetEventStreamQuery(
+    eventId,
+    ACTIVITY_STREAM_RESOLUTION,
+    ACTIVITY_STREAM_KEYS,
+    enabled,
+  );
+  const b = useGetEventStreamQuery(
+    otherEventId,
+    ACTIVITY_STREAM_RESOLUTION,
+    ACTIVITY_STREAM_KEYS,
+    enabled,
+  );
+  if (a.isPending || b.isPending) return { status: 'pending' };
+  return { status: 'settled', a: a.data, b: b.data };
 }
