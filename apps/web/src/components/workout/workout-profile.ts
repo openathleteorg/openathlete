@@ -8,6 +8,7 @@ import {
   METRIC_TYPE,
   SPORT_TYPE,
   TRAINING_ZONE_TYPE,
+  VMA_PERCENTAGES,
   WORKOUT_TARGET_TYPE,
   defaultSpeedForSport,
   getTargetIntensity,
@@ -135,10 +136,14 @@ function calculateIntensityFromTarget(
         // Estimate intensity based on % of VMA
         const vmaPercent = (paceValue / convertedVma) * 100;
         // Map %VMA to zone (approximate)
-        if (vmaPercent >= 100) return { intensity: 5, color: '#EF4444' };
-        if (vmaPercent >= 90) return { intensity: 4, color: '#F97316' };
-        if (vmaPercent >= 80) return { intensity: 3, color: '#EAB308' };
-        if (vmaPercent >= 70) return { intensity: 2, color: '#22C55E' };
+        if (vmaPercent >= VMA_PERCENTAGES[3])
+          return { intensity: 5, color: '#EF4444' };
+        if (vmaPercent >= VMA_PERCENTAGES[2])
+          return { intensity: 4, color: '#F97316' };
+        if (vmaPercent >= VMA_PERCENTAGES[1])
+          return { intensity: 3, color: '#EAB308' };
+        if (vmaPercent >= VMA_PERCENTAGES[0])
+          return { intensity: 2, color: '#22C55E' };
         return { intensity: 1, color: '#9CA3AF' };
       }
     }

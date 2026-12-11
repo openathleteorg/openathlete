@@ -242,6 +242,7 @@ describe('MCP tools (PostgreSQL)', () => {
           'delete_period',
           'log_metrics',
           'set_training_zones',
+          'apply_zone_model',
           'save_coach_note',
           'send_message',
         ].includes(tool.name),
@@ -732,6 +733,16 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(
       errorOf(await call('delete_sessions', { eventIds: [strangers.eventId] })),
     ).toContain('not found');
+    expect(
+      errorOf(
+        await call('apply_zone_model', {
+          athleteId: STRANGER_ATHLETE_ID,
+          sport: 'RUNNING',
+          metric: 'HR_THRESHOLD',
+          threshold: 172,
+        }),
+      ),
+    ).toContain('No access');
     expect(
       errorOf(
         await call('set_training_zones', {
@@ -2129,7 +2140,7 @@ describe('MCP tools (PostgreSQL)', () => {
       ),
     ).toContain('m:ss');
   });
-  describe('set_training_zones', () => {
+  describe('training zone sets', () => {
     type ZoneSet = {
       sports: string[];
       zones: {
@@ -2152,6 +2163,90 @@ describe('MCP tools (PostgreSQL)', () => {
         include: { values: true },
         orderBy: { index: 'asc' },
       });
+
+    it('applies separate run and bike thresholds concurrently', async () => {
+      const { call } = await connect(athlete);
+      const apply = (sport: string, threshold: number) =>
+        call('apply_zone_model', {
+          sport,
+          metric: 'HR_THRESHOLD',
+          threshold,
+          model: 'friel',
+        });
+      const [run, bike] = await Promise.all([
+        apply('RUNNING', 172),
+        apply('CYCLING', 165),
+      ]);
+      expect(data<ZoneSet>(run).zones[1].min).toBe(146);
+      expect(data<ZoneSet>(bike).zones[1].min).toBe(134);
+      expect(data<ZoneSet>(run).zones[4]).toMatchObject({
+        name: 'Zone 5a',
+        min: 172,
+      });
+      const rows = await rowsOf('HEARTRATE');
+      expect(
+        rows.filter((row) => row.values[0].sports.includes('RUNNING')),
+      ).toHaveLength(7);
+      expect(
+        rows.filter((row) => row.values[0].sports.includes('CYCLING')),
+      ).toHaveLength(7);
+    });
+
+    it('uses logged FTP and threshold speed, with a five-zone option', async () => {
+      const { call } = await connect(athlete);
+      data(
+        await call('log_metrics', {
+          entries: [
+            { type: 'FTP_CYCLING', value: 285 },
+            { type: 'PACE_THRESHOLD', value: 3600 / 245 },
+          ],
+        }),
+      );
+      const power = {
+        sport: 'CYCLING',
+        metric: 'FTP_CYCLING',
+        model: 'coggan',
+      };
+      const result = data<ZoneSet>(await call('apply_zone_model', power));
+      expect(result.zones).toHaveLength(7);
+      expect(result.zones[1].min).toBe(160);
+      expect(
+        data<ZoneSet>(
+          await call('apply_zone_model', { ...power, merged: true }),
+        ).zones,
+      ).toHaveLength(5);
+      const pace = data<ZoneSet>(
+        await call('apply_zone_model', {
+          sport: 'RUNNING',
+          metric: 'PACE_THRESHOLD',
+        }),
+      );
+      expect(pace.zones[0].min).toBe('5:16');
+    });
+
+    it('supports max HR, VMA and running power and rejects incompatible models', async () => {
+      const { call } = await connect(athlete);
+      const apply = (metric: string, threshold: number, model?: string) =>
+        call('apply_zone_model', {
+          sport: 'RUNNING',
+          metric,
+          threshold,
+          model,
+        });
+      expect(data<ZoneSet>(await apply('HR_MAX', 200)).zones[5]).toMatchObject({
+        min: 180,
+        max: 200,
+      });
+      expect(data<ZoneSet>(await apply('VMA', 15)).zones[4].max).toBe('4:00');
+      expect(
+        data<ZoneSet>(await apply('FTP_RUNNING', 300, 'vance')).zones,
+      ).toHaveLength(7);
+      expect(errorOf(await apply('FTP_RUNNING', 300, 'coggan'))).toContain(
+        'model',
+      );
+      expect(errorOf(await apply('FTP_CYCLING', 300))).toContain('sport');
+      expect(await rowsOf('POWER')).toHaveLength(7);
+    });
 
     it('preserves independent ranges sharing a row with the replaced sport', async () => {
       const { call } = await connect(athlete);

@@ -2294,7 +2294,7 @@
   "features_mcp_t_move": "Verplaatst of kopieert trainingen met een aantal dagen, herhaalt er een om de paar weken.",
   "features_mcp_t_delete": "Verwijdert geplande trainingen. Gedane trainingen en opgenomen activiteiten worden nooit verwijderd.",
   "features_mcp_t_period": "Trainingsblokken, en periodes zonder training: reizen, ziekte, blessure.",
-  "features_mcp_t_log": "Legt metingen vast, wijzigt een zone na een test.",
+  "features_mcp_t_log": "Legt metingen vast en stelt per sport zones in, handmatig of op basis van een drempelwaarde.",
   "features_mcp_setup_kicker": "Instellen",
   "features_mcp_setup_title": "Gekoppeld in twee minuten",
   "features_mcp_setup_lead": "Het adres is overal hetzelfde. Op een zelf gehoste instantie is het https://<jouw domein>/api/mcp.",

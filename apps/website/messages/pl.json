@@ -2294,7 +2294,7 @@
   "features_mcp_t_move": "Przesuwa lub kopiuje treningi o dni, powtarza trening co kilka tygodni.",
   "features_mcp_t_delete": "Usuwa zaplanowane treningi. Wykonane treningi i zapisane aktywności nigdy nie są usuwane.",
   "features_mcp_t_period": "Bloki treningowe i okresy bez treningu: podróż, choroba, kontuzja.",
-  "features_mcp_t_log": "Zapisuje pomiary, zmienia strefę po teście.",
+  "features_mcp_t_log": "Zapisuje pomiary i ustawia strefy dla każdej dyscypliny ręcznie lub na podstawie progu.",
   "features_mcp_setup_kicker": "Konfiguracja",
   "features_mcp_setup_title": "Połączone w dwie minuty",
   "features_mcp_setup_lead": "Adres jest wszędzie ten sam. Na instancji self-hosted to https://<twoja domena>/api/mcp.",

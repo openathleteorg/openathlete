@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { TRAINING_ZONE_TYPE } from '@openathlete/shared';
-
-import { thresholdZones } from './threshold-zones';
 import {
+  TRAINING_ZONE_TYPE,
   ZONE_MODELS,
   ZoneModelTable,
   customTable,
   mergedTable,
-} from './zone-models';
+  thresholdZones,
+} from '@openathlete/shared';
+
 import { formatPace } from './zone-profiles';
 
 // Every message renders as its key

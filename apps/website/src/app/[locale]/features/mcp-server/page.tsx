@@ -47,7 +47,7 @@ const EXAMPLES = [
   ],
   ['create_period', 'get_calendar', 'move_sessions', 'update_session'],
   ['get_calendar', 'get_activity', 'get_training_load'],
-  ['log_metrics', 'set_training_zones'],
+  ['log_metrics', 'apply_zone_model'],
 ];
 
 function Code({ children }: { children: string }) {
@@ -256,7 +256,11 @@ export default async function McpServerPage({ params }: Props) {
                     body: m.features_mcp_t_period(),
                   },
                   {
-                    tools: ['log_metrics', 'set_training_zones'],
+                    tools: [
+                      'log_metrics',
+                      'set_training_zones',
+                      'apply_zone_model',
+                    ],
                     body: m.features_mcp_t_log(),
                   },
                 ]}

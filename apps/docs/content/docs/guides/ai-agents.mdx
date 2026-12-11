@@ -83,7 +83,8 @@ With **write** access as well:
 | `move_sessions`, `copy_sessions`, `repeat_session` | Moves or copies sessions by days, repeats one every few weeks |
 | `delete_sessions` | Deletes planned sessions; done sessions and recorded activities are never deleted |
 | `create_period`, `update_period`, `delete_period` | Training blocks, and periods without training (travel, illness, injury) |
-| `log_metrics` | Records measurements |
+| `log_metrics` | Records measurements. To rebuild zones after a test, follow with `apply_zone_model` |
+| `apply_zone_model` | Rebuilds one sport’s heart rate, power or pace zones from the latest logged measurement or a value you give for that sport. Choose a model such as Coggan for seven cycling power zones |
 | `set_training_zones` | Replaces your zones of one type for some sports, e.g. 7 power zones for cycling, leaving the other sports' zones as they are |
 | `save_coach_note` | Writes one of your private notes, which the athlete never sees |
 | `send_message` | Sends a message to an athlete, in your conversation or as a comment on a session. Agents show you the text and send it only once you agree |
