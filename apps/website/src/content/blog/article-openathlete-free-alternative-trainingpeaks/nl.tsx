@@ -217,6 +217,11 @@ export function ContentNl() {
         .
       </p>
       <p>
+        Kom je van Nolio of Final Surge? Wat je kunt exporteren, en wat niet:{' '}
+        <Link href="/nl/switch/nolio">weg bij Nolio</Link> en{' '}
+        <Link href="/nl/switch/final-surge">weg bij Final Surge</Link>.
+      </p>
+      <p>
         Wil je OpenAthlete proberen, dan laat de{' '}
         <Link href="/nl/pricing">prijspagina</Link> precies zien wat gratis is
         en wat Supporter toevoegt.

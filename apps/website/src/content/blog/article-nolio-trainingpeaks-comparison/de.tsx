@@ -200,6 +200,11 @@ export function ContentDe() {
         </Link>
         .
       </p>
+      <p>
+        Du kommst von Nolio oder Final Surge? Was sich exportieren lässt, und
+        was nicht: <Link href="/de/switch/nolio">Nolio verlassen</Link> und{' '}
+        <Link href="/de/switch/final-surge">Final Surge verlassen</Link>.
+      </p>
     </div>
   );
 }
