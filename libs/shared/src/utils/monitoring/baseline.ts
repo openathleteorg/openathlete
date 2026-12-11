@@ -6,8 +6,10 @@
  *   resting heart rate, 3 nights for sleep), today included. Plews et al.
  *   (2013) showed a 7-day rolling mean of ln rMSSD tracks adaptation far
  *   better than a single morning, so HRV is compared on its logarithm.
- * - The norm is the mean ± 1 standard deviation of the 60 days before that
- *   window, once it holds 21 values; before, it is "building".
+ * - The norm is built on the 60 days before that window, once they hold 21
+ *   values; before, it is "building". The usual range shown to the coach
+ *   is the mean ± 0.5 standard deviation, so a value outside it is at
+ *   least worth a look.
  * - A gap of 0.5 standard deviation in the wrong direction is the smallest
  *   change worth a look (`watch`, Buchheit 2014); beyond 1 standard
  *   deviation, and beyond an absolute minimum so that a very steady athlete
@@ -241,8 +243,8 @@ export function computeBaseline(
     status: 'ready',
     mean: back(center),
     sd,
-    low: back(center - sd),
-    high: back(center + sd),
+    low: back(center - WATCH_SD * sd),
+    high: back(center + WATCH_SD * sd),
     current: currentRaw,
     deviationSd,
     level,

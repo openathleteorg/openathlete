@@ -81,9 +81,9 @@ describe('computeBaseline', () => {
     if (result.status !== 'ready') return;
     expect(result.sd).toBeCloseTo(2);
     expect([result.low, result.mean, result.high]).toEqual([
-      expect.closeTo(48),
+      expect.closeTo(49),
       expect.closeTo(50),
-      expect.closeTo(52),
+      expect.closeTo(51),
     ]);
   });
 
@@ -119,7 +119,7 @@ describe('computeBaseline', () => {
     expect(result).toMatchObject({ status: 'ready', level: 'alert' });
     if (result.status !== 'ready') return;
     expect(result.mean).toBeCloseTo(60);
-    expect(result.low).toBeCloseTo(60 * Math.exp(-0.1));
+    expect(result.low).toBeCloseTo(60 * Math.exp(-0.05));
     expect(result.deviationSd).toBeCloseTo(-1.1);
     // Higher HRV is fine
     expect(
