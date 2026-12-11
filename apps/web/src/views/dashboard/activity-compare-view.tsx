@@ -127,7 +127,11 @@ export function ActivityCompareView({ eventId, otherEventId }: P) {
               <CardTitle>{m.statistics()}</CardTitle>
             </CardHeader>
             <CardContent className="px-3 sm:px-6">
-              <ActivityComparisonTable a={comparison.a} b={comparison.b} />
+              <ActivityComparisonTable
+                a={comparison.a}
+                b={comparison.b}
+                streams={streams.status === 'settled' ? streams : undefined}
+              />
             </CardContent>
           </Card>
           {streams.status === 'pending' ? (
