@@ -73,6 +73,7 @@ import {
   uncompressActivityStream,
 } from '../helpers/activity-stream';
 import { OWN_SESSION, resolveStepsOrRefuse } from '../helpers/athlete-targets';
+import { setActivityEquipment } from '../helpers/equipment-assignment';
 import {
   PlannedWorkoutStep,
   estimatePlannedSessionTrimp,
@@ -1068,6 +1069,8 @@ export class EventService {
       ...rest
     } = data;
     let endDate = requestedEndDate;
+    // Stashed equipment assignment, applied once the event update succeeded
+    let equipmentAssignment: number[] | undefined;
 
     if ('workout' in rest) {
       delete rest.workout;
@@ -1081,11 +1084,26 @@ export class EventService {
             (event.endDate.getTime() - event.startDate.getTime()),
         );
       }
-      if ('equipmentId' in rest && rest.equipmentId != null) {
-        const equipment = await this.prisma.equipment.findFirst({
-          where: { equipmentId: rest.equipmentId, athleteId: event.athleteId! },
+      // equipmentIds (every equipment carried) wins over the legacy
+      // equipmentId slot; both are stripped from rest so the assignment
+      // goes through setActivityEquipment after the update
+      if ('equipmentIds' in rest) {
+        equipmentAssignment = (rest.equipmentIds as number[] | undefined) ?? [];
+        delete rest.equipmentIds;
+      } else if ('equipmentId' in rest) {
+        equipmentAssignment =
+          rest.equipmentId == null ? [] : [rest.equipmentId];
+        delete rest.equipmentId;
+      }
+      if (equipmentAssignment && equipmentAssignment.length > 0) {
+        const owned = await this.prisma.equipment.findMany({
+          where: {
+            equipmentId: { in: equipmentAssignment },
+            athleteId: event.athleteId!,
+          },
+          select: { equipmentId: true },
         });
-        if (!equipment) {
+        if (owned.length !== equipmentAssignment.length) {
           throw new BadRequestException(
             "The equipment does not belong to the activity's athlete",
           );
@@ -1132,6 +1150,19 @@ export class EventService {
           : {}),
       },
     });
+
+    if (
+      equipmentAssignment &&
+      event.activity?.eventActivityId &&
+      event.athleteId != null
+    ) {
+      await setActivityEquipment(
+        this.prisma,
+        event.athleteId,
+        event.activity.eventActivityId,
+        equipmentAssignment,
+      );
+    }
 
     // One sync per save: two listeners exporting the same workout at once
     // both create it on the device when it was never exported before

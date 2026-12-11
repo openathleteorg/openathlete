@@ -27,6 +27,7 @@ import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
 import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
+import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
@@ -126,6 +127,7 @@ describe('MCP tools (PostgreSQL)', () => {
       new EventBatchService(prisma, abilities, events, bulk),
       new EventSeriesService(prisma, abilities, events, bulk),
       new CycleService(prisma, abilities),
+      new EquipmentService(prisma),
       new MetricService(prisma, abilities),
       new TrainingLoadService(prisma, abilities),
       new TrainingZoneService(prisma, abilities),
@@ -244,6 +246,8 @@ describe('MCP tools (PostgreSQL)', () => {
           'update_training_zone',
           'save_coach_note',
           'send_message',
+          'create_equipment',
+          'set_activity_equipment',
         ].includes(tool.name),
       );
       // ChatGPT's app review requires every tool to say whether it destroys data
@@ -814,6 +818,102 @@ describe('MCP tools (PostgreSQL)', () => {
         where: { eventId: { in: [3001, 3002, 3005] } },
       }),
     ).toBe(3);
+  });
+
+  it('creates equipment, keeps one default per type and sport, and attaches them to an activity', async () => {
+    type EquipmentTool = {
+      equipmentId: number;
+      name: string;
+      type: string;
+      sports: string[];
+      isDefault: boolean;
+      totalDistance: number;
+    };
+    const { call } = await connect(athlete);
+    const chain = data<EquipmentTool>(
+      await call('create_equipment', {
+        name: 'Trainer chain',
+        type: 'CHAIN',
+        sports: ['VIRTUAL_RIDE'],
+        isDefault: true,
+      }),
+    );
+    expect(chain).toMatchObject({
+      name: 'Trainer chain',
+      type: 'CHAIN',
+      sports: ['VIRTUAL_RIDE'],
+      isDefault: true,
+      totalDistance: 0,
+    });
+
+    // A second default chain on the same sport takes the slot…
+    const rival = data<EquipmentTool>(
+      await call('create_equipment', {
+        name: 'Another trainer chain',
+        type: 'CHAIN',
+        sports: ['VIRTUAL_RIDE'],
+        isDefault: true,
+      }),
+    );
+    // …but a default bike leaves the chain default alone: one per type
+    const bike = data<EquipmentTool>(
+      await call('create_equipment', {
+        name: 'Trainer bike',
+        type: 'BIKE',
+        sports: ['VIRTUAL_RIDE'],
+        isDefault: true,
+      }),
+    );
+    const inventory = data<{ equipment: EquipmentTool[] }>(
+      await call('list_equipment', {}),
+    );
+    const byId = new Map(inventory.equipment.map((e) => [e.equipmentId, e]));
+    expect(byId.get(chain.equipmentId)?.isDefault).toBe(false);
+    expect(byId.get(rival.equipmentId)?.isDefault).toBe(true);
+    expect(byId.get(bike.equipmentId)?.isDefault).toBe(true);
+
+    // Attach the bike and the chain to the recorded activity (event 3002)
+    const attached = data<{
+      assigned: { equipmentId: number; name: string; type: string }[];
+    }>(
+      await call('set_activity_equipment', {
+        eventId: 3002,
+        equipmentIds: [bike.equipmentId, rival.equipmentId],
+      }),
+    );
+    expect(attached.assigned).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Trainer bike' }),
+        expect.objectContaining({ name: 'Another trainer chain' }),
+      ]),
+    );
+    // The activity distance now adds up to each of them
+    const after = data<{ equipment: EquipmentTool[] }>(
+      await call('list_equipment', {}),
+    );
+    for (const id of [bike.equipmentId, rival.equipmentId]) {
+      expect(
+        after.equipment.find((e) => e.equipmentId === id)?.totalDistance,
+      ).toBe(10000);
+    }
+
+    // An equipment nobody owns is refused, and only activities carry equipment
+    expect(
+      errorOf(
+        await call('set_activity_equipment', {
+          eventId: 3002,
+          equipmentIds: [99999],
+        }),
+      ),
+    ).toContain('does not belong');
+    expect(
+      errorOf(
+        await call('set_activity_equipment', {
+          eventId: 3001,
+          equipmentIds: [bike.equipmentId],
+        }),
+      ),
+    ).toContain('not an activity');
   });
 
   it('moves, repeats and edits a session and the following ones', async () => {

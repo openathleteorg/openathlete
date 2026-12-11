@@ -856,6 +856,8 @@
   "select_type": "Sélectionnez un type",
   "shoe": "Chaussure",
   "bike": "Vélo",
+  "chain": "Chaîne",
+  "cassette": "Cassette"
   "sports": "Sports",
   "default_equipment": "Équipement par défaut",
   "equipment": "Équipement",

@@ -1,0 +1,41 @@
+-- AlterEnum
+-- This migration adds more than one value to an enum.
+-- With PostgreSQL versions 11 and earlier, this is not possible
+-- in a single migration. This can be worked around by creating
+-- multiple migrations, each migration adding only one value to
+-- the enum.
+
+
+ALTER TYPE "equipment_type" ADD VALUE 'CHAIN';
+ALTER TYPE "equipment_type" ADD VALUE 'CASSETTE';
+
+-- CreateTable
+CREATE TABLE "event_activity_equipment" (
+    "event_activity_equipment_id" SERIAL NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "event_activity_id" INTEGER NOT NULL,
+    "equipment_id" INTEGER NOT NULL,
+
+    CONSTRAINT "event_activity_equipment_pkey" PRIMARY KEY ("event_activity_equipment_id")
+);
+
+-- CreateIndex
+CREATE INDEX "event_activity_equipment_equipment_id_idx" ON "event_activity_equipment"("equipment_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "event_activity_equipment_event_activity_id_equipment_id_key" ON "event_activity_equipment"("event_activity_id", "equipment_id");
+
+-- AddForeignKey
+ALTER TABLE "event_activity_equipment" ADD CONSTRAINT "event_activity_equipment_event_activity_id_fkey" FOREIGN KEY ("event_activity_id") REFERENCES "event_activity"("event_activity_id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "event_activity_equipment" ADD CONSTRAINT "event_activity_equipment_equipment_id_fkey" FOREIGN KEY ("equipment_id") REFERENCES "equipment"("equipment_id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- DataMigration
+-- Copy the legacy single-equipment assignments into the new table so that
+-- activities keep every equipment they already carried after the upgrade.
+INSERT INTO "event_activity_equipment" ("event_activity_id", "equipment_id")
+SELECT "event_activity_id", "equipment_id"
+FROM "event_activity"
+WHERE "equipment_id" IS NOT NULL
+ON CONFLICT DO NOTHING;

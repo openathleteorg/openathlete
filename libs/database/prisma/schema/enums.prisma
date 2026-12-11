@@ -279,6 +279,8 @@ enum AgentBlockStatus {
 enum EquipmentType {
   SHOE
   BIKE
+  CHAIN
+  CASSETTE
 
   @@map("equipment_type")
 }

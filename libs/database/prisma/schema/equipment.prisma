@@ -1,20 +1,22 @@
 // ============================================================================
 // Equipment Models
 // ============================================================================
-// Equipment tracking for athletes (shoes, bikes, etc.) with distance tracking.
+// Equipment tracking for athletes (shoes, bikes, chains, cassettes...) with
+// distance tracking. Activities can carry several equipment at once through
+// EventActivityEquipment.
 // ============================================================================
 
 /// Equipment item.
-/// Represents a piece of equipment (shoe, bike, etc.) used by an athlete.
+/// Represents a piece of equipment (shoe, bike, chain, cassette...) used by an athlete.
 /// Tracks total distance used and can be associated with activities.
 model Equipment {
   // primary key
   equipmentId Int @id @default(autoincrement()) @map("equipment_id")
 
   // fields
-  /// Equipment name (e.g., "Nike Pegasus 40", "Road Bike")
+  /// Equipment name (e.g., "Nike Pegasus 40", "Road Bike", "Shimano 12-speed chain")
   name          String
-  /// Equipment type: SHOE or BIKE
+  /// Equipment type: SHOE, BIKE, CHAIN or CASSETTE
   type          EquipmentType
   /// Total distance used in meters
   totalDistance Float         @default(0) @map("total_distance")
@@ -27,10 +29,36 @@ model Equipment {
   athlete    Athlete         @relation(fields: [athleteId], references: [athleteId])
   athleteId  Int             @map("athlete_id")
   activities EventActivity[]
+  /// Every equipment carried by the athlete's activities (bike, chain,
+  /// cassette...); the legacy event_activity.equipment_id column stays in
+  /// sync with the primary equipment for readers that still use it
+  equipmentAssignments EventActivityEquipment[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("equipment")
+}
+
+/// Equipment assigned to an activity.
+/// An activity can carry several equipment at once (bike, chain, cassette...).
+/// The legacy event_activity.equipment_id column keeps the primary equipment
+/// for backward compatibility and is synchronized by the application.
+model EventActivityEquipment {
+  // primary key
+  eventActivityEquipmentId Int @id @default(autoincrement()) @map("event_activity_equipment_id")
+
+  // fields
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // relationships
+  eventActivity EventActivity @relation(fields: [eventActivityId], references: [eventActivityId], onDelete: Cascade)
+  eventActivityId Int         @map("event_activity_id")
+  equipment Equipment         @relation(fields: [equipmentId], references: [equipmentId], onDelete: Cascade)
+  equipmentId   Int           @map("equipment_id")
+
+  @@unique([eventActivityId, equipmentId])
+  @@index([equipmentId])
+  @@map("event_activity_equipment")
 }

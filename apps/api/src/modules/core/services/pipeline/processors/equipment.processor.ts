@@ -2,12 +2,13 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { setActivityEquipment } from '../../../helpers/equipment-assignment';
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 /**
- * Attaches the athlete's default equipment for the activity's sport, such
- * as the shoes set as default for running, so its distance adds up. An
- * activity that already has equipment keeps it.
+ * Attaches the athlete's default equipment for the activity's sport — the
+ * bike, chain and cassette set as default for that sport — so their distance
+ * adds up. An activity that already has equipment keeps it.
  */
 @Injectable()
 export class EquipmentProcessor implements ActivityProcessor {
@@ -27,7 +28,8 @@ export class EquipmentProcessor implements ActivityProcessor {
     });
     if (!activity?.event.athleteId || activity.equipmentId) return;
 
-    const equipment = await this.prisma.equipment.findFirst({
+    // Every default for the sport is attached (bike + chain + cassette...)
+    const defaults = await this.prisma.equipment.findMany({
       where: {
         athleteId: activity.event.athleteId,
         isDefault: true,
@@ -36,15 +38,23 @@ export class EquipmentProcessor implements ActivityProcessor {
       orderBy: { createdAt: 'asc' },
       select: { equipmentId: true },
     });
-    if (!equipment) return;
+    if (defaults.length === 0) return;
 
-    // Only if still without equipment: the athlete may have chosen one meanwhile
-    await this.prisma.eventActivity.updateMany({
-      where: { eventActivityId: ctx.eventActivityId, equipmentId: null },
-      data: { equipmentId: equipment.equipmentId },
+    // Only if still without equipment: the athlete may have chosen some meanwhile
+    const existing = await this.prisma.eventActivityEquipment.findFirst({
+      where: { eventActivityId: ctx.eventActivityId },
+      select: { eventActivityEquipmentId: true },
     });
+    if (existing) return;
+
+    await setActivityEquipment(
+      this.prisma,
+      activity.event.athleteId,
+      ctx.eventActivityId,
+      defaults.map((d) => d.equipmentId),
+    );
     this.logger.debug(
-      `Equipment ${equipment.equipmentId} attached to activity ${ctx.eventActivityId}`,
+      `Equipment [${defaults.map((d) => d.equipmentId).join(', ')}] attached to activity ${ctx.eventActivityId}`,
     );
   }
 }
