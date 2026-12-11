@@ -1,3 +1,4 @@
+import { useCustomMetricsQuery } from '@/api/custom-metric';
 import { FeatureGate } from '@/components/supporter-perks/locks';
 import { Switch } from '@/components/ui/switch';
 import { m } from '@/paraglide/messages';
@@ -38,6 +39,22 @@ const ALERT_METRICS = MONITORED_METRIC_TYPES.filter(
 export function AutoAlertsPanel() {
   const { settings, updateSettings } = useCoachDashboardSettings();
   const { autoAlerts } = settings;
+  const { data: customMetrics = [] } = useCustomMetricsQuery();
+  // A neutral measure is a trend: it never alerts, so it has no switch
+  const switches = [
+    ...ALERT_METRICS.map((type) => ({
+      key: type,
+      label: metricTypeLabelMap[type],
+      rule: RULES[type]?.() ?? '',
+    })),
+    ...customMetrics
+      .filter((metric) => !metric.archived && metric.direction !== 'NEUTRAL')
+      .map((metric) => ({
+        key: `custom:${metric.customMetricId}`,
+        label: metric.name,
+        rule: m.coach_auto_rule_custom(),
+      })),
+  ];
 
   const setMetric = (key: string, enabled: boolean) =>
     updateSettings((current) => ({
@@ -72,25 +89,21 @@ export function AutoAlertsPanel() {
         place="coach_auto_alerts"
       >
         <ul className="divide-y rounded-xl border">
-          {ALERT_METRICS.map((type) => {
-            const id = `auto-alert-${type}`;
+          {switches.map(({ key, label, rule }) => {
+            const id = `auto-alert-${key}`;
             return (
               <li
-                key={type}
+                key={key}
                 className="flex min-h-11 items-center justify-between gap-3 px-3 py-2"
               >
                 <label htmlFor={id} className="min-w-0 text-sm">
-                  <span className="block font-medium">
-                    {metricTypeLabelMap[type]}
-                  </span>
-                  <span className="text-muted-foreground block">
-                    {RULES[type]?.()}
-                  </span>
+                  <span className="block font-medium">{label}</span>
+                  <span className="text-muted-foreground block">{rule}</span>
                 </label>
                 <Switch
                   id={id}
-                  checked={autoAlertEnabled(autoAlerts, type)}
-                  onCheckedChange={(checked) => setMetric(type, checked)}
+                  checked={autoAlertEnabled(autoAlerts, key)}
+                  onCheckedChange={(checked) => setMetric(key, checked)}
                 />
               </li>
             );

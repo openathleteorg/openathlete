@@ -73,6 +73,7 @@ export const readinessDtoSchema = z.object({
       kind: readinessSignalSchema.shape.kind,
       metricType: z.string().optional(),
       customMetricId: z.number().optional(),
+      label: z.string().optional(),
       have: z.number(),
       need: z.number(),
     }),

@@ -245,6 +245,17 @@ export const routes = {
     load: '/statistics/load',
   },
   yearReview: '/year-review',
+  customMetric: {
+    list: '/coach/custom-metrics',
+    one: (customMetricId: number) => `/coach/custom-metrics/${customMetricId}`,
+    value: (customMetricId: number, athleteId: number) =>
+      `/coach/custom-metrics/${customMetricId}/athletes/${athleteId}/values`,
+    own: '/athlete/custom-metrics',
+    ownValue: (customMetricId: number) =>
+      `/athlete/custom-metrics/${customMetricId}/values`,
+    ownValueOn: (customMetricId: number, date: string) =>
+      `/athlete/custom-metrics/${customMetricId}/values/${date}`,
+  },
   coach: {
     dashboard: (start?: string, end?: string, compare?: boolean) => {
       const params = new URLSearchParams();

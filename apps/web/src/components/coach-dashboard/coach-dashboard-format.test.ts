@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { alertText, formTone, signalDetail } from './coach-dashboard-format';
+import {
+  alertText,
+  columnLabel,
+  formTone,
+  formatCustomValue,
+  signalDetail,
+} from './coach-dashboard-format';
 
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy(
@@ -94,5 +100,21 @@ describe('readiness signals', () => {
         since: '2026-12-08',
       }),
     ).toContain('coach_alert_baseline_above');
+  });
+});
+
+describe('custom measures', () => {
+  it('names a custom column after the measure', () => {
+    expect(columnLabel('custom:4', { name: 'CMJ' })).toBe('CMJ');
+  });
+
+  it('formats a value with the decimals and unit of the measure', () => {
+    expect(formatCustomValue(41.25, { decimals: 1, unit: 'cm' }, 'en')).toBe(
+      '41.3 cm',
+    );
+    expect(formatCustomValue(3, { decimals: 0, unit: '' }, 'fr')).toBe('3');
+    expect(formatCustomValue(4.1, { decimals: 2, unit: 's' }, 'fr')).toBe(
+      '4,10 s',
+    );
   });
 });

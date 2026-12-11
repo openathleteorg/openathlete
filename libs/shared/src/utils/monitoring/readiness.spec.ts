@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { customMetricProfile } from '../../types/dtos/core/custom-metric.dto';
 import { METRIC_TYPE } from '../../types/misc/core/metric-type.enum';
 import { MetricPoint, addDays } from './baseline';
 import { METRIC_PROFILES } from './metric-profile';
@@ -42,6 +43,34 @@ describe('assessReadiness', () => {
     expect(result.level).toBe('unknown');
     expect(result.building).toEqual([
       { kind: 'hr_rest', metricType: 'HR_REST', have: 13, need: 21 },
+    ]);
+  });
+
+  it('waits for no norm of a measure that never alerts', () => {
+    // One test a month ago, one today: one value of the three a norm needs
+    const twoTests = (value: number) => [
+      { day: addDays(TODAY, -30), value },
+      { day: TODAY, value },
+    ];
+    const result = assessReadiness({
+      today: TODAY,
+      metrics: [
+        {
+          key: customMetricKey(3),
+          label: 'Skinfolds',
+          profile: customMetricProfile({ direction: 'NEUTRAL', decimals: 1 }),
+          series: twoTests(60),
+        },
+        {
+          key: customMetricKey(4),
+          label: 'CMJ',
+          profile: customMetricProfile({ direction: 'UP', decimals: 1 }),
+          series: twoTests(40),
+        },
+      ],
+    });
+    expect(result.building).toEqual([
+      { kind: 'custom', customMetricId: 4, label: 'CMJ', have: 1, need: 3 },
     ]);
   });
 

@@ -3,6 +3,7 @@ import {
   hasOwnUnit,
 } from '@/components/metrics/metric-stats';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getMetricUnit } from '@/utils/metric-unit';
 import { Units, unitsFor } from '@/utils/units';
@@ -101,7 +102,11 @@ export function formatMeters(
 }
 
 /** The title of a dashboard column */
-export function columnLabel(column: CoachDashboardColumn): string {
+export function columnLabel(
+  column: CoachDashboardColumn,
+  custom?: { name: string },
+): string {
+  if (custom) return custom.name;
   switch (column) {
     case 'sessions':
       return m.coach_column_sessions();
@@ -190,7 +195,8 @@ export function signalValueFormatter(
     : signal.unit === '/10'
       ? signal.unit
       : signal.unit && ` ${signal.unit}`;
-  return (value) => `${Number(value.toFixed(1))}${unit}`;
+  return (value) =>
+    `${value.toLocaleString(getLocale(), { maximumFractionDigits: 1 })}${unit}`;
 }
 
 /** The value against the norm, or what the signal counts */
@@ -228,3 +234,14 @@ export const activeSignals = (readiness: ReadinessDto) =>
 
 export const firstName = (row: CoachDashboardAthleteRowDto) =>
   row.firstName?.trim() || row.lastName?.trim() || row.email || '';
+
+/** A custom measure's value, with its own decimals, in the app's language */
+export const formatCustomValue = (
+  value: number,
+  { decimals, unit }: { decimals: number; unit: string },
+  locale: string,
+) =>
+  `${value.toLocaleString(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })}${unit ? ` ${unit}` : ''}`;

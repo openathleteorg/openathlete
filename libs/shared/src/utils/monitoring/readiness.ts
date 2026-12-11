@@ -55,6 +55,8 @@ export interface ReadinessBuilding {
   kind: ReadinessSignalKind;
   metricType?: string;
   customMetricId?: number;
+  /** The coach's name for a custom measure */
+  label?: string;
   have: number;
   need: number;
 }
@@ -151,7 +153,16 @@ export function assessReadiness(inputs: ReadinessInputs): ReadinessResult {
       '';
     if (result.status === 'none') continue;
     if (result.status === 'building') {
-      building.push({ kind, ...ids, have: result.have, need: result.need });
+      // Only a metric that can alert has a norm worth waiting for
+      if (profile.alerts !== false) {
+        building.push({
+          kind,
+          ...ids,
+          ...(metric.label !== undefined && { label: metric.label }),
+          have: result.have,
+          need: result.need,
+        });
+      }
       if (result.level === 'alert') {
         readSomething = true;
         signals.push({

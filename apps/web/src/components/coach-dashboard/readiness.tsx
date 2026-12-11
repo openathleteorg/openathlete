@@ -38,7 +38,6 @@ import {
   MessageThread,
   ReadinessDto,
   ReadinessSignalDto,
-  metricProfile,
 } from '@openathlete/shared';
 
 import { MONITORING_METHOD_URL } from './auto-alerts-panel';
@@ -258,11 +257,8 @@ export function ReadinessDetails({
     (signal) => signal.level !== 'usual',
   );
   const usual = readiness.signals.filter((signal) => signal.level === 'usual');
-  // A norm still building matters only for a metric that can alert
-  const building = readiness.building.filter(
-    (entry) =>
-      !entry.metricType || metricProfile(entry.metricType)?.alerts !== false,
-  );
+  // Only metrics that can alert: the API leaves out the others
+  const { building } = readiness;
   const canWrite = !!row.userId && !row.demo;
   const source = readiness.latestSource
     ? connectorProviderLabelMap[readiness.latestSource as ConnectorProvider]

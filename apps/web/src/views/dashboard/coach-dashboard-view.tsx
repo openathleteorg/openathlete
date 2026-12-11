@@ -1,4 +1,5 @@
 import { useCoachDashboardQuery } from '@/api/coach';
+import { useCustomMetricsQuery } from '@/api/custom-metric';
 import { useSupporterBadges } from '@/api/subscription';
 import {
   GroupFilterOption,
@@ -18,6 +19,7 @@ import {
   readinessLevelLabel,
 } from '@/components/coach-dashboard/coach-dashboard-format';
 import { CompareAthletesDialog } from '@/components/coach-dashboard/compare-athletes-dialog';
+import { CustomMetricsDialog } from '@/components/coach-dashboard/custom-metrics-dialog';
 import {
   ReadinessLevel,
   readinessLevelOf,
@@ -77,6 +79,7 @@ import {
   Eye,
   MessageCircle,
   NotebookPen,
+  Ruler,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -86,6 +89,7 @@ import {
   COACH_DASHBOARD_COLUMNS,
   CoachDashboardAthleteRowDto,
   CoachDashboardColumn,
+  CustomMetricDto,
   Feature,
 } from '@openathlete/shared';
 
@@ -436,6 +440,7 @@ export function CoachDashboardView() {
   const columnsTool = useFeature(Feature.COACH_COLUMNS);
   const compareTool = useFeature(Feature.COACH_COMPARE);
   const readinessTool = useFeature(Feature.COACH_READINESS);
+  const customTool = useFeature(Feature.CUSTOM_METRICS);
   const paywall = useFeaturePaywall();
   const { data, isLoading } = useCoachDashboardQuery(
     start,
@@ -446,9 +451,19 @@ export function CoachDashboardView() {
   const { settings, updateSettings } = useCoachDashboardSettings();
   // Kept in the order of the full list, whatever the order of the clicks
   // Hidden where the tool is not sold: no column, no lock
-  const offeredColumns = COACH_DASHBOARD_COLUMNS.filter(
-    (column) => column !== 'readiness' || !readinessTool.hidden,
+  const { data: customMetrics = [] } = useCustomMetricsQuery();
+  // The coach's measures follow the built-in columns; archived ones leave
+  const customColumns = new Map<CoachDashboardColumn, CustomMetricDto>(
+    customMetrics
+      .filter((metric) => !metric.archived)
+      .map((metric) => [`custom:${metric.customMetricId}`, metric]),
   );
+  const offeredColumns: CoachDashboardColumn[] = [
+    ...COACH_DASHBOARD_COLUMNS.filter(
+      (column) => column !== 'readiness' || !readinessTool.hidden,
+    ),
+    ...customColumns.keys(),
+  ];
   const columns = offeredColumns.filter((column) =>
     settings.columns.includes(column),
   );
@@ -469,6 +484,7 @@ export function CoachDashboardView() {
     });
   const [comparing, setComparing] = useState(false);
   const [editingThresholds, setEditingThresholds] = useState(false);
+  const [editingMeasures, setEditingMeasures] = useState(false);
   const groupOptions = useGroupFilterOptions();
   const [groupFilter, setGroupFilter] = useState('all');
   // A tapped alert notification opens that athlete's state of the day
@@ -563,7 +579,7 @@ export function CoachDashboardView() {
                       }
                       data-locked-column={column}
                     >
-                      {columnLabel(column)}
+                      {columnLabel(column, customColumns.get(column))}
                       <ButtonLock />
                     </button>
                   ) : (
@@ -575,7 +591,7 @@ export function CoachDashboardView() {
                         checked={settings.columns.includes(column)}
                         onCheckedChange={() => toggleColumn(column)}
                       />
-                      {columnLabel(column)}
+                      {columnLabel(column, customColumns.get(column))}
                     </label>
                   ),
                 )}
@@ -590,6 +606,16 @@ export function CoachDashboardView() {
             <Bell className="h-4 w-4" />
             {m.coach_thresholds_button()}
           </Button>
+          {!customTool.hidden && (
+            <Button
+              variant="outline"
+              onClick={() => setEditingMeasures(true)}
+              data-custom-metrics-button
+            >
+              <Ruler className="h-4 w-4" />
+              {m.custom_metrics_button()}
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <Link to={getPath(['dashboard', 'notes'])}>
               <NotebookPen className="h-4 w-4" />
@@ -677,6 +703,10 @@ export function CoachDashboardView() {
           </Dialog>
         );
       })()}
+      <CustomMetricsDialog
+        open={editingMeasures}
+        onClose={() => setEditingMeasures(false)}
+      />
       <ThresholdsDialog
         open={editingThresholds}
         onClose={() => setEditingThresholds(false)}
@@ -755,7 +785,7 @@ export function CoachDashboardView() {
                       className="px-2 py-3 font-medium"
                       data-coach-column={column}
                     >
-                      {columnLabel(column)}
+                      {columnLabel(column, customColumns.get(column))}
                     </th>
                   ))}
                   <th className="px-2 py-3 font-medium sr-only">
@@ -791,7 +821,11 @@ export function CoachDashboardView() {
                     </td>
                     {columns.map((column) => (
                       <td key={column} className="px-2 py-3">
-                        <ColumnCell column={column} row={row} />
+                        <ColumnCell
+                          column={column}
+                          row={row}
+                          custom={customColumns.get(column)}
+                        />
                       </td>
                     ))}
                     <td className="px-2 py-3">
@@ -834,9 +868,13 @@ export function CoachDashboardView() {
                       .map((column) => (
                         <div key={column}>
                           <div className="text-xs text-muted-foreground">
-                            {columnLabel(column)}
+                            {columnLabel(column, customColumns.get(column))}
                           </div>
-                          <ColumnCell column={column} row={row} />
+                          <ColumnCell
+                            column={column}
+                            row={row}
+                            custom={customColumns.get(column)}
+                          />
                         </div>
                       ))}
                   </div>

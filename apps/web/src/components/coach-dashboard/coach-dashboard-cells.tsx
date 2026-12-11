@@ -17,12 +17,14 @@ import { Link } from 'react-router-dom';
 import {
   CoachDashboardAthleteRowDto,
   CoachDashboardColumn,
+  CustomMetricDto,
   METRIC_TYPE,
 } from '@openathlete/shared';
 
 import {
   formTone,
   formToneClass,
+  formatCustomValue,
   formatMeters,
   formatSeconds,
 } from './coach-dashboard-format';
@@ -139,9 +141,12 @@ export function Delta({
 export function ColumnCell({
   column,
   row,
+  custom,
 }: {
   column: CoachDashboardColumn;
   row: Row;
+  /** The coach's measure, for a custom:<id> column */
+  custom?: CustomMetricDto;
 }) {
   const units = useUnits();
   const formatDist = (meters: number) => formatMeters(meters, units);
@@ -209,6 +214,16 @@ export function ColumnCell({
     case 'readiness':
       return <ReadinessCell row={row} />;
     default: {
+      if (custom) {
+        const value = row.customMetrics[column];
+        return value ? (
+          <span className="tabular-nums" title={value.date}>
+            {formatCustomValue(value.value, custom, getLocale())}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">–</span>
+        );
+      }
       const type = column as METRIC_TYPE;
       const reading = row.metrics[type];
       if (!reading) return <span className="text-muted-foreground">–</span>;
