@@ -161,6 +161,10 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       coach_notebook: 1,
       stored_file: 1,
       world_badge: 1,
+      // The coach's club and session, without the notice about the athlete
+      club: 1,
+      club_member: 1,
+      club_session: 1,
       // The coach's library import and its template's item
       migration_import: 1,
       migration_item: 1,
