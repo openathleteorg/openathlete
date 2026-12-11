@@ -3,7 +3,7 @@ import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { ZoomOut } from 'lucide-react';
-import { PointerEvent, ReactNode, useMemo, useRef, useState } from 'react';
+import { PointerEvent, useMemo, useRef, useState } from 'react';
 import {
   Line,
   LineChart,
@@ -18,19 +18,18 @@ import {
   ActivityStream,
   SPORT_TYPE,
   TRAINING_ZONE_TYPE,
-  formatSpeed,
-  formatSpeedUnit,
-  getSportConfig,
 } from '@openathlete/shared';
 
 import { useActivityDetailsSelection } from '../event-details/activity-details-selection-context';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ChartContainer } from '../ui/chart';
+import { AxisTicks } from './axis-ticks';
 import { formatAxisValue } from './format';
 import { SelectionStats } from './selection-stats';
-import { XAxisKind, indexRange, xSeries } from './stream-range';
-import { ChartRow, TrackKey, buildChartRows, cadenceFactor } from './tracks';
+import { XAxisKind, indexRange, xAtClientX, xSeries } from './stream-range';
+import { useTrackFormat } from './track-format';
+import { ChartRow, TrackKey, buildChartRows } from './tracks';
 import { useHiddenTracks } from './use-hidden-tracks';
 
 const TRACK_COLORS: Record<TrackKey, string> = {
@@ -81,8 +80,7 @@ export function ActivityStreamsChart({
   onHover,
 }: P) {
   const units = useUnits();
-  const config = getSportConfig(sport);
-  const speedUnit = units.speedUnit(config.speedUnit);
+  const { label: trackLabel, format: formatTrack } = useTrackFormat(sport);
   const { domain, setDomain, reset, fullDomain, xAxis, setXAxis } =
     useActivityDetailsSelection();
   const { hidden, toggle } = useHiddenTracks(sport);
@@ -129,15 +127,8 @@ export function ActivityStreamsChart({
 
   const hoverRow = hoverX === undefined ? undefined : rowAt(rows, hoverX);
 
-  const xAtPointer = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = plotRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return undefined;
-    const share = Math.min(
-      1,
-      Math.max(0, (event.clientX - rect.left) / rect.width),
-    );
-    return view[0] + share * (view[1] - view[0]);
-  };
+  const xAtPointer = (event: PointerEvent<HTMLDivElement>) =>
+    xAtClientX(event.clientX, plotRef.current?.getBoundingClientRect(), view);
 
   const hoverAt = (x: number | undefined) => {
     setHoverX(x);
@@ -145,48 +136,7 @@ export function ActivityStreamsChart({
     onHover?.(row ? { index: row.index, time: row.time } : undefined);
   };
 
-  const formatTrack = (track: TrackKey, value: number): ReactNode => {
-    switch (track) {
-      case 'speed':
-      case 'gap':
-        return `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
-      case 'power':
-        return `${Math.round(value)} ${m.watts()}`;
-      case 'heartrate':
-        return `${Math.round(value)} ${m.bpm()}`;
-      case 'altitude':
-        return `${units.elevation(value)} ${units.elevationLabel}`;
-      case 'cadence':
-        return `${Math.round(value)} ${cadenceFactor(sport) === 2 ? m.ppm() : m.rpm()}`;
-      case 'temperature':
-        return units.formatTemp(value);
-    }
-  };
-
-  const trackLabel = (track: TrackKey): string => {
-    switch (track) {
-      case 'speed':
-        return config.speedLabel === 'pace' ? m.pace() : m.speed();
-      case 'gap':
-        return m.gap();
-      case 'power':
-        return m.power();
-      case 'heartrate':
-        return m.heart_rate();
-      case 'altitude':
-        return m.altitude();
-      case 'cadence':
-        return m.cadence();
-      case 'temperature':
-        return m.temperature();
-    }
-  };
-
   if (!rows.length || !tracks.length) return null;
-
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(
-    (share) => view[0] + share * (view[1] - view[0]),
-  );
 
   return (
     <Card className="col-span-2" data-activity-streams-chart>
@@ -426,26 +376,10 @@ export function ActivityStreamsChart({
               </div>
             );
           })}
-          <div className="relative mt-1 h-4 text-[11px] tabular-nums text-muted-foreground">
-            {ticks.map((tick, i) => (
-              <span
-                key={i}
-                className={cn(
-                  'absolute top-0',
-                  i === 0 && 'left-0',
-                  i === ticks.length - 1 && 'right-0',
-                  i > 0 && i < ticks.length - 1 && '-translate-x-1/2',
-                )}
-                style={
-                  i > 0 && i < ticks.length - 1
-                    ? { left: `${(i / (ticks.length - 1)) * 100}%` }
-                    : undefined
-                }
-              >
-                {formatAxisValue(tick, xAxis, units)}
-              </span>
-            ))}
-          </div>
+          <AxisTicks
+            view={view}
+            format={(value) => formatAxisValue(value, xAxis, units)}
+          />
         </div>
       </CardContent>
     </Card>
