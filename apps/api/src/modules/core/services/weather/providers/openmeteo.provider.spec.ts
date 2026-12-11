@@ -155,6 +155,35 @@ it('sends forecast and archive requests to OPEN_METEO_BASE_URL when set', async 
   ]);
 });
 
+it('sends archive requests to OPEN_METEO_ARCHIVE_BASE_URL when set', async () => {
+  fetchMock.mockResolvedValue(answer(200));
+  const custom = provider({
+    OPEN_METEO_BASE_URL: 'http://forecast.local:8080',
+    OPEN_METEO_ARCHIVE_BASE_URL: 'http://archive.local:9090/',
+  });
+  await custom.fetchSamples({ ...onePoint, startDate: new Date() });
+  await custom.fetchSamples(onePoint);
+  const urls = fetchMock.mock.calls.map(([url]: [string]) => new URL(url));
+  expect(urls.map((u) => u.origin + u.pathname)).toEqual([
+    'http://forecast.local:8080/v1/forecast',
+    'http://archive.local:9090/v1/archive',
+  ]);
+});
+
+it('keeps the public forecast host when only the archive is overridden', async () => {
+  fetchMock.mockResolvedValue(answer(200));
+  const custom = provider({
+    OPEN_METEO_ARCHIVE_BASE_URL: 'http://archive.local:9090',
+  });
+  await custom.fetchSamples({ ...onePoint, startDate: new Date() });
+  await custom.fetchSamples(onePoint);
+  const urls = fetchMock.mock.calls.map(([url]: [string]) => new URL(url));
+  expect(urls.map((u) => u.origin + u.pathname)).toEqual([
+    'https://api.open-meteo.com/v1/forecast',
+    'http://archive.local:9090/v1/archive',
+  ]);
+});
+
 it('uses the public Open-Meteo hosts by default', async () => {
   fetchMock.mockResolvedValue(answer(200));
   const standard = provider();
