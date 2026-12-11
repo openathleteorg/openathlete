@@ -707,6 +707,8 @@ export class UserService {
         weeklyTrainingHours: data.weeklyTrainingHours,
         coachTeamSize: data.coachTeamSize,
         coachCurrentTool: data.coachCurrentTool,
+        onboardingPlatform: data.platform,
+        onboardingRoles: data.roles as UserRole[],
         onboardingCompleted: true,
       },
       select: { timeZone: true, email: true, firstName: true },

@@ -20,6 +20,7 @@ import { useAuthContext } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent, isLeavingForOauth } from '@/utils/analytics-events';
+import { onboardingPlatform } from '@/utils/capacitor';
 import { readPendingCoachJoinToken } from '@/utils/coach-join';
 import { migrationPath } from '@/utils/coach-tool';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
@@ -385,13 +386,14 @@ export function OnboardingView() {
       { step: current, role: merged.role, variant: VARIANT },
     );
     setProgress((p) => ({ ...p, answers: merged }));
-    complete.mutate(
-      toCompleteOnboardingDto(merged, {
+    complete.mutate({
+      ...toCompleteOnboardingDto(merged, {
         raceName: merged.raceDistance
           ? RACE_DISTANCE_LABELS[merged.raceDistance]()
           : undefined,
       }),
-    );
+      platform: onboardingPlatform(),
+    });
   };
 
   const importsFirst = isCoach && coachStart(answers) === 'IMPORT';

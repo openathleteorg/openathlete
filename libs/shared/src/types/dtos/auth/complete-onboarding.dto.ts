@@ -24,6 +24,14 @@ export const acquisitionSourceSchema = z.enum(ACQUISITION_SOURCES);
 
 export type AcquisitionSource = z.infer<typeof acquisitionSourceSchema>;
 
+export const ONBOARDING_PLATFORMS = [
+  'WEB',
+  'MOBILE_WEB',
+  'IOS',
+  'ANDROID',
+] as const;
+export type OnboardingPlatform = (typeof ONBOARDING_PLATFORMS)[number];
+
 export const completeOnboardingDtoSchema = z.object({
   roles: z.array(z.enum(['ATHLETE', 'COACH'])).min(1),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
@@ -41,6 +49,8 @@ export const completeOnboardingDtoSchema = z.object({
   coachTeamSize: coachTeamSizeSchema.optional(),
   coachCurrentTool: coachCurrentToolSchema.optional(),
   targetRace: targetRaceSchema.optional(),
+  /** Where it was completed: the coach's first emails suggest a computer */
+  platform: z.enum(ONBOARDING_PLATFORMS).optional(),
 });
 
 export type CompleteOnboardingDto = z.infer<typeof completeOnboardingDtoSchema>;

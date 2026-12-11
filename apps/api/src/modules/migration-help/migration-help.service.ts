@@ -27,8 +27,10 @@ export class MigrationHelpService {
     const to = this.config.get('MIGRATION_HELP_NOTIFY_EMAIL') || undefined;
     if (!to) throw new ServiceUnavailableException('Migration help is off');
 
-    const user = await this.prisma.user.findUniqueOrThrow({
+    // Also ends the offer of help in the coach's getting-started emails
+    const user = await this.prisma.user.update({
       where: { userId },
+      data: { migrationHelpRequestedAt: new Date() },
       select: { email: true, firstName: true },
     });
     // Replying to the email answers the coach

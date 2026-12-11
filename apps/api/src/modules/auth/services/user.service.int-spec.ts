@@ -200,6 +200,7 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
       coachTeamSize: 'FROM_6_TO_20',
       coachCurrentTool: 'TRAININGPEAKS',
       targetRace: { distance: '10K', date: '2027-04-11' },
+      platform: 'MOBILE_WEB',
     });
 
     await expect(
@@ -208,11 +209,19 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await expect(
       prisma.user.findUniqueOrThrow({
         where: { userId },
-        select: { coachTeamSize: true, coachCurrentTool: true },
+        select: {
+          coachTeamSize: true,
+          coachCurrentTool: true,
+          onboardingRoles: true,
+          onboardingPlatform: true,
+        },
       }),
     ).resolves.toEqual({
       coachTeamSize: 'FROM_6_TO_20',
       coachCurrentTool: 'TRAININGPEAKS',
+      // Every account holds both roles; this is what they said they do
+      onboardingRoles: ['COACH'],
+      onboardingPlatform: 'MOBILE_WEB',
     });
     expect(emit).toHaveBeenCalledWith(SendEmailEvent.SLUG, {
       payload: expect.objectContaining({

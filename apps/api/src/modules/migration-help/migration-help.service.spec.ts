@@ -15,7 +15,7 @@ function setup(notifyEmail: string | undefined) {
   const capture = jest.fn();
   const prisma = {
     user: {
-      findUniqueOrThrow: jest
+      update: jest
         .fn()
         .mockResolvedValue({ email: 'coach@example.com', firstName: 'Lea' }),
     },

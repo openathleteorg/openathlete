@@ -92,7 +92,7 @@ import {
   Ruler,
   TableProperties,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import {
@@ -532,6 +532,21 @@ export function CoachDashboardView() {
   const { data: me } = useGetMeQuery();
   const currentTool = me?.coachCurrentTool ?? null;
   const startDialogs = useCoachStartDialogs(currentTool);
+  // The coach's getting-started emails link to the invitation and the help
+  const openParam = searchParams.get('open');
+  const { openInvite, openHelp } = startDialogs;
+  useEffect(() => {
+    if (openParam !== 'invite' && openParam !== 'help') return;
+    if (openParam === 'invite') openInvite();
+    else openHelp();
+    setSearchParams(
+      (params) => {
+        params.delete('open');
+        return params;
+      },
+      { replace: true },
+    );
+  }, [openParam, openInvite, openHelp, setSearchParams]);
   const { data: steps } = useCoachGettingStartedQuery({ enabled: !isLoading });
   // Stays until every step is done, then leaves for good
   const checklist = steps && !gettingStartedDone(steps) && (

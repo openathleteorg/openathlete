@@ -41,6 +41,13 @@ model User {
   coachTeamSize               CoachTeamSize?       @map("coach_team_size")
   /// The tool a coach with a team planned with before (optional)
   coachCurrentTool            CoachCurrentTool?    @map("coach_current_tool")
+  /// When the coach asked the instance's team to move their team over
+  migrationHelpRequestedAt    DateTime?            @map("migration_help_requested_at")
+  /// What the user said they do during the onboarding (train, coach or
+  /// both); `roles` holds both for everyone. Empty before December 2026
+  onboardingRoles             UserRole[]           @default([]) @map("onboarding_roles")
+  /// Where the onboarding was completed (optional: older apps say nothing)
+  onboardingPlatform          OnboardingPlatform?  @map("onboarding_platform")
   /// Steps of the coach's getting-started list they chose to skip
   coachSkippedSteps           String[]             @default([]) @map("coach_skipped_steps")
   /// Token of the coach's shareable join link. Created on first request,

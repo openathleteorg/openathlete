@@ -1,4 +1,9 @@
-import type { LifecycleEmailKind } from '@openathlete/database';
+import type {
+  CoachCurrentTool,
+  CoachTeamSize,
+  LifecycleEmailKind,
+  OnboardingPlatform,
+} from '@openathlete/database';
 
 import type { EmailList } from './unsubscribe-token';
 
@@ -32,6 +37,13 @@ const SUPPORTER_ASK_AFTER = 30 * DAY;
 /** The one-time ask keeps away from the yearly letter for this long */
 const SUPPORTER_ASK_AFTER_LETTER = 60 * DAY;
 const SUPPORTER_ASK_MIN_ACTIVITIES = 20;
+/** The coach's getting-started emails: day 1, day 3 and day 7 */
+const COACH_START_AFTER = DAY;
+const COACH_START_UNTIL = 7 * DAY;
+const COACH_INVITE_AFTER_START = 2 * DAY;
+const COACH_INVITE_UNTIL = 14 * DAY;
+const COACH_QUESTION_AFTER_INVITE = 4 * DAY;
+const COACH_QUESTION_UNTIL = 21 * DAY;
 
 export interface LifecycleState {
   now: Date;
@@ -86,7 +98,45 @@ export interface LifecycleState {
    * and for whoever is on neither list.
    */
   supportLetter: { year: string; list: EmailList } | null;
+  /** Has the athlete role: the watch emails are for them */
+  trains: boolean;
+  /** Set for a coach (COACH or BOTH), null otherwise */
+  coach: {
+    /** Athletes linked to them; a demo athlete or an invitation is none */
+    athleteCount: number;
+    teamSize: CoachTeamSize | null;
+    tool: CoachCurrentTool | null;
+    /** Asked the instance's team to move their team over */
+    helpRequested: boolean;
+  } | null;
+  /** Where the onboarding was completed; null for older accounts */
+  platform: OnboardingPlatform | null;
+  /** The instance's team helps coaches move (MIGRATION_HELP_NOTIFY_EMAIL) */
+  migrationHelp: boolean;
   sent: { kind: LifecycleEmailKind; ref: string; sentAt: Date }[];
+}
+
+/** What a coach's getting-started email says, beyond its fixed text */
+export interface CoachEmailOptions {
+  /** Signed up on a phone: planning is easier on a computer */
+  computer: boolean;
+  /** The team offers to do the move with them */
+  help: boolean;
+  /** ...and they have a team: the offer comes first, with their tool */
+  team: boolean;
+}
+
+export function coachEmailOptions(state: LifecycleState): CoachEmailOptions {
+  const help =
+    state.migrationHelp && !!state.coach && !state.coach.helpRequested;
+  return {
+    computer: state.platform !== null && state.platform !== 'WEB',
+    help,
+    team:
+      help &&
+      (state.coach?.teamSize === 'FROM_6_TO_20' ||
+        state.coach?.teamSize === 'OVER_20'),
+  };
 }
 
 export interface NextEmail {
@@ -208,8 +258,41 @@ export function nextLifecycleEmail(state: LifecycleState): NextEmail | null {
   }
 
   if (state.emailTips) {
+    // A coach without athletes: how to start, until the first one joins
+    const coach = state.coach;
+    if (coach && coach.athleteCount === 0) {
+      if (
+        age >= COACH_START_AFTER &&
+        age <= COACH_START_UNTIL &&
+        !wasSent('COACH_START')
+      ) {
+        return { kind: 'COACH_START', ref: '' };
+      }
+      const startAt = sentAt('COACH_START');
+      if (
+        startAt &&
+        now - startAt.getTime() >= COACH_INVITE_AFTER_START &&
+        age <= COACH_INVITE_UNTIL &&
+        !wasSent('COACH_INVITE')
+      ) {
+        return { kind: 'COACH_INVITE', ref: '' };
+      }
+      // It asks for a reply: only where someone reads them
+      const inviteAt = sentAt('COACH_INVITE');
+      if (
+        state.migrationHelp &&
+        inviteAt &&
+        now - inviteAt.getTime() >= COACH_QUESTION_AFTER_INVITE &&
+        age <= COACH_QUESTION_UNTIL &&
+        !wasSent('COACH_QUESTION')
+      ) {
+        return { kind: 'COACH_QUESTION', ref: '' };
+      }
+    }
+
+    // A coach who does not train has no watch to connect
     const neverConnected =
-      state.providers.length === 0 && state.activityCount === 0;
+      state.trains && state.providers.length === 0 && state.activityCount === 0;
     if (neverConnected) {
       if (
         age >= CONNECT_REMINDER_AFTER &&
