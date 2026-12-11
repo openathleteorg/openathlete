@@ -672,6 +672,36 @@ describe('StatisticsService (PostgreSQL)', () => {
     expect(historyDays).toBe(84);
   });
 
+  it('reads load, races and today on the calendar of the athlete', async () => {
+    await prisma.user.update({
+      where: { userId: DELETED_USER_ID },
+      data: { timeZone: 'Pacific/Auckland' },
+    });
+    // Sunday 15 March in Auckland, still Saturday in UTC
+    const race = await activity('race', '2026-03-14T20:00:00Z');
+    await prisma.eventActivity.update({
+      where: { eventId: race.eventId },
+      data: { isRace: true },
+    });
+    await trimp(race.eventId, '2026-03-15', 80);
+    // Monday morning in Auckland, still Sunday in UTC
+    const now = new Date('2026-03-15T20:00:00Z');
+
+    const { races, points } = await service.getLoad(
+      athlete,
+      {
+        athleteId: DELETED_ATHLETE_ID,
+        from: new Date('2026-03-01T00:00:00Z'),
+        to: new Date('2026-03-16T00:00:00Z'),
+        sport: 'RUNNING' as SPORT_TYPE,
+      },
+      now,
+    );
+    expect(races).toEqual(['2026-03-15']);
+    expect(points.find(({ date }) => date === '2026-03-15')?.load).toBe(80);
+    expect(points.at(-1)?.date).toBe('2026-03-16');
+  });
+
   it('never reads the recording of an activity', async () => {
     const queries = jest.spyOn(prisma, '$queryRaw');
     await service.getOverview(athlete, period);

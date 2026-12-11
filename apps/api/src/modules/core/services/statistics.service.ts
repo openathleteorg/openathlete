@@ -690,7 +690,7 @@ export class StatisticsService {
     { athleteId, from, to, sport, group }: GetStatisticsSectionQueryDto,
     now = new Date(),
   ): Promise<StatisticsLoadDto> {
-    await this.assertCanRead(user, athleteId);
+    const timeZone = await this.readableTimeZone(user, athleteId);
     const sportFilter = this.sportFilter(sport, group);
     // Planned sessions have no load by sport: the curve then stops today
     const allSports = !sport && !group;
@@ -705,7 +705,7 @@ export class StatisticsService {
         WHERE c.athlete_id = ${athleteId} AND t.date <= ${to} ${sportFilter}
         GROUP BY 1, 2`,
       this.prisma.$queryRaw<{ date: string }[]>`
-        SELECT DISTINCT (e.start_date::date)::text AS date
+        SELECT DISTINCT ${this.bucketOf('day', timeZone)} AS date
         ${this.activitiesOf(athleteId, from, to, sport, group)}
           AND a.is_race`,
       this.prisma.$queryRaw<{ first: string | null }[]>`
@@ -725,7 +725,8 @@ export class StatisticsService {
     const firstDay = first[0]?.first ?? null;
     const lastDay = toUtcDateKey(to);
     const fromDay = toUtcDateKey(from);
-    const today = toUtcDateKey(now);
+    // Load entries sit on the athlete's local day, so today must too
+    const today = zonedClock(now, timeZone).date;
     const projection =
       !allSports || lastDay < today
         ? []
