@@ -50,7 +50,10 @@ describe('club sessions (PostgreSQL)', () => {
       abilities,
       events,
       new EventBulkService(prisma, abilities, events),
-      { sendPushNotification } as unknown as PushNotificationService,
+      {
+        sendPushNotification,
+        isConfigured: () => true,
+      } as unknown as PushNotificationService,
     );
     clubs = new ClubService(prisma);
   });
@@ -366,6 +369,45 @@ describe('club sessions (PostgreSQL)', () => {
           select: { stateKey: true },
         }),
       ).toEqual([{ stateKey: 'HEARTRATE:threshold' }]);
+    });
+
+    it('tells the owner when the planner is now an athlete', async () => {
+      const { clubId, coach } = await benLacksTempo();
+      const owner = await person('owner');
+      await prisma.clubMember.updateMany({
+        where: { clubId, userId: coach.userId },
+        data: { role: ClubRole.ATHLETE },
+      });
+      await prisma.clubMember.create({
+        data: { clubId, userId: owner.userId, role: ClubRole.OWNER },
+      });
+
+      await sessions.materializeAll();
+
+      expect(skipNotices().map(([push]) => push.userId)).toEqual([
+        owner.userId,
+      ]);
+    });
+
+    it('tells again after a member fixes then loses the same zone', async () => {
+      const { ben } = await benLacksTempo();
+      await sessions.materializeAll();
+      const zone = await heartRateZone(ben.athleteId, 'Tempo');
+      await sessions.materializeAll();
+      expect(await prisma.clubSessionTargetNotice.count()).toBe(0);
+      await prisma.trainingZone.update({
+        where: { trainingZoneId: zone.trainingZoneId },
+        data: { name: 'Threshold' },
+      });
+      const [copy] = await eventsOf(ben.athleteId);
+      await prisma.event.update({
+        where: { eventId: copy.eventId },
+        data: { clubSessionId: null },
+      });
+
+      await sessions.materializeAll();
+
+      expect(skipNotices()).toHaveLength(2);
     });
 
     it('tries again next run when the push does not go out', async () => {

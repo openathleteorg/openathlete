@@ -543,7 +543,7 @@ export class ClubSessionService {
     missing: Map<number, MissingTarget[]>,
     skipped: ReadonlySet<number>,
   ) {
-    if (!this.push) return;
+    if (!this.push?.isConfigured()) return;
     const { clubSessionId } = session;
     const stateOf = new Map(
       [...missing].map(([athleteId, items]) => [
@@ -551,7 +551,7 @@ export class ClubSessionService {
         [...new Set(items.map(missingTargetKey))].sort().join(','),
       ]),
     );
-    // A fixed member, or one who now lacks something else, is told anew
+    // A resolved target must be eligible for a new notice if it goes missing again.
     const stale = (
       await this.prisma.clubSessionTargetNotice.findMany({
         where: { clubSessionId },
@@ -562,15 +562,7 @@ export class ClubSessionService {
         },
       })
     ).filter((row) => stateOf.get(row.athleteId) !== row.stateKey);
-    if (stale.length) {
-      await this.prisma.clubSessionTargetNotice.deleteMany({
-        where: {
-          clubSessionTargetNoticeId: {
-            in: stale.map((row) => row.clubSessionTargetNoticeId),
-          },
-        },
-      });
-    }
+    await this.deleteNotices(stale);
     if (!skipped.size) return;
 
     const fresh = await this.prisma.clubSessionTargetNotice.createManyAndReturn(
@@ -586,19 +578,34 @@ export class ClubSessionService {
     );
     if (!fresh.length) return;
 
-    const sent = await this.pushSkipped(
-      session,
-      fresh.map((row) => row.athleteId),
-    );
-    if (!sent) {
-      await this.prisma.clubSessionTargetNotice.deleteMany({
-        where: {
-          clubSessionTargetNoticeId: {
-            in: fresh.map((row) => row.clubSessionTargetNoticeId),
-          },
-        },
-      });
+    let sent = false;
+    try {
+      sent = await this.pushSkipped(
+        session,
+        fresh.map((row) => row.athleteId),
+      );
+    } finally {
+      if (!sent) {
+        try {
+          await this.deleteNotices(fresh);
+        } catch {
+          this.logger.error(
+            `Club session ${clubSessionId}: failed to release unsent target notices`,
+          );
+        }
+      }
     }
+  }
+
+  private async deleteNotices(rows: { clubSessionTargetNoticeId: number }[]) {
+    if (!rows.length) return;
+    await this.prisma.clubSessionTargetNotice.deleteMany({
+      where: {
+        clubSessionTargetNoticeId: {
+          in: rows.map((row) => row.clubSessionTargetNoticeId),
+        },
+      },
+    });
   }
 
   /** The coach who planned the session, else the club's owner */
