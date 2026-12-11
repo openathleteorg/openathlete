@@ -1,8 +1,11 @@
 import { z } from 'zod';
 
+import { EVENT_TYPE, SPORT_TYPE } from '@openathlete/shared';
+
 import { formatZoned } from 'src/common/utils/time-zone';
 
 import { ToolError, run } from '../context';
+import { rpeOutOfTen } from '../presenters';
 import { confirmTokenProblem, issueConfirmToken } from './confirm-token';
 import { ToolRegistrar, registerTool } from './deps';
 
@@ -38,6 +41,29 @@ const deleteActivityOutput = z.object({
     .array(z.object({ eventId: z.number(), reason: z.string() }))
     .optional(),
 });
+
+const failures = () =>
+  z.array(z.object({ eventId: z.number(), reason: z.string() }));
+
+const updateActivityOutput = z.object({
+  activity: z.object({
+    eventId: z.number(),
+    name: z.string(),
+    sport: z.string(),
+    rpe: z.number().optional(),
+    description: z.string().nullable(),
+    equipmentId: z.number().nullable(),
+  }),
+});
+
+const setEquipmentOutput = z.object({
+  equipmentId: z.number().nullable(),
+  updated: z.array(z.number()),
+  failed: failures(),
+});
+
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 
 export const registerActivityWriteTools: ToolRegistrar = (
   server,
@@ -175,6 +201,174 @@ export const registerActivityWriteTools: ToolRegistrar = (
           }
         }
         return { status: 'deleted' as const, deleted, failed };
+      }),
+  );
+
+  registerTool(
+    server,
+    'update_activity',
+    {
+      title: 'Edit a recorded activity',
+      description:
+        'Changes the name, sport, perceived effort, notes or gear of a recorded activity. Only the fields given change. Changing the sport queues a recalculation of records and training load. Use update_session for a planned session and set_activity_equipment for several activities at once.',
+      inputSchema: {
+        eventId: z
+          .number()
+          .int()
+          .positive()
+          .describe('Activity id from get_activities'),
+        name: z.string().trim().min(1).max(100).optional(),
+        sport: z.nativeEnum(SPORT_TYPE).optional(),
+        rpe: z
+          .number()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe('Perceived effort, 1 (very easy) to 10 (maximal)'),
+        description: z
+          .string()
+          .max(5000)
+          .optional()
+          .describe(
+            'Activity notes shared with the coach. Pass an empty string to clear them',
+          ),
+        equipmentId: z
+          .number()
+          .int()
+          .positive()
+          .nullable()
+          .optional()
+          .describe('Id from list_equipment, or null to remove gear'),
+      },
+      outputSchema: updateActivityOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ eventId, rpe, ...changes }) =>
+      run(updateActivityOutput, async () => {
+        if (rpe === undefined && !Object.keys(changes).length) {
+          throw new ToolError('Give at least one field to change.');
+        }
+        const activity = await deps.prisma.event.findFirst({
+          where: {
+            eventId,
+            type: 'ACTIVITY',
+            athleteId: { in: ctx.athleteIds },
+          },
+          select: { eventId: true },
+        });
+        if (!activity) {
+          throw new ToolError(
+            'Recorded activity not found. Use update_session for a planned session.',
+          );
+        }
+        const updated = await deps.events.updateEvent(ctx.user, eventId, {
+          type: EVENT_TYPE.ACTIVITY,
+          ...changes,
+          ...(rpe !== undefined && { rpe: rpe / 10 }),
+        });
+        return {
+          activity: {
+            eventId,
+            name: updated.name,
+            sport: updated.sport!,
+            rpe: rpeOutOfTen(updated.rpe),
+            description: updated.description ?? null,
+            equipmentId: updated.equipmentId ?? null,
+          },
+        };
+      }),
+  );
+
+  registerTool(
+    server,
+    'set_activity_equipment',
+    {
+      title: 'Set the gear of activities',
+      description:
+        "Assigns shoes or a bike from list_equipment to recorded activities. Pass equipmentId null to remove gear. Distances follow the reassigned activities. Each activity must belong to the gear's owner. Retry only the failed ids.",
+      inputSchema: {
+        equipmentId: z
+          .number()
+          .int()
+          .positive()
+          .nullable()
+          .describe('Id from list_equipment, or null to detach the gear'),
+        eventIds: z
+          .array(z.number().int().positive())
+          .min(1)
+          .max(100)
+          .describe('Ids of recorded activities (get_activities), at most 100'),
+      },
+      outputSchema: setEquipmentOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ equipmentId, eventIds }) =>
+      run(setEquipmentOutput, async () => {
+        let ownerId: number | undefined;
+        if (equipmentId !== null) {
+          const equipment = await deps.prisma.equipment.findUnique({
+            where: { equipmentId },
+            select: { athleteId: true },
+          });
+          if (!equipment || !ctx.athleteIds.includes(equipment.athleteId)) {
+            throw new ToolError(
+              `Equipment ${equipmentId} not found: list_equipment lists the gear and its ids.`,
+            );
+          }
+          ownerId = equipment.athleteId;
+        }
+        const ids = [...new Set(eventIds)];
+        const activities = new Map(
+          (
+            await deps.prisma.event.findMany({
+              where: {
+                eventId: { in: ids },
+                type: 'ACTIVITY',
+                athleteId: { in: ctx.athleteIds },
+              },
+              select: { eventId: true, athleteId: true },
+            })
+          ).map((event) => [event.eventId, event.athleteId]),
+        );
+        const updated: number[] = [];
+        const failed: { eventId: number; reason: string }[] = [];
+        for (const eventId of ids) {
+          const athleteId = activities.get(eventId);
+          if (athleteId === undefined) {
+            failed.push({
+              eventId,
+              reason: 'Not found, or not a recorded activity you can reach',
+            });
+            continue;
+          }
+          if (ownerId !== undefined && athleteId !== ownerId) {
+            failed.push({
+              eventId,
+              reason: "An activity of another athlete than the gear's owner",
+            });
+            continue;
+          }
+          try {
+            await deps.events.updateEvent(ctx.user, eventId, {
+              type: EVENT_TYPE.ACTIVITY,
+              equipmentId,
+            });
+            updated.push(eventId);
+          } catch (error) {
+            failed.push({ eventId, reason: errorMessage(error) });
+          }
+        }
+        return { equipmentId, updated, failed };
       }),
   );
 };
