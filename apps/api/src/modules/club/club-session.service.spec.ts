@@ -7,6 +7,7 @@ import { ClubSessionService } from './club-session.service';
 const CLUB = 7;
 const ANNA = 2;
 const BEN = 3;
+const COACH = 1;
 
 const steps = [
   {
@@ -54,6 +55,9 @@ function fakePrisma() {
   return {
     clubMember: {
       findUnique: jest.fn(async () => ({ role: 'OWNER' })),
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ userId: COACH, user: { language: 'FR' } }),
       findMany: jest.fn(async () =>
         [ANNA, BEN].map((athleteId) => ({
           userId: athleteId * 10,
@@ -69,10 +73,12 @@ function fakePrisma() {
       create: jest.fn(),
       update: jest.fn(),
       findFirst: jest.fn(async () => ({ clubSessionId: 9 })),
+      findMany: jest.fn(async () => [{ clubSessionId: 9 }]),
       findUnique: jest.fn(async () => ({
         clubSessionId: 9,
         clubId: CLUB,
         groupId: null,
+        createdById: COACH,
         title: 'Track',
         notes: null,
         firstDate: new Date(`${today}T00:00:00Z`),
@@ -109,6 +115,13 @@ function fakePrisma() {
       ),
     },
     athleteMetric: { findMany: jest.fn(async () => []) },
+    clubSessionTargetNotice: {
+      findMany: jest.fn().mockResolvedValue([]),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      createManyAndReturn: jest
+        .fn()
+        .mockResolvedValue([{ clubSessionTargetNoticeId: 42, athleteId: BEN }]),
+    },
     athlete: {
       findMany: jest.fn(async () => [
         { athleteId: BEN, user: { firstName: 'Ben', lastName: 'B' } },
@@ -117,7 +130,10 @@ function fakePrisma() {
   };
 }
 
-const service = (prisma: ReturnType<typeof fakePrisma>) =>
+const service = (
+  prisma: ReturnType<typeof fakePrisma>,
+  push?: { sendPushNotification: jest.Mock },
+) =>
   new ClubSessionService(
     prisma as never,
     {} as never,
@@ -126,7 +142,13 @@ const service = (prisma: ReturnType<typeof fakePrisma>) =>
       computeAndApplyPlannedTrainingLoad: jest.fn(),
     } as never,
     { reload: jest.fn(async () => []), afterChange: jest.fn() } as never,
+    push as never,
   );
+
+const fakePush = () => ({
+  isConfigured: jest.fn(() => true),
+  sendPushNotification: jest.fn(async () => true),
+});
 
 const dto = {
   title: 'Track',
@@ -216,5 +238,74 @@ describe('ClubSessionService', () => {
     );
     expect(prisma.athlete.findMany).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  describe('telling the coach who the hourly run skips', () => {
+    let warn: jest.SpyInstance;
+    beforeEach(() => {
+      warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+    });
+    afterEach(() => warn.mockRestore());
+
+    it('tells the coach in their language, naming who was skipped', async () => {
+      const prisma = fakePrisma();
+      const push = fakePush();
+      const clubSessions = service(prisma, push);
+
+      await clubSessions.materializeAll();
+
+      expect(push.sendPushNotification).toHaveBeenCalledTimes(1);
+      expect(push.sendPushNotification).toHaveBeenCalledWith({
+        userId: COACH,
+        title: 'Club',
+        body: expect.stringMatching(/« Track » .*Ben B/),
+        data: {
+          type: 'club_session_skipped',
+          clubSessionId: '9',
+          clubId: String(CLUB),
+        },
+      });
+    });
+
+    it('skips notice bookkeeping without Firebase', async () => {
+      const prisma = fakePrisma();
+      const push = fakePush();
+      push.isConfigured.mockReturnValue(false);
+
+      await service(prisma, push).materializeAll();
+
+      expect(prisma.clubSessionTargetNotice.findMany).not.toHaveBeenCalled();
+      expect(
+        prisma.clubSessionTargetNotice.createManyAndReturn,
+      ).not.toHaveBeenCalled();
+      expect(push.sendPushNotification).not.toHaveBeenCalled();
+    });
+
+    it('releases the claim when the coach lookup throws', async () => {
+      const prisma = fakePrisma();
+      prisma.clubMember.findFirst.mockRejectedValueOnce(
+        new Error('lookup failed'),
+      );
+
+      await service(prisma, fakePush()).materializeAll();
+
+      expect(prisma.clubSessionTargetNotice.deleteMany).toHaveBeenCalledWith({
+        where: { clubSessionTargetNoticeId: { in: [42] } },
+      });
+    });
+
+    it('stays silent when a coach saves the session', async () => {
+      const prisma = fakePrisma();
+      const push = fakePush();
+
+      await service(prisma, push).materialize(9);
+
+      expect(push.sendPushNotification).not.toHaveBeenCalled();
+      expect(
+        prisma.clubSessionTargetNotice.createManyAndReturn,
+      ).not.toHaveBeenCalled();
+    });
   });
 });

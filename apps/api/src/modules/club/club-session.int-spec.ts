@@ -50,7 +50,10 @@ describe('club sessions (PostgreSQL)', () => {
       abilities,
       events,
       new EventBulkService(prisma, abilities, events),
-      { sendPushNotification } as unknown as PushNotificationService,
+      {
+        sendPushNotification,
+        isConfigured: () => true,
+      } as unknown as PushNotificationService,
     );
     clubs = new ClubService(prisma);
   });
@@ -287,6 +290,137 @@ describe('club sessions (PostgreSQL)', () => {
     expect(sendPushNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: ana.userId }),
     );
+  });
+
+  describe('telling the coach who the hourly run skips', () => {
+    /** Ben joins the Track group without the template's Tempo zone */
+    const benLacksTempo = async () => {
+      const { clubId, coach, ana, ben, groupId } = await setUp();
+      const { eventTemplateId } = await tempoTemplate(clubId, coach);
+      await heartRateZone(ana.athleteId, 'Tempo');
+      const { clubSessionId } = await sessions.create(coach.session, clubId, {
+        ...tempoSession(groupId, eventTemplateId),
+        weekly: true,
+      });
+      await prisma.athleteGroupMember.create({
+        data: { athleteGroupId: groupId, athleteId: ben.athleteId },
+      });
+      sendPushNotification.mockClear();
+      return { clubId, coach, ben, clubSessionId };
+    };
+    const skipNotices = () =>
+      sendPushNotification.mock.calls.filter(
+        ([params]) => params.data?.type === 'club_session_skipped',
+      );
+
+    it('tells the coach once across runs, and remembers it once', async () => {
+      const { clubId, coach, ben, clubSessionId } = await benLacksTempo();
+
+      await sessions.materializeAll();
+      await sessions.materializeAll();
+
+      expect(skipNotices()).toEqual([
+        [
+          {
+            userId: coach.userId,
+            title: 'Club',
+            body: expect.stringContaining('ben Test'),
+            data: {
+              type: 'club_session_skipped',
+              clubSessionId: String(clubSessionId),
+              clubId: String(clubId),
+            },
+          },
+        ],
+      ]);
+      expect(await eventsOf(ben.athleteId)).toEqual([]);
+      const notice = await prisma.clubSessionTargetNotice.findFirstOrThrow();
+      expect(notice).toMatchObject({
+        clubSessionId,
+        athleteId: ben.athleteId,
+        stateKey: 'HEARTRATE:tempo',
+      });
+      await expect(
+        prisma.clubSessionTargetNotice.create({
+          data: {
+            clubSessionId,
+            athleteId: ben.athleteId,
+            stateKey: notice.stateKey,
+          },
+        }),
+      ).rejects.toMatchObject({ code: 'P2002' });
+    });
+
+    it('tells again when what the member lacks changes', async () => {
+      await benLacksTempo();
+      await sessions.materializeAll();
+      await prisma.workoutStepTarget.updateMany({
+        where: {
+          step: { workout: { eventTraining: { event: { athleteId: null } } } },
+        },
+        data: { zoneReference: { type: 'HEARTRATE', name: 'Threshold' } },
+      });
+
+      await sessions.materializeAll();
+
+      expect(skipNotices()).toHaveLength(2);
+      expect(
+        await prisma.clubSessionTargetNotice.findMany({
+          select: { stateKey: true },
+        }),
+      ).toEqual([{ stateKey: 'HEARTRATE:threshold' }]);
+    });
+
+    it('tells the owner when the planner is now an athlete', async () => {
+      const { clubId, coach } = await benLacksTempo();
+      const owner = await person('owner');
+      await prisma.clubMember.updateMany({
+        where: { clubId, userId: coach.userId },
+        data: { role: ClubRole.ATHLETE },
+      });
+      await prisma.clubMember.create({
+        data: { clubId, userId: owner.userId, role: ClubRole.OWNER },
+      });
+
+      await sessions.materializeAll();
+
+      expect(skipNotices().map(([push]) => push.userId)).toEqual([
+        owner.userId,
+      ]);
+    });
+
+    it('tells again after a member fixes then loses the same zone', async () => {
+      const { ben } = await benLacksTempo();
+      await sessions.materializeAll();
+      const zone = await heartRateZone(ben.athleteId, 'Tempo');
+      await sessions.materializeAll();
+      expect(await prisma.clubSessionTargetNotice.count()).toBe(0);
+      await prisma.trainingZone.update({
+        where: { trainingZoneId: zone.trainingZoneId },
+        data: { name: 'Threshold' },
+      });
+      const [copy] = await eventsOf(ben.athleteId);
+      await prisma.event.update({
+        where: { eventId: copy.eventId },
+        data: { clubSessionId: null },
+      });
+
+      await sessions.materializeAll();
+
+      expect(skipNotices()).toHaveLength(2);
+    });
+
+    it('tries again next run when the push does not go out', async () => {
+      await benLacksTempo();
+      sendPushNotification.mockResolvedValueOnce(false);
+
+      await sessions.materializeAll();
+      expect(await prisma.clubSessionTargetNotice.count()).toBe(0);
+      await sessions.materializeAll();
+
+      expect(skipNotices()).toHaveLength(2);
+      expect(await prisma.clubSessionTargetNotice.count()).toBe(1);
+    });
   });
 
   it('falls weekly from its first day, without called-off days', () => {

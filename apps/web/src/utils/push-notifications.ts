@@ -1,4 +1,5 @@
 import { UserAPI } from '@/api/user/user.api';
+import { clubPath } from '@/routes/paths';
 import { PushNotifications } from '@capacitor/push-notifications';
 
 import { PUSH_TOKEN_PATTERN } from '@openathlete/shared';
@@ -186,6 +187,10 @@ export function pushTapPath(
   if (data?.type === 'monitoring_alert' && Number.isInteger(athleteId)) {
     // The dashboard opens that athlete's state of the day
     return `/dashboard/coach?readiness=${athleteId}`;
+  }
+  const clubId = Number(data?.clubId);
+  if (data?.type === 'club_session_skipped' && Number.isInteger(clubId)) {
+    return clubPath(clubId);
   }
   return null;
 }

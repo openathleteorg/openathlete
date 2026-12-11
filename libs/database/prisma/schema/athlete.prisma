@@ -45,6 +45,7 @@ model Athlete {
   monitoringChecks         CoachMonitoringCheck[]
   customMetricValues       CustomMetricValue[]
   metricBatchEntries       MetricBatchEntry[]
+  clubSessionTargetNotices ClubSessionTargetNotice[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

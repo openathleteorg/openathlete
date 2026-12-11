@@ -179,6 +179,13 @@ export const accountFixtureSql = [
   `INSERT INTO agent_message (message_id, role, thread_id, updated_at) VALUES (6101, 'USER', 6001, ${now})`,
   `INSERT INTO agent_message_block (type, "order", content, message_id, updated_at) VALUES ('TEXT', 0, 'hi', 6101, ${now})`,
 
+  // The coach's club session, and the notice that the athlete lacked its
+  // zone: the notice goes, the club and session stay the coach's
+  `INSERT INTO club (club_id, name, updated_at) VALUES (9601, 'Club', ${now})`,
+  `INSERT INTO club_member (club_id, user_id, role, updated_at) VALUES (9601, 1002, 'OWNER', ${now})`,
+  `INSERT INTO club_session (club_session_id, title, first_date, start_time, duration_minutes, time_zone, club_id, created_by_id, updated_at) VALUES (9602, 'Track', '2026-01-06', '19:00', 60, 'UTC', 9601, 1002, ${now})`,
+  `INSERT INTO club_session_target_notice (club_session_id, athlete_id, state_key) VALUES (9602, 2001, 'HEARTRATE:tempo')`,
+
   // World: Sparks, items, badges, segment times, days ridden, goals; the
   // coach keeps a badge
   `INSERT INTO world_wallet (user_id, sparks, lifetime, updated_at) VALUES (1001, 120, 400, ${now})`,

@@ -91,6 +91,8 @@ const NOT_EXPORTED_TABLES = {
   club_invitation: 'invitations to a club, sent to other people',
   club_session:
     "sessions planned for a club's athletes: the club's, not the coach's",
+  club_session_target_notice:
+    'receipts of which skipped members a coach was told about, no content',
   coach_invitation: 'pending invitations, also other people’s data',
   event_template_folder: 'exported with each template, by name',
   mcp_grant:
