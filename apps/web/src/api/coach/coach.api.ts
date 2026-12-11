@@ -4,6 +4,7 @@ import {
   CoachDashboardResponseDto,
   CoachGettingStartedDto,
   DemoAthleteDto,
+  GettingStartedStep,
   MetricThresholdDto,
   MonitoringViewDto,
   SetMetricThresholdsDto,
@@ -36,6 +37,12 @@ export class CoachAPI {
 
   static async getGettingStarted(): Promise<CoachGettingStartedDto> {
     return (await client.get(routes.coach.gettingStarted)).data;
+  }
+
+  static async skipGettingStartedStep(
+    step: GettingStartedStep,
+  ): Promise<CoachGettingStartedDto> {
+    return (await client.post(routes.coach.gettingStartedSkip, { step })).data;
   }
 
   static async addDemoAthlete(): Promise<DemoAthleteDto> {

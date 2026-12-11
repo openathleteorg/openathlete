@@ -177,3 +177,13 @@ export const useCoachGettingStartedQuery = ({
     queryFn: CoachAPI.getGettingStarted,
     enabled,
   });
+
+/** The coach skips a step of their list: it counts as done */
+export const useSkipGettingStartedStepMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: CoachAPI.skipGettingStartedStep,
+    onSuccess: (steps) =>
+      queryClient.setQueryData(coachKeys.gettingStarted, steps),
+  });
+};

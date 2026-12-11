@@ -35,9 +35,11 @@ import {
   MetricThresholdParamsDto,
   MetricThresholdsQueryDto,
   SetMetricThresholdsDto,
+  SkipGettingStartedStepDto,
   metricThresholdParamsSchema,
   metricThresholdsQuerySchema,
   setMetricThresholdsDtoSchema,
+  skipGettingStartedStepSchema,
 } from '@openathlete/shared';
 
 import { RATE_LIMITS } from 'src/common/security/rate-limits';
@@ -78,6 +80,24 @@ export class CoachController {
     @JwtUser() user: AuthUser,
   ): Promise<CoachGettingStartedDto> {
     return this.gettingStarted.get(user.userId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Post('getting-started/skip')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Skip one of the first steps',
+    description:
+      'The coach marks a step of their getting-started list as done without doing it, for example when their athletes have no watch.',
+  })
+  @ApiResponse({ status: 200, description: 'The list, with the step skipped' })
+  skipGettingStartedStep(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(skipGettingStartedStepSchema))
+    body: SkipGettingStartedStepDto,
+  ): Promise<CoachGettingStartedDto> {
+    return this.gettingStarted.skip(user.userId, body.step);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

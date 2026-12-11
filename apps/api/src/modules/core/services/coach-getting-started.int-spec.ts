@@ -1,3 +1,5 @@
+import { gettingStartedStepDone } from '@openathlete/shared';
+
 import {
   COACH_USER_ID,
   DELETED_ATHLETE_ID,
@@ -72,7 +74,18 @@ describe("coach's first steps (PostgreSQL)", () => {
       weekPlanned: false,
       // The fixture holds a finished TrainingPeaks import of theirs
       libraryImported: true,
+      skipped: [],
     });
+  });
+
+  it('counts a skipped step as done, once', async () => {
+    await service.skip(COACH_USER_ID, 'workout');
+    const steps = await service.skip(COACH_USER_ID, 'workout');
+    expect(steps.workoutSent).toBe(false);
+    expect(steps.skipped).toEqual(['workout']);
+    expect(gettingStartedStepDone(steps, 'workout')).toBe(true);
+    // Another coach's list is untouched
+    expect((await service.get(DELETED_USER_ID)).skipped).toEqual([]);
   });
 
   it('sees a week planned once three sessions share a week', async () => {

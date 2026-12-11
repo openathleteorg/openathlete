@@ -4289,6 +4289,9 @@
   "coach_checklist_library_hint": "I tuoi allenamenti tipo e i tuoi piani, dal tuo vecchio strumento.",
   "coach_checklist_plan_action": "Pianifica",
   "coach_checklist_done": "fatto",
+  "coach_checklist_skip": "Salta",
+  "coach_checklist_skip_label": "Salta «{step}»",
+  "coach_checklist_skip_failed": "Non è stato possibile saltare il passaggio. Riprova.",
   "coach_demo_link": "Non ancora pronto? Esplora con un atleta demo",
   "invite_athletes_or_email": "o via email"
 }

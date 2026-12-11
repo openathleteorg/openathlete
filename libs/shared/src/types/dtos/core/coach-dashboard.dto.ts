@@ -202,6 +202,23 @@ export const DEMO_ATHLETE_NOT_ALLOWED = 'DEMO_ATHLETE_NOT_ALLOWED';
 /** Athletes to invite before the first step of the coach's list is done */
 export const GETTING_STARTED_INVITES = 3;
 
+/** The steps of the coach's getting-started list, in order */
+export const GETTING_STARTED_STEPS = [
+  'invites',
+  'workout',
+  'week',
+  'library',
+] as const;
+export const gettingStartedStepSchema = z.enum(GETTING_STARTED_STEPS);
+export type GettingStartedStep = z.infer<typeof gettingStartedStepSchema>;
+
+export const skipGettingStartedStepSchema = z.object({
+  step: gettingStartedStepSchema,
+});
+export type SkipGettingStartedStepDto = z.infer<
+  typeof skipGettingStartedStepSchema
+>;
+
 /** The coach's first steps, shown on the dashboard until all are done */
 export interface CoachGettingStartedDto {
   /** Athletes invited or linked, demo athlete aside */
@@ -212,11 +229,28 @@ export interface CoachGettingStartedDto {
   weekPlanned: boolean;
   /** An import from another platform finished */
   libraryImported: boolean;
+  /** Steps the coach chose to skip: they count as done */
+  skipped: GettingStartedStep[];
 }
 
-/** The four first steps, done or not */
+/** One step, done or skipped */
+export function gettingStartedStepDone(
+  steps: CoachGettingStartedDto,
+  step: GettingStartedStep,
+): boolean {
+  if (steps.skipped.includes(step)) return true;
+  switch (step) {
+    case 'invites':
+      return steps.invited >= GETTING_STARTED_INVITES;
+    case 'workout':
+      return steps.workoutSent;
+    case 'week':
+      return steps.weekPlanned;
+    case 'library':
+      return steps.libraryImported;
+  }
+}
+
+/** The four first steps, done or skipped */
 export const gettingStartedDone = (steps: CoachGettingStartedDto) =>
-  steps.invited >= GETTING_STARTED_INVITES &&
-  steps.workoutSent &&
-  steps.weekPlanned &&
-  steps.libraryImported;
+  GETTING_STARTED_STEPS.every((step) => gettingStartedStepDone(steps, step));

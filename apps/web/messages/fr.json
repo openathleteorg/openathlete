@@ -4289,6 +4289,9 @@
   "coach_checklist_library_hint": "Vos séances types et vos plans, depuis votre ancien outil.",
   "coach_checklist_plan_action": "Planifier",
   "coach_checklist_done": "fait",
+  "coach_checklist_skip": "Passer",
+  "coach_checklist_skip_label": "Passer « {step} »",
+  "coach_checklist_skip_failed": "L'étape n'a pas pu être passée. Réessayez.",
   "coach_demo_link": "Pas encore prêt ? Explorez avec un athlète de démo",
   "invite_athletes_or_email": "ou par email"
 }

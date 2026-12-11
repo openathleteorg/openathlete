@@ -4289,6 +4289,9 @@
   "coach_checklist_library_hint": "Seus treinos modelo e planos, da sua ferramenta anterior.",
   "coach_checklist_plan_action": "Planejar",
   "coach_checklist_done": "feito",
+  "coach_checklist_skip": "Pular",
+  "coach_checklist_skip_label": "Pular “{step}”",
+  "coach_checklist_skip_failed": "Não foi possível pular a etapa. Tente novamente.",
   "coach_demo_link": "Ainda não está pronto? Explore com um atleta de demonstração",
   "invite_athletes_or_email": "ou por e-mail"
 }

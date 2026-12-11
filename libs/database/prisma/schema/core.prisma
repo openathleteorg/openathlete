@@ -41,6 +41,8 @@ model User {
   coachTeamSize               CoachTeamSize?       @map("coach_team_size")
   /// The tool a coach with a team planned with before (optional)
   coachCurrentTool            CoachCurrentTool?    @map("coach_current_tool")
+  /// Steps of the coach's getting-started list they chose to skip
+  coachSkippedSteps           String[]             @default([]) @map("coach_skipped_steps")
   /// Token of the coach's shareable join link. Created on first request,
   /// replaced to revoke the previous link.
   coachJoinToken              String?              @unique @map("coach_join_token")

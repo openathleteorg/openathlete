@@ -4289,6 +4289,9 @@
   "coach_checklist_library_hint": "Tus sesiones tipo y tus planes, desde tu antigua herramienta.",
   "coach_checklist_plan_action": "Planificar",
   "coach_checklist_done": "hecho",
+  "coach_checklist_skip": "Omitir",
+  "coach_checklist_skip_label": "Omitir «{step}»",
+  "coach_checklist_skip_failed": "No se pudo omitir el paso. Inténtalo de nuevo.",
   "coach_demo_link": "¿Aún no estás listo? Explora con un atleta de demostración",
   "invite_athletes_or_email": "o por correo"
 }

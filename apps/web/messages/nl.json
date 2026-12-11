@@ -4289,6 +4289,9 @@
   "coach_checklist_library_hint": "Je trainingen en schema's, uit je vorige tool.",
   "coach_checklist_plan_action": "Plannen",
   "coach_checklist_done": "klaar",
+  "coach_checklist_skip": "Overslaan",
+  "coach_checklist_skip_label": "„{step}” overslaan",
+  "coach_checklist_skip_failed": "De stap kon niet worden overgeslagen. Probeer het opnieuw.",
   "coach_demo_link": "Nog niet klaar? Verken het met een demo-atleet",
   "invite_athletes_or_email": "of per e-mail"
 }

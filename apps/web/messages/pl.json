@@ -4289,6 +4289,9 @@
   "coach_checklist_library_hint": "Twoje szablony i plany, z poprzedniego narzędzia.",
   "coach_checklist_plan_action": "Planuj",
   "coach_checklist_done": "zrobione",
+  "coach_checklist_skip": "Pomiń",
+  "coach_checklist_skip_label": "Pomiń „{step}”",
+  "coach_checklist_skip_failed": "Nie udało się pominąć kroku. Spróbuj ponownie.",
   "coach_demo_link": "Jeszcze nie teraz? Wypróbuj z sportowcem demo",
   "invite_athletes_or_email": "lub e-mailem"
 }

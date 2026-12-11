@@ -51,5 +51,17 @@ test('a new coach starts from the cards and the checklist counts their invitatio
   );
   await expect(checklist.locator('[data-done]')).toHaveCount(0);
 
+  // A coach whose athletes have no watch skips that step: it counts as done
+  await checklist
+    .locator('[data-step="workout"]')
+    .getByRole('button', { name: /^Skip/ })
+    .click();
+  await expect(checklist.locator('[data-done]')).toHaveCount(1);
+  await expect(checklist.locator('[data-step="workout"]')).toHaveAttribute(
+    'data-done',
+  );
+  await page.reload();
+  await expect(checklist.locator('[data-done]')).toHaveCount(1);
+
   expect(problems).toEqual([]);
 });

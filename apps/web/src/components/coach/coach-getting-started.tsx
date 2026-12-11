@@ -1,3 +1,4 @@
+import { useSkipGettingStartedStepMutation } from '@/api/coach';
 import { useInstanceInfoQuery } from '@/api/instance';
 import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages';
@@ -16,11 +17,14 @@ import {
 } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 
 import {
   CoachCurrentTool,
   CoachGettingStartedDto,
   GETTING_STARTED_INVITES,
+  GettingStartedStep,
+  gettingStartedStepDone,
 } from '@openathlete/shared';
 
 function StartCard({
@@ -145,7 +149,7 @@ export function CoachStartCards({
 }
 
 interface Step {
-  key: string;
+  key: GettingStartedStep;
   done: boolean;
   label: string;
   hint: string;
@@ -174,7 +178,7 @@ export function CoachChecklist({
   const items: Step[] = [
     {
       key: 'invites',
-      done: invited >= GETTING_STARTED_INVITES,
+      done: gettingStartedStepDone(steps, 'invites'),
       label: m.coach_checklist_invites({ total: GETTING_STARTED_INVITES }),
       hint: m.coach_checklist_invites_count({
         count: invited,
@@ -185,7 +189,7 @@ export function CoachChecklist({
     },
     {
       key: 'workout',
-      done: steps.workoutSent,
+      done: gettingStartedStepDone(steps, 'workout'),
       label: m.coach_checklist_workout(),
       hint: m.coach_checklist_workout_hint(),
       action: m.coach_checklist_plan_action(),
@@ -193,7 +197,7 @@ export function CoachChecklist({
     },
     {
       key: 'week',
-      done: steps.weekPlanned,
+      done: gettingStartedStepDone(steps, 'week'),
       label: m.coach_checklist_week(),
       hint: m.coach_checklist_week_hint(),
       action: m.coach_checklist_plan_action(),
@@ -201,13 +205,14 @@ export function CoachChecklist({
     },
     {
       key: 'library',
-      done: steps.libraryImported,
+      done: gettingStartedStepDone(steps, 'library'),
       label: m.coach_checklist_library(),
       hint: m.coach_checklist_library_hint(),
       action: m.coach_start_import_action(),
       target: { to: migrationPath(currentTool, 'coach_checklist') },
     },
   ];
+  const skip = useSkipGettingStartedStepMutation();
   const done = items.filter((item) => item.done).length;
   // The next step to take stands out; the others wait their turn
   const next = items.find((item) => !item.done)?.key;
@@ -286,6 +291,26 @@ export function CoachChecklist({
                   <span className="text-xs text-pretty text-muted-foreground">
                     {item.hint}
                   </span>
+                )}
+                {!item.done && (
+                  // Not every coach needs every step: no watch, no old tool
+                  <button
+                    type="button"
+                    className="self-start text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50 max-md:min-h-11"
+                    disabled={skip.isPending}
+                    aria-label={m.coach_checklist_skip_label({
+                      step: item.label,
+                    })}
+                    onClick={() =>
+                      skip.mutate(item.key, {
+                        onError: () =>
+                          toast.error(m.coach_checklist_skip_failed()),
+                      })
+                    }
+                    data-skip-step
+                  >
+                    {m.coach_checklist_skip()}
+                  </button>
                 )}
               </span>
               {!item.done && (

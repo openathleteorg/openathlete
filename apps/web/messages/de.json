@@ -4289,6 +4289,9 @@
   "coach_checklist_library_hint": "Deine Vorlagen und Pläne, aus deinem bisherigen Tool.",
   "coach_checklist_plan_action": "Planen",
   "coach_checklist_done": "erledigt",
+  "coach_checklist_skip": "Überspringen",
+  "coach_checklist_skip_label": "„{step}“ überspringen",
+  "coach_checklist_skip_failed": "Der Schritt konnte nicht übersprungen werden. Versuche es erneut.",
   "coach_demo_link": "Noch nicht so weit? Probier es mit einem Demo-Athleten aus",
   "invite_athletes_or_email": "oder per E-Mail"
 }
