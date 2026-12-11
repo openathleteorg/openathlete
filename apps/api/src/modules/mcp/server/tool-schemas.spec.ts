@@ -71,7 +71,7 @@ describe('MCP tool definitions', () => {
   it('point a health-free client at no tool it lacks', async () => {
     const tools = await listTools(true);
     expect(JSON.stringify(tools)).not.toMatch(
-      /get_messages|get_questionnaire_answers|delete_activity|set_activity_equipment/,
+      /get_messages|get_questionnaire_answers|delete_activity|update_activity|set_activity_equipment/,
     );
   });
 
