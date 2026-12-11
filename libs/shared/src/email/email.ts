@@ -8,6 +8,26 @@ import type {
 import type { CoachSearchRequestDto } from '../types/dtos/core/coach-search.dto';
 import type { MigrationHelpRequestDto } from '../types/dtos/migration/migration-help.dto';
 
+/** An athlete invites someone without an account to coach them */
+export type CoachInvitationNewProps = {
+  athleteName: string;
+  url: string;
+  /** Null without billing: then everything is free and no price is named */
+  pricing?: { freeAthletes: number; monthFromCents: number } | null;
+  /** The team helps coaches move (MIGRATION_HELP_NOTIFY_EMAIL set) */
+  migrationHelp?: boolean;
+  /** The hosted instance, the only one that links to our website */
+  hosted?: boolean;
+};
+
+/** An athlete invites a coach who already has an account */
+export type CoachInvitationExistingProps = {
+  athleteName: string;
+  url: string;
+  /** Athletes a coach follows for free; null without billing */
+  freeAthletes?: number | null;
+};
+
 /** A user's saved language, which their emails are written in. */
 export const emailLanguageSchema = z.enum([
   'FR',
@@ -224,11 +244,11 @@ export const emailLibrary = {
   },
   'coach-invitation-new': {
     defaultSubject: emailSubjects['coach-invitation-new'],
-    props: {} as { athleteName: string; url: string },
+    props: {} as CoachInvitationNewProps,
   },
   'coach-invitation-existing': {
     defaultSubject: emailSubjects['coach-invitation-existing'],
-    props: {} as { athleteName: string; url: string },
+    props: {} as CoachInvitationExistingProps,
   },
   'club-invitation': {
     defaultSubject: emailSubjects['club-invitation'],
