@@ -68,7 +68,7 @@ export const EARLY_ACCESS_DEFAULT_DAYS = 30;
 export const EARLY_ACCESS_CLEANUP_DAYS = 60;
 
 /** The monitoring tools' day on the hosted instance (YYYY-MM-DD, UTC) */
-const MONITORING_RELEASE_DAY = '2026-12-14';
+const MONITORING_RELEASE_DAY = '2026-12-11';
 
 export const FEATURES: Record<Feature, FeatureRule> = {
   // Each period stays readable on its own: only the overlay is a perk, so
