@@ -701,6 +701,11 @@ export class GarminPersonalService {
           leaseUntil: null,
         },
       });
+      // Catch-all after a completed sync: queue the athlete-wide
+      // recalculation. It is idempotent (every entry is overwritten) and the
+      // 60s delay lets the activities imported by the same run join in. The
+      // wellness HR recalculation is queued separately by the metrics import.
+      if (!partial) await this.processing.addTrainingLoadRecalcJob(c.athleteId);
       return result;
     } catch (error) {
       const code =

@@ -5,6 +5,7 @@ import { TrainingLoadCalculationType } from '@openathlete/database';
 
 import { ActivityImportedEvent } from 'src/events';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { QueueService } from 'src/modules/queue/queue.service';
 
 import { TrainingLoadService } from '../modules/core/services/training-load.service';
 
@@ -18,6 +19,7 @@ export class TrainingLoadListener {
   constructor(
     private readonly trainingLoadService: TrainingLoadService,
     private readonly prisma: PrismaService,
+    private readonly queue: QueueService,
   ) {}
 
   /**
@@ -151,8 +153,14 @@ export class TrainingLoadListener {
             );
           }
         } else {
+          // The activity can carry heart rate while the athlete's HR metrics
+          // have not been imported yet (Garmin writes them after the
+          // activities). Queue the athlete-wide recalculation: it retries the
+          // whole TRIMP set once the metrics land, and collapses on the
+          // double job id if several activities hit the same gap.
+          await this.queue.addTrainingLoadRecalcJob(athleteId);
           this.logger.debug(
-            `HR metrics (HR_MAX: ${!!hrMax}, HR_REST: ${!!hrRest}) not available for athlete ${athleteId}, skipping TRIMP calculations`,
+            `HR metrics (HR_MAX: ${!!hrMax}, HR_REST: ${!!hrRest}) not available for athlete ${athleteId}, queued a training-load recalculation instead`,
           );
         }
       }
