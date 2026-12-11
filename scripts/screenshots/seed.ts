@@ -684,6 +684,38 @@ async function seedCamilleMetrics(db: Db, athleteId: number, today: Date) {
 // Roster
 // ---------------------------------------------------------------------------
 
+/**
+ * Julien's own measures: a weekly jump test for the roster (one athlete
+ * jumps lower for two weeks), the urine colour Camille logs herself, and a
+ * monthly skinfold sum that only shows a trend.
+ */
+async function seedCustomMetrics(db: Db, today: Date, coachUserId: number, camille: { userId: number; athleteId: number }, roster: number[]) {
+  const camilleAthleteId = camille.athleteId;
+  const [cmj, urine, skinfolds] = await Promise.all(
+    [
+      { name: 'CMJ', unit: 'cm', direction: 'UP' as const, decimals: 1, template: 'cmj' },
+      { name: 'Couleur des urines', unit: '', direction: 'DOWN' as const, decimals: 0, template: 'urine_color', athleteCanLog: true },
+      { name: 'Somme de 7 plis', unit: 'mm', direction: 'NEUTRAL' as const, decimals: 1, template: 'skinfolds7' },
+    ].map((data) => db.customMetric.create({ data: { ...data, coachUserId, createdAt: addDays(today, -90) } })),
+  );
+  const values: Prisma.CustomMetricValueCreateManyInput[] = [];
+  for (const [index, athleteId] of [camilleAthleteId, ...roster].entries()) {
+    const rng = new Random(hashSeed(`custom-${athleteId}`));
+    const base = rng.normal(38, 4);
+    for (let week = 0; week < 11; week++) {
+      const drop = index === 3 && week < 2 ? 5 : 0;
+      values.push({ customMetricId: cmj.customMetricId, athleteId, date: addDays(today, -1 - week * 7), value: Math.round((rng.normal(base, 0.8) - drop) * 10) / 10, enteredByUserId: coachUserId });
+    }
+    for (let month = 0; month < 3; month++) {
+      values.push({ customMetricId: skinfolds.customMetricId, athleteId, date: addDays(today, -3 - month * 28), value: Math.round(rng.normal(62, 2) * 10) / 10, enteredByUserId: coachUserId });
+    }
+  }
+  for (let i = 0; i < 30; i += 2) {
+    values.push({ customMetricId: urine.customMetricId, athleteId: camilleAthleteId, date: addDays(today, -i), value: i < 2 ? 5 : 2 + (i % 3), enteredByUserId: camille.userId });
+  }
+  await db.customMetricValue.createMany({ data: values });
+}
+
 async function seedRosterAthlete(
   db: Db,
   spec: RosterAthlete,
@@ -1329,6 +1361,8 @@ async function main() {
   for (const [i, spec] of ROSTER.entries()) {
     rosterIds[spec.lastName] = await seedRosterAthlete(db, spec, i, today, coach.user.userId, passwordHash, rosterActivities);
   }
+  await seedCustomMetrics(db, today, coach.user.userId, camille, ROSTER.map((spec) => rosterIds[spec.lastName].athleteId));
+  log('custom measures: CMJ, urine colour, skinfolds');
   await seedQuestionnaires(db, today, coach.user.userId, [
     { athleteId: camille.athleteId, story: true },
     ...['Martin', 'Bernard', 'Rossi', 'Dubois'].map((lastName) => ({ athleteId: rosterIds[lastName].athleteId, story: false })),
