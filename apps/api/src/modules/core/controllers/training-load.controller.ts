@@ -63,7 +63,7 @@ export class TrainingLoadController {
           type: 'string',
           enum: Object.values(TrainingLoadCalculationType),
           description:
-            'Training load calculation method. FOSTER_RPE uses RPE × duration. TRIMP uses exponential HR weighting with gender-specific coefficients.',
+            'Training load calculation method. FOSTER_RPE uses RPE × duration. TRIMP uses exponential HR weighting with gender-specific coefficients. POWER_TSS scores normalized power versus the FTP metric of the sport (requires a power stream or recorded watts).',
           example: 'TRIMP',
         },
       },
@@ -103,6 +103,11 @@ export class TrainingLoadController {
             hrMax: { type: 'number', nullable: true },
             hrRest: { type: 'number', nullable: true },
             hrReserve: { type: 'number', nullable: true },
+            // POWER_TSS metadata
+            normalizedPower: { type: 'number', nullable: true },
+            ftp: { type: 'number', nullable: true },
+            intensityFactor: { type: 'number', nullable: true },
+            method: { type: 'string', nullable: true },
           },
         },
         createdAt: { type: 'string', format: 'date-time' },
@@ -113,7 +118,7 @@ export class TrainingLoadController {
   @ApiResponse({
     status: 400,
     description:
-      'Bad request - missing required data (RPE for FOSTER_RPE, HR metrics/stream for TRIMP)',
+      'Bad request - missing required data (RPE for FOSTER_RPE, HR metrics/stream for TRIMP, power data and an FTP metric for POWER_TSS)',
   })
   @ApiResponse({
     status: 401,

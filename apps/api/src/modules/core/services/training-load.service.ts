@@ -10,6 +10,7 @@ import {
 import {
   Athlete,
   MetricType,
+  SportType,
   TrainingLoadCalculationType,
 } from '@openathlete/database';
 import {
@@ -18,6 +19,7 @@ import {
   CalendarWeekLoadSummary,
   CalendarWellnessMetric,
   CompressedActivityStream,
+  FTP_MODEL_SPORTS,
 } from '@openathlete/shared';
 
 import {
@@ -36,10 +38,13 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { uncompressActivityStream } from '../helpers/activity-stream';
 import {
   HeartRateProfile,
+  TssMethod,
   addUtcDays,
   advanceFitness,
   calculateTrimpFromAverage,
   calculateTrimpFromStream,
+  calculateTssFromAverage,
+  calculateTssFromStream,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
   getUtcWeekStart,
@@ -64,6 +69,10 @@ interface TrainingLoadMetadata {
   hrMax?: number;
   hrRest?: number;
   hrReserve?: number;
+  normalizedPower?: number; // watts the TSS was derived from (POWER_TSS)
+  ftp?: number; // functional threshold power (POWER_TSS)
+  intensityFactor?: number; // normalizedPower / ftp (POWER_TSS)
+  method?: TssMethod; // how the power figure was obtained (POWER_TSS)
   zones?: {
     zone: number;
     duration: number; // seconds
@@ -497,6 +506,58 @@ export class TrainingLoadService {
             hrMax,
             hrRest,
             hrReserve: hrMax - hrRest,
+          },
+        };
+        break;
+      }
+
+      case 'POWER_TSS': {
+        const ftp = await this.getFtp(athlete.athleteId, activity.sport);
+        if (ftp == null) {
+          throw new Error(
+            'An FTP metric is required for POWER_TSS calculation; set your FTP first',
+          );
+        }
+
+        const stream = activity.stream
+          ? uncompressActivityStream(
+              activity.stream as CompressedActivityStream,
+            )
+          : null;
+
+        let tss;
+        if (stream?.watts?.length && stream.time?.length) {
+          tss = calculateTssFromStream(stream, ftp);
+        } else if (activity.weightedAverageWatts && activity.movingTime) {
+          // No power stream: fall back to the provider's weighted (normalized)
+          // average power, which already smooths the effort.
+          tss = calculateTssFromAverage(
+            activity.weightedAverageWatts,
+            activity.movingTime,
+            ftp,
+            'WEIGHTED_AVERAGE',
+          );
+        } else if (activity.averageWatts && activity.movingTime) {
+          // Last resort: raw average power, which underestimates variable efforts.
+          tss = calculateTssFromAverage(
+            activity.averageWatts,
+            activity.movingTime,
+            ftp,
+            'AVERAGE',
+          );
+        } else {
+          throw new Error('Power data not available for this activity');
+        }
+
+        result = {
+          value: tss.value,
+          metadata: {
+            calculationType: 'POWER_TSS',
+            duration: tss.duration,
+            normalizedPower: tss.normalizedPower,
+            ftp: tss.ftp,
+            intensityFactor: tss.intensityFactor,
+            method: tss.method,
           },
         };
         break;
@@ -952,6 +1013,36 @@ export class TrainingLoadService {
       ],
       athlete?.user?.gender,
     );
+  }
+
+  /**
+   * Functional threshold power used to score POWER_TSS, read from the latest
+   * FTP metric of the activity's sport. The sport→metric bucketing reuses the
+   * canonical FTP_MODEL_SPORTS mapping: running sports use FTP_RUNNING and
+   * cycling/graded-road/mountain/virtual-ride use FTP_CYCLING. Sports outside
+   * those buckets (e-bikes, handcycles, swims, …) have no FTP model — their
+   * watts are either motor-assisted or unmodelled — so this returns null and
+   * POWER_TSS is skipped rather than scored against the wrong FTP. Null also
+   * when the athlete has not set an FTP for the relevant bucket.
+   */
+  async getFtp(athleteId: number, sport: SportType): Promise<number | null> {
+    const runningSports: readonly string[] = FTP_MODEL_SPORTS.running;
+    const cyclingSports: readonly string[] = FTP_MODEL_SPORTS.cycling;
+    const metricType = runningSports.includes(sport)
+      ? MetricType.FTP_RUNNING
+      : cyclingSports.includes(sport)
+        ? MetricType.FTP_CYCLING
+        : null;
+    if (!metricType) {
+      return null;
+    }
+
+    const metric = await this.prisma.athleteMetric.findFirst({
+      where: { athleteId, type: metricType },
+      orderBy: { date: 'desc' },
+    });
+
+    return metric?.value ?? null;
   }
 
   /**

@@ -131,6 +131,166 @@ export function calculateTrimpFromAverage(
   };
 }
 
+/**
+ * Normalized Power smooths power over a 30-second moving average (Coggan). The
+ * window is expressed in seconds so it also holds on streams resampled to a
+ * cadence other than 1 Hz.
+ */
+const NORMALIZED_POWER_WINDOW_SECONDS = 30;
+
+export type TssMethod = 'STREAM' | 'WEIGHTED_AVERAGE' | 'AVERAGE';
+
+export interface TssResult {
+  value: number; // Training Stress Score
+  normalizedPower: number; // watts the TSS was derived from
+  ftp: number; // functional threshold power the TSS was scored against
+  intensityFactor: number; // normalizedPower / ftp
+  duration: number; // seconds
+  method: TssMethod;
+}
+
+/**
+ * Normalized Power (NP): the 30-second moving average of power is raised to the
+ * fourth power, averaged over the ride, and the fourth root is taken. It
+ * over-weights high efforts, which is what makes NP a better intensity proxy
+ * than average power. When `time` is supplied the window is trailing and
+ * time-based; otherwise samples are assumed to be ~1 s apart.
+ *
+ * Note: provider power dropouts surface as null/non-finite samples; they are
+ * added to the rolling sum as 0 W rather than skipped, which slightly deflates
+ * NP on dropout-heavy rides. Skipping them would change the window semantics,
+ * so the raw stored value is preserved instead.
+ */
+export function calculateNormalizedPower(
+  watts: number[],
+  time?: number[],
+  windowSeconds: number = NORMALIZED_POWER_WINDOW_SECONDS,
+): number {
+  const sampleCount = watts.length;
+  if (sampleCount === 0) {
+    return 0;
+  }
+
+  let sumOfFourthPowers = 0;
+  let averagedSamples = 0;
+
+  if (time && time.length === sampleCount) {
+    // Trailing, time-based window via a sliding pointer.
+    let windowStart = 0;
+    let windowSum = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      windowSum += watts[i];
+      while (time[i] - time[windowStart] > windowSeconds) {
+        windowSum -= watts[windowStart];
+        windowStart++;
+      }
+      const averaged = windowSum / (i - windowStart + 1);
+      sumOfFourthPowers += averaged ** 4;
+      averagedSamples++;
+    }
+  } else {
+    // Assume ~1 s samples: trailing window of `windowSeconds` samples.
+    const window = Math.min(windowSeconds, sampleCount);
+    let windowSum = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      windowSum += watts[i];
+      if (i >= window) {
+        windowSum -= watts[i - window];
+      }
+      const averaged = windowSum / Math.min(i + 1, window);
+      sumOfFourthPowers += averaged ** 4;
+      averagedSamples++;
+    }
+  }
+
+  if (averagedSamples === 0) {
+    return 0;
+  }
+  return (sumOfFourthPowers / averagedSamples) ** (1 / 4);
+}
+
+/**
+ * Training Stress Score from normalized power, FTP and duration:
+ * TSS = IF² x hours x 100, with IF = NP / FTP. Returns 0 (rather than throwing)
+ * when any input is unusable, so a missing or zero FTP degrades gracefully.
+ */
+export function calculateTss(
+  normalizedPower: number,
+  ftp: number,
+  durationSeconds: number,
+): { value: number; intensityFactor: number } {
+  if (
+    !Number.isFinite(normalizedPower) ||
+    normalizedPower <= 0 ||
+    !Number.isFinite(ftp) ||
+    ftp <= 0 ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
+    return { value: 0, intensityFactor: 0 };
+  }
+  const intensityFactor = normalizedPower / ftp;
+  const hours = durationSeconds / 3600;
+  return { value: intensityFactor ** 2 * hours * 100, intensityFactor };
+}
+
+/**
+ * TSS integrated over a second-by-second power stream. Mirrors
+ * calculateTrimpFromStream: the power stream is the source of truth, recorded
+ * averages are only a fallback.
+ */
+export function calculateTssFromStream(
+  stream: Pick<ActivityStream, 'watts' | 'time'>,
+  ftp: number,
+): TssResult {
+  const { watts, time } = stream;
+  if (!watts || !time || watts.length === 0) {
+    throw new Error('Power or time data not available');
+  }
+  const normalizedPower = calculateNormalizedPower(watts, time);
+  const duration = time[time.length - 1] ?? 0;
+  const { value, intensityFactor } = calculateTss(
+    normalizedPower,
+    ftp,
+    duration,
+  );
+  return {
+    value,
+    normalizedPower,
+    ftp,
+    intensityFactor,
+    duration,
+    method: 'STREAM',
+  };
+}
+
+/**
+ * TSS estimated from a recorded average power, for activities without a power
+ * stream (manual entries, imports without streams). `method` records whether the
+ * figure was the provider's weighted (normalized) average or the raw average, so
+ * the metadata stays honest about its precision.
+ */
+export function calculateTssFromAverage(
+  averagePower: number,
+  durationSeconds: number,
+  ftp: number,
+  method: TssMethod = 'AVERAGE',
+): TssResult {
+  const { value, intensityFactor } = calculateTss(
+    averagePower,
+    ftp,
+    durationSeconds,
+  );
+  return {
+    value,
+    normalizedPower: averagePower,
+    ftp,
+    intensityFactor,
+    duration: durationSeconds,
+    method,
+  };
+}
+
 export interface HeartRateProfile {
   hrMax: number;
   hrRest: number;
