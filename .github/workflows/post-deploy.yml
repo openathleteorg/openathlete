@@ -32,11 +32,13 @@ jobs:
     timeout-minutes: 15
     # One check per target and commit
     concurrency:
-      group: post-deploy-${{ github.event_name == 'repository_dispatch' && 'api' || inputs.target }}-${{ github.event.client_payload.sha || github.sha }}
+      group: post-deploy-${{ github.event_name == 'repository_dispatch' && 'api' || inputs.target }}-${{ github.event.client_payload.sha != 'HEAD' && github.event.client_payload.sha || github.sha }}
       cancel-in-progress: false
+    # The API is an image app: Coolify knows no commit and Constellation
+    # sends "HEAD", so the branch's head stands in for it
     env:
       TARGET: ${{ github.event_name == 'repository_dispatch' && 'api' || inputs.target }}
-      SHA: ${{ github.event.client_payload.sha || github.sha }}
+      SHA: ${{ github.event.client_payload.sha != 'HEAD' && github.event.client_payload.sha || github.sha }}
     steps:
       # Without the smoke account, the suite would fail at sign-in and report a
       # broken production: it does not run at all.
