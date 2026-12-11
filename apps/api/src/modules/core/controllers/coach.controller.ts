@@ -28,6 +28,7 @@ import { Throttle } from '@nestjs/throttler';
 
 import { InvitationStatus } from '@openathlete/database';
 import {
+  CoachGettingStartedDto,
   DemoAthleteDto,
   Feature,
   MetricThresholdDto,
@@ -46,6 +47,7 @@ import { CoachInvitationService } from 'src/modules/auth/services/coach-invitati
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { AthleteCalendarExportService } from '../services/athlete-calendar-export.service';
+import { CoachGettingStartedService } from '../services/coach-getting-started.service';
 import { CoachService } from '../services/coach.service';
 import { DemoAthleteService } from '../services/demo-athlete.service';
 import { MetricThresholdService } from '../services/metric-threshold.service';
@@ -60,7 +62,23 @@ export class CoachController {
     private readonly features: FeatureAccessService,
     private readonly calendarExport: AthleteCalendarExportService,
     private readonly demoAthletes: DemoAthleteService,
+    private readonly gettingStarted: CoachGettingStartedService,
   ) {}
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('getting-started')
+  @ApiOperation({
+    summary: "The coach's first steps",
+    description:
+      'Athletes invited or linked (the demo athlete aside), and whether a session the coach planned reached a watch, a week was planned for one athlete (three sessions or more) and an import from another platform finished. The dashboard lists them until all are done.',
+  })
+  @ApiResponse({ status: 200, description: 'Where the coach stands' })
+  getGettingStarted(
+    @JwtUser() user: AuthUser,
+  ): Promise<CoachGettingStartedDto> {
+    return this.gettingStarted.get(user.userId);
+  }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()

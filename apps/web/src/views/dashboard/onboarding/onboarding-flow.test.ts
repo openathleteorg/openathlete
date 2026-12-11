@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { MIGRATION_SOURCE, SPORT_TYPE } from '@openathlete/shared';
+import { SPORT_TYPE } from '@openathlete/shared';
 
 import {
   EMPTY_ANSWERS,
   INITIAL_PROGRESS,
-  migrationSourceFor,
   nextStep,
   onboardingPath,
   parseProgress,
@@ -117,14 +116,6 @@ describe('onboardingPath', () => {
         coachTeamSize: 'FROM_1_TO_5',
         athleteEmails: ['ana@example.com'],
       });
-    });
-
-    it('opens the import on the tool, or files for those without a guide', () => {
-      expect(migrationSourceFor('TRAININGPEAKS')).toBe(
-        MIGRATION_SOURCE.TRAININGPEAKS,
-      );
-      expect(migrationSourceFor('FINAL_SURGE')).toBe(MIGRATION_SOURCE.FILES);
-      expect(migrationSourceFor(null)).toBeNull();
     });
   });
 

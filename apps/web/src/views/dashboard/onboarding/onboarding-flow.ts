@@ -3,7 +3,6 @@ import {
   CoachCurrentTool,
   CoachTeamSize,
   CompleteOnboardingDto,
-  MIGRATION_SOURCE,
   SPORT_TYPE,
   TargetRaceDistance,
   TrainingGoal,
@@ -151,29 +150,6 @@ export function nextStep(
   const index = path.indexOf(step);
   if (index === -1) return path[0];
   return path[Math.min(index + 1, path.length - 1)];
-}
-
-/**
- * Where the import page opens for the coach's tool: a file export for the
- * tools it has no guide of, its own choice when we don't know the tool
- */
-export function migrationSourceFor(
-  tool: CoachCurrentTool | null,
-): MIGRATION_SOURCE | 'OTHER' | null {
-  switch (tool) {
-    case 'TRAININGPEAKS':
-      return MIGRATION_SOURCE.TRAININGPEAKS;
-    case 'INTERVALS_ICU':
-      return MIGRATION_SOURCE.INTERVALS_ICU;
-    case 'NOLIO':
-    case 'FINAL_SURGE':
-    case 'SPREADSHEET':
-      return MIGRATION_SOURCE.FILES;
-    case 'OTHER':
-      return 'OTHER';
-    default:
-      return null;
-  }
 }
 
 export const isEmail = (value: string) =>

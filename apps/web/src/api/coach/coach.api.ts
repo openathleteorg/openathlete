@@ -2,6 +2,7 @@ import client, { routes } from '@/utils/axios';
 
 import {
   CoachDashboardResponseDto,
+  CoachGettingStartedDto,
   DemoAthleteDto,
   MetricThresholdDto,
   MonitoringViewDto,
@@ -31,6 +32,10 @@ export class CoachAPI {
       responseType: 'blob',
     });
     return res.data;
+  }
+
+  static async getGettingStarted(): Promise<CoachGettingStartedDto> {
+    return (await client.get(routes.coach.gettingStarted)).data;
   }
 
   static async addDemoAthlete(): Promise<DemoAthleteDto> {

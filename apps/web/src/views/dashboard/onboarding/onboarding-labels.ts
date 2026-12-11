@@ -1,7 +1,6 @@
 import { m } from '@/paraglide/messages';
 
 import {
-  CoachCurrentTool,
   CoachTeamSize,
   TargetRaceDistance,
   TrainingGoal,
@@ -37,14 +36,4 @@ export const GOAL_LABELS: Record<TrainingGoal, () => string> = {
   PROGRESS: m.onboarding_goal_progress_title,
   RESTART: m.onboarding_goal_restart_title,
   FOLLOW_COACH: m.onboarding_goal_follow_coach_title,
-};
-
-// Brand names stay as they are in every language
-export const TOOL_LABELS: Record<CoachCurrentTool, () => string> = {
-  TRAININGPEAKS: () => 'TrainingPeaks',
-  NOLIO: () => 'Nolio',
-  FINAL_SURGE: () => 'Final Surge',
-  INTERVALS_ICU: () => 'intervals.icu',
-  SPREADSHEET: m.onboarding_tool_spreadsheet,
-  OTHER: m.onboarding_tool_other,
 };

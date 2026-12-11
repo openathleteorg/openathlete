@@ -198,3 +198,25 @@ export type DemoAthleteDto = z.infer<typeof demoAthleteDtoSchema>;
  * group, an invitation): it exists to try one coach's views.
  */
 export const DEMO_ATHLETE_NOT_ALLOWED = 'DEMO_ATHLETE_NOT_ALLOWED';
+
+/** Athletes to invite before the first step of the coach's list is done */
+export const GETTING_STARTED_INVITES = 3;
+
+/** The coach's first steps, shown on the dashboard until all are done */
+export interface CoachGettingStartedDto {
+  /** Athletes invited or linked, demo athlete aside */
+  invited: number;
+  /** A session the coach planned reached an athlete's watch */
+  workoutSent: boolean;
+  /** At least three sessions planned in one week for one athlete */
+  weekPlanned: boolean;
+  /** An import from another platform finished */
+  libraryImported: boolean;
+}
+
+/** The four first steps, done or not */
+export const gettingStartedDone = (steps: CoachGettingStartedDto) =>
+  steps.invited >= GETTING_STARTED_INVITES &&
+  steps.workoutSent &&
+  steps.weekPlanned &&
+  steps.libraryImported;

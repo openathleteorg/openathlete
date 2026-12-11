@@ -1,6 +1,10 @@
-import { useCoachDashboardQuery } from '@/api/coach';
+import {
+  useCoachDashboardQuery,
+  useCoachGettingStartedQuery,
+} from '@/api/coach';
 import { useCustomMetricsQuery } from '@/api/custom-metric';
 import { useSupporterBadges } from '@/api/subscription';
+import { useGetMeQuery } from '@/api/user';
 import {
   GroupFilterOption,
   useGroupFilterOptions,
@@ -31,12 +35,17 @@ import {
 } from '@/components/coach-dashboard/readiness';
 import { ThresholdsDialog } from '@/components/coach-dashboard/thresholds-dialog';
 import { useCoachDashboardSettings } from '@/components/coach-dashboard/use-coach-dashboard-settings';
+import {
+  CoachChecklist,
+  CoachStartCards,
+} from '@/components/coach/coach-getting-started';
 import { CoachLimitNotice } from '@/components/coach/coach-trial';
 import {
   AddDemoAthlete,
   DemoAthleteNotice,
   DemoBadge,
 } from '@/components/coach/demo-athlete';
+import { useCoachStartDialogs } from '@/components/coach/use-coach-start-dialogs';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
 import { ButtonLock, SupporterMark } from '@/components/supporter-perks/locks';
@@ -82,7 +91,6 @@ import {
   NotebookPen,
   Ruler,
   TableProperties,
-  Users,
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -93,6 +101,7 @@ import {
   CoachDashboardColumn,
   CustomMetricDto,
   Feature,
+  gettingStartedDone,
 } from '@openathlete/shared';
 
 type Row = CoachDashboardAthleteRowDto;
@@ -211,7 +220,9 @@ function GroupTiles({ rows, label }: { rows: Row[]; label: string }) {
           value={
             summary.averageTsb === null
               ? '–'
-              : `${summary.averageTsb > 0 ? '+' : ''}${summary.averageTsb.toFixed(0)}`
+              : `${
+                  summary.averageTsb > 0 ? '+' : ''
+                }${summary.averageTsb.toFixed(0)}`
           }
           valueClassName={cn(tone && formToneClass[tone])}
         />
@@ -518,6 +529,19 @@ export function CoachDashboardView() {
   const rows = readinessFilter
     ? groupRows.filter((row) => readinessLevelOf(row) === readinessFilter)
     : groupRows;
+  const { data: me } = useGetMeQuery();
+  const currentTool = me?.coachCurrentTool ?? null;
+  const startDialogs = useCoachStartDialogs(currentTool);
+  const { data: steps } = useCoachGettingStartedQuery({ enabled: !isLoading });
+  // Stays until every step is done, then leaves for good
+  const checklist = steps && !gettingStartedDone(steps) && (
+    <CoachChecklist
+      steps={steps}
+      currentTool={currentTool}
+      firstAthleteId={allRows.find((row) => !row.demo)?.athleteId}
+      onInvite={startDialogs.openInvite}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
@@ -747,6 +771,7 @@ export function CoachDashboardView() {
           </Dialog>
         );
       })()}
+      {startDialogs.dialogs}
       <CustomMetricsDialog
         open={editingMeasures}
         onClose={() => setEditingMeasures(false)}
@@ -764,27 +789,20 @@ export function CoachDashboardView() {
         </div>
       ) : allRows.length === 0 ? (
         // Nobody to watch yet: "nothing to report" would say everyone trained
-        <Card data-coach-empty>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Users className="h-4 w-4" />
-              {m.coach_dashboard_empty_title()}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-pretty text-muted-foreground">
-              {m.coach_dashboard_empty_body()}
-            </p>
-            <Button asChild>
-              <Link to={`${getPath(['dashboard', 'settings'])}?tab=athletes`}>
-                {m.invite_athlete()}
-              </Link>
-            </Button>
-            <AddDemoAthlete />
-          </CardContent>
-        </Card>
+        <div className="flex flex-col gap-6">
+          <CoachStartCards
+            currentTool={currentTool}
+            onInvite={startDialogs.openInvite}
+            onHelp={startDialogs.openHelp}
+          />
+          {checklist}
+          <div className="-mt-2">
+            <AddDemoAthlete link />
+          </div>
+        </div>
       ) : (
         <>
+          {checklist}
           {groupOptions.length > 0 && (
             <GroupTiles
               rows={groupRows}

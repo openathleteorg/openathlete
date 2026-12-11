@@ -218,6 +218,7 @@ export class UserService {
         trainingGoal: true,
         weeklyTrainingHours: true,
         coachTeamSize: true,
+        coachCurrentTool: true,
         createdAt: true,
         unitSystem: true,
       },

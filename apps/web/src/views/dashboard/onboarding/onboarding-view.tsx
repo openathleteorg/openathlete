@@ -12,6 +12,8 @@ import { userKeys } from '@/api/user/user.keys';
 import logoDarkSrc from '@/assets/logos/logo_dark.svg';
 import logoWhiteSrc from '@/assets/logos/logo_white.svg';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
+import { MigrationHelpFields } from '@/components/coach/migration-help-request';
+import { useMigrationHelpDraft } from '@/components/coach/use-migration-help-draft';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import { useAuthContext } from '@/contexts/auth';
@@ -19,6 +21,7 @@ import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent, isLeavingForOauth } from '@/utils/analytics-events';
 import { readPendingCoachJoinToken } from '@/utils/coach-join';
+import { migrationPath } from '@/utils/coach-tool';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { takeReturnTo } from '@/utils/return-to';
 import { cn } from '@/utils/shadcn';
@@ -36,7 +39,6 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
-  CoachCurrentTool,
   getProviderSyncCapabilities,
   isFullImportInProgress,
 } from '@openathlete/shared';
@@ -51,7 +53,6 @@ import {
   coachStart,
   isEmail,
   lastWeeksRange,
-  migrationSourceFor,
   nextStep,
   onboardingPath,
   parseProgress,
@@ -64,7 +65,6 @@ import {
   GoalStep,
   HoursStep,
   InviteCoachStep,
-  MigrationHelpStep,
   RoleStep,
   SourceStep,
   SportsStep,
@@ -151,14 +151,10 @@ export function OnboardingView() {
   const { data: coaches } = useGetMyCoachesQuery();
   const { data: instance } = useInstanceInfoQuery();
   const requestHelp = useRequestMigrationHelpMutation();
-  // The help form, kept out of the saved answers: it is sent, not stored
-  const [help, setHelp] = useState<{
-    tool?: CoachCurrentTool;
-    athleteCount: string;
-    hasExport: boolean | null;
-  }>({ athleteCount: '', hasExport: null });
   const [progress, setProgress] = useState(loadProgress);
   const { answers, step, history } = progress;
+  // The help form, kept out of the saved answers: it is sent, not stored
+  const help = useMigrationHelpDraft(answers.currentTool);
 
   const isAthlete = answers.role === 'ATHLETE' || answers.role === 'BOTH';
   const isCoach = answers.role === 'COACH' || answers.role === 'BOTH';
@@ -379,19 +375,13 @@ export function OnboardingView() {
     );
   };
 
-  const importSource =
-    isCoach && coachStart(answers) === 'IMPORT'
-      ? migrationSourceFor(answers.currentTool)
-      : undefined;
+  const importsFirst = isCoach && coachStart(answers) === 'IMPORT';
 
   const leave = () => {
     clearProgress();
     // The coach chose to import first: the assistant opens on their tool
-    if (importSource !== undefined) {
-      const source = importSource ? `&source=${importSource}` : '';
-      navigate(
-        `${getPath(['dashboard', 'migration'])}?from=onboarding${source}`,
-      );
+    if (importsFirst) {
+      navigate(migrationPath(answers.currentTool, 'onboarding'));
       return;
     }
     navigate(
@@ -475,24 +465,16 @@ export function OnboardingView() {
           footer: null,
         };
       case 'migration-help': {
-        const tool = help.tool ?? answers.currentTool;
-        const athleteCount = Number(help.athleteCount);
-        const request =
-          tool &&
-          help.hasExport !== null &&
-          Number.isInteger(athleteCount) &&
-          athleteCount >= 1 &&
-          athleteCount <= 1000
-            ? { tool, athleteCount, hasExport: help.hasExport }
-            : null;
+        const { request, fields } = help;
         return {
           body: (
-            <MigrationHelpStep
-              tool={tool}
-              athleteCount={help.athleteCount}
-              hasExport={help.hasExport}
-              onChange={(patch) => setHelp((h) => ({ ...h, ...patch }))}
-            />
+            <>
+              <StepHeader
+                title={m.onboarding_help_title()}
+                subtitle={m.onboarding_help_subtitle()}
+              />
+              <MigrationHelpFields {...fields} />
+            </>
           ),
           footer: (
             <Button
@@ -503,7 +485,7 @@ export function OnboardingView() {
                 requestHelp.mutate(request, {
                   onSuccess: () => {
                     toast.success(m.onboarding_help_sent());
-                    advance({ currentTool: tool });
+                    advance({ currentTool: request.tool });
                   },
                   onError: () => toast.error(m.onboarding_error()),
                 })
@@ -717,14 +699,18 @@ export function OnboardingView() {
               onConnect={() => {
                 clearProgress();
                 navigate(
-                  `${getPath(['dashboard', 'settings', 'root'])}?tab=connectors`,
+                  `${getPath([
+                    'dashboard',
+                    'settings',
+                    'root',
+                  ])}?tab=connectors`,
                 );
               }}
             />
           ),
           footer: (
             <Button className="h-12 w-full" onClick={leave}>
-              {importSource !== undefined
+              {importsFirst
                 ? m.onboarding_done_open_import()
                 : isAthlete
                   ? m.onboarding_done_open_calendar()

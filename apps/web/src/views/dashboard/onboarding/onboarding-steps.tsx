@@ -1,7 +1,9 @@
 import { Button } from '@/components/ui/button';
+import { ChoiceChip } from '@/components/ui/choice-chip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { m } from '@/paraglide/messages';
+import { TOOL_LABELS } from '@/utils/coach-tool';
 import { sportTypeLabelMap } from '@/utils/label-map/core/sport-type.label-map';
 import { cn } from '@/utils/shadcn';
 import { motion } from 'framer-motion';
@@ -35,7 +37,6 @@ import {
   HOURS_LABELS,
   RACE_DISTANCE_LABELS,
   TEAM_LABELS,
-  TOOL_LABELS,
 } from './onboarding-labels';
 
 export function StepHeader({
@@ -101,34 +102,6 @@ export function ChoiceCard({
         )}
       </span>
       {selected && <Check className="text-primary size-5 shrink-0" />}
-    </button>
-  );
-}
-
-/** A small answer among several, single or multiple choice */
-export function ChoiceChip({
-  label,
-  selected,
-  onToggle,
-}: {
-  label: string;
-  selected: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onToggle}
-      className={cn(
-        'min-h-11 rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors',
-        'focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]',
-        selected
-          ? 'border-primary bg-primary text-primary-foreground'
-          : 'border-border bg-background hover:border-ring',
-      )}
-    >
-      {label}
     </button>
   );
 }
@@ -293,75 +266,6 @@ export function StartStep({
             </p>
           </>
         )}
-      </div>
-    </>
-  );
-}
-
-/** What the team needs to prepare the move: the rest goes by email */
-export function MigrationHelpStep({
-  tool,
-  athleteCount,
-  hasExport,
-  onChange,
-}: {
-  tool: CoachCurrentTool | null;
-  athleteCount: string;
-  hasExport: boolean | null;
-  onChange: (patch: {
-    tool?: CoachCurrentTool;
-    athleteCount?: string;
-    hasExport?: boolean;
-  }) => void;
-}) {
-  return (
-    <>
-      <StepHeader
-        title={m.onboarding_help_title()}
-        subtitle={m.onboarding_help_subtitle()}
-      />
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium">{m.onboarding_help_tool()}</p>
-        <div className="flex flex-wrap gap-2" role="group">
-          {COACH_CURRENT_TOOLS.map((item) => (
-            <ChoiceChip
-              key={item}
-              label={TOOL_LABELS[item]()}
-              selected={tool === item}
-              onToggle={() => onChange({ tool: item })}
-            />
-          ))}
-        </div>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="onboarding-help-athletes">
-          {m.onboarding_help_athletes()}
-        </Label>
-        <Input
-          id="onboarding-help-athletes"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={1000}
-          value={athleteCount}
-          onChange={(event) => onChange({ athleteCount: event.target.value })}
-          className="h-11 w-32"
-        />
-      </div>
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium">{m.onboarding_help_export()}</p>
-        <div className="flex flex-wrap gap-2" role="group">
-          <ChoiceChip
-            label={m.onboarding_help_export_yes()}
-            selected={hasExport === true}
-            onToggle={() => onChange({ hasExport: true })}
-          />
-          <ChoiceChip
-            label={m.onboarding_help_export_no()}
-            selected={hasExport === false}
-            onToggle={() => onChange({ hasExport: false })}
-          />
-        </div>
       </div>
     </>
   );

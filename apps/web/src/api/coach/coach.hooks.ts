@@ -166,3 +166,14 @@ export const useAddDemoAthleteMutation = () =>
 
 export const useRemoveDemoAthleteMutation = () =>
   useDemoAthleteMutation(CoachAPI.removeDemoAthlete);
+
+export const useCoachGettingStartedQuery = ({
+  enabled,
+}: {
+  enabled: boolean;
+}) =>
+  useQuery({
+    queryKey: coachKeys.gettingStarted,
+    queryFn: CoachAPI.getGettingStarted,
+    enabled,
+  });
