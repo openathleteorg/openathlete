@@ -22,7 +22,7 @@ import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import { Screenshot } from '@/components/site/visuals/screenshot';
 import { TiltIn } from '@/components/site/visuals/tilt-in';
-import { COACH_YEARLY_EUR, DISCORD_URL, GITHUB_URL } from '@/config';
+import { COACH_YEARLY_EUR, DISCORD_URL, DOCS_URL, GITHUB_URL } from '@/config';
 import { PRICES_CHECKED_ON, formatPrice } from '@/content/pricing';
 import { SWITCH_SOURCES } from '@/content/switch';
 import { initLocale } from '@/i18n/server';
@@ -382,6 +382,41 @@ export default async function CoachesPage({ params }: Props) {
               className="mt-7"
             >
               {m.features_quest_coaches_link()}
+            </ArrowLink>
+          </SplitRow>
+        </Container>
+      </Section>
+
+      {/* Athlete state */}
+      <Section tone="paper">
+        <Container>
+          <SplitRow
+            flip
+            kicker={m.coachespage_monitor_kicker()}
+            title={m.coachespage_monitor_title()}
+            body={m.coachespage_monitor_body()}
+            points={[
+              m.coachespage_monitor_point_1(),
+              m.coachespage_monitor_point_2(),
+              m.coachespage_monitor_point_3(),
+            ]}
+            visual={
+              <Screenshot
+                src={shots.coachReadiness}
+                alt={m.coachespage_monitor_shot_alt()}
+                sizes="(min-width: 1024px) 680px, 100vw"
+              />
+            }
+          >
+            <p className="mt-7 flex gap-2.5 rounded-2xl bg-white p-4 text-[0.88rem] leading-relaxed text-muted-foreground">
+              <Info className="mt-0.5 size-4 shrink-0 text-sky-strong" />
+              {m.coachespage_monitor_honest()}
+            </p>
+            <ArrowLink
+              href={`${DOCS_URL}/docs/guides/monitoring`}
+              className="mt-5"
+            >
+              {m.coachespage_monitor_link()}
             </ArrowLink>
           </SplitRow>
         </Container>
