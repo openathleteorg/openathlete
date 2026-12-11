@@ -218,6 +218,7 @@ import { YearReviewService } from './services/year-review.service';
     CustomExerciseService,
     CoachService,
     CoachNoteService,
+    EquipmentService,
     // Recorded files brought by an import from another platform
     ManualFitImportService,
   ],

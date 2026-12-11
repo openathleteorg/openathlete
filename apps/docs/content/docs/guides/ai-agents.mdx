@@ -73,6 +73,7 @@ With **read** access:
 | `list_workout_templates`, `list_athletes` | Your workout library and those of the clubs you coach in; for coaches, the athletes they coach |
 | `get_athletes_overview` | For coaches: every athlete over the last 4 weeks, those who need attention first (compliance, last activity, form, unread messages, alerts) |
 | `get_coach_notes`, `get_messages` | Your private notes about an athlete; your messages and session comments with them |
+| `list_equipment` | Your bikes, shoes and other gear, with the km each one has done in total and, between two dates, its km and number of activities |
 
 With **write** access as well:
 
@@ -84,6 +85,8 @@ With **write** access as well:
 | `delete_sessions` | Deletes planned sessions; done sessions and recorded activities are never deleted |
 | `create_period`, `update_period`, `delete_period` | Training blocks, and periods without training (travel, illness, injury) |
 | `log_metrics`, `update_training_zone` | Records measurements, changes a zone after a test |
+| `create_equipment`, `update_equipment` | Adds gear, renames it, makes it the default for its sports, or retires it. Retired gear is never added to new activities |
+| `set_activity_equipment` | Sets or removes the gear of up to 100 recorded activities at once |
 | `save_coach_note` | Writes one of your private notes, which the athlete never sees |
 | `send_message` | Sends a message to an athlete, in your conversation or as a comment on a session. Agents show you the text and send it only once you agree |
 

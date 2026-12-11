@@ -199,7 +199,7 @@ export default async function McpServerPage({ params }: Props) {
               <ToolList
                 tone="read"
                 title={m.features_mcp_read_title()}
-                badge="read · 12"
+                badge="read · 13"
                 rows={[
                   {
                     tools: ['get_athlete_context'],
@@ -216,6 +216,10 @@ export default async function McpServerPage({ params }: Props) {
                   {
                     tools: ['get_activities', 'get_training_volume'],
                     body: m.features_mcp_t_history(),
+                  },
+                  {
+                    tools: ['list_equipment'],
+                    body: m.features_mcp_t_gear(),
                   },
                   {
                     tools: ['get_training_load'],
@@ -236,7 +240,7 @@ export default async function McpServerPage({ params }: Props) {
               <ToolList
                 tone="write"
                 title={m.features_mcp_write_title()}
-                badge="write · 11"
+                badge="write · 14"
                 rows={[
                   { tools: ['plan_sessions'], body: m.features_mcp_t_plan() },
                   {
@@ -250,6 +254,14 @@ export default async function McpServerPage({ params }: Props) {
                   {
                     tools: ['delete_sessions'],
                     body: m.features_mcp_t_delete(),
+                  },
+                  {
+                    tools: [
+                      'create_equipment',
+                      'update_equipment',
+                      'set_activity_equipment',
+                    ],
+                    body: m.features_mcp_t_gear_write(),
                   },
                   {
                     tools: ['create_period', 'update_period', 'delete_period'],
