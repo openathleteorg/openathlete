@@ -1,3 +1,5 @@
+import { Prisma } from '@openathlete/database';
+
 import { CaslAbilityFactory } from 'src/modules/auth';
 import {
   DELETED_ATHLETE_ID,
@@ -5,6 +7,11 @@ import {
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import {
+  activityDayStart,
+  addUtcDays,
+  calculateTrimpFromAverage,
+} from '../helpers/training-load';
 import { TrainingLoadService } from './training-load.service';
 
 const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
@@ -80,6 +87,7 @@ describe('recalculating TRIMP after the heart rate profile changes (PostgreSQL)'
     expect(await service.recalculateAthleteTrimp(DELETED_ATHLETE_ID)).toEqual({
       processed: 1,
       errors: 0,
+      planned: 0,
     });
     const first = await trimpOfTheRun();
     expect(first).not.toBe(80);
@@ -110,7 +118,111 @@ describe('recalculating TRIMP after the heart rate profile changes (PostgreSQL)'
     expect(await service.recalculateAthleteTrimp(DELETED_ATHLETE_ID)).toEqual({
       processed: 0,
       errors: 0,
+      planned: 0,
     });
     expect(await trimpOfTheRun()).toBe(80);
+  });
+
+  describe('planned sessions', () => {
+    const today = activityDayStart(new Date());
+    /** 10' at a target: a pace the athlete's VMA reads, or a power */
+    const tenMinutesAt = (
+      target: Prisma.WorkoutStepTargetCreateWithoutStepInput,
+    ): Prisma.WorkoutStepCreateWithoutWorkoutInput => ({
+      orderIndex: 0,
+      stepType: 'STEADY',
+      durationType: 'TIME',
+      durationValue: 600,
+      targets: { create: [target] },
+    });
+    const paceStep = tenMinutesAt({
+      targetType: 'PACE',
+      targetValue: 1000 / 270,
+    });
+    const powerStep = tenMinutesAt({ targetType: 'POWER', targetValue: 300 });
+    const plan = async (
+      days: number,
+      step: Prisma.WorkoutStepCreateWithoutWorkoutInput,
+      extra: { doneAt?: Date } = {},
+    ) => {
+      const startDate = addUtcDays(today, days);
+      const event = await prisma.event.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          type: 'TRAINING',
+          name: 'Planned',
+          startDate,
+          endDate: startDate,
+          training: {
+            create: {
+              sport: 'RUNNING',
+              // What the AI estimated when the pace could not be read
+              estimatedLoad: 42,
+              ...extra,
+              workout: { create: { steps: { create: [step] } } },
+            },
+          },
+        },
+        select: { eventId: true },
+      });
+      return event.eventId;
+    };
+    const loadOf = async (eventId: number) =>
+      (
+        await prisma.eventTraining.findUniqueOrThrow({
+          where: { eventId },
+        })
+      ).estimatedLoad;
+
+    it('estimates again the sessions still to do that it can read', async () => {
+      const upcoming = await plan(3, paceStep);
+      const todays = await plan(0, paceStep);
+      const past = await plan(-3, paceStep);
+      const done = await plan(3, paceStep, { doneAt: new Date() });
+      const unreadable = await plan(3, powerStep);
+      await logHeartRate('HR_MAX', 190);
+      await logHeartRate('HR_REST', 50);
+      await prisma.athleteMetric.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          type: 'VMA',
+          value: 20,
+          date: new Date('2026-11-14T00:00:00Z'),
+        },
+      });
+
+      expect(
+        await service.recalculateAthleteTrimp(DELETED_ATHLETE_ID, {
+          plannedOnly: true,
+        }),
+      ).toEqual({ processed: 0, errors: 0, planned: 2 });
+
+      const expected = calculateTrimpFromAverage(
+        50 + (1000 / 270 / (20 / 3.6)) * 140,
+        600,
+        190,
+        50,
+      ).value;
+      expect(await loadOf(upcoming)).toBeCloseTo(expected, 6);
+      expect(await loadOf(todays)).toBeCloseTo(expected, 6);
+      // The past keeps the load it was planned with, done sessions too, and
+      // a session the estimator cannot read keeps the AI's
+      expect(await loadOf(past)).toBe(42);
+      expect(await loadOf(done)).toBe(42);
+      expect(await loadOf(unreadable)).toBe(42);
+      // The activities were left alone
+      expect(await trimpOfTheRun()).toBe(80);
+    });
+
+    it('keeps planned loads while HR max or resting HR is missing', async () => {
+      const upcoming = await plan(3, paceStep);
+      await logHeartRate('HR_MAX', 190);
+      expect(
+        await service.recalculateAthleteTrimp(DELETED_ATHLETE_ID, {
+          plannedOnly: true,
+        }),
+      ).toMatchObject({ skipped: 'no HR max or resting HR' });
+      expect(await loadOf(upcoming)).toBe(42);
+    });
   });
 });
