@@ -16,6 +16,10 @@ export interface CreateMigrationImportInput {
   libraryOnly?: boolean;
   /** intervals.icu: the user's API key, read once by the server */
   apiKey?: string;
+  /** The instance's team handles it */
+  assisted?: boolean;
+  /** What the user tells the team */
+  note?: string;
 }
 
 export class MigrationAPI {
@@ -47,6 +51,8 @@ export class MigrationAPI {
     if (input.libraryOnly) body.append('libraryOnly', 'true');
     else if (input.athleteId) body.append('athleteId', String(input.athleteId));
     if (input.apiKey) body.append('apiKey', input.apiKey);
+    if (input.assisted) body.append('assisted', 'true');
+    if (input.note?.trim()) body.append('note', input.note.trim());
     for (const file of input.files) body.append('files', file, file.name);
     const res = await client.post<MigrationImportDto>(
       routes.migration.create,

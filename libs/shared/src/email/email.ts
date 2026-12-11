@@ -35,7 +35,29 @@ const emailSubjects: {
   'coach-search-request': Record<EmailLanguage, string>;
   'migration-help-request': Record<EmailLanguage, string>;
   'coach-signup-notification': Record<EmailLanguage, string>;
+  'migration-review': Record<EmailLanguage, string>;
+  'migration-review-team': Record<EmailLanguage, string>;
 } = {
+  'migration-review': {
+    ES: 'Tu importación en OpenAthlete',
+    FR: 'Votre import dans OpenAthlete',
+    EN: 'Your import into OpenAthlete',
+    IT: 'La tua importazione in OpenAthlete',
+    PT_BR: 'Sua importação no OpenAthlete',
+    DE: 'Dein Import in OpenAthlete',
+    PL: 'Twój import do OpenAthlete',
+    NL: 'Je import in OpenAthlete',
+  },
+  'migration-review-team': {
+    ES: 'Una importación espera al equipo',
+    FR: 'Un import attend l’équipe',
+    EN: 'An import is waiting for the team',
+    IT: 'Un’importazione attende il team',
+    PT_BR: 'Uma importação aguarda a equipe',
+    DE: 'Ein Import wartet auf das Team',
+    PL: 'Import czeka na zespół',
+    NL: 'Een import wacht op het team',
+  },
   'coach-signup-notification': {
     ES: 'Un entrenador con equipo se ha registrado',
     FR: 'Un coach avec un effectif vient de s’inscrire',
@@ -254,6 +276,33 @@ export const emailLibrary = {
     props: {} as MigrationHelpRequestDto & {
       email: string;
       firstName: string;
+    },
+  },
+  'migration-review': {
+    defaultSubject: emailSubjects['migration-review'],
+    props: {} as {
+      /** It reached the team, the user handed it over, or it is ready */
+      stage: 'received' | 'assisted' | 'ready';
+      /** The platform's name; null for files of any tool */
+      source: string | null;
+      url: string;
+    },
+  },
+  'migration-review-team': {
+    defaultSubject: emailSubjects['migration-review-team'],
+    // Replying answers the user: their email is how to reach them
+    props: {} as {
+      reason: 'assisted' | 'unreadable' | 'error';
+      migrationImportId: number;
+      firstName: string;
+      email: string;
+      source: string;
+      /** "3 files, 284 MB" */
+      files: string;
+      target: 'self' | 'athlete' | 'library';
+      unreadableCount: number;
+      error: string | null;
+      note: string | null;
     },
   },
 } as const;

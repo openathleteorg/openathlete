@@ -1,6 +1,8 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
+import { useInstanceInfoQuery } from '@/api/instance';
 import { useCreateMigrationImportMutation } from '@/api/migration';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -10,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -98,6 +101,11 @@ export function MigrationWizard({
   const [problem, setProblem] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const create = useCreateMigrationImportMutation();
+  // The instance's team takes what we cannot read; off on a self-hosted one
+  const { data: instance } = useInstanceInfoQuery();
+  const withTeam = !!instance?.migrationHelp;
+  const [handOver, setHandOver] = useState(false);
+  const [note, setNote] = useState('');
 
   // Only coaches choose: an athlete's export goes to their own calendar
   const { data: athletes = [] } = useGetMyCoachedAthletesQuery({
@@ -119,8 +127,9 @@ export function MigrationWizard({
   const chosen = targets.includes(target) ? target : targets[0];
   const choosesTarget = targets.length > 1;
 
+  // Without a team, "other" only points to the calendar import
   const steps: MigrationWizardStep[] =
-    choice === 'OTHER'
+    choice === 'OTHER' && !withTeam
       ? ['source', 'guide']
       : choosesTarget
         ? ['source', 'guide', 'target', 'upload']
@@ -128,13 +137,18 @@ export function MigrationWizard({
   const index = steps.indexOf(step);
   const next = () => onStepChange(steps[index + 1]);
 
-  const source = choice !== null && choice !== 'OTHER' ? choice : null;
+  const source =
+    choice === 'OTHER' ? (withTeam ? MIGRATION_SOURCE.OTHER : null) : choice;
   const takesApiKey = source !== null && migrationTakesApiKey(source);
+  // An unknown platform always goes to the team
+  const assisted = withTeam && !takesApiKey && (choice === 'OTHER' || handOver);
 
   const choose = (picked: MigrationChoice) => {
     setChoice(picked);
     setFiles([]);
     setApiKey('');
+    setHandOver(false);
+    setNote('');
     setProblem(null);
     posthog?.capture(AnalyticsEvent.migration_source_chosen, {
       source: picked,
@@ -148,7 +162,7 @@ export function MigrationWizard({
     for (const file of Array.from(picked)) byName.set(file.name, file);
     const all = [...byName.values()];
     setFiles(all);
-    const found = checkMigrationFiles(all);
+    const found = checkMigrationFiles(all, assisted);
     setProblem(found ? migrationFilesProblemLabel(found) : null);
     // The same file can be picked again after its removal
     if (fileInput.current) fileInput.current.value = '';
@@ -157,7 +171,7 @@ export function MigrationWizard({
   const removeFile = (name: string) => {
     const rest = files.filter((file) => file.name !== name);
     setFiles(rest);
-    const found = checkMigrationFiles(rest);
+    const found = checkMigrationFiles(rest, assisted);
     setProblem(
       found && found.kind !== 'none' ? migrationFilesProblemLabel(found) : null,
     );
@@ -172,7 +186,7 @@ export function MigrationWizard({
         return;
       }
     } else {
-      const found = checkMigrationFiles(files);
+      const found = checkMigrationFiles(files, assisted);
       if (found) {
         setProblem(migrationFilesProblemLabel(found));
         return;
@@ -188,6 +202,8 @@ export function MigrationWizard({
           apiKey: takesApiKey ? apiKey.trim() : undefined,
           libraryOnly: chosen === 'library',
           athleteId: typeof chosen === 'number' ? chosen : undefined,
+          assisted,
+          note: assisted ? note : undefined,
         },
         onProgress: setProgress,
       });
@@ -198,6 +214,7 @@ export function MigrationWizard({
           files.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024,
         ),
         target: typeof chosen === 'number' ? 'athlete' : chosen,
+        assisted,
       });
       onUploaded(created.migrationImportId);
     } catch {
@@ -230,7 +247,9 @@ export function MigrationWizard({
                   {choiceLabel(item)}
                 </span>
                 <span className="block text-sm text-muted-foreground">
-                  {CHOICE_HINTS[item]()}
+                  {item === 'OTHER' && withTeam
+                    ? m.migration_source_other_team_hint()
+                    : CHOICE_HINTS[item]()}
                 </span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
@@ -248,15 +267,17 @@ export function MigrationWizard({
         <SettingsSection
           title={
             choice === 'OTHER'
-              ? m.migration_other_title()
+              ? withTeam
+                ? m.migration_team_title()
+                : m.migration_other_title()
               : m.migration_guide_title({ source: choiceLabel(choice) })
           }
         >
           <SettingsPanel padded>
-            <MigrationGuide choice={choice} />
+            <MigrationGuide choice={choice} withTeam={withTeam} />
           </SettingsPanel>
         </SettingsSection>
-        {choice !== 'OTHER' && (
+        {steps.length > 2 && (
           <div className="flex justify-end">
             <Button className="min-h-11 max-sm:w-full" onClick={next}>
               {m.migration_next()}
@@ -322,7 +343,13 @@ export function MigrationWizard({
   return (
     <form className="space-y-3" onSubmit={submit} noValidate>
       {stepCounter}
-      <SettingsSection title={m.migration_upload_title()}>
+      <SettingsSection
+        title={
+          choice === 'OTHER'
+            ? m.migration_team_title()
+            : m.migration_upload_title()
+        }
+      >
         <SettingsPanel padded className="space-y-4">
           {takesApiKey ? (
             <div className="space-y-2">
@@ -351,7 +378,7 @@ export function MigrationWizard({
                 // iOS greys out the extensions it does not know (.zwo, .erg):
                 // the apps accept any file and the check below sorts them
                 accept={
-                  isCapacitor()
+                  isCapacitor() || assisted
                     ? undefined
                     : MIGRATION_FILE_EXTENSIONS.join(',')
                 }
@@ -410,6 +437,43 @@ export function MigrationWizard({
               )}
             </div>
           )}
+          {withTeam && !takesApiKey && choice !== 'OTHER' && (
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="migration-hand-over"
+                checked={handOver}
+                disabled={sending}
+                onCheckedChange={(checked) => {
+                  setHandOver(checked === true);
+                  setProblem(null);
+                }}
+                className="mt-0.5"
+                data-migration-hand-over
+              />
+              <div className="space-y-0.5">
+                <Label htmlFor="migration-hand-over">
+                  {m.migration_team_toggle()}
+                </Label>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  {m.migration_team_toggle_help()}
+                </p>
+              </div>
+            </div>
+          )}
+          {assisted && (
+            <div className="space-y-2">
+              <Label htmlFor="migration-note">{m.migration_note_label()}</Label>
+              <Textarea
+                id="migration-note"
+                value={note}
+                maxLength={2000}
+                disabled={sending}
+                placeholder={m.migration_note_placeholder()}
+                onChange={(event) => setNote(event.target.value)}
+                data-migration-note
+              />
+            </div>
+          )}
           {problem && (
             <p role="alert" className="text-sm text-destructive">
               {problem}
@@ -442,7 +506,9 @@ export function MigrationWizard({
         >
           {takesApiKey
             ? m.migration_api_key_submit()
-            : m.migration_upload_submit()}
+            : assisted
+              ? m.migration_team_submit()
+              : m.migration_upload_submit()}
         </Button>
       </div>
     </form>

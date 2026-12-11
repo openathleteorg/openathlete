@@ -111,6 +111,11 @@ export function MigrationView() {
             key={openedId}
             migrationImportId={openedId}
             onRestart={startOver}
+            onHandOver={() => {
+              setSearchParams({ source: 'OTHER' });
+              setStep('guide');
+              setWizardKey((key) => key + 1);
+            }}
           />
         ) : (
           <>

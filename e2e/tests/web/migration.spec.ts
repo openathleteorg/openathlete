@@ -55,6 +55,8 @@ test('imports workout files into the library, then undoes it', async ({
   }
 
   await page.locator('[data-migration-files]').setInputFiles(workoutFiles(run));
+  // A self-hosted instance has no team to hand the export to
+  await expect(page.locator('[data-migration-hand-over]')).toHaveCount(0);
   await page.locator('[data-migration-submit]').click();
 
   // Read by the worker in the background, then previewed

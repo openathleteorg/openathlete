@@ -1,6 +1,7 @@
 import {
   ClubRole,
   ConnectorProvider,
+  MigrationSource,
   MigrationStatus,
   TokenType,
 } from '@openathlete/database';
@@ -38,12 +39,16 @@ export const USAGE = `Usage: openathlete <command>
                               Make a personal code for a coach who comes from
                               another platform: half price for the first year of
                               Coach or Coach Pro, once, by this account only
-  migration-analyze <id>... [--import] --yes
+  migration-analyze <id>... [--import] [--source <SOURCE>] --yes
                               Read these imports' kept files again, once the
                               importer reads more (the worker does it). With
                               --import, an import that reads becomes imported
                               again at once: for imports the athlete already
-                              confirmed, what was missing comes over`;
+                              confirmed, what was missing comes over. With
+                              --source (TRAININGPEAKS, GARMIN, STRAVA, FILES…),
+                              read them as that platform's export. An import
+                              the user handed to the team is released to them,
+                              and they get an email once it is ready`;
 
 export interface CliDeps {
   prisma: PrismaService;
@@ -73,7 +78,7 @@ export interface CliDeps {
 }
 
 /** Options followed by a value, which is then not a positional argument */
-const VALUE_OPTIONS = ['--until', '--club'];
+const VALUE_OPTIONS = ['--until', '--club', '--source'];
 
 /** The last instant of a YYYY-MM-DD day (UTC); undefined when it is not one */
 function endOfDay(day: string | undefined): Date | undefined {
@@ -346,6 +351,16 @@ export async function runCommand(
         },
       });
       const thenImport = rest.includes('--import');
+      const source = option('--source');
+      if (
+        source !== undefined &&
+        !(Object.values(MigrationSource) as string[]).includes(source)
+      ) {
+        out(
+          `Unknown source ${source}: ${Object.values(MigrationSource).join(', ')}`,
+        );
+        return 1;
+      }
       const ready: number[] = [];
       for (const id of ids) {
         const row = rows.find((r) => r.migrationImportId === id);
@@ -372,6 +387,12 @@ export async function runCommand(
           `This analyses ${ready.length} import${ready.length === 1 ? '' : 's'} again${thenImport ? ' and imports what they read, without asking their owners' : ': their owners confirm them in the app'}. Add --yes to confirm.`,
         );
         return 1;
+      }
+      if (source) {
+        await deps.prisma.migrationImport.updateMany({
+          where: { migrationImportId: { in: ready } },
+          data: { source: source as MigrationSource },
+        });
       }
       await deps.queueMigrationAnalyses(ready, thenImport);
       out(

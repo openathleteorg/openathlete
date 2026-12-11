@@ -52,3 +52,36 @@ test('a coach with a team asks the team to move it with them', async ({
   });
   expect(await me.json()).toMatchObject({ coachTeamSize: 'FROM_6_TO_20' });
 });
+
+test('an export the app cannot read goes to the team, who answers by email', async ({
+  page,
+  request,
+}) => {
+  const user = await createNewUser(request);
+  await signIn(page, user);
+
+  await page.goto('/dashboard/migration');
+  await page.locator('[data-migration-source="OTHER"]').click();
+  await expect(
+    page.getByRole('heading', { name: 'Hand us your export' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
+  const target = page.locator('[data-migration-target]');
+  if (await target.isVisible()) {
+    await page.getByRole('button', { name: 'Next' }).click();
+  }
+
+  // Any kind of file: the team reads it
+  await page.locator('[data-migration-files]').setInputFiles({
+    name: 'plans-2026.xlsx',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('a spreadsheet of plans'),
+  });
+  await page.locator('[data-migration-note]').fill('My 14 athletes');
+  await page.getByRole('button', { name: 'Hand it to the team' }).click();
+
+  const review = page.locator('[data-migration-import="NEEDS_REVIEW"]');
+  await expect(review).toBeVisible({ timeout: 60_000 });
+  await expect(review).toContainText('Our team is on it');
+  await expect(review).toContainText('within 2 working days');
+});

@@ -27,7 +27,14 @@ function Note({ children }: { children: string }) {
 }
 
 /** The exact steps to get the export out of the platform the user leaves */
-export function MigrationGuide({ choice }: { choice: MigrationChoice }) {
+export function MigrationGuide({
+  choice,
+  withTeam,
+}: {
+  choice: MigrationChoice;
+  /** The instance's team takes any export: "other" sends it to them */
+  withTeam: boolean;
+}) {
   const roles = useUserRoles();
   switch (choice) {
     case MIGRATION_SOURCE.TRAININGPEAKS:
@@ -106,6 +113,7 @@ export function MigrationGuide({ choice }: { choice: MigrationChoice }) {
     case 'OTHER':
       return (
         <div className="space-y-4" data-migration-guide={choice}>
+          {withTeam && <Note>{m.migration_team_body()}</Note>}
           <Note>{m.migration_other_body()}</Note>
           {/* The calendar import fills the user's own calendar */}
           {roles?.includes('ATHLETE') && <ImportIcsPlanDialog />}
