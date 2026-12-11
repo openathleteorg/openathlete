@@ -100,6 +100,11 @@ const ActivityPage = lazy(() =>
     default: module.ActivityPage,
   })),
 );
+const ActivityComparePage = lazy(() =>
+  import('@/pages/dashboard/activity').then((module) => ({
+    default: module.ActivityComparePage,
+  })),
+);
 const MessagesPage = lazy(() =>
   import('@/pages/dashboard/messages').then((module) => ({
     default: module.MessagesPage,
@@ -308,6 +313,10 @@ export const dashboardRoutes: RouteObject[] = [
       {
         path: getPath(['dashboard', 'activity', 'eventId']),
         element: <ActivityPage />,
+      },
+      {
+        path: getPath(['dashboard', 'activity', 'compare']),
+        element: <ActivityComparePage />,
       },
       {
         path: getPath(['dashboard', 'messages']),

@@ -1,20 +1,24 @@
 import { ActivityEvent, getSportConfig } from '@openathlete/shared';
 
-export type ActivityStatKey =
-  | 'distance'
-  | 'averageSpeed'
-  | 'maxSpeed'
-  | 'gap'
-  | 'movingTime'
-  | 'elapsedTime'
-  | 'elevationGain'
-  | 'averageHeartrate'
-  | 'maxHeartrate'
-  | 'averagePower'
-  | 'normalizedPower'
-  | 'maxPower'
-  | 'averageCadence'
-  | 'equipment';
+/** Every summary tile an activity can show, in display order */
+export const ACTIVITY_STAT_KEYS = [
+  'distance',
+  'averageSpeed',
+  'maxSpeed',
+  'gap',
+  'movingTime',
+  'elapsedTime',
+  'elevationGain',
+  'averageHeartrate',
+  'maxHeartrate',
+  'averagePower',
+  'normalizedPower',
+  'maxPower',
+  'averageCadence',
+  'equipment',
+] as const;
+
+export type ActivityStatKey = (typeof ACTIVITY_STAT_KEYS)[number];
 
 export type ActivityStatsInput = Pick<
   ActivityEvent,
