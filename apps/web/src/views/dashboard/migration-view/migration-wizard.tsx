@@ -27,9 +27,18 @@ import {
   migrationSourceLabel,
   migrationTakesApiKey,
 } from '@/utils/migration';
-import { ChevronRight, FileUp, X } from 'lucide-react';
+import {
+  type MigrationPick,
+  droppedFiles,
+  folderFiles,
+  looseFiles,
+  needsZip,
+  pickSize,
+  zipPicks,
+} from '@/utils/migration-files';
+import { ChevronRight, FileUp, FolderUp, X } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
-import { FormEvent, useRef, useState } from 'react';
+import { DragEvent, FormEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { MIGRATION_SOURCE } from '@openathlete/shared';
@@ -63,6 +72,15 @@ const CHOICE_HINTS: Record<MigrationChoice, () => string> = {
   OTHER: () => m.migration_source_other_hint(),
 };
 
+/** A folder or a long list goes as one zip, so only its size counts */
+const checkPicks = (picks: MigrationPick[], anyType: boolean) =>
+  needsZip(picks)
+    ? checkMigrationFiles([{ name: 'export.zip', size: pickSize(picks) }])
+    : checkMigrationFiles(
+        picks.map((pick) => pick.files[0].file),
+        anyType,
+      );
+
 const megabytes = (bytes: number) =>
   new Intl.NumberFormat(getLocale(), { maximumFractionDigits: 1 }).format(
     bytes / 1024 / 1024,
@@ -95,11 +113,16 @@ export function MigrationWizard({
     initialChoice ?? null,
   );
   const [target, setTarget] = useState<Target>(isAthlete ? 'me' : 'library');
-  const [files, setFiles] = useState<File[]>([]);
+  const [picks, setPicks] = useState<MigrationPick[]>([]);
+  // Dropped on the first step: the server recognises the platform
+  const [direct, setDirect] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [zipping, setZipping] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const create = useCreateMigrationImportMutation();
   // The instance's team takes what we cannot read; off on a self-hosted one
   const { data: instance } = useInstanceInfoQuery();
@@ -128,12 +151,13 @@ export function MigrationWizard({
   const choosesTarget = targets.length > 1;
 
   // Without a team, "other" only points to the calendar import
-  const steps: MigrationWizardStep[] =
+  const steps: MigrationWizardStep[] = (
     choice === 'OTHER' && !withTeam
-      ? ['source', 'guide']
+      ? (['source', 'guide'] as const)
       : choosesTarget
-        ? ['source', 'guide', 'target', 'upload']
-        : ['source', 'guide', 'upload'];
+        ? (['source', 'guide', 'target', 'upload'] as const)
+        : (['source', 'guide', 'upload'] as const)
+  ).filter((item) => !(direct && item === 'guide'));
   const index = steps.indexOf(step);
   const next = () => onStepChange(steps[index + 1]);
 
@@ -145,7 +169,8 @@ export function MigrationWizard({
 
   const choose = (picked: MigrationChoice) => {
     setChoice(picked);
-    setFiles([]);
+    setPicks([]);
+    setDirect(false);
     setApiKey('');
     setHandOver(false);
     setNote('');
@@ -156,26 +181,118 @@ export function MigrationWizard({
     onStepChange('guide');
   };
 
-  const addFiles = (picked: FileList | null) => {
-    if (!picked) return;
-    const byName = new Map(files.map((file) => [file.name, file]));
-    for (const file of Array.from(picked)) byName.set(file.name, file);
+  const sending = progress !== null || zipping;
+
+  const addPicks = (added: MigrationPick[], fromStart = false) => {
+    if (added.length === 0) return;
+    const byName = new Map(
+      (fromStart ? [] : picks).map((pick) => [pick.name, pick]),
+    );
+    for (const pick of added) byName.set(pick.name, pick);
     const all = [...byName.values()];
-    setFiles(all);
-    const found = checkMigrationFiles(all, assisted);
+    setPicks(all);
+    const found = checkPicks(all, assisted);
     setProblem(found ? migrationFilesProblemLabel(found) : null);
     // The same file can be picked again after its removal
     if (fileInput.current) fileInput.current.value = '';
+    if (folderInput.current) folderInput.current.value = '';
+    if (fromStart) {
+      setChoice(MIGRATION_SOURCE.FILES);
+      setDirect(true);
+      setHandOver(false);
+      posthog?.capture(AnalyticsEvent.migration_source_chosen, {
+        source: 'DROP',
+      });
+      onStepChange(choosesTarget ? 'target' : 'upload');
+    }
   };
 
-  const removeFile = (name: string) => {
-    const rest = files.filter((file) => file.name !== name);
-    setFiles(rest);
-    const found = checkMigrationFiles(rest, assisted);
+  const removePick = (name: string) => {
+    const rest = picks.filter((pick) => pick.name !== name);
+    setPicks(rest);
+    const found = checkPicks(rest, assisted);
     setProblem(
       found && found.kind !== 'none' ? migrationFilesProblemLabel(found) : null,
     );
   };
+
+  const dropProps = (fromStart: boolean) => ({
+    onDragOver: (event: DragEvent) => {
+      event.preventDefault();
+      setDragging(true);
+    },
+    onDragLeave: () => setDragging(false),
+    onDrop: async (event: DragEvent) => {
+      event.preventDefault();
+      setDragging(false);
+      addPicks(await droppedFiles(event.dataTransfer.items), fromStart);
+    },
+  });
+
+  // A folder picker makes no sense in the native apps' file sheet
+  const folders = !isCapacitor();
+  const pickers = (fromStart: boolean) => (
+    <>
+      <input
+        ref={fileInput}
+        id="migration-files"
+        type="file"
+        multiple
+        className="sr-only"
+        // iOS greys out the extensions it does not know (.zwo, .erg):
+        // the apps accept any file and the check below sorts them
+        accept={
+          isCapacitor() || assisted || fromStart
+            ? undefined
+            : MIGRATION_FILE_EXTENSIONS.join(',')
+        }
+        onChange={(event) =>
+          addPicks(looseFiles(Array.from(event.target.files ?? [])), fromStart)
+        }
+        data-migration-files
+      />
+      {folders && (
+        <input
+          ref={folderInput}
+          type="file"
+          className="sr-only"
+          // Not in React's types, read by every desktop browser
+          {...{ webkitdirectory: '' }}
+          onChange={(event) =>
+            addPicks(
+              folderFiles(Array.from(event.target.files ?? [])),
+              fromStart,
+            )
+          }
+          data-migration-folder
+        />
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 max-sm:w-full"
+          disabled={sending}
+          onClick={() => fileInput.current?.click()}
+        >
+          <FileUp className="size-4" />
+          {m.migration_files_pick()}
+        </Button>
+        {folders && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 max-sm:w-full"
+            disabled={sending}
+            onClick={() => folderInput.current?.click()}
+          >
+            <FolderUp className="size-4" />
+            {m.migration_folder_pick()}
+          </Button>
+        )}
+      </div>
+    </>
+  );
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -186,13 +303,25 @@ export function MigrationWizard({
         return;
       }
     } else {
-      const found = checkMigrationFiles(files, assisted);
+      const found = checkPicks(picks, assisted);
       if (found) {
         setProblem(migrationFilesProblemLabel(found));
         return;
       }
     }
     setProblem(null);
+    let files = picks.map((pick) => pick.files[0].file);
+    if (!takesApiKey && needsZip(picks)) {
+      setZipping(true);
+      try {
+        files = [await zipPicks(picks)];
+      } catch {
+        setProblem(m.migration_zip_failed());
+        return;
+      } finally {
+        setZipping(false);
+      }
+    }
     setProgress(0);
     try {
       const created = await create.mutateAsync({
@@ -209,10 +338,9 @@ export function MigrationWizard({
       });
       posthog?.capture(AnalyticsEvent.migration_uploaded, {
         source,
-        files: files.length,
-        megabytes: Math.round(
-          files.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024,
-        ),
+        files: picks.reduce((sum, pick) => sum + pick.files.length, 0),
+        megabytes: Math.round(pickSize(picks) / 1024 / 1024),
+        dropped: direct,
         target: typeof chosen === 'number' ? 'athlete' : chosen,
         assisted,
       });
@@ -232,31 +360,46 @@ export function MigrationWizard({
 
   if (step === 'source' || choice === null) {
     return (
-      <SettingsSection title={m.migration_choose_title()}>
-        <SettingsPanel>
-          {MIGRATION_CHOICES.map((item) => (
-            <button
-              key={item}
-              type="button"
-              data-migration-source={item}
-              onClick={() => choose(item)}
-              className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-            >
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="block text-sm font-medium">
-                  {choiceLabel(item)}
+      <div className="space-y-6">
+        <SettingsSection
+          title={m.migration_drop_title()}
+          description={m.migration_drop_help()}
+        >
+          <SettingsPanel
+            padded
+            className={`space-y-3 border-2 border-dashed transition-colors ${dragging ? 'border-primary bg-primary/5' : 'border-transparent'}`}
+            {...dropProps(true)}
+            data-migration-drop
+          >
+            {pickers(true)}
+          </SettingsPanel>
+        </SettingsSection>
+        <SettingsSection title={m.migration_choose_title()}>
+          <SettingsPanel>
+            {MIGRATION_CHOICES.map((item) => (
+              <button
+                key={item}
+                type="button"
+                data-migration-source={item}
+                onClick={() => choose(item)}
+                className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+              >
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="block text-sm font-medium">
+                    {choiceLabel(item)}
+                  </span>
+                  <span className="block text-sm text-muted-foreground">
+                    {item === 'OTHER' && withTeam
+                      ? m.migration_source_other_team_hint()
+                      : CHOICE_HINTS[item]()}
+                  </span>
                 </span>
-                <span className="block text-sm text-muted-foreground">
-                  {item === 'OTHER' && withTeam
-                    ? m.migration_source_other_team_hint()
-                    : CHOICE_HINTS[item]()}
-                </span>
-              </span>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-            </button>
-          ))}
-        </SettingsPanel>
-      </SettingsSection>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            ))}
+          </SettingsPanel>
+        </SettingsSection>
+      </div>
     );
   }
 
@@ -338,8 +481,7 @@ export function MigrationWizard({
     );
   }
 
-  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
-  const sending = progress !== null;
+  const totalBytes = pickSize(picks);
   return (
     <form className="space-y-3" onSubmit={submit} noValidate>
       {stepCounter}
@@ -368,47 +510,30 @@ export function MigrationWizard({
               />
             </div>
           ) : (
-            <div className="space-y-3">
-              <input
-                ref={fileInput}
-                id="migration-files"
-                type="file"
-                multiple
-                className="sr-only"
-                // iOS greys out the extensions it does not know (.zwo, .erg):
-                // the apps accept any file and the check below sorts them
-                accept={
-                  isCapacitor() || assisted
-                    ? undefined
-                    : MIGRATION_FILE_EXTENSIONS.join(',')
-                }
-                onChange={(event) => addFiles(event.target.files)}
-                data-migration-files
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 max-sm:w-full"
-                disabled={sending}
-                onClick={() => fileInput.current?.click()}
-              >
-                <FileUp className="size-4" />
-                {m.migration_files_pick()}
-              </Button>
-              {files.length > 0 && (
+            <div
+              className={`-m-2 space-y-3 rounded-md border-2 border-dashed p-2 transition-colors ${dragging ? 'border-primary bg-primary/5' : 'border-transparent'}`}
+              {...dropProps(false)}
+            >
+              {pickers(false)}
+              {picks.length > 0 && (
                 <>
                   <ul className="divide-y rounded-md bg-muted/40 text-sm">
-                    {files.map((file) => (
+                    {picks.map((pick) => (
                       <li
-                        key={file.name}
+                        key={pick.name}
                         className="flex min-h-11 items-center gap-2 py-1 pr-1 pl-3"
                       >
                         <span className="min-w-0 flex-1 truncate">
-                          {file.name}
+                          {pick.folder
+                            ? m.migration_folder_row({
+                                name: pick.name,
+                                count: pick.files.length,
+                              })
+                            : pick.name}
                         </span>
                         <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                           {m.migration_megabytes({
-                            size: megabytes(file.size),
+                            size: megabytes(pick.size),
                           })}
                         </span>
                         <Button
@@ -418,9 +543,9 @@ export function MigrationWizard({
                           className="size-11 shrink-0"
                           disabled={sending}
                           aria-label={m.migration_files_remove({
-                            name: file.name,
+                            name: pick.name,
                           })}
-                          onClick={() => removeFile(file.name)}
+                          onClick={() => removePick(pick.name)}
                         >
                           <X className="size-4" />
                         </Button>
@@ -429,7 +554,7 @@ export function MigrationWizard({
                   </ul>
                   <p className="text-xs text-muted-foreground">
                     {m.migration_files_selected({
-                      count: files.length,
+                      count: picks.length,
                       size: megabytes(totalBytes),
                     })}
                   </p>
@@ -477,6 +602,11 @@ export function MigrationWizard({
           {problem && (
             <p role="alert" className="text-sm text-destructive">
               {problem}
+            </p>
+          )}
+          {zipping && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {m.migration_zipping()}
             </p>
           )}
           {progress !== null && (

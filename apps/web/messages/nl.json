@@ -2066,7 +2066,7 @@
   "migration_garmin_rest": "De rest van het archief (hydratatie, scores, back-ups van apparaten…) komt niet mee.",
   "migration_files_step_gather": "Verzamel je trainingsbestanden (.zwo, .fit, .erg, .mrc) uit Zwift, Xert, Final Surge, TrainerRoad of een andere tool, en je opgenomen activiteiten (.fit, .gpx, .tcx).",
   "migration_files_step_zip": "Stop ze in een zip: de mappen ervan worden mappen in je bibliotheek.",
-  "migration_files_step_loose": "Je kunt de bestanden ook los sturen, tot 20 tegelijk.",
+  "migration_files_step_loose": "Je kunt ook de uitgepakte map sturen, of de bestanden zoals ze zijn.",
   "migration_activities_note": "Opgenomen activiteiten komen niet via deze weg: koppel je horloge of Strava bij Koppelingen, dan komen ze met hun hele geschiedenis.",
   "migration_activities_known": "Activiteiten die je horloge of Strava al heeft gesynchroniseerd, worden herkend en overgeslagen: geen dubbele.",
   "migration_next": "Volgende",
@@ -4310,5 +4310,11 @@
   "coach_checklist_skip_label": "„{step}” overslaan",
   "coach_checklist_skip_failed": "De stap kon niet worden overgeslagen. Probeer het opnieuw.",
   "coach_demo_link": "Nog niet klaar? Verken het met een demo-atleet",
-  "invite_athletes_or_email": "of per e-mail"
+  "invite_athletes_or_email": "of per e-mail",
+  "migration_drop_title": "Sleep je export hierheen",
+  "migration_drop_help": "Een zip, een map of bestanden, van elk platform: we herkennen het en tonen je wat erin zit voordat we iets importeren.",
+  "migration_folder_pick": "Kies een map",
+  "migration_folder_row": "{name} (map, {count} bestanden)",
+  "migration_zipping": "Je bestanden worden voorbereid…",
+  "migration_zip_failed": "We konden deze bestanden niet voorbereiden. Pak de map zelf in als zip en stuur die zip."
 }

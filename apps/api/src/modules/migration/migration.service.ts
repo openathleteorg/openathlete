@@ -53,6 +53,7 @@ import {
   type UploadedFile,
   expandFiles,
 } from './archive';
+import { detectSource } from './detect';
 import {
   type KeptFile,
   MigrationFilesService,
@@ -462,12 +463,22 @@ export class MigrationService {
     const uploads: UploadedFile[] = row.credentials
       ? []
       : await this.readFiles(row);
+    // The archive says what it is, whatever tile was picked
+    const detected = row.credentials ? null : detectSource(uploads);
+    const source = detected ?? row.source;
+    if (source !== row.source) {
+      await this.prisma.migrationImport.update({
+        where: { migrationImportId: row.migrationImportId },
+        data: { source },
+      });
+      row.source = source;
+    }
     const bundle = row.credentials
       ? await this.readApi(row, validTimeZone(timeZone))
-      : readMigration(row.source, uploads, language);
+      : readMigration(source, uploads, language);
     const target: ImportTarget = {
       migrationImportId: row.migrationImportId,
-      source: row.source,
+      source,
       user,
       athleteId: row.athleteId,
       language,

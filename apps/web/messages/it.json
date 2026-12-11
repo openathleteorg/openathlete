@@ -2066,7 +2066,7 @@
   "migration_garmin_rest": "Il resto dell'archivio (idratazione, punteggi, backup dei dispositivi…) non viene importato.",
   "migration_files_step_gather": "Raccogli i tuoi file di allenamento (.zwo, .fit, .erg, .mrc) da Zwift, Xert, Final Surge, TrainerRoad o qualsiasi altro strumento, e le tue attività registrate (.fit, .gpx, .tcx).",
   "migration_files_step_zip": "Mettili in uno zip: le sue cartelle diventano cartelle della tua libreria.",
-  "migration_files_step_loose": "Puoi anche inviare i file così come sono, fino a 20 alla volta.",
+  "migration_files_step_loose": "Puoi anche inviare la cartella decompressa, o i file così come sono.",
   "migration_activities_note": "Le attività registrate non passano da qui: collega il tuo orologio o Strava in Connettori e arriveranno con tutto il loro storico.",
   "migration_activities_known": "Le attività già sincronizzate dal tuo orologio o da Strava vengono riconosciute e saltate: nessun doppione.",
   "migration_next": "Avanti",
@@ -4310,5 +4310,11 @@
   "coach_checklist_skip_label": "Salta «{step}»",
   "coach_checklist_skip_failed": "Non è stato possibile saltare il passaggio. Riprova.",
   "coach_demo_link": "Non ancora pronto? Esplora con un atleta demo",
-  "invite_athletes_or_email": "o via email"
+  "invite_athletes_or_email": "o via email",
+  "migration_drop_title": "Trascina qui la tua esportazione",
+  "migration_drop_help": "Uno zip, una cartella o dei file, da qualsiasi piattaforma: la riconosciamo e ti mostriamo cosa contiene prima di importare qualsiasi cosa.",
+  "migration_folder_pick": "Scegli una cartella",
+  "migration_folder_row": "{name} (cartella, {count} file)",
+  "migration_zipping": "Preparazione dei file…",
+  "migration_zip_failed": "Non siamo riusciti a preparare questi file. Comprimi la cartella in uno zip e invia lo zip."
 }
