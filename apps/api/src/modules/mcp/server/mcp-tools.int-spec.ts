@@ -2214,6 +2214,8 @@ describe('MCP tools (PostgreSQL)', () => {
         ['2026-02', 0],
         ['2026-03', 2],
       ]);
+      expect(months[0]).toMatchObject({ from: '2026-01-15', to: '2026-01-31' });
+      expect(months[1]).not.toHaveProperty('from');
       expect(months[2].bySport).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ sport: 'CYCLING', activities: 1 }),

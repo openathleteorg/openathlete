@@ -92,7 +92,15 @@ describe('MCP training volume', () => {
     );
     expect(summary).toEqual({
       years: [
-        { year: '2024', hours: 0, activities: 0, km: 0, elevationGainM: 0 },
+        {
+          year: '2024',
+          from: '2024-06-01',
+          to: '2024-12-31',
+          hours: 0,
+          activities: 0,
+          km: 0,
+          elevationGainM: 0,
+        },
         { year: '2025', hours: 1, activities: 1, km: 30, elevationGainM: 250 },
         {
           year: '2026',
@@ -103,6 +111,23 @@ describe('MCP training volume', () => {
         },
       ],
     });
+  });
+
+  it('dates the months the range only partly covers', () => {
+    const summary = summarizeVolume(
+      [ride('2025-06-20T07:00:00Z')],
+      { from: '2025-06-15', to: '2025-08-10', timeZone: 'UTC' },
+      'month',
+      'none',
+    );
+    expect(
+      summary.months?.map(({ month, from, to }) => ({ month, from, to })),
+    ).toEqual([
+      { month: '2025-06', from: '2025-06-15', to: '2025-06-30' },
+      { month: '2025-07', from: undefined, to: undefined },
+      { month: '2025-08', from: '2025-08-01', to: '2025-08-10' },
+    ]);
+    expect(summary.months?.[1]).not.toHaveProperty('from');
   });
 
   it('groups by gear, activities without any under no equipment', () => {

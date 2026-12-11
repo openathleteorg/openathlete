@@ -139,6 +139,14 @@ const volumePeriods = () =>
         weekStart: z.string().optional().describe('Monday, by week'),
         month: z.string().optional().describe('YYYY-MM, by month'),
         year: z.string().optional().describe('YYYY, by year'),
+        from: z
+          .string()
+          .optional()
+          .describe('First day counted in a partial month or year'),
+        to: z
+          .string()
+          .optional()
+          .describe('Last day counted in a partial month or year'),
         hours: z.number(),
         activities: z.number(),
         km: z.number().optional().describe('Without a breakdown'),
@@ -284,7 +292,7 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Training volume',
       description:
-        'Hours, distance, elevation and number of activities per week, month or year between two dates, split by sport, by gear or not at all. By week at most a year, by month 5 years, by year 20 years. Use it by week to see how much the athlete really trains before planning more, by month or year to compare seasons, and by gear to see how much a pair of shoes or a bike was used.',
+        'Hours, distance, elevation and number of activities per week, month or year between two dates, split by sport, by gear or not at all. Ask for up to a year by week, 5 years by month or 20 years by year. Partial months and years include the first and last dates counted. Use it by week to see how much the athlete really trains before planning more, by month or year to compare seasons, and by gear to see how much a pair of shoes or a bike was used.',
       inputSchema: {
         athleteId: athleteIdInput,
         from: localDate(),

@@ -99,6 +99,8 @@ export type VolumeRow = {
   weekStart?: string;
   month?: string;
   year?: string;
+  from?: string;
+  to?: string;
   hours: number;
   activities: number;
   km?: number;
@@ -120,6 +122,16 @@ const label = (start: string, period: VolumePeriod) =>
     : period === 'month'
       ? { month: start.slice(0, 7) }
       : { year: start.slice(0, 4) };
+
+function partialSpan(start: string, window: Window, period: VolumePeriod) {
+  if (period === 'week') return {};
+  const end = addDaysToDateKey(nextPeriod(start, period), -1);
+  if (start >= window.from && end <= window.to) return {};
+  return {
+    from: start < window.from ? window.from : start,
+    to: end > window.to ? window.to : end,
+  };
+}
 
 const groupKey = (activity: VolumeActivity, groupBy: VolumeGroupBy) =>
   groupBy === 'sport'
@@ -163,7 +175,7 @@ function presentGroups(
  */
 export function summarizeVolume(
   activities: VolumeActivity[],
-  { from, to, timeZone }: Window,
+  window: Window,
   period: VolumePeriod,
   groupBy: VolumeGroupBy,
 ) {
@@ -171,6 +183,7 @@ export function summarizeVolume(
     string,
     Map<string, { totals: Totals; first: VolumeActivity }>
   >();
+  const { from, to, timeZone } = window;
   for (
     let start = periodStart(from, period);
     start <= to;
@@ -197,6 +210,7 @@ export function summarizeVolume(
       const all = [...groups.values()].map((group) => group.totals);
       return {
         ...label(start, period),
+        ...partialSpan(start, window, period),
         hours: round(all.reduce((sum, t) => sum + t.seconds, 0) / 3600, 1),
         activities: all.reduce((sum, t) => sum + t.activities, 0),
         ...presentGroups(groups, groupBy),
