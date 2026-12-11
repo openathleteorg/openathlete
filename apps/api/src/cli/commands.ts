@@ -39,14 +39,16 @@ export const USAGE = `Usage: openathlete <command>
                               Make a personal code for a coach who comes from
                               another platform: half price for the first year of
                               Coach or Coach Pro, once, by this account only
-  migration-analyze <id>... [--import] [--source <SOURCE>] --yes
+  migration-analyze <id>... [--import] [--source <SOURCE>] [--to-owner] --yes
                               Read these imports' kept files again, once the
                               importer reads more (the worker does it). With
                               --import, an import that reads becomes imported
                               again at once: for imports the athlete already
                               confirmed, what was missing comes over. With
                               --source (TRAININGPEAKS, GARMIN, STRAVA, FILES…),
-                              read them as that platform's export. An import
+                              read them as that platform's export. With
+                              --to-owner, a library import goes to its
+                              uploader's own calendar instead. An import
                               the user handed to the team is released to them,
                               and they get an email once it is ready`;
 
@@ -348,8 +350,11 @@ export async function runCommand(
           status: true,
           files: true,
           credentials: true,
+          athleteId: true,
+          user: { select: { athlete: { select: { athleteId: true } } } },
         },
       });
+      const toOwner = rest.includes('--to-owner');
       const thenImport = rest.includes('--import');
       const source = option('--source');
       if (
@@ -375,7 +380,9 @@ export async function runCommand(
               ? 'undone by its owner'
               : !kept
                 ? 'its files are deleted'
-                : null;
+                : toOwner && !row.athleteId && !row.user?.athlete
+                  ? 'its uploader has no calendar'
+                  : null;
         out(
           `${id}\t${row?.source ?? '-'}\t${row?.status ?? '-'}\t${why ? `skipped: ${why}` : 'ok'}`,
         );
@@ -393,6 +400,15 @@ export async function runCommand(
           where: { migrationImportId: { in: ready } },
           data: { source: source as MigrationSource },
         });
+      }
+      if (toOwner) {
+        for (const row of rows) {
+          if (!ready.includes(row.migrationImportId) || row.athleteId) continue;
+          await deps.prisma.migrationImport.update({
+            where: { migrationImportId: row.migrationImportId },
+            data: { athleteId: row.user?.athlete?.athleteId },
+          });
+        }
       }
       await deps.queueMigrationAnalyses(ready, thenImport);
       out(
