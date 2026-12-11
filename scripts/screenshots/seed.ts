@@ -716,10 +716,19 @@ async function seedRosterAthlete(
     { athleteId, type: 'HR_MAX', value: spec.hrMax, date: addDays(today, -110) },
     { athleteId, type: 'HR_REST', value: spec.hrRest, date: addDays(today, -110) },
   ];
-  for (let i = 0; i < 30; i++) {
+  // 75 days: enough for each athlete's own norm (60 days) and the week after
+  // it. Three stories for the readiness column: heart rate variability
+  // falling, short nights, resting heart rate climbing.
+  const hrvBase = rng.normal(58, 6);
+  for (let i = 0; i < 75; i++) {
     const source = spec.provider === 'GARMIN' ? ('GARMIN' as const) : null;
-    metrics.push({ athleteId, type: 'HRV_LAST_NIGHT_AVG', value: Math.round(rng.normal(58, 7)), date: addDays(today, -i), source });
-    metrics.push({ athleteId, type: 'SLEEP_DURATION', value: Math.round(rng.normal(7.3, 0.6) * 10) / 10, date: addDays(today, -i), source });
+    const date = addDays(today, -i);
+    const hrvDrop = index === 1 && i < 6 ? 16 : 0;
+    const shortNight = index === 4 && i < 3 ? 1.9 : 0;
+    const restUp = index === 6 && i < 5 ? 7 : 0;
+    metrics.push({ athleteId, type: 'HRV_LAST_NIGHT_AVG', value: Math.round(rng.normal(hrvBase, 4) - hrvDrop), date, source });
+    metrics.push({ athleteId, type: 'SLEEP_DURATION', value: Math.round((rng.normal(7.3, 0.45) - shortNight) * 10) / 10, date, source });
+    metrics.push({ athleteId, type: 'HR_REST', value: Math.round(rng.normal(spec.hrRest, 1.5) + restUp), date, source });
   }
   await db.athleteMetric.createMany({ data: metrics, skipDuplicates: true });
 
