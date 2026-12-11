@@ -1,21 +1,7 @@
-import { TRAINING_ZONE_TYPE } from '@openathlete/shared';
+import { TRAINING_ZONE_TYPE, zonePaletteColor } from '@openathlete/shared';
 
 import type { ZoneModelTable } from './zone-models';
 import type { ZoneDraft } from './zone-profiles';
-
-/** Grey to red, sub-zones in between: as many as a model has */
-const ZONE_COLORS = [
-  '#9CA3AF',
-  '#60A5FA',
-  '#22C55E',
-  '#84CC16',
-  '#EAB308',
-  '#F59E0B',
-  '#F97316',
-  '#EF4444',
-  '#DC2626',
-  '#991B1B',
-];
 
 /** Where the top zone stops: no ceiling for heart rate, sprints for power */
 const HEART_RATE_CEILING = 250;
@@ -27,13 +13,6 @@ const FASTEST_PACE_FACTOR = 0.75;
 const toSecond = (minutes: number) =>
   Math.round((Math.round(minutes * 60) / 60) * 10000) / 10000;
 const SECOND = 1 / 60;
-
-/** A colour per zone, spread over the scale when there are fewer */
-function zoneColor(index: number, count: number) {
-  if (count <= 1) return ZONE_COLORS[0];
-  const position = Math.round((index * (ZONE_COLORS.length - 1)) / (count - 1));
-  return ZONE_COLORS[position];
-}
 
 /**
  * The zones of a model from a threshold: bpm or watts, or a pace in minutes
@@ -55,7 +34,7 @@ export function thresholdZones(
   const count = table.zones.length;
   const zone = (index: number, min: number, max: number) => ({
     ...label(table.zones[index]),
-    color: zoneColor(index, count),
+    color: zonePaletteColor(index, count),
     min,
     max,
   });

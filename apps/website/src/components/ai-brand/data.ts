@@ -44,7 +44,7 @@ export const AI_BRANDS: AiBrand[] = [
       ['get_athlete_context', 'get_training_volume', 'plan_sessions'],
       ['get_capacities'],
       ['create_period', 'get_calendar', 'update_session'],
-      ['update_training_zone', 'get_calendar'],
+      ['set_training_zones', 'get_calendar'],
     ],
     sources: [
       {
