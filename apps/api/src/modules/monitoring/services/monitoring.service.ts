@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 
-import { MetricType } from '@openathlete/database';
 import {
   MONITORED_METRIC_TYPES,
   MetricPoint,
@@ -56,7 +55,13 @@ export type ReadinessExtras = Pick<
   'tsb' | 'pains' | 'questionnaires'
 >;
 
-const dayKey = (date: Date) => date.toISOString().slice(0, 10);
+interface MetricRow {
+  athleteId: number;
+  type: string;
+  day: string;
+  value: number;
+  source: string | null;
+}
 
 /**
  * Reads the monitored metrics of many athletes at once and turns them into
@@ -100,21 +105,16 @@ export class MonitoringService {
     );
     const athleteIds = athletes.map((athlete) => athlete.athleteId);
     const [rows, custom] = await Promise.all([
-      this.prisma.athleteMetric.findMany({
-        where: {
-          athleteId: { in: athleteIds },
-          type: { in: types as MetricType[] },
-          date: { gte: from },
-        },
-        orderBy: { date: 'asc' },
-        select: {
-          athleteId: true,
-          type: true,
-          date: true,
-          value: true,
-          source: true,
-        },
-      }),
+      // Raw: tens of thousands of rows for a big roster, which Prisma's row
+      // mapping alone takes longer to build than the query takes to run
+      this.prisma.$queryRaw<MetricRow[]>`
+        SELECT athlete_id AS "athleteId", type::text AS type,
+          to_char(date, 'YYYY-MM-DD') AS day, value, source::text AS source
+        FROM athlete_metric
+        WHERE athlete_id = ANY(${athleteIds}::int[])
+          AND type::text = ANY(${[...types]}::text[])
+          AND date >= ${from}::date
+        ORDER BY date`,
       this.customMetrics.seriesFor(coachUserId, athleteIds, from),
     ]);
 
@@ -131,7 +131,7 @@ export class MonitoringService {
     for (const row of rows) {
       const entry = result.get(row.athleteId);
       if (!entry) continue;
-      const day = dayKey(row.date);
+      const { day } = row;
       if (day > entry.today) continue;
       const series = entry.metrics.get(row.type) ?? [];
       series.push({ day, value: row.value });
