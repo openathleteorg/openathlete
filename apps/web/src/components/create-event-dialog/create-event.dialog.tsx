@@ -280,6 +280,10 @@ export function CreateEventDialog({
     onError: () => toast.error(m.failed_to_delete_event()),
   });
   const isSeriesEvent = edit && 'event' in rest && !!rest.event?.seriesId;
+  // A plan can be repeated when created, and later too, as long as it is
+  // not in a series yet: a session dropped from the library starts single
+  const canRepeat =
+    !isTemplate && type !== EVENT_TYPE.ACTIVITY && (create || !isSeriesEvent);
   const deleteEvent = async () => {
     if (!('event' in rest) || !rest.event) return;
     const { eventId } = rest.event;
@@ -580,9 +584,7 @@ export function CreateEventDialog({
                 onFollowWorkout={followWorkout}
                 hasGoals={hasGoals}
               />
-              {create && !isTemplate && (
-                <RepeatFields startDate={startDateValue} />
-              )}
+              {canRepeat && <RepeatFields startDate={startDateValue} />}
               <div className="md:mt-auto">{actions}</div>
             </aside>
           </FormProvider>
@@ -625,9 +627,7 @@ export function CreateEventDialog({
               setValue={setValue}
               isTemplate={isTemplate}
             />
-            {create && !isTemplate && type !== EVENT_TYPE.ACTIVITY && (
-              <RepeatFields startDate={startDateValue} />
-            )}
+            {canRepeat && <RepeatFields startDate={startDateValue} />}
             {actions}
           </FormProvider>
         </DialogContent>
