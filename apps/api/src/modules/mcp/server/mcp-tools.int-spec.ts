@@ -2124,4 +2124,218 @@ describe('MCP tools (PostgreSQL)', () => {
       ),
     ).toContain('m:ss');
   });
+
+  describe('training volume', () => {
+    async function ride(
+      startDate: string,
+      extra: {
+        sport?: 'RUNNING';
+        equipmentId?: number;
+        movingTime?: number;
+      } = {},
+    ) {
+      const start = new Date(startDate);
+      await prisma.event.create({
+        data: {
+          ...activityData(`Ride ${startDate}`, `volume-${startDate}`),
+          startDate: start,
+          endDate: new Date(start.getTime() + 3600_000),
+          activity: {
+            create: {
+              ...activityData('', `volume-${startDate}`).activity.create,
+              ...extra,
+            },
+          },
+        },
+      });
+    }
+
+    it('keeps the weekly breakdown by sport by default', async () => {
+      const { call } = await connect(athlete);
+      await ride('2026-03-03T07:00:00Z');
+      await ride('2026-03-04T07:00:00Z', {
+        sport: 'RUNNING',
+        movingTime: 7200,
+      });
+
+      expect(
+        data(
+          await call('get_training_volume', {
+            from: '2026-03-02',
+            to: '2026-03-15',
+          }),
+        ),
+      ).toEqual({
+        athleteId: DELETED_ATHLETE_ID,
+        weeks: [
+          {
+            weekStart: '2026-03-02',
+            hours: 3,
+            activities: 2,
+            bySport: [
+              {
+                sport: 'RUNNING',
+                activities: 1,
+                hours: 2,
+                km: 30,
+                elevationGainM: 250,
+              },
+              {
+                sport: 'CYCLING',
+                activities: 1,
+                hours: 1,
+                km: 30,
+                elevationGainM: 250,
+              },
+            ],
+          },
+          { weekStart: '2026-03-09', hours: 0, activities: 0, bySport: [] },
+        ],
+      });
+    });
+
+    it('totals months by sport on the local calendar', async () => {
+      const { call } = await connect(athlete);
+      // 00:30 on March 1st in Paris
+      await ride('2026-02-28T23:30:00Z');
+      await ride('2026-03-10T07:00:00Z', { sport: 'RUNNING' });
+
+      const { months } = data<{ months: Record<string, unknown>[] }>(
+        await call('get_training_volume', {
+          from: '2026-01-15',
+          to: '2026-03-31',
+          period: 'month',
+        }),
+      );
+      expect(
+        months.map(({ month, activities }) => [month, activities]),
+      ).toEqual([
+        ['2026-01', 0],
+        ['2026-02', 0],
+        ['2026-03', 2],
+      ]);
+      expect(months[2].bySport).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ sport: 'CYCLING', activities: 1 }),
+          expect.objectContaining({ sport: 'RUNNING', activities: 1 }),
+        ]),
+      );
+    });
+
+    it('totals years without a breakdown', async () => {
+      const { call } = await connect(athlete);
+      // New Year's Day in Paris
+      await ride('2022-12-31T23:30:00Z');
+      await ride('2024-06-01T07:00:00Z');
+      await ride('2024-07-01T07:00:00Z');
+
+      expect(
+        data(
+          await call('get_training_volume', {
+            from: '2022-01-01',
+            to: '2024-12-31',
+            period: 'year',
+            groupBy: 'none',
+          }),
+        ),
+      ).toEqual({
+        athleteId: DELETED_ATHLETE_ID,
+        years: [
+          { year: '2022', hours: 0, activities: 0, km: 0, elevationGainM: 0 },
+          {
+            year: '2023',
+            hours: 1,
+            activities: 1,
+            km: 30,
+            elevationGainM: 250,
+          },
+          {
+            year: '2024',
+            hours: 2,
+            activities: 2,
+            km: 60,
+            elevationGainM: 500,
+          },
+        ],
+      });
+    });
+
+    it('groups by gear with its name, and gear-less activities apart', async () => {
+      const { call } = await connect(athlete);
+      const bike = await prisma.equipment.create({
+        data: {
+          name: 'Road bike',
+          type: 'BIKE',
+          athleteId: DELETED_ATHLETE_ID,
+        },
+      });
+      await ride('2026-03-03T07:00:00Z', { equipmentId: bike.equipmentId });
+      await ride('2026-03-05T07:00:00Z', { equipmentId: bike.equipmentId });
+      await ride('2026-03-06T07:00:00Z', { sport: 'RUNNING' });
+
+      const { months } = data<{ months: Record<string, unknown>[] }>(
+        await call('get_training_volume', {
+          from: '2026-03-01',
+          to: '2026-03-31',
+          period: 'month',
+          groupBy: 'equipment',
+        }),
+      );
+      expect(months).toEqual([
+        {
+          month: '2026-03',
+          hours: 3,
+          activities: 3,
+          byEquipment: [
+            {
+              equipmentId: bike.equipmentId,
+              name: 'Road bike',
+              activities: 2,
+              hours: 2,
+              km: 60,
+              elevationGainM: 500,
+            },
+            {
+              equipmentId: null,
+              name: 'No equipment',
+              activities: 1,
+              hours: 1,
+              km: 30,
+              elevationGainM: 250,
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('caps the range by period', async () => {
+      const { call } = await connect(athlete);
+      expect(
+        errorOf(
+          await call('get_training_volume', {
+            from: '2025-01-01',
+            to: '2026-01-02',
+          }),
+        ),
+      ).toContain('At most 366 days');
+      expect(
+        errorOf(
+          await call('get_training_volume', {
+            from: '2021-01-01',
+            to: '2026-01-01',
+            period: 'month',
+          }),
+        ),
+      ).toContain('By month, at most 5 years');
+      expect(
+        errorOf(
+          await call('get_training_volume', {
+            from: '2006-01-01',
+            to: '2026-01-01',
+            period: 'year',
+          }),
+        ),
+      ).toContain('By year, at most 20 years');
+    });
+  });
 });
