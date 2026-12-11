@@ -1,5 +1,7 @@
 import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
+import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
+import { MonitoringService } from 'src/modules/monitoring/services/monitoring.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
@@ -139,6 +141,54 @@ describe('Demo athlete (PostgreSQL)', () => {
     // The demo opens the coach tools preview, as a first athlete would
     expect(events('coach_tools_preview_started')).toEqual([
       [coach.userId, 'coach_tools_preview_started', { source: 'demo' }],
+    ]);
+  });
+
+  it('shows a norm and a recent dip of HRV and sleep to the coach', async () => {
+    const coach = await user({ roles: ['COACH'] });
+    const now = new Date('2027-03-10T12:00:00Z');
+    const { athleteId } = await demos.add(coach.userId, now);
+
+    const monitoring = new MonitoringService(
+      prisma,
+      new CustomMetricService(prisma, {} as FeatureAccessService),
+    );
+    const series = await monitoring.loadSeries(
+      [{ athleteId, timeZone: null }],
+      now,
+      coach.userId,
+    );
+    const readiness = monitoring.assess(series.get(athleteId)!);
+    expect(readiness.level).toBe('alert');
+    expect(
+      readiness.signals
+        .filter((signal) => signal.level === 'alert')
+        .map((signal) => signal.metricType)
+        .sort(),
+    ).toEqual(['HOOPER_INDEX', 'HRV_LAST_NIGHT_AVG', 'SLEEP_DURATION']);
+    expect(readiness.building).toEqual([]);
+    const hooper = await prisma.athleteMetric.count({
+      where: { athleteId, type: 'HOOPER_INDEX' },
+    });
+    // Twice a week over the 75 days
+    expect(hooper).toBeGreaterThanOrEqual(20);
+    expect(
+      await prisma.coachMonitoringEpisode.findMany({
+        where: { athleteId },
+        select: { metricKey: true, startedOn: true, notifiedAt: true },
+        orderBy: { metricKey: 'asc' },
+      }),
+    ).toEqual([
+      {
+        metricKey: 'HRV_LAST_NIGHT_AVG',
+        startedOn: new Date('2027-03-06T00:00:00Z'),
+        notifiedAt: now,
+      },
+      {
+        metricKey: 'SLEEP_DURATION',
+        startedOn: new Date('2027-03-06T00:00:00Z'),
+        notifiedAt: now,
+      },
     ]);
   });
 
