@@ -44,7 +44,8 @@ test('announces the year review in December, then keeps it in the sidebar', asyn
   ).toHaveCount(0);
   await page.keyboard.press('ArrowLeft');
   await expect(
-    story.getByRole('button', { name: 'Share my year' }),
+    // Save image where the browser cannot share files
+    story.getByRole('button', { name: /^(Share my year|Save image)$/ }),
   ).toBeVisible();
   await expect(story.getByText('Supporter')).toHaveCount(0);
   await page.keyboard.press('Escape');
