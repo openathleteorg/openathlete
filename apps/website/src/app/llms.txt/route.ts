@@ -9,7 +9,7 @@ import {
   SOCIAL_LINKS,
 } from '@/config';
 import { getPostBySlug } from '@/content/blog';
-import { IMPORT_GUIDE_URL } from '@/content/switch';
+import { IMPORT_GUIDE_URL, SWITCH_SOURCES } from '@/content/switch';
 import { ogContent } from '@/lib/og-titles';
 import { siteRoutes } from '@/lib/site-routes';
 import { supporterPriceVars } from '@/lib/supporter-prices';
@@ -126,6 +126,17 @@ function body(): string {
     '## Frequently asked questions',
     '',
     ...FAQ.flatMap(([q, a]) => [`### ${q(prices, en)}`, '', a(prices, en), '']),
+    // Assistants get asked for coaching software: the same facts as /coaches
+    '## For coaches',
+    '',
+    m.coachespage_seo_description(prices, en),
+    m.coachespage_hero_lead(prices, en),
+    m.coachespage_switch_4_body({}, en),
+    `Step-by-step switching guides: ${SWITCH_SOURCES.map(
+      (source) =>
+        `[${source.name}](${localizedUrl('en', `/switch/${source.slug}`)})`,
+    ).join(', ')}.`,
+    '',
   ];
 
   const listed = new Set<string>();
