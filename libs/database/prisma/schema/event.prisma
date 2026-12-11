@@ -248,6 +248,9 @@ model EventActivity {
   powerEfficiencyFactor  Float?             @map("power_efficiency_factor")
   /// Version of the figures above: older ones are recomputed in the background
   intensityVersion       Int                @default(0) @map("intensity_version")
+  /// Version of the day its training load entries are bucketed under: older
+  /// ones are re-bucketed to the athlete's local day in the background
+  loadBucketingVersion   Int                @default(0) @map("load_bucketing_version")
   /// Activity description/notes
   description            String             @default("")
   /// Average Grade Adjusted Pace (GAP) speed in m/s (normalized for elevation)

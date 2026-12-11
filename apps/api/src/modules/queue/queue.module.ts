@@ -27,6 +27,7 @@ import { QueueService } from './queue.service';
 import { GapBackfillService } from './services/gap-backfill.service';
 import { IntensityBackfillService } from './services/intensity-backfill.service';
 import { RecordsBackfillService } from './services/records-backfill.service';
+import { TrainingLoadBackfillService } from './services/training-load-backfill.service';
 import { TrainingLoadEstimationService } from './services/training-load-estimation.service';
 import { WeeklyEmailScheduler } from './services/weekly-email.scheduler';
 
@@ -472,6 +473,7 @@ function parseRedisUrl(redisUrl: string): {
           RecordsBackfillService,
           GapBackfillService,
           IntensityBackfillService,
+          TrainingLoadBackfillService,
         ]
       : []),
     ...(process.env.ENABLE_TRAINING_LOAD_ESTIMATION === 'true'

@@ -69,12 +69,12 @@ export class CoachService {
   ) {}
 
   /** Fitness, fatigue and form today; null when the athlete has no load. */
-  private async form(user: AuthUser, athleteId: number, now: Date) {
+  private async form(user: AuthUser, athleteId: number) {
     try {
       const metrics = await this.trainingLoad.getTrainingLoadMetrics(
         user,
         TrainingLoadCalculationType.TRIMP,
-        now,
+        undefined,
         athleteId,
       );
       if (metrics.ctl === 0 && metrics.atl === 0) return null;
@@ -286,7 +286,7 @@ export class CoachService {
         },
         _count: { _all: true },
       }),
-      Promise.all(athleteIds.map((id) => this.form(user, id, now))),
+      Promise.all(athleteIds.map((id) => this.form(user, id))),
     ]);
     // Today's state: every athlete's followed metrics in one query
     const [series, episodes, coach] = options.readiness
