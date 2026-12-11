@@ -234,7 +234,7 @@ export function activitySource(
 }
 
 /** RPE is stored 0-1, read 1-10 */
-const rpeOutOfTen = (value: number | null | undefined) =>
+export const rpeOutOfTen = (value: number | null | undefined) =>
   value === null || value === undefined ? undefined : round(value * 10, 1);
 
 const definedOnly = <T extends Record<string, unknown>>(object: T) =>

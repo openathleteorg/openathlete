@@ -240,12 +240,16 @@ export default async function McpServerPage({ params }: Props) {
               <ToolList
                 tone="write"
                 title={m.features_mcp_write_title()}
-                badge="write · 14"
+                badge="write · 15"
                 rows={[
                   { tools: ['plan_sessions'], body: m.features_mcp_t_plan() },
                   {
                     tools: ['update_session'],
                     body: m.features_mcp_t_update(),
+                  },
+                  {
+                    tools: ['update_activity'],
+                    body: m.features_mcp_t_activity_edit(),
                   },
                   {
                     tools: ['move_sessions', 'copy_sessions', 'repeat_session'],
