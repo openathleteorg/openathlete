@@ -224,6 +224,8 @@
   "site_footer_github": "Broncode",
   "site_footer_self_host": "Handleiding zelf hosten",
   "site_footer_coffee": "Trakteer ons op koffie",
+  "site_social_label": "OpenAthlete op {network}",
+  "site_follow_project": "Volg het project",
   "site_footer_status": "Changelog",
   "site_footer_legal": "Juridische kennisgeving",
   "site_footer_privacy": "Privacy",

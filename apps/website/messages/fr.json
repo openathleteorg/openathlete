@@ -224,6 +224,8 @@
   "site_footer_github": "Code source",
   "site_footer_self_host": "Guide d'auto-hébergement",
   "site_footer_coffee": "Offrir un café",
+  "site_social_label": "OpenAthlete sur {network}",
+  "site_follow_project": "Suivre le projet",
   "site_footer_status": "Nouveautés",
   "site_footer_legal": "Mentions légales",
   "site_footer_privacy": "Confidentialité",

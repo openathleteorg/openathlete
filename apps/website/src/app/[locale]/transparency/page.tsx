@@ -7,6 +7,7 @@ import {
   SectionHeading,
 } from '@/components/site/layout-primitives';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
+import { FollowProject } from '@/components/site/social-links';
 import { TrackedLink } from '@/components/site/tracked-link';
 import {
   APP_URL,
@@ -761,6 +762,10 @@ export default async function TransparencyPage({ params }: Props) {
                   </li>
                 ))}
               </ul>
+              <FollowProject
+                placement="transparency_follow"
+                className="mt-5 px-2"
+              />
             </RevealItem>
           </RevealGroup>
         </Container>
