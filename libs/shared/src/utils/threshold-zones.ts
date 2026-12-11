@@ -1,7 +1,6 @@
-import { TRAINING_ZONE_TYPE, zonePaletteColor } from '@openathlete/shared';
-
+import { TRAINING_ZONE_TYPE } from '../types/misc/core/training-zone-type.enum';
+import { zonePaletteColor } from './zone-colors';
 import type { ZoneModelTable } from './zone-models';
-import type { ZoneDraft } from './zone-profiles';
 
 /** Where the top zone stops: no ceiling for heart rate, sprints for power */
 const HEART_RATE_CEILING = 250;
@@ -28,7 +27,7 @@ export function thresholdZones(
     name: string;
     description: string;
   },
-): Omit<ZoneDraft, 'key'>[] | null {
+) {
   if (!(threshold > 0) || !Number.isFinite(threshold)) return null;
   if (table.type !== type) return null;
   const count = table.zones.length;
@@ -75,4 +74,21 @@ export function thresholdZones(
       index + 1 < starts.length ? starts[index + 1] - 1 : ceiling,
     ),
   );
+}
+
+/** Speed boundaries used by the workout profile when no pace zones are set. */
+export const VMA_PERCENTAGES = [70, 80, 90, 100] as const;
+
+export function vmaZones(kmh: number) {
+  // At the boundary the faster zone includes the exact speed.
+  const limits = VMA_PERCENTAGES.map((percent) =>
+    Math.floor(360000 / (kmh * percent)),
+  );
+  return [Math.round(7200 / kmh), ...limits].map((seconds, index) => ({
+    min:
+      (limits[index] === undefined
+        ? Math.round(2700 / kmh)
+        : limits[index] + 1) / 60,
+    max: seconds / 60,
+  }));
 }

@@ -6,7 +6,7 @@ import {
   isValidMaxHeartRate,
   isValidRestingHeartRate,
   percentageToHeartRate,
-} from './heart-rate-percentages';
+} from '@openathlete/shared';
 
 /** How many zones contain each bpm from `from` to `to`. */
 const coverage = (

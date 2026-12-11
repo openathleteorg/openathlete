@@ -5,8 +5,17 @@ import {
   CYCLE_COLOR_NAMES,
   CYCLE_COLOR_PALETTE,
   CYCLE_KIND,
+  DEFAULT_HEART_RATE_PERCENTAGES,
   METRIC_TYPE,
+  TRAINING_ZONE_TYPE,
+  isValidMaxHeartRate,
+  mergedTable,
   metricUnitMap,
+  percentageToHeartRate,
+  thresholdZones,
+  vmaZones,
+  zoneModelChoices,
+  zoneModelSport,
 } from '@openathlete/shared';
 
 import {
@@ -125,6 +134,73 @@ const presentZoneSet = (
     })),
   };
 };
+
+const zoneMetric = z.enum([
+  'HR_THRESHOLD',
+  'HR_MAX',
+  'FTP_CYCLING',
+  'FTP_RUNNING',
+  'PACE_THRESHOLD',
+  'VMA',
+]);
+const zoneModel = z.enum(['friel', 'coggan', 'palladino', 'vance', 'stryd']);
+
+function modelRanges(
+  sport: SportType,
+  metric: z.infer<typeof zoneMetric>,
+  value: number,
+  model?: z.infer<typeof zoneModel>,
+  merged?: boolean,
+) {
+  const family = zoneModelSport([sport]);
+  const heartRate = metric === 'HR_MAX' || metric === 'HR_THRESHOLD';
+  const power = metric === 'FTP_RUNNING' || metric === 'FTP_CYCLING';
+  if (!heartRate && family !== (metric === 'FTP_CYCLING' ? 'bike' : 'run')) {
+    throw new ToolError(`${metric} does not match the sport ${sport}.`);
+  }
+  if (!(value > 0) || !Number.isFinite(value))
+    throw new ToolError('Give a positive threshold.');
+  if (metric === 'HR_MAX' || metric === 'VMA') {
+    if (model || merged)
+      throw new ToolError(
+        `${metric} uses fixed percentages. Omit model and merged.`,
+      );
+    if (metric === 'VMA')
+      return { type: TRAINING_ZONE_TYPE.PACE, zones: vmaZones(value) };
+    if (!isValidMaxHeartRate(value) || value < 20)
+      throw new ToolError('Give a valid maximum heart rate in whole bpm.');
+    return {
+      type: TRAINING_ZONE_TYPE.HEARTRATE,
+      zones: DEFAULT_HEART_RATE_PERCENTAGES.map((range, index) => ({
+        name: `Zone ${index}`,
+        ...percentageToHeartRate(range, value),
+      })),
+    };
+  }
+  const type = heartRate
+    ? TRAINING_ZONE_TYPE.HEARTRATE
+    : power
+      ? TRAINING_ZONE_TYPE.POWER
+      : TRAINING_ZONE_TYPE.PACE;
+  const choice = zoneModelChoices(type, [sport]).find(
+    (item) =>
+      item.table.sport === family && (!model || item.model.id === model),
+  );
+  if (!choice)
+    throw new ToolError(`No matching zone model for ${sport} and ${metric}.`);
+  const table = merged ? mergedTable(choice.table) : choice.table;
+  const zones = thresholdZones(
+    type,
+    type === TRAINING_ZONE_TYPE.PACE ? 60 / value : value,
+    table,
+    (zone) => ({
+      name: `Zone ${zone.id}`,
+      description: '',
+    }),
+  );
+  if (!zones) throw new ToolError('Cannot build zones from this threshold.');
+  return { type, zones };
+}
 
 export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
@@ -319,7 +395,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         .map((type) => `${type} ${metricUnitMap[type as MetricType]}`)
         .join(
           ', ',
-        )}. New HR max, threshold, VMA or FTP values change how workout percentages and load are computed.`,
+        )}. New HR max, threshold, VMA or FTP values change how workout percentages and load are computed. To rebuild zones too, follow with apply_zone_model for the sport.`,
       inputSchema: {
         athleteId: athleteIdInput,
         entries: z
@@ -391,11 +467,77 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
 
   registerTool(
     server,
+    'apply_zone_model',
+    {
+      title: 'Build training zones from a threshold',
+      description:
+        'Replaces one sport’s zones using the latest logged measurement or a threshold supplied here. To save a test result, call log_metrics first. For heart rate use HR_THRESHOLD (Friel, or Coggan for cycling) or HR_MAX (six percentage zones). For power use FTP_CYCLING (Friel, or Coggan for seven zones) or FTP_RUNNING (Palladino, Vance or Stryd). For running pace use PACE_THRESHOLD (Friel) or VMA (five zones at 70, 80, 90 and 100% of VMA). Other sports keep their ranges.',
+      inputSchema: {
+        athleteId: athleteIdInput,
+        sport: z.nativeEnum(SportType),
+        metric: zoneMetric,
+        threshold: z
+          .union([z.number().positive(), z.string().regex(PACE_PATTERN)])
+          .optional()
+          .describe(
+            'Overrides the logged value for this set only. Use bpm, watts or km/h. PACE_THRESHOLD also accepts m:ss per km.',
+          ),
+        model: zoneModel
+          .optional()
+          .describe(
+            'Defaults to the first model listed for the metric. Omit for HR_MAX and VMA.',
+          ),
+        merged: z
+          .boolean()
+          .optional()
+          .describe(
+            'Merge the model into five zones. Omit for HR_MAX and VMA.',
+          ),
+      },
+      outputSchema: zoneSetOutput,
+      annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
+    },
+    ({ athleteId, sport, metric, threshold, model, merged }) =>
+      run(zoneSetOutput, async () => {
+        const scope = await ctx.athlete(athleteId);
+        if (typeof threshold === 'string' && metric !== 'PACE_THRESHOLD')
+          throw new ToolError('Only PACE_THRESHOLD accepts m:ss per km.');
+        const value =
+          typeof threshold === 'string'
+            ? 60 / paceToDecimal(threshold)
+            : (threshold ??
+              (await deps.metrics.getLatestMetrics(ctx.user, scope.athleteId))[
+                metric
+              ]?.value);
+        if (value == null)
+          throw new ToolError(
+            `No ${metric} logged. Give a threshold or call log_metrics first.`,
+          );
+        const { type, zones } = modelRanges(
+          sport,
+          metric,
+          value,
+          model,
+          merged,
+        );
+        const result = await deps.zones.replaceSet(
+          ctx.user,
+          scope.athleteId,
+          type,
+          [sport],
+          zones,
+        );
+        return presentZoneSet(type, [sport], result);
+      }),
+  );
+
+  registerTool(
+    server,
     'set_training_zones',
     {
       title: 'Set training zones',
       description:
-        'Replaces the athlete set of zones of one type for the given sports, e.g. after a threshold test or to change the number of zones. List every zone of the set, from the easiest: heart rate in bpm, power in W, pace as m:ss per km from the slowest zone, each zone from its fast end (min) to its slow end (max). Another set covering some of these sports gives them up, and is deleted if none remain. Workouts targeting the zones follow them.',
+        'Replaces all zones of one type for the given sports, e.g. after a threshold test or to change the number of zones. List every zone of the set, from the easiest: heart rate in bpm, power in W, pace as m:ss per km from the slowest zone, each zone from its fast end (min) to its slow end (max). Another set covering some of these sports gives them up, and is deleted if none remain. Existing zone IDs are reused when the sports match. Check workouts that reference removed zones.',
       inputSchema: {
         athleteId: athleteIdInput,
         type: z.enum(['HEARTRATE', 'POWER', 'PACE']),
