@@ -12,7 +12,7 @@
 model Athlete {
   garminPersonalConnection GarminPersonalConnection?
   // primary key
-  athleteId Int @id @default(autoincrement()) @map("athlete_id")
+  athleteId                Int                       @id @default(autoincrement()) @map("athlete_id")
 
   // fields
   /// Random token of the athlete's calendar feed URL (iCal). Created on first
@@ -21,8 +21,8 @@ model Athlete {
   calendarFeedToken String? @unique @map("calendar_feed_token")
 
   // relationships
-  user                     User                      @relation(fields: [userId], references: [userId])
-  userId                   Int                       @unique @map("user_id")
+  user                     User                         @relation(fields: [userId], references: [userId])
+  userId                   Int                          @unique @map("user_id")
   coachAthletes            CoachAthlete[]
   events                   Event[]
   trainingZones            TrainingZone[]
@@ -50,7 +50,8 @@ model Athlete {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  migrationImports         MigrationImport[]
+  migrationImports MigrationImport[]
+
   @@map("athlete")
 }
 

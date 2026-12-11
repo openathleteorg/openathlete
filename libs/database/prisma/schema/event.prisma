@@ -21,19 +21,19 @@ model Event {
 
   // fields
   /// Event start date and time
-  startDate DateTime  @map("start_date")
+  startDate     DateTime     @map("start_date")
   /// Event end date and time
-  endDate   DateTime  @map("end_date")
+  endDate       DateTime     @map("end_date")
   /// Event name/title
-  name      String
+  name          String
   /// Event type: TRAINING, COMPETITION, NOTE, or ACTIVITY
-  type      EventType
+  type          EventType
   /// Shared by the occurrences of a repeated session, to edit or delete
   /// one and the following ones together
-  seriesId  String?   @map("series_id")
+  seriesId      String?      @map("series_id")
   /// Shared by the sessions a coach planned for several athletes at once,
   /// to undo the whole operation
-  batchId   String?   @map("batch_id")
+  batchId       String?      @map("batch_id")
   /// The club session this occurrence comes from; the club creates and
   /// removes these events
   clubSession   ClubSession? @relation(fields: [clubSessionId], references: [clubSessionId], onDelete: SetNull)
@@ -46,22 +46,23 @@ model Event {
 
   // relationships
   activityChatNotices ActivityChatNotice[]
-  training       EventTraining?
-  competition    EventCompetition?
-  note           EventNote?
-  questionnaire  EventQuestionnaire?
-  activity       EventActivity?
-  athlete        Athlete?          @relation(fields: [athleteId], references: [athleteId])
-  athleteId      Int?              @map("athlete_id")
-  templates      EventTemplate[]
-  trainingWeek   TrainingWeek?     @relation(fields: [trainingWeekId], references: [trainingWeekId])
-  trainingWeekId Int?              @map("training_week_id")
+  training            EventTraining?
+  competition         EventCompetition?
+  note                EventNote?
+  questionnaire       EventQuestionnaire?
+  activity            EventActivity?
+  athlete             Athlete?             @relation(fields: [athleteId], references: [athleteId])
+  athleteId           Int?                 @map("athlete_id")
+  templates           EventTemplate[]
+  trainingWeek        TrainingWeek?        @relation(fields: [trainingWeekId], references: [trainingWeekId])
+  trainingWeekId      Int?                 @map("training_week_id")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  migrationItems      MigrationItem[]
+  migrationItems MigrationItem[]
+
   @@index([trainingWeekId])
   /// Every calendar read asks for one athlete's events over a date range
   @@index([athleteId, startDate])
@@ -128,15 +129,15 @@ model EventCompetition {
   /// Sport type for this competition
   sport             SportType
   /// Competition description/notes
-  description       String    @default("")
+  description       String               @default("")
   /// Goal/race distance in meters (optional)
-  goalDistance      Float?    @map("goal_distance")
+  goalDistance      Float?               @map("goal_distance")
   /// Goal elevation gain in meters (optional)
-  goalElevationGain Float?    @map("goal_elevation_gain")
+  goalElevationGain Float?               @map("goal_elevation_gain")
   /// Goal/race duration in seconds (optional)
-  goalDuration      Int?      @map("goal_duration")
+  goalDuration      Int?                 @map("goal_duration")
   /// Goal Rate of Perceived Exertion (0.0-1.0 scale, optional)
-  goalRpe           Float?    @map("goal_rpe")
+  goalRpe           Float?               @map("goal_rpe")
   /// A (season goal), B or C (training race); unset for unranked races
   priority          CompetitionPriority?
   /// Website, registration, results...: [{ label, url }], https only, 10 at
@@ -187,7 +188,7 @@ model EventNote {
 model EventActivity {
   garminPersonalItems GarminPersonalItem[]
   // primary key
-  eventActivityId Int @id @default(autoincrement()) @map("event_activity_id")
+  eventActivityId     Int                  @id @default(autoincrement()) @map("event_activity_id")
 
   // fields
   /// Provider from which this activity was imported (null if manually created)
@@ -390,16 +391,16 @@ model EventTemplate {
   // fields
 
   // relationships
-  event    Event                @relation(fields: [eventId], references: [eventId])
-  eventId  Int                  @unique @map("event_id")
-  user     User                 @relation(fields: [userId], references: [userId])
-  userId   Int                  @map("user_id")
-  folder   EventTemplateFolder? @relation(fields: [folderId], references: [eventTemplateFolderId])
-  folderId Int?                 @map("folder_id")
+  event        Event                @relation(fields: [eventId], references: [eventId])
+  eventId      Int                  @unique @map("event_id")
+  user         User                 @relation(fields: [userId], references: [userId])
+  userId       Int                  @map("user_id")
+  folder       EventTemplateFolder? @relation(fields: [folderId], references: [eventTemplateFolderId])
+  folderId     Int?                 @map("folder_id")
   /// The club library holding it; null in its author's own library. A club
   /// gone gives each template back to its author.
-  club     Club?                @relation(fields: [clubId], references: [clubId], onDelete: SetNull)
-  clubId   Int?                 @map("club_id")
+  club         Club?                @relation(fields: [clubId], references: [clubId], onDelete: SetNull)
+  clubId       Int?                 @map("club_id")
   clubSessions ClubSession[]
 
   // timestamps
