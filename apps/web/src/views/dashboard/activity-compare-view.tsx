@@ -1,14 +1,19 @@
+import { ActivityComparisonChart } from '@/components/activity-analysis/activity-comparison-chart';
 import {
   ActivityComparisonTable,
   ComparedSideBadge,
 } from '@/components/activity-analysis/activity-comparison-table';
 import { CompareActivityDialog } from '@/components/activity-analysis/compare-activity-dialog';
-import { useActivityComparison } from '@/components/activity-analysis/use-activity-comparison';
+import {
+  useActivityComparison,
+  useComparedStreams,
+} from '@/components/activity-analysis/use-activity-comparison';
 import { EventHeading } from '@/components/event-details/event-heading';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageLoader } from '@/components/ui/loader';
 import { PageTitle } from '@/components/ui/page-title';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAppBar } from '@/hooks/use-app-bar';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
@@ -35,6 +40,11 @@ export function ActivityCompareView({ eventId, otherEventId }: P) {
   const location = useLocation();
   const isMobile = useIsMobile();
   const comparison = useActivityComparison(eventId, otherEventId);
+  const streams = useComparedStreams(
+    eventId,
+    otherEventId,
+    comparison.status === 'ready',
+  );
   const [picking, setPicking] = useState(false);
 
   const appBar = useMemo(
@@ -120,6 +130,23 @@ export function ActivityCompareView({ eventId, otherEventId }: P) {
               <ActivityComparisonTable a={comparison.a} b={comparison.b} />
             </CardContent>
           </Card>
+          {streams.status === 'pending' ? (
+            <Card data-activity-compare-chart-loading>
+              <CardHeader>
+                <CardTitle>{m.activity_charts_title()}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-16 w-full" />
+              </CardContent>
+            </Card>
+          ) : (
+            <ActivityComparisonChart
+              a={streams.a}
+              b={streams.b}
+              sport={comparison.a.sport}
+            />
+          )}
           <CompareActivityDialog
             event={comparison.a}
             open={picking}
