@@ -44,6 +44,8 @@ interface Shot {
   /** Clicks and waits after the page loaded */
   prepare?: (page: Page, ids: Ids) => Promise<void>;
   fullPage?: boolean;
+  /** Part of the viewport, in CSS pixels, for a close-up */
+  clip?: { x: number; y: number; width: number; height: number };
   /** Still drawings: the player's moving ones are caught between two frames */
   reducedMotion?: boolean;
 }
@@ -218,7 +220,7 @@ async function take(browser: Browser, tokens: Record<Who, Tokens>, ids: Ids, sho
     await settle(page);
   }
   await page.addStyleTag({ content: HIDE });
-  await page.screenshot({ path: join(OUT, `${shot.name}.png`), fullPage: shot.fullPage ?? false });
+  await page.screenshot({ path: join(OUT, `${shot.name}.png`), fullPage: shot.fullPage ?? false, clip: shot.clip });
   await context.close();
   console.log(`  ${shot.name}`); // eslint-disable-line no-console
 }
@@ -674,6 +676,8 @@ export const SHOTS: Shot[] = [
     who: 'coach',
     path: '/dashboard/coach',
     prepare: async (p) => p.getByRole('button', { name: /^Amélie's state today/ }).click(),
+    // The column and the open panel, legible on the website
+    clip: { x: 280, y: 380, width: 800, height: 520 },
   },
   { name: 'desktop-coach-monitoring', who: 'coach', path: (ids) => `/dashboard/monitoring/${ids.camilleAthleteId}` },
   { name: 'desktop-coach-staff-report', who: 'coach', path: '/dashboard/coach/report' },

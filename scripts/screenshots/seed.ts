@@ -564,7 +564,7 @@ async function seedCamille(db: Db, today: Date, coachUserId: number, passwordHas
   // The calf, as the post-activity feedback would have recorded it
   await db.athleteInjury.create({
     data: {
-      athleteId, location: 'Left calf', painScore: 3, status: 'IMPROVING',
+      athleteId, location: 'Left calf', painScore: 0.3, status: 'IMPROVING',
       context: 'Tightness after the weekend run, no pain when walking. Same leg as the June soleus strain.',
       sourceActivityId: lastLongRunActivityId,
       createdAt: addDays(today, -2), updatedAt: today,
