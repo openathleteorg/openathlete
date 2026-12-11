@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 
 import { PlanStatus } from '@openathlete/database';
 import {
@@ -41,7 +41,8 @@ export class TrainingPlanService {
         athleteId,
         sport: session.sport,
         steps,
-        // A website plan goes into the importer's own calendar
+        // A generic website plan, not another athlete's sessions: a missing
+        // threshold resolves once entered, it never refuses the import
         origin: OWN_SESSION,
       })),
     );
@@ -54,11 +55,11 @@ export class TrainingPlanService {
     user: AuthUser,
     planData: SEOPlanData,
     startDate: Date | string,
+    /** Whose calendar: checked by the caller when it is not the user's own */
+    athleteId: number | undefined = user?.athlete?.athleteId,
   ) {
-    const athleteId = user?.athlete?.athleteId;
-
     if (!athleteId) {
-      throw new Error('Athlete ID is required');
+      throw new BadRequestException('Athlete ID is required');
     }
 
     // Convert startDate to Date if it's a string (from JSON)
