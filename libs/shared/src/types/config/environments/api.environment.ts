@@ -548,7 +548,15 @@ export const ApiEnvSchema = z
       .url('OPEN_METEO_BASE_URL must be a URL')
       .optional()
       .describe(
-        'Open-Meteo to ask for activity weather instead of the public api.open-meteo.com and archive-api.open-meteo.com: a self-hosted Open-Meteo, a proxy, or the fake in the E2E stack. Serves both /v1/forecast and /v1/archive',
+        'Open-Meteo to ask for activity weather instead of the public api.open-meteo.com and archive-api.open-meteo.com: a self-hosted Open-Meteo, a proxy, or the fake in the E2E stack. Serves /v1/forecast, and /v1/archive unless OPEN_METEO_ARCHIVE_BASE_URL is set',
+      ),
+
+    OPEN_METEO_ARCHIVE_BASE_URL: z
+      .string()
+      .url('OPEN_METEO_ARCHIVE_BASE_URL must be a URL')
+      .optional()
+      .describe(
+        'Open-Meteo to ask for past weather (/v1/archive) when it runs on another host than OPEN_METEO_BASE_URL. Unset, archive requests go to OPEN_METEO_BASE_URL, or to the public archive-api.open-meteo.com',
       ),
 
     // Stripe (optional, required for subscription features)

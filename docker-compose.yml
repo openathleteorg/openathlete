@@ -167,8 +167,10 @@ services:
       GOOGLE_PLAY_RTDN_AUDIENCE: ${GOOGLE_PLAY_RTDN_AUDIENCE:-}
 
       # Activity weather: empty uses the public Open-Meteo; set it to your own
-      # Open-Meteo or a proxy serving /v1/forecast and /v1/archive
+      # Open-Meteo or a proxy serving /v1/forecast and /v1/archive. Set the
+      # archive one too when /v1/archive runs on another host
       OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-}
+      OPEN_METEO_ARCHIVE_BASE_URL: ${OPEN_METEO_ARCHIVE_BASE_URL:-}
 
       # Push notifications (optional)
       FIREBASE_FUNCTIONS_URL: ${FIREBASE_FUNCTIONS_URL:-}
