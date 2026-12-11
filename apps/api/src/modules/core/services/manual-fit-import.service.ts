@@ -199,28 +199,7 @@ export class ManualFitImportService {
       buffer: file.bytes,
     };
     this.checkFile(upload, file.format);
-    const sport = file.sport ?? undefined;
-    let parts: PreparedActivity[];
-    if (file.format === 'FIT') {
-      let parsed: Awaited<ReturnType<FitParserStrategy['parse']>>;
-      try {
-        parsed = await new FitParserStrategy().parse(
-          Uint8Array.from(file.bytes).buffer,
-        );
-      } catch {
-        throw new BadRequestException('FIT_INVALID');
-      }
-      parts = splitFitSessions(parsed).map(prepareManualFit);
-    } else if (file.format === 'GPX') {
-      parts = [prepareManualGpx(file.bytes, sport)];
-    } else {
-      try {
-        parts = [prepareManualTcx(file.bytes, sport)];
-      } catch (error) {
-        if (error instanceof BadRequestException) throw error;
-        throw new BadRequestException('TCX_INVALID');
-      }
-    }
+    const parts = await this.prepare(file.bytes, file.format, file.sport);
     const result = { eventIds: [] as number[], duplicates: 0 };
     for (const [index, prepared] of parts.entries()) {
       try {
@@ -246,6 +225,69 @@ export class ManualFitImportService {
       }
     }
     return result;
+  }
+
+  /** A recorded file, read: one part per sport of a multisport file */
+  private async prepare(
+    bytes: Buffer,
+    format: ActivityFileFormat,
+    fileSport?: SPORT_TYPE | null,
+  ): Promise<PreparedActivity[]> {
+    const sport = fileSport ?? undefined;
+    if (format === 'FIT') {
+      let parsed: Awaited<ReturnType<FitParserStrategy['parse']>>;
+      try {
+        parsed = await new FitParserStrategy().parse(
+          Uint8Array.from(bytes).buffer,
+        );
+      } catch {
+        throw new BadRequestException('FIT_INVALID');
+      }
+      return splitFitSessions(parsed).map(prepareManualFit);
+    }
+    if (format === 'GPX') return [prepareManualGpx(bytes, sport)];
+    try {
+      return [prepareManualTcx(bytes, sport)];
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException('TCX_INVALID');
+    }
+  }
+
+  /**
+   * Whether the athlete's calendar already holds this recording, synced from
+   * a watch or Strava: what an import would skip, told before it runs. An
+   * unreadable file is not, and the import says why.
+   */
+  async alreadyRecorded(
+    athleteId: number,
+    file: { bytes: Buffer; format: ActivityFileFormat },
+  ): Promise<boolean> {
+    let parts: PreparedActivity[];
+    try {
+      parts = await this.prepare(file.bytes, file.format);
+    } catch {
+      return false;
+    }
+    if (parts.length === 0) return false;
+    for (const part of parts) {
+      // The same two checks as the import: an activity starting at the same
+      // second, or a synced copy of the same workout
+      const sameStart = await this.prisma.event.findFirst({
+        where: { athleteId, type: 'ACTIVITY', startDate: part.startDate },
+        select: { eventId: true },
+      });
+      const copy =
+        sameStart ??
+        (await this.duplicates.findDuplicate(athleteId, {
+          source: 'FILE',
+          startDate: part.startDate,
+          endDate: part.endDate,
+          movingTime: part.activity.movingTime,
+        }));
+      if (!copy) return false;
+    }
+    return true;
   }
 
   /**

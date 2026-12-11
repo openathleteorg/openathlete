@@ -108,6 +108,8 @@ const USER_FIXABLE: [new (...args: never[]) => Error, MigrationFailure][] = [
 const KEEP_AFTER_DONE_MS = 7 * DAY_MS;
 const KEEP_FOR_REVIEW_MS = 60 * DAY_MS;
 const KEEP_UNCONFIRMED_MS = 30 * DAY_MS;
+/** Read, never confirmed: the user hears about it once, after this long */
+const REMIND_UNCONFIRMED_MS = 2 * DAY_MS;
 
 const USER_SELECT = {
   userId: true,
@@ -311,8 +313,12 @@ export class MigrationService {
       data: { status: MigrationStatus.ANALYZING, error: null },
     });
     try {
-      const { bundle, target } = await this.load(row);
-      const preview = await this.importer.preview(target, bundle);
+      const { bundle, target, uploads } = await this.load(row);
+      const preview = await this.importer.preview(
+        target,
+        bundle,
+        expandFiles(uploads),
+      );
       const readable =
         preview.templates.new +
         preview.templates.existing +
@@ -425,6 +431,34 @@ export class MigrationService {
       data: { status: MigrationStatus.UNDONE },
     });
     this.logger.log(`Import ${migrationImportId} undone: ${removed} item(s)`);
+  }
+
+  /**
+   * Imports read but never confirmed: most were left at the preview, as if
+   * importing were done. One reminder each, whichever container runs first
+   */
+  async remindUnconfirmed(now = new Date()): Promise<number> {
+    const rows = await this.prisma.migrationImport.findMany({
+      where: {
+        status: MigrationStatus.READY,
+        remindedAt: null,
+        updatedAt: { lt: new Date(now.getTime() - REMIND_UNCONFIRMED_MS) },
+        filesExpireAt: { gt: now },
+      },
+      // The latest first: several imports of one user make one email
+      orderBy: { migrationImportId: 'desc' },
+    });
+    const reminded = new Set<number>();
+    for (const row of rows) {
+      const claimed = await this.prisma.migrationImport.updateMany({
+        where: { migrationImportId: row.migrationImportId, remindedAt: null },
+        data: { remindedAt: now },
+      });
+      if (claimed.count === 0 || reminded.has(row.userId)) continue;
+      await this.notifyUser(row, 'waiting', this.teamEmail());
+      reminded.add(row.userId);
+    }
+    return reminded.size;
   }
 
   /** Deletes kept uploads whose time is up. Idempotent */
@@ -633,10 +667,11 @@ export class MigrationService {
 
   private async notifyUser(
     row: MigrationImport,
-    stage: 'received' | 'assisted' | 'ready',
-    replyTo = this.teamEmail(),
+    stage: 'received' | 'assisted' | 'ready' | 'waiting',
+    replyTo: string | undefined = this.teamEmail(),
   ) {
-    if (!replyTo) return;
+    // Only the reminder goes out without a team to answer
+    if (!replyTo && stage !== 'waiting') return;
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { userId: row.userId },
       select: { email: true },
