@@ -2294,7 +2294,7 @@
   "features_mcp_t_move": "Move ou copia sessões por dias, repete uma a cada algumas semanas.",
   "features_mcp_t_delete": "Exclui sessões planejadas. Sessões realizadas e atividades gravadas nunca são excluídas.",
   "features_mcp_t_period": "Blocos de treino e períodos sem treino: viagem, doença, lesão.",
-  "features_mcp_t_log": "Registra medidas e altera uma zona depois de um teste.",
+  "features_mcp_t_log": "Registra medições e define zonas para cada esporte manualmente ou com base em um limiar.",
   "features_mcp_setup_kicker": "Configuração",
   "features_mcp_setup_title": "Conectado em dois minutos",
   "features_mcp_setup_lead": "O endereço é o mesmo em todo lugar. Em uma instância auto-hospedada, é https://<seu domínio>/api/mcp.",

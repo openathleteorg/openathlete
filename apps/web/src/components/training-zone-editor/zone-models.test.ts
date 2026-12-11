@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { SPORT_TYPE, TRAINING_ZONE_TYPE } from '@openathlete/shared';
-
 import {
+  SPORT_TYPE,
+  TRAINING_ZONE_TYPE,
   customTable,
   defaultCustomLimits,
   zoneModelChoices,
   zoneModelSport,
-} from './zone-models';
+} from '@openathlete/shared';
 
 const authors = (type: TRAINING_ZONE_TYPE, sports: string[]) =>
   zoneModelChoices(type, sports).map(

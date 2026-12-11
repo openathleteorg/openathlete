@@ -72,3 +72,7 @@ export * from './questionnaire';
 export * from './critical-model';
 export * from './capacity-profile';
 export * from './monitoring';
+export * from './zone-colors';
+export * from './zone-models';
+export * from './threshold-zones';
+export * from './heart-rate-percentages';

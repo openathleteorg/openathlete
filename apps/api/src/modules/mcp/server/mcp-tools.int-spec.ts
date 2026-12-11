@@ -241,7 +241,8 @@ describe('MCP tools (PostgreSQL)', () => {
           'update_period',
           'delete_period',
           'log_metrics',
-          'update_training_zone',
+          'set_training_zones',
+          'apply_zone_model',
           'save_coach_note',
           'send_message',
         ].includes(tool.name),
@@ -734,9 +735,24 @@ describe('MCP tools (PostgreSQL)', () => {
     ).toContain('not found');
     expect(
       errorOf(
-        await call('update_training_zone', { zoneId: 2203, min: 1, max: 2 }),
+        await call('apply_zone_model', {
+          athleteId: STRANGER_ATHLETE_ID,
+          sport: 'RUNNING',
+          metric: 'HR_THRESHOLD',
+          threshold: 172,
+        }),
       ),
-    ).toContain('not found');
+    ).toContain('No access');
+    expect(
+      errorOf(
+        await call('set_training_zones', {
+          athleteId: STRANGER_ATHLETE_ID,
+          type: 'HEARTRATE',
+          sports: ['RUNNING'],
+          zones: [{ min: 1, max: 2 }],
+        }),
+      ),
+    ).toContain('No access');
   });
 
   it("copies a coach's sessions to their athletes, saying what each lacks", async () => {
@@ -2123,5 +2139,305 @@ describe('MCP tools (PostgreSQL)', () => {
         }),
       ),
     ).toContain('m:ss');
+  });
+  describe('training zone sets', () => {
+    type ZoneSet = {
+      sports: string[];
+      zones: {
+        zoneId: number;
+        name: string;
+        min: number | string;
+        max: number | string;
+      }[];
+      trimmed: { zoneIds: number[]; sports: string[] }[];
+      removed: { zoneCount: number; sports: string[] }[];
+    };
+    const ladder = (count: number, from: number, step: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        min: from + i * step,
+        max: from + (i + 1) * step,
+      }));
+    const rowsOf = (type: 'HEARTRATE' | 'POWER' | 'PACE') =>
+      prisma.trainingZone.findMany({
+        where: { athleteId: DELETED_ATHLETE_ID, type },
+        include: { values: true },
+        orderBy: { index: 'asc' },
+      });
+
+    it('applies separate run and bike thresholds concurrently', async () => {
+      const { call } = await connect(athlete);
+      const apply = (sport: string, threshold: number) =>
+        call('apply_zone_model', {
+          sport,
+          metric: 'HR_THRESHOLD',
+          threshold,
+          model: 'friel',
+        });
+      const [run, bike] = await Promise.all([
+        apply('RUNNING', 172),
+        apply('CYCLING', 165),
+      ]);
+      expect(data<ZoneSet>(run).zones[1].min).toBe(146);
+      expect(data<ZoneSet>(bike).zones[1].min).toBe(134);
+      expect(data<ZoneSet>(run).zones[4]).toMatchObject({
+        name: 'Zone 5a',
+        min: 172,
+      });
+      const rows = await rowsOf('HEARTRATE');
+      expect(
+        rows.filter((row) => row.values[0].sports.includes('RUNNING')),
+      ).toHaveLength(7);
+      expect(
+        rows.filter((row) => row.values[0].sports.includes('CYCLING')),
+      ).toHaveLength(7);
+    });
+
+    it('uses logged FTP and threshold speed, with a five-zone option', async () => {
+      const { call } = await connect(athlete);
+      data(
+        await call('log_metrics', {
+          entries: [
+            { type: 'FTP_CYCLING', value: 285 },
+            { type: 'PACE_THRESHOLD', value: 3600 / 245 },
+          ],
+        }),
+      );
+      const power = {
+        sport: 'CYCLING',
+        metric: 'FTP_CYCLING',
+        model: 'coggan',
+      };
+      const result = data<ZoneSet>(await call('apply_zone_model', power));
+      expect(result.zones).toHaveLength(7);
+      expect(result.zones[1].min).toBe(160);
+      expect(
+        data<ZoneSet>(
+          await call('apply_zone_model', { ...power, merged: true }),
+        ).zones,
+      ).toHaveLength(5);
+      const pace = data<ZoneSet>(
+        await call('apply_zone_model', {
+          sport: 'RUNNING',
+          metric: 'PACE_THRESHOLD',
+        }),
+      );
+      expect(pace.zones[0].min).toBe('5:16');
+    });
+
+    it('supports max HR, VMA and running power and rejects incompatible models', async () => {
+      const { call } = await connect(athlete);
+      const apply = (metric: string, threshold: number, model?: string) =>
+        call('apply_zone_model', {
+          sport: 'RUNNING',
+          metric,
+          threshold,
+          model,
+        });
+      expect(data<ZoneSet>(await apply('HR_MAX', 200)).zones[5]).toMatchObject({
+        min: 180,
+        max: 200,
+      });
+      expect(data<ZoneSet>(await apply('VMA', 15)).zones[4].max).toBe('4:00');
+      expect(
+        data<ZoneSet>(await apply('FTP_RUNNING', 300, 'vance')).zones,
+      ).toHaveLength(7);
+      expect(errorOf(await apply('FTP_RUNNING', 300, 'coggan'))).toContain(
+        'model',
+      );
+      expect(errorOf(await apply('FTP_CYCLING', 300))).toContain('sport');
+      expect(await rowsOf('POWER')).toHaveLength(7);
+    });
+
+    it('preserves independent ranges sharing a row with the replaced sport', async () => {
+      const { call } = await connect(athlete);
+      await prisma.trainingZoneValue.updateMany({
+        where: { trainingZoneId: 2201 },
+        data: { sports: ['RUNNING'] },
+      });
+      const cycling = await prisma.trainingZoneValue.create({
+        data: { trainingZoneId: 2201, sports: ['CYCLING'], min: 90, max: 125 },
+      });
+      data(
+        await call('set_training_zones', {
+          type: 'HEARTRATE',
+          sports: ['RUNNING'],
+          zones: ladder(5, 120, 10),
+        }),
+      );
+      const rows = await rowsOf('HEARTRATE');
+      expect(rows.find((row) => row.trainingZoneId === 2201)?.values).toEqual([
+        cycling,
+      ]);
+      expect(rows).toHaveLength(6);
+    });
+
+    it('takes running out of an all-sports set and leaves the rest of it to the other sports', async () => {
+      const { call } = await connect(athlete);
+      const result = data<ZoneSet>(
+        await call('set_training_zones', {
+          type: 'HEARTRATE',
+          sports: ['RUNNING'],
+          zones: ladder(5, 120, 10),
+        }),
+      );
+
+      expect(result.zones.map((zone) => zone.name)).toEqual([
+        'Zone 1',
+        'Zone 2',
+        'Zone 3',
+        'Zone 4',
+        'Zone 5',
+      ]);
+      expect(result.trimmed).toEqual([
+        {
+          zoneIds: [2201],
+          sports: expect.not.arrayContaining(['RUNNING']),
+        },
+      ]);
+      const fixtureZone = await prisma.trainingZoneValue.findFirstOrThrow({
+        where: { trainingZoneId: 2201 },
+      });
+      expect(fixtureZone).toMatchObject({ min: 100, max: 130 });
+      expect(fixtureZone.sports).toContain('CYCLING');
+      expect(fixtureZone.sports).not.toContain('RUNNING');
+    });
+
+    it('replaces running HR with 7 zones and leaves the cycling set as it was', async () => {
+      const { call } = await connect(athlete);
+      data(
+        await call('set_training_zones', {
+          type: 'HEARTRATE',
+          sports: ['CYCLING'],
+          zones: ladder(5, 110, 10),
+        }),
+      );
+      data(
+        await call('set_training_zones', {
+          type: 'HEARTRATE',
+          sports: ['RUNNING'],
+          zones: ladder(5, 120, 10),
+        }),
+      );
+      const cyclingBefore = (await rowsOf('HEARTRATE')).filter((zone) =>
+        zone.values[0].sports.includes('CYCLING'),
+      );
+
+      const result = data<ZoneSet>(
+        await call('set_training_zones', {
+          type: 'HEARTRATE',
+          sports: ['RUNNING'],
+          zones: ladder(7, 120, 8).map((zone, i) => ({
+            ...zone,
+            name: `Z${i + 1}`,
+          })),
+        }),
+      );
+
+      expect(result.zones).toHaveLength(7);
+      expect(result.zones[6]).toMatchObject({ name: 'Z7', min: 168, max: 176 });
+      expect(result.trimmed).toEqual([]);
+      const rows = await rowsOf('HEARTRATE');
+      expect(
+        rows.filter((zone) => zone.values[0].sports.includes('CYCLING')),
+      ).toEqual(cyclingBefore);
+      // Each set stays contiguous in the type's order
+      expect(rows.map((zone) => zone.index)).toEqual(
+        rows.map((_, index) => index),
+      );
+
+      const context = data<{
+        zones: { type: string; ranges: { sports?: string[] }[] }[];
+      }>(await call('get_athlete_context'));
+      const heartRate = context.zones.filter(
+        (zone) => zone.type === 'HEARTRATE',
+      );
+      expect(heartRate.every((zone) => zone.ranges[0].sports?.length)).toBe(
+        true,
+      );
+    });
+
+    it('switches cycling power to 7 zones without touching running power', async () => {
+      const { call } = await connect(athlete);
+      data(
+        await call('set_training_zones', {
+          type: 'POWER',
+          sports: ['RUNNING'],
+          zones: ladder(5, 150, 40),
+        }),
+      );
+      const cycling = data<ZoneSet>(
+        await call('set_training_zones', {
+          type: 'POWER',
+          sports: ['CYCLING', 'VIRTUAL_RIDE'],
+          zones: ladder(6, 100, 40),
+        }),
+      );
+      const runningRows = (await rowsOf('POWER')).filter((zone) =>
+        zone.values[0].sports.includes('RUNNING'),
+      );
+
+      const result = data<ZoneSet>(
+        await call('set_training_zones', {
+          type: 'POWER',
+          sports: ['VIRTUAL_RIDE', 'CYCLING'],
+          zones: ladder(7, 100, 35),
+        }),
+      );
+
+      expect(result.zones.slice(0, 6).map((zone) => zone.zoneId)).toEqual(
+        cycling.zones.map((zone) => zone.zoneId),
+      );
+      expect(result.zones).toHaveLength(7);
+      expect(
+        (await rowsOf('POWER')).filter((zone) =>
+          zone.values[0].sports.includes('RUNNING'),
+        ),
+      ).toEqual(runningRows);
+    });
+
+    it('takes paces as m:ss per km, slowest first', async () => {
+      const { call } = await connect(athlete);
+      const result = data<ZoneSet>(
+        await call('set_training_zones', {
+          type: 'PACE',
+          sports: ['RUNNING'],
+          zones: [
+            { min: '5:15', max: '6:00' },
+            { min: '4:30', max: '5:15' },
+            { min: '4:00', max: '4:30' },
+          ],
+        }),
+      );
+
+      expect(result.zones.map(({ min, max }) => [min, max])).toEqual([
+        ['5:15', '6:00'],
+        ['4:30', '5:15'],
+        ['4:00', '4:30'],
+      ]);
+      const rows = await rowsOf('PACE');
+      expect(rows[0].values[0]).toMatchObject({ min: 5.25, max: 6 });
+
+      expect(
+        errorOf(
+          await call('set_training_zones', {
+            type: 'PACE',
+            sports: ['RUNNING'],
+            zones: [{ min: 6, max: 5 }],
+          }),
+        ),
+      ).toContain('m:ss');
+      expect(
+        errorOf(
+          await call('set_training_zones', {
+            type: 'PACE',
+            sports: ['RUNNING'],
+            zones: [
+              { min: '4:00', max: '4:30' },
+              { min: '5:15', max: '6:00' },
+            ],
+          }),
+        ),
+      ).toContain('slowest');
+    });
   });
 });

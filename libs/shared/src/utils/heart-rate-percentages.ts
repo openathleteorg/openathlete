@@ -8,7 +8,7 @@ export const DEFAULT_HEART_RATE_PERCENTAGES = [
   { min: 90, max: 100 },
 ];
 
-export interface ZoneRange {
+interface ZoneRange {
   min: number;
   max: number;
 }

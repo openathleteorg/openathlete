@@ -1,4 +1,5 @@
-import { SPORT_TYPE, TRAINING_ZONE_TYPE } from '@openathlete/shared';
+import { SPORT_TYPE } from '../types/misc/core/sport-type.enum';
+import { TRAINING_ZONE_TYPE } from '../types/misc/core/training-zone-type.enum';
 
 /** What a zone trains, for its description */
 export type ZoneRole =

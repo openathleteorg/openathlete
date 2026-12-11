@@ -1,21 +1,6 @@
-import { TRAINING_ZONE_TYPE } from '@openathlete/shared';
-
+import { TRAINING_ZONE_TYPE } from '../types/misc/core/training-zone-type.enum';
+import { zonePaletteColor } from './zone-colors';
 import type { ZoneModelTable } from './zone-models';
-import type { ZoneDraft } from './zone-profiles';
-
-/** Grey to red, sub-zones in between: as many as a model has */
-const ZONE_COLORS = [
-  '#9CA3AF',
-  '#60A5FA',
-  '#22C55E',
-  '#84CC16',
-  '#EAB308',
-  '#F59E0B',
-  '#F97316',
-  '#EF4444',
-  '#DC2626',
-  '#991B1B',
-];
 
 /** Where the top zone stops: no ceiling for heart rate, sprints for power */
 const HEART_RATE_CEILING = 250;
@@ -27,13 +12,6 @@ const FASTEST_PACE_FACTOR = 0.75;
 const toSecond = (minutes: number) =>
   Math.round((Math.round(minutes * 60) / 60) * 10000) / 10000;
 const SECOND = 1 / 60;
-
-/** A colour per zone, spread over the scale when there are fewer */
-function zoneColor(index: number, count: number) {
-  if (count <= 1) return ZONE_COLORS[0];
-  const position = Math.round((index * (ZONE_COLORS.length - 1)) / (count - 1));
-  return ZONE_COLORS[position];
-}
 
 /**
  * The zones of a model from a threshold: bpm or watts, or a pace in minutes
@@ -49,13 +27,13 @@ export function thresholdZones(
     name: string;
     description: string;
   },
-): Omit<ZoneDraft, 'key'>[] | null {
+) {
   if (!(threshold > 0) || !Number.isFinite(threshold)) return null;
   if (table.type !== type) return null;
   const count = table.zones.length;
   const zone = (index: number, min: number, max: number) => ({
     ...label(table.zones[index]),
-    color: zoneColor(index, count),
+    color: zonePaletteColor(index, count),
     min,
     max,
   });
@@ -96,4 +74,21 @@ export function thresholdZones(
       index + 1 < starts.length ? starts[index + 1] - 1 : ceiling,
     ),
   );
+}
+
+/** Speed boundaries used by the workout profile when no pace zones are set. */
+export const VMA_PERCENTAGES = [70, 80, 90, 100] as const;
+
+export function vmaZones(kmh: number) {
+  // At the boundary the faster zone includes the exact speed.
+  const limits = VMA_PERCENTAGES.map((percent) =>
+    Math.floor(360000 / (kmh * percent)),
+  );
+  return [Math.round(7200 / kmh), ...limits].map((seconds, index) => ({
+    min:
+      (limits[index] === undefined
+        ? Math.round(2700 / kmh)
+        : limits[index] + 1) / 60,
+    max: seconds / 60,
+  }));
 }

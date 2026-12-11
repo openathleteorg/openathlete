@@ -2294,7 +2294,7 @@
   "features_mcp_t_move": "Verschiebt oder kopiert Einheiten um einige Tage, wiederholt eine alle paar Wochen.",
   "features_mcp_t_delete": "Löscht geplante Einheiten. Erledigte Einheiten und aufgezeichnete Aktivitäten werden nie gelöscht.",
   "features_mcp_t_period": "Trainingsblöcke und Zeiträume ohne Training: Reise, Krankheit, Verletzung.",
-  "features_mcp_t_log": "Erfasst Messwerte, ändert eine Zone nach einem Test.",
+  "features_mcp_t_log": "Erfasst Messwerte und legt Zonen für jede Sportart manuell oder anhand eines Schwellenwerts fest.",
   "features_mcp_setup_kicker": "Einrichtung",
   "features_mcp_setup_title": "In zwei Minuten verbunden",
   "features_mcp_setup_lead": "Die Adresse ist überall dieselbe. Auf einer selbst gehosteten Instanz lautet sie https://<deine Domain>/api/mcp.",

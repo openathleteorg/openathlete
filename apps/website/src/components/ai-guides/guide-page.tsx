@@ -90,7 +90,7 @@ const LIBRARY = [
       },
       {
         text: m.aig_lib_p4,
-        tools: ['update_training_zone', 'get_calendar', 'update_session'],
+        tools: ['set_training_zones', 'get_calendar', 'update_session'],
       },
     ],
   },
