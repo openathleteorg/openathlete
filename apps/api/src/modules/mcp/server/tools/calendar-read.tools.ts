@@ -1,18 +1,27 @@
 import { z } from 'zod';
 
 import { Prisma, SportType } from '@openathlete/database';
-import { isClubStaff } from '@openathlete/shared';
+import { CompressedActivityStream, isClubStaff } from '@openathlete/shared';
 
-import { zonedClock } from 'src/common/utils/time-zone';
+import { formatZoned, zonedClock } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
+import { uncompressActivityStream } from 'src/modules/core/helpers/activity-stream';
 import { libraryWhere } from 'src/modules/core/helpers/template-library';
 
+import {
+  MAX_STREAM_POINTS,
+  STREAM_CHANNELS,
+  averageStreams,
+} from '../activity-streams';
 import { ToolError, athleteIdInput, run } from '../context';
 import { localDate, localRange } from '../dates';
 import {
   CALENDAR_INCLUDE,
   EVENT_TYPE_OF_KIND,
+  GARMIN_ATTRIBUTION,
+  activitySource,
   calendarItemSchema,
+  paceMeters,
   periodSchema,
   speedFields,
   toCalendarItem,
@@ -65,6 +74,73 @@ const activityOutput = z.object({
     .describe("The athlete's answers after the activity"),
   plannedSession: calendarItemSchema().optional(),
 });
+
+const series = (unit: string) =>
+  z.array(z.number().nullable()).optional().describe(unit);
+
+const streamsOutput = z.object({
+  eventId: z.number(),
+  sport: z.string(),
+  start: z.string().describe('Local start time with UTC offset'),
+  intervalSeconds: z
+    .number()
+    .describe(
+      `Seconds each point averages: wider than asked when the window would hold more than ${MAX_STREAM_POINTS} points`,
+    ),
+  window: z.object({ fromSeconds: z.number(), toSeconds: z.number() }),
+  points: z.number(),
+  t: z
+    .array(z.number())
+    .describe('Start of each interval, in seconds from the start'),
+  heartrate: series('bpm'),
+  altitude: series('m'),
+  paceSecondsPerKm: series('Foot sports'),
+  paceSecondsPer100m: series('Swimming'),
+  paceSecondsPer500m: series('Rowing'),
+  speedKmh: series('Other sports'),
+  cadence: series('rpm, or steps per minute as the device records it'),
+  watts: series('W'),
+  distanceKm: series('Distance covered at the end of each interval'),
+  source: z.string().optional(),
+  attribution: z
+    .string()
+    .optional()
+    .describe(
+      "The source's attribution notice, present on Garmin-sourced activities",
+    ),
+});
+
+// Slower than a slow walk is standing still, where a pace would run to hours
+const MOVING_SPEED = 0.5;
+const PACE_KEYS: Record<
+  number,
+  'paceSecondsPerKm' | 'paceSecondsPer100m' | 'paceSecondsPer500m'
+> = {
+  1000: 'paceSecondsPerKm',
+  100: 'paceSecondsPer100m',
+  500: 'paceSecondsPer500m',
+};
+
+/** A pace series for foot, swim and rowing sports, a speed otherwise */
+function speedSeries(sport: string, speed: (number | null)[]) {
+  const meters = paceMeters(sport);
+  const key = meters ? PACE_KEYS[meters] : undefined;
+  if (!meters || !key) {
+    return {
+      speedKmh: speed.map((v) => (v === null ? null : round(v * 3.6, 1))),
+    };
+  }
+  // Swimmers and rowers move slower than a walk and still race
+  const moving = meters === 1000 ? MOVING_SPEED : 0.2;
+  return {
+    [key]: speed.map((v) =>
+      v === null || v < moving ? null : Math.round(meters / v),
+    ),
+  };
+}
+
+const rounded = (values: (number | null)[], digits = 0) =>
+  values.map((v) => (v === null ? null : round(v, digits)));
 
 const activitiesOutput = z.object({
   athleteId: z.number(),
@@ -333,6 +409,103 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               zoneNames,
             ),
           }),
+        };
+      }),
+  );
+
+  registerTool(
+    server,
+    'get_activity_streams',
+    {
+      title: 'Activity streams',
+      description: `An activity's heart rate, altitude, pace or speed, cadence, power and distance, averaged over a chosen interval (30 s by default): the whole activity, or a window of it to zoom into a climb or an interval, down to 1 s. At most ${MAX_STREAM_POINTS} points: a longer window widens the interval. null where an interval holds no sample (timer paused, sensor lost). Use it to judge heart-rate drift over a steady effort, climbs or pacing within a lap; get_activity gives the laps.`,
+      inputSchema: {
+        eventId: z.number().int().describe('eventId of the activity'),
+        intervalSeconds: z
+          .number()
+          .int()
+          .min(1)
+          .max(600)
+          .default(30)
+          .describe('Seconds each point averages'),
+        fromSeconds: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe('Start of the window, in seconds from the start'),
+        toSeconds: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('End of the window, in seconds from the start'),
+        channels: z
+          .array(z.enum(STREAM_CHANNELS))
+          .min(1)
+          .optional()
+          .describe('Default: every channel the activity recorded'),
+      },
+      outputSchema: streamsOutput,
+      annotations: READ_ONLY,
+    },
+    ({ eventId, intervalSeconds, fromSeconds, toSeconds, channels }) =>
+      run(streamsOutput, async () => {
+        const { scope, event } = await readEvent(eventId);
+        const activity = event.activity;
+        if (!activity) {
+          throw new ToolError(
+            `Event ${eventId} is not an activity: use get_session for planned sessions.`,
+          );
+        }
+        if (
+          fromSeconds !== undefined &&
+          toSeconds !== undefined &&
+          toSeconds <= fromSeconds
+        ) {
+          throw new ToolError('toSeconds must come after fromSeconds.');
+        }
+        const { stream } = await prisma.eventActivity.findUniqueOrThrow({
+          where: { eventActivityId: activity.eventActivityId },
+          select: { stream: true },
+        });
+        const averaged = stream
+          ? averageStreams(
+              uncompressActivityStream(stream as CompressedActivityStream),
+              { intervalSeconds, fromSeconds, toSeconds, channels },
+            )
+          : null;
+        if (!averaged) {
+          throw new ToolError(
+            `Activity ${eventId} has no recorded streams: it was entered by hand or imported without samples.`,
+          );
+        }
+        const source = activitySource(activity.provider, activity.deviceName);
+        return {
+          eventId,
+          sport: activity.sport,
+          start: formatZoned(event.startDate, scope.timeZone),
+          intervalSeconds: averaged.intervalSeconds,
+          window: {
+            fromSeconds: round(averaged.fromSeconds),
+            toSeconds: round(averaged.toSeconds),
+          },
+          points: averaged.t.length,
+          t: averaged.t.map((v) => round(v)),
+          ...(averaged.heartrate && {
+            heartrate: rounded(averaged.heartrate),
+          }),
+          ...(averaged.altitude && { altitude: rounded(averaged.altitude) }),
+          ...(averaged.speed && speedSeries(activity.sport, averaged.speed)),
+          ...(averaged.cadence && { cadence: rounded(averaged.cadence) }),
+          ...(averaged.watts && { watts: rounded(averaged.watts) }),
+          ...(averaged.distance && {
+            distanceKm: averaged.distance.map((v) =>
+              v === null ? null : round(v / 1000, 2),
+            ),
+          }),
+          // Garmin's attribution, which its data keeps through an API
+          ...(source && { source, attribution: GARMIN_ATTRIBUTION }),
         };
       }),
   );

@@ -188,13 +188,23 @@ export type CalendarItem = z.infer<ReturnType<typeof calendarItemSchema>>;
 const round = (value: number, digits = 0) =>
   Math.round(value * 10 ** digits) / 10 ** digits;
 
+/**
+ * The distance a pace counts for a sport (1000 m, 100 m swimming, 500 m
+ * rowing), or null where the sport reads a speed
+ */
+export function paceMeters(sport: string): number | null {
+  const config = getSportConfig(sport as SPORT_TYPE);
+  // Swimmers count per 100 m, rowers per 500 m
+  return config?.speedLabel === 'pace'
+    ? paceDistanceMeters(config.speedUnit)
+    : null;
+}
+
 /** A pace for foot and swim sports, a speed otherwise */
 export function speedFields(sport: string, metersPerSecond: number) {
   if (!metersPerSecond || metersPerSecond <= 0) return {};
-  const config = getSportConfig(sport as SPORT_TYPE);
-  if (config?.speedLabel === 'pace') {
-    // Swimmers count per 100 m, rowers per 500 m
-    const meters = paceDistanceMeters(config.speedUnit);
+  const meters = paceMeters(sport);
+  if (meters) {
     const seconds = Math.round(meters / metersPerSecond);
     return {
       avgPace: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}/${meters === 1000 ? 'km' : `${meters}m`}`,
