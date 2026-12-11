@@ -858,6 +858,7 @@
   "bike": "Bicicletta",
   "chain": "Catena",
   "cassette": "Cassetta",
+  "initial_mileage": "Chilometraggio iniziale",
   "sports": "Sport",
   "default_equipment": "Attrezzatura predefinita",
   "equipment": "Attrezzatura",

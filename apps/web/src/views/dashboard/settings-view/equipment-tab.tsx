@@ -63,6 +63,7 @@ export function EquipmentTab() {
     type: EQUIPMENT_TYPE;
     sports: SPORT_TYPE[];
     isDefault: boolean;
+    distanceOffset?: number;
   }) => {
     if (editingEquipment) {
       await updateEquipment.mutateAsync({

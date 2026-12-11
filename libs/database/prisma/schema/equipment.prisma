@@ -22,6 +22,10 @@ model Equipment {
   totalDistance Float         @default(0) @map("total_distance")
   /// Whether this is the default equipment for its type
   isDefault     Boolean       @default(false) @map("is_default")
+  /// Baseline distance in meters added to the activity-computed total.
+  /// Lets the athlete seed career distance ridden before OA tracking
+  /// (e.g. a bike already at 15 000 km). Never overwritten by imports.
+  distanceOffset Float        @default(0) @map("distance_offset")
   /// Sports this equipment is used for
   sports        SportType[]
 

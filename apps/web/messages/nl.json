@@ -858,6 +858,7 @@
   "bike": "Fiets",
   "chain": "Ketting",
   "cassette": "Cassette",
+  "initial_mileage": "Begin kilometersstand",
   "sports": "Sporten",
   "default_equipment": "Standaarduitrusting",
   "equipment": "Uitrusting",

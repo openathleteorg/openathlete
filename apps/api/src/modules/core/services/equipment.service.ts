@@ -53,6 +53,7 @@ export class EquipmentService {
         type: dto.type as EquipmentType,
         sports: dto.sports as SportType[],
         isDefault: dto.isDefault,
+        distanceOffset: dto.distanceOffset,
         athlete: {
           connect: {
             athleteId: athlete.athleteId,
@@ -123,6 +124,7 @@ export class EquipmentService {
         type: dto.type as EquipmentType,
         sports: dto.sports as SportType[],
         isDefault: dto.isDefault,
+        distanceOffset: dto.distanceOffset,
       },
     });
   }
@@ -205,7 +207,9 @@ export class EquipmentService {
     }
     return equipment.map((item) => ({
       ...item,
-      totalDistance: totals.get(item.equipmentId) ?? 0,
+      // Career baseline (manual offset) + distance from attached activities
+      totalDistance:
+        (totals.get(item.equipmentId) ?? 0) + (item.distanceOffset ?? 0),
     }));
   }
 
