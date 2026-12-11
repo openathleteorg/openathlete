@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { alertText, formTone } from './coach-dashboard-format';
+import { alertText, formTone, signalDetail } from './coach-dashboard-format';
 
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy(
@@ -32,5 +32,67 @@ describe('coach dashboard', () => {
     expect(formTone(-15)).toBe('ready');
     expect(formTone(0)).toBe('ready');
     expect(formTone(30)).toBe('detraining');
+  });
+});
+
+describe('readiness signals', () => {
+  const signal = {
+    kind: 'hrv' as const,
+    level: 'alert' as const,
+    since: '2026-12-08',
+    current: 52,
+    low: 58,
+    high: 66,
+    unit: 'ms',
+    metricType: 'HRV_LAST_NIGHT_AVG',
+    acknowledged: false,
+    recent: [],
+  };
+
+  it('gives the value against the norm, the unit once', () => {
+    expect(signalDetail(signal, 'METRIC')).toBe(
+      'readiness_value_norm{"value":"52 ms","low":"58","high":"66 ms"}',
+    );
+  });
+
+  it('keeps hours and minutes whole for sleep', () => {
+    expect(
+      signalDetail(
+        {
+          ...signal,
+          kind: 'sleep',
+          metricType: 'SLEEP_DURATION',
+          current: 5.5,
+          low: 6.8,
+          high: 8,
+          unit: 'h',
+        },
+        'METRIC',
+      ),
+    ).toBe(
+      'readiness_value_norm{"value":"5 h 30","low":"6 h 48","high":"8 h 00"}',
+    );
+  });
+
+  it('counts unanswered questionnaires and words the baseline alert', () => {
+    expect(
+      signalDetail(
+        { ...signal, kind: 'questionnaire_missing', current: 0, high: 3 },
+        'METRIC',
+      ),
+    ).toBe('readiness_questionnaire_count{"answered":0,"due":3}');
+    expect(
+      alertText({
+        type: 'baseline',
+        metricKey: 'HR_REST',
+        kind: 'hr_rest',
+        level: 'alert',
+        current: 60,
+        low: 48,
+        high: 53,
+        unit: 'bpm',
+        since: '2026-12-08',
+      }),
+    ).toContain('coach_alert_baseline_above');
   });
 });

@@ -177,3 +177,29 @@ export async function sendPendingTokenIfAny(): Promise<void> {
     console.error('[PushNotifications] Failed to send pending token:', error);
   }
 }
+
+/** Where a tap on a notification leads, from the data the API sent */
+export function pushTapPath(
+  data: Record<string, unknown> | undefined,
+): string | null {
+  const athleteId = Number(data?.athleteId);
+  if (data?.type === 'monitoring_alert' && Number.isInteger(athleteId)) {
+    // The dashboard opens that athlete's state of the day
+    return `/dashboard/coach?readiness=${athleteId}`;
+  }
+  return null;
+}
+
+/** Opens the page a tapped notification is about */
+export function listenForPushTaps(navigate: (path: string) => void) {
+  const listener = PushNotifications.addListener(
+    'pushNotificationActionPerformed',
+    (action) => {
+      const path = pushTapPath(action.notification.data);
+      if (path) navigate(path);
+    },
+  );
+  return () => {
+    void listener.then((handle) => handle.remove());
+  };
+}

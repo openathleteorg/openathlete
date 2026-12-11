@@ -1,12 +1,19 @@
-import { formatMetricValue } from '@/components/metrics/metric-stats';
+import {
+  formatMetricValue,
+  hasOwnUnit,
+} from '@/components/metrics/metric-stats';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
+import { getMetricUnit } from '@/utils/metric-unit';
 import { Units, unitsFor } from '@/utils/units';
 
 import {
   CoachAlertDto,
+  CoachDashboardAthleteRowDto,
   CoachDashboardColumn,
   METRIC_TYPE,
+  ReadinessDto,
+  ReadinessSignalDto,
   UnitSystem,
   formZone,
   painOutOf10,
@@ -45,9 +52,11 @@ export function alertText(
         low: format(alert.low),
         high: format(alert.high),
       };
-      return alert.high !== null &&
-        alert.current !== null &&
-        alert.current > alert.high
+      // The side of the norm's middle: a watch can sit just inside the band
+      return alert.current !== null &&
+        alert.low !== null &&
+        alert.high !== null &&
+        alert.current > (alert.low + alert.high) / 2
         ? m.coach_alert_baseline_above(values)
         : m.coach_alert_baseline_below(values);
     }
@@ -108,6 +117,8 @@ export function columnLabel(column: CoachDashboardColumn): string {
       return m.last_activity();
     case 'questionnaires':
       return m.questionnaires();
+    case 'readiness':
+      return m.coach_column_readiness();
     default:
       return metricTypeLabelMap[column as METRIC_TYPE] ?? column;
   }
@@ -129,3 +140,91 @@ export const formToneClass: Record<ReturnType<typeof formTone>, string> = {
   ready: 'text-status-ok',
   detraining: 'text-status-info',
 };
+
+export type ReadinessLevel = ReadinessDto['level'];
+
+export const readinessLevelLabel = (level: ReadinessLevel): string =>
+  ({
+    ok: m.readiness_level_ok,
+    watch: m.readiness_level_watch,
+    alert: m.readiness_level_alert,
+    unknown: m.readiness_level_unknown,
+  })[level]();
+
+/** What a signal is about, in the coach's words */
+export function signalTitle(signal: ReadinessSignalDto): string {
+  switch (signal.kind) {
+    case 'pain':
+      return m.readiness_signal_pain({ location: signal.label ?? '' });
+    case 'form':
+      return signal.level === 'usual'
+        ? m.tsb_balance()
+        : m.readiness_signal_form();
+    case 'questionnaire_missing':
+      return m.readiness_signal_questionnaire();
+    case 'custom':
+      return signal.label ?? '';
+    default:
+      return signal.metricType
+        ? (metricTypeLabelMap[signal.metricType as METRIC_TYPE] ??
+            signal.metricType)
+        : signal.kind;
+  }
+}
+
+/** A value of the signal, in the coach's units */
+export function signalValueFormatter(
+  signal: Pick<ReadinessSignalDto, 'metricType' | 'unit'>,
+  unitSystem: UnitSystem,
+  withUnit = true,
+): (value: number) => string {
+  if (signal.metricType) {
+    const type = signal.metricType as METRIC_TYPE;
+    const unit =
+      !withUnit || hasOwnUnit(type) ? '' : getMetricUnit(type, unitSystem);
+    return (value) =>
+      `${formatMetricValue(type, value, unitSystem)}${unit ? ` ${unit}` : ''}`;
+  }
+  const unit = !withUnit
+    ? ''
+    : signal.unit === '/10'
+      ? signal.unit
+      : signal.unit && ` ${signal.unit}`;
+  return (value) => `${Number(value.toFixed(1))}${unit}`;
+}
+
+/** The value against the norm, or what the signal counts */
+export function signalDetail(
+  signal: ReadinessSignalDto,
+  unitSystem: UnitSystem,
+): string | null {
+  if (signal.kind === 'questionnaire_missing') {
+    return m.readiness_questionnaire_count({
+      answered: signal.current ?? 0,
+      due: signal.high ?? 0,
+    });
+  }
+  if (signal.current === null) return null;
+  if (signal.kind === 'form') {
+    return m.coach_form_value({
+      tsb: (signal.current > 0 ? '+' : '') + signal.current.toFixed(0),
+    });
+  }
+  const format = signalValueFormatter(signal, unitSystem);
+  return signal.low !== null && signal.high !== null
+    ? m.readiness_value_norm({
+        value: format(signal.current),
+        low: signalValueFormatter(signal, unitSystem, false)(signal.low),
+        high: format(signal.high),
+      })
+    : format(signal.current);
+}
+
+/** Signals that count: neither usual nor already seen */
+export const activeSignals = (readiness: ReadinessDto) =>
+  readiness.signals.filter(
+    (signal) => signal.level !== 'usual' && !signal.acknowledged,
+  );
+
+export const firstName = (row: CoachDashboardAthleteRowDto) =>
+  row.firstName?.trim() || row.lastName?.trim() || row.email || '';

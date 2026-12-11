@@ -118,6 +118,9 @@ export const useSetThresholdsMutation = () =>
 export const useDeleteThresholdMutation = () =>
   useThresholdMutation(CoachAPI.deleteThreshold);
 
+export const useAcknowledgeReadinessMutation = () =>
+  useThresholdMutation(CoachAPI.acknowledgeReadiness);
+
 /**
  * Adds or removes the demo athlete: the dashboard, the athlete lists and
  * the coaching rights (the demo may start the coach tools preview) change.

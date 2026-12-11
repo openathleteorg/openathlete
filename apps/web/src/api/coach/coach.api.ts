@@ -39,6 +39,11 @@ export class CoachAPI {
     await client.delete(routes.coach.demoAthlete);
   }
 
+  /** The coach saw the athlete's signals: they fade until they change */
+  static async acknowledgeReadiness(athleteId: number): Promise<void> {
+    await client.post(routes.coach.acknowledgeReadiness(athleteId));
+  }
+
   static async getThresholds(): Promise<MetricThresholdDto[]> {
     return (await client.get(routes.coach.thresholds)).data;
   }

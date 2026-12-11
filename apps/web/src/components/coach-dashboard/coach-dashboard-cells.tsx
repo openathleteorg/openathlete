@@ -26,6 +26,7 @@ import {
   formatMeters,
   formatSeconds,
 } from './coach-dashboard-format';
+import { ReadinessCell } from './readiness';
 
 type Row = CoachDashboardAthleteRowDto;
 
@@ -205,6 +206,8 @@ export function ColumnCell({
       return <LastActivity row={row} />;
     case 'questionnaires':
       return <Questionnaires row={row} />;
+    case 'readiness':
+      return <ReadinessCell row={row} />;
     default: {
       const type = column as METRIC_TYPE;
       const reading = row.metrics[type];

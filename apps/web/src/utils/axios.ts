@@ -261,6 +261,8 @@ export const routes = {
     calendarExport: (athleteId: number) =>
       `/coach/athletes/${athleteId}/calendar-export`,
     demoAthlete: '/coach/demo-athlete',
+    acknowledgeReadiness: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/monitoring/acknowledge`,
     getPendingInvitations: '/coach/invitations/pending',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,
