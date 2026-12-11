@@ -10,7 +10,7 @@ export function CoachMeasuresPage() {
   const { space, setSpace } = useSpaceContext();
   // Reached from a link: show the coach's sidebar, once, on arrival
   useEffect(() => {
-    if (space !== 'COACH') setSpace('COACH');
+    if (space !== 'COACH') setSpace('COACH', { stay: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
