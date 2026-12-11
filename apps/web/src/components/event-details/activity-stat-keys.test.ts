@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SPORT_TYPE } from '@openathlete/shared';
 
 import {
+  ACTIVITY_STAT_KEYS,
   ActivityStatsInput,
   getActivityStatKeys,
   getElapsedSeconds,
@@ -102,6 +103,27 @@ describe('getActivityStatKeys', () => {
         }),
       ),
     ).toEqual(['movingTime', 'averageHeartrate', 'maxHeartrate']);
+  });
+
+  it('lists the tiles in the shared display order', () => {
+    // A comparison merges two activities' tiles by this order
+    const keys = getActivityStatKeys(
+      activity({
+        sport: SPORT_TYPE.ROWING,
+        movingTime: 3000,
+        maxSpeed: 5,
+        averageHeartrate: 140,
+        maxHeartrate: 170,
+        averageWatts: 200,
+        weightedAverageWatts: 210,
+        maxWatts: 400,
+        averageCadence: 24,
+        equipmentId: 1,
+      }),
+    );
+    expect(keys).toEqual(
+      ACTIVITY_STAT_KEYS.filter((key) => keys.includes(key)),
+    );
   });
 
   it('adds the elapsed time when the activity was paused', () => {

@@ -13,6 +13,7 @@ export async function importRecentRun(
   sport: string,
   daysAgo: number,
   minutes: number,
+  name = `${sport} session`,
 ) {
   const start = new Date(Date.now() - daysAgo * 24 * 3600 * 1000);
   start.setUTCHours(7, 0, 0, 0);
@@ -31,7 +32,7 @@ export async function importRecentRun(
           mimeType: 'application/gpx+xml',
           buffer: Buffer.from(gpx),
         },
-        name: `${sport} session`,
+        name,
         sport,
       },
     });

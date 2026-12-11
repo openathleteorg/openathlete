@@ -40,6 +40,11 @@ vi.mock('./tabs/activity-details-overview-tab', () => ({
     return <div data-overview />;
   },
 }));
+vi.mock('../activity-analysis/compare-activity-button', () => ({
+  CompareActivityButton: ({ event }: { event: ActivityEvent }) => (
+    <button data-activity-compare={event.eventId} />
+  ),
+}));
 vi.mock('../activity-feedback/activity-feedback-overlay', () => ({
   ActivityFeedbackOverlay: (props: OverlayProps) => {
     stubs.overlay = props;
@@ -92,6 +97,17 @@ describe('ActivityDetails', () => {
     act(() => stubs.overlay.onSkip());
     expect(flow()).toBeNull();
     expect(overview()).not.toBeNull();
+  });
+
+  it('offers to compare the activity, with or without conditions', () => {
+    expect(
+      container
+        .querySelector('[data-activity-compare]')
+        ?.getAttribute('data-activity-compare'),
+    ).toBe('7');
+    conditions.weather = { samples: [] };
+    act(() => root.render(<ActivityDetails event={{ ...event }} />));
+    expect(container.querySelector('[data-activity-compare]')).not.toBeNull();
   });
 
   it('has no tabs to pick from without conditions', () => {

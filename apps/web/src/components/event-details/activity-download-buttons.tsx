@@ -64,6 +64,7 @@ export function ActivityDownloadButtons({
           type="button"
           variant="outline"
           size="sm"
+          className="max-md:h-11"
           onClick={() => download('gpx')}
           aria-label={m.activity_gpx_download()}
           title={m.activity_gpx_download()}
@@ -77,6 +78,7 @@ export function ActivityDownloadButtons({
         type="button"
         variant="outline"
         size="sm"
+        className="max-md:h-11"
         onClick={() => download('fit')}
         aria-label={m.activity_fit_download()}
         title={m.activity_fit_download()}
