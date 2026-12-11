@@ -9,7 +9,7 @@ import { Language } from 'src/common/constants/languages.constant';
 import { facts, heading, note, paragraph } from '../core/blocks';
 import { renderEmail } from '../core/layout';
 
-const BRANDS: Partial<Record<CoachCurrentTool, string>> = {
+export const BRANDS: Partial<Record<CoachCurrentTool, string>> = {
   TRAININGPEAKS: 'TrainingPeaks',
   NOLIO: 'Nolio',
   FINAL_SURGE: 'Final Surge',

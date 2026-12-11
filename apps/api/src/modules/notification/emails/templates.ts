@@ -7,6 +7,7 @@ import { buildClubInvitationEmail } from './templates/club-invitation.template';
 import { buildCoachInvitationExistingEmail } from './templates/coach-invitation-existing.template';
 import { buildCoachInvitationNewEmail } from './templates/coach-invitation-new.template';
 import { buildCoachSearchRequestEmail } from './templates/coach-search-request.template';
+import { buildCoachSignupNotificationEmail } from './templates/coach-signup-notification.template';
 import { buildMigrationHelpRequestEmail } from './templates/migration-help-request.template';
 import { buildPasswordResetEmail } from './templates/password-reset.template';
 import { buildSignupNotificationEmail } from './templates/signup-notification.template';
@@ -29,4 +30,5 @@ export const emailTemplates: {
   'club-invitation': buildClubInvitationEmail,
   'coach-search-request': buildCoachSearchRequestEmail,
   'migration-help-request': buildMigrationHelpRequestEmail,
+  'coach-signup-notification': buildCoachSignupNotificationEmail,
 };

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import type { AcquisitionSource } from '../types/dtos/auth/complete-onboarding.dto';
+import type {
+  CoachCurrentTool,
+  CoachTeamSize,
+} from '../types/dtos/auth/training-profile.dto';
 import type { CoachSearchRequestDto } from '../types/dtos/core/coach-search.dto';
 import type { MigrationHelpRequestDto } from '../types/dtos/migration/migration-help.dto';
 
@@ -29,7 +34,18 @@ const emailSubjects: {
   'club-invitation': Record<EmailLanguage, string>;
   'coach-search-request': Record<EmailLanguage, string>;
   'migration-help-request': Record<EmailLanguage, string>;
+  'coach-signup-notification': Record<EmailLanguage, string>;
 } = {
+  'coach-signup-notification': {
+    ES: 'Un entrenador con equipo se ha registrado',
+    FR: 'Un coach avec un effectif vient de s’inscrire',
+    EN: 'A coach with a team just signed up',
+    IT: 'Un coach con una squadra si è appena iscritto',
+    PT_BR: 'Um treinador com equipe acabou de se cadastrar',
+    DE: 'Ein Coach mit Team hat sich gerade registriert',
+    PL: 'Trener z zespołem właśnie się zarejestrował',
+    NL: 'Een coach met een team heeft zich net aangemeld',
+  },
   'migration-help-request': {
     ES: 'Un entrenador quiere ayuda para traer a su equipo',
     FR: 'Un coach veut de l’aide pour migrer son effectif',
@@ -218,6 +234,18 @@ export const emailLibrary = {
       /** The coach's language; `language` is the email's */
       coachLanguage: CoachSearchRequestDto['language'];
       city: string | null;
+    },
+  },
+  'coach-signup-notification': {
+    defaultSubject: emailSubjects['coach-signup-notification'],
+    props: {} as {
+      email: string;
+      firstName: string;
+      teamSize: Exclude<CoachTeamSize, 'STARTING'>;
+      tool?: CoachCurrentTool;
+      source?: AcquisitionSource;
+      /** The closest thing to a country we store */
+      timeZone?: string;
     },
   },
   'migration-help-request': {
