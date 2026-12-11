@@ -9,6 +9,8 @@ export const coachKeys = {
       compare,
     ] as const,
   thresholds: ['coach', 'thresholds'] as const,
+  staffReport: (week: string | null) =>
+    [...coachKeys.all, 'staff-report', week] as const,
   monitoring: (athleteId: number, from: string, to: string) =>
     [...coachKeys.all, 'monitoring', athleteId, from, to] as const,
   getPendingInvitations: ['coach', 'invitations', 'pending'] as const,

@@ -153,6 +153,12 @@ const CoachMeasuresPage = lazy(() =>
   })),
 );
 
+const CoachReportPage = lazy(() =>
+  import('@/pages/dashboard/coach/report').then((module) => ({
+    default: module.CoachReportPage,
+  })),
+);
+
 const MonitoringPage = lazy(() =>
   import('@/pages/dashboard/monitoring').then((module) => ({
     default: module.MonitoringPage,
@@ -196,6 +202,10 @@ export const dashboardRoutes: RouteObject[] = [
       {
         path: getPath(['dashboard', 'coachMeasures']),
         element: <CoachMeasuresPage />,
+      },
+      {
+        path: getPath(['dashboard', 'coachReport']),
+        element: <CoachReportPage />,
       },
       {
         path: getPath(['dashboard', 'monitoring', 'athleteId']),

@@ -277,6 +277,8 @@ export const routes = {
     calendarExport: (athleteId: number) =>
       `/coach/athletes/${athleteId}/calendar-export`,
     demoAthlete: '/coach/demo-athlete',
+    staffReport: (week?: string) =>
+      week ? `/coach/report?week=${week}` : '/coach/report',
     monitoring: (athleteId: number, from: string, to: string) =>
       `/coach/athletes/${athleteId}/monitoring?from=${from}&to=${to}`,
     acknowledgeReadiness: (athleteId: number) =>

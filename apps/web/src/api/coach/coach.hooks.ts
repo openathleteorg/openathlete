@@ -4,6 +4,7 @@ import {
   MutationOptions,
   QueryOptions,
   UseQueryOptions,
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -41,6 +42,14 @@ export const useMonitoringViewQuery = (
     queryKey: coachKeys.monitoring(athleteId, from, to),
     queryFn: () => CoachAPI.getMonitoring(athleteId, from, to),
     enabled,
+  });
+
+export const useStaffReportQuery = (week: string | null) =>
+  useQuery({
+    queryKey: coachKeys.staffReport(week),
+    queryFn: () => CoachAPI.getStaffReport(week ?? undefined),
+    // Changing week keeps the page, and the focus on its buttons
+    placeholderData: keepPreviousData,
   });
 
 export const useGetPendingInvitationsQuery = (

@@ -75,6 +75,7 @@ import {
   Bell,
   Calendar,
   CheckCircle2,
+  ClipboardList,
   Columns3,
   Eye,
   MessageCircle,
@@ -443,6 +444,7 @@ export function CoachDashboardView() {
   const readinessTool = useFeature(Feature.COACH_READINESS);
   const customTool = useFeature(Feature.CUSTOM_METRICS);
   const bulkTool = useFeature(Feature.COACH_BULK_MEASURES);
+  const reportTool = useFeature(Feature.COACH_READINESS);
   const paywall = useFeaturePaywall();
   const { data, isLoading } = useCoachDashboardQuery(
     start,
@@ -635,6 +637,26 @@ export function CoachDashboardView() {
               <Link to={getPath(['dashboard', 'coachMeasures'])}>
                 <TableProperties className="h-4 w-4" />
                 {m.bulk_button()}
+              </Link>
+            </Button>
+          )}
+          {reportTool.locked ? (
+            <Button
+              variant="outline"
+              data-staff-report-button
+              onClick={() =>
+                paywall.open(Feature.COACH_READINESS, 'coach_dashboard')
+              }
+            >
+              <ClipboardList className="h-4 w-4" />
+              {m.staff_report_button()}
+              <ButtonLock />
+            </Button>
+          ) : reportTool.hidden ? null : (
+            <Button variant="outline" asChild data-staff-report-button>
+              <Link to={getPath(['dashboard', 'coachReport'])}>
+                <ClipboardList className="h-4 w-4" />
+                {m.staff_report_button()}
               </Link>
             </Button>
           )}

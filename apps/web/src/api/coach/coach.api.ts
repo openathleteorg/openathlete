@@ -6,6 +6,7 @@ import {
   MetricThresholdDto,
   MonitoringViewDto,
   SetMetricThresholdsDto,
+  StaffReportDto,
 } from '@openathlete/shared';
 
 export class CoachAPI {
@@ -47,6 +48,12 @@ export class CoachAPI {
     to: string,
   ): Promise<MonitoringViewDto> {
     const res = await client.get(routes.coach.monitoring(athleteId, from, to));
+    return res.data;
+  }
+
+  /** The staff's weekly point; the last finished week without one */
+  static async getStaffReport(week?: string): Promise<StaffReportDto> {
+    const res = await client.get(routes.coach.staffReport(week));
     return res.data;
   }
 
