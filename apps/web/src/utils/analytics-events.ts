@@ -88,6 +88,12 @@ export const AnalyticsEvent = {
   invite_coach_clicked: 'invite_coach_clicked',
   /** The partner link went out: `source`, and `method` shared or copied */
   invite_partner_shared: 'invite_partner_shared',
+  /**
+   * A connector asked for in Settings > Connectors: `connector` (a listed
+   * brand, or up to 60 chars typed when `custom`). Pie chart "Connector
+   * requests" in PostHog
+   */
+  connector_requested: 'connector_requested',
 } as const;
 
 export type AnalyticsEventName =
