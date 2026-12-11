@@ -14,6 +14,7 @@ const GPX = readFileSync(
 export async function importRunWithRecords(
   request: APIRequestContext,
   athlete: TestAthlete,
+  sport: 'RUNNING' | 'VIRTUAL_RIDE' = 'RUNNING',
 ) {
   const headers = apiHeaders(undefined, athlete.accessToken);
   const response = await request.post(`${API_URL}/activity-import/gpx`, {
@@ -24,8 +25,8 @@ export async function importRunWithRecords(
         mimeType: 'application/octet-stream',
         buffer: GPX,
       },
-      name: 'Records run',
-      sport: 'RUNNING',
+      name: sport === 'RUNNING' ? 'Records run' : 'Records virtual ride',
+      sport,
     },
   });
   expect(response.status(), await response.text()).toBe(201);
@@ -35,7 +36,7 @@ export async function importRunWithRecords(
   await expect
     .poll(
       async () => {
-        const records = await request.get(`${API_URL}/record?sport=RUNNING`, {
+        const records = await request.get(`${API_URL}/record?sport=${sport}`, {
           headers,
         });
         return ((await records.json()) as unknown[]).length;

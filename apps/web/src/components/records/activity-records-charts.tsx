@@ -15,6 +15,7 @@ import {
   formatRecordPosition,
 } from './record-metrics';
 import { RecordsCurveChart } from './records-curve-chart';
+import { SimulatedRecordsLabel } from './simulated-records-label';
 
 const PERIODS = [42, 90] as const;
 const DAY_MS = 24 * 3600 * 1000;
@@ -88,7 +89,10 @@ export function ActivityRecordsCharts({
   return (
     <Card className="col-span-2" data-best-efforts>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-        <CardTitle>{m.activity_best_efforts_title()}</CardTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle>{m.activity_best_efforts_title()}</CardTitle>
+          <SimulatedRecordsLabel sport={sport} />
+        </div>
         <div
           role="group"
           aria-label={m.activity_best_efforts_compare()}

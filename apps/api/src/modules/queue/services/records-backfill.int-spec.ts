@@ -92,6 +92,40 @@ describe('records backfill (PostgreSQL)', () => {
     expect(await backfill.run()).toBe(0);
   });
 
+  it('recomputes stale virtual cycling records from recorded distance without GPS', async () => {
+    const time = Array.from({ length: 1001 }, (_, i) => i);
+    await prisma.eventActivity.update({
+      where: { eventActivityId: ACTIVITY_ID },
+      data: {
+        sport: 'VIRTUAL_RIDE',
+        recordsVersion: RECORDS_VERSION - 1,
+        stream: compressActivityStream({
+          time,
+          distance: time.map((t) => t * 10),
+        }) as object,
+      },
+    });
+    await prisma.record.create({
+      data: {
+        type: 'SPEED',
+        distance: 5000,
+        value: 0.171,
+        date: new Date('2026-01-06'),
+        athleteId: 2001,
+        eventActivityId: ACTIVITY_ID,
+      },
+    });
+    expect(await backfill.run()).toBe(1);
+    const repaired = await prisma.record.findMany({
+      where: { eventActivityId: ACTIVITY_ID, type: 'SPEED', distance: 5000 },
+    });
+    expect(repaired).toHaveLength(1);
+    expect(repaired[0].value).toBe(500);
+    expect(
+      await prisma.record.count({ where: { eventActivityId: null } }),
+    ).toBe(1);
+  });
+
   it('does not duplicate records when two refreshes overlap', async () => {
     const records = new ActivityRecordsService(prisma);
     await Promise.all([

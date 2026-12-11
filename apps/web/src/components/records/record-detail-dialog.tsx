@@ -33,6 +33,7 @@ import {
   formatRecordPosition,
   formatRecordValue,
 } from './record-metrics';
+import { SimulatedRecordsLabel } from './simulated-records-label';
 
 const EFFORTS_SHOWN = 6;
 
@@ -140,6 +141,7 @@ export function RecordDetailDialog({
             ? `${dateFormat.format(new Date(record.date))} · ${record.activityName ?? ''}`
             : m.records_help()}
         </DialogDescription>
+        <SimulatedRecordsLabel sport={sport} />
         {!efforts ? (
           <Skeleton className="h-[170px] w-full" />
         ) : (

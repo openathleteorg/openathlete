@@ -182,6 +182,8 @@ export class RecordService {
   ): Promise<BestRecordDto[]> {
     const targetAthleteId = await this.targetAthleteId(user, athleteId);
 
+    // Simulated records require their own sport filter; an unfiltered query
+    // must not replace an outdoor best with a virtual result.
     // Keeps the best of each record kind
     const rows = await this.prisma.$queryRaw<BestRecordRow[]>`
       SELECT DISTINCT ON (r.type, r.distance, r.duration)
@@ -193,7 +195,7 @@ export class RecordService {
       LEFT JOIN event e ON e.event_id = a.event_id
       WHERE r.athlete_id = ${targetAthleteId}
         AND ${notExcluded}
-        ${sport ? Prisma.sql`AND a.sport = ${sport}::sport_type` : Prisma.empty}
+        ${sport ? Prisma.sql`AND a.sport = ${sport}::sport_type` : Prisma.sql`AND a.sport IS DISTINCT FROM 'VIRTUAL_RIDE'::sport_type`}
         ${from ? Prisma.sql`AND r.date >= ${from}` : Prisma.empty}
         ${to ? Prisma.sql`AND r.date < ${to}` : Prisma.empty}
       ORDER BY r.type, r.distance, r.duration, ${bestFirst}`;
