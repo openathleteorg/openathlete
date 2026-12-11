@@ -2285,7 +2285,7 @@
   "features_mcp_t_context": "Heutiges Datum und Zeitzone, Werte, Zonen, Fitness und Form, die letzten 4 Wochen, kommende Wettkämpfe, Zeiträume und Verletzungen. Agenten rufen es zuerst auf.",
   "features_mcp_t_calendar": "Geplante Einheiten (erledigt, verpasst oder offen), Wettkämpfe, Notizen, Aktivitäten und Zeiträume zwischen zwei Daten.",
   "features_mcp_t_session": "Das strukturierte Workout einer Einheit; die Runden einer Aktivität und deine Antworten auf die Fragen nach der Aktivität.",
-  "features_mcp_t_history": "Trainingshistorie und Wochenumfang pro Sportart.",
+  "features_mcp_t_history": "Trainingshistorie und Umfang pro Woche, Monat oder Jahr, nach Sportart oder Ausrüstung.",
   "features_mcp_t_load": "Wochenbelastung, erledigt und geplant, mit Fitness, Ermüdung und Form, hochgerechnet über die geplanten Einheiten.",
   "features_mcp_t_metrics": "Verlauf der Werte (Gewicht, Ruhepuls, HRV, Schlaf), Leistungsfähigkeit und Bestleistungen.",
   "features_mcp_t_library": "Deine Workout-Bibliothek; für Coaches die Athleten, die sie betreuen.",

@@ -2285,7 +2285,7 @@
   "features_mcp_t_context": "Data di oggi e fuso orario, metriche, zone, forma e freschezza, le ultime 4 settimane, le prossime gare, periodi e infortuni. Gli agenti lo chiamano per primo.",
   "features_mcp_t_calendar": "Sedute pianificate (svolte, saltate o da fare), gare, note, attività e periodi tra due date.",
   "features_mcp_t_session": "L'allenamento strutturato di una seduta; i giri di un'attività e le tue risposte alle domande post-attività.",
-  "features_mcp_t_history": "Storico degli allenamenti e volume settimanale per sport.",
+  "features_mcp_t_history": "Storico degli allenamenti e volume per settimana, mese o anno, per sport o per attrezzatura.",
   "features_mcp_t_load": "Carico settimanale, svolto e pianificato, con forma, fatica e freschezza proiettate sulle sedute pianificate.",
   "features_mcp_t_metrics": "Storico delle metriche (peso, FC a riposo, HRV, sonno), capacità e migliori sforzi.",
   "features_mcp_t_library": "La tua libreria di allenamenti; per gli allenatori, gli atleti che seguono.",
