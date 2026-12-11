@@ -70,6 +70,10 @@ export function EquipmentForm({
         >
           <SelectItem value={EQUIPMENT_TYPE.SHOE}>{m.shoe()}</SelectItem>
           <SelectItem value={EQUIPMENT_TYPE.BIKE}>{m.bike()}</SelectItem>
+          <SelectItem value={EQUIPMENT_TYPE.CHAIN}>{m.chain()}</SelectItem>
+          <SelectItem value={EQUIPMENT_TYPE.CASSETTE}>
+            {m.cassette()}
+          </SelectItem>
         </RHFSelect>
 
         <RHFMultiSportSelector name="sports" label={m.sports()} />

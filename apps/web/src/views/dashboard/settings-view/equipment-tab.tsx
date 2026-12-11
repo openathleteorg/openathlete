@@ -18,7 +18,7 @@ import {
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
-import { Bike, Footprints, Pencil, Trash } from 'lucide-react';
+import { Bike, Cog, Footprints, Link2, Pencil, Trash } from 'lucide-react';
 import { useState } from 'react';
 
 import { EQUIPMENT_TYPE, Equipment, SPORT_TYPE } from '@openathlete/shared';
@@ -30,6 +30,16 @@ import {
   SettingsRowsSkeleton,
   SettingsSection,
 } from './settings-section';
+
+const equipmentTypeMeta: Record<
+  EQUIPMENT_TYPE,
+  { icon: typeof Bike; label: () => string }
+> = {
+  [EQUIPMENT_TYPE.SHOE]: { icon: Footprints, label: m.shoe },
+  [EQUIPMENT_TYPE.BIKE]: { icon: Bike, label: m.bike },
+  [EQUIPMENT_TYPE.CHAIN]: { icon: Link2, label: m.chain },
+  [EQUIPMENT_TYPE.CASSETTE]: { icon: Cog, label: m.cassette },
+};
 
 export function EquipmentTab() {
   const units = useUnits();
@@ -106,8 +116,7 @@ export function EquipmentTab() {
         ) : (
           <SettingsPanel>
             {equipment.map((item) => {
-              const isShoe = item.type === EQUIPMENT_TYPE.SHOE;
-              const Icon = isShoe ? Footprints : Bike;
+              const { icon: Icon, label } = equipmentTypeMeta[item.type];
               return (
                 <SettingsRow
                   key={item.equipmentId}
@@ -123,7 +132,7 @@ export function EquipmentTab() {
                     </span>
                   }
                   description={[
-                    isShoe ? m.shoe() : m.bike(),
+                    label(),
                     item.sports
                       .map((sport) => sportTypeLabelMap[sport])
                       .join(', '),
