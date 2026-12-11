@@ -121,6 +121,8 @@ manually or imported from another provider are preserved; existing Garmin values
 may be refreshed. Metric values use the same two-decimal rounding as the official Garmin connector;
 sleep durations remain in hours.
 
+Garmin's Personal API reports daily heart-rate extremes but never writes a static HR max profile, while training-load (TRIMP) recalculation needs both a maximum and a resting heart rate. For a Personal API athlete with no HR max of their own, OpenAthlete derives one from the highest daily maximum of the last 90 days so that recalculation runs. An HR max already held from another source is never overwritten; the official Garmin connector is unaffected.
+
 Wellness and activity tasks use conservative shared pacing of one request per
 second per personal key, across workers. This is a local safeguard, not a published
 Garmin quota. HTTP 429 pauses requests using `Retry-After` (or 60 seconds if absent),

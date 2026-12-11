@@ -25,7 +25,10 @@ import {
   garminPersonalMetricsSyncSchema,
 } from '@openathlete/shared';
 
-import { savingCompletesHeartRateProfile } from '../../core/helpers/heart-rate-profile';
+import {
+  deriveMissingHrMax,
+  savingCompletesHeartRateProfile,
+} from '../../core/helpers/heart-rate-profile';
 import { roundMetricValue } from '../../core/helpers/round-activity-values';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
@@ -574,12 +577,18 @@ export class GarminPersonalMetricsService {
         });
         if (!c?.metrics || !c.encryptedCredentials || !task)
           throw new GarminPersonalError('cancelled');
+        const metricsToStore = await deriveMissingHrMax(
+          tx,
+          athleteId,
+          dateOf(job.date),
+          metrics,
+        );
         const completed = await savingCompletesHeartRateProfile(
           tx,
           athleteId,
-          metrics.map((metric) => metric.type),
+          metricsToStore.map((metric) => metric.type),
           async () => {
-            for (const metric of metrics) {
+            for (const metric of metricsToStore) {
               const value = roundMetricValue(metric.value);
               const key = {
                 athleteId,
