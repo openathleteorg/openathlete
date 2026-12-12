@@ -19,6 +19,10 @@ const CLARKE_SKIBA = {
   label: 'Clarke & Skiba 2013',
   url: 'https://doi.org/10.1152/advan.00078.2011',
 };
+const FOSTER_1998 = {
+  label: 'Foster 1998',
+  url: 'https://doi.org/10.1097/00005768-199807000-00023',
+};
 const IMBACH = {
   label: 'Imbach et al. 2022',
   url: 'https://doi.org/10.1038/s41598-022-05392-8',
@@ -233,13 +237,14 @@ export const METRIC_REGISTRY = {
   },
   monotony: {
     verdict: 'estimate',
-    formula: 'mean(daily load, 7 d) / SD(daily load, 7 d)',
-    sources: [
-      {
-        label: 'Foster 1998',
-        url: 'https://doi.org/10.1097/00005768-199807000-00023',
-      },
-    ],
+    formula:
+      'mean(daily load, 7 d) / SD(daily load, 7 d); rest days = 0, population SD',
+    sources: [FOSTER_1998],
+  },
+  strain: {
+    verdict: 'estimate',
+    formula: 'weekly load × monotony',
+    sources: [FOSTER_1998],
   },
   gap: {
     verdict: 'reserved',

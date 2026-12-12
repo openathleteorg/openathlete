@@ -12,6 +12,7 @@ import { SPORT_TYPE, SportGroup } from '@openathlete/shared';
 import { TrainingLoadChart } from '../training-load';
 import { Card, CardContent } from '../ui/card';
 import { MetricInfo } from './metric-info';
+import { MonotonyCard } from './monotony-card';
 import { StatSection } from './stat-section';
 import { Period } from './statistics-period';
 
@@ -84,6 +85,13 @@ export function LoadSection({ athleteId, period, compared, sport, group }: P) {
             athleteId={athleteId}
             period={period}
             compared={compared}
+            sport={sport}
+            group={group}
+            enabled={visible}
+          />
+          <MonotonyCard
+            athleteId={athleteId}
+            period={period}
             sport={sport}
             group={group}
             enabled={visible}
