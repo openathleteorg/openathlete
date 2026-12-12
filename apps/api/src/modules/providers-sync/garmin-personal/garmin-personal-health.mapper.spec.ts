@@ -14,6 +14,7 @@ describe('Garmin Personal daily wellness mapping', () => {
     ['hrv', 2],
     ['bodyBattery', 2],
     ['daily', 24],
+    ['maxmet', 2],
   ] as const)('reads the anonymized recorded %s response', (dataset, count) => {
     // Dates/readings/identifiers are replaced; optional fields and envelope
     // shapes come from actual responses, and long sample arrays are truncated.
@@ -327,10 +328,69 @@ describe('Garmin Personal daily wellness mapping', () => {
     ['sleep', { calendarDate: '2026-12-04', sleepTimeSeconds: 3600 }],
     ['sleep', { calendarDate: date, sleepTimeSeconds: '3600' }],
     ['heartRate', '<html>unavailable</html>'],
+    ['maxmet', '<html>unavailable</html>'],
   ] as const)('rejects unreadable or misdated %s data', (dataset, payload) => {
     expect(mapPersonalHealth(dataset, payload, date)).toEqual({
       metrics: [],
       invalid: true,
     });
+  });
+  it('maps generic and cycling VO2max from the same maxmet entry', () => {
+    const result = mapPersonalHealth(
+      'maxmet',
+      [
+        {
+          generic: { calendarDate: date, vo2MaxValue: 58 },
+          cycling: { calendarDate: date, vo2MaxValue: 59 },
+        },
+      ],
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toHaveLength(2);
+    expect(result.metrics).toContainEqual({
+      type: MetricType.VO2MAX,
+      value: 58,
+    });
+    expect(result.metrics).toContainEqual({
+      type: MetricType.VO2MAX_CYCLING,
+      value: 59,
+    });
+  });
+  it('keeps the generic VO2max and skips a cycling reading stamped on another day', () => {
+    const result = mapPersonalHealth(
+      'maxmet',
+      [
+        {
+          generic: { calendarDate: date, vo2MaxValue: 58 },
+          cycling: { calendarDate: '2026-12-04', vo2MaxValue: 59 },
+        },
+      ],
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toEqual([{ type: MetricType.VO2MAX, value: 58 }]);
+  });
+  it('treats a maxmet day without a fresh estimate as missing, not invalid', () => {
+    expect(mapPersonalHealth('maxmet', [], date)).toEqual({
+      metrics: [],
+      invalid: false,
+    });
+  });
+  it('ignores non-positive VO2max readings instead of storing them', () => {
+    expect(
+      mapPersonalHealth(
+        'maxmet',
+        [{ generic: { calendarDate: date, vo2MaxValue: 0 } }],
+        date,
+      ),
+    ).toEqual({ metrics: [], invalid: false });
+    expect(
+      mapPersonalHealth(
+        'maxmet',
+        [{ cycling: { calendarDate: date, vo2MaxValue: -1 } }],
+        date,
+      ),
+    ).toEqual({ metrics: [], invalid: false });
   });
 });
