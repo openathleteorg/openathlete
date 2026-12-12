@@ -8,6 +8,10 @@ describe('athleteRoute', () => {
       page: 'metrics',
       athleteId: 12,
     });
+    expect(athleteRoute('/dashboard/assistant/7')).toEqual({
+      page: 'assistant',
+      athleteId: 7,
+    });
     expect(athleteRoute('/dashboard/progression/3/')).toEqual({
       page: 'progression',
       athleteId: 3,

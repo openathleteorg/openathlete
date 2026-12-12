@@ -165,6 +165,12 @@ const MonitoringPage = lazy(() =>
   })),
 );
 
+const CoachAssistantPage = lazy(() =>
+  import('@/pages/dashboard/assistant').then((module) => ({
+    default: module.CoachAssistantPage,
+  })),
+);
+
 const OnboardingPage = lazy(() =>
   import('@/pages/dashboard/onboarding').then((module) => ({
     default: module.OnboardingPage,
@@ -272,6 +278,10 @@ export const dashboardRoutes: RouteObject[] = [
       {
         path: getPath(['dashboard', 'notes', 'athleteId']),
         element: <AthleteNotesPage />,
+      },
+      {
+        path: getPath(['dashboard', 'assistant', 'athleteId']),
+        element: <CoachAssistantPage />,
       },
       {
         path: getPath(['dashboard', 'questionnaires']),

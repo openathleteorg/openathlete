@@ -40,6 +40,12 @@ describe('app navigation', () => {
     expect(isTabRoot(coach, '/dashboard/notes/12')).toBe(false);
   });
 
+  it("opens the AI assistant as one of an athlete's pages", () => {
+    expect(coachedAthleteId('/dashboard/assistant/12')).toBe('12');
+    expect(findTab(coach, '/dashboard/assistant/12')?.id).toBe('athletes');
+    expect(isTabRoot(coach, '/dashboard/assistant/12')).toBe(false);
+  });
+
   it('gives coaches their athletes first', () => {
     expect(coach[0].id).toBe('athletes');
     expect(athlete[0].id).toBe('today');

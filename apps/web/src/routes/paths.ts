@@ -88,6 +88,11 @@ export const paths: Paths = {
     },
     // What an athlete answered to their coaches' questionnaires
     'my-questionnaires': `${ROOTS.DASHBOARD}/my-questionnaires`,
+    // A coach's questions to the AI about one athlete
+    assistant: {
+      root: `${ROOTS.DASHBOARD}/assistant`,
+      athleteId: `${ROOTS.DASHBOARD}/assistant/:athleteId`,
+    },
     // A coach's private notes: all of them, or one athlete's
     notes: {
       root: `${ROOTS.DASHBOARD}/notes`,
