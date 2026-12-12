@@ -1,3 +1,4 @@
+import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,11 +27,25 @@ import { ALL_SPORTS, describeSports, summarizeSports } from './sport-summary';
 interface MultiSportSelectorProps {
   value: SPORT_TYPE[];
   onChange: (sports: SPORT_TYPE[]) => void;
+  /** Offer "All sports" at the top of the list */
+  selectAll?: boolean;
+  /** The sports' icons next to their names */
+  icons?: boolean;
+  /** Shown while no sport is selected */
+  placeholder?: string;
+  disabled?: boolean;
+  /** Names the button for screen readers */
+  'aria-label'?: string;
 }
 
 export function MultiSportSelector({
   value,
   onChange,
+  selectAll = true,
+  icons = false,
+  placeholder,
+  disabled,
+  'aria-label': ariaLabel,
 }: MultiSportSelectorProps) {
   const [open, setOpen] = useState(false);
 
@@ -57,7 +72,9 @@ export function MultiSportSelector({
 
   const { kind } = summarizeSports(value);
   const isAllSelected = kind === 'all';
-  const label = value.length ? describeSports(value) : m.select_sports();
+  const label = value.length
+    ? describeSports(value)
+    : (placeholder ?? m.select_sports());
 
   return (
     <div className="space-y-2">
@@ -67,8 +84,10 @@ export function MultiSportSelector({
             variant="outline"
             role="combobox"
             aria-expanded={open}
+            aria-label={ariaLabel}
             className="w-full justify-between"
             type="button"
+            disabled={disabled}
           >
             <span className="truncate" title={label}>
               {label}
@@ -81,17 +100,22 @@ export function MultiSportSelector({
             <CommandInput placeholder={m.search_sports()} />
             <CommandList>
               <CommandEmpty>{m.no_sport_found()}</CommandEmpty>
-              <CommandGroup>
-                <CommandItem onSelect={handleSelectAll} className="font-medium">
-                  <Check
-                    className={cn(
-                      'mr-2 h-4 w-4',
-                      isAllSelected ? 'opacity-100' : 'opacity-0',
-                    )}
-                  />
-                  {m.all_sports()}
-                </CommandItem>
-              </CommandGroup>
+              {selectAll && (
+                <CommandGroup>
+                  <CommandItem
+                    onSelect={handleSelectAll}
+                    className="font-medium"
+                  >
+                    <Check
+                      className={cn(
+                        'mr-2 h-4 w-4',
+                        isAllSelected ? 'opacity-100' : 'opacity-0',
+                      )}
+                    />
+                    {m.all_sports()}
+                  </CommandItem>
+                </CommandGroup>
+              )}
               <CommandGroup>
                 {ALL_SPORTS.map((sport) => (
                   <CommandItem
@@ -105,6 +129,9 @@ export function MultiSportSelector({
                         value.includes(sport) ? 'opacity-100' : 'opacity-0',
                       )}
                     />
+                    {icons && (
+                      <SportIcon sport={sport} decorative className="mr-2" />
+                    )}
                     {sportTypeLabelMap[sport]}
                   </CommandItem>
                 ))}
@@ -132,11 +159,14 @@ export function MultiSportSelector({
           ) : (
             value.map((sport) => (
               <Badge key={sport} variant="secondary" className="gap-1">
+                {icons && <SportIcon sport={sport} decorative />}
                 {sportTypeLabelMap[sport]}
                 <button
                   type="button"
                   className="ml-1 rounded-full hover:bg-muted"
                   onClick={() => handleRemoveSport(sport)}
+                  disabled={disabled}
+                  aria-label={`${m.remove()} ${sportTypeLabelMap[sport]}`}
                 >
                   <X className="h-3 w-3" />
                 </button>
