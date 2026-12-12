@@ -1135,10 +1135,23 @@ export class GarminProviderService
           event: { athleteId: account.athleteId },
         },
       });
-      if (!activity && !lastAttempt) {
+      // Left out by the sport filter: it will never be saved, so its file
+      // is pulled to answer the ping and dropped without waiting
+      const filtered =
+        !activity &&
+        (await this.prisma.providerSkippedImport.findUnique({
+          where: {
+            providerAccountId_externalId: {
+              providerAccountId: account.providerAccountId,
+              externalId: activityId,
+            },
+          },
+          select: { providerSkippedImportId: true },
+        }));
+      if (!activity && !filtered && !lastAttempt) {
         throw new GarminActivityNotSavedError(activityId);
       }
-      if (!activity) {
+      if (!activity && !filtered) {
         // The file is still pulled to answer the ping, but its stream is lost
         this.logger.warn(
           `Garmin activity ${activityId} was still not saved after every attempt: its file is dropped`,
