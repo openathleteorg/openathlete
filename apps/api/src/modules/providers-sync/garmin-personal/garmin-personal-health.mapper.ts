@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { MetricType } from '@openathlete/database';
 
 export type PersonalHealthDataset =
-  'sleep' | 'heartRate' | 'hrv' | 'bodyBattery' | 'daily' | 'maxmet';
+  'sleep' | 'heartRate' | 'hrv' | 'bodyBattery' | 'daily' | 'maxmet' | 'weight';
 export interface PersonalHealthMetric {
   type: MetricType;
   value: number;
@@ -130,6 +130,21 @@ const maxmet = z.array(
       .object({ calendarDate: day, vo2MaxValue: measurement })
       .nullable()
       .optional(),
+  }),
+);
+
+// Garmin's weight service returns a flat array of weigh-in entries. Weight is
+// reported in grams; body-composition fields stay null without a compatible scale.
+// Muscle and bone mass are intentionally NOT mapped from the Personal API: the
+// flat entries lack the explicit gram-suffixed fields the Connect+ mapper relies
+// on, and their units are unverifiable without a compatible scale.
+const weight = z.array(
+  z.object({
+    calendarDate: day,
+    weight: measurement,
+    bmi: measurement,
+    bodyFat: measurement,
+    bodyWater: measurement,
   }),
 );
 
@@ -311,6 +326,24 @@ export function mapPersonalHealth(
       dto.pulseOx.minValue <= 100
     )
       add(MetricType.PULSE_OX_MIN, dto.pulseOx.minValue, 1, 0);
+  }
+  if (dataset === 'weight') {
+    const parsed = weight.safeParse(payload);
+    if (!parsed.success) return invalid();
+    for (const item of parsed.data) {
+      // Defensive leniency for a start=end range query: skip entries stamped on
+      // another day (timezone/boundary artifacts) instead of failing the whole
+      // day. If every entry is foreign the day maps to no metrics ('missing'),
+      // which the service treats as a soft gap rather than a hard invalidation.
+      if (!sameDay(item.calendarDate)) continue;
+      if (item.weight != null && item.weight > 0)
+        push(MetricType.WEIGHT, Math.round((item.weight / 1000) * 100) / 100);
+      if (item.bmi != null && item.bmi > 0) push(MetricType.BMI, item.bmi);
+      if (item.bodyFat != null && item.bodyFat > 0)
+        push(MetricType.BODY_FAT, item.bodyFat);
+      if (item.bodyWater != null && item.bodyWater > 0)
+        push(MetricType.BODY_WATER, item.bodyWater);
+    }
   }
   return { metrics, invalid: false };
 }
