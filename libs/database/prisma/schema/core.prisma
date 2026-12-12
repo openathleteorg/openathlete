@@ -225,6 +225,9 @@ model ProviderAccount {
   region                      String?
   /// Whether to automatically import activities from this provider
   importActivitiesEnabled     Boolean               @default(true) @map("import_activities_enabled")
+  /// Sports left out of the import: a deny-list, so a sport type added later
+  /// still comes in. Applies to what is imported next, never deletes
+  excludedSports              SportType[]           @default([]) @map("excluded_sports")
   /// Whether to export planned workouts to this provider
   exportWorkoutsEnabled       Boolean               @default(true) @map("export_workouts_enabled")
   /// Whether to import health metrics (HRV, sleep, etc.) from this provider
@@ -244,8 +247,9 @@ model ProviderAccount {
   activityDescriptionLanguage UserLanguage?         @map("activity_description_language")
 
   // relationships
-  athlete   Athlete @relation(fields: [athleteId], references: [athleteId])
-  athleteId Int     @map("athlete_id")
+  athlete        Athlete                 @relation(fields: [athleteId], references: [athleteId])
+  athleteId      Int                     @map("athlete_id")
+  skippedImports ProviderSkippedImport[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -254,6 +258,22 @@ model ProviderAccount {
   @@index([athleteId, provider])
   @@index([externalUserId])
   @@map("provider_account")
+}
+
+/// An activity the provider sent that the account's sport filter left out.
+/// Counts each skip once, however often a webhook or the hourly sync brings
+/// the activity back, and tells a late Garmin file it has nothing to wait
+/// for. A receipt only: nothing of the activity itself is kept.
+model ProviderSkippedImport {
+  providerSkippedImportId Int             @id @default(autoincrement()) @map("provider_skipped_import_id")
+  providerAccountId       Int             @map("provider_account_id")
+  providerAccount         ProviderAccount @relation(fields: [providerAccountId], references: [providerAccountId], onDelete: Cascade)
+  externalId              String          @map("external_id")
+  sport                   SportType
+  createdAt               DateTime        @default(now()) @map("created_at")
+
+  @@unique([providerAccountId, externalId])
+  @@map("provider_skipped_import")
 }
 
 /// Tracks workout exports to external providers.

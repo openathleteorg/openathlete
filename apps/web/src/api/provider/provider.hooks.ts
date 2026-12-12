@@ -106,6 +106,30 @@ export const useUpdateProviderPreferencesMutation = (
     ...opt,
     mutationFn: ({ provider, payload }) =>
       ProviderAPI.updatePreferences(provider, payload),
+    // Sports are picked one after another, each change saved as it is
+    // made: the next one must start from the list the previous one sent
+    onMutate: async (variables, context) => {
+      const { excludedSports } = variables.payload;
+      if (excludedSports) {
+        await queryClient.cancelQueries({
+          queryKey: [providerKeys.getConnected],
+        });
+        queryClient.setQueryData<ConnectedProvider[]>(
+          [providerKeys.getConnected],
+          (accounts) =>
+            accounts?.map((account) =>
+              account.provider === variables.provider
+                ? { ...account, excludedSports }
+                : account,
+            ),
+        );
+      }
+      return opt?.onMutate?.(variables, context);
+    },
+    onError: (error, variables, onMutateResult, context) => {
+      opt?.onError?.(error, variables, onMutateResult, context);
+      queryClient.invalidateQueries({ queryKey: [providerKeys.getConnected] });
+    },
     onSuccess: (data, variables, onMutateResult, context) => {
       if (opt?.onSuccess) {
         opt.onSuccess(data, variables, onMutateResult, context);

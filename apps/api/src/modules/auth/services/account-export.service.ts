@@ -364,6 +364,7 @@ export class AccountExportService {
             activities: true,
             metrics: true,
             automatic: true,
+            excludedSports: true,
             status: true,
             lastSyncedAt: true,
             createdAt: true,
@@ -377,6 +378,11 @@ export class AccountExportService {
             externalUserId: true,
             scopes: true,
             importActivitiesEnabled: true,
+            excludedSports: true,
+            // Activities the sport filter left out, as receipts
+            skippedImports: {
+              select: { externalId: true, sport: true, createdAt: true },
+            },
             exportWorkoutsEnabled: true,
             importMetricsEnabled: true,
             activityDescriptionEnabled: true,

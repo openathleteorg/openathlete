@@ -4,7 +4,8 @@ import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { ConnectorProvider, EventType } from '@openathlete/database';
+import { ConnectorProvider, EventType, SportType } from '@openathlete/database';
+import { isSportExcluded } from '@openathlete/shared';
 
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { reportJobFailure } from 'src/modules/analytics/job-failure';
@@ -104,11 +105,6 @@ export class ActivityImportProcessor extends WorkerHost {
     account: { athleteId: number; provider: ConnectorProvider },
     activity: ImportedActivity,
   ) {
-    const known = await this.prisma.eventActivity.findUnique({
-      where: { externalId: activity.externalId },
-      select: { eventActivityId: true },
-    });
-    if (known) return null;
     return this.duplicates.findDuplicate(account.athleteId, {
       source: account.provider,
       // A queued activity comes back with its dates as strings
@@ -161,9 +157,41 @@ export class ActivityImportProcessor extends WorkerHost {
         );
       }
 
+      // An activity this source saved before goes on to its provider, which
+      // updates or returns it: the sport filter and duplicates only stop new
+      // ones, so changing the filter never removes anything
+      const known = await this.prisma.eventActivity.findUnique({
+        where: { externalId: activity.externalId },
+        select: { eventActivityId: true },
+      });
+
+      // The one place every import path (history, webhooks, hourly sync)
+      // goes through before saving. The receipt counts the skip once, however
+      // often the provider sends the activity again
+      if (!known && isSportExcluded(account.excludedSports, activity.sport)) {
+        await this.prisma.providerSkippedImport.upsert({
+          where: {
+            providerAccountId_externalId: {
+              providerAccountId: account.providerAccountId,
+              externalId: activity.externalId,
+            },
+          },
+          create: {
+            providerAccountId: account.providerAccountId,
+            externalId: activity.externalId,
+            sport: activity.sport as SportType,
+          },
+          update: { sport: activity.sport as SportType },
+        });
+        this.logger.debug(
+          `Skipping ${account.provider} activity ${activity.externalId}: ${activity.sport} is excluded by the account's sport filter`,
+        );
+        return { success: true, skipped: 'sport-filter' };
+      }
+
       // Skipped rather than saved twice: a later sync or webhook of the same
       // activity comes here again and is skipped again
-      const copy = await this.savedCopy(account, activity);
+      const copy = known ? null : await this.savedCopy(account, activity);
       if (copy) {
         this.logger.debug(
           `Skipping ${account.provider} activity ${activity.externalId}: event ${copy.eventId} from another source records the same workout`,
