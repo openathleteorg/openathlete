@@ -25,11 +25,16 @@ process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
 const {
   activitySummaryAgent,
   activitySummaryOutputSchema,
+  coachAssistantAgent,
   eventGenerationAgent,
   extractRpeAgent,
   rpeOutputSchema,
 } = require('../dist/mastra/agents');
 const { AiService } = require('../dist/modules/ai/services/ai.service');
+const {
+  coachAssistantTools,
+} = require('../dist/modules/agent/services/coach-assistant.tools');
+const { z } = require(require.resolve('zod', { paths: [__dirname] }));
 const { trainingEventSchema } = require(
   require.resolve('@openathlete/shared', { paths: [__dirname] }),
 );
@@ -465,6 +470,161 @@ for (const [status, code] of [
     );
   });
 }
+
+/**
+ * A fake provider that calls `get_calendar` until `toolTurns` answers have
+ * done so, then writes `text`.
+ */
+function providersCallTools(text, toolTurns = 1) {
+  let turn = 0;
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push({
+      url: String(url),
+      headers: new Headers(init.headers),
+      body,
+    });
+    const callTool = turn++ < toolTurns;
+    const args = { from: '2026-12-01', to: '2026-12-07', athleteId: 999 };
+    if (String(url).endsWith('/responses')) {
+      return json({
+        id: `resp_${turn}`,
+        object: 'response',
+        created_at: 1759500000,
+        status: 'completed',
+        model: body.model,
+        output: callTool
+          ? [
+              {
+                type: 'function_call',
+                id: `fc_${turn}`,
+                call_id: `call_${turn}`,
+                name: 'get_calendar',
+                arguments: JSON.stringify(args),
+                status: 'completed',
+              },
+            ]
+          : [
+              {
+                type: 'message',
+                id: `msg_${turn}`,
+                status: 'completed',
+                role: 'assistant',
+                content: [{ type: 'output_text', text, annotations: [] }],
+              },
+            ],
+        usage: { input_tokens: 100, output_tokens: 10, total_tokens: 110 },
+      });
+    }
+    if (String(url).endsWith('/messages')) {
+      return json({
+        id: `msg_${turn}`,
+        type: 'message',
+        role: 'assistant',
+        model: body.model,
+        content: callTool
+          ? [
+              {
+                type: 'tool_use',
+                id: `toolu_${turn}`,
+                name: 'get_calendar',
+                input: args,
+              },
+            ]
+          : [{ type: 'text', text }],
+        stop_reason: callTool ? 'tool_use' : 'end_turn',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 10 },
+      });
+    }
+    throw new Error(`Unexpected provider URL ${url}`);
+  };
+}
+
+/** The assistant's tools over a fake MCP calendar tool */
+function calendarTools(calls) {
+  return coachAssistantTools(
+    [
+      {
+        name: 'get_calendar',
+        description: 'The calendar',
+        inputSchema: {
+          athleteId: z.number().int().positive().optional(),
+          from: z.string(),
+          to: z.string(),
+        },
+        annotations: { readOnlyHint: true },
+        handler: async (args) => {
+          calls.push(args);
+          return {
+            content: [
+              { type: 'text', text: '{"events":[{"name":"Tempo run"}]}' },
+            ],
+          };
+        },
+      },
+    ],
+    7,
+    () => undefined,
+  );
+}
+
+for (const [id, apiKey] of [
+  ['openai/gpt-5.6-luna', 'sk-instance-openai'],
+  ['anthropic/claude-haiku-5-5', 'sk-instance-anthropic'],
+]) {
+  test(`the coach assistant reads through its tools on ${id}`, async () => {
+    providersCallTools('One tempo run planned.');
+    const calls = [];
+
+    const answer = await ai.generateWithTools(
+      coachAssistantAgent,
+      {
+        ...model({ id, apiKey }, 'hosted'),
+        task: 'COACH_ASSISTANT',
+        provider: id.split('/')[0],
+        modelId: id.split('/')[1],
+      },
+      [{ role: 'user', content: 'What is planned this week?' }],
+      calendarTools(calls),
+      6,
+    );
+
+    assert.equal(answer, 'One tempo run planned.');
+    // The model asked for athlete 999: the call stays on the pinned one
+    assert.deepEqual(calls, [
+      { from: '2026-12-01', to: '2026-12-07', athleteId: 7 },
+    ]);
+    assert.equal(requests.length, 2);
+    const offered = JSON.stringify(requests[0].body.tools);
+    assert.match(offered, /get_calendar/);
+    assert.doesNotMatch(offered, /athleteId/);
+    // The second request carries the tool's result back to the model
+    assert.match(JSON.stringify(requests[1].body), /Tempo run/);
+    // Both steps are counted, on the instance key
+    assert.equal(usageRecords.length, 1);
+    assert.equal(usageRecords[0].usage.inputTokens, 200);
+  });
+}
+
+test('the coach assistant stops after its step budget', async () => {
+  providersCallTools('never reached', 100);
+
+  await assert.rejects(
+    ai.generateWithTools(
+      coachAssistantAgent,
+      {
+        ...model({ id: 'openai/gpt-5.6-luna', apiKey: 'sk-user' }),
+        task: 'COACH_ASSISTANT',
+      },
+      [{ role: 'user', content: 'Read everything' }],
+      calendarTools([]),
+      3,
+    ),
+    (error) => error.code === 'AI_PROVIDER_ERROR',
+  );
+  assert.equal(requests.length, 3);
+});
 
 test('the application module graph loads', () => {
   // Circular imports between modules only fail at load time, as an

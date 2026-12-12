@@ -34,6 +34,8 @@ export function aiErrorMessage(errorOrCode: unknown): string | null {
       return m.ai_error_invalid_output();
     case AiErrorCode.CONSENT_REQUIRED:
       return m.ai_error_consent_required();
+    case AiErrorCode.ATHLETE_CONSENT_REQUIRED:
+      return m.ai_error_athlete_consent_required();
     default:
       return null;
   }

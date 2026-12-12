@@ -6,6 +6,7 @@ export const ATHLETE_PAGES = [
   'metrics',
   'questionnaires',
   'notes',
+  'assistant',
   'settings',
 ] as const;
 export type AthletePage = (typeof ATHLETE_PAGES)[number];

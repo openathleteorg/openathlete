@@ -1,9 +1,12 @@
 import { useGetMyCoachesQuery } from '@/api/athlete';
+import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
 import { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+
+import { Feature } from '@openathlete/shared';
 
 import { coachedAthleteId, sectionOf } from './app-navigation';
 
@@ -20,6 +23,7 @@ export function AppSectionTabs() {
   const athleteId = coachedAthleteId(pathname);
   const { data: coaches } = useGetMyCoachesQuery();
   const own = coaches?.length ? COACHED_SECTIONS : OWN_SECTIONS;
+  const assistantHidden = useFeature(Feature.COACH_ASSISTANT).hidden;
   const labels: Record<string, string> = {
     calendar: m.calendar(),
     summary: m.dashboard(),
@@ -27,6 +31,7 @@ export function AppSectionTabs() {
     records: m.records(),
     metrics: m.metrics(),
     notes: m.coach_notes(),
+    assistant: m.coach_assistant_title(),
     questionnaires: m.questionnaires(),
     'my-questionnaires': m.questionnaires(),
     settings: m.settings(),
@@ -38,6 +43,7 @@ export function AppSectionTabs() {
         ...OWN_SECTIONS,
         'questionnaires',
         'notes',
+        ...(assistantHidden ? [] : ['assistant']),
         'settings',
       ]
     : own;
