@@ -392,8 +392,33 @@ export const statisticsLoadSchema = z.object({
       projected: z.boolean(),
     }),
   ),
-  /** Foster's monotony of the last 7 days: null on an empty or even week */
+  /**
+   * Foster's monotony of the last 7 days: null on an empty or even week.
+   * Superseded by `weeks`, kept for the app versions still reading it.
+   */
   monotony: z.number().nullable(),
+  /**
+   * Completed calendar weeks (Monday to Sunday, UTC like training load) that
+   * end within the period, oldest first, with Foster's monotony and strain
+   */
+  weeks: z.array(
+    z.object({
+      /** Monday, YYYY-MM-DD */
+      start: z.string(),
+      /** Load of each day, Monday first, rest days at 0 */
+      loads: z.array(z.number()).length(7),
+      load: z.number(),
+      /** Mean / population SD of the 7 loads: null when they are all equal */
+      monotony: z.number().nullable(),
+      /** Weekly load × monotony */
+      strain: z.number().nullable(),
+      /** At least 4 of the 12 weeks before have a value to compare with */
+      compared: z.boolean(),
+      /** Above every value of the 12 weeks before */
+      highMonotony: z.boolean(),
+      highStrain: z.boolean(),
+    }),
+  ),
   /** Days of a race, within the period */
   races: z.array(z.string()),
   /** Days of load behind the last point: below 126, fitness is still rising */

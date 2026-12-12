@@ -655,6 +655,44 @@ describe('StatisticsService (PostgreSQL)', () => {
     expect(monotony).toBeCloseTo(2.34, 1);
   });
 
+  it('gives the monotony and strain of each completed week', async () => {
+    for (const day of [3, 4, 5, 6, 7, 8, 10, 11]) {
+      const session = await activity(
+        `day ${day}`,
+        `2026-03-${String(day).padStart(2, '0')}T08:00:00Z`,
+      );
+      await trimp(
+        session.eventId,
+        `2026-03-${String(day).padStart(2, '0')}`,
+        day === 8 ? 80 : 60,
+      );
+    }
+    // Saturday: the week of 9 March is not over
+    const now = new Date('2026-03-14T12:00:00Z');
+    const { weeks } = await service.getLoad(
+      athlete,
+      { ...period, sport: 'RUNNING' as SPORT_TYPE },
+      now,
+    );
+    // The week that ends on 1 March is in the period, an empty one
+    expect(weeks.map(({ start }) => start)).toEqual([
+      '2026-02-23',
+      '2026-03-02',
+    ]);
+    expect(weeks[0]).toMatchObject({ load: 0, monotony: null, strain: null });
+    // A rest day on Monday, 60 five times, then 80
+    const mean = 380 / 7;
+    const sd = Math.sqrt(
+      (mean ** 2 + 5 * (60 - mean) ** 2 + (80 - mean) ** 2) / 7,
+    );
+    expect(weeks[1].loads).toEqual([0, 60, 60, 60, 60, 60, 80]);
+    expect(weeks[1].load).toBe(380);
+    expect(weeks[1].monotony).toBeCloseTo(mean / sd, 2);
+    expect(weeks[1].strain).toBe(Math.round((380 * mean) / sd));
+    // The weeks before hold no load: nothing to compare with
+    expect(weeks[1].highMonotony).toBe(false);
+  });
+
   it('marks races, and how much history backs the curve', async () => {
     const race = await activity('race', '2026-03-15T08:00:00Z');
     await prisma.eventActivity.update({

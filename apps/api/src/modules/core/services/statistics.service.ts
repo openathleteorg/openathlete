@@ -50,6 +50,7 @@ import {
   getUtcWeekStart,
   toUtcDateKey,
 } from '../helpers/training-load';
+import { monotonyWeeks } from '../helpers/training-monotony';
 import { TrainingLoadService } from './training-load.service';
 
 /** Above this, the load chart shows weeks: days are too many to draw */
@@ -800,6 +801,15 @@ export class StatisticsService {
       granularity,
       points,
       monotony: this.monotony(days.filter(({ projected }) => !projected)),
+      // Today is not over: its load may still grow
+      weeks: monotonyWeeks(trimp, {
+        from: fromDay,
+        through: [
+          lastDay,
+          toUtcDateKey(addUtcDays(new Date(`${today}T00:00:00Z`), -1)),
+        ].sort()[0],
+        firstDay,
+      }),
       races: races.map(({ date }) => date),
       historyDays: firstDay
         ? Math.round(
