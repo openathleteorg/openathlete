@@ -52,6 +52,23 @@ export class AiConsentRequiredException extends HttpException {
   }
 }
 
+/**
+ * A coach asks about an athlete who has not allowed their data to be sent
+ * to AI providers: only the athlete can change that.
+ */
+export class AiAthleteConsentRequiredException extends HttpException {
+  constructor() {
+    super(
+      body(
+        HttpStatus.FORBIDDEN,
+        AiErrorCode.ATHLETE_CONSENT_REQUIRED,
+        'This athlete has not allowed their data to be sent to AI providers',
+      ),
+      HttpStatus.FORBIDDEN,
+    );
+  }
+}
+
 /** The provider refused the call; `code` says whether the key is at fault. */
 export class AiProviderException extends HttpException {
   constructor(

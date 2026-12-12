@@ -17,6 +17,7 @@ export const HOSTED_MODEL_ENV_VARS: Record<AiFeatureTask, string[]> = {
   ],
   [AiTask.TRAINING_LOAD_ESTIMATION]: ['AI_MODEL_TRIMP_ESTIMATION'],
   [AiTask.ACTIVITY_SUMMARY]: ['AI_MODEL_ACTIVITY_SUMMARY'],
+  [AiTask.COACH_ASSISTANT]: ['AI_MODEL_COACH_ASSISTANT'],
 };
 
 /**
@@ -33,6 +34,7 @@ export const DEFAULT_HOSTED_MODELS: Record<AiFeatureTask, string> = {
   [AiTask.FEEDBACK_EXTRACTION]: DEFAULT_HOSTED_MODEL,
   [AiTask.TRAINING_LOAD_ESTIMATION]: DEFAULT_HOSTED_MODEL,
   [AiTask.ACTIVITY_SUMMARY]: DEFAULT_HOSTED_MODEL,
+  [AiTask.COACH_ASSISTANT]: DEFAULT_HOSTED_MODEL,
 };
 
 export type ClaudeEffort = 'low' | 'medium' | 'high';
@@ -50,6 +52,8 @@ export const CLAUDE_EFFORT: Record<AiFeatureTask, ClaudeEffort> = {
   [AiTask.TRAINING_LOAD_ESTIMATION]: 'low',
   // Explaining causes from figures takes some reasoning
   [AiTask.ACTIVITY_SUMMARY]: 'medium',
+  // Choosing what to read, then weighing it, over several tool steps
+  [AiTask.COACH_ASSISTANT]: 'medium',
 };
 
 /** The effort to send, or none: older Claude models reject the parameter */

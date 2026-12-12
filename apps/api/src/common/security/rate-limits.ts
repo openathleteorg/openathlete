@@ -41,6 +41,11 @@ export const RATE_LIMITS = {
   /** Routes calling an AI provider on the user's key just to check it */
   aiCheck: { default: { limit: 10, ttl: MINUTE } },
   /**
+   * The coach assistant: each question runs up to six model steps. A coach
+   * asks a few in a row, a script looping on the instance keys may not
+   */
+  coachAssistant: { default: { limit: 20, ttl: MINUTE } },
+  /**
    * Public calendar feed. Google and Apple fetch the feeds of many users from
    * shared addresses, so this only stops floods: each request is one indexed
    * read.

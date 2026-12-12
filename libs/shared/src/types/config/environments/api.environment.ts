@@ -523,6 +523,12 @@ export const ApiEnvSchema = z
       .describe(
         'AI model for the summary of an activity (e.g. anthropic/claude-haiku-5-5)',
       ),
+    AI_MODEL_COACH_ASSISTANT: z
+      .string()
+      .optional()
+      .describe(
+        "AI model for the coach assistant, which reads an athlete's data through tools (e.g. openai/gpt-5.4-mini)",
+      ),
 
     // Redis
     REDIS_URL: z

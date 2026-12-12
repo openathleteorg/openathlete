@@ -1,4 +1,4 @@
-import { Agent } from '@mastra/core/agent';
+import { Agent, type ToolsInput } from '@mastra/core/agent';
 import type { MastraModelConfig } from '@mastra/core/llm';
 import type { z } from 'zod';
 
@@ -25,6 +25,10 @@ export interface AgentSpec {
   description?: string;
   instructions: string;
 }
+
+/** One turn of a conversation the app keeps, not the server. */
+export type ConversationMessage =
+  { role: 'user'; content: string } | { role: 'assistant'; content: string };
 
 /** Long structured generations (full workouts) can take a while. */
 const CALL_TIMEOUT_MS = 120_000;
@@ -72,6 +76,36 @@ export class AiService {
       }),
     );
     if (!result.text) {
+      throw new AiProviderException(
+        AiErrorCode.PROVIDER_ERROR,
+        'The AI model returned an empty answer',
+      );
+    }
+    return result.text;
+  }
+
+  /**
+   * Answers the last message of a conversation, letting the model call the
+   * given tools for at most `maxSteps` model steps in all. The tools are the
+   * caller's: what they may read is decided there, never by the model.
+   */
+  async generateWithTools(
+    agent: AgentSpec,
+    model: ResolvedAiModel,
+    messages: ConversationMessage[],
+    tools: ToolsInput,
+    maxSteps: number,
+  ): Promise<string> {
+    const spec = await this.withUserInstructions(agent, model);
+    const result = await this.run(model, () =>
+      this.createAgent(spec, model.config, tools).generate(messages, {
+        ...callSettings(),
+        maxSteps,
+        providerOptions: anthropicOptions(model),
+      }),
+    );
+    if (!result.text) {
+      // Every step went to tools, or the model said nothing
       throw new AiProviderException(
         AiErrorCode.PROVIDER_ERROR,
         'The AI model returned an empty answer',
@@ -191,13 +225,18 @@ export class AiService {
     };
   }
 
-  private createAgent(spec: AgentSpec, config: AiModelConfig) {
+  private createAgent(
+    spec: AgentSpec,
+    config: AiModelConfig,
+    tools?: ToolsInput,
+  ) {
     return new Agent({
       id: spec.id,
       name: spec.name,
       description: spec.description,
       instructions: spec.instructions,
       model: config as MastraModelConfig,
+      ...(tools ? { tools } : {}),
     });
   }
 
