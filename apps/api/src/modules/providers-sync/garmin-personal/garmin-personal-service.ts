@@ -26,6 +26,7 @@ import {
   GarminPersonalSyncResponse,
   MAX_ACTIVITY_FILE_BYTES,
   garminPersonalStatusSchema,
+  isSportExcluded,
 } from '@openathlete/shared';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
@@ -52,12 +53,20 @@ const emptyResult = (): GarminPersonalResult => ({
   imported: 0,
   matched: 0,
   skipped: 0,
+  filtered: 0,
   needsReview: 0,
   failed: 0,
   pending: 0,
   truncated: false,
 });
-const defaults = { activities: false, metrics: false, automatic: false };
+const defaults = {
+  activities: false,
+  metrics: false,
+  automatic: false,
+  excludedSports: [],
+};
+/** Receipt of an activity the sport filter left out, until it changes */
+const SPORT_EXCLUDED = 'SPORT_EXCLUDED';
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 
 export function extractPersonalFit(zipBytes: Buffer): Buffer {
@@ -177,6 +186,7 @@ export class GarminPersonalService {
             activities: c.activities,
             metrics: c.metrics,
             automatic: c.automatic,
+            excludedSports: c.excludedSports,
           }
         : defaults,
       status: c?.status ?? 'disconnected',
@@ -215,6 +225,9 @@ export class GarminPersonalService {
         activities: dto.activities,
         ...(dto.metrics !== undefined ? { metrics: dto.metrics } : {}),
         automatic: dto.automatic,
+        ...(dto.excludedSports !== undefined
+          ? { excludedSports: dto.excludedSports }
+          : {}),
         status: 'idle',
         error: null,
         result: Prisma.DbNull,
@@ -274,6 +287,17 @@ export class GarminPersonalService {
         },
       });
       if (!changed.count) throw new ConflictException('sync_in_progress');
+      // Activities the old filter left out are looked at again by the next
+      // sync, which imports those the new filter lets through
+      const excluded = preferences.excludedSports;
+      if (
+        excluded !== undefined &&
+        (excluded.length !== c.excludedSports.length ||
+          excluded.some((sport) => !c.excludedSports.includes(sport)))
+      )
+        await tx.garminPersonalItem.deleteMany({
+          where: { connectionId: c.id, skipReason: SPORT_EXCLUDED },
+        });
       if (preferences.metrics === false)
         await tx.garminPersonalMetricDay.updateMany({
           where: { connectionId: c.id, status: { in: ['queued', 'running'] } },
@@ -530,6 +554,13 @@ export class GarminPersonalService {
       }
       throw error;
     }
+    // The sport is known once the file is read. The receipt keeps the next
+    // syncs from downloading it again while the filter stays the same
+    if (isSportExcluded(c.excludedSports, fit.activity.sport))
+      return {
+        item: await this.storeSkippedActivity(c, externalId, SPORT_EXCLUDED),
+        created: false,
+      };
     return this.storeActivity(c, externalId, name, fit);
   }
   async run(job: PersonalJob) {
@@ -641,7 +672,8 @@ export class GarminPersonalService {
               // Like a webhook import: coach notice, weather, push and AI
               // summary. A retry of an earlier run's processing stays quiet.
               const isNew = job.automatic === true && saved.created;
-              if (saved.item.skipReason) result.skipped++;
+              if (saved.item.skipReason === SPORT_EXCLUDED) result.filtered++;
+              else if (saved.item.skipReason) result.skipped++;
               else if (saved.item.needsReview) result.needsReview++;
               else if (saved.created) result.imported++;
               else result.matched++;
