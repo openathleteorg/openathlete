@@ -14,6 +14,7 @@ describe('Garmin Personal daily wellness mapping', () => {
     ['hrv', 2],
     ['bodyBattery', 2],
     ['daily', 24],
+    ['weight', 4],
   ] as const)('reads the anonymized recorded %s response', (dataset, count) => {
     // Dates/readings/identifiers are replaced; optional fields and envelope
     // shapes come from actual responses, and long sample arrays are truncated.
@@ -327,10 +328,86 @@ describe('Garmin Personal daily wellness mapping', () => {
     ['sleep', { calendarDate: '2026-12-04', sleepTimeSeconds: 3600 }],
     ['sleep', { calendarDate: date, sleepTimeSeconds: '3600' }],
     ['heartRate', '<html>unavailable</html>'],
+    ['weight', '<html>unavailable</html>'],
   ] as const)('rejects unreadable or misdated %s data', (dataset, payload) => {
     expect(mapPersonalHealth(dataset, payload, date)).toEqual({
       metrics: [],
       invalid: true,
     });
+  });
+  it('maps weight in kilograms with body composition from one weigh-in', () => {
+    const result = mapPersonalHealth(
+      'weight',
+      [
+        {
+          calendarDate: date,
+          weight: 62800,
+          bmi: 21.48,
+          bodyFat: 18.2,
+          bodyWater: 55.1,
+        },
+      ],
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toHaveLength(4);
+    expect(result.metrics).toContainEqual({
+      type: MetricType.WEIGHT,
+      value: 62.8,
+    });
+    expect(result.metrics).toContainEqual({
+      type: MetricType.BMI,
+      value: 21.48,
+    });
+    expect(result.metrics).toContainEqual({
+      type: MetricType.BODY_FAT,
+      value: 18.2,
+    });
+    expect(result.metrics).toContainEqual({
+      type: MetricType.BODY_WATER,
+      value: 55.1,
+    });
+  });
+  it('skips a weigh-in stamped on another calendar day', () => {
+    const result = mapPersonalHealth(
+      'weight',
+      [{ calendarDate: '2026-12-04', weight: 62800, bmi: 21.48 }],
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toEqual([]);
+  });
+  it('treats a weight day without a weigh-in as missing, not invalid', () => {
+    expect(mapPersonalHealth('weight', [], date)).toEqual({
+      metrics: [],
+      invalid: false,
+    });
+  });
+  it('ignores non-positive weight and skips absent composition fields', () => {
+    // The > 0 guard rejects zero and negative gram values alike.
+    for (const grams of [0, -5000]) {
+      expect(
+        mapPersonalHealth(
+          'weight',
+          [{ calendarDate: date, weight: grams }],
+          date,
+        ),
+      ).toEqual({ metrics: [], invalid: false });
+    }
+    expect(
+      mapPersonalHealth(
+        'weight',
+        [
+          {
+            calendarDate: date,
+            weight: 62800,
+            bmi: null,
+            bodyFat: null,
+            bodyWater: null,
+          },
+        ],
+        date,
+      ).metrics,
+    ).toEqual([{ type: MetricType.WEIGHT, value: 62.8 }]);
   });
 });

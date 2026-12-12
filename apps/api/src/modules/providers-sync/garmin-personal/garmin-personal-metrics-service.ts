@@ -418,6 +418,7 @@ export class GarminPersonalMetricsService {
         'hrv',
         'bodyBattery',
         'daily',
+        'weight',
       ] as const) {
         const alive = await this.prisma.garminPersonalConnection.count({
           where: {
@@ -441,12 +442,14 @@ export class GarminPersonalMetricsService {
                 ? `/hrv-service/hrv/${job.date}`
                 : dataset === 'bodyBattery'
                   ? '/wellness-service/wellness/bodyBattery/reports/daily'
-                  : '/usersummary-service/v2/dailysummaries';
+                  : dataset === 'weight'
+                    ? `/weight-service/weight/all/${job.date}/${job.date}`
+                    : '/usersummary-service/v2/dailysummaries';
         const get = () =>
           this.client.get(
             credentials,
             path,
-            dataset === 'hrv'
+            dataset === 'hrv' || dataset === 'weight'
               ? undefined
               : dataset === 'bodyBattery' || dataset === 'daily'
                 ? { startDate: job.date, endDate: job.date }
