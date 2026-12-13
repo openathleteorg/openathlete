@@ -285,6 +285,27 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
           return {
             data: [{ calendarDate, movement: { steps: { value: 100 } } }],
           };
+        if (path.includes('fitnessage'))
+          return {
+            chronologicalAge: 40,
+            fitnessAge: 35.2,
+            previousFitnessAge: 35.2,
+            components: {
+              vigorousDaysAvg: { value: 4, stale: false, numOfWeeksForIm: 6 },
+              rhr: { value: 54, stale: false },
+              vigorousMinutesAvg: {
+                value: 300,
+                stale: false,
+                numOfWeeksForIm: 6,
+              },
+              bmi: {
+                value: 22.5,
+                stale: false,
+                lastMeasurementDate: calendarDate,
+              },
+            },
+            lastUpdated: `${calendarDate}T00:00:00.0`,
+          };
         return { hrvSummary: { calendarDate, lastNightAvg: 51 } };
       },
     );
@@ -335,10 +356,10 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       status: 'completed',
       days: 2,
       completed: 2,
-      result: { imported: 16, updated: 1, preserved: 1 },
+      result: { imported: 18, updated: 1, preserved: 1 },
     });
     const metric = (
-      type: 'HR_REST' | 'HRV_LAST_NIGHT_AVG' | 'SLEEP_DURATION',
+      type: 'HR_REST' | 'HRV_LAST_NIGHT_AVG' | 'SLEEP_DURATION' | 'FITNESS_AGE',
     ) =>
       prisma.athleteMetric.findUniqueOrThrow({
         where: {
@@ -352,6 +373,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect((await metric('HR_REST')).value).toBe(55);
     expect((await metric('HRV_LAST_NIGHT_AVG')).value).toBe(51);
     expect((await metric('SLEEP_DURATION')).value).toBe(6.83);
+    expect((await metric('FITNESS_AGE')).value).toBe(35.2);
     const stages = await prisma.athleteMetric.findMany({
       where: {
         athleteId: 2001,
@@ -379,7 +401,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     await metrics.enqueue(DELETED_USER_ID, history);
     for (const task of metricJobs.slice(2)) await metrics.run(task);
     expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
-      result: { imported: 0, updated: 0, preserved: 18 },
+      result: { imported: 0, updated: 0, preserved: 20 },
     });
     expect(await prisma.athleteMetric.count()).toBe(count);
   });
@@ -623,12 +645,12 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-01') },
       }),
-    ).toBe(3);
+    ).toBe(4);
     expect(
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-02') },
       }),
-    ).toBe(9);
+    ).toBe(10);
   });
   it('keeps rate-limited days queued, resumes idempotently and marks exhausted failures', async () => {
     await startHealth();
