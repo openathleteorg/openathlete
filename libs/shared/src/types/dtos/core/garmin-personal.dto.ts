@@ -128,6 +128,7 @@ export const garminPersonalMetricsResultSchema = z.object({
       'daily',
       'maxmet',
       'weight',
+      'fitnessAge',
     ]),
   ),
 });
