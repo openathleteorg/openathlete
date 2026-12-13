@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { OnEvent } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
 
 import {
@@ -22,6 +23,7 @@ import {
 } from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
+import { CheckoutRecoverableEvent, PaymentFailedEvent } from 'src/events';
 import {
   AnalyticsService,
   stableUuid,
@@ -32,11 +34,16 @@ import { StripeService } from 'src/modules/subscription/services/stripe.service'
 import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
 
 import { formatEuros, formatPrice } from '../emails/core/format';
+import { EmailFooter } from '../emails/core/layout';
+import { buildCheckoutRecoveryEmail } from '../emails/templates/lifecycle/checkout-recovery.template';
 import { LifecycleEmail } from '../emails/templates/lifecycle/common';
+import { buildPaymentFailedEmail } from '../emails/templates/lifecycle/payment-failed.template';
 import { buildRenewalNoticeEmail } from '../emails/templates/lifecycle/renewal-notice.template';
 import { buildTermsUpdatedEmail } from '../emails/templates/lifecycle/terms-updated.template';
 import { EmailTransportService } from '../services/email-transport.service';
 import { campaignLink } from './campaign-link';
+import { LIST_OF_KIND } from './email-lists';
+import { listFooter, unsubscribeHeaders } from './list-email';
 import {
   RENEWAL_NOTICE_DAYS,
   renewalNoticeDue,
@@ -368,6 +375,80 @@ export class CustomerNoticeScheduler {
     return sent;
   }
 
+  /**
+   * A renewal Stripe could not charge. One email per invoice, whatever the
+   * number of attempts Stripe then makes on it.
+   */
+  @OnEvent(PaymentFailedEvent.SLUG)
+  async onPaymentFailed(
+    { payload }: PaymentFailedEvent,
+    now = new Date(),
+  ): Promise<boolean> {
+    if (!this.transport.isEnabled()) return false;
+    const user = await this.prisma.user.findUnique({
+      where: { userId: payload.userId },
+      select: { userId: true, email: true, firstName: true, language: true },
+    });
+    if (!user) return false;
+    return this.send(
+      user,
+      LifecycleEmailKind.PAYMENT_FAILED,
+      payload.invoiceId,
+      now,
+      (base, link) =>
+        buildPaymentFailedEmail({
+          ...base,
+          subscriptionUrl: link(
+            `${this.appUrl()}/dashboard/settings?tab=subscription`,
+          ),
+        }),
+    );
+  }
+
+  /**
+   * A payment page left unpaid: Stripe's link that reopens it. A commercial
+   * email, so only to who asked for news (CNIL), once a month at most, and
+   * not to who paid since from another page.
+   */
+  @OnEvent(CheckoutRecoverableEvent.SLUG)
+  async onCheckoutRecoverable(
+    { payload }: CheckoutRecoverableEvent,
+    now = new Date(),
+  ): Promise<boolean> {
+    if (!this.transport.isEnabled()) return false;
+    const user = await this.prisma.user.findUnique({
+      where: { userId: payload.userId },
+      select: {
+        userId: true,
+        email: true,
+        firstName: true,
+        language: true,
+        emailNewsConsentAt: true,
+        subscription: true,
+      },
+    });
+    if (!user?.emailNewsConsentAt) return false;
+    if (
+      user.subscription &&
+      user.subscription.plan !== SubscriptionPlan.FREE &&
+      this.subscriptions.isEntitled(user.subscription, now)
+    ) {
+      return false;
+    }
+    return this.send(
+      user,
+      LifecycleEmailKind.CHECKOUT_RECOVERY,
+      now.toISOString().slice(0, 7),
+      now,
+      // Stripe's own link, left as it is: it must not gain parameters
+      (base) =>
+        buildCheckoutRecoveryEmail({
+          ...base,
+          recoveryUrl: payload.recoveryUrl,
+        }),
+    );
+  }
+
   private appUrl(): string {
     return this.config.get('APP_URL').replace(/\/$/, '');
   }
@@ -383,7 +464,7 @@ export class CustomerNoticeScheduler {
         language: EmailLanguage;
         name?: string;
         signature: string;
-        footer: { kind: 'account' };
+        footer: EmailFooter;
       },
       link: (url: string) => string,
     ) => LifecycleEmail,
@@ -410,13 +491,25 @@ export class CustomerNoticeScheduler {
       // A notice owed to a customer goes out even on an instance whose
       // owner signs no email in person
       const signature = this.config.get('EMAIL_SIGNATURE') || instance;
+      const language = user.language as EmailLanguage;
+      // About a subscription they pay for: no list to leave. The reminder
+      // of an unpaid page is news, with its way out.
+      const list = LIST_OF_KIND[kind];
+      const lists = {
+        secret: this.config.get('JWT_SECRET_KEY'),
+        appUrl: this.appUrl(),
+        apiUrl: (
+          this.config.get('API_PUBLIC_URL') ?? `${this.appUrl()}/api`
+        ).replace(/\/$/, ''),
+      };
       const email = build(
         {
-          language: user.language as EmailLanguage,
+          language,
           name: user.firstName || undefined,
           signature,
-          // About a subscription they pay for: no list to leave
-          footer: { kind: 'account' },
+          footer: list
+            ? listFooter(lists, user.userId, list, language)
+            : { kind: 'account' },
         },
         (url) => campaignLink(url, kind),
       );
@@ -430,6 +523,7 @@ export class CustomerNoticeScheduler {
         senderName: instance.includes(signature)
           ? instance
           : `${signature} · ${instance}`,
+        ...(list && { headers: unsubscribeHeaders(lists, user.userId, list) }),
       });
       await this.analytics?.capture(
         user.userId,

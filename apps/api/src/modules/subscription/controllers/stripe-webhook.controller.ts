@@ -24,7 +24,11 @@ import {
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
 
-import { SendEmailEvent } from 'src/events';
+import {
+  CheckoutRecoverableEvent,
+  PaymentFailedEvent,
+  SendEmailEvent,
+} from 'src/events';
 import {
   AnalyticsService,
   stableUuid,
@@ -78,7 +82,8 @@ export class StripeWebhookController {
       '- `checkout.session.completed` in payment mode, and `checkout.session.async_payment_succeeded`: a one-time Supporter payment, once paid, adds its months to the user. Each session counts once.\n' +
       '- `checkout.session.async_payment_failed`: reports the bank debit of a one-time payment that did not settle.\n' +
       '- `charge.refunded`: a one-time payment refunded in full loses its months; a partial refund changes nothing.\n' +
-      '- `checkout.session.expired`: a payment page left unpaid, reported for the funnels (`checkout_abandoned`).\n' +
+      '- `checkout.session.expired`: a payment page left unpaid, reported for the funnels (`checkout_abandoned`); its recovery link is emailed once a month at most, to users who asked for news only.\n' +
+      '- `invoice.payment_failed`: a renewal that could not be charged is reported, and the user is emailed once per invoice to update their card.\n' +
       '- `invoice.paid`: Logs payment confirmation.\n' +
       "- The same events for a club's Club plan (session and subscription marked `club_plan`) save the plan of the club, not a subscription of the member who paid.\n\n" +
       '**Security:** The endpoint verifies the Stripe signature header to ensure requests are authentic. Invalid signatures are rejected and logged. The endpoint returns 200 OK to acknowledge receipt, even if the event type is unhandled, to prevent Stripe from retrying the webhook.',
@@ -158,6 +163,7 @@ export class StripeWebhookController {
         case 'checkout.session.expired': {
           const session = event.data.object as Stripe.Checkout.Session;
           this.reportAbandonedCheckout(session, event.id);
+          this.offerRecovery(session);
           break;
         }
 
@@ -196,7 +202,7 @@ export class StripeWebhookController {
 
         case 'invoice.payment_failed': {
           const invoice = event.data.object as Stripe.Invoice;
-          await this.reportForCustomer(
+          const subscription = await this.reportForCustomer(
             invoice.customer,
             'subscription_payment_failed',
             event.id,
@@ -206,6 +212,20 @@ export class StripeWebhookController {
               currency: invoice.currency,
             },
           );
+          // A first invoice fails on the payment page, in front of the
+          // customer; a renewal fails unseen, so they are told by email
+          if (
+            subscription &&
+            invoice.billing_reason !== 'subscription_create'
+          ) {
+            this.eventEmitter.emit(
+              PaymentFailedEvent.SLUG,
+              new PaymentFailedEvent({
+                userId: subscription.userId,
+                invoiceId: invoice.id,
+              }),
+            );
+          }
           break;
         }
 
@@ -425,6 +445,21 @@ export class StripeWebhookController {
   }
 
   /**
+   * Hands the link that reopens an unpaid payment page to who writes the
+   * reminder. A reopened page that expires again is left alone.
+   */
+  private offerRecovery(session: Stripe.Checkout.Session) {
+    const recoveryUrl = session.after_expiration?.recovery?.url;
+    const userId = Number(session.metadata?.user_id);
+    if (!recoveryUrl || session.recovered_from) return;
+    if (!Number.isInteger(userId) || userId <= 0) return;
+    this.eventEmitter.emit(
+      CheckoutRecoverableEvent.SLUG,
+      new CheckoutRecoverableEvent({ userId, recoveryUrl }),
+    );
+  }
+
+  /**
    * The terms of sale a one-time payment was made under: accepted on the
    * payment page (Stripe's consent, dated by the event) or in the app
    * before it (the session's metadata).
@@ -601,7 +636,7 @@ export class StripeWebhookController {
   ) {
     const stripeCustomerId =
       typeof customer === 'string' ? customer : customer?.id;
-    if (!stripeCustomerId) return;
+    if (!stripeCustomerId) return null;
     const subscription = await this.prisma.subscription.findUnique({
       where: { stripeCustomerId },
     });
@@ -613,5 +648,6 @@ export class StripeWebhookController {
         { uuid: stableUuid(eventId) },
       );
     }
+    return subscription;
   }
 }

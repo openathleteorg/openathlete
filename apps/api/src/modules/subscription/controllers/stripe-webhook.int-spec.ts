@@ -542,6 +542,79 @@ describe('Stripe webhook, one-time payments (PostgreSQL)', () => {
     });
   });
 
+  describe('a renewal Stripe could not charge', () => {
+    const failed = (overrides: Record<string, unknown> = {}) => ({
+      id: 'evt_failed',
+      type: 'invoice.payment_failed',
+      object: {
+        id: 'in_1',
+        object: 'invoice',
+        customer: 'cus_1',
+        billing_reason: 'subscription_cycle',
+        attempt_count: 1,
+        amount_due: 500,
+        currency: 'eur',
+        ...overrides,
+      },
+    });
+    const told = () =>
+      emit.mock.calls.filter(([slug]) => slug === 'billing.payment-failed');
+
+    beforeEach(async () => {
+      await prisma.subscription.create({
+        data: {
+          userId,
+          plan: 'SUPPORTER',
+          status: 'active',
+          provider: 'stripe',
+          stripeCustomerId: 'cus_1',
+          stripeSubscriptionId: 'sub_1',
+          billingInterval: 'month',
+          amountCents: 500,
+          currency: 'eur',
+        },
+      });
+    });
+
+    it('is told to the subscriber, with the invoice it is about', async () => {
+      await receive(failed());
+
+      expect(told()).toEqual([
+        ['billing.payment-failed', { payload: { userId, invoiceId: 'in_1' } }],
+      ]);
+      expect(analytics.send).toHaveBeenCalledWith(
+        userId,
+        'subscription_payment_failed',
+        expect.objectContaining({ attempt: 1, amount: 5 }),
+        expect.anything(),
+      );
+    });
+
+    it('is not for the invoice of another customer', async () => {
+      await receive(failed({ customer: 'cus_club' }));
+
+      expect(told()).toEqual([]);
+    });
+  });
+
+  it('hands over the link of an unpaid payment page, and saves nothing', async () => {
+    await receive({
+      id: 'evt_expired',
+      type: 'checkout.session.expired',
+      object: session({
+        payment_status: 'unpaid',
+        status: 'expired',
+        metadata: { kind: 'supporter_once', user_id: String(userId) },
+        after_expiration: { recovery: { url: 'https://buy.stripe.com/r/abc' } },
+      }),
+    });
+
+    expect(emit).toHaveBeenCalledWith('billing.checkout-recoverable', {
+      payload: { userId, recoveryUrl: 'https://buy.stripe.com/r/abc' },
+    });
+    expect(await row()).toBeNull();
+  });
+
   it('ignores an event that Stripe did not sign', async () => {
     await receive(completed(), 'whsec_someone_else');
 

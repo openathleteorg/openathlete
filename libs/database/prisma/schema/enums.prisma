@@ -631,6 +631,11 @@ enum LifecycleEmailKind {
   COACH_INVITE
   /// ...four days later: what holds them back? (with a team to help only)
   COACH_QUESTION
+  /// Stripe could not charge a renewal: update the card (ref: the invoice)
+  PAYMENT_FAILED
+  /// A payment page left unpaid, to those who asked for news: the link that
+  /// reopens it (ref: the month, so one a month at most)
+  CHECKOUT_RECOVERY
 
   @@map("lifecycle_email_kind")
 }

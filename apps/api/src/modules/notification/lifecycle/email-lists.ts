@@ -35,6 +35,10 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   COACH_START: 'tips',
   COACH_INVITE: 'tips',
   COACH_QUESTION: 'tips',
+  // About the subscription they pay for
+  PAYMENT_FAILED: null,
+  // Commercial: only to those who asked for news
+  CHECKOUT_RECOVERY: 'news',
 };
 
 /** Why the person gets the emails of a list, at their foot */
