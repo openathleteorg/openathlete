@@ -347,6 +347,31 @@ test('custom OpenAI-compatible endpoints get the schema in the prompt', async ()
   assert.deepEqual(result, { extractedRpe: 0.7 });
 });
 
+test('a provider that refuses the workout schema gets it in the prompt', async () => {
+  // Groq answers this to the `not` of the workout schema
+  providersAnswer(JSON.stringify(generatedEvent));
+  const answer = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (JSON.parse(init.body).text?.format?.type === 'json_schema') {
+      requests.push({ url: String(url), body: JSON.parse(init.body) });
+      return json({ error: { message: '`not` is not supported' } }, 400);
+    }
+    return answer(url, init);
+  };
+
+  const event = await ai.generateObject(
+    eventGenerationAgent,
+    model({ id: 'openai/gpt-5.1', apiKey: 'sk-user-openai' }),
+    '1h easy run',
+    trainingEventSchema,
+  );
+
+  assert.equal(requests.length, 2);
+  assert.notEqual(requests[1].body.text?.format?.type, 'json_schema');
+  assert.match(JSON.stringify(requests[1].body), /repeatBlock/);
+  assert.equal(event.name, 'Easy run');
+});
+
 test('OpenCode Go sends the session header to its endpoint', async () => {
   providersAnswer('OK');
 

@@ -2,9 +2,26 @@ import { HttpException, HttpStatus } from '@nestjs/common';
 
 import { AiErrorCode, AiTask } from '@openathlete/shared';
 
+/**
+ * Which model failed, for the message and for measuring failures by cause.
+ * `providerMessage` is the provider's own sentence ("no credits remaining"):
+ * only ever set on the user's own key.
+ */
+export interface AiFailureDetail {
+  source: string;
+  provider: string;
+  model: string;
+  providerMessage?: string;
+}
+
 /** Body of AI errors: the web app switches on `code`. */
-function body(status: HttpStatus, code: AiErrorCode, message: string) {
-  return { statusCode: status, code, message };
+function body(
+  status: HttpStatus,
+  code: AiErrorCode,
+  message: string,
+  detail?: AiFailureDetail,
+) {
+  return { statusCode: status, code, message, ...detail };
 }
 
 /** Neither a key of the user's nor hosted AI is available for the task. */
@@ -58,10 +75,20 @@ export class AiProviderException extends HttpException {
     readonly code: AiErrorCode,
     message: string,
     readonly providerStatus?: number,
+    detail?: AiFailureDetail,
   ) {
     super(
-      body(HttpStatus.UNPROCESSABLE_ENTITY, code, message),
+      body(HttpStatus.UNPROCESSABLE_ENTITY, code, message, detail),
       HttpStatus.UNPROCESSABLE_ENTITY,
+    );
+  }
+
+  withDetail(detail: AiFailureDetail): AiProviderException {
+    return new AiProviderException(
+      this.code,
+      this.message,
+      this.providerStatus,
+      detail,
     );
   }
 }

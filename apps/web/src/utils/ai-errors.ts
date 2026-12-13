@@ -12,6 +12,39 @@ export function aiErrorCode(error: unknown): AiErrorCode | null {
     : null;
 }
 
+interface AiFailureDetail {
+  source?: string;
+  provider?: string;
+  model?: string;
+  providerMessage?: string;
+}
+
+function aiFailureDetail(error: unknown): AiFailureDetail {
+  if (!aiErrorCode(error) || !isAxiosError(error)) return {};
+  return (error.response?.data ?? {}) as AiFailureDetail;
+}
+
+/**
+ * Which of the user's models failed and what its provider answered, to show
+ * under the message. Nothing on the instance keys: not theirs to fix.
+ */
+export function aiErrorDetail(error: unknown): string | undefined {
+  const { source, provider, model, providerMessage } = aiFailureDetail(error);
+  if (source !== 'own_key' || !provider || !model) return undefined;
+  return [`${provider}/${model}`, providerMessage].filter(Boolean).join(': ');
+}
+
+/** Why and where an AI call failed, for the failure event. */
+export function aiErrorAnalytics(error: unknown) {
+  const { source, provider, model } = aiFailureDetail(error);
+  return {
+    ai_error_code: aiErrorCode(error),
+    ai_key_source: source,
+    ai_provider: provider,
+    ai_model: model,
+  };
+}
+
 /** A user-facing explanation of an AI failure, or null for other errors. */
 export function aiErrorMessage(errorOrCode: unknown): string | null {
   const code =
