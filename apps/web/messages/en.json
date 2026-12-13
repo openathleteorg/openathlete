@@ -1777,6 +1777,7 @@
   "mcp_setup_other": "For Cursor, VS Code or your own agent, create a personal token below and send it in the Authorization header:",
   "mcp_connections_title": "Connected agents",
   "mcp_connections_description": "Agents and tokens that can reach your data.",
+  "mcp_support_card": "Connecting AI agents is free for everyone, with no limit. OpenAthlete is funded by its Supporters.",
   "mcp_connections_empty": "No agent is connected yet.",
   "mcp_scope_read": "Read only",
   "mcp_scope_write": "Read and write",

@@ -1797,6 +1797,7 @@
   "mcp_setup_other": "Voor Cursor, VS Code of je eigen agent maak je hieronder een persoonlijk token aan en stuur je het mee in de Authorization-header:",
   "mcp_connections_title": "Verbonden agents",
   "mcp_connections_description": "Agents en tokens die bij je gegevens kunnen.",
+  "mcp_support_card": "AI-agents koppelen is gratis voor iedereen, zonder limiet. OpenAthlete wordt gefinancierd door zijn Supporters.",
   "mcp_connections_empty": "Er is nog geen agent verbonden.",
   "mcp_scope_read": "Alleen lezen",
   "mcp_scope_write": "Lezen en schrijven",

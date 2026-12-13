@@ -1797,6 +1797,7 @@
   "mcp_setup_other": "Pour Cursor, VS Code ou votre propre agent, créez un jeton personnel ci-dessous et envoyez-le dans l'en-tête Authorization :",
   "mcp_connections_title": "Agents connectés",
   "mcp_connections_description": "Les agents et jetons qui ont accès à vos données.",
+  "mcp_support_card": "Connecter des agents IA est gratuit pour tout le monde, sans limite. OpenAthlete est financé par ses Supporters.",
   "mcp_connections_empty": "Aucun agent n'est encore connecté.",
   "mcp_scope_read": "Lecture seule",
   "mcp_scope_write": "Lecture et écriture",
