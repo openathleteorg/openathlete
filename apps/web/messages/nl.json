@@ -4051,6 +4051,8 @@
   "email_coach_weekly": "Atletenoverzicht op maandag",
   "email_coach_weekly_description": "Op maandag de atleten om naar te kijken: gemiste trainingen, sterke stijging van de belasting, beantwoorde vragenlijsten.",
   "unsubscribe_list_coach_weekly": "het atletenoverzicht op maandag",
+  "unsubscribe_list_invitation": "de herinneringen aan deze uitnodiging",
+  "unsubscribe_invitation_text": "Je ontvangt geen herinneringen meer aan deze uitnodiging.",
   "questionnaire_week_answered": "Beantwoord: {answered} van {due}",
   "questionnaire_answered_warning": "Atleten hebben deze vragenlijst al beantwoord. Als je het type, de schaal, de eenheid of de opties van een vraag wijzigt, wordt die vervangen: de eerdere antwoorden blijven bij de oude vraag, en de grafieken beginnen opnieuw met de nieuwe.",
   "questionnaire_dashboard_cell": "Beantwoorde vragenlijsten in de periode: {answered} van {due}",

@@ -74,6 +74,9 @@ model CoachAthlete {
   /// the athlete or the coach leaves it.
   club      Club?   @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
   clubId    Int?    @map("club_id")
+  /// How the link was first made; null for those made before it was recorded.
+  /// A club link the pair later made their own keeps CLUB
+  origin    CoachAthleteOrigin?
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -161,6 +164,12 @@ model AthleteInvitation {
   token  String?           @unique
   /// Invitation status: null = auto-accept on account creation, PENDING = user exists and needs to accept, ACCEPTED, REJECTED
   status InvitationStatus?
+  /// Reminders sent to an invitee without an account: two at most
+  reminderCount      Int       @default(0) @map("reminder_count")
+  /// When the last reminder left: the link is valid 7 days from then
+  remindedAt         DateTime? @map("reminded_at")
+  /// When the invitee asked for no more reminders
+  remindersStoppedAt DateTime? @map("reminders_stopped_at")
 
   // relationships
   user   User @relation(fields: [userId], references: [userId])

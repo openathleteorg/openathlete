@@ -4051,6 +4051,8 @@
   "email_coach_weekly": "Montagsübersicht meiner Athleten",
   "email_coach_weekly_description": "Montags die Athleten, die einen Blick verdienen: verpasste Einheiten, stark steigende Belastung, ausgefüllte Fragebögen.",
   "unsubscribe_list_coach_weekly": "Montagsübersichten deiner Athleten",
+  "unsubscribe_list_invitation": "Erinnerungen an diese Einladung",
+  "unsubscribe_invitation_text": "Du erhältst keine Erinnerungen mehr an diese Einladung.",
   "questionnaire_week_answered": "Beantwortet: {answered} von {due}",
   "questionnaire_answered_warning": "Athleten haben diesen Fragebogen schon beantwortet. Änderst du Typ, Skala, Einheit oder Optionen einer Frage, wird sie ersetzt: Ihre bisherigen Antworten bleiben bei der alten, und die Diagramme beginnen mit der neuen von vorn.",
   "questionnaire_dashboard_cell": "Beantwortete Fragebögen im Zeitraum: {answered} von {due}",

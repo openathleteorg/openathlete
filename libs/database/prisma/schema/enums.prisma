@@ -213,6 +213,22 @@ enum InvitationStatus {
   @@map("invitation_status")
 }
 
+/// How a coach and an athlete came to be linked
+enum CoachAthleteOrigin {
+  /// The coach invited the athlete by email
+  INVITED_BY_COACH
+  /// The athlete invited the coach by email
+  INVITED_BY_ATHLETE
+  /// The athlete opened the coach's join link
+  JOIN_LINK
+  /// A club both belong to
+  CLUB
+  /// A demo athlete the coach added
+  DEMO
+
+  @@map("coach_athlete_origin")
+}
+
 enum RecordType {
   SPEED
   HEARTRATE

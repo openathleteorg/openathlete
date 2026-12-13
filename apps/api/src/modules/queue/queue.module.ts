@@ -15,6 +15,7 @@ import { ActivityProcessingProcessor } from './processors/activity-processing.pr
 import { CorosSyncProcessor } from './processors/coros-sync.processor';
 import { DuplicateActivitiesProcessor } from './processors/duplicate-activities.processor';
 import { GarminNotificationProcessor } from './processors/garmin-notification.processor';
+import { InvitationReminderProcessor } from './processors/invitation-reminder.processor';
 import { PolarNotificationProcessor } from './processors/polar-notification.processor';
 import { ProviderFullImportProcessor } from './processors/provider-full-import.processor';
 import { StravaDescriptionProcessor } from './processors/strava-description.processor';
@@ -26,6 +27,7 @@ import { WeeklyEmailProcessor } from './processors/weekly-email.processor';
 import { QueueService } from './queue.service';
 import { GapBackfillService } from './services/gap-backfill.service';
 import { IntensityBackfillService } from './services/intensity-backfill.service';
+import { InvitationReminderScheduler } from './services/invitation-reminder.scheduler';
 import { RecordsBackfillService } from './services/records-backfill.service';
 import { TrainingLoadBackfillService } from './services/training-load-backfill.service';
 import { TrainingLoadEstimationService } from './services/training-load-estimation.service';
@@ -443,6 +445,16 @@ function parseRedisUrl(redisUrl: string): {
         removeOnFail: { age: 7 * 24 * 3600 },
       },
     }),
+    BullModule.registerQueue({
+      name: 'invitation-reminder',
+      defaultJobOptions: {
+        // Over half an hour, for an email provider that is down
+        attempts: 6,
+        backoff: { type: 'exponential', delay: 60_000 },
+        removeOnComplete: { age: 24 * 3600 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    }),
   ],
   providers: [
     QueueService,
@@ -470,6 +482,8 @@ function parseRedisUrl(redisUrl: string): {
           // so one process runs the schedule
           WeeklyEmailScheduler,
           WeeklyEmailProcessor,
+          InvitationReminderScheduler,
+          InvitationReminderProcessor,
           RecordsBackfillService,
           GapBackfillService,
           IntensityBackfillService,

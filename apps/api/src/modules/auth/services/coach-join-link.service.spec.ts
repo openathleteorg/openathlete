@@ -170,7 +170,11 @@ describe('CoachJoinLinkService', () => {
       });
       expect(tx.$executeRaw).toHaveBeenCalled();
       expect(tx.coachAthlete.create).toHaveBeenCalledWith({
-        data: { userId: COACH.userId, athleteId: ATHLETE_ID },
+        data: {
+          userId: COACH.userId,
+          athleteId: ATHLETE_ID,
+          origin: 'JOIN_LINK',
+        },
       });
       expect(analytics.capture).toHaveBeenCalledWith(
         COACH.userId,

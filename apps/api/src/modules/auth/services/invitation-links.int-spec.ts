@@ -102,9 +102,12 @@ describe('invitation links (PostgreSQL)', () => {
       expect(
         (await coachesOf(DELETED_ATHLETE_ID)).map((link) => link.userId),
       ).toEqual(expect.not.arrayContaining([second]));
-      expect(
-        (await coachesOf(DELETED_ATHLETE_ID)).map((link) => link.userId),
-      ).toContain(first);
+      expect(await coachesOf(DELETED_ATHLETE_ID)).toContainEqual(
+        expect.objectContaining({
+          userId: first,
+          origin: 'INVITED_BY_ATHLETE',
+        }),
+      );
     });
 
     it('lets only one of two simultaneous sign-ups in', async () => {
@@ -141,11 +144,13 @@ describe('invitation links (PostgreSQL)', () => {
       athleteInvitations.consumeInvitation('athlete-link', b),
     ]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    // One link, which remembers how it was made
     expect(
-      await prisma.coachAthlete.count({
+      await prisma.coachAthlete.findMany({
         where: { userId: COACH_USER_ID, athlete: { userId: { in: [a, b] } } },
+        select: { origin: true },
       }),
-    ).toBe(1);
+    ).toEqual([{ origin: 'INVITED_BY_COACH' }]);
   });
 
   it('invites a list of athletes and says what became of each address', async () => {

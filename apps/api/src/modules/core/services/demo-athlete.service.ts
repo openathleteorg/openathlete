@@ -398,7 +398,7 @@ export class DemoAthleteService {
         });
         const athleteId = user.athlete!.athleteId;
         await tx.coachAthlete.create({
-          data: { userId: coachUserId, athleteId },
+          data: { userId: coachUserId, athleteId, origin: 'DEMO' },
         });
         const since = new Date(now.getTime() - DEMO_WEEKS * 7 * DAY);
         const today = zonedClock(now, validTimeZone(coach.timeZone)).date;

@@ -4029,6 +4029,8 @@
   "email_coach_weekly": "Monday athletes review",
   "email_coach_weekly_description": "On Mondays, the athletes to look at: missed sessions, sharp rise in load, questionnaires answered.",
   "unsubscribe_list_coach_weekly": "the Monday athletes review",
+  "unsubscribe_list_invitation": "the reminders of this invitation",
+  "unsubscribe_invitation_text": "You will get no more reminders about this invitation.",
   "questionnaire_week_answered": "Answered: {answered} of {due}",
   "questionnaire_answered_warning": "Athletes already answered this questionnaire. Changing the type, scale, unit or options of a question replaces it: its past answers stay with the old one, and charts start again with the new one.",
   "questionnaire_dashboard_cell": "Questionnaires answered over the period: {answered} of {due}",

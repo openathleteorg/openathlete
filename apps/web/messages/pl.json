@@ -4051,6 +4051,8 @@
   "email_coach_weekly": "Poniedziałkowy przegląd zawodników",
   "email_coach_weekly_description": "W poniedziałki zawodnicy, którym warto się przyjrzeć: pominięte treningi, gwałtowny wzrost obciążenia, wypełnione ankiety.",
   "unsubscribe_list_coach_weekly": "poniedziałkowy przegląd zawodników",
+  "unsubscribe_list_invitation": "przypomnienia o tym zaproszeniu",
+  "unsubscribe_invitation_text": "Nie dostaniesz już przypomnień o tym zaproszeniu.",
   "questionnaire_week_answered": "Odpowiedzi: {answered} z {due}",
   "questionnaire_answered_warning": "Zawodnicy już odpowiedzieli na tę ankietę. Zmiana typu, skali, jednostki lub opcji pytania zastępuje je: dotychczasowe odpowiedzi pozostają przy starym pytaniu, a wykresy zaczynają się od nowa z nowym.",
   "questionnaire_dashboard_cell": "Ankiety wypełnione w tym okresie: {answered} z {due}",

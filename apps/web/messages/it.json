@@ -4051,6 +4051,8 @@
   "email_coach_weekly": "Punto del lunedì sui miei atleti",
   "email_coach_weekly_description": "Il lunedì, gli atleti da guardare: sessioni saltate, carico in forte aumento, questionari compilati.",
   "unsubscribe_list_coach_weekly": "il punto del lunedì sui tuoi atleti",
+  "unsubscribe_list_invitation": "i promemoria di questo invito",
+  "unsubscribe_invitation_text": "Non riceverai più promemoria per questo invito.",
   "questionnaire_week_answered": "Risposti: {answered} su {due}",
   "questionnaire_answered_warning": "Alcuni atleti hanno già risposto a questo questionario. Cambiare il tipo, la scala, l'unità o le opzioni di una domanda la sostituisce: le risposte passate restano con quella vecchia e i grafici ripartono con la nuova.",
   "questionnaire_dashboard_cell": "Questionari risposti nel periodo: {answered} su {due}",
