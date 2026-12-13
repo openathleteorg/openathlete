@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   updateAccount: vi.fn(),
   setQueryData: vi.fn(),
   capture: vi.fn(),
+  dialog: vi.fn(),
 }));
 
 vi.mock('@/api/subscription', () => ({
@@ -40,21 +41,12 @@ vi.mock('@/utils/capacitor', () => ({ purchaseChannel: mocks.channel }));
 vi.mock('posthog-js/react', () => ({
   usePostHog: () => ({ capture: mocks.capture }),
 }));
-vi.mock('react-router-dom', () => ({
-  Link: ({
-    to,
-    children,
-    ...props
-  }: {
-    to: string;
-    children: React.ReactNode;
-  }) => (
-    <a href={to} {...props}>
-      {children}
-    </a>
-  ),
+vi.mock('../paywall/paywall-dialog', () => ({
+  PaywallDialog: (props: { open: boolean }) => {
+    mocks.dialog(props);
+    return props.open ? <div data-offer /> : null;
+  },
 }));
-vi.mock('@/routes/paths', () => ({ getPath: () => '/dashboard/settings' }));
 vi.mock('@/paraglide/messages', () => ({
   m: {
     support_campaign_banner: ({ pct }: { pct: number }) =>
@@ -99,18 +91,30 @@ const RUNNING = {
   banner: true,
 } as const;
 
+const takePart = () =>
+  [...container.querySelectorAll('button')].find(
+    (item) => item.textContent === 'Take part',
+  )!;
+
 describe('SupportCampaignBanner', () => {
-  it('shows the share of the costs covered and leads to the offer, naming itself', () => {
+  it('shows the share of the costs covered and opens the offer on the spot, naming itself', () => {
     render(RUNNING);
 
     expect(container.textContent).toContain(
       'Goal: cover the costs (34% today)',
     );
     expect(container.textContent).not.toContain('Last week.');
-    const link = container.querySelector('a')!;
-    expect(link.textContent).toBe('Take part');
-    expect(link.getAttribute('href')).toBe(
-      '/dashboard/settings?tab=subscription&source=campaign_banner',
+    // No detour through the settings: most never reached the offer there
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelector('[data-offer]')).toBeNull();
+    act(() => takePart().click());
+    expect(container.querySelector('[data-offer]')).not.toBeNull();
+    expect(mocks.dialog).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        open: true,
+        reason: 'support',
+        analyticsSource: 'campaign_banner',
+      }),
     );
     // Never a count of Supporters while they are few
     expect(container.querySelector('[data-supporter-gauge]')).toBeNull();
@@ -178,9 +182,7 @@ describe('SupportCampaignBanner', () => {
 
   it('reports the click with its source', () => {
     render(RUNNING);
-    // jsdom does not navigate
-    container.addEventListener('click', (event) => event.preventDefault());
-    act(() => container.querySelector('a')!.click());
+    act(() => takePart().click());
     expect(mocks.capture).toHaveBeenCalledWith('supporter_nudge_clicked', {
       source: 'campaign_banner',
     });

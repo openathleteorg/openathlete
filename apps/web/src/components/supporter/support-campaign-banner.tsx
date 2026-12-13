@@ -2,18 +2,17 @@ import { useCurrentSubscription } from '@/api/subscription';
 import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import { useUpdateAccountMutation } from '@/api/user';
 import { m } from '@/paraglide/messages';
-import { getPath } from '@/routes/paths';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { purchaseChannel } from '@/utils/capacitor';
 import { cn } from '@/utils/shadcn';
 import { useQueryClient } from '@tanstack/react-query';
 import { Heart, X } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
-import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 
 import { CurrentSubscriptionDto } from '@openathlete/shared';
 
+import { PaywallDialog } from '../paywall/paywall-dialog';
 import { Button } from '../ui/button';
 
 /** Where the offer was reached from (PostHog, and the payment's source) */
@@ -24,7 +23,8 @@ let reported = false;
 
 /**
  * The banner of a support campaign, at the top of the dashboard: the share
- * of the running costs the Supporters cover, and a way to take part. The
+ * of the running costs the Supporters cover, and a way to take part, which
+ * opens the offer on the spot (sent to the settings, most never reached it). The
  * server decides who sees it and when (never a Supporter, never outside the
  * campaign); closed, it comes back once for the campaign's last days. Builds
  * that sell nothing never show it.
@@ -35,6 +35,7 @@ export function SupportCampaignBanner({ className }: { className?: string }) {
   const queryClient = useQueryClient();
   const posthog = usePostHog();
   const campaign = subscription?.supportCampaign ?? null;
+  const [offerOpen, setOfferOpen] = useState(false);
   const shown = Boolean(campaign?.banner) && purchaseChannel() !== null;
 
   useEffect(() => {
@@ -87,17 +88,17 @@ export function SupportCampaignBanner({ className }: { className?: string }) {
         {text}
       </p>
       <div className="ml-auto flex items-center gap-1">
-        <Button asChild size="sm" className="rounded-full">
-          <Link
-            to={`${getPath(['dashboard', 'settings'])}?tab=subscription&source=${SUPPORT_CAMPAIGN_BANNER_SOURCE}`}
-            onClick={() =>
-              posthog?.capture(AnalyticsEvent.supporter_nudge_clicked, {
-                source: SUPPORT_CAMPAIGN_BANNER_SOURCE,
-              })
-            }
-          >
-            {m.support_campaign_cta()}
-          </Link>
+        <Button
+          size="sm"
+          className="rounded-full"
+          onClick={() => {
+            posthog?.capture(AnalyticsEvent.supporter_nudge_clicked, {
+              source: SUPPORT_CAMPAIGN_BANNER_SOURCE,
+            });
+            setOfferOpen(true);
+          }}
+        >
+          {m.support_campaign_cta()}
         </Button>
         <button
           type="button"
@@ -108,6 +109,12 @@ export function SupportCampaignBanner({ className }: { className?: string }) {
           <X className="size-4" />
         </button>
       </div>
+      <PaywallDialog
+        open={offerOpen}
+        onOpenChange={setOfferOpen}
+        reason="support"
+        analyticsSource={SUPPORT_CAMPAIGN_BANNER_SOURCE}
+      />
     </section>
   );
 }
