@@ -242,6 +242,15 @@ describe('comparisonProblem', () => {
       ),
     ).toBe('notComparable');
   });
+
+  it('does not treat two missing athlete IDs as the same athlete', () => {
+    expect(
+      comparisonProblem(
+        event({ athleteId: null }),
+        event({ eventId: 2, athleteId: null }),
+      ),
+    ).toBe('notComparable');
+  });
 });
 
 describe('streamComparisonRows', () => {
@@ -302,6 +311,15 @@ describe('streamComparisonRows', () => {
     const short = minutes(15, (i) => ({ distance: i * 180, heartrate: 140 }));
     const rows = streamComparisonRows(short, drifting, SPORT_TYPE.RUNNING);
     expect(rows[1]).toMatchObject({ a: null, b: '6.7', difference: null });
+  });
+
+  it('leaves invalid derived values blank when the distance stream ends early', () => {
+    const truncated = { ...steady, distance: steady.distance!.slice(0, 20) };
+    const rows = streamComparisonRows(truncated, drifting, SPORT_TYPE.RUNNING);
+    expect(rows).toMatchObject([
+      { key: 'efficiencyFactor', a: null, b: '1.24', difference: null },
+      { key: 'decoupling', a: null, b: '6.7', difference: null },
+    ]);
   });
 
   it('has no rows without heart rate on both sides', () => {

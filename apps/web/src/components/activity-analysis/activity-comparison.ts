@@ -249,8 +249,11 @@ function compareValues(
   storedB: number | null,
   { value, text, differenceText, unit }: Display,
 ): ComparisonRow {
-  const shownA = storedA === null ? null : value(storedA);
-  const shownB = storedB === null ? null : value(storedB);
+  // Incomplete streams can yield non-finite efficiency or drift estimates.
+  const shownValue = (stored: number | null) =>
+    stored !== null && Number.isFinite(stored) ? value(stored) : null;
+  const shownA = shownValue(storedA);
+  const shownB = shownValue(storedB);
   const format = (shown: number | null) =>
     shown === null ? null : text(shown);
 
@@ -356,6 +359,7 @@ export function comparisonProblem(
     return 'notFound';
   if (
     a.eventId === b.eventId ||
+    !a.athleteId ||
     a.athleteId !== b.athleteId ||
     a.sport !== b.sport
   )

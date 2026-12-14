@@ -59,6 +59,17 @@ describe('comparisonXSeries', () => {
     expect(comparisonXSeries({}, 'time')).toBeUndefined();
   });
 
+  it('uses time when no recorded distance advances within the time samples', () => {
+    for (const distance of [
+      [NaN, 0, 0],
+      [8, 7, 6],
+      [0, 0, 0, 5],
+    ]) {
+      const indoor = { time: [0, 1, 2], distance };
+      expect(comparisonAxes(indoor, everyFive)).toEqual(['time']);
+    }
+  });
+
   it('never goes back, so that it can be searched', () => {
     const noisy = { time: [0, 1, 2, 3], distance: [0, 5, 4, 9] };
     expect(comparisonXSeries(noisy, 'distance')).toEqual([0, 5, 5, 9]);
@@ -201,6 +212,14 @@ describe('readingAt', () => {
     expect(readingAt(series, 'heartrate', 18)).toEqual({ state: 'none' });
     expect(readingAt(series, 'heartrate', 20)).toEqual({ state: 'none' });
     expect(value(readingAt(series, 'heartrate', 5))).toBe(105);
+  });
+
+  it('breaks the line and skips interpolation at a non-finite reading', () => {
+    const stream = { time: [0, 10, 20], watts: [200, NaN, 250] };
+    const series = compareStreams(stream, undefined, RUN, 'time').a;
+    expect(series?.values.power).toEqual([200, null, 250]);
+    expect(value(readingAt(series, 'power', 2))).toBe(200);
+    expect(value(readingAt(series, 'power', 8))).toBe('none');
   });
 });
 

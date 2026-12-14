@@ -178,6 +178,37 @@ describe('ActivityComparisonChart', () => {
     expect(cursorValue('heartrate', 'b')).toBe('150 bpm');
   });
 
+  it('draws both lines to their own endpoint on the shared scale', () => {
+    // Give Recharts a real width so that it produces SVG paths in jsdom.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 1000, 64));
+    try {
+      render(a, b);
+      const lines = () =>
+        Array.from(
+          container.querySelectorAll(
+            '[data-compare-track="heartrate"] .recharts-line-curve',
+          ),
+          (path) => path.getAttribute('d'),
+        );
+      // A covered half the distance of B, in the same amount of time.
+      expect(lines()).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/L500,[^L]+$/),
+          expect.stringMatching(/L1000,[^L]+$/),
+        ]),
+      );
+      act(() => axisButton('time')!.click());
+      expect(lines()).toEqual([
+        expect.stringMatching(/L1000,[^L]+$/),
+        expect.stringMatching(/L1000,[^L]+$/),
+      ]);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it('keeps the cursor where a finger lifts, not where a mouse leaves', () => {
     render(a, b);
     pointer('pointerdown', 250, 'touch');
@@ -271,5 +302,18 @@ describe('ActivityComparisonChart', () => {
     expect(
       container.querySelector('[data-compare-chart-note]')!.textContent,
     ).toBe('activity_compare_streams_failed B');
+  });
+
+  it('reports failed loads even if neither activity can be plotted', () => {
+    render(undefined, undefined, { a: true, b: true });
+    const note = () => container.querySelector('[data-compare-chart-note]');
+    expect(note()?.textContent).toContain('activity_compare_streams_failed A');
+    expect(note()?.textContent).toContain('activity_compare_streams_failed B');
+    expect(plot()).toBeNull();
+
+    render({}, undefined, { b: true });
+    expect(note()?.textContent).toContain('activity_compare_no_streams A');
+    expect(note()?.textContent).toContain('activity_compare_streams_failed B');
+    expect(plot()).toBeNull();
   });
 });

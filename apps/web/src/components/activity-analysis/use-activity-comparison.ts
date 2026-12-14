@@ -26,6 +26,9 @@ export function useActivityComparison(
   const b = useGetEventQuery(otherEventId, { retry: false });
 
   if (a.isPending || b.isPending) return { status: 'pending' };
+  // A failed refetch can leave cached data in place even after access was
+  // revoked. As on the activity page, don't use it for the comparison.
+  if (a.isError || b.isError) return { status: 'problem', problem: 'notFound' };
   const problem = comparisonProblem(a.data, b.data);
   if (problem) return { status: 'problem', problem };
   // comparisonProblem found both to be activities
@@ -76,8 +79,8 @@ export function useComparedStreams(
   if (a.isPending || b.isPending) return { status: 'pending' };
   return {
     status: 'settled',
-    a: a.data,
-    b: b.data,
+    a: a.isError ? undefined : a.data,
+    b: b.isError ? undefined : b.data,
     failed: { a: failedToLoad(a.error), b: failedToLoad(b.error) },
   };
 }

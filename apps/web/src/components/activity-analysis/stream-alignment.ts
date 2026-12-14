@@ -1,5 +1,3 @@
-import { hasDistanceProgression } from '@/utils/chart-x-axis';
-
 import { ActivityStream, SPORT_TYPE } from '@openathlete/shared';
 
 import { XAxisKind } from './stream-range';
@@ -47,9 +45,11 @@ export function comparisonXSeries(
   switch (axis) {
     case 'distance': {
       const distance = stream?.distance;
-      if (!hasDistanceProgression(distance) || distance.length < time.length)
-        return undefined;
-      return nonDecreasing(distance.slice(0, time.length));
+      if (!distance || distance.length < time.length) return undefined;
+      const x = nonDecreasing(distance.slice(0, time.length));
+      // A dropout or a backwards jump can change the raw samples without
+      // moving the plotted distance past the start.
+      return x[x.length - 1] > 0 ? x : undefined;
     }
     case 'time':
       return nonDecreasing(time);
@@ -116,10 +116,15 @@ function comparedSeries(
   if (!stream || !x) return null;
   // The same smoothed values as the activity page's charts
   const { rows, tracks } = buildChartRows(stream, sport, 'time');
-  if (!tracks.length) return null;
   const values: ComparedSeries['values'] = {};
-  for (const track of tracks)
-    values[track] = rows.map((row) => row[track] ?? null);
+  for (const track of tracks) {
+    const samples = rows.map((row) => {
+      const v = row[track];
+      return typeof v === 'number' && Number.isFinite(v) ? v : null;
+    });
+    if (samples.some((v) => v !== null)) values[track] = samples;
+  }
+  if (!Object.keys(values).length) return null;
   return {
     x,
     values,

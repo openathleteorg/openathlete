@@ -98,7 +98,39 @@ export function ActivityComparisonChart({ a, b, sport, failed }: P) {
     return result;
   }, [comparison, tracks]);
 
-  if (!comparison.a && !comparison.b) return null;
+  const withoutDistance = useMemo(() => {
+    if (axes.includes('distance')) return undefined;
+    if (comparisonXSeries(a, 'distance')) return 'b';
+    if (comparisonXSeries(b, 'distance')) return 'a';
+    return undefined;
+  }, [a, b, axes]);
+  const withoutData = SIDES.filter((side) => !comparison[side]);
+  const note = (withoutData.length > 0 || withoutDistance) && (
+    <div
+      className="space-y-1 text-xs text-muted-foreground"
+      data-compare-chart-note
+    >
+      {withoutData.map((side) => (
+        <p key={side}>
+          {(failed?.[side]
+            ? m.activity_compare_streams_failed
+            : m.activity_compare_no_streams)({
+            side: COMPARED_SIDES[side].letter,
+          })}
+        </p>
+      ))}
+      {withoutDistance && !withoutData.length && (
+        <p>
+          {m.activity_compare_no_distance({
+            side: COMPARED_SIDES[withoutDistance].letter,
+          })}
+        </p>
+      )}
+    </div>
+  );
+  // No chart for two manual activities, but don't hide a failed request.
+  if (!comparison.a && !comparison.b)
+    return failed?.a || failed?.b ? note : null;
 
   const formatX = (value: number) =>
     formatAxisValue(value, axisFormat(axis), units);
@@ -110,13 +142,6 @@ export function ActivityComparisonChart({ a, b, sport, failed }: P) {
         : axes.includes('moving')
           ? m.elapsed_time()
           : m.activity_chart_time();
-  // Distance is offered only when both have one: say which one has none
-  const distanceA = !!comparisonXSeries(a, 'distance');
-  const distanceB = !!comparisonXSeries(b, 'distance');
-  const withoutDistance: Side | undefined =
-    distanceA === distanceB ? undefined : distanceA ? 'b' : 'a';
-  const withoutData = SIDES.find((side) => !comparison[side]);
-  const notLoaded = withoutData && failed?.[withoutData];
 
   const moveTo = (x: number | undefined) =>
     setCursor(
@@ -198,29 +223,7 @@ export function ActivityComparisonChart({ a, b, sport, failed }: P) {
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        {(withoutDistance || withoutData) && (
-          <div
-            className="space-y-1 text-xs text-muted-foreground"
-            data-compare-chart-note
-          >
-            {withoutData && (
-              <p>
-                {(notLoaded
-                  ? m.activity_compare_streams_failed
-                  : m.activity_compare_no_streams)({
-                  side: COMPARED_SIDES[withoutData].letter,
-                })}
-              </p>
-            )}
-            {withoutDistance && !withoutData && (
-              <p>
-                {m.activity_compare_no_distance({
-                  side: COMPARED_SIDES[withoutDistance].letter,
-                })}
-              </p>
-            )}
-          </div>
-        )}
+        {note}
 
         <div
           role="group"
