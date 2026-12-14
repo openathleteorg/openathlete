@@ -28,6 +28,7 @@ import { takeReturnTo } from '@/utils/return-to';
 import { cn } from '@/utils/shadcn';
 import {
   forgetSignupAttribution,
+  readInstallAttribution,
   readSignupAttribution,
 } from '@/utils/signup-attribution';
 import { takeSignupIntent } from '@/utils/signup-intent';
@@ -233,7 +234,11 @@ export function OnboardingView() {
   useEffect(() => {
     if (pendingUserId === undefined) return;
     const attribution = readSignupAttribution();
-    if (attribution) recordSignupAttribution(attribution);
+    if (attribution) return recordSignupAttribution(attribution);
+    // The Android app has no link of its own: the one that led to its install
+    void readInstallAttribution().then(
+      (install) => install && recordSignupAttribution(install),
+    );
   }, [pendingUserId, recordSignupAttribution]);
 
   useEffect(() => {

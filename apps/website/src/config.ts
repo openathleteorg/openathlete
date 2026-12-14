@@ -22,6 +22,12 @@ export const GITHUB_URL = PROJECT_LINKS.github;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6756783342';
 export const GOOGLE_PLAY_URL =
   'https://play.google.com/store/apps/details?id=org.openathlete';
+/**
+ * `pt` of Apple's campaign links: the provider ID of the developer account,
+ * shown by App Store Connect > Analytics > Acquisition > Campaigns >
+ * Generate campaign link. While empty, App Store links carry no campaign.
+ */
+export const APP_STORE_PROVIDER_TOKEN = '';
 export const DISCORD_URL = PROJECT_LINKS.discord;
 /** The project's accounts, from libs/shared: the footer, sameAs, llms.txt */
 export const SOCIAL_LINKS = SOCIAL_ACCOUNTS;
