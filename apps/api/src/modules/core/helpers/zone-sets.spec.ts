@@ -1,6 +1,11 @@
 import { SportType, TrainingZoneType } from '@openathlete/database';
 
-import { StoredZone, planZoneSet, zoneSetError } from './zone-sets';
+import {
+  StoredZone,
+  planTargetMoves,
+  planZoneSet,
+  zoneSetError,
+} from './zone-sets';
 
 const { RUNNING, TRAIL_RUNNING, CYCLING } = SportType;
 
@@ -131,5 +136,55 @@ describe('zoneSetError', () => {
         })),
       ),
     ).toMatch(/1 to 10/);
+  });
+});
+
+describe('planTargetMoves', () => {
+  const allSports = Object.values(SportType);
+  const target = (targetId: number, zoneId: number, sport: SportType) => ({
+    targetId,
+    zoneId,
+    sport,
+  });
+
+  it('keeps targets on the reused rows of the same set', () => {
+    const zones = set(1, 0, 5, [RUNNING]);
+    const plan = planZoneSet(zones, [RUNNING], 5);
+    expect(
+      planTargetMoves(zones, plan, [RUNNING], 5, [target(100, 3, RUNNING)]),
+    ).toEqual({ moved: [], lost: [] });
+  });
+
+  it('loses targets on rows beyond the new count', () => {
+    const zones = set(1, 0, 5, [RUNNING]);
+    const plan = planZoneSet(zones, [RUNNING], 3);
+    expect(
+      planTargetMoves(zones, plan, [RUNNING], 3, [
+        target(100, 2, RUNNING),
+        target(101, 5, RUNNING),
+      ]),
+    ).toEqual({ moved: [], lost: [101] });
+  });
+
+  it('moves the sport carved out of a shared set to the zone of the same rank', () => {
+    const zones = set(1, 0, 5, allSports);
+    const plan = planZoneSet(zones, [RUNNING], 4);
+    expect(
+      planTargetMoves(zones, plan, [RUNNING], 4, [
+        target(100, 2, RUNNING),
+        target(101, 5, RUNNING),
+        target(102, 2, CYCLING),
+      ]),
+    ).toEqual({ moved: [{ targetId: 100, position: 1 }], lost: [101] });
+  });
+
+  it('moves targets of a set the new one replaces', () => {
+    const zones = set(1, 0, 5, [RUNNING]);
+    const plan = planZoneSet(zones, [RUNNING, TRAIL_RUNNING], 5);
+    expect(
+      planTargetMoves(zones, plan, [RUNNING, TRAIL_RUNNING], 5, [
+        target(100, 4, RUNNING),
+      ]),
+    ).toEqual({ moved: [{ targetId: 100, position: 3 }], lost: [] });
   });
 });

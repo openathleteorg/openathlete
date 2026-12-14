@@ -161,3 +161,49 @@ export function planZoneSet(
   }
   return plan;
 }
+
+export type PlannedZoneTarget = {
+  targetId: number;
+  zoneId: number;
+  sport: SportType;
+};
+
+/**
+ * Where the zone targets of planned sessions go once `plan` is applied. A
+ * session follows its sport: one whose sport moves to the new set, or whose
+ * set is deleted, targets the zone of the same rank in the new set. A target
+ * with no zone left (a surplus row, or a rank the new set lacks) is lost:
+ * watches would get the step without a target.
+ */
+export function planTargetMoves(
+  zones: StoredZone[],
+  plan: ZoneSetPlan,
+  sports: SportType[],
+  count: number,
+  targets: PlannedZoneTarget[],
+): { moved: { targetId: number; position: number }[]; lost: number[] } {
+  const rank = new Map<number, number>();
+  for (const set of groupZoneSets(zones)) {
+    set.zones.forEach((zone, position) =>
+      rank.set(zone.trainingZoneId, position),
+    );
+  }
+  const surplus = new Set(plan.surplus);
+  const removed = new Set(plan.removed.flatMap((set) => set.zoneIds));
+  const trimmed = new Set(plan.trimmed.flatMap((set) => set.zoneIds));
+  const moved: { targetId: number; position: number }[] = [];
+  const lost: number[] = [];
+  for (const target of targets) {
+    const follows =
+      removed.has(target.zoneId) ||
+      (trimmed.has(target.zoneId) && sports.includes(target.sport));
+    if (surplus.has(target.zoneId)) {
+      lost.push(target.targetId);
+    } else if (follows) {
+      const position = rank.get(target.zoneId)!;
+      if (position < count) moved.push({ targetId: target.targetId, position });
+      else lost.push(target.targetId);
+    }
+  }
+  return { moved, lost };
+}

@@ -24,7 +24,10 @@ import {
   startOfZonedDay,
   zonedClock,
 } from 'src/common/utils/time-zone';
-import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
+import {
+  TrainingZoneService,
+  ZoneTargetsRemovedException,
+} from 'src/modules/core/services/training-zone.service';
 
 import { AthleteScope, ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate } from '../dates';
@@ -118,12 +121,25 @@ const zoneSetOutput = z.object({
   removed: z
     .array(z.object({ zoneCount: z.number(), sports: z.array(z.string()) }))
     .describe('Other sets deleted because these sports were all they had'),
+  retargetedSessions: z
+    .number()
+    .describe(
+      'Planned sessions of these sports moved to the zone of the same rank in this set',
+    ),
+  sessionsWithoutZone: z
+    .array(
+      z.object({ eventId: z.number(), name: z.string(), date: z.string() }),
+    )
+    .describe(
+      'Planned sessions with a step that lost its zone (force): it may reach watches without a target',
+    ),
 });
 
 const presentZoneSet = (
   type: TrainingZoneType,
   sports: SportType[],
   result: Awaited<ReturnType<TrainingZoneService['replaceSet']>>,
+  day: (instant: Date) => string,
 ): z.infer<typeof zoneSetOutput> => {
   const shown = (value: number) =>
     type === 'PACE' ? decimalToPace(value) : value;
@@ -141,8 +157,42 @@ const presentZoneSet = (
       zoneCount: set.zoneIds.length,
       sports: set.sports,
     })),
+    retargetedSessions: result.retargeted,
+    sessionsWithoutZone: result.sessionsLosingZones.map((session) => ({
+      eventId: session.eventId,
+      name: session.name,
+      date: day(session.startDate),
+    })),
   };
 };
+
+const forceInput = z
+  .boolean()
+  .optional()
+  .describe(
+    'Remove zones that planned sessions target. Only after telling the user which sessions lose their target',
+  );
+
+/** The refusal of a change that would remove targeted zones, for the assistant */
+async function replacingSet<T>(
+  day: (instant: Date) => string,
+  replace: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await replace();
+  } catch (error) {
+    if (!(error instanceof ZoneTargetsRemovedException)) throw error;
+    const sessions = error.sessions
+      .map(
+        (session) =>
+          `${session.eventId} "${session.name}" on ${day(session.startDate)} (${session.zoneNames.join(', ')})`,
+      )
+      .join(', ');
+    throw new ToolError(
+      `Nothing changed: these planned sessions target zones they would lose: ${sessions}. Keep as many zones, or tell the user and call again with force: true; those steps may then reach watches without a target.`,
+    );
+  }
+}
 
 const zoneMetric = z.enum([
   'HR_THRESHOLD',
@@ -580,11 +630,12 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
           .describe(
             'Merge the model into five zones. Omit for HR_MAX and VMA.',
           ),
+        force: forceInput,
       },
       outputSchema: zoneSetOutput,
       annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
     },
-    ({ athleteId, sport, metric, threshold, model, merged }) =>
+    ({ athleteId, sport, metric, threshold, model, merged, force }) =>
       run(zoneSetOutput, async () => {
         const scope = await ctx.athlete(athleteId);
         if (typeof threshold === 'string' && metric !== 'PACE_THRESHOLD')
@@ -607,14 +658,20 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
           model,
           merged,
         );
-        const result = await deps.zones.replaceSet(
-          ctx.user,
-          scope.athleteId,
-          type,
-          [sport],
-          zones,
+        const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
+        const result = await replacingSet(day, () =>
+          deps.zones.replaceSet(
+            ctx.user,
+            scope.athleteId,
+            type,
+            [sport],
+            zones,
+            {
+              force,
+            },
+          ),
         );
-        return presentZoneSet(type, [sport], result);
+        return presentZoneSet(type, [sport], result, day);
       }),
   );
 
@@ -624,7 +681,7 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Set training zones',
       description:
-        'Replaces all zones of one type for the given sports, e.g. after a threshold test or to change the number of zones. List every zone of the set, from the easiest: heart rate in bpm, power in W, pace as m:ss per km from the slowest zone, each zone from its fast end (min) to its slow end (max). Another set covering some of these sports gives them up, and is deleted if none remain. Existing zone IDs are reused when the sports match. Check workouts that reference removed zones.',
+        'Replaces all zones of one type for the given sports, e.g. after a threshold test or to change the number of zones. List every zone of the set, from the easiest: heart rate in bpm, power in W, pace as m:ss per km from the slowest zone, each zone from its fast end (min) to its slow end (max). Another set covering some of these sports gives them up, and is deleted if none remain. Existing zone IDs are reused when the sports match. Planned sessions of these sports follow their zone by rank; a call that would remove a zone they target changes nothing and lists them, unless force.',
       inputSchema: {
         athleteId: athleteIdInput,
         type: z.enum(['HEARTRATE', 'POWER', 'PACE']),
@@ -644,11 +701,12 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
           )
           .min(1)
           .max(10),
+        force: forceInput,
       },
       outputSchema: zoneSetOutput,
       annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
     },
-    ({ athleteId, type, sports, zones }) =>
+    ({ athleteId, type, sports, zones, force }) =>
       run(zoneSetOutput, async () => {
         const scope = await ctx.athlete(athleteId);
         const isPace = type === 'PACE';
@@ -662,18 +720,25 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
           }
           return typeof value === 'string' ? paceToDecimal(value) : value;
         };
-        const result = await deps.zones.replaceSet(
-          ctx.user,
-          scope.athleteId,
-          type,
-          sports,
-          zones.map((zone) => ({
-            name: zone.name,
-            min: read(zone.min),
-            max: read(zone.max),
-          })),
+        const ranges = zones.map((zone) => ({
+          name: zone.name,
+          min: read(zone.min),
+          max: read(zone.max),
+        }));
+        const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
+        const result = await replacingSet(day, () =>
+          deps.zones.replaceSet(
+            ctx.user,
+            scope.athleteId,
+            type,
+            sports,
+            ranges,
+            {
+              force,
+            },
+          ),
         );
-        return presentZoneSet(type, sports, result);
+        return presentZoneSet(type, sports, result, day);
       }),
   );
 };

@@ -14,6 +14,7 @@ import {
   strengthSteps,
 } from '@openathlete/shared';
 
+import { startOfZonedDay } from 'src/common/utils/time-zone';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import {
@@ -23,6 +24,7 @@ import {
   DELETED_USER_ID,
   accountFixtureSql,
 } from 'src/modules/auth/services/account-deletion.fixture';
+import { toZonedDateKey } from 'src/modules/core/helpers/training-load';
 import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
 import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
@@ -2505,6 +2507,130 @@ describe('MCP tools (PostgreSQL)', () => {
       );
       expect(errorOf(await apply('FTP_CYCLING', 300))).toContain('sport');
       expect(await rowsOf('POWER')).toHaveLength(7);
+    });
+
+    /** A session tomorrow whose one step targets `zoneId` */
+    const sessionOn = (
+      zoneId: number,
+      {
+        sport = 'RUNNING',
+        name = 'Tempo',
+        done = false,
+        startDate = new Date(Date.now() + 86_400_000),
+      } = {},
+    ) =>
+      prisma.event.create({
+        data: {
+          name,
+          type: 'TRAINING',
+          startDate,
+          endDate: new Date(startDate.getTime() + 3_600_000),
+          athleteId: DELETED_ATHLETE_ID,
+          training: {
+            create: {
+              sport: sport as 'RUNNING',
+              ...(done && { doneAt: new Date() }),
+              workout: {
+                create: {
+                  steps: {
+                    create: [
+                      {
+                        orderIndex: 0,
+                        stepType: 'STEADY',
+                        durationType: 'TIME',
+                        durationValue: 600,
+                        targets: {
+                          create: [
+                            {
+                              targetType: 'ZONE',
+                              targetValue: zoneId,
+                              zoneReference: { type: 'HEARTRATE', name: 'Z' },
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+    const targetOf = async (eventId: number) =>
+      prisma.workoutStepTarget.findFirstOrThrow({
+        where: { step: { workout: { eventTraining: { eventId } } } },
+      });
+
+    it('refuses to remove zones planned sessions target, unless forced', async () => {
+      const { call } = await connect(athlete);
+      const running = (count: number, force?: boolean) =>
+        call('set_training_zones', {
+          type: 'HEARTRATE',
+          sports: ['RUNNING'],
+          zones: ladder(count, 120, 10),
+          ...(force && { force }),
+        });
+      const { zones } = data<ZoneSet>(await running(5));
+      const tempo = await sessionOn(zones[4].zoneId);
+      // Earlier today in Paris, not done yet: still to do
+      const parisToday = startOfZonedDay(
+        toZonedDateKey(new Date(), 'Europe/Paris'),
+        'Europe/Paris',
+      );
+      const morning = await sessionOn(zones[3].zoneId, {
+        name: 'Morning',
+        startDate: new Date(
+          Math.max(parisToday.getTime(), Date.now() - 3_600_000),
+        ),
+      });
+      // Done sessions are history: they keep whatever they targeted
+      await sessionOn(zones[3].zoneId, { name: 'Yesterday', done: true });
+
+      const refusal = errorOf(await running(3));
+      expect(refusal).toContain(`${tempo.eventId} "Tempo"`);
+      expect(refusal).toContain(`${morning.eventId} "Morning"`);
+      expect(refusal).toContain('force');
+      expect(refusal).not.toContain('Yesterday');
+      expect(
+        (await rowsOf('HEARTRATE')).filter((row) =>
+          row.values.some((value) => value.sports.join() === 'RUNNING'),
+        ),
+      ).toHaveLength(5);
+
+      const forced = data<ZoneSet & { sessionsWithoutZone: unknown[] }>(
+        await running(3, true),
+      );
+      expect(forced.zones.map((zone) => zone.zoneId)).toEqual(
+        zones.slice(0, 3).map((zone) => zone.zoneId),
+      );
+      expect(forced.sessionsWithoutZone).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ eventId: tempo.eventId, name: 'Tempo' }),
+          expect.objectContaining({ eventId: morning.eventId }),
+        ]),
+      );
+    });
+
+    it('moves the sessions of a sport to its new zones by rank', async () => {
+      const { call } = await connect(athlete);
+      const run = await sessionOn(2201);
+      const ride = await sessionOn(2201, { sport: 'CYCLING' });
+
+      const result = data<ZoneSet & { retargetedSessions: number }>(
+        await call('set_training_zones', {
+          type: 'HEARTRATE',
+          sports: ['RUNNING'],
+          zones: ladder(5, 120, 10),
+        }),
+      );
+
+      expect(result.retargetedSessions).toBe(1);
+      expect(await targetOf(run.eventId)).toMatchObject({
+        targetValue: result.zones[0].zoneId,
+        zoneReference: { type: 'HEARTRATE', name: 'Zone 1' },
+      });
+      expect(await targetOf(ride.eventId)).toMatchObject({ targetValue: 2201 });
     });
 
     it('preserves independent ranges sharing a row with the replaced sport', async () => {
