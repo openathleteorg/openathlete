@@ -7,6 +7,7 @@ import {
   CYCLE_KIND,
   DEFAULT_HEART_RATE_PERCENTAGES,
   METRIC_TYPE,
+  SPORT_TYPE,
   TRAINING_ZONE_TYPE,
   isValidMaxHeartRate,
   mergedTable,
@@ -70,6 +71,14 @@ const metricsOutput = z.object({
       date: z.string(),
     }),
   ),
+});
+
+const zoneOutput = z.object({
+  zoneId: z.number(),
+  type: z.string(),
+  name: z.string(),
+  min: z.union([z.number(), z.string()]),
+  max: z.union([z.number(), z.string()]),
 });
 
 const PACE_PATTERN = /^(\d{1,2}):([0-5]\d)$/;
@@ -395,7 +404,11 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         .map((type) => `${type} ${metricUnitMap[type as MetricType]}`)
         .join(
           ', ',
-        )}. New HR max, threshold, VMA or FTP values change how workout percentages and load are computed. To rebuild zones too, follow with apply_zone_model for the sport.`,
+        )}. New HR max, threshold, VMA or FTP values change how workout percentages and load are computed.${
+        ctx.healthFree
+          ? ''
+          : ' To rebuild zones too, follow with apply_zone_model for the sport.'
+      }`,
       inputSchema: {
         athleteId: athleteIdInput,
         entries: z
@@ -464,6 +477,80 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         return { saved };
       }),
   );
+
+  // While the ChatGPT plugin is in OpenAI's review, the health-free profile
+  // keeps its tool list: set tools only elsewhere, as for activity writes
+  if (ctx.healthFree) {
+    registerTool(
+      server,
+      'update_training_zone',
+      {
+        title: 'Change a training zone',
+        description:
+          'Changes the bounds (and optionally the name) of one of the athlete training zones, e.g. after a threshold test. Heart rate in bpm, power in W, pace as m:ss per km. Workouts targeting the zone follow it.',
+        inputSchema: {
+          zoneId: z.number().int().describe('zoneId from get_athlete_context'),
+          min: z
+            .union([z.number().nonnegative(), z.string().regex(PACE_PATTERN)])
+            .describe(
+              'Lower bound, as get_athlete_context shows it (m:ss for pace)',
+            ),
+          max: z
+            .union([z.number().positive(), z.string().regex(PACE_PATTERN)])
+            .describe(
+              'Upper bound, as get_athlete_context shows it (m:ss for pace)',
+            ),
+          name: z.string().min(1).max(60).optional(),
+        },
+        outputSchema: zoneOutput,
+        annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
+      },
+      ({ zoneId, min, max, name }) =>
+        run(zoneOutput, async () => {
+          const zone = await prisma.trainingZone.findUnique({
+            where: { trainingZoneId: zoneId },
+            include: { values: true },
+          });
+          if (!zone || !ctx.athleteIds.includes(zone.athleteId)) {
+            throw new ToolError(
+              `Zone ${zoneId} not found: get_athlete_context lists the zones.`,
+            );
+          }
+          if (!zone.values.length) {
+            throw new ToolError(`Zone ${zoneId} has no range to change.`);
+          }
+          const isPace = zone.type === 'PACE';
+          const read = (value: number | string) => {
+            if (isPace !== (typeof value === 'string')) {
+              throw new ToolError(
+                isPace
+                  ? 'Pace zones take paces as m:ss per km, e.g. "4:30".'
+                  : `${zone.type} zones take numbers.`,
+              );
+            }
+            return typeof value === 'string' ? paceToDecimal(value) : value;
+          };
+          const [low, high] = [read(min), read(max)];
+          const updated = await deps.zones.update(ctx.user, zoneId, {
+            name: name ?? zone.name,
+            description: zone.description,
+            color: zone.color,
+            min: low,
+            max: high,
+            sports: zone.values[0].sports as SPORT_TYPE[],
+          });
+          const value = updated.values[0];
+          return {
+            zoneId,
+            type: updated.type,
+            name: updated.name,
+            min: isPace ? decimalToPace(value.min) : value.min,
+            max: isPace ? decimalToPace(value.max) : value.max,
+          };
+        }),
+    );
+    return;
+  }
 
   registerTool(
     server,

@@ -241,6 +241,7 @@ describe('MCP tools (PostgreSQL)', () => {
           'update_period',
           'delete_period',
           'log_metrics',
+          'update_training_zone',
           'set_training_zones',
           'apply_zone_model',
           'save_coach_note',
@@ -405,6 +406,46 @@ describe('MCP tools (PostgreSQL)', () => {
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     expect(names).not.toContain('delete_activity');
     expect(names).toContain('delete_sessions');
+  });
+
+  it('keeps the health-free client on the single-zone tool', async () => {
+    const names = async (client: McpClientCategory) =>
+      (
+        await (
+          await connect(athlete, ['read', 'write'], client)
+        ).client.listTools()
+      ).tools.map((tool) => tool.name);
+    const chatgpt = await names('chatgpt');
+    expect(chatgpt).toContain('update_training_zone');
+    expect(chatgpt).not.toContain('set_training_zones');
+    expect(chatgpt).not.toContain('apply_zone_model');
+    const claude = await names('claude');
+    expect(claude).not.toContain('update_training_zone');
+    expect(claude).toEqual(
+      expect.arrayContaining(['set_training_zones', 'apply_zone_model']),
+    );
+
+    const { call } = await connect(athlete, ['read', 'write'], 'chatgpt');
+    expect(
+      data(
+        await call('update_training_zone', {
+          zoneId: 2201,
+          min: 105,
+          max: 135,
+        }),
+      ),
+    ).toEqual({
+      zoneId: 2201,
+      type: 'HEARTRATE',
+      name: 'Z1',
+      min: 105,
+      max: 135,
+    });
+    expect(
+      errorOf(
+        await call('update_training_zone', { zoneId: 2203, min: 1, max: 2 }),
+      ),
+    ).toContain('not found');
   });
 
   it('plans sessions at local times, with their structured workouts', async () => {
