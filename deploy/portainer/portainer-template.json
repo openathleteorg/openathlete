@@ -6,7 +6,7 @@
       "title": "OpenAthlete",
       "name": "openathlete",
       "description": "Training platform for endurance athletes and coaches: season planning, structured workouts sent to Garmin, COROS and Suunto watches, activity analysis and training load. Source: https://github.com/openathleteorg/openathlete",
-      "categories": ["Sport", "Health"],
+      "categories": ["Fitness", "Productivity"],
       "platform": "linux",
       "logo": "https://raw.githubusercontent.com/openathleteorg/openathlete/main/apps/website/public/favicon.png",
       "restart_policy": "unless-stopped",
@@ -27,8 +27,8 @@
         },
         {
           "name": "POSTGRES_PASSWORD",
-          "label": "Database password (required)",
-          "description": "Password of the bundled PostgreSQL database. Set it before the first start; it cannot be changed here afterwards."
+          "label": "Database password",
+          "description": "Password of the bundled PostgreSQL database; left blank, a weak default is used. Set it before the first start: it cannot be changed here afterwards."
         },
         {
           "name": "APP_URL",
