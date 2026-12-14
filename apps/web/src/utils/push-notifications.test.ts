@@ -104,10 +104,15 @@ describe('push notifications', () => {
     expect(
       pushTapPath({
         type: 'club_session_skipped',
-        clubSessionId: '9',
         clubId: '7',
       }),
     ).toBe('/dashboard/settings?tab=clubs&club=7');
-    expect(pushTapPath({ type: 'club_session_skipped' })).toBe(null);
+  });
+
+  it('opens the list of clubs when the skips span several', async () => {
+    const { pushTapPath } = await import('./push-notifications');
+    expect(pushTapPath({ type: 'club_session_skipped' })).toBe(
+      '/dashboard/settings?tab=clubs',
+    );
   });
 });
