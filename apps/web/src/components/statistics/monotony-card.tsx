@@ -127,6 +127,8 @@ export function MonotonyCard({ athleteId, period, sport, group, enabled }: P) {
           {reference !== undefined && (
             <ReferenceLine
               y={reference}
+              // Most weeks sit under Foster's 2: without this the line is cut off
+              ifOverflow="extendDomain"
               stroke="var(--muted-foreground)"
               strokeDasharray="4 4"
               label={{

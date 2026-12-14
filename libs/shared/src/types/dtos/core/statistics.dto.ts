@@ -398,7 +398,7 @@ export const statisticsLoadSchema = z.object({
    */
   monotony: z.number().nullable(),
   /**
-   * Completed calendar weeks (Monday to Sunday, UTC like training load) that
+   * Completed calendar weeks (Monday to Sunday, in the athlete's local days) that
    * end within the period, oldest first, with Foster's monotony and strain
    */
   weeks: z.array(
