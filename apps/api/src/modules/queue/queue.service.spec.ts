@@ -3,15 +3,23 @@ import { QueueService } from './queue.service';
 type State = 'waiting' | 'delayed' | 'active' | 'completed' | 'failed';
 
 /** A queue holding jobs in these states, by id */
-function setup(states: Record<string, State>) {
+function setup(
+  states: Record<string, State>,
+  data: Record<string, { athleteId: number; plannedOnly?: boolean }> = {},
+) {
   const removed: string[] = [];
+  const updated: Record<string, unknown> = {};
   const queue = {
     getJob: jest.fn(async (id: string) =>
       states[id]
         ? {
+            data: data[id] ?? { athleteId: 9 },
             getState: async () => states[id],
             remove: async () => {
               removed.push(id);
+            },
+            updateData: async (next: unknown) => {
+              updated[id] = next;
             },
           }
         : undefined,
@@ -21,7 +29,7 @@ function setup(states: Record<string, State>) {
   const logger = { error: jest.fn() };
   const service = Object.create(QueueService.prototype) as QueueService;
   Object.assign(service, { trainingLoadRecalcQueue: queue, logger });
-  return { service, queue, removed, logger };
+  return { service, queue, removed, updated, logger };
 }
 
 const BASE = 'training-load-recalc-9';
@@ -81,6 +89,33 @@ describe('addTrainingLoadRecalcJob', () => {
     expect(logger.error).toHaveBeenCalledWith(
       expect.stringContaining('ECONNREFUSED'),
     );
+  });
+
+  it('queues a run of the planned sessions alone', async () => {
+    const { service, queue } = setup({});
+    await service.addTrainingLoadRecalcJob(9, { plannedOnly: true });
+    expect(queue.add).toHaveBeenCalledWith(
+      'recalc',
+      { athleteId: 9, plannedOnly: true },
+      { jobId: BASE, delay: 60_000 },
+    );
+  });
+
+  it('grows a waiting run of the planned sessions into a full one', async () => {
+    const { service, queue, updated } = setup(
+      { [BASE]: 'delayed' },
+      { [BASE]: { athleteId: 9, plannedOnly: true } },
+    );
+    await service.addTrainingLoadRecalcJob(9);
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(updated).toEqual({ [BASE]: { athleteId: 9 } });
+  });
+
+  it('lets a waiting full run take a request for the planned sessions', async () => {
+    const { service, queue, updated } = setup({ [BASE]: 'waiting' });
+    await service.addTrainingLoadRecalcJob(9, { plannedOnly: true });
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(updated).toEqual({});
   });
 
   it('queues behind the follow-up when that one is running', async () => {

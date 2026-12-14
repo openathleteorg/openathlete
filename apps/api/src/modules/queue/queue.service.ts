@@ -84,9 +84,17 @@ export interface StravaUploadJobData {
   fit: string;
 }
 
-/** TRIMP of all an athlete's activities, after HR max or resting HR changed */
+/**
+ * TRIMP of all an athlete's activities, after HR max or resting HR changed,
+ * and the load of the sessions they still have to do
+ */
 export interface TrainingLoadRecalcJobData {
   athleteId: number;
+  /**
+   * Only the planned sessions: threshold HR, VMA, threshold pace and zones
+   * enter their estimate, not the TRIMP of activities
+   */
+  plannedOnly?: boolean;
 }
 
 export interface ActivityProcessingJobData {
@@ -132,9 +140,12 @@ export class QueueService {
    * sync failing here would be retried with a profile already complete, so
    * the recalculation would never be queued. The loads stay as they are.
    */
-  async addTrainingLoadRecalcJob(athleteId: number): Promise<void> {
+  async addTrainingLoadRecalcJob(
+    athleteId: number,
+    { plannedOnly = false }: { plannedOnly?: boolean } = {},
+  ): Promise<void> {
     try {
-      await this.queueTrainingLoadRecalc(athleteId);
+      await this.queueTrainingLoadRecalc(athleteId, plannedOnly);
     } catch (error) {
       this.logger.error(
         `Could not queue the training load recalculation for athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -162,7 +173,10 @@ export class QueueService {
     );
   }
 
-  private async queueTrainingLoadRecalc(athleteId: number): Promise<void> {
+  private async queueTrainingLoadRecalc(
+    athleteId: number,
+    plannedOnly: boolean,
+  ): Promise<void> {
     // Two ids, so that requests during a run collapse into one follow-up
     const ids = [
       `training-load-recalc-${athleteId}`,
@@ -172,7 +186,15 @@ export class QueueService {
       ids.map((id) => this.trainingLoadRecalcQueue.getJob(id)),
     );
     const states = await Promise.all(jobs.map((job) => job?.getState()));
-    if (states.some((state) => state === 'delayed' || state === 'waiting')) {
+    const pending = states.findIndex(
+      (state) => state === 'delayed' || state === 'waiting',
+    );
+    if (pending !== -1) {
+      // A run for the planned sessions only grows into a full one
+      const job = jobs[pending];
+      if (!plannedOnly && job?.data.plannedOnly) {
+        await job.updateData({ athleteId });
+      }
       return;
     }
     // A run under way reads the values it started with: the other id queues
@@ -182,7 +204,7 @@ export class QueueService {
     await jobs[free]?.remove();
     await this.trainingLoadRecalcQueue.add(
       'recalc',
-      { athleteId },
+      plannedOnly ? { athleteId, plannedOnly } : { athleteId },
       { jobId: ids[free], delay: 60_000 },
     );
   }
