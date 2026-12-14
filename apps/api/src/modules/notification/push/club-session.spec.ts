@@ -7,7 +7,7 @@ describe('club session skipped push', () => {
     for (const language of Object.values(Language)) {
       const { title, body } = clubSessionSkippedNotification(language, {
         club: 'Club',
-        title: 'Track',
+        titles: ['Track'],
         names: ['Ben B'],
       });
       expect(title).toBe('Club');
@@ -20,11 +20,24 @@ describe('club session skipped push', () => {
     expect(
       clubSessionSkippedNotification(Language.EN, {
         club: 'Club',
-        title: 'Track',
+        titles: ['Track'],
         names: ['A', 'B', 'C', 'D', 'E'],
       }).body,
     ).toBe(
       '"Track" was not sent to A, B, C +2: they lack a zone or metric it uses.',
     );
+  });
+
+  it('counts the sessions when there are several', () => {
+    for (const language of Object.values(Language)) {
+      const { body } = clubSessionSkippedNotification(language, {
+        club: 'Club',
+        titles: ['Track', 'Hills'],
+        names: ['Ben B'],
+      });
+      expect(body).toContain('2');
+      expect(body).not.toContain('Track');
+      expect(body).toContain('Ben B');
+    }
   });
 });

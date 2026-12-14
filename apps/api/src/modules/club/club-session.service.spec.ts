@@ -261,11 +261,7 @@ describe('ClubSessionService', () => {
         userId: COACH,
         title: 'Club',
         body: expect.stringMatching(/« Track » .*Ben B/),
-        data: {
-          type: 'club_session_skipped',
-          clubSessionId: '9',
-          clubId: String(CLUB),
-        },
+        data: { type: 'club_session_skipped', clubId: String(CLUB) },
       });
     });
 

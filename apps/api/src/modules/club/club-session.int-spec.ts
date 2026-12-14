@@ -325,11 +325,7 @@ describe('club sessions (PostgreSQL)', () => {
             userId: coach.userId,
             title: 'Club',
             body: expect.stringContaining('ben Test'),
-            data: {
-              type: 'club_session_skipped',
-              clubSessionId: String(clubSessionId),
-              clubId: String(clubId),
-            },
+            data: { type: 'club_session_skipped', clubId: String(clubId) },
           },
         ],
       ]);
@@ -410,15 +406,40 @@ describe('club sessions (PostgreSQL)', () => {
       expect(skipNotices()).toHaveLength(2);
     });
 
-    it('tries again next run when the push does not go out', async () => {
+    it('tells the coach once for every session a run skips', async () => {
+      const { coach, clubSessionId } = await benLacksTempo();
+      // Saving through the service would refuse it, as Ben lacks the zone
+      const {
+        clubSessionId: _id,
+        createdAt: _createdAt,
+        updatedAt: _updatedAt,
+        ...first
+      } = await prisma.clubSession.findUniqueOrThrow({
+        where: { clubSessionId },
+      });
+      await prisma.clubSession.create({ data: { ...first, title: 'Hills' } });
+
+      await sessions.materializeAll();
+
+      expect(skipNotices()).toEqual([
+        [
+          expect.objectContaining({
+            userId: coach.userId,
+            body: expect.stringMatching(/^2 .*ben Test/),
+          }),
+        ],
+      ]);
+      expect(await prisma.clubSessionTargetNotice.count()).toBe(2);
+    });
+
+    it('does not try every hour a coach the push cannot reach', async () => {
       await benLacksTempo();
       sendPushNotification.mockResolvedValueOnce(false);
 
       await sessions.materializeAll();
-      expect(await prisma.clubSessionTargetNotice.count()).toBe(0);
       await sessions.materializeAll();
 
-      expect(skipNotices()).toHaveLength(2);
+      expect(skipNotices()).toHaveLength(1);
       expect(await prisma.clubSessionTargetNotice.count()).toBe(1);
     });
   });
