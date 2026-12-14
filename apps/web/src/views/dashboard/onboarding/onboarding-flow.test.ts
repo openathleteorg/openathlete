@@ -105,13 +105,12 @@ describe('onboardingPath', () => {
       ).toEqual(['role', 'team', 'invite-athletes', 'source', 'done']);
     });
 
-    it('invites only when they test with a few athletes first', () => {
-      expect(onboardingPath({ ...coach, start: 'TRIAL' }, noCoach)).toContain(
-        'invite-athletes',
-      );
-      expect(
-        onboardingPath({ ...coach, start: 'IMPORT' }, noCoach),
-      ).not.toContain('invite-athletes');
+    it('gets to paste their list however they begin', () => {
+      for (const start of ['TRIAL', 'IMPORT'] as const) {
+        expect(onboardingPath({ ...coach, start }, noCoach)).toContain(
+          'invite-athletes',
+        );
+      }
       expect(onboardingPath({ ...coach, start: 'WITH_TEAM' }, noCoach)).toEqual(
         [
           'role',
@@ -119,13 +118,14 @@ describe('onboardingPath', () => {
           'current-tool',
           'start',
           'migration-help',
+          'invite-athletes',
           'source',
           'done',
         ],
       );
     });
 
-    it('saves the tool, and invites nobody once they chose to import', () => {
+    it('saves the tool, and invites the list of one who imports', () => {
       expect(
         toCompleteOnboardingDto({
           ...coach,
@@ -137,6 +137,7 @@ describe('onboardingPath', () => {
         roles: ['COACH'],
         coachTeamSize: 'OVER_20',
         coachCurrentTool: 'NOLIO',
+        athleteEmails: ['ana@example.com'],
       });
     });
 

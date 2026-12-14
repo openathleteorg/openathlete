@@ -40,6 +40,20 @@ export enum Feature {
   COACH_BULK_MEASURES = 'coach-bulk-measures',
   /** An athlete's measurements and load on one screen */
   COACH_MONITORING_VIEW = 'coach-monitoring-view',
+  /** The AI's review of the athlete's week, every Sunday evening */
+  AI_WEEKLY_REVIEW = 'ai-weekly-review',
+  /** "Why this session?": the AI explains a planned session */
+  AI_SESSION_EXPLANATION = 'ai-session-explanation',
+  /** Sessions read from a screenshot or a pasted text, into one's calendar */
+  AI_PLAN_IMPORT = 'ai-plan-import',
+  /** What happened for an athlete since the coach's last digest */
+  AI_ATHLETE_DIGEST = 'ai-athlete-digest',
+  /** A plan pasted as text or a screenshot, into a coached athlete's calendar */
+  AI_COACH_PLAN_PASTE = 'ai-coach-plan-paste',
+  /** A reply drafted to an athlete's session feedback */
+  AI_REPLY_DRAFT = 'ai-reply-draft',
+  /** Notes about an athlete suggested from their exchanges */
+  AI_NOTE_SUGGESTIONS = 'ai-note-suggestions',
 }
 
 /** Who gets a feature once its early access is over */
@@ -66,6 +80,12 @@ export const EARLY_ACCESS_DEFAULT_DAYS = 30;
 
 /** Days an early-access entry may stay in FEATURES after going public */
 export const EARLY_ACCESS_CLEANUP_DAYS = 60;
+
+/**
+ * The AI assistants' day on the hosted instance (YYYY-MM-DD, UTC): set it
+ * to the day of the deploy
+ */
+const AI_ASSISTANTS_RELEASE_DAY = '2026-12-14';
 
 /** The monitoring tools' day on the hosted instance (YYYY-MM-DD, UTC) */
 const MONITORING_RELEASE_DAY = '2026-12-11';
@@ -166,6 +186,51 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   [Feature.COACH_MONITORING_VIEW]: {
     perk: 'coachTools',
     earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // The AI assistants. Which model runs them, and on whose key, is a matter
+  // of Settings > AI, not of these rules. The athlete's are everyone's after
+  // the early access; the coach's are tools of the Coach plans
+  [Feature.AI_WEEKLY_REVIEW]: {
+    perk: 'everyone',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_SESSION_EXPLANATION]: {
+    perk: 'everyone',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_PLAN_IMPORT]: {
+    perk: 'everyone',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_ATHLETE_DIGEST]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_COACH_PLAN_PASTE]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_REPLY_DRAFT]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_NOTE_SUGGESTIONS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
     teaser: 'locked-entry',
     serverEnforced: true,
   },

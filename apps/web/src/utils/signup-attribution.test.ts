@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { attributionParams, readUtm } from '@openathlete/shared';
 
@@ -7,8 +7,37 @@ import {
   captureSignupAttribution,
   forgetSignupAttribution,
   hostOf,
+  readInstallAttribution,
   readSignupAttribution,
 } from './signup-attribution';
+
+const native = vi.hoisted(() => ({ android: true, get: vi.fn() }));
+vi.mock('@capacitor/core', () => ({
+  registerPlugin: () => ({ get: native.get }),
+}));
+vi.mock('./capacitor', () => ({ isAndroid: () => native.android }));
+
+describe('install attribution', () => {
+  it('reads what the Play Store link carried', async () => {
+    native.get.mockResolvedValue({
+      referrer: 'utm_source=instagram&oa_page=%2Ffr%2Fmobile&gclid=x',
+    });
+    expect(await readInstallAttribution()).toEqual({
+      utmSource: 'instagram',
+      sitePage: '/fr/mobile',
+    });
+  });
+
+  it('is nothing without a referrer, a Play Store, or Android', async () => {
+    native.get.mockResolvedValue({ referrer: '' });
+    expect(await readInstallAttribution()).toBeNull();
+    native.get.mockRejectedValue(new Error('FEATURE_NOT_SUPPORTED'));
+    expect(await readInstallAttribution()).toBeNull();
+    native.android = false;
+    native.get.mockResolvedValue({ referrer: 'utm_source=instagram' });
+    expect(await readInstallAttribution()).toBeNull();
+  });
+});
 
 const app = (search: string) => ({ search, hostname: 'app.openathlete.org' });
 

@@ -3,6 +3,7 @@ import {
   useSetRelatedActivityMutation,
   useUnsetRelatedActivityMutation,
 } from '@/api/event';
+import { SessionExplanation } from '@/components/ai-insight/session-explanation';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
@@ -116,6 +117,7 @@ export function TrainingCompetitionDetails({ event }: P) {
       )}
       <div className="space-y-4">
         {isTraining && <WorkoutZwoDownload event={event} />}
+        {isTraining && <SessionExplanation eventId={event.eventId} />}
         {rideable && world.open && (
           <WorldPortal
             to={worldPath(event.eventId)}

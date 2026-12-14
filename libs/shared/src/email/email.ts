@@ -6,6 +6,7 @@ import type {
   CoachTeamSize,
 } from '../types/dtos/auth/training-profile.dto';
 import type { CoachSearchRequestDto } from '../types/dtos/core/coach-search.dto';
+import type { OrganisationQuoteRequestDto } from '../types/dtos/core/organisation-quote.dto';
 import type { MigrationHelpRequestDto } from '../types/dtos/migration/migration-help.dto';
 
 /** An athlete invites someone without an account to coach them */
@@ -57,7 +58,18 @@ const emailSubjects: {
   'coach-signup-notification': Record<EmailLanguage, string>;
   'migration-review': Record<EmailLanguage, string>;
   'migration-review-team': Record<EmailLanguage, string>;
+  'organisation-quote-request': Record<EmailLanguage, string>;
 } = {
+  'organisation-quote-request': {
+    ES: 'Una estructura pide su presupuesto Organización',
+    FR: 'Une structure demande son devis Organisation',
+    EN: 'A structure asks for its Organisation quote',
+    IT: 'Una struttura chiede il preventivo Organizzazione',
+    PT_BR: 'Uma estrutura pede o orçamento Organização',
+    DE: 'Eine Struktur bittet um ihr Organisation-Angebot',
+    PL: 'Struktura prosi o wycenę planu Organizacja',
+    NL: 'Een structuur vraagt haar Organisatie-offerte aan',
+  },
   'migration-review': {
     ES: 'Tu importación en OpenAthlete',
     FR: 'Votre import dans OpenAthlete',
@@ -289,6 +301,11 @@ export const emailLibrary = {
       /** The closest thing to a country we store */
       timeZone?: string;
     },
+  },
+  'organisation-quote-request': {
+    defaultSubject: emailSubjects['organisation-quote-request'],
+    // The structure asked for a quote: their email is where it goes
+    props: {} as OrganisationQuoteRequestDto,
   },
   'migration-help-request': {
     defaultSubject: emailSubjects['migration-help-request'],

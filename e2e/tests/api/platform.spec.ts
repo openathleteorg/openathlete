@@ -96,3 +96,15 @@ test('accepts pushed Garmin activity details past the JSON limit', async ({
   });
   expect(response.status()).toBe(200);
 });
+
+// The website's quote form: off wherever nobody asked to receive it, so a
+// self-hosted instance accepts no public mail-sending request
+test('refuses Organisation quote requests the instance does not receive', async ({
+  request,
+}) => {
+  const response = await request.post(`${API_URL}/organisation-quote`, {
+    headers: apiHeaders(),
+    data: { email: 'head@example.com', athletes: 420, coaches: 12 },
+  });
+  expect(response.status()).toBe(503);
+});

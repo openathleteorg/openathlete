@@ -6,3 +6,4 @@ export { AccountDeletingEvent } from './account-deleting.event';
 export { VoiceTranscribedEvent } from './voice-transcribed.event';
 export { HeartRateProfileChangedEvent } from './heart-rate-profile-changed.event';
 export { PlannedLoadInputsChangedEvent } from './planned-load-inputs-changed.event';
+export { CheckoutRecoverableEvent, PaymentFailedEvent } from './billing.event';

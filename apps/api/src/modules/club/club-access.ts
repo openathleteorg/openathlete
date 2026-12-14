@@ -1,4 +1,4 @@
-import { ClubRole, Prisma } from '@openathlete/database';
+import { ClubRole, CoachAthleteOrigin, Prisma } from '@openathlete/database';
 import { CLUB_COACH_ROLES, CLUB_STAFF_ROLES } from '@openathlete/shared';
 
 type Tx = Prisma.TransactionClient;
@@ -141,7 +141,9 @@ async function relinkFromAnotherClub(
   for (const { clubId } of clubs) {
     const pairs = await clubCoachingPairs(tx, clubId);
     if (pairs.has(pairKey(pair))) {
-      await tx.coachAthlete.create({ data: { ...pair, clubId } });
+      await tx.coachAthlete.create({
+        data: { ...pair, clubId, origin: CoachAthleteOrigin.CLUB },
+      });
       return true;
     }
   }
@@ -223,7 +225,11 @@ export async function syncClubAccess(
   const toCreate = missing.filter((pair) => !linkedKeys.has(pairKey(pair)));
   if (toCreate.length > 0) {
     await tx.coachAthlete.createMany({
-      data: toCreate.map((pair) => ({ ...pair, clubId })),
+      data: toCreate.map((pair) => ({
+        ...pair,
+        clubId,
+        origin: CoachAthleteOrigin.CLUB,
+      })),
     });
   }
 }
@@ -293,7 +299,9 @@ export async function followClubAthlete(
     select: { coachAthleteId: true },
   });
   if (existing) return 'already';
-  await tx.coachAthlete.create({ data: { ...pair, clubId } });
+  await tx.coachAthlete.create({
+    data: { ...pair, clubId, origin: CoachAthleteOrigin.CLUB },
+  });
   return 'followed';
 }
 
@@ -319,11 +327,12 @@ export class ClubFollowRefused extends Error {}
 /**
  * Links a coach and an athlete who chose each other (invitation): a link a
  * club made becomes their own, so it outlives the club, and no second row
- * is created next to it.
+ * is created next to it. `origin` says who invited whom, for a new link.
  */
 export async function linkCoachAndAthlete(
   tx: Tx,
   pair: CoachingPair,
+  origin: CoachAthleteOrigin,
 ): Promise<void> {
   const existing = await tx.coachAthlete.findFirst({
     where: pair,
@@ -331,7 +340,7 @@ export async function linkCoachAndAthlete(
     select: { coachAthleteId: true, clubId: true },
   });
   if (!existing) {
-    await tx.coachAthlete.create({ data: pair });
+    await tx.coachAthlete.create({ data: { ...pair, origin } });
   } else if (existing.clubId !== null) {
     await tx.coachAthlete.update({
       where: { coachAthleteId: existing.coachAthleteId },

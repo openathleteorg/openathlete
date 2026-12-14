@@ -2,7 +2,7 @@
 
 import { buttonStyles } from '@/components/site/button';
 import { TrackedLink } from '@/components/site/tracked-link';
-import { formatPrice } from '@/content/pricing';
+import { defaultOrganisationCurrency, formatPrice } from '@/content/pricing';
 import { useLocale, useMessageLocale } from '@/i18n/client';
 import { signupUrl } from '@/lib/links';
 import { m } from '@/paraglide/messages';
@@ -36,11 +36,14 @@ const MAX = LAST + 10;
  */
 export function OrganisationSimulator({ placement }: { placement: string }) {
   const ml = useMessageLocale();
-  const intl = DATE_LOCALES[useLocale()];
+  const locale = useLocale();
+  const intl = DATE_LOCALES[locale];
   const id = `organisation-athletes-${placement}`;
   const [athletes, setAthletes] = useState(120);
   const [billing, setBilling] = useState<OrganisationBilling>('monthly');
-  const [currency, setCurrency] = useState<OrganisationCurrency>('eur');
+  const [currency, setCurrency] = useState<OrganisationCurrency>(
+    defaultOrganisationCurrency(locale),
+  );
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 

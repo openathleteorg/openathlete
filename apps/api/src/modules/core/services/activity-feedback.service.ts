@@ -1,6 +1,7 @@
 import OpenAI, { Uploadable } from 'openai';
 
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -425,9 +426,11 @@ export class ActivityFeedbackService {
 
       return { text: transcription.text };
     } catch (error) {
-      throw new Error(
-        `Failed to transcribe audio: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      const message = `Failed to transcribe audio: ${error instanceof Error ? error.message : String(error)}`;
+      // A recording OpenAI cannot read is the sender's problem, not a 500
+      if (error instanceof OpenAI.APIError && error.status === 400)
+        throw new BadRequestException(message);
+      throw new Error(message);
     }
   }
 }

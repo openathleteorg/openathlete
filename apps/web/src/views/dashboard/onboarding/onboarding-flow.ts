@@ -111,7 +111,7 @@ const trains = (role: OnboardingRole | null) =>
   role === 'ATHLETE' || role === 'BOTH';
 
 /** A team to move over: the coach is asked how they want to begin */
-const hasTeam = (answers: OnboardingAnswers) =>
+export const hasTeam = (answers: OnboardingAnswers) =>
   coaches(answers.role) &&
   (answers.teamSize === 'FROM_6_TO_20' || answers.teamSize === 'OVER_20');
 
@@ -121,6 +121,13 @@ const wantsHelp = (answers: OnboardingAnswers) =>
 /** How the coach begins, unless a later answer made the question moot */
 export const coachStart = (answers: OnboardingAnswers): CoachStart | null =>
   wantsHelp(answers) ? 'WITH_TEAM' : hasTeam(answers) ? answers.start : null;
+
+/**
+ * A coach with a team gets to paste their list however they begin: an
+ * import brings no athlete, and a coach stays once theirs are there. Only
+ * one who came for help with the move goes straight to it: inviting can wait.
+ */
+const invitesAthletes = (answers: OnboardingAnswers) => !wantsHelp(answers);
 
 /** The screens this user goes through, given their answers so far. */
 export function onboardingPath(
@@ -134,10 +141,7 @@ export function onboardingPath(
     if (hasTeam(answers) && !wantsHelp(answers)) path.push('start');
     const start = coachStart(answers);
     if (start === 'WITH_TEAM') path.push('migration-help');
-    // Importing or being helped comes first: inviting can wait
-    if (start !== 'IMPORT' && start !== 'WITH_TEAM') {
-      path.push('invite-athletes');
-    }
+    if (invitesAthletes(answers)) path.push('invite-athletes');
   }
   if (trains(answers.role)) {
     path.push('sports', 'goal', 'connect', 'hours');
@@ -178,9 +182,7 @@ export function toCompleteOnboardingDto(
         : ['ATHLETE'];
   const athlete = trains(answers.role);
   const coach = coaches(answers.role);
-  const start = coachStart(answers);
-  const invites = start !== 'IMPORT' && start !== 'WITH_TEAM';
-  const athleteEmails = invites
+  const athleteEmails = invitesAthletes(answers)
     ? answers.athleteEmails.map((email) => email.trim()).filter(isEmail)
     : [];
   const coachEmail = answers.coachEmail.trim();

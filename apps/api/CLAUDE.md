@@ -56,11 +56,11 @@ Every model call goes through `modules/ai`. No agent runs on a hardcoded model o
   Use `resolveForUser` for user-triggered features: it throws `AI_NOT_CONFIGURED`, or `AI_HOSTED_QUOTA_EXCEEDED` when only the allowance is missing (403). Use `tryResolveForAthlete` for background work: it tries the athlete, then each coach, and returns null to skip.
 - **Running**: `AiService.generateText` or `generateObject(agent, model, prompt, schema)`. It handles:
   - the timeout;
-  - portable structured output (`jsonPromptInjection: 'auto'`, OpenAI strict mode off);
-  - error mapping to 422 `AI_CREDENTIAL_REJECTED`, `AI_QUOTA_EXCEEDED` or `AI_PROVIDER_ERROR`;
+  - portable structured output (`jsonPromptInjection: 'auto'`, OpenAI strict mode off), and a second call with the schema in the prompt when the provider refuses the schema itself (400 or 422);
+  - error mapping to 422 `AI_CREDENTIAL_REJECTED`, `AI_QUOTA_EXCEEDED` or `AI_PROVIDER_ERROR`, with the source, provider and model, and on the user's own key what the provider said;
   - the key's health (`lastError`, `lastUsedAt`).
 
-  The provider SDK already retries transient errors. Callers retry only invalid answers (`isRetryableAiError`).
+  The provider SDK already retries transient errors. Callers retry only invalid answers (`isRetryableAiError`), never a call that timed out.
 - **Prompts and caching**: on the user's own key, `AiService` appends their custom instructions for the task (Settings > AI, `ai_custom_instruction`) to the agent's. Providers cache prompts by prefix, so keep agent instructions static and put the call's data in the prompt: the order is generic instructions, custom instructions, then data.
 - **A new AI feature** needs:
   - a value in the `AiTask` enum (Prisma migration, plus the shared enum);

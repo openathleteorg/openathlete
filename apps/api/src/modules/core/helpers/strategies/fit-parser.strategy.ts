@@ -213,6 +213,7 @@ export class FitParserStrategy implements ActivityParser {
     let cumulativeDistance = 0;
     let hasDistance = false;
 
+    let latestTimestamp = -Infinity;
     for (const record of records) {
       const timestamp =
         record.timestamp instanceof Date
@@ -220,6 +221,10 @@ export class FitParserStrategy implements ActivityParser {
           : typeof record.timestamp === 'number'
             ? record.timestamp * 1000
             : null;
+      // Some watches write a few records again after a lap, a second or
+      // thirty back: the copy is dropped so that time never goes backwards
+      if (timestamp !== null && timestamp < latestTimestamp) continue;
+      if (timestamp !== null) latestTimestamp = timestamp;
 
       const lat =
         typeof record.positionLat === 'number' ? record.positionLat : null;

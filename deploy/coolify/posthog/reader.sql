@@ -5,7 +5,8 @@
 -- weather samples, embeddings, records and profile bins.
 --
 -- Apply as the database owner, and again after a migration that adds a table
--- (new tables stay hidden until listed below):
+-- (new tables stay hidden until listed below) or a column to a table with a
+-- hidden column (its columns are granted one by one, as they are on that day):
 --   psql -v reader_password='...' -f reader.sql
 -- Without reader_password, the existing role keeps its password.
 -- Idempotent.

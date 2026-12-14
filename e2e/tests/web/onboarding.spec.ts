@@ -104,6 +104,12 @@ test('a coach gets a join link to share during the onboarding', async ({
     page.getByRole('heading', { name: 'Invite your athletes' }),
   ).toBeVisible();
   await expect(page.getByText(/\/join\//)).toBeVisible();
+  // A team: the whole list is pasted at once, as a spreadsheet gives it
+  const stamp = Date.now();
+  await page
+    .getByLabel('Email addresses')
+    .fill(`Ana;ana-${stamp}@example.com\nBen;ben-${stamp}@example.com`);
+  await expect(page.getByText('Addresses to invite: 2')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
 
   // The source is required; an AI assistant asks which one
@@ -122,6 +128,11 @@ test('a coach gets a join link to share during the onboarding', async ({
     coachTeamSize: 'FROM_6_TO_20',
     acquisitionSource: 'AI_ASSISTANT',
   });
+  const invitations = await request.get(
+    `${API_URL}/athlete/invitations/athletes/sent`,
+    { headers: apiHeaders(undefined, user.accessToken) },
+  );
+  expect(await invitations.json()).toHaveLength(2);
 });
 
 test('a coach with a team opens the import on their tool', async ({
@@ -136,6 +147,9 @@ test('a coach with a team opens the import on their tool', async ({
   await page.getByRole('button', { name: 'More than 20' }).click();
   await page.getByRole('button', { name: 'TrainingPeaks' }).click();
   await page.getByRole('button', { name: /^Import it myself/ }).click();
+  // The import brings no athlete: the list can be pasted now, or later
+  await expect(page.getByLabel('Email addresses')).toBeVisible();
+  await page.getByRole('button', { name: 'Later' }).click();
   await page.getByRole('button', { name: 'Reddit' }).click();
 
   await page.getByRole('button', { name: 'Open the import' }).click();

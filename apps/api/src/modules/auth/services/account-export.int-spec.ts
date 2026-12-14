@@ -27,6 +27,7 @@ const EXPORTED_TABLES = [
   'agent_thread',
   'ai_credential',
   'ai_custom_instruction',
+  'ai_insight',
   'ai_model_preference',
   'ai_usage',
   'athlete',

@@ -126,7 +126,11 @@ export function DraggableTemplate({
       )}
 
       <div className="flex-1 basis-40 flex flex-wrap items-center gap-x-2 min-w-0 overflow-hidden">
-        <span className="font-medium break-words min-w-0">
+        {/* The actions cover the end of the name on hover: the tooltip keeps it whole */}
+        <span
+          className="font-medium break-words min-w-0"
+          title={template.event?.name}
+        >
           {template.event?.name}
         </span>
 

@@ -21,6 +21,8 @@ const EMAIL_LANGUAGE_BY_LOCALE: Record<SupportedLocale, EmailLanguage> = {
   de: 'DE',
   pl: 'PL',
   nl: 'NL',
+  // No Japanese emails yet: Japanese users get the English ones.
+  ja: 'EN',
 };
 
 /** Converts a Paraglide locale to the code stored by the API. */

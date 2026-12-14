@@ -357,6 +357,11 @@ export const routes = {
     generateEvent: '/agent/ai/events/generate',
     modifyEvent: '/agent/ai/events/modify',
   },
+  aiInsights: {
+    request: '/agent/ai/insights',
+    lookup: '/agent/ai/insights/lookup',
+    get: (aiInsightId: number) => `/agent/ai/insights/${aiInsightId}`,
+  },
   mcp: {
     info: '/mcp/info',
     connections: '/mcp/connections',

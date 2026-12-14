@@ -9,6 +9,8 @@ import { useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { UnreadBadge } from '../ui/unread-badge';
+import { useWhatsNew } from '../whats-new/whats-new';
+import { WhatsNewDot } from '../whats-new/whats-new-dialog';
 import { findTab, getAppTabs, isTabRoot } from './app-navigation';
 
 /**
@@ -24,6 +26,7 @@ export function AppTabBar() {
   const lastScreens = useRef<Record<string, string>>({});
   const { data: threads } = useGetUserThreadsQuery();
   const { data: me } = useGetMeQuery();
+  const hasNews = useWhatsNew().unread.size > 0;
   const unread = me
     ? (threads ?? []).reduce(
         (sum, thread) => sum + calculateUnreadCount(thread, me.userId),
@@ -80,6 +83,9 @@ export function AppTabBar() {
                     count={unread}
                     className="absolute -top-1 right-1.5"
                   />
+                )}
+                {tab.id === 'me' && hasNews && (
+                  <WhatsNewDot className="absolute top-0 right-3.5" />
                 )}
               </span>
               <span className="max-w-full truncate px-0.5">{tab.label()}</span>

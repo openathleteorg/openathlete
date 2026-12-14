@@ -14,7 +14,6 @@ const nextConfig = {
   }),
   compress: true,
   // Lint and types are checked in CI: skipping them here saves build minutes
-  // on Vercel's two cores
   eslint: { ignoreDuringBuilds: true },
   typescript: { ignoreBuildErrors: true },
   // Social cards render on demand (app/og) from files read at runtime: the

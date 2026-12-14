@@ -17,7 +17,9 @@ export interface UploadedFile {
  * a Strava archive's gzipped recordings take three to four times their size
  */
 export const ARCHIVE_LIMITS = {
-  files: 50_000,
+  // A Garmin export of a few years holds 90,000: one small FIT per day of
+  // monitoring, next to the recordings
+  files: 500_000,
   /** Total uncompressed bytes */
   bytes: 4 * 1024 * 1024 * 1024,
   /** Zips inside zips */
