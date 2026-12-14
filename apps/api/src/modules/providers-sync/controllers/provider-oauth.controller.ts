@@ -37,7 +37,7 @@ import {
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
-import { ConnectorProvider } from '@openathlete/database';
+import { ConnectorProvider, SportType } from '@openathlete/database';
 import type { ApiEnvSchemaType } from '@openathlete/shared';
 import {
   COROS_REGIONS,
@@ -514,6 +514,23 @@ export class ProviderOAuthController {
             example: true,
             description: 'Whether activity import is enabled',
           },
+          excludedSports: {
+            type: 'array',
+            items: { type: 'string', example: 'WALK' },
+            description:
+              'Sports left out of the activity import; empty imports every sport',
+          },
+          importedActivities: {
+            type: 'integer',
+            example: 12,
+            description: 'Activities saved from this provider for the athlete',
+          },
+          skippedBySportFilter: {
+            type: 'integer',
+            example: 5,
+            description:
+              'Activities the provider sent that the sport filter left out',
+          },
           exportWorkoutsEnabled: {
             type: 'boolean',
             example: false,
@@ -587,11 +604,42 @@ export class ProviderOAuthController {
       return [];
     }
 
+    // The import summary: what each connection brought, and what its sport
+    // filter left out
+    const accountIds = athlete.providerAccounts.map((a) => a.providerAccountId);
+    const [imported, skipped] = accountIds.length
+      ? await Promise.all([
+          this.prisma.eventActivity.groupBy({
+            by: ['provider'],
+            where: {
+              provider: {
+                in: athlete.providerAccounts.map((account) => account.provider),
+              },
+              event: { athleteId: athlete.athleteId },
+            },
+            _count: { _all: true },
+          }),
+          this.prisma.providerSkippedImport.groupBy({
+            by: ['providerAccountId'],
+            where: { providerAccountId: { in: accountIds } },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], []];
+
     return athlete.providerAccounts.map((account) => ({
       provider: account.provider,
       status: account.status,
       connectedAt: account.createdAt,
       importActivitiesEnabled: account.importActivitiesEnabled,
+      excludedSports: account.excludedSports,
+      importedActivities:
+        imported.find((row) => row.provider === account.provider)?._count
+          ._all ?? 0,
+      skippedBySportFilter:
+        skipped.find(
+          (row) => row.providerAccountId === account.providerAccountId,
+        )?._count._all ?? 0,
       exportWorkoutsEnabled: account.exportWorkoutsEnabled,
       importMetricsEnabled: account.importMetricsEnabled,
       activityDescriptionEnabled: account.activityDescriptionEnabled,
@@ -634,6 +682,13 @@ export class ProviderOAuthController {
           type: 'boolean',
           description: 'Enable/disable automatic activity import from provider',
           example: true,
+        },
+        excludedSports: {
+          type: 'array',
+          items: { type: 'string', example: 'WALK' },
+          description:
+            'Sports to leave out of the activity import (history, webhooks and sync). Applies to what is imported next: nothing already saved is deleted. Empty imports every sport',
+          example: ['WALK', 'SOCCER'],
         },
         exportWorkoutsEnabled: {
           type: 'boolean',
@@ -758,12 +813,35 @@ export class ProviderOAuthController {
       }
     }
 
-    await this.prisma.providerAccount.update({
-      where: {
-        providerAccountId: account.providerAccountId,
-      },
-      data,
-    });
+    if (body.excludedSports !== undefined) {
+      if (!capabilities.importActivities) {
+        throw new BadRequestException(
+          `Importing activities is not available for ${provider}`,
+        );
+      }
+      data.excludedSports = body.excludedSports;
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.providerAccount.update({
+        where: {
+          providerAccountId: account.providerAccountId,
+        },
+        data,
+      }),
+      // A sport taken off the filter comes in again from the next import:
+      // its receipts no longer count as skipped
+      ...(body.excludedSports !== undefined
+        ? [
+            this.prisma.providerSkippedImport.deleteMany({
+              where: {
+                providerAccountId: account.providerAccountId,
+                sport: { notIn: body.excludedSports as SportType[] },
+              },
+            }),
+          ]
+        : []),
+    ]);
 
     // Polar sends webhooks for new data only: fetch the days it already has
     if (

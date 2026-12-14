@@ -104,6 +104,7 @@ describe('GarminProviderService.processNotification', () => {
       },
       athleteMetric: { upsert: jest.fn((args) => args) },
       eventActivity: { findMany: jest.fn().mockResolvedValue([]) },
+      providerSkippedImport: { findUnique: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn(),
     };
     const config = { get: jest.fn() };
@@ -249,6 +250,34 @@ describe('GarminProviderService.processNotification', () => {
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('Garmin activity 9 was still not saved'),
       );
+    });
+
+    it('drops the file of an activity the sport filter left out, without waiting', async () => {
+      const { service, prisma } = setupWithoutActivity();
+      prisma.providerSkippedImport.findUnique.mockResolvedValue({
+        providerSkippedImportId: 1,
+      });
+      const warn = jest
+        .spyOn(service['logger'], 'warn')
+        .mockImplementation(() => undefined);
+      mockedGet.mockResolvedValue({ data: new ArrayBuffer(8) });
+
+      await service.processNotification(fileNotification, {
+        lastAttempt: false,
+      });
+
+      expect(prisma.providerSkippedImport.findUnique).toHaveBeenCalledWith({
+        where: {
+          providerAccountId_externalId: {
+            providerAccountId: account.providerAccountId,
+            externalId: '9',
+          },
+        },
+        select: { providerSkippedImportId: true },
+      });
+      // Pulled once to answer the ping, then dropped quietly
+      expect(mockedGet).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 

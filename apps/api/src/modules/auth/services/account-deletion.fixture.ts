@@ -27,6 +27,7 @@ export const accountFixtureSql = [
   `INSERT INTO training_zone_value (min, max, training_zone_id, updated_at) VALUES (100, 130, 2201, ${now})`,
   `INSERT INTO equipment (equipment_id, name, type, athlete_id, updated_at) VALUES (2101, 'Shoes', 'SHOE', 2001, ${now})`,
   `INSERT INTO provider_account (provider, access_token, athlete_id, updated_at) VALUES ('GARMIN', 'token', 2001, ${now})`,
+  `INSERT INTO provider_skipped_import (provider_account_id, external_id, sport) SELECT provider_account_id, 'skipped-walk', 'WALK' FROM provider_account WHERE athlete_id = 2001`,
   `INSERT INTO athlete_injury (location, pain_score, context, status, athlete_id, updated_at) VALUES ('knee', 0.3, 'ctx', 'STABLE', 2001, ${now})`,
 
   // Coaching relationships and invitations, in both directions

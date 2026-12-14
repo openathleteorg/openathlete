@@ -8,6 +8,7 @@ import {
   EmailLanguage,
   ImportAllActivitiesDto,
   ProviderPreferencesDto,
+  SPORT_TYPE,
 } from '@openathlete/shared';
 
 export interface ConnectedProvider {
@@ -15,6 +16,12 @@ export interface ConnectedProvider {
   status: string;
   connectedAt: string;
   importActivitiesEnabled: boolean;
+  /** Sports left out of the import; empty imports every sport */
+  excludedSports: SPORT_TYPE[];
+  /** Activities saved from this provider */
+  importedActivities: number;
+  /** Activities the provider sent that the sport filter left out */
+  skippedBySportFilter: number;
   exportWorkoutsEnabled: boolean;
   importMetricsEnabled: boolean;
   /** OpenAthlete's analysis written into new activities (Strava) */

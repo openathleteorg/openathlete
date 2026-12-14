@@ -8,6 +8,8 @@ model GarminPersonalConnection {
   activities           Boolean                   @default(false)
   metrics              Boolean                   @default(false)
   automatic            Boolean                   @default(false)
+  /// Sports left out of the activity import (deny-list, see ProviderAccount)
+  excludedSports       SportType[]               @default([]) @map("excluded_sports")
   status               String                    @default("idle")
   leaseId              String?                   @map("lease_id")
   leaseUntil           DateTime?                 @map("lease_until")
