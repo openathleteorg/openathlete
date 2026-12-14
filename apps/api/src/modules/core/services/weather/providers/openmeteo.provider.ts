@@ -29,10 +29,14 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
   private readonly archiveUrl: string;
 
   constructor(configService: ConfigService<ApiEnvSchemaType, true>) {
-    const base = configService.get('OPEN_METEO_BASE_URL', { infer: true });
-    const root = base?.replace(/\/+$/, '');
+    const root = withoutTrailingSlash(
+      configService.get('OPEN_METEO_BASE_URL', { infer: true }),
+    );
+    const archiveRoot = withoutTrailingSlash(
+      configService.get('OPEN_METEO_ARCHIVE_BASE_URL', { infer: true }),
+    );
     this.forecastUrl = `${root ?? 'https://api.open-meteo.com'}/v1/forecast`;
-    this.archiveUrl = `${root ?? 'https://archive-api.open-meteo.com'}/v1/archive`;
+    this.archiveUrl = `${archiveRoot ?? root ?? 'https://archive-api.open-meteo.com'}/v1/archive`;
   }
 
   async fetchSamples(q: WeatherQuery): Promise<WeatherSample[]> {
@@ -306,6 +310,10 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
 
   protected retryDelayMs = 2000;
   protected timeoutMs = 10_000;
+}
+
+function withoutTrailingSlash(url: string | undefined): string | undefined {
+  return url?.replace(/\/+$/, '') || undefined;
 }
 
 function causeReason(err: unknown): string | undefined {
