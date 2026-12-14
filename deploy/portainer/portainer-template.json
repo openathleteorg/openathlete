@@ -1,0 +1,49 @@
+{
+  "version": "3",
+  "templates": [
+    {
+      "type": 3,
+      "title": "OpenAthlete",
+      "name": "openathlete",
+      "description": "Training platform for endurance athletes and coaches: season planning, structured workouts sent to Garmin, COROS and Suunto watches, activity analysis and training load. Source: https://github.com/openathleteorg/openathlete",
+      "categories": ["Sport", "Health"],
+      "platform": "linux",
+      "logo": "https://raw.githubusercontent.com/openathleteorg/openathlete/main/apps/website/public/favicon.png",
+      "restart_policy": "unless-stopped",
+      "repository": {
+        "url": "https://github.com/openathleteorg/openathlete",
+        "stackfile": "docker-compose.yml"
+      },
+      "env": [
+        {
+          "name": "HASH_PEPPER",
+          "label": "Hash pepper (required)",
+          "description": "A long random secret. Generate one with: openssl rand -hex 32. Keep it the same when you redeploy."
+        },
+        {
+          "name": "JWT_SECRET_KEY",
+          "label": "JWT secret (required)",
+          "description": "A second long random secret. Generate one with: openssl rand -hex 32."
+        },
+        {
+          "name": "POSTGRES_PASSWORD",
+          "label": "Database password (required)",
+          "description": "Password of the bundled PostgreSQL database. Set it before the first start; it cannot be changed here afterwards."
+        },
+        {
+          "name": "APP_URL",
+          "label": "Public URL",
+          "default": "http://localhost",
+          "description": "The address users open in their browser, without a trailing slash, for example https://training.example.com."
+        },
+        {
+          "name": "WEB_PORT",
+          "label": "HTTP port",
+          "default": "80",
+          "description": "The port on the Docker host. Put your reverse proxy in front of it for HTTPS."
+        }
+      ],
+      "note": "Open the public URL and create your account; the first account is a regular one. Email, device connections (Garmin, COROS, Suunto, Polar, Strava) and AI are optional and set with more environment variables: see <a href=\"https://docs.openathlete.org/docs/getting-started/self-hosting\">the self-hosting guide</a>."
+    }
+  ]
+}
