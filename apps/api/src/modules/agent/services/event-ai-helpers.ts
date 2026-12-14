@@ -13,11 +13,13 @@ import {
   TrainingZoneType,
 } from '@openathlete/database';
 import {
+  CreateWorkoutStepDto,
   METRIC_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
   WorkoutStepDto,
+  knownMetricType,
   trainingEventSchema,
 } from '@openathlete/shared';
 
@@ -679,4 +681,45 @@ export async function withRetry<T>(
 
   // All retries failed, throw the last error
   throw lastError;
+}
+
+type GeneratedStep = NonNullable<
+  TrainingEventSchema['workout']
+>['steps'][number];
+
+const toCreateStep = (
+  step: Omit<GeneratedStep, 'repeatBlock'>,
+): CreateWorkoutStepDto => ({
+  stepType: step.stepType,
+  name: step.name ?? null,
+  durationType: step.durationType ?? null,
+  durationValue: step.durationValue ?? null,
+  notes: step.notes ?? null,
+  targets: (step.targets || []).map((target) => ({
+    targetType: target.targetType,
+    targetMin: target.targetMin ?? null,
+    targetMax: target.targetMax ?? null,
+    targetValue: target.targetValue ?? null,
+    metricType: knownMetricType(target.metricType),
+  })),
+});
+
+/** A workout the model wrote, as the create and update endpoints take it */
+export function toCreateWorkout(
+  workout: TrainingEventSchema['workout'],
+): { steps: CreateWorkoutStepDto[] } | undefined {
+  if (!workout) return undefined;
+  return {
+    steps: workout.steps.map((step) =>
+      step.repeatBlock
+        ? ({
+            ...toCreateStep(step),
+            repeatBlock: {
+              repetitions: step.repeatBlock.repetitions,
+              childSteps: step.repeatBlock.childSteps.map(toCreateStep),
+            },
+          } as CreateWorkoutStepDto)
+        : toCreateStep(step),
+    ),
+  };
 }

@@ -78,6 +78,10 @@ describe('StripeService', () => {
         customer_update: { address: 'auto', name: 'auto' },
         tax_id_collection: { enabled: true },
         excluded_payment_method_types: ['paypal'],
+        // Left unpaid, Stripe hands back a link that reopens the page
+        after_expiration: {
+          recovery: { enabled: true, allow_promotion_codes: true },
+        },
       }),
     );
     expect(create.mock.calls[0][0]).not.toHaveProperty(
@@ -179,6 +183,8 @@ describe('StripeService', () => {
       expect(params(create).custom_text?.submit?.message).toMatch(
         /^Votre essai continue : rien n'est prélevé avant le 27 décembre 2027\. Coach : jusqu'à 15 athlètes/,
       );
+      // A reopened copy would keep this end date once it is past
+      expect(params(create)).not.toHaveProperty('after_expiration');
     });
 
     it('charges at once without a trial to keep', async () => {
@@ -402,6 +408,7 @@ describe('StripeService', () => {
       expect(params).not.toHaveProperty('subscription_data');
       // PayPal pays once without Reference Transactions
       expect(params).not.toHaveProperty('excluded_payment_method_types');
+      expect(params).toHaveProperty('after_expiration.recovery.enabled', true);
     });
 
     it('lets the payment page ask for the terms, like a subscription', async () => {

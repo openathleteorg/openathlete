@@ -135,9 +135,9 @@ export function ContentDe() {
       </p>
       <p>
         Die gehostete API und die Datenbank laufen bei OVH in Frankreich, die
-        Web-App wird über Vercel ausgeliefert. Eine selbst gehostete Instanz
-        sendet nichts an OpenAthlete, und ein automatisierter Test prüft das bei
-        jedem Release.
+        Web-App wird von denselben Servern hinter Cloudflare ausgeliefert. Eine
+        selbst gehostete Instanz sendet nichts an OpenAthlete, und ein
+        automatisierter Test prüft das bei jedem Release.
       </p>
 
       <h2>Wo du anfängst</h2>

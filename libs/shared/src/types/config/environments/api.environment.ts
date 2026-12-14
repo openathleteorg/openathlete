@@ -389,6 +389,15 @@ export const ApiEnvSchema = z
         'Receives the "I\'m looking for a coach" requests of athletes; unset hides the form (optional, needs email)',
       ),
 
+    // Where the hosted instance receives the quote requests of its website
+    ORGANISATION_QUOTE_NOTIFY_EMAIL: z
+      .string()
+      .email('ORGANISATION_QUOTE_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the Organisation quote requests sent from the website; unset answers them with 503 (optional, needs email)',
+      ),
+
     // Where the hosted instance hears about coaches who want help moving over
     MIGRATION_HELP_NOTIFY_EMAIL: z
       .string()
@@ -523,6 +532,22 @@ export const ApiEnvSchema = z
       .describe(
         'AI model for the summary of an activity (e.g. anthropic/claude-haiku-5-5)',
       ),
+    AI_MODEL_TRAINING_INSIGHTS: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model for the weekly review, session explanations and athlete digests',
+      ),
+    AI_MODEL_PLAN_IMPORT: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model reading a pasted plan or its screenshot into sessions; it must accept images',
+      ),
+    AI_MODEL_COACH_WRITING: z
+      .string()
+      .optional()
+      .describe('Instance model drafting coach replies and note suggestions'),
 
     // Redis
     REDIS_URL: z

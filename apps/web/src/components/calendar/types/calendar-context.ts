@@ -30,6 +30,8 @@ export type CalendarContextType = {
   createEvent: (date: Date, type: EVENT_TYPE) => void;
   createEventFromTemplate: (date: Date) => void;
   createEventWithAI: (date: Date) => void;
+  /** Opens the import of a plan from a text or a picture, from that day */
+  importPlan: (date: Date) => void;
   editEvent: (eventId: Event['eventId']) => void;
   /** Opens the keyboard shortcuts help */
   showShortcuts: () => void;

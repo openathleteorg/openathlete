@@ -11,8 +11,17 @@ import {
 } from '@/config';
 
 export const PRICES_CHECKED_ON = '2026-11-27';
+/** TrainingPeaks' coach prices, re-read for the Organisations page */
+export const TRAININGPEAKS_CHECKED_ON = '2026-12-14';
+export const TRAININGPEAKS_SOURCE =
+  'https://www.trainingpeaks.com/pricing/for-coaches/';
 
 export type Currency = 'EUR' | 'USD';
+
+/** Organisation prices show in dollars in English, in euros elsewhere */
+export function defaultOrganisationCurrency(locale: string): 'eur' | 'usd' {
+  return locale === 'en' ? 'usd' : 'eur';
+}
 
 export interface CoachPricing {
   id: string;
@@ -41,16 +50,55 @@ export function openAthleteYearly(athletes: number): number {
   return plan === 'coach' ? COACH_YEARLY_EUR : COACH_PRO_YEARLY_EUR;
 }
 
+/** Coach Edition a month: with up to 4 Basic athletes, then with any number */
+const TRAININGPEAKS_COACH_MONTHLY = 21.99;
+const TRAININGPEAKS_COACH_UNLIMITED_MONTHLY = 54.99;
+const TRAININGPEAKS_BASIC_ATHLETES_INCLUDED = 4;
+
+/** Coach-paid Premium, per athlete and month, by the number of athletes */
+function trainingPeaksPremiumRate(athletes: number): number {
+  if (athletes < 10) return 9;
+  if (athletes < 20) return 8.55;
+  if (athletes < 50) return 8.1;
+  if (athletes < 100) return 7.65;
+  if (athletes < 200) return 7.2;
+  if (athletes < 500) return 6.3;
+  if (athletes < 1000) return 5.4;
+  return 4.5;
+}
+
 /**
- * TrainingPeaks Coach Edition with athletes on Premium, so that planned
- * workouts reach their watches (a Premium feature): $21.99 a month including
- * one Premium athlete, then a per-athlete rate that falls with the count.
+ * TrainingPeaks with athletes on Basic, who pay nothing: one Coach Edition
+ * per coach, at the price that lifts its limit of 4 Basic athletes. Its
+ * page publishes no price for a team: one account per coach is our reading.
  */
-function trainingPeaksPremiumYearly(athletes: number): number {
-  const extra = Math.max(0, athletes - 1);
-  const rate =
-    athletes < 10 ? 9 : athletes < 20 ? 8.55 : athletes < 50 ? 8.1 : 7.65;
-  return round2((21.99 + extra * rate) * 12);
+export function trainingPeaksBasicYearly(
+  athletes: number,
+  coaches = 1,
+): number {
+  const monthly =
+    athletes <= coaches * TRAININGPEAKS_BASIC_ATHLETES_INCLUDED
+      ? TRAININGPEAKS_COACH_MONTHLY
+      : TRAININGPEAKS_COACH_UNLIMITED_MONTHLY;
+  return round2(coaches * monthly * 12);
+}
+
+/**
+ * TrainingPeaks with athletes on Premium paid by their coach: Coach Edition
+ * per coach, which includes one Premium athlete, then a per-athlete rate
+ * that falls with the count. List prices: above 50 athletes its page also
+ * says to contact its Account Specialists.
+ */
+export function trainingPeaksPremiumYearly(
+  athletes: number,
+  coaches = 1,
+): number {
+  const extra = Math.max(0, athletes - coaches);
+  return round2(
+    (coaches * TRAININGPEAKS_COACH_MONTHLY +
+      extra * trainingPeaksPremiumRate(athletes)) *
+      12,
+  );
 }
 
 /** Nolio coach plans, billed monthly. */
@@ -85,8 +133,8 @@ export const COACH_PRICING: CoachPricing[] = [
     id: 'trainingpeaks',
     name: 'TrainingPeaks',
     currency: 'USD',
-    source: 'https://www.trainingpeaks.com/pricing/for-coaches/',
-    yearly: trainingPeaksPremiumYearly,
+    source: TRAININGPEAKS_SOURCE,
+    yearly: (athletes) => trainingPeaksPremiumYearly(athletes),
   },
   {
     id: 'nolio',

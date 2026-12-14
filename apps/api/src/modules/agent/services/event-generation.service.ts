@@ -38,11 +38,11 @@ export class EventGenerationService {
     private readonly aiService: AiService,
   ) {}
 
-  async generateTrainingEvent(
-    prompt: string,
-    athleteId: number,
-    userId: number,
-  ): Promise<GeneratedTrainingSession> {
+  /**
+   * What a prompt says about the athlete a session is written for (zones,
+   * metrics, profile, questionnaires), and what checks the answer.
+   */
+  async athleteContext(athleteId: number, userId: number) {
     const zones = await fetchAthleteZones(this.prismaService, athleteId);
     const metrics = await fetchAthleteMetrics(this.prismaService, athleteId);
     const latestMetrics = getLatestMetrics(metrics);
@@ -69,15 +69,52 @@ export class EventGenerationService {
     const profileContext = athlete
       ? buildTrainingProfileContext(athlete.user)
       : '';
+    return {
+      zones,
+      zoneIdMap: createZoneIdMap(zones),
+      text: `ATHLETE CONTEXT:
+${zonesContext ? `TRAINING ZONES:\n${zonesContext}` : 'No training zones configured'}
+${metricsContext ? `\nLATEST METRICS:\n${metricsContext}` : '\nNo metrics available'}
+${profileContext ? `\nTRAINING PROFILE (told by the athlete):\n${profileContext}` : ''}${questionnairePromptSection(questionnaireContext)}`,
+    };
+  }
+
+  /**
+   * Checks a session the model wrote and puts it in stored units. Throws on
+   * a structure the app cannot hold: callers retry with a new generation.
+   */
+  checkSession(
+    event: GeneratedTrainingSession,
+    context: Awaited<ReturnType<EventGenerationService['athleteContext']>>,
+  ): GeneratedTrainingSession {
+    if (event.workout) {
+      validateNoNestedRepeatBlocks(event.workout);
+      validateWorkoutZoneTargets(
+        event.workout,
+        context.zoneIdMap,
+        context.zones,
+      );
+      convertWorkoutPaceTargetsToMs(event.workout);
+      repsAsPoolLengths(event.workout, event.sport);
+    }
+    return {
+      ...event,
+      goalDuration: normalizeGoalDuration(event.goalDuration),
+    };
+  }
+
+  async generateTrainingEvent(
+    prompt: string,
+    athleteId: number,
+    userId: number,
+  ): Promise<GeneratedTrainingSession> {
+    const context = await this.athleteContext(athleteId, userId);
 
     const fullPrompt = `
 
 Generate a training event based on this request: ${prompt}
 
-ATHLETE CONTEXT:
-${zonesContext ? `TRAINING ZONES:\n${zonesContext}` : 'No training zones configured'}
-${metricsContext ? `\nLATEST METRICS:\n${metricsContext}` : '\nNo metrics available'}
-${profileContext ? `\nTRAINING PROFILE (told by the athlete):\n${profileContext}` : ''}${questionnairePromptSection(questionnaireContext)}
+${context.text}
 
 CRITICAL REQUIREMENTS:
 - Return a complete training event with workout structure
@@ -86,8 +123,6 @@ CRITICAL REQUIREMENTS:
 - Return session content only; the server assigns startDate and endDate from the calendar day
 
 ${buildWorkoutTargetsInstructions()}`;
-
-    const zoneIdMap = createZoneIdMap(zones);
 
     // Resolved once: a missing key fails fast, before any retry
     const model = await this.aiModelResolver.resolveForUser(
@@ -105,17 +140,7 @@ ${buildWorkoutTargetsInstructions()}`;
       );
 
       // Invalid structures are retried with a new generation
-      if (event.workout) {
-        validateNoNestedRepeatBlocks(event.workout);
-        validateWorkoutZoneTargets(event.workout, zoneIdMap, zones);
-        convertWorkoutPaceTargetsToMs(event.workout);
-        repsAsPoolLengths(event.workout, event.sport);
-      }
-
-      return {
-        ...event,
-        goalDuration: normalizeGoalDuration(event.goalDuration),
-      };
+      return this.checkSession(event, context);
     });
   }
 }

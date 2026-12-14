@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { ChoiceChip } from '@/components/ui/choice-chip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { m } from '@/paraglide/messages';
 import { TOOL_LABELS } from '@/utils/coach-tool';
 import { sportTypeLabelMap } from '@/utils/label-map/core/sport-type.label-map';
@@ -17,6 +18,7 @@ import {
   COACH_TEAM_SIZES,
   CoachCurrentTool,
   CoachTeamSize,
+  MAX_BULK_INVITATIONS,
   ONBOARDING_SPORTS,
   SPORT_TYPE,
   TARGET_RACE_DISTANCES,
@@ -24,6 +26,7 @@ import {
   TrainingGoal,
   WEEKLY_TRAINING_HOURS,
   WeeklyTrainingHours,
+  parseEmailList,
 } from '@openathlete/shared';
 
 import {
@@ -359,6 +362,65 @@ export function EmailListInput({
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** A whole list at once, pasted from a spreadsheet or an email */
+export function EmailPasteInput({
+  id,
+  emails,
+  onChange,
+}: {
+  id: string;
+  emails: string[];
+  onChange: (emails: string[]) => void;
+}) {
+  const [text, setText] = useState(emails.join('\n'));
+  const { valid, invalid } = parseEmailList(text);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>{m.invite_athletes_emails_label()}</Label>
+      <p className="text-muted-foreground text-sm">
+        {m.invite_athletes_emails_hint()}
+      </p>
+      <Textarea
+        id={id}
+        rows={6}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder={m.invite_athletes_emails_placeholder()}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange(
+            parseEmailList(event.target.value).valid.slice(
+              0,
+              MAX_BULK_INVITATIONS,
+            ),
+          );
+        }}
+        className="max-h-[40vh] min-h-32 text-base md:text-sm"
+      />
+      {text.trim() !== '' && (
+        <div className="flex flex-col gap-1 text-sm" aria-live="polite">
+          <p className="font-medium">
+            {m.invite_athletes_valid_count({ count: valid.length })}
+          </p>
+          {valid.length > MAX_BULK_INVITATIONS && (
+            <p className="text-destructive">
+              {m.invite_athletes_too_many({ max: MAX_BULK_INVITATIONS })}
+            </p>
+          )}
+          {invalid.length > 0 && (
+            <p className="text-destructive break-all">
+              {m.invite_athletes_invalid({ emails: invalid.join(', ') })}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

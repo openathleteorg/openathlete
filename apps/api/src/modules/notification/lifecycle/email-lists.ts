@@ -35,6 +35,10 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   COACH_START: 'tips',
   COACH_INVITE: 'tips',
   COACH_QUESTION: 'tips',
+  // About the subscription they pay for
+  PAYMENT_FAILED: null,
+  // Commercial: only to those who asked for news
+  CHECKOUT_RECOVERY: 'news',
 };
 
 /** Why the person gets the emails of a list, at their foot */
@@ -100,6 +104,17 @@ export const LIST_REASONS: Record<EmailList, Record<EmailLanguage, string>> = {
     DE: 'Du erhältst diese Übersicht montags, weil du Athleten auf OpenAthlete betreust.',
     PL: 'Dostajesz to podsumowanie w poniedziałki, bo trenujesz zawodników w OpenAthlete.',
     NL: 'Je ontvangt dit overzicht op maandag omdat je atleten coacht op OpenAthlete.',
+  },
+  invitation: {
+    FR: 'Vous recevez ce rappel parce qu’un coach vous a invité sur OpenAthlete.',
+    EN: 'You get this reminder because a coach invited you to OpenAthlete.',
+    IT: 'Ricevi questo promemoria perché un coach ti ha invitato su OpenAthlete.',
+    ES: 'Recibes este recordatorio porque un entrenador te ha invitado a OpenAthlete.',
+    PT_BR:
+      'Você recebe este lembrete porque um treinador convidou você para o OpenAthlete.',
+    DE: 'Du erhältst diese Erinnerung, weil dich ein Coach zu OpenAthlete eingeladen hat.',
+    PL: 'Dostajesz to przypomnienie, bo trener zaprosił Cię do OpenAthlete.',
+    NL: 'Je ontvangt deze herinnering omdat een coach je heeft uitgenodigd voor OpenAthlete.',
   },
 };
 

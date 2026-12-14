@@ -9,6 +9,7 @@ import { useState } from 'react';
 
 import { ActivityEvent } from '@openathlete/shared';
 
+import { CompareActivityButton } from '../activity-analysis/compare-activity-button';
 import { ActivityFeedbackOverlay } from '../activity-feedback/activity-feedback-overlay';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ActivityDownloadButtons } from './activity-download-buttons';
@@ -56,9 +57,9 @@ export function ActivityDetails({ event }: P) {
 
       {!(isMyActivity && feedbackMode) && (
         <Tabs defaultValue="overview" className="flex flex-col gap-4">
-          {/* The track's download sits here, not in the title: both the
-            calendar dialog and the activity page show these details */}
-          <div className="flex items-center justify-between gap-2 empty:hidden">
+          {/* Comparing and the track's download sit here, not in the title:
+            both the calendar dialog and the activity page show these details */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             {hasConditions && (
               <TabsList>
                 <TabsTrigger value="overview">{m.overview()}</TabsTrigger>
@@ -67,10 +68,10 @@ export function ActivityDetails({ event }: P) {
                 </TabsTrigger>
               </TabsList>
             )}
-            <ActivityDownloadButtons
-              event={event}
-              className="ml-auto shrink-0"
-            />
+            <div className="ml-auto flex shrink-0 gap-2">
+              <CompareActivityButton event={event} />
+              <ActivityDownloadButtons event={event} />
+            </div>
           </div>
           <TabsContent value="overview">
             <ActivityDetailsOverviewTab

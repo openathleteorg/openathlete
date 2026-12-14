@@ -28,6 +28,7 @@ import { takeReturnTo } from '@/utils/return-to';
 import { cn } from '@/utils/shadcn';
 import {
   forgetSignupAttribution,
+  readInstallAttribution,
   readSignupAttribution,
 } from '@/utils/signup-attribution';
 import { takeSignupIntent } from '@/utils/signup-intent';
@@ -53,6 +54,7 @@ import {
   type OnboardingProgress,
   type OnboardingStep,
   coachStart,
+  hasTeam,
   isEmail,
   lastWeeksRange,
   nextStep,
@@ -64,6 +66,7 @@ import { RACE_DISTANCE_LABELS } from './onboarding-labels';
 import {
   CurrentToolStep,
   EmailListInput,
+  EmailPasteInput,
   GoalStep,
   HoursStep,
   InviteCoachStep,
@@ -231,7 +234,11 @@ export function OnboardingView() {
   useEffect(() => {
     if (pendingUserId === undefined) return;
     const attribution = readSignupAttribution();
-    if (attribution) recordSignupAttribution(attribution);
+    if (attribution) return recordSignupAttribution(attribution);
+    // The Android app has no link of its own: the one that led to its install
+    void readInstallAttribution().then(
+      (install) => install && recordSignupAttribution(install),
+    );
   }, [pendingUserId, recordSignupAttribution]);
 
   useEffect(() => {
@@ -529,12 +536,20 @@ export function OnboardingView() {
                 subtitle={m.onboarding_invite_athletes_subtitle()}
               />
               <CoachJoinLinkCard />
-              <EmailListInput
-                id="onboarding-athlete-emails"
-                label={m.onboarding_invite_athletes_emails()}
-                emails={answers.athleteEmails}
-                onChange={(athleteEmails) => update({ athleteEmails })}
-              />
+              {hasTeam(answers) ? (
+                <EmailPasteInput
+                  id="onboarding-athlete-emails"
+                  emails={answers.athleteEmails}
+                  onChange={(athleteEmails) => update({ athleteEmails })}
+                />
+              ) : (
+                <EmailListInput
+                  id="onboarding-athlete-emails"
+                  label={m.onboarding_invite_athletes_emails()}
+                  emails={answers.athleteEmails}
+                  onChange={(athleteEmails) => update({ athleteEmails })}
+                />
+              )}
             </>
           ),
           footer: (

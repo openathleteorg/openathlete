@@ -777,7 +777,9 @@ export class LifecycleEmailScheduler {
       // Their own schedules: Mondays (WeeklyEmailService), the Coach
       // trial's days and the coach tools preview's end
       // (CoachTrialScheduler) and the yearly renewals
-      // (CustomerNoticeScheduler)
+      // (CustomerNoticeScheduler), which also answers Stripe's webhook
+      case LifecycleEmailKind.PAYMENT_FAILED:
+      case LifecycleEmailKind.CHECKOUT_RECOVERY:
       case LifecycleEmailKind.SUPPORTER_RENEWAL_NOTICE:
       case LifecycleEmailKind.COACH_TRIAL_STARTED:
       case LifecycleEmailKind.COACH_TRIAL_ENDING:

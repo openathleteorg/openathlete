@@ -458,13 +458,29 @@ export class MigrationService {
       // The latest first: several imports of one user make one email
       orderBy: { migrationImportId: 'desc' },
     });
+    // Whoever imported something since has moved on: usually the same
+    // archive, sent twice
+    const done = await this.prisma.migrationImport.findMany({
+      where: {
+        userId: { in: rows.map((row) => row.userId) },
+        status: MigrationStatus.DONE,
+      },
+      select: { userId: true, migrationImportId: true },
+    });
+    const movedOn = (row: (typeof rows)[number]) =>
+      done.some(
+        (later) =>
+          later.userId === row.userId &&
+          later.migrationImportId > row.migrationImportId,
+      );
     const reminded = new Set<number>();
     for (const row of rows) {
       const claimed = await this.prisma.migrationImport.updateMany({
         where: { migrationImportId: row.migrationImportId, remindedAt: null },
         data: { remindedAt: now },
       });
-      if (claimed.count === 0 || reminded.has(row.userId)) continue;
+      if (claimed.count === 0 || reminded.has(row.userId) || movedOn(row))
+        continue;
       await this.notifyUser(row, 'waiting', this.teamEmail());
       reminded.add(row.userId);
     }

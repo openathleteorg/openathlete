@@ -66,6 +66,34 @@ export const FEATURE_TEXTS: Record<Feature, FeatureTexts> = {
     title: m.feature_coach_monitoring_view_title,
     body: m.feature_coach_monitoring_view_body,
   },
+  [Feature.AI_WEEKLY_REVIEW]: {
+    title: m.feature_ai_weekly_review_title,
+    body: m.feature_ai_weekly_review_body,
+  },
+  [Feature.AI_SESSION_EXPLANATION]: {
+    title: m.feature_ai_session_explanation_title,
+    body: m.feature_ai_session_explanation_body,
+  },
+  [Feature.AI_PLAN_IMPORT]: {
+    title: m.feature_ai_plan_import_title,
+    body: m.feature_ai_plan_import_body,
+  },
+  [Feature.AI_ATHLETE_DIGEST]: {
+    title: m.feature_ai_athlete_digest_title,
+    body: m.feature_ai_athlete_digest_body,
+  },
+  [Feature.AI_COACH_PLAN_PASTE]: {
+    title: m.feature_ai_coach_plan_paste_title,
+    body: m.feature_ai_coach_plan_paste_body,
+  },
+  [Feature.AI_REPLY_DRAFT]: {
+    title: m.feature_ai_reply_draft_title,
+    body: m.feature_ai_reply_draft_body,
+  },
+  [Feature.AI_NOTE_SUGGESTIONS]: {
+    title: m.feature_ai_note_suggestions_title,
+    body: m.feature_ai_note_suggestions_body,
+  },
 };
 
 /** Message key prefix of a feature, for the catalogue test */

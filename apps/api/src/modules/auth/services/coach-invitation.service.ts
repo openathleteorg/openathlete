@@ -323,10 +323,11 @@ export class CoachInvitationService {
       if (claimed.count !== 1) {
         throw new BadRequestException('Invalid or expired invitation token');
       }
-      await linkCoachAndAthlete(tx, {
-        athleteId: athlete.athleteId,
-        userId: coachUserId,
-      });
+      await linkCoachAndAthlete(
+        tx,
+        { athleteId: athlete.athleteId, userId: coachUserId },
+        'INVITED_BY_ATHLETE',
+      );
     });
     await this.reportLinked(coachUserId, athlete.athleteId);
   }
@@ -384,10 +385,11 @@ export class CoachInvitationService {
       if (claimed.count !== 1) {
         throw new BadRequestException('This invitation is no longer pending');
       }
-      await linkCoachAndAthlete(tx, {
-        athleteId: athlete.athleteId,
-        userId: coachUserId,
-      });
+      await linkCoachAndAthlete(
+        tx,
+        { athleteId: athlete.athleteId, userId: coachUserId },
+        'INVITED_BY_ATHLETE',
+      );
     });
     await this.reportLinked(coachUserId, athlete.athleteId);
   }

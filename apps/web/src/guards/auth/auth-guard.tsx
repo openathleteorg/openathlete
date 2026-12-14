@@ -43,7 +43,12 @@ export function AuthGuard({ children }: Props) {
         pathname !== getPath(['dashboard', 'onboarding'])
       ) {
         rememberReturnTo(`${pathname}${search}${hash}`);
+        // Nothing shows until the onboarding is the location: the page
+        // asked for has redirects of its own (the dashboard root opens the
+        // calendar), and the last one to land would win
+        setChecked(false);
         navigate(getPath(['dashboard', 'onboarding']));
+        return;
       }
       setChecked(true);
       return;
@@ -59,6 +64,11 @@ export function AuthGuard({ children }: Props) {
     check();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authenticated, user, isLoading]);
+
+  const atOnboarding = pathname === getPath(['dashboard', 'onboarding']);
+  useEffect(() => {
+    if (atOnboarding && authenticated && user) setChecked(true);
+  }, [atOnboarding, authenticated, user]);
 
   if (!checked) {
     return null;

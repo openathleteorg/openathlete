@@ -215,6 +215,9 @@ async function take(browser: Browser, tokens: Record<Who, Tokens>, ids: Ids, sho
   await page.goto(`${WEB}${path}`);
   await page.addStyleTag({ content: HIDE });
   await settle(page);
+  // The year review announces itself over the athlete's first page
+  const later = page.locator('[data-year-review-entry="announcement"] + button');
+  if (await later.isVisible()) await later.click();
   if (shot.prepare) {
     await shot.prepare(page, ids);
     await settle(page);
@@ -245,6 +248,24 @@ const scrollTo = (text: string | RegExp, offset = 24, which: 'first' | 'last' = 
 
 const calendarView = (view: 'Month' | 'Week' | 'Season') => async (page: Page) => {
   await page.getByRole('tab', { name: view }).click();
+};
+
+/** The left of the page, without the sidebar, at the 16:10 of a What's new image */
+const WHATS_NEW_CLIP = { x: 256, y: 0, width: 1184, height: 740 };
+
+/** A date on an image would go stale: the early access chip stays out */
+const hideEarlyAccess = async (page: Page) => {
+  await page.addStyleTag({ content: '[data-early-access] { display: none !important; }' });
+};
+
+/** Opens What's new from the user menu, or from its row of the Me tab */
+const openWhatsNew = async (page: Page) => {
+  const row = page.locator('[data-whats-new-open]');
+  if (!(await row.isVisible())) await page.locator('[data-sidebar="footer"] button').last().click();
+  await row.click();
+  await page.locator('[data-whats-new] img').first().waitFor();
+  // The sheet slides in on a phone
+  await page.waitForTimeout(600);
 };
 
 /** Opens a session from the calendar week. */
@@ -892,6 +913,31 @@ export const SHOTS: Shot[] = [
     path: '/dashboard/calendar',
     prepare: steps(openUpcoming('Strength: legs & core'), editOpenSession, scrollTo(/^Barbell full squat$/, 120)),
   },
+  // The What's new view (apps/web/src/components/whats-new): one shot per
+  // entry, cut to 16:10 for its image, then the view itself to check it
+  { name: 'whats-new-ai-athlete', who: 'athlete', path: '/dashboard/calendar?view=week', prepare: hideEarlyAccess, clip: WHATS_NEW_CLIP },
+  {
+    name: 'whats-new-ai-coach',
+    who: 'coach',
+    path: (ids) => `/dashboard/calendar/${ids.camilleAthleteId}?view=week`,
+    prepare: hideEarlyAccess,
+    clip: WHATS_NEW_CLIP,
+  },
+  { name: 'whats-new-migration', who: 'athlete', path: '/dashboard/migration', clip: WHATS_NEW_CLIP },
+  {
+    name: 'whats-new-year-review',
+    who: 'athlete',
+    path: '/dashboard/calendar',
+    // The story takes the whole screen, already 16:10
+    prepare: async (p) => {
+      await p.locator('[data-year-review-entry]').first().click();
+      await p.waitForTimeout(2500);
+    },
+    reducedMotion: true,
+  },
+  { name: 'whats-new-view', who: 'athlete', path: '/dashboard/calendar', prepare: openWhatsNew },
+  { name: 'whats-new-view-coach', who: 'coach', path: '/dashboard/coach', prepare: openWhatsNew },
+  { name: 'mobile-whats-new-view', who: 'athlete', device: 'mobile', path: '/dashboard/profile', prepare: openWhatsNew },
 ];
 
 async function main() {

@@ -25,6 +25,7 @@ import {
   supporterIntervalName,
   supporterPriceLabel,
   supporterTiers,
+  supporterYearlyPerMonthLabel,
   termsOfSaleUrl,
 } from '@/utils/supporter';
 import { useQuery } from '@tanstack/react-query';
@@ -40,6 +41,7 @@ import {
   SubscriptionPlan,
 } from '@openathlete/shared';
 
+import { LabSampleChart } from '../statistics/lab-sample-chart';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
@@ -209,11 +211,16 @@ function GiveMore({
 }
 
 /**
- * Why Supporter exists, then what it unlocks: the hosted AI first. A
- * feature's paywall has said why already, in its own title: the list only.
+ * Why Supporter exists, then what it unlocks: the Lab, the one perk that
+ * sells, with a glimpse of its charts, and the hosted AI; the rest after.
+ * A feature's paywall has said why already, in its own title: the list only.
  */
 function SupporterPerks({ intro = true }: { intro?: boolean }) {
-  const perks = [m.supporter_perk_ai(), m.supporter_perk_more()];
+  const perks = [
+    m.supporter_perk_lab(),
+    m.supporter_perk_ai(),
+    m.supporter_perk_more(),
+  ];
   return (
     <div className="space-y-3">
       {intro && (
@@ -221,6 +228,18 @@ function SupporterPerks({ intro = true }: { intro?: boolean }) {
           {m.supporter_offer_intro()}
         </p>
       )}
+      {/* Made-up curves, as in the Lab's own locked preview */}
+      <div
+        aria-hidden
+        data-lab-glimpse
+        className="grid grid-cols-2 gap-2 select-none"
+      >
+        {([0, 1] as const).map((variant) => (
+          <div key={variant} className="rounded-md border px-2 [&>svg]:h-16">
+            <LabSampleChart variant={variant} />
+          </div>
+        ))}
+      </div>
       <ul className="space-y-2">
         {perks.map((perk) => (
           <li key={perk} className="flex items-start gap-2 text-sm">
@@ -261,6 +280,13 @@ function StripeSupporterOffer({
     sameTierIn(amountCents, interval, option);
   // A single payment for a fixed time: one amount, and nothing to cancel
   const once = interval === BillingInterval.ONCE;
+  // Yearly reads as its monthly cost, next to the monthly price; what is
+  // billed is always said with it
+  const yearly = supporterYearlyPerMonthLabel(tierIn(BillingInterval.YEAR));
+  const yearlyPrice = m.supporter_price_billed({
+    monthly: yearly.perMonth,
+    yearly: yearly.billed,
+  });
 
   const subscribe = async () => {
     posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
@@ -322,13 +348,8 @@ function StripeSupporterOffer({
           options={[
             {
               interval: BillingInterval.YEAR,
-              price: supporterPriceLabel(
-                BillingInterval.YEAR,
-                tierIn(BillingInterval.YEAR),
-              ),
-              hint: m.supporter_yearly_hint({
-                cents: Math.round(tierIn(BillingInterval.YEAR) / 365),
-              }),
+              price: yearly.perMonth,
+              hint: m.supporter_yearly_hint({ price: yearly.billed }),
             },
             {
               interval: BillingInterval.MONTH,
@@ -411,15 +432,19 @@ function StripeSupporterOffer({
             </a>
           </>
         )}
+        {/* The yearly label is long: it wraps on a phone, never widens it */}
         <Button
-          className="h-11 w-full"
+          className="h-auto min-h-11 w-full whitespace-normal"
           onClick={subscribe}
           disabled={createCheckout.isPending}
         >
           {createCheckout.isPending
             ? m.loading()
             : m.supporter_cta_price({
-                price: supporterPriceLabel(interval, amountCents),
+                price:
+                  interval === BillingInterval.YEAR
+                    ? yearlyPrice
+                    : supporterPriceLabel(interval, amountCents),
               })}
         </Button>
         {termsAtCheckout && (

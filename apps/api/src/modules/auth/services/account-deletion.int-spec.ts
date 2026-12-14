@@ -145,6 +145,7 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       ai_credential: 1,
       ai_model_preference: 1,
       ai_custom_instruction: 1,
+      ai_insight: 1,
       oauth_client: 1,
       mcp_grant: 1,
       mcp_token: 1,

@@ -22,6 +22,7 @@ interface Sent {
   subject: string;
   text: string;
   kind: string;
+  headers?: Record<string, string>;
 }
 
 describe('Notices owed to paying customers (PostgreSQL)', () => {
@@ -54,9 +55,11 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
       { isEnabled: () => true, send } as never,
       {
         get: (key: string) =>
-          ({ APP_URL: 'https://app.example/', EMAIL_SIGNATURE: 'Tristan' })[
-            key
-          ],
+          ({
+            APP_URL: 'https://app.example/',
+            EMAIL_SIGNATURE: 'Tristan',
+            JWT_SECRET_KEY: 'integration-secret',
+          })[key],
       } as never,
       new SubscriptionService(prisma, billing as never),
       billing as never,
@@ -314,6 +317,111 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
     it('goes out late when it was missed, until the renewal', async () => {
       await customer({ currentPeriodEnd: inDays(8) });
       expect(await job.sendRenewalNotices(NOW)).toBe(1);
+    });
+  });
+
+  describe('a renewal Stripe could not charge', () => {
+    const failed = (userId: number, invoiceId = 'in_1') => ({
+      payload: { userId, invoiceId },
+    });
+
+    it('is told once per invoice, whatever Stripe retries', async () => {
+      const user = await customer({ status: 'past_due' });
+
+      expect(await job.onPaymentFailed(failed(user.userId), NOW)).toBe(true);
+      expect(await job.onPaymentFailed(failed(user.userId), inDays(3))).toBe(
+        false,
+      );
+
+      const [email] = sent();
+      expect(sent()).toHaveLength(1);
+      expect(email.to).toBe(user.email);
+      expect(email.kind).toBe('lifecycle_PAYMENT_FAILED');
+      expect(email.subject).toBe("votre paiement n'est pas passé");
+      expect(email.text).toContain(
+        'https://app.example/dashboard/settings?tab=subscription',
+      );
+      // A service email: nothing to unsubscribe from
+      expect(email.headers).toBeUndefined();
+      expect(await kindsOf(user.userId)).toEqual(['PAYMENT_FAILED:in_1']);
+    });
+
+    it('is told again for the next invoice', async () => {
+      const user = await customer({ status: 'past_due' });
+      await job.onPaymentFailed(failed(user.userId), NOW);
+
+      expect(
+        await job.onPaymentFailed(failed(user.userId, 'in_2'), inDays(31)),
+      ).toBe(true);
+    });
+  });
+
+  describe('a payment page left unpaid', () => {
+    const URL = 'https://buy.stripe.com/r/abc';
+    const left = (userId: number) => ({
+      payload: { userId, recoveryUrl: URL },
+    });
+    const visitor = async (consent: boolean) =>
+      prisma.user.create({
+        data: {
+          email: `visitor-${++seq}@example.com`,
+          password: 'x',
+          firstName: 'Lou',
+          lastName: 'B',
+          emailNewsConsentAt: consent ? inDays(-10) : null,
+        },
+      });
+
+    it('is recalled to who asked for news, with Stripe’s link and a way out', async () => {
+      const user = await visitor(true);
+
+      expect(await job.onCheckoutRecoverable(left(user.userId), NOW)).toBe(
+        true,
+      );
+
+      const [email] = sent();
+      expect(email.kind).toBe('lifecycle_CHECKOUT_RECOVERY');
+      // The link as Stripe gave it, without tracking parameters
+      expect(email.text).toContain(`${URL}\n`);
+      expect(email.text).toContain('/emails/unsubscribe?token=');
+      expect(email.headers?.['List-Unsubscribe']).toContain(
+        '/emails/unsubscribe?token=',
+      );
+      expect(await kindsOf(user.userId)).toEqual(['CHECKOUT_RECOVERY:2027-09']);
+    });
+
+    it('is never recalled without that consent', async () => {
+      const user = await visitor(false);
+
+      expect(await job.onCheckoutRecoverable(left(user.userId), NOW)).toBe(
+        false,
+      );
+      expect(send).not.toHaveBeenCalled();
+      expect(await kindsOf(user.userId)).toEqual([]);
+    });
+
+    it('is recalled once a month at most', async () => {
+      const user = await visitor(true);
+      await job.onCheckoutRecoverable(left(user.userId), NOW);
+
+      expect(
+        await job.onCheckoutRecoverable(left(user.userId), inDays(2)),
+      ).toBe(false);
+      expect(
+        await job.onCheckoutRecoverable(left(user.userId), inDays(30)),
+      ).toBe(true);
+    });
+
+    it('is not recalled to who paid since', async () => {
+      const user = await customer({});
+      await prisma.user.update({
+        where: { userId: user.userId },
+        data: { emailNewsConsentAt: NOW },
+      });
+
+      expect(await job.onCheckoutRecoverable(left(user.userId), NOW)).toBe(
+        false,
+      );
     });
   });
 

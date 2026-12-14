@@ -5,6 +5,8 @@ import {
   useTrainingLoadMetrics,
 } from '@/api/training-load';
 import { TrainingLoadCalculationType } from '@/api/training-load/training-load.api';
+import { AthleteDigestCard } from '@/components/ai-insight/athlete-digest-card';
+import { WeeklyReviewCard } from '@/components/ai-insight/weekly-review-card';
 import { CompetitionPriorityBadge } from '@/components/calendar/competition-priority-badge';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import {
@@ -184,6 +186,16 @@ export function AthleteDashboardHeader({
           className="mx-4 mb-4 md:mx-0"
           text={formInsight[getFormStatus(form)]({ form: formatForm(form) })}
         />
+      )}
+      {asCoach ? (
+        athleteId !== undefined && (
+          <AthleteDigestCard
+            athleteId={athleteId}
+            className="mx-4 mb-4 md:mx-0"
+          />
+        )
+      ) : (
+        <WeeklyReviewCard className="mx-4 mb-4 md:mx-0" />
       )}
       <Card className="mx-4 mb-6 md:mx-0">
         <CardContent>

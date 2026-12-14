@@ -7,6 +7,7 @@ const EMAIL_LISTS = [
   'questionnaires',
   'weekly',
   'coach_weekly',
+  'invitation',
 ] as const;
 export type EmailList = (typeof EMAIL_LISTS)[number];
 

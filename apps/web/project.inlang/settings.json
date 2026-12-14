@@ -9,7 +9,8 @@
     "pt-BR",
     "de",
     "pl",
-    "nl"
+    "nl",
+    "ja"
   ],
   "modules": [
     "https://cdn.jsdelivr.net/npm/@inlang/plugin-message-format@4.4.4/dist/index.js",

@@ -92,3 +92,16 @@ test('fits the screen without horizontal scrolling', async ({ page }) => {
     expect(overflows, name).toBe(false);
   }
 });
+
+test("what's new opens from the Me tab, full screen", async ({ page }) => {
+  await page.goto('/dashboard/profile');
+
+  await page.locator('[data-whats-new-open]').tap();
+  const view = page.locator('[data-whats-new]');
+  await expect(view).toHaveAttribute('data-sheet', 'full');
+  await expect(view.locator('[data-whats-new-entry]').first()).toBeVisible();
+
+  await view.getByRole('button', { name: 'Close' }).tap();
+  // Read: the dot leaves the Me tab and its row
+  await expect(page.locator('[data-whats-new-dot]')).toHaveCount(0);
+});

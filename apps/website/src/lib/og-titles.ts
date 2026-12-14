@@ -40,6 +40,7 @@ const TITLES: Record<string, Candidates> = {
     'coachespage_seo_title',
   ],
   '/clubs': ['clubspage_hero_title', 'clubspage_seo_title'],
+  '/organisations': ['orgpage_hero_title', 'orgpage_seo_title'],
   '/world': [
     ['worldpage_hero_title_a', 'worldpage_hero_title_b'],
     'worldpage_seo_title',

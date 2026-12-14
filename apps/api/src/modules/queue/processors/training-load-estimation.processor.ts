@@ -135,8 +135,19 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
         },
       });
 
+      // Deleted since the save that queued this job: a retry would not find
+      // it either, and there is nobody left to tell that it failed
       if (!event?.training || !event.athlete) {
-        throw new Error(`Event ${eventId} or training data not found`);
+        this.logger.log(
+          `Event ${eventId} is gone: no training load to estimate`,
+        );
+        return {
+          success: true,
+          eventId,
+          eventTrainingId,
+          trimp: null,
+          method: null,
+        };
       }
 
       const profile = getHeartRateProfile(

@@ -48,6 +48,7 @@ test('a coach with a team asks the team to move it with them', async ({
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   expect((await sent).status()).toBe(204);
 
+  await page.getByRole('button', { name: 'Later' }).click();
   await page.getByRole('button', { name: 'Reddit' }).click();
   await expect(
     page.getByRole('heading', { name: 'Your coach space is ready' }),

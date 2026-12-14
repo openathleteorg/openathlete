@@ -1,4 +1,4 @@
-import { APP_URL } from '@/config';
+import { APP_STORE_PROVIDER_TOKEN, APP_URL } from '@/config';
 import { getConsent } from '@/utils/analytics';
 
 import {
@@ -8,6 +8,7 @@ import {
   externalReferrerHost,
   readUtm,
   signupAttributionSchema,
+  storeLink,
 } from '@openathlete/shared';
 
 /**
@@ -90,4 +91,22 @@ export function attributedAppLink(href: string): string | null {
   });
   for (const [name, value] of params) url.searchParams.set(name, value);
   return url.toString();
+}
+
+/**
+ * The App Store or Google Play link with the visit's attribution, or null
+ * for another link. A visit without a campaign counts as the website's, as
+ * its links into the app do (lib/links.ts).
+ */
+export function attributedStoreLink(href: string): string | null {
+  return storeLink(
+    href,
+    {
+      utmSource: 'website',
+      utmMedium: 'cta',
+      ...landing,
+      sitePage: window.location.pathname,
+    },
+    APP_STORE_PROVIDER_TOKEN,
+  );
 }

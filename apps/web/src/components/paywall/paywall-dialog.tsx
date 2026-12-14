@@ -33,7 +33,8 @@ import {
 import { CoachOffer } from './coach-offer';
 import { SupporterOffer } from './supporter-offer';
 
-type PaywallReason = 'ai-feature' | 'athlete-limit' | 'feature';
+// 'support': the offer for its own sake, opened from a campaign banner
+type PaywallReason = 'ai-feature' | 'athlete-limit' | 'feature' | 'support';
 
 interface PaywallDialogProps {
   open: boolean;
@@ -49,6 +50,7 @@ const REASON_EVENT: Record<PaywallReason, string> = {
   'ai-feature': 'ai_feature',
   'athlete-limit': 'athlete_limit',
   feature: 'feature',
+  support: 'support',
 };
 
 /**
@@ -87,7 +89,7 @@ export function PaywallDialog({
       source: analyticsSource,
     });
     // Kept for the AI funnels built on it
-    if (reason !== 'feature') {
+    if (reason !== 'feature' && reason !== 'support') {
       posthog?.capture(AnalyticsEvent.ai_paywall_viewed, {
         reason: REASON_EVENT[reason],
         source: analyticsSource,
@@ -137,6 +139,11 @@ export function PaywallDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         {featureKey ? (
           <FeatureHeader feature={featureKey} />
+        ) : reason === 'support' ? (
+          // The offer carries its own heading and says why
+          <DialogHeader className="sr-only">
+            <DialogTitle>{m.supporter_cta()}</DialogTitle>
+          </DialogHeader>
         ) : (
           <DialogHeader>
             <div className="mb-2 flex items-center gap-3">
@@ -163,7 +170,9 @@ export function PaywallDialog({
           </DialogHeader>
         )}
 
-        {featureKey && !forCoach && <SupporterGoal />}
+        {(reason === 'support' || (featureKey && !forCoach)) && (
+          <SupporterGoal />
+        )}
 
         {forCoach ? (
           <>

@@ -26,6 +26,7 @@ import { maskEmail } from 'src/common/utils/mask-email';
 import { SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { linkCoachAndAthlete } from 'src/modules/club/club-access';
+import { invitationExpired } from 'src/modules/notification/lifecycle/invitation-reminder';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
 
@@ -188,13 +189,7 @@ export class AthleteInvitationService {
     });
 
     if (existingInvitation) {
-      // Check if invitation is still valid (7 days)
-      const now = new Date();
-      const invitationDate = new Date(existingInvitation.createdAt);
-      const diff = now.getTime() - invitationDate.getTime();
-      const sevenDays = 60 * 60 * 24 * 7 * 1000;
-
-      if (diff < sevenDays) {
+      if (!invitationExpired(existingInvitation, new Date())) {
         throw new InvitationConflictException(
           'An invitation has already been sent to this email',
           INVITE_ATHLETE_RESULT.ALREADY_INVITED,
@@ -217,6 +212,8 @@ export class AthleteInvitationService {
         token,
         userId: coachUserId,
         // status is null = auto-accept on account creation
+        // Inviting again sends the invitation, not reminders they stopped
+        remindersStoppedAt: existingInvitation?.remindersStoppedAt,
       },
     });
 
@@ -309,13 +306,8 @@ export class AthleteInvitationService {
       return null;
     }
 
-    // Check if invitation is still valid (7 days)
-    const now = new Date();
-    const invitationDate = new Date(invitation.createdAt);
-    const diff = now.getTime() - invitationDate.getTime();
-    const sevenDays = 60 * 60 * 24 * 7 * 1000;
-
-    if (diff > sevenDays) {
+    // Valid 7 days from its last email, the invitation or a reminder
+    if (invitationExpired(invitation, new Date())) {
       await this.prisma.athleteInvitation.delete({
         where: {
           athleteInvitationId: invitation.athleteInvitationId,
@@ -358,10 +350,11 @@ export class AthleteInvitationService {
       if (claimed.count !== 1) {
         throw new BadRequestException('Invalid or expired invitation token');
       }
-      await linkCoachAndAthlete(tx, {
-        athleteId: athlete.athleteId,
-        userId: invitation.userId,
-      });
+      await linkCoachAndAthlete(
+        tx,
+        { athleteId: athlete.athleteId, userId: invitation.userId },
+        'INVITED_BY_COACH',
+      );
     });
     await this.reportLinked(invitation.userId, athlete.athleteId);
   }
@@ -411,10 +404,11 @@ export class AthleteInvitationService {
       if (claimed.count !== 1) {
         throw new BadRequestException('This invitation is no longer pending');
       }
-      await linkCoachAndAthlete(tx, {
-        athleteId: athlete.athleteId,
-        userId: invitation.userId,
-      });
+      await linkCoachAndAthlete(
+        tx,
+        { athleteId: athlete.athleteId, userId: invitation.userId },
+        'INVITED_BY_COACH',
+      );
     });
     await this.reportLinked(invitation.userId, athlete.athleteId);
   }

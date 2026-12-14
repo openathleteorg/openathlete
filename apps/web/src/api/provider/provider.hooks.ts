@@ -41,9 +41,12 @@ export const useSetOAuthTokenMutation = (
     ...opt,
     mutationFn: ProviderAPI.setOAuthToken,
     onSuccess: (data, variables, onMutateResult, context) => {
+      // Reset, not invalidate: in the native apps the list is cached and
+      // unmounted during the callback, and refetchOnMount is off, so the
+      // page the user returns to would show the list from before
+      void queryClient.resetQueries({ queryKey: [providerKeys.getConnected] });
       if (opt?.onSuccess)
         opt.onSuccess(data, variables, onMutateResult, context);
-      queryClient.invalidateQueries({ queryKey: [providerKeys.getConnected] });
     },
   });
 };

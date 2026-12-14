@@ -13,8 +13,11 @@ import {
 import Link from 'next/link';
 
 import {
+  ORGANISATION_BRAND_INCLUDED_FROM,
   ORGANISATION_COMMITMENT_MONTHS,
+  ORGANISATION_EXTRAS,
   ORGANISATION_FLEXIBLE_MARKUP,
+  ORGANISATION_PILOT,
   ORGANISATION_TIERS,
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
@@ -42,6 +45,14 @@ function organisationVars(locale: SupportedLocale) {
     markup: new Intl.NumberFormat(intl, { style: 'percent' }).format(
       ORGANISATION_FLEXIBLE_MARKUP - 1,
     ),
+    extras: {
+      brandSetup: euros(ORGANISATION_EXTRAS.brandSetup.eur),
+      brandMonthly: euros(ORGANISATION_EXTRAS.brandMonthly.eur),
+      includedFrom: count.format(ORGANISATION_BRAND_INCLUDED_FROM),
+      customFrom: euros(ORGANISATION_EXTRAS.customWorkFrom.eur),
+      pilotDays: String(ORGANISATION_PILOT.days),
+      pilotCoaches: String(ORGANISATION_PILOT.coaches),
+    },
     tiers: ORGANISATION_TIERS.map(({ maxAthletes, prices }) => ({
       athletes: count.format(maxAthletes),
       month: euros(prices.eur.monthly),
@@ -131,6 +142,7 @@ export default async function TermsOfSalePage({ params }: Props) {
                     </li>
                   ))}
                 </ul>
+                <p>{m.terms_price_organisation_extras(organisation.extras)}</p>
                 <p>{m.terms_price_organisation_vat()}</p>
               </>
             ),

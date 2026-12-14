@@ -141,6 +141,7 @@ model User {
   aiModelPreferences        AiModelPreference[]
   aiCustomInstructions      AiCustomInstruction[]
   aiUsage                   AiUsage[]
+  aiInsights                AiInsight[]
   eventTemplateFolder       EventTemplateFolder[]
   athleteInvitations        AthleteInvitation[]
   coachInvitationsSent      CoachInvitation[]            @relation("CoachInvitationsSent")
