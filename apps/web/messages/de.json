@@ -882,6 +882,7 @@
   "restore_equipment": "Reaktivieren",
   "retired_equipment": "Ausgemusterte Ausrüstung",
   "retired_equipment_description": "Bleibt mit ihrem Verlauf erhalten und wird neuen Aktivitäten nicht mehr automatisch zugeordnet.",
+  "equipment_update_failed": "Die Ausrüstung konnte nicht aktualisiert werden. Versuch es noch einmal.",
   "total_distance": "Gesamtdistanz",
   "athletes_tab_description": "Verwalte die Athleten, die du coachst, und verschicke neue Einladungen.",
   "coaches_tab_description": "Sieh dir die Coaches an, mit denen du arbeitest, und lade neue ein.",

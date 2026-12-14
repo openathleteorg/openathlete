@@ -881,6 +881,7 @@
   "restore_equipment": "Remettre en service",
   "retired_equipment": "Équipement retiré",
   "retired_equipment_description": "Conservé avec son historique, il n'est plus associé automatiquement aux nouvelles activités.",
+  "equipment_update_failed": "Impossible de modifier cet équipement. Veuillez réessayer.",
   "no_equipment": "Aucun équipement",
   "total_distance": "Distance totale",
   "athletes_tab_description": "Gérez les athlètes que vous accompagnez et envoyez de nouvelles invitations.",

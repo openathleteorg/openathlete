@@ -27,6 +27,7 @@ import {
   Trash,
 } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { EQUIPMENT_TYPE, Equipment, SPORT_TYPE } from '@openathlete/shared';
 
@@ -92,7 +93,10 @@ export function EquipmentTab() {
   };
 
   const setRetired = (item: Equipment, retired: boolean) =>
-    updateEquipment.mutate({ id: item.equipmentId, body: { retired } });
+    updateEquipment.mutate(
+      { id: item.equipmentId, body: { retired } },
+      { onError: () => toast.error(m.equipment_update_failed()) },
+    );
 
   const inUse = equipment.filter((item) => !item.retiredAt);
   const retired = equipment.filter((item) => item.retiredAt);

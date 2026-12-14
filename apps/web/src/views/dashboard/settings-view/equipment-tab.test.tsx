@@ -3,6 +3,7 @@ import { unitsFor } from '@/utils/units';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EQUIPMENT_TYPE, Equipment, SPORT_TYPE } from '@openathlete/shared';
@@ -20,6 +21,7 @@ vi.mock('@/hooks/use-units', () => ({ useUnits: () => unitsFor('METRIC') }));
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_, key) => () => String(key) }),
 }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,6 +113,13 @@ describe('Equipment settings', () => {
       { id: 2, body: { retired: false } },
       expect.anything(),
     );
+  });
+
+  it('says so when retiring fails', async () => {
+    api.updateEquipment.mockRejectedValue(new Error('synthetic failure'));
+    await render();
+    await click(button('retire_equipment Novablast')!);
+    expect(toast.error).toHaveBeenCalledWith('equipment_update_failed');
   });
 
   it('shows no retired section while nothing is retired', async () => {

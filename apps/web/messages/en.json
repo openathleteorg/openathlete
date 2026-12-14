@@ -862,6 +862,7 @@
   "restore_equipment": "Restore",
   "retired_equipment": "Retired equipment",
   "retired_equipment_description": "Kept with its history and never attached to new activities automatically.",
+  "equipment_update_failed": "Couldn't update this equipment. Try again.",
   "total_distance": "Total distance",
   "athletes_tab_description": "Manage the athletes you coach and send new invitations.",
   "coaches_tab_description": "Review the coaches you work with and invite new ones.",

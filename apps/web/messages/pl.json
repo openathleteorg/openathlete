@@ -882,6 +882,7 @@
   "restore_equipment": "Przywróć",
   "retired_equipment": "Wycofany sprzęt",
   "retired_equipment_description": "Zostaje z historią i nie jest już automatycznie przypisywany do nowych aktywności.",
+  "equipment_update_failed": "Nie udało się zaktualizować sprzętu. Spróbuj ponownie.",
   "total_distance": "Dystans łączny",
   "athletes_tab_description": "Zarządzaj zawodnikami, których trenujesz, i wysyłaj nowe zaproszenia.",
   "coaches_tab_description": "Przeglądaj trenerów, z którymi współpracujesz, i zapraszaj nowych.",
