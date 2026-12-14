@@ -68,6 +68,13 @@ describe('push notifications', () => {
       expect(validateAndDecodeToken(hex(fcm))).toBe(fcm);
     });
 
+    it('decodes the upper-case hex iOS sends, which also reads as base64', async () => {
+      const { validateAndDecodeToken } = await import('./push-notifications');
+      // "4C30" is base64 for a dash: read as base64, the token was dropped
+      const token = `L0${fcm}`;
+      expect(validateAndDecodeToken(hex(token).toUpperCase())).toBe(token);
+    });
+
     it('drops a device token that decodes to binary bytes', async () => {
       const { validateAndDecodeToken } = await import('./push-notifications');
       // 80 bytes of an APNs token, with a NUL and a dash once decoded
