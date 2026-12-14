@@ -2492,6 +2492,7 @@ describe('MCP tools (PostgreSQL)', () => {
           model,
         });
       expect(data<ZoneSet>(await apply('HR_MAX', 200)).zones[5]).toMatchObject({
+        name: 'Zone 6',
         min: 180,
         max: 200,
       });

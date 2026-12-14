@@ -181,7 +181,7 @@ function modelRanges(
     return {
       type: TRAINING_ZONE_TYPE.HEARTRATE,
       zones: DEFAULT_HEART_RATE_PERCENTAGES.map((range, index) => ({
-        name: `Zone ${index}`,
+        name: `Zone ${index + 1}`,
         ...percentageToHeartRate(range, value),
       })),
     };
