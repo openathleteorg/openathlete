@@ -13,6 +13,15 @@ const state = vi.hoisted(() => ({
   pending: false,
   query: vi.fn(),
   download: vi.fn(),
+  zones: [] as unknown[],
+  zoneQuery: vi.fn(),
+  zonesPending: false,
+}));
+vi.mock('@/api/training-zone', () => ({
+  useGetTrainingZones: (...args: unknown[]) => {
+    state.zoneQuery(...args);
+    return { data: state.zones, isPending: state.zonesPending };
+  },
 }));
 vi.mock('@/api/metric', () => ({
   useGetLatestMetricsQuery: (...args: unknown[]) => {
@@ -48,7 +57,7 @@ const event = {
   type: 'TRAINING',
   sport: 'VIRTUAL_RIDE',
   name: 'Recovery',
-  startDate: new Date(2026, 11, 6),
+  startDate: new Date('2026-12-06T12:00:00Z'),
   workout: {
     steps: [
       {
@@ -73,6 +82,8 @@ describe('ZWO session download', () => {
     state.native = false;
     state.metrics = undefined;
     state.pending = false;
+    state.zones = [];
+    state.zonesPending = false;
     vi.clearAllMocks();
   });
   afterEach(() => {
@@ -154,6 +165,41 @@ describe('ZWO session download', () => {
         ?.disabled,
     ).toBe(false);
     expect(state.query).toHaveBeenLastCalledWith(9, { enabled: true });
+  });
+  it('waits for the athlete zones and then enables a power-zone workout', () => {
+    const e = structuredClone(event);
+    if (e.type !== 'TRAINING') throw new Error('Expected a training fixture');
+    e.workout!.steps[0].targets[0] = {
+      ...e.workout!.steps[0].targets[0],
+      targetType: 'ZONE',
+      metricType: null,
+      targetValue: 36,
+    };
+    state.zonesPending = true;
+    state.metrics = { FTP_CYCLING: { value: 200 } };
+    render(e);
+    click('[data-workout-zwo-open]');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-workout-zwo-download]')
+        ?.disabled,
+    ).toBe(true);
+    state.zonesPending = false;
+    state.zones = [
+      {
+        trainingZoneId: 36,
+        type: 'POWER',
+        index: 0,
+        name: 'Recovery',
+        values: [{ min: 0, max: 100, sports: ['VIRTUAL_RIDE'] }],
+      },
+    ];
+    render(e);
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-workout-zwo-download]')
+        ?.disabled,
+    ).toBe(false);
+    expect(state.zoneQuery).toHaveBeenLastCalledWith(9, { enabled: true });
   });
   it('does not offer downloads or request metrics for native or non-cycling views', () => {
     state.native = true;

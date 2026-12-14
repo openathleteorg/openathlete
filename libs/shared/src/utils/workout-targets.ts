@@ -34,6 +34,16 @@ type StepWithTargets<T> = {
 export const zoneNameKey = (name: string) =>
   name.replace(/\s+/g, '').toLowerCase();
 
+/** Prefer bounds for this sport, then bounds explicitly applying to all sports. */
+export function zoneValueForSport<
+  T extends { sports?: readonly string[] | null },
+>(values: readonly T[], sport: string): T | undefined {
+  return (
+    values.find((value) => value.sports?.includes(sport)) ??
+    values.find((value) => !value.sports?.length)
+  );
+}
+
 /** Whether a zone has bounds for the sport; no sports listed means every sport */
 export function zoneAppliesTo(
   zone: Pick<ZoneCandidate, 'values'>,
