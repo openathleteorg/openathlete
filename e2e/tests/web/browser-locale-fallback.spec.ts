@@ -9,7 +9,7 @@ const anonymousProblems = (problems: string[]) =>
     (message) => message !== `HTTP 401 GET ${WEB_URL}/api/user/me`,
   );
 
-test.use({ locale: 'ja-JP', storageState: { cookies: [], origins: [] } });
+test.use({ locale: 'ko-KR', storageState: { cookies: [], origins: [] } });
 
 test('uses the configured instance fallback when the browser is unsupported', async ({
   page,
