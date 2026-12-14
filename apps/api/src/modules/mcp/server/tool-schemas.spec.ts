@@ -26,15 +26,19 @@ async function listTools(healthFree = false) {
   const ctx = { healthFree } as ToolContext;
   const deps = {} as ToolDeps;
   for (const register of [
-    // The factory leaves recorded-activity changes out of the health-free
-    // profile, while the ChatGPT plugin is in OpenAI's review
-    ...(healthFree ? [] : [registerActivityWriteTools]),
+    // The factory leaves recorded-activity changes and gear out of the
+    // health-free profile, while the ChatGPT plugin is in OpenAI's review
+    ...(healthFree
+      ? []
+      : [
+          registerActivityWriteTools,
+          registerEquipmentTools,
+          registerEquipmentWriteTools,
+        ]),
     registerAthleteTools,
     registerAthleteWriteTools,
     registerCalendarReadTools,
     registerCalendarWriteTools,
-    registerEquipmentTools,
-    registerEquipmentWriteTools,
     registerExerciseTools,
     registerLoadTools,
     registerCoachTools,
@@ -71,7 +75,7 @@ describe('MCP tool definitions', () => {
   it('point a health-free client at no tool it lacks', async () => {
     const tools = await listTools(true);
     expect(JSON.stringify(tools)).not.toMatch(
-      /get_messages|get_questionnaire_answers|delete_activity|update_activity|set_activity_equipment/,
+      /get_messages|get_questionnaire_answers|delete_activity|update_activity|set_activity_equipment|list_equipment|create_equipment|update_equipment/,
     );
   });
 

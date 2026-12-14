@@ -123,7 +123,9 @@ export class McpServerFactory {
       // filter removes reliably: the health-free profile goes without them
       if (!ctx.healthFree) registerQuestionnaireTools(server, ctx, this.deps);
       registerExerciseTools(server, ctx, this.deps);
-      registerEquipmentTools(server, ctx, this.deps);
+      // Gear stays out of the health-free profile while the ChatGPT plugin
+      // is in OpenAI's review, for the reason given for the write tools below
+      if (!ctx.healthFree) registerEquipmentTools(server, ctx, this.deps);
       registerCoachTools(server, ctx, this.deps);
     }
     if (ctx.can('write')) {
@@ -133,7 +135,7 @@ export class McpServerFactory {
       if (!ctx.healthFree) registerActivityWriteTools(server, ctx, this.deps);
       registerCalendarWriteTools(server, ctx, this.deps);
       registerAthleteWriteTools(server, ctx, this.deps);
-      registerEquipmentWriteTools(server, ctx, this.deps);
+      if (!ctx.healthFree) registerEquipmentWriteTools(server, ctx, this.deps);
       registerCoachWriteTools(server, ctx, this.deps);
     }
     registerPrompts(server, ctx.can('write'), ctx.healthFree);

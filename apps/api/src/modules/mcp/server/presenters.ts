@@ -169,8 +169,9 @@ export const calendarItemSchema = () =>
     rpe: optionalNumber().describe('Perceived effort, 1-10'),
     load: optionalNumber().describe('Training load of the activity (TRIMP)'),
     isRace: z.boolean().optional(),
+    // Health-free tools share this schema and lack list_equipment
     equipmentId: optionalNumber().describe(
-      'Gear used: shoes or bike of list_equipment',
+      'Id of the gear used: shoes or bike',
     ),
     source: z
       .string()

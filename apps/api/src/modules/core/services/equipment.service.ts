@@ -28,9 +28,8 @@ function retiredAtAfter(
 }
 
 /**
- * The athlete's equipment. Methods take an optional athleteId for callers
- * that already checked the user may work on that athlete (a coach through
- * MCP); without it they act on the user's own athlete.
+ * The user's own equipment. Every method acts on the user's athlete, never
+ * on a coached athlete's: gear stays the athlete's to manage.
  */
 @Injectable()
 export class EquipmentService {
@@ -39,9 +38,8 @@ export class EquipmentService {
   async createEquipment(
     user: AuthUser,
     dto: CreateEquipmentDto,
-    athleteId?: number,
   ): Promise<Equipment> {
-    const ownerId = await this.athleteIdOf(user, athleteId);
+    const ownerId = await this.ownAthleteId(user);
 
     if (dto.isDefault) {
       await this.prisma.equipment.updateMany({
@@ -77,9 +75,8 @@ export class EquipmentService {
     user: AuthUser,
     equipmentId: number,
     dto: UpdateEquipmentDto,
-    athleteId?: number,
   ): Promise<Equipment> {
-    const ownerId = await this.athleteIdOf(user, athleteId);
+    const ownerId = await this.ownAthleteId(user);
 
     const equipment = await this.prisma.equipment.findFirst({
       where: {
@@ -136,7 +133,7 @@ export class EquipmentService {
   }
 
   async deleteEquipment(user: AuthUser, equipmentId: number): Promise<void> {
-    const ownerId = await this.athleteIdOf(user);
+    const ownerId = await this.ownAthleteId(user);
 
     const equipment = await this.prisma.equipment.findFirst({
       where: {
@@ -156,11 +153,8 @@ export class EquipmentService {
     });
   }
 
-  async getMyEquipment(
-    user: AuthUser,
-    athleteId?: number,
-  ): Promise<Equipment[]> {
-    const ownerId = await this.athleteIdOf(user, athleteId);
+  async getMyEquipment(user: AuthUser): Promise<Equipment[]> {
+    const ownerId = await this.ownAthleteId(user);
 
     const equipment = await this.prisma.equipment.findMany({
       where: {
@@ -186,18 +180,19 @@ export class EquipmentService {
   }
 
   /**
-   * Distance (meters) and activity count of each piece of equipment over
-   * activities started between `start` and `end`, both included
+   * Distance (meters) and activity count of each piece of the user's
+   * equipment over activities started between `start` and `end`, both included
    */
   async usageBetween(
-    equipmentIds: number[],
+    user: AuthUser,
     start: Date,
     end: Date,
   ): Promise<EquipmentUsage[]> {
+    const ownerId = await this.ownAthleteId(user);
     const usage = await this.prisma.eventActivity.groupBy({
       by: ['equipmentId'],
       where: {
-        equipmentId: { in: equipmentIds },
+        equipment: { athleteId: ownerId },
         event: { startDate: { gte: start, lte: end } },
       },
       _sum: { distance: true },
@@ -214,7 +209,7 @@ export class EquipmentService {
     user: AuthUser,
     sport: SportType,
   ): Promise<Equipment | null> {
-    const ownerId = await this.athleteIdOf(user);
+    const ownerId = await this.ownAthleteId(user);
 
     return await this.prisma.equipment.findFirst({
       where: {
@@ -228,11 +223,7 @@ export class EquipmentService {
     });
   }
 
-  private async athleteIdOf(
-    user: AuthUser,
-    athleteId?: number,
-  ): Promise<number> {
-    if (athleteId) return athleteId;
+  private async ownAthleteId(user: AuthUser): Promise<number> {
     const athlete = await this.prisma.athlete.findFirst({
       where: {
         user: {

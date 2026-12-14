@@ -511,12 +511,17 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(await gearOf(eventId)).toBeNull();
     });
 
-    it('rejects invalid effort, inaccessible activities and gear from a different athlete', async () => {
-      const { call } = await connect(coach);
-      const { equipmentId } = await bike(call, 'Coach bike', {
-        athleteId: COACH_ATHLETE_ID,
+    it('rejects invalid effort, foreign activities and foreign gear', async () => {
+      const { call } = await connect(athlete);
+      const coachBike = await prisma.equipment.create({
+        data: {
+          name: 'Coach bike',
+          type: 'BIKE',
+          sports: ['CYCLING'],
+          athleteId: COACH_ATHLETE_ID,
+        },
       });
-      const { eventId } = await ride('coached', '2026-10-12T10:00:00Z');
+      const { eventId } = await ride('own', '2026-10-12T10:00:00Z');
       const foreign = await ride(
         'foreign',
         '2026-10-12T10:00:00Z',
@@ -527,7 +532,7 @@ describe('MCP tools (PostgreSQL)', () => {
       errorOf(
         await call('update_activity', {
           eventId,
-          equipmentId,
+          equipmentId: coachBike.equipmentId,
           name: 'Wrong bike',
         }),
       );
@@ -540,7 +545,40 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(await gearOf(eventId)).toBeNull();
       expect(
         data(await call('update_activity', { eventId, rpe: 7 })).activity,
-      ).toMatchObject({ name: 'coached', rpe: 7 });
+      ).toMatchObject({ name: 'own', rpe: 7 });
+    });
+
+    it("refuses a coach editing an athlete's recorded activity or its gear", async () => {
+      const { call } = await connect(coach);
+      const coachBike = await bike(call, 'Coach bike');
+      const { eventId } = await ride('coached', '2026-10-12T10:00:00Z');
+
+      // CASL lets a coach manage an athlete's events; recorded activities are
+      // the athlete's history, so the tools refuse the coach explicitly
+      expect(
+        errorOf(
+          await call('update_activity', {
+            eventId,
+            rpe: 7,
+            description: 'Edited by the coach',
+          }),
+        ),
+      ).toMatch(/not one of your own/);
+      const result = data<{ updated: number[]; failed: { eventId: number }[] }>(
+        await call('set_activity_equipment', {
+          equipmentId: coachBike.equipmentId,
+          eventIds: [eventId],
+        }),
+      );
+      expect(result).toMatchObject({ updated: [], failed: [{ eventId }] });
+      const stored = await prisma.eventActivity.findFirstOrThrow({
+        where: { eventId },
+      });
+      expect(stored).toMatchObject({
+        rpe: null,
+        description: '',
+        equipmentId: null,
+      });
     });
 
     it('gives the km of each bike over a period and in total', async () => {
@@ -680,30 +718,29 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(await gearOf(first.eventId)).toBeNull();
     });
 
-    it("lets a coach manage a coached athlete's gear", async () => {
+    it("keeps a coach to their own gear, never a coached athlete's", async () => {
+      await prisma.equipment.create({
+        data: {
+          name: 'Athlete shoes',
+          type: 'SHOE',
+          sports: ['RUNNING'],
+          athleteId: DELETED_ATHLETE_ID,
+        },
+      });
       const { call } = await connect(coach);
       const created = data<{ athleteId: number; equipment: Gear }>(
         await call('create_equipment', {
-          athleteId: DELETED_ATHLETE_ID,
           name: 'Race shoes',
           type: 'SHOE',
           sports: ['RUNNING'],
         }),
       );
-      expect(created.athleteId).toBe(DELETED_ATHLETE_ID);
-      const event = await ride('coached-ride', '2026-12-01T10:00:00.000Z');
-      data(
-        await call('set_activity_equipment', {
-          equipmentId: created.equipment.equipmentId,
-          eventIds: [event.eventId],
-        }),
+      expect(created.athleteId).toBe(COACH_ATHLETE_ID);
+      const listed = data<{ athleteId: number; equipment: Gear[] }>(
+        await call('list_equipment'),
       );
-      const listed = data<{ equipment: Gear[] }>(
-        await call('list_equipment', { athleteId: DELETED_ATHLETE_ID }),
-      );
-      expect(listed.equipment).toContainEqual(
-        expect.objectContaining({ name: 'Race shoes', totalKm: 30 }),
-      );
+      expect(listed.athleteId).toBe(COACH_ATHLETE_ID);
+      expect(listed.equipment.map((item) => item.name)).toEqual(['Race shoes']);
     });
 
     it("refuses a stranger's gear", async () => {
@@ -717,10 +754,8 @@ describe('MCP tools (PostgreSQL)', () => {
       });
       const { call } = await connect(athlete);
       expect(
-        errorOf(
-          await call('list_equipment', { athleteId: STRANGER_ATHLETE_ID }),
-        ),
-      ).toContain(`No access to athlete ${STRANGER_ATHLETE_ID}`);
+        data<{ equipment: Gear[] }>(await call('list_equipment')).equipment,
+      ).not.toContainEqual(expect.objectContaining({ name: 'Their bike' }));
       expect(
         errorOf(
           await call('update_equipment', {
@@ -748,19 +783,19 @@ describe('MCP tools (PostgreSQL)', () => {
     });
   });
 
-  it('keeps delete_activity away from the health-free client', async () => {
+  it('keeps activity edits and gear away from the health-free client', async () => {
     const { client } = await connect(athlete, ['read', 'write'], 'chatgpt');
     const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).not.toContain('delete_activity');
-    expect(names).not.toContain('update_activity');
-    expect(names).not.toContain('set_activity_equipment');
-    expect(names).toEqual(
-      expect.arrayContaining([
-        'list_equipment',
-        'create_equipment',
-        'update_equipment',
-      ]),
-    );
+    for (const name of [
+      'delete_activity',
+      'update_activity',
+      'set_activity_equipment',
+      'list_equipment',
+      'create_equipment',
+      'update_equipment',
+    ]) {
+      expect(names).not.toContain(name);
+    }
     expect(names).toContain('delete_sessions');
   });
 

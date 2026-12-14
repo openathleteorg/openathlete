@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { EQUIPMENT_TYPE, SPORT_TYPE } from '@openathlete/shared';
 
-import { ToolContext, ToolError, athleteIdInput, run } from '../context';
+import { ToolContext, ToolError, run } from '../context';
 import { localDate, localRange } from '../dates';
 import { equipmentItemSchema, toEquipmentItem } from '../presenters';
 import {
@@ -34,18 +34,18 @@ const sportsInput = () =>
     .min(1)
     .describe('Sports it is used for, e.g. ["RUNNING", "TRAIL_RUNNING"]');
 
-/** The athlete owning a piece of gear the user may work on, or a ToolError */
-async function ownerOf(ctx: ToolContext, deps: ToolDeps, equipmentId: number) {
-  const equipment = await deps.prisma.equipment.findUnique({
-    where: { equipmentId },
-    select: { athleteId: true },
-  });
-  if (!equipment || !ctx.athleteIds.includes(equipment.athleteId)) {
+/**
+ * The user's own athlete: gear is the athlete's to manage, so a coach works
+ * on their own gear here, never on a coached athlete's
+ */
+async function ownAthlete(ctx: ToolContext) {
+  const own = ctx.user.athlete?.athleteId;
+  if (!own) {
     throw new ToolError(
-      `Equipment ${equipmentId} not found: list_equipment lists the gear and its ids.`,
+      'Gear belongs to an athlete profile, and this account has none.',
     );
   }
-  return equipment.athleteId;
+  return ctx.athlete(own);
 }
 
 async function presentOne(
@@ -54,7 +54,7 @@ async function presentOne(
   athleteId: number,
   equipmentId: number,
 ) {
-  const all = await deps.equipment.getMyEquipment(ctx.user, athleteId);
+  const all = await deps.equipment.getMyEquipment(ctx.user);
   const equipment = all.find((item) => item.equipmentId === equipmentId)!;
   return { athleteId, equipment: toEquipmentItem(equipment) };
 }
@@ -65,9 +65,8 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
     'list_equipment',
     {
       title: 'List gear',
-      description: `The athlete's gear (shoes and bikes) with the total km of the activities it is attached to, whether it is the default for its sports (attached to new activities automatically) and whether it is retired. With from (and optionally to, today by default), also the km and number of activities of each piece of gear between those dates, e.g. the km per bike this year.${ctx.healthFree ? '' : ' set_activity_equipment attaches gear to recorded activities.'}`,
+      description: `Your own gear (shoes and bikes) with the total km of the activities it is attached to, whether it is the default for its sports (attached to new activities automatically) and whether it is retired. With from (and optionally to, today by default), also the km and number of activities of each piece of gear between those dates, e.g. the km per bike this year. A coach sees their own gear, not their athletes'. set_activity_equipment attaches gear to recorded activities.`,
       inputSchema: {
-        athleteId: athleteIdInput,
         from: localDate()
           .optional()
           .describe('First day of the period to count km over, YYYY-MM-DD'),
@@ -78,18 +77,15 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
       outputSchema: listOutput,
       annotations: READ_ONLY,
     },
-    ({ athleteId, from, to }) =>
+    ({ from, to }) =>
       run(listOutput, async () => {
-        const scope = await ctx.athlete(athleteId);
+        const scope = await ownAthlete(ctx);
         if (to && !from) {
           throw new ToolError(
             'Pass from with to: the first day of the period.',
           );
         }
-        const equipment = await deps.equipment.getMyEquipment(
-          ctx.user,
-          scope.athleteId,
-        );
+        const equipment = await deps.equipment.getMyEquipment(ctx.user);
         if (!from) {
           return {
             athleteId: scope.athleteId,
@@ -103,11 +99,7 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
           scope.timeZone,
           MAX_USAGE_DAYS,
         );
-        const usage = await deps.equipment.usageBetween(
-          equipment.map((item) => item.equipmentId),
-          start,
-          end,
-        );
+        const usage = await deps.equipment.usageBetween(ctx.user, start, end);
         return {
           athleteId: scope.athleteId,
           from,
@@ -137,9 +129,8 @@ export const registerEquipmentWriteTools: ToolRegistrar = (
     {
       title: 'Add gear',
       description:
-        'Adds a pair of shoes or a bike to the athlete. As the default for its sports, it is attached to their new activities automatically and replaces the previous default of those sports.',
+        "Adds a pair of shoes or a bike to your own gear; a coach cannot add gear to an athlete's. As the default for its sports, it is attached to their new activities automatically and replaces the previous default of those sports.",
       inputSchema: {
-        athleteId: athleteIdInput,
         name: z.string().min(1).max(100).describe('E.g. "Pegasus 41"'),
         type: z.nativeEnum(EQUIPMENT_TYPE),
         sports: sportsInput(),
@@ -153,14 +144,15 @@ export const registerEquipmentWriteTools: ToolRegistrar = (
       outputSchema: equipmentOutput,
       annotations: WRITE,
     },
-    ({ athleteId, name, type, sports, isDefault }) =>
+    ({ name, type, sports, isDefault }) =>
       run(equipmentOutput, async () => {
-        const scope = await ctx.athlete(athleteId);
-        const created = await deps.equipment.createEquipment(
-          ctx.user,
-          { name, type, sports, isDefault: isDefault ?? false },
-          scope.athleteId,
-        );
+        const scope = await ownAthlete(ctx);
+        const created = await deps.equipment.createEquipment(ctx.user, {
+          name,
+          type,
+          sports,
+          isDefault: isDefault ?? false,
+        });
         return presentOne(ctx, deps, scope.athleteId, created.equipmentId);
       }),
   );
@@ -171,7 +163,7 @@ export const registerEquipmentWriteTools: ToolRegistrar = (
     {
       title: 'Change gear',
       description:
-        'Renames a piece of gear, changes its sports, makes it the default for its sports (which replaces the previous default) or retires it. Retired gear keeps its activities and km but is never attached to new activities and stops being a default; retired: false, or making it the default, puts it back in use. Only the fields given change.',
+        'Renames a piece of your own gear, changes its sports, makes it the default for its sports (which replaces the previous default) or retires it. Retired gear keeps its activities and km but is never attached to new activities and stops being a default; retired: false, or making it the default, puts it back in use. Only the fields given change.',
       inputSchema: {
         equipmentId: z
           .number()
@@ -193,14 +185,9 @@ export const registerEquipmentWriteTools: ToolRegistrar = (
     },
     ({ equipmentId, ...changes }) =>
       run(equipmentOutput, async () => {
-        const athleteId = await ownerOf(ctx, deps, equipmentId);
-        await deps.equipment.updateEquipment(
-          ctx.user,
-          equipmentId,
-          changes,
-          athleteId,
-        );
-        return presentOne(ctx, deps, athleteId, equipmentId);
+        const scope = await ownAthlete(ctx);
+        await deps.equipment.updateEquipment(ctx.user, equipmentId, changes);
+        return presentOne(ctx, deps, scope.athleteId, equipmentId);
       }),
   );
 };

@@ -73,7 +73,7 @@ With **read** access:
 | `list_workout_templates`, `list_athletes` | Your workout library and those of the clubs you coach in; for coaches, the athletes they coach |
 | `get_athletes_overview` | For coaches: every athlete over the last 4 weeks, those who need attention first (compliance, last activity, form, unread messages, alerts) |
 | `get_coach_notes`, `get_messages` | Your private notes about an athlete; your messages and session comments with them |
-| `list_equipment` | Your bikes, shoes and other gear, with the km each one has done in total and, between two dates, its km and number of activities |
+| `list_equipment` | Your own bikes, shoes and other gear, with the km each one has done in total and, between two dates, its km and number of activities |
 
 With **write** access as well:
 
@@ -85,15 +85,17 @@ With **write** access as well:
 | `delete_sessions` | Deletes planned sessions only |
 | `create_period`, `update_period`, `delete_period` | Training blocks, and periods without training (travel, illness, injury) |
 | `log_metrics`, `update_training_zone` | Records measurements, changes a zone after a test |
-| `create_equipment`, `update_equipment` | Adds gear, renames it, makes it the default for its sports, or retires it. Retired gear is never added to new activities |
-| `update_activity` | Changes a recorded activity’s name, sport, effort (RPE 1–10), notes or gear. A sport change triggers recalculation of records and training load |
+| `create_equipment`, `update_equipment` | Adds your own gear, renames it, makes it the default for its sports, or retires it. Retired gear is never added to new activities |
+| `update_activity` | Changes one of your own recorded activities: name, sport, effort (RPE 1–10), notes or gear. Notes are posted in the activity’s thread with your coach, effort or notes notify your coach, and both together start the AI feedback. A sport change triggers recalculation of records and training load |
 | `delete_activity` | Previews your own recorded activities and deletes them after confirmation |
-| `set_activity_equipment` | Sets or removes the gear of up to 100 recorded activities at once |
+| `set_activity_equipment` | Sets or removes the gear of up to 50 of your own recorded activities at once |
 | `save_coach_note` | Writes one of your private notes, which the athlete never sees |
 | `send_message` | Sends a message to an athlete, in your conversation or as a comment on a session. Agents show you the text and send it only once you agree |
 
-ChatGPT can manage gear, but it cannot edit or delete recorded activities
-or assign gear to them.
+Gear and recorded activities stay the athlete's: a coach cannot edit,
+delete or change the gear of an athlete's activities, nor manage their
+gear. ChatGPT gets none of the gear tools and cannot edit or delete
+recorded activities.
 
 Workouts read and write in plain units: durations in seconds, paces as
 `4:35` per km, your zones by id, or percentages of your VMA, FTP or maximum
