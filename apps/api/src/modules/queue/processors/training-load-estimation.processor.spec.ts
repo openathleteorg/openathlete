@@ -86,6 +86,18 @@ function setup(foundEvent = event()) {
 }
 
 describe('TrainingLoadEstimationProcessor', () => {
+  it('ends quietly when the session was deleted before the job ran', async () => {
+    const { processor, prisma, calendar } = setup(null as never);
+
+    await expect(processor.process(job())).resolves.toMatchObject({
+      success: true,
+      trimp: null,
+    });
+
+    expect(prisma.eventTraining.update).not.toHaveBeenCalled();
+    expect(calendar.notifyTrainingLoadEstimationFailed).not.toHaveBeenCalled();
+  });
+
   it('persists a deterministic estimate without resolving AI', async () => {
     const { processor, prisma, resolver, ai, calendar } = setup(
       event({
