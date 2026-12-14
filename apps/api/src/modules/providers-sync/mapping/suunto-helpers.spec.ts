@@ -3,44 +3,28 @@ import { SportType } from '@openathlete/database';
 import { mapSportToSuuntoActivityIds } from './suunto-helpers';
 
 describe('mapSportToSuuntoActivityIds', () => {
-  const RUNNING_MODES = [1, 22, 53];
-  const CYCLING_MODES = [2, 10, 52, 99];
-
-  it.each([SportType.RUNNING, SportType.TRAIL_RUNNING, SportType.VIRTUAL_RUN])(
-    'offers a %s workout in every running mode',
-    (sport) => {
-      expect(
-        [...mapSportToSuuntoActivityIds(sport)].sort((a, b) => a - b),
-      ).toEqual(RUNNING_MODES);
-    },
-  );
-
-  it.each([
-    SportType.CYCLING,
-    SportType.VIRTUAL_RIDE,
-    SportType.MOUNTAIN_BIKE_RIDE,
-    SportType.GRAVEL_RIDE,
-    SportType.E_BIKE_RIDE,
-    SportType.E_MOUNTAIN_BIKE_RIDE,
-    SportType.HANDCYCLE,
-  ])('offers a %s workout in every cycling mode', (sport) => {
-    expect(
-      [...mapSportToSuuntoActivityIds(sport)].sort((a, b) => a - b),
-    ).toEqual(CYCLING_MODES);
+  it.each<[SportType, number]>([
+    [SportType.RUNNING, 1],
+    [SportType.TRAIL_RUNNING, 22],
+    [SportType.VIRTUAL_RUN, 53],
+    [SportType.CYCLING, 2],
+    [SportType.VIRTUAL_RIDE, 52],
+    [SportType.MOUNTAIN_BIKE_RIDE, 10],
+    [SportType.GRAVEL_RIDE, 99],
+    [SportType.SWIMMING, 21],
+    [SportType.HIKING, 11],
+  ])('offers a %s guide in only its planned sport mode', (sport, id) => {
+    expect(mapSportToSuuntoActivityIds(sport)).toEqual([id]);
   });
 
-  it('lists the modes of the planned sport first', () => {
-    expect(mapSportToSuuntoActivityIds(SportType.RUNNING)).toEqual([1, 53, 22]);
-    expect(mapSportToSuuntoActivityIds(SportType.TRAIL_RUNNING)).toEqual([
-      22, 1, 53,
-    ]);
-    expect(mapSportToSuuntoActivityIds(SportType.GRAVEL_RIDE)[0]).toBe(99);
+  it('falls back to a supported mode when the planned mode is unavailable', () => {
+    expect(mapSportToSuuntoActivityIds(SportType.E_BIKE_RIDE)).toEqual([2]);
+    expect(mapSportToSuuntoActivityIds(SportType.E_MOUNTAIN_BIKE_RIDE)).toEqual(
+      [10],
+    );
   });
 
-  it('keeps other sports to their own modes', () => {
-    expect(mapSportToSuuntoActivityIds(SportType.SWIMMING)).toEqual([
-      21, 85, 90,
-    ]);
-    expect(mapSportToSuuntoActivityIds(SportType.HIKING)).toEqual([11, 70]);
+  it('leaves generic guides unrestricted', () => {
+    expect(mapSportToSuuntoActivityIds(SportType.TRIATHLON)).toEqual([]);
   });
 });

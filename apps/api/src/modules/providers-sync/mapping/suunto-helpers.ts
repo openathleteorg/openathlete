@@ -10,36 +10,15 @@ const GUIDE_ACTIVITY_IDS = new Set(
 );
 
 /**
- * Sports a workout is planned in that a watch records in several modes. The
- * watch offers a guide only in the sport modes it lists, although the API
- * calls them recommendations: a run planned as trail would be missing when
- * the athlete starts a road run or the treadmill, a ride planned as gravel
- * when they start a road ride.
- */
-const SPORT_GROUPS: SportType[][] = [
-  [SportType.RUNNING, SportType.TRAIL_RUNNING, SportType.VIRTUAL_RUN],
-  [
-    SportType.CYCLING,
-    SportType.VIRTUAL_RIDE,
-    SportType.MOUNTAIN_BIKE_RIDE,
-    SportType.GRAVEL_RIDE,
-    SportType.E_BIKE_RIDE,
-    SportType.E_MOUNTAIN_BIKE_RIDE,
-    SportType.HANDCYCLE,
-  ],
-];
-
-/**
- * The Suunto activities a guide is offered in: those of its sport first,
- * then those of the other sports of its group. None: the guide is offered
- * in every sport mode.
+ * Suunto Run 2 rejects guides listing several sport modes, even when it
+ * supports each mode separately (#267). Use the planned sport's first mode
+ * accepted by the Guides API. None: the guide is offered in every sport mode.
  */
 export function mapSportToSuuntoActivityIds(sport: SportType): number[] {
-  const group = SPORT_GROUPS.find((sports) => sports.includes(sport)) ?? [];
-  const ids = [sport, ...group.filter((other) => other !== sport)].flatMap(
-    suuntoActivityIds,
+  const id = suuntoActivityIds(sport).find((candidate) =>
+    GUIDE_ACTIVITY_IDS.has(candidate),
   );
-  return [...new Set(ids)].filter((id) => GUIDE_ACTIVITY_IDS.has(id));
+  return id === undefined ? [] : [id];
 }
 
 /** Based on Suunto's list of activities */
@@ -47,17 +26,17 @@ function suuntoActivityIds(sport: SportType): number[] {
   switch (sport) {
     // Running
     case SportType.RUNNING:
-    case SportType.VIRTUAL_RUN:
-      // Not track and field (59) nor orienteering (60): a watch without one of
-      // the listed modes, like the Suunto Run 2, refuses the whole guide (#267)
       return [1, 53, 103]; // Running, Treadmill, Track running
+    case SportType.VIRTUAL_RUN:
+      return [53, 1]; // Treadmill, Running
     case SportType.TRAIL_RUNNING:
       return [22, 115]; // Trail running, Vertical running
 
     // Cycling
     case SportType.CYCLING:
-    case SportType.VIRTUAL_RIDE:
       return [2, 52, 114]; // Cycling, Indoor cycling, Cyclocross
+    case SportType.VIRTUAL_RIDE:
+      return [52, 2]; // Indoor cycling, Cycling
     case SportType.MOUNTAIN_BIKE_RIDE:
       return [10]; // Mountain biking
     case SportType.GRAVEL_RIDE:

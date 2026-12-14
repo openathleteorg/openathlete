@@ -282,11 +282,9 @@ describe('mapWorkoutDtoToSuuntoGuide', () => {
     expect(first.notification?.text?.length).toBeLessThanOrEqual(54);
   });
 
-  it('offers a run in every running mode, its own sport first', () => {
+  it('offers a trail run only in the planned sport mode', () => {
     const guide = guideOf([step({})], SportType.TRAIL_RUNNING);
 
-    // Trail, then running and treadmill; vertical and track running are left
-    // out, the Guides API refuses them
-    expect(guide.activities).toEqual([22, 1, 53]);
+    expect(guide.activities).toEqual([22]);
   });
 });
