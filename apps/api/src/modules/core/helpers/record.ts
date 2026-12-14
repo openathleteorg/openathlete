@@ -199,6 +199,10 @@ function computeDurationRecords(
   return records;
 }
 
+// Generous allowances for altitude noise and rapid changes in steep terrain.
+const ALTITUDE_NOISE_ALLOWANCE = 10; // metres
+const MAX_VERTICAL_RATE = 20; // metres per second
+
 /** Most climbing over each distance. */
 function computeElevationGainRecords(
   timeStream: number[],
@@ -207,15 +211,26 @@ function computeElevationGainRecords(
 ): ComputedRecord[] {
   const length = Math.min(altitude.length, cumulativeDistances.length);
   const cumulative = [0];
+  const discontinuities = [0];
   for (let i = 1; i < length; i++) {
     const diff = altitude[i] - altitude[i - 1];
-    cumulative.push(cumulative[i - 1] + (diff > 0 ? diff : 0));
+    const seconds = timeStream[i] - timeStream[i - 1];
+    const continuous =
+      Number.isFinite(altitude[i - 1]) &&
+      Number.isFinite(altitude[i]) &&
+      seconds > 0 &&
+      Math.abs(diff) <= ALTITUDE_NOISE_ALLOWANCE + seconds * MAX_VERTICAL_RATE;
+    cumulative.push(cumulative[i - 1] + (continuous ? Math.max(diff, 0) : 0));
+    discontinuities.push(discontinuities[i - 1] + (continuous ? 0 : 1));
   }
   return bestStretches(
     'ELEVATION_GAIN',
     timeStream,
     cumulativeDistances.slice(0, length),
     (stretch) => {
+      if (discontinuities[stretch.right] > discontinuities[stretch.left]) {
+        return null;
+      }
       const gain = at(cumulative, stretch) - cumulative[stretch.left];
       return { value: gain, rank: gain };
     },
