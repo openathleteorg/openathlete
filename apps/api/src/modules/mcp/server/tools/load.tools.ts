@@ -8,6 +8,12 @@ import { addDaysToDateKey, zonedClock } from 'src/common/utils/time-zone';
 import { ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate, localRange } from '../dates';
 import { GARMIN_ATTRIBUTION, metricTypeInput } from '../presenters';
+import {
+  VOLUME_GROUPS,
+  VOLUME_PERIODS,
+  checkVolumeRange,
+  summarizeVolume,
+} from '../volume';
 import { READ_ONLY, ToolRegistrar, registerTool } from './deps';
 
 const round = (value: number, digits = 0) =>
@@ -118,24 +124,54 @@ const recordsOutput = z.object({
   ),
 });
 
+// Factories: a schema reused within one output becomes a $ref
+const volumeTotals = () => ({
+  activities: z.number(),
+  hours: z.number(),
+  km: z.number(),
+  elevationGainM: z.number(),
+});
+
+const volumePeriods = () =>
+  z
+    .array(
+      z.object({
+        weekStart: z.string().optional().describe('Monday, by week'),
+        month: z.string().optional().describe('YYYY-MM, by month'),
+        year: z.string().optional().describe('YYYY, by year'),
+        from: z
+          .string()
+          .optional()
+          .describe('First day counted in a partial month or year'),
+        to: z
+          .string()
+          .optional()
+          .describe('Last day counted in a partial month or year'),
+        hours: z.number(),
+        activities: z.number(),
+        km: z.number().optional().describe('Without a breakdown'),
+        elevationGainM: z.number().optional().describe('Without a breakdown'),
+        bySport: z
+          .array(z.object({ sport: z.string(), ...volumeTotals() }))
+          .optional(),
+        byEquipment: z
+          .array(
+            z.object({
+              equipmentId: z.number().nullable().describe('Null: no gear set'),
+              name: z.string(),
+              ...volumeTotals(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .optional();
+
 const volumeOutput = z.object({
   athleteId: z.number(),
-  weeks: z.array(
-    z.object({
-      weekStart: z.string(),
-      hours: z.number(),
-      activities: z.number(),
-      bySport: z.array(
-        z.object({
-          sport: z.string(),
-          activities: z.number(),
-          hours: z.number(),
-          km: z.number(),
-          elevationGainM: z.number(),
-        }),
-      ),
-    }),
-  ),
+  weeks: volumePeriods(),
+  months: volumePeriods(),
+  years: volumePeriods(),
 });
 
 function formatSeconds(seconds: number) {
@@ -146,12 +182,6 @@ function formatSeconds(seconds: number) {
   return hours
     ? `${hours}:${pad(minutes)}:${pad(rest)}`
     : `${minutes}:${pad(rest)}`;
-}
-
-/** Monday of the week of a date, both YYYY-MM-DD */
-function mondayOf(date: string) {
-  const weekday = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
-  return addDaysToDateKey(date, -weekday);
 }
 
 const customMetricsOutput = z.object({
@@ -262,19 +292,34 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Training volume',
       description:
-        'Hours, distance, elevation and number of activities per week and sport between two dates (at most a year). Use it to see how much the athlete really trains before planning more.',
+        'Hours, distance, elevation and number of activities per week, month or year between two dates, split by sport, by gear or not at all. Ask for up to a year by week, 5 years by month or 20 years by year. Partial months and years include the first and last dates counted. Use it by week to see how much the athlete really trains before planning more, by month or year to compare seasons, and by gear to see how much a pair of shoes or a bike was used.',
       inputSchema: {
         athleteId: athleteIdInput,
         from: localDate(),
         to: localDate(),
+        period: z
+          .enum(VOLUME_PERIODS)
+          .default('week')
+          .describe('Total per week (default), month or year'),
+        groupBy: z
+          .enum(VOLUME_GROUPS)
+          .default('sport')
+          .describe(
+            'Split each period by sport (default), by gear (shoes, bike), or not at all',
+          ),
       },
       outputSchema: volumeOutput,
       annotations: READ_ONLY,
     },
-    ({ athleteId, from, to }) =>
+    ({ athleteId, from, to, period, groupBy }) =>
       run(volumeOutput, async () => {
         const scope = await ctx.athlete(athleteId);
-        const { start, end } = localRange(from, to, scope.timeZone, 366);
+        const { start, end } = checkVolumeRange(
+          from,
+          to,
+          scope.timeZone,
+          period,
+        );
         const activities = await deps.prisma.eventActivity.findMany({
           where: {
             event: {
@@ -288,68 +333,24 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
             distance: true,
             elevationGain: true,
             event: { select: { startDate: true } },
+            ...(groupBy === 'equipment' && {
+              equipment: { select: { equipmentId: true, name: true } },
+            }),
           },
         });
 
-        type Totals = {
-          activities: number;
-          seconds: number;
-          meters: number;
-          elevation: number;
-        };
-        const empty = (): Totals => ({
-          activities: 0,
-          seconds: 0,
-          meters: 0,
-          elevation: 0,
-        });
-        const weeks = new Map<string, Map<string, Totals>>();
-        // Every week of the range, also those without activities
-        for (
-          let monday = mondayOf(from);
-          monday <= to;
-          monday = addDaysToDateKey(monday, 7)
-        ) {
-          weeks.set(monday, new Map());
-        }
-        for (const activity of activities) {
-          const monday = mondayOf(
-            zonedClock(activity.event.startDate, scope.timeZone).date,
-          );
-          const sports = weeks.get(monday) ?? new Map<string, Totals>();
-          weeks.set(monday, sports);
-          const totals = sports.get(activity.sport) ?? empty();
-          totals.activities += 1;
-          totals.seconds += activity.movingTime;
-          totals.meters += activity.distance;
-          totals.elevation += activity.elevationGain;
-          sports.set(activity.sport, totals);
-        }
-
         return {
           athleteId: scope.athleteId,
-          weeks: [...weeks.entries()]
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([weekStart, sports]) => {
-              const all = [...sports.values()];
-              return {
-                weekStart,
-                hours: round(
-                  all.reduce((sum, t) => sum + t.seconds, 0) / 3600,
-                  1,
-                ),
-                activities: all.reduce((sum, t) => sum + t.activities, 0),
-                bySport: [...sports.entries()]
-                  .sort((a, b) => b[1].seconds - a[1].seconds)
-                  .map(([sport, totals]) => ({
-                    sport,
-                    activities: totals.activities,
-                    hours: round(totals.seconds / 3600, 1),
-                    km: round(totals.meters / 1000, 1),
-                    elevationGainM: round(totals.elevation),
-                  })),
-              };
-            }),
+          ...summarizeVolume(
+            activities.map(({ event, equipment, ...activity }) => ({
+              ...activity,
+              startDate: event.startDate,
+              equipment: equipment ?? null,
+            })),
+            { from, to, timeZone: scope.timeZone },
+            period,
+            groupBy,
+          ),
         };
       }),
   );
