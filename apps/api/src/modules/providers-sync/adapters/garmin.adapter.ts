@@ -12,6 +12,7 @@ import { mapPrismaWorkoutToDto } from '@openathlete/shared';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ProviderRateLimitError } from '../errors/provider-rate-limit.error';
+import { EXPORT_ZONE_SELECT, withExportZones } from '../export-zones';
 import type { GarminMetrics, GarminZone } from '../mapping/garmin-helpers';
 import {
   GARMIN_MAX_STEPS,
@@ -86,16 +87,11 @@ export class GarminAdapter implements ProviderAdapter {
     );
   }
 
-  private async getZones(athleteId: number): Promise<GarminZone[]> {
-    const zones = await this.prisma.trainingZone.findMany({
+  private getZones(athleteId: number) {
+    return this.prisma.trainingZone.findMany({
       where: { athleteId },
-      select: {
-        trainingZoneId: true,
-        type: true,
-        values: { select: { min: true, max: true, sports: true } },
-      },
+      select: EXPORT_ZONE_SELECT,
     });
-    return zones as GarminZone[];
   }
 
   async upsertPlannedWorkout(
@@ -142,11 +138,15 @@ export class GarminAdapter implements ProviderAdapter {
       this.getZones(input.athleteId),
     ]);
     const garminWorkout = mapWorkoutDtoToGarmin(
-      mapPrismaWorkoutToDto(workoutRecord),
+      withExportZones(
+        mapPrismaWorkoutToDto(workoutRecord),
+        zones,
+        input.normalized.sport,
+      ),
       input.normalized.sport,
       input.normalized.title,
       input.normalized.description,
-      { metrics, zones },
+      { metrics, zones: zones as GarminZone[] },
     );
     this.validateWorkout(garminWorkout);
 
