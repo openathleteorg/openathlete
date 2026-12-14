@@ -389,6 +389,15 @@ export const ApiEnvSchema = z
         'Receives the "I\'m looking for a coach" requests of athletes; unset hides the form (optional, needs email)',
       ),
 
+    // Where the hosted instance receives the quote requests of its website
+    ORGANISATION_QUOTE_NOTIFY_EMAIL: z
+      .string()
+      .email('ORGANISATION_QUOTE_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the Organisation quote requests sent from the website; unset answers them with 503 (optional, needs email)',
+      ),
+
     // Where the hosted instance hears about coaches who want help moving over
     MIGRATION_HELP_NOTIFY_EMAIL: z
       .string()

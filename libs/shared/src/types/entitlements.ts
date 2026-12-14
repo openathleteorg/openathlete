@@ -601,6 +601,73 @@ export const ORGANISATION_TIERS: readonly OrganisationTier[] = [
   organisationTier(1000, 82500),
 ];
 
+/** Cents before VAT of a price quoted by hand, in each currency */
+export type OrganisationPrice = Record<OrganisationCurrency, number>;
+
+const organisationPrice = (eurCents: number): OrganisationPrice => ({
+  eur: eurCents,
+  usd: nearest5Dollars(eurCents * ORGANISATION_USD_PER_EUR),
+});
+
+/**
+ * What an Organisation may add to its tier. Quoted and invoiced by hand
+ * after the call: no Stripe price reads them, the site and the terms of
+ * sale do.
+ * - `brandSetup`: its own name, colours and domain put in place, once;
+ * - `brandMonthly`: kept working with every release, each month;
+ * - `customWorkFrom`: where a link to its billing or a specific
+ *   development starts, on quote.
+ */
+export const ORGANISATION_EXTRAS = {
+  brandSetup: organisationPrice(49000),
+  brandMonthly: organisationPrice(9000),
+  customWorkFrom: organisationPrice(150000),
+} as const;
+
+/** From this tier, the brand is part of the tier: no setup, nothing a month */
+export const ORGANISATION_BRAND_INCLUDED_FROM = 600;
+
+/** The free pilot before the yearly commitment, opened by hand */
+export const ORGANISATION_PILOT = { days: 30, coaches: 2 } as const;
+
+/**
+ * What a tier costs with its options, in cents before VAT: each month, the
+ * first year (with the brand's setup) and the years after.
+ */
+export function organisationCosts(
+  tier: OrganisationTier,
+  options: {
+    billing: OrganisationBilling;
+    currency: OrganisationCurrency;
+    brand: boolean;
+  },
+): {
+  tierMonthly: number;
+  brandMonthly: number;
+  brandSetup: number;
+  firstYear: number;
+  nextYears: number;
+} {
+  const { billing, currency, brand } = options;
+  const prices = tier.prices[currency];
+  const tierMonthly = billing === 'flexible' ? prices.flexible : prices.monthly;
+  // From ORGANISATION_BRAND_INCLUDED_FROM the brand is part of the tier
+  const paidBrand =
+    brand && tier.maxAthletes < ORGANISATION_BRAND_INCLUDED_FROM;
+  const brandMonthly = paidBrand
+    ? ORGANISATION_EXTRAS.brandMonthly[currency]
+    : 0;
+  const brandSetup = paidBrand ? ORGANISATION_EXTRAS.brandSetup[currency] : 0;
+  const nextYears = (tierMonthly + brandMonthly) * 12;
+  return {
+    tierMonthly,
+    brandMonthly,
+    brandSetup,
+    firstYear: nextYears + brandSetup,
+    nextYears,
+  };
+}
+
 /** The smallest tier that takes `athletes`; null beyond the last: on quote */
 export function organisationTierFor(athletes: number): OrganisationTier | null {
   return (
