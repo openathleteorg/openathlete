@@ -64,6 +64,11 @@ export interface InsightBuilder {
   /** Each request is a new one (a pasted plan): nothing kept answers it */
   readonly alwaysFresh?: boolean;
   /**
+   * Runs on the asking coach's own key or allowance only, never on the
+   * athlete's Supporter allowance
+   */
+  readonly coachPays?: boolean;
+  /**
    * What the job needs beyond the subject, kept until it ran. `previous`
    * is the insight the new one replaces.
    */

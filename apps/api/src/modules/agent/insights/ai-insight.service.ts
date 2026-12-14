@@ -160,7 +160,11 @@ export class AiInsightService {
     await this.aiModelResolver.resolveForUser(
       AI_INSIGHT_TASKS[dto.kind],
       user.userId,
-      { athleteId: subject.athleteId ?? undefined },
+      {
+        athleteId: builder.coachPays
+          ? undefined
+          : (subject.athleteId ?? undefined),
+      },
     );
     await this.assertAthleteConsent(subject);
 
@@ -271,6 +275,7 @@ export class AiInsightService {
     };
     const kind = insight.kind as AiInsightKind;
     try {
+      const builder = this.builder(kind);
       const account = await this.prisma.user.findUniqueOrThrow({
         where: { userId: insight.userId },
         select: {
@@ -291,12 +296,14 @@ export class AiInsightService {
               insight.athleteId,
             )
           : await this.aiModelResolver.resolveForUser(task, insight.userId, {
-              athleteId: insight.athleteId ?? undefined,
+              athleteId: builder.coachPays
+                ? undefined
+                : (insight.athleteId ?? undefined),
             });
       if (!model) {
         throw new AiNotConfiguredException(task);
       }
-      const result = await this.builder(kind).generate({
+      const result = await builder.generate({
         insight,
         user: account,
         model,

@@ -27,6 +27,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { McpPrincipal } from '../auth/mcp-auth.service';
 import { ToolContext } from './context';
 import { registerPrompts, serverInstructions } from './prompts';
+import { CollectedTool, toolCollector } from './tool-collector';
 import { registerActivityWriteTools } from './tools/activity-write.tools';
 import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
@@ -129,5 +130,22 @@ export class McpServerFactory {
     }
     registerPrompts(server, ctx.can('write'), ctx.healthFree);
     return server;
+  }
+
+  /**
+   * The read-only tools of a principal, for an agent the API runs itself
+   * rather than an MCP client: the same reads and access checks, called in
+   * process. Write tools are never registered, and any tool not annotated
+   * read-only is left out too.
+   */
+  readTools(principal: McpPrincipal): CollectedTool[] {
+    const ctx = new ToolContext(principal, this.deps.prisma);
+    const { server, tools } = toolCollector();
+    registerAthleteTools(server, ctx, this.deps);
+    registerCalendarReadTools(server, ctx, this.deps);
+    registerLoadTools(server, ctx, this.deps);
+    if (!ctx.healthFree) registerQuestionnaireTools(server, ctx, this.deps);
+    registerCoachTools(server, ctx, this.deps);
+    return tools.filter((tool) => tool.annotations.readOnlyHint === true);
   }
 }

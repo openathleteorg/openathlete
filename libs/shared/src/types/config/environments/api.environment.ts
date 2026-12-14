@@ -548,6 +548,12 @@ export const ApiEnvSchema = z
       .string()
       .optional()
       .describe('Instance model drafting coach replies and note suggestions'),
+    AI_MODEL_COACH_ASSISTANT: z
+      .string()
+      .optional()
+      .describe(
+        "AI model for the coach assistant, which reads an athlete's data through tools (e.g. openai/gpt-5.4-mini)",
+      ),
 
     // Redis
     REDIS_URL: z

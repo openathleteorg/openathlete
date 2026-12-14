@@ -15,6 +15,8 @@ export enum AiTask {
   PLAN_IMPORT = 'PLAN_IMPORT',
   /** Reply drafts and note suggestions for coaches */
   COACH_WRITING = 'COACH_WRITING',
+  /** A coach's questions about an athlete, answered from read-only tools */
+  COACH_ASSISTANT = 'COACH_ASSISTANT',
 }
 
 /** Every task an AI feature runs, i.e. all of them but DEFAULT. */
@@ -28,6 +30,7 @@ export const AI_FEATURE_TASKS = [
   AiTask.TRAINING_INSIGHTS,
   AiTask.PLAN_IMPORT,
   AiTask.COACH_WRITING,
+  AiTask.COACH_ASSISTANT,
 ] as const;
 export type AiFeatureTask = (typeof AI_FEATURE_TASKS)[number];
 
