@@ -366,9 +366,9 @@ test('a runner with pace zones builds in paces', async ({ page, request }) => {
       data: {
         name: `Pace ${index + 1}`,
         type: 'PACE',
-        // Decimal minutes per km, slowest zone first
-        min: 6.5 - index * 0.5,
-        max: 6 - index * 0.5,
+        // Decimal minutes per km, slowest zone first; min is the faster bound
+        min: 6 - index * 0.5,
+        max: 6.5 - index * 0.5,
         color: '#3b82f6',
         sports: [],
         athleteId: me.athleteId,
