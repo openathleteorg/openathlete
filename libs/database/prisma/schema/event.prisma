@@ -87,6 +87,8 @@ model EventTraining {
   sport             SportType
   /// Training description/notes
   description       String    @default("")
+  /// Intent of the session, independent of workout steps and training zones
+  objectives        TrainingObjective[] @default([])
   /// Goal distance in meters (optional)
   goalDistance      Float?    @map("goal_distance")
   /// Goal elevation gain in meters (optional)

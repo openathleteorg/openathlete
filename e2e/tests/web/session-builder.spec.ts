@@ -16,6 +16,38 @@ async function planTraining(page: Page) {
   return page.getByRole('dialog');
 }
 
+test('session objectives appear on the calendar and can be cleared on edit', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await signIn(page, athlete);
+  const form = await planTraining(page);
+  await form.locator('[data-session-name]').fill('Hilly run');
+  const picker = form.getByRole('button', { name: 'Session objectives' });
+  await picker.click();
+  const group = form.getByRole('group', { name: 'Session objectives' });
+  await group.getByRole('button', { name: 'Endurance' }).click();
+  await group.getByRole('button', { name: 'Climbing' }).click();
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+
+  const card = page.locator('.calendar-event', { hasText: 'Hilly run' });
+  await expect(card).toContainText('Endurance · Climbing');
+  await card.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await picker.click();
+  await expect(group.getByRole('button', { pressed: true })).toHaveCount(2);
+  await group.getByRole('button', { name: 'Clear objectives' }).click();
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect(
+    card.getByRole('group', { name: 'Session objectives' }),
+  ).toHaveCount(0);
+});
+
 interface StoredStep {
   stepType: string;
   durationType: string;

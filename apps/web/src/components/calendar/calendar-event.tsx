@@ -7,6 +7,7 @@ import {
 } from '@/api/event';
 import { useCreateEventTemplateMutation } from '@/api/event-template';
 import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
+import { TrainingObjectives } from '@/components/training-objectives';
 import { useIsEventValidated } from '@/hooks/use-event-validation';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
@@ -567,6 +568,9 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                     event.workout?.steps.length ?? 0,
                   ) && <WorldCalendarMark />}
               </div>
+              {event.type === EVENT_TYPE.TRAINING && (
+                <TrainingObjectives objectives={event.objectives} compact />
+              )}
               {display.card.profile &&
                 event.type === EVENT_TYPE.TRAINING &&
                 !!event.workout?.steps.length &&
