@@ -27,7 +27,7 @@ export const GOOGLE_PLAY_URL =
  * shown by App Store Connect > Analytics > Acquisition > Campaigns >
  * Generate campaign link. While empty, App Store links carry no campaign.
  */
-export const APP_STORE_PROVIDER_TOKEN = '';
+export const APP_STORE_PROVIDER_TOKEN = '128387910';
 export const DISCORD_URL = PROJECT_LINKS.discord;
 /** The project's accounts, from libs/shared: the footer, sameAs, llms.txt */
 export const SOCIAL_LINKS = SOCIAL_ACCOUNTS;
