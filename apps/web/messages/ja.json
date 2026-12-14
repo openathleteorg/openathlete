@@ -2975,6 +2975,8 @@
   "onboarding_connect_title": "ウォッチを接続",
   "onboarding_connect_subtitle": "直近3か月までのアクティビティを取り込みます。ウォッチが最大心拍数と安静時心拍数を計測している場合は、それらも取り込まれるので入力は不要です。",
   "onboarding_connect_connected": "{provider}を接続しました。設定を続けている間も、アクティビティは取り込まれ続けます。",
+  "onboarding_connect_personal_connected": "Garmin に接続しました。同期は設定で管理できます。",
+  "onboarding_connect_personal_subtitle": "接続方法を選んでください。Garmin Personal API ではご自身のキーで接続し、同期するデータを「設定 → 接続」で選びます。",
   "onboarding_connect_another": "別のサービスを接続",
   "onboarding_connect_none": "ウォッチを持っていません",
   "onboarding_import_running": "{provider}から取り込み中",

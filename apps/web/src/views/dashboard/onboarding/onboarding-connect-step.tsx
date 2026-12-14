@@ -8,15 +8,17 @@ import {
   offeredProviders,
   useProviderConnect,
 } from '@/components/connectors';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { m } from '@/paraglide/messages';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { cn } from '@/utils/shadcn';
 import { CheckCircle2, Loader } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { ConnectorProvider } from '@openathlete/shared';
 
+import { GarminPersonalSection } from '../settings-view/garmin-personal-section';
 import { StepHeader } from './onboarding-steps';
 
 // The most used first: they get the full width
@@ -43,13 +45,16 @@ const LOGOS: Record<string, ReactNode> = {
 
 export function ConnectStep({
   connected,
+  personalConnected = false,
   isLoadingConnected,
 }: {
   connected: ConnectedProvider[];
+  personalConnected?: boolean;
   isLoadingConnected: boolean;
 }) {
   const { data: instance, isPending: isLoadingInstance } =
     useInstanceInfoQuery();
+  const [personalOpen, setPersonalOpen] = useState(false);
   const {
     connect,
     connectCoros,
@@ -60,9 +65,17 @@ export function ConnectStep({
   } = useProviderConnect('onboarding');
 
   const connectedIds = connected.map((account) => account.provider);
+  if (personalConnected && !connectedIds.includes('GARMIN'))
+    connectedIds.push('GARMIN');
+  const usePersonal =
+    instance?.garminPersonalApi === true &&
+    !instance.providers.includes('GARMIN');
   const providers = offeredProviders(
     PROVIDERS,
-    instance?.providers ?? [],
+    [
+      ...(instance?.providers ?? []),
+      ...(usePersonal ? ['GARMIN' as const] : []),
+    ],
     connectedIds,
   );
   const remaining = providers.filter((p) => !connectedIds.includes(p));
@@ -72,7 +85,11 @@ export function ConnectStep({
     <>
       <StepHeader
         title={m.onboarding_connect_title()}
-        subtitle={m.onboarding_connect_subtitle()}
+        subtitle={
+          usePersonal
+            ? m.onboarding_connect_personal_subtitle()
+            : m.onboarding_connect_subtitle()
+        }
       />
 
       {connected.map((account) => (
@@ -88,6 +105,12 @@ export function ConnectStep({
           </span>
         </div>
       ))}
+      {personalConnected && !connected.some((a) => a.provider === 'GARMIN') && (
+        <div className="bg-secondary flex items-center gap-3 rounded-xl px-4 py-3 text-sm">
+          <CheckCircle2 className="size-5 shrink-0 text-green-600 dark:text-green-400" />
+          <span>{m.onboarding_connect_personal_connected()}</span>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="grid grid-cols-2 gap-2">
@@ -112,7 +135,11 @@ export function ConnectStep({
                   key={provider}
                   type="button"
                   disabled={isPending}
-                  onClick={() => connect(provider)}
+                  onClick={() =>
+                    provider === 'GARMIN' && usePersonal
+                      ? setPersonalOpen(true)
+                      : connect(provider)
+                  }
                   className={cn(
                     'bg-background flex min-h-16 items-center justify-center gap-3 rounded-xl border-[1.5px] px-4 font-semibold transition-colors',
                     'hover:border-ring focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px] disabled:opacity-60',
@@ -140,6 +167,19 @@ export function ConnectStep({
         onOpenChange={setCorosRegionOpen}
         onSelect={connectCoros}
       />
+      <Dialog open={personalOpen} onOpenChange={setPersonalOpen}>
+        <DialogContent
+          className="max-h-[90dvh] overflow-y-auto"
+          aria-describedby={undefined}
+        >
+          <DialogTitle className="sr-only">
+            {m.garmin_personal_title()}
+          </DialogTitle>
+          {personalOpen && (
+            <GarminPersonalSection onConnected={() => setPersonalOpen(false)} />
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -25,11 +25,12 @@ export function personalPollingInterval(
   return queuedForMs < 15000 ? 3000 : 15000;
 }
 
-export function useGarminPersonalStatus(userId: number) {
+export function useGarminPersonalStatus(userId: number, enabled = true) {
   const queuedAt = useRef<number | null>(null);
   const query = useQuery({
     queryKey: garminPersonalKeys.status(userId),
     queryFn: GarminPersonalAPI.status,
+    enabled,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status !== 'queued') queuedAt.current = null;
