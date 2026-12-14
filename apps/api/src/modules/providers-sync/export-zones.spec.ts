@@ -1,6 +1,6 @@
-import type { NormalizedWorkout } from '@openathlete/shared';
+import type { NormalizedWorkout, WorkoutDto } from '@openathlete/shared';
 
-import { resolveExportZones } from './export-zones';
+import { resolveExportZones, withExportZones } from './export-zones';
 
 const zones = [
   { trainingZoneId: 10, type: 'HEARTRATE', index: 0, name: 'Endurance' },
@@ -75,5 +75,31 @@ describe('resolveExportZones', () => {
       targetMin: 140,
       targetMax: 150,
     });
+  });
+});
+
+describe('withExportZones', () => {
+  it('resolves the targets inside repeat blocks', () => {
+    const deleted = {
+      targetType: 'ZONE',
+      targetValue: 99,
+      zoneReference: { type: 'HEARTRATE', name: 'Endurance' },
+    };
+    const workout = {
+      steps: [
+        {
+          stepType: 'REPEAT',
+          targets: [],
+          repeatBlock: { repetitions: 3, childSteps: [{ targets: [deleted] }] },
+        },
+      ],
+    } as unknown as WorkoutDto;
+
+    const out = withExportZones(workout, zones, 'RUNNING');
+
+    expect(out.steps[0].repeatBlock.childSteps[0].targets[0].targetValue).toBe(
+      10,
+    );
+    expect(deleted.targetValue).toBe(99);
   });
 });

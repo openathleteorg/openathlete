@@ -206,7 +206,7 @@ describe('ProviderExportService.upsertPlannedExport', () => {
         ],
       }) as unknown as NormalizedWorkout;
 
-    it('takes the athlete’s zone of the same name', async () => {
+    it('tells nothing when the zone of the same name takes over', async () => {
       const { service, garmin, push } = setup(null);
       await service.upsertPlannedExport({
         ...params,
