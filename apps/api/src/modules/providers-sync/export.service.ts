@@ -5,9 +5,14 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 
 import type { NormalizedWorkout } from '@openathlete/shared';
 
+import { Language } from 'src/common/constants/languages.constant';
+
 import { AnalyticsService } from '../analytics/analytics.service';
+import { lostZoneTargetsNotification } from '../notification/push/workout-export';
+import { PushNotificationService } from '../notification/services/push-notification.service';
 import { PrismaService } from '../prisma/services/prisma.service';
 import { CorosAdapter, GarminAdapter, SuuntoAdapter } from './adapters';
+import { hasZoneTargets, resolveExportZones } from './export-zones';
 import { mapToCoros, mapToGarmin, mapToSuunto } from './mapping';
 import type { ProviderAdapter } from './provider-adapter.interface';
 
@@ -25,6 +30,12 @@ const EXPORT_FORMAT_VERSION: Record<ProviderKey, number> = {
   coros: 1,
 };
 type ProviderEnum = 'GARMIN' | 'SUUNTO' | 'COROS';
+
+const PROVIDER_NAMES: Record<ProviderKey, string> = {
+  garmin: 'Garmin',
+  suunto: 'Suunto',
+  coros: 'COROS',
+};
 
 function providerKeyToEnum(provider: ProviderKey): ProviderEnum {
   switch (provider) {
@@ -49,6 +60,7 @@ export class ProviderExportService {
     suuntoAdapter: SuuntoAdapter,
     corosAdapter: CorosAdapter,
     @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly push?: PushNotificationService,
   ) {
     this.adapters = {
       garmin: garminAdapter,
@@ -95,7 +107,7 @@ export class ProviderExportService {
     normalized: NormalizedWorkout;
     previousExternalId?: string;
   }): Promise<{ skipped: boolean; externalId?: string }> {
-    const { athleteId, provider, workoutId, date, normalized } = params;
+    const { athleteId, provider, workoutId, date } = params;
     // A demo athlete's sessions stay in the app, whatever account it holds
     const demo = await this.prisma.athlete.count({
       where: { athleteId, user: { demoOwnerId: { not: null } } },
@@ -104,6 +116,10 @@ export class ProviderExportService {
     const providerEnum = providerKeyToEnum(provider);
     const plannedDate = new Date(`${date}T00:00:00.000Z`);
     const adapter = this.adapters[provider];
+    const { workout: normalized, lostSteps } = await this.resolveZones(
+      athleteId,
+      params.normalized,
+    );
 
     const contentHash = this.computeHash(provider, date, normalized);
     const payload = this.mapPayload(provider, date, normalized);
@@ -226,6 +242,8 @@ export class ProviderExportService {
         'workout_sent_to_device',
         { provider: providerEnum, is_update: Boolean(record.externalId) },
       );
+      if (lostSteps > 0)
+        await this.notifyLostTargets(athleteId, provider, date, normalized);
 
       return { skipped: false, externalId: result.externalId };
     } catch (err) {
@@ -242,6 +260,61 @@ export class ProviderExportService {
         },
       });
       throw err;
+    }
+  }
+
+  /**
+   * A step targeting a deleted zone would reach the watch with no target and
+   * nobody would know: it takes the zone of the same name, else is counted.
+   */
+  private async resolveZones(athleteId: number, workout: NormalizedWorkout) {
+    if (!hasZoneTargets(workout)) return { workout, lostSteps: 0 };
+    const zones = await this.prisma.trainingZone.findMany({
+      where: { athleteId },
+      select: {
+        trainingZoneId: true,
+        type: true,
+        index: true,
+        name: true,
+        values: { select: { sports: true } },
+      },
+    });
+    return resolveExportZones(workout, zones);
+  }
+
+  // Sent only with an export that went out: an unchanged session is skipped
+  // by its hash, so the athlete hears of it once per version
+  private async notifyLostTargets(
+    athleteId: number,
+    provider: ProviderKey,
+    date: string,
+    workout: NormalizedWorkout,
+  ) {
+    if (!this.push) return;
+    try {
+      const athlete = await this.prisma.athlete.findUnique({
+        where: { athleteId },
+        select: { user: { select: { userId: true, language: true } } },
+      });
+      if (!athlete) return;
+      const { title, body } = lostZoneTargetsNotification(
+        athlete.user.language as Language,
+        {
+          session: workout.title?.trim() || null,
+          date,
+          provider: PROVIDER_NAMES[provider],
+        },
+      );
+      await this.push.sendPushNotification({
+        userId: athlete.user.userId,
+        title,
+        body,
+        data: { type: 'workout_export_targets_lost' },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to tell athlete ${athleteId} about lost targets: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
