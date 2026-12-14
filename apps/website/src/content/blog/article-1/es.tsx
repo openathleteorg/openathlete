@@ -130,9 +130,9 @@ export function ContentEs() {
       </p>
       <p>
         La API y la base de datos de la versión alojada funcionan en OVH, en
-        Francia, y la app web la sirve Vercel. Una instancia autoalojada no
-        envía nada a OpenAthlete, y una prueba automatizada lo comprueba en cada
-        versión.
+        Francia, y la app web se sirve desde los mismos servidores, detrás de
+        Cloudflare. Una instancia autoalojada no envía nada a OpenAthlete, y una
+        prueba automatizada lo comprueba en cada versión.
       </p>
 
       <h2>Por dónde empezar</h2>

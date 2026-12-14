@@ -127,8 +127,9 @@ export function ContentPtBr() {
       </p>
       <p>
         A API e o banco de dados da versão hospedada rodam na OVH, na França, e
-        o app web é servido pela Vercel. Uma instância auto-hospedada não envia
-        nada ao OpenAthlete, e um teste automatizado confere isso a cada versão.
+        o app web é servido a partir dos mesmos servidores, atrás da Cloudflare.
+        Uma instância auto-hospedada não envia nada ao OpenAthlete, e um teste
+        automatizado confere isso a cada versão.
       </p>
 
       <h2>Por onde começar</h2>

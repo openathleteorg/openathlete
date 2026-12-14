@@ -39,8 +39,8 @@ Playwright traces of failed tests.
 `.github/workflows/post-deploy.yml` runs the suite in the private mirror
 (`tblt-lab/openathlete`) only:
 
-- **web**: on GitHub's `deployment_status` event, when Vercel's
-  `Production – openathlete-web` deployment succeeded;
+- **web**: on `workflow_dispatch`, which `hosted-frontends.yml` sends after
+  deploying the web app;
 - **api**: on `repository_dispatch` of type `api-deployed`, which Constellation
   sends when it sees a new deployment of the API in Coolify (Coolify does not
   report to GitHub);

@@ -92,16 +92,16 @@ jobs:
         env:
           APP: ${{ matrix.app }}
           WANTED: ${{ inputs.app }}
-          VERCEL_GIT_PREVIOUS_SHA: ${{ steps.base.outputs.sha }}
-          VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+          PREVIOUS_SHA: ${{ steps.base.outputs.sha }}
+          CURRENT_SHA: ${{ github.sha }}
         run: |
           if [ -z "$COOLIFY_UUID" ]; then
             echo "::notice::No Coolify app for $APP yet: nothing to deploy."
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             [ "$WANTED" = all ] || [ "$WANTED" = "$APP" ] && echo "deploy=true" >> "$GITHUB_OUTPUT" || echo "deploy=false" >> "$GITHUB_OUTPUT"
-          # Same paths as the Vercel builds had (exit 0 means nothing changed)
-          elif bash scripts/vercel-ignore-build.sh "$APP"; then
+          # Exit 0 means nothing changed
+          elif bash scripts/deploy-paths-changed.sh "$APP"; then
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           else
             echo "deploy=true" >> "$GITHUB_OUTPUT"
@@ -174,8 +174,6 @@ jobs:
           deploy "$COOLIFY_UUID"
           if [ -n "$COOLIFY_WORKER_UUID" ]; then deploy "$COOLIFY_WORKER_UUID"; fi
 
-      # What Vercel's deployment event used to start for the web app, and
-      # Constellation for the API
       - name: Smoke checks against production
         if: steps.changes.outputs.deploy == 'true' && (matrix.app == 'web' || matrix.app == 'api')
         env:
