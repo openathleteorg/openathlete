@@ -63,6 +63,15 @@ describe('comparisonXSeries', () => {
     const noisy = { time: [0, 1, 2, 3], distance: [0, 5, 4, 9] };
     expect(comparisonXSeries(noisy, 'distance')).toEqual([0, 5, 5, 9]);
   });
+
+  it('starts from the first value recorded when the first sample dropped out', () => {
+    const dropout = {
+      time: [NaN, 10, 11, 12],
+      distance: [NaN, 103, 106, 109],
+    } as ActivityStream;
+    expect(comparisonXSeries(dropout, 'distance')).toEqual([0, 0, 3, 6]);
+    expect(comparisonXSeries(dropout, 'time')).toEqual([0, 0, 1, 2]);
+  });
 });
 
 describe('comparisonAxes', () => {
@@ -75,9 +84,15 @@ describe('comparisonAxes', () => {
     expect(comparisonAxes(everySecond, treadmill)).toEqual(['time']);
   });
 
-  it('offers the moving time when either activity paused', () => {
+  it('offers the moving time only when both activities paused', () => {
     const paused = { ...everyFive, timerPaused: range(181, (i) => +(i === 9)) };
-    expect(comparisonAxes(everySecond, paused)).toEqual([
+    // Without pauses, A may come from a source that never says when it paused
+    expect(comparisonAxes(everySecond, paused)).toEqual(['distance', 'time']);
+    const alsoPaused = {
+      ...everySecond,
+      timerPaused: range(601, (i) => +(i === 60)),
+    };
+    expect(comparisonAxes(alsoPaused, paused)).toEqual([
       'distance',
       'time',
       'moving',
@@ -162,6 +177,18 @@ describe('readingAt', () => {
     expect(value(readingAt(byMoving.a, 'heartrate', 20))).toBe(90);
     expect(value(readingAt(byMoving.a, 'heartrate', 25))).toBe(95);
     expect(byMoving.domain).toEqual([0, 600]);
+  });
+
+  it('tells pauses only on elapsed time', () => {
+    // Distance kept counting while the timer was paused
+    const paused: ActivityStream = {
+      time: [0, 10, 20, 320, 330],
+      distance: [0, 30, 60, 90, 120],
+      heartrate: [100, 110, 120, 90, 100],
+      timerPaused: [0, 0, 1, 0, 0],
+    };
+    const byDistance = compareStreams(paused, everySecond, RUN, 'distance');
+    expect(value(readingAt(byDistance.a, 'heartrate', 75))).toBe(105);
   });
 
   it('answers with the nearer sample next to a dropout', () => {

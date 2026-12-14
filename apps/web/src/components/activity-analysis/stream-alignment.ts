@@ -19,8 +19,13 @@ export const axisFormat = (axis: ComparisonAxis): XAxisKind =>
 const hasTimerPauses = (stream: ActivityStream | undefined) =>
   !!stream?.timerPaused?.some((paused) => paused === 1);
 
-/** A series made non-decreasing, so that it can be searched */
-function nonDecreasing(values: number[], offset: number): number[] {
+/**
+ * A series made non-decreasing and starting from 0, so that it can be
+ * searched. It starts from its first finite value: a recording can begin
+ * with a dropout.
+ */
+function nonDecreasing(values: number[]): number[] {
+  const offset = values.find((value) => Number.isFinite(value)) ?? 0;
   let max = -Infinity;
   return values.map((value) => {
     if (Number.isFinite(value) && value - offset > max) max = value - offset;
@@ -44,10 +49,10 @@ export function comparisonXSeries(
       const distance = stream?.distance;
       if (!hasDistanceProgression(distance) || distance.length < time.length)
         return undefined;
-      return nonDecreasing(distance.slice(0, time.length), distance[0]);
+      return nonDecreasing(distance.slice(0, time.length));
     }
     case 'time':
-      return nonDecreasing(time, time[0]);
+      return nonDecreasing(time);
     case 'moving': {
       // An interval the timer was paused for takes no room
       const x = [0];
@@ -63,7 +68,9 @@ export function comparisonXSeries(
 
 /**
  * The axes both activities can be read on: distance when both have one,
- * time, and the timer's time when either paused.
+ * time, and the timer's time when both paused. Only FIT recordings say when
+ * the timer paused, so one without pauses may simply not know: its moving
+ * time would be its elapsed time under the wrong name.
  */
 export function comparisonAxes(
   a: ActivityStream | undefined,
@@ -73,7 +80,7 @@ export function comparisonAxes(
   if (comparisonXSeries(a, 'distance') && comparisonXSeries(b, 'distance'))
     axes.push('distance');
   axes.push('time');
-  if (hasTimerPauses(a) || hasTimerPauses(b)) axes.push('moving');
+  if (hasTimerPauses(a) && hasTimerPauses(b)) axes.push('moving');
   return axes;
 }
 
@@ -83,7 +90,10 @@ export interface ComparedSeries {
   x: number[];
   /** The values of the tracks it recorded, one per sample */
   values: Partial<Record<TrackKey, (number | null)[]>>;
-  /** 1 when the timer was paused until the next sample */
+  /**
+   * 1 when the timer was paused until the next sample. Only on elapsed time:
+   * moving time leaves pauses out, and distance does not tell them.
+   */
   paused?: number[];
 }
 
@@ -110,7 +120,11 @@ function comparedSeries(
   const values: ComparedSeries['values'] = {};
   for (const track of tracks)
     values[track] = rows.map((row) => row[track] ?? null);
-  return { x, values, paused: stream.timerPaused };
+  return {
+    x,
+    values,
+    paused: axis === 'time' ? stream.timerPaused : undefined,
+  };
 }
 
 /**
@@ -190,7 +204,7 @@ export function readingAt(
   if (i >= n - 1 || x[i] === at) return value(i);
 
   const next = i + 1;
-  // On elapsed time, the time a paused timer let pass
+  // The time a paused timer let pass (set on elapsed time only)
   if (series.paused?.[i] === 1) return { state: 'paused' };
   const before = values[i];
   const after = values[next];
