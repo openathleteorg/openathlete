@@ -2325,6 +2325,7 @@
   "activity_compare_cursor": "Position on the charts",
   "activity_compare_no_distance": "{side} has no distance: the charts line both up on time.",
   "activity_compare_no_streams": "{side} has no recorded data to chart.",
+  "activity_compare_streams_failed": "{side}'s data could not be loaded. Try again later.",
   "activity_compare_track_missing": "Not recorded in {side}",
   "activity_compare_paused": "Paused",
   "activity_charts_title": "Charts",

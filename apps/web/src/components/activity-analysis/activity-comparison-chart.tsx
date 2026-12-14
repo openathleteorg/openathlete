@@ -30,28 +30,39 @@ import { useHiddenTracks } from './use-hidden-tracks';
 type Side = keyof typeof COMPARED_SIDES;
 const SIDES: Side[] = ['a', 'b'];
 const MISSING = '–';
-// Arrow keys move the cursor by this share of the axis
-const KEY_STEP = 0.01;
+// Shares of the axis the keys move the cursor by: the arrows finely (36 s
+// of a six-hour ride), Page Up and Down or Shift with an arrow by a stretch
+const KEY_STEP = 0.001;
+const KEY_PAGE = 0.05;
+// A finger travelling this far mostly sideways scrubs; mostly up or down,
+// it scrolls the page
+const SCRUB_SLOP_PX = 8;
 
 interface P {
   a: ActivityStream | undefined;
   b: ActivityStream | undefined;
   sport: SPORT_TYPE;
+  /** The sides whose streams could not be loaded, rather than not recorded */
+  failed?: Partial<Record<Side, boolean>>;
 }
 
 /**
  * The streams of A and B overlaid, a chart per track, by distance or time.
- * One cursor reads both at the same point of the axis: with a mouse, a
- * finger sliding along the charts (it stays where the finger lifts), or the
- * arrow keys.
+ * One cursor reads both at the same point of the axis: with a mouse, a tap
+ * or a finger sliding sideways along the charts (it stays where the finger
+ * lifts), or the keyboard.
  */
-export function ActivityComparisonChart({ a, b, sport }: P) {
+export function ActivityComparisonChart({ a, b, sport, failed }: P) {
   const units = useUnits();
   const { label, format } = useTrackFormat(sport);
   const { hidden, toggle } = useHiddenTracks(sport);
   const plotRef = useRef<HTMLDivElement>(null);
   const [axisChoice, setAxisChoice] = useState<ComparisonAxis>();
   const [cursor, setCursor] = useState<number>();
+  // Where a finger came down, until it either scrubs or scrolls
+  const touchRef = useRef<
+    { id: number; x: number; y: number; scrubbing: boolean } | undefined
+  >(undefined);
 
   const axes = useMemo(() => comparisonAxes(a, b), [a, b]);
   // Until the athlete picks one, distance when both have one, like the
@@ -72,9 +83,15 @@ export function ActivityComparisonChart({ a, b, sport }: P) {
       const of = (side: Side) => {
         const series = comparison[side];
         const values = series?.values[track];
-        return values
-          ? series.x.map((x, i) => ({ x, v: values[i] ?? null }))
-          : [];
+        if (!values) return [];
+        const result: { x: number; v: number | null }[] = [];
+        series.x.forEach((x, i) => {
+          result.push({ x, v: values[i] ?? null });
+          // The line breaks over a pause, where the readings say "Paused"
+          if (series.paused?.[i] === 1 && i + 1 < series.x.length)
+            result.push({ x: (x + series.x[i + 1]) / 2, v: null });
+        });
+        return result;
       };
       result[track] = { a: of('a'), b: of('b') };
     }
@@ -99,6 +116,7 @@ export function ActivityComparisonChart({ a, b, sport }: P) {
   const withoutDistance: Side | undefined =
     distanceA === distanceB ? undefined : distanceA ? 'b' : 'a';
   const withoutData = SIDES.find((side) => !comparison[side]);
+  const notLoaded = withoutData && failed?.[withoutData];
 
   const moveTo = (x: number | undefined) =>
     setCursor(
@@ -107,18 +125,23 @@ export function ActivityComparisonChart({ a, b, sport }: P) {
   const xAtPointer = (event: PointerEvent<HTMLDivElement>) =>
     xAtClientX(event.clientX, plotRef.current?.getBoundingClientRect(), domain);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = (domain[1] - domain[0]) * KEY_STEP;
+    const span = domain[1] - domain[0];
+    const step = span * (event.shiftKey ? KEY_PAGE : KEY_STEP);
     const from = cursor ?? domain[0];
     const to =
       event.key === 'ArrowRight' || event.key === 'ArrowUp'
         ? from + step
         : event.key === 'ArrowLeft' || event.key === 'ArrowDown'
           ? from - step
-          : event.key === 'Home'
-            ? domain[0]
-            : event.key === 'End'
-              ? domain[1]
-              : undefined;
+          : event.key === 'PageUp'
+            ? from + span * KEY_PAGE
+            : event.key === 'PageDown'
+              ? from - span * KEY_PAGE
+              : event.key === 'Home'
+                ? domain[0]
+                : event.key === 'End'
+                  ? domain[1]
+                  : undefined;
     if (to === undefined) return;
     event.preventDefault();
     moveTo(to);
@@ -130,6 +153,19 @@ export function ActivityComparisonChart({ a, b, sport }: P) {
       : reading.state === 'paused'
         ? m.activity_compare_paused()
         : MISSING;
+  // A slider exposes only its value text, not its children: a screen reader
+  // hears both readings of each visible track there
+  const valueText = (at: number) =>
+    [
+      formatX(at),
+      ...visible.map(
+        (track) =>
+          `${label(track)}: ${SIDES.map(
+            (side) =>
+              `${COMPARED_SIDES[side].letter} ${readingText(track, readingAt(comparison[side], track, at))}`,
+          ).join(', ')}`,
+      ),
+    ].join('; ');
 
   return (
     <Card data-activity-compare-chart data-axis={axis}>
@@ -169,7 +205,9 @@ export function ActivityComparisonChart({ a, b, sport }: P) {
           >
             {withoutData && (
               <p>
-                {m.activity_compare_no_streams({
+                {(notLoaded
+                  ? m.activity_compare_streams_failed
+                  : m.activity_compare_no_streams)({
                   side: COMPARED_SIDES[withoutData].letter,
                 })}
               </p>
@@ -233,19 +271,54 @@ export function ActivityComparisonChart({ a, b, sport }: P) {
           aria-valuemin={domain[0]}
           aria-valuemax={domain[1]}
           aria-valuenow={cursor ?? domain[0]}
-          aria-valuetext={formatX(cursor ?? domain[0])}
+          aria-valuetext={valueText(cursor ?? domain[0])}
           className="relative select-none touch-pan-y rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onPointerDown={(event) => {
+            if (event.pointerType === 'touch') {
+              // Not yet: the finger may be scrolling the page
+              touchRef.current = {
+                id: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                scrubbing: false,
+              };
+              return;
+            }
             const x = xAtPointer(event);
             if (x === undefined) return;
             event.currentTarget.setPointerCapture?.(event.pointerId);
             moveTo(x);
           }}
           onPointerMove={(event) => {
-            // A finger moves the cursor while it touches, a mouse always
-            if (event.pointerType === 'touch' && !event.buttons) return;
+            if (event.pointerType === 'touch') {
+              const touch = touchRef.current;
+              if (!touch || touch.id !== event.pointerId) return;
+              if (!touch.scrubbing) {
+                const dx = Math.abs(event.clientX - touch.x);
+                const dy = Math.abs(event.clientY - touch.y);
+                if (Math.max(dx, dy) < SCRUB_SLOP_PX) return;
+                if (dy >= dx) {
+                  touchRef.current = undefined;
+                  return;
+                }
+                touch.scrubbing = true;
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+              }
+            }
             const x = xAtPointer(event);
             if (x !== undefined) moveTo(x);
+          }}
+          onPointerUp={(event) => {
+            const touch = touchRef.current;
+            touchRef.current = undefined;
+            // A tap puts the cursor where the finger lifted
+            if (touch?.id !== event.pointerId || touch.scrubbing) return;
+            const x = xAtPointer(event);
+            if (x !== undefined) moveTo(x);
+          }}
+          onPointerCancel={() => {
+            // The browser took the gesture over to scroll
+            touchRef.current = undefined;
           }}
           onPointerLeave={(event) => {
             // A finger lifts to read the values: the cursor stays

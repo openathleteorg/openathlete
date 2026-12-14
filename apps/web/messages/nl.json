@@ -2345,6 +2345,7 @@
   "activity_compare_cursor": "Positie op de grafieken",
   "activity_compare_no_distance": "{side} heeft geen afstand: de grafieken leggen beide op tijd naast elkaar.",
   "activity_compare_no_streams": "{side} heeft geen opgenomen gegevens voor de grafieken.",
+  "activity_compare_streams_failed": "De gegevens van {side} konden niet worden geladen. Probeer het later opnieuw.",
   "activity_compare_track_missing": "Niet opgenomen in {side}",
   "activity_compare_paused": "Gepauzeerd",
   "activity_charts_title": "Grafieken",

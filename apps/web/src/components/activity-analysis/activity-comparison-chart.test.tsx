@@ -66,13 +66,18 @@ describe('ActivityComparisonChart', () => {
   let container: HTMLDivElement;
   let root: Root;
 
-  const render = (streamA?: ActivityStream, streamB?: ActivityStream) => {
+  const render = (
+    streamA?: ActivityStream,
+    streamB?: ActivityStream,
+    failed?: { a?: boolean; b?: boolean },
+  ) => {
     act(() =>
       root.render(
         <QueryClientProvider client={queryClient}>
           <ActivityComparisonChart
             a={streamA}
             b={streamB}
+            failed={failed}
             sport={SPORT_TYPE.RUNNING}
           />
         </QueryClientProvider>,
@@ -98,12 +103,30 @@ describe('ActivityComparisonChart', () => {
   });
 
   const plot = () => container.querySelector<HTMLElement>('[data-chart-plot]')!;
-  const pointer = (type: string, clientX: number, pointerType = 'mouse') =>
+  const pointer = (
+    type: string,
+    clientX: number,
+    pointerType = 'mouse',
+    clientY = 0,
+  ) =>
     act(() => {
-      const event = new MouseEvent(type, { bubbles: true, clientX });
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        clientX,
+        clientY,
+        buttons: type === 'pointerup' ? 0 : 1,
+      });
       Object.defineProperty(event, 'pointerType', { value: pointerType });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
       plot().dispatchEvent(event);
     });
+  const key = (k: string, shiftKey = false) =>
+    act(() => {
+      plot().dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }),
+      );
+    });
+  const position = () => plot().getAttribute('aria-valuetext')?.split(';')[0];
   const cursorValue = (track: string, side: 'a' | 'b') =>
     container
       .querySelector(
@@ -158,26 +181,49 @@ describe('ActivityComparisonChart', () => {
   it('keeps the cursor where a finger lifts, not where a mouse leaves', () => {
     render(a, b);
     pointer('pointerdown', 250, 'touch');
+    pointer('pointerup', 250, 'touch');
     pointer('pointerout', 250, 'touch');
     expect(cursorValue('heartrate', 'a')).toBe('150 bpm');
     pointer('pointerout', 250, 'mouse');
     expect(cursorValue('heartrate', 'a')).toBeUndefined();
   });
 
-  it('moves the cursor with the arrow keys', () => {
+  it('scrubs with a finger moving sideways, not one scrolling the page', () => {
     render(a, b);
-    act(() => {
-      plot().dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
-      );
-    });
-    expect(plot().getAttribute('aria-valuetext')).toBe('2.00 kilometers');
-    act(() => {
-      plot().dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
-      );
-    });
-    expect(plot().getAttribute('aria-valuetext')).toBe('1.98 kilometers');
+    // Up the page: the cursor stays put
+    pointer('pointerdown', 250, 'touch', 100);
+    pointer('pointermove', 252, 'touch', 60);
+    pointer('pointermove', 254, 'touch', 20);
+    pointer('pointerup', 254, 'touch', 20);
+    expect(cursorValue('heartrate', 'a')).toBeUndefined();
+    // Along the chart: it follows the finger
+    pointer('pointerdown', 100, 'touch', 100);
+    pointer('pointermove', 150, 'touch', 102);
+    pointer('pointermove', 250, 'touch', 104);
+    expect(cursorValue('heartrate', 'a')).toBe('150 bpm');
+    pointer('pointerup', 250, 'touch', 104);
+    expect(cursorValue('heartrate', 'a')).toBe('150 bpm');
+  });
+
+  it('moves the cursor with the keyboard, finely or by a stretch', () => {
+    render(a, b);
+    key('End');
+    expect(position()).toBe('2.00 kilometers');
+    key('ArrowLeft');
+    expect(position()).toBe('2.00 kilometers');
+    expect(plot().getAttribute('aria-valuenow')).toBe('1998');
+    key('PageDown');
+    expect(plot().getAttribute('aria-valuenow')).toBe('1898');
+    key('ArrowLeft', true);
+    expect(plot().getAttribute('aria-valuenow')).toBe('1798');
+  });
+
+  it('tells a screen reader both readings, not only the position', () => {
+    render(a, b);
+    pointer('pointermove', 250);
+    expect(plot().getAttribute('aria-valuetext')).toContain(
+      'heart_rate: A 150 bpm, B 150 bpm',
+    );
   });
 
   it('lines up on time when one activity has no distance', () => {
@@ -190,7 +236,7 @@ describe('ActivityComparisonChart', () => {
     ).toBe('activity_compare_no_distance B');
   });
 
-  it('offers the moving time when an activity paused', () => {
+  it('offers the moving time when both activities paused', () => {
     // A's timer paused from 300 s, resuming 100 s later than it would have
     const paused = {
       ...a,
@@ -198,6 +244,9 @@ describe('ActivityComparisonChart', () => {
       timerPaused: range(101, (i) => +(i === 30)),
     };
     render(paused, b);
+    expect(axisButton('moving')).toBeNull();
+    // B paused too, at its very end
+    render(paused, { ...b, timerPaused: range(251, (i) => +(i === 249)) });
     act(() => axisButton('time')!.click());
     pointer('pointermove', 350);
     expect(cursorValue('heartrate', 'a')).toBe('activity_compare_paused');
@@ -215,5 +264,12 @@ describe('ActivityComparisonChart', () => {
     ).toBe('activity_compare_no_streams B');
     render(undefined, undefined);
     expect(container.querySelector('[data-activity-compare-chart]')).toBeNull();
+  });
+
+  it('says when an activity could not be loaded, rather than has nothing', () => {
+    render(a, undefined, { b: true });
+    expect(
+      container.querySelector('[data-compare-chart-note]')!.textContent,
+    ).toBe('activity_compare_streams_failed B');
   });
 });

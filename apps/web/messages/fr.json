@@ -2345,6 +2345,7 @@
   "activity_compare_cursor": "Position sur les courbes",
   "activity_compare_no_distance": "{side} n'a pas de distance : les courbes alignent les deux sur le temps.",
   "activity_compare_no_streams": "{side} n'a pas de données enregistrées à afficher.",
+  "activity_compare_streams_failed": "Les données de {side} n'ont pas pu être chargées. Réessayez plus tard.",
   "activity_compare_track_missing": "Non enregistré dans {side}",
   "activity_compare_paused": "En pause",
   "activity_charts_title": "Courbes",

@@ -146,8 +146,11 @@ export function ActivityCompareView({ eventId, otherEventId }: P) {
             </Card>
           ) : (
             <ActivityComparisonChart
+              // A cursor or axis picked for one pair means nothing for the next
+              key={`${eventId}-${otherEventId}`}
               a={streams.a}
               b={streams.b}
+              failed={streams.failed}
               sport={comparison.a.sport}
             />
           )}

@@ -2345,6 +2345,7 @@
   "activity_compare_cursor": "Pozycja na wykresach",
   "activity_compare_no_distance": "{side} nie ma dystansu: wykresy zestawiają oba według czasu.",
   "activity_compare_no_streams": "{side} nie ma zapisanych danych do wykresów.",
+  "activity_compare_streams_failed": "Nie udało się wczytać danych {side}. Spróbuj ponownie później.",
   "activity_compare_track_missing": "Brak zapisu w {side}",
   "activity_compare_paused": "Pauza",
   "activity_charts_title": "Wykresy",

@@ -2345,6 +2345,7 @@
   "activity_compare_cursor": "Posição nos gráficos",
   "activity_compare_no_distance": "{side} não tem distância: os gráficos alinham as duas pelo tempo.",
   "activity_compare_no_streams": "{side} não tem dados gravados para exibir.",
+  "activity_compare_streams_failed": "Não foi possível carregar os dados de {side}. Tente novamente mais tarde.",
   "activity_compare_track_missing": "Não gravado em {side}",
   "activity_compare_paused": "Pausado",
   "activity_charts_title": "Gráficos",
