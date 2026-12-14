@@ -1,12 +1,15 @@
 import { useAiTaskAvailable } from '@/api/ai-settings';
+import { useGetMyAthleteQuery } from '@/api/athlete';
 import { useDuplicateEventMutation } from '@/api/event';
 import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
+import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import {
   Activity,
   Award,
   ClipboardList,
   ClipboardPaste,
+  ClipboardType,
   FileText,
   PenLine,
   StickyNote,
@@ -15,8 +18,9 @@ import {
 import { ComponentProps, ComponentType } from 'react';
 import { toast } from 'sonner';
 
-import { AiTask, EVENT_TYPE } from '@openathlete/shared';
+import { AiTask, EVENT_TYPE, Feature } from '@openathlete/shared';
 
+import { SupporterMark } from '../supporter-perks/locks';
 import { ContextMenuItem, ContextMenuSeparator } from '../ui/context-menu';
 import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu';
 import { SparklesIcon } from '../ui/sparkles-icon';
@@ -62,9 +66,17 @@ export function CalendarDayActions({
     createEvent,
     createEventFromTemplate,
     createEventWithAI,
+    importPlan,
+    athleteId,
     canPlaceQuestionnaire,
   } = useCalendarContext();
   const { clipboard, hasClipboard } = useEventClipboard();
+  const { data: myAthlete } = useGetMyAthleteQuery();
+  const planImport = useFeature(
+    athleteId && athleteId !== myAthlete?.athleteId
+      ? Feature.AI_COACH_PLAN_PASTE
+      : Feature.AI_PLAN_IMPORT,
+  );
   const { available: hasAIAccess } = useAiTaskAvailable(
     AiTask.EVENT_GENERATION,
   );
@@ -130,6 +142,13 @@ export function CalendarDayActions({
         <SparklesIcon className="mr-2 h-4 w-4" />
         {m.create_with_ai()}
       </Item>
+      {!planImport.hidden && (
+        <Item onClick={() => importPlan(day)}>
+          <ClipboardType className="mr-2 h-4 w-4" />
+          {m.ai_plan_import_action()}
+          {planImport.locked && <SupporterMark className="ml-auto pl-3" />}
+        </Item>
+      )}
       <Separator />
       <Item onClick={() => createEventFromTemplate(day)}>
         <FileText className="mr-2 h-4 w-4" />

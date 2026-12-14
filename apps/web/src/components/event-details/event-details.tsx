@@ -1,4 +1,5 @@
 import { useGetEventQuery } from '@/api/event';
+import { useSpaceContext } from '@/contexts/space';
 
 import { EVENT_TYPE, Event } from '@openathlete/shared';
 
@@ -16,12 +17,13 @@ interface P {
 
 export function EventDetails({ eventId }: P) {
   const { data: event } = useGetEventQuery(eventId);
+  const { space } = useSpaceContext();
 
   if (event?.type === EVENT_TYPE.ACTIVITY) {
     return (
       <>
         <ActivityDetails event={event} />
-        <EventComments eventId={event.eventId} />
+        <EventComments eventId={event.eventId} draftReply={space === 'COACH'} />
       </>
     );
   }

@@ -446,6 +446,16 @@ function parseRedisUrl(redisUrl: string): {
       },
     }),
     BullModule.registerQueue({
+      name: 'ai-insight',
+      defaultJobOptions: {
+        // One attempt: the job saves its failure on the insight, and a
+        // retry would bill the same answer twice
+        attempts: 1,
+        removeOnComplete: { age: 24 * 3600, count: 1000 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    }),
+    BullModule.registerQueue({
       name: 'invitation-reminder',
       defaultJobOptions: {
         // Over half an hour, for an email provider that is down

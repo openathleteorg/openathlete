@@ -18,6 +18,12 @@ enum AiTask {
   ACTIVITY_SUMMARY
   /// Voice notes turned into text (Whisper, on the instance key)
   VOICE_TRANSCRIPTION
+  /// Weekly review, session explanation, athlete digest
+  TRAINING_INSIGHTS
+  /// Sessions read from a pasted text or a screenshot
+  PLAN_IMPORT
+  /// Reply drafts and note suggestions for coaches
+  COACH_WRITING
 
   @@map("ai_task")
 }
@@ -153,4 +159,64 @@ model AiUsage {
 
   @@unique([userId, day, task, source])
   @@map("ai_usage")
+}
+
+/// What an AI insight is about (mirrors AiInsightKind in libs/shared).
+enum AiInsightKind {
+  WEEKLY_REVIEW
+  SESSION_EXPLANATION
+  ATHLETE_DIGEST
+  REPLY_DRAFT
+  NOTE_SUGGESTIONS
+  PLAN_IMPORT
+
+  @@map("ai_insight_kind")
+}
+
+enum AiInsightStatus {
+  PENDING
+  READY
+  FAILED
+
+  @@map("ai_insight_status")
+}
+
+/// Something the AI wrote for a user on request (a review of the week, an
+/// explanation, a digest, a draft), generated in a background job and kept:
+/// one row per user, kind and subject, replaced when it is asked again.
+model AiInsight {
+  // primary key
+  aiInsightId Int @id @default(autoincrement()) @map("ai_insight_id")
+
+  // fields
+  kind        AiInsightKind
+  status      AiInsightStatus @default(PENDING)
+  /// What it is about within the kind: a week, an event, an athlete
+  subjectKey  String          @map("subject_key")
+  /// What the job needs beyond the subject (a pasted plan, its image).
+  /// Erased once the job is done
+  input       Json?
+  /// The result, shaped by the kind's schema in libs/shared
+  result      Json?
+  /// An AiErrorCode or AiInsightErrorCode, when FAILED
+  errorCode   String?         @map("error_code")
+  errorDetail String?         @map("error_detail")
+  /// When it was last asked for; a PENDING row long past it never finished
+  requestedAt DateTime        @default(now()) @map("requested_at")
+
+  // relationships
+  /// Who asked, and who reads it
+  user      User     @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId    Int      @map("user_id")
+  /// The athlete whose data it reads; it goes with their account
+  athlete   Athlete? @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId Int?     @map("athlete_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, kind, subjectKey])
+  @@index([athleteId])
+  @@map("ai_insight")
 }

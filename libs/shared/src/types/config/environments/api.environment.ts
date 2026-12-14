@@ -523,6 +523,22 @@ export const ApiEnvSchema = z
       .describe(
         'AI model for the summary of an activity (e.g. anthropic/claude-haiku-5-5)',
       ),
+    AI_MODEL_TRAINING_INSIGHTS: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model for the weekly review, session explanations and athlete digests',
+      ),
+    AI_MODEL_PLAN_IMPORT: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model reading a pasted plan or its screenshot into sessions; it must accept images',
+      ),
+    AI_MODEL_COACH_WRITING: z
+      .string()
+      .optional()
+      .describe('Instance model drafting coach replies and note suggestions'),
 
     // Redis
     REDIS_URL: z

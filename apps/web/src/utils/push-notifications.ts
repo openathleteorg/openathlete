@@ -187,6 +187,8 @@ export function pushTapPath(
     // The dashboard opens that athlete's state of the day
     return `/dashboard/coach?readiness=${athleteId}`;
   }
+  // The Sunday review waits at the top of the athlete's home
+  if (data?.type === 'weekly_review') return '/dashboard/today';
   return null;
 }
 

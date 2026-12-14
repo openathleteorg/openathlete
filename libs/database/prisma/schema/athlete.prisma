@@ -39,6 +39,7 @@ model Athlete {
   coachAlertSettings       CoachActivityAlertSettings[]
   injuries                 AthleteInjury[]
   coachNotes               CoachNote[]
+  aiInsights               AiInsight[]
   groupMemberships         AthleteGroupMember[]
   metricThresholds         CoachMetricThreshold[]
   monitoringEpisodes       CoachMonitoringEpisode[]

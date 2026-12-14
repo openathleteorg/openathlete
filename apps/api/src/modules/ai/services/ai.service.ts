@@ -31,6 +31,28 @@ export interface AgentSpec {
   instructions: string;
 }
 
+/** A prompt with a picture to read (a screenshot of a training plan) */
+export interface AiImagePrompt {
+  text: string;
+  /** A data URL: data:image/jpeg;base64,... */
+  image: string;
+}
+
+/** The message a prompt becomes: text alone, or text and its image */
+function toMessages(prompt: string | AiImagePrompt) {
+  if (typeof prompt === 'string') return prompt;
+  return [
+    {
+      role: 'user' as const,
+      content: [
+        { type: 'text' as const, text: prompt.text },
+        // The data URL as is: Mastra reads its media type and bytes
+        { type: 'image' as const, image: prompt.image },
+      ],
+    },
+  ];
+}
+
 /** Long structured generations (full workouts) can take a while. */
 const CALL_TIMEOUT_MS = 120_000;
 
@@ -115,7 +137,7 @@ export class AiService {
   async generateObject<S extends z.ZodTypeAny>(
     agent: AgentSpec,
     model: ResolvedAiModel,
-    prompt: string,
+    prompt: string | AiImagePrompt,
     schema: S,
   ): Promise<z.output<S>> {
     const spec = await this.withUserInstructions(agent, model);
@@ -125,7 +147,7 @@ export class AiService {
     const native = model.provider === 'anthropic' ? true : 'auto';
     const generate = (jsonPromptInjection: true | 'auto') =>
       this.run(model, () =>
-        this.createAgent(spec, model.config).generate(prompt, {
+        this.createAgent(spec, model.config).generate(toMessages(prompt), {
           ...callSettings(),
           structuredOutput: {
             schema,

@@ -12,7 +12,6 @@ import {
 
 import { SportType } from '@openathlete/database';
 import {
-  CreateWorkoutStepDto,
   EVENT_TYPE,
   GenerateEventDto,
   GenerateEventResponseDto,
@@ -23,7 +22,6 @@ import {
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
   generateEventDtoSchema,
-  knownMetricType,
   modifyEventDtoSchema,
 } from '@openathlete/shared';
 
@@ -32,7 +30,10 @@ import { CaslAbilityFactory, JwtUser, UserTypeGuard } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import { resolveSessionAthleteId } from '../services/event-ai-helpers';
+import {
+  resolveSessionAthleteId,
+  toCreateWorkout,
+} from '../services/event-ai-helpers';
 import { EventGenerationService } from '../services/event-generation.service';
 import { EventModificationService } from '../services/event-modification.service';
 import { generatedEventWindow } from '../services/event-schedule';
@@ -271,53 +272,7 @@ export class AIFeaturesController {
       generatedEvent.goalDuration,
     );
 
-    const transformedWorkout = generatedEvent.workout
-      ? {
-          steps: generatedEvent.workout.steps.map((step) => {
-            const baseStep: CreateWorkoutStepDto = {
-              stepType: step.stepType,
-              name: step.name ?? null,
-              durationType: step.durationType ?? null,
-              durationValue: step.durationValue ?? null,
-              notes: step.notes ?? null,
-              targets: (step.targets || []).map((target) => ({
-                targetType: target.targetType,
-                targetMin: target.targetMin ?? null,
-                targetMax: target.targetMax ?? null,
-                targetValue: target.targetValue ?? null,
-                metricType: knownMetricType(target.metricType),
-              })),
-            };
-
-            if (step.repeatBlock) {
-              return {
-                ...baseStep,
-                repeatBlock: {
-                  repetitions: step.repeatBlock.repetitions,
-                  childSteps: step.repeatBlock.childSteps.map(
-                    (childStep): CreateWorkoutStepDto => ({
-                      stepType: childStep.stepType,
-                      name: childStep.name ?? null,
-                      durationType: childStep.durationType ?? null,
-                      durationValue: childStep.durationValue ?? null,
-                      notes: childStep.notes ?? null,
-                      targets: (childStep.targets || []).map((target) => ({
-                        targetType: target.targetType,
-                        targetMin: target.targetMin ?? null,
-                        targetMax: target.targetMax ?? null,
-                        targetValue: target.targetValue ?? null,
-                        metricType: knownMetricType(target.metricType),
-                      })),
-                    }),
-                  ),
-                },
-              } as CreateWorkoutStepDto;
-            }
-
-            return baseStep;
-          }),
-        }
-      : undefined;
+    const transformedWorkout = toCreateWorkout(generatedEvent.workout);
 
     const result: GenerateEventResponseDto = {
       type: EVENT_TYPE.TRAINING,
@@ -602,54 +557,9 @@ export class AIFeaturesController {
     const startDate = new Date(modifiedEvent.startDate);
     const endDate = new Date(modifiedEvent.endDate);
 
-    const transformedWorkout = modifiedEvent.workout
-      ? {
-          steps: modifiedEvent.workout.steps.map((step) => {
-            const baseStep: CreateWorkoutStepDto = {
-              stepType: step.stepType,
-              name: step.name ?? null,
-              durationType: step.durationType ?? null,
-              durationValue: step.durationValue ?? null,
-              notes: step.notes ?? null,
-              targets: (step.targets || []).map((target) => ({
-                targetType: target.targetType,
-                targetMin: target.targetMin ?? null,
-                targetMax: target.targetMax ?? null,
-                targetValue: target.targetValue ?? null,
-                metricType: knownMetricType(target.metricType),
-              })),
-            };
-
-            if (step.repeatBlock) {
-              return {
-                ...baseStep,
-                repeatBlock: {
-                  repetitions: step.repeatBlock.repetitions,
-                  childSteps: step.repeatBlock.childSteps.map(
-                    (childStep): CreateWorkoutStepDto => ({
-                      stepType: childStep.stepType,
-                      name: childStep.name ?? null,
-                      durationType: childStep.durationType ?? null,
-                      durationValue: childStep.durationValue ?? null,
-                      notes: childStep.notes ?? null,
-                      targets: (childStep.targets || []).map((target) => ({
-                        targetType: target.targetType,
-                        targetMin: target.targetMin ?? null,
-                        targetMax: target.targetMax ?? null,
-                        targetValue: target.targetValue ?? null,
-                        metricType: knownMetricType(target.metricType),
-                      })),
-                    }),
-                  ),
-                },
-              } as CreateWorkoutStepDto;
-            }
-            return baseStep;
-          }),
-        }
-      : modifiedEvent.workout === null
-        ? null
-        : undefined;
+    const transformedWorkout =
+      toCreateWorkout(modifiedEvent.workout) ??
+      (modifiedEvent.workout === null ? null : undefined);
 
     const result: ModifyEventResponseDto = {
       type: EVENT_TYPE.TRAINING,

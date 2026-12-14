@@ -68,6 +68,8 @@ const json = (body, status = 200) =>
 /** Fake OpenAI, Anthropic and OpenAI-compatible APIs answering with `text`. */
 function providersAnswer(text, status = 200) {
   globalThis.fetch = async (url, init) => {
+    // Mastra reads the bytes of an image given as a data URL with fetch
+    if (String(url).startsWith('data:')) return originalFetch(url, init);
     const headers = new Headers(init.headers);
     const body = JSON.parse(init.body);
     requests.push({ url: String(url), headers, body });
@@ -345,6 +347,33 @@ test('custom OpenAI-compatible endpoints get the schema in the prompt', async ()
   assert.equal(request.body.response_format, undefined);
   assert.match(JSON.stringify(request.body.messages), /extractedRpe/);
   assert.deepEqual(result, { extractedRpe: 0.7 });
+});
+
+test('a picture of a plan reaches each provider as an image', async () => {
+  const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  for (const config of [
+    { id: 'openai/gpt-5.1', apiKey: 'sk-user-openai' },
+    { id: 'anthropic/claude-sonnet-4-5', apiKey: 'sk-ant-user' },
+    {
+      providerId: 'custom',
+      modelId: 'llava',
+      url: 'http://ollama.test:11434/v1',
+      apiKey: 'not-needed',
+    },
+  ]) {
+    providersAnswer('{"extractedRpe": 0.7}');
+    await ai.generateObject(
+      extractRpeAgent,
+      model(config),
+      { text: 'Read the plan in the picture', image },
+      rpeOutputSchema,
+    );
+    const sent = JSON.stringify(requests.at(-1).body);
+    assert.match(sent, /Read the plan in the picture/, config.id);
+    // The bytes, as a data URL or as base64 with its media type
+    assert.match(sent, /\/9j\/4AAQSkZJRg==/, config.id);
+    assert.match(sent, /image\/jpeg/, config.id);
+  }
 });
 
 test('a provider that refuses the workout schema gets it in the prompt', async () => {

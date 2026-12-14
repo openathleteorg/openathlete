@@ -86,6 +86,9 @@ describe('push notifications', () => {
       null,
     );
     expect(pushTapPath({ type: 'monitoring_alert' })).toBe(null);
+    expect(pushTapPath({ type: 'weekly_review', week: '2026-12-07' })).toBe(
+      '/dashboard/today',
+    );
     expect(pushTapPath(undefined)).toBe(null);
   });
 });

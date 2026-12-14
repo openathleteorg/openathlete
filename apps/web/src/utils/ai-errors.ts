@@ -1,7 +1,7 @@
 import { m } from '@/paraglide/messages';
 import { isAxiosError } from 'axios';
 
-import { AiErrorCode } from '@openathlete/shared';
+import { AiErrorCode, AiInsightErrorCode } from '@openathlete/shared';
 
 /** The AI error code the API returned, if the error is one. */
 export function aiErrorCode(error: unknown): AiErrorCode | null {
@@ -69,5 +69,19 @@ export function aiErrorMessage(errorOrCode: unknown): string | null {
       return m.ai_error_consent_required();
     default:
       return null;
+  }
+}
+
+/** Why an insight could not be written, from the code saved on it */
+export function aiInsightErrorMessage(code: string | null): string {
+  switch (code) {
+    case AiInsightErrorCode.ATHLETE_CONSENT_REQUIRED:
+      return m.ai_insight_error_athlete_consent();
+    case AiInsightErrorCode.NOTHING_TO_READ:
+      return m.ai_insight_error_nothing_to_read();
+    case AiInsightErrorCode.TIMED_OUT:
+      return m.ai_insight_error_timed_out();
+    default:
+      return aiErrorMessage(code) ?? m.ai_insight_error_failed();
   }
 }
