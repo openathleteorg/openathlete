@@ -2254,6 +2254,7 @@
   "activity_alert_rpe_removed": "RPE が削除されました",
   "activity_alert_open": "アクティビティを開く",
   "activity_alert_unavailable": "このアクティビティはすでに利用できないか、アクセス権がありません。",
+  "records_simulated": "シミュレーション",
   "records_help": "記録されたアクティビティから算出した、各距離または各時間での自己ベストです。",
   "records_open_activity": "アクティビティを開く",
   "records_record": "記録",
