@@ -101,7 +101,7 @@ describe('isPlausibleRecord', () => {
     ).toBe(false);
   });
 
-  it('refuses a short-duration power spike a human could not hold', () => {
+  it('refuses a short power spike on a virtual ride, keeps a real sprint outdoors', () => {
     // A spiking sample held for a second drags up the best 5 s average
     expect(
       isPlausibleRecord(
@@ -112,17 +112,36 @@ describe('isPlausibleRecord', () => {
     expect(
       isPlausibleRecord(
         { type: 'POWER', duration: 15, value: 1800 },
-        'CYCLING',
+        'VIRTUAL_RIDE',
       ),
     ).toBe(false);
-    // And keeps what a sprinter can actually hold
-    expect(
-      isPlausibleRecord({ type: 'POWER', duration: 5, value: 1800 }, 'CYCLING'),
-    ).toBe(true);
     expect(
       isPlausibleRecord(
-        { type: 'POWER', duration: 60, value: 1100 },
-        'CYCLING',
+        { type: 'POWER', duration: 5, value: 1800 },
+        'VIRTUAL_RIDE',
+      ),
+    ).toBe(true);
+    // A track sprinter holds this; nobody holds 2,900 W
+    expect(
+      isPlausibleRecord({ type: 'POWER', duration: 5, value: 2084 }, 'CYCLING'),
+    ).toBe(true);
+    expect(
+      isPlausibleRecord({ type: 'POWER', duration: 5, value: 2900 }, 'CYCLING'),
+    ).toBe(false);
+    // Past the short durations both share the same ceilings
+    expect(
+      isPlausibleRecord(
+        { type: 'POWER', duration: 3600, value: 900 },
+        'VIRTUAL_RIDE',
+      ),
+    ).toBe(false);
+  });
+
+  it('leaves a velomobile out of the cycling speed ceiling', () => {
+    expect(
+      isPlausibleRecord(
+        { type: 'SPEED', distance: 1000, value: 26.97 },
+        'VELOMOBILE',
       ),
     ).toBe(true);
   });
