@@ -14,7 +14,7 @@ import {
   SectionHeading,
 } from '@/components/site/layout-primitives';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
-import { DOCS_URL, MCP_URL } from '@/config';
+import { DOCS_URL, GLAMA_CONNECTOR_URL, MCP_URL } from '@/config';
 import { initLocale } from '@/i18n/server';
 import { m } from '@/paraglide/messages';
 import { localePath } from '@/utils/locales';
@@ -281,6 +281,14 @@ export default async function McpServerPage({ params }: Props) {
             <code className="font-mono text-[0.95rem] break-all text-ink sm:text-base">
               {MCP_URL}
             </code>
+            <a
+              href={GLAMA_CONNECTOR_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-auto text-[0.88rem] text-muted-foreground underline underline-offset-4 hover:text-ink"
+            >
+              Glama
+            </a>
           </Reveal>
           <RevealGroup className="mt-5 grid gap-4 md:grid-cols-2">
             {setups.map((setup) => (

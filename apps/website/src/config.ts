@@ -34,6 +34,9 @@ export const SOCIAL_LINKS = SOCIAL_ACCOUNTS;
 export const DOCS_URL = 'https://docs.openathlete.org';
 export const SELF_HOSTING_DOCS_URL = `${DOCS_URL}/docs/getting-started/self-hosting`;
 export const MCP_URL = 'https://api.openathlete.org/mcp';
+/** The connector's page in Glama's MCP directory; lists that index it ask for a link from this site. */
+export const GLAMA_CONNECTOR_URL =
+  'https://glama.ai/mcp/connectors/org.openathlete/mcp';
 export const CONTACT_EMAIL = 'contact@openathlete.org';
 
 /**
