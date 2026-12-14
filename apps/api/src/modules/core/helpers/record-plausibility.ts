@@ -1,4 +1,5 @@
 import { RecordType } from '@openathlete/database';
+import { SPORT_TYPE } from '@openathlete/shared';
 
 interface PlausibleRecord {
   type: RecordType;
@@ -27,14 +28,19 @@ const FASTEST_RUN: [number, number][] = [
   [100000, 21000],
 ];
 
-/** Seconds and the highest watts held, well above what elites reach */
+/**
+ * Seconds and the highest watts held, well above what elites reach. The
+ * short durations sit low on purpose: a single spiking sample (a glitching
+ * sensor or a virtual-ride estimate held for a second) drags up the best
+ * average over those windows, and no human holds it.
+ */
 const HIGHEST_POWER: [number, number][] = [
-  [5, 2800],
-  [15, 2400],
-  [30, 1800],
-  [60, 1300],
-  [120, 1000],
-  [300, 750],
+  [5, 1900],
+  [15, 1700],
+  [30, 1400],
+  [60, 1150],
+  [120, 900],
+  [300, 680],
   [600, 680],
   [1200, 640],
   [1800, 620],
@@ -44,6 +50,24 @@ const HIGHEST_POWER: [number, number][] = [
 
 const HIGHEST_HEART_RATE = 230;
 const RUNNING = new Set(['RUNNING', 'TRAIL_RUNNING']);
+const CYCLING = new Set<string>([
+  SPORT_TYPE.CYCLING,
+  SPORT_TYPE.E_BIKE_RIDE,
+  SPORT_TYPE.E_MOUNTAIN_BIKE_RIDE,
+  SPORT_TYPE.GRAVEL_RIDE,
+  SPORT_TYPE.HANDCYCLE,
+  SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
+  SPORT_TYPE.VELOMOBILE,
+  SPORT_TYPE.VIRTUAL_RIDE,
+]);
+
+/**
+ * m/s, about 126 km/h. A full sprint descent is the physical ceiling;
+ * beyond it, a "segment" is a GPS fix or a virtual-course jump, where the
+ * route's distance leaps without the time following. Left in, it would
+ * rewrite every curve built on the records.
+ */
+const MAX_CYCLING_SPEED = 35;
 
 const lookup = (table: [number, number][], key: number | null | undefined) =>
   table.find(([at]) => at === key)?.[1];
@@ -59,6 +83,10 @@ export function isPlausibleRecord(
   }
   if (type === 'SPEED' && RUNNING.has(sport)) {
     return value >= (lookup(FASTEST_RUN, distance) ?? 0);
+  }
+  if (type === 'SPEED' && CYCLING.has(sport)) {
+    if (distance == null || distance <= 0 || value <= 0) return true;
+    return distance / value <= MAX_CYCLING_SPEED;
   }
   return true;
 }
