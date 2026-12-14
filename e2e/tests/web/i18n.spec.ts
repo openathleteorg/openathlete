@@ -12,6 +12,7 @@ for (const [locale, calendar] of [
   ['de', 'Kalender'],
   ['pl', 'Kalendarz'],
   ['nl', 'Kalender'],
+  ['ja', 'カレンダー'],
 ]) {
   test(`renders the dashboard in ${locale}`, async ({ page, context }) => {
     await context.addCookies([
