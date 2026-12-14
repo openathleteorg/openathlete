@@ -115,6 +115,7 @@ export type SiteEvent =
   | 'pricing_tiers_opened'
   | 'pricing_audience_changed'
   | 'cost_calculator_changed'
+  | 'quote_requested'
   | 'faq_opened'
   | 'language_changed'
   | '$feature_flag_called';

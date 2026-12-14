@@ -36,6 +36,19 @@ export const SELF_HOSTING_DOCS_URL = `${DOCS_URL}/docs/getting-started/self-host
 export const MCP_URL = 'https://api.openathlete.org/mcp';
 export const CONTACT_EMAIL = 'contact@openathlete.org';
 
+/**
+ * Where a structure books its 20-minute call (the openathlete-meet service).
+ * Empty, the button writes to CONTACT_EMAIL instead.
+ */
+export const ORGANISATION_CALL_URL = 'https://meet.openathlete.org';
+/** Founding organisations: places, months of frozen price, last day */
+export const FOUNDING_ORGANISATIONS = {
+  places: 5,
+  frozenMonths: 24,
+  tierDiscountPercent: 25,
+  closesOn: '2027-06-30',
+} as const;
+
 const euros = (cents: readonly number[]) => cents.map((amount) => amount / 100);
 
 /**

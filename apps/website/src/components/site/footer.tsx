@@ -84,6 +84,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
             <Item href={p('/athletes')}>{m.site_nav_athletes()}</Item>
             <Item href={p('/coaches')}>{m.site_nav_coaches()}</Item>
             <Item href={p('/clubs')}>{m.site_nav_clubs()}</Item>
+            <Item href={p('/organisations')}>{m.site_nav_organisations()}</Item>
           </Column>
 
           <Column title={m.site_footer_compare()}>

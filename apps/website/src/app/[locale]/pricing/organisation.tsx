@@ -7,7 +7,7 @@ import { OrganisationSimulator } from '@/components/site/organisation-offer';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { supporterPriceVars } from '@/lib/supporter-prices';
 import { m } from '@/paraglide/messages';
-import type { SupportedLocale } from '@/utils/locales';
+import { type SupportedLocale, localePath } from '@/utils/locales';
 import {
   BadgePercent,
   Code2,
@@ -16,6 +16,7 @@ import {
   HeartHandshake,
   Users,
 } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 function Cards({
@@ -47,7 +48,8 @@ function Cards({
 
 /**
  * Organisation, for structures with many coaches and athletes: its three
- * arguments, how it differs from the Club plan, and the simulator.
+ * arguments, how it differs from the Club plan, the simulator, and the way
+ * to the page of the full offer (brand, billing, migration).
  */
 export function OrganisationSection({
   locale,
@@ -73,6 +75,12 @@ export function OrganisationSection({
             <p className="mt-6 rounded-2xl border border-mint-strong/40 bg-white p-5 font-medium">
               {m.organisation_promise()}
             </p>
+            <Link
+              href={localePath(locale, '/organisations')}
+              className="mt-6 inline-block font-medium underline underline-offset-4 hover:no-underline"
+            >
+              {m.organisation_more()}
+            </Link>
           </div>
           <Reveal delay={0.1} className="lg:col-span-7">
             <OrganisationSimulator placement={placement} />
