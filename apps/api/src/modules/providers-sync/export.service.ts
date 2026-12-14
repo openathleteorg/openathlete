@@ -12,7 +12,11 @@ import { lostZoneTargetsNotification } from '../notification/push/workout-export
 import { PushNotificationService } from '../notification/services/push-notification.service';
 import { PrismaService } from '../prisma/services/prisma.service';
 import { CorosAdapter, GarminAdapter, SuuntoAdapter } from './adapters';
-import { hasZoneTargets, resolveExportZones } from './export-zones';
+import {
+  EXPORT_ZONE_SELECT,
+  hasZoneTargets,
+  resolveExportZones,
+} from './export-zones';
 import { mapToCoros, mapToGarmin, mapToSuunto } from './mapping';
 import type { ProviderAdapter } from './provider-adapter.interface';
 
@@ -271,13 +275,7 @@ export class ProviderExportService {
     if (!hasZoneTargets(workout)) return { workout, lostSteps: 0 };
     const zones = await this.prisma.trainingZone.findMany({
       where: { athleteId },
-      select: {
-        trainingZoneId: true,
-        type: true,
-        index: true,
-        name: true,
-        values: { select: { sports: true } },
-      },
+      select: EXPORT_ZONE_SELECT,
     });
     return resolveExportZones(workout, zones);
   }
