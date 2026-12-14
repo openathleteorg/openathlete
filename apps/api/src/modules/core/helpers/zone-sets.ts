@@ -10,6 +10,13 @@ export type StoredZone = {
 
 export type ZoneRange = { min: number; max: number };
 
+/** Above what any athlete reaches: bpm, watts, minutes per km */
+const ZONE_LIMIT: Record<TrainingZoneType, number> = {
+  HEARTRATE: 300,
+  POWER: 3000,
+  PACE: 60,
+};
+
 /** A row's sports: no sports means every sport, as the web editor reads it */
 export const zoneSports = (zone: Pick<StoredZone, 'values'>): SportType[] => {
   if (
@@ -46,8 +53,9 @@ export function groupZoneSets<Z extends StoredZone>(
 
 /**
  * Why zones cannot make a set, or null: 1 to 10 ranges, each with its min
- * below its max, in order from the easiest and without overlapping. Paces go
- * from slow to fast, so their numbers go down.
+ * below its max and under the limit of its type, in order from the easiest
+ * and without overlapping. Paces go from slow to fast, so their numbers go
+ * down.
  */
 export function zoneSetError(
   type: TrainingZoneType,
@@ -62,6 +70,9 @@ export function zoneSetError(
     }
     if (range.min >= range.max) {
       return `Zone ${position + 1}: min must be below max.`;
+    }
+    if (range.max > ZONE_LIMIT[type]) {
+      return `Zone ${position + 1}: limits go up to ${ZONE_LIMIT[type]}.`;
     }
   }
   const pace = type === TrainingZoneType.PACE;

@@ -73,6 +73,21 @@ describe('planZoneSet', () => {
 });
 
 describe('zoneSetError', () => {
+  it('refuses limits no athlete reaches', () => {
+    expect(
+      zoneSetError(TrainingZoneType.HEARTRATE, [{ min: 150, max: 100000 }]),
+    ).toContain('300');
+    expect(
+      zoneSetError(TrainingZoneType.POWER, [{ min: 400, max: 3500 }]),
+    ).toContain('3000');
+    expect(
+      zoneSetError(TrainingZoneType.PACE, [{ min: 5, max: 90 }]),
+    ).toContain('60');
+    expect(
+      zoneSetError(TrainingZoneType.POWER, [{ min: 400, max: 3000 }]),
+    ).toBeNull();
+  });
+
   it('accepts rising zones that touch', () => {
     expect(
       zoneSetError(TrainingZoneType.HEARTRATE, [
