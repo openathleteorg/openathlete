@@ -28,6 +28,7 @@ import {
   TSB_DETRAINING_THRESHOLD,
   TSB_OVERREACHING_THRESHOLD,
 } from 'src/common/constants/training-formulas.constants';
+import { startOfZonedDay, validTimeZone } from 'src/common/utils/time-zone';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
@@ -47,6 +48,7 @@ import {
   getUtcWeekStart,
   startOfUtcDay,
   toUtcDateKey,
+  toZonedDateKey,
 } from '../helpers/training-load';
 import {
   LoadEntry,
@@ -1381,7 +1383,13 @@ export class TrainingLoadService {
       },
     });
     if (!athlete) return 0;
-    const today = activityDayStart(new Date(), athlete.user?.timeZone);
+    // Sessions start at an instant, not on a UTC-midnight day: count from
+    // the athlete's local midnight, or a morning session east of UTC is left out
+    const timeZone = validTimeZone(athlete.user?.timeZone);
+    const today = startOfZonedDay(
+      toZonedDateKey(new Date(), timeZone),
+      timeZone,
+    );
     const events = await this.prisma.event.findMany({
       where: {
         athleteId,

@@ -396,14 +396,14 @@ describe('TrainingLoadService planned loads recalculation', () => {
   afterEach(() => jest.useRealTimers());
 
   it.each([
-    // 23:30 in New York is already the next day in UTC
-    ['America/New_York', '2026-12-12T04:30:00Z', '2026-12-11'],
-    // 08:00 in Auckland is still the previous day in UTC
-    ['Pacific/Auckland', '2026-12-11T19:00:00Z', '2026-12-12'],
-    [null, '2026-12-11T19:00:00Z', '2026-12-11'],
+    // 23:30 on the 11th in New York: its midnight was 05:00 UTC
+    ['America/New_York', '2026-12-12T04:30:00Z', '2026-12-11T05:00:00Z'],
+    // 08:00 on the 12th in Auckland: its midnight was 11:00 UTC on the 11th
+    ['Pacific/Auckland', '2026-12-11T19:00:00Z', '2026-12-11T11:00:00Z'],
+    [null, '2026-12-11T19:00:00Z', '2026-12-11T00:00:00Z'],
   ])(
-    'starts from the local day of an athlete in %s',
-    async (timeZone, now, day) => {
+    'starts from the local midnight of an athlete in %s',
+    async (timeZone, now, midnight) => {
       jest.useFakeTimers({ now: new Date(now), doNotFake: ['nextTick'] });
       const { prisma, service } = recalcService(timeZone);
       await expect(
@@ -414,7 +414,7 @@ describe('TrainingLoadService planned loads recalculation', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             type: 'TRAINING',
-            startDate: { gte: new Date(`${day}T00:00:00Z`) },
+            startDate: { gte: new Date(midnight) },
             training: { doneAt: null, relatedActivityId: null },
           }),
         }),
