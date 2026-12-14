@@ -8,7 +8,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
-import { AlertTriangle, Check, Plus, Type, X } from 'lucide-react';
+import { AlertTriangle, Check, Gauge, Plus, Type, X } from 'lucide-react';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -31,11 +31,15 @@ import {
 
 import { TargetForm } from '../workout/target-form';
 import type { BuilderAction, BuilderStep } from './builder-state';
+import { PacePopover } from './pace-popover';
+import { paceExamples } from './quick-add-text';
 import { describeTarget } from './step-format';
 import { TargetChip } from './step-row';
 import { STEP_TONE } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
+import { replaceTargets, toggleZoneTarget } from './zone-type';
+import { ZoneTypeSwitch } from './zone-type-switch';
 
 const TYPES = [
   WORKOUT_STEP_TYPE.WARMUP,
@@ -495,24 +499,11 @@ function IntensitySection({
     .map((target, index) => ({ target, index }))
     .filter(({ target }) => target !== activeZone);
 
-  const toggleZone = (id: number) => {
-    const rest = targets.filter(
-      (target) =>
-        target !== activeZone && target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
-    );
-    update({
-      targets:
-        activeZone?.targetValue === id
-          ? rest
-          : [
-              { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id },
-              ...rest,
-            ],
-    });
-  };
+  const pace = paceExamples(env).length > 0;
 
   return (
     <div className="space-y-2">
+      <ZoneTypeSwitch env={env} />
       {zones.length > 0 && (
         <div
           className="grid gap-1"
@@ -528,7 +519,9 @@ function IntensitySection({
                 type="button"
                 aria-pressed={active}
                 title={zone.name}
-                onClick={() => toggleZone(zone.id)}
+                onClick={() =>
+                  update({ targets: toggleZoneTarget(targets, zone.id) })
+                }
                 className={cn(
                   'flex h-11 flex-col items-center justify-center gap-1 rounded-md border text-xs font-semibold transition-colors hover:bg-accent',
                   active && 'border-foreground bg-accent ring-2 ring-ring/30',
@@ -590,6 +583,26 @@ function IntensitySection({
             </span>
           );
         })}
+        {pace && (
+          <PacePopover
+            env={env}
+            onSubmit={(added) =>
+              update({ targets: replaceTargets(targets, added) })
+            }
+            trigger={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8"
+                data-panel-add-pace
+              >
+                <Gauge />
+                {m.target_form_type_pace()}
+              </Button>
+            }
+          />
+        )}
         <TargetPopover
           sport={env.sport}
           onSubmit={(target) =>
@@ -610,9 +623,11 @@ function IntensitySection({
               data-panel-add-target
             >
               <Plus />
-              {zones.length > 0
-                ? m.builder_panel_other_target()
-                : m.builder_panel_add_target()}
+              {pace
+                ? m.builder_panel_other_target_no_pace()
+                : zones.length > 0
+                  ? m.builder_panel_other_target()
+                  : m.builder_panel_add_target()}
             </Button>
           }
         />

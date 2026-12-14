@@ -369,6 +369,15 @@ export class StripeService implements OnApplicationBootstrap {
       ...(this.termsAtCheckout && {
         consent_collection: { terms_of_service: 'required' },
       }),
+      // Left unpaid, the expired session carries a link that reopens a copy
+      // of it for 30 days: the webhook emails it. Stripe sends nothing
+      // itself. Not with a Coach trial, whose end the copy would keep even
+      // once it is past.
+      ...(!coachTrial && {
+        after_expiration: {
+          recovery: { enabled: true, allow_promotion_codes: true },
+        },
+      }),
     } satisfies Partial<Stripe.Checkout.SessionCreateParams>;
 
     if (once) {

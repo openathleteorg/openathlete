@@ -21,19 +21,8 @@ function decodeToken(token: string): string | null {
     return token;
   }
 
-  if (!token.includes(':') && !token.includes('-')) {
-    try {
-      const base64Decoded = atob(token);
-      if (base64Decoded.includes(':') || base64Decoded.includes('-')) {
-        if (!/^[0-9A-Fa-f]{64}$/.test(base64Decoded)) {
-          return base64Decoded;
-        }
-      }
-    } catch {
-      // Not base64, continue to hex check
-    }
-  }
-
+  // iOS hands the token over as hex. Nothing sends base64, and trying it
+  // first read most hex tokens as base64 garbage, which was then dropped.
   if (/^[0-9A-Fa-f]+$/.test(token) && token.length % 2 === 0) {
     try {
       const hexPairs = token.match(/.{1,2}/g);
@@ -187,6 +176,8 @@ export function pushTapPath(
     // The dashboard opens that athlete's state of the day
     return `/dashboard/coach?readiness=${athleteId}`;
   }
+  // The Sunday review waits at the top of the athlete's home
+  if (data?.type === 'weekly_review') return '/dashboard/today';
   return null;
 }
 

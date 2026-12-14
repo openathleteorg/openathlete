@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { MetricType } from '@openathlete/database';
 
 export type PersonalHealthDataset =
-  'sleep' | 'heartRate' | 'hrv' | 'bodyBattery' | 'daily';
+  'sleep' | 'heartRate' | 'hrv' | 'bodyBattery' | 'daily' | 'maxmet';
 export interface PersonalHealthMetric {
   type: MetricType;
   value: number;
@@ -117,6 +117,22 @@ const daily = z.object({
     .transform((rows) => rows ?? []),
 });
 
+// Daily VO2max estimates per sport. Garmin records them sporadically and each
+// sport carries its own calendar date, so a per-day query returns that day's
+// entry (generic and/or cycling) when Garmin has a fresh estimate.
+const maxmet = z.array(
+  z.object({
+    generic: z
+      .object({ calendarDate: day, vo2MaxValue: measurement })
+      .nullable()
+      .optional(),
+    cycling: z
+      .object({ calendarDate: day, vo2MaxValue: measurement })
+      .nullable()
+      .optional(),
+  }),
+);
+
 /** A night belongs to the Garmin calendar day on which it ends, not a UTC timestamp. */
 export function mapPersonalHealth(
   dataset: PersonalHealthDataset,
@@ -182,6 +198,24 @@ export function mapPersonalHealth(
       push(MetricType.HRV_LAST_NIGHT_AVG, dto.lastNightAvg);
     if (dto.lastNight5MinHigh && dto.lastNight5MinHigh > 0)
       push(MetricType.HRV_LAST_NIGHT_5MIN_HIGH, dto.lastNight5MinHigh);
+  } else if (dataset === 'maxmet') {
+    const parsed = maxmet.safeParse(payload);
+    if (!parsed.success) return invalid();
+    for (const item of parsed.data) {
+      const { generic, cycling } = item;
+      if (
+        generic?.vo2MaxValue != null &&
+        generic.vo2MaxValue > 0 &&
+        sameDay(generic.calendarDate)
+      )
+        push(MetricType.VO2MAX, generic.vo2MaxValue);
+      if (
+        cycling?.vo2MaxValue != null &&
+        cycling.vo2MaxValue > 0 &&
+        sameDay(cycling.calendarDate)
+      )
+        push(MetricType.VO2MAX_CYCLING, cycling.vo2MaxValue);
+    }
   }
   if (dataset === 'bodyBattery') {
     const parsed = bodyBattery.safeParse(payload);

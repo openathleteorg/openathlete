@@ -73,7 +73,8 @@ export type EmailFooter =
       kind: 'list';
       reason: string;
       unsubscribeUrl: string;
-      preferencesUrl: string;
+      /** None for a person without an account */
+      preferencesUrl?: string;
     };
 
 export interface RenderedEmail {
@@ -108,7 +109,17 @@ export function renderEmail({
       ? [escapeHtml(t.account)]
       : [
           escapeHtml(footer.reason),
-          `<a href="${escapeAttribute(footer.unsubscribeUrl)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(t.unsubscribe)}</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escapeAttribute(footer.preferencesUrl)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(t.preferences)}</a>`,
+          [
+            [footer.unsubscribeUrl, t.unsubscribe],
+            ...(footer.preferencesUrl
+              ? [[footer.preferencesUrl, t.preferences]]
+              : []),
+          ]
+            .map(
+              ([url, label]) =>
+                `<a href="${escapeAttribute(url)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(label)}</a>`,
+            )
+            .join('&nbsp;&nbsp;·&nbsp;&nbsp;'),
         ];
   if (showsProjectAccounts()) {
     footerLines.push(
@@ -191,7 +202,11 @@ export function renderEmail({
   const footerText =
     footer.kind === 'account'
       ? t.account
-      : `${footer.reason}\n${t.unsubscribe}: ${footer.unsubscribeUrl}\n${t.preferences}: ${footer.preferencesUrl}`;
+      : `${footer.reason}\n${t.unsubscribe}: ${footer.unsubscribeUrl}${
+          footer.preferencesUrl
+            ? `\n${t.preferences}: ${footer.preferencesUrl}`
+            : ''
+        }`;
   const accountsText = showsProjectAccounts()
     ? `\n${SOCIAL_ACCOUNTS.map((account) => `${account.name}: ${account.url}`).join('\n')}`
     : '';

@@ -129,9 +129,9 @@ export function ContentNl() {
       </p>
       <p>
         De gehoste API en database draaien bij OVH in Frankrijk, en de webapp
-        wordt geleverd via Vercel. Een zelf gehoste instantie stuurt niets naar
-        OpenAthlete, en een geautomatiseerde test controleert dat bij elke
-        release.
+        wordt vanaf dezelfde servers geleverd, achter Cloudflare. Een zelf
+        gehoste instantie stuurt niets naar OpenAthlete, en een geautomatiseerde
+        test controleert dat bij elke release.
       </p>
 
       <h2>Waar je begint</h2>

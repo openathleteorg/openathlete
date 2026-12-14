@@ -2,6 +2,11 @@ import { useInstallApp } from '@/components/pwa/use-install-app';
 import { SupportReminder } from '@/components/sidebar/support-reminder';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useWhatsNew } from '@/components/whats-new/whats-new';
+import {
+  WhatsNewDialog,
+  WhatsNewDot,
+} from '@/components/whats-new/whats-new-dialog';
 import { useAuthContext, useUserRoles } from '@/contexts/auth';
 import { useSpaceContext } from '@/contexts/space';
 import { useLanguageSync } from '@/hooks/use-language-sync';
@@ -26,8 +31,10 @@ import {
   LogOut,
   type LucideIcon,
   Moon,
+  Sparkles,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -127,6 +134,29 @@ function NotificationsRow() {
   );
 }
 
+/** What shipped lately, with a dot until it is read */
+function WhatsNewRow() {
+  const { entries, unread } = useWhatsNew();
+  const [open, setOpen] = useState(false);
+  if (entries.length === 0) return null;
+  return (
+    <>
+      <button
+        type="button"
+        data-whats-new-open
+        className={rowClass}
+        onClick={() => setOpen(true)}
+      >
+        <Sparkles className="size-5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{m.whats_new_title()}</span>
+        {unread.size > 0 && <WhatsNewDot />}
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+      </button>
+      <WhatsNewDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
 /** The Me tab: who is signed in, and everything that is set up once. */
 function MeScreen() {
   const world = useWorldEntry();
@@ -194,6 +224,7 @@ function MeScreen() {
           <SettingRow key={tab} tab={tab} label={tabLabels[tab]} />
         ))}
         <NotificationsRow />
+        <WhatsNewRow />
         <PickerRow
           icon={Globe}
           label={m.language()}

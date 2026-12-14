@@ -170,7 +170,11 @@ export class CoachJoinLinkService {
       });
       if (existing) return false;
       await tx.coachAthlete.create({
-        data: { userId: coach.userId, athleteId: athlete.athleteId },
+        data: {
+          userId: coach.userId,
+          athleteId: athlete.athleteId,
+          origin: 'JOIN_LINK',
+        },
       });
       return true;
     });

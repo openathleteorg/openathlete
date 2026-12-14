@@ -6,6 +6,7 @@ import { EmailPreferencesController } from './controllers/email-preferences.cont
 import { ResendWebhookController } from './controllers/resend-webhook.controller';
 import { CoachTrialScheduler } from './lifecycle/coach-trial.scheduler';
 import { CustomerNoticeScheduler } from './lifecycle/customer-notice.scheduler';
+import { InvitationReminderService } from './lifecycle/invitation-reminder.service';
 import { LifecycleEmailScheduler } from './lifecycle/lifecycle-email.scheduler';
 import {
   EmailTransportService,
@@ -37,6 +38,7 @@ import { WeeklyEmailService } from './weekly/weekly-email.service';
     CustomerNoticeScheduler,
     MetricThresholdScheduler,
     WeeklyEmailService,
+    InvitationReminderService,
   ],
   controllers: [EmailPreferencesController, ResendWebhookController],
   exports: [
@@ -46,6 +48,7 @@ import { WeeklyEmailService } from './weekly/weekly-email.service';
     PushNotificationService,
     // Sent from the queue module, which spreads the sending
     WeeklyEmailService,
+    InvitationReminderService,
   ],
 })
 export class NotificationModule {}

@@ -73,7 +73,7 @@ Behaviour changes come with tests at the lowest level that can catch the regress
 - **Optional integrations** (Stripe, Resend, Firebase, PostHog): create clients lazily. When the integration is unconfigured, degrade cleanly: feature off, or HTTP 503 on its endpoints. Never crash at boot.
 - **AI**: users bring their own keys and models; instance keys are a fallback that depends on the user's plan. All model calls go through `modules/ai` (see `apps/api/CLAUDE.md`).
 - **Slow or bulk work** (provider history, AI calls, processing) runs in BullMQ jobs, never in an HTTP request.
-- **Translations**: every user-facing string is a Paraglide message in `en`, `fr`, `it`, `es`, `pt-BR`, `de`, `pl` and `nl`. `pnpm check:locale-parity` must pass.
+- **Translations**: every user-facing string is a Paraglide message in `en`, `fr`, `it`, `es`, `pt-BR`, `de`, `pl`, `nl` and `ja`. `pnpm check:locale-parity` must pass.
 - **Privacy and security**:
   - never log full emails (`maskEmail`);
   - auth endpoints use the `RATE_LIMITS` presets;
@@ -124,5 +124,5 @@ Project workflows live in `.claude/skills/`:
 - Jest cannot load Mastra's ESM providers. Agent tests use `node:test` against the build (`pnpm api build && pnpm api test:agents`).
 - Paraglide output (`apps/web/src/paraglide`) is generated: recompile after editing `apps/web/messages/*.json`.
 - Login is limited to 10 requests per minute per IP. Tests set `X-Forwarded-For`, which the API trusts only from private networks.
-- The hosted API, web app, website and docs (`hosted-frontends.yml`) deploy only when the paths listed for them in `scripts/vercel-ignore-build.sh` changed. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
+- The hosted API, web app, website and docs (`hosted-frontends.yml`) deploy only when the paths listed for them in `scripts/deploy-paths-changed.sh` changed. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
 - `apps/docs` must be installed with pnpm 9.15.9 (the root `packageManager` field); pnpm 10 rewrites its lockfile.

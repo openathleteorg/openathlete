@@ -1,7 +1,12 @@
 import { useCurrentSubscription } from '@/api/subscription';
-import { purchaseChannel } from '@/utils/capacitor';
+import { type PurchaseChannel, purchaseChannel } from '@/utils/capacitor';
 
-import { FEATURES, Feature, FeatureAccessReason } from '@openathlete/shared';
+import {
+  FEATURES,
+  Feature,
+  FeatureAccessDto,
+  FeatureAccessReason,
+} from '@openathlete/shared';
 
 export interface FeatureState {
   /** The user may use the feature now */
@@ -18,20 +23,18 @@ export interface FeatureState {
 }
 
 /**
- * What the user may do with a feature of FEATURES, as the API decided it
- * (its clock, the user's rights, billing). Until the answer arrives the
- * feature counts as available: the API refuses what it must, and nobody
- * sees a lock flash on an instance that locks nothing.
+ * What an answer of the API means in this build. A build shows a lock only
+ * for what it can sell: the Android app without Google Play sells nothing,
+ * and the stores sell Supporter, not the Coach plans that open the coach
+ * tools. Nothing there points to a payment elsewhere
  */
-export function useFeature(feature: Feature): FeatureState {
-  const { data, isLoading } = useCurrentSubscription();
-  const access = data?.features?.[feature];
+export function featureState(
+  feature: Feature,
+  access: FeatureAccessDto | undefined,
+  channel: PurchaseChannel,
+  isLoading = false,
+): FeatureState {
   const available = access?.available ?? true;
-  // A build shows a lock only for what it can sell: the Android app
-  // without Google Play sells nothing, and the stores sell Supporter, not
-  // the Coach plans that open the coach tools. Nothing there points to a
-  // payment elsewhere
-  const channel = purchaseChannel();
   const needsCoachPlan =
     FEATURES[feature].perk === 'coachTools' && access?.reason === 'locked';
   const hidden =
@@ -49,4 +52,20 @@ export function useFeature(feature: Feature): FeatureState {
     availableToAllOn: access?.availableToAllOn ?? null,
     isLoading,
   };
+}
+
+/**
+ * What the user may do with a feature of FEATURES, as the API decided it
+ * (its clock, the user's rights, billing). Until the answer arrives the
+ * feature counts as available: the API refuses what it must, and nobody
+ * sees a lock flash on an instance that locks nothing.
+ */
+export function useFeature(feature: Feature): FeatureState {
+  const { data, isLoading } = useCurrentSubscription();
+  return featureState(
+    feature,
+    data?.features?.[feature],
+    purchaseChannel(),
+    isLoading,
+  );
 }

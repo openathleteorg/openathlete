@@ -202,6 +202,7 @@ describe('MigrationService reminders', () => {
       { ...ready, migrationImportId: 20, userId: 1 },
       { ...ready, migrationImportId: 9, userId: 2 },
     ]);
+    prisma.migrationImport.findMany.mockResolvedValueOnce([]);
     prisma.migrationImport.updateMany
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 1 })
@@ -220,6 +221,32 @@ describe('MigrationService reminders', () => {
           stage: 'waiting',
           source: 'Strava',
           url: 'https://app.example.org/dashboard/migration?import=21',
+        }),
+      }),
+    ]);
+  });
+
+  it('leaves alone who imported something since', async () => {
+    const { service, emails, prisma } = setup({ team: '' });
+    const ready = { status: MigrationStatus.READY, source: 'GARMIN' };
+    prisma.migrationImport.findMany
+      .mockResolvedValueOnce([
+        { ...ready, migrationImportId: 28, userId: 1 },
+        { ...ready, migrationImportId: 30, userId: 2 },
+      ])
+      .mockResolvedValueOnce([
+        { userId: 1, migrationImportId: 29 },
+        { userId: 2, migrationImportId: 12 },
+      ]);
+    prisma.migrationImport.updateMany.mockResolvedValue({ count: 1 });
+
+    expect(await service.remindUnconfirmed()).toBe(1);
+    // Marked all the same, so it is not looked at every day
+    expect(prisma.migrationImport.updateMany).toHaveBeenCalledTimes(2);
+    expect(emails()).toEqual([
+      expect.objectContaining({
+        params: expect.objectContaining({
+          url: 'https://app.example.org/dashboard/migration?import=30',
         }),
       }),
     ]);

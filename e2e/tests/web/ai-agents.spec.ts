@@ -32,6 +32,8 @@ test('a personal token is created once, listed, then revoked', async ({
   await expect(row).toContainText('Read and write');
   await expect(row).toContainText(`••••${token.slice(-4)}`);
   await expect(row).toContainText('Never used');
+  // Without Stripe, nothing mentions Supporter
+  await expect(page.locator('[data-agent-support-card]')).toHaveCount(0);
 
   // The token works until it is revoked
   const tools = () =>

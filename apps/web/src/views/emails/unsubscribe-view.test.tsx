@@ -100,6 +100,25 @@ describe('UnsubscribeView', () => {
     );
   });
 
+  it('stops the reminders of an invitation, for a person without an account', async () => {
+    api.unsubscribe.mockResolvedValue(undefined);
+    await render('/emails/unsubscribe?token=12.invitation.sig');
+
+    expect(container.textContent).toContain('unsubscribe_invitation_text');
+    // No account: no settings to send them to
+    expect(container.querySelector('a')).toBeNull();
+
+    await click('unsubscribe_confirm');
+    await waitUntil(() =>
+      container.textContent!.includes('unsubscribe_done_title'),
+    );
+    expect(api.unsubscribe).toHaveBeenCalledWith(
+      '12.invitation.sig',
+      expect.anything(),
+    );
+    expect(container.querySelector('a')).toBeNull();
+  });
+
   it('says when the link is not valid', async () => {
     await render('/emails/unsubscribe?token=garbage');
     expect(container.textContent).toContain('unsubscribe_invalid');

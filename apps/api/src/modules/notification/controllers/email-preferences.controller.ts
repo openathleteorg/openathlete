@@ -35,6 +35,9 @@ function preference(list: EmailList, subscribed: boolean) {
       return { emailWeekly: subscribed };
     case 'coach_weekly':
       return { emailCoachWeekly: subscribed };
+    // Not a setting of an account: see setInvitationReminders
+    case 'invitation':
+      return {};
   }
 }
 
@@ -85,6 +88,10 @@ export class EmailPreferencesController {
       ? readUnsubscribeToken(this.config.get('JWT_SECRET_KEY'), token)
       : null;
     if (!read) throw new BadRequestException('Invalid token');
+    if (read.list === 'invitation') {
+      await this.setInvitationReminders(read.userId, subscribed);
+      return { list: read.list, subscribed };
+    }
 
     // A deleted account has nothing left to unsubscribe from
     const { count } = await this.prisma.user.updateMany({
@@ -101,5 +108,25 @@ export class EmailPreferencesController {
       void this.resendContacts?.sync(read.userId);
     }
     return { list: read.list, subscribed };
+  }
+
+  /**
+   * Stops the reminders of an invitation, and of any other still open for
+   * the same address: the person said no to reminders, not to one coach.
+   */
+  private async setInvitationReminders(
+    athleteInvitationId: number,
+    subscribed: boolean,
+  ) {
+    // A cancelled or answered invitation has no reminder left to stop
+    const invitation = await this.prisma.athleteInvitation.findUnique({
+      where: { athleteInvitationId },
+      select: { email: true },
+    });
+    if (!invitation) return;
+    await this.prisma.athleteInvitation.updateMany({
+      where: { email: invitation.email, token: { not: null }, status: null },
+      data: { remindersStoppedAt: subscribed ? null : new Date() },
+    });
   }
 }

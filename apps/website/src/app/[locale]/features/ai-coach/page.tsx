@@ -74,6 +74,24 @@ export async function generateMetadata({ params }: Props) {
 
 const JOB_ICONS = [Wand2, PenLine, MessageCircleQuestion, ScanText, Calculator];
 
+/** The helpers of one audience: what each does, in two lines */
+function Helpers({ prefix, count }: { prefix: string; count: number }) {
+  return (
+    <ul className="grid gap-5 pt-1">
+      {Array.from({ length: count }, (_, index) => (
+        <li key={index}>
+          <p className="font-semibold text-ink">
+            {msg(`features_ai_new_${prefix}${index + 1}_title`)}
+          </p>
+          <p className="mt-1 text-[0.95rem] leading-relaxed">
+            {msg(`features_ai_new_${prefix}${index + 1}_body`)}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default async function AiCoachPage({ params }: Props) {
   const locale = initLocale((await params).locale);
   const prices = supporterPriceVars(locale);
@@ -131,6 +149,58 @@ export default async function AiCoachPage({ params }: Props) {
           </div>
         }
       />
+
+      <Section id="new">
+        <Container>
+          <SectionHeading
+            kicker={m.features_ai_new_kicker()}
+            title={m.features_ai_new_title()}
+            lead={m.features_ai_new_lead()}
+          />
+          <div className="mt-14 grid gap-16 lg:gap-24">
+            <SplitRow
+              as="h3"
+              kicker={m.features_ai_new_athletes_kicker()}
+              title={m.features_ai_new_athletes_title()}
+              body={<Helpers prefix="a" count={3} />}
+              visual={
+                <SessionRead
+                  label={m.features_ai_new_week_label()}
+                  headline={m.features_ai_new_week_headline()}
+                  findings={[
+                    m.features_ai_new_week_f1(),
+                    m.features_ai_new_week_f2(),
+                    m.features_ai_new_week_f3(),
+                  ]}
+                  suggestion={m.features_ai_new_week_tip()}
+                />
+              }
+            />
+            <SplitRow
+              as="h3"
+              flip
+              kicker={m.features_ai_new_coaches_kicker()}
+              title={m.features_ai_new_coaches_title()}
+              body={<Helpers prefix="c" count={4} />}
+              visual={
+                <SessionRead
+                  label={m.features_ai_new_digest_label()}
+                  headline={m.features_ai_new_digest_headline()}
+                  findings={[
+                    m.features_ai_new_digest_f1(),
+                    m.features_ai_new_digest_f2(),
+                    m.features_ai_new_digest_f3(),
+                  ]}
+                  suggestion={m.features_ai_new_digest_tip()}
+                />
+              }
+            />
+          </div>
+          <p className="mt-12 max-w-3xl text-[0.92rem] leading-relaxed text-muted-foreground">
+            {m.features_ai_new_access()}
+          </p>
+        </Container>
+      </Section>
 
       <Section tone="paper">
         <Container>

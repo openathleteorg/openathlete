@@ -101,6 +101,8 @@ export const paths: Paths = {
     activity: {
       root: `${ROOTS.DASHBOARD}/activity`,
       eventId: `${ROOTS.DASHBOARD}/activity/:eventId`,
+      // Two activities of the same athlete and sport side by side
+      compare: `${ROOTS.DASHBOARD}/activity/:eventId/compare/:otherEventId`,
     },
     messages: `${ROOTS.DASHBOARD}/messages`,
     // Bring plans, library and metrics from another platform
@@ -149,6 +151,10 @@ export const worldPath = (eventId?: number): string =>
 
 export const activityPath = (eventId: number): string =>
   `${getPath(['dashboard', 'activity'])}/${eventId}`;
+
+/** Activity A against activity B, the differences reading A minus B */
+export const activityComparePath = (eventId: number, otherEventId: number) =>
+  `${activityPath(eventId)}/compare/${otherEventId}`;
 
 /**
  * Extracts the last segment from a URL path

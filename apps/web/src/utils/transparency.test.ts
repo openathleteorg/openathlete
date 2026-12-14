@@ -14,4 +14,10 @@ describe('transparencyPageUrl', () => {
       'https://openathlete.org/pt-br/transparency',
     );
   });
+
+  it('links Japanese to the English page, the website having no Japanese', () => {
+    expect(transparencyPageUrl('ja')).toBe(
+      'https://openathlete.org/transparency',
+    );
+  });
 });

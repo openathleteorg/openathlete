@@ -127,12 +127,12 @@ export function ContentDe() {
       <p>
         In der gehosteten Version ist alles kostenlos, was du zum Trainieren
         brauchst. API und Datenbank laufen bei OVH in Frankreich, die Web-App
-        wird von Vercel ausgeliefert. Der Supporter-Plan (ab 5&nbsp;€ im Monat
-        oder 50&nbsp;€ im Jahr) hilft, die Server zu bezahlen, und bringt als
-        Dankeschön das Lab, früheren Zugang zu neuen Funktionen, die erweiterten
-        Coach-Werkzeuge und Vereine, KI über die Schlüssel von OpenAthlete und
-        Coaching für mehr als fünf Athleten. Mehr zu den Beweggründen hinter dem
-        Projekt findest du auf der{' '}
+        wird von denselben Servern hinter Cloudflare ausgeliefert. Der
+        Supporter-Plan (ab 5&nbsp;€ im Monat oder 50&nbsp;€ im Jahr) hilft, die
+        Server zu bezahlen, und bringt als Dankeschön das Lab, früheren Zugang
+        zu neuen Funktionen, die erweiterten Coach-Werkzeuge und Vereine, KI
+        über die Schlüssel von OpenAthlete und Coaching für mehr als fünf
+        Athleten. Mehr zu den Beweggründen hinter dem Projekt findest du auf der{' '}
         <Link href="/de/open-source">Open-Source-Seite</Link>.
       </p>
     </div>

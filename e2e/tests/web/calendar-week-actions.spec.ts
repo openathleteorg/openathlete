@@ -108,7 +108,9 @@ test('a week is copied onto the next one, undone, and shifted by a day', async (
   ).toBeVisible();
 
   // Deleting the week's sessions can be undone too. In the week view the
-  // menu sits where the toasts stack: let them go first
+  // menu sits where the toasts stack: let them go first. A pointer left
+  // over them would keep them open
+  await page.mouse.move(0, 0);
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, {
     timeout: 10_000,
   });

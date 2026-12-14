@@ -33,7 +33,13 @@ test('the offer shows one yearly price, picked, and asks for the terms on a clic
 
   const yearly = page.getByRole('radio', { name: /Yearly/ });
   await expect(yearly).toBeChecked();
-  await expect(yearly).toContainText('€50/year');
+  // Yearly reads as its monthly cost, with what is billed, and the Lab
+  // comes first among the perks, with a glimpse of it
+  await expect(yearly).toContainText('€4.17/month');
+  await expect(yearly).toContainText('Billed €50/year');
+  const offer = page.locator('[data-supporter-offer]');
+  await expect(offer.getByRole('listitem').first()).toContainText('The Lab');
+  await expect(offer.locator('[data-lab-glimpse]')).toBeVisible();
   await expect(page.getByRole('radio', { name: /Monthly/ })).toContainText(
     '€5/month',
   );
@@ -45,7 +51,7 @@ test('the offer shows one yearly price, picked, and asks for the terms on a clic
 
   // The button names the price and answers at once
   const cta = page.getByRole('button', {
-    name: 'Become a Supporter · €50/year',
+    name: 'Become a Supporter · €4.17/month, billed €50/year',
   });
   await expect(cta).toBeEnabled();
   await cta.click();
@@ -87,7 +93,9 @@ test('the offer checks out the monthly price, and a higher tier on request', asy
   await page.getByRole('radio', { name: '€120/year' }).click();
   await page.getByRole('checkbox').check();
   await page
-    .getByRole('button', { name: 'Become a Supporter · €120/year' })
+    .getByRole('button', {
+      name: 'Become a Supporter · €10/month, billed €120/year',
+    })
     .click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[1]).toMatchObject({ interval: 'year', amountCents: 12000 });
