@@ -40,8 +40,8 @@ export type YearReviewRecordFamily =
   (typeof YEAR_REVIEW_RECORD_FAMILIES)[number];
 
 /**
- * Sports of each family. A treadmill's pace depends on its calibration and
- * an e-bike's power on its motor: neither makes a record worth comparing.
+ * Outdoor record families. Virtual rides retain records in their own sport,
+ * but simulated results must not replace outdoor bests in a year review.
  */
 export const YEAR_REVIEW_RECORD_SPORTS = {
   RUN: [SPORT_TYPE.RUNNING, SPORT_TYPE.TRAIL_RUNNING],
@@ -49,7 +49,6 @@ export const YEAR_REVIEW_RECORD_SPORTS = {
     SPORT_TYPE.CYCLING,
     SPORT_TYPE.GRAVEL_RIDE,
     SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
-    SPORT_TYPE.VIRTUAL_RIDE,
   ],
   SWIM: [SPORT_TYPE.SWIMMING],
 } as const satisfies Record<YearReviewRecordFamily, readonly SPORT_TYPE[]>;
