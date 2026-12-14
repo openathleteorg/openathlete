@@ -14,6 +14,7 @@ describe('Garmin Personal daily wellness mapping', () => {
     ['hrv', 2],
     ['bodyBattery', 2],
     ['daily', 24],
+    ['fitnessAge', 1],
   ] as const)('reads the anonymized recorded %s response', (dataset, count) => {
     // Dates/readings/identifiers are replaced; optional fields and envelope
     // shapes come from actual responses, and long sample arrays are truncated.
@@ -327,10 +328,77 @@ describe('Garmin Personal daily wellness mapping', () => {
     ['sleep', { calendarDate: '2026-12-04', sleepTimeSeconds: 3600 }],
     ['sleep', { calendarDate: date, sleepTimeSeconds: '3600' }],
     ['heartRate', '<html>unavailable</html>'],
+    ['fitnessAge', '<html>unavailable</html>'],
   ] as const)('rejects unreadable or misdated %s data', (dataset, payload) => {
     expect(mapPersonalHealth(dataset, payload, date)).toEqual({
       metrics: [],
       invalid: true,
     });
+  });
+  it('maps fitness age in years rounded to one decimal, ignoring the other fields', () => {
+    const result = mapPersonalHealth(
+      'fitnessAge',
+      {
+        chronologicalAge: 40,
+        fitnessAge: 36.27,
+        previousFitnessAge: 36.5,
+        components: { rhr: { value: 54 }, bmi: { value: 22.5 } },
+        lastUpdated: `${date}T00:00:00.0`,
+      },
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    // Only fitnessAge is mapped: chronologicalAge/previousFitnessAge/components
+    // are demographic, prior, or Garmin-internal inputs.
+    expect(result.metrics).toEqual([
+      { type: MetricType.FITNESS_AGE, value: 36.3 },
+    ]);
+  });
+  it('skips a fitness age stamped on another calendar day', () => {
+    const result = mapPersonalHealth(
+      'fitnessAge',
+      { fitnessAge: 36.27, lastUpdated: '2026-12-04T00:00:00.0' },
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toEqual([]);
+  });
+  it('treats an absent or zero fitness age as missing, not invalid', () => {
+    expect(
+      mapPersonalHealth(
+        'fitnessAge',
+        { lastUpdated: `${date}T00:00:00.0` },
+        date,
+      ),
+    ).toEqual({ metrics: [], invalid: false });
+    for (const fitnessAge of [0, null, undefined]) {
+      expect(
+        mapPersonalHealth(
+          'fitnessAge',
+          { fitnessAge, lastUpdated: `${date}T00:00:00.0` },
+          date,
+        ),
+      ).toEqual({ metrics: [], invalid: false });
+    }
+  });
+  it('maps a fitness age even when Garmin omits lastUpdated (no day to guard on)', () => {
+    // Lenient guard: a timestamp-less response still imports rather than being
+    // silently dropped (updatedDay=null => sameDay(null) => no guard).
+    const result = mapPersonalHealth('fitnessAge', { fitnessAge: 36.27 }, date);
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toEqual([
+      { type: MetricType.FITNESS_AGE, value: 36.3 },
+    ]);
+  });
+  it('rejects a negative fitness age as unreadable, consistent with other datasets', () => {
+    // The shared `number` schema is .nonnegative(), so a negative value fails
+    // safeParse and is a hard invalid. Garmin never returns one; defensive.
+    expect(
+      mapPersonalHealth(
+        'fitnessAge',
+        { fitnessAge: -1, lastUpdated: `${date}T00:00:00.0` },
+        date,
+      ),
+    ).toEqual({ metrics: [], invalid: true });
   });
 });
