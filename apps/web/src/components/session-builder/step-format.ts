@@ -261,3 +261,30 @@ export function describeTarget(
   if (!primary) return null;
   return { primary, secondary: null, kind, color: null, zoneIndex: null };
 }
+
+/** Typed targets read back in one line: "4:20-4:30/km + Z2 FC · 130-145" */
+export function describeTargets(
+  targets: CreateWorkoutStepTarget[],
+  env: {
+    sport: SPORT_TYPE;
+    zonesByType: ZonesByType;
+    metrics?: Record<string, { value: number }>;
+    unitSystem: UnitSystem;
+  },
+): string {
+  return targets
+    .map((target) =>
+      describeTarget(
+        target,
+        env.sport,
+        env.zonesByType,
+        env.metrics,
+        env.unitSystem,
+      ),
+    )
+    .filter((label): label is TargetLabel => label !== null)
+    .map((label) =>
+      [label.primary, label.secondary].filter(Boolean).join(' · '),
+    )
+    .join(' + ');
+}

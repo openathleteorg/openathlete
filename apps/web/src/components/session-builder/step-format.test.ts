@@ -7,7 +7,11 @@ import {
 } from '@openathlete/shared';
 
 import type { ZonesByType } from '../workout/workout-profile';
-import { describeTarget, formatSportSpeed } from './step-format';
+import {
+  describeTarget,
+  describeTargets,
+  formatSportSpeed,
+} from './step-format';
 
 vi.mock('@/paraglide/messages', () => ({
   m: { workout_target_needs_metric: () => 'Needs a metric' },
@@ -177,5 +181,25 @@ describe('describeTarget', () => {
     expect(
       describe_({ targetType: T.PACE, targetValue: 1 }, SPORT_TYPE.SWIMMING),
     ).toMatchObject({ primary: '1:40/100m' });
+  });
+});
+
+describe('describeTargets', () => {
+  it('reads typed targets back in one line, skipping what it cannot show', () => {
+    expect(
+      describeTargets(
+        [
+          { targetType: T.PACE, targetMin: 1000 / 270, targetMax: 1000 / 260 },
+          { targetType: T.ZONE, targetValue: 12 },
+          { targetType: T.OPEN },
+        ],
+        {
+          sport: SPORT_TYPE.RUNNING,
+          zonesByType,
+          metrics,
+          unitSystem: 'METRIC',
+        },
+      ),
+    ).toBe('4:20–4:30/km + Z2 FC · 132–142 bpm');
   });
 });
