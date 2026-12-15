@@ -1393,11 +1393,12 @@ export class TrainingLoadService {
   /**
    * The POWER_TSS of every activity of an athlete, computed again after their
    * FTP changed (#256): entries are scored against the FTP valid on each
-   * activity's date, so a set, changed or removed FTP invalidates what came
-   * before. Activities without a device watts channel are skipped quietly —
-   * POWER_TSS is scored from measured power only — and every entry is
-   * overwritten, so a retry is safe. For the recalculation job, without
-   * access check.
+   * activity's date, so a set or changed FTP recomputes them. Without an FTP
+   * metric, nothing changes: every activity raises and the entries already
+   * there stay — the same caveat as the TRIMP recalculation. Activities
+   * without a device watts channel are skipped quietly, POWER_TSS being
+   * scored from measured power only. Every entry is overwritten, so a retry
+   * is safe. For the recalculation job, without access check.
    */
   async recalculateAthletePowerTss(athleteId: number): Promise<{
     processed: number;
