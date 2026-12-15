@@ -304,6 +304,35 @@ describe('Garmin with a former app (GARMIN_LEGACY_*)', () => {
       ).toMatchObject({ oauthClientId: 'current' });
     });
 
+    it('reads the permissions again when Garmin is not ready to give them', async () => {
+      jest.useFakeTimers();
+      try {
+        const { service, prisma } = setup([
+          account({ oauthClientId: 'current' }),
+        ]);
+        let reads = 0;
+        mockedGet.mockImplementation((url: string) => {
+          if (url.endsWith('/id')) {
+            return Promise.resolve({ data: { userId: 'u1' } });
+          }
+          return ++reads === 1
+            ? Promise.reject(new Error('Request failed with status code 403'))
+            : Promise.resolve({ data: ['ACTIVITY_EXPORT'] });
+        });
+
+        const connecting = service.connect('code', 'verifier', 7);
+        await jest.advanceTimersByTimeAsync(2000);
+        await connecting;
+
+        expect(reads).toBe(2);
+        expect(
+          prisma.providerAccount.update.mock.lastCall?.[0].data,
+        ).toMatchObject({ scopes: 'permissions:ACTIVITY_EXPORT' });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('leaves a connection already made through the current app as it is', async () => {
       const { service, prisma } = setup([
         account({ oauthClientId: 'current' }),

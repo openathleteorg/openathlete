@@ -110,6 +110,9 @@ const GARMIN_TRAINING_API = `https://${GARMIN_API_HOST}/training-api`;
  */
 const BACKFILL_WINDOW_SECONDS = 31 * 24 * 60 * 60 - 3600;
 
+/** Between two reads of the permissions of a registration Garmin is still making */
+const PERMISSIONS_RETRY_MS = 2000;
+
 /** Between two accounts of the former Garmin app ended at its last day */
 const LEGACY_RETIRE_PAUSE_MS = 1500;
 
@@ -648,13 +651,23 @@ export class GarminProviderService
       );
     }
 
+    // Garmin needs a few seconds after the consent before it answers for a
+    // new registration (403 until then): without the permissions, an account
+    // connected again would keep those of its former connection
     let permissions: string[] | null = null;
-    try {
-      permissions = await this.getUserPermissions(tokenResponse.access_token);
-    } catch (error) {
-      this.logger.warn(
-        `Could not read Garmin permissions at connection: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    for (let attempt = 1; !permissions && attempt <= 3; attempt++) {
+      if (attempt > 1) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, PERMISSIONS_RETRY_MS),
+        );
+      }
+      try {
+        permissions = await this.getUserPermissions(tokenResponse.access_token);
+      } catch (error) {
+        this.logger.warn(
+          `Could not read Garmin permissions at connection (attempt ${attempt}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
 
     const former = await this.prisma.providerAccount.findFirst({
