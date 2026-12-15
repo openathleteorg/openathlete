@@ -356,7 +356,11 @@ export class LifecycleEmailScheduler {
           : null,
       providers: user.athlete.providerAccounts.map((account) => ({
         ...account,
-        needsReconnect: isGarminLegacyAccount(account, this.config),
+        // The email gives the last day: none goes out before one is set,
+        // which leaves time to try the move on the instance first
+        needsReconnect:
+          garminLegacyUntil(this.config) !== null &&
+          isGarminLegacyAccount(account, this.config),
       })),
       activityCount: facts.activities.get(athleteId) ?? 0,
       plannedCount: facts.planned.get(athleteId) ?? 0,
