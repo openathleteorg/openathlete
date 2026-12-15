@@ -1401,6 +1401,66 @@ export class TrainingLoadService {
   }
 
   /**
+   * The POWER_TSS of every activity of an athlete, computed again after their
+   * FTP changed (#256): entries are scored against the FTP valid on each
+   * activity's date, so a set, changed or removed FTP invalidates what came
+   * before. Activities without a device watts channel are skipped quietly —
+   * POWER_TSS is scored from measured power only — and every entry is
+   * overwritten, so a retry is safe. For the recalculation job, without
+   * access check.
+   */
+  async recalculateAthletePowerTss(athleteId: number): Promise<{
+    processed: number;
+    errors: number;
+    skipped: number;
+  }> {
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { athleteId },
+      select: { userId: true },
+    });
+    if (!athlete) return { processed: 0, errors: 0, skipped: 0 };
+
+    const events = await this.prisma.event.findMany({
+      where: { athleteId, type: 'ACTIVITY' },
+      select: { eventId: true, activity: { select: { stream: true } } },
+      orderBy: { startDate: 'asc' },
+    });
+
+    const user = { userId: athlete.userId } as AuthUser;
+    let processed = 0;
+    let errors = 0;
+    let skipped = 0;
+
+    for (const { eventId, activity } of events) {
+      // The device-channel check the import listener applies: a watts key in
+      // the stored stream, before paying to uncompress it.
+      const streamHasWatts =
+        activity?.stream != null &&
+        typeof activity.stream === 'object' &&
+        'watts' in (activity.stream as object);
+      if (!streamHasWatts) {
+        skipped++;
+        continue;
+      }
+      try {
+        await this.calculateActivityLoad(
+          user,
+          eventId,
+          'POWER_TSS' as TrainingLoadCalculationType,
+        );
+        processed++;
+      } catch (error) {
+        this.logger.warn(
+          `POWER_TSS not recalculated for activity ${eventId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        errors++;
+      }
+    }
+
+    return { processed, errors, skipped };
+  }
+
+  /**
    * The TRIMP of every activity of an athlete, computed again with their
    * current HR max and resting HR, then the load of the sessions they still
    * have to do (`recalculatePlannedLoads`). Without both, nothing changes:
