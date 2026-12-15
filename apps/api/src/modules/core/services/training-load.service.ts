@@ -46,7 +46,6 @@ import {
   advanceFitness,
   calculateTrimpFromAverage,
   calculateTrimpFromStream,
-  calculateTssFromAverage,
   calculateTssFromStream,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
@@ -517,6 +516,15 @@ export class TrainingLoadService {
       }
 
       case 'POWER_TSS': {
+        // Measured-power gate (#256): POWER_TSS is scored only from a device
+        // watts channel — the power stream of an activity file. Sources
+        // counted: Garmin FIT uploads and Garmin Personal API activities,
+        // trainer/ERG files (MyWhoosh, Zwift), manual FIT imports, Suunto and
+        // Coros streams, and Strava activities that carry a watts stream
+        // (Strava only provides one for power-meter recordings). Sources not
+        // scored: Strava average/weighted-average watts without a power meter,
+        // platform-estimated running power, and averages-only imports — none
+        // of these can prove a device power channel.
         const ftp = await this.getFtp(
           athlete.athleteId,
           activity.sport,
@@ -534,29 +542,13 @@ export class TrainingLoadService {
             )
           : null;
 
-        let tss;
-        if (stream?.watts?.length && stream.time?.length) {
-          tss = calculateTssFromStream(stream, ftp);
-        } else if (activity.weightedAverageWatts && activity.movingTime) {
-          // No power stream: fall back to the provider's weighted (normalized)
-          // average power, which already smooths the effort.
-          tss = calculateTssFromAverage(
-            activity.weightedAverageWatts,
-            activity.movingTime,
-            ftp,
-            'WEIGHTED_AVERAGE',
+        if (!stream?.watts?.length || !stream.time?.length) {
+          throw new Error(
+            'POWER_TSS requires a measured power stream; average watts without one (no power meter, estimated power) are not scored',
           );
-        } else if (activity.averageWatts && activity.movingTime) {
-          // Last resort: raw average power, which underestimates variable efforts.
-          tss = calculateTssFromAverage(
-            activity.averageWatts,
-            activity.movingTime,
-            ftp,
-            'AVERAGE',
-          );
-        } else {
-          throw new Error('Power data not available for this activity');
         }
+
+        const tss = calculateTssFromStream(stream, ftp);
 
         result = {
           value: tss.value,

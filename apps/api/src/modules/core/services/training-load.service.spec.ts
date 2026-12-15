@@ -446,8 +446,8 @@ describe('TrainingLoadService planned loads recalculation', () => {
 
 /**
  * POWER_TSS scores an activity from its power data against the athlete's FTP.
- * The power stream is the source of truth; recorded averages are the fallback,
- * and the metadata records which source was used.
+ * The device power stream is the only source (#256 measured-power gate):
+ * averages without a stream are not scored, and the metadata records STREAM.
  */
 describe('TrainingLoadService.calculateActivityLoad POWER_TSS', () => {
   const FTP = 250;
@@ -539,34 +539,23 @@ describe('TrainingLoadService.calculateActivityLoad POWER_TSS', () => {
     return { prisma, service };
   }
 
-  it('scores a recorded weighted average when there is no power stream', async () => {
+  it('refuses to score weighted average watts without a power stream', async () => {
     const { prisma, service } = setupPower();
-    await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
-    expect(prisma.trainingLoadEntry.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          value: expect.closeTo(64, 5),
-          metadata: expect.objectContaining({
-            calculationType: 'POWER_TSS',
-            normalizedPower: 200,
-            ftp: FTP,
-            intensityFactor: expect.closeTo(0.8, 5),
-            method: 'WEIGHTED_AVERAGE',
-          }),
-        }),
-      }),
-    );
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('measured power stream');
+    expect(prisma.trainingLoadEntry.create).not.toHaveBeenCalled();
   });
 
-  it('falls back to the raw average when no weighted average is recorded', async () => {
+  it('refuses to score raw average watts without a power stream', async () => {
     const { prisma, service } = setupPower({
       weightedAverageWatts: null,
       averageWatts: 190,
     });
-    await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
-    const created = prisma.trainingLoadEntry.create.mock.calls[0][0];
-    expect(created.data.value).toBeCloseTo((190 / FTP) ** 2 * 100, 5);
-    expect(created.data.metadata).toMatchObject({ method: 'AVERAGE' });
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('measured power stream');
+    expect(prisma.trainingLoadEntry.create).not.toHaveBeenCalled();
   });
 
   it('throws when the athlete has no FTP metric', async () => {
@@ -576,7 +565,7 @@ describe('TrainingLoadService.calculateActivityLoad POWER_TSS', () => {
     ).rejects.toThrow('An FTP metric is required');
   });
 
-  it('throws when the activity carries no power data', async () => {
+  it('throws when the activity carries no measured power stream', async () => {
     const { service } = setupPower({
       weightedAverageWatts: null,
       averageWatts: null,
@@ -584,7 +573,7 @@ describe('TrainingLoadService.calculateActivityLoad POWER_TSS', () => {
     });
     await expect(
       service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
-    ).rejects.toThrow('Power data not available');
+    ).rejects.toThrow('measured power stream');
   });
 
   it('scores a second-by-second power stream via NP (method STREAM)', async () => {
@@ -605,9 +594,14 @@ describe('TrainingLoadService.calculateActivityLoad POWER_TSS', () => {
   });
 
   it('maps virtual running to FTP_RUNNING, not FTP_CYCLING', async () => {
+    const seconds = 3601; // constant 200 W: passes the measured-power gate so the FTP lookup is exercised
     const { prisma, service } = setupPower({
       sport: 'VIRTUAL_RUN',
       expectedMetricType: MetricType.FTP_RUNNING,
+      stream: {
+        time: Array.from({ length: seconds }, (_, i) => i),
+        watts: new Array(seconds).fill(200),
+      },
     });
     await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
     expect(prisma.athleteMetric.findFirst).toHaveBeenCalledWith(
@@ -626,8 +620,13 @@ describe('TrainingLoadService.calculateActivityLoad POWER_TSS', () => {
   });
 
   it('reads FTP metrics only up to the activity date (lookback window)', async () => {
+    const seconds = 3601; // constant 200 W → NP 200, same expected TSS as the former weighted-average path
     const { prisma, service } = setupPower({
       ftpMetricDate: '2026-06-01T00:00:00Z',
+      stream: {
+        time: Array.from({ length: seconds }, (_, i) => i),
+        watts: new Array(seconds).fill(200),
+      },
     });
     await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
     expect(prisma.athleteMetric.findFirst).toHaveBeenCalledWith(

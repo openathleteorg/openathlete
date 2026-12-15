@@ -158,19 +158,17 @@ export class TrainingLoadListener {
         }
       }
 
-      // Calculate POWER_TSS only when the activity actually carries power: a
-      // watts channel in its stream, or recorded power averages. Runs/swims have
-      // GPS/HR streams but no power, so gating on `stream != null` alone made
-      // every such import attempt a POWER_TSS calculation that then errored.
+      // Calculate POWER_TSS only when the activity carries a device watts
+      // channel: POWER_TSS is scored from measured power only (#256), so a
+      // watts stream is required. Averages without one (no power meter,
+      // estimated power) are not scored and must not trigger a calculation —
+      // runs/swims have GPS/HR streams but no power, so gating on
+      // `stream != null` alone made every such import attempt an error.
       const streamHasWatts =
         activity.stream != null &&
         typeof activity.stream === 'object' &&
         'watts' in (activity.stream as object);
-      const hasPowerData =
-        activity.averageWatts != null ||
-        activity.weightedAverageWatts != null ||
-        streamHasWatts;
-      if (hasPowerData) {
+      if (streamHasWatts) {
         const ftp = await this.trainingLoadService.getFtp(
           athleteId,
           activity.sport,
