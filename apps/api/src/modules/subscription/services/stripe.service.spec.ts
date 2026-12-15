@@ -406,8 +406,9 @@ describe('StripeService', () => {
       });
       // Nothing of a subscription: nothing renews
       expect(params).not.toHaveProperty('subscription_data');
-      // PayPal pays once without Reference Transactions
-      expect(params).not.toHaveProperty('excluded_payment_method_types');
+      expect(params).toHaveProperty('excluded_payment_method_types', [
+        'paypal',
+      ]);
       expect(params).toHaveProperty('after_expiration.recovery.enabled', true);
     });
 
