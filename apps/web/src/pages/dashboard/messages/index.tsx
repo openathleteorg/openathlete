@@ -43,7 +43,7 @@ function formatConversationCount(count: number) {
   return `${count} ${label}`;
 }
 
-export function MessagesPage() {
+function MessagesContent() {
   const posthog = usePostHog();
   const [filter, setFilter] = useState<ThreadFilter>('all');
   const [newThreadDialogOpen, setNewThreadDialogOpen] = useState(false);
@@ -560,5 +560,14 @@ export function MessagesPage() {
         isLoading={createMessageThreadMutation.isPending}
       />
     </div>
+  );
+}
+
+export function MessagesPage() {
+  return (
+    <>
+      <title>{m.messages()}</title>
+      <MessagesContent />
+    </>
   );
 }

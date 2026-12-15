@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "A coach dashboard for thirty athletes and more",
   "whats_new_coach_dashboard_body": "One line per athlete with sessions done, volume, form and what needs you, groups to filter by, and alerts when a metric crosses a threshold.",
   "whats_new_strength_title": "Strength sessions, with a full-screen player",
-  "whats_new_strength_body": "Build strength sessions from an exercise library with drawings, sets, reps and loads. Follow them exercise by exercise in the player; what you did is recorded."
+  "whats_new_strength_body": "Build strength sessions from an exercise library with drawings, sets, reps and loads. Follow them exercise by exercise in the player; what you did is recorded.",
+  "athlete_calendar_of": "Calendar of {firstName} {lastName}"
 }

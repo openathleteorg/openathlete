@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "Ein Coach-Dashboard für dreißig Athleten und mehr",
   "whats_new_coach_dashboard_body": "Eine Zeile pro Athlet mit erledigten Einheiten, Umfang, Form und dem, was dich braucht, Gruppen zum Filtern und Warnungen, wenn ein Wert eine Schwelle überschreitet.",
   "whats_new_strength_title": "Krafteinheiten, mit einem Player im Vollbild",
-  "whats_new_strength_body": "Stelle Krafteinheiten aus einer Bibliothek illustrierter Übungen zusammen, mit Sätzen, Wiederholungen und Lasten. Folge ihnen Übung für Übung im Player; was du gemacht hast, wird aufgezeichnet."
+  "whats_new_strength_body": "Stelle Krafteinheiten aus einer Bibliothek illustrierter Übungen zusammen, mit Sätzen, Wiederholungen und Lasten. Folge ihnen Übung für Übung im Player; was du gemacht hast, wird aufgezeichnet.",
+  "athlete_calendar_of": "Kalender von {firstName} {lastName}"
 }

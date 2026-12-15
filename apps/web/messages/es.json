@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "Un panel de entrenador para treinta atletas o más",
   "whats_new_coach_dashboard_body": "Una línea por atleta con las sesiones hechas, el volumen, la forma y lo que requiere tu atención, grupos para filtrar y alertas cuando una métrica cruza un umbral.",
   "whats_new_strength_title": "Las sesiones de fuerza, con un reproductor a pantalla completa",
-  "whats_new_strength_body": "Crea sesiones de fuerza a partir de una biblioteca de ejercicios ilustrados, con series, repeticiones y cargas. Síguelas ejercicio a ejercicio en el reproductor; lo que has hecho queda registrado."
+  "whats_new_strength_body": "Crea sesiones de fuerza a partir de una biblioteca de ejercicios ilustrados, con series, repeticiones y cargas. Síguelas ejercicio a ejercicio en el reproductor; lo que has hecho queda registrado.",
+  "athlete_calendar_of": "Calendario de {firstName} {lastName}"
 }

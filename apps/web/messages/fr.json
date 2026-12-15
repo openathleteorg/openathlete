@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "Un tableau de bord coach pour trente athlètes et plus",
   "whats_new_coach_dashboard_body": "Une ligne par athlète avec les séances faites, le volume, la forme et ce qui vous attend, des groupes pour filtrer, et des alertes quand une métrique passe un seuil.",
   "whats_new_strength_title": "Les séances de renforcement, avec un lecteur plein écran",
-  "whats_new_strength_body": "Composez des séances de renforcement à partir d'une bibliothèque d'exercices illustrés, avec séries, répétitions et charges. Suivez-les exercice par exercice dans le lecteur ; ce que vous avez fait est enregistré."
+  "whats_new_strength_body": "Composez des séances de renforcement à partir d'une bibliothèque d'exercices illustrés, avec séries, répétitions et charges. Suivez-les exercice par exercice dans le lecteur ; ce que vous avez fait est enregistré.",
+  "athlete_calendar_of": "Calendrier de {firstName} {lastName}"
 }

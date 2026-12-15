@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "Een coachdashboard voor dertig atleten en meer",
   "whats_new_coach_dashboard_body": "Eén regel per atleet met gedane trainingen, volume, vorm en wat jouw aandacht vraagt, groepen om te filteren en meldingen wanneer een waarde een drempel passeert.",
   "whats_new_strength_title": "Krachttrainingen, met een speler op volledig scherm",
-  "whats_new_strength_body": "Stel krachttrainingen samen uit een bibliotheek met getekende oefeningen, met sets, herhalingen en gewichten. Volg ze oefening per oefening in de speler; wat je deed wordt vastgelegd."
+  "whats_new_strength_body": "Stel krachttrainingen samen uit een bibliotheek met getekende oefeningen, met sets, herhalingen en gewichten. Volg ze oefening per oefening in de speler; wat je deed wordt vastgelegd.",
+  "athlete_calendar_of": "Agenda van {firstName} {lastName}"
 }

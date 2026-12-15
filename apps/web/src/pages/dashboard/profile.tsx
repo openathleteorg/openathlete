@@ -279,7 +279,10 @@ function MeScreen() {
 export function ProfilePage() {
   const isMobile = useIsMobile();
   return isMobile ? (
-    <MeScreen />
+    <>
+      <title>{m.profile()}</title>
+      <MeScreen />
+    </>
   ) : (
     <Navigate to={getPath(['dashboard', 'settings'])} replace />
   );

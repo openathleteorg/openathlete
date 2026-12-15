@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "Um painel de treinador para trinta atletas ou mais",
   "whats_new_coach_dashboard_body": "Uma linha por atleta com os treinos feitos, o volume, a forma e o que precisa de você, grupos para filtrar e alertas quando uma métrica cruza um limite.",
   "whats_new_strength_title": "Os treinos de força, com um player em tela cheia",
-  "whats_new_strength_body": "Monte treinos de força a partir de uma biblioteca de exercícios ilustrados, com séries, repetições e cargas. Siga exercício por exercício no player; o que você fez fica registrado."
+  "whats_new_strength_body": "Monte treinos de força a partir de uma biblioteca de exercícios ilustrados, com séries, repetições e cargas. Siga exercício por exercício no player; o que você fez fica registrado.",
+  "athlete_calendar_of": "Calendário de {firstName} {lastName}"
 }

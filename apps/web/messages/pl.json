@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "Panel trenera dla trzydziestu i więcej zawodników",
   "whats_new_coach_dashboard_body": "Jeden wiersz na zawodnika: wykonane treningi, objętość, forma i to, co wymaga Twojej uwagi, grupy do filtrowania oraz alerty, gdy wskaźnik przekroczy próg.",
   "whats_new_strength_title": "Treningi siłowe z odtwarzaczem na pełnym ekranie",
-  "whats_new_strength_body": "Układaj treningi siłowe z biblioteki ilustrowanych ćwiczeń, z seriami, powtórzeniami i obciążeniami. Wykonuj je ćwiczenie po ćwiczeniu w odtwarzaczu; to, co zrobisz, zostaje zapisane."
+  "whats_new_strength_body": "Układaj treningi siłowe z biblioteki ilustrowanych ćwiczeń, z seriami, powtórzeniami i obciążeniami. Wykonuj je ćwiczenie po ćwiczeniu w odtwarzaczu; to, co zrobisz, zostaje zapisane.",
+  "athlete_calendar_of": "Kalendarz: {firstName} {lastName}"
 }

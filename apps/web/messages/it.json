@@ -4515,5 +4515,6 @@
   "whats_new_coach_dashboard_title": "Una dashboard coach per trenta atleti e oltre",
   "whats_new_coach_dashboard_body": "Una riga per atleta con sessioni svolte, volume, forma e ciò che richiede la tua attenzione, gruppi per filtrare e avvisi quando una metrica supera una soglia.",
   "whats_new_strength_title": "Le sessioni di forza, con un player a schermo intero",
-  "whats_new_strength_body": "Componi sessioni di forza da una libreria di esercizi illustrati, con serie, ripetizioni e carichi. Seguile esercizio per esercizio nel player; ciò che hai fatto viene registrato."
+  "whats_new_strength_body": "Componi sessioni di forza da una libreria di esercizi illustrati, con serie, ripetizioni e carichi. Seguile esercizio per esercizio nel player; ciò che hai fatto viene registrato.",
+  "athlete_calendar_of": "Calendario di {firstName} {lastName}"
 }
