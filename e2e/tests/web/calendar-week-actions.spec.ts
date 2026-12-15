@@ -107,13 +107,8 @@ test('a week is copied onto the next one, undone, and shifted by a day', async (
       .locator('.calendar-event', { hasText: 'Week intervals' }),
   ).toBeVisible();
 
-  // Deleting the week's sessions can be undone too. In the week view the
-  // menu sits where the toasts stack: let them go first. A pointer left
-  // over them would keep them open
-  await page.mouse.move(0, 0);
-  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, {
-    timeout: 10_000,
-  });
+  // Deleting the week's sessions can be undone too. Toasts are centred on
+  // the calendar, so they leave the week menu reachable
   await page.locator('[data-week-actions]').click();
   await page
     .getByRole('menuitem', { name: "Delete the week's sessions" })

@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import posthog from 'posthog-js';
 import { PostHogProvider } from 'posthog-js/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { RouterProvider } from 'react-router-dom';
 
 import { ConsentBanner } from './components/consent';
@@ -18,6 +18,16 @@ import { onOpenServerSelection } from './utils/mobile-server';
 import { listenForNativeOAuthReturn } from './utils/native-oauth';
 import { listenForPushTaps } from './utils/push-notifications';
 import { queryClient } from './utils/query-client';
+import { toastPosition } from './utils/toast-position';
+
+// The Toaster lives outside the router, so it follows the route by hand
+function RouteAwareToaster() {
+  const pathname = useSyncExternalStore(
+    (onChange) => router.subscribe(onChange),
+    () => router.state.location.pathname,
+  );
+  return <Toaster position={toastPosition(pathname)} />;
+}
 
 function AppContent() {
   useEffect(() => {
@@ -37,7 +47,7 @@ function AppContent() {
         <ChatbotProvider>
           <AuthConsumer>
             <RouterProvider router={router} />
-            <Toaster />
+            <RouteAwareToaster />
             <ConsentBanner />
             <ConsentSync />
           </AuthConsumer>
