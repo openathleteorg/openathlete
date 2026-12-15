@@ -109,6 +109,9 @@ test('a week is copied onto the next one, undone, and shifted by a day', async (
 
   // Deleting the week's sessions can be undone too. Toasts are centred on
   // the calendar, so they leave the week menu reachable
+  // The week redraws once the undo is saved and read again, which closes a
+  // menu opened meanwhile: let it settle first
+  await page.waitForLoadState('networkidle');
   await page.locator('[data-week-actions]').click();
   await page
     .getByRole('menuitem', { name: "Delete the week's sessions" })
@@ -118,7 +121,12 @@ test('a week is copied onto the next one, undone, and shifted by a day', async (
     .getByRole('button', { name: 'Confirm' })
     .click();
   await expect(cards).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo' }).click();
+  // The toast of the shift may still be up, with an Undo of its own
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Sessions deleted' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
   await expect(cards.filter({ hasText: 'Week intervals' })).toBeVisible();
   await expect(cards.filter({ hasText: 'Week long run' })).toBeVisible();
   expect(problems).toEqual([]);
