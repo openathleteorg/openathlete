@@ -493,6 +493,79 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     ).toMatchObject({ value: 49 });
   });
 
+  it('waits for enough evidence before deriving an HR max, then takes the highest', async () => {
+    await startHealth();
+    const implementation = client.get.getMockImplementation()!;
+    const maxByDay: Record<string, number> = {
+      '2020-01-01': 142,
+      '2020-01-02': 188,
+      '2020-01-03': 170,
+    };
+    client.get.mockImplementation(async (credentials, path: string, params) => {
+      if (path.includes('dailysummaries'))
+        return {
+          data: [
+            {
+              calendarDate: params.startDate,
+              heartRate: { maxValue: maxByDay[params.startDate] },
+              movement: { steps: { value: 100 } },
+            },
+          ],
+        };
+      return implementation(credentials, path, params);
+    });
+    await metrics.run(metricJobs[0]);
+    await metrics.run(metricJobs[1]);
+    // Two days of evidence are not enough: nothing may be derived yet.
+    expect(
+      await prisma.athleteMetric.count({
+        where: { athleteId: 2001, type: 'HR_MAX' },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.athleteMetric.count({
+        where: { athleteId: 2001, type: 'HR_MAX_DAILY' },
+      }),
+    ).toBe(2);
+    // Twelve more days inside the 90-day window: eleven plausible maxima
+    // carrying a window high of 191, and one optical spike above the
+    // plausibility ceiling.
+    const seeded: {
+      athleteId: number;
+      type: 'HR_MAX_DAILY';
+      date: Date;
+      value: number;
+      source: 'GARMIN';
+    }[] = [];
+    for (let i = 0; i < 12; i++) {
+      seeded.push({
+        athleteId: 2001,
+        type: 'HR_MAX_DAILY',
+        date: new Date(Date.UTC(2019, 11, 19 + i)), // 2019-12-19..30
+        value: i === 5 ? 191 : i === 11 ? 230 : 160,
+        source: 'GARMIN',
+      });
+    }
+    await prisma.athleteMetric.createMany({ data: seeded });
+    // The next imported day (2020-01-03) finds fourteen valid days and
+    // derives the highest plausible daily maximum of the window — not the
+    // spike, and not the most recent day.
+    await metrics.enqueue(DELETED_USER_ID, {
+      startDate: '2020-01-03',
+      endDate: '2020-01-03',
+    });
+    await metrics.run(metricJobs[2]);
+    // Deriving the HR max completes the heart-rate profile: exactly one
+    // recalculation is queued for the new maximum.
+    expect(processing.addTrainingLoadRecalcJob).toHaveBeenCalledTimes(1);
+    const derived = await prisma.athleteMetric.findFirstOrThrow({
+      where: { athleteId: 2001, type: 'HR_MAX' },
+    });
+    expect(derived.value).toBe(191);
+    expect(derived.notes).toBeTruthy();
+    expect(derived.source).toBe('GARMIN');
+  });
+
   it('does not recalculate without maximum heart rate or when a complete manual profile is preserved', async () => {
     await startHealth();
     await metrics.run(metricJobs[0]);

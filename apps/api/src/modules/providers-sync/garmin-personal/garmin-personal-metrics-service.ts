@@ -600,7 +600,13 @@ export class GarminPersonalMetricsService {
               });
               if (!previous) {
                 const created = await tx.athleteMetric.createMany({
-                  data: { ...key, value, source: 'GARMIN' },
+                  data: {
+                    ...key,
+                    value,
+                    source: 'GARMIN',
+                    // The derived HR max carries a notes marker; measured metrics do not.
+                    ...(metric.notes ? { notes: metric.notes } : {}),
+                  },
                   skipDuplicates: true,
                 });
                 result[created.count ? 'imported' : 'preserved']++;
