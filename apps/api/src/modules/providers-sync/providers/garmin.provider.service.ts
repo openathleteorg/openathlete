@@ -230,7 +230,7 @@ export function parseGarminNotifications(
         userId: entry.userId,
         callbackURL,
         entry: callbackURL || !ANSWER_ONLY_TYPES.has(summaryType) ? entry : {},
-        ...(legacy && { legacy }),
+        legacy,
       });
     }
   }
@@ -1006,11 +1006,12 @@ export class GarminProviderService
     // The other Garmin app's notification about this user (connected again
     // through the current app, still registered with the former one): its
     // callback only opens with that app's token. Answered as an unknown user
+    // (a job queued before the apps were told apart says nothing: it goes on)
     const stored =
       found &&
+      notification.legacy !== undefined &&
       garminLegacyClient(this.configService) &&
-      isGarminLegacyAccount(found, this.configService) !==
-        Boolean(notification.legacy)
+      isGarminLegacyAccount(found, this.configService) !== notification.legacy
         ? null
         : found;
     const account = stored?.status === 'active' ? stored : null;

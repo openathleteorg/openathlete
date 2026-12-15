@@ -136,7 +136,7 @@ describe('Garmin with a former app (GARMIN_LEGACY_*)', () => {
     it('marks the notifications of the former app', () => {
       const body = { dailies: [{ userId: 'u1', callbackURL: 'https://x' }] };
       expect(parseGarminNotifications(body, true)[0].legacy).toBe(true);
-      expect(parseGarminNotifications(body)[0]).not.toHaveProperty('legacy');
+      expect(parseGarminNotifications(body)[0].legacy).toBe(false);
     });
 
     it("a deregistration from the former app leaves the current app's connection alone", async () => {
@@ -223,7 +223,7 @@ describe('Garmin with a former app (GARMIN_LEGACY_*)', () => {
         mockedGet.mockResolvedValue({ data: [] });
 
         await service.processNotification(
-          { ...ping, ...(legacy && { legacy }) },
+          { ...ping, legacy },
           { lastAttempt: false },
         );
 
@@ -232,6 +232,17 @@ describe('Garmin with a former app (GARMIN_LEGACY_*)', () => {
         });
       },
     );
+    it('lets through a ping queued before the apps were told apart', async () => {
+      const moved = account({ ...live, oauthClientId: 'current' });
+      const { service } = setup([moved]);
+      mockedGet.mockResolvedValue({ data: [] });
+
+      await service.processNotification(ping, { lastAttempt: false });
+
+      expect(mockedGet.mock.calls[0][1].headers).toEqual({
+        Authorization: 'Bearer access',
+      });
+    });
   });
 
   describe('connecting again through the current app', () => {
