@@ -30,6 +30,7 @@ function setup(error: Error) {
     {} as never,
     prisma as never,
     {} as never,
+    {} as never,
   );
   const user = { userId: 1 } as never;
   return { controller, user };
@@ -48,5 +49,50 @@ describe('ProviderOAuthController.connectProvider', () => {
     await expect(
       controller.connectProvider(user, 'strava', { code: 'fine' }),
     ).rejects.toBeInstanceOf(AxiosError);
+  });
+});
+
+describe('ProviderOAuthController.garminWebhook', () => {
+  function setup() {
+    const garmin = {
+      verifyWebhookSecret: jest.fn((secret: string) => secret === 's3cret'),
+      handleWebhook: jest.fn(),
+    };
+    const blank = {} as never;
+    const controller = new ProviderOAuthController(
+      blank,
+      blank,
+      garmin as never,
+      blank,
+      blank,
+      blank,
+      blank,
+      blank,
+      blank,
+    );
+    return { controller, garmin };
+  }
+
+  it.each([
+    [undefined, false],
+    ['activity-ping', false],
+    [['health-ping'], false],
+    // A summary type is no flag: only the first segment says which app speaks
+    [['activity-ping', 'legacy'], false],
+    ['legacy/activity-ping', true],
+    [['legacy', 'deregistration'], true],
+    [['legacy'], true],
+  ])('path %j: from the former app = %s', async (path, legacy) => {
+    const { controller, garmin } = setup();
+    await controller.garminWebhook('s3cret', path, { dailies: [] });
+    expect(garmin.handleWebhook).toHaveBeenCalledWith({ dailies: [] }, legacy);
+  });
+
+  it('refuses a wrong secret before reading the path', async () => {
+    const { controller, garmin } = setup();
+    await expect(
+      controller.garminWebhook('nope', 'legacy', {}),
+    ).rejects.toThrow('Unauthorized');
+    expect(garmin.handleWebhook).not.toHaveBeenCalled();
   });
 });

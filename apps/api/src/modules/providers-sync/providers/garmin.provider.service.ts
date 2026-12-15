@@ -10,6 +10,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
 
 import {
   ConnectorProvider,
@@ -78,6 +79,12 @@ import { GarminActivityNotSavedError } from '../errors/garmin-activity-not-saved
 import { InvalidRefreshTokenError } from '../errors/invalid-refresh-token.error';
 import { ProviderRateLimitError } from '../errors/provider-rate-limit.error';
 import {
+  garminAccountsOfApp,
+  garminLegacyClient,
+  garminLegacyUntil,
+  isGarminLegacyAccount,
+} from '../garmin-legacy';
+import {
   GarminDailyPartial,
   GarminMetricRecord,
   aggregateGarminPartials,
@@ -95,12 +102,16 @@ import {
 
 const GARMIN_API_HOST = 'apis.garmin.com';
 const GARMIN_USER_API = `https://${GARMIN_API_HOST}/partner-gateway/rest/user`;
+const GARMIN_TRAINING_API = `https://${GARMIN_API_HOST}/training-api`;
 
 /**
  * How far back a backfill may start: Garmin refuses any start before 31
  * days ago ("before min start time"). The hour of margin covers clock skew.
  */
 const BACKFILL_WINDOW_SECONDS = 31 * 24 * 60 * 60 - 3600;
+
+/** Between two accounts of the former Garmin app ended at its last day */
+const LEGACY_RETIRE_PAUSE_MS = 1500;
 
 /** Permissions a Garmin user grants, stored in `scopes` with this prefix */
 const PERMISSIONS_PREFIX = 'permissions:';
@@ -198,6 +209,7 @@ export function formatGarminPermissions(permissions: string[]): string {
  */
 export function parseGarminNotifications(
   body: unknown,
+  legacy = false,
 ): GarminNotificationJobData[] {
   if (!isObject(body)) return [];
   const notifications: GarminNotificationJobData[] = [];
@@ -218,6 +230,7 @@ export function parseGarminNotifications(
         userId: entry.userId,
         callbackURL,
         entry: callbackURL || !ANSWER_ONLY_TYPES.has(summaryType) ? entry : {},
+        ...(legacy && { legacy }),
       });
     }
   }
@@ -389,23 +402,34 @@ export class GarminProviderService
     });
   }
 
+  /**
+   * Garmin refuses a refresh token presented by another app than the one
+   * that issued it ("Wrong client for this refresh token"): the account says
+   * which app that was.
+   */
   override async refreshAccessToken(
     refreshToken: string,
+    account?: ProviderAccount,
   ): Promise<OAuthTokenResponse> {
-    return this.requestToken({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-    });
+    return this.requestToken(
+      { grant_type: 'refresh_token', refresh_token: refreshToken },
+      account,
+    );
   }
 
   private async requestToken(
     params: Record<string, string>,
+    account?: ProviderAccount,
   ): Promise<OAuthTokenResponse> {
+    const legacy =
+      account && isGarminLegacyAccount(account, this.configService)
+        ? garminLegacyClient(this.configService)
+        : null;
     const { data } = await axios.post<OAuthTokenResponse>(
       this.oauthConfig.tokenUrl,
       new URLSearchParams({
-        client_id: this.oauthConfig.clientId,
-        client_secret: this.oauthConfig.clientSecret,
+        client_id: legacy?.clientId ?? this.oauthConfig.clientId,
+        client_secret: legacy?.clientSecret ?? this.oauthConfig.clientSecret,
         ...params,
       }).toString(),
       {
@@ -434,6 +458,7 @@ export class GarminProviderService
     expiresIn?: number;
     scopes?: string;
     externalUserId?: string;
+    oauthClientId?: string;
   }): Promise<ProviderAccount> {
     return super.saveProviderAccount({
       ...params,
@@ -473,7 +498,10 @@ export class GarminProviderService
       throw new Error(`No refresh token available for ${this.provider}`);
     }
 
-    const tokenResponse = await this.refreshAccessToken(refreshToken);
+    const tokenResponse = await this.refreshAccessToken(
+      refreshToken,
+      stored ?? account,
+    );
     const updated = await this.prisma.providerAccount.update({
       where: { providerAccountId: account.providerAccountId },
       data: {
@@ -557,7 +585,8 @@ export class GarminProviderService
     // at Garmin until this call
     const accessToken =
       account.status !== 'active' && account.refreshToken
-        ? (await this.refreshAccessToken(account.refreshToken)).access_token
+        ? (await this.refreshAccessToken(account.refreshToken, account))
+            .access_token
         : await this.getValidAccessToken(account);
     try {
       await axios.delete(`${GARMIN_USER_API}/registration`, {
@@ -628,6 +657,13 @@ export class GarminProviderService
       );
     }
 
+    const former = await this.prisma.providerAccount.findFirst({
+      where: { athleteId, provider: ConnectorProvider.GARMIN },
+    });
+    if (former && isGarminLegacyAccount(former, this.configService)) {
+      await this.retireLegacyConnection(former);
+    }
+
     // A Garmin user connected to another athlete moves here: notifications
     // would otherwise be matched to whichever account was found first
     await this.prisma.providerAccount.updateMany({
@@ -647,7 +683,105 @@ export class GarminProviderService
       expiresIn: tokenResponse.expires_in,
       scopes: permissions ? formatGarminPermissions(permissions) : undefined,
       externalUserId: userId,
+      oauthClientId: this.oauthConfig.clientId,
     });
+  }
+
+  /**
+   * Ends what the former Garmin app holds for an athlete who just connected
+   * through the current one. The current app cannot touch the workouts the
+   * former one sent (403), so they are removed with the former app's token
+   * and their exports forgotten: the next export sends them again. Then the
+   * former registration goes, or both apps would notify of the same data.
+   * Nothing here may stop the new connection.
+   */
+  private async retireLegacyConnection(former: ProviderAccount): Promise<void> {
+    const exported = {
+      athleteId: former.athleteId,
+      provider: ConnectorProvider.GARMIN,
+    };
+    try {
+      if (former.refreshToken) {
+        const accessToken =
+          former.status === 'active'
+            ? await this.getValidAccessToken(former)
+            : (await this.refreshAccessToken(former.refreshToken, former))
+                .access_token;
+        const headers = { Authorization: `Bearer ${accessToken}` };
+        const upcoming = await this.prisma.providerWorkoutExport.findMany({
+          where: {
+            ...exported,
+            externalId: { not: null },
+            plannedDate: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          },
+          select: { externalId: true },
+        });
+        for (const { externalId } of upcoming) {
+          await axios
+            .delete(`${GARMIN_TRAINING_API}/workout/v2/${externalId}`, {
+              headers,
+              timeout: 15000,
+            })
+            .catch((error) =>
+              this.logger.warn(
+                `Could not remove workout ${externalId} of the former Garmin app: ${garminErrorMessage(error)}`,
+              ),
+            );
+        }
+        await axios
+          .delete(`${GARMIN_USER_API}/registration`, {
+            headers,
+            timeout: 15000,
+          })
+          .catch((error) => {
+            if (!isAxiosError(error) || error.response?.status !== 404) {
+              throw error;
+            }
+          });
+      }
+    } catch (error) {
+      this.logger.error(
+        `Could not end the former Garmin app's registration of account ${former.providerAccountId}: ${garminErrorMessage(error)}`,
+      );
+    }
+    await this.prisma.providerWorkoutExport.deleteMany({ where: exported });
+  }
+
+  /**
+   * Once GARMIN_LEGACY_UNTIL has passed, the connections still made through
+   * the former Garmin app end, as their users were told: each is
+   * deregistered at Garmin with that app's credentials while they still
+   * work, and its user hears that the connection was lost. Returns how many.
+   */
+  @Cron('40 3 * * *', { timeZone: 'UTC' })
+  async retireLegacyAccounts(now = new Date()): Promise<number> {
+    // The API and the worker run the same image: the worker does it
+    if (this.configService.get('ENABLE_ACTIVITY_IMPORT') !== true) return 0;
+    const until = garminLegacyUntil(this.configService);
+    if (!until || now.toISOString().slice(0, 10) <= until) return 0;
+
+    const accounts = await this.prisma.providerAccount.findMany({
+      where: {
+        provider: ConnectorProvider.GARMIN,
+        status: 'active',
+        ...garminAccountsOfApp(this.configService, true),
+      },
+    });
+    for (const [index, account] of accounts.entries()) {
+      // The former app is an evaluation one: 100 calls a minute for everyone
+      if (index > 0) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, LEGACY_RETIRE_PAUSE_MS),
+        );
+      }
+      await this.disconnect(account);
+    }
+    if (accounts.length > 0) {
+      this.logger.log(
+        `${accounts.length} Garmin connection(s) of the former app ended after ${until}`,
+      );
+    }
+    return accounts.length;
   }
 
   // ---------------------------------------------------------------------------
@@ -774,25 +908,36 @@ export class GarminProviderService
     return timingSafeEqual(digest(received), digest(secret));
   }
 
-  async handleWebhook(body: unknown): Promise<void> {
+  /**
+   * `legacy`: the notification came through the former Garmin app's URLs.
+   * Each app speaks for the accounts connected through it only: a user who
+   * moved to the current app is deregistered from the former one, which
+   * must not revoke their new connection.
+   */
+  async handleWebhook(body: unknown, legacy = false): Promise<void> {
     if (!isObject(body)) return;
 
     if (Array.isArray(body.deregistrations)) {
       await this.handleDeregistrations(
         body.deregistrations as GarminDeregistration[],
+        legacy,
       );
     }
     if (Array.isArray(body.userPermissionsChange)) {
       await this.handlePermissionChanges(
         body.userPermissionsChange as GarminUserPermissionsChange[],
+        legacy,
       );
     }
     await this.queueService.addGarminNotificationJobs(
-      parseGarminNotifications(body),
+      parseGarminNotifications(body, legacy),
     );
   }
 
-  private async handleDeregistrations(entries: GarminDeregistration[]) {
+  private async handleDeregistrations(
+    entries: GarminDeregistration[],
+    legacy: boolean,
+  ) {
     for (const entry of entries) {
       if (!entry?.userId) continue;
       const { count } = await this.prisma.providerAccount.updateMany({
@@ -800,6 +945,7 @@ export class GarminProviderService
           provider: ConnectorProvider.GARMIN,
           externalUserId: entry.userId,
           status: 'active',
+          ...garminAccountsOfApp(this.configService, legacy),
         },
         data: {
           status: 'revoked',
@@ -816,6 +962,7 @@ export class GarminProviderService
 
   private async handlePermissionChanges(
     entries: GarminUserPermissionsChange[],
+    legacy: boolean,
   ) {
     for (const entry of entries) {
       if (!entry?.userId || !Array.isArray(entry.permissions)) continue;
@@ -823,6 +970,7 @@ export class GarminProviderService
         where: {
           provider: ConnectorProvider.GARMIN,
           externalUserId: entry.userId,
+          ...garminAccountsOfApp(this.configService, legacy),
         },
         data: { scopes: formatGarminPermissions(entry.permissions) },
       });
@@ -854,7 +1002,17 @@ export class GarminProviderService
     { lastAttempt }: { lastAttempt: boolean },
   ): Promise<void> {
     const { summaryType, userId, callbackURL } = notification;
-    const stored = await this.findAccount(userId);
+    const found = await this.findAccount(userId);
+    // The other Garmin app's notification about this user (connected again
+    // through the current app, still registered with the former one): its
+    // callback only opens with that app's token. Answered as an unknown user
+    const stored =
+      found &&
+      garminLegacyClient(this.configService) &&
+      isGarminLegacyAccount(found, this.configService) !==
+        Boolean(notification.legacy)
+        ? null
+        : found;
     const account = stored?.status === 'active' ? stored : null;
 
     if (stored && !account && stored.refreshToken) {

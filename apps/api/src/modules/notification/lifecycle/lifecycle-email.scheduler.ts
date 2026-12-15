@@ -30,6 +30,10 @@ import {
   stableUuid,
 } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import {
+  garminLegacyUntil,
+  isGarminLegacyAccount,
+} from 'src/modules/providers-sync/garmin-legacy';
 import { termsOfSaleUrl } from 'src/modules/subscription/services/checkout-terms';
 import { oncePaymentLapsed } from 'src/modules/subscription/services/once-payment';
 import { StripeService } from 'src/modules/subscription/services/stripe.service';
@@ -50,6 +54,7 @@ import { buildConnectQuestionEmail } from '../emails/templates/lifecycle/connect
 import { buildConnectReminderEmail } from '../emails/templates/lifecycle/connect-reminder.template';
 import { buildConnectionLostEmail } from '../emails/templates/lifecycle/connection-lost.template';
 import { buildFounderAnnouncementEmail } from '../emails/templates/lifecycle/founder-announcement.template';
+import { buildGarminReconnectEmail } from '../emails/templates/lifecycle/garmin-reconnect.template';
 import { buildImportDoneEmail } from '../emails/templates/lifecycle/import-done.template';
 import { buildMonthlyRecapEmail } from '../emails/templates/lifecycle/monthly-recap.template';
 import { buildPlanNudgeEmail } from '../emails/templates/lifecycle/plan-nudge.template';
@@ -152,6 +157,7 @@ const userSelect = {
           updatedAt: true,
           fullImportCompletedAt: true,
           disconnectedByUser: true,
+          oauthClientId: true,
         },
         orderBy: { createdAt: 'asc' },
       },
@@ -348,7 +354,10 @@ export class LifecycleEmailScheduler {
         subscription.currentPeriodStart < TERMS_OF_SALE_SINCE
           ? TERMS_OF_SALE_VERSION
           : null,
-      providers: user.athlete.providerAccounts,
+      providers: user.athlete.providerAccounts.map((account) => ({
+        ...account,
+        needsReconnect: isGarminLegacyAccount(account, this.config),
+      })),
       activityCount: facts.activities.get(athleteId) ?? 0,
       plannedCount: facts.planned.get(athleteId) ?? 0,
       hasUpcomingRace: (facts.races.get(athleteId) ?? 0) > 0,
@@ -596,6 +605,15 @@ export class LifecycleEmailScheduler {
           ...base,
           provider: providerName(account?.provider ?? ''),
           since: account?.updatedAt ?? now,
+          connectionsUrl,
+        });
+      }
+
+      case LifecycleEmailKind.GARMIN_RECONNECT: {
+        const until = garminLegacyUntil(this.config);
+        return buildGarminReconnectEmail({
+          ...base,
+          until: until ? new Date(`${until}T00:00:00Z`) : null,
           connectionsUrl,
         });
       }

@@ -1,4 +1,5 @@
 import { useInstallApp } from '@/components/pwa/use-install-app';
+import { GarminReconnectNotice } from '@/components/sidebar/garmin-reconnect-notice';
 import { SupportReminder } from '@/components/sidebar/support-reminder';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -262,6 +263,7 @@ function MeScreen() {
       </Group>
       {installApp.dialog}
 
+      <GarminReconnectNotice />
       <SupportReminder />
 
       <button

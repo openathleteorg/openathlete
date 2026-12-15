@@ -285,6 +285,63 @@ describe('nextLifecycleEmail', () => {
     });
   });
 
+  describe('a Garmin connection to make again', () => {
+    const former = garmin({ needsReconnect: true });
+
+    it('asks for it whatever the lists and the spacing', () => {
+      expect(
+        nextLifecycleEmail(
+          state({
+            createdAt: ago(90 * DAY),
+            emailTips: false,
+            emailRecap: false,
+            emailWeekly: false,
+            providers: [former],
+            sent: [
+              { kind: 'MONTHLY_RECAP', ref: '2026-10', sentAt: ago(HOUR) },
+            ],
+          }),
+        ),
+      ).toEqual({ kind: 'GARMIN_RECONNECT', ref: '5' });
+    });
+
+    it('asks once per connection, and never once it is made again', () => {
+      expect(
+        nextLifecycleEmail(
+          state({
+            createdAt: ago(90 * DAY),
+            emailTips: false,
+            providers: [former],
+            sent: [
+              { kind: 'GARMIN_RECONNECT', ref: '5', sentAt: ago(3 * DAY) },
+            ],
+          }),
+        ),
+      ).toBeNull();
+      expect(
+        nextLifecycleEmail(
+          state({
+            createdAt: ago(90 * DAY),
+            emailTips: false,
+            providers: [garmin()],
+          }),
+        ),
+      ).toBeNull();
+    });
+
+    it('leaves a connection that already stopped alone', () => {
+      expect(
+        nextLifecycleEmail(
+          state({
+            createdAt: ago(90 * DAY),
+            emailTips: false,
+            providers: [{ ...former, status: 'revoked' }],
+          }),
+        ),
+      ).toBeNull();
+    });
+  });
+
   describe('lost connection', () => {
     const lost = garmin({ status: 'revoked', updatedAt: ago(HOUR) });
 

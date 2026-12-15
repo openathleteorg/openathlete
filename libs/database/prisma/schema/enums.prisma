@@ -612,6 +612,9 @@ enum LifecycleEmailKind {
   PLAN_NUDGE
   /// The sync stopped without the user disconnecting it
   CONNECTION_LOST
+  /// Garmin must be connected again: the instance moved to another Garmin
+  /// app, which the connection does not follow (ref: the provider account)
+  GARMIN_RECONNECT
   /// The past month in figures
   MONTHLY_RECAP
   /// Once, to those who asked for news: becoming a Supporter

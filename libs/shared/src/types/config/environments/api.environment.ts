@@ -166,6 +166,29 @@ export const ApiEnvSchema = z
         'Secret path segment of the Garmin webhook URLs, APP_URL/api/provider/garmin/webhook/<secret>; Garmin notifications are refused without it',
       ),
 
+    // While an instance moves from one Garmin app to another (evaluation key
+    // to production key): the former app's credentials keep the accounts
+    // connected through it working until their users connect again
+    GARMIN_LEGACY_CLIENT_ID: z
+      .string()
+      .optional()
+      .describe(
+        'Client ID of the Garmin app this instance used before GARMIN_CLIENT_ID (optional)',
+      ),
+
+    GARMIN_LEGACY_CLIENT_SECRET: z
+      .string()
+      .optional()
+      .describe('Client secret of that former Garmin app (optional)'),
+
+    GARMIN_LEGACY_UNTIL: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'GARMIN_LEGACY_UNTIL must be YYYY-MM-DD')
+      .optional()
+      .describe(
+        'Last day (YYYY-MM-DD) the former Garmin app keeps working, told to the users who must connect again (optional)',
+      ),
+
     // Suunto OAuth (optional)
     SUUNTO_CLIENT_ID: z
       .string()

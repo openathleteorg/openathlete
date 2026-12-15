@@ -60,6 +60,11 @@ import {
   SuuntoWebhookPayload,
 } from '../../core/types/connector';
 import { configuredProviders } from '../base/provider-config';
+import {
+  GARMIN_LEGACY_WEBHOOK_SEGMENT,
+  garminLegacyUntil,
+  isGarminLegacyAccount,
+} from '../garmin-legacy';
 import { CorosProviderService, SuuntoProviderService } from '../providers';
 import {
   GarminProviderService,
@@ -70,6 +75,7 @@ import {
   StravaProviderService,
   hasStravaWriteScope,
 } from '../providers/strava.provider.service';
+import { ProviderExportScheduler } from '../scheduler.service';
 
 // A limited import counts months as 30 days: a day either way is fine
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -93,6 +99,7 @@ export class ProviderOAuthController {
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
+    private readonly exportScheduler: ProviderExportScheduler,
   ) {}
 
   private async getAthleteForUser(user: AuthUser) {
@@ -328,11 +335,22 @@ export class ProviderOAuthController {
               'codeVerifier is required for Garmin OAuth (PKCE flow)',
             );
           }
-          return await this.garminProviderService.connect(
+          const account = await this.garminProviderService.connect(
             code,
             codeVerifier,
             athlete.athleteId,
           );
+          // The coming sessions reach the watch now, not with tonight's
+          // sync: a first connection, or one that moved to another Garmin
+          // app, whose exports start over
+          void this.exportScheduler
+            .syncExportsForWindow(undefined, undefined, athlete.athleteId)
+            .catch((error) =>
+              this.logger.warn(
+                `Could not send the coming sessions to Garmin after connecting: ${error instanceof Error ? error.message : String(error)}`,
+              ),
+            );
+          return account;
         }
         case ConnectorProvider.SUUNTO: {
           const tokenResponse =
@@ -560,6 +578,19 @@ export class ProviderOAuthController {
             description:
               'Whether the connection allows editing activities; without it, the user connects again to turn the analysis on',
           },
+          needsReconnect: {
+            type: 'boolean',
+            example: false,
+            description:
+              'Garmin, on an instance moving to another Garmin app: the connection was made through the former app and the user must connect again',
+          },
+          reconnectBy: {
+            type: 'string',
+            nullable: true,
+            example: '2027-01-31',
+            description:
+              'Last day (YYYY-MM-DD) such a connection keeps working, when the instance announces one',
+          },
           historyShared: {
             type: 'boolean',
             example: true,
@@ -650,6 +681,10 @@ export class ProviderOAuthController {
       historyShared:
         account.provider !== ConnectorProvider.GARMIN ||
         garminSharesHistory(account.scopes),
+      needsReconnect:
+        account.status === 'active' &&
+        isGarminLegacyAccount(account, this.configService),
+      reconnectBy: garminLegacyUntil(this.configService),
       fullImportRequestedAt: account.fullImportRequestedAt,
       fullImportCompletedAt: account.fullImportCompletedAt,
     }));
@@ -1115,7 +1150,8 @@ export class ProviderOAuthController {
    * activity files, dailies, sleeps..., deregistrations and permission
    * changes) to the URL set for it in its endpoint configuration tool, which
    * carries GARMIN_WEBHOOK_SECRET; any suffix after it is accepted, so each
-   * type may have its own URL. Data notifications are queued and the 200
+   * type may have its own URL. A suffix starting with `legacy/` marks the
+   * former Garmin app of an instance moving to another (garmin-legacy.ts). Data notifications are queued and the 200
    * goes out at once: Garmin gives up after 30 seconds.
    */
   @SkipThrottle()
@@ -1153,11 +1189,19 @@ export class ProviderOAuthController {
   })
   @ApiResponse({ status: 200, description: 'Notifications accepted' })
   @ApiResponse({ status: 401, description: 'Missing or wrong secret' })
-  async garminWebhook(@Param('secret') secret: string, @Body() body: unknown) {
+  async garminWebhook(
+    @Param('secret') secret: string,
+    @Param('path') path: string | string[] | undefined,
+    @Body() body: unknown,
+  ) {
     if (!this.garminProviderService.verifyWebhookSecret(secret)) {
       throw new UnauthorizedException();
     }
-    await this.garminProviderService.handleWebhook(body);
+    // The former Garmin app's URLs say so: <secret>/legacy/...
+    const legacy =
+      [path ?? []].flat().join('/').split('/')[0] ===
+      GARMIN_LEGACY_WEBHOOK_SEGMENT;
+    await this.garminProviderService.handleWebhook(body, legacy);
     return { success: true };
   }
 

@@ -10,6 +10,8 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   IMPORT_DONE: 'tips',
   PLAN_NUDGE: 'tips',
   CONNECTION_LOST: 'tips',
+  // About a connection they made, which stops unless they act
+  GARMIN_RECONNECT: null,
   MONTHLY_RECAP: 'recap',
   SUPPORTER_ASK: 'news',
   SUPPORTER_CANCELLED: null,
