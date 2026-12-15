@@ -122,6 +122,8 @@ intentionally not mapped either: the Personal API's flat entries lack the
 gram-suffixed fields the official Garmin connector relies on, and their units
 are unverifiable without a compatible scale. When Garmin returns several
 weigh-ins for one day, the most recent is kept.
+Fitness Age is imported on the days Garmin returns it, to one decimal; days
+without a value count as missing in the import summary.
 It also imports Body Battery charged/drained totals and existing daily summary
 metrics: steps, distance, floors, calories, intensity minutes, daily heart-rate
 extremes, stress, respiration and pulse oximetry. No new metric types are invented
