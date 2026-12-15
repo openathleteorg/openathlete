@@ -330,19 +330,33 @@ export function mapPersonalHealth(
   if (dataset === 'weight') {
     const parsed = weight.safeParse(payload);
     if (!parsed.success) return invalid();
+    // Garmin can return several weigh-ins for one day; the official mapper keeps
+    // the LAST (most recent). The Personal flat array carries no per-entry
+    // timestamp, so we keep the last same-day entry (entries arrive chronological)
+    // instead of the first. Body-composition percentages above 100 are implausible
+    // and dropped.
+    let latest: (typeof parsed.data)[number] | null = null;
     for (const item of parsed.data) {
       // Defensive leniency for a start=end range query: skip entries stamped on
       // another day (timezone/boundary artifacts) instead of failing the whole
       // day. If every entry is foreign the day maps to no metrics ('missing'),
       // which the service treats as a soft gap rather than a hard invalidation.
       if (!sameDay(item.calendarDate)) continue;
-      if (item.weight != null && item.weight > 0)
-        push(MetricType.WEIGHT, Math.round((item.weight / 1000) * 100) / 100);
-      if (item.bmi != null && item.bmi > 0) push(MetricType.BMI, item.bmi);
-      if (item.bodyFat != null && item.bodyFat > 0)
-        push(MetricType.BODY_FAT, item.bodyFat);
-      if (item.bodyWater != null && item.bodyWater > 0)
-        push(MetricType.BODY_WATER, item.bodyWater);
+      latest = item;
+    }
+    if (latest) {
+      if (latest.weight != null && latest.weight > 0)
+        push(MetricType.WEIGHT, Math.round((latest.weight / 1000) * 100) / 100);
+      if (latest.bmi != null && latest.bmi > 0)
+        push(MetricType.BMI, latest.bmi);
+      if (latest.bodyFat != null && latest.bodyFat > 0 && latest.bodyFat <= 100)
+        push(MetricType.BODY_FAT, latest.bodyFat);
+      if (
+        latest.bodyWater != null &&
+        latest.bodyWater > 0 &&
+        latest.bodyWater <= 100
+      )
+        push(MetricType.BODY_WATER, latest.bodyWater);
     }
   }
   return { metrics, invalid: false };

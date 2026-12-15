@@ -470,4 +470,46 @@ describe('Garmin Personal daily wellness mapping', () => {
       ).metrics,
     ).toEqual([{ type: MetricType.WEIGHT, value: 62.8 }]);
   });
+  it('keeps the last weigh-in when Garmin returns several for one day', () => {
+    // The official mapper keeps the most recent weigh-in, not the first.
+    const result = mapPersonalHealth(
+      'weight',
+      [
+        { calendarDate: date, weight: 62800, bmi: 21.48 },
+        { calendarDate: date, weight: 63200, bmi: 21.6 },
+      ],
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toEqual([
+      { type: MetricType.WEIGHT, value: 63.2 },
+      { type: MetricType.BMI, value: 21.6 },
+    ]);
+  });
+  it('drops implausible body-composition percentages above 100', () => {
+    const result = mapPersonalHealth(
+      'weight',
+      [
+        {
+          calendarDate: date,
+          weight: 62800,
+          bmi: 21.48,
+          bodyFat: 180,
+          bodyWater: 550,
+        },
+      ],
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    expect(result.metrics).toContainEqual({
+      type: MetricType.WEIGHT,
+      value: 62.8,
+    });
+    expect(
+      result.metrics.filter((metric) => metric.type === MetricType.BODY_FAT),
+    ).toEqual([]);
+    expect(
+      result.metrics.filter((metric) => metric.type === MetricType.BODY_WATER),
+    ).toEqual([]);
+  });
 });

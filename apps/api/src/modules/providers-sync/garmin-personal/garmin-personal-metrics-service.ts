@@ -445,9 +445,9 @@ export class GarminPersonalMetricsService {
                   ? '/wellness-service/wellness/bodyBattery/reports/daily'
                   : dataset === 'maxmet'
                     ? `/metrics-service/metrics/maxmet/daily/${job.date}/${job.date}`
-                  : dataset === 'weight'
-                    ? `/weight-service/weight/all/${job.date}/${job.date}`
-                    : '/usersummary-service/v2/dailysummaries';
+                    : dataset === 'weight'
+                      ? `/weight-service/weight/all/${job.date}/${job.date}`
+                      : '/usersummary-service/v2/dailysummaries';
         const get = () =>
           this.client.get(
             credentials,

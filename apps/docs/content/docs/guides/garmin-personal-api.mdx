@@ -97,6 +97,12 @@ sleep score, naps, sleep respiration and SpO₂ averages, resting heart rate and
 nightly HRV (average and highest five-minute average), when Garmin returns them.
 VO₂max estimates (running and cycling) are imported on the days Garmin computes a
 new one; most days have none, so they count as missing in the import summary.
+Weight and body composition are imported from Garmin's weigh-in records: weight
+(grams converted to kilograms), BMI, and body-fat and body-water percentages.
+Muscle and bone mass are intentionally not mapped — the Personal API's flat
+entries lack the gram-suffixed fields the Connect+ mapper relies on, and their
+units are unverifiable without a compatible scale. When Garmin returns several
+weigh-ins for one day, the most recent is kept.
 It also imports Body Battery charged/drained totals and existing daily summary
 metrics: steps, distance, floors, calories, intensity minutes, daily heart-rate
 extremes, stress, respiration and pulse oximetry. No new metric types are invented
