@@ -63,7 +63,7 @@ export class TrainingLoadController {
           type: 'string',
           enum: Object.values(TrainingLoadCalculationType),
           description:
-            'Training load calculation method. FOSTER_RPE uses RPE × duration. TRIMP uses exponential HR weighting with gender-specific coefficients. POWER_TSS scores normalized power versus the FTP metric of the sport (requires a power stream or recorded watts).',
+            'Training load calculation method. FOSTER_RPE uses RPE × duration. TRIMP uses exponential HR weighting with gender-specific coefficients. POWER_TSS scores normalized power versus the FTP metric of the sport (requires a device power stream; estimated or meterless average watts are not scored).',
           example: 'TRIMP',
         },
       },
