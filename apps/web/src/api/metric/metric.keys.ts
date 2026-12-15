@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query';
+import type { Query, QueryClient } from '@tanstack/react-query';
 
 import { athleteKeys } from '../athlete/athlete.keys';
 import { eventKeys } from '../event/event.keys';
@@ -21,25 +21,29 @@ export const metricKeys = {
 export const invalidateMetricDependentQueries = (
   cache: QueryClient,
   includeDerived = true,
-) =>
-  cache.invalidateQueries({
-    refetchType: 'all',
-    predicate: ({ queryKey: [key] }) =>
-      typeof key === 'string' &&
-      (includeDerived ||
-        key === metricKeys.root ||
-        key.startsWith(metricKeys.root + '.')) &&
-      ([
-        metricKeys.root,
-        statisticsKeys.root,
-        trainingLoadKeys.root,
-        trainingZoneKeys.root,
-      ].some((root) => key === root || key.startsWith(root + '.')) ||
-        [
-          athleteKeys.getMyAthlete,
-          athleteKeys.getGarminData,
-          eventKeys.getMyEvents,
-          eventKeys.getEvent,
-          eventKeys.getEventNormalization,
-        ].some((candidate) => candidate === key)),
+) => {
+  const dependent = ({ queryKey: [key] }: Query) =>
+    typeof key === 'string' &&
+    (includeDerived ||
+      key === metricKeys.root ||
+      key.startsWith(metricKeys.root + '.')) &&
+    ([
+      metricKeys.root,
+      statisticsKeys.root,
+      trainingLoadKeys.root,
+      trainingZoneKeys.root,
+    ].some((root) => key === root || key.startsWith(root + '.')) ||
+      [
+        athleteKeys.getMyAthlete,
+        athleteKeys.getGarminData,
+        eventKeys.getMyEvents,
+        eventKeys.getEvent,
+        eventKeys.getEventNormalization,
+      ].some((candidate) => candidate === key));
+  // Data a mutation wrote with setQueryData, on a screen never opened, has
+  // no function to refetch with: drop it, the screen loads it when it opens
+  cache.removeQueries({
+    predicate: (query) => dependent(query) && !query.options.queryFn,
   });
+  return cache.invalidateQueries({ refetchType: 'all', predicate: dependent });
+};
