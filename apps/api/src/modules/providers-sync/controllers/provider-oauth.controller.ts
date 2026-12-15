@@ -12,6 +12,7 @@ import {
   HttpStatus,
   Inject,
   Logger,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -108,7 +109,7 @@ export class ProviderOAuthController {
     });
 
     if (!athlete) {
-      throw new Error('Athlete not found');
+      throw new NotFoundException('Athlete not found');
     }
 
     return athlete;
@@ -129,7 +130,7 @@ export class ProviderOAuthController {
     });
 
     if (!account) {
-      throw new Error('Provider account not found');
+      throw new NotFoundException('Provider account not found');
     }
 
     return { athlete, account };

@@ -1,6 +1,6 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { ProviderOAuthController } from './provider-oauth.controller';
 
@@ -49,6 +49,29 @@ describe('ProviderOAuthController.connectProvider', () => {
     await expect(
       controller.connectProvider(user, 'strava', { code: 'fine' }),
     ).rejects.toBeInstanceOf(AxiosError);
+  });
+});
+
+describe('ProviderOAuthController.disconnectProvider', () => {
+  it('answers 404 when the account is already disconnected', async () => {
+    const prisma = {
+      athlete: { findUnique: jest.fn().mockResolvedValue({ athleteId: 3 }) },
+      providerAccount: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const controller = new ProviderOAuthController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+    await expect(
+      controller.disconnectProvider({ userId: 1 } as never, 'strava'),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
 
