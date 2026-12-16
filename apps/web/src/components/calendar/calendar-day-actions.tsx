@@ -72,11 +72,11 @@ export function CalendarDayActions({
   } = useCalendarContext();
   const { clipboard, hasClipboard } = useEventClipboard();
   const { data: myAthlete } = useGetMyAthleteQuery();
-  const planImport = useFeature(
+  const planImportFeature =
     athleteId && athleteId !== myAthlete?.athleteId
       ? Feature.AI_COACH_PLAN_PASTE
-      : Feature.AI_PLAN_IMPORT,
-  );
+      : Feature.AI_PLAN_IMPORT;
+  const planImport = useFeature(planImportFeature);
   const { available: hasAIAccess } = useAiTaskAvailable(
     AiTask.EVENT_GENERATION,
   );
@@ -146,7 +146,12 @@ export function CalendarDayActions({
         <Item onClick={() => importPlan(day)}>
           <ClipboardType className="mr-2 h-4 w-4" />
           {m.ai_plan_import_action()}
-          {planImport.locked && <SupporterMark className="ml-auto pl-3" />}
+          {planImport.locked && (
+            <SupporterMark
+              feature={planImportFeature}
+              className="ml-auto pl-3"
+            />
+          )}
         </Item>
       )}
       <Separator />

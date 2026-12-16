@@ -599,7 +599,7 @@ export function CoachDashboardView() {
             >
               <Columns3 className="h-4 w-4" />
               {m.coach_columns()}
-              <ButtonLock />
+              <ButtonLock feature={Feature.COACH_COLUMNS} />
             </Button>
           ) : columnsTool.hidden ? null : (
             <Popover>
@@ -623,7 +623,7 @@ export function CoachDashboardView() {
                       data-locked-column={column}
                     >
                       {columnLabel(column, customColumns.get(column))}
-                      <ButtonLock />
+                      <ButtonLock feature={Feature.COACH_READINESS} />
                     </button>
                   ) : (
                     <label
@@ -669,7 +669,7 @@ export function CoachDashboardView() {
             >
               <TableProperties className="h-4 w-4" />
               {m.bulk_button()}
-              <ButtonLock />
+              <ButtonLock feature={Feature.COACH_BULK_MEASURES} />
             </Button>
           ) : bulkTool.hidden ? null : (
             <Button variant="outline" asChild data-bulk-measures-button>
@@ -689,7 +689,7 @@ export function CoachDashboardView() {
             >
               <ClipboardList className="h-4 w-4" />
               {m.staff_report_button()}
-              <ButtonLock />
+              <ButtonLock feature={Feature.COACH_READINESS} />
             </Button>
           ) : reportTool.hidden ? null : (
             <Button variant="outline" asChild data-staff-report-button>
@@ -734,7 +734,9 @@ export function CoachDashboardView() {
               data-compare-previous
             />
             {m.coach_compare_previous()}
-            {compareTool.locked && <SupporterMark />}
+            {compareTool.locked && (
+              <SupporterMark feature={Feature.COACH_COMPARE} />
+            )}
           </label>
         )}
         {picked.size > 0 && (
@@ -754,7 +756,9 @@ export function CoachDashboardView() {
                 data-compare-athletes-button
               >
                 {m.coach_compare_athletes({ count: picked.size })}
-                {compareTool.locked && <ButtonLock />}
+                {compareTool.locked && (
+                  <ButtonLock feature={Feature.COACH_COMPARE} />
+                )}
               </Button>
             )}
             <Button

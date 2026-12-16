@@ -71,7 +71,8 @@ export function PaywallDialog({
   const featureKey = reason === 'feature' ? (feature ?? null) : null;
   const featureState = useFeature(featureKey ?? Feature.LAB);
   // Coaching beyond the free limit and the coach tools are the Coach
-  // plans'. A coach tool still in Supporter early access is Supporter's
+  // plans', new tools included: the API says 'early-access' only to a
+  // Supporter who has the tool, or from a server older than this app
   const forCoach =
     reason === 'athlete-limit' ||
     (featureKey !== null &&

@@ -4,6 +4,7 @@ import {
   useRestoreStorePurchases,
   useStorePurchase,
 } from '@/api/subscription';
+import { useSpaceContext } from '@/contexts/space';
 import { m } from '@/paraglide/messages';
 import {
   AnalyticsEvent,
@@ -216,6 +217,7 @@ function GiveMore({
  * A feature's paywall has said why already, in its own title: the list only.
  */
 function SupporterPerks({ intro = true }: { intro?: boolean }) {
+  const { space } = useSpaceContext();
   const perks = [
     m.supporter_perk_lab(),
     m.supporter_perk_ai(),
@@ -248,6 +250,15 @@ function SupporterPerks({ intro = true }: { intro?: boolean }) {
           </li>
         ))}
       </ul>
+      {/* Coaches bought Supporter to follow a sixth athlete: it does not */}
+      {space === 'COACH' && (
+        <p
+          data-supporter-coach-note
+          className="text-xs text-pretty text-muted-foreground"
+        >
+          {m.supporter_offer_coach_note()}
+        </p>
+      )}
     </div>
   );
 }

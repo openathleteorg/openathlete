@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     prices: vi.fn(),
     toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
     capture: vi.fn(),
+    space: 'ATHLETE' as 'ATHLETE' | 'COACH',
     termsAtCheckout: false,
     onceAvailable: true,
   };
@@ -45,6 +46,9 @@ vi.mock('@/api/subscription', () => ({
     mocks.hookStores.push(store);
     return { mutateAsync: mocks.restore, isPending: false };
   },
+}));
+vi.mock('@/contexts/space', () => ({
+  useSpaceContext: () => ({ space: mocks.space }),
 }));
 vi.mock('@/utils/capacitor', () => ({
   purchaseChannel: mocks.channel,
@@ -74,6 +78,7 @@ vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
 vi.mock('@/paraglide/messages', () => ({
   m: {
     plan_supporter_name: () => 'Supporter',
+    supporter_offer_coach_note: () => 'Not for coaching',
     supporter_interval_label: () => 'Billing',
     supporter_interval_monthly: () => 'Monthly',
     supporter_interval_yearly: () => 'Yearly',
@@ -150,6 +155,7 @@ async function render(feature?: Feature) {
 }
 
 afterEach(() => {
+  mocks.space = 'ATHLETE';
   act(() => root.unmount());
   container.remove();
 });
@@ -424,6 +430,16 @@ describe('SupporterOffer and coaching', () => {
   // Coaching beyond the free limit is what the Coach plans sell
   it('promises nothing about athletes', () => {
     expect(container.textContent).not.toMatch(/athlete/i);
+  });
+
+  // Coaches bought Supporter to follow a sixth athlete
+  it('tells a coach it lifts neither the athlete limit nor the coach tools', async () => {
+    expect(container.querySelector('[data-supporter-coach-note]')).toBeNull();
+    mocks.space = 'COACH';
+    await render();
+    expect(
+      container.querySelector('[data-supporter-coach-note]'),
+    ).not.toBeNull();
   });
 });
 

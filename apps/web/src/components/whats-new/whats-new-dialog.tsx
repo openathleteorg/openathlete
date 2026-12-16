@@ -12,7 +12,10 @@ import { cn } from '@/utils/shadcn';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useFeaturePaywall } from '../supporter-perks/feature-paywall';
+import {
+  isCoachTool,
+  useFeaturePaywall,
+} from '../supporter-perks/feature-paywall';
 import { formatFeatureDay } from '../supporter-perks/format-feature-day';
 import { EarlyAccessChip, SupporterMark } from '../supporter-perks/locks';
 import { type WhatsNewItem, isPerkEntry, useWhatsNew } from './whats-new';
@@ -79,11 +82,13 @@ function Entry({
             (state.earlyAccess ? (
               <EarlyAccessChip feature={feature} />
             ) : (
-              <SupporterMark />
+              <SupporterMark feature={feature} />
             ))}
           {state.available &&
             (state.earlyAccess && until
-              ? m.whats_new_status_early_have({ date: until })
+              ? (isCoachTool(feature)
+                  ? m.whats_new_status_early_have_coach
+                  : m.whats_new_status_early_have)({ date: until })
               : m.whats_new_status_perk())}
         </p>
       )}
@@ -94,7 +99,9 @@ function Entry({
             className="h-11 md:h-8"
             onClick={() => paywall.open(feature, 'whats_new')}
           >
-            {m.feature_gate_cta()}
+            {isCoachTool(feature)
+              ? m.feature_gate_cta_coach()
+              : m.feature_gate_cta()}
           </Button>
         )}
         {entry.path && !state?.locked && (
