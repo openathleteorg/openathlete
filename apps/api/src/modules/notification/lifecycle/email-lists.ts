@@ -41,6 +41,8 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   PAYMENT_FAILED: null,
   // Commercial: only to those who asked for news
   CHECKOUT_RECOVERY: 'news',
+  // The athlete's own figures, as the recap is: one setting for both
+  RECORD: 'recap',
 };
 
 /** Why the person gets the emails of a list, at their foot */

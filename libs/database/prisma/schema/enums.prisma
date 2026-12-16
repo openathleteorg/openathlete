@@ -655,6 +655,9 @@ enum LifecycleEmailKind {
   /// A payment page left unpaid, to those who asked for news: the link that
   /// reopens it (ref: the month, so one a month at most)
   CHECKOUT_RECOVERY
+  /// An activity set a personal record (ref: the Monday of the week, UTC,
+  /// so one a week at most)
+  RECORD
 
   @@map("lifecycle_email_kind")
 }

@@ -2468,7 +2468,7 @@
   "email_tips": "Porady i alerty",
   "email_tips_description": "Na start oraz gdy synchronizacja zegarka przestanie działać.",
   "email_recap": "Podsumowanie miesiąca",
-  "email_recap_description": "Twoje liczby z danego miesiąca, na początku następnego.",
+  "email_recap_description": "Twoje liczby z danego miesiąca, na początku następnego. Oraz e-mail, gdy pobijesz rekord, najwyżej raz w tygodniu.",
   "email_news": "Nowości o projekcie",
   "email_news_description": "Co zmienia się w OpenAthlete, a od czasu do czasu prośba o wsparcie.",
   "email_preferences_update_failed": "Nie udało się zapisać ustawień e-maili",

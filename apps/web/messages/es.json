@@ -2468,7 +2468,7 @@
   "email_tips": "Consejos y avisos",
   "email_tips_description": "Para empezar bien, y cuando la sincronización de un reloj se detiene.",
   "email_recap": "Resumen mensual",
-  "email_recap_description": "Tus cifras del mes, a principios del siguiente.",
+  "email_recap_description": "Tus cifras del mes, a principios del siguiente. Y un correo cuando bates un récord, como mucho una vez por semana.",
   "email_news": "Noticias del proyecto",
   "email_news_description": "Lo que cambia en OpenAthlete y, de vez en cuando, una invitación a apoyarlo.",
   "email_preferences_update_failed": "No se pudieron guardar tus preferencias de correo",

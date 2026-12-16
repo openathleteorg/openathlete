@@ -2468,7 +2468,7 @@
   "email_tips": "Tips en waarschuwingen",
   "email_tips_description": "Om te beginnen, en wanneer de synchronisatie van een horloge stopt.",
   "email_recap": "Maandoverzicht",
-  "email_recap_description": "Je cijfers van de maand, begin van de volgende.",
+  "email_recap_description": "Je cijfers van de maand, begin van de volgende. En een e-mail wanneer je een record verbreekt, hooguit één keer per week.",
   "email_news": "Nieuws over het project",
   "email_news_description": "Wat er verandert aan OpenAthlete, en af en toe een verzoek om het te steunen.",
   "email_preferences_update_failed": "Je e-mailinstellingen konden niet worden opgeslagen",

@@ -808,6 +808,7 @@ export class LifecycleEmailScheduler {
       case LifecycleEmailKind.COACH_TOOLS_PREVIEW_ENDED:
       case LifecycleEmailKind.WEEKLY_RECAP:
       case LifecycleEmailKind.COACH_WEEKLY:
+      case LifecycleEmailKind.RECORD:
         throw new Error(`${next.kind} is not sent from this sequence`);
     }
   }

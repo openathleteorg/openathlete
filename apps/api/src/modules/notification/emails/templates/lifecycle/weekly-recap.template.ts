@@ -849,8 +849,12 @@ function effortLength(seconds: number) {
   return seconds < 3600 ? `${seconds / 60} min` : `${seconds / 3600} h`;
 }
 
+/** The words of a record, shared with the email sent when one is beaten */
+export const recordWords = (language: EmailLanguage) =>
+  translations[language].news;
+
 /** What a record is over, and its value and the one it beat */
-function recordTexts(language: EmailLanguage, record: WeeklyRecord) {
+export function recordTexts(language: EmailLanguage, record: WeeklyRecord) {
   const t = translations[language].news;
   if (record.type === 'POWER') {
     const watts = (value: number) => `${formatNumber(language, value)} W`;

@@ -2468,7 +2468,7 @@
   "email_tips": "Conseils et alertes",
   "email_tips_description": "Pour bien démarrer, et quand la synchro d'une montre s'arrête.",
   "email_recap": "Récap mensuel",
-  "email_recap_description": "Vos chiffres du mois, au début du mois suivant.",
+  "email_recap_description": "Vos chiffres du mois, au début du mois suivant. Et un email quand vous battez un record, une fois par semaine au plus.",
   "email_news": "Nouvelles du projet",
   "email_news_description": "Ce qui change sur OpenAthlete, et parfois une invitation à le soutenir.",
   "email_preferences_update_failed": "Impossible d'enregistrer vos préférences d'emails",

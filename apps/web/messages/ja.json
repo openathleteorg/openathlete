@@ -2448,7 +2448,7 @@
   "email_tips": "ヒントとアラート",
   "email_tips_description": "使い始めのご案内と、ウォッチの同期が止まったときにお送りします。",
   "email_recap": "月間レポート",
-  "email_recap_description": "翌月の初めに、その月の数値をお届けします。",
+  "email_recap_description": "翌月の初めに、その月の数値をお届けします。記録を更新したときにもメールでお知らせします(週に1回まで)。",
   "email_news": "プロジェクトのお知らせ",
   "email_news_description": "OpenAthlete の変更点と、ときどき支援のお願いをお送りします。",
   "email_preferences_update_failed": "メール設定を保存できませんでした",

@@ -2448,7 +2448,7 @@
   "email_tips": "Tips and alerts",
   "email_tips_description": "To get started, and when the sync of a watch stops.",
   "email_recap": "Monthly recap",
-  "email_recap_description": "Your figures for the month, early the next one.",
+  "email_recap_description": "Your figures for the month, early the next one. And an email when you beat a record, once a week at most.",
   "email_news": "News about the project",
   "email_news_description": "What changes on OpenAthlete, and now and then a request to support it.",
   "email_preferences_update_failed": "Could not save your email settings",
