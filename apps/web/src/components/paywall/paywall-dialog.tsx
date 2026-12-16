@@ -170,9 +170,7 @@ export function PaywallDialog({
           </DialogHeader>
         )}
 
-        {(reason === 'support' || (featureKey && !forCoach)) && (
-          <SupporterGoal />
-        )}
+        {reason === 'support' && <SupporterGoal />}
 
         {forCoach ? (
           <CoachOffer
@@ -187,6 +185,9 @@ export function PaywallDialog({
           />
         )}
 
+        {/* After the price and the button: who funds it, not before */}
+        {featureKey && !forCoach && <SupporterGoal />}
+
         {isAIReason && (
           <Button
             variant="ghost"
@@ -197,6 +198,16 @@ export function PaywallDialog({
             }}
           >
             {m.paywall_ai_own_key()}
+          </Button>
+        )}
+        {featureKey && !forCoach && (
+          <Button
+            variant="ghost"
+            className="h-11"
+            data-paywall-later
+            onClick={() => onOpenChange(false)}
+          >
+            {m.supporter_nudge_later()}
           </Button>
         )}
       </DialogContent>
