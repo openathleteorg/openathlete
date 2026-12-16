@@ -1,7 +1,6 @@
 import {
   useCurrentSubscription,
   useMarkCoachTrialSeen,
-  useStartCoachTrial,
 } from '@/api/subscription';
 import { MigrationHelp } from '@/components/coach/migration-help';
 import { Button } from '@/components/ui/button';
@@ -21,20 +20,24 @@ import { purchaseChannel } from '@/utils/capacitor';
 import {
   COACH_PLAN_ATHLETES,
   coachPlanOf,
+  coachPlanPriceLabel,
   coachPlansPath,
 } from '@/utils/coach-plans';
 import { cn } from '@/utils/shadcn';
+import { isActiveSupporter } from '@/utils/supporter';
 import { Check, Users } from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
 
 import {
+  BillingInterval,
+  BillingProvider,
   COACH_TOOLS_PREVIEW_DAYS,
   COACH_TRIAL_DAYS,
   CurrentSubscriptionDto,
   FREE_PLAN_MAX_ATHLETES,
+  Offer,
 } from '@openathlete/shared';
 
 import { useYearReviewContext } from '../year-review/year-review-context';
@@ -57,11 +60,11 @@ function longDate(date: Date | string): string {
 type Coaching = NonNullable<CurrentSubscriptionDto['coaching']>;
 
 /**
- * Whether the user may start the Coach trial by hand: never used, and
- * nothing they have already gives what it would. Offered on the web only:
- * the mobile apps do not sell the plan it leads to.
+ * Whether a first Coach plan would start with its days without a charge:
+ * never had, and nothing the user has already gives what the plan would.
+ * Said on the web only: the mobile apps do not sell the plan.
  */
-function canStartTrial(
+function freeDaysAvailable(
   subscription: CurrentSubscriptionDto | undefined,
 ): subscription is CurrentSubscriptionDto & { coaching: Coaching } {
   return Boolean(
@@ -69,60 +72,19 @@ function canStartTrial(
     subscription.coaching.trial.status === 'available' &&
     !subscription.coaching.legacy &&
     coachPlanOf(subscription) === null &&
+    // A Stripe subscription changes plan at once, prorated: no free days
+    !(
+      subscription.provider === BillingProvider.STRIPE &&
+      isActiveSupporter(subscription)
+    ) &&
     purchaseChannel() === 'stripe',
   );
 }
 
-/** "Try Coach for 30 days": starts the trial at once, with no card */
-export function CoachTrialButton({
-  source,
-  className,
-}: {
-  /** Where the button was shown (PostHog) */
-  source: string;
-  className?: string;
-}) {
-  const { data: subscription } = useCurrentSubscription();
-  const start = useStartCoachTrial();
-  const posthog = usePostHog();
-  if (!canStartTrial(subscription)) return null;
-
-  const onClick = async () => {
-    posthog?.capture(AnalyticsEvent.coach_trial_cta_clicked, { source });
-    try {
-      const updated = await start.mutateAsync();
-      const endsAt = updated.coaching?.trial.endsAt;
-      if (endsAt) {
-        toast.success(m.coach_trial_started_toast({ date: longDate(endsAt) }));
-      }
-    } catch {
-      toast.error(m.coach_trial_start_failed());
-    }
-  };
-
-  return (
-    <div className={cn('space-y-1', className)} data-coach-trial-cta>
-      <Button
-        variant="outline"
-        className="h-11 w-full"
-        onClick={onClick}
-        disabled={start.isPending}
-      >
-        {start.isPending
-          ? m.loading()
-          : m.coach_trial_cta({ days: COACH_TRIAL_DAYS })}
-      </Button>
-      <p className="text-center text-xs text-muted-foreground">
-        {m.coach_trial_cta_hint()}
-      </p>
-    </div>
-  );
-}
-
 /**
- * Above the coach dashboard, what a coach should know of their limit: the
- * end of the trial when it is near, or how close a free account is to the
- * limit, with the trial to try. Nothing on an instance that sells nothing,
+ * Above the coach dashboard, what a coach should know of their limit:
+ * athletes who wait for room, the end of the earlier trial when it is near,
+ * or how close a free account is to the limit, with what Coach costs. Nothing on an instance that sells nothing,
  * nor for someone whose plan already covers them.
  */
 export function CoachLimitNotice({ className }: { className?: string }) {
@@ -130,6 +92,40 @@ export function CoachLimitNotice({ className }: { className?: string }) {
   const coaching = subscription?.coaching;
   if (!subscription || !coaching) return null;
   const sells = purchaseChannel() === 'stripe';
+
+  // Athletes who answered while there was no room: the first thing to know.
+  // The mobile apps say it too, without the plans they do not sell
+  if (coaching.waitingAthletes > 0) {
+    return (
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3 text-sm',
+          className,
+        )}
+        data-coach-waiting-banner
+      >
+        <p className="text-pretty">
+          {coaching.waitingAthletes === 1
+            ? m.coach_waiting_banner_one()
+            : m.coach_waiting_banner_many({ count: coaching.waitingAthletes })}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <Link to={`${getPath(['dashboard', 'settings'])}?tab=invitations`}>
+              {m.coach_waiting_banner_requests()}
+            </Link>
+          </Button>
+          {sells && (
+            <Button size="sm" asChild>
+              <Link to={coachPlansPath('coach_waiting_banner')}>
+                {m.coach_trial_see_plans()}
+              </Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (coaching.trial.status === 'running' && coaching.trial.endsAt) {
     const left = new Date(coaching.trial.endsAt).getTime() - Date.now();
@@ -224,56 +220,28 @@ export function CoachLimitNotice({ className }: { className?: string }) {
               max: FREE_PLAN_MAX_ATHLETES,
             })}
       </span>
-      {canStartTrial(subscription) ? (
-        <CoachTrialLink source="coach_dashboard" />
-      ) : (
-        sells && (
-          <Link
-            to={coachPlansPath('coach_dashboard')}
-            className="underline underline-offset-4 hover:text-foreground"
-          >
-            {m.coach_trial_see_plans()}
-          </Link>
-        )
+      {sells && (
+        <Link
+          to={coachPlansPath('coach_dashboard')}
+          className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground"
+          data-coach-free-counter-cta
+        >
+          {freeDaysAvailable(subscription)
+            ? m.coach_free_counter_cta({
+                days: COACH_TRIAL_DAYS,
+                price: coachPlanPriceLabel(Offer.COACH, BillingInterval.MONTH),
+              })
+            : m.coach_trial_see_plans()}
+        </Link>
       )}
     </div>
   );
 }
 
-/** The trial as a quiet link, next to the counter */
-function CoachTrialLink({ source }: { source: string }) {
-  const start = useStartCoachTrial();
-  const posthog = usePostHog();
-  return (
-    <button
-      type="button"
-      className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground disabled:opacity-50"
-      disabled={start.isPending}
-      data-coach-trial-cta
-      onClick={async () => {
-        posthog?.capture(AnalyticsEvent.coach_trial_cta_clicked, { source });
-        try {
-          const updated = await start.mutateAsync();
-          const endsAt = updated.coaching?.trial.endsAt;
-          if (endsAt) {
-            toast.success(
-              m.coach_trial_started_toast({ date: longDate(endsAt) }),
-            );
-          }
-        } catch {
-          toast.error(m.coach_trial_start_failed());
-        }
-      }}
-    >
-      {m.coach_trial_cta({ days: COACH_TRIAL_DAYS })}
-    </button>
-  );
-}
-
 /**
- * Tells a coach that their trial started on its own: an athlete accepted
- * an invitation, or used their link, beyond the free limit, often while
- * the coach was away. Shown once, at their next visit, and recorded when
+ * Tells a coach that their trial started on its own: until December 2026,
+ * an athlete joining beyond the free limit started one, often while the
+ * coach was away. Shown once, at their next visit, and recorded when
  * shown. The mobile apps say what the trial gives and name no plan to buy.
  */
 export function CoachTrialDialog() {

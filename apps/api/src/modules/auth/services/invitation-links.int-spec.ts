@@ -40,6 +40,7 @@ describe('invitation links (PostgreSQL)', () => {
       { emit: jest.fn() } as unknown as EventEmitter2,
       {
         assertCanAddAthlete: jest.fn().mockResolvedValue(undefined),
+        hasRoomForAthlete: jest.fn().mockResolvedValue(true),
       } as unknown as FeatureAccessService,
     ] as const;
     coachInvitations = new CoachInvitationService(...deps);

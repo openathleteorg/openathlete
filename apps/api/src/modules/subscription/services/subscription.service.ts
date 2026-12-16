@@ -13,7 +13,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   BillingProvider,
@@ -26,9 +28,6 @@ import {
 import {
   ATHLETE_LIMIT_REACHED_ERROR,
   BillingInterval,
-  COACH_TRIAL_DAYS,
-  COACH_TRIAL_ENTITLEMENTS,
-  COACH_TRIAL_USED_ERROR,
   CurrentSubscriptionDto,
   Offer,
   OfferEntitlements,
@@ -42,6 +41,7 @@ import {
 } from '@openathlete/shared';
 
 import { REAL_ATHLETE_LINK } from 'src/common/utils/demo-athlete';
+import { CoachCapacityEvent } from 'src/events';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { GoogleSubscriptionPurchase } from '../google/google-play.service';
@@ -171,16 +171,6 @@ const COACH_TRIAL_LOCK = 7_306;
  */
 const ADMISSION_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** A trial starting now: used for good, running for COACH_TRIAL_DAYS */
-function coachTrialPeriod(now: Date) {
-  return {
-    coachTrialUsedAt: now,
-    coachTrialEndsAt: new Date(now.getTime() + COACH_TRIAL_DAYS * DAY_MS),
-  };
-}
-
 /** The refusal the apps turn into the Coach offer, or a word to the athlete */
 export function athleteLimitReached(limit: number): BadRequestException {
   return new BadRequestException({
@@ -191,6 +181,18 @@ export function athleteLimitReached(limit: number): BadRequestException {
     message:
       'Coach has reached the maximum number of athletes for their subscription plan',
   });
+}
+
+/** Whether an error is the refusal of one more athlete */
+export function isAthleteLimitReached(error: unknown): boolean {
+  if (!(error instanceof BadRequestException)) return false;
+  const body = error.getResponse();
+  return (
+    typeof body === 'object' &&
+    body !== null &&
+    'code' in body &&
+    body.code === ATHLETE_LIMIT_REACHED_ERROR
+  );
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -348,7 +350,39 @@ export class SubscriptionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stripeService: StripeService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
+
+  /**
+   * A Coach plan uses the account's free period for good, whether it
+   * started with days without a charge or was paid at once: cancelling and
+   * coming back gives no free days. Nothing to announce: the coach chose it.
+   */
+  private startsFreePeriod(
+    existing: Pick<Subscription, 'coachTrialUsedAt'> | null,
+    fields: { plan: PrismaSubscriptionPlan; status: SubscriptionStatus },
+    now = new Date(),
+  ): { coachTrialUsedAt?: Date; coachTrialSeenAt?: Date } {
+    const coachPlan =
+      fields.plan === PrismaSubscriptionPlan.COACH ||
+      fields.plan === PrismaSubscriptionPlan.COACH_PRO;
+    const runs =
+      fields.status === SubscriptionStatus.trialing ||
+      fields.status === SubscriptionStatus.active;
+    if (!coachPlan || !runs || existing?.coachTrialUsedAt) return {};
+    return { coachTrialUsedAt: now, coachTrialSeenAt: now };
+  }
+
+  /** A plan may have made room for the athletes waiting for their coach */
+  private tellOfCapacity(subscription: Subscription): Subscription {
+    if (this.isEntitled(subscription)) {
+      this.eventEmitter?.emit(
+        CoachCapacityEvent.SLUG,
+        new CoachCapacityEvent({ userId: subscription.userId }),
+      );
+    }
+    return subscription;
+  }
 
   /**
    * People whose paid subscription is running, whatever the plan and the
@@ -597,12 +631,15 @@ export class SubscriptionService {
         status: fields.status,
         stripeSubscriptionId: stripeSubscription.id,
       }),
+      ...this.startsFreePeriod(existing, fields),
     };
-    return await this.prisma.subscription.upsert({
-      where: { userId },
-      create: { userId, ...data },
-      update: data,
-    });
+    return this.tellOfCapacity(
+      await this.prisma.subscription.upsert({
+        where: { userId },
+        create: { userId, ...data },
+        update: data,
+      }),
+    );
   }
 
   /**
@@ -820,13 +857,16 @@ export class SubscriptionService {
         return existing;
       }
       const fields = this.fieldsFromStripe(stripeSubscription);
-      return await this.prisma.subscription.update({
-        where: { subscriptionId: existing.subscriptionId },
-        data: {
-          ...fields,
-          ...keepsEarlierRights(existing, { status: fields.status }),
-        },
-      });
+      return this.tellOfCapacity(
+        await this.prisma.subscription.update({
+          where: { subscriptionId: existing.subscriptionId },
+          data: {
+            ...fields,
+            ...keepsEarlierRights(existing, { status: fields.status }),
+            ...this.startsFreePeriod(existing, fields),
+          },
+        }),
+      );
     }
 
     // The webhook can arrive before checkout.session.completed: find the
@@ -1046,19 +1086,18 @@ export class SubscriptionService {
   }
 
   /**
-   * Lets a coach take one more athlete, or throws ATHLETE_LIMIT_REACHED.
-   * A coach who never tried Coach is not refused at the free limit: their
-   * trial starts, once per account. The lock makes two athletes joining
-   * together start one trial, and count each other.
+   * Lets a coach take one more athlete, or throws ATHLETE_LIMIT_REACHED:
+   * past the free limit, a coach takes a Coach plan first. The lock makes
+   * two athletes joining together count each other.
    */
   async admitAthlete(
     userId: number,
     now = new Date(),
     /** The athlete to link: one already linked is counted already */
     athleteId?: number,
-  ): Promise<{ trialStarted: boolean }> {
+  ): Promise<void> {
     // Nothing is sold without billing, so nothing is limited
-    if (!this.stripeService.billingEnabled) return { trialStarted: false };
+    if (!this.stripeService.billingEnabled) return;
     if (
       athleteId !== undefined &&
       (await this.prisma.coachAthlete.findFirst({
@@ -1066,67 +1105,20 @@ export class SubscriptionService {
         select: { coachAthleteId: true },
       }))
     ) {
-      return { trialStarted: false };
+      return;
     }
     await this.getOrCreateSubscription(userId);
-    return this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COACH_TRIAL_LOCK}::int, ${userId}::int)`;
       const subscription = await tx.subscription.findUniqueOrThrow({
         where: { userId },
       });
       const limit = this.entitlements(subscription, now).maxCoachedAthletes;
-      if (limit === null) return { trialStarted: false };
-      const count = await this.coachedAthletes(userId, tx);
-      if (count < limit) return { trialStarted: false };
-      const trialLimit = COACH_TRIAL_ENTITLEMENTS.maxCoachedAthletes;
-      if (
-        subscription.coachTrialUsedAt === null &&
-        (trialLimit === null || count < trialLimit)
-      ) {
-        await tx.subscription.update({
-          where: { userId },
-          // Not seen yet: the coach is told at their next visit
-          data: { ...coachTrialPeriod(now), coachTrialSeenAt: null },
-        });
-        return { trialStarted: true };
+      if (limit === null) return;
+      if ((await this.coachedAthletes(userId, tx)) >= limit) {
+        throw athleteLimitReached(limit);
       }
-      throw athleteLimitReached(limit);
     }, ADMISSION_TRANSACTION);
-  }
-
-  /**
-   * Starts the Coach trial at the coach's request. Throws COACH_TRIAL_USED
-   * when the account had its trial, and COACH_TRIAL_NOT_NEEDED when it
-   * already has what the trial gives.
-   */
-  async startCoachTrial(
-    userId: number,
-    now = new Date(),
-  ): Promise<Subscription> {
-    await this.getOrCreateSubscription(userId);
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COACH_TRIAL_LOCK}::int, ${userId}::int)`;
-      const subscription = await tx.subscription.findUniqueOrThrow({
-        where: { userId },
-      });
-      if (subscription.coachTrialUsedAt !== null) {
-        throw new ConflictException(COACH_TRIAL_USED_ERROR);
-      }
-      // The preview leaves the trial to take: it gives no more athletes
-      if (
-        this.entitlements(
-          { ...subscription, coachToolsPreviewEndsAt: null },
-          now,
-        ).coachTools
-      ) {
-        throw new ConflictException('COACH_TRIAL_NOT_NEEDED');
-      }
-      return tx.subscription.update({
-        where: { userId },
-        // Started by the coach: nothing to tell them later
-        data: { ...coachTrialPeriod(now), coachTrialSeenAt: now },
-      });
-    });
   }
 
   /** Previews that ended between two instants: what the hourly job reports */
@@ -1177,6 +1169,13 @@ export class SubscriptionService {
           subscription.coachTrialSeenAt === null,
       },
       previewEndsAt: subscription.coachToolsPreviewEndsAt,
+      waitingAthletes: await this.prisma.coachInvitation.count({
+        where: {
+          coachUserId: subscription.userId,
+          status: 'PENDING',
+          awaitingCapacity: true,
+        },
+      }),
     };
   }
 

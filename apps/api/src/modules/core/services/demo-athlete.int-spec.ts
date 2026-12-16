@@ -197,9 +197,9 @@ describe('Demo athlete (PostgreSQL)', () => {
         data: { userId: coach.userId, athleteId: athlete.athlete!.athleteId },
       });
     }
-    expect(await subscriptions.admitAthlete(coach.userId)).toEqual({
-      trialStarted: false,
-    });
+    await expect(
+      subscriptions.admitAthlete(coach.userId),
+    ).resolves.toBeUndefined();
     expect(await subscriptions.canAddAthlete(coach.userId)).toBe(true);
   });
 

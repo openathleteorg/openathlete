@@ -5,12 +5,13 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 
 import { InvitationStatus } from '@openathlete/database';
 import {
@@ -23,11 +24,16 @@ import {
 } from '@openathlete/shared';
 
 import { isDemoEmail } from 'src/common/utils/demo-athlete';
-import { SendEmailEvent } from 'src/events';
+import { CoachCapacityEvent, SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { linkCoachAndAthlete } from 'src/modules/club/club-access';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
-import { FeatureAccessService } from 'src/modules/subscription';
+import {
+  FeatureAccessService,
+  isAthleteLimitReached,
+} from 'src/modules/subscription';
+
+import { coachDisplayName } from './coach-join-link.service';
 
 /**
  * Whether the invitation is for this coach. One sent before the coach had
@@ -43,6 +49,8 @@ const isFor = (
 
 @Injectable()
 export class CoachInvitationService {
+  private readonly logger = new Logger(CoachInvitationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private configService: ConfigService<ApiEnvSchemaType, true>,
@@ -51,6 +59,35 @@ export class CoachInvitationService {
     private featureAccessService: FeatureAccessService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
+
+  /**
+   * Athletes who answered this coach while there was no room: now that a
+   * plan gives rights, the oldest answers are accepted while room lasts.
+   * The others stay as requests the coach can still accept.
+   */
+  @OnEvent(CoachCapacityEvent.SLUG, { async: true })
+  async admitWaiting({ payload }: CoachCapacityEvent): Promise<void> {
+    const waiting = await this.prisma.coachInvitation.findMany({
+      where: {
+        coachUserId: payload.userId,
+        status: InvitationStatus.PENDING,
+        awaitingCapacity: true,
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { coachInvitationId: true },
+    });
+    for (const { coachInvitationId } of waiting) {
+      try {
+        await this.acceptInvitation(payload.userId, coachInvitationId);
+      } catch (error) {
+        if (isAthleteLimitReached(error)) return;
+        // Accepted meanwhile (Stripe tells twice), or the athlete left
+        this.logger.warn(
+          `Waiting athlete not admitted (request ${coachInvitationId}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
 
   private async reportLinked(coachUserId: number, athleteId: number) {
     await this.analytics?.capture(coachUserId, 'athlete_linked', {
@@ -299,7 +336,7 @@ export class CoachInvitationService {
       throw new NotFoundException('Athlete not found');
     }
 
-    // Passes, starts the coach's trial at the free limit, or refuses
+    // Passes or refuses: the coach is the one adding
     await this.featureAccessService.assertCanAddAthlete(
       coachUserId,
       athlete.athleteId,
@@ -367,7 +404,7 @@ export class CoachInvitationService {
       throw new NotFoundException('Athlete not found');
     }
 
-    // Passes, starts the coach's trial at the free limit, or refuses
+    // Passes or refuses: the coach is the one adding
     await this.featureAccessService.assertCanAddAthlete(
       coachUserId,
       athlete.athleteId,
@@ -450,7 +487,7 @@ export class CoachInvitationService {
   }
 
   async getSentInvitationsForAthlete(athleteUserId: number) {
-    return await this.prisma.coachInvitation.findMany({
+    const invitations = await this.prisma.coachInvitation.findMany({
       where: {
         athleteUserId: athleteUserId,
         status: InvitationStatus.PENDING,
@@ -458,7 +495,18 @@ export class CoachInvitationService {
       orderBy: {
         createdAt: 'desc',
       },
+      include: { coachUser: { select: { firstName: true, lastName: true } } },
     });
+    // An answer kept for a coach without room was not written by the
+    // athlete: a join link shows the coach's name, never their address
+    return invitations.map(({ coachUser, ...invitation }) =>
+      invitation.awaitingCapacity && coachUser
+        ? {
+            ...invitation,
+            email: coachDisplayName(coachUser.firstName, coachUser.lastName),
+          }
+        : invitation,
+    );
   }
 
   async cancelInvitationByAthlete(athleteUserId: number, invitationId: number) {

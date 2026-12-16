@@ -41,7 +41,7 @@ interface Texts {
   /** Organisation, and how it is billed (prices before VAT) */
   organisation: (athletes: number) => string;
   organisationBilling: Record<OrganisationBilling, string>;
-  /** Paid during the Coach trial: charged only when it ends */
+  /** A Coach plan that starts with days without a charge: the first one */
   trial: (date: string) => string;
 }
 
@@ -76,8 +76,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: "12 mois payés d'avance, renouvelés chaque année.",
       flexible: 'Payé chaque mois, sans engagement.',
     },
-    trial: (date) =>
-      `Votre essai continue : rien n'est prélevé avant le ${date}.`,
+    trial: (date) => `Rien n'est prélevé avant le ${date}.`,
   },
   EN: {
     supporter:
@@ -97,7 +96,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: '12 months paid upfront, renewed every year.',
       flexible: 'Billed monthly, no commitment.',
     },
-    trial: (date) => `Your trial goes on: nothing is charged before ${date}.`,
+    trial: (date) => `Nothing is charged before ${date}.`,
   },
   IT: {
     supporter:
@@ -117,8 +116,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: '12 mesi pagati in anticipo, rinnovati ogni anno.',
       flexible: 'Pagato ogni mese, senza impegno.',
     },
-    trial: (date) =>
-      `La tua prova continua: nulla viene addebitato prima del ${date}.`,
+    trial: (date) => `Nulla viene addebitato prima del ${date}.`,
   },
   ES: {
     supporter:
@@ -138,7 +136,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: '12 meses pagados por adelantado, renovados cada año.',
       flexible: 'Pagado cada mes, sin compromiso.',
     },
-    trial: (date) => `Tu prueba continúa: no se cobra nada antes del ${date}.`,
+    trial: (date) => `No se cobra nada antes del ${date}.`,
   },
   PT_BR: {
     supporter:
@@ -158,7 +156,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: '12 meses pagos adiantado, renovados a cada ano.',
       flexible: 'Pago todo mês, sem compromisso.',
     },
-    trial: (date) => `Seu teste continua: nada é cobrado antes de ${date}.`,
+    trial: (date) => `Nada é cobrado antes de ${date}.`,
   },
   DE: {
     supporter:
@@ -178,8 +176,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: '12 Monate im Voraus bezahlt, jährlich verlängert.',
       flexible: 'Monatlich bezahlt, ohne Mindestlaufzeit.',
     },
-    trial: (date) =>
-      `Deine Testphase läuft weiter: Vor dem ${date} wird nichts abgebucht.`,
+    trial: (date) => `Vor dem ${date} wird nichts abgebucht.`,
   },
   PL: {
     supporter:
@@ -200,8 +197,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: '12 miesięcy płatnych z góry, odnawiane co roku.',
       flexible: 'Płatne co miesiąc, bez zobowiązania.',
     },
-    trial: (date) =>
-      `Twój okres próbny trwa dalej: nic nie zostanie pobrane przed ${date}.`,
+    trial: (date) => `Nic nie zostanie pobrane przed ${date}.`,
   },
   NL: {
     supporter:
@@ -222,8 +218,7 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       yearly: '12 maanden vooruitbetaald, elk jaar verlengd.',
       flexible: 'Maandelijks betaald, zonder verbintenis.',
     },
-    trial: (date) =>
-      `Je proefperiode loopt door: er wordt niets afgeschreven vóór ${date}.`,
+    trial: (date) => `Er wordt niets afgeschreven vóór ${date}.`,
   },
 };
 

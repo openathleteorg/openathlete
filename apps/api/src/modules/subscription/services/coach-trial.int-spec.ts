@@ -8,9 +8,9 @@ import {
   ATHLETE_LIMIT_REACHED_ERROR,
   ApiEnvSchemaType,
   COACH_TRIAL_DAYS,
-  COACH_TRIAL_USED_ERROR,
 } from '@openathlete/shared';
 
+import { CoachCapacityEvent, SendEmailEvent } from 'src/events';
 import { AthleteInvitationService } from 'src/modules/auth/services/athlete-invitation.service';
 import { CoachInvitationService } from 'src/modules/auth/services/coach-invitation.service';
 import { CoachJoinLinkService } from 'src/modules/auth/services/coach-join-link.service';
@@ -62,13 +62,19 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
   let coachInvitations: CoachInvitationService;
   let athleteInvitations: AthleteInvitationService;
   let joinLinks: CoachJoinLinkService;
+  let events: { emit: jest.Mock };
   let seq = 0;
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
     billing = { billingEnabled: true, sellsCoachPlans: true };
-    subscriptions = new SubscriptionService(prisma, billing as never);
+    events = { emit: jest.fn() };
+    subscriptions = new SubscriptionService(
+      prisma,
+      billing as never,
+      events as unknown as EventEmitter2,
+    );
     analytics = { capture: jest.fn() };
     const config = {
       get: () => 'http://localhost',
@@ -78,22 +84,27 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       billing as never,
       prisma,
       { get: () => undefined } as never,
-      analytics as never,
     );
-    const events = { emit: jest.fn() } as unknown as EventEmitter2;
+    const emitter = events as unknown as EventEmitter2;
     coachInvitations = new CoachInvitationService(
       prisma,
       config,
-      events,
+      emitter,
       features,
     );
     athleteInvitations = new AthleteInvitationService(
       prisma,
       config,
-      events,
+      emitter,
       features,
     );
-    joinLinks = new CoachJoinLinkService(prisma, config, features);
+    joinLinks = new CoachJoinLinkService(
+      prisma,
+      config,
+      features,
+      undefined,
+      emitter,
+    );
   });
 
   afterAll(async () => {
@@ -109,6 +120,7 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
     );
     billing.billingEnabled = true;
     analytics.capture.mockClear();
+    events.emit.mockClear();
   });
 
   const athlete = async (email = `athlete-${++seq}@example.com`) => {
@@ -154,6 +166,36 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
     prisma.subscription.findUniqueOrThrow({ where: { userId } });
   const coached = (userId: number) =>
     prisma.coachAthlete.count({ where: { userId } });
+  /** The earlier trial, given without a card until December 2026 */
+  const trialWithoutCard = (start: Date) => ({
+    coachTrialUsedAt: start,
+    coachTrialEndsAt: new Date(start.getTime() + COACH_TRIAL_DAYS * DAY),
+  });
+  const stripeSubscription = (
+    status: string,
+    over: { lookupKey?: string; trialEnd?: Date } = {},
+  ) =>
+    ({
+      id: 'sub_coach',
+      customer: 'cus_coach',
+      status,
+      cancel_at_period_end: false,
+      trial_end: over.trialEnd
+        ? Math.floor(over.trialEnd.getTime() / 1000)
+        : null,
+      items: {
+        data: [
+          {
+            price: {
+              lookup_key: over.lookupKey ?? 'coach_12000_year',
+              unit_amount: 12000,
+              currency: 'eur',
+              recurring: { interval: 'year' },
+            },
+          },
+        ],
+      },
+    }) as never;
 
   describe('the migration', () => {
     const subscriber = async (data: Record<string, unknown>) => {
@@ -247,40 +289,31 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
   });
 
   describe('admitting one more athlete', () => {
-    it('lets a free coach reach five without a trial', async () => {
+    it('lets a free coach reach five', async () => {
       const userId = await coach(4);
-      expect(await subscriptions.admitAthlete(userId)).toEqual({
-        trialStarted: false,
-      });
-      expect((await row(userId)).coachTrialUsedAt).toBeNull();
+      await expect(subscriptions.admitAthlete(userId)).resolves.toBeUndefined();
     });
 
-    it('starts the trial instead of refusing the sixth, once', async () => {
+    it('refuses the sixth with ATHLETE_LIMIT_REACHED, and starts no trial', async () => {
       const userId = await coach(5);
-      const now = new Date('2027-01-10T09:00:00Z');
-      expect(await subscriptions.admitAthlete(userId, now)).toEqual({
-        trialStarted: true,
+      await expect(subscriptions.admitAthlete(userId)).rejects.toMatchObject({
+        response: { code: ATHLETE_LIMIT_REACHED_ERROR, limit: 5 },
+        status: 400,
       });
       expect(await row(userId)).toMatchObject({
-        coachTrialUsedAt: now,
-        coachTrialEndsAt: new Date(now.getTime() + COACH_TRIAL_DAYS * DAY),
-        // Started on its own: the coach is to be told
-        coachTrialSeenAt: null,
+        coachTrialUsedAt: null,
+        coachTrialEndsAt: null,
       });
-      // The trial runs: the limit is the Coach plan's, and nothing restarts
-      expect(
-        await subscriptions.admitAthlete(userId, new Date(now.getTime() + DAY)),
-      ).toEqual({ trialStarted: false });
-      expect((await row(userId)).coachTrialUsedAt).toEqual(now);
-      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(15);
+      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(5);
     });
 
-    it('starts one trial when several athletes join together', async () => {
-      const userId = await coach(5);
-      const results = await Promise.all(
-        [1, 2, 3, 4].map(() => subscriptions.admitAthlete(userId)),
-      );
-      expect(results.filter((result) => result.trialStarted)).toHaveLength(1);
+    it('leaves a trial given without a card running to its end', async () => {
+      const now = new Date('2027-01-10T09:00:00Z');
+      const userId = await coach(9, trialWithoutCard(now));
+      await expect(
+        subscriptions.admitAthlete(userId, new Date(now.getTime() + DAY)),
+      ).resolves.toBeUndefined();
+      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(15);
     });
 
     it('refuses with ATHLETE_LIMIT_REACHED once the trial is over, and removes nobody', async () => {
@@ -308,22 +341,20 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       expect((await row(full)).coachTrialUsedAt).toBeNull();
 
       const room = await coach(14, { plan: 'COACH', status: 'active' });
-      expect((await subscriptions.admitAthlete(room)).trialStarted).toBe(false);
+      await expect(subscriptions.admitAthlete(room)).resolves.toBeUndefined();
       const pro = await coach(16, { plan: 'COACH_PRO', status: 'active' });
-      expect((await subscriptions.admitAthlete(pro)).trialStarted).toBe(false);
+      await expect(subscriptions.admitAthlete(pro)).resolves.toBeUndefined();
       const legacy = await coach(16, {
         plan: 'SUPPORTER',
         status: 'active',
         legacyCoaching: true,
       });
-      expect((await subscriptions.admitAthlete(legacy)).trialStarted).toBe(
-        false,
-      );
+      await expect(subscriptions.admitAthlete(legacy)).resolves.toBeUndefined();
       expect((await row(legacy)).coachTrialUsedAt).toBeNull();
-      // A Supporter is an athlete's plan: the sixth athlete starts the trial
+      // A Supporter is an athlete's plan: the sixth athlete needs Coach
       const supporter = await coach(5, { plan: 'SUPPORTER', status: 'active' });
-      expect((await subscriptions.admitAthlete(supporter)).trialStarted).toBe(
-        true,
+      await expect(subscriptions.admitAthlete(supporter)).rejects.toMatchObject(
+        { response: { code: ATHLETE_LIMIT_REACHED_ERROR, limit: 5 } },
       );
     });
 
@@ -334,13 +365,13 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       await prisma.coachAthlete.create({
         data: { userId, athleteId: viaClub.athleteId, clubId: club.clubId },
       });
-      // Four on their own, one through the club: the sixth starts the trial
+      // Four on their own, one through the club: the sixth is refused
       expect(
         (await subscriptions.coachingOf(await row(userId)))?.athletes,
       ).toBe(5);
-      expect((await subscriptions.admitAthlete(userId)).trialStarted).toBe(
-        true,
-      );
+      await expect(subscriptions.admitAthlete(userId)).rejects.toMatchObject({
+        response: { code: ATHLETE_LIMIT_REACHED_ERROR, limit: 5 },
+      });
     });
 
     it('lets an athlete already followed through a club through, uncounted', async () => {
@@ -354,10 +385,9 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
         data: { userId, athleteId: member.athleteId, clubId: club.clubId },
       });
       // Over the limit, yet inviting this athlete adds nobody
-      expect(
-        (await subscriptions.admitAthlete(userId, new Date(), member.athleteId))
-          .trialStarted,
-      ).toBe(false);
+      await expect(
+        subscriptions.admitAthlete(userId, new Date(), member.athleteId),
+      ).resolves.toBeUndefined();
       await expect(subscriptions.admitAthlete(userId)).rejects.toMatchObject({
         response: { code: ATHLETE_LIMIT_REACHED_ERROR },
       });
@@ -366,43 +396,74 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
     it('limits nothing and starts nothing on an instance that sells nothing', async () => {
       billing.billingEnabled = false;
       const userId = await coach(12);
-      expect(await subscriptions.admitAthlete(userId)).toEqual({
-        trialStarted: false,
-      });
-      expect((await row(userId)).coachTrialUsedAt).toBeNull();
+      await expect(subscriptions.admitAthlete(userId)).resolves.toBeUndefined();
       expect(await subscriptions.coachingOf(await row(userId))).toBeNull();
     });
   });
 
-  describe('the trial started by the coach', () => {
-    it('runs for thirty days, is known to the coach, and is used once', async () => {
-      const userId = await coach(2);
-      const now = new Date();
-      const started = await subscriptions.startCoachTrial(userId, now);
-      expect(started.coachTrialSeenAt).toEqual(now);
-      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(15);
-      expect(await subscriptions.coachingOf(started)).toMatchObject({
-        athletes: 2,
-        legacy: false,
-        plansAvailable: true,
-        trial: { status: 'running', unseen: false },
-      });
-      await expect(subscriptions.startCoachTrial(userId)).rejects.toMatchObject(
-        { message: COACH_TRIAL_USED_ERROR, status: 409 },
-      );
-    });
+  describe('the days without a charge of a first Coach plan', () => {
+    const trialEnd = new Date(Date.now() + COACH_TRIAL_DAYS * DAY);
 
-    it('is refused to someone who already has the coach tools', async () => {
-      const userId = await coach(0, { plan: 'COACH', status: 'active' });
-      await expect(subscriptions.startCoachTrial(userId)).rejects.toMatchObject(
-        { message: 'COACH_TRIAL_NOT_NEEDED', status: 409 },
-      );
-      expect((await row(userId)).coachTrialUsedAt).toBeNull();
-    });
-
-    it('is announced once when it started on its own', async () => {
+    it('are used for good once Stripe says the plan started with them', async () => {
       const userId = await coach(5);
-      await subscriptions.admitAthlete(userId);
+      expect(
+        (await subscriptions.coachingOf(await row(userId)))?.trial.status,
+      ).toBe('available');
+
+      const saved = await subscriptions.saveStripeSubscription(
+        userId,
+        'cus_coach',
+        stripeSubscription('trialing', { trialEnd }),
+      );
+      expect(saved).toMatchObject({ plan: 'COACH', status: 'trialing' });
+      expect(saved.coachTrialUsedAt).not.toBeNull();
+      // The coach chose it: nothing to announce at their next visit
+      expect(saved.coachTrialSeenAt).not.toBeNull();
+      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(15);
+      expect(await subscriptions.coachingOf(saved)).toMatchObject({
+        trial: { status: 'over', unseen: false },
+      });
+
+      // Stripe tells again, then charges: the first day stays the first
+      const again = await subscriptions.updateSubscriptionFromWebhook(
+        stripeSubscription('active'),
+      );
+      expect(again.coachTrialUsedAt).toEqual(saved.coachTrialUsedAt);
+    });
+
+    it('are spent by a plan charged at once too: leaving and coming back gives none', async () => {
+      const paid = await coach(5);
+      const coachPlan = await subscriptions.saveStripeSubscription(
+        paid,
+        'cus_coach',
+        stripeSubscription('active'),
+      );
+      expect(coachPlan.coachTrialUsedAt).not.toBeNull();
+      expect((await subscriptions.coachingOf(coachPlan))?.trial.status).toBe(
+        'over',
+      );
+    });
+
+    it('tell that a plan may have made room, for the athletes who wait', async () => {
+      const userId = await coach(5);
+      await subscriptions.saveStripeSubscription(
+        userId,
+        'cus_coach',
+        stripeSubscription('trialing', { trialEnd }),
+      );
+      expect(events.emit).toHaveBeenCalledWith(
+        CoachCapacityEvent.SLUG,
+        new CoachCapacityEvent({ userId }),
+      );
+      events.emit.mockClear();
+      await subscriptions.updateSubscriptionFromWebhook(
+        stripeSubscription('canceled'),
+      );
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it('announce once a trial that started on its own, before December 2026', async () => {
+      const userId = await coach(6, trialWithoutCard(new Date()));
       expect(
         (await subscriptions.coachingOf(await row(userId)))?.trial.unseen,
       ).toBe(true);
@@ -417,12 +478,13 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
     });
   });
 
-  // The five places that link a coach and an athlete all go through the
-  // same admission: the sixth athlete starts the trial, whoever acts
+  // Past the limit, a coach who acts is refused (the app shows the Coach
+  // plans); an athlete who answers their coach waits, and is linked once
+  // the coach's plan has room
   describe('the five ways an athlete joins a coach', () => {
     type Join = (coachUserId: number) => Promise<unknown>;
 
-    const ways: [string, Join][] = [
+    const byAthlete: [string, Join][] = [
       [
         'an athlete signs up with the coach’s invitation link',
         async (coachUserId) => {
@@ -460,6 +522,16 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
         },
       ],
       [
+        'an athlete opens the coach’s join link',
+        async (coachUserId) => {
+          const { token } = await joinLinks.getOrCreateLink(coachUserId);
+          return joinLinks.accept((await athlete()).userId, token);
+        },
+      ],
+    ];
+
+    const byCoach: [string, Join][] = [
+      [
         'a coach signs in with the athlete’s invitation link',
         async (coachUserId) => {
           const inviting = await athlete();
@@ -496,51 +568,199 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
           );
         },
       ],
-      [
-        'an athlete opens the coach’s join link',
-        async (coachUserId) => {
-          const { token } = await joinLinks.getOrCreateLink(coachUserId);
-          return joinLinks.accept((await athlete()).userId, token);
-        },
-      ],
     ];
 
-    it.each(ways)('%s', async (_, join) => {
+    const waiting = (coachUserId: number) =>
+      prisma.coachInvitation.count({
+        where: { coachUserId, status: 'PENDING', awaitingCapacity: true },
+      });
+
+    it.each([...byAthlete, ...byCoach])(
+      'links within the limit: %s',
+      async (_, join) => {
+        const userId = await coach(4);
+        await join(userId);
+        expect(await coached(userId)).toBe(5);
+        expect(await waiting(userId)).toBe(0);
+      },
+    );
+
+    it.each(byCoach)(
+      'refuses the sixth and starts nothing: %s',
+      async (_, join) => {
+        const userId = await coach(5);
+        await expect(join(userId)).rejects.toMatchObject({
+          response: { code: ATHLETE_LIMIT_REACHED_ERROR, limit: 5 },
+        });
+        expect(await coached(userId)).toBe(5);
+        expect((await row(userId)).coachTrialUsedAt).toBeNull();
+      },
+    );
+
+    it.each(byAthlete)(
+      'keeps the sixth waiting, tells the coach, and links once there is room: %s',
+      async (_, join) => {
+        const userId = await coach(5);
+
+        expect(await join(userId)).toMatchObject({ waiting: true });
+        expect(await coached(userId)).toBe(5);
+        expect(await waiting(userId)).toBe(1);
+        expect((await row(userId)).coachTrialUsedAt).toBeNull();
+        expect(
+          (await subscriptions.coachingOf(await row(userId)))?.waitingAthletes,
+        ).toBe(1);
+        // The invitation is spent: the athlete has nothing to answer again
+        expect(
+          await prisma.athleteInvitation.count({
+            where: { userId, OR: [{ status: 'PENDING' }, { status: null }] },
+          }),
+        ).toBe(0);
+        const emails = events.emit.mock.calls.filter(
+          ([slug]) => slug === SendEmailEvent.SLUG,
+        );
+        expect(emails).toHaveLength(1);
+        expect(emails[0][1].payload).toMatchObject({
+          type: 'athlete-waiting',
+          params: {
+            athleteName: 'A Thlete',
+            coach: { freeAthletes: 5, coachAthletes: 15, freeDays: 30 },
+          },
+        });
+
+        // Still no room: nobody is let in
+        await coachInvitations.admitWaiting(new CoachCapacityEvent({ userId }));
+        expect(await coached(userId)).toBe(5);
+
+        // The coach takes the plan: the athlete is linked, with no new answer
+        await prisma.subscription.update({
+          where: { userId },
+          data: { plan: 'COACH', status: 'trialing', provider: 'stripe' },
+        });
+        await coachInvitations.admitWaiting(new CoachCapacityEvent({ userId }));
+        expect(await coached(userId)).toBe(6);
+        expect(await waiting(userId)).toBe(0);
+        // Told twice by Stripe: linked once
+        await coachInvitations.admitWaiting(new CoachCapacityEvent({ userId }));
+        expect(await coached(userId)).toBe(6);
+      },
+    );
+
+    it('lets in the oldest answers while the plan has room, and keeps the others', async () => {
+      const userId = await coach(14, { plan: 'COACH', status: 'active' });
+      const { token } = await joinLinks.getOrCreateLink(userId);
+      const first = await athlete();
+      await joinLinks.accept(first.userId, token);
+      expect(await coached(userId)).toBe(15);
+      const second = await athlete();
+      const third = await athlete();
+      await joinLinks.accept(second.userId, token);
+      await joinLinks.accept(third.userId, token);
+      // Asking twice keeps one request, and writes the coach once
+      await joinLinks.accept(third.userId, token);
+      expect(await waiting(userId)).toBe(2);
+      expect(
+        events.emit.mock.calls.filter(([slug]) => slug === SendEmailEvent.SLUG),
+      ).toHaveLength(2);
+      // On a paid plan the coach is told without a price
+      const last = events.emit.mock.calls
+        .filter(([slug]) => slug === SendEmailEvent.SLUG)
+        .at(-1);
+      expect(last?.[1].payload.params.coach).toBeNull();
+
+      // One leaves: room for the oldest answer only
+      await prisma.coachAthlete.deleteMany({
+        where: { userId, athleteId: first.athleteId },
+      });
+      await coachInvitations.admitWaiting(new CoachCapacityEvent({ userId }));
+      expect(await coached(userId)).toBe(15);
+      expect(await waiting(userId)).toBe(1);
+      expect(
+        await prisma.coachAthlete.count({
+          where: { userId, athleteId: second.athleteId },
+        }),
+      ).toBe(1);
+    });
+
+    it('forgets the wait once the two are linked another way', async () => {
       const userId = await coach(5);
+      const { token } = await joinLinks.getOrCreateLink(userId);
+      const late = await athlete();
+      await joinLinks.accept(late.userId, token);
+      expect(await waiting(userId)).toBe(1);
 
-      // The sixth: linked, and the trial starts, with its event
-      await join(userId);
-      expect(await coached(userId)).toBe(6);
-      const { coachTrialUsedAt, coachTrialSeenAt } = await row(userId);
-      expect(coachTrialUsedAt).not.toBeNull();
-      expect(coachTrialSeenAt).toBeNull();
-      expect(
-        analytics.capture.mock.calls.filter(
-          ([, event]) => event === 'coach_trial_started',
-        ),
-      ).toEqual([[userId, 'coach_trial_started', { automatic: true }]]);
-
-      // The seventh: linked under the trial, which does not start again
-      await join(userId);
-      expect(await coached(userId)).toBe(7);
-      expect((await row(userId)).coachTrialUsedAt).toEqual(coachTrialUsedAt);
-      expect(
-        analytics.capture.mock.calls.filter(
-          ([, event]) => event === 'coach_trial_started',
-        ),
-      ).toHaveLength(1);
-
-      // After the trial: everyone stays, the next one is refused
-      await prisma.subscription.update({
+      // An athlete leaves, and the one who waited opens the link again
+      const { athleteId } = await prisma.coachAthlete.findFirstOrThrow({
         where: { userId },
-        data: { coachTrialEndsAt: new Date(Date.now() - DAY) },
       });
-      await expect(join(userId)).rejects.toMatchObject({
-        response: { code: ATHLETE_LIMIT_REACHED_ERROR, limit: 5 },
+      await prisma.coachAthlete.deleteMany({ where: { userId, athleteId } });
+      expect(await joinLinks.accept(late.userId, token)).toMatchObject({
+        alreadyLinked: false,
       });
-      expect(await coached(userId)).toBe(7);
+      expect(await coached(userId)).toBe(5);
+      expect(await waiting(userId)).toBe(0);
+    });
+
+    it('does not write the coach again for an athlete they refused', async () => {
+      const userId = await coach(5);
+      const { token } = await joinLinks.getOrCreateLink(userId);
+      const refused = await athlete();
+      await joinLinks.accept(refused.userId, token);
+      await prisma.coachInvitation.updateMany({
+        where: { coachUserId: userId },
+        data: { status: 'REJECTED' },
+      });
+      events.emit.mockClear();
+
+      expect(await joinLinks.accept(refused.userId, token)).toMatchObject({
+        waiting: true,
+      });
+      expect(await waiting(userId)).toBe(1);
+      expect(
+        events.emit.mock.calls.filter(([slug]) => slug === SendEmailEvent.SLUG),
+      ).toHaveLength(0);
+    });
+
+    it('shows the athlete who waits their coach’s name, never their address', async () => {
+      const userId = await coach(5);
+      const { token } = await joinLinks.getOrCreateLink(userId);
+      const late = await athlete();
+      await joinLinks.accept(late.userId, token);
+      const sent = await coachInvitations.getSentInvitationsForAthlete(
+        late.userId,
+      );
+      expect(sent).toMatchObject([{ awaitingCapacity: true, email: 'Co A.' }]);
+      expect(JSON.stringify(sent)).not.toContain('@example.com');
+    });
+
+    it('promises no free days to a Stripe subscriber, whose plan changes at once', async () => {
+      const userId = await coach(5, {
+        plan: 'SUPPORTER',
+        status: 'active',
+        provider: 'stripe',
+        stripeSubscriptionId: 'sub_supporter',
+      });
+      const { token } = await joinLinks.getOrCreateLink(userId);
+      await joinLinks.accept((await athlete()).userId, token);
+      const [, event] = events.emit.mock.calls.find(
+        ([slug]) => slug === SendEmailEvent.SLUG,
+      )!;
+      expect(event.payload.params.coach).toMatchObject({ freeDays: null });
+    });
+
+    it('promises no free days to a coach who had them', async () => {
+      const userId = await coach(5, {
+        coachTrialUsedAt: new Date(Date.now() - 40 * DAY),
+        coachTrialEndsAt: new Date(Date.now() - 10 * DAY),
+      });
+      const { token } = await joinLinks.getOrCreateLink(userId);
+      await joinLinks.accept((await athlete()).userId, token);
+      const [, event] = events.emit.mock.calls.find(
+        ([slug]) => slug === SendEmailEvent.SLUG,
+      )!;
+      expect(event.payload.params.coach).toMatchObject({ freeDays: null });
     });
   });
+
   describe('the trial over time', () => {
     const START = new Date('2027-01-10T09:00:00Z');
     const sentKinds = async (userId: number) =>
@@ -574,8 +794,7 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
     }
 
     it('writes when the trial starts and five days before it ends, once each', async () => {
-      const userId = await coach(5);
-      await subscriptions.admitAthlete(userId, START);
+      const userId = await coach(5, trialWithoutCard(START));
       const { job, transport } = scheduler();
       const at = (days: number) => new Date(START.getTime() + days * DAY);
 
@@ -602,8 +821,7 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
     });
 
     it('does not write of the end to someone who took a plan', async () => {
-      const userId = await coach(5);
-      await subscriptions.admitAthlete(userId, START);
+      const userId = await coach(5, trialWithoutCard(START));
       await prisma.subscription.update({
         where: { userId },
         data: { plan: 'COACH', status: 'active', provider: 'stripe' },
@@ -615,8 +833,7 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
     });
 
     it('treats a plan bought during the trial, charged at its end, as taken', async () => {
-      const userId = await coach(5);
-      await subscriptions.admitAthlete(userId, START);
+      const userId = await coach(5, trialWithoutCard(START));
       // Stripe waits for the trial's end before the first charge: trialing
       await prisma.subscription.update({
         where: { userId },
@@ -640,6 +857,52 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       // Never offered again
       const coaching = await subscriptions.coachingOf(row, START);
       expect(coaching?.trial.status).not.toBe('available');
+    });
+
+    it('writes five days before the first charge of a plan taken with days without one', async () => {
+      const at = (days: number) => new Date(START.getTime() + days * DAY);
+      const plan = {
+        plan: 'COACH',
+        status: 'trialing',
+        provider: 'stripe',
+        amountCents: 12000,
+        billingInterval: 'year',
+        trialEnd: at(30),
+        coachTrialUsedAt: START,
+      };
+      const userId = await coach(6, plan);
+      // Cancelled before the first charge: nothing will be charged
+      await coach(6, { ...plan, cancelAtPeriodEnd: true });
+      const { job, transport } = scheduler();
+
+      expect(await job.sendFirstChargeReminders(at(20))).toBe(0);
+      expect(await job.sendFirstChargeReminders(at(25.5))).toBe(1);
+      expect(await job.sendFirstChargeReminders(at(26))).toBe(0);
+      expect(await sentKinds(userId)).toEqual(['COACH_TRIAL_ENDING']);
+      const [email] = transport.send.mock.calls.map(
+        ([sent]) => sent as { subject: string; text: string },
+      );
+      expect(email.subject).toMatch(
+        /^premier prélèvement de votre plan Coach le /,
+      );
+      expect(email.text).toMatch(/120\s€/);
+      expect(email.text).toContain('résiliez en un clic');
+      // The emails of the trial without a card are not for them
+      expect(await job.sendEmails(at(26))).toBe(0);
+    });
+
+    it('does not write of a first charge two days away: the plan was just taken', async () => {
+      await coach(6, {
+        plan: 'COACH',
+        status: 'trialing',
+        provider: 'stripe',
+        amountCents: 12000,
+        billingInterval: 'year',
+        trialEnd: new Date(START.getTime() + 1.5 * DAY),
+        coachTrialUsedAt: START,
+      });
+      const { job } = scheduler();
+      expect(await job.sendFirstChargeReminders(START)).toBe(0);
     });
 
     it('reports a trial that ended without a plan, in the hour after its end', async () => {
@@ -759,8 +1022,10 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
         [{ to: string; subject: string; text: string }],
       ];
       expect(email.subject).toBe('votre aperçu des outils coach est terminé');
-      // The trial was never used: it is what the email offers
-      expect(email.text).toContain('gratuitement pendant 30 jours');
+      // The free days were never used: the email tells of them
+      expect(email.text).toContain(
+        "rien n'est prélevé pendant les 30 premiers jours",
+      );
     });
   });
 });

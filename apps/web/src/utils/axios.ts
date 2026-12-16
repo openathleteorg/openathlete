@@ -424,7 +424,6 @@ export const routes = {
     badge: '/subscription/badge',
     badges: '/subscription/badges',
     checkout: '/subscription/checkout',
-    coachTrial: '/subscription/coach-trial',
     coachTrialSeen: '/subscription/coach-trial/seen',
     cancel: '/subscription/cancel',
     resume: '/subscription/resume',

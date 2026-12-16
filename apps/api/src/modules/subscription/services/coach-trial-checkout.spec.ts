@@ -1,36 +1,50 @@
 import { Offer } from '@openathlete/shared';
 
-import { coachTrialToKeep } from './coach-trial-checkout';
+import { coachPlanChargedFrom } from './coach-trial-checkout';
 
-const NOW = new Date('2026-11-27T10:00:00Z');
+const NOW = new Date('2026-12-20T10:00:00Z');
 const inHours = (hours: number) =>
   new Date(NOW.getTime() + hours * 60 * 60 * 1000);
+const never = { coachTrialUsedAt: null, coachTrialEndsAt: null };
+const had = (endsAt: Date | null) => ({
+  coachTrialUsedAt: inHours(-100),
+  coachTrialEndsAt: endsAt,
+});
 
-describe('coachTrialToKeep', () => {
-  it('keeps a trial that ends in more than 48 hours, for both Coach plans', () => {
-    const trial = { coachTrialEndsAt: inHours(30 * 24) };
-    expect(coachTrialToKeep(Offer.COACH, trial, NOW)).toEqual(inHours(720));
-    expect(coachTrialToKeep(Offer.COACH_PRO, trial, NOW)).toEqual(inHours(720));
+describe('coachPlanChargedFrom', () => {
+  it('charges a first Coach plan nothing for 30 days', () => {
+    expect(coachPlanChargedFrom(Offer.COACH, never, NOW)).toEqual(inHours(720));
+    expect(coachPlanChargedFrom(Offer.COACH_PRO, never, NOW)).toEqual(
+      inHours(720),
+    );
+    // No subscription row yet
+    expect(coachPlanChargedFrom(Offer.COACH, null, NOW)).toEqual(inHours(720));
   });
 
-  it('starts the plan at once when the trial ends too soon for Stripe', () => {
+  it('gives the free days once per account', () => {
+    // After days without a charge, or after the earlier trial without a card
+    expect(coachPlanChargedFrom(Offer.COACH, had(null), NOW)).toBeUndefined();
     expect(
-      coachTrialToKeep(Offer.COACH, { coachTrialEndsAt: inHours(48) }, NOW),
+      coachPlanChargedFrom(Offer.COACH, had(inHours(-5)), NOW),
     ).toBeUndefined();
-    expect(
-      coachTrialToKeep(Offer.COACH, { coachTrialEndsAt: inHours(49) }, NOW),
-    ).toEqual(inHours(49));
   });
 
-  it('never applies to Supporter, to an ended trial or without one', () => {
-    const trial = { coachTrialEndsAt: inHours(300) };
-    expect(coachTrialToKeep(Offer.SUPPORTER, trial, NOW)).toBeUndefined();
+  it('keeps the end of a running trial given without a card', () => {
+    expect(coachPlanChargedFrom(Offer.COACH, had(inHours(300)), NOW)).toEqual(
+      inHours(300),
+    );
+  });
+
+  it('charges at once when that trial ends too soon for Stripe to wait', () => {
     expect(
-      coachTrialToKeep(Offer.COACH, { coachTrialEndsAt: inHours(-5) }, NOW),
+      coachPlanChargedFrom(Offer.COACH, had(inHours(48)), NOW),
     ).toBeUndefined();
-    expect(
-      coachTrialToKeep(Offer.COACH, { coachTrialEndsAt: null }, NOW),
-    ).toBeUndefined();
-    expect(coachTrialToKeep(Offer.COACH, null, NOW)).toBeUndefined();
+    expect(coachPlanChargedFrom(Offer.COACH, had(inHours(49)), NOW)).toEqual(
+      inHours(49),
+    );
+  });
+
+  it('never delays Supporter', () => {
+    expect(coachPlanChargedFrom(Offer.SUPPORTER, never, NOW)).toBeUndefined();
   });
 });

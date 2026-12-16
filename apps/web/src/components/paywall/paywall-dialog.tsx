@@ -18,7 +18,6 @@ import {
   Offer,
 } from '@openathlete/shared';
 
-import { CoachTrialButton } from '../coach/coach-trial';
 import { FEATURE_TEXTS } from '../supporter-perks/feature-texts';
 import { formatFeatureDay } from '../supporter-perks/format-feature-day';
 import { SupporterGoal } from '../supporter/supporter-goal';
@@ -176,14 +175,11 @@ export function PaywallDialog({
         )}
 
         {forCoach ? (
-          <>
-            <CoachTrialButton source={analyticsSource} />
-            <CoachOffer
-              analyticsSource={analyticsSource}
-              feature={featureKey ?? undefined}
-              onNavigate={() => onOpenChange(false)}
-            />
-          </>
+          <CoachOffer
+            analyticsSource={analyticsSource}
+            feature={featureKey ?? undefined}
+            onNavigate={() => onOpenChange(false)}
+          />
         ) : (
           <SupporterOffer
             analyticsSource={analyticsSource}

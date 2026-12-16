@@ -163,7 +163,7 @@ describe('StripeService', () => {
       );
     });
 
-    it('starts a Coach plan bought during the trial when the trial ends', async () => {
+    it('charges a Coach plan with days without a charge only when they end', async () => {
       const { stripe, create } = ready();
       const endsAt = new Date('2027-12-27T09:30:00Z');
       await stripe.createCheckoutSession(
@@ -181,7 +181,7 @@ describe('StripeService', () => {
         Math.floor(endsAt.getTime() / 1000),
       );
       expect(params(create).custom_text?.submit?.message).toMatch(
-        /^Votre essai continue : rien n'est prélevé avant le 27 décembre 2027\. Coach : jusqu'à 15 athlètes/,
+        /^Rien n'est prélevé avant le 27 décembre 2027\. Coach : jusqu'à 15 athlètes/,
       );
       // A reopened copy would keep this end date once it is past
       expect(params(create)).not.toHaveProperty('after_expiration');

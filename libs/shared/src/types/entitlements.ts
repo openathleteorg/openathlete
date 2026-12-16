@@ -481,9 +481,6 @@ export function googleProductFor(
 /** Error code of a coach who may not take one more athlete */
 export const ATHLETE_LIMIT_REACHED_ERROR = 'ATHLETE_LIMIT_REACHED';
 
-/** Error code of starting a Coach trial that was already used */
-export const COACH_TRIAL_USED_ERROR = 'COACH_TRIAL_USED';
-
 /** What a club runs on: free up to its limits, the Club plan, or Organisation */
 export type ClubPlan = 'free' | 'club' | 'organisation';
 

@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
@@ -25,12 +25,13 @@ import {
   nextOrganisationTier,
 } from '@openathlete/shared';
 
-import { AnalyticsService } from 'src/modules/analytics/analytics.service';
-
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { clubPlanRuns } from './club-plan-runs';
 import { StripeService } from './stripe.service';
-import { SubscriptionService } from './subscription.service';
+import {
+  SubscriptionService,
+  isAthleteLimitReached,
+} from './subscription.service';
 
 /** Where a feature is used: in a club, the owner's rights count too */
 export interface FeatureContext {
@@ -54,7 +55,6 @@ export class FeatureAccessService {
     private readonly stripeService: StripeService,
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
-    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   /**
@@ -411,20 +411,28 @@ export class FeatureAccessService {
   }
 
   /**
-   * Before linking a coach and one more athlete: passes, starts the coach's
-   * trial at the free limit, or throws ATHLETE_LIMIT_REACHED. A pair already
-   * linked (through a club, say) is no new athlete and always passes.
+   * Before linking a coach and one more athlete: passes, or throws
+   * ATHLETE_LIMIT_REACHED. A pair already linked (through a club, say) is
+   * no new athlete and always passes.
    */
   async assertCanAddAthlete(userId: number, athleteId?: number): Promise<void> {
-    const { trialStarted } = await this.subscriptionService.admitAthlete(
-      userId,
-      new Date(),
-      athleteId,
-    );
-    if (trialStarted) {
-      await this.analytics?.capture(userId, 'coach_trial_started', {
-        automatic: true,
-      });
+    await this.subscriptionService.admitAthlete(userId, new Date(), athleteId);
+  }
+
+  /**
+   * assertCanAddAthlete for an athlete who answers their coach: without
+   * room, their answer waits for the coach instead of failing.
+   */
+  async hasRoomForAthlete(
+    userId: number,
+    athleteId?: number,
+  ): Promise<boolean> {
+    try {
+      await this.assertCanAddAthlete(userId, athleteId);
+      return true;
+    } catch (error) {
+      if (isAthleteLimitReached(error)) return false;
+      throw error;
     }
   }
 }

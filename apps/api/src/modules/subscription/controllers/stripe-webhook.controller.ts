@@ -16,6 +16,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
+import { SubscriptionStatus } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   BillingInterval,
@@ -373,8 +374,12 @@ export class StripeWebhookController {
       },
     );
 
-    // The trial did its job: the coach it let in now pays for the plan
-    if (coachTrialConverted(saved)) {
+    // The trial did its job: the coach it let in now pays for the plan.
+    // Days without a charge are no payment yet: see the first charge
+    if (
+      coachTrialConverted(saved) &&
+      saved.status !== SubscriptionStatus.trialing
+    ) {
       this.analytics?.send(
         numericUserId,
         'coach_trial_converted',
@@ -406,6 +411,11 @@ export class StripeWebhookController {
               OFFERS[OFFER_OF_PLAN[saved.plan]].maxCoachedAthletes ?? undefined,
             // A one-time payment has an end, and nothing to cancel
             ends_at: once ? saved.currentPeriodEnd?.toISOString() : undefined,
+            // Days without a charge: the day of the first one
+            first_charge_at:
+              saved.status === SubscriptionStatus.trialing
+                ? saved.trialEnd?.toISOString()
+                : undefined,
           },
         }),
       );
@@ -532,6 +542,7 @@ export class StripeWebhookController {
           cancelAtPeriodEnd: true,
           amountCents: true,
           billingInterval: true,
+          status: true,
         },
       });
       const updated =
@@ -550,6 +561,19 @@ export class StripeWebhookController {
             : 'subscription_cancel_reverted',
           billingEventProperties(updated),
           { uuid: stableUuid(eventId) },
+        );
+      }
+      // The first charge after the days without one: the coach stays
+      if (
+        previous?.status === SubscriptionStatus.trialing &&
+        updated.status === SubscriptionStatus.active &&
+        coachTrialConverted(updated)
+      ) {
+        this.analytics?.send(
+          updated.userId,
+          'coach_trial_converted',
+          billingEventProperties(updated),
+          { uuid: stableUuid(`coach_trial_converted:${eventId}`) },
         );
       }
       // Tier or interval changes from the portal; the app's own are sent

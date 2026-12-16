@@ -63,8 +63,6 @@ export const AnalyticsEvent = {
   supporter_cta_clicked: 'supporter_cta_clicked',
   /** A pasted list of athletes invited at once, with how many went out */
   athletes_invited_bulk: 'athletes_invited_bulk',
-  /** "Try Coach for 30 days" clicked, with where it was */
-  coach_trial_cta_clicked: 'coach_trial_cta_clicked',
   /** The announcement of a trial that started on its own was shown */
   coach_trial_modal_viewed: 'coach_trial_modal_viewed',
   /** "See the plans" clicked from the trial's announcement or banner */

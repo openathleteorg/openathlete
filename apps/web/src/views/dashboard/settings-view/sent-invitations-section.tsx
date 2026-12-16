@@ -8,7 +8,13 @@ import {
   SettingsSection,
 } from './settings-section';
 
-type SentInvitation = { id: number; email: string; createdAt: string | Date };
+type SentInvitation = {
+  id: number;
+  email: string;
+  createdAt: string | Date;
+  /** Said under the date: why this one still waits */
+  note?: string;
+};
 
 const formatDate = (date: string | Date) =>
   new Date(date).toLocaleDateString(undefined, {
@@ -46,7 +52,11 @@ export function SentInvitationsSection({
               key={invitation.id}
               stacked
               title={invitation.email}
-              description={formatDate(invitation.createdAt)}
+              description={
+                invitation.note
+                  ? `${formatDate(invitation.createdAt)} · ${invitation.note}`
+                  : formatDate(invitation.createdAt)
+              }
             >
               <Button
                 variant="outline"

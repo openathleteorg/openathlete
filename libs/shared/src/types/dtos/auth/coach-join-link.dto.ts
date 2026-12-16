@@ -38,7 +38,25 @@ export const acceptCoachJoinLinkResponseSchema = z.object({
   coachName: z.string(),
   /** True when the athlete was already coached by them: nothing changed */
   alreadyLinked: z.boolean(),
+  /**
+   * The coach has no room left: the athlete's answer is kept, and the link
+   * is made once the coach's plan has room
+   */
+  waiting: z.boolean().optional(),
 });
+
+/** An athlete accepted a coach's invitation */
+export const acceptAthleteInvitationResponseSchema = z.object({
+  /**
+   * The coach has no room left: the answer is kept, and the link is made
+   * once the coach's plan has room
+   */
+  waiting: z.boolean(),
+});
+
+export type AcceptAthleteInvitationResponseDto = z.infer<
+  typeof acceptAthleteInvitationResponseSchema
+>;
 
 export type AcceptCoachJoinLinkResponseDto = z.infer<
   typeof acceptCoachJoinLinkResponseSchema

@@ -200,6 +200,9 @@ model CoachInvitation {
   token  String?          @unique
   /// Invitation status: PENDING (default), ACCEPTED, or REJECTED
   status InvitationStatus @default(PENDING)
+  /// The athlete answered the coach (invitation accepted, join link used)
+  /// while the coach had no room left: accepted once their plan has room
+  awaitingCapacity Boolean @default(false) @map("awaiting_capacity")
 
   // relationships
   athleteUser   User  @relation("CoachInvitationsSent", fields: [athleteUserId], references: [userId])

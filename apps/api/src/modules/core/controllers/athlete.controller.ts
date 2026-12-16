@@ -833,7 +833,7 @@ export class AthleteController {
   @ApiResponse({
     status: 400,
     description:
-      'Bad request - invitation not for this user, no longer pending, or coach has reached athlete limit',
+      'Bad request - invitation not for this user or no longer pending. A coach at their athlete limit is not an error: the answer is kept and `waiting` is true',
   })
   @ApiResponse({
     status: 401,

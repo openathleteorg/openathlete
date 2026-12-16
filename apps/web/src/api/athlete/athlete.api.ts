@@ -1,6 +1,7 @@
 import client, { routes } from '@/utils/axios';
 
 import {
+  AcceptAthleteInvitationResponseDto,
   Athlete,
   AthleteSettings,
   GarminDataAthletes,
@@ -132,6 +133,8 @@ export class AthleteAPI {
   static async getSentCoachInvitations(): Promise<
     Array<{
       coachInvitationId: number;
+      /** An answer kept until the coach has room: `email` is their name */
+      awaitingCapacity: boolean;
       email: string;
       token: string | null;
       status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
@@ -147,8 +150,13 @@ export class AthleteAPI {
     await client.delete(routes.athlete.cancelCoachInvitation(invitationId));
   }
 
-  static async acceptInvitation(invitationId: number): Promise<void> {
-    await client.post(routes.athlete.acceptInvitation(invitationId));
+  static async acceptInvitation(
+    invitationId: number,
+  ): Promise<AcceptAthleteInvitationResponseDto> {
+    const res = await client.post(
+      routes.athlete.acceptInvitation(invitationId),
+    );
+    return res.data;
   }
 
   static async rejectInvitation(invitationId: number): Promise<void> {

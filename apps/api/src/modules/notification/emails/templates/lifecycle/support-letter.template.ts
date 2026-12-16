@@ -32,7 +32,7 @@ const translations = {
     cta: (nextYear: number) => `Je soutiens OpenAthlete pour ${nextYear}`,
     news: "Rien qu'en novembre : l'app iPhone sur l'App Store, vos cinq zones calculées depuis un seul seuil, l'import de plans iCalendar, l'export FIT et GPX, et les clubs pour les coachs.",
     coach: (free: number, days: number) =>
-      `P.-S. Vous entraînez des athlètes ? Le coaching est gratuit jusqu'à ${free} athlètes, et le plan Coach s'essaie ${days} jours, sans carte.`,
+      `P.-S. Vous entraînez des athlètes ? Le coaching est gratuit jusqu'à ${free} athlètes, et le plan Coach commence par ${days} jours sans prélèvement.`,
     coachLink: 'OpenAthlete pour les coachs',
     follow: 'Pour suivre ce qui se prépare, retrouvez OpenAthlete sur',
     and: 'et',
@@ -55,7 +55,7 @@ const translations = {
     cta: (nextYear: number) => `I support OpenAthlete for ${nextYear}`,
     news: 'In November alone: the iPhone app on the App Store, your five zones from a single threshold, iCalendar plan import, FIT and GPX export, and clubs for coaches.',
     coach: (free: number, days: number) =>
-      `P.S. Do you coach athletes? Coaching is free for up to ${free} athletes, and you can try the Coach plan for ${days} days, with no card.`,
+      `P.S. Do you coach athletes? Coaching is free for up to ${free} athletes, and the Coach plan starts with ${days} days without a charge.`,
     coachLink: 'OpenAthlete for coaches',
     follow: 'To follow what comes next, find OpenAthlete on',
     and: 'and',
@@ -78,7 +78,7 @@ const translations = {
     cta: (nextYear: number) => `Sostengo OpenAthlete per il ${nextYear}`,
     news: "Solo a novembre: l'app per iPhone sull'App Store, le tue cinque zone calcolate da una sola soglia, l'importazione di piani iCalendar, l'esportazione FIT e GPX, e i club per i coach.",
     coach: (free: number, days: number) =>
-      `P.S. Alleni degli atleti? Il coaching è gratuito fino a ${free} atleti, e puoi provare il piano Coach per ${days} giorni, senza carta.`,
+      `P.S. Alleni degli atleti? Il coaching è gratuito fino a ${free} atleti, e il piano Coach inizia con ${days} giorni senza addebito.`,
     coachLink: 'OpenAthlete per i coach',
     follow: 'Per seguire le novità in arrivo, trovi OpenAthlete su',
     and: 'e',
@@ -101,7 +101,7 @@ const translations = {
     cta: (nextYear: number) => `Apoyo a OpenAthlete en ${nextYear}`,
     news: 'Solo en noviembre: la app para iPhone en la App Store, tus cinco zonas calculadas a partir de un solo umbral, la importación de planes iCalendar, la exportación FIT y GPX, y los clubes para entrenadores.',
     coach: (free: number, days: number) =>
-      `P. D.: ¿Entrenas a atletas? El coaching es gratuito hasta ${free} atletas, y puedes probar el plan Coach durante ${days} días, sin tarjeta.`,
+      `P. D.: ¿Entrenas a atletas? El coaching es gratuito hasta ${free} atletas, y el plan Coach empieza con ${days} días sin cobro.`,
     coachLink: 'OpenAthlete para entrenadores',
     follow: 'Para seguir lo que viene, encuentra OpenAthlete en',
     and: 'y',
@@ -124,7 +124,7 @@ const translations = {
     cta: (nextYear: number) => `Eu apoio o OpenAthlete em ${nextYear}`,
     news: 'Só em novembro: o app para iPhone na App Store, suas cinco zonas calculadas a partir de um único limiar, a importação de planos iCalendar, a exportação em FIT e GPX, e os clubes para treinadores.',
     coach: (free: number, days: number) =>
-      `P.S. Você treina atletas? O coaching é gratuito para até ${free} atletas, e você pode testar o plano Coach por ${days} dias, sem cartão.`,
+      `P.S. Você treina atletas? O coaching é gratuito para até ${free} atletas, e o plano Coach começa com ${days} dias sem cobrança.`,
     coachLink: 'OpenAthlete para treinadores',
     follow: 'Para acompanhar o que vem por aí, siga o OpenAthlete no',
     and: 'e no',
@@ -147,7 +147,7 @@ const translations = {
     cta: (nextYear: number) => `Ich unterstütze OpenAthlete für ${nextYear}`,
     news: 'Allein im November: die iPhone-App im App Store, deine fünf Zonen aus einer einzigen Schwelle berechnet, der Import von iCalendar-Plänen, der Export als FIT und GPX und Clubs für Coaches.',
     coach: (free: number, days: number) =>
-      `PS: Du trainierst Athleten? Coaching ist bis zu ${free} Athleten kostenlos, und den Coach-Plan kannst du ${days} Tage lang ohne Karte testen.`,
+      `PS: Du trainierst Athleten? Coaching ist bis zu ${free} Athleten kostenlos, und der Coach-Plan beginnt mit ${days} Tagen ohne Abbuchung.`,
     coachLink: 'OpenAthlete für Coaches',
     follow: 'Was als Nächstes kommt, siehst du auf',
     and: 'und',
@@ -170,7 +170,7 @@ const translations = {
     cta: (nextYear: number) => `Wspieram OpenAthlete na ${nextYear} rok`,
     news: "Tylko w listopadzie: aplikacja na iPhone'a w App Store, pięć stref obliczanych z jednego progu, import planów iCalendar, eksport FIT i GPX oraz kluby dla trenerów.",
     coach: (free: number, days: number) =>
-      `PS Trenujesz sportowców? Coaching jest bezpłatny do ${free} sportowców, a plan Coach możesz wypróbować przez ${days} dni, bez karty.`,
+      `PS Trenujesz sportowców? Coaching jest bezpłatny do ${free} sportowców, a plan Coach zaczyna się od ${days} dni bez opłat.`,
     coachLink: 'OpenAthlete dla trenerów',
     follow: 'Aby śledzić, co się szykuje, znajdź OpenAthlete na',
     and: 'i',
@@ -193,7 +193,7 @@ const translations = {
     cta: (nextYear: number) => `Ik steun OpenAthlete voor ${nextYear}`,
     news: "Alleen al in november: de iPhone-app in de App Store, je vijf zones berekend vanuit één drempel, iCalendar-schema's importeren, exporteren als FIT en GPX, en clubs voor coaches.",
     coach: (free: number, days: number) =>
-      `PS Train je atleten? Coachen is gratis tot ${free} atleten, en het Coach-plan kun je ${days} dagen proberen, zonder kaart.`,
+      `PS Train je atleten? Coachen is gratis tot ${free} atleten, en het Coach-plan begint met ${days} dagen zonder afschrijving.`,
     coachLink: 'OpenAthlete voor coaches',
     follow: 'Volg wat eraan komt: OpenAthlete staat op',
     and: 'en',

@@ -79,7 +79,7 @@ import { AuthUser } from '../../auth/decorators/user.decorator';
 import { UserTypeGuard } from '../../auth/guards/user-type.guard';
 import { AppleStoreService } from '../apple/apple-store.service';
 import { GooglePlayService } from '../google/google-play.service';
-import { coachTrialToKeep } from '../services/coach-trial-checkout';
+import { coachPlanChargedFrom } from '../services/coach-trial-checkout';
 import { FeatureAccessService } from '../services/feature-access.service';
 import { oncePaymentLapsed, oncePeriodEnd } from '../services/once-payment';
 import { StripeService } from '../services/stripe.service';
@@ -586,44 +586,12 @@ export class SubscriptionController {
     }
   }
 
-  @Post('coach-trial')
-  @HttpCode(200)
-  @ApiOperation({
-    summary: 'Start the Coach trial',
-    description:
-      'Thirty days of the Coach offer (up to 15 athletes, the coach tools), free and without a card, once per account. It also starts on its own when an athlete joins a coach beyond the free limit.',
-  })
-  @ApiResponse({ status: 200, description: 'The subscription, trial running' })
-  @ApiResponse({
-    status: 409,
-    description:
-      'COACH_TRIAL_USED (the account had its trial); COACH_TRIAL_NOT_NEEDED (it already has the coach tools)',
-  })
-  @ApiResponse({
-    status: 503,
-    description: 'The instance sells nothing: nothing is limited',
-  })
-  async startCoachTrial(
-    @JwtUser() user: AuthUser,
-  ): Promise<CurrentSubscriptionDto> {
-    if (!this.stripeService.billingEnabled) {
-      throw new ServiceUnavailableException('BILLING_DISABLED');
-    }
-    const subscription = await this.subscriptionService.startCoachTrial(
-      user.userId,
-    );
-    await this.analytics?.capture(user.userId, 'coach_trial_started', {
-      automatic: false,
-    });
-    return this.toCurrentSubscriptionDto(subscription, user.userId);
-  }
-
   @Post('coach-trial/seen')
   @HttpCode(204)
   @ApiOperation({
     summary: 'The coach was told their trial started',
     description:
-      'A trial that started on its own (an athlete joined beyond the free limit) is announced once, at the coach’s next visit.',
+      'A trial that started on its own (an athlete joined beyond the free limit, before December 2026) is announced once, at the coach’s next visit.',
   })
   @ApiResponse({ status: 204, description: 'Recorded' })
   async markCoachTrialSeen(@JwtUser() user: AuthUser): Promise<void> {
@@ -635,7 +603,7 @@ export class SubscriptionController {
     summary:
       'Subscribe to Supporter, Coach or Coach Pro, or change offer, tier or billing interval',
     description:
-      'Creates a Stripe checkout session for the offer (Supporter when absent): a subscription at the chosen tier, billed monthly or yearly, or for Supporter a one-time payment (interval once). Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who already subscribes moves to the offer, tier and interval immediately, with proration, and gets the success URL back.',
+      'Creates a Stripe checkout session for the offer (Supporter when absent): a subscription at the chosen tier, billed monthly or yearly, or for Supporter a one-time payment (interval once). A first Coach or Coach Pro plan asks for the card and charges nothing for 30 days, once per account. Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who already subscribes moves to the offer, tier and interval immediately, with proration, and gets the success URL back.',
   })
   @ApiBody({
     description: 'Checkout session creation data',
@@ -838,7 +806,7 @@ export class SubscriptionController {
       { source: dto.source, feature: dto.feature, userId: user.userId },
       userRecord.language as EmailLanguage,
       offer,
-      coachTrialToKeep(offer, currentSubscription),
+      coachPlanChargedFrom(offer, currentSubscription),
       // A second payment adds its months to the ones still running
       once
         ? oncePeriodEnd(

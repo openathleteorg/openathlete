@@ -10,12 +10,19 @@ import { ApiEnvSchemaType } from '@openathlete/shared';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
-import { athleteLimitReached } from 'src/modules/subscription/services/subscription.service';
 
 import {
   CoachJoinLinkService,
   coachDisplayName,
 } from './coach-join-link.service';
+import { holdForCoach } from './coach-waiting';
+
+jest.mock('./coach-waiting', () => ({
+  // True: the coach is yet to be told of this athlete
+  holdForCoach: jest.fn(async () => true),
+  settleWaiting: jest.fn(),
+  athleteWaitingEmail: jest.fn(),
+}));
 
 const COACH = { userId: 7, firstName: 'Ana', lastName: 'lopez' };
 const ATHLETE_USER_ID = 20;
@@ -52,9 +59,7 @@ function setup({
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const featureAccess = {
-    assertCanAddAthlete: canAdd
-      ? jest.fn().mockResolvedValue(undefined)
-      : jest.fn().mockRejectedValue(athleteLimitReached(5)),
+    hasRoomForAthlete: jest.fn().mockResolvedValue(canAdd),
   };
   const analytics = {
     capture: jest.fn(),
@@ -198,7 +203,7 @@ describe('CoachJoinLinkService', () => {
         alreadyLinked: true,
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
-      expect(featureAccess.assertCanAddAthlete).not.toHaveBeenCalled();
+      expect(featureAccess.hasRoomForAthlete).not.toHaveBeenCalled();
       expect(analytics.capture).not.toHaveBeenCalled();
     });
 
@@ -227,12 +232,24 @@ describe('CoachJoinLinkService', () => {
       );
     });
 
-    it("respects the coach's athlete limit", async () => {
-      const { service, tx } = setup({ canAdd: false });
-      await expect(service.accept(ATHLETE_USER_ID, 'tok')).rejects.toThrow(
-        'Coach has reached the maximum number of athletes for their subscription plan',
+    it('keeps the athlete waiting when the coach has no room left', async () => {
+      const { service, tx, analytics } = setup({ canAdd: false });
+      await expect(service.accept(ATHLETE_USER_ID, 'tok')).resolves.toEqual({
+        coachName: 'Ana L.',
+        alreadyLinked: false,
+        waiting: true,
+      });
+      expect(holdForCoach).toHaveBeenCalledWith(
+        tx,
+        COACH.userId,
+        ATHLETE_USER_ID,
       );
       expect(tx.coachAthlete.create).not.toHaveBeenCalled();
+      expect(analytics.capture).toHaveBeenCalledWith(
+        COACH.userId,
+        'athlete_waiting_for_room',
+        { invited_by: 'join_link' },
+      );
     });
   });
 });

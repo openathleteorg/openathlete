@@ -125,24 +125,25 @@ export class CoachJoinLinkController {
   @ApiOperation({
     summary: 'Join a coach through their link',
     description:
-      "Links the current user's athlete profile to the coach. Succeeds without change when already linked. Respects the coach's athlete limit.",
+      "Links the current user's athlete profile to the coach. Succeeds without change when already linked. When the coach has reached their athlete limit, the answer is kept (`waiting`), the coach is told, and the link is made once they have room.",
   })
   @ApiParam(tokenParam)
   @ApiResponse({
     status: 200,
-    description: 'Linked, or already linked',
+    description:
+      'Linked, already linked, or waiting for the coach to have room',
     schema: {
       type: 'object',
       properties: {
         coachName: { type: 'string', example: 'Ana L.' },
         alreadyLinked: { type: 'boolean' },
+        waiting: { type: 'boolean' },
       },
     },
   })
   @ApiResponse({
     status: 400,
-    description:
-      'The link is your own, or the coach has reached the athlete limit of their plan',
+    description: 'The link is your own',
   })
   @ApiResponse({ status: 404, description: 'Unknown or revoked link' })
   accept(

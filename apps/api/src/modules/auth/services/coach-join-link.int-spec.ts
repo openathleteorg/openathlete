@@ -33,6 +33,7 @@ describe('coach join link (PostgreSQL)', () => {
       >,
       {
         assertCanAddAthlete: jest.fn().mockResolvedValue(undefined),
+        hasRoomForAthlete: jest.fn().mockResolvedValue(true),
       } as unknown as FeatureAccessService,
     );
   });

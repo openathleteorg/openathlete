@@ -35,6 +35,11 @@ import {
   InvitationConflictException,
   invitationRefusalCode,
 } from './athlete-invitation.errors';
+import {
+  athleteWaitingEmail,
+  holdForCoach,
+  settleWaiting,
+} from './coach-waiting';
 
 /**
  * Invitations the athlete can still answer. One sent before the account
@@ -335,28 +340,59 @@ export class AthleteInvitationService {
       throw new NotFoundException('Athlete not found');
     }
 
-    // Passes, starts the coach's trial at the free limit, or refuses
-    await this.featureAccessService.assertCanAddAthlete(
+    // A coach without room left keeps the athlete's answer for later
+    const room = await this.featureAccessService.hasRoomForAthlete(
       invitation.userId,
       athlete.athleteId,
     );
 
     // Spend the invitation and link the coach together: of two sign-ups
     // racing with one link, only the first gets in
-    await this.prisma.$transaction(async (tx) => {
+    const tell = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.athleteInvitation.deleteMany({
         where: { athleteInvitationId: invitation.athleteInvitationId, token },
       });
       if (claimed.count !== 1) {
         throw new BadRequestException('Invalid or expired invitation token');
       }
+      if (!room) return holdForCoach(tx, invitation.userId, athleteUserId);
       await linkCoachAndAthlete(
         tx,
         { athleteId: athlete.athleteId, userId: invitation.userId },
         'INVITED_BY_COACH',
       );
+      await settleWaiting(tx, invitation.userId, athleteUserId);
+      return false;
     });
-    await this.reportLinked(invitation.userId, athlete.athleteId);
+    await this.linkedOrWaiting(room, tell, invitation.userId, athlete);
+    return { waiting: !room };
+  }
+
+  /** After an athlete's answer: the link is made, or the coach is told */
+  private async linkedOrWaiting(
+    room: boolean,
+    /** Whether the coach is yet to be told that this athlete waits */
+    tell: boolean,
+    coachUserId: number,
+    athlete: { athleteId: number; userId: number },
+  ) {
+    if (room) {
+      await this.reportLinked(coachUserId, athlete.athleteId);
+      return;
+    }
+    if (!tell) return;
+    this.eventEmitter.emit(
+      SendEmailEvent.SLUG,
+      await athleteWaitingEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coachUserId,
+        athlete.userId,
+      ),
+    );
+    await this.analytics?.capture(coachUserId, 'athlete_waiting_for_room', {
+      invited_by: 'coach',
+    });
   }
 
   async acceptInvitation(athleteUserId: number, invitationId: number) {
@@ -386,14 +422,14 @@ export class AthleteInvitationService {
       throw new BadRequestException('This invitation is no longer pending');
     }
 
-    // Passes, starts the coach's trial at the free limit, or refuses
-    await this.featureAccessService.assertCanAddAthlete(
+    // A coach without room left keeps the athlete's answer for later
+    const room = await this.featureAccessService.hasRoomForAthlete(
       invitation.userId,
       athlete.athleteId,
     );
 
     // Accept and link together: a double click links the coach once
-    await this.prisma.$transaction(async (tx) => {
+    const tell = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.athleteInvitation.updateMany({
         where: {
           athleteInvitationId: invitation.athleteInvitationId,
@@ -404,13 +440,17 @@ export class AthleteInvitationService {
       if (claimed.count !== 1) {
         throw new BadRequestException('This invitation is no longer pending');
       }
+      if (!room) return holdForCoach(tx, invitation.userId, athleteUserId);
       await linkCoachAndAthlete(
         tx,
         { athleteId: athlete.athleteId, userId: invitation.userId },
         'INVITED_BY_COACH',
       );
+      await settleWaiting(tx, invitation.userId, athleteUserId);
+      return false;
     });
-    await this.reportLinked(invitation.userId, athlete.athleteId);
+    await this.linkedOrWaiting(room, tell, invitation.userId, athlete);
+    return { waiting: !room };
   }
 
   async rejectInvitation(athleteUserId: number, invitationId: number) {

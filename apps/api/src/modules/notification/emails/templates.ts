@@ -3,6 +3,7 @@ import { EmailId, EmailLanguage, EmailPropsFromId } from '@openathlete/shared';
 import { RenderedEmail } from './core/layout';
 import { buildAthleteInvitationExistingEmail } from './templates/athlete-invitation-existing.template';
 import { buildAthleteInvitationEmail } from './templates/athlete-invitation.template';
+import { buildAthleteWaitingEmail } from './templates/athlete-waiting.template';
 import { buildClubInvitationEmail } from './templates/club-invitation.template';
 import { buildCoachInvitationExistingEmail } from './templates/coach-invitation-existing.template';
 import { buildCoachInvitationNewEmail } from './templates/coach-invitation-new.template';
@@ -29,6 +30,7 @@ export const emailTemplates: {
   'athlete-invitation-existing': buildAthleteInvitationExistingEmail,
   'coach-invitation-new': buildCoachInvitationNewEmail,
   'coach-invitation-existing': buildCoachInvitationExistingEmail,
+  'athlete-waiting': buildAthleteWaitingEmail,
   'signup-notification': buildSignupNotificationEmail,
   'club-invitation': buildClubInvitationEmail,
   'coach-search-request': buildCoachSearchRequestEmail,
