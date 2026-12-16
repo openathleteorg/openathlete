@@ -85,8 +85,8 @@ export const currentSubscriptionDtoSchema = z.object({
         unseen: z.boolean(),
       }),
       /**
-       * End of the coach tools preview, given once at the first athlete;
-       * null before it was given
+       * End of the coach tools preview some coaches were given in December
+       * 2026 (none starts any more); null for everyone else
        */
       previewEndsAt: z.date().nullable(),
     })

@@ -21,7 +21,6 @@ import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { QueueService } from 'src/modules/queue/queue.service';
-import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -353,7 +352,6 @@ export class DemoAthleteService {
     private readonly prisma: PrismaService,
     private readonly accountDeletion: AccountDeletionService,
     private readonly queue: QueueService,
-    private readonly features: FeatureAccessService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -451,8 +449,6 @@ export class DemoAthleteService {
     await this.analytics?.capture(coachUserId, 'demo_athlete_added', {
       activities: activities.length,
     });
-    // The demo is the coach's first athlete: the tools are what it shows
-    await this.features.startCoachToolsPreview(coachUserId, 'demo');
     return { athleteId };
   }
 

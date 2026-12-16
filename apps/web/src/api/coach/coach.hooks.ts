@@ -144,7 +144,7 @@ export const useAcknowledgeReadinessMutation = () =>
 
 /**
  * Adds or removes the demo athlete: the dashboard, the athlete lists and
- * the coaching rights (the demo may start the coach tools preview) change.
+ * the coaching rights (the demo counts as an athlete) change.
  */
 function useDemoAthleteMutation<T>(mutationFn: () => Promise<T>) {
   const queryClient = useQueryClient();

@@ -35,7 +35,8 @@ interface Texts {
 }
 
 /**
- * The end of the coach tools preview, given at the coach's first athlete.
+ * The end of the coach tools preview, given in December 2026 at the coach's
+ * first athlete (none starts any more).
  * About the account's own rights, as the Coach trial's emails: what stays,
  * and how to have the tools again.
  */

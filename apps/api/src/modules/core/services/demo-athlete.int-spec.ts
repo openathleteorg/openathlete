@@ -33,19 +33,11 @@ describe('Demo athlete (PostgreSQL)', () => {
     await prisma.$connect();
     billing = { billingEnabled: true, sellsCoachPlans: true };
     subscriptions = new SubscriptionService(prisma, billing as never);
-    const features = new FeatureAccessService(
-      subscriptions,
-      billing as never,
-      prisma,
-      { get: () => undefined } as never,
-      analytics as never,
-    );
     deletion = new AccountDeletionService(prisma, billing as never);
     demos = new DemoAthleteService(
       prisma,
       deletion,
       queue as never,
-      features,
       analytics as never,
     );
     athletes = new AthleteService(
@@ -138,10 +130,14 @@ describe('Demo athlete (PostgreSQL)', () => {
 
     expect(await subscriptions.coachedAthletes(coach.userId)).toBe(0);
     expect(events('demo_athlete_added')).toHaveLength(1);
-    // The demo opens the coach tools preview, as a first athlete would
-    expect(events('coach_tools_preview_started')).toEqual([
-      [coach.userId, 'coach_tools_preview_started', { source: 'demo' }],
-    ]);
+    // A demo gives no right: the coach tools are the Coach plans'
+    expect(
+      (
+        await prisma.subscription.findUnique({
+          where: { userId: coach.userId },
+        })
+      )?.coachToolsPreviewEndsAt ?? null,
+    ).toBeNull();
   });
 
   it('shows a norm and a recent dip of HRV and sleep to the coach', async () => {

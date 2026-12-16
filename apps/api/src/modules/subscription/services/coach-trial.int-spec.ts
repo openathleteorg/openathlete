@@ -7,7 +7,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   ATHLETE_LIMIT_REACHED_ERROR,
   ApiEnvSchemaType,
-  COACH_TOOLS_PREVIEW_DAYS,
   COACH_TRIAL_DAYS,
   COACH_TRIAL_USED_ERROR,
 } from '@openathlete/shared';
@@ -673,70 +672,27 @@ describe('Coach plans, trial and earlier rights (PostgreSQL)', () => {
       const { token } = await joinLinks.getOrCreateLink(coachUserId);
       return joinLinks.accept((await athlete()).userId, token);
     };
-    const started = () =>
-      analytics.capture.mock.calls.filter(
-        ([, event]) => event === 'coach_tools_preview_started',
-      );
-
-    it('gives the coach tools only, once, at the first athlete', async () => {
+    it('starts no more: a first athlete gives the free plan, nothing else', async () => {
       const userId = await coach(0);
-      const before = Date.now();
       await joinFirst(userId);
-
-      const { coachToolsPreviewEndsAt, coachTrialUsedAt } = await row(userId);
-      expect(coachToolsPreviewEndsAt!.getTime()).toBeGreaterThanOrEqual(
-        before + COACH_TOOLS_PREVIEW_DAYS * DAY,
-      );
-      // The tools, not the trial's athletes, and the trial left to take
-      expect(await features.can(userId, 'coach-columns' as never)).toBe(true);
-      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(5);
-      expect(coachTrialUsedAt).toBeNull();
+      expect((await row(userId)).coachToolsPreviewEndsAt).toBeNull();
+      expect(await features.can(userId, 'coach-columns' as never)).toBe(false);
       expect(
         (await subscriptions.coachingOf(await row(userId)))?.trial.status,
       ).toBe('available');
-      expect(started()).toEqual([
-        [userId, 'coach_tools_preview_started', { source: 'athlete' }],
-      ]);
+    });
 
-      // A second athlete, or a first one again later, gives nothing more
-      await joinFirst(userId);
-      await prisma.coachAthlete.deleteMany({ where: { userId } });
+    it('runs to its end for those who had it, without the trial athletes', async () => {
+      const userId = await coach(0, {
+        coachToolsPreviewEndsAt: new Date(Date.now() + 5 * DAY),
+      });
+      expect(await features.can(userId, 'coach-columns' as never)).toBe(true);
+      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(5);
       await prisma.subscription.update({
         where: { userId },
         data: { coachToolsPreviewEndsAt: new Date(Date.now() - DAY) },
       });
-      await joinFirst(userId);
-      expect(started()).toHaveLength(1);
       expect(await features.can(userId, 'coach-columns' as never)).toBe(false);
-    });
-
-    it('is not given after a Coach trial, nor to a coach who has the tools', async () => {
-      const tried = await coach(0, {
-        coachTrialUsedAt: new Date(Date.now() - 60 * DAY),
-        coachTrialEndsAt: new Date(Date.now() - 30 * DAY),
-      });
-      const paying = await coach(0, { plan: 'COACH', status: 'active' });
-      for (const userId of [tried, paying]) {
-        await joinFirst(userId);
-        expect((await row(userId)).coachToolsPreviewEndsAt).toBeNull();
-      }
-      expect(started()).toHaveLength(0);
-    });
-
-    it('leaves the Coach trial to start by hand during the preview', async () => {
-      const userId = await coach(0);
-      await joinFirst(userId);
-      const trial = await subscriptions.startCoachTrial(userId);
-      expect(trial.coachTrialUsedAt).not.toBeNull();
-      expect(await subscriptions.getMaxAthletesForUser(userId)).toBe(15);
-    });
-
-    it('gives nothing on an instance that sells nothing', async () => {
-      billing.billingEnabled = false;
-      const userId = await coach(0);
-      await joinFirst(userId);
-      expect((await row(userId)).coachToolsPreviewEndsAt).toBeNull();
-      expect(started()).toHaveLength(0);
     });
 
     it('reports its end and writes once, unless the coach kept the tools', async () => {

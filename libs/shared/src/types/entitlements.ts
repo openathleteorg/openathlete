@@ -214,9 +214,9 @@ export const COACH_TRIAL_ENTITLEMENTS: OfferEntitlements = {
 };
 
 /**
- * Days of the coach tools preview: given once, at a coach's first athlete,
- * to someone who never had the coach tools. It gives the coach tools only,
- * not the Coach trial's athletes, and leaves that trial to take later.
+ * Days of the coach tools preview, given in December 2026 at a coach's
+ * first athlete. None starts any more; those running go to their end. It
+ * gave the coach tools only, not the Coach trial's athletes.
  */
 export const COACH_TOOLS_PREVIEW_DAYS = 30;
 

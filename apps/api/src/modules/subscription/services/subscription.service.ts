@@ -26,7 +26,6 @@ import {
 import {
   ATHLETE_LIMIT_REACHED_ERROR,
   BillingInterval,
-  COACH_TOOLS_PREVIEW_DAYS,
   COACH_TRIAL_DAYS,
   COACH_TRIAL_ENTITLEMENTS,
   COACH_TRIAL_USED_ERROR,
@@ -986,7 +985,11 @@ export class SubscriptionService {
     );
   }
 
-  /** Whether the user's coach tools preview is running */
+  /**
+   * Whether the user's coach tools preview is running. No preview starts
+   * any more (the tools are the Coach plans'); those given in December 2026
+   * run to their end
+   */
   coachToolsPreviewRunning(
     subscription: Pick<Subscription, 'coachToolsPreviewEndsAt'>,
     now = new Date(),
@@ -1124,42 +1127,6 @@ export class SubscriptionService {
         data: { ...coachTrialPeriod(now), coachTrialSeenAt: now },
       });
     });
-  }
-
-  /**
-   * Gives the coach tools preview at a coach's first athlete, once per
-   * account, to someone who never had the coach tools nor the Coach trial.
-   * True when it starts now. Nothing is sold without billing: nothing to
-   * preview either.
-   */
-  async startCoachToolsPreview(
-    userId: number,
-    now = new Date(),
-  ): Promise<boolean> {
-    if (!this.stripeService.billingEnabled) return false;
-    if ((await this.coachedAthletes(userId)) > 0) return false;
-    const subscription = await this.getOrCreateSubscription(userId);
-    if (
-      subscription.coachToolsPreviewEndsAt !== null ||
-      subscription.coachTrialUsedAt !== null ||
-      this.entitlements(subscription, now).coachTools
-    ) {
-      return false;
-    }
-    // Conditional: two first athletes at once start one preview
-    const { count } = await this.prisma.subscription.updateMany({
-      where: {
-        userId,
-        coachToolsPreviewEndsAt: null,
-        coachTrialUsedAt: null,
-      },
-      data: {
-        coachToolsPreviewEndsAt: new Date(
-          now.getTime() + COACH_TOOLS_PREVIEW_DAYS * DAY_MS,
-        ),
-      },
-    });
-    return count === 1;
   }
 
   /** Previews that ended between two instants: what the hourly job reports */
