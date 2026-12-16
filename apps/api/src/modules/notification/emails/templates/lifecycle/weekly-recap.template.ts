@@ -79,6 +79,22 @@ const translations = {
     see: 'Voir ma semaine',
     plan: 'Planifie ta semaine',
     garmin: "Analyses issues en partie de données d'appareils Garmin.",
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Ton bilan ${year}, jusqu'au 2 janvier · ${figure}`
+          : `Ton bilan ${year} et ta semaine : ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Ton bilan ${year} : encore quelques jours`
+          : `Ton bilan ${year} est prêt`,
+      counted: (sessions: string) =>
+        `${sessions} cette année. Le reste se regarde en une minute : tes heures, tes sports, ton profil d’athlète.`,
+      plain:
+        'Ton année en une minute : tes heures, tes sports, ton profil d’athlète.',
+      until: "Disponible jusqu'au 2 janvier.",
+      cta: 'Voir mon bilan',
+    },
   },
   EN: {
     subject: (figure: string) => `Your week: ${figure}`,
@@ -129,6 +145,22 @@ const translations = {
     see: 'See my week',
     plan: 'Plan your week',
     garmin: 'Insights derived in part from Garmin device-sourced data.',
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Your ${year} in review, until 2 January · ${figure}`
+          : `Your ${year} in review and your week: ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Your ${year} in review: a few days left`
+          : `Your ${year} in review is ready`,
+      counted: (sessions: string) =>
+        `${sessions} this year. The rest is a one-minute story: your hours, your sports, your athlete profile.`,
+      plain:
+        'Your year in one minute: your hours, your sports, your athlete profile.',
+      until: 'Available until 2 January.',
+      cta: 'See my year in review',
+    },
   },
   IT: {
     subject: (figure: string) => `La tua settimana: ${figure}`,
@@ -180,6 +212,22 @@ const translations = {
     see: 'Vedi la mia settimana',
     plan: 'Pianifica la tua settimana',
     garmin: 'Analisi derivate in parte da dati di dispositivi Garmin.',
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Il tuo bilancio ${year}, fino al 2 gennaio · ${figure}`
+          : `Il tuo bilancio ${year} e la tua settimana: ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Il tuo bilancio ${year}: ancora pochi giorni`
+          : `Il tuo bilancio ${year} è pronto`,
+      counted: (sessions: string) =>
+        `${sessions} quest'anno. Il resto si guarda in un minuto: le tue ore, i tuoi sport, il tuo profilo da atleta.`,
+      plain:
+        'Il tuo anno in un minuto: le tue ore, i tuoi sport, il tuo profilo da atleta.',
+      until: 'Disponibile fino al 2 gennaio.',
+      cta: 'Guarda il mio bilancio',
+    },
   },
   ES: {
     subject: (figure: string) => `Tu semana: ${figure}`,
@@ -231,6 +279,22 @@ const translations = {
     see: 'Ver mi semana',
     plan: 'Planifica tu semana',
     garmin: 'Análisis derivados en parte de datos de dispositivos Garmin.',
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Tu balance ${year}, hasta el 2 de enero · ${figure}`
+          : `Tu balance ${year} y tu semana: ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Tu balance ${year}: quedan pocos días`
+          : `Tu balance ${year} ya está listo`,
+      counted: (sessions: string) =>
+        `${sessions} este año. El resto se ve en un minuto: tus horas, tus deportes, tu perfil de atleta.`,
+      plain:
+        'Tu año en un minuto: tus horas, tus deportes, tu perfil de atleta.',
+      until: 'Disponible hasta el 2 de enero.',
+      cta: 'Ver mi balance',
+    },
   },
   PT_BR: {
     subject: (figure: string) => `Sua semana: ${figure}`,
@@ -281,6 +345,22 @@ const translations = {
     see: 'Ver minha semana',
     plan: 'Planeje sua semana',
     garmin: 'Análises derivadas em parte de dados de dispositivos Garmin.',
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Seu balanço ${year}, até 2 de janeiro · ${figure}`
+          : `Seu balanço ${year} e sua semana: ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Seu balanço ${year}: faltam poucos dias`
+          : `Seu balanço ${year} está pronto`,
+      counted: (sessions: string) =>
+        `${sessions} este ano. O resto você vê em um minuto: suas horas, seus esportes, seu perfil de atleta.`,
+      plain:
+        'Seu ano em um minuto: suas horas, seus esportes, seu perfil de atleta.',
+      until: 'Disponível até 2 de janeiro.',
+      cta: 'Ver meu balanço',
+    },
   },
   DE: {
     subject: (figure: string) => `Deine Woche: ${figure}`,
@@ -332,6 +412,22 @@ const translations = {
     see: 'Meine Woche ansehen',
     plan: 'Plane deine Woche',
     garmin: 'Erkenntnisse teilweise aus Daten von Garmin-Geräten abgeleitet.',
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Dein Jahresrückblick ${year}, bis 2. Januar · ${figure}`
+          : `Dein Jahresrückblick ${year} und deine Woche: ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Dein Jahresrückblick ${year}: noch ein paar Tage`
+          : `Dein Jahresrückblick ${year} ist da`,
+      counted: (sessions: string) =>
+        `${sessions} in diesem Jahr. Der Rest dauert eine Minute: deine Stunden, deine Sportarten, dein Athletenprofil.`,
+      plain:
+        'Dein Jahr in einer Minute: deine Stunden, deine Sportarten, dein Athletenprofil.',
+      until: 'Verfügbar bis zum 2. Januar.',
+      cta: 'Meinen Rückblick ansehen',
+    },
   },
   PL: {
     subject: (figure: string) => `Twój tydzień: ${figure}`,
@@ -384,6 +480,21 @@ const translations = {
     see: 'Zobacz mój tydzień',
     plan: 'Zaplanuj swój tydzień',
     garmin: 'Analizy oparte częściowo na danych z urządzeń Garmin.',
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Twoje podsumowanie roku ${year}, do 2 stycznia · ${figure}`
+          : `Twoje podsumowanie roku ${year} i Twój tydzień: ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Twoje podsumowanie roku ${year}: zostało kilka dni`
+          : `Twoje podsumowanie roku ${year} jest gotowe`,
+      counted: (sessions: string) =>
+        `${sessions} w tym roku. Resztę obejrzysz w minutę: Twoje godziny, dyscypliny i profil sportowca.`,
+      plain: 'Twój rok w minutę: Twoje godziny, dyscypliny i profil sportowca.',
+      until: 'Dostępne do 2 stycznia.',
+      cta: 'Zobacz moje podsumowanie',
+    },
   },
   NL: {
     subject: (figure: string) => `Je week: ${figure}`,
@@ -433,6 +544,21 @@ const translations = {
     see: 'Mijn week bekijken',
     plan: 'Plan je week',
     garmin: 'Inzichten deels afgeleid van gegevens van Garmin-apparaten.',
+    review: {
+      subject: (year: number, figure: string, last: boolean) =>
+        last
+          ? `Je ${year} in vogelvlucht, tot en met 2 januari · ${figure}`
+          : `Je ${year} in vogelvlucht en je week: ${figure}`,
+      heading: (year: number, last: boolean) =>
+        last
+          ? `Je ${year} in vogelvlucht: nog een paar dagen`
+          : `Je ${year} in vogelvlucht staat klaar`,
+      counted: (sessions: string) =>
+        `${sessions} dit jaar. De rest bekijk je in een minuut: je uren, je sporten, je atletenprofiel.`,
+      plain: 'Je jaar in een minuut: je uren, je sporten, je atletenprofiel.',
+      until: 'Beschikbaar tot en met 2 januari.',
+      cta: 'Mijn jaar in vogelvlucht bekijken',
+    },
   },
 } satisfies Record<EmailLanguage, unknown>;
 
@@ -484,6 +610,17 @@ export interface WeeklyRecapProps extends LifecycleEmailProps {
    * built yet; it must never read Strava data (Strava's API terms).
    */
   insight?: string | null;
+  /**
+   * The year review, out and not opened yet: told first, with the only
+   * button. `sessions` is null when the count is too small to be the hook.
+   */
+  yearReview?: {
+    year: number;
+    sessions: number | null;
+    url: string;
+    /** The last Monday before the review closes */
+    lastWeek: boolean;
+  } | null;
 }
 
 function signed(value: number) {
@@ -524,7 +661,23 @@ function comparison(props: WeeklyRecapProps): string | null {
 export function buildWeeklyRecapEmail(props: WeeklyRecapProps): LifecycleEmail {
   const { language, past } = props;
   const t = translations[language];
-  const subject = t.subject(figure(props));
+  const review = props.yearReview ?? null;
+  const subject = review
+    ? t.review.subject(review.year, figure(props), review.lastWeek)
+    : t.subject(figure(props));
+  const calendarLabel = props.upcoming.length > 0 ? t.see : t.plan;
+  const reviewBlocks: Block[] = review
+    ? [
+        subheading(t.review.heading(review.year, review.lastWeek)),
+        paragraph(
+          review.sessions === null
+            ? t.review.plain
+            : t.review.counted(t.sessions(review.sessions)),
+        ),
+        button({ href: review.url, label: t.review.cta }),
+        note(t.review.until),
+      ]
+    : [];
 
   const pastBlocks: Block[] = [subheading(t.past)];
   if (past.count === 0 && past.planned === 0) {
@@ -624,11 +777,15 @@ export function buildWeeklyRecapEmail(props: WeeklyRecapProps): LifecycleEmail {
       blocks: [
         heading(t.title),
         paragraph(greeting(language, props.name)),
+        ...reviewBlocks,
         ...pastBlocks,
         ...formBlocks,
         ...nextBlocks,
-        // Nothing planned: the one button asks to plan, not to look
-        button({ href: props.calendarUrl, label: planned ? t.see : t.plan }),
+        // Nothing planned: the one button asks to plan, not to look. With
+        // the year review, its button stays the only one
+        review
+          ? paragraph({ href: props.calendarUrl, label: calendarLabel })
+          : button({ href: props.calendarUrl, label: calendarLabel }),
         signature(props.signature),
         ...footBlocks,
       ],

@@ -10,14 +10,18 @@ import {
   ApiEnvSchemaType,
   EmailLanguage,
   Feature,
+  YEAR_REVIEW_MIN_ACTIVITIES,
   isPaidPlan,
+  isYearReviewSeen,
   isoWeekOf,
+  yearReviewYear,
 } from '@openathlete/shared';
 
 import { REAL_ATHLETE_LINK } from 'src/common/utils/demo-athlete';
 import { maskEmail } from 'src/common/utils/mask-email';
 import {
   addDaysToDateKey,
+  startOfZonedDay,
   validTimeZone,
   zonedClock,
 } from 'src/common/utils/time-zone';
@@ -69,6 +73,11 @@ const ACTIVE_STATUSES: SubscriptionStatus[] = [
 ];
 const KIND = LifecycleEmailKind.WEEKLY_RECAP;
 const COACH_KIND = LifecycleEmailKind.COACH_WEEKLY;
+/** From this many sessions in the year, their count opens the year review */
+const YEAR_REVIEW_COUNT_FROM = 50;
+
+/** The year whose review is out on this local day (YYYY-MM-DD), or null */
+const reviewYearOn = (day: string) => yearReviewYear(new Date(`${day}T12:00`));
 
 export interface WeeklyEmailJob {
   /** The athlete's recap, or the coach's athletes to look at */
@@ -238,6 +247,7 @@ export class WeeklyEmailService {
         timeZone: true,
         emailWeekly: true,
         emailNewsConsentAt: true,
+        yearReviewSeenAt: true,
         athlete: { select: { athleteId: true } },
         subscription: {
           select: {
@@ -275,16 +285,28 @@ export class WeeklyEmailService {
         !isSupporter &&
         showsSupporterBar(monday, userId);
 
-      const [past, previous, sessions, upcoming, form, nextRace, garmin] =
-        await Promise.all([
-          this.totals(athleteId, weeks.past),
-          this.totals(athleteId, weeks.previous),
-          this.plannedSessions(athleteId, weeks.past),
-          this.plannedSessions(athleteId, weeks.next),
-          this.form(athleteId, monday),
-          this.nextRace(athleteId, now),
-          this.hasGarminData(athleteId),
-        ]);
+      const [
+        past,
+        previous,
+        sessions,
+        upcoming,
+        form,
+        nextRace,
+        garmin,
+        yearReview,
+      ] = await Promise.all([
+        this.totals(athleteId, weeks.past),
+        this.totals(athleteId, weeks.previous),
+        this.plannedSessions(athleteId, weeks.past),
+        this.plannedSessions(athleteId, weeks.next),
+        this.form(athleteId, monday),
+        this.nextRace(athleteId, now),
+        this.hasGarminData(athleteId),
+        this.unseenYearReview(athleteId, user.yearReviewSeenAt, monday, {
+          now,
+          timeZone,
+        }),
+      ]);
       const config = this.listConfig();
       const link = (url: string) => campaignLink(url, KIND);
       const supporters = supporterBar
@@ -315,6 +337,11 @@ export class WeeklyEmailService {
         calendarUrl: link(`${config.appUrl}/dashboard/calendar`),
         garmin,
         supporters,
+        yearReview: yearReview && {
+          ...yearReview,
+          // On a page of its own: /dashboard redirects and drops the query
+          url: link(`${config.appUrl}/dashboard/calendar?yearReview=1`),
+        },
       });
 
       await this.transport.send({
@@ -337,6 +364,7 @@ export class WeeklyEmailService {
           planned: upcoming.length > 0,
           supporter: isSupporter,
           supporter_bar: supporters !== null,
+          year_review: yearReview !== null,
           language,
         },
         { uuid: stableUuid(`lifecycle_email:${claim.lifecycleEmailId}`) },
@@ -625,6 +653,39 @@ export class WeeklyEmailService {
         1,
         Math.ceil((race.startDate.getTime() - now.getTime()) / DAY),
       ),
+    };
+  }
+
+  /**
+   * The year review to tell about: out today on the athlete's calendar, not
+   * opened yet, and with the activities the app asks for to show one (the
+   * story's own count, YearReviewService).
+   */
+  private async unseenYearReview(
+    athleteId: number,
+    seenAt: Date | null,
+    monday: string,
+    { now, timeZone }: { now: Date; timeZone: string },
+  ) {
+    const year = reviewYearOn(zonedClock(now, timeZone).date);
+    if (year === null || isYearReviewSeen(seenAt, year)) return null;
+    const activities = await this.prisma.eventActivity.count({
+      where: {
+        event: {
+          athleteId,
+          type: 'ACTIVITY',
+          startDate: {
+            gte: startOfZonedDay(`${year}-01-01`, timeZone),
+            lt: startOfZonedDay(`${year + 1}-01-01`, timeZone),
+          },
+        },
+      },
+    });
+    if (activities < YEAR_REVIEW_MIN_ACTIVITIES) return null;
+    return {
+      year,
+      sessions: activities >= YEAR_REVIEW_COUNT_FROM ? activities : null,
+      lastWeek: reviewYearOn(addDaysToDateKey(monday, 7)) === null,
     };
   }
 

@@ -270,6 +270,77 @@ describe('weekly email (PostgreSQL)', () => {
     );
   });
 
+  describe('while the year review is out', () => {
+    // Mondays 7:05 in Paris
+    const DEC_21 = new Date('2026-12-21T06:05:00Z');
+    const DEC_28 = new Date('2026-12-28T06:05:00Z');
+    // The first one half an hour into the year, their time: still 2025 in UTC
+    const addYear = async (athleteId: number, count: number) => {
+      await addActivity(athleteId, at('2026-01-01T00:30:00'));
+      for (let i = 1; i < count; i++) {
+        await addActivity(athleteId, at('2026-12-15T08:00:00'));
+      }
+    };
+
+    it('tells of a review not opened yet, first, with a link that opens it', async () => {
+      const { athlete } = await createUser();
+      await addYear(athlete!.athleteId, 10);
+
+      await sendDue(DEC_21);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].subject).toMatch(/^Your 2026 in review and your week: /);
+      expect(sent[0].text).toContain('Your 2026 in review is ready');
+      // Ten sessions are not a figure to open with
+      expect(sent[0].text).toContain('Your year in one minute');
+      expect(sent[0].text).toContain(
+        'See my year in review: https://app.example/dashboard/calendar?yearReview=1&utm_source=openathlete&utm_medium=email&utm_campaign=weekly_recap',
+      );
+    });
+
+    it('opens with the count of a full year, and says when the last week comes', async () => {
+      const { athlete } = await createUser();
+      await addYear(athlete!.athleteId, 50);
+
+      await sendDue(DEC_28);
+      expect(sent[0].subject).toMatch(
+        /^Your 2026 in review, until 2 January · /,
+      );
+      expect(sent[0].text).toContain('Your 2026 in review: a few days left');
+      expect(sent[0].text).toContain('50 sessions this year.');
+    });
+
+    it('says nothing once opened, or of a year too thin for a review', async () => {
+      const seen = await createUser();
+      await addYear(seen.athlete!.athleteId, 10);
+      await prisma.user.update({
+        where: { userId: seen.userId },
+        data: { yearReviewSeenAt: new Date('2026-12-11T10:00:00Z') },
+      });
+      // Nine this year: the tenth was on New Year's Eve of the year before,
+      // their time
+      const thin = await createUser();
+      await addYear(thin.athlete!.athleteId, 9);
+      await addActivity(thin.athlete!.athleteId, at('2025-12-31T23:30:00'));
+
+      await sendDue(DEC_21);
+      expect(sent).toHaveLength(2);
+      for (const email of sent) {
+        expect(email.subject).toMatch(/^Your week: /);
+        expect(email.text).not.toContain('in review');
+      }
+    });
+
+    it('says nothing outside the season', async () => {
+      const { athlete } = await createUser();
+      await addYear(athlete!.athleteId, 9);
+      await addActivity(athlete!.athleteId, at('2026-11-18T08:00:00'));
+
+      await sendDue();
+      expect(sent[0].subject).toMatch(/^Your week: /);
+      expect(sent[0].text).not.toContain('in review');
+    });
+  });
+
   it('stops after three weeks without activity or session', async () => {
     const quiet = await createUser();
     await addActivity(quiet.athlete!.athleteId, ago(22 * DAY));

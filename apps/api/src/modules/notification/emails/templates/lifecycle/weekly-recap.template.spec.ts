@@ -50,6 +50,62 @@ function props(overrides: Partial<WeeklyRecapProps> = {}): WeeklyRecapProps {
 }
 
 describe('buildWeeklyRecapEmail', () => {
+  describe('with the year review out and not opened', () => {
+    const yearReview = {
+      year: 2026,
+      sessions: 187,
+      url: 'https://app.example/dashboard?yearReview=1',
+      lastWeek: false,
+    };
+    const plain = (text: string) => text.replace(/[\u202f\u00a0]/g, ' ');
+
+    it('tells it first, with the only button', () => {
+      const email = buildWeeklyRecapEmail(props({ yearReview }));
+      expect(plain(email.subject)).toBe(
+        'Ton bilan 2026 et ta semaine : 4 séances, 42 km, 1 850 m D+',
+      );
+      expect(email.text.indexOf('Ton bilan 2026 est prêt')).toBeLessThan(
+        email.text.indexOf('La semaine passée'),
+      );
+      expect(email.text).toContain('187 séances cette année.');
+      expect(email.text).toContain("Disponible jusqu'au 2 janvier.");
+      // One button: the calendar becomes a link in the text
+      expect(
+        email.html.match(
+          /role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:8px/g,
+        ),
+      ).toHaveLength(1);
+      expect(email.html).toContain('>Voir mon bilan</a>');
+      expect(email.html).toContain('>Voir ma semaine</a>');
+    });
+
+    it('leaves a small count out, and says when it is the last week', () => {
+      const email = buildWeeklyRecapEmail(
+        props({
+          yearReview: { ...yearReview, sessions: null, lastWeek: true },
+        }),
+      );
+      expect(email.subject).toMatch(/^Ton bilan 2026, jusqu'au 2 janvier · /);
+      expect(email.text).toContain('Ton bilan 2026 : encore quelques jours');
+      expect(email.text).toContain('Ton année en une minute');
+      expect(email.text).not.toContain('cette année.');
+    });
+
+    it('is written in every language', () => {
+      for (const language of emailLanguageSchema.options) {
+        const email = buildWeeklyRecapEmail(props({ language, yearReview }));
+        expect(email.subject).toContain('2026');
+        expect(email.text).toContain('187');
+        expect(email.text).toContain(yearReview.url);
+      }
+    });
+
+    it('says nothing of it otherwise', () => {
+      const email = buildWeeklyRecapEmail(props());
+      expect(email.text).not.toContain('bilan');
+    });
+  });
+
   it('puts the figure of the week in the subject', () => {
     // Narrow no-break spaces and no-break spaces, as Intl writes them
     const subject = buildWeeklyRecapEmail(props()).subject.replace(
