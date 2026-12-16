@@ -567,16 +567,26 @@ export class SubscriptionService {
     }
 
     const fields = this.fieldsFromStripe(stripeSubscription);
+    const gives =
+      fields.status === SubscriptionStatus.active ||
+      fields.status === SubscriptionStatus.trialing;
     // A subscription that ended, heard of late, must not undo the months a
     // one-time payment bought since
-    if (
-      existing &&
-      this.isRunningOncePayment(existing) &&
-      fields.status !== SubscriptionStatus.active &&
-      fields.status !== SubscriptionStatus.trialing
-    ) {
+    if (existing && this.isRunningOncePayment(existing) && !gives) {
       this.logger.warn(
         `Ignoring Stripe subscription ${stripeSubscription.id} (${fields.status}): user ${userId} has a one-time payment running`,
+      );
+      return existing;
+    }
+    // Nor the subscription taken since: someone whose card failed subscribes
+    // again, and the old subscription ends days later
+    if (
+      existing &&
+      !gives &&
+      this.runsOnAnotherStripeSubscription(existing, stripeSubscription.id)
+    ) {
+      this.logger.warn(
+        `Ignoring Stripe subscription ${stripeSubscription.id} (${fields.status}): user ${userId} has ${existing.stripeSubscriptionId} running`,
       );
       return existing;
     }
@@ -1252,6 +1262,19 @@ export class SubscriptionService {
   }
 
   /** A one-time payment whose months are still running */
+  /** Whether the row holds a running subscription other than this Stripe one */
+  private runsOnAnotherStripeSubscription(
+    existing: Subscription,
+    stripeSubscriptionId: string,
+  ): boolean {
+    return (
+      existing.stripeSubscriptionId !== null &&
+      existing.stripeSubscriptionId !== stripeSubscriptionId &&
+      (existing.status === SubscriptionStatus.active ||
+        existing.status === SubscriptionStatus.trialing)
+    );
+  }
+
   isRunningOncePayment(
     subscription: Subscription | null,
     now = new Date(),

@@ -595,8 +595,10 @@ export class StripeWebhookController {
         await this.subscriptionService.updateSubscriptionFromWebhook(
           subscription,
         );
-      // Heard of late, after a one-time payment took over: nothing ended
+      // Heard of late, after a one-time payment or a new subscription took
+      // over: nothing ended
       if (this.subscriptionService.isRunningOncePayment(ended)) return;
+      if (ended.stripeSubscriptionId !== subscription.id) return;
       this.analytics?.send(
         ended.userId,
         'subscription_canceled',
