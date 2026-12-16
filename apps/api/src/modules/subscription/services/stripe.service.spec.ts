@@ -120,7 +120,7 @@ describe('StripeService', () => {
     type Params = {
       locale?: string;
       custom_text?: { submit?: { message: string } };
-      subscription_data?: { trial_end?: number };
+      subscription_data?: { trial_end?: number; trial_period_days?: number };
     };
     const params = (create: jest.SpyInstance) =>
       create.mock.calls[0][0] as Params;
@@ -185,6 +185,25 @@ describe('StripeService', () => {
       );
       // A reopened copy would keep this end date once it is past
       expect(params(create)).not.toHaveProperty('after_expiration');
+    });
+
+    it('gives the full free period in days, so that Stripe tells 30 and not 29', async () => {
+      const { stripe, create } = ready();
+      await stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.YEAR,
+        12000,
+        'https://ok',
+        'https://ko',
+        {},
+        'FR',
+        Offer.COACH,
+        new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      );
+      expect(params(create).subscription_data).toMatchObject({
+        trial_period_days: 30,
+      });
+      expect(params(create).subscription_data?.trial_end).toBeUndefined();
     });
 
     it('charges at once without a trial to keep', async () => {

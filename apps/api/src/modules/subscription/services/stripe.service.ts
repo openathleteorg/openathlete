@@ -14,6 +14,7 @@ import {
   ApiEnvSchemaType,
   BillingInterval,
   CLUB_PLAN_PRICE_CENTS,
+  COACH_TRIAL_DAYS,
   EmailLanguage,
   ONCE_PAYMENT_MONTHS,
   Offer,
@@ -408,9 +409,16 @@ export class StripeService implements OnApplicationBootstrap {
       subscription_data: {
         metadata: { ...accepted, ...origin },
         // Stripe asks for the card now and charges nothing before then
-        ...(coachTrial && {
-          trial_end: Math.floor(coachTrial.getTime() / 1000),
-        }),
+        // A full free period is given in days: from an end date Stripe
+        // counts the whole days left and tells "29 days free" for 30
+        ...(coachTrial &&
+          (Math.abs(
+            coachTrial.getTime() -
+              Date.now() -
+              COACH_TRIAL_DAYS * 24 * 60 * 60 * 1000,
+          ) < 60_000
+            ? { trial_period_days: COACH_TRIAL_DAYS }
+            : { trial_end: Math.floor(coachTrial.getTime() / 1000) })),
       },
     });
   }
