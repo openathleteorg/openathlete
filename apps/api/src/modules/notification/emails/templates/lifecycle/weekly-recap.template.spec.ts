@@ -106,6 +106,168 @@ describe('buildWeeklyRecapEmail', () => {
     });
   });
 
+  describe('with news of the week', () => {
+    const plain = (text: string) => text.replace(/[\u202f\u00a0]/g, ' ');
+    const run = (distance: number, value: number, previous: number) => ({
+      family: 'RUN' as const,
+      type: 'SPEED' as const,
+      distance,
+      duration: null,
+      value,
+      previous,
+      url: `https://app.example/dashboard/activity/${distance}`,
+    });
+    const records = {
+      items: [run(10_000, 2905, 2990)],
+      url: 'https://app.example/dashboard/records',
+    };
+    const streak = (weeks: number) => ({
+      weeks,
+      url: 'https://app.example/dashboard/statistics',
+    });
+
+    it('names the email after a record, and links to its activity', () => {
+      const email = buildWeeklyRecapEmail(
+        props({ records, streak: streak(8) }),
+      );
+      expect(plain(email.subject)).toBe('Record battu : 10 km – 48:25');
+      expect(email.text).toContain(
+        'Course à pied · 10 km – 48:25 (avant : 49:50). Voir la séance (https://app.example/dashboard/activity/10000)',
+      );
+      // Nothing more to see: no link to the records page
+      expect(email.text).not.toContain('Voir tous mes records');
+      expect(email.text.indexOf('Tes records de la semaine')).toBeLessThan(
+        email.text.indexOf('La semaine passée'),
+      );
+    });
+
+    it('shows the three longest records and counts the rest', () => {
+      const email = buildWeeklyRecapEmail(
+        props({
+          records: {
+            ...records,
+            items: [
+              run(21_097.5, 6300, 6400),
+              run(10_000, 2905, 2990),
+              run(5000, 1400, 1410),
+              run(1000, 240, 250),
+              {
+                family: 'RIDE',
+                type: 'POWER',
+                distance: null,
+                duration: 1200,
+                value: 251,
+                previous: 243,
+                url: null,
+              },
+            ],
+          },
+        }),
+      );
+      expect(email.subject).toBe('Ta semaine : 5 records battus');
+      expect(email.text).toContain('Semi-marathon – 1:45:00 (avant : 1:46:40)');
+      expect(email.text).toContain('· 5 km – 23:20');
+      expect(email.text).not.toContain('· 1 km');
+      expect(email.text).toContain(
+        'Et 2 autres records. Voir tous mes records (https://app.example/dashboard/records)',
+      );
+    });
+
+    it('writes a power record in watts, without a link when its activity is gone', () => {
+      const email = buildWeeklyRecapEmail(
+        props({
+          records: {
+            ...records,
+            items: [
+              {
+                family: 'RIDE',
+                type: 'POWER',
+                distance: null,
+                duration: 1200,
+                value: 251,
+                previous: 243,
+                url: null,
+              },
+            ],
+          },
+        }),
+      );
+      expect(email.subject).toBe('Record battu : Puissance sur 20 min – 251 W');
+      expect(email.text).toContain(
+        'Vélo · Puissance sur 20 min – 251 W (avant : 243 W).',
+      );
+      expect(email.text).not.toContain('Voir la séance');
+    });
+
+    it('tells a streak from three weeks, and names the email at every fourth', () => {
+      const short = buildWeeklyRecapEmail(props({ streak: streak(2) }));
+      expect(short.text).not.toContain('Ta série');
+
+      const running = buildWeeklyRecapEmail(props({ streak: streak(5) }));
+      expect(running.text).toContain(
+        '5 semaines d’affilée avec au moins une séance. Voir mes statistiques (https://app.example/dashboard/statistics)',
+      );
+      expect(running.subject).toMatch(/^Ta semaine/);
+      expect(running.text.indexOf('La semaine passée')).toBeLessThan(
+        running.text.indexOf('Ta série'),
+      );
+      // Every fourth week would wear the subject out
+      expect(
+        buildWeeklyRecapEmail(props({ streak: streak(16) })).subject,
+      ).toMatch(/^Ta semaine/);
+
+      // A month, two, three, half a year, then every year
+      const named = [4, 8, 12, 26, 52, 104, 16, 24, 51].filter((weeks) =>
+        /^\d/.test(
+          buildWeeklyRecapEmail(props({ streak: streak(weeks) })).subject,
+        ),
+      );
+      expect(named).toEqual([4, 8, 12, 26, 52, 104]);
+
+      const milestone = buildWeeklyRecapEmail(props({ streak: streak(12) }));
+      expect(milestone.subject).toBe('12 semaines d’affilée');
+      expect(milestone.text).toContain('un cap de plus');
+    });
+
+    it('keeps the year review first, in the subject and in the email', () => {
+      const email = buildWeeklyRecapEmail(
+        props({
+          records,
+          streak: streak(12),
+          yearReview: {
+            year: 2026,
+            sessions: 187,
+            url: 'https://app.example/dashboard/calendar?yearReview=1',
+            lastWeek: false,
+          },
+        }),
+      );
+      expect(email.subject).toMatch(/^Ton bilan 2026/);
+      expect(email.text.indexOf('Ton bilan 2026 est prêt')).toBeLessThan(
+        email.text.indexOf('Tes records de la semaine'),
+      );
+    });
+
+    it('is written in every language', () => {
+      for (const language of emailLanguageSchema.options) {
+        const email = buildWeeklyRecapEmail(
+          props({ language, records, streak: streak(12) }),
+        );
+        expect(email.subject).toContain('10 km');
+        expect(email.text).toContain('48:25');
+        expect(email.text).toContain('12 ');
+      }
+    });
+
+    it('says nothing without news', () => {
+      const email = buildWeeklyRecapEmail(
+        props({ records: { ...records, items: [] }, streak: streak(0) }),
+      );
+      expect(email.text).not.toContain('record');
+      expect(email.text).not.toContain('série');
+    });
+  });
+
   it('puts the figure of the week in the subject', () => {
     // Narrow no-break spaces and no-break spaces, as Intl writes them
     const subject = buildWeeklyRecapEmail(props()).subject.replace(

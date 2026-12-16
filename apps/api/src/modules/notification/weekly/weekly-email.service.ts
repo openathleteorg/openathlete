@@ -35,6 +35,10 @@ import {
   startOfUtcDay,
   toUtcDateKey,
 } from 'src/modules/core/helpers/training-load';
+import {
+  beatsPrevious,
+  periodBests,
+} from 'src/modules/core/services/record.service';
 import { StaffReportService } from 'src/modules/monitoring/services/staff-report.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
@@ -46,6 +50,7 @@ import {
   staffReportHasNews,
 } from '../emails/templates/lifecycle/coach-weekly.template';
 import {
+  WeeklyRecord,
   WeeklyTotals,
   buildWeeklyRecapEmail,
 } from '../emails/templates/lifecycle/weekly-recap.template';
@@ -61,8 +66,10 @@ import {
   Range,
   dueMonday,
   isStillTraining,
+  orderRecords,
   showsSupporterBar,
   supporterLine,
+  weekStreak,
   weeksAround,
 } from './weekly-window';
 
@@ -294,6 +301,8 @@ export class WeeklyEmailService {
         nextRace,
         garmin,
         yearReview,
+        records,
+        streak,
       ] = await Promise.all([
         this.totals(athleteId, weeks.past),
         this.totals(athleteId, weeks.previous),
@@ -306,6 +315,8 @@ export class WeeklyEmailService {
           now,
           timeZone,
         }),
+        this.weekRecords(athleteId, weeks.past),
+        this.streak(athleteId, monday, timeZone),
       ]);
       const config = this.listConfig();
       const link = (url: string) => campaignLink(url, KIND);
@@ -337,6 +348,20 @@ export class WeeklyEmailService {
         calendarUrl: link(`${config.appUrl}/dashboard/calendar`),
         garmin,
         supporters,
+        records: {
+          items: records.map(({ eventId, ...record }) => ({
+            ...record,
+            url:
+              eventId === null
+                ? null
+                : link(`${config.appUrl}/dashboard/activity/${eventId}`),
+          })),
+          url: link(`${config.appUrl}/dashboard/records`),
+        },
+        streak: {
+          weeks: streak,
+          url: link(`${config.appUrl}/dashboard/statistics`),
+        },
         yearReview: yearReview && {
           ...yearReview,
           // On a page of its own: /dashboard redirects and drops the query
@@ -365,6 +390,8 @@ export class WeeklyEmailService {
           supporter: isSupporter,
           supporter_bar: supporters !== null,
           year_review: yearReview !== null,
+          records: records.length,
+          streak,
           language,
         },
         { uuid: stableUuid(`lifecycle_email:${claim.lifecycleEmailId}`) },
@@ -654,6 +681,41 @@ export class WeeklyEmailService {
         Math.ceil((race.startDate.getTime() - now.getTime()) / DAY),
       ),
     };
+  }
+
+  /** Personal records beaten in the range, in the order to tell them */
+  private async weekRecords(
+    athleteId: number,
+    range: Range,
+  ): Promise<(Omit<WeeklyRecord, 'url'> & { eventId: number | null })[]> {
+    const bests = await periodBests(
+      this.prisma,
+      athleteId,
+      range.from,
+      range.to,
+    );
+    return orderRecords(bests.filter(beatsPrevious)).map(
+      ({ family, type, distance, duration, value, previous, eventId }) => ({
+        family,
+        type,
+        distance,
+        duration,
+        value,
+        previous: previous as number,
+        eventId,
+      }),
+    );
+  }
+
+  /** Weeks in a row with an activity, on the athlete's calendar */
+  private async streak(athleteId: number, monday: string, timeZone: string) {
+    const rows = await this.prisma.$queryRaw<{ week: string }[]>`
+      SELECT DISTINCT to_char(date_trunc('week',
+        e.start_date AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}), 'YYYY-MM-DD') AS week
+      FROM event e
+      WHERE e.athlete_id = ${athleteId} AND e.type = 'ACTIVITY'
+        AND e.start_date < ${startOfZonedDay(monday, timeZone)}`;
+    return weekStreak(new Set(rows.map((row) => row.week)), monday);
   }
 
   /**

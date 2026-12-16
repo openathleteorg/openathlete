@@ -341,6 +341,59 @@ describe('weekly email (PostgreSQL)', () => {
     });
   });
 
+  it('tells the records beaten in the week and the weeks in a row, on the local calendar', async () => {
+    const { athlete } = await createUser({ language: 'FR' });
+    const athleteId = athlete!.athleteId;
+    const record = (eventActivityId: number, date: Date, value: number) =>
+      prisma.record.create({
+        data: {
+          athleteId,
+          eventActivityId,
+          date,
+          type: 'SPEED',
+          distance: 10_000,
+          value,
+        },
+      });
+    // Three Mondays at 0:30 in Paris, Sunday evening in UTC: each counts
+    // for the week the athlete lived it in
+    const mondays = ['2026-11-02', '2026-11-09', '2026-11-16'].map((day) =>
+      at(`${day}T00:30:00`),
+    );
+    const [oldest, , latest] = await Promise.all(
+      mondays.map((start) => addActivity(athleteId, start)),
+    );
+    await record(oldest, mondays[0], 2990);
+    await record(latest, mondays[2], 2905);
+    // A first effort is no record: nothing stood before it
+    await prisma.record.create({
+      data: {
+        athleteId,
+        eventActivityId: latest,
+        date: mondays[2],
+        type: 'SPEED',
+        distance: 5000,
+        value: 1400,
+      },
+    });
+
+    await sendDue();
+
+    expect(sent).toHaveLength(1);
+    const { eventId } = await prisma.eventActivity.findUniqueOrThrow({
+      where: { eventActivityId: latest },
+      select: { eventId: true },
+    });
+    expect(sent[0].subject).toBe('Record battu : 10 km – 48:25');
+    expect(sent[0].text).toContain('10 km – 48:25 (avant : 49:50)');
+    expect(sent[0].text).toContain(
+      `https://app.example/dashboard/activity/${eventId}?`,
+    );
+    expect(sent[0].text).not.toContain('· 5 km');
+    expect(sent[0].text).toContain('3 semaines d’affilée');
+    expect(sent[0].text).toContain('https://app.example/dashboard/statistics?');
+  });
+
   it('stops after three weeks without activity or session', async () => {
     const quiet = await createUser();
     await addActivity(quiet.athlete!.athleteId, ago(22 * DAY));
