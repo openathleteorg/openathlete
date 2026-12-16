@@ -2516,8 +2516,6 @@
   "training_pace_interval": "Intervall",
   "training_pace_repetition": "Wiederholung",
   "insight_form_balanced": "Form bei {form}: Belastung und Fitness sind ausgeglichen.",
-  "insight_hr_profile_missing": "Die Trainingsbelastung braucht deine maximale Herzfrequenz und deinen Ruhepuls: Trag sie ein, um Fitness, Ermüdung und Form zu sehen.",
-  "insight_hr_profile_missing_action": "Eintragen",
   "insight_form_fatigue": "Form bei {form}: Die Ermüdung überwiegt, eine leichtere Woche würde helfen.",
   "insight_form_fresh": "Form bei {form}: Du hast Luft für mehr Umfang.",
   "insight_dominant_sport": "{sport} macht {share} % der Zeit in diesem Zeitraum aus.",
@@ -4529,5 +4527,16 @@
   "whats_new_coach_dashboard_body": "Eine Zeile pro Athlet mit erledigten Einheiten, Umfang, Form und dem, was dich braucht, Gruppen zum Filtern und Warnungen, wenn ein Wert eine Schwelle überschreitet.",
   "whats_new_strength_title": "Krafteinheiten, mit einem Player im Vollbild",
   "whats_new_strength_body": "Stelle Krafteinheiten aus einer Bibliothek illustrierter Übungen zusammen, mit Sätzen, Wiederholungen und Lasten. Folge ihnen Übung für Übung im Player; was du gemacht hast, wird aufgezeichnet.",
-  "athlete_calendar_of": "Kalender von {firstName} {lastName}"
+  "athlete_calendar_of": "Kalender von {firstName} {lastName}",
+  "hr_setup_suggestion": "Nach {sessions} Einheiten mit Herzfrequenz liegt deine maximale Herzfrequenz bei etwa {hrMax}. Bestätige sie, um zu sehen, wie viel du trainierst und wie frisch du bist (Belastung und Form).",
+  "hr_setup_missing": "Ergänze deine Herzfrequenzen, um zu sehen, wie viel du trainierst und wie frisch du bist (Belastung und Form).",
+  "hr_setup_max_tip": "HFmax unbekannt? Nimm den höchsten Wert, den du bei einer harten Belastung gesehen hast.",
+  "hr_setup_hint": "Du kennst deine echten Werte? Trag sie ein. 60 ist ein üblicher Ruhepuls: Deinen misst du im Liegen, direkt nach dem Aufwachen. Deine Trainingszonen ändern sich nicht.",
+  "hr_setup_max": "HFmax (bpm)",
+  "hr_setup_rest": "Ruhepuls (bpm)",
+  "hr_setup_confirm": "Bestätigen",
+  "hr_setup_saved": "Gespeichert. Deine Belastung wird berechnet: Deine Form erscheint in ein bis zwei Minuten.",
+  "hr_setup_failed": "Diese Werte konnten nicht gespeichert werden. Versuch es noch einmal.",
+  "today_form_missing_hr": "Herzfrequenz fehlt",
+  "today_form_no_sessions": "Noch keine Belastung berechnet"
 }

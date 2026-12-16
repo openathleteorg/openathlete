@@ -29,6 +29,7 @@ import {
   AnalyticsService,
   stableUuid,
 } from 'src/modules/analytics/analytics.service';
+import { hrMaxSuggestion } from 'src/modules/core/helpers/hr-max-suggestion';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import {
   garminLegacyUntil,
@@ -581,6 +582,13 @@ export class LifecycleEmailScheduler {
           ),
           this.nextRace(athleteId, now),
         ]);
+        const hasHrMax = await this.prisma.athleteMetric.findFirst({
+          where: { athleteId, type: 'HR_MAX' },
+          select: { athleteMetricId: true },
+        });
+        const proposal = hasHrMax
+          ? null
+          : await hrMaxSuggestion(this.prisma, athleteId, now);
         return buildImportDoneEmail({
           ...base,
           provider: providerName(provider?.provider ?? ''),
@@ -589,6 +597,13 @@ export class LifecycleEmailScheduler {
           lastFourWeeks: weeks,
           nextRace,
           calendarUrl,
+          heartRate: proposal?.hrMax
+            ? {
+                hrMax: proposal.hrMax,
+                sessions: proposal.sessions,
+                url: link(`${appUrl}/dashboard`),
+              }
+            : null,
         });
       }
 

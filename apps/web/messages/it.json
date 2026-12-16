@@ -2516,8 +2516,6 @@
   "training_pace_interval": "Intervalli",
   "training_pace_repetition": "Ripetute",
   "insight_form_balanced": "Forma a {form}: carico e condizione sono in equilibrio.",
-  "insight_hr_profile_missing": "Il carico di allenamento richiede la tua frequenza cardiaca massima e a riposo: aggiungile per vedere condizione, fatica e forma.",
-  "insight_hr_profile_missing_action": "Aggiungile",
   "insight_form_fatigue": "Forma a {form}: la fatica prevale, una settimana più leggera sarebbe utile.",
   "insight_form_fresh": "Forma a {form}: hai margine per aggiungere volume.",
   "insight_dominant_sport": "{sport} occupa il {share}% del tempo in questo periodo.",
@@ -4529,5 +4527,16 @@
   "whats_new_coach_dashboard_body": "Una riga per atleta con sessioni svolte, volume, forma e ciò che richiede la tua attenzione, gruppi per filtrare e avvisi quando una metrica supera una soglia.",
   "whats_new_strength_title": "Le sessioni di forza, con un player a schermo intero",
   "whats_new_strength_body": "Componi sessioni di forza da una libreria di esercizi illustrati, con serie, ripetizioni e carichi. Seguile esercizio per esercizio nel player; ciò che hai fatto viene registrato.",
-  "athlete_calendar_of": "Calendario di {firstName} {lastName}"
+  "athlete_calendar_of": "Calendario di {firstName} {lastName}",
+  "hr_setup_suggestion": "In base a {sessions} sessioni con frequenza cardiaca, la tua FC massima è intorno a {hrMax}. Confermala per vedere quanto ti alleni e quanto sei fresco (carico e forma).",
+  "hr_setup_missing": "Completa le tue frequenze cardiache per vedere quanto ti alleni e quanto sei fresco (carico e forma).",
+  "hr_setup_max_tip": "FC massima sconosciuta? Usa la più alta che hai visto in uno sforzo intenso.",
+  "hr_setup_hint": "Conosci i tuoi valori reali? Inseriscili. 60 è una FC a riposo comune: la tua si misura da sdraiato, appena sveglio. Le tue zone di allenamento non cambiano.",
+  "hr_setup_max": "FC massima (bpm)",
+  "hr_setup_rest": "FC a riposo (bpm)",
+  "hr_setup_confirm": "Conferma",
+  "hr_setup_saved": "Salvato. Il tuo carico è in calcolo: la forma arriva tra un minuto o due.",
+  "hr_setup_failed": "Non è stato possibile salvare questi valori. Riprova.",
+  "today_form_missing_hr": "FC da inserire",
+  "today_form_no_sessions": "Nessun carico calcolato per ora"
 }

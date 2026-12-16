@@ -3,6 +3,7 @@ import {
   useGetMyEventsQuery,
   useGetUpcomingCompetitionsQuery,
 } from '@/api/event';
+import { useGetLatestMetricsQuery } from '@/api/metric';
 import { useTrainingLoadMetrics } from '@/api/training-load';
 import { TrainingLoadCalculationType } from '@/api/training-load/training-load.api';
 import { useGetMeQuery } from '@/api/user';
@@ -28,6 +29,7 @@ import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { SupporterGoal } from '@/components/supporter/supporter-goal';
 import { SupporterValueCard } from '@/components/supporter/supporter-value-card';
+import { HeartRateSetup } from '@/components/training-load/heart-rate-setup';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { YearReviewButton } from '@/components/year-review/entry/year-review-button';
@@ -270,6 +272,13 @@ function TodayScreen() {
   useAppBar(appBar);
   const race = races[0];
   const form = load?.tsb;
+  // The API answers zeros to an athlete without any load: a form of 0
+  // would read "balanced" where there is nothing to read
+  const { data: latestMetrics } = useGetLatestMetricsQuery();
+  const hasHeartRates = Boolean(
+    latestMetrics?.HR_MAX && latestMetrics?.HR_REST,
+  );
+  const noLoad = load !== undefined && load.ctl === 0 && load.atl === 0;
   const formStatus = form === undefined ? undefined : getFormStatus(form);
   const weekProgress = week.duration.planned
     ? Math.min(1, week.duration.done / week.duration.planned)
@@ -312,13 +321,26 @@ function TodayScreen() {
         )}
       </Section>
 
+      <HeartRateSetup />
+
       <div className="grid grid-cols-2 gap-3">
         <Link
           to={getPath(['dashboard', 'statistics'])}
           className="rounded-2xl border bg-card p-4 active:bg-accent"
         >
           <SectionLabel>{m.today_form()}</SectionLabel>
-          {formStatus && form !== undefined ? (
+          {noLoad ? (
+            <>
+              <p className="mt-1 text-3xl font-semibold tracking-tight text-muted-foreground">
+                –
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground" data-form-empty>
+                {latestMetrics && !hasHeartRates
+                  ? m.today_form_missing_hr()
+                  : m.today_form_no_sessions()}
+              </p>
+            </>
+          ) : formStatus && form !== undefined ? (
             <>
               <p
                 className={cn(

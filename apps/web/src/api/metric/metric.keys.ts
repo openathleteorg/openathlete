@@ -10,6 +10,7 @@ export const metricKeys = {
   root: 'MetricAPI',
   getMetrics: 'MetricAPI.getMetrics',
   getLatestMetrics: 'MetricAPI.getLatestMetrics',
+  heartRateSuggestion: 'MetricAPI.heartRateSuggestion',
   getMetricHistory: 'MetricAPI.getMetricHistory',
   calculateMetric: 'MetricAPI.calculateMetric',
   createMetric: 'MetricAPI.createMetric',

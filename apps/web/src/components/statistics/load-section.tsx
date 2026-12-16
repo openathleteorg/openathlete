@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import { SPORT_TYPE, SportGroup } from '@openathlete/shared';
 
 import { TrainingLoadChart } from '../training-load';
+import { HeartRateSetup } from '../training-load/heart-rate-setup';
 import { Card, CardContent } from '../ui/card';
 import { MetricInfo } from './metric-info';
 import { MonotonyCard } from './monotony-card';
@@ -81,6 +82,7 @@ export function LoadSection({ athleteId, period, compared, sport, group }: P) {
     <StatSection id="load" title={m.statistics_section_load()}>
       {(visible) => (
         <>
+          <HeartRateSetup athleteId={athleteId} />
           <TrainingLoadChart
             athleteId={athleteId}
             period={period}

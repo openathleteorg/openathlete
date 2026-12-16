@@ -180,6 +180,7 @@ export const routes = {
   metric: {
     getMetrics: '/metric',
     getLatestMetrics: '/metric/latest',
+    heartRateSuggestion: '/metric/heart-rate-suggestion',
     getMetricHistory: (type: string) => `/metric/history/${type}`,
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
     createMetric: '/metric',

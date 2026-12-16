@@ -2516,8 +2516,6 @@
   "training_pace_interval": "Intervalle",
   "training_pace_repetition": "Répétition",
   "insight_form_balanced": "Équilibre à {form} : ta charge et ta forme s'équilibrent.",
-  "insight_hr_profile_missing": "La charge d'entraînement a besoin de ta FC max et de ta FC de repos : ajoute-les pour voir ta condition, ta fatigue et ta forme.",
-  "insight_hr_profile_missing_action": "Les ajouter",
   "insight_form_fatigue": "Équilibre à {form} : la fatigue prend le dessus, une semaine plus légère serait utile.",
   "insight_form_fresh": "Équilibre à {form} : tu as de la marge pour ajouter du volume.",
   "insight_dominant_sport": "{sport} représente {share} % du temps sur cette période.",
@@ -4529,5 +4527,16 @@
   "whats_new_coach_dashboard_body": "Une ligne par athlète avec les séances faites, le volume, la forme et ce qui vous attend, des groupes pour filtrer, et des alertes quand une métrique passe un seuil.",
   "whats_new_strength_title": "Les séances de renforcement, avec un lecteur plein écran",
   "whats_new_strength_body": "Composez des séances de renforcement à partir d'une bibliothèque d'exercices illustrés, avec séries, répétitions et charges. Suivez-les exercice par exercice dans le lecteur ; ce que vous avez fait est enregistré.",
-  "athlete_calendar_of": "Calendrier de {firstName} {lastName}"
+  "athlete_calendar_of": "Calendrier de {firstName} {lastName}",
+  "hr_setup_suggestion": "D'après {sessions} séances avec fréquence cardiaque, ta FC max est autour de {hrMax}. Confirme-la pour voir combien tu t'entraînes et ton niveau de fraîcheur (charge et forme).",
+  "hr_setup_missing": "Complète tes fréquences cardiaques pour voir combien tu t'entraînes et ton niveau de fraîcheur (charge et forme).",
+  "hr_setup_max_tip": "FC max inconnue ? Prends la plus haute que tu as vue sur un effort dur.",
+  "hr_setup_hint": "Tu connais tes vraies valeurs ? Saisis-les. 60 est une FC au repos courante : la tienne se mesure allongé, juste après le réveil. Tes zones d'entraînement ne changent pas.",
+  "hr_setup_max": "FC max (bpm)",
+  "hr_setup_rest": "FC au repos (bpm)",
+  "hr_setup_confirm": "Confirmer",
+  "hr_setup_saved": "C'est noté. Ta charge se calcule : ta forme arrive dans une minute ou deux.",
+  "hr_setup_failed": "Ces valeurs n'ont pas pu être enregistrées. Réessaie.",
+  "today_form_missing_hr": "FC à renseigner",
+  "today_form_no_sessions": "Pas encore de charge calculée"
 }

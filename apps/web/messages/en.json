@@ -2496,8 +2496,6 @@
   "training_pace_interval": "Interval",
   "training_pace_repetition": "Repetition",
   "insight_form_balanced": "Form at {form}: your load and fitness are balanced.",
-  "insight_hr_profile_missing": "Training load needs your max and resting heart rate: add them to see your fitness, fatigue and form.",
-  "insight_hr_profile_missing_action": "Add them",
   "insight_form_fatigue": "Form at {form}: fatigue is taking over, a lighter week would help.",
   "insight_form_fresh": "Form at {form}: you have room to add volume.",
   "insight_dominant_sport": "{sport} takes up {share}% of the time in this period.",
@@ -4529,5 +4527,16 @@
   "whats_new_coach_dashboard_body": "One line per athlete with sessions done, volume, form and what needs you, groups to filter by, and alerts when a metric crosses a threshold.",
   "whats_new_strength_title": "Strength sessions, with a full-screen player",
   "whats_new_strength_body": "Build strength sessions from an exercise library with drawings, sets, reps and loads. Follow them exercise by exercise in the player; what you did is recorded.",
-  "athlete_calendar_of": "Calendar of {firstName} {lastName}"
+  "athlete_calendar_of": "Calendar of {firstName} {lastName}",
+  "hr_setup_suggestion": "From {sessions} sessions with heart rate, your max heart rate is around {hrMax}. Confirm it to see how much you train and how fresh you are (load and form).",
+  "hr_setup_missing": "Complete your heart rates to see how much you train and how fresh you are (load and form).",
+  "hr_setup_max_tip": "Max unknown? Use the highest rate you have seen in a hard effort.",
+  "hr_setup_hint": "Know your real values? Type them. 60 is a usual resting heart rate: yours is measured lying down, just after waking. Your training zones are not changed.",
+  "hr_setup_max": "Max HR (bpm)",
+  "hr_setup_rest": "Resting HR (bpm)",
+  "hr_setup_confirm": "Confirm",
+  "hr_setup_saved": "Saved. Your load is being calculated: your form shows up in a minute or two.",
+  "hr_setup_failed": "These values could not be saved. Try again.",
+  "today_form_missing_hr": "Heart rate to set",
+  "today_form_no_sessions": "No load calculated yet"
 }

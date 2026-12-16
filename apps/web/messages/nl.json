@@ -2516,8 +2516,6 @@
   "training_pace_interval": "Interval",
   "training_pace_repetition": "Herhaling",
   "insight_form_balanced": "Vorm op {form}: je belasting en fitheid zijn in balans.",
-  "insight_hr_profile_missing": "Trainingsbelasting heeft je maximale hartslag en rusthartslag nodig: voeg ze toe om je fitheid, vermoeidheid en vorm te zien.",
-  "insight_hr_profile_missing_action": "Toevoegen",
   "insight_form_fatigue": "Vorm op {form}: de vermoeidheid krijgt de overhand, een lichtere week zou helpen.",
   "insight_form_fresh": "Vorm op {form}: je hebt ruimte om volume toe te voegen.",
   "insight_dominant_sport": "{sport} neemt {share}% van de tijd in deze periode in.",
@@ -4529,5 +4527,16 @@
   "whats_new_coach_dashboard_body": "Eén regel per atleet met gedane trainingen, volume, vorm en wat jouw aandacht vraagt, groepen om te filteren en meldingen wanneer een waarde een drempel passeert.",
   "whats_new_strength_title": "Krachttrainingen, met een speler op volledig scherm",
   "whats_new_strength_body": "Stel krachttrainingen samen uit een bibliotheek met getekende oefeningen, met sets, herhalingen en gewichten. Volg ze oefening per oefening in de speler; wat je deed wordt vastgelegd.",
-  "athlete_calendar_of": "Agenda van {firstName} {lastName}"
+  "athlete_calendar_of": "Agenda van {firstName} {lastName}",
+  "hr_setup_suggestion": "Volgens {sessions} trainingen met hartslag ligt je maximale hartslag rond {hrMax}. Bevestig die om te zien hoeveel je traint en hoe fris je bent (belasting en vorm).",
+  "hr_setup_missing": "Vul je hartslagen aan om te zien hoeveel je traint en hoe fris je bent (belasting en vorm).",
+  "hr_setup_max_tip": "Maximale hartslag onbekend? Neem de hoogste die je bij een zware inspanning hebt gezien.",
+  "hr_setup_hint": "Ken je je echte waarden? Vul ze in. 60 is een gebruikelijke rusthartslag: die van jou meet je liggend, net na het wakker worden. Je trainingszones veranderen niet.",
+  "hr_setup_max": "Max. hartslag (bpm)",
+  "hr_setup_rest": "Rusthartslag (bpm)",
+  "hr_setup_confirm": "Bevestigen",
+  "hr_setup_saved": "Opgeslagen. Je belasting wordt berekend: je vorm verschijnt binnen een minuut of twee.",
+  "hr_setup_failed": "Deze waarden konden niet worden opgeslagen. Probeer het opnieuw.",
+  "today_form_missing_hr": "Hartslag invullen",
+  "today_form_no_sessions": "Nog geen belasting berekend"
 }

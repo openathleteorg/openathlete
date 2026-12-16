@@ -2496,8 +2496,6 @@
   "training_pace_interval": "インターバル",
   "training_pace_repetition": "レペティション",
   "insight_form_balanced": "フォームは {form}：負荷とフィットネスのバランスが取れています。",
-  "insight_hr_profile_missing": "トレーニング負荷の算出には、最大心拍数と安静時心拍数が必要です。追加すると、フィットネス、疲労、フォームを確認できます。",
-  "insight_hr_profile_missing_action": "追加する",
   "insight_form_fatigue": "フォームは {form}：疲労がたまってきています。軽めの週にすると効果的です。",
   "insight_form_fresh": "フォームは {form}：ボリュームを増やす余地があります。",
   "insight_dominant_sport": "この期間の時間の {share}% は {sport} が占めています。",
@@ -4529,5 +4527,16 @@
   "whats_new_coach_dashboard_body": "アスリートごとに1行で、実施したセッション、ボリューム、フォーム、対応が必要なことを表示。グループでの絞り込みや、指標が閾値を超えたときのアラートも。",
   "whats_new_strength_title": "筋力セッションと全画面プレーヤー",
   "whats_new_strength_body": "イラスト付きのエクササイズライブラリから、セット数、回数、負荷を指定して筋力セッションを作成できます。プレーヤーでエクササイズごとに進め、実施した内容が記録されます。",
-  "athlete_calendar_of": "{firstName} {lastName}のカレンダー"
+  "athlete_calendar_of": "{firstName} {lastName}のカレンダー",
+  "hr_setup_suggestion": "心拍数つきの{sessions}回のセッションから、最大心拍数は約{hrMax}と推定されます。確認すると、トレーニング量と回復の度合い(負荷とフォーム)が表示されます。",
+  "hr_setup_missing": "心拍数を入力すると、トレーニング量と回復の度合い(負荷とフォーム)が表示されます。",
+  "hr_setup_max_tip": "最大心拍数がわからない場合は、きつい運動中に見た最も高い値を入力してください。",
+  "hr_setup_hint": "実際の値をご存じなら入力してください。60は一般的な安静時心拍数です。ご自身の値は、起床直後に横になった状態で測ります。トレーニングゾーンは変更されません。",
+  "hr_setup_max": "最大心拍数 (bpm)",
+  "hr_setup_rest": "安静時心拍数 (bpm)",
+  "hr_setup_confirm": "確認する",
+  "hr_setup_saved": "保存しました。負荷を計算中です。1〜2分でフォームが表示されます。",
+  "hr_setup_failed": "値を保存できませんでした。もう一度お試しください。",
+  "today_form_missing_hr": "心拍数が未設定",
+  "today_form_no_sessions": "負荷はまだ計算されていません"
 }
