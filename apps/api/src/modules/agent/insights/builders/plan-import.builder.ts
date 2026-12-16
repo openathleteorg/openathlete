@@ -20,6 +20,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
   buildWorkoutTargetsInstructions,
+  defaultOutputLanguageInstruction,
   resolveSessionAthleteId,
   toCreateWorkout,
   withRetry,
@@ -54,6 +55,10 @@ interface PlanInput {
   image?: string;
   startDate: string;
   timeZone?: string;
+  locale?: Extract<
+    RequestAiInsightDto,
+    { kind: AiInsightKind.PLAN_IMPORT }
+  >['locale'];
 }
 
 const WEEKDAYS = [
@@ -101,8 +106,8 @@ export class PlanImportBuilder implements InsightBuilder {
 
   input(dto: RequestAiInsightDto): Prisma.InputJsonValue {
     if (dto.kind !== AiInsightKind.PLAN_IMPORT) return {};
-    const { text, image, startDate, timeZone } = dto;
-    return { text, image, startDate, timeZone } satisfies PlanInput;
+    const { text, image, startDate, timeZone, locale } = dto;
+    return { text, image, startDate, timeZone, locale } satisfies PlanInput;
   }
 
   async generate({ insight, user, model }: InsightRun) {
@@ -121,6 +126,7 @@ export class PlanImportBuilder implements InsightBuilder {
       WEEKDAYS[new Date(`${input.startDate}T00:00:00Z`).getUTCDay()];
 
     const text = `Transcribe the training plan below into sessions.
+${defaultOutputLanguageInstruction(input.locale)}
 
 START DATE: ${input.startDate}, a ${weekday} (dayOffset 0).
 

@@ -70,6 +70,12 @@ export class AIFeaturesController {
           minLength: 1,
           maxLength: 500,
         },
+        locale: {
+          type: 'string',
+          description:
+            'The interface locale used as the default language of the session',
+          example: 'es',
+        },
         date: {
           type: 'string',
           format: 'date',
@@ -264,6 +270,7 @@ export class AIFeaturesController {
         dto.prompt,
         athleteId,
         user.userId,
+        dto.locale,
       );
 
     const { startDate, endDate } = generatedEventWindow(

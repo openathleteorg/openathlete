@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { AiTask } from '@openathlete/shared';
+import { AiTask, type GenerateEventDto } from '@openathlete/shared';
 
 import { eventGenerationAgent } from 'src/mastra/agents';
 import { AiModelResolverService, AiService } from 'src/modules/ai';
@@ -14,6 +14,7 @@ import {
   buildZonesContext,
   convertWorkoutPaceTargetsToMs,
   createZoneIdMap,
+  defaultOutputLanguageInstruction,
   fetchAthleteMetrics,
   fetchAthleteZones,
   formatZonesByType,
@@ -107,6 +108,7 @@ ${profileContext ? `\nTRAINING PROFILE (told by the athlete):\n${profileContext}
     prompt: string,
     athleteId: number,
     userId: number,
+    locale?: GenerateEventDto['locale'],
   ): Promise<GeneratedTrainingSession> {
     const context = await this.athleteContext(athleteId, userId);
 
@@ -117,7 +119,7 @@ Generate a training event based on this request: ${prompt}
 ${context.text}
 
 CRITICAL REQUIREMENTS:
-- Return a complete training event with workout structure
+${defaultOutputLanguageInstruction(locale)}- Return a complete training event with workout structure
 - For intervals (e.g., "10x 30s/30s"), create ONE REPEAT step with repeatBlock
 - Use proper step types: WARMUP, STEADY, INTERVAL_ACTIVE, INTERVAL_REST, COOLDOWN, REPEAT
 - Return session content only; the server assigns startDate and endDate from the calendar day
