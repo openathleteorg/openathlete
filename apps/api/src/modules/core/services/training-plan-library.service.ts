@@ -419,10 +419,14 @@ export class TrainingPlanLibraryService {
       );
       if (resumed) return resumed;
     }
-    const athlete = await this.prisma.athlete.findUniqueOrThrow({
+    const athlete = await this.prisma.athlete.findUnique({
       where: { athleteId: target.athleteId },
       select: { user: { select: { timeZone: true } } },
     });
+    // Deleted since the job was queued: a refusal of its own, which the job
+    // records for this athlete, rather than a Prisma "record not found"
+    // that could as well come from anywhere below
+    if (!athlete) throw new NotFoundException('Athlete not found');
     const timeZone = validTimeZone(athlete.user.timeZone);
     const { range, sessions, anchor } = await this.layOut(
       plan,
@@ -552,7 +556,7 @@ export class TrainingPlanLibraryService {
     // Old sessions go once the plan is saved: a failure keeps both rather
     // than neither
     for (const conflict of conflicts) {
-      await this.eventService.removeEvent(conflict.eventId, { notify: false });
+      await this.removeIfThere(conflict.eventId);
     }
     await this.afterSessionsChanged(athleteId, created.eventIds);
 
@@ -562,6 +566,23 @@ export class TrainingPlanLibraryService {
       sessions: created.eventIds.length,
       replaced: conflicts.length,
     };
+  }
+
+  /**
+   * Removes a session the plan replaces or takes back. The sessions were
+   * read before the plan was written: one the athlete deleted meanwhile is
+   * already what was wanted, not a failure that would leave the others in
+   * place and skip the watch export and the load estimate.
+   */
+  private async removeIfThere(eventId: number): Promise<void> {
+    try {
+      await this.eventService.removeEvent(eventId, { notify: false });
+    } catch (error) {
+      const gone =
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025';
+      if (!gone) throw error;
+    }
   }
 
   /**
@@ -608,7 +629,7 @@ export class TrainingPlanLibraryService {
           })
         : [];
     for (const conflict of conflicts) {
-      await this.eventService.removeEvent(conflict.eventId, { notify: false });
+      await this.removeIfThere(conflict.eventId);
     }
     const eventIds = existing.sessions.map((session) => session.eventId);
     await this.afterSessionsChanged(athleteId, eventIds);
@@ -839,7 +860,7 @@ export class TrainingPlanLibraryService {
       select: { eventId: true },
     });
     for (const { eventId } of toRemove) {
-      await this.eventService.removeEvent(eventId, { notify: false });
+      await this.removeIfThere(eventId);
     }
 
     const kept = await this.prisma.event.count({ where: { trainingPlanId } });

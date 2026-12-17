@@ -343,6 +343,48 @@ describe('training plan library (PostgreSQL)', () => {
     ).not.toBeNull();
   });
 
+  it('goes on when a session to replace was deleted meanwhile', async () => {
+    const template = await newTemplate();
+    const run = (day: string) =>
+      prisma.event.create({
+        data: {
+          athleteId: DELETED_ATHLETE_ID,
+          type: 'TRAINING',
+          name: 'Old run',
+          startDate: new Date(`${Y}-03-${day}T08:00:00Z`),
+          endDate: new Date(`${Y}-03-${day}T09:00:00Z`),
+          training: { create: { sport: 'RUNNING' } },
+        },
+      });
+    const [first, second] = [await run('05'), await run('06')];
+
+    // The athlete deletes the first one once the plan is written, just
+    // before the plan comes to remove it
+    const removeEvent = events.removeEvent.bind(events);
+    const removed = jest
+      .spyOn(events, 'removeEvent')
+      .mockImplementation(async (eventId, options) => {
+        if (eventId === first.eventId) {
+          await prisma.eventTraining.deleteMany({ where: { eventId } });
+          await prisma.event.delete({ where: { eventId } });
+        }
+        return removeEvent(eventId, options);
+      });
+
+    const replaced = await apply(template.trainingPlanTemplateId, {
+      targets: [{ athleteId: DELETED_ATHLETE_ID, date: `${Y}-03-04` }],
+      conflictMode: TRAINING_PLAN_CONFLICT_MODE.REPLACE,
+    }).finally(() => removed.mockRestore());
+
+    // The plan is whole, and the other old run went too
+    expect(await sessionsOf(replaced.trainingPlanId)).toHaveLength(3);
+    expect(
+      await prisma.event.findUnique({ where: { eventId: second.eventId } }),
+    ).toBeNull();
+    // Both old runs count as replaced, whoever deleted the first
+    expect(replaced.replaced).toBe(2);
+  });
+
   /** Today is this instant: only Date, so Prisma's timers keep running */
   const today = (instant: string) =>
     jest.useFakeTimers({

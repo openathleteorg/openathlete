@@ -90,10 +90,7 @@ describe('TrainingPlanApplyProcessor', () => {
   it('records an athlete deleted since queueing and goes on', async () => {
     applyToAthlete.mockImplementation(async (_plan, target) => {
       if (target.athleteId === 2) {
-        throw new Prisma.PrismaClientKnownRequestError('No record found', {
-          code: 'P2025',
-          clientVersion: 'test',
-        });
+        throw new NotFoundException('Athlete not found');
       }
       return result(target.athleteId);
     });
@@ -104,9 +101,30 @@ describe('TrainingPlanApplyProcessor', () => {
     );
 
     expect(output.failures).toEqual([
-      { athleteId: 2, error: 'No record found' },
+      { athleteId: 2, error: 'Athlete not found' },
     ]);
     expect(output.results.map((entry) => entry.athleteId)).toEqual([1, 3]);
+  });
+
+  it('retries on a record gone missing, instead of blaming the athlete', async () => {
+    // A row deleted under the service is no refusal: the plan may be saved
+    // already, and the retry finishes it
+    applyToAthlete.mockImplementation(async (_plan, target) => {
+      if (target.athleteId === 2) {
+        throw new Prisma.PrismaClientKnownRequestError('No record found', {
+          code: 'P2025',
+          clientVersion: 'test',
+        });
+      }
+      return result(target.athleteId);
+    });
+    const job = jobOf({});
+
+    await expect(
+      processor.process(job as unknown as Job<TrainingPlanApplyJobData>),
+    ).rejects.toMatchObject({ code: 'P2025' });
+    expect(job.data.results.map((entry) => entry.athleteId)).toEqual([1]);
+    expect(job.data.failures).toEqual([]);
   });
 
   it('lets other errors fail the job, keeping who is done for the retry', async () => {
