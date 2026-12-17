@@ -4,8 +4,9 @@ import { getDateLocale } from '@/utils/locales';
 import { cn } from '@/utils/shadcn';
 import { Plus } from 'lucide-react';
 
-import { Event } from '@openathlete/shared';
+import { CalendarWeatherDay, Event } from '@openathlete/shared';
 
+import { CalendarWeatherLine } from './calendar-day-weather';
 import { CalendarEvent } from './calendar-event';
 import { CycleDaySegment } from './utils/cycle-day-layout';
 
@@ -13,6 +14,8 @@ interface P {
   day: Date;
   events: Event[];
   cycleSegments?: CycleDaySegment[];
+  /** The day's forecast, when the place has one for it */
+  weather?: CalendarWeatherDay;
   isToday: boolean;
   isSelected: boolean;
   onPlan?: (day: Date) => void;
@@ -22,6 +25,7 @@ export function CalendarMobileDay({
   day,
   events,
   cycleSegments = [],
+  weather,
   isToday,
   isSelected,
   onPlan,
@@ -50,6 +54,8 @@ export function CalendarMobileDay({
         </span>
       </div>
       <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-2">
+        {/* Above the sessions, where the grids put it under the number */}
+        <CalendarWeatherLine day={weather} />
         {cycleSegments.map((segment, index) => (
           <div
             key={`${segment.cycle.cycleId}-${index}`}
