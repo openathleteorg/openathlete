@@ -223,6 +223,14 @@ model EventActivity {
   kilojoules             Float?
   /// Rate of Perceived Exertion (0.0-1.0 scale)
   rpe                    Float?
+  /// Energy intake in kcal — Garmin FIT session field 177
+  caloriesConsumed       Float?             @map("calories_consumed")
+  /// Sweat loss in ml — Garmin FIT session field 178
+  sweatLostMl            Float?             @map("sweat_lost_ml")
+  /// Fluid intake in ml — Garmin FIT session field 179
+  fluidsIngestedMl       Float?             @map("fluids_ingested_ml")
+  /// Resting energy expenditure in kcal — Garmin FIT session field 196
+  restingCalories        Float?             @map("resting_calories")
   /// External ID from the provider (for deduplication and webhook matching)
   externalId             String             @map("external_id")
   /// Sport type
