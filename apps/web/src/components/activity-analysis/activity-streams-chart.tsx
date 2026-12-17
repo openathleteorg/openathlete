@@ -41,6 +41,11 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   altitude: '#10b981',
   cadence: '#ec4899',
   temperature: '#f97316',
+  verticalOscillation: '#6366f1',
+  verticalRatio: '#14b8a6',
+  stepLength: '#a855f7',
+  respiration: '#0ea5e9',
+  stanceTime: '#84cc16',
 };
 
 // A drag shorter than this share of the view is a tap, not a selection
@@ -160,6 +165,16 @@ export function ActivityStreamsChart({
         return `${Math.round(value)} ${cadenceFactor(sport) === 2 ? m.ppm() : m.rpm()}`;
       case 'temperature':
         return units.formatTemp(value);
+      case 'verticalOscillation':
+        return `${value.toFixed(0)} mm`;
+      case 'verticalRatio':
+        return `${value.toFixed(1)} %`;
+      case 'stepLength':
+        return `${(value / 1000).toFixed(2)} m`;
+      case 'respiration':
+        return `${value.toFixed(0)} /min`;
+      case 'stanceTime':
+        return `${Math.round(value)} ms`;
     }
   };
 
@@ -179,6 +194,16 @@ export function ActivityStreamsChart({
         return m.cadence();
       case 'temperature':
         return m.temperature();
+      case 'verticalOscillation':
+        return m.vertical_oscillation();
+      case 'verticalRatio':
+        return m.vertical_ratio();
+      case 'stepLength':
+        return m.step_length();
+      case 'respiration':
+        return m.respiration();
+      case 'stanceTime':
+        return m.ground_contact_time();
     }
   };
 
