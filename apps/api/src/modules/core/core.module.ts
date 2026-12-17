@@ -28,6 +28,7 @@ import { SleepNightController } from './controllers/sleep-night.controller';
 import { StatisticsController } from './controllers/statistics.controller';
 import { TrainingLoadController } from './controllers/training-load.controller';
 import { TrainingZoneController } from './controllers/training-zone.controller';
+import { WeatherController } from './controllers/weather.controller';
 import { YearReviewController } from './controllers/year-review.controller';
 import { ActivityFileParserService } from './helpers/activity-file-parser.service';
 import {
@@ -45,6 +46,8 @@ import { AthleteCalendarExportService } from './services/athlete-calendar-export
 import { AthleteSettingsService } from './services/athlete-settings.service';
 import { AthleteService } from './services/athlete.service';
 import { CalendarFeedService } from './services/calendar-feed.service';
+import { CalendarWeatherScheduler } from './services/calendar-weather.scheduler';
+import { CalendarWeatherService } from './services/calendar-weather.service';
 import { CoachGettingStartedService } from './services/coach-getting-started.service';
 import { CoachNoteService } from './services/coach-note.service';
 import { CoachService } from './services/coach.service';
@@ -118,6 +121,7 @@ import { YearReviewService } from './services/year-review.service';
     TrainingLoadController,
     CycleController,
     ManualFitImportController,
+    WeatherController,
   ],
   providers: [
     LabTeaserService,
@@ -151,6 +155,8 @@ import { YearReviewService } from './services/year-review.service';
     TrainingPlanService,
     CycleService,
     WeatherService,
+    CalendarWeatherService,
+    CalendarWeatherScheduler,
     ActivityFeedbackService,
     CalendarFeedService,
     EventBulkService,
