@@ -154,6 +154,10 @@ export interface SupporterStripePrice {
   amountCents: number;
 }
 
+/** Payment methods the Stripe Dashboard offers and a subscription leaves out */
+export const EXCLUDED_PAYMENT_METHODS: Stripe.Checkout.SessionCreateParams.ExcludedPaymentMethodType[] =
+  ['paypal', 'klarna', 'amazon_pay', 'revolut_pay'];
+
 @Injectable()
 export class StripeService implements OnApplicationBootstrap {
   private readonly logger = new Logger(StripeService.name);
@@ -346,8 +350,10 @@ export class StripeService implements OnApplicationBootstrap {
     const common = {
       customer: customerId,
       // PayPal is off: it renews only with Reference Transactions, never
-      // granted, and the PayPal account was restricted on 2026-12-15
-      excluded_payment_method_types: ['paypal'],
+      // granted, and the PayPal account was restricted on 2026-12-15.
+      // Klarna, Amazon Pay and Revolut Pay crowded the page of a
+      // subscription whose first days are free: card, wallets and SEPA stay
+      excluded_payment_method_types: EXCLUDED_PAYMENT_METHODS,
       line_items: [{ price, quantity: 1 }],
       allow_promotion_codes: true,
       automatic_tax: { enabled: true },
