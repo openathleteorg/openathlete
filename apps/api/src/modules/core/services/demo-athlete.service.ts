@@ -653,8 +653,10 @@ export class DemoAthleteService {
         );
         const minutes = Math.round(shape.minutes * LOAD[week]);
         const planned = minutes * 60;
-        // About one session in nine is missed, never two in a row
-        const done = start < now && n % 9 !== 5;
+        // About one session in nine is missed, never two in a row. Done
+        // means finished: a session still under way would end in the future
+        const done =
+          start.getTime() + planned * 1000 * 1.1 < now.getTime() && n % 9 !== 5;
         let relatedActivityId: number | null = null;
         if (done) {
           const movingTime = Math.round(planned * wobble(n, 0.06));

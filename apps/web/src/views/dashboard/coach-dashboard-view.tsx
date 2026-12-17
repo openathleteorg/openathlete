@@ -40,6 +40,7 @@ import {
   CoachChecklist,
   CoachStartCards,
 } from '@/components/coach/coach-getting-started';
+import { CoachRosterLine } from '@/components/coach/coach-roster-line';
 import { CoachLimitNotice } from '@/components/coach/coach-trial';
 import {
   AddDemoAthlete,
@@ -134,6 +135,24 @@ const name = (row: Row) =>
 
 const athletePath = (page: 'calendar' | 'metrics' | 'notes', row: Row) =>
   `${getPath(['dashboard', page])}/${row.athleteId}`;
+
+/** An athlete who just joined: say so, and where a coach starts with them */
+function NewAthleteBadge({ row }: { row: Row }) {
+  return row.isNew ? (
+    <Badge data-new-athlete>{m.coach_new_athlete_badge()}</Badge>
+  ) : null;
+}
+
+function FirstSessionLink({ row }: { row: Row }) {
+  return row.isNew ? (
+    <Link
+      to={athletePath('calendar', row)}
+      className="text-xs font-medium text-primary underline-offset-2 hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
+    >
+      {m.coach_new_athlete_plan()}
+    </Link>
+  ) : null;
+}
 
 function Actions({ row }: { row: Row }) {
   return (
@@ -461,18 +480,18 @@ export function CoachDashboardView() {
   const [period, setPeriod] = useState<PeriodType>('week');
   const { start, end } = getPeriodDates(period);
   const [comparePrevious, setComparePrevious] = useState(false);
-  const columnsTool = useFeature(Feature.COACH_COLUMNS);
-  const compareTool = useFeature(Feature.COACH_COMPARE);
+  const columnsFeature = useFeature(Feature.COACH_COLUMNS);
+  const compareFeature = useFeature(Feature.COACH_COMPARE);
   const readinessTool = useFeature(Feature.COACH_READINESS);
   const customTool = useFeature(Feature.CUSTOM_METRICS);
-  const bulkTool = useFeature(Feature.COACH_BULK_MEASURES);
-  const reportTool = useFeature(Feature.COACH_READINESS);
+  const bulkFeature = useFeature(Feature.COACH_BULK_MEASURES);
+  const reportFeature = useFeature(Feature.COACH_READINESS);
   const paywall = useFeaturePaywall();
   const { data, isLoading } = useCoachDashboardQuery(
     start,
     end,
     undefined,
-    comparePrevious && compareTool.available,
+    comparePrevious && compareFeature.available,
   );
   const { settings, updateSettings } = useCoachDashboardSettings();
   // Kept in the order of the full list, whatever the order of the clicks
@@ -531,6 +550,17 @@ export function CoachDashboardView() {
     (option) => option.value === groupFilter,
   );
   const allRows = data?.athletes ?? [];
+  const noRealAthlete = allRows.every((row) => row.demo);
+  // Before a first real athlete a lock sells nothing: the group tools stay
+  // out of sight. Not the readiness column, open on the demo athlete.
+  const quiet = (tool: typeof columnsFeature) =>
+    noRealAthlete && tool.locked
+      ? { ...tool, locked: false, hidden: true }
+      : tool;
+  const columnsTool = quiet(columnsFeature);
+  const compareTool = quiet(compareFeature);
+  const bulkTool = quiet(bulkFeature);
+  const reportTool = quiet(reportFeature);
   const badges = useSupporterBadges(
     allRows.flatMap((row) => (row.userId ? [row.userId] : [])),
   );
@@ -562,12 +592,29 @@ export function CoachDashboardView() {
     enabled: !isLoading,
   });
   // Stays until every step is done, then leaves for good
+  const demoRow = allRows.find((row) => row.demo);
   const checklist = steps && !gettingStartedDone(steps) && (
     <CoachChecklist
       steps={steps}
       currentTool={currentTool}
       firstAthleteId={allRows.find((row) => !row.demo)?.athleteId}
+      demoAthlete={
+        demoRow && {
+          athleteId: demoRow.athleteId,
+          name: demoRow.firstName ?? m.coach_demo_badge(),
+        }
+      }
       onInvite={startDialogs.openInvite}
+    />
+  );
+
+  // Once the first invitation left, the choice is made: the checklist alone
+  // says what comes next
+  const startCards = !stepsLoading && !steps?.invited && (
+    <CoachStartCards
+      currentTool={currentTool}
+      onInvite={startDialogs.openInvite}
+      onHelp={startDialogs.openHelp}
     />
   );
 
@@ -579,6 +626,7 @@ export function CoachDashboardView() {
         <div>
           <PageTitle>{m.coach_dashboard()}</PageTitle>
           <p className="text-muted-foreground">{m.coach_dashboard_title()}</p>
+          <CoachRosterLine />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {groupOptions.length > 0 && (
@@ -821,22 +869,14 @@ export function CoachDashboardView() {
       ) : allRows.length === 0 ? (
         // Nobody to watch yet: "nothing to report" would say everyone trained
         <div className="flex flex-col gap-6">
-          {/* Once the first invitation left, the choice is made: the
-              checklist alone says what comes next */}
-          {!stepsLoading && !steps?.invited && (
-            <CoachStartCards
-              currentTool={currentTool}
-              onInvite={startDialogs.openInvite}
-              onHelp={startDialogs.openHelp}
-            />
-          )}
+          {startCards}
           {checklist}
-          <div className="-mt-2">
-            <AddDemoAthlete link />
-          </div>
+          <AddDemoAthlete />
         </div>
       ) : (
         <>
+          {/* The demo athlete is no reason to stop inviting the real ones */}
+          {noRealAthlete && startCards}
           {checklist}
           {groupOptions.length > 0 && (
             <GroupTiles
@@ -911,10 +951,12 @@ export function CoachDashboardView() {
                           show={!!row.userId && badges.has(row.userId)}
                         />
                         {row.demo && <DemoBadge />}
+                        <NewAthleteBadge row={row} />
                       </div>
                       <div className="text-xs text-muted-foreground truncate">
                         {row.email}
                       </div>
+                      <FirstSessionLink row={row} />
                     </td>
                     {columns.map((column) => (
                       <td key={column} className="px-2 py-3">
@@ -947,8 +989,10 @@ export function CoachDashboardView() {
                           show={!!row.userId && badges.has(row.userId)}
                         />
                         {row.demo && <DemoBadge />}
+                        <NewAthleteBadge row={row} />
                       </div>
                       <LastActivity row={row} />
+                      <FirstSessionLink row={row} />
                       {columns.includes('readiness') &&
                         !('locked' in row.readiness) && (
                           <ReadinessCell row={row} />

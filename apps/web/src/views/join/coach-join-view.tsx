@@ -11,9 +11,11 @@ import {
 } from '@/hooks/use-pending-coach-join';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
+import { AnalyticsEvent } from '@/utils/analytics-events';
 import { rememberCoachJoinToken } from '@/utils/coach-join';
 import { isAxiosError } from 'axios';
 import { Check } from 'lucide-react';
+import { usePostHog } from 'posthog-js/react';
 import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -110,11 +112,19 @@ function ConfirmJoin({ token }: { token: string }) {
 /** Signed out: who invites, and the way to an account */
 function Invitation({ token }: { token: string }) {
   const { data, isLoading, isError } = useCoachJoinLinkInfoQuery(token);
+  const posthog = usePostHog();
 
   // Kept through sign-up or login, then spent by the dashboard
   useEffect(() => {
     if (data) rememberCoachJoinToken(token);
   }, [data, token]);
+
+  // A valid link shown to somebody without a session: the top of the
+  // athlete's side of the funnel
+  const valid = !!data;
+  useEffect(() => {
+    if (valid) posthog?.capture(AnalyticsEvent.join_page_viewed);
+  }, [valid, posthog]);
 
   if (isLoading) return <LoadingScreen />;
   if (isError || !data) return <InvalidLink />;

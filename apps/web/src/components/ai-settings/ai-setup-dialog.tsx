@@ -45,9 +45,11 @@ export function AiSetupDialog({
   const canSubscribe =
     Boolean(access?.upgradeUnlocksHosted) && purchaseChannel() !== null;
 
-  // The Coach plans include the AI too, and are sold on the web only
+  // The Coach plans include the AI too, and are sold on the web only: a
+  // coach is shown them first, their own key second
   const coachPlans =
     useSpaceContext().space === 'COACH' && purchaseChannel() === 'stripe';
+  const sellsCoach = coachPlans && canSubscribe;
 
   if (needsAiDataSharingConsent(access, transcription)) {
     return (
@@ -73,18 +75,24 @@ export function AiSetupDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{m.ai_setup_title()}</DialogTitle>
-            <DialogDescription>{m.ai_setup_description()}</DialogDescription>
+            <DialogTitle>
+              {sellsCoach ? m.ai_setup_title_coach() : m.ai_setup_title()}
+            </DialogTitle>
+            <DialogDescription>
+              {sellsCoach ? m.ai_setup_or_coach() : m.ai_setup_description()}
+            </DialogDescription>
           </DialogHeader>
-          {canSubscribe && (
+          {canSubscribe && !sellsCoach && (
             <p className="text-sm text-muted-foreground">
-              {coachPlans ? m.ai_setup_or_coach() : m.ai_setup_or_subscribe()}
+              {m.ai_setup_or_subscribe()}
             </p>
           )}
           <DialogFooter className="gap-2">
             {canSubscribe && (
               <Button
-                variant="outline"
+                variant={sellsCoach ? 'default' : 'outline'}
+                className={sellsCoach ? 'sm:order-last' : undefined}
+                data-ai-setup-plans
                 onClick={() => {
                   onOpenChange(false);
                   setPlansOpen(true);
@@ -94,12 +102,13 @@ export function AiSetupDialog({
               </Button>
             )}
             <Button
+              variant={sellsCoach ? 'outline' : 'default'}
               onClick={() => {
                 onOpenChange(false);
                 navigate(`${getPath(['dashboard', 'settings'])}?tab=ai`);
               }}
             >
-              {m.ai_setup_open_settings()}
+              {sellsCoach ? m.ai_setup_own_key() : m.ai_setup_open_settings()}
             </Button>
           </DialogFooter>
         </DialogContent>

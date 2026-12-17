@@ -241,7 +241,11 @@ export function AthletesTab() {
         description={m.join_link_description()}
       >
         <SettingsPanel padded className="divide-y-0">
-          <CoachJoinLinkCard framed={false} withHeader={false} />
+          <CoachJoinLinkCard
+            framed={false}
+            withHeader={false}
+            source="settings"
+          />
         </SettingsPanel>
       </SettingsSection>
       <SentInvitationsSection

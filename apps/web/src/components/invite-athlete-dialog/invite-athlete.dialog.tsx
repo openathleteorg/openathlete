@@ -214,7 +214,7 @@ export function InviteAthleteDialog({
             <div className="flex min-w-0 flex-col gap-4">
               {withJoinLink && (
                 <>
-                  <CoachJoinLinkCard />
+                  <CoachJoinLinkCard source="dialog" />
                   <div
                     className="flex items-center gap-3 text-xs text-muted-foreground uppercase"
                     aria-hidden="true"

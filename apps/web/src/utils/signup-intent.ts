@@ -3,7 +3,7 @@
  * first page of the visit), kept for the tab until the onboarding uses it.
  */
 const STORAGE_KEY = 'openathlete-signup-intent';
-const INTENTS = ['migration-help'] as const;
+const INTENTS = ['migration-help', 'coach'] as const;
 export type SignupIntent = (typeof INTENTS)[number];
 
 export function captureSignupIntent(search = window.location.search) {

@@ -27,6 +27,8 @@ const INACTIVE_AFTER_DAYS = 7;
 /** Pain reported this recently, and not resolved, is still worth a look */
 const PAIN_WITHIN_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long an athlete who joined shows as new to their coach */
+const NEW_ATHLETE_MS = 2 * DAY_MS;
 /** Daily metrics older than this are not shown, nor alerted on */
 const METRIC_RECENT_DAYS = 7;
 
@@ -233,7 +235,7 @@ export class CoachService {
         },
         coachAthletes: {
           where: { userId: user.userId },
-          select: { connectRemindedAt: true },
+          select: { connectRemindedAt: true, createdAt: true },
         },
       },
     });
@@ -459,6 +461,11 @@ export class CoachService {
           // A demo athlete's address is a placeholder no one reads
           email: a.user.demoOwnerId ? null : a.user.email,
           demo: a.user.demoOwnerId !== null,
+          isNew:
+            a.user.demoOwnerId === null &&
+            a.coachAthletes.some(
+              (link) => Date.now() - link.createdAt.getTime() < NEW_ATHLETE_MS,
+            ),
           start: start.toISOString(),
           end: end.toISOString(),
           plannedSessions: own.plannedSessions,

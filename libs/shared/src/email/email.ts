@@ -71,6 +71,7 @@ const emailSubjects: {
   'coach-invitation-new': Record<EmailLanguage, string>;
   'coach-invitation-existing': Record<EmailLanguage, string>;
   'athlete-waiting': Record<EmailLanguage, string>;
+  'athlete-joined': Record<EmailLanguage, string>;
   'connect-nudge': Record<EmailLanguage, string>;
   'signup-notification': Record<EmailLanguage, string>;
   'club-invitation': Record<EmailLanguage, string>;
@@ -241,6 +242,16 @@ const emailSubjects: {
     PL: 'Zawodnik czeka, aby do Ciebie dołączyć',
     NL: 'Een atleet wacht om zich bij je aan te sluiten',
   },
+  'athlete-joined': {
+    ES: 'Un atleta se ha unido a ti',
+    FR: 'Un athlète vous a rejoint',
+    EN: 'An athlete has joined you',
+    IT: 'Hai un nuovo atleta',
+    PT_BR: 'Um atleta se juntou a você',
+    DE: 'Ein Athlet hat sich dir angeschlossen',
+    PL: 'Zawodnik do Ciebie dołączył',
+    NL: 'Een atleet heeft zich bij je aangesloten',
+  },
   'signup-notification': {
     ES: 'Nuevo registro de usuario',
     FR: 'Nouvelle inscription utilisateur',
@@ -317,6 +328,11 @@ export const emailLibrary = {
   'athlete-waiting': {
     defaultSubject: emailSubjects['athlete-waiting'],
     props: {} as AthleteWaitingProps,
+  },
+  'athlete-joined': {
+    defaultSubject: emailSubjects['athlete-joined'],
+    /** To a coach: who joined, and their calendar, where planning starts */
+    props: {} as { athleteName: string; url: string },
   },
   'club-invitation': {
     defaultSubject: emailSubjects['club-invitation'],

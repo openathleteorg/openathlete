@@ -44,13 +44,12 @@ export class CoachGettingStartedService {
           },
           select: { providerWorkoutExportId: true },
         }),
-        // Weeks start on Monday in PostgreSQL, as in the calendar
+        // Weeks start on Monday in PostgreSQL, as in the calendar. The demo
+        // athlete counts: it is where a coach without athletes tries planning
         this.prisma.$queryRaw<{ found: number }[]>`
         SELECT 1 AS found
         FROM event e
         JOIN coach_athlete ca ON ca.athlete_id = e.athlete_id AND ca.user_id = ${coachUserId}
-        JOIN athlete a ON a.athlete_id = e.athlete_id
-        JOIN "user" u ON u.user_id = a.user_id AND u.demo_owner_id IS NULL
         WHERE e.type = 'TRAINING' AND e.created_by_id = ${coachUserId}
         GROUP BY e.athlete_id, date_trunc('week', e.start_date)
         HAVING count(*) >= 3
@@ -69,6 +68,7 @@ export class CoachGettingStartedService {
     );
     return {
       invited: emails.size,
+      linked: linked.length,
       workoutSent: !!sent,
       weekPlanned: weeks.length > 0,
       libraryImported: !!imported,

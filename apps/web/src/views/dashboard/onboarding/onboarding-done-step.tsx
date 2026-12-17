@@ -198,10 +198,16 @@ export function DoneStep({
           </>
         )}
         {coach && (
-          <NextStep
-            to={getPath(['dashboard', 'coach'])}
-            label={m.onboarding_done_todo_athletes()}
-          />
+          <>
+            <NextStep
+              to={`${getPath(['dashboard', 'coach'])}?open=invite`}
+              label={m.coach_start_invite_title()}
+            />
+            <NextStep
+              to={getPath(['dashboard', 'coach'])}
+              label={m.onboarding_done_todo_athletes()}
+            />
+          </>
         )}
       </div>
     </>

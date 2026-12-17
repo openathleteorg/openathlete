@@ -427,14 +427,18 @@ test('an AI action leads a coach to the Coach plans, and an athlete to Supporter
         json: { ...(await response.json()), upgradeUnlocksHosted: true },
       });
     });
-  const askAi = async (target: Page, path = '/dashboard/calendar') => {
+  const askAi = async (
+    target: Page,
+    path = '/dashboard/calendar',
+    name = 'Set up AI',
+  ) => {
     await target.goto(path);
     await target
       .locator('[data-calendar-day]')
       .first()
       .click({ button: 'right' });
     await target.getByRole('menuitem', { name: 'Create with AI' }).click();
-    return target.getByRole('dialog', { name: 'Set up AI' });
+    return target.getByRole('dialog', { name });
   };
 
   // In the coach space, the calendar is an athlete's
@@ -446,8 +450,15 @@ test('an AI action leads a coach to the Coach plans, and an athlete to Supporter
   await signIn(page, coach);
   await withCoachPrices(page);
   await withHostedAi(page);
-  const setup = await askAi(page, `/dashboard/calendar/${athleteId}`);
-  await expect(setup).toContainText('Or take a Coach plan');
+  // A coach is shown the plans first, their own key second
+  const setup = await askAi(
+    page,
+    `/dashboard/calendar/${athleteId}`,
+    'AI is included in the Coach plans',
+  );
+  await expect(
+    setup.getByRole('button', { name: 'Use my own key' }),
+  ).toBeVisible();
   await setup.getByRole('button', { name: 'See the Coach plans' }).click();
   const offer = page.getByRole('dialog', { name: 'AI for your coaching' });
   await expect(offer).toContainText('The Coach plans include AI every week');

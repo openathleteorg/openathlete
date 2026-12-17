@@ -90,6 +90,45 @@ export async function settleWaiting(
   });
 }
 
+/** Athletes a coach is told about as they join: the first ones */
+const ANNOUNCED_ATHLETES = 3;
+
+/**
+ * The word to a coach that an athlete just joined, with their calendar: the
+ * moment to plan a first session. For the first athletes only, so that a
+ * group joining through one link does not fill the coach's inbox; null past
+ * them.
+ */
+export async function athleteJoinedEmail(
+  prisma: PrismaService,
+  appUrl: string,
+  coachUserId: number,
+  athleteId: number,
+): Promise<SendEmailEvent<'athlete-joined'> | null> {
+  const [coach, athlete, athletes] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { userId: coachUserId },
+      select: { email: true },
+    }),
+    prisma.athlete.findUniqueOrThrow({
+      where: { athleteId },
+      select: { user: { select: { firstName: true, lastName: true } } },
+    }),
+    prisma.coachAthlete.count({
+      where: { userId: coachUserId, athlete: { user: { demoOwnerId: null } } },
+    }),
+  ]);
+  if (athletes > ANNOUNCED_ATHLETES) return null;
+  return new SendEmailEvent({
+    type: 'athlete-joined',
+    to: coach.email,
+    params: {
+      athleteName: `${athlete.user.firstName} ${athlete.user.lastName}`.trim(),
+      url: `${appUrl.replace(/\/$/, '')}/dashboard/calendar/${athleteId}?source=athlete_joined_email`,
+    },
+  });
+}
+
 /** The word to the coach that an athlete waits for room, and how to make it */
 export async function athleteWaitingEmail(
   prisma: PrismaService,

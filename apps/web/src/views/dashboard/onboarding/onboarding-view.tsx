@@ -1,4 +1,5 @@
 import { useGetMyAthleteQuery, useGetMyCoachesQuery } from '@/api/athlete';
+import { useAddDemoAthleteMutation } from '@/api/coach';
 import { useGarminPersonalStatus } from '@/api/garmin-personal/garmin-personal.hooks';
 import { useInstanceInfoQuery } from '@/api/instance';
 import { useRequestMigrationHelpMutation } from '@/api/migration';
@@ -207,18 +208,27 @@ export function OnboardingView() {
   const migrationHelp = instance?.migrationHelp;
   useEffect(() => {
     if (migrationHelp === undefined) return;
-    if (takeSignupIntent() !== 'migration-help' || !migrationHelp) return;
+    const intent = takeSignupIntent();
+    if (!intent) return;
+    posthog?.setPersonProperties({ signup_intent: intent });
+    // Both come from a page for coaches; only one asked for the team's help
+    const wantsHelp = intent === 'migration-help';
+    if (wantsHelp && !migrationHelp) return;
     setProgress((p) =>
       p.step !== 'role' || p.answers.role
         ? p
         : {
             ...p,
-            answers: { ...p.answers, role: 'COACH', wantsHelp: true },
+            answers: {
+              ...p.answers,
+              role: 'COACH',
+              ...(wantsHelp && { wantsHelp }),
+            },
             step: 'team',
             history: ['role'],
           },
     );
-  }, [migrationHelp]);
+  }, [migrationHelp, posthog]);
 
   // Somebody who finished it elsewhere has nothing to do here
   useEffect(() => {
@@ -368,9 +378,13 @@ export function OnboardingView() {
       return previous ? { ...p, step: previous, history } : p;
     });
 
+  const addDemoAthlete = useAddDemoAthleteMutation();
   const complete = useCompleteOnboardingMutation({
     onSuccess: async (_, dto) => {
       finishedRef.current = true;
+      // A coach's space opens on something to look at. Silent: it is refused
+      // to a coach who already has athletes, and nothing depends on it.
+      if (dto.roles.includes('COACH')) addDemoAthlete.mutate();
       // The route guard reads this cache, independently of auth.initialize().
       await queryClient.invalidateQueries({ queryKey: [userKeys.getMe] });
       posthog?.capture(AnalyticsEvent.onboarding_completed, {
@@ -552,7 +566,7 @@ export function OnboardingView() {
                 title={m.onboarding_invite_athletes_title()}
                 subtitle={m.onboarding_invite_athletes_subtitle()}
               />
-              <CoachJoinLinkCard />
+              <CoachJoinLinkCard source="onboarding" />
               {hasTeam(answers) ? (
                 <EmailPasteInput
                   id="onboarding-athlete-emails"
@@ -875,7 +889,11 @@ export function OnboardingView() {
           </footer>
         )}
       </div>
-      <OnboardingAside path={path} current={current} />
+      <OnboardingAside
+        path={path}
+        current={current}
+        coach={answers.role === 'COACH'}
+      />
     </div>
   );
 }

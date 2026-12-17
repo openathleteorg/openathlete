@@ -1,4 +1,5 @@
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { ApiEnvSchemaType } from '@openathlete/shared';
 
@@ -21,6 +22,7 @@ if (!databaseUrl)
 describe('coach join link (PostgreSQL)', () => {
   let prisma: PrismaService;
   let joinLinks: CoachJoinLinkService;
+  const emit = jest.fn();
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -35,6 +37,8 @@ describe('coach join link (PostgreSQL)', () => {
         assertCanAddAthlete: jest.fn().mockResolvedValue(undefined),
         hasRoomForAthlete: jest.fn().mockResolvedValue(true),
       } as unknown as FeatureAccessService,
+      undefined,
+      { emit } as unknown as EventEmitter2,
     );
   });
 
@@ -108,6 +112,30 @@ describe('coach join link (PostgreSQL)', () => {
       orderBy: { token: 'asc' },
     });
     expect(left.map((i) => i.token)).toEqual(['t2', 't3']);
+  });
+
+  it('tells the coach of their first three athletes, then stays quiet', async () => {
+    const coach = await signUp('newcoach@example.com');
+    await prisma.user.update({
+      where: { userId: coach },
+      data: { roles: ['COACH'] },
+    });
+    const { token } = await joinLinks.getOrCreateLink(coach);
+    emit.mockClear();
+    for (const name of ['a', 'b', 'c', 'd']) {
+      await joinLinks.accept(await signUp(`${name}@example.com`), token);
+    }
+    const told = emit.mock.calls.map(([, event]) => event.payload);
+    expect(told.map((payload) => payload.type)).toEqual([
+      'athlete-joined',
+      'athlete-joined',
+      'athlete-joined',
+    ]);
+    expect(told[0].to).toBe('newcoach@example.com');
+    expect(told[0].params.athleteName).toBe('New User');
+    expect(told[0].params.url).toMatch(
+      /^http:\/\/localhost\/dashboard\/calendar\/\d+\?source=athlete_joined_email$/,
+    );
   });
 
   it('serves many athletes with one link, until the coach rotates it', async () => {

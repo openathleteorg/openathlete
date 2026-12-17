@@ -22,6 +22,7 @@ jest.mock('./coach-waiting', () => ({
   holdForCoach: jest.fn(async () => true),
   settleWaiting: jest.fn(),
   athleteWaitingEmail: jest.fn(),
+  athleteJoinedEmail: jest.fn(),
 }));
 
 const COACH = { userId: 7, firstName: 'Ana', lastName: 'lopez' };

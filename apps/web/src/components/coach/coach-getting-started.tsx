@@ -3,6 +3,7 @@ import { useInstanceInfoQuery } from '@/api/instance';
 import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
+import { AnalyticsEvent } from '@/utils/analytics-events';
 import { migrationPath } from '@/utils/coach-tool';
 import { cn } from '@/utils/shadcn';
 import {
@@ -15,6 +16,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { usePostHog } from 'posthog-js/react';
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -162,18 +164,27 @@ export function CoachChecklist({
   steps,
   currentTool,
   firstAthleteId,
+  demoAthlete,
   onInvite,
 }: {
   steps: CoachGettingStartedDto;
   currentTool: CoachCurrentTool | null;
   /** Where planning starts: the first real athlete's calendar */
   firstAthleteId: number | undefined;
+  /** Where a coach without athletes tries planning */
+  demoAthlete: { athleteId: number; name: string } | undefined;
   onInvite: () => void;
 }) {
-  const calendar =
+  const posthog = usePostHog();
+  const calendarOf = (athleteId: number) =>
+    `${getPath(['dashboard', 'calendar'])}/${athleteId}`;
+  // A watch belongs to a real athlete: without one, the step starts by
+  // inviting. A week can be tried on the demo athlete.
+  const real: Step['target'] =
     firstAthleteId === undefined
-      ? getPath(['dashboard', 'calendar', 'root'])
-      : `${getPath(['dashboard', 'calendar'])}/${firstAthleteId}`;
+      ? { onClick: onInvite }
+      : { to: calendarOf(firstAthleteId) };
+  const onDemo = firstAthleteId === undefined && !!demoAthlete;
   const invited = Math.min(steps.invited, GETTING_STARTED_INVITES);
   const items: Step[] = [
     {
@@ -192,16 +203,24 @@ export function CoachChecklist({
       done: gettingStartedStepDone(steps, 'workout'),
       label: m.coach_checklist_workout(),
       hint: m.coach_checklist_workout_hint(),
-      action: m.coach_checklist_plan_action(),
-      target: { to: calendar },
+      action:
+        'to' in real
+          ? m.coach_checklist_plan_action()
+          : m.coach_start_invite_action(),
+      target: real,
     },
     {
       key: 'week',
       done: gettingStartedStepDone(steps, 'week'),
       label: m.coach_checklist_week(),
-      hint: m.coach_checklist_week_hint(),
-      action: m.coach_checklist_plan_action(),
-      target: { to: calendar },
+      hint: onDemo
+        ? m.coach_checklist_week_demo_hint({ name: demoAthlete.name })
+        : m.coach_checklist_week_hint(),
+      action:
+        onDemo || 'to' in real
+          ? m.coach_checklist_plan_action()
+          : m.coach_start_invite_action(),
+      target: onDemo ? { to: calendarOf(demoAthlete.athleteId) } : real,
     },
     {
       key: 'library',
@@ -319,9 +338,16 @@ export function CoachChecklist({
                   variant={item.key === next ? 'default' : 'ghost'}
                   size="sm"
                   className="shrink-0 max-md:h-11"
-                  onClick={
-                    'onClick' in item.target ? item.target.onClick : undefined
-                  }
+                  onClick={() => {
+                    posthog?.capture(
+                      AnalyticsEvent.coach_checklist_step_clicked,
+                      {
+                        step: item.key,
+                        on_demo: onDemo && item.key === 'week',
+                      },
+                    );
+                    if ('onClick' in item.target) item.target.onClick();
+                  }}
                 >
                   {'to' in item.target ? (
                     <Link to={item.target.to}>{action}</Link>

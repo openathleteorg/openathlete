@@ -19,7 +19,7 @@ import { TrackedLink } from '@/components/site/tracked-link';
 import { BUY_ME_A_COFFEE_URL, SITE_URL } from '@/config';
 import { formatPrice } from '@/content/pricing';
 import { initLocale } from '@/i18n/server';
-import { signupUrl } from '@/lib/links';
+import { coachSignupUrl } from '@/lib/links';
 import {
   coachOffers,
   supporterOffers,
@@ -164,7 +164,7 @@ export default async function PricingPage({ params }: Props) {
                 ]}
               />
               <TrackedLink
-                href={signupUrl('pricing_coach')}
+                href={coachSignupUrl('pricing_coach')}
                 event="cta_clicked"
                 properties={{ placement: 'pricing_coach', cta: 'signup' }}
                 className={buttonStyles({

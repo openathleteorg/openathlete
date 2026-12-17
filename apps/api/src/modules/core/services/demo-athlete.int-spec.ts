@@ -155,6 +155,28 @@ describe('Demo athlete (PostgreSQL)', () => {
     ).toBeNull();
   });
 
+  it('counts a session as done only once it has ended', async () => {
+    const first = await user({ roles: ['COACH'] });
+    const noon = new Date('2027-03-10T12:00:00Z');
+    const sample = await demos.add(first.userId, noon);
+    const session = await prisma.event.findFirstOrThrow({
+      where: {
+        athleteId: sample.athleteId,
+        type: 'TRAINING',
+        startDate: { lt: noon },
+      },
+      orderBy: { startDate: 'desc' },
+    });
+    // Twenty minutes into that session: the athlete is still running
+    const now = new Date(session.startDate.getTime() + 20 * 60 * 1000);
+    const coach = await user({ roles: ['COACH'] });
+    const { athleteId } = await demos.add(coach.userId, now);
+    const unfinished = await prisma.event.count({
+      where: { athleteId, type: 'ACTIVITY', endDate: { gt: now } },
+    });
+    expect(unfinished).toBe(0);
+  });
+
   it('shows a norm and a recent dip of HRV and sleep to the coach', async () => {
     const coach = await user({ roles: ['COACH'] });
     const now = new Date('2027-03-10T12:00:00Z');

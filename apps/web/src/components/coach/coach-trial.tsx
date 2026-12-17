@@ -278,7 +278,7 @@ export function CoachTrialDialog() {
     m.coach_offer_perk_athletes({ coach: COACH_PLAN_ATHLETES }),
     m.coach_offer_perk_tools(),
     m.coach_offer_perk_messages(),
-    m.coach_offer_perk_free_athletes(),
+    m.coach_offer_perk_free_athletes({ free: FREE_PLAN_MAX_ATHLETES }),
   ];
 
   return (

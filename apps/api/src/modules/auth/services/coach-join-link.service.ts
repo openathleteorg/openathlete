@@ -27,6 +27,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
 
 import {
+  athleteJoinedEmail,
   athleteWaitingEmail,
   holdForCoach,
   settleWaiting,
@@ -228,6 +229,13 @@ export class CoachJoinLinkService {
         'coach_linked',
         { invited_by: 'join_link' },
       );
+      const joined = await athleteJoinedEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coach.userId,
+        athlete.athleteId,
+      );
+      if (joined) this.eventEmitter?.emit(SendEmailEvent.SLUG, joined);
     }
 
     return { coachName, alreadyLinked: !created };

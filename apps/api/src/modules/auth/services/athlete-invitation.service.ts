@@ -40,6 +40,7 @@ import {
   invitationRefusalCode,
 } from './athlete-invitation.errors';
 import {
+  athleteJoinedEmail,
   athleteWaitingEmail,
   holdForCoach,
   settleWaiting,
@@ -382,6 +383,13 @@ export class AthleteInvitationService {
   ) {
     if (room) {
       await this.reportLinked(coachUserId, athlete.athleteId);
+      const joined = await athleteJoinedEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coachUserId,
+        athlete.athleteId,
+      );
+      if (joined) this.eventEmitter.emit(SendEmailEvent.SLUG, joined);
       return;
     }
     if (!tell) return;

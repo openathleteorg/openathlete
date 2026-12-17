@@ -292,6 +292,24 @@ describe('startCoachedAthlete', () => {
     });
   });
 
+  it('asks an invited athlete for their sports and their watch only', () => {
+    const { answers } = startCoachedAthlete(INITIAL_PROGRESS, invited);
+    expect(onboardingPath(answers, invited)).toEqual([
+      'role',
+      'sports',
+      'connect',
+      'done',
+    ]);
+    expect(toCompleteOnboardingDto(answers)).toMatchObject({
+      trainingGoal: 'FOLLOW_COACH',
+      acquisitionSource: 'COACH_OR_FRIEND',
+    });
+    // A coach invited by another coach keeps the whole path
+    expect(onboardingPath({ ...answers, role: 'BOTH' }, invited)).toContain(
+      'goal',
+    );
+  });
+
   it('leaves everyone else, and whoever came back to the role, where they are', () => {
     expect(startCoachedAthlete(INITIAL_PROGRESS, { hasCoach: false })).toBe(
       INITIAL_PROGRESS,
