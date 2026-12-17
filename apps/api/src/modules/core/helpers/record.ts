@@ -51,13 +51,22 @@ const VERTICAL_SPEED_SPORTS = new Set<string>([
 /** Altitude is smoothed with the median of this window */
 const ALTITUDE_MEDIAN_SECONDS = 30;
 /**
- * Metres a second gained between two samples that no climber reaches:
- * 10,800 m/h, about five times the ~2,200 m/h of the fastest vertical
- * kilometre (see HIGHEST_VERTICAL_SPEED). An altimeter step upwards (a
- * recalibration, GPS altitude taking over) or a lift. No climbing record
- * spans one. Only gains count: a fast descent, on skis or a bike, is real.
+ * Metres a second no climber gains: 10,800 m/h, about five times the
+ * ~2,200 m/h of the fastest vertical kilometre (see HIGHEST_VERTICAL_SPEED).
+ * Altitude rising faster than this for ALTITUDE_JUMP_SECONDS is an altimeter
+ * step upwards (a recalibration, GPS altitude taking over) or a lift. No
+ * climbing record spans one. Only gains count: a fast descent, on skis or a
+ * bike, is real.
  */
 const ALTITUDE_JUMP_SPEED = 3;
+/**
+ * A jump is read between the medians of this many seconds before and after
+ * it, not between two samples: altitude from GPS alone wobbles by more than
+ * 3 m from one second to the next, and read that way, a watch without a
+ * barometer had a "jump" in every window and so no climbing record at all.
+ * A step holds; the wobble does not.
+ */
+const ALTITUDE_JUMP_SECONDS = 5;
 
 // A sample stands for the time until the next one, but no longer than this:
 // a longer gap is a pause or a dropout, counted as zero
@@ -252,11 +261,46 @@ function smoothedAltitude(time: number[], altitude: number[]): number[] {
 }
 
 /**
+ * Whether the altitude steps up at this sample: the median of the seconds
+ * from it on lies higher above the median of the seconds before it than
+ * ALTITUDE_JUMP_SPEED allows over the time between the two. Across a pause
+ * or a dropout, that time takes in the gap.
+ */
+function isAltitudeJump(
+  time: number[],
+  altitude: number[],
+  i: number,
+  length: number,
+): boolean {
+  if (i === 0) return false;
+  const median = (from: number, to: number) => {
+    const window = altitude
+      .slice(from, to)
+      .filter(Number.isFinite)
+      .sort((x, y) => x - y);
+    return window.length ? window[Math.floor(window.length / 2)] : null;
+  };
+  let from = i - 1;
+  while (from > 0 && time[from - 1] > time[i - 1] - ALTITUDE_JUMP_SECONDS)
+    from--;
+  let to = i + 1;
+  while (to < length && time[to] < time[i] + ALTITUDE_JUMP_SECONDS) to++;
+  const before = median(from, i);
+  const after = median(i, to);
+  if (before === null || after === null) return false;
+  // The medians sit half a window from the sample on either side, and a
+  // gap in the recording lies between them
+  const seconds =
+    ALTITUDE_JUMP_SECONDS + Math.max(time[i] - time[i - 1] - 1, 0);
+  return after - before > ALTITUDE_JUMP_SPEED * seconds;
+}
+
+/**
  * Fastest climbing over each duration, in metres per hour: the smoothed
  * altitude gained between the start and the end of the stretch, read
  * between samples at the end. A net gain, so the remaining noise cancels
  * out, and elapsed time, so a pause can only make it slower. A stretch
- * across an upward altitude jump does not count, nor one whose ends the
+ * across an upward altitude jump (see ALTITUDE_JUMP_SECONDS) does not count, nor one whose ends the
  * smoothing reads the jump into; the climbs on either side of it still do.
  * A stretch faster than a human climbs spoils its samples: no window over
  * them counts, as it would read part of the lift, and the activity keeps
@@ -274,16 +318,10 @@ function computeVerticalSpeedRecords(
   const samples: { t: number; alt: number; jumps: number }[] = [];
   const length = Math.min(timeStream.length, altitude.length);
   let jumps = 0;
-  let previous: { t: number; raw: number } | null = null;
   for (let i = 0; i < length; i++) {
     if (!Number.isFinite(timeStream[i]) || !Number.isFinite(altitude[i]))
       continue;
-    const raw = rawAltitude[i];
-    if (previous && Number.isFinite(raw)) {
-      const dt = timeStream[i] - previous.t;
-      if (raw - previous.raw > ALTITUDE_JUMP_SPEED * Math.max(dt, 1)) jumps++;
-    }
-    if (Number.isFinite(raw)) previous = { t: timeStream[i], raw };
+    if (isAltitudeJump(timeStream, rawAltitude, i, length)) jumps++;
     samples.push({ t: timeStream[i], alt: altitude[i], jumps });
   }
   if (samples.length < 2) return [];

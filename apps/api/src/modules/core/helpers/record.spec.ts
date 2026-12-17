@@ -235,6 +235,35 @@ describe('climbing speed records', () => {
     expect(verticalSpeed({ time, altitude, distance }).size).toBe(0);
   });
 
+  // Altitude from GPS alone: metres of noise from one second to the next
+  const wobble = (altitude: number[], metres: number) => {
+    let seed = 7;
+    return altitude.map((value) => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return Math.round(value + (seed / 4294967296 - 0.5) * 2 * metres);
+    });
+  };
+
+  test('keeps the records of a watch without a barometer', () => {
+    const stream = climb();
+    // Up to 5 m off either way at every sample: over 3 m between two
+    // samples several times a minute, which is no jump of the altimeter
+    stream.altitude = wobble(stream.altitude, 5);
+    const vam = verticalSpeed(stream);
+    expect([...vam.keys()]).toEqual([300, 600, 1200, 1800]);
+    expect(Math.abs(vam.get(300)! - 1200)).toBeLessThan(60);
+    expect(Math.abs(vam.get(1200)! - 1200)).toBeLessThan(30);
+  });
+
+  test('still skips a step of the altitude under that noise', () => {
+    const stream = climb();
+    // 40 m up on the flat start, for good
+    for (let t = 300; t <= 2400; t++) stream.altitude[t] += 40;
+    stream.altitude = wobble(stream.altitude, 5);
+    // Five minutes across the step would read 1,680 m/h
+    expect(Math.abs(verticalSpeed(stream).get(300)! - 1200)).toBeLessThan(60);
+  });
+
   test('keeps the best plausible climb when a faster window is too fast', () => {
     const stream = climb();
     // 2 m/s for 2 minutes on the flat start: no single jump, but 2700 m/h
