@@ -24,4 +24,9 @@ export const ACTIVITY_STREAM_KEYS = [
   'gap',
   'temp',
   'cadence',
+  'verticalOscillation',
+  'verticalRatio',
+  'stepLength',
+  'respiration',
+  'stanceTime',
 ];
