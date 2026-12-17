@@ -24,6 +24,17 @@ model AthleteSettings {
   /// Activities with suspect records that the athlete vouched for
   dismissedRecordSuspects Int[] @default([]) @map("dismissed_record_suspects")
 
+  /// Place whose forecast the calendar shows, as the athlete picked it
+  /// ("Dresden, Sachsen, Deutschland"); null: no weather in the calendar
+  weatherLocationName      String? @map("weather_location_name")
+  /// Coordinates of that place, resolved when it was picked: the forecast
+  /// asks Open-Meteo with them, never with the name
+  weatherLocationLatitude  Float?  @map("weather_location_latitude")
+  weatherLocationLongitude Float?  @map("weather_location_longitude")
+  /// Whether the calendar shows the forecast of that place. Off keeps the
+  /// place saved for later; nothing is asked of Open-Meteo while it is off
+  weatherLocationEnabled   Boolean @default(true) @map("weather_location_enabled")
+
   // relationships
   athlete   Athlete @relation(fields: [athleteId], references: [athleteId])
   athleteId Int     @unique @map("athlete_id")
