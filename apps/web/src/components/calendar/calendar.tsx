@@ -18,6 +18,7 @@ import {
   useWeeklyLoadSummaryQuery,
 } from '@/api/training-load';
 import { trainingLoadKeys } from '@/api/training-load/training-load.keys';
+import { useAthleteWeatherQuery } from '@/api/weather';
 import {
   CalendarView,
   useCalendarData,
@@ -185,6 +186,10 @@ export function Calendar({
     return { start, end };
   }, [weekRangeStart, weekRangeEnd]);
 
+  // Today and the six days after it, at the athlete's place: the one week the
+  // calendar solves for, whichever view is open
+  const { byDate: weatherByDate } = useAthleteWeatherQuery(athleteId);
+
   // Files import into the signed-in athlete's own activities only
   const { data: myAthlete } = useGetMyAthleteQuery();
   const ownCalendar = !athleteId || athleteId === myAthlete?.athleteId;
@@ -313,7 +318,7 @@ export function Calendar({
       ) {
         // Socket.IO will reconnect automatically, but we'll re-subscribe on connect
         reconnectTimeout = setTimeout(() => {
-          // If still disconnected after a delay, try to reconnect manually
+          // If still disconnected, try to reconnect manually
           const socket = CalendarAPI.getSocket();
           if (!socket.connected) {
             CalendarAPI.connectSocket().catch((error) => {
@@ -636,6 +641,7 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      weatherByDate,
       importFiles,
       commentCounts,
     }),
@@ -660,6 +666,7 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      weatherByDate,
       importFiles,
       commentCounts,
     ],

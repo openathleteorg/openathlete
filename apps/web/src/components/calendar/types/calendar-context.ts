@@ -3,6 +3,7 @@ import { Dispatch, SetStateAction } from 'react';
 import {
   CalendarDayForm,
   CalendarDisplay,
+  CalendarWeatherDay,
   CalendarWeekLoadSummary,
   Cycle,
   EVENT_TYPE,
@@ -56,6 +57,12 @@ export type CalendarContextType = {
   ) => void;
   /** Load, form and wellness of each day, by date (YYYY-MM-DD) */
   dailyForm: Record<string, CalendarDayForm>;
+  /**
+   * The forecast at the athlete's place, by date (YYYY-MM-DD): today and the
+   * six days after it. Empty for every other day, which the month and week
+   * grids render nothing for.
+   */
+  weatherByDate: Record<string, CalendarWeatherDay>;
   /** Imports activity files dropped on a day; absent on others' calendars */
   importFiles?: (files: File[]) => void;
   /** Comments on each commented event of the range, by event id */
