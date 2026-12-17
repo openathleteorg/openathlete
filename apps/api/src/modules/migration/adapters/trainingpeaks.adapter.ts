@@ -22,6 +22,9 @@ import { readWorkoutFiles } from './workout-files.adapter';
  *   recorded it, imported as activities;
  * - structured workouts exported one by one (.zwo, .fit, .erg, .mrc).
  *
+ * Any other CSV with a column of dates is read as a plan, one session per
+ * row: what coaches write in a spreadsheet, or have a chatbot write.
+ *
  * Written from TrainingPeaks' help pages and the columns public tools read,
  * without an export of our own: a file we do not recognise is listed as
  * unreadable, which puts the import in review rather than losing it.
@@ -62,7 +65,7 @@ function readCsv(
     header.has('value')
   ) {
     readMetrics(file.path, parseCsv(text), bundle);
-  } else {
+  } else if (!readPlan(file.path, parseCsv(text), bundle)) {
     bundle.unreadable.push({ file: file.path, reason: 'unknown_csv' });
   }
 }
@@ -88,10 +91,13 @@ function readWorkouts(
       });
       continue;
     }
-    if (/^day off$/i.test(type)) continue;
+    if (/^day ?off$/i.test(type)) continue;
 
     const plannedDuration = hoursToSeconds(row.plannedduration);
-    const plannedDistance = number(row.planneddistanceinmeters);
+    // Files written to be imported into TrainingPeaks name it without the unit
+    const plannedDistance = number(
+      row.planneddistanceinmeters ?? row.planneddistance,
+    );
     const description = row.workoutdescription?.trim() ?? '';
     const planned = Boolean(plannedDuration || plannedDistance || description);
     if (!planned) continue;
@@ -113,7 +119,7 @@ function readWorkouts(
           name,
           type,
           row.plannedduration,
-          row.planneddistanceinmeters,
+          row.planneddistanceinmeters ?? row.planneddistance,
           description,
         ].join('|'),
       ),
@@ -220,6 +226,102 @@ const SPORTS: Record<string, SPORT_TYPE> = {
 
 function sportOf(type: string): SPORT_TYPE | null {
   return SPORTS[type.trim().toLowerCase()] ?? null;
+}
+
+/** The headers a plan names its sessions under, in our languages */
+const NAME_HEADER =
+  /^(title|titre|título|titulo|titel|name|nom|nome|nombre|naam|workout|séance|seance|session|sessão|sessao|sesión|sesion|training|entraînement|entrainement|treino|entrenamiento|allenamento|trening|type|tipo|type de séance)/i;
+
+const REST =
+  /^(rest|day ?off|off|repos|descanso|riposo|rust|ruhetag|ruhe|odpoczynek)\b/i;
+
+/** Words that give a plan row's sport away, in our languages */
+const SPORT_WORDS: [RegExp, SPORT_TYPE][] = [
+  [
+    /swim|natação|natacao|natación|nage|natation|nuoto|schwimm|zwem|pływ/i,
+    SPORT_TYPE.SWIMMING,
+  ],
+  [
+    /bike|vélo|velo|cicl|bici|ride|fiets|rad\b|rower|home ?trainer|zwift/i,
+    SPORT_TYPE.CYCLING,
+  ],
+  [
+    /strength|muscu|força|forca|fuerza|forza|kracht|kraft|siłow|gym/i,
+    SPORT_TYPE.STRENGTH,
+  ],
+  [
+    /run|course|footing|fractionn|corrida|rodagem|longão|carrera|rodaje|corsa|lauf|hardloop|bieg|\/km/i,
+    SPORT_TYPE.RUNNING,
+  ],
+];
+
+/**
+ * A plan of any shape: the first column whose cells are dates gives each
+ * row its day, a name column (or the next column) its name, and every other
+ * column goes to the description, under its header. False when no column
+ * holds dates: then it is no plan.
+ */
+function readPlan(
+  path: string,
+  rows: Record<string, string>[],
+  bundle: MigrationBundle,
+): boolean {
+  const columns = Object.keys(rows[0] ?? {});
+  const dateColumn = columns.find((column) => {
+    const cells = rows.map((row) => row[column]?.trim()).filter(Boolean);
+    const dated = cells.filter((cell) => dateOf(cell)).length;
+    return cells.length > 0 && dated / cells.length >= 0.8;
+  });
+  if (!dateColumn) return false;
+  const others = columns.filter((column) => column !== dateColumn);
+  const nameColumn =
+    others.find((column) => NAME_HEADER.test(column)) ?? others[0];
+
+  for (const [index, row] of rows.entries()) {
+    const date = dateOf(row[dateColumn]);
+    const name = nameColumn ? row[nameColumn]?.trim() : '';
+    if (!date || !name) {
+      if (others.some((column) => row[column]?.trim())) {
+        bundle.warnings.push({
+          code: 'row_skipped',
+          where: `${path}:${index + 2}`,
+        });
+      }
+      continue;
+    }
+    if (REST.test(name)) continue;
+    // The header is lowercased by the reader: give it back its capital
+    const description = joinParagraphs(
+      others
+        .filter((column) => column !== nameColumn && row[column]?.trim())
+        .map((column) =>
+          labelled(
+            column.charAt(0).toUpperCase() + column.slice(1),
+            row[column],
+          ),
+        ),
+    );
+    const text = Object.values(row).join(' ');
+    const sport = SPORT_WORDS.find(([words]) => words.test(text))?.[1];
+    if (!sport) {
+      bundle.warnings.push({
+        code: 'unknown_sport',
+        where: `${path}:${index + 2}`,
+        detail: name,
+      });
+    }
+    bundle.sessions.push({
+      externalId: contentHash(
+        [date, ...columns.map((column) => row[column])].join('|'),
+      ),
+      date,
+      name: name.slice(0, 100),
+      sport: sport ?? SPORT_TYPE.OTHER,
+      description,
+      steps: [],
+    });
+  }
+  return true;
 }
 
 /** "2026-11-30", "2026-11-30 07:12:00" or "11/30/2026" */

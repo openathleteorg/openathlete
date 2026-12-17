@@ -2,9 +2,12 @@
  * Reads CSV as exporters write it (RFC 4180): quoted fields may hold
  * commas, quotes doubled, and line breaks. A byte order mark is dropped.
  * Rows come as objects keyed by the header, matched case-insensitively.
+ * Semicolons separate the fields when the header has more of them than
+ * commas, as spreadsheets write CSV where the comma is the decimal mark.
  */
 export function parseCsv(text: string): Record<string, string>[] {
-  const rows = parseRows(text.replace(/^\uFEFF/, ''));
+  const clean = text.replace(/^\uFEFF/, '');
+  const rows = parseRows(clean, delimiterOf(clean));
   if (rows.length === 0) return [];
   const header = rows[0].map((name) => name.trim().toLowerCase());
   return rows
@@ -17,11 +20,18 @@ export function parseCsv(text: string): Record<string, string>[] {
 
 /** The header of a CSV, lowercased, without reading the rest */
 export function csvHeader(text: string): string[] {
-  const [first] = parseRows(text.replace(/^\uFEFF/, '').split(/\r?\n/)[0]);
+  const line = text.replace(/^\uFEFF/, '').split(/\r?\n/)[0];
+  const [first] = parseRows(line, delimiterOf(line));
   return (first ?? []).map((name) => name.trim().toLowerCase());
 }
 
-function parseRows(text: string): string[][] {
+function delimiterOf(text: string): ',' | ';' {
+  const header = text.split(/\r?\n/, 1)[0];
+  const count = (char: string) => header.split(char).length;
+  return count(';') > count(',') ? ';' : ',';
+}
+
+function parseRows(text: string, delimiter: ',' | ';'): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -43,7 +53,7 @@ function parseRows(text: string): string[][] {
     }
     if (char === '"') {
       quoted = true;
-    } else if (char === ',') {
+    } else if (char === delimiter) {
       row.push(field);
       field = '';
     } else if (char === '\n' || char === '\r') {
