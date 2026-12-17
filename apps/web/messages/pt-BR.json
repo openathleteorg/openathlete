@@ -4575,5 +4575,6 @@
   "hr_setup_saved": "Salvo. Sua carga está sendo calculada: sua forma aparece em um ou dois minutos.",
   "hr_setup_failed": "Não foi possível salvar estes valores. Tente de novo.",
   "today_form_missing_hr": "FC a informar",
-  "today_form_no_sessions": "Ainda sem carga calculada"
+  "today_form_no_sessions": "Ainda sem carga calculada",
+  "dfa_alpha1": "DFA α1"
 }

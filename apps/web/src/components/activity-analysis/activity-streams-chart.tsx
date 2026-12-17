@@ -41,6 +41,7 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   altitude: '#10b981',
   cadence: '#ec4899',
   temperature: '#f97316',
+  dfaAlpha1: '#06b6d4',
 };
 
 // A drag shorter than this share of the view is a tap, not a selection
@@ -160,6 +161,8 @@ export function ActivityStreamsChart({
         return `${Math.round(value)} ${cadenceFactor(sport) === 2 ? m.ppm() : m.rpm()}`;
       case 'temperature':
         return units.formatTemp(value);
+      case 'dfaAlpha1':
+        return value.toFixed(2);
     }
   };
 
@@ -179,6 +182,8 @@ export function ActivityStreamsChart({
         return m.cadence();
       case 'temperature':
         return m.temperature();
+      case 'dfaAlpha1':
+        return m.dfa_alpha1();
     }
   };
 

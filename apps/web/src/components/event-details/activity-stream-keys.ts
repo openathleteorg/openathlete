@@ -24,4 +24,5 @@ export const ACTIVITY_STREAM_KEYS = [
   'gap',
   'temp',
   'cadence',
+  'dfaAlpha1',
 ];
