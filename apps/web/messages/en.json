@@ -4631,5 +4631,16 @@
   "hr_setup_saved": "Saved. Your load is being calculated: your form shows up in a minute or two.",
   "hr_setup_failed": "These values could not be saved. Try again.",
   "today_form_missing_hr": "Heart rate to set",
-  "today_form_no_sessions": "No load calculated yet"
+  "today_form_no_sessions": "No load calculated yet",
+  "calendar_weather_range": "High {max}°, low {min}°",
+  "weather_settings_title": "Calendar weather",
+  "weather_settings_description": "Shows the forecast for the coming days under each day of the calendar, at one place you choose.",
+  "weather_place_label": "Place",
+  "weather_place_none": "No place chosen: the calendar shows no weather.",
+  "weather_place_clear": "Remove place",
+  "weather_place_search_placeholder": "City, e.g. Dresden",
+  "weather_place_search": "Search",
+  "weather_place_no_result": "No place found with that name.",
+  "weather_show": "Show weather in the calendar",
+  "weather_show_description": "The forecast of the next seven days, asked again twice a day."
 }
