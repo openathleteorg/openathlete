@@ -163,6 +163,14 @@ const METRICS: Record<
   'weight (lbs)': { type: MetricType.WEIGHT, convert: (v) => v * 0.45359237 },
   pulse: { type: MetricType.HR_REST },
   'resting heart rate': { type: MetricType.HR_REST },
+  // Garmin Connect titles its report exports in the account's language
+  'fréquence cardiaque au repos': { type: MetricType.HR_REST },
+  'frecuencia cardiaca en reposo': { type: MetricType.HR_REST },
+  'frequenza cardiaca a riposo': { type: MetricType.HR_REST },
+  'frequência cardíaca em repouso': { type: MetricType.HR_REST },
+  ruheherzfrequenz: { type: MetricType.HR_REST },
+  rusthartslag: { type: MetricType.HR_REST },
+  'tętno spoczynkowe': { type: MetricType.HR_REST },
   hrv: { type: MetricType.RMSSD },
   'sleep hours': { type: MetricType.SLEEP_DURATION },
   'time asleep': { type: MetricType.SLEEP_DURATION },
@@ -267,18 +275,44 @@ function readPlan(
   bundle: MigrationBundle,
 ): boolean {
   const columns = Object.keys(rows[0] ?? {});
+  const cellsOf = (column: string) =>
+    rows.map((row) => row[column]?.trim()).filter(Boolean);
   const dateColumn = columns.find((column) => {
-    const cells = rows.map((row) => row[column]?.trim()).filter(Boolean);
-    const dated = cells.filter((cell) => dateOf(cell)).length;
+    const cells = cellsOf(column);
+    const dayFirst = dayFirstIn(cells);
+    const dated = cells.filter((cell) => dateOf(cell, dayFirst)).length;
     return cells.length > 0 && dated / cells.length >= 0.8;
   });
-  if (!dateColumn) return false;
+  if (dateColumn === undefined) return false;
+  const dayFirst = dayFirstIn(cellsOf(dateColumn));
   const others = columns.filter((column) => column !== dateColumn);
+  // A day and numbers: a metric's history (Garmin Connect's reports), never
+  // sessions named "53"
+  if (
+    others.every((column) =>
+      cellsOf(column).every((cell) => number(cell) !== null),
+    )
+  ) {
+    const known = others.filter((column) => METRICS[column]);
+    if (known.length === 0) return false;
+    readMetrics(
+      path,
+      rows.flatMap((row) =>
+        known.map((column) => ({
+          timestamp: dateOf(row[dateColumn], dayFirst) ?? '',
+          type: column,
+          value: row[column],
+        })),
+      ),
+      bundle,
+    );
+    return true;
+  }
   const nameColumn =
     others.find((column) => NAME_HEADER.test(column)) ?? others[0];
 
   for (const [index, row] of rows.entries()) {
-    const date = dateOf(row[dateColumn]);
+    const date = dateOf(row[dateColumn], dayFirst);
     const name = nameColumn ? row[nameColumn]?.trim() : '';
     if (!date || !name) {
       if (others.some((column) => row[column]?.trim())) {
@@ -324,14 +358,34 @@ function readPlan(
   return true;
 }
 
-/** "2026-11-30", "2026-11-30 07:12:00" or "11/30/2026" */
-function dateOf(value: string | undefined): string | null {
+/**
+ * "2026-11-30", "2026-11-30 07:12:00", "11/30/2026", or "30/11/2026" when
+ * the day comes first
+ */
+function dateOf(value: string | undefined, dayFirst = false): string | null {
   const text = value?.trim() ?? '';
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(text);
-  if (us) return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
-  return null;
+  const slashed = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})/.exec(text);
+  if (!slashed) return null;
+  const [month, day] = dayFirst
+    ? [slashed[2], slashed[1]]
+    : [slashed[1], slashed[2]];
+  if (+month < 1 || +month > 12 || +day < 1 || +day > 31) return null;
+  return `${slashed[3]}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
+/**
+ * Whether a column writes its dates day first: one of them says so with a
+ * first number past 12.
+ * shortcut: a column of days 1 to 12 only reads month first; ask the
+ * uploader's language if a European export ever lands that way
+ */
+function dayFirstIn(cells: string[]): boolean {
+  return cells.some((cell) => {
+    const first = /^(\d{1,2})[/.]\d{1,2}[/.]\d{4}/.exec(cell.trim());
+    return first !== null && +first[1] > 12;
+  });
 }
 
 function number(value: string | undefined): number | null {

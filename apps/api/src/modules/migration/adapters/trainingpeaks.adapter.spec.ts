@@ -169,6 +169,30 @@ describe('a plan in CSV', () => {
     ]);
   });
 
+  it('reads a day and a number as a metric, the day first when it says so', () => {
+    const report = readTrainingPeaks([
+      file(
+        'Fréquence cardiaque au repos-2026-12-08.csv',
+        '\uFEFF,Fréquence cardiaque au repos\n11/11/2026,53\n08/12/2026,51\n30/11/2026,52',
+      ),
+    ]);
+    expect(report.sessions).toEqual([]);
+    expect(report.metrics).toEqual([
+      { type: MetricType.HR_REST, date: '2026-11-11', value: 53 },
+      { type: MetricType.HR_REST, date: '2026-12-08', value: 51 },
+      { type: MetricType.HR_REST, date: '2026-11-30', value: 52 },
+    ]);
+  });
+
+  it('leaves a day and an unknown number to a review', () => {
+    const other = readTrainingPeaks([
+      file('x.csv', 'Date,Steps\n2026-11-11,9000'),
+    ]);
+    expect(other.unreadable).toEqual([
+      { file: 'x.csv', reason: 'unknown_csv' },
+    ]);
+  });
+
   it('is read under any source without an adapter of its own', () => {
     const files = readMigration(MigrationSource.FILES, [
       file('plano.csv', PLAN),
