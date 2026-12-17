@@ -1,0 +1,208 @@
+import { subject } from '@casl/ability';
+
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+
+import {
+  CALENDAR_WEATHER_DAYS,
+  CalendarWeatherDay,
+  CalendarWeatherResponseDto,
+} from '@openathlete/shared';
+
+import { CaslAbilityFactory } from 'src/modules/auth';
+import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import { WeatherService } from './weather/weather.service';
+
+/**
+ * A forecast older than this is asked again: the day's first calendar read
+ * refreshes it, so the numbers follow Open-Meteo's new run without a cron
+ * having to be exactly on time.
+ */
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
+
+export type AthleteWeatherPlace = {
+  name: string;
+  latitude: number;
+  longitude: number;
+};
+
+@Injectable()
+export class CalendarWeatherService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly abilities: CaslAbilityFactory,
+    private readonly weather: WeatherService,
+  ) {}
+
+  /**
+   * The days of the forecast inside a calendar range. Only today and the six
+   * that follow exist: every other day comes back absent and the calendar
+   * renders nothing for it, which is what a month or a season mostly holds.
+   */
+  async getForecast(
+    user: AuthUser,
+    athleteId: number,
+    start: Date,
+    end: Date,
+  ): Promise<CalendarWeatherResponseDto> {
+    await this.assertCanRead(user, athleteId);
+    const place = await this.getPlace(athleteId);
+    if (!place) return { place: null, days: [] };
+
+    // Nothing stored, or only an old run: ask now so the first look at the
+    // calendar shows today's numbers. A failure reads as no forecast rather
+    // than an error on a calendar page
+    if (await this.isStale(athleteId)) {
+      await this.refresh(athleteId, place).catch(() => undefined);
+    }
+
+    const days = await this.prisma.athleteWeatherForecastDay.findMany({
+      where: { athleteId, date: { gte: start, lte: end } },
+      orderBy: { date: 'asc' },
+    });
+    return { place: place.name, days: days.map(toCalendarDay) };
+  }
+
+  /**
+   * Asks the forecast for the athlete's place and stores the seven days the
+   * calendar shows, today first. Returns how many days were stored; without
+   * a place, or with the calendar weather switched off, there is nothing to
+   * ask for.
+   */
+  async refresh(
+    athleteId: number,
+    given?: AthleteWeatherPlace,
+  ): Promise<number> {
+    const place = given ?? (await this.getPlace(athleteId));
+    if (!place) return 0;
+
+    const days = await this.weather.fetchDaily({
+      latitude: place.latitude,
+      longitude: place.longitude,
+      days: CALENDAR_WEATHER_DAYS,
+    });
+    if (!days.length) return 0;
+
+    for (const day of days) {
+      const data = {
+        tempMaxC: day.tempMaxC ?? null,
+        tempMinC: day.tempMinC ?? null,
+        weatherCode: day.weatherCode ?? null,
+        provider: this.weather.providerName,
+      };
+      const date = new Date(`${day.date}T00:00:00.000Z`);
+      await this.prisma.athleteWeatherForecastDay.upsert({
+        where: { athleteId_date: { athleteId, date } },
+        update: data,
+        create: { athleteId, date, ...data },
+      });
+    }
+
+    // Yesterday fell out of the window: the table holds the coming week only
+    await this.prisma.athleteWeatherForecastDay.deleteMany({
+      where: {
+        athleteId,
+        date: {
+          notIn: days.map((day) => new Date(`${day.date}T00:00:00.000Z`)),
+        },
+      },
+    });
+
+    return days.length;
+  }
+
+  /**
+   * Drops the stored days of an athlete. Called when the place changes or the
+   * weather is switched off: an old place's forecast must not show under the
+   * new one, nor stay behind a calendar that shows none.
+   */
+  async clear(athleteId: number): Promise<void> {
+    await this.prisma.athleteWeatherForecastDay.deleteMany({
+      where: { athleteId },
+    });
+  }
+
+  /**
+   * The place the athlete set, or null when the calendar shows no weather
+   * (no place, or the calendar weather switched off).
+   */
+  async getPlace(athleteId: number): Promise<AthleteWeatherPlace | null> {
+    const settings = await this.prisma.athleteSettings.findUnique({
+      where: { athleteId },
+      select: {
+        weatherLocationName: true,
+        weatherLocationLatitude: true,
+        weatherLocationLongitude: true,
+        weatherLocationEnabled: true,
+      },
+    });
+    if (
+      !settings?.weatherLocationEnabled ||
+      !settings.weatherLocationName ||
+      settings.weatherLocationLatitude === null ||
+      settings.weatherLocationLongitude === null
+    )
+      return null;
+    return {
+      name: settings.weatherLocationName,
+      latitude: settings.weatherLocationLatitude,
+      longitude: settings.weatherLocationLongitude,
+    };
+  }
+
+  /** Athletes with a place, for the scheduler's twice-daily pass */
+  async athletesWithPlace(): Promise<number[]> {
+    const rows = await this.prisma.athleteSettings.findMany({
+      where: {
+        weatherLocationEnabled: true,
+        weatherLocationName: { not: null },
+        weatherLocationLatitude: { not: null },
+        weatherLocationLongitude: { not: null },
+      },
+      select: { athleteId: true },
+    });
+    return rows.map((row) => row.athleteId);
+  }
+
+  /** Whether the stored week was never asked, or only long ago */
+  private async isStale(athleteId: number): Promise<boolean> {
+    const newest = await this.prisma.athleteWeatherForecastDay.findFirst({
+      where: { athleteId },
+      orderBy: { updatedAt: 'desc' },
+      select: { updatedAt: true },
+    });
+    if (!newest) return true;
+    return Date.now() - newest.updatedAt.getTime() > STALE_AFTER_MS;
+  }
+
+  /** CASL: the athlete themselves, or a coach of theirs */
+  private async assertCanRead(user: AuthUser, athleteId: number) {
+    const ability = await this.abilities.getFor({ user });
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { athleteId },
+    });
+    if (!athlete) throw new NotFoundException('Athlete not found');
+    if (!ability.can('read', subject('Athlete', athlete))) {
+      throw new ForbiddenException('Not allowed to access this athlete');
+    }
+  }
+}
+
+function toCalendarDay(row: {
+  date: Date;
+  tempMaxC: number | null;
+  tempMinC: number | null;
+  weatherCode: number | null;
+}): CalendarWeatherDay {
+  return {
+    date: row.date.toISOString().slice(0, 10),
+    tempMaxC: row.tempMaxC,
+    tempMinC: row.tempMinC,
+    weatherCode: row.weatherCode,
+  };
+}
