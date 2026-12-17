@@ -5,11 +5,12 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useSpaceContext } from '@/contexts/space';
+import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { toast } from 'sonner';
 
-import { CoachDashboardAthleteRowDto } from '@openathlete/shared';
+import { CoachDashboardAthleteRowDto, Feature } from '@openathlete/shared';
 
 /** Where an athlete's address would be: a demo athlete has none to show */
 export function DemoBadge() {
@@ -74,6 +75,8 @@ export function DemoAthleteNotice({
   className?: string;
 }) {
   const remove = useRemoveDemoAthleteMutation();
+  // Said only to who would meet the locks elsewhere, where Coach is sold
+  const toolsLocked = useFeature(Feature.COACH_READINESS).locked;
   const demo = rows.find((row) => row.demo);
   if (!demo) return null;
   return (
@@ -84,11 +87,21 @@ export function DemoAthleteNotice({
       )}
       data-demo-athlete-notice
     >
-      <p className="text-pretty">
-        {m.coach_demo_notice({
-          name: `${demo.firstName ?? ''} ${demo.lastName ?? ''}`.trim(),
-        })}
-      </p>
+      <div className="min-w-0 flex-1 basis-64 space-y-1">
+        <p className="text-pretty">
+          {m.coach_demo_notice({
+            name: `${demo.firstName ?? ''} ${demo.lastName ?? ''}`.trim(),
+          })}
+        </p>
+        {toolsLocked && (
+          <p
+            className="text-pretty text-muted-foreground"
+            data-demo-athlete-tools
+          >
+            {m.coach_demo_notice_tools()}
+          </p>
+        )}
+      </div>
       <Button
         size="sm"
         variant="outline"

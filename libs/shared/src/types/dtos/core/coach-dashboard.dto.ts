@@ -1,5 +1,9 @@
 import z from 'zod';
 
+/** A coach's reminder to connect a watch reaches an athlete this often at most */
+export const CONNECT_REMINDER_EVERY_DAYS = 3;
+export const CONNECT_REMINDER_TOO_SOON = 'CONNECT_REMINDER_TOO_SOON';
+
 export const coachAlertSchema = z.discriminatedUnion('type', [
   /** Pain reported in feedback and not resolved */
   z.object({
@@ -9,6 +13,14 @@ export const coachAlertSchema = z.discriminatedUnion('type', [
   }),
   /** No activity for a while; days is null when there was never any */
   z.object({ type: z.literal('inactive'), days: z.number().nullable() }),
+  /**
+   * No watch connected and no activity yet: the coach can remind the athlete,
+   * and remindedAt is when they last did
+   */
+  z.object({
+    type: z.literal('not_connected'),
+    remindedAt: z.string().nullable(),
+  }),
   /** A metric left the athlete's own norm (automatic alerts) */
   z.object({
     type: z.literal('baseline'),

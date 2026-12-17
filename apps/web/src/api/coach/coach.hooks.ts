@@ -28,6 +28,13 @@ export function useCoachDashboardQuery(
     queryKey: coachKeys.dashboard(startIso, endIso, comparePrevious),
     queryFn: () => CoachAPI.getDashboard(start, end, comparePrevious),
     staleTime: 60 * 1000,
+    // A demo athlete's load is computed by background jobs just after it is
+    // added: asked again until its form shows, a few times at most
+    refetchInterval: (query) =>
+      query.state.dataUpdateCount < 8 &&
+      query.state.data?.athletes.some((row) => row.demo && row.form === null)
+        ? 3000
+        : false,
     ...options,
   });
 }
@@ -166,6 +173,15 @@ export const useAddDemoAthleteMutation = () =>
 
 export const useRemoveDemoAthleteMutation = () =>
   useDemoAthleteMutation(CoachAPI.removeDemoAthlete);
+
+/** Emails an athlete without a watch; the dashboard then says when */
+export const useRemindToConnectMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: CoachAPI.remindToConnect,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: coachKeys.all }),
+  });
+};
 
 export const useCoachGettingStartedQuery = ({
   enabled,

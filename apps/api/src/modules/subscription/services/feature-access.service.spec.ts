@@ -56,19 +56,42 @@ function build({
       OFFERS[offers[subscription.userId]],
   } as unknown as SubscriptionService;
   // FREE_COACH coaches athlete 100 in the club of a Coach, athlete 200 in
-  // a free owner's club, and is staff of the first club only
-  const links = [
+  // a free owner's club, and is staff of the first club only. Athlete 400
+  // is their demo athlete, 500 one they invited
+  const links: {
+    userId: number;
+    athleteId: number;
+    clubId: number | null;
+    origin: 'DEMO' | null;
+    athlete: { userId: number };
+  }[] = [
     {
       userId: FREE_COACH,
       athleteId: 100,
       clubId: CLUB_OF_COACH,
+      origin: null,
       athlete: { userId: 1100 },
     },
     {
       userId: FREE_COACH,
       athleteId: 200,
       clubId: CLUB_OF_FREE_OWNER,
+      origin: null,
       athlete: { userId: 1200 },
+    },
+    {
+      userId: FREE_COACH,
+      athleteId: 400,
+      clubId: null,
+      origin: 'DEMO',
+      athlete: { userId: 1400 },
+    },
+    {
+      userId: FREE_COACH,
+      athleteId: 500,
+      clubId: null,
+      origin: null,
+      athlete: { userId: 1500 },
     },
   ];
   const prisma = {
@@ -79,16 +102,23 @@ function build({
         }: {
           where: {
             userId: number;
-            OR: {
-              athleteId?: { in: number[] };
-              athlete?: { userId: { in: number[] } };
-            }[];
+            AND: [
+              unknown,
+              {
+                OR: {
+                  athleteId?: { in: number[] };
+                  athlete?: { userId: { in: number[] } };
+                }[];
+              },
+            ];
           };
         }) =>
           links.filter(
             (link) =>
               link.userId === where.userId &&
-              where.OR.some(
+              // Through a club, or the demo athlete
+              (link.clubId !== null || link.origin === 'DEMO') &&
+              where.AND[1].OR.some(
                 (clause) =>
                   clause.athleteId?.in.includes(link.athleteId) ||
                   clause.athlete?.userId.in.includes(link.athlete.userId),
@@ -206,6 +236,22 @@ describe('FeatureAccessService', () => {
         feature: Feature.IMAGES,
       });
     }
+  });
+
+  it('opens the coach tools on the demo athlete, where a coach tries them, and on no one else', async () => {
+    const { service } = build();
+    const can = (athleteIds: number[]) =>
+      service.canAsCoach(FREE_COACH, Feature.COACH_MONITORING_VIEW, {
+        athleteIds,
+      });
+    expect(await can([400])).toBe(true);
+    expect(await can([500])).toBe(false);
+    expect(await can([400, 500])).toBe(false);
+    expect(
+      await service.canAsCoach(FREE_COACH, Feature.COACH_READINESS, {
+        athleteUserIds: [1400],
+      }),
+    ).toBe(true);
   });
 
   it('takes FEATURES_CLOCK as today', () => {

@@ -226,6 +226,15 @@ export class CoachService {
             timeZone: true,
           },
         },
+        providerAccounts: {
+          where: { status: 'active' },
+          select: { providerAccountId: true },
+          take: 1,
+        },
+        coachAthletes: {
+          where: { userId: user.userId },
+          select: { connectRemindedAt: true },
+        },
       },
     });
 
@@ -288,18 +297,25 @@ export class CoachService {
       }),
       Promise.all(athleteIds.map((id) => this.form(user, id))),
     ]);
-    // Today's state: every athlete's followed metrics in one query
-    const [series, episodes, coach] = options.readiness
+    // Today's state: every athlete's followed metrics in one query. Without
+    // the tool, the demo athlete alone shows it: where a coach tries it
+    const assessed = coachedAthletes.filter(
+      (a) => options.readiness || a.user.demoOwnerId === user.userId,
+    );
+    const [series, episodes, coach] = assessed.length
       ? await Promise.all([
           this.monitoring.loadSeries(
-            coachedAthletes.map((a) => ({
+            assessed.map((a) => ({
               athleteId: a.athleteId,
               timeZone: a.user.timeZone,
             })),
             now,
             user.userId,
           ),
-          this.episodes.openEpisodes(user.userId, athleteIds),
+          this.episodes.openEpisodes(
+            user.userId,
+            assessed.map((a) => a.athleteId),
+          ),
           this.prisma.user.findUnique({
             where: { userId: user.userId },
             select: { coachDashboard: true },
@@ -375,7 +391,21 @@ export class CoachService {
         const idleDays = lastActivity
           ? Math.floor((now.getTime() - lastActivity.getTime()) / DAY_MS)
           : null;
-        if (idleDays === null || idleDays >= INACTIVE_AFTER_DAYS) {
+        if (
+          idleDays === null &&
+          a.providerAccounts.length === 0 &&
+          // A demo athlete has no inbox to remind
+          a.user.demoOwnerId === null
+        ) {
+          // Nothing can arrive yet: what the coach can do is remind them
+          const reminded = a.coachAthletes
+            .map((link) => link.connectRemindedAt?.getTime() ?? 0)
+            .reduce((latest, at) => Math.max(latest, at), 0);
+          alerts.push({
+            type: 'not_connected',
+            remindedAt: reminded ? new Date(reminded).toISOString() : null,
+          });
+        } else if (idleDays === null || idleDays >= INACTIVE_AFTER_DAYS) {
           alerts.push({ type: 'inactive', days: idleDays });
         }
         const own = totals.get(a.athleteId) ?? EMPTY_TOTALS;

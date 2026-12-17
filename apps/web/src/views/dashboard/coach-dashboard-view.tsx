@@ -23,6 +23,7 @@ import {
   readinessLevelLabel,
 } from '@/components/coach-dashboard/coach-dashboard-format';
 import { CompareAthletesDialog } from '@/components/coach-dashboard/compare-athletes-dialog';
+import { ConnectReminder } from '@/components/coach-dashboard/connect-reminder';
 import { CustomMetricsDialog } from '@/components/coach-dashboard/custom-metrics-dialog';
 import {
   ReadinessLevel,
@@ -50,7 +51,6 @@ import { GarminAttribution } from '@/components/garmin-attribution/garmin-attrib
 import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
 import { ButtonLock, SupporterMark } from '@/components/supporter-perks/locks';
 import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
-import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -432,6 +432,17 @@ function Watchlist({ rows }: { rows: Row[] }) {
                     </Badge>
                   ),
                 )}
+                {row.alerts.map(
+                  (alert) =>
+                    alert.type === 'not_connected' && (
+                      <ConnectReminder
+                        key="connect-reminder"
+                        athleteId={row.athleteId}
+                        name={name(row)}
+                        remindedAt={alert.remindedAt}
+                      />
+                    ),
+                )}
                 {row.unreadMessages > 0 && (
                   <Badge variant="secondary">
                     {m.coach_unread_messages({ count: row.unreadMessages })}
@@ -547,7 +558,9 @@ export function CoachDashboardView() {
       { replace: true },
     );
   }, [openParam, openInvite, openHelp, setSearchParams]);
-  const { data: steps } = useCoachGettingStartedQuery({ enabled: !isLoading });
+  const { data: steps, isLoading: stepsLoading } = useCoachGettingStartedQuery({
+    enabled: !isLoading,
+  });
   // Stays until every step is done, then leaves for good
   const checklist = steps && !gettingStartedDone(steps) && (
     <CoachChecklist
@@ -560,7 +573,6 @@ export function CoachDashboardView() {
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
-      <SupportCampaignBanner />
       <CoachLimitNotice />
       <DemoAthleteNotice rows={allRows} />
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -809,11 +821,15 @@ export function CoachDashboardView() {
       ) : allRows.length === 0 ? (
         // Nobody to watch yet: "nothing to report" would say everyone trained
         <div className="flex flex-col gap-6">
-          <CoachStartCards
-            currentTool={currentTool}
-            onInvite={startDialogs.openInvite}
-            onHelp={startDialogs.openHelp}
-          />
+          {/* Once the first invitation left, the choice is made: the
+              checklist alone says what comes next */}
+          {!stepsLoading && !steps?.invited && (
+            <CoachStartCards
+              currentTool={currentTool}
+              onInvite={startDialogs.openInvite}
+              onHelp={startDialogs.openHelp}
+            />
+          )}
           {checklist}
           <div className="-mt-2">
             <AddDemoAthlete link />

@@ -40,6 +40,7 @@ function setup({
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({}),
     },
+    athleteInvitation: { deleteMany: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
     user: {
@@ -49,7 +50,10 @@ function setup({
       update: jest.fn().mockResolvedValue({}),
     },
     athlete: {
-      findUnique: jest.fn().mockResolvedValue({ athleteId: ATHLETE_ID }),
+      findUnique: jest.fn().mockResolvedValue({
+        athleteId: ATHLETE_ID,
+        user: { email: 'runner@example.com' },
+      }),
     },
     coachAthlete: {
       findFirst: jest

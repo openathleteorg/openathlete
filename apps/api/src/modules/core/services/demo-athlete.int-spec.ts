@@ -1,3 +1,5 @@
+import { athleteDigestResultSchema } from '@openathlete/shared';
+
 import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
@@ -103,6 +105,19 @@ describe('Demo athlete (PostgreSQL)', () => {
       emailTips: false,
       trainingReminders: false,
     });
+
+    // A digest written in advance, the coach's to read: no model ran
+    const digest = await prisma.aiInsight.findFirstOrThrow({
+      where: { userId: coach.userId, athleteId },
+    });
+    expect(digest).toMatchObject({
+      kind: 'ATHLETE_DIGEST',
+      status: 'READY',
+      subjectKey: `athlete:${athleteId}`,
+    });
+    expect(
+      athleteDigestResultSchema.safeParse(digest.result).data?.headline,
+    ).toContain('Alex');
 
     const activities = await prisma.event.findMany({
       where: { athleteId, type: 'ACTIVITY' },

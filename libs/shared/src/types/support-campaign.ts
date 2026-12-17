@@ -29,6 +29,19 @@ export const SUPPORT_LETTER_AFTER_DAYS = 14;
 /** The letter is for people who know the app: accounts at least this old */
 export const SUPPORT_LETTER_MIN_ACCOUNT_AGE_DAYS = 30;
 
+/**
+ * The banner waits this long after sign-up: someone who just arrived, often
+ * invited by their coach, has seen nothing yet worth supporting
+ */
+export const SUPPORT_BANNER_MIN_ACCOUNT_AGE_DAYS = 14;
+
+/** The local day `days` before `today` */
+function daysBefore(today: string, days: number): string {
+  return new Date(Date.parse(`${today}T00:00:00Z`) - days * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+}
+
 export const supportCampaignPhaseSchema = z.enum(['running', 'last-days']);
 export type SupportCampaignPhase = z.infer<typeof supportCampaignPhaseSchema>;
 
@@ -104,13 +117,11 @@ export function owedSupportLetter(
   },
 ): boolean {
   if (!window || !supportLetterDue(window, today)) return false;
-  const oldEnough = new Date(
-    Date.parse(`${today}T00:00:00Z`) -
-      SUPPORT_LETTER_MIN_ACCOUNT_AGE_DAYS * 24 * 60 * 60 * 1000,
-  )
-    .toISOString()
-    .slice(0, 10);
-  if (account.createdOn > oldEnough) return false;
+  if (
+    account.createdOn > daysBefore(today, SUPPORT_LETTER_MIN_ACCOUNT_AGE_DAYS)
+  ) {
+    return false;
+  }
   return account.letterSeenOn === null || account.letterSeenOn < window.start;
 }
 
@@ -127,15 +138,23 @@ export function supportCampaignPhase(
  * Whether the campaign's banner shows on a local day to someone who closed
  * it on `dismissedOn` (null: never). Closed, it comes back once, for the
  * last days; closed again, it is gone. A banner closed during an earlier
- * campaign does not count.
+ * campaign does not count. An account created on `createdOn` sees none in
+ * its first days.
  */
 export function showsSupportCampaignBanner(
   window: SupportCampaignWindow | null,
   today: string,
   dismissedOn: string | null,
+  createdOn?: string,
 ): boolean {
   const phase = supportCampaignPhase(window, today);
   if (!window || !phase) return false;
+  if (
+    createdOn !== undefined &&
+    createdOn > daysBefore(today, SUPPORT_BANNER_MIN_ACCOUNT_AGE_DAYS)
+  ) {
+    return false;
+  }
   if (dismissedOn === null || dismissedOn < window.start) return true;
   return (
     phase === 'last-days' && dismissedOn < supportCampaignLastDaysFrom(window)

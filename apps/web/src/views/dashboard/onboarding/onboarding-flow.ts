@@ -154,6 +154,33 @@ export function onboardingPath(
   return path;
 }
 
+/**
+ * Someone a coach invited came to train: the question of who they are is
+ * answered, and they start at their sports. The role screen stays one step
+ * back, for a coach invited by another coach.
+ */
+export function startCoachedAthlete(
+  progress: OnboardingProgress,
+  context: FlowContext,
+): OnboardingProgress {
+  const { answers, step, history } = progress;
+  if (
+    !context.hasCoach ||
+    step !== 'role' ||
+    answers.role !== null ||
+    answers.wantsHelp ||
+    history.length > 0
+  ) {
+    return progress;
+  }
+  return {
+    ...progress,
+    answers: { ...answers, role: 'ATHLETE' },
+    step: 'sports',
+    history: ['role'],
+  };
+}
+
 /** The step after `step`, or `step` itself at the end. */
 export function nextStep(
   step: OnboardingStep,

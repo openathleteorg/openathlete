@@ -391,7 +391,7 @@ export function ReadinessDetails({
               {m.readiness_tomorrow()}
             </Link>
           </Button>
-          {monitoringTool.locked ? (
+          {monitoringTool.locked && !row.demo ? (
             <Button
               size="sm"
               variant="outline"

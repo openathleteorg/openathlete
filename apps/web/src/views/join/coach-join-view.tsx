@@ -13,6 +13,7 @@ import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { rememberCoachJoinToken } from '@/utils/coach-join';
 import { isAxiosError } from 'axios';
+import { Check } from 'lucide-react';
 import { useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -127,6 +128,26 @@ function Invitation({ token }: { token: string }) {
         <p className="text-base text-muted-foreground">
           {m.join_link_page_description()}
         </p>
+        {/* What an athlete asks before giving an address: the price, what
+          they get, and whether they can leave */}
+        <ul
+          className="space-y-2 text-left text-sm text-pretty"
+          data-coach-join-perks
+        >
+          {[
+            m.join_link_perk_free(),
+            m.join_link_perk_watch(),
+            m.join_link_perk_data(),
+          ].map((perk) => (
+            <li key={perk} className="flex gap-2">
+              <Check
+                className="mt-0.5 size-4 shrink-0 text-primary"
+                aria-hidden
+              />
+              {perk}
+            </li>
+          ))}
+        </ul>
       </div>
       <div className="flex w-full flex-col gap-2">
         <Button asChild className="h-11 w-full">

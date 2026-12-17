@@ -153,7 +153,7 @@ export class CoachJoinLinkService {
 
     const athlete = await this.prisma.athlete.findUnique({
       where: { userId },
-      select: { athleteId: true },
+      select: { athleteId: true, user: { select: { email: true } } },
     });
     if (!athlete) throw new NotFoundException('Athlete not found');
 
@@ -204,6 +204,15 @@ export class CoachJoinLinkService {
           userId: coach.userId,
           athleteId: athlete.athleteId,
           origin: 'JOIN_LINK',
+        },
+      });
+      // The coach may also have invited this address by email: answered
+      // here, that invitation must not stay in their list as still waiting
+      await tx.athleteInvitation.deleteMany({
+        where: {
+          userId: coach.userId,
+          email: { equals: athlete.user.email, mode: 'insensitive' },
+          OR: [{ status: 'PENDING' }, { status: null }],
         },
       });
       await settleWaiting(tx, coach.userId, userId);

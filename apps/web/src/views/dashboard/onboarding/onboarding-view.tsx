@@ -61,6 +61,7 @@ import {
   nextStep,
   onboardingPath,
   parseProgress,
+  startCoachedAthlete,
   toCompleteOnboardingDto,
 } from './onboarding-flow';
 import { RACE_DISTANCE_LABELS } from './onboarding-labels';
@@ -183,6 +184,10 @@ export function OnboardingView() {
     }),
     [coaches, user?.acquisitionSource],
   );
+  // Invited by a coach: straight to their sports (see startCoachedAthlete)
+  useEffect(() => {
+    setProgress((p) => startCoachedAthlete(p, context));
+  }, [context]);
   const path = onboardingPath(answers, context);
   // A save from another path (role changed in another tab) restarts cleanly
   const current: OnboardingStep = path.includes(step) ? step : 'role';
@@ -383,6 +388,7 @@ export function OnboardingView() {
         device_connected: hasDevice,
         variant: VARIANT,
       });
+      if (dto.athleteEmails?.length) toast.success(m.onboarding_invites_sent());
       setProgress((p) => ({
         ...p,
         step: 'done',
@@ -658,6 +664,7 @@ export function OnboardingView() {
         return {
           body: (
             <ConnectStep
+              coached={context.hasCoach}
               connected={connected}
               personalConnected={personalConnected}
               isLoadingConnected={isLoadingConnected || isLoadingPersonal}
@@ -682,6 +689,7 @@ export function OnboardingView() {
           body: (
             <HoursStep
               hours={answers.hours}
+              coached={context.hasCoach}
               onSelect={(hours) => advance({ hours })}
             />
           ),
@@ -742,6 +750,7 @@ export function OnboardingView() {
             <DoneStep
               athlete={isAthlete}
               coach={isCoach}
+              coached={context.hasCoach}
               athleteId={athlete?.athleteId}
               hasDevice={hasDevice}
               importing={!!importing}

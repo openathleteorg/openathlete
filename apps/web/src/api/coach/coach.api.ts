@@ -49,6 +49,12 @@ export class CoachAPI {
     return (await client.post(routes.coach.demoAthlete)).data;
   }
 
+  static async remindToConnect(
+    athleteId: number,
+  ): Promise<{ remindedAt: string }> {
+    return (await client.post(routes.coach.connectReminder(athleteId))).data;
+  }
+
   static async removeDemoAthlete(): Promise<void> {
     await client.delete(routes.coach.demoAthlete);
   }

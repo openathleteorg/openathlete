@@ -49,6 +49,9 @@ test('a new coach starts from the cards and the checklist counts their invitatio
   await expect(checklist.locator('[data-step="invites"]')).toContainText(
     '2 of 3 invited',
   );
+  // The choice is made: the cards leave, the checklist says what comes next
+  await expect(start).toHaveCount(0);
+  await expect(page.locator('[data-demo-athlete-add]')).toBeVisible();
   await expect(checklist.locator('[data-done]')).toHaveCount(0);
 
   // A coach whose athletes have no watch skips that step: it counts as done

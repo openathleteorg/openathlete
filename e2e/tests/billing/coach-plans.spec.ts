@@ -407,3 +407,66 @@ test('anyone creates a club for free, limited by its members and not by its owne
     /^mailto:contact@openathlete\.org\?subject=Club%20plan%20for%20Free%20Club/,
   );
 });
+
+// A coach at work who meets the AI is shown the plans made for them, which
+// include it; an athlete, Supporter. This instance has no AI key of its own:
+// the app is told it has
+test('an AI action leads a coach to the Coach plans, and an athlete to Supporter', async ({
+  browser,
+  page,
+  request,
+  isMobile,
+}) => {
+  // The day's menu is a right click: the phone has its own, tested apart
+  test.skip(isMobile, 'opens from the desktop calendar');
+  const withHostedAi = (target: Page) =>
+    target.route('**/ai/access*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), upgradeUnlocksHosted: true },
+      });
+    });
+  const askAi = async (target: Page, path = '/dashboard/calendar') => {
+    await target.goto(path);
+    await target
+      .locator('[data-calendar-day]')
+      .first()
+      .click({ button: 'right' });
+    await target.getByRole('menuitem', { name: 'Create with AI' }).click();
+    return target.getByRole('dialog', { name: 'Set up AI' });
+  };
+
+  // In the coach space, the calendar is an athlete's
+  const coach = await coachWith(request, 1);
+  const coached = await request.get(`${API_URL}/athlete/coached`, {
+    headers: apiHeaders(undefined, coach.accessToken),
+  });
+  const [{ athleteId }] = (await coached.json()) as { athleteId: number }[];
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  await withHostedAi(page);
+  const setup = await askAi(page, `/dashboard/calendar/${athleteId}`);
+  await expect(setup).toContainText('Or take a Coach plan');
+  await setup.getByRole('button', { name: 'See the Coach plans' }).click();
+  const offer = page.getByRole('dialog', { name: 'AI for your coaching' });
+  await expect(offer).toContainText('The Coach plans include AI every week');
+  await expect(
+    offer.getByRole('button', { name: 'Try Coach for 30 days' }),
+  ).toBeVisible();
+  await expect(offer).not.toContainText('Become a Supporter');
+
+  const athletePage = await browser.newPage({
+    baseURL: test.info().project.use.baseURL,
+  });
+  await signIn(athletePage, await createAthlete(request));
+  await withHostedAi(athletePage);
+  const athleteSetup = await askAi(athletePage);
+  await athleteSetup
+    .getByRole('button', { name: 'Become a Supporter' })
+    .click();
+  await expect(
+    athletePage.getByRole('dialog', { name: 'AI for your training' }),
+  ).toBeVisible();
+  await athletePage.close();
+});

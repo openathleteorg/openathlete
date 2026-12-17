@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -16,8 +18,10 @@ import { InvitationStatus } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   DEMO_ATHLETE_NOT_ALLOWED,
+  INVITATION_RESENT_RECENTLY,
   INVITE_ATHLETE_RESULT,
   InviteAthletesResponseDto,
+  invitationResendableAt,
   isValidInvitationEmail,
 } from '@openathlete/shared';
 
@@ -552,5 +556,74 @@ export class AthleteInvitationService {
     await this.prisma.athleteInvitation.delete({
       where: { athleteInvitationId: invitationId },
     });
+  }
+
+  /**
+   * Sends an open invitation's email again when the coach asks, a few days
+   * after its last email at the earliest. It counts as one of the automatic
+   * reminders and gives the link its seven days again.
+   */
+  async resendInvitation(
+    coachUserId: number,
+    invitationId: number,
+    now = new Date(),
+  ) {
+    const invitation = await this.prisma.athleteInvitation.findUnique({
+      where: { athleteInvitationId: invitationId },
+      include: {
+        user: { select: { firstName: true, lastName: true, language: true } },
+      },
+    });
+    if (!invitation || invitation.userId !== coachUserId) {
+      throw new NotFoundException('Invitation not found');
+    }
+    // Answered, or the invitee asked for no more emails about it
+    if (!isOpen(invitation.status) || invitation.remindersStoppedAt) {
+      throw new BadRequestException('This invitation cannot be sent again');
+    }
+    const tooSoon = () =>
+      new HttpException(
+        { message: 'Sent recently', code: INVITATION_RESENT_RECENTLY },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    if (invitationResendableAt(invitation) > now) throw tooSoon();
+    // The claim settles a double click: one of the two finds the date moved
+    const claimed = await this.prisma.athleteInvitation.updateMany({
+      where: {
+        athleteInvitationId: invitationId,
+        remindedAt: invitation.remindedAt,
+        OR: OPEN_STATUSES,
+      },
+      data: {
+        remindedAt: now,
+        reminderCount: Math.min(invitation.reminderCount + 1, 2),
+      },
+    });
+    if (claimed.count !== 1) throw tooSoon();
+
+    const appUrl = this.configService.get('APP_URL');
+    const coachName = `${invitation.user.firstName} ${invitation.user.lastName}`;
+    this.eventEmitter.emit(
+      SendEmailEvent.SLUG,
+      invitation.token
+        ? new SendEmailEvent({
+            type: 'athlete-invitation',
+            to: invitation.email,
+            params: {
+              coachName,
+              url: `${appUrl}/auth/create-account?invitation=${invitation.token}`,
+            },
+            language: invitation.user.language,
+          })
+        : new SendEmailEvent({
+            type: 'athlete-invitation-existing',
+            to: invitation.email,
+            params: {
+              coachName,
+              url: `${appUrl}/dashboard/settings?tab=invitations`,
+            },
+          }),
+    );
+    return { remindedAt: now.toISOString() };
   }
 }

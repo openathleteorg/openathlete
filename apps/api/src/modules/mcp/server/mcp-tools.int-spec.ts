@@ -1712,7 +1712,7 @@ describe('MCP tools (PostgreSQL)', () => {
         athleteId: COACH_ATHLETE_ID,
         alerts: expect.arrayContaining([
           'pain reported: Right knee, 5/10',
-          'no activity recorded yet',
+          'no watch connected and no activity recorded yet',
         ]),
       }),
       // The fixture's demo athlete is coached like the others

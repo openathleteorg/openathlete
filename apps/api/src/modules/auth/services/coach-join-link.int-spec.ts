@@ -86,6 +86,30 @@ describe('coach join link (PostgreSQL)', () => {
     expect(await linksTo(athleteUserId)).toBe(1);
   });
 
+  it('closes the email invitation the same coach sent to that address', async () => {
+    const { token } = await joinLinks.getOrCreateLink(COACH_USER_ID);
+    const athleteUserId = await signUp('runner@example.com');
+    const other = await signUp('other-coach@example.com');
+    await prisma.athleteInvitation.createMany({
+      data: [
+        // Written as the coach typed it
+        { userId: COACH_USER_ID, email: 'Runner@example.com', token: 't1' },
+        { userId: COACH_USER_ID, email: 'someone@example.com', token: 't2' },
+        { userId: other, email: 'runner@example.com', token: 't3' },
+      ],
+    });
+
+    await joinLinks.accept(athleteUserId, token);
+
+    const left = await prisma.athleteInvitation.findMany({
+      // The fixture's own invitations have no token
+      where: { token: { not: null } },
+      select: { token: true },
+      orderBy: { token: 'asc' },
+    });
+    expect(left.map((i) => i.token)).toEqual(['t2', 't3']);
+  });
+
   it('serves many athletes with one link, until the coach rotates it', async () => {
     const { token } = await joinLinks.getOrCreateLink(COACH_USER_ID);
     const [a, b] = [

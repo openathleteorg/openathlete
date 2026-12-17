@@ -102,6 +102,8 @@ function alertText(alert: CoachAlertDto, healthFree: boolean): string | null {
       return healthFree
         ? null
         : `pain reported: ${alert.location}, ${painOutOf10(alert.painScore)}/10`;
+    case 'not_connected':
+      return 'no watch connected and no activity recorded yet';
     case 'inactive':
       return alert.days === null
         ? 'no activity recorded yet'
