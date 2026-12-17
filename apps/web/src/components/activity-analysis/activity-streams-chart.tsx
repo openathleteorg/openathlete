@@ -351,7 +351,14 @@ export function ActivityStreamsChart({
             const min = Math.min(...values);
             const max = Math.max(...values);
             const pad = (max - min) * 0.05 || 1;
-            const yDomain: [number, number] = [min - pad, max + pad];
+            const baseYDomain: [number, number] = [min - pad, max + pad];
+            const yDomain: [number, number] =
+              track === 'dfaAlpha1'
+                ? [
+                    Math.min(baseYDomain[0], 0.47),
+                    Math.max(baseYDomain[1], 0.78),
+                  ]
+                : baseYDomain;
             return (
               <div key={track} data-track={track}>
                 <div className="flex items-baseline justify-between text-[11px] text-muted-foreground">
@@ -401,6 +408,22 @@ export function ActivityStreamsChart({
                           ifOverflow="hidden"
                         />
                       ))}
+                    {track === 'dfaAlpha1' && (
+                      <>
+                        <ReferenceLine
+                          y={0.75}
+                          stroke="#f59e0b"
+                          strokeDasharray="4 3"
+                          strokeOpacity={0.6}
+                        />
+                        <ReferenceLine
+                          y={0.5}
+                          stroke="#22c55e"
+                          strokeDasharray="4 3"
+                          strokeOpacity={0.6}
+                        />
+                      </>
+                    )}
                     <Line
                       type="monotone"
                       dataKey={track}
