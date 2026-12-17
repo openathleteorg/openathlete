@@ -1,0 +1,38 @@
+// ============================================================================
+// Weather forecast at the athlete's place
+// ============================================================================
+// One row per day: the forecast the calendar shows under each day. Values
+// come from the same Open-Meteo the activity weather uses, for the place the
+// athlete set in their settings, and are only kept for the days the calendar
+// can show (today and the six that follow).
+// ============================================================================
+
+/// One day of forecast at the place of an athlete.
+model AthleteWeatherForecastDay {
+  // primary key
+  athleteWeatherForecastDayId Int @id @default(autoincrement()) @map("athlete_weather_forecast_day_id")
+
+  // fields
+  /// Local date at the place of the forecast, stored as UTC midnight
+  date        DateTime @db.Date
+  /// Highest temperature of the day, in Celsius
+  tempMaxC    Float?   @map("temp_max_c")
+  /// Lowest temperature of the day, in Celsius
+  tempMinC    Float?   @map("temp_min_c")
+  /// WMO weather code of the day (0 clear sky ... 99 thunderstorm); what the icon shows
+  weatherCode Int?     @map("weather_code")
+  /// Weather data provider name ("openmeteo")
+  provider    String?
+
+  // relationships
+  athlete   Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId Int     @map("athlete_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  /// Every calendar read asks for one athlete over a date range
+  @@unique([athleteId, date])
+  @@map("athlete_weather_forecast_day")
+}
