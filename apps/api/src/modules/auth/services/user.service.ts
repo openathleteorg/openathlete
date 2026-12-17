@@ -194,6 +194,8 @@ export class UserService {
         lastName: true,
         gender: true,
         roles: true,
+        // What the account said it is: the app opens a coach on its athletes
+        onboardingRoles: true,
         onboardingCompleted: true,
         language: true,
         timeZone: true,

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { TRACKING_CONSENT_KEY } from './local-storage';
+
 /**
  * Consent for optional tracking (product analytics, session recordings),
  * required by the GDPR and ePrivacy rules before it starts. Error reports
@@ -7,7 +9,7 @@ import { useSyncExternalStore } from 'react';
  *
  * Bump the version when the list of trackers changes: everyone is asked again.
  */
-const STORAGE_KEY = 'openathlete-tracking-consent-v2';
+const STORAGE_KEY = TRACKING_CONSENT_KEY;
 
 export type TrackingConsent = 'granted' | 'denied';
 
