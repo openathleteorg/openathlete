@@ -310,6 +310,14 @@ function readPlan(
   }
   const nameColumn =
     others.find((column) => NAME_HEADER.test(column)) ?? others[0];
+  const sportOfRow = (row: Record<string, string>) => {
+    const text = Object.values(row).join(' ');
+    return SPORT_WORDS.find(([words]) => words.test(text))?.[1];
+  };
+  // A plan of one sport: its rows that name none but state a distance
+  // ("10 x 400 m") are of that sport too; stretching or mobility are not
+  const sports = new Set(rows.map(sportOfRow).filter(Boolean));
+  const onlySport = sports.size === 1 ? [...sports][0] : undefined;
 
   for (const [index, row] of rows.entries()) {
     const date = dateOf(row[dateColumn], dayFirst);
@@ -335,8 +343,11 @@ function readPlan(
           ),
         ),
     );
-    const text = Object.values(row).join(' ');
-    const sport = SPORT_WORDS.find(([words]) => words.test(text))?.[1];
+    const sport =
+      sportOfRow(row) ??
+      (/\d\s?k?m\b/i.test(Object.values(row).join(' '))
+        ? onlySport
+        : undefined);
     if (!sport) {
       bundle.warnings.push({
         code: 'unknown_sport',

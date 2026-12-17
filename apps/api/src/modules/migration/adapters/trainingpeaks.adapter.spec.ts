@@ -193,6 +193,20 @@ describe('a plan in CSV', () => {
     ]);
   });
 
+  it('gives the plan its one sport where a row names none', () => {
+    const runs = readTrainingPeaks([
+      file(
+        'p.csv',
+        'Date;Treino\n2027-01-05;Corrida leve\n2027-01-06;Intervalado 10 x 400 m',
+      ),
+    ]);
+    expect(runs.sessions.map((s) => s.sport)).toEqual([
+      SPORT_TYPE.RUNNING,
+      SPORT_TYPE.RUNNING,
+    ]);
+    expect(runs.warnings).toEqual([]);
+  });
+
   it('is read under any source without an adapter of its own', () => {
     const files = readMigration(MigrationSource.FILES, [
       file('plano.csv', PLAN),
