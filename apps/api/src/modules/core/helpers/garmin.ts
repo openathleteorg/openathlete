@@ -267,3 +267,65 @@ export const extractGarminFitRpe = (
 
   return undefined;
 };
+
+export interface GarminFitNutrition {
+  /** FIT session field 177 — calories consumed during the activity (kcal). */
+  caloriesConsumed?: number;
+  /** FIT session field 178 — estimated sweat loss (ml). */
+  sweatLostMl?: number;
+  /** FIT session field 179 — fluids ingested (ml). */
+  fluidsIngestedMl?: number;
+  /** FIT session field 196 — resting calories (kcal). */
+  restingCalories?: number;
+}
+
+/**
+ * Garmin-proprietary session fields (unknown to the standard FIT profile),
+ * validated byte-for-byte against the Garmin Connect "Alimentation et
+ * hydratation" panel (inventaire D, verdict 15/12). Stripped by the default
+ * decode (`includeUnknownData: false`); only visible via a targeted second
+ * pass (`includeUnknownData: true`). The decoder may expose them as numeric
+ * keys ('177') or prefixed ('unknown_177') — both shapes are accepted.
+ */
+const NUTRITION_SESSION_FIELDS: Array<[keyof GarminFitNutrition, ...string[]]> =
+  [
+    ['caloriesConsumed', '177', 'unknown_177'],
+    ['sweatLostMl', '178', 'unknown_178'],
+    ['fluidsIngestedMl', '179', 'unknown_179'],
+    ['restingCalories', '196', 'unknown_196'],
+  ];
+
+/**
+ * Extracts the Garmin nutrition/hydration summary from decoded FIT session
+ * messages (fields 177/178/179/196). Mirrors `extractGarminFitRpe`: reads
+ * `parsed.fit.sessions`; requires a second-pass decode that keeps unknown
+ * fields. Returns `undefined` when none of the fields are present.
+ */
+export const extractGarminFitNutrition = (
+  sessions: Array<Record<string, unknown>> | undefined,
+): GarminFitNutrition | undefined => {
+  if (!sessions?.length) {
+    return undefined;
+  }
+
+  for (const session of sessions) {
+    if (!session || typeof session !== 'object') {
+      continue;
+    }
+    const nutrition: GarminFitNutrition = {};
+    for (const [field, ...aliases] of NUTRITION_SESSION_FIELDS) {
+      for (const alias of aliases) {
+        const value = session[alias];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          nutrition[field] = value;
+          break;
+        }
+      }
+    }
+    if (Object.keys(nutrition).length > 0) {
+      return nutrition;
+    }
+  }
+
+  return undefined;
+};
