@@ -10,7 +10,7 @@
   "join_link_copy_failed": "Le lien n'a pas pu être copié : sélectionnez-le pour le copier",
   "join_link_share": "Partager",
   "join_link_share_title": "Entraîne-toi avec moi sur OpenAthlete",
-  "join_link_share_text": "Je passe sur OpenAthlete pour ton suivi. C'est gratuit pour toi : crée ton compte avec ce lien et connecte ta montre : tes séances arriveront directement dans OpenAthlete.",
+  "join_link_share_text": "Je passe sur OpenAthlete pour ton suivi. C'est gratuit pour toi : crée ton compte avec ce lien et connecte ta montre, tes séances arriveront directement dans OpenAthlete.",
   "join_link_reset": "Réinitialiser le lien",
   "join_link_reset_confirm": "Le lien actuel cessera immédiatement de fonctionner. Les athlètes qui l'ont déjà utilisé restent liés à vous.",
   "join_link_reset_confirm_action": "Réinitialiser le lien",
