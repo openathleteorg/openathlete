@@ -4648,5 +4648,16 @@
   "hr_setup_saved": "Guardado. Tu carga se está calculando: tu forma llega en un minuto o dos.",
   "hr_setup_failed": "No se han podido guardar estos valores. Inténtalo de nuevo.",
   "today_form_missing_hr": "FC por indicar",
-  "today_form_no_sessions": "Aún no hay carga calculada"
+  "today_form_no_sessions": "Aún no hay carga calculada",
+  "calendar_weather_range": "Máx. {max}°, mín. {min}°",
+  "weather_settings_title": "Tiempo del calendario",
+  "weather_settings_description": "Muestra la previsión de los próximos días bajo cada día del calendario, en un lugar que elijas.",
+  "weather_place_label": "Lugar",
+  "weather_place_none": "Sin lugar elegido: el calendario no muestra el tiempo.",
+  "weather_place_clear": "Quitar lugar",
+  "weather_place_search_placeholder": "Ciudad, p. ej. Dresde",
+  "weather_place_search": "Buscar",
+  "weather_place_no_result": "No se encontró ningún lugar con ese nombre.",
+  "weather_show": "Mostrar el tiempo en el calendario",
+  "weather_show_description": "La previsión de los próximos siete días, actualizada dos veces al día."
 }

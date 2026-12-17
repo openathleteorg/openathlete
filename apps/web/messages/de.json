@@ -4648,5 +4648,16 @@
   "hr_setup_saved": "Gespeichert. Deine Belastung wird berechnet: Deine Form erscheint in ein bis zwei Minuten.",
   "hr_setup_failed": "Diese Werte konnten nicht gespeichert werden. Versuch es noch einmal.",
   "today_form_missing_hr": "Herzfrequenz fehlt",
-  "today_form_no_sessions": "Noch keine Belastung berechnet"
+  "today_form_no_sessions": "Noch keine Belastung berechnet",
+  "calendar_weather_range": "Max {max}°, min {min}°",
+  "weather_settings_title": "Kalenderwetter",
+  "weather_settings_description": "Zeigt die Vorhersage der nächsten Tage unter jedem Tag im Kalender, an einem Ort, den du wählst.",
+  "weather_place_label": "Ort",
+  "weather_place_none": "Kein Ort gewählt: der Kalender zeigt kein Wetter.",
+  "weather_place_clear": "Ort entfernen",
+  "weather_place_search_placeholder": "Ort, z. B. Dresden",
+  "weather_place_search": "Suchen",
+  "weather_place_no_result": "Kein Ort mit diesem Namen gefunden.",
+  "weather_show": "Wetter im Kalender zeigen",
+  "weather_show_description": "Die Vorhersage der nächsten sieben Tage, zweimal täglich neu geholt."
 }
