@@ -409,44 +409,50 @@ export function ActivityStreamsChart({
                         />
                       ))}
                     {track === 'dfaAlpha1' && (
-                      <>
-                        <ReferenceArea
-                          y1={0}
-                          y2={0.5}
-                          fill="#38bdf8"
-                          fillOpacity={0.1}
-                          strokeOpacity={0}
-                          ifOverflow="hidden"
-                        />
-                        <ReferenceArea
-                          y1={0.5}
-                          y2={0.75}
-                          fill="#22c55e"
-                          fillOpacity={0.1}
-                          strokeOpacity={0}
-                          ifOverflow="hidden"
-                        />
-                        <ReferenceArea
-                          y1={0.75}
-                          y2={2}
-                          fill="#ef4444"
-                          fillOpacity={0.1}
-                          strokeOpacity={0}
-                          ifOverflow="hidden"
-                        />
-                        <ReferenceLine
-                          y={0.75}
-                          stroke="#f59e0b"
-                          strokeDasharray="4 3"
-                          strokeOpacity={0.6}
-                        />
-                        <ReferenceLine
-                          y={0.5}
-                          stroke="#22c55e"
-                          strokeDasharray="4 3"
-                          strokeOpacity={0.6}
-                        />
-                      </>
+                      <ReferenceArea
+                        y1={0}
+                        y2={0.5}
+                        fill="#38bdf8"
+                        fillOpacity={0.1}
+                        strokeOpacity={0}
+                        ifOverflow="hidden"
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceArea
+                        y1={0.5}
+                        y2={0.75}
+                        fill="#22c55e"
+                        fillOpacity={0.1}
+                        strokeOpacity={0}
+                        ifOverflow="hidden"
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceArea
+                        y1={0.75}
+                        y2={2}
+                        fill="#ef4444"
+                        fillOpacity={0.1}
+                        strokeOpacity={0}
+                        ifOverflow="hidden"
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceLine
+                        y={0.75}
+                        stroke="#f59e0b"
+                        strokeDasharray="4 3"
+                        strokeOpacity={0.6}
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceLine
+                        y={0.5}
+                        stroke="#22c55e"
+                        strokeDasharray="4 3"
+                        strokeOpacity={0.6}
+                      />
                     )}
                     <Line
                       type="monotone"
