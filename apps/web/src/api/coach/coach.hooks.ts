@@ -9,11 +9,13 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useRef } from 'react';
 
 import { CoachDashboardResponseDto } from '@openathlete/shared';
 
 import { CoachAPI } from './coach.api';
 import { coachKeys } from './coach.keys';
+import { DEMO_FORM_SETTLED, nextDemoFormWatch } from './demo-form-watch';
 
 export function useCoachDashboardQuery(
   start?: Date,
@@ -24,17 +26,22 @@ export function useCoachDashboardQuery(
 ) {
   const startIso = start?.toISOString();
   const endIso = end?.toISOString();
+  const demoForm = useRef({ ...DEMO_FORM_SETTLED, at: 0 });
   return useQuery<CoachDashboardResponseDto>({
     queryKey: coachKeys.dashboard(startIso, endIso, comparePrevious),
     queryFn: () => CoachAPI.getDashboard(start, end, comparePrevious),
     staleTime: 60 * 1000,
-    // A demo athlete's load is computed by background jobs just after it is
-    // added: asked again until its form shows, a few times at most
-    refetchInterval: (query) =>
-      query.state.dataUpdateCount < 8 &&
-      query.state.data?.athletes.some((row) => row.demo && row.form === null)
-        ? 3000
-        : false,
+    refetchInterval: (query) => {
+      const state = demoForm.current;
+      if (query.state.dataUpdatedAt !== state.at) {
+        Object.assign(
+          state,
+          nextDemoFormWatch(state, query.state.data?.athletes ?? []),
+          { at: query.state.dataUpdatedAt },
+        );
+      }
+      return state.pending ? 3000 : false;
+    },
     ...options,
   });
 }
