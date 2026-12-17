@@ -14,6 +14,8 @@ export interface ActivityStream {
   temp?: number[];
   gap?: number[]; // grade-adjusted speed (m/s)
   norm?: number[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.
+  /** DFA alpha-1 (aerobic stability) per record, computed natively from the Garmin HRV RR intervals. Null where not computable. */
+  dfaAlpha1?: (number | null)[];
 }
 
 export type CompressedActivityStreamUnit =
@@ -33,5 +35,6 @@ export interface CompressedActivityStream {
   watts?: CompressedActivityStreamUnit[];
   temp?: CompressedActivityStreamUnit[];
   gap?: CompressedActivityStreamUnit[]; // grade-adjusted speed (m/s)
-  norm?: CompressedActivityStreamUnit[]; // normalized speed (m/s)
+  norm?: CompressedActivityStreamUnit[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.
+  dfaAlpha1?: CompressedActivityStreamUnit[];
 }

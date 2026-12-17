@@ -14,6 +14,7 @@ import {
   toFitTimestamp,
   toNumber,
 } from '../activity-parser.utils';
+import { buildDfaAlpha1Channel } from '../dfa-alpha1';
 
 const logger = new Logger('FitParserStrategy');
 
@@ -207,6 +208,9 @@ export class FitParserStrategy implements ActivityParser {
     const distance: number[] = [];
     const speed: (number | null)[] = [];
     const temp: number[] = [];
+    // Absolute timestamps (ms) of the records kept in the stream, for the
+    // native DFA alpha-1 channel (aligned 1:1 with `time` below).
+    const includedTimestamps: Array<number | null> = [];
 
     let previousLat: number | null = null;
     let previousLon: number | null = null;
@@ -225,6 +229,7 @@ export class FitParserStrategy implements ActivityParser {
       // thirty back: the copy is dropped so that time never goes backwards
       if (timestamp !== null && timestamp < latestTimestamp) continue;
       if (timestamp !== null) latestTimestamp = timestamp;
+      includedTimestamps.push(timestamp);
 
       const lat =
         typeof record.positionLat === 'number' ? record.positionLat : null;
@@ -357,6 +362,31 @@ export class FitParserStrategy implements ActivityParser {
     // Only a complete series: a shorter one could not be aligned with time.
     if (temp.length && temp.length === time.length) {
       result.temp = temp;
+    }
+
+    // Native DFA alpha-1 (aerobic stability) from the Garmin HRV RR intervals
+    // already present in `messages.hrvMesgs`. Computed once at import (≈0.5 s);
+    // aligned 1:1 with the included records (`time`). Nulls mark records where
+    // alpha-1 could not be computed; the channel is omitted entirely when the
+    // file carries no HRV data (e.g. a MyWhoosh-only export).
+    const resolvedTimestamps: number[] = (() => {
+      let last = startTimestamp ?? 0;
+      return includedTimestamps.map((t) => {
+        if (t !== null) {
+          last = t;
+          return t;
+        }
+        return last;
+      });
+    })();
+    const dfaAlpha1 = buildDfaAlpha1Channel(
+      (messages.hrvMesgs ?? undefined) as Parameters<
+        typeof buildDfaAlpha1Channel
+      >[0],
+      resolvedTimestamps,
+    );
+    if (dfaAlpha1 && dfaAlpha1.length === time.length) {
+      result.dfaAlpha1 = dfaAlpha1;
     }
 
     const totalDurationSeconds =
