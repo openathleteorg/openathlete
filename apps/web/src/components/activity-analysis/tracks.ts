@@ -15,7 +15,8 @@ export type TrackKey =
   | 'heartrate'
   | 'altitude'
   | 'cadence'
-  | 'temperature';
+  | 'temperature'
+  | 'dfaAlpha1';
 
 export type ChartRow = { index: number; x: number; time: number } & Partial<
   Record<TrackKey, number | null>
@@ -50,17 +51,26 @@ export function sportTrackOrder(sport: SPORT_TYPE): TrackKey[] {
     return [
       'power',
       'heartrate',
+      'dfaAlpha1',
       'speed',
       'altitude',
       'cadence',
       'temperature',
     ];
   if (sport === SPORT_TYPE.ROWING || sport === SPORT_TYPE.VIRTUAL_ROW)
-    return ['speed', 'power', 'cadence', 'heartrate', 'temperature'];
+    return [
+      'speed',
+      'power',
+      'cadence',
+      'heartrate',
+      'dfaAlpha1',
+      'temperature',
+    ];
   return [
     'speed',
     'gap',
     'heartrate',
+    'dfaAlpha1',
     'altitude',
     'cadence',
     'power',
@@ -168,6 +178,7 @@ export function buildChartRows(
     altitude: stream.altitude,
     cadence: stream.cadence?.map((v) => v * factor),
     temperature: stream.temp,
+    dfaAlpha1: stream.dfaAlpha1,
   };
 
   const tracks = sportTrackOrder(sport).filter((key) =>
