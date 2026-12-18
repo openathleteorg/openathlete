@@ -1524,6 +1524,7 @@
   "coach_free_counter": "{count}/{max} kostenlose Athleten",
   "coach_free_counter_over": "{count} Athleten · {max} kostenlos",
   "coach_free_counter_cta": "Coach {days} Tage testen, danach {price}",
+  "invite_free_slots_wait": "Freie Plätze übrig: {left}. Darüber hinaus warten Athleten, die deine Einladung annehmen, bis ein Platz frei wird.",
   "coach_legacy_note": "Dein Abo stammt aus der Zeit vor den Coach-Tarifen: Du behältst unbegrenzt viele Athleten und die Coach-Werkzeuge, solange es läuft.",
   "plan_free_name": "Kostenlos",
   "plan_supporter_name": "Supporter",

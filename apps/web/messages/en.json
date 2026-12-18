@@ -1504,6 +1504,7 @@
   "coach_free_counter": "{count}/{max} free athletes",
   "coach_free_counter_over": "{count} athletes · {max} free",
   "coach_free_counter_cta": "Try Coach for {days} days, then {price}",
+  "invite_free_slots_wait": "Free places left: {left}. Beyond that, athletes who accept your invitation will wait until there is room.",
   "coach_legacy_note": "Your subscription predates the Coach plans: you keep unlimited athletes and the coach tools for as long as it runs.",
   "plan_free_name": "Free",
   "plan_supporter_name": "Supporter",

@@ -1524,6 +1524,7 @@
   "coach_free_counter": "{count}/{max} atleti gratuiti",
   "coach_free_counter_over": "{count} atleti · {max} gratuiti",
   "coach_free_counter_cta": "Prova Coach per {days} giorni, poi {price}",
+  "invite_free_slots_wait": "Posti gratuiti rimasti: {left}. Oltre, chi accetta il tuo invito aspetterà che ci sia posto.",
   "coach_legacy_note": "Il tuo abbonamento è precedente ai piani Coach: mantieni atleti illimitati e strumenti coach finché è attivo.",
   "plan_free_name": "Gratuito",
   "plan_supporter_name": "Supporter",

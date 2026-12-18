@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingInterval, Offer } from '@openathlete/shared';
 
 import { CoachOffer } from '../paywall/coach-offer';
-import { CoachLimitNotice, CoachTrialDialog } from './coach-trial';
+import {
+  CoachLimitNotice,
+  CoachTrialDialog,
+  FreeAthleteSlots,
+} from './coach-trial';
 import { MigrationHelp } from './migration-help';
 
 type Trial = { status: string; endsAt: Date | null; unseen: boolean };
@@ -327,6 +331,54 @@ describe('CoachOffer', () => {
     await render(<CoachOffer analyticsSource="test" />);
     expect(container.textContent).toContain('coach_offer_unavailable');
     expect(container.querySelector('[data-coach-subscribe]')).toBeNull();
+  });
+});
+
+describe('FreeAthleteSlots', () => {
+  const slots = () => container.querySelector('[data-free-athlete-slots]');
+
+  it('counts the free places, and warns once the addresses go beyond them', async () => {
+    mocks.subscription = free({ coaching: coaching({}, { athletes: 1 }) });
+    const onSeePlans = vi.fn();
+    await render(<FreeAthleteSlots adding={4} onSeePlans={onSeePlans} />);
+    expect(slots()?.textContent).toBe('coach_free_counter{"count":1,"max":5}');
+    act(() => root.unmount());
+
+    await render(<FreeAthleteSlots adding={5} onSeePlans={onSeePlans} />);
+    expect(slots()?.textContent).toContain('invite_free_slots_wait{"left":4}');
+    const button = slots()!.querySelector('button')!;
+    expect(button.textContent).toMatch(/^coach_free_counter_cta\{"days":30/);
+    await act(async () => button.click());
+    expect(onSeePlans).toHaveBeenCalledTimes(1);
+  });
+
+  it('never counts below zero for athletes kept beyond the limit', async () => {
+    mocks.subscription = free({ coaching: coaching({}, { athletes: 7 }) });
+    await render(<FreeAthleteSlots adding={1} />);
+    expect(slots()?.textContent).toContain(
+      'coach_free_counter{"count":5,"max":5}',
+    );
+    expect(slots()?.textContent).toContain('invite_free_slots_wait{"left":0}');
+    // No way to the plans was given: no button
+    expect(slots()!.querySelector('button')).toBeNull();
+  });
+
+  it('names no plan in the mobile apps', async () => {
+    mocks.channel.mockReturnValue('app-store');
+    await render(<FreeAthleteSlots adding={9} onSeePlans={vi.fn()} />);
+    expect(slots()?.textContent).toContain('invite_free_slots_wait');
+    expect(slots()!.querySelector('button')).toBeNull();
+  });
+
+  it('shows nothing once a plan lifts the limit, nor where nothing is sold', async () => {
+    mocks.subscription = free({ maxAthletes: 15 });
+    await render(<FreeAthleteSlots adding={9} />);
+    expect(container.textContent).toBe('');
+    act(() => root.unmount());
+
+    mocks.subscription = free({ coaching: null, maxAthletes: null });
+    await render(<FreeAthleteSlots adding={9} />);
+    expect(container.textContent).toBe('');
   });
 });
 

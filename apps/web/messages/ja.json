@@ -1504,6 +1504,7 @@
   "coach_free_counter": "無料アスリート {count}/{max} 人",
   "coach_free_counter_over": "{count} 人のアスリート · 無料枠 {max} 人",
   "coach_free_counter_cta": "Coachを{days}日間試す、その後{price}",
+  "invite_free_slots_wait": "残りの無料枠：{left}。それを超えて招待を承諾したアスリートは、空きができるまで待機になります。",
   "coach_legacy_note": "お客様のご契約はコーチプランの開始前のものです。契約が続く限り、アスリート数無制限とコーチ向けツールをご利用いただけます。",
   "plan_free_name": "無料",
   "plan_supporter_name": "サポーター",

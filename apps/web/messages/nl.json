@@ -1524,6 +1524,7 @@
   "coach_free_counter": "{count}/{max} gratis atleten",
   "coach_free_counter_over": "{count} atleten · {max} gratis",
   "coach_free_counter_cta": "Probeer Coach {days} dagen, daarna {price}",
+  "invite_free_slots_wait": "Gratis plaatsen over: {left}. Daarboven wachten atleten die je uitnodiging accepteren tot er plaats is.",
   "coach_legacy_note": "Je abonnement dateert van vóór de Coach-abonnementen: je houdt onbeperkt atleten en de coachtools zolang het loopt.",
   "plan_free_name": "Gratis",
   "plan_supporter_name": "Supporter",
