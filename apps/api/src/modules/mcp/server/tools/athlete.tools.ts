@@ -92,9 +92,9 @@ const baseContextOutput = z.object({
           sports: z
             .array(z.string())
             .optional()
-            .describe(
-              'Omitted: every sport. Given on every range when a type has a set per sport',
-            ),
+            // Shared with the ChatGPT profile: its definitions stay as they are
+            // while OpenAI reviews the plugin
+            .describe('Omitted: every sport'),
         }),
       ),
     }),
