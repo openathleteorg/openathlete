@@ -72,11 +72,15 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
     const archiveRoot = withoutTrailingSlash(
       configService.get('OPEN_METEO_ARCHIVE_BASE_URL', { infer: true }),
     );
+    const geocodingRoot = withoutTrailingSlash(
+      configService.get('OPEN_METEO_GEOCODING_BASE_URL', { infer: true }),
+    );
     this.forecastUrl = `${root ?? 'https://api.open-meteo.com'}/v1/forecast`;
     this.archiveUrl = `${archiveRoot ?? root ?? 'https://archive-api.open-meteo.com'}/v1/archive`;
-    // The place search follows OPEN_METEO_BASE_URL when an instance runs its
-    // own Open-Meteo, so no athlete's search leaves for the public host
-    this.geocodingUrl = `${root ?? 'https://geocoding-api.open-meteo.com'}/v1/search`;
+    // The geocoder is its own host on the public Open-Meteo: an instance
+    // pointing OPEN_METEO_BASE_URL at its own forecast server keeps the
+    // public place search, unless it sets the geocoding one too
+    this.geocodingUrl = `${geocodingRoot ?? 'https://geocoding-api.open-meteo.com'}/v1/search`;
   }
 
   async fetchSamples(q: WeatherQuery): Promise<WeatherSample[]> {
@@ -295,15 +299,19 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
   /**
    * Places matching what the athlete typed. Open-Meteo answers a name with its
    * coordinates, so the name is resolved once and the daily forecast never
-   * asks with text.
+   * asks with text. The names come back in the language the app speaks
+   * (`de`, `pt-BR` ...), so the picker does not mix languages.
    */
-  async searchPlaces(query: string): Promise<PlaceSearchResult[]> {
+  async searchPlaces(
+    query: string,
+    language?: string,
+  ): Promise<PlaceSearchResult[]> {
     const trimmed = query.trim();
     if (trimmed.length < 2) return [];
     const url = new URL(this.geocodingUrl);
     url.searchParams.set('name', trimmed);
     url.searchParams.set('count', String(PLACE_RESULTS));
-    url.searchParams.set('language', 'en');
+    url.searchParams.set('language', geocodingLanguage(language));
     url.searchParams.set('format', 'json');
     const body = await this.request<GeocodingAnswer>(url);
     return (body?.results ?? [])
@@ -416,6 +424,29 @@ function value(v: number | null | undefined): number | undefined {
 /** A day count Open-Meteo can answer, whole and inside its limits */
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/** The languages the geocoder answers in; anything else reads as English */
+const GEOCODING_LANGUAGES = new Set([
+  'de',
+  'en',
+  'es',
+  'fr',
+  'it',
+  'ja',
+  'nl',
+  'pl',
+  'pt',
+]);
+
+/**
+ * The language code the geocoder knows, from the app's locale (de, pt-BR) or
+ * the user's saved one (PT_BR). A region is dropped: the geocoder speaks the
+ * language, not the country.
+ */
+function geocodingLanguage(language: string | undefined): string {
+  const base = (language ?? '').toLowerCase().replace(/_/g, '-').split('-')[0];
+  return GEOCODING_LANGUAGES.has(base) ? base : 'en';
 }
 
 function causeReason(err: unknown): string | undefined {

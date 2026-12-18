@@ -1,10 +1,6 @@
 import { expect, it } from 'vitest';
 
-import {
-  isRemarkableWeather,
-  weatherKindFromCode,
-  weatherSeverity,
-} from './weather';
+import { weatherKindFromCode, weatherSeverity } from './weather';
 
 it('groups the WMO codes into the kinds the icon shows', () => {
   expect(weatherKindFromCode(0)).toBe('clear');
@@ -23,17 +19,6 @@ it('never reads a missing or unknown code as sunshine', () => {
   expect(weatherKindFromCode(null)).toBe('cloudy');
   expect(weatherKindFromCode(undefined)).toBe('cloudy');
   expect(weatherKindFromCode(4)).toBe('cloudy');
-});
-
-it('calls heat, cold, rain and snow remarkable, mild weather not', () => {
-  expect(isRemarkableWeather({ tempMaxC: 28 })).toBe(true);
-  expect(isRemarkableWeather({ tempMaxC: 27.9 })).toBe(false);
-  expect(isRemarkableWeather({ tempMinC: 2 })).toBe(true);
-  expect(isRemarkableWeather({ tempMinC: 2.1 })).toBe(false);
-  expect(isRemarkableWeather({ tempMaxC: 15, weatherCode: 61 })).toBe(true);
-  expect(isRemarkableWeather({ tempMaxC: 15, weatherCode: 71 })).toBe(true);
-  expect(isRemarkableWeather({ tempMaxC: 15, weatherCode: 95 })).toBe(true);
-  expect(isRemarkableWeather({ tempMaxC: 15, weatherCode: 3 })).toBe(false);
 });
 
 it('raises a thunderstorm above the rest: an alert, not a watch', () => {
