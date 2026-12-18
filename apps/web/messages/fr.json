@@ -4634,7 +4634,7 @@
   "today_form_no_sessions": "Pas encore de charge calculée",
   "calendar_weather_range": "Max {max}°, min {min}°",
   "weather_settings_title": "Météo du calendrier",
-  "weather_settings_description": "Affiche les prévisions des prochains jours sous chaque jour du calendrier, pour un lieu que tu choisis.",
+  "weather_settings_description": "Affiche les prévisions des prochains jours sous chaque jour du calendrier, pour un lieu que vous choisissez.",
   "weather_place_label": "Lieu",
   "weather_place_none": "Aucun lieu choisi : le calendrier n’affiche pas de météo.",
   "weather_place_clear": "Retirer le lieu",

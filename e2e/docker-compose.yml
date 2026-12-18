@@ -23,6 +23,7 @@ x-api-env: &api-env
   GARMIN_WEBHOOK_SECRET: e2e-garmin-webhook-secret
   # Activity weather comes from the fake-open-meteo service, never the internet
   OPEN_METEO_BASE_URL: http://fake-open-meteo:8080
+  OPEN_METEO_GEOCODING_BASE_URL: http://fake-open-meteo:8080
 
 services:
   postgres:
