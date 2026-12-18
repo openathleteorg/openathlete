@@ -21,17 +21,18 @@ export function coachesSomeone(
 
 /**
  * What the subscription page offers on the free plan, in order. Someone who
- * coaches sees the plans made for them first; a coach without athletes yet
- * after Supporter; an athlete Supporter only. During the Coach trial, which
- * gives the Supporter perks already, only the Coach plans.
+ * coaches, or works in the coach space before their first athlete, sees the
+ * plans made for them first; an athlete Supporter only. During the Coach
+ * trial, which gives the Supporter perks already, only the Coach plans.
  */
 export function freePlanSections(
   subscription: Pick<CurrentSubscriptionDto, 'coaching' | 'plan' | 'entitled'>,
   coachSpace: boolean,
 ): ('coach' | 'supporter')[] {
   if (subscription.coaching?.trial.status === 'running') return ['coach'];
-  if (coachesSomeone(subscription)) return ['coach', 'supporter'];
-  return coachSpace ? ['supporter', 'coach'] : ['supporter'];
+  return coachSpace || coachesSomeone(subscription)
+    ? ['coach', 'supporter']
+    : ['supporter'];
 }
 
 /** A day, as the app's language writes it */

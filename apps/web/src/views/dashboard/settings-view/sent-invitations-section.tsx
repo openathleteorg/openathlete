@@ -8,7 +8,15 @@ import {
   SettingsSection,
 } from './settings-section';
 
-type SentInvitation = { id: number; email: string; createdAt: string | Date };
+type SentInvitation = {
+  id: number;
+  email: string;
+  createdAt: string | Date;
+  /** Said under the date: why this one still waits */
+  note?: string;
+  /** From when its email can be sent again; absent when it cannot be */
+  resendableAt?: Date;
+};
 
 const formatDate = (date: string | Date) =>
   new Date(date).toLocaleDateString(undefined, {
@@ -25,6 +33,8 @@ export function SentInvitationsSection({
   isLoading,
   isCancelling,
   onCancel,
+  isResending,
+  onResend,
 }: {
   title: string;
   description: string;
@@ -32,6 +42,8 @@ export function SentInvitationsSection({
   isLoading: boolean;
   isCancelling: boolean;
   onCancel: (id: number) => void;
+  isResending?: boolean;
+  onResend?: (id: number) => void;
 }) {
   if (!isLoading && !invitations?.length) return null;
 
@@ -46,8 +58,24 @@ export function SentInvitationsSection({
               key={invitation.id}
               stacked
               title={invitation.email}
-              description={formatDate(invitation.createdAt)}
+              description={
+                invitation.note
+                  ? `${formatDate(invitation.createdAt)} · ${invitation.note}`
+                  : formatDate(invitation.createdAt)
+              }
             >
+              {onResend && invitation.resendableAt && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-resend-invitation
+                  onClick={() => onResend(invitation.id)}
+                  // The API refuses it sooner: an email went out days ago
+                  disabled={isResending || invitation.resendableAt > new Date()}
+                >
+                  {m.invitation_resend()}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"

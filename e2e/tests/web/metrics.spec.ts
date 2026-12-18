@@ -97,3 +97,46 @@ test('follows a metric, then adds, edits and deletes its values', async ({
 
   expect(problems).toEqual([]);
 });
+
+test('asks an athlete without heart rates for them, where the form would be', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  const headers = apiHeaders(undefined, athlete.accessToken);
+  // Test athletes are born with both heart rates: this one has none
+  const given = (await (
+    await request.get(`${API_URL}/metric/latest`, { headers })
+  ).json()) as Record<string, { athleteMetricId: number }>;
+  for (const type of ['HR_MAX', 'HR_REST']) {
+    const removed = await request.delete(
+      `${API_URL}/metric/${given[type].athleteMetricId}`,
+      { headers },
+    );
+    expect(removed.ok(), await removed.text()).toBe(true);
+  }
+  // No session yet: nothing to propose, and nothing saved by asking
+  const suggestion = await request.get(
+    `${API_URL}/metric/heart-rate-suggestion`,
+    { headers },
+  );
+  expect(await suggestion.json()).toEqual({ hrMax: null, sessions: 0 });
+
+  await signIn(page, athlete);
+  await page.goto('/dashboard/calendar');
+  const setup = page.locator('[data-hr-setup]').first();
+  await expect(setup).toBeVisible();
+  await expect(setup.getByLabel('Resting HR (bpm)')).toHaveValue('60');
+  const confirm = setup.getByRole('button', { name: 'Confirm', exact: true });
+  await expect(confirm).toBeDisabled();
+
+  await setup.getByLabel('Max HR (bpm)').fill('188');
+  await confirm.click();
+  await expect(page.locator('[data-hr-setup]')).toHaveCount(0);
+
+  const latest = (await (
+    await request.get(`${API_URL}/metric/latest`, { headers })
+  ).json()) as Record<string, { value: number }>;
+  expect(latest.HR_MAX.value).toBe(188);
+  expect(latest.HR_REST.value).toBe(60);
+});

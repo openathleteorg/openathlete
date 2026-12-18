@@ -19,6 +19,17 @@ export function xSeries(
   return stream?.time;
 }
 
+/** Where a pointer at `clientX` falls on a plot showing `view` */
+export function xAtClientX(
+  clientX: number,
+  rect: { left: number; width: number } | undefined,
+  view: [number, number],
+): number | undefined {
+  if (!rect || rect.width === 0) return undefined;
+  const share = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return view[0] + share * (view[1] - view[0]);
+}
+
 /**
  * The first and last samples inside [from, to] of a non-decreasing series,
  * or null when none is.

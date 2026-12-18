@@ -7,6 +7,7 @@ import { m } from '@/paraglide/messages';
 import {
   Activity,
   Award,
+  CalendarPlus,
   ClipboardList,
   ClipboardPaste,
   ClipboardType,
@@ -27,6 +28,7 @@ import { SparklesIcon } from '../ui/sparkles-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { useEventClipboard } from './contexts/event-clipboard-context';
 import { useCalendarContext } from './hooks/use-calendar-context';
+import { periodOn } from './utils/period-on';
 
 type ItemProps = Pick<
   ComponentProps<typeof DropdownMenuItem>,
@@ -64,6 +66,7 @@ export function CalendarDayActions({
   const { Item, Separator } = MENUS[menu];
   const {
     createEvent,
+    createCycle,
     createEventFromTemplate,
     createEventWithAI,
     importPlan,
@@ -72,11 +75,11 @@ export function CalendarDayActions({
   } = useCalendarContext();
   const { clipboard, hasClipboard } = useEventClipboard();
   const { data: myAthlete } = useGetMyAthleteQuery();
-  const planImport = useFeature(
+  const planImportFeature =
     athleteId && athleteId !== myAthlete?.athleteId
       ? Feature.AI_COACH_PLAN_PASTE
-      : Feature.AI_PLAN_IMPORT,
-  );
+      : Feature.AI_PLAN_IMPORT;
+  const planImport = useFeature(planImportFeature);
   const { available: hasAIAccess } = useAiTaskAvailable(
     AiTask.EVENT_GENERATION,
   );
@@ -146,7 +149,12 @@ export function CalendarDayActions({
         <Item onClick={() => importPlan(day)}>
           <ClipboardType className="mr-2 h-4 w-4" />
           {m.ai_plan_import_action()}
-          {planImport.locked && <SupporterMark className="ml-auto pl-3" />}
+          {planImport.locked && (
+            <SupporterMark
+              feature={planImportFeature}
+              className="ml-auto pl-3"
+            />
+          )}
         </Item>
       )}
       <Separator />
@@ -176,6 +184,13 @@ export function CalendarDayActions({
       <Item onClick={() => createEvent(day, EVENT_TYPE.ACTIVITY)}>
         <PenLine className="mr-2 h-4 w-4" />
         {m.event_dialog_plan_activity()}
+      </Item>
+      <Separator />
+      {/* A period is otherwise made by dragging over days, which a finger
+          cannot do and nothing on the page tells */}
+      <Item onClick={() => createCycle(...periodOn(day))}>
+        <CalendarPlus className="mr-2 h-4 w-4" />
+        {m.plan_a_period()}
       </Item>
     </>
   );

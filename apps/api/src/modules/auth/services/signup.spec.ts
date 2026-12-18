@@ -102,8 +102,8 @@ describe('sign-up notification', () => {
   it('tells nobody about new accounts by default', async () => {
     const { signUp, emailsTo } = setup();
     await signUp();
-    // Only the welcome email, to the new user
-    expect(emailsTo()).toEqual(['ana@example.com']);
+    // The welcome waits for the onboarding, which tells who the account is for
+    expect(emailsTo()).toEqual([]);
   });
 
   it('notifies the address the instance chose', async () => {
@@ -111,7 +111,7 @@ describe('sign-up notification', () => {
       SIGNUP_NOTIFICATION_EMAIL: 'team@example.org',
     });
     await signUp();
-    expect(emailsTo()).toEqual(['ana@example.com', 'team@example.org']);
+    expect(emailsTo()).toEqual(['team@example.org']);
   });
 });
 
@@ -237,17 +237,14 @@ describe('sign-up mode', () => {
 });
 
 describe('sign-up language', () => {
-  it('saves the language the app was shown in and welcomes in it', async () => {
-    const { signUp, prisma, emails } = setup();
+  it('saves the language the app was shown in', async () => {
+    const { signUp, prisma } = setup();
     await signUp({ language: 'ES' });
     expect(prisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ language: 'ES' }),
       }),
     );
-    expect(emails()).toEqual([
-      expect.objectContaining({ type: 'welcome', language: 'ES' }),
-    ]);
   });
 
   it('keeps the default language when the app sends none', async () => {

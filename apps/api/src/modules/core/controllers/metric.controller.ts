@@ -381,6 +381,30 @@ export class MetricController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Get('heart-rate-suggestion')
+  @ApiOperation({
+    summary: 'Max heart rate read from the sessions',
+    description:
+      "For an athlete without a max heart rate: the highest rate held for a minute that two of their sessions of the last two years confirm. A proposal for them to confirm, never saved by this call. `hrMax` is null when the sessions say too little or when a max heart rate is already set. If no athleteId is provided, uses the authenticated user's athlete.",
+  })
+  @ApiQuery({ name: 'athleteId', type: Number, required: false })
+  @ApiResponse({
+    status: 200,
+    description: 'The proposal',
+    schema: { example: { hrMax: 187, sessions: 84 } },
+  })
+  @ApiResponse({ status: 403, description: 'No read access to this athlete' })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  heartRateSuggestion(
+    @JwtUser() user: AuthUser,
+    @Query('athleteId', new ParseIntPipe({ optional: true }))
+    athleteId?: Athlete['athleteId'],
+  ) {
+    return this.metricService.heartRateSuggestion(user, athleteId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Get('latest')
   @ApiOperation({
     summary: 'Get the latest metric value for each type',

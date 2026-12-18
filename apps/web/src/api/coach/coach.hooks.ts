@@ -9,11 +9,13 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useRef } from 'react';
 
 import { CoachDashboardResponseDto } from '@openathlete/shared';
 
 import { CoachAPI } from './coach.api';
 import { coachKeys } from './coach.keys';
+import { DEMO_FORM_SETTLED, nextDemoFormWatch } from './demo-form-watch';
 
 export function useCoachDashboardQuery(
   start?: Date,
@@ -24,10 +26,22 @@ export function useCoachDashboardQuery(
 ) {
   const startIso = start?.toISOString();
   const endIso = end?.toISOString();
+  const demoForm = useRef({ ...DEMO_FORM_SETTLED, at: 0 });
   return useQuery<CoachDashboardResponseDto>({
     queryKey: coachKeys.dashboard(startIso, endIso, comparePrevious),
     queryFn: () => CoachAPI.getDashboard(start, end, comparePrevious),
     staleTime: 60 * 1000,
+    refetchInterval: (query) => {
+      const state = demoForm.current;
+      if (query.state.dataUpdatedAt !== state.at) {
+        Object.assign(
+          state,
+          nextDemoFormWatch(state, query.state.data?.athletes ?? []),
+          { at: query.state.dataUpdatedAt },
+        );
+      }
+      return state.pending ? 3000 : false;
+    },
     ...options,
   });
 }
@@ -144,7 +158,7 @@ export const useAcknowledgeReadinessMutation = () =>
 
 /**
  * Adds or removes the demo athlete: the dashboard, the athlete lists and
- * the coaching rights (the demo may start the coach tools preview) change.
+ * the coaching rights (the demo counts as an athlete) change.
  */
 function useDemoAthleteMutation<T>(mutationFn: () => Promise<T>) {
   const queryClient = useQueryClient();
@@ -166,6 +180,15 @@ export const useAddDemoAthleteMutation = () =>
 
 export const useRemoveDemoAthleteMutation = () =>
   useDemoAthleteMutation(CoachAPI.removeDemoAthlete);
+
+/** Emails an athlete without a watch; the dashboard then says when */
+export const useRemindToConnectMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: CoachAPI.remindToConnect,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: coachKeys.all }),
+  });
+};
 
 export const useCoachGettingStartedQuery = ({
   enabled,

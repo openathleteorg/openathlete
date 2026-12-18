@@ -96,3 +96,40 @@ export function isStillTraining(
     (lastPlannedAt !== null && lastPlannedAt.getTime() >= since)
   );
 }
+
+/**
+ * Weeks in a row with an activity, ending with the week before `monday`.
+ * `weeks` holds the local Monday (YYYY-MM-DD) of every week with one.
+ */
+export function weekStreak(weeks: ReadonlySet<string>, monday: string): number {
+  let streak = 0;
+  for (
+    let week = addDaysToDateKey(monday, -7);
+    weeks.has(week);
+    week = addDaysToDateKey(week, -7)
+  ) {
+    streak++;
+  }
+  return streak;
+}
+
+/**
+ * Records in the order the email tells them: the longest effort of each
+ * sport first, then the rest by length. One fast 10 km beats every shorter
+ * distance, and would push a ride's record out of sight.
+ */
+export function orderRecords<
+  T extends {
+    family: string;
+    distance: number | null;
+    duration: number | null;
+  },
+>(records: T[]): T[] {
+  const length = (record: T) => record.distance ?? record.duration ?? 0;
+  const sorted = [...records].sort((a, b) => length(b) - length(a));
+  const firsts = sorted.filter(
+    (record, index) =>
+      sorted.findIndex((other) => other.family === record.family) === index,
+  );
+  return [...firsts, ...sorted.filter((record) => !firsts.includes(record))];
+}

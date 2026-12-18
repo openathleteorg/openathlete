@@ -1,7 +1,14 @@
+import { m } from '@/paraglide/messages';
+import { coachPlanName } from '@/utils/coach-plans';
 import { isAxiosError } from 'axios';
 import { createContext, useContext } from 'react';
 
-import { FEATURE_LOCKED_ERROR, Feature } from '@openathlete/shared';
+import {
+  FEATURES,
+  FEATURE_LOCKED_ERROR,
+  Feature,
+  Offer,
+} from '@openathlete/shared';
 
 export interface FeaturePaywall {
   /** Opens the paywall of a feature, after a click (never on its own) */
@@ -45,4 +52,16 @@ export function useLockedSelect(
     const feature = value.slice(LOCKED_VALUE.length).split(':')[0] as Feature;
     paywall.open(feature, place);
   };
+}
+
+/** A coach tool is what the Coach plans sell, never Supporter */
+export function isCoachTool(feature?: Feature): boolean {
+  return feature !== undefined && FEATURES[feature].perk === 'coachTools';
+}
+
+/** The plan that opens a locked feature: "Coach" for a coach tool */
+export function lockLabel(feature?: Feature): string {
+  return isCoachTool(feature)
+    ? coachPlanName(Offer.COACH)
+    : m.feature_lock_label();
 }

@@ -11,6 +11,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { Prisma, UserRole } from '@openathlete/database';
 import {
@@ -20,9 +21,17 @@ import {
   CoachJoinLinkInfoDto,
 } from '@openathlete/shared';
 
+import { SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
+
+import {
+  athleteJoinedEmail,
+  athleteWaitingEmail,
+  holdForCoach,
+  settleWaiting,
+} from './coach-waiting';
 
 /** Serializes the joins of one coach, so a double submit links them once */
 const JOIN_LOCK_CLASS = 72470;
@@ -52,6 +61,7 @@ export class CoachJoinLinkService {
     @Inject(forwardRef(() => FeatureAccessService))
     private readonly featureAccessService: FeatureAccessService,
     @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   private toLink(token: string): CoachJoinLinkDto {
@@ -144,7 +154,7 @@ export class CoachJoinLinkService {
 
     const athlete = await this.prisma.athlete.findUnique({
       where: { userId },
-      select: { athleteId: true },
+      select: { athleteId: true, user: { select: { email: true } } },
     });
     if (!athlete) throw new NotFoundException('Athlete not found');
 
@@ -157,8 +167,29 @@ export class CoachJoinLinkService {
     // Opening the link again, or from a second device, is not an error
     if (await isLinked()) return { coachName, alreadyLinked: true };
 
-    // Passes, starts the coach's trial at the free limit, or refuses
-    await this.featureAccessService.assertCanAddAthlete(coach.userId);
+    // A coach without room left keeps the athlete's answer for later
+    if (!(await this.featureAccessService.hasRoomForAthlete(coach.userId))) {
+      const tell = await this.prisma.$transaction((tx) =>
+        holdForCoach(tx, coach.userId, userId),
+      );
+      if (tell) {
+        this.eventEmitter?.emit(
+          SendEmailEvent.SLUG,
+          await athleteWaitingEmail(
+            this.prisma,
+            this.configService.get('APP_URL'),
+            coach.userId,
+            userId,
+          ),
+        );
+        await this.analytics?.capture(
+          coach.userId,
+          'athlete_waiting_for_room',
+          { invited_by: 'join_link' },
+        );
+      }
+      return { coachName, alreadyLinked: false, waiting: true };
+    }
 
     // coach_athlete has no unique key: the lock makes check-then-create
     // atomic, so a double submit cannot link the coach twice
@@ -176,6 +207,16 @@ export class CoachJoinLinkService {
           origin: 'JOIN_LINK',
         },
       });
+      // The coach may also have invited this address by email: answered
+      // here, that invitation must not stay in their list as still waiting
+      await tx.athleteInvitation.deleteMany({
+        where: {
+          userId: coach.userId,
+          email: { equals: athlete.user.email, mode: 'insensitive' },
+          OR: [{ status: 'PENDING' }, { status: null }],
+        },
+      });
+      await settleWaiting(tx, coach.userId, userId);
       return true;
     });
 
@@ -188,6 +229,13 @@ export class CoachJoinLinkService {
         'coach_linked',
         { invited_by: 'join_link' },
       );
+      const joined = await athleteJoinedEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coach.userId,
+        athlete.athleteId,
+      );
+      if (joined) this.eventEmitter?.emit(SendEmailEvent.SLUG, joined);
     }
 
     return { coachName, alreadyLinked: !created };

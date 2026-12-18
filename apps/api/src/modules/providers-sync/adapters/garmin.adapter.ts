@@ -336,8 +336,8 @@ export class GarminAdapter implements ProviderAdapter {
     } catch (error) {
       if (
         isAxiosError(error) &&
-        error.response?.status === 404 &&
-        'notFound' in options
+        'notFound' in options &&
+        (error.response?.status === 404 || isForeignWorkout(error))
       ) {
         return options.notFound as T;
       }
@@ -371,6 +371,21 @@ export class GarminAdapter implements ProviderAdapter {
         );
     }
   }
+}
+
+/**
+ * A workout sent through another Garmin app than the one the athlete is
+ * connected through now (an instance that moved to another app): Garmin
+ * closes it to this one, so it is as good as gone.
+ */
+export function isForeignWorkout(error: AxiosError): boolean {
+  const message = (error.response?.data as { message?: unknown } | undefined)
+    ?.message;
+  return (
+    error.response?.status === 403 &&
+    typeof message === 'string' &&
+    message.includes('does not have access to workout')
+  );
 }
 
 function authHeaders(accessToken: string) {

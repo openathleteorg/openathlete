@@ -8,6 +8,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 
 import { Event, MarkSessionDoneDto, ShiftEventsDto } from '@openathlete/shared';
 
@@ -330,6 +331,10 @@ export const useGetEventStreamQuery = (
     queryFn: () => EventAPI.getEventStream(eventId, resolution, keys),
     queryKey: [eventKeys.getEventStream, eventId, resolution, keys],
     enabled,
+    // A manual activity has no stream: asking again will not make one
+    retry: (failureCount, error) =>
+      !(isAxiosError(error) && error.response?.status === 404) &&
+      failureCount < 3,
   });
 
 export const useGetEventWeatherQuery = (

@@ -7,6 +7,7 @@ import logoWhiteSrc from '@/assets/logos/logo_white.svg';
 import { CoachAthleteNav } from '@/components/coach-nav/coach-athlete-nav';
 import { FinderButton } from '@/components/finder/finder-button';
 import { CollapsedAthleteMenu } from '@/components/sidebar/collapsed-athlete-menu';
+import { GarminReconnectNotice } from '@/components/sidebar/garmin-reconnect-notice';
 import { NavMain } from '@/components/sidebar/nav-main';
 import { NavUser } from '@/components/sidebar/nav-user';
 import { SpaceSwitcher } from '@/components/sidebar/space-switcher';
@@ -249,6 +250,7 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
       </SidebarContent>
       <SidebarFooter>
         <YearReviewButton variant="sidebar" />
+        <GarminReconnectNotice />
         <SupportReminder />
         <NavUser />
       </SidebarFooter>

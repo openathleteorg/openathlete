@@ -70,6 +70,8 @@ export interface LifecycleState {
     updatedAt: Date;
     fullImportCompletedAt: Date | null;
     disconnectedByUser: boolean;
+    /** Garmin, connected through the app the instance is moving away from */
+    needsReconnect?: boolean;
   }[];
   activityCount: number;
   plannedCount: number;
@@ -164,7 +166,19 @@ export function nextLifecycleEmail(state: LifecycleState): NextEmail | null {
   const active = state.providers.filter((p) => p.status === 'active');
 
   // Alerts first, and whatever the spacing: they are about something that
-  // stopped working
+  // stopped working, or is about to. This one whatever the lists: the
+  // connection ends unless they make it again
+  const reconnect = active.find(
+    (p) =>
+      p.needsReconnect &&
+      !wasSent('GARMIN_RECONNECT', String(p.providerAccountId)),
+  );
+  if (reconnect) {
+    return {
+      kind: 'GARMIN_RECONNECT',
+      ref: String(reconnect.providerAccountId),
+    };
+  }
   if (state.emailTips && active.length === 0) {
     const lost = state.providers.find(
       (p) =>

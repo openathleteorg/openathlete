@@ -237,6 +237,65 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     });
   });
 
+  const welcomes = () =>
+    emit.mock.calls
+      .filter(([, event]) => event?.payload?.type === 'welcome')
+      .map(([, event]) => event.payload);
+
+  it('welcomes an athlete with their watch, once the onboarding is done', async () => {
+    const { userId } = await service.createAccount({
+      email: 'runner@example.com',
+      password: 'Runner-Passw0rd',
+      firstName: 'Run',
+      lastName: 'Ner',
+    });
+    // Nothing at sign-up: the role is not known yet
+    expect(welcomes()).toEqual([]);
+
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['ATHLETE', 'COACH'],
+    });
+    // Answering the onboarding again sends nothing more
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['ATHLETE', 'COACH'],
+    });
+
+    expect(welcomes()).toEqual([
+      expect.objectContaining({
+        to: 'runner@example.com',
+        params: {
+          name: 'Run',
+          connections_url: 'http://localhost/dashboard/settings?tab=connectors',
+          signature: undefined,
+        },
+      }),
+    ]);
+  });
+
+  it('welcomes a coach who does not train with their invitations', async () => {
+    const { userId } = await service.createAccount({
+      email: 'onlycoach@example.com',
+      password: 'Coach-Passw0rd',
+      firstName: 'Co',
+      lastName: 'Ach',
+    });
+
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['COACH'],
+      coachTeamSize: 'STARTING',
+    });
+
+    expect(welcomes()).toEqual([
+      expect.objectContaining({
+        to: 'onlycoach@example.com',
+        params: expect.objectContaining({
+          invite_url:
+            'http://localhost/dashboard/coach?open=invite&source=welcome_email',
+        }),
+      }),
+    ]);
+  });
+
   it('tells the team nothing about a coach who is only starting', async () => {
     const { userId } = await service.createAccount({
       email: 'starter@example.com',

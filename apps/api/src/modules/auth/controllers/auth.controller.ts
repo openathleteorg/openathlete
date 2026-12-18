@@ -23,6 +23,7 @@ import {
 import { RATE_LIMITS } from 'src/common/security/rate-limits';
 
 import { AuthService } from '../services';
+import { coachDisplayName } from '../services/coach-join-link.service';
 import { InvitationService } from '../services/invitation.service';
 
 @ApiTags('Auth')
@@ -188,6 +189,12 @@ export class AuthController {
             'Email address associated with the invitation (only present if valid=true)',
           example: 'invited@example.com',
         },
+        coachName: {
+          type: 'string',
+          description:
+            "The coach who invites, as first name and last initial (only for a coach's invitation)",
+          example: 'Ana L.',
+        },
       },
       required: ['valid'],
     },
@@ -201,6 +208,14 @@ export class AuthController {
     return {
       valid: true,
       email: invitation.email,
+      // A coach's invitation names them, as their link page does: first name
+      // and last initial. An athlete inviting a coach is not named
+      ...('user' in invitation && {
+        coachName: coachDisplayName(
+          invitation.user.firstName,
+          invitation.user.lastName,
+        ),
+      }),
     };
   }
 }

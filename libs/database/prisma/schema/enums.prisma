@@ -612,6 +612,9 @@ enum LifecycleEmailKind {
   PLAN_NUDGE
   /// The sync stopped without the user disconnecting it
   CONNECTION_LOST
+  /// Garmin must be connected again: the instance moved to another Garmin
+  /// app, which the connection does not follow (ref: the provider account)
+  GARMIN_RECONNECT
   /// The past month in figures
   MONTHLY_RECAP
   /// Once, to those who asked for news: becoming a Supporter
@@ -652,6 +655,9 @@ enum LifecycleEmailKind {
   /// A payment page left unpaid, to those who asked for news: the link that
   /// reopens it (ref: the month, so one a month at most)
   CHECKOUT_RECOVERY
+  /// An activity set a personal record (ref: the Monday of the week, UTC,
+  /// so one a week at most)
+  RECORD
 
   @@map("lifecycle_email_kind")
 }

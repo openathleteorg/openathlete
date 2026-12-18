@@ -247,7 +247,10 @@ export const featureAccessReasonSchema = z.enum([
   'free',
   /** The user's rights include it */
   'perk',
-  /** Supporters only until availableToAllOn */
+  /**
+   * Supporters only until availableToAllOn. For a coach tool: a Supporter
+   * without the coach tools has it until then
+   */
   'early-access',
   /** Needs a perk the user does not have */
   'locked',
@@ -317,6 +320,17 @@ export function featureAccess(
     return { available: true, reason: 'free', availableToAllOn: null };
   }
   if (availableToAllOn) {
+    // A coach tool is the Coach plans' from its first day: whoever holds
+    // the coach tools has it, and nobody else is told of a day it opens to
+    // all, since it never does. Supporters keep it for the early access
+    if (rule.perk === 'coachTools') {
+      if (context.perks.coachTools) {
+        return { available: true, reason: 'perk', availableToAllOn: null };
+      }
+      if (!context.perks.supporterPerks) {
+        return { available: false, reason: 'locked', availableToAllOn: null };
+      }
+    }
     return {
       available: context.perks.supporterPerks,
       reason: 'early-access',

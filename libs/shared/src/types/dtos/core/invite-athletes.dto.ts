@@ -6,6 +6,20 @@ export const MAX_BULK_INVITATIONS = 50;
 /** Longest address accepted (RFC 5321) */
 const MAX_EMAIL_LENGTH = 254;
 
+/** A coach can send an open invitation again this long after its last email */
+export const INVITATION_RESEND_EVERY_DAYS = 3;
+export const INVITATION_RESENT_RECENTLY = 'INVITATION_RESENT_RECENTLY';
+
+/** When the coach can send an open invitation again; in the past: now */
+export const invitationResendableAt = (invitation: {
+  createdAt: string | Date;
+  remindedAt?: string | Date | null;
+}) =>
+  new Date(
+    new Date(invitation.remindedAt ?? invitation.createdAt).getTime() +
+      INVITATION_RESEND_EVERY_DAYS * 24 * 3_600_000,
+  );
+
 /** What became of one address of a bulk invitation */
 export const INVITE_ATHLETE_RESULT = {
   /** The email went out */

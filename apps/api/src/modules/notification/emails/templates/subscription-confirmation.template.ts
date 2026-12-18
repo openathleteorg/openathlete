@@ -43,6 +43,9 @@ const translations = {
         'La factura va a nombre del club. Puedes encontrarla, cambiar de medio de pago o cancelar en cualquier momento desde la página del club.',
       buttonLabel: 'Ver el plan del club',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `No se cobra nada antes del ${date}: ${price} ${yearly ? 'al año' : 'al mes'} a partir de ese día. Hasta entonces, cancelas con un clic desde la aplicación.`,
     contribution: (price: string, yearly: boolean) =>
       `Tu apoyo: ${price} ${yearly ? 'al año' : 'al mes'}.`,
     description:
@@ -94,6 +97,9 @@ const translations = {
         'La facture est au nom du club. Vous pouvez la retrouver, changer de moyen de paiement ou résilier à tout moment depuis la page du club.',
       buttonLabel: 'Voir le plan du club',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `Rien n'est prélevé avant le ${date} : ${price} ${yearly ? 'par an' : 'par mois'} à partir de ce jour. D'ici là, vous annulez en un clic depuis l'application.`,
     contribution: (price: string, yearly: boolean) =>
       `Votre soutien : ${price} ${yearly ? 'par an' : 'par mois'}.`,
     description:
@@ -145,6 +151,9 @@ const translations = {
         'The invoice is in the name of the club. You can find it, change the payment method or cancel at any time from the club page.',
       buttonLabel: 'See the club plan',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `Nothing is charged before ${date}: ${price} ${yearly ? 'a year' : 'a month'} from that day. Until then, you cancel in one click from the app.`,
     contribution: (price: string, yearly: boolean) =>
       `Your support: ${price} ${yearly ? 'a year' : 'a month'}.`,
     description:
@@ -196,6 +205,9 @@ const translations = {
         'La fattura è intestata al club. Puoi ritrovarla, cambiare metodo di pagamento o disdire in qualsiasi momento dalla pagina del club.',
       buttonLabel: 'Vedi il piano del club',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `Nulla viene addebitato prima del ${date}: ${price} ${yearly ? "all'anno" : 'al mese'} da quel giorno. Fino ad allora, annulli con un clic dall'app.`,
     contribution: (price: string, yearly: boolean) =>
       `Il tuo sostegno: ${price} ${yearly ? 'all’anno' : 'al mese'}.`,
     description:
@@ -247,6 +259,9 @@ const translations = {
         'A fatura sai em nome do clube. Você pode encontrá-la, trocar a forma de pagamento ou cancelar a qualquer momento na página do clube.',
       buttonLabel: 'Ver o plano do clube',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `Nada é cobrado antes de ${date}: ${price} ${yearly ? 'por ano' : 'por mês'} a partir desse dia. Até lá, você cancela com um clique pelo app.`,
     contribution: (price: string, yearly: boolean) =>
       `Seu apoio: ${price} ${yearly ? 'por ano' : 'por mês'}.`,
     description:
@@ -298,6 +313,9 @@ const translations = {
         'Die Rechnung lautet auf den Verein. Du findest sie auf der Vereinsseite, wo du auch die Zahlungsart ändern oder jederzeit kündigen kannst.',
       buttonLabel: 'Club-Tarif ansehen',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `Vor dem ${date} wird nichts abgebucht: ${price} ${yearly ? 'im Jahr' : 'im Monat'} ab diesem Tag. Bis dahin kündigst du mit einem Klick in der App.`,
     contribution: (price: string, yearly: boolean) =>
       `Deine Unterstützung: ${price} ${yearly ? 'pro Jahr' : 'pro Monat'}.`,
     description:
@@ -349,6 +367,9 @@ const translations = {
         'Faktura jest wystawiona na klub. Znajdziesz ją na stronie klubu, gdzie możesz też zmienić metodę płatności lub anulować w dowolnym momencie.',
       buttonLabel: 'Zobacz plan klubu',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `Nic nie zostanie pobrane przed ${date}: ${price} ${yearly ? 'rocznie' : 'miesięcznie'} od tego dnia. Do tego czasu rezygnujesz jednym kliknięciem w aplikacji.`,
     contribution: (price: string, yearly: boolean) =>
       `Twoje wsparcie: ${price} ${yearly ? 'rocznie' : 'miesięcznie'}.`,
     description:
@@ -400,6 +421,9 @@ const translations = {
         'De factuur staat op naam van de club. Je vindt haar op de clubpagina, waar je ook de betaalmethode wijzigt of op elk moment opzegt.',
       buttonLabel: 'Clubabonnement bekijken',
     },
+    /** A plan that starts with days without a charge */
+    firstCharge: (price: string, yearly: boolean, date: string) =>
+      `Er wordt niets afgeschreven vóór ${date}: ${price} ${yearly ? 'per jaar' : 'per maand'} vanaf die dag. Tot dan zeg je op met één klik in de app.`,
     contribution: (price: string, yearly: boolean) =>
       `Je steun: ${price} ${yearly ? 'per jaar' : 'per maand'}.`,
     description:
@@ -434,6 +458,7 @@ export function buildSubscriptionConfirmationEmail({
   amount_cents,
   interval,
   ends_at,
+  first_charge_at,
   offer,
   athlete_limit,
   club_name,
@@ -447,6 +472,8 @@ export function buildSubscriptionConfirmationEmail({
   interval?: 'month' | 'year' | 'once';
   /** A one-time payment: the day its months end, as an ISO date */
   ends_at?: string;
+  /** A plan that starts with days without a charge: the first one, ISO */
+  first_charge_at?: string;
   /** What was bought: Supporter when absent */
   offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB' | 'ORGANISATION';
   /** ISO currency of amount_cents, lowercase; euros when absent */
@@ -526,7 +553,17 @@ export function buildSubscriptionConfirmationEmail({
     ...(price && once
       ? [paragraph(t.once.contribution(price, formatFullDay(language, once)))]
       : price && interval && interval !== 'once'
-        ? [paragraph(t.contribution(price, interval === 'year'))]
+        ? [
+            paragraph(
+              first_charge_at
+                ? t.firstCharge(
+                    price,
+                    interval === 'year',
+                    formatFullDay(language, new Date(first_charge_at)),
+                  )
+                : t.contribution(price, interval === 'year'),
+            ),
+          ]
         : []),
     paragraph(once ? t.once.description : t.description),
     button({

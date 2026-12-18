@@ -32,6 +32,13 @@ export interface ConnectedProvider {
   activityDescriptionAuthorized: boolean;
   /** False when a Garmin user did not allow sharing their history */
   historyShared: boolean;
+  /**
+   * Garmin, on an instance moving to another Garmin app: connected through
+   * the former app, the user must connect again
+   */
+  needsReconnect: boolean;
+  /** Last day (YYYY-MM-DD) such a connection works, when announced */
+  reconnectBy: string | null;
   fullImportRequestedAt: string | null;
   fullImportCompletedAt: string | null;
 }

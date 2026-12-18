@@ -85,7 +85,7 @@ export const SUPPORTER_ONCE_MONTHS = ONCE_PAYMENT_MONTHS;
 /**
  * Coaching: free up to FREE_COACHED_ATHLETES athletes, then a fixed price,
  * never per athlete. Coach covers COACH_ATHLETES athletes, Coach Pro any
- * number. Sold on the web, after a trial that needs no card.
+ * number. Sold on the web; a first plan charges nothing for its first days.
  */
 export const FREE_COACHED_ATHLETES = FREE_PLAN_MAX_ATHLETES;
 export const COACH_ATHLETES = OFFERS[Offer.COACH].maxCoachedAthletes as number;

@@ -177,7 +177,8 @@ export class AiSettingsService {
       failure = toAiProviderException(error);
     }
 
-    await this.prisma.aiCredential.update({
+    // updateMany: the key may have been deleted while the provider answered
+    await this.prisma.aiCredential.updateMany({
       where: { aiCredentialId },
       data: failure
         ? { lastError: failure.code, lastErrorAt: new Date() }

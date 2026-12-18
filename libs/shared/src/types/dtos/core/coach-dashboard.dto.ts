@@ -1,5 +1,9 @@
 import z from 'zod';
 
+/** A coach's reminder to connect a watch reaches an athlete this often at most */
+export const CONNECT_REMINDER_EVERY_DAYS = 3;
+export const CONNECT_REMINDER_TOO_SOON = 'CONNECT_REMINDER_TOO_SOON';
+
 export const coachAlertSchema = z.discriminatedUnion('type', [
   /** Pain reported in feedback and not resolved */
   z.object({
@@ -9,6 +13,14 @@ export const coachAlertSchema = z.discriminatedUnion('type', [
   }),
   /** No activity for a while; days is null when there was never any */
   z.object({ type: z.literal('inactive'), days: z.number().nullable() }),
+  /**
+   * No watch connected and no activity yet: the coach can remind the athlete,
+   * and remindedAt is when they last did
+   */
+  z.object({
+    type: z.literal('not_connected'),
+    remindedAt: z.string().nullable(),
+  }),
   /** A metric left the athlete's own norm (automatic alerts) */
   z.object({
     type: z.literal('baseline'),
@@ -122,6 +134,8 @@ export const coachDashboardAthleteRowSchema = z.object({
   email: z.string().email().nullable(),
   /** The demo athlete the coach added to try the dashboard */
   demo: z.boolean(),
+  /** Joined this coach in the last two days: time to plan a first session */
+  isNew: z.boolean().optional(),
   start: z.string(),
   end: z.string(),
   plannedSessions: z.number(),
@@ -199,7 +213,10 @@ export type DemoAthleteDto = z.infer<typeof demoAthleteDtoSchema>;
  */
 export const DEMO_ATHLETE_NOT_ALLOWED = 'DEMO_ATHLETE_NOT_ALLOWED';
 
-/** Athletes to invite before the first step of the coach's list is done */
+/**
+ * Invitations that end the first step of the coach's list on their own;
+ * one athlete who joined ends it too
+ */
 export const GETTING_STARTED_INVITES = 3;
 
 /** The steps of the coach's getting-started list, in order */
@@ -223,9 +240,11 @@ export type SkipGettingStartedStepDto = z.infer<
 export interface CoachGettingStartedDto {
   /** Athletes invited or linked, demo athlete aside */
   invited: number;
+  /** Athletes who joined, demo athlete aside */
+  linked: number;
   /** A session the coach planned reached an athlete's watch */
   workoutSent: boolean;
-  /** At least three sessions planned in one week for one athlete */
+  /** At least three sessions planned in one week for one athlete, demo included */
   weekPlanned: boolean;
   /** An import from another platform finished */
   libraryImported: boolean;
@@ -241,7 +260,7 @@ export function gettingStartedStepDone(
   if (steps.skipped.includes(step)) return true;
   switch (step) {
     case 'invites':
-      return steps.invited >= GETTING_STARTED_INVITES;
+      return steps.linked > 0 || steps.invited >= GETTING_STARTED_INVITES;
     case 'workout':
       return steps.workoutSent;
     case 'week':

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { apiHeaders, createAthlete } from '../../support/api';
-import { setPlan } from '../../support/billing';
+import { setAccountAge, setPlan } from '../../support/billing';
 import { signIn } from '../../support/browser';
 import { BILLING_API_URL } from '../../support/env';
 
@@ -18,6 +18,11 @@ test('a free account sees the campaign banner, and closes it for good', async ({
     request
       .get(`${BILLING_API_URL}/subscription/current`, { headers })
       .then((response) => response.json());
+  // Someone who just signed up, maybe invited by a coach, is not asked yet
+  expect(await current()).toMatchObject({
+    supportCampaign: { phase: 'running', banner: false },
+  });
+  setAccountAge(athlete.email, 20);
   // No funding tier is configured here: the banner shows no figure
   expect(await current()).toMatchObject({
     supportCampaign: { phase: 'running', coveragePercent: null, banner: true },
@@ -53,6 +58,7 @@ test('the banner opens the offer on the spot, which remembers where from', async
   request,
 }) => {
   const athlete = await createAthlete(request);
+  setAccountAge(athlete.email, 20);
   await signIn(page, athlete);
   const sent: Record<string, unknown>[] = [];
   await page.route('**/subscription/checkout', async (route) => {

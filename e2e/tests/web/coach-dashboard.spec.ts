@@ -25,12 +25,12 @@ test('the coach dashboard flags athletes to watch and fits the screen', async ({
   await page.getByRole('link', { name: 'Coach dashboard' }).click();
   await expect(page).toHaveURL(/\/dashboard\/coach$/);
 
-  // An athlete without any activity is on the watchlist
+  // An athlete with no watch and no activity is on the watchlist
   const watchlist = page.locator('[data-coach-watchlist]');
   await expect(watchlist.getByText('Ines Athlete')).toBeVisible();
-  await expect(watchlist.locator('[data-coach-alert="inactive"]')).toHaveText(
-    'No activity yet',
-  );
+  await expect(
+    watchlist.locator('[data-coach-alert="not_connected"]'),
+  ).toHaveText('No watch connected');
 
   // Every column fits 970 px: the page does not scroll sideways
   await expect(page.locator('[data-coach-table]')).toBeVisible();

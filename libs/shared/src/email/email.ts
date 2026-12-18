@@ -29,6 +29,25 @@ export type CoachInvitationExistingProps = {
   freeAthletes?: number | null;
 };
 
+/**
+ * An athlete answered their coach, who has no room left: what the coach
+ * needs to let them in
+ */
+export type AthleteWaitingProps = {
+  athleteName: string;
+  /** The coach plans, in the app */
+  url: string;
+  /** On the free limit: what Coach gives and costs. Null on a paid plan */
+  coach: {
+    freeAthletes: number;
+    coachAthletes: number;
+    monthCents: number;
+    yearCents: number;
+    /** Days without a charge a first Coach plan starts with; null once used */
+    freeDays: number | null;
+  } | null;
+};
+
 /** A user's saved language, which their emails are written in. */
 export const emailLanguageSchema = z.enum([
   'FR',
@@ -51,6 +70,9 @@ const emailSubjects: {
   'athlete-invitation-existing': Record<EmailLanguage, string>;
   'coach-invitation-new': Record<EmailLanguage, string>;
   'coach-invitation-existing': Record<EmailLanguage, string>;
+  'athlete-waiting': Record<EmailLanguage, string>;
+  'athlete-joined': Record<EmailLanguage, string>;
+  'connect-nudge': Record<EmailLanguage, string>;
   'signup-notification': Record<EmailLanguage, string>;
   'club-invitation': Record<EmailLanguage, string>;
   'coach-search-request': Record<EmailLanguage, string>;
@@ -200,6 +222,36 @@ const emailSubjects: {
     PL: 'Nowe zaproszenie od trenera',
     NL: 'Nieuwe uitnodiging van een coach',
   },
+  'connect-nudge': {
+    ES: 'Tu entrenador espera tus sesiones',
+    FR: 'Votre coach attend vos séances',
+    EN: 'Your coach is waiting for your sessions',
+    IT: 'Il tuo coach aspetta le tue sessioni',
+    PT_BR: 'Seu treinador está esperando seus treinos',
+    DE: 'Dein Coach wartet auf deine Einheiten',
+    PL: 'Twój trener czeka na Twoje treningi',
+    NL: 'Je coach wacht op je trainingen',
+  },
+  'athlete-waiting': {
+    ES: 'Un atleta espera para unirse a ti',
+    FR: 'Un athlète attend de vous rejoindre',
+    EN: 'An athlete is waiting to join you',
+    IT: 'Un atleta aspetta di unirsi a te',
+    PT_BR: 'Um atleta está esperando para se juntar a você',
+    DE: 'Ein Athlet wartet darauf, zu dir zu kommen',
+    PL: 'Zawodnik czeka, aby do Ciebie dołączyć',
+    NL: 'Een atleet wacht om zich bij je aan te sluiten',
+  },
+  'athlete-joined': {
+    ES: 'Un atleta se ha unido a ti',
+    FR: 'Un athlète vous a rejoint',
+    EN: 'An athlete has joined you',
+    IT: 'Hai un nuovo atleta',
+    PT_BR: 'Um atleta se juntou a você',
+    DE: 'Ein Athlet hat sich dir angeschlossen',
+    PL: 'Zawodnik do Ciebie dołączył',
+    NL: 'Een atleet heeft zich bij je aangesloten',
+  },
   'signup-notification': {
     ES: 'Nuevo registro de usuario',
     FR: 'Nouvelle inscription utilisateur',
@@ -222,6 +274,8 @@ export const emailLibrary = {
     props: {} as {
       name?: string;
       connections_url: string;
+      /** For a coach who does not train: where they invite their athletes */
+      invite_url?: string;
       /** Who signs, on instances that write to their users in person */
       signature?: string;
     },
@@ -240,6 +294,8 @@ export const emailLibrary = {
       offer?: 'SUPPORTER' | 'COACH' | 'COACH_PRO' | 'CLUB' | 'ORGANISATION';
       /** ISO currency of amount_cents, lowercase; euros when absent */
       currency?: string;
+      /** A plan that starts with days without a charge: the first one, ISO */
+      first_charge_at?: string;
       /** Athletes the Coach plan covers, or the Club plan, or the tier */
       athlete_limit?: number;
       /** The club a Club plan was paid for */
@@ -261,6 +317,24 @@ export const emailLibrary = {
   'coach-invitation-existing': {
     defaultSubject: emailSubjects['coach-invitation-existing'],
     props: {} as CoachInvitationExistingProps,
+  },
+  'connect-nudge': {
+    defaultSubject: emailSubjects['connect-nudge'],
+    props: {} as {
+      /** The coach who reminds the athlete to connect a watch */
+      coachName: string;
+      name?: string;
+      url: string;
+    },
+  },
+  'athlete-waiting': {
+    defaultSubject: emailSubjects['athlete-waiting'],
+    props: {} as AthleteWaitingProps,
+  },
+  'athlete-joined': {
+    defaultSubject: emailSubjects['athlete-joined'],
+    /** To a coach: who joined, and their calendar, where planning starts */
+    props: {} as { athleteName: string; url: string; inviteUrl: string },
   },
   'club-invitation': {
     defaultSubject: emailSubjects['club-invitation'],

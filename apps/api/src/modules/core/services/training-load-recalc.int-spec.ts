@@ -123,6 +123,20 @@ describe('recalculating TRIMP after the heart rate profile changes (PostgreSQL)'
     expect(await trimpOfTheRun()).toBe(80);
   });
 
+  it('creates an athlete calculation once when two activities race for it', async () => {
+    await prisma.trainingLoadCalculation.deleteMany({
+      where: { athleteId: DELETED_ATHLETE_ID, type: 'FOSTER_RPE' },
+    });
+    // Two activities of a history import processed at the same time
+    const [first, second] = await Promise.all([
+      service['getOrCreateCalculation'](DELETED_ATHLETE_ID, 'FOSTER_RPE'),
+      service['getOrCreateCalculation'](DELETED_ATHLETE_ID, 'FOSTER_RPE'),
+    ]);
+    expect(second.trainingLoadCalculationId).toBe(
+      first.trainingLoadCalculationId,
+    );
+  });
+
   describe('planned sessions', () => {
     const today = activityDayStart(new Date());
     /** 10' at a target: a pace the athlete's VMA reads, or a power */

@@ -16,6 +16,7 @@ import {
 } from '@openathlete/database';
 import {
   CreateMetricDto,
+  HeartRateSuggestionDto,
   ImportAppleHealthMetricsDto,
   UpdateMetricDto,
   metricCalculationMap,
@@ -30,6 +31,7 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { savingCompletesHeartRateProfile } from '../helpers/heart-rate-profile';
+import { hrMaxSuggestion } from '../helpers/hr-max-suggestion';
 import { roundMetricValue } from '../helpers/round-activity-values';
 import { PLANNED_LOAD_METRICS } from '../helpers/training-load';
 
@@ -472,6 +474,30 @@ export class MetricService {
     );
 
     return latestByType as Record<MetricType, AthleteMetric>;
+  }
+
+  /**
+   * The max heart rate the athlete's sessions show, for an athlete without
+   * one: proposed, and saved only once they confirm it (createMetric).
+   */
+  async heartRateSuggestion(
+    user: AuthUser,
+    athleteId?: Athlete['athleteId'],
+  ): Promise<HeartRateSuggestionDto> {
+    const ability = await this.abilities.getFor({ user });
+    const athlete = await this.prisma.athlete.findFirst({
+      where: athleteId ? { athleteId } : { user: { userId: user.userId } },
+    });
+    if (!athlete) throw new NotFoundException('Athlete not found');
+    if (!ability.can('read', subject('Athlete', athlete))) {
+      throw new ForbiddenException('Not allowed to access this athlete');
+    }
+    const known = await this.prisma.athleteMetric.findFirst({
+      where: { athleteId: athlete.athleteId, type: MetricType.HR_MAX },
+      select: { athleteMetricId: true },
+    });
+    if (known) return { hrMax: null, sessions: 0 };
+    return hrMaxSuggestion(this.prisma, athlete.athleteId);
   }
 
   /**

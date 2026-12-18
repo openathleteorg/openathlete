@@ -38,6 +38,12 @@ const registry: Record<string, FeatureRule> = {
   },
   lab: { perk: 'supporter', teaser: 'preview', serverEnforced: true },
   tools: { perk: 'coachTools', teaser: 'locked-entry', serverEnforced: true },
+  newTool: {
+    perk: 'coachTools',
+    earlyAccess: { since: '2026-12-01' },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
 };
 
 const access = (
@@ -80,6 +86,32 @@ describe('featureAccess', () => {
     expect(access('world', SEAT, now).available).toBe(true);
     // Club staff rights are coach tools only
     expect(access('world', STAFF, now).available).toBe(false);
+  });
+
+  it("sells a new coach tool as the Coach plans' from its first day", () => {
+    const now = at('2026-12-15T10:00:00Z');
+    // No day it opens to all: it never does
+    expect(access('newTool', FREE, now)).toEqual({
+      available: false,
+      reason: 'locked',
+      availableToAllOn: null,
+    });
+    // Coach plans, trials and club staff have it at once
+    expect(access('newTool', SUPPORTER, now).reason).toBe('perk');
+    expect(access('newTool', STAFF, now)).toEqual({
+      available: true,
+      reason: 'perk',
+      availableToAllOn: null,
+    });
+    // A Supporter keeps it for the early access, and is told until when
+    expect(access('newTool', SEAT, now)).toEqual({
+      available: true,
+      reason: 'early-access',
+      availableToAllOn: '2026-12-31',
+    });
+    expect(access('newTool', SEAT, at('2026-12-31T00:00:00Z')).reason).toBe(
+      'locked',
+    );
   });
 
   it('opens an early access at the exact UTC day it ends', () => {
@@ -169,6 +201,7 @@ describe('FEATURES', () => {
     expect(staleEarlyAccess(at('2027-03-01T00:00:00Z'), registry)).toEqual([
       'world',
       'short',
+      'newTool',
     ]);
     expect(staleEarlyAccess(at('2027-02-28T00:00:00Z'), registry)).toEqual([
       'short',

@@ -2,6 +2,7 @@ import {
   ActivitySegment,
   ActivityStream,
   SPORT_TYPE,
+  SpeedUnit,
   TRAINING_ZONE_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
@@ -10,6 +11,7 @@ import {
   WorkoutStep,
   WorkoutStepTarget,
   getTargetIntensity,
+  isPaceUnit,
 } from '@openathlete/shared';
 import { Climb, detectClimbs, detectIntervals } from '@openathlete/shared';
 
@@ -52,6 +54,37 @@ export interface LapRow {
   /** A work interval, as opposed to warm-up, recovery or cool-down */
   active: boolean;
   climb?: Climb;
+}
+
+/** Each lap has the same weight. Average the displayed pace (time per
+ * distance), then convert it back to m/s for the shared formatter. */
+export function lapAverages(rows: LapRow[], unit: SpeedUnit) {
+  if (!rows.length) return undefined;
+  const mean = (read: (row: LapRow) => number | undefined) => {
+    let sum = 0;
+    let count = 0;
+    for (const row of rows) {
+      const value = read(row);
+      if (value === undefined || !Number.isFinite(value)) continue;
+      sum += value;
+      count++;
+    }
+    return count ? sum / count : undefined;
+  };
+  const pace = isPaceUnit(unit);
+  const rate = mean(({ stats: { averageSpeed: speed } }) =>
+    pace ? (speed && speed > 0 ? 1 / speed : undefined) : speed,
+  );
+  return {
+    durationSec: mean((row) => row.stats.durationSec),
+    distanceM: mean((row) => row.stats.distanceM),
+    averageSpeed: pace && rate ? 1 / rate : rate,
+    averageHeartrate: mean((row) => row.stats.averageHeartrate),
+    averagePower: mean((row) => row.stats.averagePower),
+    averageCadence: mean((row) => row.stats.averageCadence),
+    elevationGainM: mean((row) => row.stats.elevationGainM),
+    grade: mean((row) => row.climb?.grade),
+  };
 }
 
 /** A zone a ZONE target points to, its bounds in the unit of its type */

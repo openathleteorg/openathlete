@@ -216,7 +216,9 @@ export function CustomMetricsDialog({
                     onClick={() => startEdit(metric)}
                   >
                     <Pencil className="size-4" />
-                    {tool.locked && <ButtonLock />}
+                    {tool.locked && (
+                      <ButtonLock feature={Feature.CUSTOM_METRICS} />
+                    )}
                   </Button>
                 )}
                 <Button

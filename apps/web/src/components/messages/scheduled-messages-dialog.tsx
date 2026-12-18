@@ -164,7 +164,9 @@ export function ScheduledMessagesDialog({
                         }
                       >
                         {m.edit()}
-                        {broadcast.locked && <ButtonLock />}
+                        {broadcast.locked && (
+                          <ButtonLock feature={Feature.COACH_BROADCAST} />
+                        )}
                       </Button>
                       <Button
                         variant="ghost"

@@ -54,6 +54,7 @@ describe('invitation reminders (PostgreSQL)', () => {
       { emit: jest.fn() } as unknown as EventEmitter2,
       {
         assertCanAddAthlete: jest.fn().mockResolvedValue(undefined),
+        hasRoomForAthlete: jest.fn().mockResolvedValue(true),
       } as unknown as FeatureAccessService,
     );
     preferences = new EmailPreferencesController(prisma, config);
