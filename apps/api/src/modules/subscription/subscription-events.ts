@@ -18,7 +18,10 @@ export function billingEventProperties(
   >,
 ) {
   return {
-    offer: subscription.plan === 'SUPPORTER' ? Offer.SUPPORTER : Offer.FREE,
+    // Plans and offers share their names
+    offer:
+      (Offer as Record<string, Offer | undefined>)[subscription.plan] ??
+      Offer.FREE,
     amount_cents: subscription.amountCents,
     currency: subscription.currency,
     interval: subscription.billingInterval,
@@ -26,4 +29,14 @@ export function billingEventProperties(
     provider: subscription.provider,
     founder: subscription.isFounder,
   };
+}
+
+/** A subscription to a coach plan, taken by someone who had the Coach trial */
+export function coachTrialConverted(
+  subscription: Pick<Subscription, 'plan' | 'coachTrialUsedAt'>,
+): boolean {
+  return (
+    subscription.coachTrialUsedAt !== null &&
+    (subscription.plan === 'COACH' || subscription.plan === 'COACH_PRO')
+  );
 }

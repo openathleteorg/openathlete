@@ -4,7 +4,7 @@ Open-source (AGPL-3.0) training platform for endurance athletes and coaches: pla
 
 Two deployments, both first-class:
 
-- **Hosted**: API and worker on Coolify (OVH), web app and website on Vercel.
+- **Hosted**: API, worker, web app, website and docs on Coolify (OVH) behind Cloudflare. `.github/workflows/hosted-frontends.yml` builds the API, web app, website and docs images on GitHub and deploys them as Coolify "Docker Image" apps, which swap containers without downtime. PostgreSQL and Redis stay in `docker-compose.coolify.yml`.
 - **Self-hosted**: `docker-compose.yml` or the GHCR images. Anything that only makes sense for the hosted instance (analytics, error monitoring, billing, AI keys) must be off unless its environment variable is set. Self-hosted instances must never send data to our services; an E2E test enforces it.
 
 ## Repository map
@@ -70,17 +70,36 @@ Behaviour changes come with tests at the lowest level that can catch the regress
   - `apps/api/.env.example`;
   - the compose files, if self-hosters need it;
   - the self-hosting docs table.
-- **Optional integrations** (Stripe, Brevo, Firebase, PostHog): create clients lazily. When the integration is unconfigured, degrade cleanly: feature off, or HTTP 503 on its endpoints. Never crash at boot.
+- **Optional integrations** (Stripe, Resend, Firebase, PostHog): create clients lazily. When the integration is unconfigured, degrade cleanly: feature off, or HTTP 503 on its endpoints. Never crash at boot.
 - **AI**: users bring their own keys and models; instance keys are a fallback that depends on the user's plan. All model calls go through `modules/ai` (see `apps/api/CLAUDE.md`).
 - **Slow or bulk work** (provider history, AI calls, processing) runs in BullMQ jobs, never in an HTTP request.
-- **Translations**: every user-facing string is a Paraglide message in `en`, `fr`, `it`, `es`, `pt-BR` and `de`. `pnpm check:locale-parity` must pass.
+- **Translations**: every user-facing string is a Paraglide message in `en`, `fr`, `it`, `es`, `pt-BR`, `de`, `pl`, `nl` and `ja`. `pnpm check:locale-parity` must pass.
 - **Privacy and security**:
   - never log full emails (`maskEmail`);
   - auth endpoints use the `RATE_LIMITS` presets;
   - webhooks verify their signature and skip throttling;
   - deleting data goes through `AccountDeletionService` (see `apps/api/CLAUDE.md`).
-- **Dates**: store and bucket in UTC (`core/helpers/training-load.ts`). Tests run in several timezones.
+- **Dates**: store at UTC midnight, bucket under the athlete's local day (`activityDayStart`, `core/helpers/training-load.ts`) — an evening ride counts for the day the rider lived it; `TrainingLoadBackfillService` re-buckets the entries written under the old UTC-day convention once at startup. Tests run in several timezones.
 - **Comments**: explain why, not what. Match the density of the surrounding code.
+
+## Supporter perks and early access
+
+`FEATURES` (`libs/shared/src/types/features.ts`) lists what depends on the user's rights: permanent perks (`supporter`, `coachTools`) and Supporter early access. `featureAccess()` decides, the API sends its answer in `CurrentSubscriptionDto.features`, the app reads it with `useFeature`.
+
+- Every new user-facing feature of some size goes into `FEATURES` with `earlyAccess: { since: <day it reaches the hosted instance> }`, and is wrapped with `useFeature` / `<FeatureGate>` in the web app and `@RequireFeature` in the API. Set `since` on the day of the deploy, not of the merge. After 30 days it is everyone's; a test asks to remove the field 60 days later.
+- Never gated: bug fixes, data reliability, device sync and imports, export, calendar and planning basics, sending workouts to watches, activity analysis, training load, security, accessibility, translations, the MCP tools and anything the transparency page lists as free forever.
+- Without Stripe, every feature is available, with no lock, chip or Supporter mention. An E2E test checks it on the Docker images.
+- A lock stops creating or changing, never what already runs: scheduled messages still go out, saved thresholds and columns stay.
+- The server withholds locked data (a `teaser` instead) unless the rule says `serverEnforced: false`.
+- `coachTools` and following more than five athletes individually are what the Coach plans sell (Coach: 15 athletes, Coach Pro: no limit), on the web only. Supporter is the athlete's plan and gives neither. Rights are the most generous of what is paid, of a running Coach trial and of what an earlier subscription keeps (`legacy_coaching`, founders): `effectiveEntitlements()`. Never lower a right of a running subscription.
+- The demo athlete is where a coach tries what the Coach plans sell: on it alone, the coach tools are open to every coach (`origin: 'DEMO'` in `canAsCoach`, `useCoachFeatureFor` in the app), and its AI digest is a text written in advance, never a model call.
+- The coach space sells the Coach plans: an AI action or a locked tool leads there, and the Supporter campaign banner stays out of it, as out of an account's first 14 days (`showsSupportCampaignBanner`).
+- A club gives its coaches its collective sessions; following one of its athletes individually (calendar, data, planning for a group) is a `coach_athlete` link the coach makes by choice, and every link counts in the coach's own limit, Club plan included (`followClubAthlete`). Without Stripe, a club still links its staff to every athlete.
+- A first Coach plan asks for the card and charges nothing for 30 days, once per account (`coachPlanChargedFrom`); the trials without a card that started before run to their end. An athlete who answers a coach at their limit is neither refused nor linked: the answer waits (`CoachInvitation.awaitingCapacity`), the coach is told, and the link is made once there is room.
+- A limit refuses the next addition only: athletes linked during a trial stay after it, and a club over its member limits (30 athletes and 3 staff when free, `club_subscription` for the Club plan) keeps everyone and keeps running.
+- The Club plan is the club's, never its owner's: paid once a year through its own checkout (`ClubPlanService`), saved in `club_subscription`, with a Stripe customer of its own (`metadata.clubId`) and its session and subscription marked `kind: club_plan`. It follows the club to a new owner, and its billing stops before the club is deleted.
+- The mobile apps sell Supporter only: they hide the locks of coach tools and name no Coach or Club plan (`purchaseChannel() !== 'stripe'`).
+- The Android app sells Supporter through Google Play Billing, as the iOS app does through the App Store: it never mentions a web price, a link to the web, or an offer it does not sell. While an instance cannot check Google Play purchases (`playStoreEnabled` is false), it sells nothing: it then hides locked entries and early access from non-Supporters, without mentioning Supporter.
 
 ## Git
 
@@ -108,5 +127,5 @@ Project workflows live in `.claude/skills/`:
 - Jest cannot load Mastra's ESM providers. Agent tests use `node:test` against the build (`pnpm api build && pnpm api test:agents`).
 - Paraglide output (`apps/web/src/paraglide`) is generated: recompile after editing `apps/web/messages/*.json`.
 - Login is limited to 10 requests per minute per IP. Tests set `X-Forwarded-For`, which the API trusts only from private networks.
-- Vercel builds web, website and docs only when the paths listed for them in `scripts/vercel-ignore-build.sh` changed since the last deployment. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
-- `apps/docs` must be installed with pnpm 9.15.9 (`packageManager` field); pnpm 10 rewrites its lockfile.
+- The hosted API, web app, website and docs (`hosted-frontends.yml`) deploy only when the paths listed for them in `scripts/deploy-paths-changed.sh` changed. An app that starts depending on another folder needs it added there, or its deployments will skip that change.
+- `apps/docs` must be installed with pnpm 9.15.9 (the root `packageManager` field); pnpm 10 rewrites its lockfile.

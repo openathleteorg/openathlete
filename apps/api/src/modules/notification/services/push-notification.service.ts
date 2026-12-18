@@ -69,6 +69,13 @@ export class PushNotificationService {
     });
   }
 
+  isConfigured(): boolean {
+    return Boolean(
+      this.firebaseFunctionsUrl ||
+      this.configService.get('FIREBASE_SERVICE_ACCOUNT_JSON'),
+    );
+  }
+
   async sendPushNotification(
     params: SendPushNotificationParams,
   ): Promise<boolean> {
@@ -77,10 +84,11 @@ export class PushNotificationService {
     try {
       const user = await this.prisma.user.findUnique({
         where: { userId: userId },
-        select: { pushToken: true, userId: true },
+        select: { pushToken: true, userId: true, demoOwnerId: true },
       });
 
-      if (!user || !user.pushToken) {
+      // Whatever asks for it, a demo athlete is no one to notify
+      if (!user || !user.pushToken || user.demoOwnerId !== null) {
         this.logger.debug(
           `User ${userId} does not have a push token registered`,
         );

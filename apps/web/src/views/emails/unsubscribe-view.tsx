@@ -17,6 +17,7 @@ const listLabels: Record<EmailList, () => string> = {
   questionnaires: m.unsubscribe_list_questionnaires,
   weekly: m.unsubscribe_list_weekly,
   coach_weekly: m.unsubscribe_list_coach_weekly,
+  invitation: m.unsubscribe_list_invitation,
 };
 
 /**
@@ -30,7 +31,9 @@ export function UnsubscribeView() {
   const unsubscribe = useUnsubscribeMutation();
   const resubscribe = useResubscribeMutation();
 
-  const settingsLink = (
+  // Reminders of an invitation go to a person without an account
+  const invited = list === 'invitation';
+  const settingsLink = invited ? null : (
     <Button asChild variant="link">
       <Link to={`${getPath(['dashboard', 'settings'])}?tab=profile`}>
         {m.unsubscribe_manage()}
@@ -55,7 +58,9 @@ export function UnsubscribeView() {
     actions = settingsLink;
   } else if (unsubscribe.isSuccess) {
     title = m.unsubscribe_done_title();
-    body = m.unsubscribe_done_text({ list: listLabels[list]() });
+    body = invited
+      ? m.unsubscribe_invitation_text()
+      : m.unsubscribe_done_text({ list: listLabels[list]() });
     actions = (
       <>
         <Button
@@ -70,7 +75,9 @@ export function UnsubscribeView() {
       </>
     );
   } else {
-    body = m.unsubscribe_confirm_text({ list: listLabels[list]() });
+    body = invited
+      ? m.unsubscribe_invitation_text()
+      : m.unsubscribe_confirm_text({ list: listLabels[list]() });
     actions = (
       <Button
         className="h-11"

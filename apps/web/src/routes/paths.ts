@@ -39,12 +39,23 @@ export const paths: Paths = {
   join: '/join/:token',
   // A club's join link (athletes or coaches), opened signed in or out
   clubJoin: '/club-join/:token',
+  // A race another site offers to add, opened signed in or out
+  addCompetition: '/add-competition',
 
   // DASHBOARD
   dashboard: {
     root: ROOTS.DASHBOARD,
     onboarding: `${ROOTS.DASHBOARD}/onboarding`,
     coach: `${ROOTS.DASHBOARD}/coach`,
+    // A session's measurements for a whole squad
+    coachMeasures: `${ROOTS.DASHBOARD}/coach/measures`,
+    // The staff's weekly point, to print for Monday's meeting
+    coachReport: `${ROOTS.DASHBOARD}/coach/report`,
+    // One athlete's weeks of load and wellness, for their coach
+    monitoring: {
+      root: `${ROOTS.DASHBOARD}/monitoring`,
+      athleteId: `${ROOTS.DASHBOARD}/monitoring/:athleteId`,
+    },
     // The first tab of the app on a phone
     today: `${ROOTS.DASHBOARD}/today`,
     calendar: {
@@ -90,8 +101,12 @@ export const paths: Paths = {
     activity: {
       root: `${ROOTS.DASHBOARD}/activity`,
       eventId: `${ROOTS.DASHBOARD}/activity/:eventId`,
+      // Two activities of the same athlete and sport side by side
+      compare: `${ROOTS.DASHBOARD}/activity/:eventId/compare/:otherEventId`,
     },
     messages: `${ROOTS.DASHBOARD}/messages`,
+    // Bring plans, library and metrics from another platform
+    migration: `${ROOTS.DASHBOARD}/migration`,
     profile: `${ROOTS.DASHBOARD}/profile`,
   },
 } as const;
@@ -113,6 +128,10 @@ export const getPath = (parts: string[]): string => {
   return typeof path === 'string' ? path : path.root;
 };
 
+/** The list of the user's clubs, in the settings */
+export const clubsPath = (): string =>
+  `${getPath(['dashboard', 'settings'])}?tab=clubs`;
+
 /** A club's page, in the settings */
 export const clubPath = (clubId: number): string =>
   `${getPath(['dashboard', 'settings'])}?tab=clubs&club=${clubId}`;
@@ -129,8 +148,17 @@ export const joinPath = (token: string): string =>
 export const PLAYER_PATH = '/play/:eventId';
 export const playerPath = (eventId: number): string => `/play/${eventId}`;
 
+/** OpenAthlete World, the virtual riding world */
+export const WORLD_PATH = '/world';
+export const worldPath = (eventId?: number): string =>
+  eventId ? `${WORLD_PATH}?event=${eventId}` : WORLD_PATH;
+
 export const activityPath = (eventId: number): string =>
   `${getPath(['dashboard', 'activity'])}/${eventId}`;
+
+/** Activity A against activity B, the differences reading A minus B */
+export const activityComparePath = (eventId: number, otherEventId: number) =>
+  `${activityPath(eventId)}/compare/${otherEventId}`;
 
 /**
  * Extracts the last segment from a URL path

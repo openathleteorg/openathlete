@@ -9,6 +9,12 @@ export enum AiTask {
   FEEDBACK_EXTRACTION = 'FEEDBACK_EXTRACTION',
   TRAINING_LOAD_ESTIMATION = 'TRAINING_LOAD_ESTIMATION',
   ACTIVITY_SUMMARY = 'ACTIVITY_SUMMARY',
+  /** Weekly review, session explanation, athlete digest */
+  TRAINING_INSIGHTS = 'TRAINING_INSIGHTS',
+  /** Sessions read from a pasted text or a screenshot (needs vision) */
+  PLAN_IMPORT = 'PLAN_IMPORT',
+  /** Reply drafts and note suggestions for coaches */
+  COACH_WRITING = 'COACH_WRITING',
 }
 
 /** Every task an AI feature runs, i.e. all of them but DEFAULT. */
@@ -19,6 +25,9 @@ export const AI_FEATURE_TASKS = [
   AiTask.FEEDBACK_EXTRACTION,
   AiTask.TRAINING_LOAD_ESTIMATION,
   AiTask.ACTIVITY_SUMMARY,
+  AiTask.TRAINING_INSIGHTS,
+  AiTask.PLAN_IMPORT,
+  AiTask.COACH_WRITING,
 ] as const;
 export type AiFeatureTask = (typeof AI_FEATURE_TASKS)[number];
 
@@ -37,6 +46,8 @@ export enum AiErrorCode {
   HOSTED_QUOTA_EXCEEDED = 'AI_HOSTED_QUOTA_EXCEEDED',
   /** Any other provider failure */
   PROVIDER_ERROR = 'AI_PROVIDER_ERROR',
+  /** The model answered, but not with the structure the feature needs */
+  INVALID_OUTPUT = 'AI_INVALID_OUTPUT',
   /** The user has not allowed their data to be sent to AI providers */
   CONSENT_REQUIRED = 'AI_CONSENT_REQUIRED',
 }
@@ -219,6 +230,7 @@ export const AI_INSTRUCTION_TASKS = [
   AiTask.EVENT_GENERATION,
   AiTask.POST_ACTIVITY_QUESTIONS,
   AiTask.ACTIVITY_SUMMARY,
+  AiTask.COACH_WRITING,
 ] as const;
 export type AiInstructionTask = (typeof AI_INSTRUCTION_TASKS)[number];
 

@@ -5,9 +5,9 @@ export function ContentEn() {
   return (
     <div>
       <p>
-        VMA stands for <em>vitesse maximale aérobie</em>, maximal aerobic speed.
-        English papers call it MAS or vVO2max: the lowest running speed at which
-        your oxygen uptake reaches its ceiling, your{' '}
+        VMA in English is maximal aerobic speed (MAS), also written vVO2max. The
+        French <em>vitesse maximale aérobie</em> names the lowest running speed
+        at which your oxygen uptake reaches its ceiling, your{' '}
         <Link href="/learn/vo2max">VO2max</Link>. Run any faster and the extra
         energy has to come from anaerobic sources, which is why most runners can
         only hold VMA for 4 to 8 minutes. The term comes from French coaching,

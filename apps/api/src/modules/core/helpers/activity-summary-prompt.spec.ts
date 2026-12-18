@@ -124,16 +124,65 @@ describe('buildActivitySummaryPrompt', () => {
     expect(prompt).toContain('Average pace: 4:10 min/km');
     expect(prompt).toContain('RPE given by the athlete: 7.0/10');
     expect(prompt).toContain('Stopped: 3:20');
-    expect(prompt).toContain('done 83%');
+    expect(prompt).toContain('done 83%: cut short');
     expect(prompt).toContain('Aerobic decoupling');
-    expect(prompt).toContain('7.2%');
-    expect(prompt).toContain('temperature 54 s');
+    expect(prompt).toContain('7.2%, moderate drift');
+    expect(prompt).toContain('- heat: 54 s, 1.8% of the time (minor)');
     // Costs too small to matter stay out
-    expect(prompt).not.toContain('slope 2 s');
+    expect(prompt).not.toContain('slope');
     expect(prompt).toContain('27 °C');
     expect(prompt).toContain('6 activities in the 42 days before');
+    expect(prompt).toContain('This one: 5% faster, 12 bpm higher');
     expect(prompt).toContain('Legs? → Heavy');
     expect(prompt).toContain('Write in French');
+  });
+
+  it('keeps out what is too small to explain anything', () => {
+    const prompt = buildActivitySummaryPrompt({
+      ...input,
+      elapsedTimeSec: 3090,
+      normalization: {
+        factors: [
+          { factor: 'TEMPERATURE', seconds: 12 },
+          { factor: 'HUMIDITY', seconds: 6 },
+          { factor: 'SLOPE', seconds: -20 },
+        ],
+      },
+      weather: { temperatureC: 17, apparentMaxC: 19, windKmh: 8 },
+      stream: {
+        climbs: [
+          { gainM: 20, lengthM: 400, grade: 0.05 },
+        ] as ActivitySummaryInput['stream']['climbs'],
+        decoupling: input.stream.decoupling,
+        intervals: {
+          count: 3,
+          averageSec: 600,
+          work: 4.4,
+          rest: 3,
+          output: 'speed',
+        },
+      },
+      recent: { count: 6, averageSpeed: 3.95, averageHeartrate: 161 },
+    });
+    expect(prompt).toContain('had no effect worth a word');
+    expect(prompt).not.toMatch(/heat:|slope:|°C|Climbs|decoupling|Stopped/);
+    expect(prompt).toContain('Weather: mild');
+    expect(prompt).toContain('in line with them');
+  });
+
+  it('adds up what the heat cost and ranks the causes', () => {
+    const prompt = buildActivitySummaryPrompt({
+      ...input,
+      normalization: {
+        factors: [
+          { factor: 'SLOPE', seconds: 40 },
+          { factor: 'TEMPERATURE', seconds: 60 },
+          { factor: 'HUMIDITY', seconds: 45 },
+        ],
+      },
+    });
+    expect(prompt).toContain('- heat: 105 s, 3.5% of the time (notable)');
+    expect(prompt.indexOf('- heat')).toBeLessThan(prompt.indexOf('- slope'));
   });
 
   it('says what it does not know rather than leaving it blank', () => {

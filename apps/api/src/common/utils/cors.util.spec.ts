@@ -1,4 +1,36 @@
-import { isPublicCorsPath } from './cors.util';
+import {
+  corsOriginValidator,
+  getAllowedOrigins,
+  isPublicCorsPath,
+} from './cors.util';
+
+describe('allowed origins', () => {
+  const env = { ...process.env };
+  afterEach(() => {
+    process.env = { ...env };
+  });
+
+  it('accepts the iOS and Android apps whatever CORS_ORIGINS lists', () => {
+    process.env.CORS_ORIGINS = 'https://openathlete.example.org';
+    expect(getAllowedOrigins()).toEqual([
+      'https://openathlete.example.org',
+      'capacitor://localhost',
+      'https://localhost',
+    ]);
+    expect(corsOriginValidator('capacitor://localhost')).toBe(true);
+    expect(corsOriginValidator('https://evil.example.org')).toBe(false);
+  });
+
+  it('accepts APP_URL and the apps when CORS_ORIGINS is unset', () => {
+    delete process.env.CORS_ORIGINS;
+    process.env.APP_URL = 'https://openathlete.example.org';
+    expect(getAllowedOrigins()).toEqual([
+      'https://openathlete.example.org',
+      'capacitor://localhost',
+      'https://localhost',
+    ]);
+  });
+});
 
 describe('public CORS paths', () => {
   it('opens the MCP endpoint, its OAuth routes and discovery documents', () => {

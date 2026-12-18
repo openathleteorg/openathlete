@@ -137,7 +137,9 @@ export function useMessagesWebSocket({
       }
     });
 
-    socket.on('message_updated', (data: { message: Message }) => {
+    socket.on('message_updated', (data: { message?: Message }) => {
+      // Servers before 2026-12 also acknowledged the sender with only a messageId
+      if (!data.message) return;
       if (onMessageUpdated) {
         onMessageUpdated(data.message);
       }

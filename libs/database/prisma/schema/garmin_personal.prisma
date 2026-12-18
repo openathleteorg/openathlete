@@ -1,24 +1,49 @@
 /// Independent, per-athlete read-only access; never uses the shared Garmin OAuth app.
 model GarminPersonalConnection {
-  id                   Int                  @id @default(autoincrement())
-  athleteId            Int                  @unique @map("athlete_id")
-  athlete              Athlete              @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
-  encryptedCredentials String?              @map("encrypted_credentials")
-  version              Int                  @default(1)
-  activities           Boolean              @default(false)
-  automatic            Boolean              @default(false)
-  status               String               @default("idle")
-  leaseId              String?              @map("lease_id")
-  leaseUntil           DateTime?            @map("lease_until")
-  queuedAt             DateTime?            @map("queued_at")
+  id                   Int                       @id @default(autoincrement())
+  athleteId            Int                       @unique @map("athlete_id")
+  athlete              Athlete                   @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  encryptedCredentials String?                   @map("encrypted_credentials")
+  version              Int                       @default(1)
+  activities           Boolean                   @default(false)
+  metrics              Boolean                   @default(false)
+  automatic            Boolean                   @default(false)
+  /// Sports left out of the activity import (deny-list, see ProviderAccount)
+  excludedSports       SportType[]               @default([]) @map("excluded_sports")
+  status               String                    @default("idle")
+  leaseId              String?                   @map("lease_id")
+  leaseUntil           DateTime?                 @map("lease_until")
+  queuedAt             DateTime?                 @map("queued_at")
   error                String?
   result               Json?
-  lastSyncedAt         DateTime?            @map("last_synced_at")
+  lastSyncedAt         DateTime?                 @map("last_synced_at")
   items                GarminPersonalItem[]
-  createdAt            DateTime             @default(now()) @map("created_at")
-  updatedAt            DateTime             @updatedAt @map("updated_at")
+  metricDays           GarminPersonalMetricDay[]
+  createdAt            DateTime                  @default(now()) @map("created_at")
+  updatedAt            DateTime                  @updatedAt @map("updated_at")
 
   @@map("garmin_personal_connection")
+}
+
+/// Independent daily wellness jobs. Values live in AthleteMetric; payloads and credentials are never retained here.
+model GarminPersonalMetricDay {
+  id           Int                      @id @default(autoincrement())
+  connectionId Int                      @map("connection_id")
+  connection   GarminPersonalConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  date         DateTime                 @db.Date
+  batchId      String                   @map("batch_id")
+  version      Int
+  status       String                   @default("queued")
+  error        String?
+  result       Json?
+  queuedAt     DateTime                 @map("queued_at")
+  leaseId      String?                  @map("lease_id")
+  leaseUntil   DateTime?                @map("lease_until")
+  updatedAt    DateTime                 @updatedAt @map("updated_at")
+
+  @@unique([connectionId, date])
+  @@index([connectionId, batchId])
+  @@map("garmin_personal_metric_day")
 }
 
 /// Stable personal-source identities and retry state. Null targets retain local deletions.

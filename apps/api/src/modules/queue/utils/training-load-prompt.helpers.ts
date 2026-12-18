@@ -70,10 +70,12 @@ const METRIC_LABELS: Record<string, string> = {
   HR_MAX: 'Max HR',
   HR_REST: 'Resting HR',
   HR_RESERVE: 'HR Reserve',
+  HR_THRESHOLD: 'Threshold HR',
   VO2MAX: 'VO₂max',
   FTP_RUNNING: 'Running FTP',
   FTP_CYCLING: 'Cycling FTP',
   VMA: 'VMA',
+  PACE_THRESHOLD: 'Threshold pace (speed)',
   WEIGHT: 'Weight',
 };
 
@@ -81,10 +83,12 @@ const METRIC_UNITS: Record<string, string> = {
   HR_MAX: 'bpm',
   HR_REST: 'bpm',
   HR_RESERVE: 'bpm',
+  HR_THRESHOLD: 'bpm',
   VO2MAX: 'ml/kg/min',
   FTP_RUNNING: 'w',
   FTP_CYCLING: 'w',
   VMA: 'km/h',
+  PACE_THRESHOLD: 'km/h',
   WEIGHT: 'kg',
 };
 

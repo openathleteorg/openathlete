@@ -1,10 +1,11 @@
-import { Job, UnrecoverableError } from 'bullmq';
+import { Job } from 'bullmq';
 
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 
-import { MetricType, SportType } from '@openathlete/database';
+import { SportType } from '@openathlete/database';
 import {
+  AiErrorCode,
   AiTask,
   TrainingZone,
   mapPrismaWorkoutToDto,
@@ -15,10 +16,14 @@ import {
   trimpEstimationOutputSchema,
 } from 'src/mastra/agents';
 import { AiModelResolverService, AiService } from 'src/modules/ai';
-import { isRetryableAiError } from 'src/modules/ai/ai.errors';
+import {
+  AiProviderException,
+  isRetryableAiError,
+} from 'src/modules/ai/ai.errors';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { reportJobFailure } from 'src/modules/analytics/job-failure';
 import {
+  PLANNED_LOAD_METRICS,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
 } from 'src/modules/core/helpers/training-load';
@@ -113,9 +118,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
             include: {
               user: { select: { gender: true } },
               metrics: {
-                where: {
-                  type: { in: [MetricType.HR_MAX, MetricType.HR_REST] },
-                },
+                where: { type: { in: [...PLANNED_LOAD_METRICS] } },
                 orderBy: { date: 'desc' },
                 distinct: ['type'],
               },
@@ -125,8 +128,19 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
         },
       });
 
+      // Deleted since the save that queued this job: a retry would not find
+      // it either, and there is nobody left to tell that it failed
       if (!event?.training || !event.athlete) {
-        throw new Error(`Event ${eventId} or training data not found`);
+        this.logger.log(
+          `Event ${eventId} is gone: no training load to estimate`,
+        );
+        return {
+          success: true,
+          eventId,
+          eventTrainingId,
+          trimp: null,
+          method: null,
+        };
       }
 
       const profile = getHeartRateProfile(
@@ -167,6 +181,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
           athlete: event.athlete,
         },
         athleteId,
+        job.attemptsMade + 1 >= (job.opts?.attempts ?? 1),
       );
       if (aiEstimate != null) {
         await this.saveAndNotify(
@@ -270,6 +285,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
   private async estimateWithAi(
     event: EventForAiFallback,
     athleteId: number,
+    lastAttempt: boolean,
   ): Promise<number | null> {
     const model = await this.aiModelResolver.tryResolveForAthlete(
       AiTask.TRAINING_LOAD_ESTIMATION,
@@ -323,12 +339,37 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
       );
       return result.trimp;
     } catch (error) {
-      if (!isRetryableAiError(error)) {
-        throw new UnrecoverableError(
-          error instanceof Error ? error.message : String(error),
+      // The athlete's own key is out of credit or revoked, or the model they
+      // picked cannot answer in the expected structure (small models like
+      // groq/allam-2-7b): the session gets the duration and RPE estimate.
+      // Settings > AI shows the key's error or warns about the model.
+      // Reporting it would only repeat, on every session saved, what they
+      // must fix in their settings, and retrying would spend their credit
+      if (
+        model.source === 'own_key' &&
+        error instanceof AiProviderException &&
+        (error.code === AiErrorCode.QUOTA_EXCEEDED ||
+          error.code === AiErrorCode.CREDENTIAL_REJECTED ||
+          error.code === AiErrorCode.INVALID_OUTPUT)
+      ) {
+        this.logger.warn(
+          `Training load of a session of athlete ${athleteId} estimated without AI: ${error.message}`,
         );
+        return null;
       }
-      throw error;
+      if (isRetryableAiError(error) && !lastAttempt) throw error;
+      // A provider down or refusing must not leave the session without a
+      // load: the duration and RPE estimate stands in. Only the instance's
+      // keys are ours to fix, so only they are reported
+      if (model.source !== 'own_key') {
+        this.analytics?.captureException(error, {
+          ai_task: AiTask.TRAINING_LOAD_ESTIMATION,
+        });
+      }
+      this.logger.warn(
+        `Training load of a session of athlete ${athleteId} estimated without AI: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
     }
   }
 }

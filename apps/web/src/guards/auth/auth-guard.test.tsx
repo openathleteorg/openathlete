@@ -7,6 +7,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
 import {
+  Navigate,
   Outlet,
   RouterProvider,
   createMemoryRouter,
@@ -80,6 +81,7 @@ describe('AuthGuard', () => {
       queries: { ...defaults.queries, retry: false },
     });
     localStorage.clear();
+    sessionStorage.clear();
     api.getMe.mockReset();
     api.getMe.mockImplementation(async () => {
       const account = accounts[localStorage.getItem(ACCESS_TOKEN) ?? ''];
@@ -147,9 +149,51 @@ describe('AuthGuard', () => {
 
     await click('calendar');
     await at('/auth/login');
+    // The page this account left is not where the next one is sent
+    expect(sessionStorage.getItem('openathlete-return-to')).toBeNull();
 
     await click('sign in');
     await at('/dashboard/onboarding');
     await waitUntil(() => expect(container.textContent).toBe('onboarding'));
+  });
+
+  it('keeps a new account on the onboarding when the page asked for redirects too', async () => {
+    localStorage.setItem(ACCESS_TOKEN, tokenOf(2));
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/dashboard',
+          element: (
+            <AuthGuard>
+              <Outlet />
+            </AuthGuard>
+          ),
+          children: [
+            // Like the dashboard root, which opens the calendar
+            {
+              index: true,
+              element: <Navigate to="/dashboard/calendar" replace />,
+            },
+            { path: '/dashboard/calendar', element: <p>calendar</p> },
+            { path: '/dashboard/onboarding', element: <p>onboarding</p> },
+          ],
+        },
+      ],
+      { initialEntries: ['/dashboard'] },
+    );
+    await act(async () =>
+      root.render(
+        <AuthProvider>
+          <QueryClientProvider client={queryClient}>
+            <AuthConsumer>
+              <RouterProvider router={router} />
+            </AuthConsumer>
+          </QueryClientProvider>
+        </AuthProvider>,
+      ),
+    );
+    await waitUntil(() => expect(container.textContent).not.toBe(''));
+    expect(router.state.location.pathname).toBe('/dashboard/onboarding');
+    expect(container.textContent).toBe('onboarding');
   });
 });

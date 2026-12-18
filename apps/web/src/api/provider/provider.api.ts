@@ -8,6 +8,7 @@ import {
   EmailLanguage,
   ImportAllActivitiesDto,
   ProviderPreferencesDto,
+  SPORT_TYPE,
 } from '@openathlete/shared';
 
 export interface ConnectedProvider {
@@ -15,6 +16,12 @@ export interface ConnectedProvider {
   status: string;
   connectedAt: string;
   importActivitiesEnabled: boolean;
+  /** Sports left out of the import; empty imports every sport */
+  excludedSports: SPORT_TYPE[];
+  /** Activities saved from this provider */
+  importedActivities: number;
+  /** Activities the provider sent that the sport filter left out */
+  skippedBySportFilter: number;
   exportWorkoutsEnabled: boolean;
   importMetricsEnabled: boolean;
   /** OpenAthlete's analysis written into new activities (Strava) */
@@ -25,6 +32,13 @@ export interface ConnectedProvider {
   activityDescriptionAuthorized: boolean;
   /** False when a Garmin user did not allow sharing their history */
   historyShared: boolean;
+  /**
+   * Garmin, on an instance moving to another Garmin app: connected through
+   * the former app, the user must connect again
+   */
+  needsReconnect: boolean;
+  /** Last day (YYYY-MM-DD) such a connection works, when announced */
+  reconnectBy: string | null;
   fullImportRequestedAt: string | null;
   fullImportCompletedAt: string | null;
 }

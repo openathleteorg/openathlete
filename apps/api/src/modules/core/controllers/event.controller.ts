@@ -14,6 +14,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Res,
   UseGuards,
@@ -35,12 +36,14 @@ import { Event } from '@openathlete/database';
 import {
   ActivityCorrection,
   ActivityStream,
+  CompetitionByRefQuery,
   CreateEventDto,
   DuplicateEventDto,
   DuplicateWorkoutDto,
   EVENT_TYPE,
   EventBatchParamsDto,
   EventSearchQuery,
+  MarkSessionDoneDto,
   PlanForAthletesDto,
   PlanForAthletesPreviewDto,
   PlanForAthletesResultDto,
@@ -51,11 +54,13 @@ import {
   UndoEventBatchResultDto,
   UpdateEventDto,
   activityCorrectionSchema,
+  competitionByRefQuerySchema,
   createEventDtoSchema,
   duplicateEventDtoSchema,
   duplicateWorkoutSchema,
   eventBatchParamsSchema,
   eventSearchQuerySchema,
+  markSessionDoneDtoSchema,
   planForAthletesDtoSchema,
   reorderWorkoutStepsSchema,
   repeatEventDtoSchema,
@@ -425,6 +430,34 @@ export class EventController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Get('competition-by-ref')
+  @ApiOperation({
+    summary: 'Find a race added from another site',
+    description:
+      'The athlete\'s race with this source and external id, so an "Add to OpenAthlete" link opens it instead of adding it twice. Without athleteId, the user\'s own calendar.',
+  })
+  @ApiQuery({
+    name: 'source',
+    type: String,
+    example: 'example',
+    required: true,
+  })
+  @ApiQuery({ name: 'ref', type: String, example: 'race-123', required: true })
+  @ApiQuery({ name: 'athleteId', type: Number, required: false })
+  @ApiResponse({
+    status: 200,
+    description: '{ event }: the race, or null when the athlete has none',
+  })
+  async findCompetitionByRef(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(competitionByRefQuerySchema))
+    query: CompetitionByRefQuery,
+  ) {
+    return { event: await this.eventService.findCompetitionByRef(user, query) };
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Get(':eventId')
   @ApiOperation({
     summary: 'Get a specific event by ID',
@@ -667,6 +700,57 @@ export class EventController {
   ) {
     const file = await this.eventService.getEventGpx(user, eventId);
     res.setHeader('Content-Type', 'application/gpx+xml; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${file.fileName}"`,
+    );
+    // Private data: never from a shared cache
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(file.content);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get(':eventId/fit')
+  @Throttle(RATE_LIMITS.activityFile)
+  @ApiOperation({
+    summary: 'Download an activity as a FIT file',
+    description:
+      'The recording of an activity as a FIT activity file, for analysis tools that import FIT (WKO, Golden Cheetah). One record per stream sample with position, altitude, distance, speed, heart rate, cadence, power and temperature; timer pauses as timer events; one lap and one session with the activity totals. Any activity with a time stream has one, with or without GPS, whatever it was imported from. An activity imported from Garmin names Garmin and the device in a `device_info` message, as the Garmin brand guidelines require. Limited to 30 files a minute. Uses CASL authorization to verify that the user has read access to the event.',
+  })
+  @ApiParam({
+    name: 'eventId',
+    type: Number,
+    description: 'ID of the activity event',
+    example: 1,
+  })
+  @ApiProduces('application/vnd.ant.fit')
+  @ApiResponse({
+    status: 200,
+    description: 'The FIT file, as an attachment',
+    content: {
+      'application/vnd.ant.fit': {
+        schema: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized - invalid or missing authentication token',
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'Not found - event not found or not readable by the user, or no recording',
+  })
+  @ApiResponse({ status: 429, description: 'Too many files requested' })
+  async getEventFit(
+    @JwtUser() user: AuthUser,
+    @Param('eventId', ParseIntPipe) eventId: Event['eventId'],
+    @Res() res: Response,
+  ) {
+    const file = await this.eventService.getEventFit(user, eventId);
+    res.setHeader('Content-Type', 'application/vnd.ant.fit');
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="${file.fileName}"`,
@@ -1423,6 +1507,46 @@ export class EventController {
     @Param('eventId', ParseIntPipe) eventId: Event['eventId'],
   ) {
     return this.eventService.unsetRelatedActivity(user, eventId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Put(':eventId/done')
+  @ApiOperation({
+    summary: 'Mark a training done without a recording',
+    description:
+      'For a session done without a watch (gym, mobility, forgotten recording): it counts as done and stops being missed, with the duration, RPE (0-1) and note the athlete reports, and no activity data. Marking it again replaces the report. An activity linked later takes precedence.',
+  })
+  @ApiParam({ name: 'eventId', type: Number, example: 1 })
+  @ApiResponse({ status: 200, description: 'Session marked done' })
+  @ApiResponse({ status: 400, description: 'Not a training' })
+  @ApiResponse({ status: 404, description: 'Not found or not editable' })
+  markSessionDone(
+    @JwtUser() user: AuthUser,
+    @Param('eventId', ParseIntPipe) eventId: Event['eventId'],
+    @Body(new ZodValidationPipe(markSessionDoneDtoSchema))
+    dto: MarkSessionDoneDto,
+  ) {
+    return this.eventService.markSessionDone(user, eventId, dto);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Delete(':eventId/done')
+  @ApiOperation({
+    summary: 'Undo marking a training done',
+    description:
+      'Clears what markSessionDone saved. A linked activity is left as it is.',
+  })
+  @ApiParam({ name: 'eventId', type: Number, example: 1 })
+  @ApiResponse({ status: 200, description: 'Done mark removed' })
+  @ApiResponse({ status: 400, description: 'Not a training' })
+  @ApiResponse({ status: 404, description: 'Not found or not editable' })
+  unmarkSessionDone(
+    @JwtUser() user: AuthUser,
+    @Param('eventId', ParseIntPipe) eventId: Event['eventId'],
+  ) {
+    return this.eventService.unmarkSessionDone(user, eventId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

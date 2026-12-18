@@ -8,6 +8,7 @@ import {
   useGetMyFoldersQuery,
   useUpdateFolderMutation,
 } from '@/api/event-template-folder';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { m } from '@/paraglide/messages';
 import {
   CollisionDetection,
@@ -129,8 +130,8 @@ export function CreateEventFromTemplateDialog({ open, onClose, ...rest }: P) {
       onClose();
       toast.success(m.event_created_successfully());
     },
-    onError: () => {
-      toast.error(m.failed_to_create_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
 

@@ -7,7 +7,7 @@
 //   - everkinetic/data: start and end drawings (CC BY-SA 4.0), redrawn in
 //     currentColor so they follow the theme.
 //
-// The names in six languages, the matching between the two sources and the
+// The names in eight languages, the matching between the two sources and the
 // translations the sources lack live in data/, written for OpenAthlete.
 //
 //   git clone https://github.com/hasaneyldrm/exercises-dataset /tmp/hy
@@ -21,6 +21,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { checkIds } from './index-guard.mjs';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 const out = join(root, 'apps/web/public/exercises');
@@ -30,15 +32,19 @@ if (!hyDir || !ekDir) {
   process.exit(1);
 }
 
-const LOCALES = ['en', 'fr', 'es', 'it', 'pt-BR', 'de'];
+const LOCALES = ['en', 'fr', 'es', 'it', 'pt-BR', 'de', 'pl', 'nl'];
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const hy = read(join(hyDir, 'data/exercises.json'));
 const ek = read(join(ekDir, 'dist/exercises.json'));
 const names = read(join(here, 'data/names.json'));
 const ekMap = read(join(here, 'data/everkinetic-map.json'));
 const ekOnly = read(join(here, 'data/everkinetic-only.json'));
-const stepsPtBr = read(join(here, 'data/steps-pt-BR.json'));
-const stepsDe = read(join(here, 'data/steps-de.json'));
+/** Instructions the dataset lacks, written for OpenAthlete (it has Polish) */
+const extraSteps = {
+  'pt-BR': read(join(here, 'data/steps-pt-BR.json')),
+  de: read(join(here, 'data/steps-de.json')),
+  nl: read(join(here, 'data/steps-nl.json')),
+};
 const excluded = new Set(read(join(here, 'data/excluded.json')).ids);
 const popular = new Set(read(join(here, 'data/popular.json')).ids);
 
@@ -126,19 +132,20 @@ function cleanSvg(source) {
     .trim();
 }
 
-rmSync(join(out, 'media'), { recursive: true, force: true });
-mkdirSync(join(out, 'media'), { recursive: true });
-
 const ekByHy = new Map();
 for (const [ekId, hyId] of Object.entries(ekMap)) if (hyId) ekByHy.set(hyId, ekId);
 const ekById = new Map(ek.map((entry) => [entry.id, entry]));
 
+// Written after the id check: a failed build changes nothing
+const mediaJobs = [];
 function writeMedia(id, ekId) {
   const entry = ekById.get(ekId);
   if (!entry || entry.svg.length !== 2) return 0;
   entry.svg.forEach((file, frame) => {
-    const svg = cleanSvg(readFileSync(join(ekDir, 'dist', file), 'utf8'));
-    writeFileSync(join(out, 'media', `${id}-${frame}.svg`), svg);
+    mediaJobs.push(() => {
+      const svg = cleanSvg(readFileSync(join(ekDir, 'dist', file), 'utf8'));
+      writeFileSync(join(out, 'media', `${id}-${frame}.svg`), svg);
+    });
   });
   return 2;
 }
@@ -153,11 +160,9 @@ for (const entry of hy) {
   const steps = Object.fromEntries(
     LOCALES.map((locale) => [
       locale,
-      locale === 'pt-BR'
-        ? stepsPtBr[entry.id]
-        : locale === 'de'
-          ? stepsDe[entry.id]
-          : (entry.instruction_steps?.[locale] ?? entry.instruction_steps?.en ?? []),
+      extraSteps[locale]
+        ? extraSteps[locale][entry.id]
+        : (entry.instruction_steps?.[locale] ?? entry.instruction_steps?.en ?? []),
     ]),
   );
   const ekId = ekByHy.get(entry.id);
@@ -191,6 +196,13 @@ for (const [ekId, i18n] of Object.entries(ekOnly)) {
     steps: i18n.steps,
   });
 }
+
+// Ids are stored in workout steps and come from the English names: stop
+// before anything is written if the build would drop one
+checkIds(records.map((record) => [record.id, record.name.en]));
+rmSync(join(out, 'media'), { recursive: true, force: true });
+mkdirSync(join(out, 'media'), { recursive: true });
+for (const job of mediaJobs) job();
 
 const attribution = {
   data: 'Exercise data: hasaneyldrm/exercises-dataset (MIT), translations by OpenAthlete',
@@ -267,6 +279,11 @@ writeFileSync(
 execFileSync('pnpm', ['exec', 'prettier', '--write', garminModule], {
   cwd: join(root, 'apps/api'),
   stdio: 'ignore',
+});
+
+// The slim index of the shared library, from the catalog just written
+execFileSync(process.execPath, [join(here, 'build-index.mjs')], {
+  stdio: 'inherit',
 });
 
 const illustrated = records.filter((record) => record.media).length;

@@ -1,6 +1,9 @@
 import { useGetMyAthleteQuery } from '@/api/athlete';
 import { useGetEventQuery } from '@/api/event';
 import { ActivityValidationAlert } from '@/components/activity-validation-alert';
+import { CalendarContext } from '@/components/calendar/contexts/calendar-context';
+import { CalendarContextType } from '@/components/calendar/types/calendar-context';
+import { CreateEventDialog } from '@/components/create-event-dialog';
 import { EventDetails } from '@/components/event-details/event-details';
 import { EventHeading } from '@/components/event-details/event-heading';
 import { Button } from '@/components/ui/button';
@@ -11,8 +14,8 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getPath } from '@/routes/paths';
 import { isCapacitor } from '@/utils/capacitor';
-import { ArrowLeft, Link as LinkIcon } from 'lucide-react';
-import { useMemo } from 'react';
+import { ArrowLeft, Link as LinkIcon, Pencil } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -40,6 +43,16 @@ export function ActivityView({ eventId }: P) {
       : navigate(-1);
 
   const isMobile = useIsMobile();
+  const [editing, setEditing] = useState(false);
+  // The edit form reads its athlete from the calendar it usually opens in
+  const editContext = useMemo(
+    () =>
+      ({
+        athleteId: event?.athleteId,
+        events: event ? [event] : [],
+      }) as CalendarContextType,
+    [event],
+  );
   const eventName = event?.name;
   const appBar = useMemo(() => ({ title: eventName, back: true }), [eventName]);
   useAppBar(appBar);
@@ -89,6 +102,17 @@ export function ActivityView({ eventId }: P) {
                 })}
               </p>
             </div>
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-11 shrink-0"
+              onClick={() => setEditing(true)}
+              aria-label={m.edit()}
+              title={m.edit()}
+              data-activity-edit
+            >
+              <Pencil className="size-4" />
+            </Button>
             {/* A native app's own URL means nothing outside of it */}
             {!isCapacitor() && (
               <Button
@@ -114,6 +138,17 @@ export function ActivityView({ eventId }: P) {
             />
           )}
           <EventDetails eventId={event.eventId} />
+          {/* Mounted when opened: the form starts from the activity as it is */}
+          {editing && event.type === EVENT_TYPE.ACTIVITY && (
+            <CalendarContext.Provider value={editContext}>
+              <CreateEventDialog
+                open
+                onClose={() => setEditing(false)}
+                event={event}
+                onDeleted={goBack}
+              />
+            </CalendarContext.Provider>
+          )}
         </>
       ) : (
         <p className="text-muted-foreground" data-activity-not-found>

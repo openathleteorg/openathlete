@@ -1,5 +1,6 @@
 import {
   AcquisitionSource,
+  CoachCurrentTool,
   CoachTeamSize,
   CompleteOnboardingDto,
   SPORT_TYPE,
@@ -13,6 +14,9 @@ export type OnboardingRole = 'ATHLETE' | 'COACH' | 'BOTH';
 export type OnboardingStep =
   | 'role'
   | 'team'
+  | 'current-tool'
+  | 'start'
+  | 'migration-help'
   | 'invite-athletes'
   | 'sports'
   | 'goal'
@@ -25,6 +29,14 @@ export type OnboardingStep =
 export interface OnboardingAnswers {
   role: OnboardingRole | null;
   teamSize: CoachTeamSize | null;
+  /** Asked of coaches with a team, as is `start` */
+  currentTool: CoachCurrentTool | null;
+  start: CoachStart | null;
+  /**
+   * Came from the website's "move with us" button, on an instance whose
+   * team helps: their tool, then straight to the help form
+   */
+  wantsHelp: boolean;
   athleteEmails: string[];
   sports: SPORT_TYPE[];
   goal: TrainingGoal | null;
@@ -34,7 +46,24 @@ export interface OnboardingAnswers {
   hours: WeeklyTrainingHours | null;
   coachEmail: string;
   source: AcquisitionSource | null;
+  /** Which assistant, when the source is an AI assistant. PostHog only. */
+  assistant: AiAssistant | null;
 }
+
+export const AI_ASSISTANTS = [
+  'CHATGPT',
+  'CLAUDE',
+  'PERPLEXITY',
+  'GEMINI',
+  'MISTRAL',
+  'OTHER',
+] as const;
+
+export type AiAssistant = (typeof AI_ASSISTANTS)[number];
+
+/** How a coach with a team wants to begin */
+export const COACH_STARTS = ['IMPORT', 'WITH_TEAM', 'TRIAL'] as const;
+export type CoachStart = (typeof COACH_STARTS)[number];
 
 export interface OnboardingProgress {
   answers: OnboardingAnswers;
@@ -48,6 +77,9 @@ export interface OnboardingProgress {
 export const EMPTY_ANSWERS: OnboardingAnswers = {
   role: null,
   teamSize: null,
+  currentTool: null,
+  start: null,
+  wantsHelp: false,
   athleteEmails: [],
   sports: [],
   goal: null,
@@ -56,6 +88,7 @@ export const EMPTY_ANSWERS: OnboardingAnswers = {
   hours: null,
   coachEmail: '',
   source: null,
+  assistant: null,
 };
 
 export const INITIAL_PROGRESS: OnboardingProgress = {
@@ -68,6 +101,8 @@ export const INITIAL_PROGRESS: OnboardingProgress = {
 export interface FlowContext {
   /** Already linked to a coach, or about to be through a join link */
   hasCoach: boolean;
+  /** Came through a member's invitation link: the API knows the source */
+  referred?: boolean;
 }
 
 const coaches = (role: OnboardingRole | null) =>
@@ -75,21 +110,86 @@ const coaches = (role: OnboardingRole | null) =>
 const trains = (role: OnboardingRole | null) =>
   role === 'ATHLETE' || role === 'BOTH';
 
+/** A team to move over: the coach is asked how they want to begin */
+export const hasTeam = (answers: OnboardingAnswers) =>
+  coaches(answers.role) &&
+  (answers.teamSize === 'FROM_6_TO_20' || answers.teamSize === 'OVER_20');
+
+const wantsHelp = (answers: OnboardingAnswers) =>
+  coaches(answers.role) && answers.wantsHelp;
+
+/** How the coach begins, unless a later answer made the question moot */
+export const coachStart = (answers: OnboardingAnswers): CoachStart | null =>
+  wantsHelp(answers) ? 'WITH_TEAM' : hasTeam(answers) ? answers.start : null;
+
+/**
+ * A coach with a team gets to paste their list however they begin: an
+ * import brings no athlete, and a coach stays once theirs are there. Only
+ * one who came for help with the move goes straight to it: inviting can wait.
+ */
+const invitesAthletes = (answers: OnboardingAnswers) => !wantsHelp(answers);
+
 /** The screens this user goes through, given their answers so far. */
 export function onboardingPath(
   answers: OnboardingAnswers,
   context: FlowContext,
 ): OnboardingStep[] {
   const path: OnboardingStep[] = ['role'];
-  if (coaches(answers.role)) path.push('team', 'invite-athletes');
-  if (trains(answers.role)) {
+  if (coaches(answers.role)) {
+    path.push('team');
+    if (hasTeam(answers) || wantsHelp(answers)) path.push('current-tool');
+    if (hasTeam(answers) && !wantsHelp(answers)) path.push('start');
+    const start = coachStart(answers);
+    if (start === 'WITH_TEAM') path.push('migration-help');
+    if (invitesAthletes(answers)) path.push('invite-athletes');
+  }
+  // Invited by their coach, who plans: their sports and their watch are all
+  // it takes, and how they heard of the app is known
+  const invited = context.hasCoach && answers.role === 'ATHLETE';
+  if (invited) {
+    path.push('sports', 'connect');
+  } else if (trains(answers.role)) {
     path.push('sports', 'goal', 'connect', 'hours');
     if (answers.goal === 'FOLLOW_COACH' && !context.hasCoach) {
       path.push('invite-coach');
     }
   }
-  path.push('source', 'done');
+  if (!context.referred && !invited) path.push('source');
+  path.push('done');
   return path;
+}
+
+/**
+ * Someone a coach invited came to train: the question of who they are is
+ * answered, and they start at their sports. The role screen stays one step
+ * back, for a coach invited by another coach.
+ */
+export function startCoachedAthlete(
+  progress: OnboardingProgress,
+  context: FlowContext,
+): OnboardingProgress {
+  const { answers, step, history } = progress;
+  if (
+    !context.hasCoach ||
+    step !== 'role' ||
+    answers.role !== null ||
+    answers.wantsHelp ||
+    history.length > 0
+  ) {
+    return progress;
+  }
+  return {
+    ...progress,
+    // What the shorter path no longer asks
+    answers: {
+      ...answers,
+      role: 'ATHLETE',
+      goal: 'FOLLOW_COACH',
+      source: 'COACH_OR_FRIEND',
+    },
+    step: 'sports',
+    history: ['role'],
+  };
 }
 
 /** The step after `step`, or `step` itself at the end. */
@@ -120,15 +220,17 @@ export function toCompleteOnboardingDto(
         : ['ATHLETE'];
   const athlete = trains(answers.role);
   const coach = coaches(answers.role);
-  const athleteEmails = answers.athleteEmails
-    .map((email) => email.trim())
-    .filter(isEmail);
+  const athleteEmails = invitesAthletes(answers)
+    ? answers.athleteEmails.map((email) => email.trim()).filter(isEmail)
+    : [];
   const coachEmail = answers.coachEmail.trim();
 
   return {
     roles,
     ...(answers.source && { acquisitionSource: answers.source }),
     ...(coach && answers.teamSize && { coachTeamSize: answers.teamSize }),
+    ...((hasTeam(answers) || wantsHelp(answers)) &&
+      answers.currentTool && { coachCurrentTool: answers.currentTool }),
     ...(coach && athleteEmails.length > 0 && { athleteEmails }),
     ...(athlete && {
       ...(answers.sports.length > 0 && { practicedSports: answers.sports }),

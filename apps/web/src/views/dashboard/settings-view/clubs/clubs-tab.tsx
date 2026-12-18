@@ -53,7 +53,7 @@ export function ClubsTab() {
     <div className="space-y-8">
       <SettingsSection
         action={
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setCreating(true)} data-club-create>
             {m.club_create()}
           </Button>
         }

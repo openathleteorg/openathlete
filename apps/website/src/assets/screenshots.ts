@@ -15,6 +15,7 @@ import coachAthleteCalendar from './screenshots/desktop-coach-athlete-calendar.w
 import questionnaireWeeks from './screenshots/desktop-coach-athlete-questionnaires.webp';
 import coachRoster from './screenshots/desktop-coach-athletes.webp';
 import coachDashboard from './screenshots/desktop-coach-dashboard.webp';
+import coachReadiness from './screenshots/desktop-coach-readiness.webp';
 import chat from './screenshots/desktop-messages.webp';
 import metrics from './screenshots/desktop-metrics.webp';
 import planForGroup from './screenshots/desktop-plan-for-group.webp';
@@ -76,6 +77,7 @@ export const shots = {
   integrations,
   subscription,
   coachDashboard,
+  coachReadiness,
   coachRoster,
   coachAthleteCalendar,
   chat,

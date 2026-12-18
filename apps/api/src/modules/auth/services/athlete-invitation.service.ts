@@ -2,25 +2,49 @@ import { randomUUID } from 'node:crypto';
 
 import {
   BadRequestException,
-  ConflictException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   forwardRef,
 } from '@nestjs/common';
-import { BadRequestException as BadRequestException2 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { InvitationStatus } from '@openathlete/database';
-import { ApiEnvSchemaType } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  DEMO_ATHLETE_NOT_ALLOWED,
+  INVITATION_RESENT_RECENTLY,
+  INVITE_ATHLETE_RESULT,
+  InviteAthletesResponseDto,
+  invitationResendableAt,
+  isValidInvitationEmail,
+} from '@openathlete/shared';
 
+import { isDemoEmail } from 'src/common/utils/demo-athlete';
+import { maskEmail } from 'src/common/utils/mask-email';
 import { SendEmailEvent } from 'src/events';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { linkCoachAndAthlete } from 'src/modules/club/club-access';
+import { invitationExpired } from 'src/modules/notification/lifecycle/invitation-reminder';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
+
+import {
+  InvitationBadRequestException,
+  InvitationConflictException,
+  invitationRefusalCode,
+} from './athlete-invitation.errors';
+import {
+  athleteJoinedEmail,
+  athleteWaitingEmail,
+  holdForCoach,
+  settleWaiting,
+} from './coach-waiting';
 
 /**
  * Invitations the athlete can still answer. One sent before the account
@@ -35,6 +59,8 @@ const isOpen = (status: InvitationStatus | null) =>
 
 @Injectable()
 export class AthleteInvitationService {
+  private readonly logger = new Logger(AthleteInvitationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private configService: ConfigService<ApiEnvSchemaType, true>,
@@ -76,7 +102,18 @@ export class AthleteInvitationService {
     }
 
     if (coachUser.email.toLowerCase() === normalizedEmail) {
-      throw new BadRequestException('You cannot invite yourself');
+      throw new InvitationBadRequestException(
+        'You cannot invite yourself',
+        INVITE_ATHLETE_RESULT.SELF,
+      );
+    }
+
+    // A demo athlete is the coach's already, and no one reads its address
+    if (isDemoEmail(normalizedEmail)) {
+      throw new InvitationBadRequestException(
+        DEMO_ATHLETE_NOT_ALLOWED,
+        INVITE_ATHLETE_RESULT.INVALID,
+      );
     }
 
     // Check if user already exists
@@ -99,7 +136,10 @@ export class AthleteInvitationService {
         });
 
         if (existingLink) {
-          throw new ConflictException('This athlete is already linked to you');
+          throw new InvitationConflictException(
+            'This athlete is already linked to you',
+            INVITE_ATHLETE_RESULT.ALREADY_LINKED,
+          );
         }
 
         // Check if there's already a pending invitation for this email from this coach
@@ -113,8 +153,9 @@ export class AthleteInvitationService {
           });
 
         if (existingInvitation) {
-          throw new ConflictException(
+          throw new InvitationConflictException(
             'An invitation has already been sent to this email',
+            INVITE_ATHLETE_RESULT.ALREADY_INVITED,
           );
         }
 
@@ -158,15 +199,10 @@ export class AthleteInvitationService {
     });
 
     if (existingInvitation) {
-      // Check if invitation is still valid (7 days)
-      const now = new Date();
-      const invitationDate = new Date(existingInvitation.createdAt);
-      const diff = now.getTime() - invitationDate.getTime();
-      const sevenDays = 60 * 60 * 24 * 7 * 1000;
-
-      if (diff < sevenDays) {
-        throw new ConflictException(
+      if (!invitationExpired(existingInvitation, new Date())) {
+        throw new InvitationConflictException(
           'An invitation has already been sent to this email',
+          INVITE_ATHLETE_RESULT.ALREADY_INVITED,
         );
       } else {
         // Delete expired invitation
@@ -186,6 +222,8 @@ export class AthleteInvitationService {
         token,
         userId: coachUserId,
         // status is null = auto-accept on account creation
+        // Inviting again sends the invitation, not reminders they stopped
+        remindersStoppedAt: existingInvitation?.remindersStoppedAt,
       },
     });
 
@@ -211,25 +249,53 @@ export class AthleteInvitationService {
     return invitation;
   }
 
-  async bulkCreateInvitations(coachUserId: number, emails: string[]) {
-    const results = {
-      successful: [] as string[],
-      failed: [] as Array<{ email: string; error: string }>,
-    };
+  /**
+   * Invites each address in turn and says what became of each. Sending is
+   * the single invitation's, address by address; once one is refused for the
+   * coach's limit, the rest are not tried.
+   */
+  async bulkCreateInvitations(
+    coachUserId: number,
+    emails: string[],
+  ): Promise<InviteAthletesResponseDto> {
+    const results: InviteAthletesResponseDto['results'] = [];
+    let limitReached = false;
 
     for (const email of emails) {
+      if (!isValidInvitationEmail(email)) {
+        results.push({ email, result: INVITE_ATHLETE_RESULT.INVALID });
+        continue;
+      }
+      if (limitReached) {
+        results.push({
+          email,
+          result: INVITE_ATHLETE_RESULT.ATHLETE_LIMIT_REACHED,
+        });
+        continue;
+      }
       try {
         await this.createInvitation(coachUserId, email);
-        results.successful.push(email);
+        results.push({ email, result: INVITE_ATHLETE_RESULT.INVITED });
       } catch (error) {
-        results.failed.push({
-          email,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
+        const result = invitationRefusalCode(error);
+        if (result === INVITE_ATHLETE_RESULT.ATHLETE_LIMIT_REACHED) {
+          limitReached = true;
+        }
+        if (result === INVITE_ATHLETE_RESULT.ERROR) {
+          this.logger.error(
+            `Bulk invitation to ${maskEmail(email)} by coach ${coachUserId} failed: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+        results.push({ email, result });
       }
     }
 
-    return results;
+    const invited = results.filter(
+      (r) => r.result === INVITE_ATHLETE_RESULT.INVITED,
+    ).length;
+    return { results, invited };
   }
 
   async verifyInvitationToken(token: string) {
@@ -250,13 +316,8 @@ export class AthleteInvitationService {
       return null;
     }
 
-    // Check if invitation is still valid (7 days)
-    const now = new Date();
-    const invitationDate = new Date(invitation.createdAt);
-    const diff = now.getTime() - invitationDate.getTime();
-    const sevenDays = 60 * 60 * 24 * 7 * 1000;
-
-    if (diff > sevenDays) {
+    // Valid 7 days from its last email, the invitation or a reminder
+    if (invitationExpired(invitation, new Date())) {
       await this.prisma.athleteInvitation.delete({
         where: {
           athleteInvitationId: invitation.athleteInvitationId,
@@ -284,31 +345,66 @@ export class AthleteInvitationService {
       throw new NotFoundException('Athlete not found');
     }
 
-    // Check athlete limit for coach
-    const canAdd = await this.featureAccessService.checkAthleteLimit(
+    // A coach without room left keeps the athlete's answer for later
+    const room = await this.featureAccessService.hasRoomForAthlete(
       invitation.userId,
+      athlete.athleteId,
     );
-    if (!canAdd) {
-      throw new BadRequestException2(
-        'Coach has reached the maximum number of athletes for their subscription plan',
-      );
-    }
 
     // Spend the invitation and link the coach together: of two sign-ups
     // racing with one link, only the first gets in
-    await this.prisma.$transaction(async (tx) => {
+    const tell = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.athleteInvitation.deleteMany({
         where: { athleteInvitationId: invitation.athleteInvitationId, token },
       });
       if (claimed.count !== 1) {
         throw new BadRequestException('Invalid or expired invitation token');
       }
-      await linkCoachAndAthlete(tx, {
-        athleteId: athlete.athleteId,
-        userId: invitation.userId,
-      });
+      if (!room) return holdForCoach(tx, invitation.userId, athleteUserId);
+      await linkCoachAndAthlete(
+        tx,
+        { athleteId: athlete.athleteId, userId: invitation.userId },
+        'INVITED_BY_COACH',
+      );
+      await settleWaiting(tx, invitation.userId, athleteUserId);
+      return false;
     });
-    await this.reportLinked(invitation.userId, athlete.athleteId);
+    await this.linkedOrWaiting(room, tell, invitation.userId, athlete);
+    return { waiting: !room };
+  }
+
+  /** After an athlete's answer: the link is made, or the coach is told */
+  private async linkedOrWaiting(
+    room: boolean,
+    /** Whether the coach is yet to be told that this athlete waits */
+    tell: boolean,
+    coachUserId: number,
+    athlete: { athleteId: number; userId: number },
+  ) {
+    if (room) {
+      await this.reportLinked(coachUserId, athlete.athleteId);
+      const joined = await athleteJoinedEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coachUserId,
+        athlete.athleteId,
+      );
+      if (joined) this.eventEmitter.emit(SendEmailEvent.SLUG, joined);
+      return;
+    }
+    if (!tell) return;
+    this.eventEmitter.emit(
+      SendEmailEvent.SLUG,
+      await athleteWaitingEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coachUserId,
+        athlete.userId,
+      ),
+    );
+    await this.analytics?.capture(coachUserId, 'athlete_waiting_for_room', {
+      invited_by: 'coach',
+    });
   }
 
   async acceptInvitation(athleteUserId: number, invitationId: number) {
@@ -338,18 +434,14 @@ export class AthleteInvitationService {
       throw new BadRequestException('This invitation is no longer pending');
     }
 
-    // Check athlete limit for coach
-    const canAdd = await this.featureAccessService.checkAthleteLimit(
+    // A coach without room left keeps the athlete's answer for later
+    const room = await this.featureAccessService.hasRoomForAthlete(
       invitation.userId,
+      athlete.athleteId,
     );
-    if (!canAdd) {
-      throw new BadRequestException2(
-        'Coach has reached the maximum number of athletes for their subscription plan',
-      );
-    }
 
     // Accept and link together: a double click links the coach once
-    await this.prisma.$transaction(async (tx) => {
+    const tell = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.athleteInvitation.updateMany({
         where: {
           athleteInvitationId: invitation.athleteInvitationId,
@@ -360,12 +452,17 @@ export class AthleteInvitationService {
       if (claimed.count !== 1) {
         throw new BadRequestException('This invitation is no longer pending');
       }
-      await linkCoachAndAthlete(tx, {
-        athleteId: athlete.athleteId,
-        userId: invitation.userId,
-      });
+      if (!room) return holdForCoach(tx, invitation.userId, athleteUserId);
+      await linkCoachAndAthlete(
+        tx,
+        { athleteId: athlete.athleteId, userId: invitation.userId },
+        'INVITED_BY_COACH',
+      );
+      await settleWaiting(tx, invitation.userId, athleteUserId);
+      return false;
     });
-    await this.reportLinked(invitation.userId, athlete.athleteId);
+    await this.linkedOrWaiting(room, tell, invitation.userId, athlete);
+    return { waiting: !room };
   }
 
   async rejectInvitation(athleteUserId: number, invitationId: number) {
@@ -467,5 +564,74 @@ export class AthleteInvitationService {
     await this.prisma.athleteInvitation.delete({
       where: { athleteInvitationId: invitationId },
     });
+  }
+
+  /**
+   * Sends an open invitation's email again when the coach asks, a few days
+   * after its last email at the earliest. It counts as one of the automatic
+   * reminders and gives the link its seven days again.
+   */
+  async resendInvitation(
+    coachUserId: number,
+    invitationId: number,
+    now = new Date(),
+  ) {
+    const invitation = await this.prisma.athleteInvitation.findUnique({
+      where: { athleteInvitationId: invitationId },
+      include: {
+        user: { select: { firstName: true, lastName: true, language: true } },
+      },
+    });
+    if (!invitation || invitation.userId !== coachUserId) {
+      throw new NotFoundException('Invitation not found');
+    }
+    // Answered, or the invitee asked for no more emails about it
+    if (!isOpen(invitation.status) || invitation.remindersStoppedAt) {
+      throw new BadRequestException('This invitation cannot be sent again');
+    }
+    const tooSoon = () =>
+      new HttpException(
+        { message: 'Sent recently', code: INVITATION_RESENT_RECENTLY },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    if (invitationResendableAt(invitation) > now) throw tooSoon();
+    // The claim settles a double click: one of the two finds the date moved
+    const claimed = await this.prisma.athleteInvitation.updateMany({
+      where: {
+        athleteInvitationId: invitationId,
+        remindedAt: invitation.remindedAt,
+        OR: OPEN_STATUSES,
+      },
+      data: {
+        remindedAt: now,
+        reminderCount: Math.min(invitation.reminderCount + 1, 2),
+      },
+    });
+    if (claimed.count !== 1) throw tooSoon();
+
+    const appUrl = this.configService.get('APP_URL');
+    const coachName = `${invitation.user.firstName} ${invitation.user.lastName}`;
+    this.eventEmitter.emit(
+      SendEmailEvent.SLUG,
+      invitation.token
+        ? new SendEmailEvent({
+            type: 'athlete-invitation',
+            to: invitation.email,
+            params: {
+              coachName,
+              url: `${appUrl}/auth/create-account?invitation=${invitation.token}`,
+            },
+            language: invitation.user.language,
+          })
+        : new SendEmailEvent({
+            type: 'athlete-invitation-existing',
+            to: invitation.email,
+            params: {
+              coachName,
+              url: `${appUrl}/dashboard/settings?tab=invitations`,
+            },
+          }),
+    );
+    return { remindedAt: now.toISOString() };
   }
 }

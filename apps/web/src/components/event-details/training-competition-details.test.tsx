@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -19,10 +21,33 @@ const calendar = vi.hoisted(() => ({
 }));
 const link = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const unlink = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const sessionDone = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+
+// World's door is its own matter (see use-world-entry): open here
+vi.mock('@/world/brand/use-world-entry', () => ({
+  useWorldEntry: () => ({
+    shown: true,
+    locked: false,
+    open: true,
+    isLoading: false,
+  }),
+}));
+
+// Session explanations fetch their own data independently of the event.
+vi.mock('@/components/ai-insight/session-explanation', () => ({
+  SessionExplanation: () => null,
+}));
+
+// Keep the user's metric unit preference independent of account queries.
+vi.mock('@/hooks/use-units', async () => {
+  const { unitsFor } = await import('@/utils/units');
+  return { useUnits: () => unitsFor('METRIC') };
+});
 
 vi.mock('@/api/event', () => ({
   useSetRelatedActivityMutation: () => link,
   useUnsetRelatedActivityMutation: () => unlink,
+  useSessionDoneMutation: () => sessionDone,
 }));
 vi.mock('../calendar/hooks/use-calendar-context', () => ({
   useCalendarContext: () => calendar,
@@ -30,6 +55,12 @@ vi.mock('../calendar/hooks/use-calendar-context', () => ({
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_target, key) => () => String(key) }),
+  // WorkoutSummary still imports the legacy named message functions.
+  step: () => 'step',
+  workout_repetitions: () => 'workout_repetitions',
+  workout_summary_empty: () => 'workout_summary_empty',
+  workout_estimated_duration: () => 'workout_estimated_duration',
+  workout_estimated_distance: () => 'workout_estimated_distance',
 }));
 vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'es' }));
 
@@ -76,28 +107,113 @@ const session = (relatedActivity?: ActivityEvent) =>
 describe('linking an activity to a session', () => {
   let container: HTMLDivElement;
   let root: Root;
+  let queryClient: QueryClient;
 
   beforeEach(() => {
     link.mutate.mockReset();
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
+    // These render tests do not contact the API for the workout profile.
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, enabled: false } },
+    });
   });
 
   afterEach(() => {
     act(() => root.unmount());
+    queryClient.clear();
     container.remove();
   });
 
   const render = (event: TrainingEvent, events: Event[]) =>
     act(async () => {
       calendar.events = events;
-      root.render(<TrainingCompetitionDetails event={event} />);
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter>
+            <TrainingCompetitionDetails event={event} />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
     });
   const suggestions = () =>
     [
       ...container.querySelectorAll('[data-link-suggestions] button'),
     ] as HTMLButtonElement[];
+
+  it('shows the saved objectives with their translated labels', async () => {
+    await render({ ...session(), objectives: ['ENDURANCE', 'CLIMBING'] }, []);
+    const badges = container.querySelectorAll(
+      '[aria-label="session_objectives"] [data-slot="badge"]',
+    );
+    expect([...badges].map((el) => el.textContent)).toEqual([
+      'endurance',
+      'objective_climbing',
+    ]);
+    await render({ ...session(), objectives: [] }, []);
+    expect(
+      container.querySelector('[aria-label="session_objectives"]'),
+    ).toBeNull();
+  });
+
+  it('keeps ZWO download and the World entry together for a cycling workout', async () => {
+    const cycling = {
+      ...session(),
+      sport: SPORT_TYPE.VIRTUAL_RIDE,
+      workout: {
+        steps: [
+          {
+            orderIndex: 0,
+            stepType: 'STEADY',
+            durationType: 'TIME',
+            durationValue: 120,
+            targets: [
+              {
+                targetType: 'POWER',
+                metricType: 'FTP_CYCLING',
+                targetValue: 0.5,
+              },
+            ],
+          },
+        ],
+      },
+    } as unknown as TrainingEvent;
+    await render(cycling, []);
+    expect(container.querySelector('[data-workout-zwo-open]')).not.toBeNull();
+    expect(container.querySelector('[data-ride-in-world]')).not.toBeNull();
+  });
+
+  it('marks a session done without a recording, and undoes it', async () => {
+    sessionDone.mutate.mockReset();
+    await render(session(), []);
+    expect(container.querySelector('[data-mark-done]')).not.toBeNull();
+    expect(container.querySelector('[data-session-done]')).toBeNull();
+
+    const marked = {
+      ...session(),
+      doneAt: at(6, 19),
+      doneDuration: 2700,
+      doneRpe: 0.6,
+      doneNote: 'Gym, no watch',
+    } as TrainingEvent;
+    await render(marked, []);
+    const done = container.querySelector('[data-session-done]')!;
+    expect(done.textContent).toContain('session_done_unrecorded');
+    expect(done.textContent).toContain('45min');
+    expect(done.textContent).toContain('rpe 6/10');
+    expect(done.textContent).toContain('Gym, no watch');
+    expect(container.querySelector('[data-mark-done]')).toBeNull();
+
+    const undo = [...done.querySelectorAll('button')].find(
+      (button) => button.textContent === 'session_unmark_done',
+    )!;
+    await act(async () => undo.click());
+    expect(sessionDone.mutate).toHaveBeenCalledWith(
+      { eventId: 1, done: null },
+      expect.anything(),
+    );
+  });
 
   it('suggests the same day activities, same sport first', async () => {
     await render(session(), [

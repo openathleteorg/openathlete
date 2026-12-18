@@ -18,6 +18,7 @@ import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { McpClientCategory, mcpClientCategory } from './client-category';
 import { scopesFor } from './scopes';
 import { TOKEN_PREFIX, generateToken, hashToken } from './tokens';
 
@@ -26,6 +27,8 @@ export type McpPrincipal = {
   user: AuthUser;
   scopes: OAuthScope[];
   grantId: number;
+  /** The family of the OAuth client; personal tokens are 'other' */
+  client: McpClientCategory;
 };
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -121,7 +124,13 @@ export class McpAuthService {
 
     const scopes = scopesFor(grant.scopes, resource);
     if (!scopes.length) return null;
-    return { user: grant.user, scopes, grantId: grant.mcpGrantId };
+    return {
+      user: grant.user,
+      scopes,
+      grantId: grant.mcpGrantId,
+      // An OAuth grant is named after its client (see OAuthService.authorize)
+      client: grant.kind === 'OAUTH' ? mcpClientCategory(grant.name) : 'other',
+    };
   }
 
   async list(user: AuthUser): Promise<McpConnection[]> {

@@ -416,7 +416,11 @@ export function AudioRecorder({
 
   return (
     <>
-      <AiSetupDialog open={consentOpen} onOpenChange={setConsentOpen} />
+      <AiSetupDialog
+        open={consentOpen}
+        onOpenChange={setConsentOpen}
+        transcription
+      />
       <Button
         type="button"
         variant={isRecording ? 'destructive' : 'outline'}

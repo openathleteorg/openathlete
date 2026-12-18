@@ -19,7 +19,7 @@ const inviter = {
   language: 'ES',
 };
 
-function setup() {
+function setup(env: Record<string, string> = {}) {
   const emitter = { emit: jest.fn() };
   const invitations = {
     findFirst: jest.fn().mockResolvedValue(null),
@@ -36,7 +36,7 @@ function setup() {
     coachInvitation: invitations,
   } as unknown as PrismaService;
   const config = {
-    get: (key: string) => (key === 'APP_URL' ? 'http://localhost' : undefined),
+    get: (key: string) => (key === 'APP_URL' ? 'http://localhost' : env[key]),
   } as unknown as ConfigService<ApiEnvSchemaType, true>;
   const args = [
     prisma,
@@ -77,6 +77,32 @@ describe("invitations to someone without an account use the inviter's language",
       type: 'coach-invitation-new',
       to: 'new@example.com',
       language: 'ES',
+    });
+  });
+});
+
+describe('an invitation to coach tells what the instance offers', () => {
+  it('on a bare instance: no price, no help, no website', async () => {
+    const { coachInvitations, email } = setup();
+    await coachInvitations.createInvitation(1, 'new@example.com');
+    expect(email().params).toMatchObject({
+      pricing: null,
+      migrationHelp: false,
+      hosted: false,
+    });
+  });
+
+  it('on the hosted instance: the coach price, the help and the website', async () => {
+    const { coachInvitations, email } = setup({
+      STRIPE_SECRET_KEY: 'sk_test',
+      MIGRATION_HELP_NOTIFY_EMAIL: 'team@example.com',
+      EMAIL_SIGNATURE: 'Tristan',
+    });
+    await coachInvitations.createInvitation(1, 'new@example.com');
+    expect(email().params).toMatchObject({
+      pricing: { freeAthletes: 5, monthFromCents: 1200 },
+      migrationHelp: true,
+      hosted: true,
     });
   });
 });

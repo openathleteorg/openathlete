@@ -42,8 +42,11 @@ import {
 } from '../../core/helpers/round-activity-values';
 import {
   isGeneratedSuuntoName,
+  isSuuntoOwnName,
   mapSuuntoWorkoutToSportType,
-  suuntoWorkoutName,
+  suuntoActivityName,
+  suuntoGenericName,
+  suuntoWorkoutTitle,
 } from '../../core/helpers/suunto';
 import {
   SuuntoAggregatedActivityData,
@@ -731,6 +734,7 @@ export class SuuntoProviderService
     const missingStream =
       existing &&
       (!existing.stream || Object.keys(existing.stream as object).length === 0);
+    if (existing) await this.applyTitles([activity]);
     if (existing && !missingStream) {
       return { activity: existing, created: false };
     }
@@ -977,6 +981,7 @@ export class SuuntoProviderService
         event: { select: { name: true } },
       },
     });
+    await this.applyTitles(activities);
     // Streams stay in the database: only which ones are empty is read
     const withoutStream = await this.prisma.eventActivity.findMany({
       where: {
@@ -1009,6 +1014,47 @@ export class SuuntoProviderService
 
     await this.queueService.addActivityImportJobs(account, toQueue, true);
     return toQueue.length;
+  }
+
+  /**
+   * Gives the activities already saved the title their athlete wrote in the
+   * Suunto app, when they still carry Suunto's own name: imported before the
+   * title was read, or titled since. A name changed in OpenAthlete stays.
+   */
+  private async applyTitles(activities: ImportedActivity[]): Promise<void> {
+    const titled = activities.flatMap((activity) => {
+      const workout = activity.raw as SuuntoLimitedWorkout;
+      const title = suuntoWorkoutTitle(workout);
+      return title ? [{ workout, title }] : [];
+    });
+    if (titled.length === 0) return;
+
+    const saved = await this.prisma.eventActivity.findMany({
+      where: {
+        provider: ConnectorProvider.SUUNTO,
+        externalId: { in: titled.map(({ workout }) => workout.workoutKey) },
+      },
+      select: {
+        externalId: true,
+        eventId: true,
+        event: { select: { name: true } },
+      },
+    });
+    const names = new Map(saved.map((row) => [row.externalId, row]));
+    for (const { workout, title } of titled) {
+      const row = names.get(workout.workoutKey);
+      // Suunto's name for it, or the key it was named after before that
+      if (
+        !row ||
+        (row.event.name !== suuntoGenericName(workout) &&
+          !isGeneratedSuuntoName(row.event.name))
+      )
+        continue;
+      await this.prisma.event.update({
+        where: { eventId: row.eventId },
+        data: { name: title },
+      });
+    }
   }
 
   /** Activities saved before their sport was read were named after their key */
@@ -1154,6 +1200,11 @@ export class SuuntoProviderService
     await this.queueService.addSuuntoWorkoutJob(username, workoutKey);
   }
 
+  /** A new workout is looked at again after two hours and after a day */
+  private static readonly TITLE_CHECKS_MS = [2 * 3600_000, 24 * 3600_000];
+  /** How far back a title written late is still looked for */
+  private static readonly TITLE_WINDOW_MS = 7 * 24 * 3600_000;
+
   /** Queue the import of a workout a webhook announced */
   async processWorkoutNotification(
     username: string | null,
@@ -1174,7 +1225,14 @@ export class SuuntoProviderService
       where: { provider: ConnectorProvider.SUUNTO, externalId: workoutKey },
       select: { eventActivityId: true },
     });
-    if (existing) return;
+    if (existing) {
+      // Notified again: its athlete may have titled it in the app since
+      await this.queueService.addSuuntoTitlesJob(
+        account.providerAccountId,
+        60_000,
+      );
+      return;
+    }
 
     const { payload: workout, error } =
       await this.makeAuthenticatedRequest<SuuntoWorkoutResponse>(
@@ -1201,13 +1259,49 @@ export class SuuntoProviderService
       [this.toImportedActivity(workout)],
       false,
     );
+    // The watch syncs before the athlete writes a title in the app, and
+    // nothing is known to announce the title: look again later
+    for (const delay of SuuntoProviderService.TITLE_CHECKS_MS) {
+      await this.queueService.addSuuntoTitlesJob(
+        account.providerAccountId,
+        delay,
+      );
+    }
+  }
+
+  /**
+   * Gives the recent activities of an account the titles written in the
+   * Suunto app since they were imported. Suunto's quota is small: it is
+   * asked only while a recent activity still carries Suunto's own name, and
+   * with one call, the list of the workouts changed in the window.
+   */
+  async refreshTitles(providerAccountId: number): Promise<void> {
+    const account = await this.prisma.providerAccount.findUnique({
+      where: { providerAccountId },
+    });
+    if (account?.status !== 'active' || !account.importActivitiesEnabled) {
+      return;
+    }
+    const since = new Date(Date.now() - SuuntoProviderService.TITLE_WINDOW_MS);
+    const recent = await this.prisma.eventActivity.findMany({
+      where: {
+        provider: ConnectorProvider.SUUNTO,
+        event: { athleteId: account.athleteId, startDate: { gte: since } },
+      },
+      select: { event: { select: { name: true } } },
+    });
+    if (!recent.some((row) => isSuuntoOwnName(row.event.name))) return;
+    const activities = await this.importActivities(account, {
+      startDate: since,
+    });
+    await this.applyTitles(activities);
   }
 
   private toImportedActivity(workout: SuuntoLimitedWorkout): ImportedActivity {
     const startDate = new Date(workout.startTime);
     return {
       externalId: workout.workoutKey,
-      name: suuntoWorkoutName(workout),
+      name: suuntoActivityName(workout),
       startDate,
       endDate: workout.stopTime
         ? new Date(workout.stopTime)
@@ -1522,6 +1616,32 @@ export class SuuntoProviderService
       await this.queueService.addSuuntoMetricsJob(
         account.providerAccountId,
         from,
+        Math.round((index / Math.max(1, accounts.length)) * 3_600_000) + 60_000,
+      );
+    }
+  }
+
+  /**
+   * Titles written in the Suunto app days after the workout, or while no new
+   * workout came to trigger a look: a daily pass over the accounts. It asks
+   * Suunto only for those with a recent activity still without its title.
+   */
+  @Cron('10 5 * * *', { timeZone: 'UTC' })
+  async queueDailyTitles(): Promise<void> {
+    // The API and the worker run the same image: one of them queues
+    if (this.configService.get('ENABLE_ACTIVITY_IMPORT') !== true) return;
+    const accounts = await this.prisma.providerAccount.findMany({
+      where: {
+        provider: ConnectorProvider.SUUNTO,
+        status: 'active',
+        importActivitiesEnabled: true,
+      },
+      select: { providerAccountId: true },
+    });
+    for (const [index, account] of accounts.entries()) {
+      // Spread the requests over an hour
+      await this.queueService.addSuuntoTitlesJob(
+        account.providerAccountId,
         Math.round((index / Math.max(1, accounts.length)) * 3_600_000) + 60_000,
       );
     }

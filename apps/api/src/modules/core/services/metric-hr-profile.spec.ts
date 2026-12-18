@@ -1,4 +1,7 @@
-import { HeartRateProfileChangedEvent } from 'src/events';
+import {
+  HeartRateProfileChangedEvent,
+  PlannedLoadInputsChangedEvent,
+} from 'src/events';
 
 import { MetricService } from './metric.service';
 
@@ -60,6 +63,28 @@ describe('MetricService and the heart rate profile', () => {
     },
   );
 
+  it.each(['HR_THRESHOLD', 'VMA', 'PACE_THRESHOLD'])(
+    'asks for the planned loads alone when %s changes',
+    async (type) => {
+      const { prisma, events, service } = setup(type);
+      prisma.athleteMetric.findUnique.mockResolvedValue(metric(type));
+      await service.updateMetric(user, 7, { value: 17 } as never);
+      await service.deleteMetric(user, 7);
+
+      expect(emitted(events)).toHaveLength(0);
+      expect(events.emit.mock.calls).toEqual([
+        [
+          PlannedLoadInputsChangedEvent.SLUG,
+          new PlannedLoadInputsChangedEvent({ athleteId: 42 }),
+        ],
+        [
+          PlannedLoadInputsChangedEvent.SLUG,
+          new PlannedLoadInputsChangedEvent({ athleteId: 42 }),
+        ],
+      ]);
+    },
+  );
+
   it('leaves the loads alone for other metrics', async () => {
     const { prisma, events, service } = setup('WEIGHT');
     prisma.athleteMetric.findUnique.mockResolvedValueOnce(null);
@@ -68,6 +93,6 @@ describe('MetricService and the heart rate profile', () => {
       date: new Date('2026-11-14T00:00:00Z'),
       value: 70,
     } as never);
-    expect(emitted(events)).toHaveLength(0);
+    expect(events.emit).not.toHaveBeenCalled();
   });
 });

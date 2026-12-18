@@ -67,7 +67,7 @@ describe('StatisticsService (PostgreSQL)', () => {
     externalId: string,
     start: string,
     data: {
-      sport?: 'RUNNING' | 'CYCLING';
+      sport?: 'RUNNING' | 'TRAIL_RUNNING' | 'CYCLING';
       distance?: number;
       movingTime?: number;
       averageHeartrate?: number;
@@ -415,6 +415,37 @@ describe('StatisticsService (PostgreSQL)', () => {
     ).rejects.toThrow();
   });
 
+  it('reads road and trail runs together when no sport is chosen', async () => {
+    const figures = { efficiencyFactor: 1.4 };
+    for (const [name, day, sport] of [
+      ['road', '05', 'RUNNING'],
+      ['trail', '10', 'TRAIL_RUNNING'],
+      ['ride', '12', 'CYCLING'],
+    ] as const) {
+      const { eventId } = await activity(name, `2026-03-${day}T08:00:00Z`, {
+        sport,
+      });
+      await prisma.eventActivity.update({ where: { eventId }, data: figures });
+    }
+    const names = async (filter: {
+      sport?: SPORT_TYPE;
+      group?: 'RUNNING' | 'CYCLING';
+    }) =>
+      (await service.getEfficiency(athlete, { ...period, ...filter })).runs.map(
+        (run) => run.name,
+      );
+
+    // The most practised running sport alone would hide the other runs
+    expect(await names({})).toEqual(['road', 'trail']);
+    expect(await names({ group: 'RUNNING' })).toEqual(['road', 'trail']);
+    expect(await names({ sport: 'TRAIL_RUNNING' as SPORT_TYPE })).toEqual([
+      'trail',
+    ]);
+    // A ride has no such figure, whatever its columns hold
+    expect(await names({ group: 'CYCLING' })).toEqual([]);
+    expect(await names({ sport: 'CYCLING' as SPORT_TYPE })).toEqual([]);
+  });
+
   it('reads the median vertical speed of a slope across activities', async () => {
     for (const [index, value] of [600, 700, 800].entries()) {
       const session = await activity(
@@ -624,6 +655,44 @@ describe('StatisticsService (PostgreSQL)', () => {
     expect(monotony).toBeCloseTo(2.34, 1);
   });
 
+  it('gives the monotony and strain of each completed week', async () => {
+    for (const day of [3, 4, 5, 6, 7, 8, 10, 11]) {
+      const session = await activity(
+        `day ${day}`,
+        `2026-03-${String(day).padStart(2, '0')}T08:00:00Z`,
+      );
+      await trimp(
+        session.eventId,
+        `2026-03-${String(day).padStart(2, '0')}`,
+        day === 8 ? 80 : 60,
+      );
+    }
+    // Saturday: the week of 9 March is not over
+    const now = new Date('2026-03-14T12:00:00Z');
+    const { weeks } = await service.getLoad(
+      athlete,
+      { ...period, sport: 'RUNNING' as SPORT_TYPE },
+      now,
+    );
+    // The week that ends on 1 March is in the period, an empty one
+    expect(weeks.map(({ start }) => start)).toEqual([
+      '2026-02-23',
+      '2026-03-02',
+    ]);
+    expect(weeks[0]).toMatchObject({ load: 0, monotony: null, strain: null });
+    // A rest day on Monday, 60 five times, then 80
+    const mean = 380 / 7;
+    const sd = Math.sqrt(
+      (mean ** 2 + 5 * (60 - mean) ** 2 + (80 - mean) ** 2) / 7,
+    );
+    expect(weeks[1].loads).toEqual([0, 60, 60, 60, 60, 60, 80]);
+    expect(weeks[1].load).toBe(380);
+    expect(weeks[1].monotony).toBeCloseTo(mean / sd, 2);
+    expect(weeks[1].strain).toBe(Math.round((380 * mean) / sd));
+    // The weeks before hold no load: nothing to compare with
+    expect(weeks[1].highMonotony).toBe(false);
+  });
+
   it('marks races, and how much history backs the curve', async () => {
     const race = await activity('race', '2026-03-15T08:00:00Z');
     await prisma.eventActivity.update({
@@ -639,6 +708,36 @@ describe('StatisticsService (PostgreSQL)', () => {
     expect(races).toEqual(['2026-03-15']);
     // From the fixture's load of 6 January to the end of the period
     expect(historyDays).toBe(84);
+  });
+
+  it('reads load, races and today on the calendar of the athlete', async () => {
+    await prisma.user.update({
+      where: { userId: DELETED_USER_ID },
+      data: { timeZone: 'Pacific/Auckland' },
+    });
+    // Sunday 15 March in Auckland, still Saturday in UTC
+    const race = await activity('race', '2026-03-14T20:00:00Z');
+    await prisma.eventActivity.update({
+      where: { eventId: race.eventId },
+      data: { isRace: true },
+    });
+    await trimp(race.eventId, '2026-03-15', 80);
+    // Monday morning in Auckland, still Sunday in UTC
+    const now = new Date('2026-03-15T20:00:00Z');
+
+    const { races, points } = await service.getLoad(
+      athlete,
+      {
+        athleteId: DELETED_ATHLETE_ID,
+        from: new Date('2026-03-01T00:00:00Z'),
+        to: new Date('2026-03-16T00:00:00Z'),
+        sport: 'RUNNING' as SPORT_TYPE,
+      },
+      now,
+    );
+    expect(races).toEqual(['2026-03-15']);
+    expect(points.find(({ date }) => date === '2026-03-15')?.load).toBe(80);
+    expect(points.at(-1)?.date).toBe('2026-03-16');
   });
 
   it('never reads the recording of an activity', async () => {

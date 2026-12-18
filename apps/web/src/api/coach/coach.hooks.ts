@@ -1,17 +1,21 @@
 import { athleteKeys } from '@/api/athlete/athlete.keys';
+import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import {
   MutationOptions,
   QueryOptions,
   UseQueryOptions,
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useRef } from 'react';
 
 import { CoachDashboardResponseDto } from '@openathlete/shared';
 
 import { CoachAPI } from './coach.api';
 import { coachKeys } from './coach.keys';
+import { DEMO_FORM_SETTLED, nextDemoFormWatch } from './demo-form-watch';
 
 export function useCoachDashboardQuery(
   start?: Date,
@@ -22,13 +26,45 @@ export function useCoachDashboardQuery(
 ) {
   const startIso = start?.toISOString();
   const endIso = end?.toISOString();
+  const demoForm = useRef({ ...DEMO_FORM_SETTLED, at: 0 });
   return useQuery<CoachDashboardResponseDto>({
     queryKey: coachKeys.dashboard(startIso, endIso, comparePrevious),
     queryFn: () => CoachAPI.getDashboard(start, end, comparePrevious),
     staleTime: 60 * 1000,
+    refetchInterval: (query) => {
+      const state = demoForm.current;
+      if (query.state.dataUpdatedAt !== state.at) {
+        Object.assign(
+          state,
+          nextDemoFormWatch(state, query.state.data?.athletes ?? []),
+          { at: query.state.dataUpdatedAt },
+        );
+      }
+      return state.pending ? 3000 : false;
+    },
     ...options,
   });
 }
+
+export const useMonitoringViewQuery = (
+  athleteId: number,
+  from: string,
+  to: string,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: coachKeys.monitoring(athleteId, from, to),
+    queryFn: () => CoachAPI.getMonitoring(athleteId, from, to),
+    enabled,
+  });
+
+export const useStaffReportQuery = (week: string | null) =>
+  useQuery({
+    queryKey: coachKeys.staffReport(week),
+    queryFn: () => CoachAPI.getStaffReport(week ?? undefined),
+    // Changing week keeps the page, and the focus on its buttons
+    placeholderData: keepPreviousData,
+  });
 
 export const useGetPendingInvitationsQuery = (
   { enabled }: { enabled?: boolean },
@@ -116,3 +152,61 @@ export const useSetThresholdsMutation = () =>
 
 export const useDeleteThresholdMutation = () =>
   useThresholdMutation(CoachAPI.deleteThreshold);
+
+export const useAcknowledgeReadinessMutation = () =>
+  useThresholdMutation(CoachAPI.acknowledgeReadiness);
+
+/**
+ * Adds or removes the demo athlete: the dashboard, the athlete lists and
+ * the coaching rights (the demo counts as an athlete) change.
+ */
+function useDemoAthleteMutation<T>(mutationFn: () => Promise<T>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: coachKeys.all }),
+        queryClient.invalidateQueries({
+          queryKey: [athleteKeys.getCoachedAthletes],
+        }),
+        queryClient.invalidateQueries({ queryKey: subscriptionKeys.current() }),
+      ]),
+  });
+}
+
+export const useAddDemoAthleteMutation = () =>
+  useDemoAthleteMutation(CoachAPI.addDemoAthlete);
+
+export const useRemoveDemoAthleteMutation = () =>
+  useDemoAthleteMutation(CoachAPI.removeDemoAthlete);
+
+/** Emails an athlete without a watch; the dashboard then says when */
+export const useRemindToConnectMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: CoachAPI.remindToConnect,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: coachKeys.all }),
+  });
+};
+
+export const useCoachGettingStartedQuery = ({
+  enabled,
+}: {
+  enabled: boolean;
+}) =>
+  useQuery({
+    queryKey: coachKeys.gettingStarted,
+    queryFn: CoachAPI.getGettingStarted,
+    enabled,
+  });
+
+/** The coach skips a step of their list: it counts as done */
+export const useSkipGettingStartedStepMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: CoachAPI.skipGettingStartedStep,
+    onSuccess: (steps) =>
+      queryClient.setQueryData(coachKeys.gettingStarted, steps),
+  });
+};

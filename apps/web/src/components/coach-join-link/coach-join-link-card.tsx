@@ -5,9 +5,11 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { m } from '@/paraglide/messages';
+import { AnalyticsEvent } from '@/utils/analytics-events';
 import { copyToClipboard } from '@/utils/clipboard';
 import { cn } from '@/utils/shadcn';
-import { Copy, RefreshCw, Share2 } from 'lucide-react';
+import { Copy, Link2, RefreshCw, Share2 } from 'lucide-react';
+import { usePostHog } from 'posthog-js/react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -22,6 +24,8 @@ type Props = {
   framed?: boolean;
   /** Shows the title and description; off when the host page has them */
   withHeader?: boolean;
+  /** Where the card stands, for the event of a copy or a share */
+  source: 'onboarding' | 'dialog' | 'settings';
   className?: string;
 };
 
@@ -33,16 +37,32 @@ type Props = {
 export function CoachJoinLinkCard({
   framed = true,
   withHeader = true,
+  source,
   className,
 }: Props) {
+  const posthog = usePostHog();
   const { data: link, isLoading, isError, refetch } = useMyCoachJoinLinkQuery();
   const rotate = useRotateCoachJoinLinkMutation();
   const [confirmingReset, setConfirmingReset] = useState(false);
 
+  const track = (method: 'link' | 'message' | 'share') =>
+    posthog?.capture(AnalyticsEvent.join_link_copied, { method, source });
+
   const copy = async () => {
     if (!link) return;
-    if (await copyToClipboard(link.url)) toast.success(m.join_link_copied());
-    else toast.error(m.join_link_copy_failed());
+    if (await copyToClipboard(link.url)) {
+      toast.success(m.join_link_copied());
+      track('link');
+    } else toast.error(m.join_link_copy_failed());
+  };
+
+  // What a coach pastes in a group chat: why, what it costs, what to do
+  const copyMessage = async () => {
+    if (!link) return;
+    if (await copyToClipboard(`${m.join_link_share_text()}\n${link.url}`)) {
+      toast.success(m.join_link_message_copied());
+      track('message');
+    } else toast.error(m.join_link_copy_failed());
   };
 
   const share = async () => {
@@ -53,6 +73,7 @@ export function CoachJoinLinkCard({
         text: m.join_link_share_text(),
         url: link.url,
       });
+      track('share');
     } catch (error) {
       // Closing the share sheet is not a failure
       if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -100,15 +121,27 @@ export function CoachJoinLinkCard({
         </div>
       ) : (
         <>
-          <div
-            className="min-w-0 rounded-md bg-muted px-3 py-2.5 font-mono text-sm break-all text-muted-foreground select-all"
-            data-coach-join-link-url
-          >
-            {link.url}
+          <div className="space-y-2 rounded-md bg-muted px-3 py-2.5 text-sm">
+            <p className="text-xs font-medium text-muted-foreground">
+              {m.join_link_message_label()}
+            </p>
+            <p className="text-pretty" data-coach-join-link-message>
+              {m.join_link_share_text()}
+            </p>
+            <p
+              className="min-w-0 font-mono break-all text-muted-foreground select-all"
+              data-coach-join-link-url
+            >
+              {link.url}
+            </p>
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button className="h-11 sm:flex-1" onClick={copy}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <Button className="h-11 sm:flex-1" onClick={copyMessage}>
               <Copy className="size-4" />
+              {m.join_link_copy_message()}
+            </Button>
+            <Button variant="outline" className="h-11 sm:flex-1" onClick={copy}>
+              <Link2 className="size-4" />
               {m.join_link_copy()}
             </Button>
             {canShare() && (

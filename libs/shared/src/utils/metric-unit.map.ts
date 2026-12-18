@@ -38,6 +38,7 @@ export const metricUnitMap: Record<METRIC_TYPE, string> = {
   [METRIC_TYPE.HR_AVG_DAILY]: 'bpm',
   [METRIC_TYPE.HR_MAX_DAILY]: 'bpm',
   [METRIC_TYPE.HR_RESERVE]: 'bpm',
+  [METRIC_TYPE.HR_THRESHOLD]: 'bpm',
   [METRIC_TYPE.RMSSD]: 'ms',
   [METRIC_TYPE.HRV_LAST_NIGHT_AVG]: 'ms',
   [METRIC_TYPE.HRV_LAST_NIGHT_5MIN_HIGH]: 'ms',
@@ -66,6 +67,7 @@ export const metricUnitMap: Record<METRIC_TYPE, string> = {
   [METRIC_TYPE.SKIN_TEMP_DEVIATION]: '°C',
 
   [METRIC_TYPE.VMA]: 'km/h',
+  [METRIC_TYPE.PACE_THRESHOLD]: 'km/h',
   [METRIC_TYPE.CRITICAL_POWER_RUNNING]: 'W',
   [METRIC_TYPE.CRITICAL_POWER_CYCLING]: 'W',
   [METRIC_TYPE.VO2MAX]: 'ml/kg/min',

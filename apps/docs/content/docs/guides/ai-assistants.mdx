@@ -1,0 +1,59 @@
+---
+title: AI assistants
+description: Seven small AI helpers for athletes and coaches, what each one reads and what it never does.
+---
+
+OpenAthlete has no AI coach. It has small helpers, each doing one thing where
+you need it. They all work the same way:
+
+- **You ask**, with a button marked by the coloured sparkles. Only the weekly
+  review is also written by itself, on Sunday evening.
+- **It is written in the background.** The card shows what the AI is doing.
+  You can leave the page: the result waits where you asked for it.
+- **Nothing is sent or saved for you.** The AI proposes; you read, edit, add
+  or send.
+- **A help button** (the question mark) on each helper says what it reads,
+  what it never does and which model answers.
+
+## For athletes
+
+| Helper | Where | What it does |
+| --- | --- | --- |
+| Weekly review | Home (Today on a phone, above the calendar on a computer) | A few lines on how the week went and what to watch next week. Written on Sunday from 18:00, your local time, when the week had at least one session or activity; a notification tells you. You can also ask for it. |
+| Why this session? | A planned session | What the session trains, what it adds to the similar sessions of the eight weeks before, how it should feel, the mistakes to avoid. It never changes the session. |
+| Import a plan | Calendar, on a day: **Import a plan (text or photo)** | Paste a plan, or add a photo or screenshot. You get a list of sessions to check; only the ones you keep are added. The picture is not kept. |
+
+## For coaches
+
+| Helper | Where | What it does |
+| --- | --- | --- |
+| Athlete digest | An athlete's calendar | What happened since your last digest: what goes well, what needs your attention, what you could do. Kept until you ask for a new one. |
+| Paste a plan | An athlete's calendar, on a day | The same import, into the athlete's calendar, with targets from their zones. |
+| Reply drafts | An athlete's activity, above the message field | A draft of your reply to the athlete's feedback, in your tone. It goes into the field; you send it. |
+| Suggested notes | An athlete's notes | Up to three things worth keeping in your private notes. Nothing is saved until you add it. |
+
+The digest, the drafts and the suggested notes read the athlete's own words
+(comments, answers, messages). They only run when **the athlete** allowed
+their data to be sent to AI providers, in their AI settings.
+
+## Which model, at what cost
+
+Each helper runs on the model you chose in **Settings > AI**, on your own key,
+or on the AI included with your plan, within its weekly allowance. Three
+settings cover them:
+
+- **Reviews and explanations**: weekly review, session explanation, athlete
+  digest.
+- **Plan import**: needs a model that reads images when you send a picture.
+- **Coach writing**: reply drafts and suggested notes. You can give it your
+  own instructions (your tone, what you always ask).
+
+One request is made per result, and a kept result costs nothing to read again.
+
+## Self-hosting
+
+The helpers are written by the process that runs background jobs
+(`ENABLE_ACTIVITY_PROCESSING=true`). Without it, a request stays pending and
+the app reports that the answer never arrived. The hosted defaults of the
+three settings are `AI_MODEL_TRAINING_INSIGHTS`, `AI_MODEL_PLAN_IMPORT` and
+`AI_MODEL_COACH_WRITING`.

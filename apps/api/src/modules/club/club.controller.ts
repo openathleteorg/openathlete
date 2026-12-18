@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import {
@@ -9,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -22,6 +24,7 @@ import { Throttle } from '@nestjs/throttler';
 
 import {
   AcceptClubJoinLinkResponseDto,
+  ClubAthleteParamsDto,
   ClubDetailDto,
   ClubIdParamsDto,
   ClubInvitationDto,
@@ -31,22 +34,31 @@ import {
   ClubJoinLinksDto,
   ClubJoinTokenParamsDto,
   ClubMemberParamsDto,
+  ClubPlanCheckoutDto,
+  ClubPlanPortalDto,
+  ClubPlanUrlDto,
   ClubSummaryDto,
   CreateClubDto,
   InviteToClubDto,
   InviteToClubResultDto,
+  OrganisationChangeDto,
   RotateClubJoinLinkDto,
   TransferClubDto,
   UpdateClubDto,
   UpdateClubJoinLinksDto,
   UpdateClubMemberDto,
+  clubAthleteParamsSchema,
+  clubHasRoom,
   clubIdParamsSchema,
   clubInvitationParamsSchema,
   clubJoinCodeParamsSchema,
   clubJoinTokenParamsSchema,
   clubMemberParamsSchema,
+  clubPlanCheckoutSchema,
+  clubPlanPortalSchema,
   createClubDtoSchema,
   inviteToClubDtoSchema,
+  organisationChangeSchema,
   rotateClubJoinLinkDtoSchema,
   transferClubDtoSchema,
   updateClubDtoSchema,
@@ -58,11 +70,14 @@ import { RATE_LIMITS } from 'src/common/security/rate-limits';
 import { JwtUser } from 'src/modules/auth/decorators';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { UserTypeGuard } from 'src/modules/auth/guards';
+import { ClubPlanService } from 'src/modules/subscription/services/club-plan.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
+import { ClubExportService } from './club-export.service';
 import { ClubInvitationService } from './club-invitation.service';
 import { ClubJoinLinkService } from './club-join-link.service';
 import { ClubSessionService } from './club-session.service';
-import { ClubService } from './club.service';
+import { ClubDetailCore, ClubService } from './club.service';
 
 const NOT_A_MEMBER = {
   status: 404,
@@ -79,7 +94,32 @@ export class ClubController {
     private readonly joinLinks: ClubJoinLinkService,
     private readonly invitations: ClubInvitationService,
     private readonly sessions: ClubSessionService,
+    private readonly features: FeatureAccessService,
+    private readonly plans: ClubPlanService,
+    private readonly exports: ClubExportService,
   ) {}
+
+  /** The club with its members against the limits of its plan */
+  private async withOpenness(club: ClubDetailCore): Promise<ClubDetailDto> {
+    const [capacity, billing] = await Promise.all([
+      this.features.clubCapacity(club.clubId),
+      this.plans.billingOf(club.clubId, club.role),
+    ]);
+    return {
+      ...club,
+      capacity,
+      billing,
+      // Read by the apps installed before the limits
+      acceptsMembers:
+        capacity === null ||
+        clubHasRoom(
+          capacity.plan,
+          'athlete',
+          capacity.athletes,
+          capacity.maxAthletes,
+        ),
+    };
+  }
 
   @Get()
   @ApiOperation({
@@ -98,10 +138,11 @@ export class ClubController {
       'Creates a club owned by the user, who gains the coach role if they did not have it.',
   })
   @ApiResponse({ status: 201, description: 'The new club' })
-  create(
+  async create(
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(createClubDtoSchema)) body: CreateClubDto,
   ): Promise<ClubSummaryDto> {
+    // Free for everyone: a club is limited by its members, not its owner
     return this.clubs.create(user.userId, body);
   }
 
@@ -113,11 +154,11 @@ export class ClubController {
   })
   @ApiResponse({ status: 200, description: 'The club' })
   @ApiResponse(NOT_A_MEMBER)
-  get(
+  async get(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
   ): Promise<ClubDetailDto> {
-    return this.clubs.get(user.userId, params.clubId);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
   }
 
   @Patch(':clubId')
@@ -125,12 +166,14 @@ export class ClubController {
   @ApiResponse({ status: 200, description: 'The updated club' })
   @ApiResponse({ status: 403, description: 'Not an admin of the club' })
   @ApiResponse(NOT_A_MEMBER)
-  update(
+  async update(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(updateClubDtoSchema)) body: UpdateClubDto,
   ): Promise<ClubDetailDto> {
-    return this.clubs.update(user.userId, params.clubId, body);
+    return this.withOpenness(
+      await this.clubs.update(user.userId, params.clubId, body),
+    );
   }
 
   @Delete(':clubId')
@@ -148,8 +191,129 @@ export class ClubController {
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
   ): Promise<void> {
     await this.clubs.requireOwner(user.userId, params.clubId);
+    // Billing first: if Stripe fails, the club is kept and can be deleted
+    // again, instead of being gone and still paid for
+    await this.plans.stopBilling(params.clubId);
     await this.sessions.stopAll(params.clubId);
     await this.clubs.delete(user.userId, params.clubId);
+  }
+
+  @Post(':clubId/subscription/checkout')
+  @ApiOperation({
+    summary: 'Start the payment of the Club plan (owner)',
+    description:
+      'Returns the Stripe payment page of the Club plan for this club: one year, renewed each year, by card or SEPA debit, invoiced to the club. Requires acceptTerms unless the payment page asks for the terms. 409 CLUB_PLAN_ACTIVE when the club already has the plan; 503 on an instance without billing or before Stripe has the price.',
+  })
+  @ApiResponse({ status: 201, description: 'The payment page' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse({ status: 409, description: 'The club already has the plan' })
+  @ApiResponse({ status: 503, description: 'Nothing is sold here' })
+  @ApiResponse(NOT_A_MEMBER)
+  planCheckout(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Body(new ZodValidationPipe(clubPlanCheckoutSchema))
+    body: ClubPlanCheckoutDto,
+  ): Promise<ClubPlanUrlDto> {
+    return this.plans.checkout(user.userId, params.clubId, body);
+  }
+
+  @Post(':clubId/subscription/organisation')
+  @ApiOperation({
+    summary: 'Move the plan paid online to an Organisation tier (owner)',
+    description:
+      'From the Club plan, or to another tier: prorated at once, in the currency the plan is paid in. 400 TIER_TOO_SMALL for a tier below the club’s athletes; 404 NO_CLUB_PLAN without a plan paid online.',
+  })
+  @ApiResponse({ status: 201, description: 'The club, on its new tier' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  async changeOrganisation(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Body(new ZodValidationPipe(organisationChangeSchema))
+    body: OrganisationChangeDto,
+  ): Promise<ClubDetailDto> {
+    await this.plans.changeOrganisation(user.userId, params.clubId, body);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
+  }
+
+  @Throttle(RATE_LIMITS.dataExport)
+  @Get(':clubId/export')
+  @ApiOperation({
+    summary: 'Download the full export of the club (owner)',
+    description:
+      'The club, its staff and athletes, and the sessions, activities and questionnaire answers of the athletes it follows, as one JSON file streamed as it is read. Owners of a club on Organisation, and of any club on an instance without billing.',
+  })
+  @ApiResponse({ status: 200, description: 'JSON file download' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not the owner, or no Organisation',
+  })
+  @ApiResponse(NOT_A_MEMBER)
+  async exportClub(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Res() res: Response,
+  ): Promise<void> {
+    // Refused before the headers of the file are sent
+    await this.exports.assertOwner(user.userId, params.clubId);
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="openathlete-club-${params.clubId}-${date}.json"`,
+    );
+    await this.exports.export(params.clubId, res);
+  }
+
+  @Post(':clubId/subscription/portal')
+  @ApiOperation({
+    summary: "Open the club's Stripe pages (owner)",
+    description:
+      'Invoices and payment method of the Club plan, on Stripe. 404 NO_CLUB_PLAN for a club that never paid online.',
+  })
+  @ApiResponse({ status: 201, description: 'The Stripe page' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  planPortal(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+    @Body(new ZodValidationPipe(clubPlanPortalSchema)) body: ClubPlanPortalDto,
+  ): Promise<ClubPlanUrlDto> {
+    return this.plans.portal(user.userId, params.clubId, body.returnUrl);
+  }
+
+  @Post(':clubId/subscription/cancel')
+  @ApiOperation({
+    summary: 'Stop the renewal of the Club plan (owner)',
+    description:
+      'The plan runs to the end of the year paid for; the club then goes back to the free limits and keeps every member.',
+  })
+  @ApiResponse({ status: 201, description: 'The club, with its plan ending' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  async planCancel(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+  ): Promise<ClubDetailDto> {
+    await this.plans.cancel(user.userId, params.clubId);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
+  }
+
+  @Post(':clubId/subscription/resume')
+  @ApiOperation({
+    summary: 'Let the Club plan renew again (owner)',
+    description: 'Undoes a cancellation, before the year paid for is over.',
+  })
+  @ApiResponse({ status: 201, description: 'The club, with its plan renewing' })
+  @ApiResponse({ status: 403, description: 'Not the owner' })
+  @ApiResponse(NOT_A_MEMBER)
+  async planResume(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
+  ): Promise<ClubDetailDto> {
+    await this.plans.resume(user.userId, params.clubId);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
   }
 
   @Patch(':clubId/members/:userId')
@@ -161,18 +325,25 @@ export class ClubController {
   @ApiResponse({ status: 200, description: 'The updated club' })
   @ApiResponse({ status: 403, description: 'Not allowed for this member' })
   @ApiResponse(NOT_A_MEMBER)
-  updateMember(
+  async updateMember(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubMemberParamsSchema))
     params: ClubMemberParamsDto,
     @Body(new ZodValidationPipe(updateClubMemberDtoSchema))
     body: UpdateClubMemberDto,
   ): Promise<ClubDetailDto> {
-    return this.clubs.updateMemberRole(
-      user.userId,
+    await this.features.assertRoleChangeHasRoom(
       params.clubId,
       params.userId,
       body.role,
+    );
+    return this.withOpenness(
+      await this.clubs.updateMemberRole(
+        user.userId,
+        params.clubId,
+        params.userId,
+        body.role,
+      ),
     );
   }
 
@@ -195,6 +366,52 @@ export class ClubController {
     await this.clubs.removeMember(user.userId, params.clubId, params.userId);
   }
 
+  @Post(':clubId/athletes/:athleteId/follow')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Follow an athlete of the club individually',
+    description:
+      "Opens the athlete's calendar, metrics and messages to this coach. A club's collective sessions need nothing; each athlete followed counts in the coach's own limit, and the sixth may start their Coach trial.",
+  })
+  @ApiResponse({ status: 200, description: 'The updated club' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'The club does not let this member follow this athlete, or ATHLETE_LIMIT_REACHED',
+  })
+  @ApiResponse(NOT_A_MEMBER)
+  async followAthlete(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubAthleteParamsSchema))
+    params: ClubAthleteParamsDto,
+  ): Promise<ClubDetailDto> {
+    // An Organisation pays for its coaches' follows: no coach limit there
+    const counts = await this.features.followCountsInLimit(params.clubId);
+    await this.clubs.follow(user.userId, params.clubId, params.athleteId, () =>
+      counts
+        ? this.features.assertCanAddAthlete(user.userId, params.athleteId)
+        : Promise.resolve(),
+    );
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
+  }
+
+  @Delete(':clubId/athletes/:athleteId/follow')
+  @ApiOperation({
+    summary: 'Stop following an athlete of the club individually',
+    description:
+      'Only what the club opened: a link the coach and athlete made themselves stays.',
+  })
+  @ApiResponse({ status: 200, description: 'The updated club' })
+  @ApiResponse(NOT_A_MEMBER)
+  async unfollowAthlete(
+    @JwtUser() user: AuthUser,
+    @Param(new ZodValidationPipe(clubAthleteParamsSchema))
+    params: ClubAthleteParamsDto,
+  ): Promise<ClubDetailDto> {
+    await this.clubs.unfollow(user.userId, params.clubId, params.athleteId);
+    return this.withOpenness(await this.clubs.get(user.userId, params.clubId));
+  }
+
   @Post(':clubId/transfer')
   @HttpCode(200)
   @ApiOperation({
@@ -203,12 +420,22 @@ export class ClubController {
   })
   @ApiResponse({ status: 200, description: 'The updated club' })
   @ApiResponse(NOT_A_MEMBER)
-  transfer(
+  async transfer(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(transferClubDtoSchema)) body: TransferClubDto,
   ): Promise<ClubDetailDto> {
-    return this.clubs.transfer(user.userId, params.clubId, body.userId);
+    const club = await this.clubs.transfer(
+      user.userId,
+      params.clubId,
+      body.userId,
+    );
+    // The invoices of the club's plan now go to its new owner
+    const owner = club.members.find((member) => member.role === 'OWNER');
+    if (owner?.email) {
+      await this.plans.ownerChanged(params.clubId, owner.email);
+    }
+    return this.withOpenness(club);
   }
 
   @Get(':clubId/join-links')
@@ -235,7 +462,7 @@ export class ClubController {
   })
   @ApiResponse({ status: 200, description: 'The links' })
   @ApiResponse(NOT_A_MEMBER)
-  updateJoinLinks(
+  async updateJoinLinks(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(updateClubJoinLinksDtoSchema))
@@ -255,11 +482,16 @@ export class ClubController {
     description: 'How many were invited, and who was skipped',
   })
   @ApiResponse(NOT_A_MEMBER)
-  invite(
+  async invite(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(inviteToClubDtoSchema)) body: InviteToClubDto,
   ): Promise<InviteToClubResultDto> {
+    // A full club is told at once, not one refused link at a time
+    await this.features.assertClubHasRoom(
+      params.clubId,
+      body.role === 'ATHLETE' ? 'athlete' : 'staff',
+    );
     return this.invitations.invite(user.userId, params.clubId, body);
   }
 
@@ -319,7 +551,7 @@ export class ClubController {
   })
   @ApiResponse({ status: 200, description: 'The links' })
   @ApiResponse(NOT_A_MEMBER)
-  rotateJoinLink(
+  async rotateJoinLink(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(rotateClubJoinLinkDtoSchema))

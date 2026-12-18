@@ -42,6 +42,13 @@ export class MessageNotificationScheduler {
               not: '',
             },
           },
+          // Only threads with something to announce: every minute, it loaded
+          // every participant of every thread
+          thread: {
+            messages: {
+              some: { activityNotice: null, createdAt: { gte: since } },
+            },
+          },
         },
         include: {
           user: {
@@ -164,6 +171,7 @@ export class MessageNotificationScheduler {
           subject: messageThreadNotificationSubject(language),
           html,
           text,
+          kind: 'message_thread',
         });
         await (
           this.prisma as unknown as {

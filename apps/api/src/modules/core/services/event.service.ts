@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -20,16 +21,17 @@ import {
   EventNote,
   EventTraining,
   EventType,
-  MetricType,
   Prisma,
 } from '@openathlete/database';
 import {
   ActivityStream,
+  CompetitionByRefQuery,
   CompressedActivityStream,
   CreateEventDto,
   DuplicateWorkoutDto,
   EVENT_TYPE,
   EventSearchResult,
+  MarkSessionDoneDto,
   ReorderWorkoutStepsDto,
   SPORT_TYPE,
   SeasonEvent,
@@ -48,6 +50,7 @@ import {
 } from 'src/events';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { readableAthleteIds } from 'src/modules/auth/services/casl-ability.factory';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { CalendarWebSocketService } from 'src/modules/calendar/services/calendar-websocket.service';
 import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
@@ -58,6 +61,7 @@ import { QueueService } from 'src/modules/queue/queue.service';
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { ProviderExportService } from '../../providers-sync/export.service';
 import { TrainingLoadEstimationService } from '../../queue/services/training-load-estimation.service';
+import { activityToFit, fitFileName } from '../helpers/activity-fit';
 import {
   activityToGpx,
   garminSourceLabel,
@@ -67,12 +71,13 @@ import {
   reductActivityStreamToResolution,
   uncompressActivityStream,
 } from '../helpers/activity-stream';
+import { OWN_SESSION, resolveStepsOrRefuse } from '../helpers/athlete-targets';
 import {
+  PLANNED_LOAD_METRICS,
   PlannedWorkoutStep,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
 } from '../helpers/training-load';
-import { remapZonesForAthlete } from '../helpers/workout-zones';
 import { EVENT_INCLUDES } from './event-includes';
 import { WorkoutService } from './workout.service';
 
@@ -150,6 +155,7 @@ export class EventService {
             | 'recordsVersion'
             | 'gapVersion'
             | 'intensityVersion'
+            | 'loadBucketingVersion'
             | 'intensitySeconds'
             | 'efficiencyFactor'
             | 'decouplingPercent'
@@ -248,9 +254,7 @@ export class EventService {
       where: {
         AND: [
           accessibleBy(ability, 'read').Event,
-          {
-            athleteId: { not: null },
-          },
+          { athleteId: { in: readableAthleteIds(user) } },
           {
             type: EVENT_TYPE.COMPETITION,
           },
@@ -280,6 +284,7 @@ export class EventService {
       where: {
         AND: [
           accessibleBy(ability, 'read').Event,
+          { athleteId: { in: readableAthleteIds(user) } },
           { type: EVENT_TYPE.ACTIVITY },
           { name: { contains: text, mode: 'insensitive' } },
         ],
@@ -352,7 +357,7 @@ export class EventService {
         type: true,
         name: true,
         startDate: true,
-        training: goals,
+        training: { select: { ...goals.select, doneAt: true } },
         competition: { select: { ...goals.select, priority: true } },
         activity: { select: { sport: true, movingTime: true, distance: true } },
       },
@@ -371,7 +376,7 @@ export class EventService {
         plannedMeters: planned?.goalDistance ?? null,
         doneSeconds: event.activity?.movingTime ?? null,
         doneMeters: event.activity?.distance ?? null,
-        done: Boolean(planned?.relatedActivityId),
+        done: Boolean(planned?.relatedActivityId || event.training?.doneAt),
         priority: (event.competition?.priority ??
           null) as SeasonEvent['priority'],
       };
@@ -451,6 +456,65 @@ export class EventService {
   }
 
   /**
+   * The recording of an activity as a FIT file, for whoever may read the
+   * activity: the format analysis tools such as WKO import. Any activity
+   * with a time stream has one, with or without GPS.
+   */
+  async getEventFit(user: AuthUser, eventId: Event['eventId']) {
+    const ability = await this.abilities.getFor({ user });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        AND: [{ eventId }, accessibleBy(ability, 'read').Event],
+      },
+      select: {
+        name: true,
+        startDate: true,
+        endDate: true,
+        activity: {
+          select: {
+            sport: true,
+            stream: true,
+            provider: true,
+            deviceName: true,
+            distance: true,
+            movingTime: true,
+            elevationGain: true,
+            averageHeartrate: true,
+            maxHeartrate: true,
+            averageWatts: true,
+          },
+        },
+      },
+    });
+    if (!event) {
+      throw new NotFoundException('Event not found');
+    }
+    const { activity } = event;
+    const compressed = activity?.stream as CompressedActivityStream | null;
+    const fit =
+      activity && compressed
+        ? activityToFit(
+            {
+              ...activity,
+              startDate: event.startDate,
+              endDate: event.endDate,
+              sport: activity.sport as SPORT_TYPE,
+              // Garmin's brand guidelines: its data names it as its source
+              garminDevice:
+                activity.provider === 'GARMIN'
+                  ? { name: activity.deviceName }
+                  : null,
+            },
+            uncompressActivityStream(compressed),
+          )
+        : null;
+    if (!fit) {
+      throw new NotFoundException('No recording for this activity');
+    }
+    return { content: Buffer.from(fit), fileName: fitFileName(event) };
+  }
+
+  /**
    * The training or race an activity was linked to, with its workout, so
    * the activity can show how it went against the plan. Only read for one
    * activity: calendar lists don't carry workouts for every activity.
@@ -495,6 +559,32 @@ export class EventService {
     };
   }
 
+  /**
+   * The race an athlete already has from a site, found by the site's slug
+   * and its id there; null when they don't have it or can't see it. Without
+   * athleteId, the user's own calendar.
+   */
+  async findCompetitionByRef(user: AuthUser, query: CompetitionByRefQuery) {
+    const athleteId = query.athleteId ?? user.athlete?.athleteId;
+    if (!athleteId) return null;
+    const ability = await this.abilities.getFor({ user });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        AND: [
+          accessibleBy(ability, 'read').Event,
+          {
+            athleteId,
+            type: EventType.COMPETITION,
+            competition: { source: query.source, externalId: query.ref },
+          },
+        ],
+      },
+      include: EVENT_INCLUDES,
+      orderBy: { eventId: 'asc' },
+    });
+    return event ? this.prismaEventToEvent(event) : null;
+  }
+
   async getEventsOfAthlete(user: AuthUser, startDate?: Date, endDate?: Date) {
     const ability = await this.abilities.getFor({ user });
 
@@ -532,9 +622,9 @@ export class EventService {
       where: {
         AND: [
           accessibleBy(ability, 'read').Event,
-          {
-            athleteId: { not: null },
-          },
+          { athleteId: { in: readableAthleteIds(user) } },
+          // Implied by every case of the range: bounds the index scan
+          startDate && endDate ? { startDate: { lte: endDate } } : {},
           dateFilter,
         ],
       },
@@ -573,9 +663,52 @@ export class EventService {
       throw new ForbiddenException('You are not allowed to create this event');
     }
 
+    // A race sent twice by the same site: the athlete updates the first one
+    if (
+      data.type === EVENT_TYPE.COMPETITION &&
+      data.source &&
+      data.externalId
+    ) {
+      const existing = await this.prisma.event.findFirst({
+        where: {
+          athleteId: finalAthleteId,
+          type: EventType.COMPETITION,
+          competition: { source: data.source, externalId: data.externalId },
+        },
+        select: { eventId: true },
+      });
+      if (existing) {
+        throw new ConflictException({
+          message: 'This race is already in the calendar',
+          eventId: existing.eventId,
+        });
+      }
+    }
+
+    // Checked before anything is written: a refused workout must not leave
+    // its session behind, empty
+    const parsedWorkout =
+      type === 'TRAINING' && workout
+        ? createWorkoutSchema.safeParse({ steps: workout.steps || [] })
+        : null;
+    if (parsedWorkout && !parsedWorkout.success) {
+      throw new BadRequestException(parsedWorkout.error.format());
+    }
+    const stepsForCreate =
+      parsedWorkout?.success && data.type === EVENT_TYPE.TRAINING
+        ? await resolveStepsOrRefuse(
+            this.prisma,
+            finalAthleteId,
+            data.sport,
+            parsedWorkout.data.steps,
+            OWN_SESSION,
+          )
+        : null;
+
     const created = await this.prisma.event.create({
       data: {
         athleteId: finalAthleteId,
+        createdById: user.userId,
         startDate,
         endDate,
         name,
@@ -594,20 +727,7 @@ export class EventService {
       include: EVENT_INCLUDES,
     });
 
-    if (type === 'TRAINING' && workout && created.training) {
-      const parsed = createWorkoutSchema.safeParse({
-        steps: workout.steps || [],
-      });
-      if (!parsed.success) {
-        throw new BadRequestException(parsed.error.format());
-      }
-      // Leftover zones of another athlete become the athlete's own
-      const stepsForCreate = await remapZonesForAthlete(
-        this.prisma,
-        finalAthleteId,
-        created.training.sport,
-        parsed.data.steps,
-      );
+    if (stepsForCreate && created.training) {
       const workoutData = await this.prisma.workout.create({
         data: {
           eventTrainingId: created.training.eventTrainingId,
@@ -696,8 +816,9 @@ export class EventService {
   /**
    * Computes the deterministic training load for a planned session upon creation
    * or update. If deterministic estimation is not possible (e.g. structured
-   * workout with pace/power/distance steps), enqueues an AI estimation job if
-   * the session is in the future.
+   * workout with power or open steps, or paces without the athlete's VMA or
+   * threshold pace), enqueues an AI estimation job if the session is in the
+   * future.
    */
   async computeAndApplyPlannedTrainingLoad(
     eventId: number,
@@ -706,7 +827,7 @@ export class EventService {
     isFuture: boolean,
   ): Promise<number | null> {
     try {
-      const [event, hrMax, hrRest] = await Promise.all([
+      const [event, latest] = await Promise.all([
         this.prisma.event.findUnique({
           where: { eventId },
           include: {
@@ -740,14 +861,14 @@ export class EventService {
             },
           },
         }),
-        this.prisma.athleteMetric.findFirst({
-          where: { athleteId, type: MetricType.HR_MAX },
-          orderBy: { date: 'desc' },
-        }),
-        this.prisma.athleteMetric.findFirst({
-          where: { athleteId, type: MetricType.HR_REST },
-          orderBy: { date: 'desc' },
-        }),
+        Promise.all(
+          PLANNED_LOAD_METRICS.map((type) =>
+            this.prisma.athleteMetric.findFirst({
+              where: { athleteId, type },
+              orderBy: { date: 'desc' },
+            }),
+          ),
+        ),
       ]);
 
       if (!event?.training || !event.athlete) {
@@ -755,12 +876,10 @@ export class EventService {
       }
 
       const profile = getHeartRateProfile(
-        [
-          ...(hrMax ? [{ type: MetricType.HR_MAX, value: hrMax.value }] : []),
-          ...(hrRest
-            ? [{ type: MetricType.HR_REST, value: hrRest.value }]
-            : []),
-        ],
+        PLANNED_LOAD_METRICS.flatMap((type, index) => {
+          const metric = latest[index];
+          return metric ? [{ type, value: metric.value }] : [];
+        }),
         event.athlete.user.gender,
       );
 
@@ -892,16 +1011,14 @@ export class EventService {
     startDate: Date,
     sport: string,
   ) {
-    const eventDate = new Date(startDate);
-    eventDate.setUTCHours(0, 0, 0, 0);
-
+    // The full start instant: its day depends on the athlete's time zone
     this.eventEmitter.emit(
       WorkoutPlannedChangedEvent.SLUG,
       new WorkoutPlannedChangedEvent({
         eventId,
         athleteId,
         workoutId: workoutId ?? null,
-        startDate: eventDate,
+        startDate,
         sport,
       }),
     );
@@ -967,17 +1084,16 @@ export class EventService {
         }
       }
     }
-    // Leftover zones of another athlete become the athlete's own; a coach
-    // is never blocked from saving. Templates have no athlete: their zones
-    // are remapped once applied.
+    // Templates have no athlete: their targets are resolved once applied
     const workoutSteps =
       event.athleteId && workout?.steps
-        ? await remapZonesForAthlete(
+        ? await resolveStepsOrRefuse(
             this.prisma,
             event.athleteId,
             (data.type === EVENT_TYPE.TRAINING ? data.sport : undefined) ??
               event.training?.sport,
             workout.steps,
+            OWN_SESSION,
           )
         : workout?.steps;
     const activityMoved =
@@ -1639,6 +1755,59 @@ export class EventService {
     ]);
   }
 
+  /**
+   * Marks a training done without a recording (gym, forgotten watch): it
+   * counts as done, with what the athlete reports and no activity data.
+   * Marking it again replaces the report.
+   */
+  async markSessionDone(
+    user: AuthUser,
+    eventId: Event['eventId'],
+    dto: MarkSessionDoneDto,
+  ): Promise<void> {
+    await this.findTrainingToUpdate(user, eventId);
+    await this.prisma.eventTraining.update({
+      where: { eventId },
+      data: {
+        doneAt: new Date(),
+        doneDuration: dto.duration ?? null,
+        doneRpe: dto.rpe ?? null,
+        doneNote: dto.note || null,
+      },
+    });
+  }
+
+  /** Undoes markSessionDone; a linked activity is left as it is */
+  async unmarkSessionDone(
+    user: AuthUser,
+    eventId: Event['eventId'],
+  ): Promise<void> {
+    await this.findTrainingToUpdate(user, eventId);
+    await this.prisma.eventTraining.update({
+      where: { eventId },
+      data: {
+        doneAt: null,
+        doneDuration: null,
+        doneRpe: null,
+        doneNote: null,
+      },
+    });
+  }
+
+  private async findTrainingToUpdate(user: AuthUser, eventId: number) {
+    const ability = await this.abilities.getFor({ user });
+    const event = await this.prisma.event.findFirst({
+      where: {
+        AND: [{ eventId }, accessibleBy(ability, 'update').Event],
+      },
+    });
+    if (!event) throw new NotFoundException('Event not found');
+    if (event.type !== EventType.TRAINING) {
+      throw new BadRequestException('eventId must refer to a training');
+    }
+    return event;
+  }
+
   async unsetRelatedActivity(
     user: AuthUser,
     eventId: Event['eventId'],
@@ -1707,6 +1876,11 @@ export class EventService {
     if (type === 'TRAINING') {
       delete subEntityData.workout;
       delete subEntityData.estimatedLoad;
+      // A copy is still to do
+      delete subEntityData.doneAt;
+      delete subEntityData.doneDuration;
+      delete subEntityData.doneRpe;
+      delete subEntityData.doneNote;
     }
 
     return this.prisma.event.create({
@@ -1716,6 +1890,7 @@ export class EventService {
         name,
         type,
         athleteId,
+        createdById: user.userId,
         [type.toLocaleLowerCase()]: {
           create: subEntityData,
         },
@@ -1743,10 +1918,45 @@ export class EventService {
       throw new NotFoundException('Event not found');
     }
 
-    // Duplicate the event
+    // The copy stays with the same athlete: resolving repairs zones of
+    // another athlete the original may still carry, before anything is written
+    const originalWorkout =
+      originalEvent.type === 'TRAINING' && originalEvent.training?.workout
+        ? await this.prisma.workout.findUnique({
+            where: { eventTrainingId: originalEvent.training.eventTrainingId },
+            include: {
+              steps: {
+                include: {
+                  targets: true,
+                  repeatBlock: {
+                    include: {
+                      childSteps: {
+                        include: { targets: true },
+                      },
+                    },
+                  },
+                },
+                orderBy: { orderIndex: 'asc' },
+              },
+            },
+          })
+        : null;
+    const originalSteps = originalWorkout
+      ? mapPrismaWorkoutToDto(originalWorkout).steps
+      : null;
+    const steps =
+      originalSteps && originalEvent.athleteId
+        ? await resolveStepsOrRefuse(
+            this.prisma,
+            originalEvent.athleteId,
+            originalEvent.training?.sport,
+            originalSteps,
+            OWN_SESSION,
+          )
+        : originalSteps;
+
     const duplicatedEvent = await this.duplicateEvent(user, eventId);
 
-    // Override dates if provided
     if (dto?.startDate || dto?.endDate) {
       const updateData: Prisma.EventUpdateInput = {};
       if (dto.startDate) updateData.startDate = dto.startDate;
@@ -1758,52 +1968,19 @@ export class EventService {
       });
     }
 
-    if (originalEvent.type === 'TRAINING' && originalEvent.training?.workout) {
-      const originalWorkout = await this.prisma.workout.findUnique({
-        where: { eventTrainingId: originalEvent.training.eventTrainingId },
-        include: {
-          steps: {
-            include: {
-              targets: true,
-              repeatBlock: {
-                include: {
-                  childSteps: {
-                    include: { targets: true },
-                  },
-                },
-              },
-            },
-            orderBy: { orderIndex: 'asc' },
-          },
+    const duplicatedTraining = steps
+      ? await this.prisma.eventTraining.findUnique({
+          where: { eventId: duplicatedEvent.eventId },
+          select: { eventTrainingId: true },
+        })
+      : null;
+    if (steps && duplicatedTraining) {
+      await this.prisma.workout.create({
+        data: {
+          eventTrainingId: duplicatedTraining.eventTrainingId,
+          ...mapWorkoutDtoToPrisma({ steps }),
         },
       });
-
-      if (originalWorkout) {
-        const duplicatedEventWithIncludes = await this.prisma.event.findUnique({
-          where: { eventId: duplicatedEvent.eventId },
-          include: EVENT_INCLUDES,
-        });
-
-        if (duplicatedEventWithIncludes?.training) {
-          const originalDto = mapPrismaWorkoutToDto(originalWorkout);
-          // Repairs zones of another athlete the original may still carry
-          const steps = duplicatedEventWithIncludes.athleteId
-            ? await remapZonesForAthlete(
-                this.prisma,
-                duplicatedEventWithIncludes.athleteId,
-                duplicatedEventWithIncludes.training.sport,
-                originalDto.steps,
-              )
-            : originalDto.steps;
-          await this.prisma.workout.create({
-            data: {
-              eventTrainingId:
-                duplicatedEventWithIncludes.training.eventTrainingId,
-              ...mapWorkoutDtoToPrisma({ steps }),
-            },
-          });
-        }
-      }
     }
 
     // Get the final duplicated event with updated dates
@@ -1881,6 +2058,7 @@ export class EventService {
         | 'recordsVersion'
         | 'gapVersion'
         | 'intensityVersion'
+        | 'loadBucketingVersion'
         | 'intensitySeconds'
         | 'efficiencyFactor'
         | 'decouplingPercent'

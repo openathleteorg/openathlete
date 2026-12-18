@@ -21,6 +21,7 @@ const COPY = {
   runEfficiency: ["statistics_run_efficiency", "run_efficiency"],
   decoupling: ["statistics_decoupling", "decoupling"],
   monotony: ["statistics_monotony", "monotony"],
+  strain: ["statistics_strain", "strain"],
   longRun: ["statistics_long_runs", "long_run"],
   cardiacCost: ["statistics_cost_title", "cost"],
   drift: ["statistics_durability_title", "drift"],

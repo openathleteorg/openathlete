@@ -112,6 +112,47 @@ describe('intensity backfill (PostgreSQL)', () => {
     expect(activity.intensityVersion).toBe(INTENSITY_VERSION);
   });
 
+  it('backfills an already processed virtual ride and does not repeat completed work', async () => {
+    const count = 421;
+    await prisma.eventActivity.update({
+      where: { eventActivityId: ACTIVITY_ID },
+      data: {
+        sport: 'VIRTUAL_RIDE',
+        intensityVersion: 5,
+        stream: compressActivityStream({
+          time: Array.from({ length: count }, (_, i) => i * 10),
+          watts: Array(count).fill(200),
+          heartrate: Array.from({ length: count }, (_, i) =>
+            i < 210 ? 140 : 154,
+          ),
+        } as ActivityStream) as object,
+      },
+    });
+    expect(await backfill.run()).toBeGreaterThanOrEqual(1);
+    const bins = await prisma.activityProfileBin.findMany({
+      where: { eventActivityId: ACTIVITY_ID },
+    });
+    expect(bins.map(({ kind }) => kind).sort()).toEqual([
+      'DRIFT_HEARTRATE',
+      'DRIFT_POWER',
+      'POWER',
+    ]);
+    expect(bins.find(({ kind }) => kind === 'POWER')?.value).toBeGreaterThan(
+      140,
+    );
+    const activity = await prisma.eventActivity.findUniqueOrThrow({
+      where: { eventActivityId: ACTIVITY_ID },
+    });
+    expect(activity.sport).toBe('VIRTUAL_RIDE');
+    expect(activity.intensityVersion).toBe(INTENSITY_VERSION);
+    expect(await backfill.run()).toBe(0);
+    expect(
+      await prisma.activityProfileBin.count({
+        where: { eventActivityId: ACTIVITY_ID },
+      }),
+    ).toBe(3);
+  });
+
   it('does nothing once every activity is up to date', async () => {
     await backfill.run();
     expect(await backfill.run()).toBe(0);

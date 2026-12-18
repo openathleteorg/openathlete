@@ -5,6 +5,7 @@ import {
   rememberLanguageChoice,
   toEmailLanguage,
 } from '@/utils/language-choice';
+import { localeChosen } from '@/utils/locale-cookie';
 import type { SupportedLocale } from '@/utils/locales';
 import { useCallback } from 'react';
 
@@ -13,6 +14,7 @@ export function useLanguageSync() {
 
   const syncLanguage = useCallback(
     async (lang: SupportedLocale) => {
+      localeChosen();
       // Sync with backend if authenticated
       if (authenticated) {
         try {

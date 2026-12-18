@@ -1,4 +1,10 @@
-import { useCoachDashboardQuery } from '@/api/coach';
+import {
+  useCoachDashboardQuery,
+  useCoachGettingStartedQuery,
+} from '@/api/coach';
+import { useCustomMetricsQuery } from '@/api/custom-metric';
+import { useSupporterBadges } from '@/api/subscription';
+import { useGetMeQuery } from '@/api/user';
 import {
   GroupFilterOption,
   useGroupFilterOptions,
@@ -10,18 +16,47 @@ import {
 import {
   alertText,
   columnLabel,
+  firstName,
   formTone,
+  formToneClass,
   formatSeconds,
+  readinessLevelLabel,
 } from '@/components/coach-dashboard/coach-dashboard-format';
 import { CompareAthletesDialog } from '@/components/coach-dashboard/compare-athletes-dialog';
-import { summarizeGroup } from '@/components/coach-dashboard/group-summary';
+import { ConnectReminder } from '@/components/coach-dashboard/connect-reminder';
+import { CustomMetricsDialog } from '@/components/coach-dashboard/custom-metrics-dialog';
+import {
+  ReadinessLevel,
+  readinessLevelOf,
+  summarizeGroup,
+} from '@/components/coach-dashboard/group-summary';
+import {
+  ReadinessCell,
+  ReadinessDetails,
+} from '@/components/coach-dashboard/readiness';
 import { ThresholdsDialog } from '@/components/coach-dashboard/thresholds-dialog';
 import { useCoachDashboardSettings } from '@/components/coach-dashboard/use-coach-dashboard-settings';
+import {
+  CoachChecklist,
+  CoachStartCards,
+} from '@/components/coach/coach-getting-started';
+import { CoachRosterLine } from '@/components/coach/coach-roster-line';
+import { CoachLimitNotice } from '@/components/coach/coach-trial';
+import {
+  AddDemoAthlete,
+  DemoAthleteNotice,
+  DemoBadge,
+} from '@/components/coach/demo-athlete';
+import { useCoachStartDialogs } from '@/components/coach/use-coach-start-dialogs';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
+import { useFeaturePaywall } from '@/components/supporter-perks/feature-paywall';
+import { ButtonLock, SupporterMark } from '@/components/supporter-perks/locks';
+import { SupporterBadge } from '@/components/supporter-perks/supporter-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { MetricTile } from '@/components/ui/metric-tile';
 import { PageTitle } from '@/components/ui/page-title';
 import {
@@ -37,7 +72,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
+import { useFeature } from '@/hooks/use-feature';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
@@ -47,17 +85,25 @@ import {
   Bell,
   Calendar,
   CheckCircle2,
+  ClipboardList,
   Columns3,
+  Eye,
   MessageCircle,
   NotebookPen,
+  Ruler,
+  TableProperties,
+  UserPlus,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import {
   COACH_DASHBOARD_COLUMNS,
   CoachDashboardAthleteRowDto,
   CoachDashboardColumn,
+  CustomMetricDto,
+  Feature,
+  gettingStartedDone,
 } from '@openathlete/shared';
 
 type Row = CoachDashboardAthleteRowDto;
@@ -90,6 +136,24 @@ const name = (row: Row) =>
 
 const athletePath = (page: 'calendar' | 'metrics' | 'notes', row: Row) =>
   `${getPath(['dashboard', page])}/${row.athleteId}`;
+
+/** An athlete who just joined: say so, and where a coach starts with them */
+function NewAthleteBadge({ row }: { row: Row }) {
+  return row.isNew ? (
+    <Badge data-new-athlete>{m.coach_new_athlete_badge()}</Badge>
+  ) : null;
+}
+
+function FirstSessionLink({ row }: { row: Row }) {
+  return row.isNew ? (
+    <Link
+      to={athletePath('calendar', row)}
+      className="text-xs font-medium text-primary underline-offset-2 hover:underline max-md:flex max-md:min-h-11 max-md:items-center"
+    >
+      {m.coach_new_athlete_plan()}
+    </Link>
+  ) : null;
+}
 
 function Actions({ row }: { row: Row }) {
   return (
@@ -176,13 +240,11 @@ function GroupTiles({ rows, label }: { rows: Row[]; label: string }) {
           value={
             summary.averageTsb === null
               ? '–'
-              : `${summary.averageTsb > 0 ? '+' : ''}${summary.averageTsb.toFixed(0)}`
+              : `${
+                  summary.averageTsb > 0 ? '+' : ''
+                }${summary.averageTsb.toFixed(0)}`
           }
-          valueClassName={cn(
-            tone === 'tired' && 'text-red-600 dark:text-red-400',
-            tone === 'ready' && 'text-green-600 dark:text-green-400',
-            tone === 'detraining' && 'text-blue-600 dark:text-blue-400',
-          )}
+          valueClassName={cn(tone && formToneClass[tone])}
         />
         <MetricTile
           label={m.coach_group_to_watch()}
@@ -256,7 +318,64 @@ function GroupsOverview({
   );
 }
 
+const READINESS_ORDER: ReadinessLevel[] = ['alert', 'watch', 'ok', 'unknown'];
+
+/** How many athletes are in each state today; a click keeps only those */
+function ReadinessSummary({
+  rows,
+  filter,
+  onFilter,
+}: {
+  rows: Row[];
+  filter: ReadinessLevel | null;
+  onFilter: (level: ReadinessLevel | null) => void;
+}) {
+  const counts = summarizeGroup(rows).readiness;
+  if (!counts) return null;
+  return (
+    <section
+      aria-label={m.readiness_group_title()}
+      className="flex flex-wrap items-center gap-2"
+      data-readiness-summary
+    >
+      <h2 className="text-muted-foreground text-sm font-medium">
+        {m.readiness_group_title()}
+      </h2>
+      {READINESS_ORDER.map((level) => (
+        <button
+          key={level}
+          type="button"
+          aria-pressed={filter === level}
+          disabled={counts[level] === 0 && filter !== level}
+          onClick={() => onFilter(filter === level ? null : level)}
+          className={cn(
+            'focus-visible:ring-ring inline-flex min-h-11 items-center rounded-full focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50 md:min-h-8',
+            filter === level && 'ring-foreground/40 ring-2',
+          )}
+          data-readiness-filter={level}
+        >
+          <StatusBadge tone={level}>
+            {readinessLevelLabel(level)}
+            <span className="tabular-nums">· {counts[level]}</span>
+          </StatusBadge>
+        </button>
+      ))}
+      {filter && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="max-md:min-h-11"
+          onClick={() => onFilter(null)}
+        >
+          {m.readiness_filter_clear()}
+        </Button>
+      )}
+    </section>
+  );
+}
+
 function Watchlist({ rows }: { rows: Row[] }) {
+  const units = useUnits();
   const flagged = rows.filter(
     (row) => row.alerts.length > 0 || row.unreadMessages > 0,
   );
@@ -271,7 +390,7 @@ function Watchlist({ rows }: { rows: Row[] }) {
       <CardContent>
         {flagged.length === 0 ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4 text-green-600" />
+            <CheckCircle2 className="h-4 w-4 text-status-ok" aria-hidden />
             {m.coach_watch_none()}
           </p>
         ) : (
@@ -295,11 +414,11 @@ function Watchlist({ rows }: { rows: Row[] }) {
                       key={`${alert.type}-${index}`}
                       variant="outline"
                       data-coach-alert={alert.type}
-                      className="border-red-300 text-red-700 max-md:py-1.5 dark:text-red-300"
+                      className="border-status-alert/40 text-status-alert h-auto max-w-full whitespace-normal max-md:py-1.5"
                       asChild
                     >
                       <Link to={athletePath('metrics', row)}>
-                        {alertText(alert)}
+                        {alertText(alert, units.unitSystem)}
                       </Link>
                     </Badge>
                   ) : (
@@ -308,13 +427,41 @@ function Watchlist({ rows }: { rows: Row[] }) {
                       variant="outline"
                       data-coach-alert={alert.type}
                       className={cn(
-                        alert.type === 'pain' &&
-                          'border-red-300 text-red-700 dark:text-red-300',
+                        'h-auto max-w-full whitespace-normal',
+                        (alert.type === 'pain' ||
+                          (alert.type === 'baseline' &&
+                            alert.level === 'alert')) &&
+                          'border-status-alert/40 text-status-alert',
+                        alert.type === 'baseline' &&
+                          alert.level === 'watch' &&
+                          'border-status-watch/40 text-status-watch',
                       )}
                     >
-                      {alertText(alert)}
+                      {alert.type === 'baseline' &&
+                        (alert.level === 'alert' ? (
+                          <AlertTriangle className="size-3" aria-hidden />
+                        ) : (
+                          <Eye className="size-3" aria-hidden />
+                        ))}
+                      {alert.type === 'baseline' && (
+                        <span className="sr-only">
+                          {readinessLevelLabel(alert.level)},
+                        </span>
+                      )}
+                      {alertText(alert, units.unitSystem)}
                     </Badge>
                   ),
+                )}
+                {row.alerts.map(
+                  (alert) =>
+                    alert.type === 'not_connected' && (
+                      <ConnectReminder
+                        key="connect-reminder"
+                        athleteId={row.athleteId}
+                        name={name(row)}
+                        remindedAt={alert.remindedAt}
+                      />
+                    ),
                 )}
                 {row.unreadMessages > 0 && (
                   <Badge variant="secondary">
@@ -334,19 +481,42 @@ export function CoachDashboardView() {
   const [period, setPeriod] = useState<PeriodType>('week');
   const { start, end } = getPeriodDates(period);
   const [comparePrevious, setComparePrevious] = useState(false);
+  const columnsFeature = useFeature(Feature.COACH_COLUMNS);
+  const compareFeature = useFeature(Feature.COACH_COMPARE);
+  const readinessTool = useFeature(Feature.COACH_READINESS);
+  const customTool = useFeature(Feature.CUSTOM_METRICS);
+  const thresholdsFeature = useFeature(Feature.COACH_THRESHOLDS);
+  const bulkFeature = useFeature(Feature.COACH_BULK_MEASURES);
+  const reportFeature = useFeature(Feature.COACH_READINESS);
+  const paywall = useFeaturePaywall();
   const { data, isLoading } = useCoachDashboardQuery(
     start,
     end,
     undefined,
-    comparePrevious,
+    comparePrevious && compareFeature.available,
   );
   const { settings, updateSettings } = useCoachDashboardSettings();
   // Kept in the order of the full list, whatever the order of the clicks
-  const columns = COACH_DASHBOARD_COLUMNS.filter((column) =>
+  // Hidden where the tool is not sold: no column, no lock
+  const { data: customMetrics = [] } = useCustomMetricsQuery();
+  // The coach's measures follow the built-in columns; archived ones leave
+  const customColumns = new Map<CoachDashboardColumn, CustomMetricDto>(
+    customMetrics
+      .filter((metric) => !metric.archived)
+      .map((metric) => [`custom:${metric.customMetricId}`, metric]),
+  );
+  const offeredColumns: CoachDashboardColumn[] = [
+    ...COACH_DASHBOARD_COLUMNS.filter(
+      (column) => column !== 'readiness' || !readinessTool.hidden,
+    ),
+    ...customColumns.keys(),
+  ];
+  const columns = offeredColumns.filter((column) =>
     settings.columns.includes(column),
   );
   const toggleColumn = (column: CoachDashboardColumn) =>
     updateSettings((current) => ({
+      ...current,
       columns: current.columns.includes(column)
         ? current.columns.filter((value) => value !== column)
         : [...current.columns, column],
@@ -361,24 +531,116 @@ export function CoachDashboardView() {
     });
   const [comparing, setComparing] = useState(false);
   const [editingThresholds, setEditingThresholds] = useState(false);
+  const [editingMeasures, setEditingMeasures] = useState(false);
   const groupOptions = useGroupFilterOptions();
   const [groupFilter, setGroupFilter] = useState('all');
+  // A tapped alert notification opens that athlete's state of the day
+  const [searchParams, setSearchParams] = useSearchParams();
+  const readinessParam = Number(searchParams.get('readiness'));
+  const closeReadiness = () =>
+    setSearchParams(
+      (params) => {
+        params.delete('readiness');
+        return params;
+      },
+      { replace: true },
+    );
+  const [readinessFilter, setReadinessFilter] = useState<ReadinessLevel | null>(
+    null,
+  );
   const selectedGroup = groupOptions.find(
     (option) => option.value === groupFilter,
   );
   const allRows = data?.athletes ?? [];
-  const rows = selectedGroup
+  const noRealAthlete = allRows.every((row) => row.demo);
+  // Before a first real athlete a lock sells nothing: the group tools stay
+  // out of sight. Not the readiness column, open on the demo athlete.
+  const quiet = (tool: typeof columnsFeature) =>
+    noRealAthlete && tool.locked
+      ? { ...tool, locked: false, hidden: true }
+      : tool;
+  const columnsTool = quiet(columnsFeature);
+  const compareTool = quiet(compareFeature);
+  const bulkTool = quiet(bulkFeature);
+  const reportTool = quiet(reportFeature);
+  const thresholdsTool = quiet(thresholdsFeature);
+  const measuresTool = quiet(customTool);
+  const badges = useSupporterBadges(
+    allRows.flatMap((row) => (row.userId ? [row.userId] : [])),
+  );
+  const groupRows = selectedGroup
     ? allRows.filter((row) => selectedGroup.athleteIds.has(row.athleteId))
     : allRows;
+  const rows = readinessFilter
+    ? groupRows.filter((row) => readinessLevelOf(row) === readinessFilter)
+    : groupRows;
+  const { data: me } = useGetMeQuery();
+  const currentTool = me?.coachCurrentTool ?? null;
+  const startDialogs = useCoachStartDialogs(currentTool);
+  // The coach's getting-started emails link to the invitation and the help
+  const openParam = searchParams.get('open');
+  const { openInvite, openHelp } = startDialogs;
+  useEffect(() => {
+    if (openParam !== 'invite' && openParam !== 'help') return;
+    if (openParam === 'invite') openInvite();
+    else openHelp();
+    setSearchParams(
+      (params) => {
+        params.delete('open');
+        return params;
+      },
+      { replace: true },
+    );
+  }, [openParam, openInvite, openHelp, setSearchParams]);
+  const { data: steps, isLoading: stepsLoading } = useCoachGettingStartedQuery({
+    enabled: !isLoading,
+  });
+  // Stays until every step is done, then leaves for good
+  const demoRow = allRows.find((row) => row.demo);
+  const checklist = steps && !gettingStartedDone(steps) && (
+    <CoachChecklist
+      steps={steps}
+      currentTool={currentTool}
+      firstAthleteId={allRows.find((row) => !row.demo)?.athleteId}
+      demoAthlete={
+        demoRow && {
+          athleteId: demoRow.athleteId,
+          name: demoRow.firstName ?? m.coach_demo_badge(),
+        }
+      }
+      onInvite={startDialogs.openInvite}
+    />
+  );
+
+  // Once the first invitation left, the choice is made: the checklist alone
+  // says what comes next
+  const startCards = !stepsLoading && !steps?.invited && (
+    <CoachStartCards
+      currentTool={currentTool}
+      onInvite={startDialogs.openInvite}
+      onHelp={startDialogs.openHelp}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
+      <CoachLimitNotice />
+      <DemoAthleteNotice rows={allRows} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <PageTitle>{m.coach_dashboard()}</PageTitle>
           <p className="text-muted-foreground">{m.coach_dashboard_title()}</p>
+          <CoachRosterLine />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* One click away once the start cards left: most coaches stop
+              at their first athlete */}
+          {!startCards && (
+            <Button onClick={startDialogs.openInvite} data-coach-invite>
+              <UserPlus className="h-4 w-4" />
+              {m.coach_start_invite_action()}
+            </Button>
+          )}
           {groupOptions.length > 0 && (
             <Select value={groupFilter} onValueChange={setGroupFilter}>
               <SelectTrigger
@@ -398,36 +660,127 @@ export function CoachDashboardView() {
               </SelectContent>
             </Select>
           )}
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" data-coach-columns>
-                <Columns3 className="h-4 w-4" />
-                {m.coach_columns()}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-64 space-y-1">
-              {COACH_DASHBOARD_COLUMNS.map((column) => (
-                <label
-                  key={column}
-                  className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"
-                >
-                  <Checkbox
-                    checked={settings.columns.includes(column)}
-                    onCheckedChange={() => toggleColumn(column)}
-                  />
-                  {columnLabel(column)}
-                </label>
-              ))}
-            </PopoverContent>
-          </Popover>
-          <Button
-            variant="outline"
-            onClick={() => setEditingThresholds(true)}
-            data-coach-thresholds
-          >
-            <Bell className="h-4 w-4" />
-            {m.coach_thresholds_button()}
-          </Button>
+          {columnsTool.locked ? (
+            // The columns already chosen stay; choosing is a coach tool
+            <Button
+              variant="outline"
+              data-coach-columns
+              onClick={() =>
+                paywall.open(Feature.COACH_COLUMNS, 'coach_dashboard')
+              }
+            >
+              <Columns3 className="h-4 w-4" />
+              {m.coach_columns()}
+              <ButtonLock feature={Feature.COACH_COLUMNS} />
+            </Button>
+          ) : columnsTool.hidden ? null : (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" data-coach-columns>
+                  <Columns3 className="h-4 w-4" />
+                  {m.coach_columns()}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 space-y-1">
+                {offeredColumns.map((column) =>
+                  column === 'readiness' && readinessTool.locked ? (
+                    // Choosing it is the readiness tool; a click explains it
+                    <button
+                      key={column}
+                      type="button"
+                      className="flex min-h-9 w-full items-center justify-between gap-2 text-left text-sm"
+                      onClick={() =>
+                        paywall.open(Feature.COACH_READINESS, 'coach_columns')
+                      }
+                      data-locked-column={column}
+                    >
+                      {columnLabel(column, customColumns.get(column))}
+                      <ButtonLock feature={Feature.COACH_READINESS} />
+                    </button>
+                  ) : (
+                    <label
+                      key={column}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"
+                    >
+                      <Checkbox
+                        checked={settings.columns.includes(column)}
+                        onCheckedChange={() => toggleColumn(column)}
+                      />
+                      {columnLabel(column, customColumns.get(column))}
+                    </label>
+                  ),
+                )}
+              </PopoverContent>
+            </Popover>
+          )}
+          {/* What is set keeps running and shows inside; adding is a coach
+              tool, and the lock says so before the click */}
+          {!thresholdsTool.hidden && (
+            <Button
+              variant="outline"
+              onClick={() => setEditingThresholds(true)}
+              data-coach-thresholds
+            >
+              <Bell className="h-4 w-4" />
+              {m.coach_thresholds_button()}
+              {thresholdsTool.locked && (
+                <ButtonLock feature={Feature.COACH_THRESHOLDS} />
+              )}
+            </Button>
+          )}
+          {!measuresTool.hidden && (
+            <Button
+              variant="outline"
+              onClick={() => setEditingMeasures(true)}
+              data-custom-metrics-button
+            >
+              <Ruler className="h-4 w-4" />
+              {m.custom_metrics_button()}
+              {measuresTool.locked && (
+                <ButtonLock feature={Feature.CUSTOM_METRICS} />
+              )}
+            </Button>
+          )}
+          {bulkTool.locked ? (
+            <Button
+              variant="outline"
+              data-bulk-measures-button
+              onClick={() =>
+                paywall.open(Feature.COACH_BULK_MEASURES, 'coach_dashboard')
+              }
+            >
+              <TableProperties className="h-4 w-4" />
+              {m.bulk_button()}
+              <ButtonLock feature={Feature.COACH_BULK_MEASURES} />
+            </Button>
+          ) : bulkTool.hidden ? null : (
+            <Button variant="outline" asChild data-bulk-measures-button>
+              <Link to={getPath(['dashboard', 'coachMeasures'])}>
+                <TableProperties className="h-4 w-4" />
+                {m.bulk_button()}
+              </Link>
+            </Button>
+          )}
+          {reportTool.locked ? (
+            <Button
+              variant="outline"
+              data-staff-report-button
+              onClick={() =>
+                paywall.open(Feature.COACH_READINESS, 'coach_dashboard')
+              }
+            >
+              <ClipboardList className="h-4 w-4" />
+              {m.staff_report_button()}
+              <ButtonLock feature={Feature.COACH_READINESS} />
+            </Button>
+          ) : reportTool.hidden ? null : (
+            <Button variant="outline" asChild data-staff-report-button>
+              <Link to={getPath(['dashboard', 'coachReport'])}>
+                <ClipboardList className="h-4 w-4" />
+                {m.staff_report_button()}
+              </Link>
+            </Button>
+          )}
           <Button variant="outline" asChild>
             <Link to={getPath(['dashboard', 'notes'])}>
               <NotebookPen className="h-4 w-4" />
@@ -451,24 +804,45 @@ export function CoachDashboardView() {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex items-center gap-2 text-sm">
-          <Switch
-            checked={comparePrevious}
-            onCheckedChange={setComparePrevious}
-            data-compare-previous
-          />
-          {m.coach_compare_previous()}
-        </label>
+        {!compareTool.hidden && (
+          <label className="flex items-center gap-2 text-sm">
+            <Switch
+              checked={comparePrevious && compareTool.available}
+              onCheckedChange={(next) =>
+                compareTool.available
+                  ? setComparePrevious(next)
+                  : paywall.open(Feature.COACH_COMPARE, 'coach_dashboard')
+              }
+              data-compare-previous
+            />
+            {m.coach_compare_previous()}
+            {compareTool.locked && (
+              <SupporterMark feature={Feature.COACH_COMPARE} />
+            )}
+          </label>
+        )}
         {picked.size > 0 && (
           <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              disabled={picked.size < 2}
-              onClick={() => setComparing(true)}
-              data-compare-athletes-button
-            >
-              {m.coach_compare_athletes({ count: picked.size })}
-            </Button>
+            {!compareTool.hidden && (
+              <Button
+                size="sm"
+                disabled={picked.size < 2}
+                onClick={() =>
+                  compareTool.available
+                    ? setComparing(true)
+                    : paywall.open(
+                        Feature.COACH_COMPARE,
+                        'coach_compare_athletes',
+                      )
+                }
+                data-compare-athletes-button
+              >
+                {m.coach_compare_athletes({ count: picked.size })}
+                {compareTool.locked && (
+                  <ButtonLock feature={Feature.COACH_COMPARE} />
+                )}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
@@ -484,6 +858,25 @@ export function CoachDashboardView() {
         onClose={() => setComparing(false)}
         rows={allRows.filter((row) => picked.has(row.athleteId))}
       />
+      {(() => {
+        const target = allRows.find((row) => row.athleteId === readinessParam);
+        if (!target || 'locked' in target.readiness) return null;
+        return (
+          <Dialog open onOpenChange={(next) => !next && closeReadiness()}>
+            <DialogContent className="sm:max-w-md" data-readiness-dialog>
+              <DialogTitle className="sr-only">
+                {m.readiness_open({ name: firstName(target) })}
+              </DialogTitle>
+              <ReadinessDetails row={target} readiness={target.readiness} />
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
+      {startDialogs.dialogs}
+      <CustomMetricsDialog
+        open={editingMeasures}
+        onClose={() => setEditingMeasures(false)}
+      />
       <ThresholdsDialog
         open={editingThresholds}
         onClose={() => setEditingThresholds(false)}
@@ -495,11 +888,21 @@ export function CoachDashboardView() {
             <Skeleton key={i} className="h-14 w-full" />
           ))}
         </div>
+      ) : allRows.length === 0 ? (
+        // Nobody to watch yet: "nothing to report" would say everyone trained
+        <div className="flex flex-col gap-6">
+          {startCards}
+          {checklist}
+          <AddDemoAthlete />
+        </div>
       ) : (
         <>
+          {/* The demo athlete is no reason to stop inviting the real ones */}
+          {noRealAthlete && startCards}
+          {checklist}
           {groupOptions.length > 0 && (
             <GroupTiles
-              rows={rows}
+              rows={groupRows}
               label={selectedGroup?.label ?? m.groups_filter_all()}
             />
           )}
@@ -510,6 +913,11 @@ export function CoachDashboardView() {
               onSelect={setGroupFilter}
             />
           )}
+          <ReadinessSummary
+            rows={groupRows}
+            filter={readinessFilter}
+            onFilter={setReadinessFilter}
+          />
           <Watchlist rows={rows} />
 
           {/* Wide screens: one row per athlete, no horizontal scroll */}
@@ -521,7 +929,8 @@ export function CoachDashboardView() {
                 {columns.map((column) => (
                   <col key={column} className="w-28" />
                 ))}
-                <col className="w-30" />
+                {/* Four 36px icon buttons and the cell padding */}
+                <col className="w-40" />
               </colgroup>
               <thead>
                 <tr className="border-b text-left text-xs text-muted-foreground">
@@ -535,7 +944,7 @@ export function CoachDashboardView() {
                       className="px-2 py-3 font-medium"
                       data-coach-column={column}
                     >
-                      {columnLabel(column)}
+                      {columnLabel(column, customColumns.get(column))}
                     </th>
                   ))}
                   <th className="px-2 py-3 font-medium sr-only">
@@ -558,14 +967,26 @@ export function CoachDashboardView() {
                       />
                     </td>
                     <td className="px-2 py-3">
-                      <div className="font-medium truncate">{name(row)}</div>
+                      <div className="flex min-w-0 items-center gap-1 font-medium">
+                        <span className="truncate">{name(row)}</span>
+                        <SupporterBadge
+                          show={!!row.userId && badges.has(row.userId)}
+                        />
+                        {row.demo && <DemoBadge />}
+                        <NewAthleteBadge row={row} />
+                      </div>
                       <div className="text-xs text-muted-foreground truncate">
                         {row.email}
                       </div>
+                      <FirstSessionLink row={row} />
                     </td>
                     {columns.map((column) => (
                       <td key={column} className="px-2 py-3">
-                        <ColumnCell column={column} row={row} />
+                        <ColumnCell
+                          column={column}
+                          row={row}
+                          custom={customColumns.get(column)}
+                        />
                       </td>
                     ))}
                     <td className="px-2 py-3">
@@ -584,20 +1005,39 @@ export function CoachDashboardView() {
                 <CardContent className="space-y-3 pt-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-medium">{name(row)}</div>
+                      <div className="flex items-center gap-1 font-medium">
+                        {name(row)}
+                        <SupporterBadge
+                          show={!!row.userId && badges.has(row.userId)}
+                        />
+                        {row.demo && <DemoBadge />}
+                        <NewAthleteBadge row={row} />
+                      </div>
                       <LastActivity row={row} />
+                      <FirstSessionLink row={row} />
+                      {columns.includes('readiness') &&
+                        !('locked' in row.readiness) && (
+                          <ReadinessCell row={row} />
+                        )}
                     </div>
                     <Actions row={row} />
                   </div>
                   <div className="grid grid-cols-3 gap-2 text-sm">
                     {columns
-                      .filter((column) => column !== 'lastActivity')
+                      .filter(
+                        (column) =>
+                          column !== 'lastActivity' && column !== 'readiness',
+                      )
                       .map((column) => (
                         <div key={column}>
                           <div className="text-xs text-muted-foreground">
-                            {columnLabel(column)}
+                            {columnLabel(column, customColumns.get(column))}
                           </div>
-                          <ColumnCell column={column} row={row} />
+                          <ColumnCell
+                            column={column}
+                            row={row}
+                            custom={customColumns.get(column)}
+                          />
                         </div>
                       ))}
                   </div>

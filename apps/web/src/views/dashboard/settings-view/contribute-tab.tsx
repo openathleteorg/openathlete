@@ -2,12 +2,12 @@ import { useCurrentSubscription } from '@/api/subscription';
 import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages';
 import { purchaseChannel } from '@/utils/capacitor';
-import { BUY_ME_A_COFFEE_URL } from '@/utils/support-reminder';
 import { Coffee, ExternalLink, Github } from 'lucide-react';
+import { Fragment } from 'react';
+
+import { PROJECT_LINKS, SOCIAL_ACCOUNTS } from '@openathlete/shared';
 
 import { SettingsPanel, SettingsRow } from './settings-section';
-
-const GITHUB_REPO_URL = 'https://github.com/openathleteorg/openathlete';
 
 export function ContributeTab() {
   // Store rules: donations outside the app's own in-app purchase are refused
@@ -37,7 +37,11 @@ export function ContributeTab() {
             description={m.support_the_project_description()}
           >
             <Button asChild>
-              <a href={BUY_ME_A_COFFEE_URL} target="_blank" rel="noreferrer">
+              <a
+                href={PROJECT_LINKS.buyMeACoffee}
+                target="_blank"
+                rel="noreferrer"
+              >
                 {m.buy_me_a_coffee()} <ExternalLink className="size-4" />
               </a>
             </Button>
@@ -50,7 +54,7 @@ export function ContributeTab() {
           description={m.contribute_on_github_description()}
         >
           <Button variant="outline" asChild>
-            <a href={GITHUB_REPO_URL} target="_blank" rel="noreferrer">
+            <a href={PROJECT_LINKS.github} target="_blank" rel="noreferrer">
               {m.open_github()} <ExternalLink className="size-4" />
             </a>
           </Button>
@@ -61,7 +65,7 @@ export function ContributeTab() {
         <p className="px-1 text-sm text-muted-foreground">
           {m.contribute_coffee_prompt()}{' '}
           <a
-            href={BUY_ME_A_COFFEE_URL}
+            href={PROJECT_LINKS.buyMeACoffee}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1 underline hover:text-foreground"
@@ -70,6 +74,23 @@ export function ContributeTab() {
           </a>
         </p>
       )}
+
+      <p className="px-1 text-sm text-muted-foreground" data-follow-project>
+        {m.contribute_follow_project()}{' '}
+        {SOCIAL_ACCOUNTS.map((account, index) => (
+          <Fragment key={account.id}>
+            {index > 0 && ' · '}
+            <a
+              href={account.url}
+              target="_blank"
+              rel="noreferrer"
+              className="underline hover:text-foreground"
+            >
+              {account.name}
+            </a>
+          </Fragment>
+        ))}
+      </p>
     </div>
   );
 }

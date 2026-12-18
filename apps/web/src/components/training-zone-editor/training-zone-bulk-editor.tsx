@@ -1,4 +1,7 @@
-import { useGetLatestMetricsQuery } from '@/api/metric';
+import {
+  useCreateMetricMutation,
+  useGetLatestMetricsQuery,
+} from '@/api/metric';
 import {
   useCreateTrainingZone,
   useDeleteTrainingZone,
@@ -7,28 +10,29 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
+import { Units } from '@/utils/units';
 import { Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  DEFAULT_HEART_RATE_PERCENTAGES,
   METRIC_TYPE,
   TRAINING_ZONE_TYPE,
   TrainingZone,
   TrainingZoneValue,
-} from '@openathlete/shared';
-
-import {
-  DEFAULT_HEART_RATE_PERCENTAGES,
   heartRateToPercentage,
   isValidMaxHeartRate,
   isValidRestingHeartRate,
   percentageToHeartRate,
-} from './heart-rate-percentages';
+} from '@openathlete/shared';
+
 import { MultiSportSelector } from './multi-sport-selector';
 import { ALL_SPORTS, describeSports } from './sport-summary';
+import { ThresholdZonesPanel } from './threshold-zones-panel';
 import {
   ZoneDraft,
   ZoneMode,
@@ -65,14 +69,14 @@ const DEFAULT_COLORS = [
   '#EC4899', // pink-500
 ];
 
-function getUnitLabel(type: TRAINING_ZONE_TYPE): string {
+function getUnitLabel(type: TRAINING_ZONE_TYPE, units: Units): string {
   switch (type) {
     case TRAINING_ZONE_TYPE.HEARTRATE:
       return m.bpm();
     case TRAINING_ZONE_TYPE.POWER:
       return m.watts();
     case TRAINING_ZONE_TYPE.PACE:
-      return m.per_km();
+      return units.perDistanceLabel;
     default:
       return '';
   }
@@ -100,6 +104,7 @@ export function TrainingZoneBulkEditor({
   zones: existingZones,
   onComplete,
 }: TrainingZoneBulkEditorProps) {
+  const units = useUnits();
   const isHeartRate = type === TRAINING_ZONE_TYPE.HEARTRATE;
   const isPace = type === TRAINING_ZONE_TYPE.PACE;
   const lastKey = useRef(0);
@@ -148,6 +153,7 @@ export function TrainingZoneBulkEditor({
   const createZone = useCreateTrainingZone();
   const updateZone = useUpdateTrainingZone();
   const deleteZone = useDeleteTrainingZone();
+  const createMetric = useCreateMetricMutation();
 
   const updateActive = (change: Partial<ZoneProfile>) =>
     setProfiles((current) =>
@@ -194,7 +200,7 @@ export function TrainingZoneBulkEditor({
   const activeResolved = resolved.get(active.key);
   const step = percentageMode ? 0 : isPace ? paceStep : 1;
   const descending = isDescending(zones);
-  const unit = percentageMode ? '%' : getUnitLabel(type);
+  const unit = percentageMode ? '%' : getUnitLabel(type, units);
 
   const changeMode = (nextMode: ZoneMode) => {
     const nextPercentageMode = nextMode !== 'absolute';
@@ -311,6 +317,22 @@ export function TrainingZoneBulkEditor({
             );
           }
         }
+      }
+
+      // A value typed here is the athlete's new max or resting heart rate:
+      // the training load and the dashboard read it from their metrics
+      const typed = [
+        [METRIC_TYPE.HR_MAX, hrMaxInput],
+        [METRIC_TYPE.HR_REST, hrRestInput],
+      ] as const;
+      for (const [metricType, input] of typed) {
+        const value = Number(input);
+        if (!input || !(value > 0)) continue;
+        if (metrics?.[metricType]?.value === value) continue;
+        await createMetric.mutateAsync({
+          body: { type: metricType, value, date: new Date() },
+          athleteId,
+        });
       }
 
       onComplete();
@@ -508,6 +530,27 @@ export function TrainingZoneBulkEditor({
           )}
         </div>
       )}
+
+      <ThresholdZonesPanel
+        athleteId={athleteId}
+        type={type}
+        sports={active.sports}
+        currentCount={zones.length}
+        onApply={(computed) => {
+          setError('');
+          setPendingMode(null);
+          updateActive({
+            // In bpm, watts or pace: no longer percentages
+            mode: 'absolute',
+            // Saved zones keep their ids, which planned workouts point at
+            zones: computed.map((zone, index) => ({
+              ...zone,
+              key: nextKey(),
+              id: zones[index]?.id,
+            })),
+          });
+        }}
+      />
 
       <div className="space-y-2">
         <ZonesBar zones={activeResolved ?? zones} />

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 import { apiHeaders, createAthlete, login } from '../../support/api';
@@ -7,6 +7,30 @@ import { API_URL } from '../../support/env';
 
 // These tests start logged out
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// Sign up hashes the password, then the app logs in, verifies it and loads the
+// user before it leaves the page. Under a loaded API that outlasts the 5s the
+// onboarding heading gets, so each step gets its own wait and failure
+async function submitSignUp(page: Page) {
+  const created = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/user') &&
+      response.request().method() === 'POST',
+    { timeout: 15_000 },
+  );
+  const loggedIn = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/auth/login') &&
+      response.request().method() === 'POST',
+    { timeout: 30_000 },
+  );
+  await page.click('button[type="submit"]');
+  const createResponse = await created;
+  expect(createResponse.ok(), await createResponse.text()).toBe(true);
+  const loginResponse = await loggedIn;
+  expect(loginResponse.ok(), await loginResponse.text()).toBe(true);
+  await expect(page).toHaveURL(/\/dashboard\/onboarding/, { timeout: 15_000 });
+}
 
 test('explains the password rule on sign up', async ({ page }) => {
   await page.goto('/auth/create-account');
@@ -77,6 +101,7 @@ test('takes a new account to the onboarding after another one logged out', async
   page,
   request,
 }) => {
+  test.setTimeout(60_000);
   const athlete = await createAthlete(request);
   await signIn(page, athlete);
   await page.goto('/dashboard/calendar');
@@ -95,7 +120,7 @@ test('takes a new account to the onboarding after another one logged out', async
   await page.fill('input[name="firstName"]', 'New');
   await page.fill('input[name="lastName"]', 'Account');
   await page.fill('input[name="password"]', athlete.password);
-  await page.click('button[type="submit"]');
+  await submitSignUp(page);
 
   await expect(
     page.getByRole('heading', { name: 'Welcome to OpenAthlete' }),
@@ -108,6 +133,7 @@ test('records where a new account came from, as the website link says', async ({
   page,
   request,
 }) => {
+  test.setTimeout(60_000);
   const email = `e2e-${randomUUID()}@example.com`;
   const password = 'E2e-Test-Passw0rd!';
   // A website link after a visit that started on a Reddit campaign
@@ -125,7 +151,7 @@ test('records where a new account came from, as the website link says', async ({
       response.url().endsWith('/user/me/signup-attribution') &&
       response.request().method() === 'PUT',
   );
-  await page.click('button[type="submit"]');
+  await submitSignUp(page);
   await expect(
     page.getByRole('heading', { name: 'Welcome to OpenAthlete' }),
   ).toBeVisible();
@@ -146,6 +172,58 @@ test('records where a new account came from, as the website link says', async ({
     landingPage: '/fr/coaches',
     sitePage: '/fr/pricing',
     cta: 'home_hero',
+  });
+});
+
+test('a training partner signs up through a member’s invitation link', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const inviter = await createAthlete(request);
+  const referral = await request.get(`${API_URL}/user/me/referral-code`, {
+    headers: apiHeaders(undefined, inviter.accessToken),
+  });
+  const { code } = (await referral.json()) as { code: string };
+
+  const email = `e2e-${randomUUID()}@example.com`;
+  const password = 'E2e-Test-Passw0rd!';
+  // What the website passes on after a visit from the shared link
+  await page.goto(
+    `/auth/create-account?utm_source=referral&utm_campaign=partner&oa_inviter=${code}`,
+  );
+  await page.fill('input[name="email"]', email);
+  await page.fill('input[name="firstName"]', 'Training');
+  await page.fill('input[name="lastName"]', 'Partner');
+  await page.fill('input[name="password"]', password);
+  const recorded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/user/me/signup-attribution') &&
+      response.request().method() === 'PUT',
+  );
+  await submitSignUp(page);
+  expect((await recorded).status()).toBe(204);
+
+  // The invitation answers how they heard of us: no question about it
+  await page.getByRole('button', { name: /^Coach athletes/ }).click();
+  await page.getByRole('button', { name: '1 to 5' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Your coach space is ready' }),
+  ).toBeVisible();
+
+  const { accessToken } = await login(request, email, password);
+  const exported = await request.get(`${API_URL}/user/me/export`, {
+    headers: apiHeaders(undefined, accessToken),
+  });
+  const { user } = (await exported.json()) as {
+    user: { acquisitionSource: string; signupAttribution: unknown };
+  };
+  expect(user.acquisitionSource).toBe('REFERRAL');
+  // The code led to the inviter; it is not kept
+  expect(user.signupAttribution).toEqual({
+    utmSource: 'referral',
+    utmCampaign: 'partner',
   });
 });
 
@@ -195,4 +273,22 @@ test('shows the password while logging in', async ({ page, request }) => {
 
   await page.click('button[type="submit"]');
   await expect(page).toHaveURL(/\/dashboard/);
+});
+
+test('hands a connection started in the mobile app back to it', async ({
+  page,
+}) => {
+  // The in-app browser of the native apps lands here, signed out
+  await page.route('org.openathlete://**', (route) => route.abort());
+  await page.goto(
+    '/auth/callback/STRAVA?state=openathlete-native&code=abc&scope=read',
+  );
+
+  await expect(
+    page.getByRole('link', { name: 'Open OpenAthlete' }),
+  ).toHaveAttribute(
+    'href',
+    'org.openathlete://auth/callback/STRAVA?state=openathlete-native&code=abc&scope=read',
+  );
+  await expect(page).toHaveURL(/\/auth\/callback\/STRAVA/);
 });

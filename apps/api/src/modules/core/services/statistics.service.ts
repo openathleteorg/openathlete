@@ -33,6 +33,7 @@ import {
   StatisticsTotalsDto,
   StatisticsTrendsDto,
   StatisticsVolumeDto,
+  runEfficiencySports,
   statisticsGranularity,
 } from '@openathlete/shared';
 
@@ -49,6 +50,7 @@ import {
   getUtcWeekStart,
   toUtcDateKey,
 } from '../helpers/training-load';
+import { monotonyWeeks } from '../helpers/training-monotony';
 import { TrainingLoadService } from './training-load.service';
 
 /** Above this, the load chart shows weeks: days are too many to draw */
@@ -474,11 +476,12 @@ export class StatisticsService {
   /**
    * Efficiency of each run of the period: the efficiency factor of pace and
    * of power and the decoupling (Friel), and running effectiveness (Coggan),
-   * with the athlete's weight on the day.
+   * with the athlete's weight on the day. Without a sport, road, trail and
+   * treadmill runs together.
    */
   async getEfficiency(
     user: AuthUser,
-    { athleteId, from, to, sport }: GetStatisticsTrendsQueryDto,
+    { athleteId, from, to, sport, group }: GetStatisticsSectionQueryDto,
   ): Promise<StatisticsEfficiencyDto> {
     await this.assertCanRead(user, athleteId);
     const [runs, weights] = await Promise.all([
@@ -488,7 +491,7 @@ export class StatisticsService {
           type: 'ACTIVITY',
           startDate: { gte: from, lte: to },
           activity: {
-            sport: sport as SportType,
+            sport: { in: runEfficiencySports(sport, group) as SportType[] },
             OR: [
               { efficiencyFactor: { not: null } },
               { powerEfficiencyFactor: { not: null } },
@@ -688,7 +691,7 @@ export class StatisticsService {
     { athleteId, from, to, sport, group }: GetStatisticsSectionQueryDto,
     now = new Date(),
   ): Promise<StatisticsLoadDto> {
-    await this.assertCanRead(user, athleteId);
+    const timeZone = await this.readableTimeZone(user, athleteId);
     const sportFilter = this.sportFilter(sport, group);
     // Planned sessions have no load by sport: the curve then stops today
     const allSports = !sport && !group;
@@ -703,7 +706,7 @@ export class StatisticsService {
         WHERE c.athlete_id = ${athleteId} AND t.date <= ${to} ${sportFilter}
         GROUP BY 1, 2`,
       this.prisma.$queryRaw<{ date: string }[]>`
-        SELECT DISTINCT (e.start_date::date)::text AS date
+        SELECT DISTINCT ${this.bucketOf('day', timeZone)} AS date
         ${this.activitiesOf(athleteId, from, to, sport, group)}
           AND a.is_race`,
       this.prisma.$queryRaw<{ first: string | null }[]>`
@@ -723,7 +726,8 @@ export class StatisticsService {
     const firstDay = first[0]?.first ?? null;
     const lastDay = toUtcDateKey(to);
     const fromDay = toUtcDateKey(from);
-    const today = toUtcDateKey(now);
+    // Load entries sit on the athlete's local day, so today must too
+    const today = zonedClock(now, timeZone).date;
     const projection =
       !allSports || lastDay < today
         ? []
@@ -797,6 +801,15 @@ export class StatisticsService {
       granularity,
       points,
       monotony: this.monotony(days.filter(({ projected }) => !projected)),
+      // Today is not over: its load may still grow
+      weeks: monotonyWeeks(trimp, {
+        from: fromDay,
+        through: [
+          lastDay,
+          toUtcDateKey(addUtcDays(new Date(`${today}T00:00:00Z`), -1)),
+        ].sort()[0],
+        firstDay,
+      }),
       races: races.map(({ date }) => date),
       historyDays: firstDay
         ? Math.round(

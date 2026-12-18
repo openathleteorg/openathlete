@@ -12,10 +12,11 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import { CookieSettingsButton } from './cookie-settings';
-import { CoffeeIcon, DiscordIcon, GithubIcon } from './icons';
+import { CoffeeIcon } from './icons';
 import { Container } from './layout-primitives';
 import { LocaleSwitcher } from './locale-switcher';
 import { Logo } from './logo';
+import { SocialLinks } from './social-links';
 import { TrackedLink } from './tracked-link';
 
 function Column({ title, children }: { title: string; children: ReactNode }) {
@@ -54,25 +55,8 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
             <p className="mt-4 text-[0.92rem] leading-relaxed text-white/65">
               {m.site_footer_tagline()}
             </p>
-            <div className="mt-6 flex items-center gap-2">
-              <TrackedLink
-                href={GITHUB_URL}
-                event="github_clicked"
-                properties={{ placement: 'footer' }}
-                aria-label="GitHub"
-                className="grid size-9 place-items-center rounded-full border border-white/15 text-white/80 hover:border-white/35 hover:text-white"
-              >
-                <GithubIcon className="size-4" />
-              </TrackedLink>
-              <a
-                href={DISCORD_URL}
-                target="_blank"
-                rel="noopener"
-                aria-label="Discord"
-                className="grid size-9 place-items-center rounded-full border border-white/15 text-white/80 hover:border-white/35 hover:text-white"
-              >
-                <DiscordIcon className="size-4" />
-              </a>
+            <div className="mt-6 flex flex-wrap items-center gap-2">
+              <SocialLinks placement="footer_social" />
               <TrackedLink
                 href={BUY_ME_A_COFFEE_URL}
                 event="donation_clicked"
@@ -93,12 +77,14 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
             <Item href={p('/connect')}>{m.site_nav_integrations()}</Item>
             <Item href={p('/pricing')}>{m.site_nav_pricing()}</Item>
             <Item href={p('/mobile')}>{m.site_nav_mobile()}</Item>
+            <Item href={p('/world')}>{m.site_nav_world()}</Item>
           </Column>
 
           <Column title={m.site_footer_use_cases()}>
             <Item href={p('/athletes')}>{m.site_nav_athletes()}</Item>
             <Item href={p('/coaches')}>{m.site_nav_coaches()}</Item>
             <Item href={p('/clubs')}>{m.site_nav_clubs()}</Item>
+            <Item href={p('/organisations')}>{m.site_nav_organisations()}</Item>
           </Column>
 
           <Column title={m.site_footer_compare()}>
@@ -127,6 +113,7 @@ export function Footer({ locale }: { locale: SupportedLocale }) {
 
           <Column title={m.site_footer_project()}>
             <Item href={p('/open-source')}>{m.site_nav_open_source()}</Item>
+            <Item href={p('/transparency')}>{m.site_nav_transparency()}</Item>
             <Item href={GITHUB_URL}>{m.site_footer_github()}</Item>
             <Item href={SELF_HOSTING_DOCS_URL}>
               {m.site_footer_self_host()}

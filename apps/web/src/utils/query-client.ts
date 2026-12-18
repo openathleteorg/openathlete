@@ -1,12 +1,21 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 
+import { PurchaseCancelledError } from './app-store';
+import { TemporaryAuthError } from './auth';
 import { reportError } from './error-monitoring';
 
-// HTTP failures are reported by the API; what remains is a bug in the client,
-// which React Query would otherwise swallow
-const reportClientError = (error: unknown) => {
-  if (!isAxiosError(error)) reportError(error);
+// HTTP failures are reported by the API, and a session waiting to be renewed
+// or a purchase the user closed are no failures; what remains is a bug in the
+// client, which React Query would otherwise swallow
+export const reportClientError = (error: unknown) => {
+  if (
+    isAxiosError(error) ||
+    error instanceof TemporaryAuthError ||
+    error instanceof PurchaseCancelledError
+  )
+    return;
+  reportError(error);
 };
 
 /**

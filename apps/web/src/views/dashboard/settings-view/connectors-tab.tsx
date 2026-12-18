@@ -8,6 +8,7 @@ import {
 } from '@/api/provider';
 import { GarminLogo, StravaIcon } from '@/assets/icons';
 import { CorosLogo, PolarLogo, SuuntoLogo } from '@/assets/icons/providers';
+import { AppleHealthSection } from '@/components/apple-health/apple-health-section';
 import { ConfirmAction } from '@/components/confirm-action';
 import {
   ConnectorsUnavailable,
@@ -15,36 +16,51 @@ import {
 } from '@/components/connectors';
 import { CorosRegionDialog } from '@/components/connectors/coros-region-dialog';
 import { ImportFitDialog } from '@/components/import-fit-dialog/import-fit-dialog';
+import { ImportIcsPlanDialog } from '@/components/import-ics-plan-dialog/import-ics-plan-dialog';
+import { MultiSportSelector } from '@/components/training-zone-editor/multi-sport-selector';
 import { Button } from '@/components/ui/button';
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { InsightBanner } from '@/components/ui/insight-banner';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useUserRoles } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
 import {
   AnalyticsEvent,
   setOauthConnectSourceForRedirect,
 } from '@/utils/analytics-events';
+import { isIOS } from '@/utils/capacitor';
+import { garminReconnectText } from '@/utils/garmin-reconnect';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { openOAuthUrl } from '@/utils/oauth';
 import { cn } from '@/utils/shadcn';
-import { CheckCircle2, ChevronDown, Link2, Link2Off } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  ChevronDown,
+  Link2,
+  Link2Off,
+} from 'lucide-react';
 import { usePostHog } from 'posthog-js/react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
   ConnectorProvider,
   ProviderPreferencesDto,
+  SPORT_TYPE,
   getProviderSyncCapabilities,
   isFullImportInProgress,
 } from '@openathlete/shared';
 
 import { CalendarFeedSection } from './calendar-feed-section';
+import { ConnectorRequestSection } from './connector-request-section';
 import { DuplicateActivitiesSection } from './duplicate-activities-section';
 import { GarminPersonalSection } from './garmin-personal-section';
 import {
@@ -234,9 +250,40 @@ export function ConnectorsTab() {
     });
   };
 
+  const handleExcludedSportsChange = (
+    provider: ConnectorProvider,
+    excludedSports: SPORT_TYPE[],
+  ) => {
+    posthog?.capture(AnalyticsEvent.provider_sync_preference_changed, {
+      provider,
+      preference: 'excludedSports',
+      excluded_count: excludedSports.length,
+    });
+    updatePreferencesMutation.mutate({
+      provider,
+      payload: { excludedSports },
+    });
+  };
+
+  const reconnectText = garminReconnectText(connectedProviders);
+
   return (
     <div className="space-y-8">
+      {reconnectText && (
+        <InsightBanner
+          text={reconnectText}
+          actions={[
+            {
+              label: m.garmin_reconnect_cta(),
+              onClick: () => getOAuthUriMutation.mutate({ provider: 'GARMIN' }),
+            },
+          ]}
+        />
+      )}
       {instance?.garminPersonalApi && <GarminPersonalSection />}
+      {isIOS() && instance?.appleHealth && roles?.includes('ATHLETE') && (
+        <AppleHealthSection />
+      )}
       {isLoadingConnected ? (
         <SettingsRowsSkeleton count={SUPPORTED_PROVIDERS.length} />
       ) : providers.length === 0 ? (
@@ -387,6 +434,43 @@ export function ConnectorsTab() {
                       </SettingsRow>
                     );
                   })}
+                  {capabilities.importActivities && (
+                    <SettingsRow
+                      stacked
+                      title={m.import_sport_filter_label()}
+                      description={
+                        <>
+                          {m.import_sport_filter_description({
+                            provider: connectorProviderLabelMap[provider],
+                          })}
+                          {(providerDetails.excludedSports.length > 0 ||
+                            providerDetails.skippedBySportFilter > 0) &&
+                            ` ${m.import_sport_filter_summary({
+                              imported: String(
+                                providerDetails.importedActivities,
+                              ),
+                              skipped: String(
+                                providerDetails.skippedBySportFilter,
+                              ),
+                            })}`}
+                        </>
+                      }
+                    >
+                      <div className="w-full sm:max-w-sm">
+                        <MultiSportSelector
+                          aria-label={`${connectorProviderLabelMap[provider]} ${m.import_sport_filter_label()}`}
+                          value={providerDetails.excludedSports}
+                          onChange={(excludedSports) =>
+                            handleExcludedSportsChange(provider, excludedSports)
+                          }
+                          selectAll={false}
+                          icons
+                          placeholder={m.import_sport_filter_none()}
+                          disabled={!providerDetails.importActivitiesEnabled}
+                        />
+                      </div>
+                    </SettingsRow>
+                  )}
                   {capabilities.writeActivityDescription && (
                     <StravaActivityDescriptionRows
                       account={providerDetails}
@@ -460,12 +544,38 @@ export function ConnectorsTab() {
         </SettingsPanel>
       )}
 
+      <ConnectorRequestSection />
+
       {roles?.includes('ATHLETE') && (
         <SettingsSection
           title={m.fit_import_title()}
           description={m.fit_import_help()}
         >
           <ImportFitDialog />
+        </SettingsSection>
+      )}
+
+      <SettingsSection
+        title={m.migration_settings_title()}
+        description={m.migration_settings_help()}
+      >
+        <Button asChild variant="outline" className="min-h-11">
+          <Link
+            to={`${getPath(['dashboard', 'migration'])}?from=settings`}
+            data-migration-open
+          >
+            <ArrowRightLeft className="size-4" />
+            {m.migration_settings_open()}
+          </Link>
+        </Button>
+      </SettingsSection>
+
+      {roles?.includes('ATHLETE') && (
+        <SettingsSection
+          title={m.plan_import_title()}
+          description={m.plan_import_help()}
+        >
+          <ImportIcsPlanDialog />
         </SettingsSection>
       )}
 

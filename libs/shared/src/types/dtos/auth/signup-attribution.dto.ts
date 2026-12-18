@@ -19,7 +19,17 @@ export const signupAttributionSchema = z
     sitePage: z.string().max(500).optional(),
     /** Which button of that page, e.g. home_hero */
     cta: z.string().max(100).optional(),
+    /**
+     * Code of the invitation link a member shared (ReferralCodeDto). The API
+     * turns it into the inviter and never stores the code itself.
+     */
+    inviter: z.string().max(64).optional(),
   })
   .strict();
 
 export type SignupAttribution = z.infer<typeof signupAttributionSchema>;
+
+/** The code a member's partner invitation link carries */
+export interface ReferralCodeDto {
+  code: string;
+}

@@ -8,17 +8,32 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { Athlete, AthleteMetric, MetricType } from '@openathlete/database';
+import {
+  Athlete,
+  AthleteMetric,
+  ConnectorProvider,
+  MetricType,
+} from '@openathlete/database';
 import {
   CreateMetricDto,
+  HeartRateSuggestionDto,
+  ImportAppleHealthMetricsDto,
   UpdateMetricDto,
   metricCalculationMap,
 } from '@openathlete/shared';
 
-import { HeartRateProfileChangedEvent } from 'src/events';
+import {
+  HeartRateProfileChangedEvent,
+  PlannedLoadInputsChangedEvent,
+} from 'src/events';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import { savingCompletesHeartRateProfile } from '../helpers/heart-rate-profile';
+import { hrMaxSuggestion } from '../helpers/hr-max-suggestion';
+import { roundMetricValue } from '../helpers/round-activity-values';
+import { PLANNED_LOAD_METRICS } from '../helpers/training-load';
 
 @Injectable()
 export class MetricService {
@@ -28,7 +43,11 @@ export class MetricService {
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
-  /** TRIMP depends on HR max and resting HR: a change recomputes it */
+  /**
+   * TRIMP depends on HR max and resting HR: a change recomputes it. The load
+   * of planned sessions also reads threshold HR, VMA and threshold pace: a
+   * change of those recomputes it alone.
+   */
   private afterChange<T extends Pick<AthleteMetric, 'athleteId' | 'type'>>(
     metric: T,
   ): T {
@@ -39,6 +58,11 @@ export class MetricService {
       this.eventEmitter?.emit(
         HeartRateProfileChangedEvent.SLUG,
         new HeartRateProfileChangedEvent({ athleteId: metric.athleteId }),
+      );
+    } else if (PLANNED_LOAD_METRICS.some((type) => type === metric.type)) {
+      this.eventEmitter?.emit(
+        PlannedLoadInputsChangedEvent.SLUG,
+        new PlannedLoadInputsChangedEvent({ athleteId: metric.athleteId }),
       );
     }
     return metric;
@@ -68,6 +92,59 @@ export class MetricService {
       }),
     );
     return true;
+  }
+
+  /**
+   * Daily values the iOS app read from Apple Health, for the caller's own
+   * athlete. Saved as a connector's values: the latest source of a day wins,
+   * as with Garmin, and the load is recomputed only when they complete the
+   * heart-rate profile. Returns how many were saved.
+   */
+  async importAppleHealth(
+    user: AuthUser,
+    dto: ImportAppleHealthMetricsDto,
+  ): Promise<{ saved: number }> {
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { userId: user.userId },
+      select: { athleteId: true },
+    });
+    if (!athlete) throw new ForbiddenException();
+    const { athleteId } = athlete;
+    const metrics = dto.metrics
+      .map((metric) => ({
+        type: metric.type as MetricType,
+        date: new Date(`${metric.date}T00:00:00.000Z`),
+        value: roundMetricValue(metric.value),
+      }))
+      .filter((metric) => !Number.isNaN(metric.date.getTime()));
+    if (!metrics.length) return { saved: 0 };
+    const completed = await savingCompletesHeartRateProfile(
+      this.prisma,
+      athleteId,
+      metrics.map((metric) => metric.type),
+      () =>
+        this.prisma.$transaction(
+          metrics.map(({ type, date, value }) =>
+            this.prisma.athleteMetric.upsert({
+              where: { athleteId_type_date: { athleteId, type, date } },
+              create: {
+                athleteId,
+                type,
+                date,
+                value,
+                source: ConnectorProvider.APPLE_HEALTH,
+              },
+              update: { value, source: ConnectorProvider.APPLE_HEALTH },
+            }),
+          ),
+        ),
+    );
+    if (completed)
+      this.eventEmitter?.emit(
+        HeartRateProfileChangedEvent.SLUG,
+        new HeartRateProfileChangedEvent({ athleteId }),
+      );
+    return { saved: metrics.length };
   }
 
   /**
@@ -397,6 +474,30 @@ export class MetricService {
     );
 
     return latestByType as Record<MetricType, AthleteMetric>;
+  }
+
+  /**
+   * The max heart rate the athlete's sessions show, for an athlete without
+   * one: proposed, and saved only once they confirm it (createMetric).
+   */
+  async heartRateSuggestion(
+    user: AuthUser,
+    athleteId?: Athlete['athleteId'],
+  ): Promise<HeartRateSuggestionDto> {
+    const ability = await this.abilities.getFor({ user });
+    const athlete = await this.prisma.athlete.findFirst({
+      where: athleteId ? { athleteId } : { user: { userId: user.userId } },
+    });
+    if (!athlete) throw new NotFoundException('Athlete not found');
+    if (!ability.can('read', subject('Athlete', athlete))) {
+      throw new ForbiddenException('Not allowed to access this athlete');
+    }
+    const known = await this.prisma.athleteMetric.findFirst({
+      where: { athleteId: athlete.athleteId, type: MetricType.HR_MAX },
+      select: { athleteMetricId: true },
+    });
+    if (known) return { hrMax: null, sessions: 0 };
+    return hrMaxSuggestion(this.prisma, athlete.athleteId);
   }
 
   /**

@@ -17,7 +17,7 @@
     "format": "prettier --check \"src/**/*.ts\"",
     "lint": "eslint \"src/**/*.ts\" --max-warnings 0",
     "tsc:check": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run && TZ=Pacific/Auckland vitest run src/utils/monitoring"
   },
   "devDependencies": {
     "@openathlete/database": "workspace:*",

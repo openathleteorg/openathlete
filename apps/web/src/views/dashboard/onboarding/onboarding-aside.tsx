@@ -9,6 +9,9 @@ import type { OnboardingStep } from './onboarding-flow';
 const STEP_LABELS: Record<Exclude<OnboardingStep, 'done'>, () => string> = {
   role: m.onboarding_step_label_role,
   team: m.onboarding_step_label_team,
+  'current-tool': m.onboarding_step_label_current_tool,
+  start: m.onboarding_step_label_start,
+  'migration-help': m.onboarding_step_label_migration_help,
   'invite-athletes': m.onboarding_step_label_invite_athletes,
   sports: m.onboarding_step_label_sports,
   goal: m.onboarding_step_label_goal,
@@ -25,9 +28,12 @@ const STEP_LABELS: Record<Exclude<OnboardingStep, 'done'>, () => string> = {
 export function OnboardingAside({
   path,
   current,
+  coach = false,
 }: {
   path: OnboardingStep[];
   current: OnboardingStep;
+  /** Came to coach only: the promise is about their athletes */
+  coach?: boolean;
 }) {
   const steps = path.filter(
     (step): step is Exclude<OnboardingStep, 'done'> => step !== 'done',
@@ -52,7 +58,9 @@ export function OnboardingAside({
               {m.onboarding_aside_title()}
             </h2>
             <p className="text-base leading-relaxed text-white/75">
-              {m.onboarding_aside_subtitle()}
+              {coach
+                ? m.onboarding_aside_subtitle_coach()
+                : m.onboarding_aside_subtitle()}
             </p>
           </div>
           {showSteps && (

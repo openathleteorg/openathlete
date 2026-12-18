@@ -3,6 +3,7 @@ import { ConflictException } from '@nestjs/common';
 import { Prisma } from '@openathlete/database';
 import { SPORT_TYPE } from '@openathlete/shared';
 
+import { SendEmailEvent } from 'src/events/send-email.event';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { UserService } from './user.service';
@@ -77,6 +78,7 @@ describe('UserService.createAccount (PostgreSQL)', () => {
 describe('UserService.completeOnboarding (PostgreSQL)', () => {
   let prisma: PrismaService;
   let service: UserService;
+  const emit = jest.fn();
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -86,12 +88,13 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
         ({
           HASH_PEPPER: 'test-pepper-at-least-32-characters-long',
           APP_URL: 'http://localhost',
+          MIGRATION_HELP_NOTIFY_EMAIL: 'team@example.org',
         })[key],
     };
     service = new UserService(
       prisma,
       config as never,
-      { emit: jest.fn() } as never,
+      { emit } as never,
       {} as never,
       {} as never,
       {} as never,
@@ -104,6 +107,7 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    emit.mockClear();
     await prisma.$executeRawUnsafe(
       'TRUNCATE "user", athlete RESTART IDENTITY CASCADE',
     );
@@ -194,7 +198,9 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await service.completeOnboarding({ userId } as never, {
       roles: ['COACH'],
       coachTeamSize: 'FROM_6_TO_20',
+      coachCurrentTool: 'TRAININGPEAKS',
       targetRace: { distance: '10K', date: '2027-04-11' },
+      platform: 'MOBILE_WEB',
     });
 
     await expect(
@@ -203,9 +209,110 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     await expect(
       prisma.user.findUniqueOrThrow({
         where: { userId },
-        select: { coachTeamSize: true },
+        select: {
+          coachTeamSize: true,
+          coachCurrentTool: true,
+          onboardingRoles: true,
+          onboardingPlatform: true,
+        },
       }),
-    ).resolves.toEqual({ coachTeamSize: 'FROM_6_TO_20' });
+    ).resolves.toEqual({
+      coachTeamSize: 'FROM_6_TO_20',
+      coachCurrentTool: 'TRAININGPEAKS',
+      // Every account holds both roles; this is what they said they do
+      onboardingRoles: ['COACH'],
+      onboardingPlatform: 'MOBILE_WEB',
+    });
+    expect(emit).toHaveBeenCalledWith(SendEmailEvent.SLUG, {
+      payload: expect.objectContaining({
+        type: 'coach-signup-notification',
+        to: 'team@example.org',
+        replyTo: 'coach@example.com',
+        params: expect.objectContaining({
+          firstName: 'Co',
+          teamSize: 'FROM_6_TO_20',
+          tool: 'TRAININGPEAKS',
+        }),
+      }),
+    });
+  });
+
+  const welcomes = () =>
+    emit.mock.calls
+      .filter(([, event]) => event?.payload?.type === 'welcome')
+      .map(([, event]) => event.payload);
+
+  it('welcomes an athlete with their watch, once the onboarding is done', async () => {
+    const { userId } = await service.createAccount({
+      email: 'runner@example.com',
+      password: 'Runner-Passw0rd',
+      firstName: 'Run',
+      lastName: 'Ner',
+    });
+    // Nothing at sign-up: the role is not known yet
+    expect(welcomes()).toEqual([]);
+
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['ATHLETE', 'COACH'],
+    });
+    // Answering the onboarding again sends nothing more
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['ATHLETE', 'COACH'],
+    });
+
+    expect(welcomes()).toEqual([
+      expect.objectContaining({
+        to: 'runner@example.com',
+        params: {
+          name: 'Run',
+          connections_url: 'http://localhost/dashboard/settings?tab=connectors',
+          signature: undefined,
+        },
+      }),
+    ]);
+  });
+
+  it('welcomes a coach who does not train with their invitations', async () => {
+    const { userId } = await service.createAccount({
+      email: 'onlycoach@example.com',
+      password: 'Coach-Passw0rd',
+      firstName: 'Co',
+      lastName: 'Ach',
+    });
+
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['COACH'],
+      coachTeamSize: 'STARTING',
+    });
+
+    expect(welcomes()).toEqual([
+      expect.objectContaining({
+        to: 'onlycoach@example.com',
+        params: expect.objectContaining({
+          invite_url:
+            'http://localhost/dashboard/coach?open=invite&source=welcome_email',
+        }),
+      }),
+    ]);
+  });
+
+  it('tells the team nothing about a coach who is only starting', async () => {
+    const { userId } = await service.createAccount({
+      email: 'starter@example.com',
+      password: 'Starter-Passw0rd',
+      firstName: 'Star',
+      lastName: 'Ter',
+    });
+    emit.mockClear();
+
+    await service.completeOnboarding({ userId } as never, {
+      roles: ['COACH'],
+      coachTeamSize: 'STARTING',
+    });
+
+    expect(emit).not.toHaveBeenCalledWith(SendEmailEvent.SLUG, {
+      payload: expect.objectContaining({ type: 'coach-signup-notification' }),
+    });
   });
 
   it('records the signup attribution once, and not after the onboarding', async () => {
@@ -239,5 +346,117 @@ describe('UserService.completeOnboarding (PostgreSQL)', () => {
     });
     await service.recordSignupAttribution(userId, { utmSource: 'youtube' });
     await expect(attribution()).resolves.toBeNull();
+  });
+});
+
+describe('UserService referrals (PostgreSQL)', () => {
+  let prisma: PrismaService;
+  let service: UserService;
+
+  beforeAll(async () => {
+    prisma = new PrismaService({ datasourceUrl: databaseUrl });
+    await prisma.$connect();
+    const config = {
+      get: (key: string) =>
+        ({
+          HASH_PEPPER: 'test-pepper-at-least-32-characters-long',
+          APP_URL: 'http://localhost',
+        })[key],
+    };
+    service = new UserService(
+      prisma,
+      config as never,
+      { emit: jest.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await prisma.$executeRawUnsafe(
+      'TRUNCATE "user", athlete RESTART IDENTITY CASCADE',
+    );
+  });
+
+  const signUp = (name: string) =>
+    service.createAccount({
+      email: `${name}@example.com`,
+      password: 'Referral-Passw0rd',
+      firstName: name,
+      lastName: 'Runner',
+    });
+
+  it('gives each user one stable code, even to concurrent first requests', async () => {
+    const { userId } = await signUp('inviter');
+
+    const codes = await Promise.all([
+      service.getOrCreateReferralCode(userId),
+      service.getOrCreateReferralCode(userId),
+    ]);
+
+    expect(codes[0]).toMatch(/^[\w-]{12}$/);
+    expect(codes[1]).toBe(codes[0]);
+    await expect(service.getOrCreateReferralCode(userId)).resolves.toBe(
+      codes[0],
+    );
+  });
+
+  it('records who invited a new user, without keeping the code', async () => {
+    const inviter = await signUp('inviter');
+    const code = await service.getOrCreateReferralCode(inviter.userId);
+    const { userId } = await signUp('partner');
+
+    await service.recordSignupAttribution(userId, {
+      utmSource: 'referral',
+      utmCampaign: 'partner',
+      inviter: code,
+    });
+
+    await expect(
+      prisma.user.findUniqueOrThrow({
+        where: { userId },
+        select: {
+          referredById: true,
+          acquisitionSource: true,
+          signupAttribution: true,
+        },
+      }),
+    ).resolves.toEqual({
+      referredById: inviter.userId,
+      acquisitionSource: 'REFERRAL',
+      signupAttribution: { utmSource: 'referral', utmCampaign: 'partner' },
+    });
+  });
+
+  it('ignores an unknown code or the user’s own', async () => {
+    const { userId } = await signUp('partner');
+    const own = await service.getOrCreateReferralCode(userId);
+
+    await service.recordSignupAttribution(userId, { inviter: own });
+    await service.recordSignupAttribution(userId, {
+      utmSource: 'referral',
+      inviter: 'unknown-code',
+    });
+
+    await expect(
+      prisma.user.findUniqueOrThrow({
+        where: { userId },
+        select: {
+          referredById: true,
+          acquisitionSource: true,
+          signupAttribution: true,
+        },
+      }),
+    ).resolves.toEqual({
+      referredById: null,
+      acquisitionSource: null,
+      signupAttribution: { utmSource: 'referral' },
+    });
   });
 });

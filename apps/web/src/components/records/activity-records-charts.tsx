@@ -1,4 +1,5 @@
 import { useGetRecordsQuery } from '@/api/record';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -14,6 +15,7 @@ import {
   formatRecordPosition,
 } from './record-metrics';
 import { RecordsCurveChart } from './records-curve-chart';
+import { SimulatedRecordsLabel } from './simulated-records-label';
 
 const PERIODS = [42, 90] as const;
 const DAY_MS = 24 * 3600 * 1000;
@@ -36,6 +38,7 @@ export function ActivityRecordsCharts({
   athleteId,
   startDate,
 }: P) {
+  const units = useUnits();
   const [days, setDays] = useState<(typeof PERIODS)[number]>(42);
   const to = useMemo(() => new Date(startDate), [startDate]);
   const from = useMemo(
@@ -77,14 +80,19 @@ export function ActivityRecordsCharts({
     const metric = RECORD_METRICS.find((item) => item.type === record.type);
     const at = record.distance ?? record.duration;
     return metric && at !== null
-      ? [`${metric.title(sport)} ${formatRecordPosition(metric, at)}`]
+      ? [
+          `${metric.title(sport)} ${formatRecordPosition(metric, at, units.unitSystem)}`,
+        ]
       : [];
   });
 
   return (
     <Card className="col-span-2" data-best-efforts>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-        <CardTitle>{m.activity_best_efforts_title()}</CardTitle>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle>{m.activity_best_efforts_title()}</CardTitle>
+          <SimulatedRecordsLabel sport={sport} />
+        </div>
         <div
           role="group"
           aria-label={m.activity_best_efforts_compare()}
@@ -121,7 +129,7 @@ export function ActivityRecordsCharts({
           {metrics.map((metric) => (
             <div key={metric.type} className="space-y-2">
               <p className="text-sm font-medium">
-                {metric.title(sport)} · {metric.unit(sport)}
+                {metric.title(sport)} · {metric.unit(sport, units.unitSystem)}
               </p>
               <RecordsCurveChart
                 metric={metric}

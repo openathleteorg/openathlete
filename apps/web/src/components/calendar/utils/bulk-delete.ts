@@ -3,11 +3,13 @@ export function canBulkDeleteWorkout(event: {
   type: string;
   relatedActivity?: unknown;
   relatedActivityId?: number | null;
+  doneAt?: Date | string | null;
 }) {
   return (
     event.type === 'TRAINING' &&
     !event.relatedActivity &&
-    !event.relatedActivityId
+    !event.relatedActivityId &&
+    !event.doneAt
   );
 }
 

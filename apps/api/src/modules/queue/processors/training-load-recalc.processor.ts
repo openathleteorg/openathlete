@@ -11,7 +11,8 @@ import { TrainingLoadRecalcJobData } from '../queue.service';
 
 /**
  * Computes the TRIMP of every activity of an athlete again, after their HR
- * max or resting HR changed. Each entry is overwritten, so a retry is safe.
+ * max or resting HR changed, and the load of the sessions they still have
+ * to do. Each value is overwritten, so a retry is safe.
  */
 @Processor('training-load-recalc', { concurrency: 1 })
 export class TrainingLoadRecalcProcessor extends WorkerHost {
@@ -29,6 +30,8 @@ export class TrainingLoadRecalcProcessor extends WorkerHost {
   }
 
   async process(job: Job<TrainingLoadRecalcJobData>) {
-    return this.trainingLoad.recalculateAthleteTrimp(job.data.athleteId);
+    return this.trainingLoad.recalculateAthleteTrimp(job.data.athleteId, {
+      plannedOnly: job.data.plannedOnly,
+    });
   }
 }

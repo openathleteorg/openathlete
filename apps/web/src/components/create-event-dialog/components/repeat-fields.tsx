@@ -12,7 +12,7 @@ import { NO_REPEAT, countRepeats, defaultRepeatUntil } from '../utils/repeat';
 
 const EVERY_WEEKS = [1, 2, 3, 4];
 
-/** "Repeat every N weeks until a date", for a new session */
+/** "Repeat every N weeks until a date", for a session not in a series */
 export function RepeatFields({ startDate }: { startDate?: Date }) {
   const { watch, setValue, getValues } = useFormContext();
   const everyWeeks = Number(watch('repeatEveryWeeks') ?? NO_REPEAT);

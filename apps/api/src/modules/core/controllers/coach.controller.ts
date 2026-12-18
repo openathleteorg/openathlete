@@ -1,3 +1,4 @@
+import type { Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import {
@@ -11,6 +12,7 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -22,23 +24,35 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import { InvitationStatus } from '@openathlete/database';
 import {
+  CoachGettingStartedDto,
+  DemoAthleteDto,
+  Feature,
   MetricThresholdDto,
   MetricThresholdParamsDto,
   MetricThresholdsQueryDto,
   SetMetricThresholdsDto,
+  SkipGettingStartedStepDto,
   metricThresholdParamsSchema,
   metricThresholdsQuerySchema,
   setMetricThresholdsDtoSchema,
+  skipGettingStartedStepSchema,
 } from '@openathlete/shared';
 
+import { RATE_LIMITS } from 'src/common/security/rate-limits';
 import { JwtUser, UserTypeGuard } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { CoachInvitationService } from 'src/modules/auth/services/coach-invitation.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
+import { AthleteCalendarExportService } from '../services/athlete-calendar-export.service';
+import { CoachGettingStartedService } from '../services/coach-getting-started.service';
 import { CoachService } from '../services/coach.service';
+import { ConnectNudgeService } from '../services/connect-nudge.service';
+import { DemoAthleteService } from '../services/demo-athlete.service';
 import { MetricThresholdService } from '../services/metric-threshold.service';
 
 @ApiTags('Coach')
@@ -48,7 +62,73 @@ export class CoachController {
     private readonly coachService: CoachService,
     private coachInvitationService: CoachInvitationService,
     private readonly thresholds: MetricThresholdService,
+    private readonly features: FeatureAccessService,
+    private readonly calendarExport: AthleteCalendarExportService,
+    private readonly demoAthletes: DemoAthleteService,
+    private readonly gettingStarted: CoachGettingStartedService,
+    private readonly connectNudges: ConnectNudgeService,
   ) {}
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('getting-started')
+  @ApiOperation({
+    summary: "The coach's first steps",
+    description:
+      'Athletes invited or linked (the demo athlete aside), and whether a session the coach planned reached a watch, a week was planned for one athlete (three sessions or more) and an import from another platform finished. The dashboard lists them until all are done.',
+  })
+  @ApiResponse({ status: 200, description: 'Where the coach stands' })
+  getGettingStarted(
+    @JwtUser() user: AuthUser,
+  ): Promise<CoachGettingStartedDto> {
+    return this.gettingStarted.get(user.userId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Post('getting-started/skip')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Skip one of the first steps',
+    description:
+      'The coach marks a step of their getting-started list as done without doing it, for example when their athletes have no watch.',
+  })
+  @ApiResponse({ status: 200, description: 'The list, with the step skipped' })
+  skipGettingStartedStep(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(skipGettingStartedStepSchema))
+    body: SkipGettingStartedStepDto,
+  ): Promise<CoachGettingStartedDto> {
+    return this.gettingStarted.skip(user.userId, body.step);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.dataExport)
+  @Get('athletes/:athleteId/calendar-export')
+  @ApiOperation({
+    summary: "Download an athlete's planned calendar",
+    description:
+      "For a coach to keep a copy of their programming: every planned event of the athlete (sessions with their workouts, races, notes, questionnaires), as one JSON file. Each event names who planned it (createdBy, createdByMe), when that was recorded. Recorded activities are not included: they leave through the athlete's own data export.",
+  })
+  @ApiParam({ name: 'athleteId', type: Number })
+  @ApiResponse({ status: 200, description: 'JSON file download' })
+  @ApiResponse({ status: 404, description: 'Not an athlete the user coaches' })
+  async exportAthleteCalendar(
+    @JwtUser() user: AuthUser,
+    @Param('athleteId', ParseIntPipe) athleteId: number,
+    @Res() res: Response,
+  ) {
+    // Checked before the headers: a refusal stays a plain JSON error
+    await this.calendarExport.athleteFor(user, athleteId);
+    const date = new Date().toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="openathlete-calendar-${athleteId}-${date}.json"`,
+    );
+    await this.calendarExport.export(user, athleteId, res);
+  }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
@@ -167,7 +247,7 @@ export class CoachController {
     status: 401,
     description: 'Unauthorized - invalid or missing authentication token',
   })
-  getDashboard(
+  async getDashboard(
     @JwtUser() user: AuthUser,
     @Query('start') start?: string,
     @Query('end') end?: string,
@@ -175,8 +255,18 @@ export class CoachController {
   ) {
     const period =
       start && end ? { start: new Date(start), end: new Date(end) } : undefined;
+    // Comparing is a coach tool: without it the dashboard answers alone
+    const comparePrevious =
+      compare === 'previous' &&
+      (await this.features.canAsCoach(user.userId, Feature.COACH_COMPARE));
+    // Without the readiness tool, its column gets a teaser, not the values
+    const readiness = await this.features.canAsCoach(
+      user.userId,
+      Feature.COACH_READINESS,
+    );
     return this.coachService.getCoachDashboard(user, period, {
-      comparePrevious: compare === 'previous',
+      comparePrevious,
+      readiness,
     });
   }
 
@@ -206,11 +296,15 @@ export class CoachController {
   })
   @ApiResponse({ status: 200, description: 'The thresholds set' })
   @ApiResponse({ status: 403, description: 'Not an athlete the user coaches' })
-  setThresholds(
+  async setThresholds(
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(setMetricThresholdsDtoSchema))
     dto: SetMetricThresholdsDto,
   ): Promise<MetricThresholdDto[]> {
+    // Thresholds already set keep notifying; setting new ones is the perk
+    await this.features.assertAsCoach(user.userId, Feature.COACH_THRESHOLDS, {
+      athleteIds: dto.athleteIds,
+    });
     return this.thresholds.set(user, dto);
   }
 
@@ -227,6 +321,52 @@ export class CoachController {
     params: MetricThresholdParamsDto,
   ): Promise<void> {
     await this.thresholds.delete(user, params.metricThresholdId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.publicWrite)
+  @Post('athletes/:athleteId/connect-reminder')
+  @ApiOperation({
+    summary: 'Remind an athlete to connect a watch',
+    description:
+      'Emails an athlete of the coach who connected no watch. An athlete gets one such reminder every three days at most.',
+  })
+  @ApiResponse({ status: 201, description: 'When the reminder left' })
+  @ApiResponse({ status: 400, description: 'Connected, or a demo athlete' })
+  @ApiResponse({ status: 404, description: 'Not an athlete of this coach' })
+  @ApiResponse({ status: 429, description: 'CONNECT_REMINDER_TOO_SOON' })
+  async remindToConnect(
+    @JwtUser() user: AuthUser,
+    @Param('athleteId', ParseIntPipe) athleteId: number,
+  ): Promise<{ remindedAt: string }> {
+    return this.connectNudges.remind(user.userId, athleteId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.publicWrite)
+  @Post('demo-athlete')
+  @ApiOperation({
+    summary: 'Add a demo athlete',
+    description:
+      'For a coach without athletes: a demo athlete with eight weeks of training, to try the coach views. It cannot sign in, receives nothing and counts in no limit.',
+  })
+  @ApiResponse({ status: 201, description: 'The demo athlete' })
+  @ApiResponse({ status: 409, description: 'The coach already has athletes' })
+  async addDemoAthlete(@JwtUser() user: AuthUser): Promise<DemoAthleteDto> {
+    return this.demoAthletes.add(user.userId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Delete('demo-athlete')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Remove the demo athlete and all its data' })
+  @ApiResponse({ status: 204, description: 'Removed' })
+  @ApiResponse({ status: 404, description: 'No demo athlete' })
+  async removeDemoAthlete(@JwtUser() user: AuthUser): Promise<void> {
+    await this.demoAthletes.remove(user.userId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

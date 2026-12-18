@@ -60,4 +60,19 @@ describe('TokenService', () => {
     ).resolves.toBeNull();
     expect(prisma.token.deleteMany).not.toHaveBeenCalled();
   });
+
+  it('stores the value it is given, or a random one', async () => {
+    const prisma = { token: { create: jest.fn().mockResolvedValue({}) } };
+    const service = new TokenService(prisma as unknown as PrismaService);
+    await service.createToken({ userId: 3 }, TokenType.OIDC_LOGIN, 'a.b');
+    expect(prisma.token.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ token: 'a.b' }),
+    });
+    await service.createToken({ userId: 3 }, TokenType.OIDC_LOGIN);
+    expect(prisma.token.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({
+        token: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      }),
+    });
+  });
 });

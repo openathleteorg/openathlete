@@ -361,8 +361,7 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding: calc(var(--safe-top) + 25cqw) 8cqw
-    calc(var(--safe-bottom) + 10cqw);
+  padding: calc(var(--safe-top) + 25cqw) 8cqw calc(var(--safe-bottom) + 10cqw);
   animation: yr-fade-in 0.5s ease both;
 }
 @keyframes yr-fade-in {
@@ -497,8 +496,7 @@
     yr-layer-in 1.6s var(--yr-ease-spring) both,
     yr-float 5s ease-in-out infinite alternate;
   animation-delay:
-    calc(var(--layer) * 100ms + 50ms),
-    calc(var(--layer) * 100ms + 1800ms);
+    calc(var(--layer) * 100ms + 50ms), calc(var(--layer) * 100ms + 1800ms);
 }
 @keyframes yr-layer-in {
   from {
@@ -1141,6 +1139,14 @@
   font-weight: 600;
 }
 
+/* The last word, for whoever is not a Supporter yet */
+.yr-support-mark {
+  width: 12cqw;
+  height: 12cqw;
+  color: var(--yr-coral);
+  fill: color-mix(in oklab, var(--yr-coral) 25%, transparent);
+}
+
 /* Recap and sharing */
 .yr-recap {
   padding-top: calc(var(--safe-top) + 20cqw);
@@ -1290,6 +1296,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 2.6cqw;
+}
+/* Replay alone, where the image cannot be saved or Save is the main action */
+.yr-actions-row > :only-child {
+  grid-column: 1 / -1;
 }
 .yr-button {
   display: inline-flex;

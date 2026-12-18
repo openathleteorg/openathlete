@@ -1,4 +1,8 @@
-import { Record as PrismaRecord, RecordType } from '@openathlete/database';
+import {
+  Record as PrismaRecord,
+  RecordType,
+  SportType,
+} from '@openathlete/database';
 import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
 import { highestVerticalSpeed } from './record-plausibility';
@@ -72,13 +76,19 @@ const ALTITUDE_JUMP_SECONDS = 5;
 // a longer gap is a pause or a dropout, counted as zero
 const MAX_SAMPLE_HOLD = 15;
 
+// A broad discontinuity guard, not a sport-specific performance threshold.
+const MAX_DISTANCE_SPEED = 100; // metres per second
+
 /**
  * Calculate cumulative distances from latlng stream
  * This is expensive, so we compute it once and reuse.
  * No distance is counted across a GPS gap: the distance stays flat, which
  * can only make a segment slower, never invent a faster one.
  */
-function calculateCumulativeDistances(latlngStream: number[][]): number[] {
+function calculateCumulativeDistances(
+  latlngStream: number[][],
+  time: number[],
+): number[] {
   const cumulativeDistances: number[] = [0];
   for (let i = 1; i < latlngStream.length; i++) {
     const previous = latlngStream[i - 1];
@@ -92,7 +102,11 @@ function calculateCumulativeDistances(latlngStream: number[][]): number[] {
             current[1],
           )
         : 0;
-    cumulativeDistances.push(cumulativeDistances[i - 1] + distance);
+    const seconds = time[i] - time[i - 1];
+    const continuous = seconds > 0 && distance <= seconds * MAX_DISTANCE_SPEED;
+    cumulativeDistances.push(
+      cumulativeDistances[i - 1] + (continuous ? distance : 0),
+    );
   }
   return cumulativeDistances;
 }
@@ -401,6 +415,10 @@ function computeVerticalSpeedRecords(
   return records;
 }
 
+// Generous allowances for altitude noise and rapid changes in steep terrain.
+const ALTITUDE_NOISE_ALLOWANCE = 10; // metres
+const MAX_VERTICAL_RATE = 20; // metres per second
+
 /** Most climbing over each distance. */
 function computeElevationGainRecords(
   timeStream: number[],
@@ -409,15 +427,26 @@ function computeElevationGainRecords(
 ): ComputedRecord[] {
   const length = Math.min(altitude.length, cumulativeDistances.length);
   const cumulative = [0];
+  const discontinuities = [0];
   for (let i = 1; i < length; i++) {
     const diff = altitude[i] - altitude[i - 1];
-    cumulative.push(cumulative[i - 1] + (diff > 0 ? diff : 0));
+    const seconds = timeStream[i] - timeStream[i - 1];
+    const continuous =
+      Number.isFinite(altitude[i - 1]) &&
+      Number.isFinite(altitude[i]) &&
+      seconds > 0 &&
+      Math.abs(diff) <= ALTITUDE_NOISE_ALLOWANCE + seconds * MAX_VERTICAL_RATE;
+    cumulative.push(cumulative[i - 1] + (continuous ? Math.max(diff, 0) : 0));
+    discontinuities.push(discontinuities[i - 1] + (continuous ? 0 : 1));
   }
   return bestStretches(
     'ELEVATION_GAIN',
     timeStream,
     cumulativeDistances.slice(0, length),
     (stretch) => {
+      if (discontinuities[stretch.right] > discontinuities[stretch.left]) {
+        return null;
+      }
       const gain = at(cumulative, stretch) - cumulative[stretch.left];
       return { value: gain, rank: gain };
     },
@@ -425,15 +454,15 @@ function computeElevationGainRecords(
 }
 
 /**
- * Records of an activity: pace and climbing by distance (they need the GPS
- * route), power, heart rate and, in sports climbed by the athlete's own
- * strength, climbing speed by duration.
+ * Records of an activity: pace and climbing by recorded distance, with GPS
+ * as a fallback; power and heart rate by duration and, in sports climbed by
+ * the athlete's own strength, climbing speed by duration.
  */
 export const computeRecords = (
   stream: ActivityStream,
-  sport?: string,
+  sport: SportType,
 ): ComputedRecord[] => {
-  const { time, latlng, altitude, heartrate, watts } = stream;
+  const { time, distance, latlng, altitude, heartrate, watts } = stream;
   if (!time || time.length === 0) return [];
 
   const records = [
@@ -447,15 +476,35 @@ export const computeRecords = (
       : []),
   ];
 
-  // Distance records require a route aligned with time
-  if (
-    !latlng ||
-    latlng.length !== time.length ||
-    !latlng.some(isValidGpsPoint)
-  ) {
-    return records;
-  }
-  const cumulativeDistances = calculateCumulativeDistances(latlng);
+  const firstPoint = latlng?.find(isValidGpsPoint);
+  const hasRoute =
+    latlng?.length === time.length &&
+    firstPoint &&
+    latlng.some(
+      (point) =>
+        isValidGpsPoint(point) &&
+        (point[0] !== firstPoint[0] || point[1] !== firstPoint[1]),
+    );
+  if (!hasRoute && sport !== 'VIRTUAL_RIDE') return records;
+
+  // Recorded distance can stay continuous when a virtual route relocates.
+  const recordedDistance =
+    distance?.length === time.length &&
+    distance.every(
+      (value, index) =>
+        Number.isFinite(value) &&
+        value >= 0 &&
+        (index === 0 ||
+          (value >= distance[index - 1] &&
+            value - distance[index - 1] <=
+              (time[index] - time[index - 1]) * MAX_DISTANCE_SPEED)),
+    );
+  const cumulativeDistances = recordedDistance
+    ? distance!
+    : hasRoute
+      ? calculateCumulativeDistances(latlng!, time)
+      : null;
+  if (!cumulativeDistances) return records;
   return [
     ...computeSpeedRecords(time, cumulativeDistances),
     ...(altitude?.length

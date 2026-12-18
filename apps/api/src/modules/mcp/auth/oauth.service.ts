@@ -17,7 +17,10 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { McpUrls, mcpUrls } from '../mcp-urls';
 import { mcpClientCategory } from './client-category';
-import { OAuthClientsService } from './oauth-clients.service';
+import {
+  OAuthClientsService,
+  isRegisteredRedirectUri,
+} from './oauth-clients.service';
 import { AuthorizeError, OAuthError } from './oauth-error';
 import { parseScopes, scopesFor } from './scopes';
 import {
@@ -178,7 +181,7 @@ export class OAuthService {
         null,
       );
     }
-    if (!client.redirectUris.includes(request.redirect_uri)) {
+    if (!isRegisteredRedirectUri(client.redirectUris, request.redirect_uri)) {
       throw new AuthorizeError(
         'invalid_request',
         'redirect_uri is not registered for this client',

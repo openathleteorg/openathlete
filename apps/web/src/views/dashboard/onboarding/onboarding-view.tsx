@@ -1,4 +1,8 @@
 import { useGetMyAthleteQuery, useGetMyCoachesQuery } from '@/api/athlete';
+import { useAddDemoAthleteMutation } from '@/api/coach';
+import { useGarminPersonalStatus } from '@/api/garmin-personal/garmin-personal.hooks';
+import { useInstanceInfoQuery } from '@/api/instance';
+import { useRequestMigrationHelpMutation } from '@/api/migration';
 import { ProviderAPI, useGetConnectedProvidersQuery } from '@/api/provider';
 import { useStatisticsOverviewQuery } from '@/api/statistics';
 import {
@@ -6,23 +10,31 @@ import {
   useGetMeQuery,
   useRecordSignupAttributionMutation,
 } from '@/api/user';
+import { userKeys } from '@/api/user/user.keys';
 import logoDarkSrc from '@/assets/logos/logo_dark.svg';
 import logoWhiteSrc from '@/assets/logos/logo_white.svg';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
+import { MigrationHelpFields } from '@/components/coach/migration-help-request';
+import { useMigrationHelpDraft } from '@/components/coach/use-migration-help-draft';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import { useAuthContext } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { AnalyticsEvent, isLeavingForOauth } from '@/utils/analytics-events';
+import { onboardingPlatform } from '@/utils/capacitor';
 import { readPendingCoachJoinToken } from '@/utils/coach-join';
+import { migrationPath } from '@/utils/coach-tool';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { takeReturnTo } from '@/utils/return-to';
 import { cn } from '@/utils/shadcn';
 import {
   forgetSignupAttribution,
+  readInstallAttribution,
   readSignupAttribution,
 } from '@/utils/signup-attribution';
+import { takeSignupIntent } from '@/utils/signup-intent';
+import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft } from 'lucide-react';
 import { useTheme } from 'next-themes';
@@ -43,22 +55,28 @@ import {
   type OnboardingAnswers,
   type OnboardingProgress,
   type OnboardingStep,
+  coachStart,
+  hasTeam,
   isEmail,
   lastWeeksRange,
   nextStep,
   onboardingPath,
   parseProgress,
+  startCoachedAthlete,
   toCompleteOnboardingDto,
 } from './onboarding-flow';
 import { RACE_DISTANCE_LABELS } from './onboarding-labels';
 import {
+  CurrentToolStep,
   EmailListInput,
+  EmailPasteInput,
   GoalStep,
   HoursStep,
   InviteCoachStep,
   RoleStep,
   SourceStep,
   SportsStep,
+  StartStep,
   StepHeader,
   TeamStep,
 } from './onboarding-steps';
@@ -131,6 +149,7 @@ function localToday() {
 export function OnboardingView() {
   const navigate = useNavigate();
   const posthog = usePostHog();
+  const queryClient = useQueryClient();
   const reduceMotion = useReducedMotion();
   const { resolvedTheme } = useTheme();
   const { initialize, authenticated } = useAuthContext();
@@ -138,21 +157,38 @@ export function OnboardingView() {
     enabled: authenticated,
   });
   const { data: coaches } = useGetMyCoachesQuery();
+  const { data: instance } = useInstanceInfoQuery();
+  const requestHelp = useRequestMigrationHelpMutation();
   const [progress, setProgress] = useState(loadProgress);
   const { answers, step, history } = progress;
+  // The help form, kept out of the saved answers: it is sent, not stored
+  const help = useMigrationHelpDraft(answers.currentTool);
 
   const isAthlete = answers.role === 'ATHLETE' || answers.role === 'BOTH';
   const isCoach = answers.role === 'COACH' || answers.role === 'BOTH';
   const { data: athlete } = useGetMyAthleteQuery();
   const { data: connected = [], isLoading: isLoadingConnected } =
     useGetConnectedProvidersQuery();
+  const { data: personal, isLoading: isLoadingPersonal } =
+    useGarminPersonalStatus(
+      user?.userId ?? 0,
+      !!user && instance?.garminPersonalApi === true,
+    );
+  const personalConnected =
+    instance?.garminPersonalApi === true && personal?.connected === true;
+  const hasDevice = connected.length > 0 || personalConnected;
 
   const context = useMemo(
     () => ({
       hasCoach: (coaches?.length ?? 0) > 0 || !!readPendingCoachJoinToken(),
+      referred: user?.acquisitionSource === 'REFERRAL',
     }),
-    [coaches],
+    [coaches, user?.acquisitionSource],
   );
+  // Invited by a coach: straight to their sports (see startCoachedAthlete)
+  useEffect(() => {
+    setProgress((p) => startCoachedAthlete(p, context));
+  }, [context]);
   const path = onboardingPath(answers, context);
   // A save from another path (role changed in another tab) restarts cleanly
   const current: OnboardingStep = path.includes(step) ? step : 'role';
@@ -166,6 +202,33 @@ export function OnboardingView() {
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
+
+  // The website's "move with us" button: a coach, then their team and tool,
+  // then the help form. Only where the team helps; ignored once begun
+  const migrationHelp = instance?.migrationHelp;
+  useEffect(() => {
+    if (migrationHelp === undefined) return;
+    const intent = takeSignupIntent();
+    if (!intent) return;
+    posthog?.setPersonProperties({ signup_intent: intent });
+    // Both come from a page for coaches; only one asked for the team's help
+    const wantsHelp = intent === 'migration-help';
+    if (wantsHelp && !migrationHelp) return;
+    setProgress((p) =>
+      p.step !== 'role' || p.answers.role
+        ? p
+        : {
+            ...p,
+            answers: {
+              ...p.answers,
+              role: 'COACH',
+              ...(wantsHelp && { wantsHelp }),
+            },
+            step: 'team',
+            history: ['role'],
+          },
+    );
+  }, [migrationHelp, posthog]);
 
   // Somebody who finished it elsewhere has nothing to do here
   useEffect(() => {
@@ -183,13 +246,23 @@ export function OnboardingView() {
   // Sent when the onboarding opens, not when it ends: the source of the
   // users who give up along the way counts too
   const { mutate: recordSignupAttribution } =
-    useRecordSignupAttributionMutation({ onSuccess: forgetSignupAttribution });
+    useRecordSignupAttributionMutation({
+      onSuccess: () => {
+        forgetSignupAttribution();
+        // An invitation link sets the source, which skips its question
+        void queryClient.invalidateQueries({ queryKey: [userKeys.getMe] });
+      },
+    });
   const pendingUserId =
     user && !user.onboardingCompleted ? user.userId : undefined;
   useEffect(() => {
     if (pendingUserId === undefined) return;
     const attribution = readSignupAttribution();
-    if (attribution) recordSignupAttribution(attribution);
+    if (attribution) return recordSignupAttribution(attribution);
+    // The Android app has no link of its own: the one that led to its install
+    void readInstallAttribution().then(
+      (install) => install && recordSignupAttribution(install),
+    );
   }, [pendingUserId, recordSignupAttribution]);
 
   useEffect(() => {
@@ -270,6 +343,12 @@ export function OnboardingView() {
     { skipped = false }: { skipped?: boolean } = {},
   ) => {
     const merged = { ...answers, ...patch };
+    const target = nextStep(current, merged, context);
+    // Without the source question (an invited user), this step was the last
+    if (target === 'done') {
+      if (!complete.isPending) finish(patch, skipped);
+      return;
+    }
     posthog?.capture(
       skipped
         ? AnalyticsEvent.onboarding_step_skipped
@@ -282,7 +361,6 @@ export function OnboardingView() {
         variant: VARIANT,
       },
     );
-    const target = nextStep(current, merged, context);
     setProgress((p) => ({
       ...p,
       answers: merged,
@@ -300,20 +378,31 @@ export function OnboardingView() {
       return previous ? { ...p, step: previous, history } : p;
     });
 
+  const addDemoAthlete = useAddDemoAthleteMutation();
   const complete = useCompleteOnboardingMutation({
     onSuccess: async (_, dto) => {
       finishedRef.current = true;
+      // A coach's space opens on something to look at. Silent: it is refused
+      // to a coach who already has athletes, and nothing depends on it.
+      if (dto.roles.includes('COACH')) addDemoAthlete.mutate();
+      // The route guard reads this cache, independently of auth.initialize().
+      await queryClient.invalidateQueries({ queryKey: [userKeys.getMe] });
       posthog?.capture(AnalyticsEvent.onboarding_completed, {
         roles: dto.roles,
-        acquisition_source: dto.acquisitionSource,
+        acquisition_source:
+          dto.acquisitionSource ?? (context.referred ? 'REFERRAL' : undefined),
+        acquisition_assistant: snapshotRef.current.answers.assistant,
         training_goal: dto.trainingGoal,
         weekly_training_hours: dto.weeklyTrainingHours,
         coach_team_size: dto.coachTeamSize,
+        coach_current_tool: dto.coachCurrentTool,
+        coach_start: coachStart(snapshotRef.current.answers),
         sports_count: dto.practicedSports?.length ?? 0,
         target_race: !!dto.targetRace,
-        device_connected: connected.length > 0,
+        device_connected: hasDevice,
         variant: VARIANT,
       });
+      if (dto.athleteEmails?.length) toast.success(m.onboarding_invites_sent());
       setProgress((p) => ({
         ...p,
         step: 'done',
@@ -335,17 +424,25 @@ export function OnboardingView() {
       { step: current, role: merged.role, variant: VARIANT },
     );
     setProgress((p) => ({ ...p, answers: merged }));
-    complete.mutate(
-      toCompleteOnboardingDto(merged, {
+    complete.mutate({
+      ...toCompleteOnboardingDto(merged, {
         raceName: merged.raceDistance
           ? RACE_DISTANCE_LABELS[merged.raceDistance]()
           : undefined,
       }),
-    );
+      platform: onboardingPlatform(),
+    });
   };
+
+  const importsFirst = isCoach && coachStart(answers) === 'IMPORT';
 
   const leave = () => {
     clearProgress();
+    // The coach chose to import first: the assistant opens on their tool
+    if (importsFirst) {
+      navigate(migrationPath(answers.currentTool, 'onboarding'));
+      return;
+    }
     navigate(
       takeReturnTo(
         isAthlete
@@ -397,6 +494,70 @@ export function OnboardingView() {
             </Button>
           ),
         };
+      case 'current-tool':
+        return {
+          body: (
+            <CurrentToolStep
+              tool={answers.currentTool}
+              onSelect={(currentTool) => advance({ currentTool })}
+            />
+          ),
+          footer: (
+            <Button
+              variant="ghost"
+              className="h-11 w-full"
+              onClick={() => advance({}, { skipped: true })}
+            >
+              {m.onboarding_skip()}
+            </Button>
+          ),
+        };
+      case 'start':
+        return {
+          body: (
+            <StartStep
+              start={answers.start}
+              withTeam={!!instance?.migrationHelp}
+              onSelect={(start) => advance({ start })}
+            />
+          ),
+          footer: null,
+        };
+      case 'migration-help': {
+        const { request, fields } = help;
+        return {
+          body: (
+            <>
+              <StepHeader
+                title={m.onboarding_help_title()}
+                subtitle={m.onboarding_help_subtitle()}
+              />
+              <MigrationHelpFields {...fields} />
+            </>
+          ),
+          footer: (
+            <Button
+              className="h-12 w-full"
+              disabled={!request || requestHelp.isPending}
+              onClick={() =>
+                request &&
+                requestHelp.mutate(
+                  { ...request, source: 'onboarding' },
+                  {
+                    onSuccess: () => {
+                      toast.success(m.onboarding_help_sent());
+                      advance({ currentTool: request.tool });
+                    },
+                    onError: () => toast.error(m.onboarding_error()),
+                  },
+                )
+              }
+            >
+              {m.onboarding_help_send()}
+            </Button>
+          ),
+        };
+      }
       case 'invite-athletes':
         return {
           body: (
@@ -405,13 +566,21 @@ export function OnboardingView() {
                 title={m.onboarding_invite_athletes_title()}
                 subtitle={m.onboarding_invite_athletes_subtitle()}
               />
-              <CoachJoinLinkCard />
-              <EmailListInput
-                id="onboarding-athlete-emails"
-                label={m.onboarding_invite_athletes_emails()}
-                emails={answers.athleteEmails}
-                onChange={(athleteEmails) => update({ athleteEmails })}
-              />
+              <CoachJoinLinkCard source="onboarding" />
+              {hasTeam(answers) ? (
+                <EmailPasteInput
+                  id="onboarding-athlete-emails"
+                  emails={answers.athleteEmails}
+                  onChange={(athleteEmails) => update({ athleteEmails })}
+                />
+              ) : (
+                <EmailListInput
+                  id="onboarding-athlete-emails"
+                  label={m.onboarding_invite_athletes_emails()}
+                  emails={answers.athleteEmails}
+                  onChange={(athleteEmails) => update({ athleteEmails })}
+                />
+              )}
             </>
           ),
           footer: (
@@ -509,30 +678,32 @@ export function OnboardingView() {
         return {
           body: (
             <ConnectStep
+              coached={context.hasCoach}
               connected={connected}
-              isLoadingConnected={isLoadingConnected}
+              personalConnected={personalConnected}
+              isLoadingConnected={isLoadingConnected || isLoadingPersonal}
             />
           ),
-          footer:
-            connected.length > 0 ? (
-              <Button className="h-12 w-full" onClick={() => advance()}>
-                {m.onboarding_continue()}
-              </Button>
-            ) : (
-              <Button
-                variant="ghost"
-                className="h-11 w-full"
-                onClick={() => advance({}, { skipped: true })}
-              >
-                {m.onboarding_connect_none()}
-              </Button>
-            ),
+          footer: hasDevice ? (
+            <Button className="h-12 w-full" onClick={() => advance()}>
+              {m.onboarding_continue()}
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              className="h-11 w-full"
+              onClick={() => advance({}, { skipped: true })}
+            >
+              {m.onboarding_connect_none()}
+            </Button>
+          ),
         };
       case 'hours':
         return {
           body: (
             <HoursStep
               hours={answers.hours}
+              coached={context.hasCoach}
               onSelect={(hours) => advance({ hours })}
             />
           ),
@@ -578,20 +749,14 @@ export function OnboardingView() {
           body: (
             <SourceStep
               source={answers.source}
-              onSelect={(source) => finish({ source }, false)}
+              onSelect={(source, assistant) =>
+                !complete.isPending && finish({ source, assistant }, false)
+              }
             />
           ),
-          footer: (
-            <Button
-              variant="ghost"
-              className="h-11 w-full"
-              disabled={complete.isPending}
-              isLoading={complete.isPending}
-              onClick={() => finish({ source: null }, true)}
-            >
-              {m.onboarding_skip()}
-            </Button>
-          ),
+          // No skip: half the signups left it empty, and the channel decides
+          // where the site's effort goes
+          footer: null,
         };
       case 'done':
         return {
@@ -599,23 +764,32 @@ export function OnboardingView() {
             <DoneStep
               athlete={isAthlete}
               coach={isCoach}
+              coached={context.hasCoach}
+              invited={answers.athleteEmails.some(isEmail)}
+              team={hasTeam(answers)}
               athleteId={athlete?.athleteId}
-              hasDevice={connected.length > 0}
+              hasDevice={hasDevice}
               importing={!!importing}
               race={race}
               onConnect={() => {
                 clearProgress();
                 navigate(
-                  `${getPath(['dashboard', 'settings', 'root'])}?tab=connectors`,
+                  `${getPath([
+                    'dashboard',
+                    'settings',
+                    'root',
+                  ])}?tab=connectors`,
                 );
               }}
             />
           ),
           footer: (
             <Button className="h-12 w-full" onClick={leave}>
-              {isAthlete
-                ? m.onboarding_done_open_calendar()
-                : m.onboarding_done_open_coach()}
+              {importsFirst
+                ? m.onboarding_done_open_import()
+                : isAthlete
+                  ? m.onboarding_done_open_calendar()
+                  : m.onboarding_done_open_coach()}
             </Button>
           ),
         };
@@ -717,7 +891,11 @@ export function OnboardingView() {
           </footer>
         )}
       </div>
-      <OnboardingAside path={path} current={current} />
+      <OnboardingAside
+        path={path}
+        current={current}
+        coach={answers.role === 'COACH'}
+      />
     </div>
   );
 }

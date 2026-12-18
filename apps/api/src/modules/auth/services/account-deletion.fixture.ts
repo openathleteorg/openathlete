@@ -16,6 +16,9 @@ export const accountFixtureSql = [
   `INSERT INTO "user" (user_id, email, password, first_name, last_name, updated_at) VALUES
     (1001, 'athlete@example.com', 'x', 'Ath', 'Lete', ${now}),
     (1002, 'coach@example.com', 'x', 'Co', 'Ach', ${now})`,
+  // The coach signed up through the deleted user's partner invitation link
+  `UPDATE "user" SET referred_by_id = 1001 WHERE user_id = 1002`,
+  `UPDATE "user" SET referral_code = 'athlete-code' WHERE user_id = 1001`,
   `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (2001, 1001, ${now}), (2002, 1002, ${now})`,
   `INSERT INTO athlete_settings (athlete_id, updated_at) VALUES (2001, ${now})`,
   `INSERT INTO athlete_metric (type, date, value, athlete_id, updated_at) VALUES ('WEIGHT', '2026-01-01', 70, 2001, ${now})`,
@@ -24,14 +27,32 @@ export const accountFixtureSql = [
   `INSERT INTO training_zone_value (min, max, training_zone_id, updated_at) VALUES (100, 130, 2201, ${now})`,
   `INSERT INTO equipment (equipment_id, name, type, athlete_id, updated_at) VALUES (2101, 'Shoes', 'SHOE', 2001, ${now})`,
   `INSERT INTO provider_account (provider, access_token, athlete_id, updated_at) VALUES ('GARMIN', 'token', 2001, ${now})`,
+  `INSERT INTO provider_skipped_import (provider_account_id, external_id, sport) SELECT provider_account_id, 'skipped-walk', 'WALK' FROM provider_account WHERE athlete_id = 2001`,
   `INSERT INTO athlete_injury (location, pain_score, context, status, athlete_id, updated_at) VALUES ('knee', 0.3, 'ctx', 'STABLE', 2001, ${now})`,
 
   // Coaching relationships and invitations, in both directions
   `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1002, 2001, ${now}), (1001, 2002, ${now})`,
   `INSERT INTO coach_invitation (email, coach_user_id, athlete_user_id, updated_at) VALUES ('athlete@example.com', 1002, 1001, ${now}), ('coach@example.com', 1001, 1002, ${now})`,
   `INSERT INTO athlete_invitation (email, user_id, updated_at) VALUES ('friend@example.com', 1001, ${now})`,
+  // Automatic alerts, the deleted user as athlete and as coach
+  `INSERT INTO coach_monitoring_episode (metric_key, level, started_on, coach_user_id, athlete_id, updated_at) VALUES ('HRV_LAST_NIGHT_AVG', 'ALERT', '2026-01-01', 1002, 2001, ${now}), ('HR_REST', 'ALERT', '2026-01-01', 1001, 2002, ${now})`,
+  `INSERT INTO coach_monitoring_check (coach_user_id, athlete_id) VALUES (1002, 2001), (1001, 2002)`,
+  // Measures each defined as a coach, with values of the other's athlete;
+  // the athlete typed the coach's one in themselves
+  `INSERT INTO custom_metric (custom_metric_id, name, coach_user_id, updated_at) VALUES (2601, 'Grip', 1002, ${now}), (2602, 'Jump', 1001, ${now})`,
+  `INSERT INTO custom_metric_value (date, value, custom_metric_id, athlete_id, entered_by_user_id, updated_at) VALUES ('2026-01-01', 40, 2601, 2001, 1001, ${now}), ('2026-01-01', 30, 2602, 2002, 1001, ${now})`,
+  `INSERT INTO metric_batch (metric_batch_id, coach_user_id, date) VALUES (2701, 1002, '2026-01-01'), (2702, 1001, '2026-01-01')`,
+  `INSERT INTO metric_batch_entry (metric_batch_id, athlete_id, key, value) VALUES (2701, 2001, 'WEIGHT', 60), (2702, 2002, 'WEIGHT', 70)`,
+
+  // A demo athlete the deleted user added from their coach dashboard
+  `INSERT INTO "user" (user_id, email, password, first_name, last_name, demo_owner_id, updated_at) VALUES (1009, 'demo-fixture@demo.invalid', '', 'Alex', '(demo)', 1001, ${now})`,
+  `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (2009, 1009, ${now})`,
+  `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1001, 2009, ${now})`,
+  `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, updated_at) VALUES (3997, '2026-01-07', '2026-01-07', 'Demo run', 'TRAINING', 2009, ${now})`,
+  `INSERT INTO event_training (event_training_id, event_id, sport) VALUES (3197, 3997, 'RUNNING')`,
   `INSERT INTO token (token, user_id, type, updated_at) VALUES ('reset', 1001, 'PASSWORD_RESET', ${now})`,
   `INSERT INTO subscription (plan, user_id, updated_at) VALUES ('SUPPORTER', 1001, ${now})`,
+  `INSERT INTO supporter_payment (stripe_checkout_session_id, stripe_payment_intent_id, amount_cents, currency, months, user_id) VALUES ('cs_deleted', 'pi_deleted', 5000, 'eur', 12, 1001)`,
 
   // Training plan, cycle and week
   `INSERT INTO training_plan (training_plan_id, name, goal, start_date, end_date, athlete_id, updated_at) VALUES (3901, 'Plan', 'Marathon', '2026-01-01', '2026-06-01', 2001, ${now})`,
@@ -67,6 +88,7 @@ export const accountFixtureSql = [
   // Personal API credentials/receipts are owned by each athlete and cascade.
   `INSERT INTO garmin_personal_connection (id, athlete_id, encrypted_credentials, updated_at) VALUES (8001, 2001, 'fixture-encrypted-personal-key', ${now}), (8002, 2002, 'coach-encrypted-personal-key', ${now})`,
   `INSERT INTO garmin_personal_item (connection_id, external_id, event_activity_id) VALUES (8001, 'personal-activity', 3501), (8002, 'coach-personal-activity', NULL)`,
+  `INSERT INTO garmin_personal_metric_day (connection_id, date, batch_id, version, queued_at, updated_at) VALUES (8001, '2026-01-01', 'fixture-health-batch', 1, ${now}, ${now}), (8002, '2026-01-01', 'coach-health-batch', 1, ${now}, ${now})`,
 
   // Competition and note
   `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, updated_at) VALUES (3003, '2026-05-01', '2026-05-01', 'Race', 'COMPETITION', 2001, ${now}), (3004, '2026-01-07', '2026-01-07', 'Note', 'NOTE', 2001, ${now})`,
@@ -131,6 +153,7 @@ export const accountFixtureSql = [
   `INSERT INTO ai_credential (ai_credential_id, provider, label, encrypted_api_key, api_key_hint, user_id, updated_at) VALUES (7001, 'openai', 'OpenAI', 'v1:a:b:c', '••••1234', 1001, ${now}), (7002, 'anthropic', 'Anthropic', 'v1:a:b:c', '••••5678', 1002, ${now})`,
   `INSERT INTO ai_model_preference (task, model_id, user_id, ai_credential_id, updated_at) VALUES ('DEFAULT', 'gpt-5.1', 1001, 7001, ${now}), ('DEFAULT', 'claude-sonnet-4-5', 1002, 7002, ${now})`,
   `INSERT INTO ai_custom_instruction (task, instructions, user_id, updated_at) VALUES ('EVENT_GENERATION', 'Warm up in zone 1', 1001, ${now}), ('ACTIVITY_SUMMARY', 'Comment on the cadence', 1002, ${now})`,
+  `INSERT INTO ai_insight (kind, status, subject_key, result, user_id, athlete_id, updated_at) VALUES ('WEEKLY_REVIEW', 'READY', 'week:2026-12-07', '{"headline":"A steady week"}', 1001, 2001, ${now}), ('WEEKLY_REVIEW', 'READY', 'week:2026-12-07', '{"headline":"A big week"}', 1002, 2002, ${now})`,
 
   // AI agents connected through MCP: an OAuth client both users approved,
   // and a personal token. The client and the coach's access must survive.
@@ -138,11 +161,39 @@ export const accountFixtureSql = [
   `INSERT INTO mcp_grant (mcp_grant_id, kind, name, scopes, token_hash, user_id, client_id, updated_at) VALUES (7101, 'OAUTH', 'Agent', '{read,write}', NULL, 1001, 'client-1', ${now}), (7102, 'PERSONAL_TOKEN', 'Script', '{read}', 'hash-1', 1001, NULL, ${now}), (7103, 'OAUTH', 'Agent', '{read}', NULL, 1002, 'client-1', ${now})`,
   `INSERT INTO mcp_token (token_hash, type, expires_at, grant_id) VALUES ('access-1', 'ACCESS', now(), 7101), ('access-2', 'ACCESS', now(), 7103)`,
   `INSERT INTO lifecycle_email (kind, ref, user_id) VALUES ('CONNECT_REMINDER', '', 1001), ('MONTHLY_RECAP', '2026-10', 1001), ('MONTHLY_RECAP', '2026-10', 1002)`,
+  `INSERT INTO coach_search_request (sport, goal, language, format, budget, user_id, updated_at) VALUES ('RUNNING', 'First marathon', 'fr', 'REMOTE', 'UNKNOWN', 1001, ${now})`,
   `INSERT INTO custom_exercise (name, user_id, updated_at) VALUES ('Pistol squat', 1001, ${now}), ('Pistol squat', 1002, ${now})`,
   `INSERT INTO oauth_authorization_code (code_hash, redirect_uri, code_challenge, scopes, resource, expires_at, client_id, user_id) VALUES ('code-1', 'https://agent.example/callback', 'x', '{read}', 'https://api.example/mcp', now(), 'client-1', 1001)`,
+
+  // Imports from other platforms: the athlete's own, the coach's into the
+  // athlete's calendar (both go with the athlete), and the coach's library
+  // import, which stays
+  `INSERT INTO migration_import (migration_import_id, source, status, user_id, athlete_id, updated_at) VALUES
+    (9501, 'TRAININGPEAKS', 'DONE', 1001, 2001, ${now}),
+    (9502, 'TRAININGPEAKS', 'DONE', 1002, 2001, ${now}),
+    (9503, 'FILES', 'DONE', 1002, NULL, ${now})`,
+  `INSERT INTO migration_item (kind, scope, source, external_id, migration_import_id, event_id) VALUES
+    ('EVENT', 'athlete:2001', 'TRAININGPEAKS', 'tp-1', 9502, 3002),
+    ('TEMPLATE', 'user:1002', 'FILES', 'hash-1', 9503, NULL)`,
 
   // AI assistant conversation
   `INSERT INTO agent_thread (thread_id, user_id, updated_at) VALUES (6001, 1001, ${now})`,
   `INSERT INTO agent_message (message_id, role, thread_id, updated_at) VALUES (6101, 'USER', 6001, ${now})`,
   `INSERT INTO agent_message_block (type, "order", content, message_id, updated_at) VALUES ('TEXT', 0, 'hi', 6101, ${now})`,
+
+  // The coach's club session, and the notice that the athlete lacked its
+  // zone: the notice goes, the club and session stay the coach's
+  `INSERT INTO club (club_id, name, updated_at) VALUES (9601, 'Club', ${now})`,
+  `INSERT INTO club_member (club_id, user_id, role, updated_at) VALUES (9601, 1002, 'OWNER', ${now})`,
+  `INSERT INTO club_session (club_session_id, title, first_date, start_time, duration_minutes, time_zone, club_id, created_by_id, updated_at) VALUES (9602, 'Track', '2026-01-06', '19:00', 60, 'UTC', 9601, 1002, ${now})`,
+  `INSERT INTO club_session_target_notice (club_session_id, athlete_id, state_key) VALUES (9602, 2001, 'HEARTRATE:tempo')`,
+
+  // World: Sparks, items, badges, segment times, days ridden, goals; the
+  // coach keeps a badge
+  `INSERT INTO world_wallet (user_id, sparks, lifetime, updated_at) VALUES (1001, 120, 400, ${now})`,
+  `INSERT INTO world_purchase (user_id, item_id, price) VALUES (1001, 'frame:climber', 4000)`,
+  `INSERT INTO world_badge (user_id, route_id) VALUES (1001, 'harbour'), (1002, 'harbour')`,
+  `INSERT INTO world_effort (user_id, segment_id, time_ms, avg_power_w) VALUES (1001, 'sprint:seafront-east:f:0', 31200, 640)`,
+  `INSERT INTO world_ride_day (user_id, day, riding_s, distance_m, ascent_m, updated_at) VALUES (1001, '2026-11-18', 3600, 30000, 400, ${now})`,
+  `INSERT INTO world_goal (user_id, goal_id, sparks) VALUES (1001, '151:days:3', 250)`,
 ];

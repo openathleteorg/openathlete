@@ -1,3 +1,5 @@
+import { zoneValueFor } from '@/components/workout/workout-profile';
+
 import {
   SPORT_TYPE,
   TRAINING_ZONE_TYPE,
@@ -29,18 +31,16 @@ export function zoneOptions(
     .filter((zone) => zone.type === type)
     .sort((a, b) => a.index - b.index)
     .flatMap((zone) => {
-      const values = zone.values.filter(
-        (value) => !sport || value.sports.includes(sport),
-      );
-      if (values.length === 0) return [];
+      const value = zoneValueFor(zone.values, sport);
+      if (!value) return [];
       return [
         {
           id: zone.trainingZoneId,
           name: zone.name,
           description: zone.description,
           color: zone.color,
-          min: values[0].min,
-          max: values[0].max,
+          min: value.min,
+          max: value.max,
         },
       ];
     });

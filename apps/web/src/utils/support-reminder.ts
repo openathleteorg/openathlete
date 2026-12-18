@@ -1,7 +1,5 @@
 import { purchaseChannel } from './capacitor';
 
-export const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/openathlete';
-
 const DAYS_BEFORE_REMINDER = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -87,29 +85,44 @@ export function shouldShowSupporterReminder({
   );
 }
 
-/** Supporter mentions in context (a race, the year review, an AI preview) */
+/** Supporter mentions in context (a race, a record, the year review, an AI preview) */
 export const SUPPORTER_NUDGE_INTERVAL_DAYS = 14;
+/** A new account is left to discover the app before any mention */
+export const SUPPORTER_NUDGE_MIN_ACCOUNT_AGE_DAYS = 7;
 
 interface SupporterNudgeState {
   billingEnabled: boolean;
+  /** Supporter rights of any kind: nothing to ask of them */
   isSupporter: boolean;
   /** When the app last showed one */
   seenAt: Date | null;
+  accountCreatedAt: Date;
+  onboardingCompleted: boolean;
   now: Date;
 }
 
 /**
  * Whether the app may mention Supporter where it just proved useful: on the
- * hosted instance, to someone who is not one yet, one mention every two
- * weeks at most, wherever it comes from.
+ * hosted instance, to someone who is not one yet and has had a week to find
+ * their way, one mention every two weeks at most, wherever it comes from.
+ * Never during the onboarding, never in a build that sells nothing.
  */
 export function supporterNudgeAllowed({
   billingEnabled,
   isSupporter,
   seenAt,
+  accountCreatedAt,
+  onboardingCompleted,
   now,
 }: SupporterNudgeState): boolean {
   if (!billingEnabled || isSupporter || purchaseChannel() === null) {
+    return false;
+  }
+  if (
+    !onboardingCompleted ||
+    now.getTime() - accountCreatedAt.getTime() <
+      SUPPORTER_NUDGE_MIN_ACCOUNT_AGE_DAYS * DAY_MS
+  ) {
     return false;
   }
   return (

@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { m } from '@/paraglide/messages';
+import { toastClubError } from '@/utils/club-capacity';
 import { parseMemberList } from '@/utils/member-list';
 import { MoreHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -82,7 +83,7 @@ function ImportDialog({
             }),
           );
         },
-        onError: () => toast.error(m.club_save_failed()),
+        onError: toastClubError,
       },
     );
 
@@ -259,7 +260,7 @@ export function ClubInvitationsSection({ clubId }: { clubId: number }) {
                       resend.mutate(invitation.clubInvitationId, {
                         onSuccess: () =>
                           toast.success(m.club_invitations_resent()),
-                        onError: () => toast.error(m.club_save_failed()),
+                        onError: toastClubError,
                       })
                     }
                   >
@@ -269,7 +270,7 @@ export function ClubInvitationsSection({ clubId }: { clubId: number }) {
                     variant="destructive"
                     onClick={() =>
                       revoke.mutate(invitation.clubInvitationId, {
-                        onError: () => toast.error(m.club_save_failed()),
+                        onError: toastClubError,
                       })
                     }
                   >

@@ -1,4 +1,5 @@
 import { AthleteTabs } from '@/components/coach-nav/athlete-tabs';
+import { GarminPersonalSyncObserver } from '@/components/garmin-personal-sync-observer';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { FinderProvider } from '@/contexts/finder';
 import { SpaceConsumer, SpaceProvider } from '@/contexts/space';
@@ -19,6 +20,7 @@ import { Calendar, FileText, Folder, StickyNote } from 'lucide-react';
 
 import { EVENT_TYPE, Event } from '@openathlete/shared';
 
+import { AppleHealthSync } from '../apple-health/apple-health-sync';
 import {
   SharedDndProvider,
   useSharedDnd,
@@ -27,6 +29,8 @@ import { TemplateLibrarySidebarProvider } from '../calendar/contexts/template-li
 import { TemplateLibrarySidebar } from '../calendar/template-library-sidebar';
 import { calendarCollisionDetection } from '../calendar/utils/link-drop';
 import { ChatBubble, ChatWindow } from '../chatbot';
+import { CoachTrialDialog } from '../coach/coach-trial';
+import { PendingCompetitionImport } from '../competition-import/pending-competition-import';
 import {
   DraggableData,
   DraggableType,
@@ -36,6 +40,9 @@ import { AppShell } from '../mobile/app-shell';
 import { PlanImportHandler } from '../plan-import-handler';
 import { AppSidebar } from '../sidebar/app-sidebar';
 import { SportIcon } from '../sport-icon/sport-icon';
+import { AccentThemeSync } from '../supporter-perks/accent-theme';
+import { FeaturePaywallProvider } from '../supporter-perks/feature-paywall-context';
+import { SupportLetter } from '../supporter/support-letter';
 import { YearReviewProvider } from '../year-review/year-review-provider';
 
 interface P {
@@ -193,6 +200,7 @@ function LayoutContent({ children }: P) {
         )}
       </SpaceConsumer>
       <PlanImportHandler />
+      <PendingCompetitionImport />
       <DragOverlay dropAnimation={null} style={{ cursor: 'grabbing' }}>
         {getDragOverlayContent()}
       </DragOverlay>
@@ -211,7 +219,14 @@ export function DashboardLayout({ children }: P) {
           <SharedDndProvider>
             <FinderProvider>
               <YearReviewProvider>
-                <LayoutContent>{children}</LayoutContent>
+                <FeaturePaywallProvider>
+                  <AccentThemeSync />
+                  <GarminPersonalSyncObserver />
+                  <AppleHealthSync />
+                  <LayoutContent>{children}</LayoutContent>
+                  <SupportLetter />
+                  <CoachTrialDialog />
+                </FeaturePaywallProvider>
               </YearReviewProvider>
             </FinderProvider>
           </SharedDndProvider>

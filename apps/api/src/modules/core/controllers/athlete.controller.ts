@@ -20,16 +20,22 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import {
+  INVITE_ATHLETE_RESULT,
   InviteAthleteDto,
+  InviteAthletesResponseDto,
   InviteCoachDto,
   UpdateAthleteSettingsDto,
   inviteAthleteSchema,
+  inviteAthletesSchema,
   inviteCoachSchema,
   updateAthleteSettingsDtoSchema,
 } from '@openathlete/shared';
 
+import { RATE_LIMITS } from 'src/common/security/rate-limits';
+import { UserThrottlerGuard } from 'src/common/security/user-throttler.guard';
 import { JwtUser, UserTypeGuard } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { AthleteInvitationService } from 'src/modules/auth/services/athlete-invitation.service';
@@ -341,6 +347,68 @@ export class AthleteController {
     return this.athleteService.inviteAthlete(user.userId, body.email);
   }
 
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard, UserThrottlerGuard)
+  @Throttle(RATE_LIMITS.bulkInvitations)
+  @ApiBearerAuth()
+  @Post('invite/athletes')
+  @ApiOperation({
+    summary: 'Invite several athletes at once',
+    description:
+      'Sends an invitation to each address, as POST /athlete/invite/athlete does for one, and returns what became of each. Addresses are trimmed, lowercased and merged; at most 50 distinct ones. Each result is a stable code: INVITED, ALREADY_LINKED, ALREADY_INVITED (an open invitation exists: nothing is re-sent), SELF, ATHLETE_LIMIT_REACHED (nothing more is sent once the limit refuses one), INVALID or ERROR. Limited to 10 requests per hour per account and per IP.',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        emails: {
+          type: 'array',
+          items: { type: 'string', format: 'email' },
+          example: ['anna@example.com', 'ben@example.com'],
+        },
+      },
+      required: ['emails'],
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'What became of each address',
+    schema: {
+      type: 'object',
+      properties: {
+        invited: { type: 'number' },
+        results: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              email: { type: 'string' },
+              result: {
+                type: 'string',
+                enum: Object.values(INVITE_ATHLETE_RESULT),
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'No address, or more than 50 distinct addresses',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized - invalid or missing authentication token',
+  })
+  @ApiResponse({ status: 429, description: 'Too many bulk invitations' })
+  inviteAthletes(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(inviteAthletesSchema))
+    body: { emails: string[] },
+  ): Promise<InviteAthletesResponseDto> {
+    return this.athleteService.inviteAthletes(user.userId, body.emails);
+  }
+
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
   @Get('invitations/athletes/sent')
@@ -373,6 +441,29 @@ export class AthleteController {
   })
   getSentAthleteInvitations(@JwtUser() user: AuthUser) {
     return this.athleteService.getSentAthleteInvitations(user.userId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.publicWrite)
+  @Post('invitations/athletes/:invitationId/resend')
+  @ApiOperation({
+    summary: 'Send an open athlete invitation again',
+    description:
+      'Sends the email of an invitation still waiting for an answer again, three days after its last email at the earliest.',
+  })
+  @ApiResponse({ status: 201, description: 'When the email left' })
+  @ApiResponse({ status: 400, description: 'Answered, or reminders stopped' })
+  @ApiResponse({ status: 404, description: 'Not an invitation of this user' })
+  @ApiResponse({ status: 429, description: 'INVITATION_RESENT_RECENTLY' })
+  resendAthleteInvitation(
+    @JwtUser() user: AuthUser,
+    @Param('invitationId', ParseIntPipe) invitationId: number,
+  ): Promise<{ remindedAt: string }> {
+    return this.athleteService.resendAthleteInvitation(
+      user.userId,
+      invitationId,
+    );
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
@@ -765,7 +856,7 @@ export class AthleteController {
   @ApiResponse({
     status: 400,
     description:
-      'Bad request - invitation not for this user, no longer pending, or coach has reached athlete limit',
+      'Bad request - invitation not for this user or no longer pending. A coach at their athlete limit is not an error: the answer is kept and `waiting` is true',
   })
   @ApiResponse({
     status: 401,

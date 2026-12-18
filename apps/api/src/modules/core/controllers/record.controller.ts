@@ -49,7 +49,7 @@ export class RecordController {
   @ApiOperation({
     summary: 'Get best records for an athlete',
     description:
-      'Best record at each distance (pace, climbing) or duration (power, heart rate), computed from activity streams. Pass a sport: records of different sports do not compare. from and to restrict them to activities in a period, to compare seasons. Without athleteId, uses the authenticated user; reading another athlete requires access to them.',
+      'Best record at each distance (pace, climbing) or duration (power, heart rate), computed from activity streams. Pass a sport: records of different sports do not compare. Virtual cycling is simulated and returned only with sport=VIRTUAL_RIDE; unfiltered records exclude it. from and to restrict them to activities in a period, to compare seasons. Without athleteId, uses the authenticated user; reading another athlete requires access to them.',
   })
   @ApiQuery({ name: 'sport', enum: SportType, required: false })
   @ApiQuery({ name: 'athleteId', type: Number, required: false })
@@ -139,6 +139,32 @@ export class RecordController {
     athleteId?: Athlete['athleteId'],
   ) {
     return this.recordService.getModeledMetrics(user, athleteId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('running-economy')
+  @ApiOperation({
+    summary: 'Running power per unit of speed',
+    description:
+      'Joules per metre (watts per m/s) on the flat runs of the last 90 days: at most 1% climbing and 3 km or more, counting only the samples run faster than 1.5 m/s. The median of the runs; null without three such runs with power. FTP divided by it gives the threshold speed, to set pace zones from a power threshold.',
+  })
+  @ApiQuery({
+    name: 'athleteId',
+    type: Number,
+    description:
+      "Optional athlete ID. If not provided, uses authenticated user's athlete.",
+    required: false,
+  })
+  @ApiResponse({ status: 200, description: 'Joules per metre, or null' })
+  @ApiResponse({ status: 403, description: 'Not allowed to read the athlete' })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  getRunningEconomy(
+    @JwtUser() user: AuthUser,
+    @Query('athleteId', new ParseIntPipe({ optional: true }))
+    athleteId?: Athlete['athleteId'],
+  ) {
+    return this.recordService.getRunningEconomy(user, athleteId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

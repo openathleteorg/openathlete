@@ -1,6 +1,7 @@
 import { getPostBySlug, getPostText } from '@/content/blog';
 import { COMPETITORS } from '@/content/competitors';
 import { learnTerms } from '@/content/learn';
+import { SWITCH_SOURCES } from '@/content/switch';
 import { paceChartTitle } from '@/lib/pace-charts/copy';
 import { raceText } from '@/lib/races/copy';
 import { raceBySlug } from '@/lib/races/data';
@@ -39,8 +40,14 @@ const TITLES: Record<string, Candidates> = {
     'coachespage_seo_title',
   ],
   '/clubs': ['clubspage_hero_title', 'clubspage_seo_title'],
+  '/organisations': ['orgpage_hero_title', 'orgpage_seo_title'],
+  '/world': [
+    ['worldpage_hero_title_a', 'worldpage_hero_title_b'],
+    'worldpage_seo_title',
+  ],
   '/pricing': ['pricing_page_hero_title', 'pricing_page_seo_title'],
   '/open-source': ['opensource_hero_title', 'opensource_seo_title'],
+  '/transparency': ['transparency_hero_title', 'transparency_seo_title'],
   '/self-hosting': [
     'selfhost_hero_title',
     'selfhosting_hero_title',
@@ -85,8 +92,10 @@ const SECTIONS: Record<string, string> = {
   clubs: 'site_nav_clubs',
   pricing: 'site_nav_pricing',
   'open-source': 'site_nav_open_source',
+  transparency: 'site_nav_transparency',
   compare: 'site_nav_compare',
   connect: 'site_nav_integrations',
+  switch: 'switch_kicker',
   mobile: 'site_nav_mobile',
   ai: 'site_nav_ai',
   blog: 'site_nav_blog',
@@ -145,6 +154,10 @@ export function ogContent(
         first([`compare_${competitor.prefix}_h1`], locale) ??
         `OpenAthlete vs ${competitor.name}`;
     }
+  }
+  if (!title && segments[0] === 'switch' && segments[1]) {
+    const source = SWITCH_SOURCES.find((s) => s.slug === segments[1]);
+    if (source) title = first([`switch_${source.prefix}_h1`], locale);
   }
   if (!title && segments[0] === 'ai' && segments[1]) {
     title = first(

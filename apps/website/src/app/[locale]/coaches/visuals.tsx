@@ -1,3 +1,4 @@
+import { COACH_ATHLETES, FREE_COACHED_ATHLETES } from '@/config';
 import { supporterPriceVars } from '@/lib/supporter-prices';
 import { m } from '@/paraglide/messages';
 import type { SupportedLocale } from '@/utils/locales';
@@ -326,17 +327,27 @@ export function AiKeyFlow() {
   );
 }
 
-/** Twelve athletes: the first five are free, the rest are covered by one plan. */
+/**
+ * Eighteen athletes: the first five are free, the next ten are covered by
+ * Coach, and beyond by Coach Pro. A fixed price by step, never per athlete.
+ */
 export function RosterDots({ locale }: { locale: SupportedLocale }) {
+  const prices = supporterPriceVars(locale);
+  const tone = (index: number) =>
+    index < FREE_COACHED_ATHLETES
+      ? 'bg-mint/30 text-mint-strong'
+      : index < COACH_ATHLETES
+        ? 'bg-ink text-white'
+        : 'bg-orchid/30 text-orchid-strong';
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {Array.from({ length: 14 }, (_, index) => (
+        {Array.from({ length: 18 }, (_, index) => (
           <span
             key={index}
             className={cn(
               'grid size-9 place-items-center rounded-full text-[0.7rem] font-semibold tabular-nums',
-              index < 5 ? 'bg-mint/30 text-mint-strong' : 'bg-ink text-white',
+              tone(index),
             )}
           >
             {index + 1}
@@ -348,12 +359,16 @@ export function RosterDots({ locale }: { locale: SupportedLocale }) {
       </div>
       <div className="mt-4 grid gap-2 text-[0.88rem]">
         <p className="flex items-center gap-2">
-          <span className="size-3 rounded-full bg-mint/60" />
-          {m.coachespage_price_free()}
+          <span className="size-3 shrink-0 rounded-full bg-mint/60" />
+          {m.coachespage_price_free(prices)}
         </p>
         <p className="flex items-center gap-2">
-          <span className="size-3 rounded-full bg-ink" />
-          {m.coachespage_price_paid(supporterPriceVars(locale))}
+          <span className="size-3 shrink-0 rounded-full bg-ink" />
+          {m.coachespage_price_paid(prices)}
+        </p>
+        <p className="flex items-center gap-2">
+          <span className="size-3 shrink-0 rounded-full bg-orchid/60" />
+          {m.coachespage_price_pro(prices)}
         </p>
       </div>
     </div>

@@ -13,11 +13,13 @@ import {
   TrainingZoneType,
 } from '@openathlete/database';
 import {
+  CreateWorkoutStepDto,
   METRIC_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
   WorkoutStepDto,
+  knownMetricType,
   trainingEventSchema,
 } from '@openathlete/shared';
 
@@ -412,9 +414,9 @@ export function buildMetricsContext(
   return `${metricsList}
 
 IMPORTANT: You can use these metrics with metricType in targets:
-- For PACE targets: Use VMA or CRITICAL_POWER_RUNNING (if available)
-- For HEARTRATE targets: Use HR_MAX, HR_REST, or HR_RESERVE (if available)
-- For POWER targets: Use FTP_RUNNING, FTP_CYCLING, or CRITICAL_POWER_CYCLING (if available)
+- For PACE targets: Use VMA or PACE_THRESHOLD (if available)
+- For HEARTRATE targets: Use HR_MAX, HR_THRESHOLD, HR_REST, or HR_RESERVE (if available)
+- For POWER targets: Use FTP_RUNNING, FTP_CYCLING, CRITICAL_POWER_RUNNING, or CRITICAL_POWER_CYCLING (if available)
 - When using metricType, store target values as 0-1 (e.g., 0.8 for 80% of the metric)`;
 }
 
@@ -634,9 +636,9 @@ export function buildWorkoutTargetsInstructions(): string {
 METRIC-BASED TARGETS (using metricType):
 - When using metricType, store target values as percentages in 0-1 range (e.g., 0.8 for 80%, 0.85 for 85%)
 - Available metric types for each target type:
-  * PACE: VMA, CRITICAL_POWER_RUNNING
-  * HEARTRATE: HR_MAX, HR_REST, HR_RESERVE
-  * POWER: FTP_RUNNING, FTP_CYCLING, CRITICAL_POWER_CYCLING
+  * PACE: VMA, PACE_THRESHOLD
+  * HEARTRATE: HR_MAX, HR_THRESHOLD, HR_REST, HR_RESERVE
+  * POWER: FTP_RUNNING, FTP_CYCLING, CRITICAL_POWER_RUNNING, CRITICAL_POWER_CYCLING
 - Examples:
   * "80% of VMA" pace: { targetType: "PACE", targetValue: 0.8, metricType: "VMA" }
   * "85% of HR_MAX" heartrate: { targetType: "HEARTRATE", targetValue: 0.85, metricType: "HR_MAX" }
@@ -679,4 +681,45 @@ export async function withRetry<T>(
 
   // All retries failed, throw the last error
   throw lastError;
+}
+
+type GeneratedStep = NonNullable<
+  TrainingEventSchema['workout']
+>['steps'][number];
+
+const toCreateStep = (
+  step: Omit<GeneratedStep, 'repeatBlock'>,
+): CreateWorkoutStepDto => ({
+  stepType: step.stepType,
+  name: step.name ?? null,
+  durationType: step.durationType ?? null,
+  durationValue: step.durationValue ?? null,
+  notes: step.notes ?? null,
+  targets: (step.targets || []).map((target) => ({
+    targetType: target.targetType,
+    targetMin: target.targetMin ?? null,
+    targetMax: target.targetMax ?? null,
+    targetValue: target.targetValue ?? null,
+    metricType: knownMetricType(target.metricType),
+  })),
+});
+
+/** A workout the model wrote, as the create and update endpoints take it */
+export function toCreateWorkout(
+  workout: TrainingEventSchema['workout'],
+): { steps: CreateWorkoutStepDto[] } | undefined {
+  if (!workout) return undefined;
+  return {
+    steps: workout.steps.map((step) =>
+      step.repeatBlock
+        ? ({
+            ...toCreateStep(step),
+            repeatBlock: {
+              repetitions: step.repeatBlock.repetitions,
+              childSteps: step.repeatBlock.childSteps.map(toCreateStep),
+            },
+          } as CreateWorkoutStepDto)
+        : toCreateStep(step),
+    ),
+  };
 }

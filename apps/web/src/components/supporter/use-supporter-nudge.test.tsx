@@ -3,21 +3,19 @@ import { userKeys } from '@/api/user/user.keys';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SubscriptionPlan, SubscriptionStatus } from '@openathlete/shared';
+
+import {
+  forgetShownSupporterNudge,
+  useSupporterNudge,
+} from './use-supporter-nudge';
 
 const state = vi.hoisted(() => ({
   updateAccount: vi.fn(),
   capture: vi.fn(),
+  supporterPerks: false,
 }));
 vi.mock('@/api/subscription', () => ({
   useCurrentSubscription: () => ({
@@ -25,6 +23,9 @@ vi.mock('@/api/subscription', () => ({
       plan: SubscriptionPlan.FREE,
       status: SubscriptionStatus.ACTIVE,
       billingEnabled: true,
+      // True of a running free plan too: it must not silence the mentions
+      entitled: true,
+      supporterPerks: state.supporterPerks,
     },
   }),
 }));
@@ -53,15 +54,9 @@ describe('useSupporterNudge', () => {
   let root: Root;
   let queryClient: QueryClient;
 
-  // Each test imports the hook afresh (it keeps the mention shown in module
-  // state). Transforming its module graph cold can outlast a test's timeout
-  // on a busy machine, so warm it once here
-  beforeAll(async () => {
-    await import('./use-supporter-nudge');
-  }, 60_000);
-
   beforeEach(() => {
-    vi.resetModules();
+    // The hook keeps the mention shown in module state, per page load
+    forgetShownSupporterNudge();
     state.updateAccount.mockClear();
     state.capture.mockClear();
     queryClient = new QueryClient();
@@ -75,11 +70,13 @@ describe('useSupporterNudge', () => {
     container.remove();
   });
 
-  async function renderNudges(seenAt: Date | null) {
+  async function renderNudges(seenAt: Date | null, me: object = {}) {
     queryClient.setQueryData([userKeys.getMe], {
       supporterNudgeSeenAt: seenAt,
+      createdAt: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000),
+      onboardingCompleted: true,
+      ...me,
     });
-    const { useSupporterNudge } = await import('./use-supporter-nudge');
     function Nudge({ id }: { id: string }) {
       const visible = useSupporterNudge('year_review', id, true);
       return visible ? <p data-nudge={id} /> : null;
@@ -112,5 +109,25 @@ describe('useSupporterNudge', () => {
 
     expect(container.querySelectorAll('[data-nudge]')).toHaveLength(0);
     expect(state.updateAccount).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet for an account of less than a week', async () => {
+    await renderNudges(null, {
+      createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+    });
+
+    expect(container.querySelectorAll('[data-nudge]')).toHaveLength(0);
+    expect(state.updateAccount).not.toHaveBeenCalled();
+  });
+
+  it('never asks someone whose rights come from another offer or a trial', async () => {
+    // The plan says FREE (a coach trial, a rights grant): the rights decide
+    state.supporterPerks = true;
+    try {
+      await renderNudges(null);
+      expect(container.querySelectorAll('[data-nudge]')).toHaveLength(0);
+    } finally {
+      state.supporterPerks = false;
+    }
   });
 });

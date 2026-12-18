@@ -186,6 +186,58 @@ export interface ActivitySummaryInput {
 
 const round = (value: number, digits = 0) => value.toFixed(digits);
 
+// What is too small to explain anything stays out of the prompt: a model
+// comments every figure it is given, however tiny.
+// Share of the moving time a condition must cost to be worth a word
+const COST_MINOR = 0.01;
+const COST_NOTABLE = 0.03;
+// The drift means nothing over a short or broken effort
+const DECOUPLING_MIN_MINUTES = 20;
+const CLIMB_MIN_GAIN_M = 50;
+const STOP_MIN_SECONDS = 120;
+const STOP_MIN_SHARE = 0.05;
+// Within these, the day is like the previous weeks
+const RECENT_MIN_COUNT = 3;
+const RECENT_SPEED_SHARE = 0.03;
+const RECENT_HEARTRATE_BPM = 3;
+
+// Heat is one cause for the athlete, whatever the model splits it into
+const CONDITION_GROUPS: Record<string, string> = {
+  TEMPERATURE: 'heat',
+  HUMIDITY: 'heat',
+  RADIATION: 'heat',
+  SLOPE: 'slope',
+  ALTITUDE: 'altitude',
+  WIND: 'wind',
+};
+
+/** The conditions that cost or saved enough time to explain the pace */
+export function notableConditions(
+  factors: { factor: string; seconds: number }[],
+  movingTimeSec: number,
+) {
+  const seconds = new Map<string, number>();
+  for (const factor of factors) {
+    const group =
+      CONDITION_GROUPS[factor.factor] ?? factor.factor.toLowerCase();
+    seconds.set(group, (seconds.get(group) ?? 0) + factor.seconds);
+  }
+  return [...seconds]
+    .map(([name, value]) => ({
+      name,
+      seconds: value,
+      share: movingTimeSec > 0 ? Math.abs(value) / movingTimeSec : 0,
+    }))
+    .filter((cost) => cost.share >= COST_MINOR)
+    .sort((a, b) => b.share - a.share);
+}
+
+const weatherIsRemarkable = (weather: WeatherSummary) =>
+  (weather.apparentMaxC ?? weather.temperatureC ?? 15) >= 28 ||
+  (weather.temperatureC ?? 15) <= 2 ||
+  (weather.windKmh ?? 0) >= 25 ||
+  (weather.precipitationMm ?? 0) >= 1;
+
 /**
  * The facts the summary agent reasons from: everything the activity view
  * shows, written out, so it explains them rather than inventing any.
@@ -214,7 +266,8 @@ export function buildActivitySummaryPrompt(
     `Date: ${input.startDate.toISOString().slice(0, 10)}`,
     input.distanceM > 0 && `Distance: ${round(input.distanceM / 1000, 2)} km`,
     `Moving time: ${formatDuration(input.movingTimeSec)}`,
-    input.elapsedTimeSec - input.movingTimeSec >= 60 &&
+    input.elapsedTimeSec - input.movingTimeSec >=
+      Math.max(STOP_MIN_SECONDS, input.movingTimeSec * STOP_MIN_SHARE) &&
       `Stopped: ${formatDuration(input.elapsedTimeSec - input.movingTimeSec)}`,
     config.showSpeed &&
       input.averageSpeed > 0 &&
@@ -234,22 +287,34 @@ export function buildActivitySummaryPrompt(
 
   add('', '=== PLAN ===');
   if (input.plan) {
+    const done = (share: number) =>
+      `done ${round(share * 100)}%: ${share < 0.9 ? 'cut short' : share > 1.1 ? 'longer than planned' : 'as planned'}`;
     add(
       `Planned session: ${input.plan.name}`,
       input.plan.goalDurationSec &&
-        `Planned duration: ${formatDuration(input.plan.goalDurationSec)} (done ${round((input.movingTimeSec / input.plan.goalDurationSec) * 100)}%)`,
+        `Planned duration: ${formatDuration(input.plan.goalDurationSec)} (${done(input.movingTimeSec / input.plan.goalDurationSec)})`,
       input.plan.goalDistanceM &&
-        `Planned distance: ${round(input.plan.goalDistanceM / 1000, 2)} km (done ${round((input.distanceM / input.plan.goalDistanceM) * 100)}%)`,
+        `Planned distance: ${round(input.plan.goalDistanceM / 1000, 2)} km (${done(input.distanceM / input.plan.goalDistanceM)})`,
       'Planned workout:',
       input.plan.workout,
     );
   } else add('No planned session linked.');
 
   add('', '=== WHAT THE STREAMS SHOW ===');
-  const { decoupling, climbs, intervals } = input.stream;
+  const { intervals } = input.stream;
+  // Halves of an interval session don't compare: the drift would be noise
+  const decoupling =
+    !intervals &&
+    input.stream.decoupling &&
+    input.stream.decoupling.analysedMin >= DECOUPLING_MIN_MINUTES
+      ? input.stream.decoupling
+      : undefined;
+  const climbs = input.stream.climbs.filter(
+    (climb) => climb.gainM >= CLIMB_MIN_GAIN_M,
+  );
   if (decoupling)
     add(
-      `Aerobic decoupling (${decoupling.output} against heart rate, second half against first, over ${round(decoupling.analysedMin)} min${decoupling.warmupSkippedMin ? `, first ${decoupling.warmupSkippedMin} min of warm-up left out` : ''}): ${round(decoupling.percent, 1)}% (under 5% steady, over 10% marked)`,
+      `Aerobic decoupling (${decoupling.output} against heart rate, second half against first, over ${round(decoupling.analysedMin)} min${decoupling.warmupSkippedMin ? `, first ${decoupling.warmupSkippedMin} min of warm-up left out` : ''}): ${round(decoupling.percent, 1)}%, ${decoupling.percent < 5 ? 'steady: the endurance held' : decoupling.percent < 10 ? 'moderate drift' : 'marked drift'}`,
     );
   if (climbs.length)
     add(
@@ -275,22 +340,31 @@ export function buildActivitySummaryPrompt(
     add('Nothing notable, or no detailed recording.');
 
   add('', '=== CONDITIONS ===');
-  const costs = (input.normalization?.factors ?? []).filter(
-    (factor) => Math.abs(factor.seconds) >= 5,
+  const costs = notableConditions(
+    input.normalization?.factors ?? [],
+    input.movingTimeSec,
   );
   if (costs.length)
     add(
-      `Time the conditions cost (positive) or saved (negative), against flat ground in mild weather: ${costs
-        .map(
-          (factor) =>
-            `${factor.factor.toLowerCase()} ${round(factor.seconds)} s`,
-        )
-        .join(', ')}`,
+      'Time the conditions cost (positive) or saved (negative), against flat ground in mild weather:',
+      ...costs.map(
+        (cost) =>
+          `- ${cost.name}: ${round(cost.seconds)} s, ${round(cost.share * 100, 1)}% of the time (${cost.share >= COST_NOTABLE ? 'notable' : 'minor'})`,
+      ),
       input.normalization?.normalizedSpeed &&
         `Pace those conditions are worth: ${speed(input.normalization.normalizedSpeed)}`,
     );
+  else if (input.normalization)
+    add(
+      'Heat, wind, altitude and slope had no effect worth a word on this session (under 1% of the time).',
+    );
   const weather = input.weather;
-  if (weather)
+  // Mild weather explains nothing: its figures would only invite a comment
+  if (
+    weather &&
+    (weatherIsRemarkable(weather) ||
+      costs.some((cost) => cost.name === 'heat' || cost.name === 'wind'))
+  )
     add(
       [
         weather.temperatureC !== undefined &&
@@ -306,21 +380,46 @@ export function buildActivitySummaryPrompt(
         .filter(Boolean)
         .join(', '),
     );
-  if (!costs.length && !weather) add('Unknown.');
+  else if (weather) add('Weather: mild, nothing to say about it.');
+  if (!input.normalization && !weather) add('Unknown.');
 
   add('', '=== THE PREVIOUS WEEKS, SAME SPORT ===');
-  if (input.recent?.count)
-    add(
-      `${input.recent.count} activities in the 42 days before: ${[
-        input.recent.averageSpeed &&
-          `average ${config.speedLabel} ${speed(input.recent.averageSpeed)}`,
-        input.recent.averageHeartrate &&
-          `average heart rate ${round(input.recent.averageHeartrate)} bpm`,
-      ]
-        .filter(Boolean)
-        .join(', ')}`,
-    );
-  else add('None.');
+  const recent = input.recent;
+  if (recent && recent.count >= RECENT_MIN_COUNT) {
+    const faster = recent.averageSpeed
+      ? input.averageSpeed / recent.averageSpeed - 1
+      : undefined;
+    const beats =
+      recent.averageHeartrate && input.averageHeartrate
+        ? input.averageHeartrate - recent.averageHeartrate
+        : undefined;
+    if (
+      Math.abs(faster ?? 0) < RECENT_SPEED_SHARE &&
+      Math.abs(beats ?? 0) < RECENT_HEARTRATE_BPM
+    )
+      add(
+        `${recent.count} activities in the 42 days before: this one is in line with them, nothing to say.`,
+      );
+    else
+      add(
+        `${recent.count} activities in the 42 days before, all kinds of sessions together: ${[
+          recent.averageSpeed &&
+            `average ${config.speedLabel} ${speed(recent.averageSpeed)}`,
+          recent.averageHeartrate &&
+            `average heart rate ${round(recent.averageHeartrate)} bpm`,
+        ]
+          .filter(Boolean)
+          .join(', ')}`,
+        `This one: ${[
+          faster !== undefined &&
+            `${round(Math.abs(faster) * 100)}% ${faster >= 0 ? 'faster' : 'slower'}`,
+          beats !== undefined &&
+            `${round(Math.abs(beats))} bpm ${beats >= 0 ? 'higher' : 'lower'}`,
+        ]
+          .filter(Boolean)
+          .join(', ')}`,
+      );
+  } else add('Too few activities to compare.');
 
   if (input.feedback.length) {
     add('', "=== THE ATHLETE'S OWN WORDS ===");

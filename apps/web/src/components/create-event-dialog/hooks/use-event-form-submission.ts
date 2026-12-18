@@ -7,6 +7,7 @@ import {
 import { useCreateEventTemplateMutation } from '@/api/event-template';
 import { eventKeys } from '@/api/event/event.keys';
 import { invalidateTrainingLoadQueries } from '@/api/training-load/training-load.keys';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { m } from '@/paraglide/messages';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { useQueryClient } from '@tanstack/react-query';
@@ -49,6 +50,7 @@ export function useEventFormSubmission(
   onClose: () => void,
   /** Editing a repeated session: asks whether the following ones change too */
   chooseSeriesScope?: () => Promise<SeriesScope | null>,
+  onSaved?: (event: Event) => void,
 ) {
   const edit = 'event' in props;
   const create = 'type' in props && 'date' in props;
@@ -60,14 +62,17 @@ export function useEventFormSubmission(
       toast.success(m.series_updated({ count: updated.length }));
       onClose();
     },
-    onError: () => toast.error(m.failed_to_update_event()),
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_update_event());
+    },
   });
 
   /**
-   * Repeats a session just created. The dialog has closed by then, so this
-   * talks to the API directly rather than through a component's mutation.
+   * Repeats a session just created or saved. The dialog has closed by then,
+   * so this talks to the API directly rather than through a component's
+   * mutation.
    */
-  const repeatCreated = async (
+  const repeatSaved = async (
     eventId: Event['eventId'],
     everyWeeks: number,
     until: string,
@@ -85,8 +90,16 @@ export function useEventFormSubmission(
     invalidateTrainingLoadQueries(queryClient);
   };
 
-  /** Updates one occurrence, or it and the following ones, as chosen */
-  const update = async (eventId: Event['eventId'], body: UpdateEventDto) => {
+  /**
+   * Updates one occurrence, or it and the following ones, as chosen. A
+   * session not in a series yet can be repeated once saved, so the copies
+   * take its new content and date.
+   */
+  const update = async (
+    eventId: Event['eventId'],
+    body: UpdateEventDto,
+    afterSave?: (saved: Event) => void,
+  ) => {
     const seriesEvent =
       'event' in props && props.event?.seriesId ? props.event : null;
     const scope =
@@ -95,7 +108,7 @@ export function useEventFormSubmission(
     if (scope === 'following') {
       updateSeriesMutation.mutate({ eventId, body });
     } else {
-      updateEventMutation.mutate({ eventId, body });
+      updateEventMutation.mutate({ eventId, body }, { onSuccess: afterSave });
     }
   };
 
@@ -112,24 +125,26 @@ export function useEventFormSubmission(
   });
 
   const createEventMutation = useCreateEventMutation({
-    onSuccess: (_, variables) => {
+    onSuccess: (created, variables) => {
       posthog?.capture('event_created', { event_type: variables.type });
       toast.success(m.event_created_successfully());
+      onSaved?.(created);
       onClose();
     },
-    onError: () => {
-      toast.error(m.failed_to_create_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
 
   const updateEventMutation = useUpdateEventMutation({
-    onSuccess: (_, variables) => {
+    onSuccess: (updated, variables) => {
       posthog?.capture('event_updated', { event_type: variables.body.type });
       toast.success(m.event_updated_successfully());
+      onSaved?.(updated);
       onClose();
     },
-    onError: () => {
-      toast.error(m.failed_to_update_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_update_event());
     },
   });
 
@@ -147,15 +162,18 @@ export function useEventFormSubmission(
           } = data;
           const shouldSaveAsTemplate = saveAsTemplate === true;
           const everyWeeks = Number(repeatEveryWeeks ?? 0);
+          const repeat = (savedEvent: Event) => {
+            if (everyWeeks > 0 && repeatUntil && savedEvent.eventId) {
+              void repeatSaved(savedEvent.eventId, everyWeeks, repeatUntil);
+            }
+          };
           const afterCreate = (createdEvent: Event) => {
             if (shouldSaveAsTemplate && createdEvent.eventId) {
               createEventTemplateMutation.mutate({
                 eventId: createdEvent.eventId,
               });
             }
-            if (everyWeeks > 0 && repeatUntil && createdEvent.eventId) {
-              void repeatCreated(createdEvent.eventId, everyWeeks, repeatUntil);
-            }
+            repeat(createdEvent);
           };
           const eventData = withEquipmentId(formData);
 
@@ -184,6 +202,7 @@ export function useEventFormSubmission(
               await update(
                 props.event.eventId,
                 eventWithWorkout as UpdateEventDto,
+                repeat,
               );
             }
           } else {
@@ -200,6 +219,7 @@ export function useEventFormSubmission(
               await update(
                 props.event.eventId,
                 baseEventData as UpdateEventDto,
+                repeat,
               );
             }
           }
@@ -208,7 +228,7 @@ export function useEventFormSubmission(
           // Form validation failed
         },
       ),
-    // update and repeatCreated only use the props and mutations listed here
+    // update and repeatSaved only use the props and mutations listed here
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       workoutSteps,

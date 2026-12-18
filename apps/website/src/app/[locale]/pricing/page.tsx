@@ -3,6 +3,7 @@ import {
   FAQPageStructuredData,
   JsonLd,
 } from '@/components/seo/structured-data';
+import { AudiencePlans } from '@/components/site/audience-plans';
 import { buttonStyles } from '@/components/site/button';
 import { CostCalculator } from '@/components/site/cost-calculator';
 import { CtaBand } from '@/components/site/cta-band';
@@ -13,14 +14,17 @@ import {
   Section,
   SectionHeading,
 } from '@/components/site/layout-primitives';
-import { PricingPlans } from '@/components/site/pricing-plans';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
-import { BUY_ME_A_COFFEE_URL, SITE_URL, SUPPORTER_YEARLY_EUR } from '@/config';
+import { BUY_ME_A_COFFEE_URL, SITE_URL } from '@/config';
 import { formatPrice } from '@/content/pricing';
 import { initLocale } from '@/i18n/server';
-import { supporterUrl } from '@/lib/links';
-import { supporterOffers, supporterPriceVars } from '@/lib/supporter-prices';
+import { coachSignupUrl } from '@/lib/links';
+import {
+  coachOffers,
+  supporterOffers,
+  supporterPriceVars,
+} from '@/lib/supporter-prices';
 import { m } from '@/paraglide/messages';
 import {
   DATE_LOCALES,
@@ -29,12 +33,13 @@ import {
   localePath,
   localizedUrl,
 } from '@/utils/locales';
-import { Code2, Heart, KeyRound, Server, Sparkles } from 'lucide-react';
+import { ArrowRight, Code2, KeyRound, Server, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 
 import { generateMetadata as pageMetadata } from '../../metadata';
 import { AthletePrices } from './athlete-prices';
 import { FeatureTable } from './feature-table';
+import { OrganisationSection, SustainabilitySection } from './organisation';
 import { CheckList, faqEntries } from './page-kit';
 
 type Props = { params: Promise<{ locale: string }> };
@@ -78,6 +83,7 @@ function PricingStructuredData({ locale }: { locale: SupportedLocale }) {
             availability: 'https://schema.org/InStock',
           },
           ...supporterOffers(url),
+          ...coachOffers(url),
           {
             '@type': 'Offer',
             name: 'Self-hosted',
@@ -98,12 +104,6 @@ export default async function PricingPage({ params }: Props) {
   const prices = supporterPriceVars(locale);
   const faqs = faqEntries('pricing_page_faq', 12, prices);
   const free = formatPrice(0, 'EUR', intl);
-  const perMonth = formatPrice(
-    Math.round((SUPPORTER_YEARLY_EUR / 12) * 100) / 100,
-    'EUR',
-    intl,
-  );
-
   return (
     <>
       <PricingStructuredData locale={locale} />
@@ -134,13 +134,13 @@ export default async function PricingPage({ params }: Props) {
               {m.pricing_page_hero_lead()}
             </p>
           </div>
-          <div className="mt-14">
-            <PricingPlans placement="pricing" showCoffee={false} />
+          <div className="mt-12">
+            <AudiencePlans placement="pricing" />
           </div>
         </Container>
       </section>
 
-      {/* Coaches: Supporter yearly */}
+      {/* Coaches: a fixed price, compared */}
       <Section tone="ink">
         <Container>
           <div className="grid items-center gap-12 lg:grid-cols-12">
@@ -154,34 +154,25 @@ export default async function PricingPage({ params }: Props) {
               <p className="mt-6 text-lg leading-relaxed text-white/70">
                 {m.pricing_page_coach_body(prices)}
               </p>
-              <div className="mt-8 flex items-end gap-3">
-                <p className="text-6xl font-semibold tracking-[-0.04em] text-white tabular-nums">
-                  {perMonth}
-                </p>
-                <p className="pb-2 text-[0.9rem] text-white/60">
-                  {m.pricing_page_coach_monthly()}
-                </p>
-              </div>
               <CheckList
                 tone="light"
                 className="mt-7"
                 items={[
-                  m.pricing_page_coach_points_1(),
+                  m.pricing_page_coach_points_1(prices),
                   m.pricing_page_coach_points_2(),
                   m.pricing_page_coach_points_3(),
                 ]}
               />
               <TrackedLink
-                href={supporterUrl('pricing_coach')}
-                event="supporter_clicked"
-                properties={{ placement: 'pricing_coach', period: 'yearly' }}
+                href={coachSignupUrl('pricing_coach')}
+                event="cta_clicked"
+                properties={{ placement: 'pricing_coach', cta: 'signup' }}
                 className={buttonStyles({
                   variant: 'light',
                   size: 'lg',
                   className: 'mt-9',
                 })}
               >
-                <Heart className="fill-coral text-coral" />
                 {m.pricing_page_coach_cta()}
               </TrackedLink>
             </Reveal>
@@ -191,6 +182,8 @@ export default async function PricingPage({ params }: Props) {
           </div>
         </Container>
       </Section>
+
+      <OrganisationSection locale={locale} placement="pricing" />
 
       {/* Feature table */}
       <Section>
@@ -203,7 +196,12 @@ export default async function PricingPage({ params }: Props) {
           />
           <Reveal className="mt-12">
             <FeatureTable
-              prices={[free, m.pricing_page_cell_supporter_price(prices), free]}
+              prices={[
+                free,
+                m.pricing_page_cell_supporter_price(prices),
+                m.pricing_page_cell_coach_price(prices),
+                free,
+              ]}
             />
           </Reveal>
         </Container>
@@ -318,6 +316,13 @@ export default async function PricingPage({ params }: Props) {
               </RevealItem>
             ))}
           </RevealGroup>
+          <Link
+            href={localePath(locale, '/transparency')}
+            className="mt-6 inline-flex items-center gap-1.5 font-medium hover:text-sky-strong"
+          >
+            {m.pricing_page_where_link()}
+            <ArrowRight className="size-4" />
+          </Link>
 
           <Reveal className="mt-10">
             <div className="flex flex-col items-start gap-6 rounded-3xl bg-[#fff6c2] p-7 sm:flex-row sm:items-center sm:p-9">
@@ -345,6 +350,8 @@ export default async function PricingPage({ params }: Props) {
           </Reveal>
         </Container>
       </Section>
+
+      <SustainabilitySection />
 
       {/* FAQ */}
       <Section>

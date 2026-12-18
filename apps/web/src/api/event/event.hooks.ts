@@ -8,8 +8,9 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 
-import { Event, ShiftEventsDto } from '@openathlete/shared';
+import { Event, MarkSessionDoneDto, ShiftEventsDto } from '@openathlete/shared';
 
 import {
   invalidateTrainingLoadQueries,
@@ -19,6 +20,7 @@ import { EventAPI } from './event.api';
 import { eventKeys } from './event.keys';
 import {
   linkActivityInEvents,
+  markDoneInEvents,
   shiftEventsInCache,
   unlinkActivityInEvents,
 } from './events.cache';
@@ -83,13 +85,14 @@ export const useCreateEventMutation = (
 
       return { previousQueries, tempId };
     },
-    onError: (_error, _variables, context) => {
+    onError: (error, variables, context, mutationContext) => {
       // Rollback on error - restore all previous query states
       if (context?.previousQueries) {
         context.previousQueries.forEach((data, queryKey) => {
           queryClient.setQueryData(queryKey, data);
         });
       }
+      opt?.onError?.(error, variables, context, mutationContext);
     },
     onSuccess: (data, variables, context, _unused) => {
       // context (3rd param) is what onMutate returns
@@ -215,7 +218,7 @@ export const useUpdateEventMutation = (
       // Return context with previous values for rollback
       return { previousQueries, previousEvent };
     },
-    onError: (_error, variables, context) => {
+    onError: (error, variables, context, mutationContext) => {
       // Rollback on error - restore all previous query states
       if (context?.previousQueries) {
         context.previousQueries.forEach((data, queryKey) => {
@@ -228,7 +231,7 @@ export const useUpdateEventMutation = (
           context.previousEvent,
         );
       }
-      // User's onError will be called via the spread ...opt
+      opt?.onError?.(error, variables, context, mutationContext);
     },
     onSuccess: (data, variables, onMutateResult, context) => {
       opt?.onSuccess?.(data, variables, onMutateResult, context);
@@ -328,6 +331,10 @@ export const useGetEventStreamQuery = (
     queryFn: () => EventAPI.getEventStream(eventId, resolution, keys),
     queryKey: [eventKeys.getEventStream, eventId, resolution, keys],
     enabled,
+    // A manual activity has no stream: asking again will not make one
+    retry: (failureCount, error) =>
+      !(isAxiosError(error) && error.response?.status === 404) &&
+      failureCount < 3,
   });
 
 export const useGetEventWeatherQuery = (
@@ -528,6 +535,47 @@ export const useUnsetRelatedActivityMutation = (
   });
 };
 
+/**
+ * Marks a training done without a recording, or undoes it with
+ * `done: null`; shown at once in the calendar
+ */
+export const useSessionDoneMutation = (
+  opt?: MutationOptions<
+    void,
+    Error,
+    {
+      eventId: Event['eventId'];
+      done: MarkSessionDoneDto | null;
+    },
+    EventsSnapshot
+  >,
+) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    ...opt,
+    mutationFn: ({ eventId, done }) =>
+      done
+        ? EventAPI.markSessionDone({ eventId, ...done })
+        : EventAPI.unmarkSessionDone(eventId),
+    onMutate: ({ eventId, done }) =>
+      updateCachedEvents(queryClient, (events) =>
+        markDoneInEvents(events, eventId, done),
+      ),
+    onError: (error, variables, snapshot, context) => {
+      restoreCachedEvents(queryClient, snapshot);
+      opt?.onError?.(error, variables, snapshot, context);
+    },
+    onSettled: (data, error, variables, snapshot, context) => {
+      opt?.onSettled?.(data, error, variables, snapshot, context);
+      queryClient.invalidateQueries({
+        queryKey: [eventKeys.getEvent, variables.eventId],
+      });
+      queryClient.invalidateQueries({ queryKey: [eventKeys.getMyEvents] });
+      invalidateTrainingLoadQueries(queryClient);
+    },
+  });
+};
+
 export const useGetMyIcalCalendarSecretQuery = (
   opt?: QueryOptions<
     Awaited<ReturnType<typeof EventAPI.getMyIcalCalendarSecret>>
@@ -719,14 +767,14 @@ export const useDuplicateEventMutation = (
       // Return context with previous values for rollback
       return { previousQueries, tempId };
     },
-    onError: (_error, _variables, context) => {
+    onError: (error, variables, context, mutationContext) => {
       // Rollback on error - restore all previous query states
       if (context?.previousQueries) {
         context.previousQueries.forEach((data, queryKey) => {
           queryClient.setQueryData(queryKey, data);
         });
       }
-      // User's onError will be called via the spread ...opt
+      opt?.onError?.(error, variables, context, mutationContext);
     },
     onSuccess: (data, variables, onMutateResult, context) => {
       // Replace the temporary event with the real one from the server

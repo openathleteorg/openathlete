@@ -114,7 +114,7 @@ export const useUpdateCycleMutation = (
       // Return context with previous values for rollback
       return { previousQueries, previousCycle };
     },
-    onError: (_error, variables, context) => {
+    onError: (error, variables, context, mutationContext) => {
       // Rollback on error - restore all previous query states
       if (context?.previousQueries) {
         context.previousQueries.forEach((data, queryKey) => {
@@ -127,7 +127,7 @@ export const useUpdateCycleMutation = (
           context.previousCycle,
         );
       }
-      // User's onError will be called via the spread ...opt
+      opt?.onError?.(error, variables, context, mutationContext);
     },
     onSuccess: (data, variables, onMutateResult, context) => {
       opt?.onSuccess?.(data, variables, onMutateResult, context);
@@ -193,7 +193,7 @@ export const useDeleteCycleMutation = (
       // Return context with previous values for rollback
       return { previousQueries, previousCycle };
     },
-    onError: (_error, variables, context) => {
+    onError: (error, variables, context, mutationContext) => {
       // Rollback on error - restore all previous query states
       if (context?.previousQueries) {
         context.previousQueries.forEach((data, queryKey) => {
@@ -206,7 +206,7 @@ export const useDeleteCycleMutation = (
           context.previousCycle,
         );
       }
-      // User's onError will be called via the spread ...opt
+      opt?.onError?.(error, variables, context, mutationContext);
     },
     onSuccess: (data, variables, onMutateResult, context) => {
       if (opt?.onSuccess)

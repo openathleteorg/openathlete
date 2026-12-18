@@ -1,6 +1,12 @@
+import { SportType } from '@openathlete/database';
 import { ActivityStream } from '@openathlete/shared';
 
-import { computeRecords } from './record';
+import { computeRecords as computeSportRecords } from './record';
+
+const computeRecords = (
+  stream: Parameters<typeof computeSportRecords>[0],
+  sport: Parameters<typeof computeSportRecords>[1] = 'CYCLING',
+) => computeSportRecords(stream, sport);
 
 // Metres per degree of latitude on the sphere used by the haversine formula
 const METRES_PER_DEGREE = (2 * Math.PI * 6371000) / 360;
@@ -33,6 +39,108 @@ function speedRecords(stream: ReturnType<typeof route>) {
 }
 
 describe('speed records', () => {
+  test('uses the recorded distance across a relocation in a virtual GPS route', () => {
+    const time = Array.from({ length: 1001 }, (_, i) => i);
+    const records = computeRecords(
+      {
+        time,
+        distance: time.map((t) => 12345 + t * 10),
+        latlng: time.map((t) => [t < 500 ? 45 : 5, 5]),
+      },
+      'VIRTUAL_RIDE',
+    );
+    expect(
+      records.find((r) => r.type === 'SPEED' && r.distance === 5000),
+    ).toMatchObject({ value: 500, endDuration: 500 });
+    expect(
+      records.find((r) => r.type === 'SPEED' && r.distance === 10000),
+    ).toMatchObject({ value: 1000 });
+  });
+
+  test('prefers recorded distance for a ride with a GPS route', () => {
+    const stream = route(repeat(100, [10, 100]));
+    const records = computeRecords({
+      ...stream,
+      distance: stream.time.map((t) => t * 5),
+    });
+    expect(
+      records.find((r) => r.type === 'SPEED' && r.distance === 5000),
+    ).toMatchObject({ value: 1000 });
+  });
+
+  test('computes distance records for virtual cycling without GPS', () => {
+    const time = Array.from({ length: 101 }, (_, i) => i * 10);
+    const records = computeRecords(
+      { time, distance: time.map((t) => t * 5) },
+      'VIRTUAL_RIDE',
+    );
+    expect(
+      records.find((r) => r.type === 'SPEED' && r.distance === 5000),
+    ).toMatchObject({ value: 1000 });
+  });
+
+  test.each(['RUNNING', 'CYCLING'] as const)(
+    'keeps power and heart rate but skips distance records for %s without a route',
+    (sport) => {
+      const time = Array.from({ length: 101 }, (_, i) => i * 10);
+      const stream = {
+        time,
+        distance: time.map((t) => t * 5),
+        altitude: time.map((t) => t / 2),
+        watts: time.map(() => 180),
+        heartrate: time.map(() => 130),
+      };
+      for (const latlng of [
+        undefined,
+        time.map((_, i) => (i === 0 ? [45, 5] : [])),
+      ]) {
+        const records = computeRecords({ ...stream, latlng }, sport);
+        // Climbing speed reads the altitude alone, no route needed
+        expect(new Set(records.map((r) => r.type))).toEqual(
+          new Set(['POWER', 'HEARTRATE', 'VERTICAL_SPEED']),
+        );
+        expect(records.every((r) => r.distance === null)).toBe(true);
+      }
+    },
+  );
+
+  test('does not invent motion from GPS when recorded distance stays zero', () => {
+    const stream = route(repeat(100, [10, 100]));
+    const records = computeRecords({
+      ...stream,
+      distance: stream.time.map(() => 0),
+    });
+    expect(records.filter((r) => r.type === 'SPEED')).toEqual([]);
+  });
+
+  test.each(['short', 'decreasing', 'nonfinite', 'negative', 'jump'])(
+    'falls back to GPS for a %s distance channel',
+    (kind) => {
+      const stream = route(repeat(100, [10, 100]));
+      const distance = stream.time.map((t) => t * 10);
+      if (kind === 'short') distance.pop();
+      if (kind === 'decreasing') distance[50] = 0;
+      if (kind === 'nonfinite') distance[50] = NaN;
+      if (kind === 'negative') distance[0] = -1;
+      if (kind === 'jump') {
+        for (let i = 50; i < distance.length; i++) distance[i] += 100000;
+      }
+      const records = computeRecords({ ...stream, distance });
+      expect(
+        records.find((r) => r.type === 'SPEED' && r.distance === 5000)?.value,
+      ).toBeCloseTo(500, 3);
+    },
+  );
+
+  test('does not turn a GPS relocation into a fast record without recorded distance', () => {
+    const time = Array.from({ length: 1001 }, (_, i) => i);
+    const records = computeRecords({
+      time,
+      latlng: time.map((t) => [t < 500 ? 45 : 5, 5]),
+    });
+    expect(records.filter((r) => r.type === 'SPEED')).toEqual([]);
+  });
+
   test('finds every distance on a sparse recording', () => {
     // One point every 20 s at 5 m/s, as smart recording on a bike does
     const records = speedRecords(route(repeat(201, [20, 100])));
@@ -131,7 +239,10 @@ describe('duration records', () => {
 });
 
 describe('climbing speed records', () => {
-  const verticalSpeed = (stream: ActivityStream, sport = 'TRAIL_RUNNING') =>
+  const verticalSpeed = (
+    stream: ActivityStream,
+    sport: SportType = 'TRAIL_RUNNING',
+  ) =>
     new Map(
       computeRecords(stream, sport)
         .filter((record) => record.type === 'VERTICAL_SPEED')
@@ -279,17 +390,15 @@ describe('climbing speed records', () => {
       6,
     );
     expect(verticalSpeed(climb(), 'CYCLING').size).toBeGreaterThan(0);
-    for (const sport of [
+    const notClimbed: SportType[] = [
       'ALPINE_SKI',
       'SNOWBOARD',
       'E_BIKE_RIDE',
       'E_MOUNTAIN_BIKE_RIDE',
       'VIRTUAL_RIDE',
-    ])
+    ];
+    for (const sport of notClimbed)
       expect(verticalSpeed(climb(), sport).size).toBe(0);
-    expect(
-      computeRecords(climb()).some((r) => r.type === 'VERTICAL_SPEED'),
-    ).toBe(false);
   });
 
   test('counts the net gain, so an altimeter wobbling up and down adds nothing', () => {

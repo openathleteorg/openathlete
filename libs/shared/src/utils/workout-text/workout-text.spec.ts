@@ -10,7 +10,7 @@ import {
 import { METRIC_TYPE } from '../../types/misc/core/metric-type.enum';
 import { SPORT_TYPE } from '../../types/misc/core/sport-type.enum';
 import { parseWorkoutText } from './parse';
-import { serializeWorkoutText } from './serialize';
+import { keepUnwrittenTargets, serializeWorkoutText } from './serialize';
 import type { WorkoutTextZone } from './types';
 
 // Zone ids as the database gives them: unrelated to the zone number
@@ -105,6 +105,8 @@ describe('durations', () => {
   it('ends steps on the lap button, open, heart rate, calories or reps', () => {
     expect(first('- lap Z1').durationType).toBe(D.LAP_BUTTON);
     expect(first('- tour').durationType).toBe(D.LAP_BUTTON);
+    expect(first('- okrążenie').durationType).toBe(D.LAP_BUTTON);
+    expect(first('- ronde Z1').durationType).toBe(D.LAP_BUTTON);
     expect(first('- open').durationType).toBe(D.OPEN);
     expect(first('- hr<130')).toMatchObject({
       durationType: D.HR_BELOW,
@@ -127,6 +129,8 @@ describe('targets', () => {
       { targetType: T.ZONE, targetValue: 302 },
     ]);
     expect(first('- 10m Z3 FC').targets?.[0].targetValue).toBe(102);
+    expect(first('- 10m Z3 tętno').targets?.[0].targetValue).toBe(102);
+    expect(first('- 10m Z3 HS').targets?.[0].targetValue).toBe(102);
   });
 
   it('falls back on a zone type the athlete has', () => {
@@ -175,6 +179,33 @@ describe('targets', () => {
     expect(first('- 3m 100%cp', ride).targets?.[0].metricType).toBe(
       METRIC_TYPE.CRITICAL_POWER_CYCLING,
     );
+  });
+
+  it('reads percentages of threshold heart rate and pace, as intervals.icu writes them', () => {
+    expect(first('- 10m 88% LTHR').targets).toEqual([
+      {
+        targetType: T.HEARTRATE,
+        targetValue: 0.88,
+        metricType: METRIC_TYPE.HR_THRESHOLD,
+      },
+    ]);
+    expect(first('- 10m 85-90%thr', ride).targets?.[0]).toMatchObject({
+      targetType: T.HEARTRATE,
+      targetMin: 0.85,
+      targetMax: 0.9,
+      metricType: METRIC_TYPE.HR_THRESHOLD,
+    });
+    expect(first('- 5m 95% Pace').targets).toEqual([
+      {
+        targetType: T.PACE,
+        targetValue: 0.95,
+        metricType: METRIC_TYPE.PACE_THRESHOLD,
+      },
+    ]);
+    // A zone named by type still reads as a zone
+    expect(first('- 5m Z3 Pace').targets).toEqual([
+      { targetType: T.ZONE, targetValue: 302 },
+    ]);
   });
 
   it('reads absolute values', () => {
@@ -247,6 +278,12 @@ describe('labels, types and notes', () => {
     expect(first('- Aquecimento 10m').stepType).toBe(S.WARMUP);
     expect(first('- Aufwärmen 10m').stepType).toBe(S.WARMUP);
     expect(first('- Auslaufen 10m Z1').stepType).toBe(S.COOLDOWN);
+    expect(first('- Rozgrzewka 10m').stepType).toBe(S.WARMUP);
+    expect(first('- Schłodzenie 10m Z1').stepType).toBe(S.COOLDOWN);
+    expect(first('- Przerwa 2m Z1').stepType).toBe(S.INTERVAL_REST);
+    expect(first('- Warming-up 10m').stepType).toBe(S.WARMUP);
+    expect(first('- Uitlopen 10m Z1').stepType).toBe(S.COOLDOWN);
+    expect(first('- Dribbelpauze 2m Z1').stepType).toBe(S.INTERVAL_REST);
     expect(first('- 10m Z2 intensity=cooldown').stepType).toBe(S.COOLDOWN);
   });
 
@@ -445,7 +482,7 @@ describe('serialize', () => {
   const roundTrip = (
     text: string,
     context = run,
-    locale: 'en' | 'fr' | 'de' = 'en',
+    locale: 'en' | 'fr' | 'de' | 'pl' | 'nl' = 'en',
   ) => {
     const steps = only(text, context);
     const written = serializeWorkoutText(steps, { ...context, locale });
@@ -473,6 +510,12 @@ describe('serialize', () => {
     expect(
       roundTrip('- 10m Z2\n- 20m Z3 intensity=warmup\n- 5m Z1', run, 'de'),
     ).toBe('- 10m Z2\n- Aufwärmen 20m Z3\n- 5m Z1');
+    expect(
+      roundTrip('- 10m Z2\n- 20m Z3 intensity=warmup\n- 5m Z1', run, 'pl'),
+    ).toBe('- 10m Z2\n- Rozgrzewka 20m Z3\n- 5m Z1');
+    expect(
+      roundTrip('- 10m Z2\n- 20m Z3 intensity=cooldown\n- 5m Z1', run, 'nl'),
+    ).toBe('- 10m Z2\n- Cooling-down 20m Z3\n- 5m Z1');
   });
 
   it('keeps names, notes and every kind of target', () => {
@@ -483,6 +526,9 @@ describe('serialize', () => {
     roundTrip('- 400m 1:40/100m\n- 4x(100m Z4 / 15s)', swim);
     roundTrip('- lap Z1\n- hr<130\n- 1h05m03s RPE4');
     roundTrip('Échauffement\n- 10m Z1\n- 1:05:00 Z2\n- 30mtr 85% HR');
+    expect(roundTrip('- 10m 88% LTHR\n- 5m 95-100% Pace')).toBe(
+      '- 10m 88% LTHR\n- 5m 95-100% Pace',
+    );
   });
 
   it('writes durations and distances without ambiguity', () => {
@@ -516,6 +562,161 @@ describe('serialize', () => {
     expect(text).toBe('- Steady 55min\n- 1h15\n- 30mtr\n- Steady 12.5km');
     expect(only(text).map((step) => step.durationValue)).toEqual([
       3300, 4500, 30, 12500,
+    ]);
+  });
+});
+
+describe('serialize in imperial units', () => {
+  const imperial = (context: typeof run) => ({
+    ...context,
+    unitSystem: 'IMPERIAL' as const,
+  });
+  /** Text typed by a coach, written for an imperial user, read again */
+  const reread = (text: string, context = run) => {
+    const steps = only(text, context);
+    const written = serializeWorkoutText(steps, imperial(context));
+    expect(only(written, context)).toEqual(steps);
+    return written;
+  };
+
+  it('leaves steps planned in metric units as they are', () => {
+    // 400 m is 437.4 yd and 5:00/km is 8:02.8/mi: written in either,
+    // they would be saved changed by the editor reading every line again
+    expect(reread('- 400m 5:00/km\n- 5km 4:10-4:20/km\n- 1km Z4')).toBe(
+      '- 400m 5:00/km\n- 5km 4:10-4:20/km\n- 1km Z4',
+    );
+    expect(reread('- 10m 32km/h\n- 5m 30-34km/h', ride)).toBe(
+      '- 10m 32km/h\n- 5m 30-34km/h',
+    );
+    expect(reread('- 400m 1:40/100m\n- 100m Z4', swim)).toBe(
+      '- 400m 1:40/100m\n- 100m Z4',
+    );
+  });
+
+  it('writes what was typed in imperial units in them', () => {
+    expect(reread('- 1mi 8:00/mi\n- 0.25mi 7:00-7:15/mi\n- 3.1mi Z2')).toBe(
+      '- 1mi 8:00/mi\n- 0.25mi 7:00-7:15/mi\n- 3.1mi Z2',
+    );
+    expect(reread('- 10m 20mph\n- 5m 18-21.5mph', ride)).toBe(
+      '- 10m 20mph\n- 5m 18-21.5mph',
+    );
+    expect(reread('- 500yd Z2\n- 8x(100yd Z4 / 20s)', swim)).toBe(
+      '- 500yd Z2\n\n8x\n- 100yd Z4\n- 20s',
+    );
+    // Strides in yards, not 0.06 mi
+    expect(reread('- 4x(100yd / 1m)')).toBe('4x\n- 100yd\n- 1m');
+  });
+
+  it('keeps loads in the unit they read back exactly in', () => {
+    const load = (targets: CreateWorkoutStepDto['targets']) =>
+      serializeWorkoutText(
+        [
+          {
+            stepType: S.STEADY,
+            durationType: D.REPS,
+            durationValue: 8,
+            targets,
+          },
+        ],
+        imperial(run),
+      );
+    // 60 kg is 132.28 lb: "132.3lb" would read back as 60.01 kg
+    expect(load([{ targetType: T.WEIGHT, targetValue: 60 }])).toBe(
+      '- 8reps 60kg',
+    );
+    // 135 lb typed in the target form, stored unrounded
+    expect(
+      load([{ targetType: T.WEIGHT, targetValue: 135 * 0.45359237 }]),
+    ).toBe('- 8reps 135lb');
+  });
+
+  it('stays metric in metric units', () => {
+    const steps = only('- 1mi 8:00/mi');
+    expect(serializeWorkoutText(steps, run)).toBe('- 1.609km 4:58/km');
+  });
+});
+
+describe('zone targets made on another athlete', () => {
+  const named: WorkoutTextZone[] = [
+    {
+      trainingZoneId: 11,
+      type: TRAINING_ZONE_TYPE.HEARTRATE,
+      index: 0,
+      name: 'Recovery',
+    },
+    {
+      trainingZoneId: 12,
+      type: TRAINING_ZONE_TYPE.HEARTRATE,
+      index: 1,
+      name: 'Zone 2',
+    },
+  ];
+  const context = { sport: SPORT_TYPE.RUNNING, zones: named };
+  const step = (
+    targets: CreateWorkoutStepDto['targets'],
+  ): CreateWorkoutStepDto => ({
+    stepType: S.STEADY,
+    durationType: D.TIME,
+    durationValue: 1200,
+    targets,
+  });
+  const foreign = (name: string) => ({
+    targetType: T.ZONE,
+    targetValue: 999,
+    zoneReference: { type: TRAINING_ZONE_TYPE.HEARTRATE, name },
+  });
+
+  it('writes the zone of the same name', () => {
+    expect(serializeWorkoutText([step([foreign('zone 2')])], context)).toBe(
+      '- 20m Z2',
+    );
+  });
+
+  it('keeps a target the text cannot write when the text reads back', () => {
+    const before = [step([foreign('Threshold')])];
+    const text = serializeWorkoutText(before, context);
+    expect(text).toBe('- 20m');
+    const after = parseWorkoutText(text, context).steps;
+    expect(keepUnwrittenTargets(before, after, context)[0].targets).toEqual([
+      foreign('Threshold'),
+    ]);
+  });
+
+  it('writes a target known by its zone name only, and keeps no open one', () => {
+    const byName = { ...foreign('Zone 2'), targetValue: null };
+    expect(serializeWorkoutText([step([byName])], context)).toBe('- 20m Z2');
+    const open = step([{ targetType: T.OPEN }]);
+    expect(
+      keepUnwrittenTargets(
+        [open],
+        parseWorkoutText('- 20m', context).steps,
+        context,
+      )[0].targets,
+    ).toEqual([]);
+  });
+
+  it('keeps them inside repeats, and lets a written target of the type win', () => {
+    const repeat = (child: CreateWorkoutStepDto): CreateWorkoutStepDto => ({
+      stepType: S.REPEAT,
+      repeatBlock: { repetitions: 3, childSteps: [child] },
+    });
+    const before = [repeat(step([foreign('Threshold')]))];
+    const kept = keepUnwrittenTargets(
+      before,
+      parseWorkoutText('3x\n- 20m 150bpm', context).steps,
+      context,
+    );
+    expect(kept[0].repeatBlock?.childSteps?.[0].targets).toEqual([
+      { targetType: T.HEARTRATE, targetValue: 150 },
+      foreign('Threshold'),
+    ]);
+    const replaced = keepUnwrittenTargets(
+      before,
+      parseWorkoutText('3x\n- 20m Z1', context).steps,
+      context,
+    );
+    expect(replaced[0].repeatBlock?.childSteps?.[0].targets).toEqual([
+      { targetType: T.ZONE, targetValue: 11 },
     ]);
   });
 });

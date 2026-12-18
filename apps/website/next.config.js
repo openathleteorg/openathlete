@@ -1,10 +1,19 @@
+import { fileURLToPath } from 'node:url';
+
+// The Docker image (apps/website/Dockerfile) runs the standalone server;
+// tracing from the monorepo root brings libs/shared along
+const standalone = process.env.NEXT_OUTPUT === 'standalone';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  ...(standalone && {
+    output: 'standalone',
+    outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
+  }),
   compress: true,
   // Lint and types are checked in CI: skipping them here saves build minutes
-  // on Vercel's two cores
   eslint: { ignoreDuringBuilds: true },
   typescript: { ignoreBuildErrors: true },
   // Social cards render on demand (app/og) from files read at runtime: the
@@ -38,7 +47,7 @@ const nextConfig = {
         permanent: true,
       },
       {
-        source: '/:locale(fr|es|it|pt-br|de)/ai/strava',
+        source: '/:locale(fr|es|it|pt-br|de|pl|nl)/ai/strava',
         destination: '/:locale/connect/strava',
         permanent: true,
       },

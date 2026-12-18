@@ -13,7 +13,7 @@ export function ContentEn() {
         post adds OpenAthlete, which we build, and compares the three from a
         coach's chair: what you pay as the roster grows, what your athletes
         need, and what each one does better than the others. Prices come from
-        each vendor's pricing page, checked on 3 November 2026. Dollar prices
+        each vendor's pricing page, checked on 27 November 2026. Dollar prices
         are before tax, as TrainingPeaks shows them.
       </p>
 
@@ -39,11 +39,12 @@ export function ContentEn() {
       </p>
       <p>
         <strong>OpenAthlete</strong> is free up to five athletes. Above that,
-        the Supporter plan, from {q('oaYear')} a year, removes the limit,
-        whatever the roster, and also adds AI on our keys. Watch sync is free
-        for athletes. Self-hosting is free without limits. Clubs get a free club
-        space, and athletes a coach reaches through a club don't count against
-        the five.
+        the Coach plan is {q('oaCoachYear')} a year for up to 15 athletes and
+        Coach Pro {q('oaCoachProYear')} a year with no athlete limit, both with
+        the advanced coach tools and AI on our keys. Creating a club is free up
+        to 30 athletes. Watch sync is free for athletes. Self-hosting is free
+        without limits. Club members and coaches join free; athletes a coach
+        reaches through a club don't count against the five.
       </p>
 
       <table>
@@ -66,26 +67,26 @@ export function ContentEn() {
             <td>10</td>
             <td>{coachYear('trainingpeaks', 10)}</td>
             <td>{coachYear('nolio', 10)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
           <tr>
             <td>25</td>
             <td>{coachYear('trainingpeaks', 25)}</td>
             <td>{coachYear('nolio', 25)} (Classic)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
           <tr>
             <td>30</td>
             <td>{coachYear('trainingpeaks', 30)}</td>
             <td>{coachYear('nolio', 30)} (Pro)</td>
-            <td>{q('oaYear')}</td>
+            <td>{q('oaCoachProYear')} (Coach Pro)</td>
           </tr>
         </tbody>
       </table>
       <p>
         Yearly cost for one coach, list prices: monthly billing for Nolio and
-        TrainingPeaks, the smallest yearly Supporter amount for OpenAthlete.
-        Prices checked on 3 November 2026. The TrainingPeaks column assumes the
+        TrainingPeaks, the yearly price of Coach or Coach Pro for OpenAthlete.
+        Prices checked on 27 November 2026. The TrainingPeaks column assumes the
         coach pays for every athlete's Premium; if your athletes already pay for
         their own, your bill is much lower.
       </p>
@@ -97,7 +98,7 @@ export function ContentEn() {
         and the Performance Management Chart, and if you sell plans, its
         marketplace puts them in front of buyers. The mobile apps are mature,
         and TrainingPeaks Virtual covers indoor riding. Since 22 July 2026 it
-        belongs to Garmin; what that may change is discussed in
+        belongs to Garmin; what that may change is discussed in{' '}
         <Link href="/blog/trainingpeaks-alternatives-after-garmin-acquisition">
           TrainingPeaks alternatives after the Garmin acquisition
         </Link>
@@ -119,12 +120,12 @@ export function ContentEn() {
         athlete gets a short read and a few questions, and the effort and any
         pain they report land in an injury log and on your dashboard. Through
         the MCP server, Claude or ChatGPT can read an athlete's training and
-        plan up to 60 sessions into their calendar. Clubs get a free club space
-        with no athlete limit: groups with their own coaches, a shared library,
-        weekly club sessions that athletes answer, and a session, day or week
-        copied to a whole group, adapted to each athlete's zones. The code is
-        AGPL-3.0, so a club can also run its own instance with single sign-on
-        and invite-only signups.
+        plan up to 60 sessions into their calendar. Creating a club is free up
+        to 30 athletes and members join free: groups with their own coaches, a
+        shared library, weekly club sessions that athletes answer, and a
+        session, day or week copied to a whole group, adapted to each athlete's
+        zones. The code is AGPL-3.0, so a club can also run its own instance
+        with single sign-on and invite-only signups.
       </p>
 
       <h2>What each one lacks</h2>
@@ -148,16 +149,17 @@ export function ContentEn() {
         A solo coach with twelve runners on a mix of Forerunners, a COROS Pace
         and a Suunto: TrainingPeaks costs the most here unless the athletes pay
         their own Premium. Nolio Classic and OpenAthlete both do the job; the
-        difference is {coachYear('nolio', 12)} against {q('oaYear')} a year, AI
-        on one side and more mature mobile apps on the other.
+        difference is {coachYear('nolio', 12)} against {q('oaCoachYear')} a
+        year, AI on one side and more mature mobile apps on the other.
       </p>
       <p>
         A club with three coaches and sixty members: if they want a federation
         partner and an exercise video library, Nolio's club plans fit best. If
-        not, OpenAthlete's club space does the job for free, with groups, a
-        shared library and Tuesday's track session already in every member's
-        calendar. A self-hosted instance is an option if someone in the club is
-        happy to run a server.
+        not, an OpenAthlete club does the job, free up to 30 athletes then{' '}
+        {q('oaClubYear')} a year for the whole club, with groups, a shared
+        library and Tuesday's track session already in every member's calendar.
+        A self-hosted instance is an option if someone in the club is happy to
+        run a server.
       </p>
       <p>
         A coach who sells plans to athletes they never speak to: stay on
@@ -169,6 +171,19 @@ export function ContentEn() {
         <Link href="/compare/trainingpeaks">OpenAthlete vs TrainingPeaks</Link>{' '}
         pages, and what OpenAthlete offers coaches on the{' '}
         <Link href="/coaches">coaches page</Link>.
+      </p>
+      <p>
+        Leaving TrainingPeaks? Its export brings your planned workouts, comments
+        and metrics into OpenAthlete, for free:{' '}
+        <Link href="/switch/trainingpeaks">
+          how to switch from TrainingPeaks
+        </Link>
+        .
+      </p>
+      <p>
+        Coming from Nolio or Final Surge? What exports from them, and what does
+        not: <Link href="/switch/nolio">leaving Nolio</Link> and{' '}
+        <Link href="/switch/final-surge">leaving Final Surge</Link>.
       </p>
     </div>
   );

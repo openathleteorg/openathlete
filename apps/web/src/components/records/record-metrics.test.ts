@@ -109,6 +109,18 @@ describe('records curves', () => {
     expect(speed.title(SPORT_TYPE.ROWING)).toBe('pace');
   });
 
+  it('writes climbing speed in feet per hour for imperial users', () => {
+    const climbing = metric(RECORD_TYPE.VERTICAL_SPEED);
+    expect(climbing.format(1000, SPORT_TYPE.RUNNING)).toBe('1000');
+    expect(climbing.unit(SPORT_TYPE.RUNNING)).toBe(
+      'statistics_metres_per_hour',
+    );
+    expect(climbing.format(1000, SPORT_TYPE.RUNNING, 'IMPERIAL')).toBe('3281');
+    expect(climbing.unit(SPORT_TYPE.RUNNING, 'IMPERIAL')).toBe(
+      'statistics_feet_per_hour',
+    );
+  });
+
   it('labels the axes', () => {
     expect(formatRecordDistance(400)).toBe('400 m');
     expect(formatRecordDistance(1500)).toBe('1.5 km');

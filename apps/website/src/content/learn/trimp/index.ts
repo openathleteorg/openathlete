@@ -4,6 +4,8 @@ import { ContentEn } from './en';
 import { ContentEs } from './es';
 import { ContentFr } from './fr';
 import { ContentIt } from './it';
+import { ContentNl } from './nl';
+import { ContentPl } from './pl';
 import { ContentPtBr } from './pt-br';
 
 export const trimp: LearnTerm = {
@@ -16,23 +18,29 @@ export const trimp: LearnTerm = {
     it: 'TRIMP',
     'pt-br': 'TRIMP',
     de: 'TRIMP',
+    pl: 'TRIMP',
+    nl: 'TRIMP',
   },
   title: {
-    en: 'TRIMP: definition, formula, example',
-    fr: 'Qu’est-ce que le TRIMP ? Définition, formule, exemple',
-    es: '¿Qué es el TRIMP? Definición, fórmula y ejemplo',
-    it: 'Cos’è il TRIMP? Definizione, formula, esempio',
-    'pt-br': 'O que é TRIMP? Definição, fórmula e exemplo',
-    de: 'Was ist TRIMP? Definition, Formel, Beispiel',
+    en: 'TRIMP formula and worked example (Banister)',
+    fr: 'Formule du TRIMP : Banister et exemple calculé',
+    es: 'Fórmula del TRIMP: Banister y ejemplo resuelto',
+    it: 'Formula del TRIMP: Banister ed esempio svolto',
+    'pt-br': 'Fórmula do TRIMP: Banister e exemplo calculado',
+    de: 'TRIMP-Formel: Banister mit Rechenbeispiel',
+    pl: 'Wzór na TRIMP: Banister i przykład obliczeń',
+    nl: 'TRIMP-formule: Banister met rekenvoorbeeld',
   },
   description: {
-    en: 'TRIMP (training impulse) puts one number on a session from duration and heart rate. Banister’s formula, the 0.64/1.92 coefficients and a worked example.',
-    fr: 'Le TRIMP (training impulse) chiffre une séance à partir de sa durée et de la fréquence cardiaque. Formule de Banister, coefficients et exemple calculé.',
-    es: 'El TRIMP (training impulse) resume una sesión en un número a partir de la duración y el pulso. Fórmula de Banister, coeficientes y ejemplo resuelto.',
-    it: 'Il TRIMP (training impulse) riassume una seduta in un numero partendo da durata e frequenza cardiaca. Formula di Banister, coefficienti ed esempio.',
+    en: 'TRIMP in one number per session: Banister’s formula with the 0.64/1.92 and 0.86/1.67 coefficients, a worked example, and how OpenAthlete computes it from your heart rate.',
+    fr: 'Le TRIMP en un chiffre par séance : formule de Banister avec les coefficients 0,64/1,92 et 0,86/1,67, un exemple calculé et comment OpenAthlete le calcule depuis votre cardio.',
+    es: 'El TRIMP en un número por sesión: fórmula de Banister con los coeficientes 0,64/1,92 y 0,86/1,67, un ejemplo resuelto y cómo lo calcula OpenAthlete con tu pulso.',
+    it: 'Il TRIMP in un numero per seduta: formula di Banister con i coefficienti 0,64/1,92 e 0,86/1,67, un esempio svolto e come lo calcola OpenAthlete dalla tua frequenza cardiaca.',
     'pt-br':
-      'O TRIMP (training impulse) resume uma sessão em um número a partir da duração e da frequência cardíaca. Fórmula de Banister, coeficientes e exemplo.',
-    de: 'Der TRIMP (Trainingsimpuls) fasst eine Einheit aus Dauer und Herzfrequenz in einer Zahl zusammen. Banisters Formel, Koeffizienten und ein Rechenbeispiel.',
+      'O TRIMP em um número por sessão: fórmula de Banister com os coeficientes 0,64/1,92 e 0,86/1,67, um exemplo calculado e como o OpenAthlete o calcula pela sua frequência cardíaca.',
+    de: 'Der TRIMP als eine Zahl pro Einheit: Banisters Formel mit den Koeffizienten 0,64/1,92 und 0,86/1,67, ein durchgerechnetes Beispiel und wie OpenAthlete ihn aus deiner Herzfrequenz berechnet.',
+    pl: 'TRIMP jako jedna liczba na trening: wzór Banistera ze współczynnikami 0,64/1,92 i 0,86/1,67, przykład z obliczeniami i to, jak OpenAthlete liczy go z Twojego tętna.',
+    nl: 'TRIMP als één getal per training: de formule van Banister met de coëfficiënten 0,64/1,92 en 0,86/1,67, een rekenvoorbeeld en hoe OpenAthlete het uit je hartslag berekent.',
   },
   definition: {
     en: 'TRIMP (training impulse) is a training load score that multiplies the duration of a session by its heart rate intensity, weighted exponentially so that hard minutes count more than easy ones.',
@@ -42,6 +50,8 @@ export const trimp: LearnTerm = {
     'pt-br':
       'O TRIMP (training impulse) é uma pontuação de carga de treino que multiplica a duração de uma sessão pela intensidade cardíaca, com peso exponencial para que os minutos fortes contem mais que os leves.',
     de: 'Der TRIMP (training impulse, Trainingsimpuls) ist ein Wert für die Trainingsbelastung, der die Dauer einer Einheit mit ihrer Herzfrequenzintensität multipliziert, exponentiell gewichtet, sodass harte Minuten mehr zählen als lockere.',
+    pl: 'TRIMP (training impulse, impuls treningowy) to wskaźnik obciążenia treningowego, który mnoży czas trwania treningu przez jego intensywność mierzoną tętnem, z wagą wykładniczą, tak by ciężkie minuty liczyły się bardziej niż łatwe.',
+    nl: 'TRIMP (training impulse, trainingsimpuls) is een score voor trainingsbelasting die de duur van een training vermenigvuldigt met de hartslagintensiteit, exponentieel gewogen zodat zware minuten zwaarder tellen dan rustige.',
   },
   aliases: {
     en: ['Training impulse', 'Banister TRIMP'],
@@ -50,6 +60,8 @@ export const trimp: LearnTerm = {
     it: ['Training impulse', 'Impulso di allenamento', 'TRIMP di Banister'],
     'pt-br': ['Training impulse', 'Impulso de treino', 'TRIMP de Banister'],
     de: ['Training impulse', 'Trainingsimpuls', 'Banister-TRIMP'],
+    pl: ['Training impulse', 'Impuls treningowy', 'TRIMP Banistera'],
+    nl: ['Training impulse', 'Trainingsimpuls', 'TRIMP van Banister'],
   },
   faq: {
     en: [
@@ -158,6 +170,42 @@ export const trimp: LearnTerm = {
           'Nein: Der TRIMP braucht die Herzfrequenz sowie deinen Ruhepuls und deine HFmax. Ohne sie nutzt du die Session-RPE (Anstrengung von 0 bis 10 multipliziert mit den Minuten), die dasselbe aus einem anderen Blickwinkel misst.',
       },
     ],
+    pl: [
+      {
+        question: 'Jaki wynik TRIMP jest dobry?',
+        answer:
+          'Sam w sobie żaden wynik nie jest dobry ani zły. Spokojna godzina zwykle daje od 60 do 90, ciężki trening interwałowy albo długie wybieganie wyraźnie ponad 100. Liczy się to, jak zmienia się Twoja suma tygodniowa i kondycja (CTL) w porównaniu z Twoją własną historią.',
+      },
+      {
+        question:
+          'Dlaczego kobiety i mężczyźni mają różne współczynniki TRIMP?',
+        answer:
+          'Banister dopasował wagę do tego, jak mleczan we krwi rośnie wraz z tętnem, a średnia krzywa różniła się między badanymi mężczyznami i kobietami: 0,64 i 1,92 dla mężczyzn, 0,86 i 1,67 dla kobiet. To średnie grupowe, a nie wartości dla konkretnego zawodnika.',
+      },
+      {
+        question: 'Czy da się policzyć TRIMP bez pulsometru?',
+        answer:
+          'Nie: TRIMP wymaga tętna, a do tego Twojego tętna spoczynkowego i maksymalnego. Bez nich użyj session RPE (wysiłek od 0 do 10 pomnożony przez minuty), które mierzy to samo z innej perspektywy.',
+      },
+    ],
+    nl: [
+      {
+        question: 'Wat is een goede TRIMP-score?',
+        answer:
+          'Op zichzelf is geen enkele score goed of slecht. Een rustig uur komt meestal uit tussen 60 en 90, een harde intervaltraining of een lange duurloop ruim boven 100. Waar het om gaat, is hoe je weektotaal en je fitheid (CTL) zich ontwikkelen ten opzichte van je eigen geschiedenis.',
+      },
+      {
+        question:
+          'Waarom hebben mannen en vrouwen verschillende TRIMP-coëfficiënten?',
+        answer:
+          'Banister stemde de weging af op hoe het bloedlactaat stijgt met de hartslag, en de gemiddelde curve verschilde tussen de gemeten mannen en vrouwen: 0,64 en 1,92 voor mannen, 0,86 en 1,67 voor vrouwen. Het zijn groepsgemiddelden, geen waarden voor één individuele sporter.',
+      },
+      {
+        question: 'Kun je TRIMP berekenen zonder hartslagmeter?',
+        answer:
+          'Nee: TRIMP heeft hartslag nodig, plus je rusthartslag en maximale hartslag. Zonder die gegevens gebruik je session RPE (inspanning van 0 tot 10 maal de minuten), dat hetzelfde meet vanuit een andere hoek.',
+      },
+    ],
   },
   related: ['ctl-atl-tsb', 'session-rpe', 'aerobic-decoupling', 'hrv'],
   links: [
@@ -190,5 +238,7 @@ export const trimp: LearnTerm = {
     it: ContentIt,
     'pt-br': ContentPtBr,
     de: ContentDe,
+    pl: ContentPl,
+    nl: ContentNl,
   },
 };

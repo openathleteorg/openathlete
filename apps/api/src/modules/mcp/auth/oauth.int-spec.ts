@@ -194,6 +194,28 @@ describe('MCP OAuth (PostgreSQL)', () => {
     expect(scope.code).toBe('invalid_scope');
   });
 
+  it('accepts a registered loopback redirect URI on any port', async () => {
+    const client = await register({
+      redirect_uris: ['http://127.0.0.1/callback'],
+    });
+    const request = {
+      response_type: 'code',
+      client_id: client.client_id,
+      redirect_uri: 'http://127.0.0.1:60355/callback',
+      code_challenge: pkceChallenge('v'.repeat(43)),
+      code_challenge_method: 'S256',
+    };
+    await expect(oauth.validate(request)).resolves.toMatchObject({
+      redirectUri: 'http://127.0.0.1:60355/callback',
+    });
+
+    const otherPath = await oauth
+      .validate({ ...request, redirect_uri: 'http://127.0.0.1:60355/other' })
+      .catch((e) => e);
+    expect(otherPath).toBeInstanceOf(AuthorizeError);
+    expect(otherPath.redirectUri).toBeNull();
+  });
+
   it('issues tokens for a code once, bound to its verifier', async () => {
     const client = await register();
     const { redirect, exchange } = await connect(client.client_id);

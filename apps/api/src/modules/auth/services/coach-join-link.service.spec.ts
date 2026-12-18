@@ -15,6 +15,15 @@ import {
   CoachJoinLinkService,
   coachDisplayName,
 } from './coach-join-link.service';
+import { holdForCoach } from './coach-waiting';
+
+jest.mock('./coach-waiting', () => ({
+  // True: the coach is yet to be told of this athlete
+  holdForCoach: jest.fn(async () => true),
+  settleWaiting: jest.fn(),
+  athleteWaitingEmail: jest.fn(),
+  athleteJoinedEmail: jest.fn(),
+}));
 
 const COACH = { userId: 7, firstName: 'Ana', lastName: 'lopez' };
 const ATHLETE_USER_ID = 20;
@@ -32,6 +41,7 @@ function setup({
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({}),
     },
+    athleteInvitation: { deleteMany: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
     user: {
@@ -41,7 +51,10 @@ function setup({
       update: jest.fn().mockResolvedValue({}),
     },
     athlete: {
-      findUnique: jest.fn().mockResolvedValue({ athleteId: ATHLETE_ID }),
+      findUnique: jest.fn().mockResolvedValue({
+        athleteId: ATHLETE_ID,
+        user: { email: 'runner@example.com' },
+      }),
     },
     coachAthlete: {
       findFirst: jest
@@ -51,7 +64,7 @@ function setup({
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
   };
   const featureAccess = {
-    checkAthleteLimit: jest.fn().mockResolvedValue(canAdd),
+    hasRoomForAthlete: jest.fn().mockResolvedValue(canAdd),
   };
   const analytics = {
     capture: jest.fn(),
@@ -167,7 +180,11 @@ describe('CoachJoinLinkService', () => {
       });
       expect(tx.$executeRaw).toHaveBeenCalled();
       expect(tx.coachAthlete.create).toHaveBeenCalledWith({
-        data: { userId: COACH.userId, athleteId: ATHLETE_ID },
+        data: {
+          userId: COACH.userId,
+          athleteId: ATHLETE_ID,
+          origin: 'JOIN_LINK',
+        },
       });
       expect(analytics.capture).toHaveBeenCalledWith(
         COACH.userId,
@@ -191,7 +208,7 @@ describe('CoachJoinLinkService', () => {
         alreadyLinked: true,
       });
       expect(prisma.$transaction).not.toHaveBeenCalled();
-      expect(featureAccess.checkAthleteLimit).not.toHaveBeenCalled();
+      expect(featureAccess.hasRoomForAthlete).not.toHaveBeenCalled();
       expect(analytics.capture).not.toHaveBeenCalled();
     });
 
@@ -220,12 +237,24 @@ describe('CoachJoinLinkService', () => {
       );
     });
 
-    it("respects the coach's athlete limit", async () => {
-      const { service, tx } = setup({ canAdd: false });
-      await expect(service.accept(ATHLETE_USER_ID, 'tok')).rejects.toThrow(
-        'Coach has reached the maximum number of athletes for their subscription plan',
+    it('keeps the athlete waiting when the coach has no room left', async () => {
+      const { service, tx, analytics } = setup({ canAdd: false });
+      await expect(service.accept(ATHLETE_USER_ID, 'tok')).resolves.toEqual({
+        coachName: 'Ana L.',
+        alreadyLinked: false,
+        waiting: true,
+      });
+      expect(holdForCoach).toHaveBeenCalledWith(
+        tx,
+        COACH.userId,
+        ATHLETE_USER_ID,
       );
       expect(tx.coachAthlete.create).not.toHaveBeenCalled();
+      expect(analytics.capture).toHaveBeenCalledWith(
+        COACH.userId,
+        'athlete_waiting_for_room',
+        { invited_by: 'join_link' },
+      );
     });
   });
 });

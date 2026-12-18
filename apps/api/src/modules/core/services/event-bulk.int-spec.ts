@@ -195,4 +195,29 @@ describe('copying and moving planned events (PostgreSQL)', () => {
       expect(training.messageThreadId).toBeNull();
     }
   });
+
+  it('copies a workout naming a zone the athlete has yet to create', async () => {
+    // Step 3301 of the training's workout
+    await prisma.workoutStepTarget.create({
+      data: {
+        stepId: 3301,
+        targetType: 'ZONE',
+        zoneReference: { type: 'HEARTRATE', name: 'Nowhere' },
+      },
+    });
+
+    const copies = await bulk.duplicate(athlete, {
+      eventIds: [NOTE_ID, TRAINING_ID],
+      offsetDays: 7,
+    });
+
+    expect(copies).toHaveLength(2);
+    expect(
+      await prisma.workoutStepTarget.count({
+        where: {
+          zoneReference: { equals: { type: 'HEARTRATE', name: 'Nowhere' } },
+        },
+      }),
+    ).toBe(2);
+  });
 });

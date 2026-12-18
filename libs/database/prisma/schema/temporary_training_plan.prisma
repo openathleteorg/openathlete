@@ -14,15 +14,14 @@ model TemporaryTrainingPlan {
 
   // fields
   /// JSON structured plan data (TrainingPlan + Cycles + TrainingWeeks + Events)
-  planData Json
+  planData   Json
   /// When the plan was created
-  createdAt DateTime @default(now()) @map("created_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
   /// When the plan expires (7 days after creation)
-  expiresAt DateTime @map("expires_at")
+  expiresAt  DateTime  @map("expires_at")
   /// When the plan was imported (null if not yet imported)
   importedAt DateTime? @map("imported_at")
 
   @@index([expiresAt])
   @@map("temporary_training_plan")
 }
-

@@ -4,6 +4,8 @@ import {
   getApiBaseUrl,
   getDefaultApiBaseUrl,
   purchaseChannel,
+  setPlayStoreEnabled,
+  storeChannel,
 } from './capacitor';
 
 const platform = vi.hoisted(() => ({ name: 'web' }));
@@ -73,11 +75,14 @@ describe('getApiBaseUrl', () => {
 describe('purchaseChannel', () => {
   afterEach(() => {
     platform.name = 'web';
+    setPlayStoreEnabled(false);
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it('sells through Stripe on the web', () => {
     expect(purchaseChannel()).toBe('stripe');
+    expect(storeChannel()).toBeNull();
   });
 
   it('sells through the App Store in the iOS app, whatever the build flag', () => {
@@ -86,9 +91,48 @@ describe('purchaseChannel', () => {
     expect(purchaseChannel()).toBe('app-store');
   });
 
-  it('sells nothing in the Android app', () => {
+  it('sells nothing in the Android app until the instance takes Google Play purchases', () => {
     platform.name = 'android';
     expect(purchaseChannel()).toBeNull();
+    expect(storeChannel()).toBeNull();
+  });
+
+  it('sells through Google Play in the Android app once the instance says it can', () => {
+    platform.name = 'android';
+    setPlayStoreEnabled(true);
+    expect(purchaseChannel()).toBe('play-store');
+    expect(storeChannel()).toBe('play-store');
+
+    // The instance stopped taking them: back to selling nothing
+    setPlayStoreEnabled(false);
+    expect(purchaseChannel()).toBeNull();
+  });
+
+  it('sells nothing in an Android build with payments turned off', () => {
+    platform.name = 'android';
+    setPlayStoreEnabled(true);
+    vi.stubEnv('VITE_DISABLE_PAYMENTS', 'true');
+    expect(purchaseChannel()).toBeNull();
+  });
+
+  it('remembers what the instance said for the next launch', () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    });
+
+    setPlayStoreEnabled(true);
+    expect(stored.get('play_store_enabled')).toBe('true');
+    setPlayStoreEnabled(false);
+    expect(stored.get('play_store_enabled')).toBe('false');
+  });
+
+  it('is a store on iOS, and the web never becomes one', () => {
+    setPlayStoreEnabled(true);
+    expect(purchaseChannel()).toBe('stripe');
+    platform.name = 'ios';
+    expect(storeChannel()).toBe('app-store');
   });
 
   it('sells nothing in a web build with payments turned off', () => {

@@ -20,7 +20,7 @@ import {
   MoreVertical,
   Trash,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { EventTemplate, EventTemplateFolder } from '@openathlete/shared';
@@ -42,6 +42,7 @@ import {
 } from './dnd-types';
 import { DraggableTemplate } from './draggable-template';
 import { FolderDialog } from './folder-dialog';
+import { FolderExpansion } from './folder-expansion';
 
 type Props = {
   folder: EventTemplateFolder;
@@ -60,6 +61,8 @@ type Props = {
   activeId?: string | null;
   allFolders: EventTemplateFolder[];
   showUseButton?: boolean;
+  /** Shared open state, for a library that opens or closes every folder */
+  expansion?: FolderExpansion;
 };
 
 export function DroppableFolder({
@@ -76,8 +79,18 @@ export function DroppableFolder({
   activeId,
   allFolders,
   showUseButton = true,
+  expansion,
 }: Props) {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const folderId = folder.eventTemplateFolderId;
+  const [ownExpanded, setOwnExpanded] = useState(true);
+  const isExpanded = expansion ? expansion.isExpanded(folderId) : ownExpanded;
+  const setIsExpanded = useCallback(
+    (expanded: boolean) =>
+      expansion
+        ? expansion.setExpanded(folderId, expanded)
+        : setOwnExpanded(expanded),
+    [expansion, folderId],
+  );
   const [renameFolderDialogOpen, setRenameFolderDialogOpen] = useState(false);
   const [deleteFolderDialogOpen, setDeleteFolderDialogOpen] = useState(false);
   const deleteFolderMutation = useDeleteFolderMutation();
@@ -121,7 +134,7 @@ export function DroppableFolder({
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [isOverContent, isOverEmpty, isExpanded]);
+  }, [isOverContent, isOverEmpty, isExpanded, setIsExpanded]);
 
   const handleDeleteFolder = () => {
     deleteFolderMutation.mutate(folder.eventTemplateFolderId, {
@@ -206,6 +219,9 @@ export function DroppableFolder({
           size="icon"
           className="h-7 w-7 flex-shrink-0"
           onClick={() => setIsExpanded(!isExpanded)}
+          aria-expanded={isExpanded}
+          aria-label={folder.name}
+          data-folder-toggle
         >
           {isExpanded ? (
             <ChevronDown className="h-4 w-4" />
@@ -226,7 +242,9 @@ export function DroppableFolder({
           />
         )}
 
-        <span className="font-medium flex-1 truncate">{folder.name}</span>
+        <span className="font-medium flex-1 truncate" title={folder.name}>
+          {folder.name}
+        </span>
 
         {!readOnly && (
           <DropdownMenu>
@@ -282,6 +300,7 @@ export function DroppableFolder({
                 activeId={activeId}
                 allFolders={allFolders}
                 showUseButton={showUseButton}
+                expansion={expansion}
               />
             ))}
 

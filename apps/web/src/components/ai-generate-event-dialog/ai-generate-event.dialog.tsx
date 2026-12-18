@@ -1,6 +1,10 @@
 import { useGenerateEventMutation } from '@/api/agent';
 import { m } from '@/paraglide/messages';
-import { aiErrorMessage } from '@/utils/ai-errors';
+import {
+  aiErrorAnalytics,
+  aiErrorDetail,
+  aiErrorMessage,
+} from '@/utils/ai-errors';
 import {
   AnalyticsEvent,
   analyticsErrorCodeFromUnknown,
@@ -105,9 +109,12 @@ export function AIGenerateEventDialog({
         mode: 'create',
         source: analyticsSource,
         error_code: analyticsErrorCodeFromUnknown(err),
+        ...aiErrorAnalytics(err),
         ...(durationMs !== undefined ? { duration_ms: durationMs } : {}),
       });
-      toast.error(aiErrorMessage(err) ?? m.failed_to_generate_event());
+      toast.error(aiErrorMessage(err) ?? m.failed_to_generate_event(), {
+        description: aiErrorDetail(err),
+      });
     }
   });
 

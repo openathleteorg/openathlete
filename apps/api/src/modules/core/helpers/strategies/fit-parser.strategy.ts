@@ -98,7 +98,16 @@ function fillSensorGaps(
   for (let k = 1; k < known.length; k++) {
     const a = known[k - 1];
     const b = known[k];
-    if (b - a < 2 || !bridgeable(a, b)) continue;
+    if (b - a < 2) continue;
+    if (!bridgeable(a, b)) {
+      // Across a pause, Garmin writes the first record after resuming
+      // without power or cadence: it takes its nearest neighbour's value
+      for (let i = a + 1; i < b; i++) {
+        if (bridgeable(i, b)) filled[i] = values[b];
+        else if (bridgeable(a, i)) filled[i] = values[a];
+      }
+      continue;
+    }
     const span = time[b] - time[a];
     for (let i = a + 1; i < b; i++) {
       const share = span > 0 ? (time[i] - time[a]) / span : 0;
@@ -204,6 +213,7 @@ export class FitParserStrategy implements ActivityParser {
     let cumulativeDistance = 0;
     let hasDistance = false;
 
+    let latestTimestamp = -Infinity;
     for (const record of records) {
       const timestamp =
         record.timestamp instanceof Date
@@ -211,6 +221,10 @@ export class FitParserStrategy implements ActivityParser {
           : typeof record.timestamp === 'number'
             ? record.timestamp * 1000
             : null;
+      // Some watches write a few records again after a lap, a second or
+      // thirty back: the copy is dropped so that time never goes backwards
+      if (timestamp !== null && timestamp < latestTimestamp) continue;
+      if (timestamp !== null) latestTimestamp = timestamp;
 
       const lat =
         typeof record.positionLat === 'number' ? record.positionLat : null;

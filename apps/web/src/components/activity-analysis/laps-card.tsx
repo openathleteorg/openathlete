@@ -1,12 +1,13 @@
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { getStepTypeLabel } from '@/utils/workout/formatters';
-import { useMemo, useState } from 'react';
+import { Square, SquareCheck } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 import {
   ActivityEvent,
   WORKOUT_STEP_TYPE,
-  formatDistance,
   formatDuration,
   formatSpeed,
   formatSpeedUnit,
@@ -22,6 +23,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -32,10 +34,11 @@ import {
   LapSource,
   ResolvedTarget,
   availableLapSources,
+  lapAverages,
   lapRows,
 } from './laps';
 import { stepComplianceDot, stepComplianceLabel } from './laps-options';
-import { indexRange, xSeries } from './stream-range';
+import { RangeStats, indexRange, xSeries } from './stream-range';
 
 interface P {
   event: ActivityEvent;
@@ -47,12 +50,24 @@ interface P {
  * watch's laps, or even splits. A row selects its part on the charts.
  */
 export function LapsCard({ event, options }: P) {
+  const units = useUnits();
   const config = getSportConfig(event.sport);
-  const { domain, setDomain, xAxis } = useActivityDetailsSelection();
+  const speedUnit = units.speedUnit(config.speedUnit);
+  const { domain, setDomain, fullDomain, xAxis } =
+    useActivityDetailsSelection();
   const sources = useMemo(() => availableLapSources(options), [options]);
   const [chosen, setChosen] = useState<LapSource>();
   const source = chosen && sources.includes(chosen) ? chosen : sources[0];
   const [workOnly, setWorkOnly] = useState(false);
+  // A single lap follows the shared chart selection. Keep disjoint laps
+  // (and device laps with no chart) here instead of spanning the recoveries.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (domain) setPicked(new Set());
+  }, [domain]);
+  useEffect(() => {
+    setPicked(new Set());
+  }, [event.eventId, source, workOnly]);
 
   const allRows = useMemo(
     () => (source ? lapRows(source, options) : []),
@@ -78,15 +93,15 @@ export function LapsCard({ event, options }: P) {
   };
 
   const speed = (value: number) =>
-    `${formatSpeed(value, config.speedUnit)} ${formatSpeedUnit(config.speedUnit)}`;
+    `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
   const formatTarget = ({ metric, min, max }: ResolvedTarget) => {
     const one = (value: number) => {
-      if (metric === 'speed') return formatSpeed(value, config.speedUnit);
+      if (metric === 'speed') return formatSpeed(value, speedUnit);
       return `${Math.round(value)}`;
     };
     const unit =
       metric === 'speed'
-        ? formatSpeedUnit(config.speedUnit)
+        ? formatSpeedUnit(speedUnit)
         : metric === 'heartrate'
           ? m.bpm()
           : metric === 'power'
@@ -106,7 +121,7 @@ export function LapsCard({ event, options }: P) {
   const formatActual = (row: LapRow) => {
     if (!row.target || row.actual === undefined) return null;
     if (row.target.metric === 'speed')
-      return formatSpeed(row.actual, config.speedUnit);
+      return formatSpeed(row.actual, speedUnit);
     return `${Math.round(row.actual)}`;
   };
 
@@ -119,29 +134,38 @@ export function LapsCard({ event, options }: P) {
     return m.activity_laps_source_splits({
       distance:
         meters >= 1000
-          ? `${meters / 1000} ${m.kilometers()}`
+          ? `${Number(units.distanceValue(meters).toFixed(2))} ${units.distanceLabel}`
           : `${meters} ${m.meters()}`,
     });
   };
 
   const series = xSeries(options.stream, xAxis);
-  const select = (row: LapRow) => {
+  const rowDomain = (row: LapRow): [number, number] | undefined => {
     const time = options.stream?.time;
     const range = time && indexRange(time, [row.startTime, row.endTime]);
-    if (!range || !series) return;
-    setDomain([series[range[0]], series[range[1]]]);
+    if (!fullDomain || !range || !series) return;
+    const from = series[range[0]];
+    const to = series[range[1]];
+    if (to > from) return [from, to];
   };
-  const isSelected = (row: LapRow) => {
-    const time = options.stream?.time;
-    const range = time && indexRange(time, [row.startTime, row.endTime]);
-    return (
-      !!domain &&
-      !!range &&
-      !!series &&
-      domain[0] === series[range[0]] &&
-      domain[1] === series[range[1]]
+  const selected = rows.filter((row) => {
+    if (!domain) return picked.has(row.key);
+    const range = rowDomain(row);
+    return range && range[0] === domain[0] && range[1] === domain[1];
+  });
+  const selectedKeys = new Set(selected.map((row) => row.key));
+  const averages = lapAverages(selected, speedUnit);
+  const select = (next: LapRow[]) => {
+    const range = next.length === 1 ? rowDomain(next[0]) : undefined;
+    setDomain(range);
+    setPicked(new Set(range ? [] : next.map((row) => row.key)));
+  };
+  const toggle = (row: LapRow) =>
+    select(
+      selectedKeys.has(row.key)
+        ? selected.filter((item) => item.key !== row.key)
+        : [...selected, row],
     );
-  };
 
   const rowLabel = (row: LapRow, position: number) => {
     if (!row.planned) return `${position}`;
@@ -153,11 +177,68 @@ export function LapsCard({ event, options }: P) {
       : name;
   };
 
+  const statsCells = (stats: Partial<RangeStats>, grade?: number) => (
+    <>
+      <TableCell className="text-right">
+        {stats.durationSec === undefined
+          ? '–'
+          : formatDuration(Math.round(stats.durationSec))}
+      </TableCell>
+      {columns.distance && (
+        <TableCell className="text-right">
+          {stats.distanceM !== undefined
+            ? `${units.formatDist(stats.distanceM)} ${units.distanceLabel}`
+            : '–'}
+        </TableCell>
+      )}
+      {columns.speed && (
+        <TableCell className="text-right">
+          {stats.averageSpeed !== undefined ? speed(stats.averageSpeed) : '–'}
+        </TableCell>
+      )}
+      {columns.heartrate && (
+        <TableCell className="text-right">
+          {stats.averageHeartrate !== undefined
+            ? Math.round(stats.averageHeartrate)
+            : '–'}
+        </TableCell>
+      )}
+      {columns.power && (
+        <TableCell className="text-right">
+          {stats.averagePower !== undefined
+            ? Math.round(stats.averagePower)
+            : '–'}
+        </TableCell>
+      )}
+      {columns.cadence && (
+        <TableCell className="text-right">
+          {stats.averageCadence !== undefined
+            ? Math.round(stats.averageCadence * options.cadenceFactor)
+            : '–'}
+        </TableCell>
+      )}
+      {columns.elevation && (
+        <TableCell className="text-right">
+          {stats.elevationGainM !== undefined
+            ? `${units.elevation(stats.elevationGainM)} ${units.elevationLabel}`
+            : '–'}
+        </TableCell>
+      )}
+      {columns.climb && (
+        <TableCell className="text-right">
+          {grade === undefined
+            ? '–'
+            : `${(grade * 100).toFixed(1)}${m.percent_symbol()}`}
+        </TableCell>
+      )}
+    </>
+  );
+
   return (
     <Card className="col-span-2" data-laps-card={source}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle>{m.activity_laps_title()}</CardTitle>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3">
           {source === 'plan' && (
             <div className="flex items-center gap-2">
               <Switch
@@ -171,10 +252,12 @@ export function LapsCard({ event, options }: P) {
             </div>
           )}
           {sources.length > 1 && (
+            // Five ways to cut an activity are wider than a phone: they
+            // scroll among themselves rather than widen the page
             <div
               role="group"
               aria-label={m.activity_laps_source()}
-              className="flex rounded-md border p-0.5"
+              className="scrollbar-hide flex max-w-full overflow-x-auto rounded-md border p-0.5"
             >
               {sources.map((value) => (
                 <Button
@@ -193,6 +276,24 @@ export function LapsCard({ event, options }: P) {
         </div>
       </CardHeader>
       <CardContent className="p-0">
+        <div className="flex min-h-11 items-center justify-between gap-2 px-4 text-xs">
+          <span role="status" className="text-muted-foreground">
+            {selected.length
+              ? m.activity_laps_selected({ count: selected.length })
+              : m.activity_laps_hint()}
+          </span>
+          {selected.length > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-11 text-xs md:h-8"
+              onClick={() => select([])}
+            >
+              {m.activity_laps_clear()}
+            </Button>
+          )}
+        </div>
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -243,85 +344,43 @@ export function LapsCard({ event, options }: P) {
                 <TableRow
                   key={row.key}
                   data-lap-row={row.key}
-                  data-state={isSelected(row) ? 'selected' : undefined}
+                  data-state={
+                    selectedKeys.has(row.key) ? 'selected' : undefined
+                  }
                   className={cn(
-                    'cursor-pointer tabular-nums',
+                    'cursor-pointer tabular-nums data-[state=selected]:bg-primary/10',
                     !row.active && 'text-muted-foreground',
                   )}
-                  onClick={() => select(row)}
+                  onClick={() => toggle(row)}
                 >
-                  <TableCell className="whitespace-nowrap">
+                  <TableCell className="whitespace-nowrap py-0">
                     <button
                       type="button"
-                      className="text-left font-medium hover:underline"
+                      className="flex min-h-11 min-w-11 items-center gap-2 text-left font-medium hover:underline md:min-h-9"
+                      aria-pressed={selectedKeys.has(row.key)}
                       aria-label={`${rowLabel(row, i + 1)} · ${m.activity_laps_select()}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        select(row);
-                      }}
                     >
+                      {selectedKeys.has(row.key) ? (
+                        <SquareCheck
+                          className="size-4 text-primary"
+                          aria-hidden
+                        />
+                      ) : (
+                        <Square
+                          className="size-4 text-muted-foreground"
+                          aria-hidden
+                        />
+                      )}
                       {rowLabel(row, i + 1)}
                     </button>
                   </TableCell>
-                  <TableCell className="text-right">
-                    {formatDuration(row.stats.durationSec)}
-                  </TableCell>
-                  {columns.distance && (
-                    <TableCell className="text-right">
-                      {row.stats.distanceM !== undefined
-                        ? `${formatDistance(row.stats.distanceM)} ${m.kilometers()}`
-                        : '–'}
-                    </TableCell>
-                  )}
-                  {columns.speed && (
-                    <TableCell className="text-right">
-                      {row.stats.averageSpeed !== undefined
-                        ? speed(row.stats.averageSpeed)
-                        : '–'}
-                    </TableCell>
-                  )}
-                  {columns.heartrate && (
-                    <TableCell className="text-right">
-                      {row.stats.averageHeartrate !== undefined
-                        ? Math.round(row.stats.averageHeartrate)
-                        : '–'}
-                    </TableCell>
-                  )}
-                  {columns.power && (
-                    <TableCell className="text-right">
-                      {row.stats.averagePower !== undefined
-                        ? Math.round(row.stats.averagePower)
-                        : '–'}
-                    </TableCell>
-                  )}
-                  {columns.cadence && (
-                    <TableCell className="text-right">
-                      {row.stats.averageCadence !== undefined
-                        ? Math.round(
-                            row.stats.averageCadence * options.cadenceFactor,
-                          )
-                        : '–'}
-                    </TableCell>
-                  )}
-                  {columns.elevation && (
-                    <TableCell className="text-right">
-                      {row.stats.elevationGainM !== undefined
-                        ? Math.round(row.stats.elevationGainM)
-                        : '–'}
-                    </TableCell>
-                  )}
+                  {statsCells(row.stats, row.climb?.grade)}
                   {columns.climb && row.climb && (
-                    <>
-                      <TableCell className="text-right">
-                        {(row.climb.grade * 100).toFixed(1)}
-                        {m.percent_symbol()}
-                      </TableCell>
-                      <TableCell className="text-right" data-climb-category>
-                        {row.climb.category === 'HC'
-                          ? m.activity_climb_hc()
-                          : (row.climb.category ?? '–')}
-                      </TableCell>
-                    </>
+                    <TableCell className="text-right" data-climb-category>
+                      {row.climb.category === 'HC'
+                        ? m.activity_climb_hc()
+                        : (row.climb.category ?? '–')}
+                    </TableCell>
                   )}
                   {columns.target && (
                     <TableCell className="whitespace-nowrap">
@@ -359,6 +418,18 @@ export function LapsCard({ event, options }: P) {
                 </TableRow>
               ))}
             </TableBody>
+            {averages && (
+              <TableFooter>
+                <TableRow className="tabular-nums" data-lap-average>
+                  <TableHead scope="row">{m.activity_laps_average()}</TableHead>
+                  {statsCells(averages, averages.grade)}
+                  {columns.climb && (
+                    <TableCell className="text-right">–</TableCell>
+                  )}
+                  {columns.target && <TableCell>–</TableCell>}
+                </TableRow>
+              </TableFooter>
+            )}
           </Table>
         </div>
       </CardContent>

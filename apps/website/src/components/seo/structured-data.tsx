@@ -1,5 +1,5 @@
-import { CONTACT_EMAIL, DISCORD_URL, GITHUB_URL, SITE_URL } from '@/config';
-import { supporterOffers } from '@/lib/supporter-prices';
+import { CONTACT_EMAIL, SITE_URL, SOCIAL_LINKS } from '@/config';
+import { coachOffers, supporterOffers } from '@/lib/supporter-prices';
 import { type SupportedLocale, htmlLang, localizedUrl } from '@/utils/locales';
 
 /** JSON-LD, rendered in the HTML so crawlers read it without JavaScript. */
@@ -27,7 +27,7 @@ export function OrganizationStructuredData() {
         logo: `${SITE_URL}/logo_dark.png`,
         email: CONTACT_EMAIL,
         foundingLocation: 'Grenoble, France',
-        sameAs: [GITHUB_URL, DISCORD_URL],
+        sameAs: SOCIAL_LINKS.map((account) => account.url),
       }}
     />
   );
@@ -77,6 +77,7 @@ export function SoftwareApplicationStructuredData({
             priceCurrency: 'EUR',
           },
           ...supporterOffers(),
+          ...coachOffers(),
         ],
       }}
     />

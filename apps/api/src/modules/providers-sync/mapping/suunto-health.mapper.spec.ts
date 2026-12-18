@@ -111,6 +111,28 @@ describe('mapSuuntoActivitySamples', () => {
 });
 
 describe('mapSuuntoSleep', () => {
+  it('files a night without its wake-up time on the day it ends', () => {
+    // Two nights of a Suunto 9 Baro, which sends no BedtimeEnd: the second
+    // starts at 22:08 on the 28th and belongs to the 29th, when it ends
+    const night = (start: string, seconds: number) => ({
+      timestamp: start,
+      entryData: {
+        Duration: seconds,
+        DeepSleepDuration: 7200,
+        IsNap: false,
+      },
+    });
+    const metrics = mapSuuntoSleep([
+      night('2026-11-28T01:36:00.000+01:00', 19440),
+      night('2026-11-28T22:08:00.000+01:00', 36120),
+    ]);
+
+    expect(valuesOf(metrics, MetricType.SLEEP_DURATION)).toEqual({
+      '2026-11-28': 5.4,
+      '2026-11-29': 10.03,
+    });
+  });
+
   it('dates the night by its wake-up day and keeps naps apart', () => {
     const metrics = mapSuuntoSleep([
       {
@@ -231,6 +253,55 @@ describe('mapSuuntoSleep', () => {
 
     expect(valuesOf(metrics, MetricType.HR_REST)).toEqual({
       '2026-11-17': 49,
+    });
+  });
+
+  it('counts once a night that Suunto sends several times', () => {
+    // A 6:47 night, sent again at each sync of the watch
+    const night = {
+      timestamp: '2026-11-25T23:10:00.000+01:00',
+      entryData: {
+        DeepSleepDuration: 5400,
+        LightSleepDuration: 14400,
+        REMSleepDuration: 4620,
+        Duration: 25200,
+        WakeAfterSleepOnsetDuration: 780,
+        SleepQualityScore: 78,
+        SleepId: 1795644600,
+        IsNap: false,
+        BedtimeStart: '2026-11-25T23:10:00.000+01:00',
+        BedtimeEnd: '2026-11-26T06:10:00.000+01:00',
+      },
+    };
+    const metrics = mapSuuntoSleep([
+      night,
+      { ...night },
+      // Without an id: the same time in bed
+      { ...night, entryData: { ...night.entryData, SleepId: undefined } },
+      // An earlier, shorter version of the same night
+      {
+        timestamp: night.timestamp,
+        entryData: {
+          ...night.entryData,
+          SleepId: 1795644601,
+          LightSleepDuration: 7200,
+          Duration: 14400,
+          BedtimeEnd: '2026-11-26T03:10:00.000+01:00',
+        },
+      },
+    ]);
+
+    expect(valuesOf(metrics, MetricType.SLEEP_DURATION)).toEqual({
+      '2026-11-26': 6.78,
+    });
+    expect(valuesOf(metrics, MetricType.SLEEP_DEEP_DURATION)).toEqual({
+      '2026-11-26': 1.5,
+    });
+    expect(valuesOf(metrics, MetricType.SLEEP_LIGHT_DURATION)).toEqual({
+      '2026-11-26': 4,
+    });
+    expect(valuesOf(metrics, MetricType.SLEEP_REM_DURATION)).toEqual({
+      '2026-11-26': 1.28,
     });
   });
 

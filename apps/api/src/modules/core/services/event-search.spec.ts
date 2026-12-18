@@ -19,11 +19,14 @@ describe('EventService.searchActivities', () => {
   it('only searches the activities the user can read, newest first', async () => {
     const { service, findMany } = setup([]);
 
-    await service.searchActivities({} as never, 'trail');
+    const coach = { athlete: null, coachAthletes: [{ athleteId: 2 }] };
+    await service.searchActivities(coach as never, 'trail');
 
     const query = findMany.mock.calls[0][0];
     expect(query.where.AND).toEqual([
       { athleteId: { in: [1, 2] } },
+      // Lets PostgreSQL use the athlete index, which the rules' OR hides
+      { athleteId: { in: [2] } },
       { type: 'ACTIVITY' },
       { name: { contains: 'trail', mode: 'insensitive' } },
     ]);

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { isBrowserNoise } from '@openathlete/shared';
+
 /**
  * Every visit is measured, without cookies until the visitor accepts: PostHog
  * then identifies them by a daily hash computed on its servers, and storage
@@ -88,6 +90,11 @@ export function initAnalytics() {
       // Same cookie on app.openathlete.org: a visitor who signs up after
       // reading the site keeps one identity across both
       cross_subdomain_cookie: true,
+      // The site uses no flags; experiments set their `$feature/` property
+      // themselves (setExperimentVariant), which evaluation would overwrite
+      advanced_disable_feature_flags: true,
+      // Extensions and in-app browsers throw in our pages: not our errors
+      before_send: (event) => (isBrowserNoise(event) ? null : event),
     });
     applyConsent(posthog);
     client = posthog;
@@ -109,12 +116,35 @@ export type SiteEvent =
   | 'self_host_clicked'
   | 'pricing_period_changed'
   | 'pricing_tier_changed'
+  | 'pricing_tiers_opened'
+  | 'pricing_audience_changed'
   | 'cost_calculator_changed'
+  | 'quote_requested'
   | 'faq_opened'
-  | 'language_changed';
+  | 'language_changed'
+  | '$feature_flag_called';
+
+/** Variants the server assigned on this page, sent with every event. */
+const experiments: Record<string, string> = {};
 
 export function track(event: SiteEvent, properties: Record<string, unknown>) {
-  if (!started) return;
-  if (client) client.capture(event, properties);
-  else pending.push([event, properties]);
+  if (!posthogToken) return;
+  // Queued until init, which the consent banner may run after this call
+  const withVariants = { ...experiments, ...properties };
+  if (client) client.capture(event, withVariants);
+  else pending.push([event, withVariants]);
+}
+
+/**
+ * Records the variant the middleware served, as PostHog's own flags would:
+ * the exposure event and a `$feature/<flag>` property on what follows, so a
+ * PostHog experiment on that flag key reads the results.
+ */
+export function setExperimentVariant(flag: string, variant: string) {
+  if (experiments[`$feature/${flag}`] === variant) return;
+  experiments[`$feature/${flag}`] = variant;
+  track('$feature_flag_called', {
+    $feature_flag: flag,
+    $feature_flag_response: variant,
+  });
 }

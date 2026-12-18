@@ -35,6 +35,11 @@ export class InstanceController {
         googleSignIn: { type: 'boolean' },
         email: { type: 'boolean' },
         garminPersonalApi: { type: 'boolean' },
+        appleHealth: {
+          type: 'boolean',
+          description:
+            'Takes Apple Health workouts and daily values from the iOS app',
+        },
         personalEmails: {
           type: 'boolean',
           description:
@@ -55,6 +60,16 @@ export class InstanceController {
           type: 'boolean',
           description:
             'Images can be added to notes and messages (S3 storage configured)',
+        },
+        coachSearch: {
+          type: 'boolean',
+          description:
+            'Athletes can send an "I\'m looking for a coach" request (COACH_SEARCH_NOTIFY_EMAIL is set)',
+        },
+        migrationHelp: {
+          type: 'boolean',
+          description:
+            'Coaches can ask the team to move their team over with them (MIGRATION_HELP_NOTIFY_EMAIL is set)',
         },
         signup: {
           type: 'string',
@@ -81,6 +96,9 @@ export class InstanceController {
           : mode,
       oidc: this.oidc.info(),
       images: this.storage.isEnabled(),
+      appleHealth: true,
+      coachSearch: !!get('COACH_SEARCH_NOTIFY_EMAIL'),
+      migrationHelp: !!get('MIGRATION_HELP_NOTIFY_EMAIL'),
     };
   }
 }

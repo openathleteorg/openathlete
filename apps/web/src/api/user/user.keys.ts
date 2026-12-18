@@ -1,6 +1,7 @@
 export const userKeys = {
   root: 'UserAPI',
   getMe: 'UserAPI.getMe',
+  getReferralCode: 'UserAPI.getReferralCode',
   createAccount: 'UserAPI.createAccount',
   updateAccount: 'UserAPI.updateAccount',
   deleteAccount: 'UserAPI.deleteAccount',

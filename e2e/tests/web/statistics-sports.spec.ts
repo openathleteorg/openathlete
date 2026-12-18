@@ -162,6 +162,12 @@ async function prepare(
     headers: apiHeaders(undefined, athlete.accessToken),
   });
   const { athleteId } = (await me.json()) as { athleteId: number };
+  // From 10 December the year review would come up over the page
+  const seen = await request.patch(`${API_URL}/user`, {
+    headers: apiHeaders(undefined, athlete.accessToken),
+    data: { yearReviewSeen: true },
+  });
+  expect(seen.ok(), await seen.text()).toBe(true);
   await setHeartRateProfile(request, athlete);
   for (const session of sessions)
     await importSession(request, athlete, session);
@@ -421,6 +427,9 @@ for (const [locale, section] of [
   ['es', 'Regularidad'],
   ['pt-BR', 'Regularidade'],
   ['de', 'Regelmäßigkeit'],
+  ['pl', 'Regularność'],
+  ['nl', 'Regelmaat'],
+  ['ja', '規則性'],
 ]) {
   test(`every statistics text exists in ${locale}`, async ({
     page,

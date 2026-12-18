@@ -1,7 +1,9 @@
 import { TrainingZone } from '../entities';
-import { WorkoutStepTargetDto } from '../types';
-import { formatSpeed } from './numeric-stats.formatter';
+import { UnitSystem, WorkoutStepTargetDto } from '../types';
+import { formatSpeed, formatSpeedUnit } from './numeric-stats.formatter';
 import { getTargetIntensity } from './target-intensity';
+import { localSpeedUnit, toUnitWeight } from './units';
+import { zoneForTarget } from './workout-targets';
 
 /**
  * Format a workout target for display
@@ -9,7 +11,10 @@ import { getTargetIntensity } from './target-intensity';
  * @param getMetricLabel - Optional function to get metric label (for i18n)
  * @param metrics - Optional record of metric types to their values for calculating absolute values
  * @param trainingZones - The zones of the athlete the workout belongs to
- * @param unknownZoneLabel - Shown for a zone id that is not one of them
+ * @param unknownZoneLabel - Shown for a zone neither its id nor its
+ * reference finds among them, and without a reference name
+ * @param unitSystem - User display unit system (defaults to metric)
+ * @param sport - The session's sport, to pick a zone by name among its zones
  * @returns Human-readable formatted target
  */
 export function formatTarget(
@@ -18,8 +23,13 @@ export function formatTarget(
   metrics?: Record<string, { value: number } | number>,
   trainingZones?: TrainingZone[],
   unknownZoneLabel?: string,
+  unitSystem: UnitSystem = 'METRIC',
+  sport?: string | null,
 ): string {
   const { targetType, targetMin, targetMax, targetValue, metricType } = target;
+  const paceUnit = localSpeedUnit('min/km', unitSystem);
+  const paceUnitLabel = formatSpeedUnit(paceUnit);
+  const formatWeight = (kg: number) => toUnitWeight(kg, unitSystem);
 
   // Helper to format percentage
   const formatPercent = (value: number): string => {
@@ -42,12 +52,14 @@ export function formatTarget(
     targetValue !== null &&
     targetValue !== undefined
   ) {
-    const zone = trainingZones?.find((z) => z.trainingZoneId === targetValue);
+    const zone = zoneForTarget(target, trainingZones ?? [], sport);
     if (zone) {
       return zone.name;
     }
     // The raw id means nothing to a reader
-    return unknownZoneLabel ?? `Zone ${targetValue}`;
+    return (
+      target.zoneReference?.name ?? unknownZoneLabel ?? `Zone ${targetValue}`
+    );
   }
 
   // If metricType is set, values are percentages (0-1)
@@ -75,7 +87,7 @@ export function formatTarget(
         let absoluteStr = '';
         switch (targetType) {
           case 'PACE':
-            absoluteStr = `${formatSpeed(absoluteValues.min)} - ${formatSpeed(absoluteValues.max)} min/km`;
+            absoluteStr = `${formatSpeed(absoluteValues.min, paceUnit)} - ${formatSpeed(absoluteValues.max, paceUnit)} ${paceUnitLabel}`;
             break;
           case 'HEARTRATE':
             absoluteStr = `${Math.round(absoluteValues.min)} - ${Math.round(absoluteValues.max)} bpm`;
@@ -100,7 +112,7 @@ export function formatTarget(
         if (targetMin === null || targetMax === null) {
           return 'Open';
         }
-        return `${formatSpeed(targetMin)} - ${formatSpeed(targetMax)}`;
+        return `${formatSpeed(targetMin, paceUnit)} - ${formatSpeed(targetMax, paceUnit)}`;
       }
 
       case 'HEARTRATE':
@@ -115,8 +127,11 @@ export function formatTarget(
       case 'RPE':
         return `RPE ${targetMin} - ${targetMax}`;
 
-      case 'WEIGHT':
-        return `${targetMin} - ${targetMax} kg`;
+      case 'WEIGHT': {
+        const minW = formatWeight(targetMin);
+        const maxW = formatWeight(targetMax);
+        return `${minW.value} - ${maxW.value} ${maxW.unit}`;
+      }
 
       default:
         return `${targetMin} - ${targetMax}`;
@@ -135,7 +150,7 @@ export function formatTarget(
         let absoluteStr = '';
         switch (targetType) {
           case 'PACE':
-            absoluteStr = `${formatSpeed(absoluteValues.value)}`;
+            absoluteStr = `${formatSpeed(absoluteValues.value, paceUnit)}`;
             break;
           case 'HEARTRATE':
             absoluteStr = `${Math.round(absoluteValues.value)} bpm`;
@@ -156,14 +171,16 @@ export function formatTarget(
     }
 
     switch (targetType) {
-      case 'WEIGHT':
-        return `${targetValue} kg`;
+      case 'WEIGHT': {
+        const w = formatWeight(targetValue);
+        return `${w.value} ${w.unit}`;
+      }
 
       case 'PACE': {
         if (targetValue === null) {
           return 'Open';
         }
-        return `${formatSpeed(targetValue)} min/km`;
+        return `${formatSpeed(targetValue, paceUnit)} ${paceUnitLabel}`;
       }
 
       case 'HEARTRATE':

@@ -194,11 +194,14 @@ export function ContentPtBr() {
       <p>
         O nosso, então julgue levando isso em conta. É open source (AGPL),
         gratuito para hospedar por conta própria, ou hospedado por nós na
-        França. Todas as funções são gratuitas na versão hospedada, incluindo a
-        assessoria de até 5 atletas; o Supporter, a partir de € 5 por mês ou €
-        50 por ano, acrescenta atletas ilimitados e IA com as nossas chaves (
-        <Link href="/pt-br/pricing">preços</Link>). Os clubes têm um espaço de
-        clube gratuito, sem limite de atletas: grupos com seus treinadores,
+        França. Tudo o que você precisa para treinar é gratuito na versão
+        hospedada, incluindo a assessoria de até 5 atletas; o Supporter, a
+        partir de € 5 por mês ou € 50 por ano, financia o projeto e acrescenta a
+        IA com as nossas chaves, o Lab e o acesso antecipado às novidades; acima
+        de 5 atletas, o treinador paga um preço fixo, € 120 por ano para até 15
+        atletas e € 290 por ano sem limite (
+        <Link href="/pt-br/pricing">preços</Link>). Um clube é gratuito até 30
+        atletas e os membros entram de graça: grupos com seus treinadores,
         biblioteca compartilhada, treinos semanais do clube e planos copiados
         para um grupo inteiro. Os treinos planejados vão para relógios Garmin,
         Suunto e COROS; as atividades chegam dessas três marcas, da Polar e do
@@ -209,7 +212,7 @@ export function ContentPtBr() {
       </p>
       <p>
         As limitações são reais. Não há marketplace para vender planilhas, nem
-        cobrança para clubes (o espaço de clube é gratuito, mas as mensalidades
+        cobrança para clubes (entrar num clube é gratuito, mas as mensalidades
         ficam fora do OpenAthlete), nem app de rolo, nem envio de treinos para
         relógios Polar. A análise é menos profunda que a do intervals.icu, e o
         projeto é jovem e desenvolvido por uma única pessoa. Nossa resposta para
@@ -237,9 +240,15 @@ export function ContentPtBr() {
         a exportação em massa é para assinantes do Athlete Edition, e alguns
         usuários em fóruns dizem que ela exige o Premium, então confira o que
         aparece na sua conta. Seis anos de histórico são seis exportações. Faça
-        isso antes de cancelar, não depois. Não encontramos uma forma
-        documentada de exportar em massa a sua biblioteca de treinos ou a
-        planilha futura, então conte com refazer os modelos que você reutiliza.
+        isso antes de cancelar, não depois. O resumo em CSV também traz seus
+        treinos planejados, passados e futuros, com os comentários, e cada
+        treino estruturado pode ser exportado pela Quick View dele. O
+        OpenAthlete importa tudo de graça: treinos planejados, biblioteca e
+        métricas (
+        <Link href="/pt-br/switch/trainingpeaks">
+          como mudar do TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Reconecte as contas do relógio</h3>

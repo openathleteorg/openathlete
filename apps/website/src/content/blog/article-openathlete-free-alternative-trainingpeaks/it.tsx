@@ -26,8 +26,8 @@ export function ContentIt() {
         Questo articolo confronta quattro alternative su quanto costano e cosa
         fanno: intervals.icu, Nolio, Final Surge e OpenAthlete, che è la nostra.
         I prezzi vengono dalla pagina prezzi di ciascuna azienda, controllata il
-        3 novembre 2026. I prezzi in dollari USA sono al netto delle tasse, come
-        li mostrano le aziende.
+        27 novembre 2026. I prezzi in dollari USA sono al netto delle tasse,
+        come li mostrano le aziende.
       </p>
 
       <h2>Quanto costa TrainingPeaks</h2>
@@ -112,16 +112,18 @@ export function ContentIt() {
 
       <h2>OpenAthlete</h2>
       <p>
-        Tutte le funzioni sono gratuite sui nostri server: calendario, editor di
-        allenamenti, invio degli allenamenti a Garmin, Suunto e COROS, carico di
-        allenamento e coaching fino a cinque atleti. Il piano Supporter
-        facoltativo (a partire da {q('oaMonth')} al mese o {q('oaYear')}{' '}
-        all'anno) aggiunge l'IA sulle nostre chiavi e atleti illimitati, e
-        nient'altro. Il codice è AGPL-3.0, quindi puoi anche installarlo sul tuo
-        server, gratis e senza limiti. Anche i club hanno uno spazio gratuito,
-        senza limiti di atleti: gruppi con i loro allenatori, una libreria di
-        allenamenti condivisa, sedute settimanali del club e piani copiati a
-        tutto un gruppo.
+        Tutto ciò che serve per allenarsi è gratuito sui nostri server:
+        calendario, editor di allenamenti, invio degli allenamenti a Garmin,
+        Suunto e COROS, carico di allenamento e coaching fino a cinque atleti.
+        Il piano Supporter facoltativo (a partire da {q('oaMonth')} al mese o{' '}
+        {q('oaYear')} all'anno) finanzia il progetto e aggiunge l'IA sulle
+        nostre chiavi, il Lab e l'accesso anticipato alle novità. Oltre i cinque
+        atleti, un allenatore paga un prezzo fisso: {q('oaCoachYear')} all'anno
+        fino a 15 atleti, {q('oaCoachProYear')} all'anno senza limiti. Il codice
+        è AGPL-3.0, quindi puoi anche installarlo sul tuo server, gratis e senza
+        limiti. Un club è gratuito fino a 30 atleti e i membri entrano gratis:
+        gruppi con i loro allenatori, una libreria di allenamenti condivisa,
+        sedute settimanali del club e piani copiati a tutto un gruppo.
       </p>
       <p>
         Il carico di allenamento è il TRIMP di Banister dalla frequenza
@@ -137,8 +139,7 @@ export function ContentIt() {
         Cosa non fa ancora: non ci sono negozio di piani, app per l'allenamento
         indoor né fatturazione per i club, e l'analisi della potenza è meno
         approfondita che su intervals.icu. Gli allenamenti non possono andare
-        sugli orologi Polar, perché la loro API è in sola lettura. Le unità sono
-        solo metriche.
+        sugli orologi Polar, perché la loro API è in sola lettura.
       </p>
 
       <h2>I numeri a confronto</h2>
@@ -174,12 +175,12 @@ export function ContentIt() {
           <tr>
             <td>OpenAthlete</td>
             <td>Gratis</td>
-            <td>{q('oaYear')} (Supporter)</td>
+            <td>{q('oaCoachYear')} (Coach)</td>
           </tr>
         </tbody>
       </table>
       <p>
-        Prezzi di listino controllati il 3 novembre 2026. Le aziende li
+        Prezzi di listino controllati il 27 novembre 2026. Le aziende li
         cambiano: verifica le loro pagine prima di decidere.
       </p>
 
@@ -193,8 +194,8 @@ export function ContentIt() {
         native mature. Scegli Final Surge per una squadra scolastica o un club
         americano con tariffa fissa. Scegli OpenAthlete se vuoi gli allenamenti
         sul tuo Garmin, Suunto o COROS senza pagare, un prezzo fisso da
-        allenatore, l'IA con la tua chiave, uno spazio club gratuito o un codice
-        che puoi ospitare tu.
+        allenatore, l'IA con la tua chiave, un club in cui i tuoi membri entrano
+        gratis o un codice che puoi ospitare tu.
       </p>
 
       <h2>Portarti lo storico</h2>
@@ -203,10 +204,20 @@ export function ContentIt() {
         è la fonte più semplice. In OpenAthlete, Strava e COROS portano tutto lo
         storico, Garmin e Suunto gli ultimi 30 giorni, e Polar solo quello che
         registri dopo il collegamento; i file FIT, GPX e TCX più vecchi si
-        caricano in blocco. Allenamenti pianificati e piani non passano da una
-        piattaforma all'altra, quindi ricrea le tue sedute abituali come
-        modelli. Non abbiamo verificato noi l'esportazione in blocco di
-        TrainingPeaks: controlla il suo centro assistenza prima di contarci.
+        caricano in blocco. Anche il tuo piano ti segue. Carica quello che ti dà
+        la pagina Export Data di TrainingPeaks (una funzione Premium, 12 mesi
+        per esportazione) e OpenAthlete importa gratis i tuoi allenamenti
+        pianificati, passati e futuri, con i loro commenti, gli allenamenti
+        strutturati e le metriche:{' '}
+        <Link href="/it/switch/trainingpeaks">
+          come passare da TrainingPeaks
+        </Link>
+        .
+      </p>
+      <p>
+        Arrivi da Nolio o da Final Surge? Cosa si esporta, e cosa no:{' '}
+        <Link href="/it/switch/nolio">lasciare Nolio</Link> e{' '}
+        <Link href="/it/switch/final-surge">lasciare Final Surge</Link>.
       </p>
       <p>
         Se vuoi provare OpenAthlete, la{' '}

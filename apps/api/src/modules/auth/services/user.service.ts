@@ -1,4 +1,5 @@
 import * as argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
 
 import {
   BadRequestException,
@@ -34,6 +35,7 @@ import {
 } from '@openathlete/shared';
 
 import { Language } from 'src/common/constants/languages.constant';
+import { defaultHeartrateZones } from 'src/common/constants/training-zones.constant';
 import { maskEmail } from 'src/common/utils/mask-email';
 import { zonedInstant } from 'src/common/utils/time-zone';
 import { HeartRateProfileChangedEvent, SendEmailEvent } from 'src/events';
@@ -43,6 +45,7 @@ import {
 } from 'src/modules/analytics/analytics.service';
 import { opensAClub } from 'src/modules/club/club-join-token';
 import { emailTransportKind } from 'src/modules/notification/services/email-transport.service';
+import { ResendContactsService } from 'src/modules/notification/services/resend-contacts.service';
 import {
   PrismaService,
   UserRow,
@@ -71,6 +74,7 @@ export class UserService {
     private coachInvitationService: CoachInvitationService,
     private readonly accountDeletionService: AccountDeletionService,
     @Optional() private readonly analytics?: AnalyticsService,
+    @Optional() private readonly resendContacts?: ResendContactsService,
   ) {
     this.HASH_PEPPER = this.configService.get('HASH_PEPPER')
       ? Buffer.from(this.configService.get('HASH_PEPPER'))
@@ -112,17 +116,56 @@ export class UserService {
    */
   async recordSignupAttribution(
     userId: number,
-    attribution: SignupAttribution,
+    { inviter, ...attribution }: SignupAttribution,
   ): Promise<void> {
-    if (Object.keys(attribution).length === 0) return;
+    // An unknown or own code is ignored: the link only says who shared it
+    const referrer = inviter
+      ? await this.prisma.user.findUnique({
+          where: { referralCode: inviter },
+          select: { userId: true },
+        })
+      : null;
+    const referredById =
+      referrer && referrer.userId !== userId ? referrer.userId : undefined;
+    if (Object.keys(attribution).length === 0 && !referredById) return;
     await this.prisma.user.updateMany({
       where: {
         userId,
         onboardingCompleted: false,
         signupAttribution: { equals: Prisma.DbNull },
       },
-      data: { signupAttribution: attribution },
+      data: {
+        signupAttribution: attribution,
+        ...(referredById && { referredById, acquisitionSource: 'REFERRAL' }),
+      },
     });
+  }
+
+  /** The code of the user's partner invitation link, created on first use */
+  async getOrCreateReferralCode(userId: number): Promise<string> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { referralCode } = await this.prisma.user.findUniqueOrThrow({
+        where: { userId },
+        select: { referralCode: true },
+      });
+      if (referralCode) return referralCode;
+      try {
+        // Conditional: of two first requests at once, both get the same code
+        await this.prisma.user.updateMany({
+          where: { userId, referralCode: null },
+          data: { referralCode: randomBytes(9).toString('base64url') },
+        });
+      } catch (error) {
+        // Another user's code, astronomically unlikely: draw again
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== 'P2002'
+        ) {
+          throw error;
+        }
+      }
+    }
+    throw new ConflictException('Could not create the invitation link');
   }
 
   async findOneOrFail(where: Prisma.UserWhereInput): Promise<UserRow> {
@@ -152,17 +195,21 @@ export class UserService {
         lastName: true,
         gender: true,
         roles: true,
+        // What the account said it is: the app opens a coach on its athletes
+        onboardingRoles: true,
         onboardingCompleted: true,
         language: true,
         timeZone: true,
         trainingReminders: true,
         calendarDisplay: true,
+        accentTheme: true,
         coachDashboard: true,
         hiddenActivityTracks: true,
         supportReminderDismissedAt: true,
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,
         yearReviewSeenAt: true,
+        inviteCardDismissedAt: true,
         emailTips: true,
         emailRecap: true,
         emailQuestionnaires: true,
@@ -174,6 +221,7 @@ export class UserService {
         trainingGoal: true,
         weeklyTrainingHours: true,
         coachTeamSize: true,
+        coachCurrentTool: true,
         createdAt: true,
         unitSystem: true,
       },
@@ -206,9 +254,10 @@ export class UserService {
   };
 
   /**
-   * Applies SIGNUP_MODE to a new account, by password or by Google. The
-   * first account of an instance is always allowed: it is its
-   * administrator's.
+   * Applies SIGNUP_MODE to a new account, by password or by a provider that
+   * follows it (Google or Apple through Firebase). OIDC accounts
+   * auto-provisioned with OIDC_AUTO_PROVISION skip this check. The first
+   * account of an instance is always allowed: it is its administrator's.
    */
   private async assertSignupAllowed(
     invitationToken?: string,
@@ -283,14 +332,22 @@ export class UserService {
       emailNews,
       unitSystem,
     }: CreateAccountDto,
-    { emailFromProvider = false }: { emailFromProvider?: boolean } = {},
+    {
+      emailFromProvider = false,
+      autoProvision = false,
+    }: { emailFromProvider?: boolean; autoProvision?: boolean } = {},
   ) => {
-    await this.assertSignupAllowed(
-      invitationToken,
-      coachInvitationToken,
-      clubJoinToken,
-    );
+    // OIDC_AUTO_PROVISION: the OpenID Connect provider already decides who may
+    // sign in, so a first sign-in creates the account whatever SIGNUP_MODE.
+    // Invitation links keep working as on every other sign-up path.
     const normalizedEmail = email.toLowerCase();
+    if (!autoProvision) {
+      await this.assertSignupAllowed(
+        invitationToken,
+        coachInvitationToken,
+        clubJoinToken,
+      );
+    }
     await this.assertInvitationsUsable(
       normalizedEmail,
       { invitationToken, coachInvitationToken },
@@ -308,48 +365,6 @@ export class UserService {
       throw new ConflictException('User already exists');
     }
 
-    // Default 5-zone heart rate system for new athletes
-    // Colors chosen to be coherent and compatible with color inputs (hex)
-    const DEFAULT_HR_ZONES = [
-      {
-        name: 'Zone 1',
-        description: 'Recovery',
-        min: 0,
-        max: 131,
-        color: '#9CA3AF', // gray-400
-      },
-      {
-        name: 'Zone 2',
-        description: 'Endurance',
-        min: 132,
-        max: 142,
-        color: '#22C55E', // green-500
-      },
-      {
-        name: 'Zone 3',
-        description: 'Tempo',
-        min: 143,
-        max: 152,
-        color: '#EAB308', // yellow-500
-      },
-      {
-        name: 'Zone 4',
-        description: 'Threshold',
-        min: 153,
-        max: 163,
-        color: '#F97316', // orange-500
-      },
-      {
-        name: 'Zone 5',
-        description: 'VO2 Max',
-        min: 164,
-        max: 220,
-        color: '#EF4444', // red-500
-      },
-    ];
-
-    const allSports = Object.values(SportType) as SportType[];
-
     const created = await this.prisma.user
       .create({
         data: {
@@ -365,24 +380,7 @@ export class UserService {
           roles: [UserRole.ATHLETE, UserRole.COACH],
           athlete: {
             create: {
-              trainingZones: {
-                create: DEFAULT_HR_ZONES.map((z, idx) => ({
-                  name: z.name,
-                  description: z.description,
-                  index: idx,
-                  type: 'HEARTRATE',
-                  color: z.color,
-                  values: {
-                    create: [
-                      {
-                        min: z.min,
-                        max: z.max,
-                        sports: allSports,
-                      },
-                    ],
-                  },
-                })),
-              },
+              trainingZones: { create: defaultHeartrateZones() },
             },
           },
         },
@@ -416,20 +414,6 @@ export class UserService {
       );
     }
 
-    this.eventEmitter.emit(
-      SendEmailEvent.SLUG,
-      new SendEmailEvent({
-        type: 'welcome',
-        to: normalizedEmail,
-        params: {
-          name: firstName,
-          connections_url: `${this.configService.get('APP_URL')}/dashboard/settings?tab=connectors`,
-          signature: this.configService.get('EMAIL_SIGNATURE') || undefined,
-        },
-        language,
-      }),
-    );
-
     // Opt-in: a self-hosted instance must not tell anyone about its users
     const notificationEmail = this.configService.get(
       'SIGNUP_NOTIFICATION_EMAIL',
@@ -448,6 +432,10 @@ export class UserService {
         }),
       );
     }
+
+    // Ticked on the sign-up form: the person joins the news contacts
+    // Not awaited: a slow Resend must never hold up the request (sync never throws)
+    if (emailNews) void this.resendContacts?.sync(created.userId);
 
     return created;
   };
@@ -469,6 +457,7 @@ export class UserService {
         timeZone: data.timeZone,
         trainingReminders: data.trainingReminders,
         calendarDisplay: data.calendarDisplay,
+        accentTheme: data.accentTheme,
         coachDashboard: data.coachDashboard,
         hiddenActivityTracks: data.hiddenActivityTracks,
         supportReminderDismissedAt: data.supportReminderDismissed
@@ -478,7 +467,17 @@ export class UserService {
           ? { increment: 1 }
           : undefined,
         supporterNudgeSeenAt: data.supporterNudgeSeen ? new Date() : undefined,
+        supportCampaignDismissedAt: data.supportCampaignDismissed
+          ? new Date()
+          : undefined,
+        supporterValueCardAt: data.supporterValueCardDismissed
+          ? new Date()
+          : undefined,
+        supportLetterSeenAt: data.supportLetterSeen ? new Date() : undefined,
         yearReviewSeenAt: data.yearReviewSeen ? new Date() : undefined,
+        inviteCardDismissedAt: data.inviteCardDismissed
+          ? new Date()
+          : undefined,
         emailTips: data.emailTips,
         emailRecap: data.emailRecap,
         emailQuestionnaires: data.emailQuestionnaires,
@@ -503,12 +502,14 @@ export class UserService {
         timeZone: true,
         trainingReminders: true,
         calendarDisplay: true,
+        accentTheme: true,
         coachDashboard: true,
         hiddenActivityTracks: true,
         supportReminderDismissedAt: true,
         supportReminderDismissCount: true,
         supporterNudgeSeenAt: true,
         yearReviewSeenAt: true,
+        inviteCardDismissedAt: true,
         emailTips: true,
         emailRecap: true,
         emailQuestionnaires: true,
@@ -526,6 +527,9 @@ export class UserService {
       await this.analytics?.capture(user.userId, 'weekly_email_unsubscribed', {
         from: 'settings',
       });
+    }
+    if (data.emailNews !== undefined) {
+      void this.resendContacts?.sync(user.userId);
     }
     return updated;
   };
@@ -623,6 +627,12 @@ export class UserService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
     );
 
+    const { onboardingCompleted: alreadyOnboarded } =
+      await this.prisma.user.findUniqueOrThrow({
+        where: { userId: user.userId },
+        select: { onboardingCompleted: true },
+      });
+
     const updated = await this.prisma.user.update({
       where: { userId: user.userId },
       data: {
@@ -632,10 +642,65 @@ export class UserService {
         trainingGoal: data.trainingGoal,
         weeklyTrainingHours: data.weeklyTrainingHours,
         coachTeamSize: data.coachTeamSize,
+        coachCurrentTool: data.coachCurrentTool,
+        onboardingPlatform: data.platform,
+        onboardingRoles: data.roles as UserRole[],
         onboardingCompleted: true,
       },
-      select: { timeZone: true },
+      select: { timeZone: true, email: true, firstName: true },
     });
+
+    // The welcome waits for the role: a coach who does not train has no
+    // watch to connect, their first step is to invite. Once per account
+    if (!alreadyOnboarded) {
+      const appUrl = this.configService.get('APP_URL');
+      this.eventEmitter.emit(
+        SendEmailEvent.SLUG,
+        new SendEmailEvent({
+          type: 'welcome',
+          to: updated.email,
+          params: {
+            name: updated.firstName,
+            connections_url: `${appUrl}/dashboard/settings?tab=connectors`,
+            ...(!data.roles.includes('ATHLETE') && {
+              invite_url: `${appUrl}/dashboard/coach?open=invite&source=welcome_email`,
+            }),
+            signature: this.configService.get('EMAIL_SIGNATURE') || undefined,
+          },
+        }),
+      );
+    }
+
+    // Few enough for the team to write to each coach who brings athletes; the
+    // inbox that takes their migration requests. Opt-in: a self-hosted
+    // instance must not tell anyone about its users
+    const notificationEmail = this.configService.get(
+      'MIGRATION_HELP_NOTIFY_EMAIL',
+    );
+    const teamSize = data.coachTeamSize;
+    if (
+      notificationEmail &&
+      data.roles.includes('COACH') &&
+      teamSize &&
+      teamSize !== 'STARTING'
+    ) {
+      this.eventEmitter.emit(
+        SendEmailEvent.SLUG,
+        new SendEmailEvent({
+          type: 'coach-signup-notification',
+          to: notificationEmail,
+          replyTo: updated.email,
+          params: {
+            email: updated.email,
+            firstName: updated.firstName,
+            teamSize,
+            tool: data.coachCurrentTool,
+            source: data.acquisitionSource,
+            timeZone: updated.timeZone ?? undefined,
+          },
+        }),
+      );
+    }
 
     // Get athlete record
     const athlete = await this.prisma.athlete.findUnique({
@@ -717,6 +782,7 @@ export class UserService {
 
     if (data.targetRace && data.roles.includes('ATHLETE')) {
       await this.createTargetRace(
+        user.userId,
         athlete.athleteId,
         data.targetRace,
         updated.timeZone ?? 'UTC',
@@ -758,6 +824,7 @@ export class UserService {
    * day whatever the time zone.
    */
   private async createTargetRace(
+    userId: number,
     athleteId: number,
     race: TargetRaceDto,
     timeZone: string,
@@ -767,6 +834,7 @@ export class UserService {
     await this.prisma.event.create({
       data: {
         athleteId,
+        createdById: userId,
         type: 'COMPETITION',
         name: race.name ?? preset.name,
         startDate,
