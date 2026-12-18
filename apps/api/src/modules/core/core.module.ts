@@ -75,6 +75,7 @@ import {
 } from './services/pipeline/processors';
 import { RecordService } from './services/record.service';
 import { StatisticsService } from './services/statistics.service';
+import { SleepNightService } from './services/sleep-night.service';
 import { StrengthSessionService } from './services/strength-session.service';
 import { TrainingLoadService } from './services/training-load.service';
 import { TrainingZoneService } from './services/training-zone.service';
@@ -141,6 +142,7 @@ import { YearReviewService } from './services/year-review.service';
     MetricService,
     TrainingZoneService,
     TrainingLoadService,
+    SleepNightService,
     MonitoringViewService,
     TrainingPlanService,
     CycleService,
@@ -217,6 +219,7 @@ import { YearReviewService } from './services/year-review.service';
     MetricService,
     RecordService,
     TrainingZoneService,
+    SleepNightService,
     CustomExerciseService,
     CoachService,
     CoachNoteService,

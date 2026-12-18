@@ -62,6 +62,7 @@ const EXPORTED_TABLES = [
   'questionnaire',
   'record',
   'scheduled_message',
+  'sleep_night',
   'subscription',
   'supporter_payment',
   'training_load_calculation',
@@ -115,6 +116,7 @@ interface ExportDocument {
   user: Record<string, unknown>;
   athlete: {
     metrics: unknown[];
+    sleepNights: unknown[];
     trainingZones: { values: unknown[] }[];
     injuries: unknown[];
     cycles: { weeks: unknown[] }[];
@@ -204,6 +206,7 @@ describe('AccountExportService (PostgreSQL)', () => {
       referredBy: null,
     });
     expect(data.athlete.metrics).toHaveLength(1);
+    expect(data.athlete.sleepNights).toHaveLength(1);
     expect(data.athlete.trainingZones[0].values).toHaveLength(1);
     expect(data.athlete.injuries).toHaveLength(1);
     expect(data.athlete.cycles[0].weeks).toHaveLength(1);

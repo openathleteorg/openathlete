@@ -30,6 +30,7 @@ model Athlete {
   equipment                Equipment[]
   cycles                   Cycle[]
   metrics                  AthleteMetric[]
+  sleepNights              SleepNight[]
   trainingLoadCalculations TrainingLoadCalculation[]
   trainingPlans            TrainingPlan[]
   availability             AthleteAvailability[]
