@@ -1,16 +1,32 @@
 [
   {
-    "calendarDate": "2000-01-01",
-    "weight": 62800,
-    "bmi": 21.5,
-    "bodyFat": 19.4,
-    "bodyWater": 54.8
+    "date": 946911600000,
+    "calendarDate": "2000-01-03",
+    "weight": 63500,
+    "bmi": 21.7,
+    "bodyFat": null,
+    "bodyWater": null,
+    "boneMass": null,
+    "muscleMass": null,
+    "physiqueRating": null,
+    "visceralFat": null,
+    "metabolicAge": null,
+    "timestampGMT": 946926000000,
+    "weightDelta": 300
   },
   {
-    "calendarDate": "2000-01-03",
-    "weight": 63050,
+    "date": 946738800000,
+    "calendarDate": "2000-01-01",
+    "weight": 63200,
     "bmi": 21.6,
-    "bodyFat": 19.2,
-    "bodyWater": 55.0
+    "bodyFat": null,
+    "bodyWater": null,
+    "boneMass": null,
+    "muscleMass": null,
+    "physiqueRating": null,
+    "visceralFat": null,
+    "metabolicAge": null,
+    "timestampGMT": 946753200000,
+    "weightDelta": -200
   }
 ]

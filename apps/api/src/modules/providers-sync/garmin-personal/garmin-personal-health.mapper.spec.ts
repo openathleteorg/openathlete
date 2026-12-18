@@ -15,7 +15,7 @@ describe('Garmin Personal daily wellness mapping', () => {
     ['bodyBattery', 2],
     ['daily', 24],
     ['maxmet', 2],
-    ['weight', 4],
+    ['weight', 2],
   ] as const)('reads the anonymized recorded %s response', (dataset, count) => {
     // Dates/readings/identifiers are replaced; optional fields and envelope
     // shapes come from actual responses, and long sample arrays are truncated.
@@ -470,13 +470,24 @@ describe('Garmin Personal daily wellness mapping', () => {
       ).metrics,
     ).toEqual([{ type: MetricType.WEIGHT, value: 62.8 }]);
   });
-  it('keeps the last weigh-in when Garmin returns several for one day', () => {
-    // The official mapper keeps the most recent weigh-in, not the first.
+  it('keeps the most recent weigh-in by timestamp when Garmin returns several for one day', () => {
+    // Garmin returns newest-first with a per-entry timestampGMT; the mapper must
+    // keep the greatest timestamp, not the last array position.
     const result = mapPersonalHealth(
       'weight',
       [
-        { calendarDate: date, weight: 62800, bmi: 21.48 },
-        { calendarDate: date, weight: 63200, bmi: 21.6 },
+        {
+          calendarDate: date,
+          weight: 63200,
+          bmi: 21.6,
+          timestampGMT: 1797591060176,
+        },
+        {
+          calendarDate: date,
+          weight: 62800,
+          bmi: 21.48,
+          timestampGMT: 1797573060176,
+        },
       ],
       date,
     );
@@ -484,6 +495,23 @@ describe('Garmin Personal daily wellness mapping', () => {
     expect(result.metrics).toEqual([
       { type: MetricType.WEIGHT, value: 63.2 },
       { type: MetricType.BMI, value: 21.6 },
+    ]);
+  });
+  it('picks the greatest timestamp regardless of array order (Garmin does not guarantee order)', () => {
+    const result = mapPersonalHealth(
+      'weight',
+      [
+        { calendarDate: date, weight: 62800, bmi: 21.48, timestampGMT: 1000 },
+        { calendarDate: date, weight: 64000, bmi: 21.9, timestampGMT: 3000 },
+        { calendarDate: date, weight: 63200, bmi: 21.6, timestampGMT: 2000 },
+      ],
+      date,
+    );
+    expect(result.invalid).toBe(false);
+    // The middle entry carries the greatest timestampGMT, so it wins over first/last.
+    expect(result.metrics).toEqual([
+      { type: MetricType.WEIGHT, value: 64 },
+      { type: MetricType.BMI, value: 21.9 },
     ]);
   });
   it('drops implausible body-composition percentages above 100', () => {
