@@ -236,6 +236,8 @@ describe('MCP tools (PostgreSQL)', () => {
           'copy_sessions_to_athletes',
           'repeat_session',
           'delete_sessions',
+          'link_activity',
+          'unlink_activity',
           'delete_activity',
           'create_period',
           'update_period',
@@ -404,6 +406,299 @@ describe('MCP tools (PostgreSQL)', () => {
     const names = (await client.listTools()).tools.map((tool) => tool.name);
     expect(names).not.toContain('delete_activity');
     expect(names).toContain('delete_sessions');
+  });
+
+  /**
+   * A planned strength session on the ride's day, by default of the athlete
+   * this suite connects as. DELETED_ATHLETE_ID is the shared integration
+   * fixture, named after the account deletion test it was written for:
+   * nothing is deleted here
+   */
+  const strengthSession = (name: string, athleteId = DELETED_ATHLETE_ID) =>
+    prisma.event.create({
+      data: {
+        athleteId,
+        name,
+        startDate: new Date('2026-12-01T06:00:00.000Z'),
+        endDate: new Date('2026-12-01T07:00:00.000Z'),
+        type: 'TRAINING',
+        training: { create: { sport: 'STRENGTH', goalDuration: 3600 } },
+      },
+    });
+  const linkedActivityOf = async (sessionId: number) =>
+    (
+      await prisma.eventTraining.findUnique({
+        where: { eventId: sessionId },
+        select: { relatedActivity: { select: { eventId: true } } },
+      })
+    )?.relatedActivity?.eventId ?? null;
+
+  it('links an activity of another sport to a session, moves it and unlinks it', async () => {
+    const { call } = await connect(athlete);
+    const strength = await strengthSession('Strength');
+    // The automatic match wants the same sport: a cycling activity stays
+    // apart from a strength session
+    const ride = await prisma.event.create({
+      data: activityData('Cross-training', 'mcp-int-spec-link'),
+    });
+
+    const linked = data<{ items: Record<string, unknown>[] }>(
+      await call('link_activity', {
+        sessionId: strength.eventId,
+        activityId: ride.eventId,
+      }),
+    );
+    expect(linked.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          eventId: strength.eventId,
+          status: 'done',
+          doneActivityId: ride.eventId,
+        }),
+        expect.objectContaining({
+          eventId: ride.eventId,
+          plannedSessionId: strength.eventId,
+        }),
+      ]),
+    );
+
+    // An activity belongs to one session: linking it elsewhere moves it
+    const other = await strengthSession('Core');
+    expect(
+      data(
+        await call('link_activity', {
+          sessionId: other.eventId,
+          activityId: ride.eventId,
+        }),
+      ),
+    ).toMatchObject({ movedFromSessionId: strength.eventId });
+    expect(await linkedActivityOf(strength.eventId)).toBeNull();
+    expect(await linkedActivityOf(other.eventId)).toBe(ride.eventId);
+
+    expect(
+      data(await call('unlink_activity', { sessionId: other.eventId })),
+    ).toMatchObject({ unlinkedActivityId: ride.eventId });
+    expect(await linkedActivityOf(other.eventId)).toBeNull();
+    expect(
+      await prisma.event.findUnique({ where: { eventId: ride.eventId } }),
+    ).not.toBeNull();
+  });
+
+  it("refuses to link another athlete's activity, or a note", async () => {
+    const { call } = await connect(athlete);
+    const strength = await strengthSession('Strength');
+    const theirs = await prisma.event.create({
+      data: {
+        ...activityData('Their ride', 'mcp-int-spec-link-stranger'),
+        athleteId: STRANGER_ATHLETE_ID,
+      },
+    });
+    expect(
+      errorOf(
+        await call('link_activity', {
+          sessionId: strength.eventId,
+          activityId: theirs.eventId,
+        }),
+      ),
+    ).toMatch(/not found/);
+    // Nor to a session of an athlete they do not reach
+    const theirSession = await strengthSession('Theirs', STRANGER_ATHLETE_ID);
+    expect(
+      errorOf(
+        await call('link_activity', {
+          sessionId: theirSession.eventId,
+          activityId: theirs.eventId,
+        }),
+      ),
+    ).toMatch(/not found/);
+    expect(await linkedActivityOf(theirSession.eventId)).toBeNull();
+
+    const note = await prisma.event.create({
+      data: {
+        athleteId: DELETED_ATHLETE_ID,
+        name: 'Note',
+        startDate: new Date('2026-12-01T06:00:00.000Z'),
+        endDate: new Date('2026-12-01T07:00:00.000Z'),
+        type: 'NOTE',
+        note: { create: { description: 'Rest' } },
+      },
+    });
+    const ride = await prisma.event.create({
+      data: activityData('Ride', 'mcp-int-spec-link-note'),
+    });
+    expect(
+      errorOf(
+        await call('link_activity', {
+          sessionId: note.eventId,
+          activityId: ride.eventId,
+        }),
+      ),
+    ).toMatch(/not a planned session or race/);
+  });
+
+  it("lets a coach link their athlete's activity, as in the calendar", async () => {
+    const coach = {
+      userId: COACH_USER_ID,
+      email: 'coach@example.com',
+      athlete: { athleteId: COACH_ATHLETE_ID },
+      coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+    } as AuthUser;
+    const { call } = await connect(coach);
+    const strength = await strengthSession('Strength');
+    const ride = await prisma.event.create({
+      data: activityData('Coached cross-training', 'mcp-int-spec-link-coach'),
+    });
+
+    data(
+      await call('link_activity', {
+        sessionId: strength.eventId,
+        activityId: ride.eventId,
+      }),
+    );
+    expect(await linkedActivityOf(strength.eventId)).toBe(ride.eventId);
+  });
+
+  it("replaces a session's activity, and unlinks twice without harm", async () => {
+    const { call } = await connect(athlete);
+    const strength = await strengthSession('Strength');
+    const first = await prisma.event.create({
+      data: activityData('First', 'mcp-int-spec-link-first'),
+    });
+    const second = await prisma.event.create({
+      data: activityData('Second', 'mcp-int-spec-link-second'),
+    });
+    data(
+      await call('link_activity', {
+        sessionId: strength.eventId,
+        activityId: first.eventId,
+      }),
+    );
+
+    // A session holds one activity: the one linked before is let go
+    const replaced = data<{
+      items: Record<string, unknown>[];
+      unlinkedActivityId?: number;
+    }>(
+      await call('link_activity', {
+        sessionId: strength.eventId,
+        activityId: second.eventId,
+      }),
+    );
+    expect(replaced.unlinkedActivityId).toBe(first.eventId);
+    const dropped = replaced.items.find(
+      (item) => item.eventId === first.eventId,
+    );
+    expect(dropped).toBeDefined();
+    expect(dropped?.plannedSessionId).toBeUndefined();
+    expect(await linkedActivityOf(strength.eventId)).toBe(second.eventId);
+
+    // Linking the same pair again changes nothing and reports no move
+    const again = data(
+      await call('link_activity', {
+        sessionId: strength.eventId,
+        activityId: second.eventId,
+      }),
+    );
+    expect(again.movedFromSessionId).toBeUndefined();
+    expect(again.unlinkedActivityId).toBeUndefined();
+
+    expect(
+      data(await call('unlink_activity', { sessionId: strength.eventId })),
+    ).toMatchObject({ unlinkedActivityId: second.eventId });
+    const twice = data<{
+      items: Record<string, unknown>[];
+      unlinkedActivityId?: number;
+    }>(await call('unlink_activity', { sessionId: strength.eventId }));
+    expect(twice.unlinkedActivityId).toBeUndefined();
+    expect(twice.items).toEqual([
+      expect.objectContaining({ eventId: strength.eventId }),
+    ]);
+    expect(await linkedActivityOf(strength.eventId)).toBeNull();
+  });
+
+  it('links the activity of a race', async () => {
+    const { call } = await connect(athlete);
+    const race = await prisma.event.create({
+      data: {
+        athleteId: DELETED_ATHLETE_ID,
+        name: 'Gran fondo',
+        startDate: new Date('2026-12-01T06:00:00.000Z'),
+        endDate: new Date('2026-12-01T12:00:00.000Z'),
+        type: 'COMPETITION',
+        competition: { create: { sport: 'CYCLING' } },
+      },
+    });
+    const ride = await prisma.event.create({
+      data: activityData('Race ride', 'mcp-int-spec-link-race'),
+    });
+
+    data(
+      await call('link_activity', {
+        sessionId: race.eventId,
+        activityId: ride.eventId,
+      }),
+    );
+    const linkedRace = await prisma.eventCompetition.findUnique({
+      where: { eventId: race.eventId },
+      select: { relatedActivity: { select: { eventId: true } } },
+    });
+    expect(linkedRace?.relatedActivity?.eventId).toBe(ride.eventId);
+
+    expect(
+      data(await call('unlink_activity', { sessionId: race.eventId })),
+    ).toMatchObject({ unlinkedActivityId: ride.eventId });
+  });
+
+  it("never mixes one coached athlete's activity with another's session", async () => {
+    // The fixture's athlete also coaches COACH_ATHLETE_ID: both calendars
+    // are theirs to change, but not to cross
+    const { call } = await connect(athlete);
+    const strength = await strengthSession('Strength');
+    const coachedRide = await prisma.event.create({
+      data: {
+        ...activityData('Coached ride', 'mcp-int-spec-link-cross'),
+        athleteId: COACH_ATHLETE_ID,
+      },
+    });
+
+    expect(
+      errorOf(
+        await call('link_activity', {
+          sessionId: strength.eventId,
+          activityId: coachedRide.eventId,
+        }),
+      ),
+    ).toMatch(/not found among your activities/);
+    expect(await linkedActivityOf(strength.eventId)).toBeNull();
+  });
+
+  it('points out swapped ids', async () => {
+    const { call } = await connect(athlete);
+    const strength = await strengthSession('Strength');
+    const ride = await prisma.event.create({
+      data: activityData('Ride', 'mcp-int-spec-link-swapped'),
+    });
+
+    expect(
+      errorOf(
+        await call('link_activity', {
+          sessionId: ride.eventId,
+          activityId: strength.eventId,
+        }),
+      ),
+    ).toMatch(
+      /is a recorded activity: link_activity takes the eventId of the planned session/,
+    );
+    expect(
+      errorOf(await call('unlink_activity', { sessionId: ride.eventId })),
+    ).toMatch(/is a recorded activity/);
+  });
+
+  it('keeps link_activity away from the health-free client', async () => {
+    const { client } = await connect(athlete, ['read', 'write'], 'chatgpt');
+    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    expect(names).not.toContain('link_activity');
+    expect(names).not.toContain('unlink_activity');
   });
 
   it('plans sessions at local times, with their structured workouts', async () => {
