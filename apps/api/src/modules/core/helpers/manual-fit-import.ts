@@ -73,6 +73,9 @@ const positiveOrZero = (value: unknown) =>
 /** FIT `sport` values that are not a sport of their own */
 const FIT_TRANSITION = 3;
 const FIT_MULTISPORT = 18;
+// The previous FIT import check allowed one second of timer overrun.
+// The original recording device was not identified.
+const FIT_TIMER_OVERRUN_TOLERANCE_SECONDS = 1;
 
 /**
  * A multisport recording (triathlon, duathlon, brick) as one parse result
@@ -90,17 +93,22 @@ export function splitFitSessions(
   const origin = startOf(sessions[0]);
   const time = parsed.stream.time ?? [];
   return sessions
+    .map((session, index) => ({ session, nextSession: sessions[index + 1] }))
     .filter(
-      (session) =>
+      ({ session }) =>
         session.sport !== FIT_TRANSITION && session.sport !== FIT_MULTISPORT,
     )
-    .map((session) => {
+    .map(({ session, nextSession }) => {
       const from = (startOf(session) - origin) / 1000;
+      const elapsed = positive(session.totalElapsedTime);
+      // A missing summary can leave the samples as the only duration source.
+      // Keep those samples within this discipline, including before transitions.
       const to =
-        from +
-        (positiveOrZero(session.totalElapsedTime) ??
-          positiveOrZero(session.totalTimerTime) ??
-          0);
+        elapsed !== undefined
+          ? from + elapsed
+          : nextSession
+            ? (startOf(nextSession) - origin) / 1000
+            : Infinity;
       const first = time.findIndex((t) => t >= from);
       const end = time.findIndex((t) => t >= to);
       const [a, b] = [
@@ -146,14 +154,49 @@ export function prepareManualFit(parsed: ActivityParseResult) {
   const session = metadata.sessions[0];
   const startDate =
     session.startTime instanceof Date ? session.startTime : null;
-  // Garmin writes an activity entered by hand (a pool swim) with its timer
-  // only, and some devices a timer a few seconds over the elapsed time
+  const time = parsed.stream.time ?? [];
   const timerSeconds = positive(session.totalTimerTime);
-  const elapsed = Math.max(
-    positive(session.totalElapsedTime) ?? 0,
-    timerSeconds ?? 0,
-  );
-  const timer = timerSeconds ?? elapsed;
+  const elapsedSeconds = positive(session.totalElapsedTime);
+  const timerOverrunsElapsed =
+    timerSeconds !== undefined &&
+    elapsedSeconds !== undefined &&
+    timerSeconds - elapsedSeconds > FIT_TIMER_OVERRUN_TOLERANCE_SECONDS;
+
+  // A hand-entered Garmin Connect swim can have a timer but no elapsed time.
+  let elapsed = Math.max(elapsedSeconds ?? 0, timerSeconds ?? 0);
+  let timer = timerSeconds ?? elapsed;
+  const useSampleDuration =
+    timerOverrunsElapsed ||
+    (elapsedSeconds === undefined &&
+      timerSeconds !== undefined &&
+      time.length > 0);
+  if (useSampleDuration) {
+    if (
+      time.length < 2 ||
+      time.some(
+        (value, index) =>
+          !Number.isFinite(value) ||
+          value < 0 ||
+          (index > 0 && value < time[index - 1]),
+      )
+    ) {
+      throw new BadRequestException('FIT_INVALID');
+    }
+    const sampleSpan = time[time.length - 1] - time[0];
+    if (sampleSpan <= 0) throw new BadRequestException('FIT_INVALID');
+
+    elapsed = Math.max(elapsedSeconds ?? 0, sampleSpan);
+    const pauses = parsed.stream.timerPaused;
+    // The parser marks forward intervals that overlap a timer-off period.
+    let sampledActiveTime = timer;
+    if (pauses?.length === time.length) {
+      sampledActiveTime = 0;
+      for (let i = 0; i < time.length - 1; i++) {
+        if (!pauses[i]) sampledActiveTime += time[i + 1] - time[i];
+      }
+    }
+    timer = Math.min(elapsed, sampledActiveTime);
+  }
   // An empty recording, no time and no sample: nothing happened
   if (!elapsed && !parsed.stream.time?.length)
     throw new BadRequestException('FIT_NOT_ACTIVITY');
@@ -202,7 +245,11 @@ export function prepareManualFit(parsed: ActivityParseResult) {
     positiveOrZero(session.totalDistance) ??
     positiveOrZero(metrics.distance) ??
     0;
-  const movingTime = Math.round(timer);
+  const roundedTimer = Math.round(timer);
+  // Keep the integer moving time within the elapsed time we just resolved.
+  const movingTime = useSampleDuration
+    ? Math.min(roundedTimer, Math.floor(elapsed))
+    : roundedTimer;
   const sport = fitSport(session.sport, session.subSport);
   const missingSummary =
     (positiveOrZero(session.totalDistance) === undefined &&
