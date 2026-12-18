@@ -4624,5 +4624,7 @@
   "hr_setup_saved": "Opgeslagen. Je belasting wordt berekend: je vorm verschijnt binnen een minuut of twee.",
   "hr_setup_failed": "Deze waarden konden niet worden opgeslagen. Probeer het opnieuw.",
   "today_form_missing_hr": "Hartslag invullen",
-  "today_form_no_sessions": "Nog geen belasting berekend"
+  "today_form_no_sessions": "Nog geen belasting berekend",
+  "records_vertical_speed": "Klimsnelheid",
+  "records_last_days": "Laatste {days} dagen"
 }

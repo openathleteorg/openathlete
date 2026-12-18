@@ -3526,6 +3526,8 @@
   "plan_for_athletes_day_label": "Einträge vom {day}: {count}",
   "garmin_attribution_data": "Enthält Daten von Garmin-Geräten.",
   "garmin_attribution_insights": "Erkenntnisse teilweise aus Daten von Garmin-Geräten abgeleitet.",
+  "records_vertical_speed": "Steiggeschwindigkeit",
+  "records_last_days": "Letzte {days} Tage",
   "world_pairing_heading": "Ihre Sensoren",
   "world_pairing_hint": "Ihre Sensoren bleiben zwischen den Fahrten verbunden, solange World geöffnet ist.",
   "world_role_trainer": "Smarttrainer",

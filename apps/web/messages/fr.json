@@ -3526,6 +3526,8 @@
   "plan_for_athletes_day_label": "Éléments du {day} : {count}",
   "garmin_attribution_data": "Inclut des données fournies par des appareils Garmin.",
   "garmin_attribution_insights": "Analyses issues en partie de données d'appareils Garmin.",
+  "records_vertical_speed": "Vitesse ascensionnelle",
+  "records_last_days": "{days} derniers jours",
   "world_pairing_heading": "Vos capteurs",
   "world_pairing_hint": "Vos capteurs restent connectés entre les sorties, tant que World est ouvert.",
   "world_role_trainer": "Home trainer",
