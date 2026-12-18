@@ -759,14 +759,13 @@ describe('training plan library (PostgreSQL)', () => {
     };
     // Sent to another athlete, a % FTP target needs their FTP: nothing is
     // written until it is entered
+    const plans = () =>
+      prisma.trainingPlan.count({ where: { athleteId: DELETED_ATHLETE_ID } });
+    const before = await plans();
     await expect(
       apply(template.trainingPlanTemplateId, body, coach),
     ).rejects.toBeInstanceOf(MissingAthleteTargetsException);
-    expect(
-      await prisma.trainingPlan.count({
-        where: { athleteId: DELETED_ATHLETE_ID },
-      }),
-    ).toBe(0);
+    expect(await plans()).toBe(before);
     await prisma.athleteMetric.create({
       data: {
         athleteId: DELETED_ATHLETE_ID,
