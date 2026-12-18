@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import {
   ApiEnvSchemaType,
+  SUPPORT_BANNER_MIN_ACCOUNT_AGE_DAYS,
   SUPPORT_LETTER_MIN_ACCOUNT_AGE_DAYS,
   SupportCampaignDto,
   SupportCampaignWindow,
@@ -116,14 +117,15 @@ export class SupportCampaignService implements OnApplicationBootstrap {
       : null;
     const day = (date: Date | null) =>
       date ? zonedClock(date, timeZone).date : null;
+    const createdOn = zonedClock(user.createdAt, timeZone).date;
     const owesLetter = owedSupportLetter(window, today, {
-      createdOn: zonedClock(user.createdAt, timeZone).date,
+      createdOn,
       letterSeenOn: day(user.supportLetterSeenAt),
     });
     return {
       phase,
       coveragePercent: await this.coveragePercent(),
-      banner: showsSupportCampaignBanner(window, today, dismissedOn),
+      banner: showsSupportCampaignBanner(window, today, dismissedOn, createdOn),
       letter: owesLetter
         ? {
             activities: await this.activitiesOfYear(userId, today),
@@ -247,15 +249,14 @@ export class SupportCampaignService implements OnApplicationBootstrap {
         ? 'has Supporter rights'
         : null;
 
+    const closedOn = day(user.supportCampaignDismissedAt);
     const banner =
       notNow ??
-      (showsSupportCampaignBanner(
-        window,
-        today,
-        day(user.supportCampaignDismissedAt),
-      )
+      (showsSupportCampaignBanner(window, today, closedOn, createdOn)
         ? null
-        : `closed on ${day(user.supportCampaignDismissedAt)}`);
+        : showsSupportCampaignBanner(window, today, closedOn)
+          ? `account created on ${createdOn}, less than ${SUPPORT_BANNER_MIN_ACCOUNT_AGE_DAYS} days ago`
+          : `closed on ${closedOn}`);
     lines.push(
       `Banner: ${banner ? `not shown (${banner})` : `shown (${phase})`}`,
     );

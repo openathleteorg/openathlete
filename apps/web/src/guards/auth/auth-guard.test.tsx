@@ -81,6 +81,7 @@ describe('AuthGuard', () => {
       queries: { ...defaults.queries, retry: false },
     });
     localStorage.clear();
+    sessionStorage.clear();
     api.getMe.mockReset();
     api.getMe.mockImplementation(async () => {
       const account = accounts[localStorage.getItem(ACCESS_TOKEN) ?? ''];
@@ -148,6 +149,8 @@ describe('AuthGuard', () => {
 
     await click('calendar');
     await at('/auth/login');
+    // The page this account left is not where the next one is sent
+    expect(sessionStorage.getItem('openathlete-return-to')).toBeNull();
 
     await click('sign in');
     await at('/dashboard/onboarding');

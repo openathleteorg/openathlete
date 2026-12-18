@@ -1,3 +1,5 @@
+import { athleteDigestResultSchema } from '@openathlete/shared';
+
 import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
@@ -96,6 +98,12 @@ describe('Demo athlete (PostgreSQL)', () => {
     expect(demo.password).toBe('');
     expect(isDemoEmail(demo.email)).toBe(true);
     expect(demo.onboardingCompleted).toBe(false);
+    // A session typed in zones (15' Z2) works on it, as on a new athlete
+    expect(
+      await prisma.trainingZone.count({
+        where: { athleteId, type: 'HEARTRATE' },
+      }),
+    ).toBe(5);
     expect(demo.pushToken).toBeNull();
     expect(demo).toMatchObject({
       emailWeekly: false,
@@ -103,6 +111,19 @@ describe('Demo athlete (PostgreSQL)', () => {
       emailTips: false,
       trainingReminders: false,
     });
+
+    // A digest written in advance, the coach's to read: no model ran
+    const digest = await prisma.aiInsight.findFirstOrThrow({
+      where: { userId: coach.userId, athleteId },
+    });
+    expect(digest).toMatchObject({
+      kind: 'ATHLETE_DIGEST',
+      status: 'READY',
+      subjectKey: `athlete:${athleteId}`,
+    });
+    expect(
+      athleteDigestResultSchema.safeParse(digest.result).data?.headline,
+    ).toContain('Alex');
 
     const activities = await prisma.event.findMany({
       where: { athleteId, type: 'ACTIVITY' },
@@ -138,6 +159,28 @@ describe('Demo athlete (PostgreSQL)', () => {
         })
       )?.coachToolsPreviewEndsAt ?? null,
     ).toBeNull();
+  });
+
+  it('counts a session as done only once it has ended', async () => {
+    const first = await user({ roles: ['COACH'] });
+    const noon = new Date('2027-03-10T12:00:00Z');
+    const sample = await demos.add(first.userId, noon);
+    const session = await prisma.event.findFirstOrThrow({
+      where: {
+        athleteId: sample.athleteId,
+        type: 'TRAINING',
+        startDate: { lt: noon },
+      },
+      orderBy: { startDate: 'desc' },
+    });
+    // Twenty minutes into that session: the athlete is still running
+    const now = new Date(session.startDate.getTime() + 20 * 60 * 1000);
+    const coach = await user({ roles: ['COACH'] });
+    const { athleteId } = await demos.add(coach.userId, now);
+    const unfinished = await prisma.event.count({
+      where: { athleteId, type: 'ACTIVITY', endDate: { gt: now } },
+    });
+    expect(unfinished).toBe(0);
   });
 
   it('shows a norm and a recent dip of HRV and sleep to the coach', async () => {

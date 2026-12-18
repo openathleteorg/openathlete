@@ -45,7 +45,9 @@ import { useMemo } from 'react';
 
 import { EVENT_TYPE, METRIC_TYPE } from '@openathlete/shared';
 
+import { CoachAwaitsWatch } from './coach-awaits-watch';
 import { ModeledMetrics } from './modeled-metrics';
+import { useCoachAwaitingWatch } from './use-coach-awaiting-watch';
 
 interface AthleteDashboardHeaderProps {
   athleteId?: number;
@@ -151,6 +153,7 @@ export function AthleteDashboardHeader({
     return m.dashboard_header_days_until({ days: diffDays });
   };
 
+  const awaiting = useCoachAwaitingWatch();
   const missingHeartRateProfile =
     !asCoach && metricsLoaded && !hasHeartRateProfile(allMetrics);
 
@@ -164,6 +167,13 @@ export function AthleteDashboardHeader({
 
   return (
     <>
+      {!asCoach && awaiting.coach && (
+        <CoachAwaitsWatch
+          coach={awaiting.coach}
+          onDismiss={awaiting.dismiss}
+          className="mx-4 mb-4 md:mx-0"
+        />
+      )}
       {!asCoach && <HeartRateSetup className="mx-4 mb-4 md:mx-0" />}
       {form !== null && !missingHeartRateProfile && (
         <InsightBanner
@@ -178,7 +188,8 @@ export function AthleteDashboardHeader({
             className="mx-4 mb-4 md:mx-0"
           />
         )
-      ) : (
+      ) : awaiting.coach ? null : (
+        // Nothing to review before a first activity comes in
         <WeeklyReviewCard className="mx-4 mb-4 md:mx-0" />
       )}
       <Card className="mx-4 mb-6 md:mx-0">

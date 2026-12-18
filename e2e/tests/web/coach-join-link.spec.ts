@@ -97,8 +97,10 @@ test('an athlete who opens the link signed out is linked once signed in', async 
     }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
+  // The sign-up page still says who the account is for
+  await page.getByRole('link', { name: 'Create an account' }).click();
   await expect(
-    page.getByRole('link', { name: 'Create an account' }),
+    page.getByText('Ana A. is waiting for you on OpenAthlete'),
   ).toBeVisible();
 
   // Signing in (here with the API's tokens) brings them to the dashboard,
@@ -107,6 +109,10 @@ test('an athlete who opens the link signed out is linked once signed in', async 
   const problems = trackPageProblems(page);
   await page.goto('/dashboard');
   await expect(page.getByText('Ana A. is now your coach')).toBeVisible();
+  // No watch yet: the first thing they read is what their coach waits for
+  await expect(page.locator('[data-coach-awaits-watch]')).toContainText(
+    'is your coach on OpenAthlete. Connect your watch',
+  );
   await expect
     .poll(() => coachedEmails(request, coach))
     .toEqual([athlete.email]);

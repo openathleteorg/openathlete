@@ -26,7 +26,7 @@ import { COACH_YEARLY_EUR, DISCORD_URL, DOCS_URL, GITHUB_URL } from '@/config';
 import { PRICES_CHECKED_ON, formatPrice } from '@/content/pricing';
 import { SWITCH_SOURCES } from '@/content/switch';
 import { initLocale } from '@/i18n/server';
-import { signupUrl } from '@/lib/links';
+import { coachSignupUrl, signupUrl } from '@/lib/links';
 import { supporterPriceVars } from '@/lib/supporter-prices';
 import { m } from '@/paraglide/messages';
 import {
@@ -176,7 +176,7 @@ export default async function CoachesPage({ params }: Props) {
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <TrackedLink
-                href={signupUrl('coaches_hero')}
+                href={coachSignupUrl('coaches_hero')}
                 event="cta_clicked"
                 properties={{ placement: 'coaches_hero', cta: 'signup' }}
                 className={buttonStyles({

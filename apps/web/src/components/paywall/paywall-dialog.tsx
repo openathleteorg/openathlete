@@ -1,5 +1,6 @@
 import { useCurrentSubscription } from '@/api/subscription';
 import { SparklesIcon } from '@/components/ui/sparkles-icon';
+import { useSpaceContext } from '@/contexts/space';
 import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
@@ -72,8 +73,14 @@ export function PaywallDialog({
   // Coaching beyond the free limit and the coach tools are the Coach
   // plans', new tools included: the API says 'early-access' only to a
   // Supporter who has the tool, or from a server older than this app
+  // A coach at work who meets the AI: the Coach plans include it too, and
+  // are what they came for. Only where they are sold: the stores keep
+  // Supporter
+  const coachSpace = useSpaceContext().space === 'COACH';
+  const aiForCoach = isAIReason && coachSpace && purchaseChannel() === 'stripe';
   const forCoach =
     reason === 'athlete-limit' ||
+    aiForCoach ||
     (featureKey !== null &&
       FEATURES[featureKey].perk === 'coachTools' &&
       !featureState.earlyAccess);
@@ -153,19 +160,23 @@ export function PaywallDialog({
                 <Users className="size-7 text-primary" />
               )}
               <DialogTitle className="text-xl">
-                {isAIReason
-                  ? m.paywall_ai_feature_title()
-                  : m.paywall_athlete_limit_title()}
+                {aiForCoach
+                  ? m.paywall_ai_coach_title()
+                  : isAIReason
+                    ? m.paywall_ai_feature_title()
+                    : m.paywall_athlete_limit_title()}
               </DialogTitle>
             </div>
             <DialogDescription className="text-base">
-              {isAIReason
-                ? m.paywall_ai_feature_description()
-                : onCoachPlan
-                  ? m.paywall_athlete_limit_coach({ count: limit })
-                  : m.paywall_athlete_limit_description({
-                      count: FREE_PLAN_MAX_ATHLETES,
-                    })}
+              {aiForCoach
+                ? m.paywall_ai_coach_description()
+                : isAIReason
+                  ? m.paywall_ai_feature_description()
+                  : onCoachPlan
+                    ? m.paywall_athlete_limit_coach({ count: limit })
+                    : m.paywall_athlete_limit_description({
+                        count: FREE_PLAN_MAX_ATHLETES,
+                      })}
             </DialogDescription>
           </DialogHeader>
         )}

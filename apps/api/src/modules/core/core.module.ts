@@ -47,6 +47,7 @@ import { CalendarFeedService } from './services/calendar-feed.service';
 import { CoachGettingStartedService } from './services/coach-getting-started.service';
 import { CoachNoteService } from './services/coach-note.service';
 import { CoachService } from './services/coach.service';
+import { ConnectNudgeService } from './services/connect-nudge.service';
 import { CustomExerciseService } from './services/custom-exercise.service';
 import { DemoAthleteService } from './services/demo-athlete.service';
 import { EquipmentService } from './services/equipment.service';
@@ -128,6 +129,7 @@ import { YearReviewService } from './services/year-review.service';
     AthleteSettingsService,
     CoachService,
     CoachGettingStartedService,
+    ConnectNudgeService,
     DemoAthleteService,
     AthleteCalendarExportService,
     StatisticsService,

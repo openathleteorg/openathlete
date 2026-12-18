@@ -45,6 +45,7 @@ import { format, isValid, parseISO } from 'date-fns';
 import {
   Activity,
   Award,
+  CalendarPlus,
   ClipboardList,
   ClipboardType,
   Copy,
@@ -104,6 +105,7 @@ import { UnavailableSessionsDialog } from './unavailable-sessions-dialog';
 import { isPlannedEvent } from './utils/compliance';
 import { isUnavailableKind } from './utils/cycle-kind';
 import { parseLinkDropId } from './utils/link-drop';
+import { periodOn } from './utils/period-on';
 import { createRefreshBatcher } from './utils/refresh-batcher';
 import {
   COPY_KEY,
@@ -849,6 +851,15 @@ export function Calendar({
             },
           ]
         : []),
+      // The only way to a period on a phone: dragging over days needs a mouse
+      {
+        label: m.plan_a_period(),
+        icon: CalendarPlus,
+        onClick: () => {
+          const [startDate, endDate] = periodOn(planningDate);
+          setCreateCycleDialog({ startDate, endDate });
+        },
+      },
     ];
 
     // Shown without AI too: it leads to the AI settings

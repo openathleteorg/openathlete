@@ -15,6 +15,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { CoachService } from './coach.service';
+import { ConnectNudgeService } from './connect-nudge.service';
 import { TrainingLoadService } from './training-load.service';
 
 const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
@@ -142,6 +143,90 @@ describe('coach dashboard (PostgreSQL)', () => {
     expect(athlete.form).not.toBeNull();
     expect(athlete.form!.atl).toBeGreaterThan(athlete.form!.ctl);
     expect(athlete.alerts).toEqual([]);
+  });
+
+  it('tells an athlete without a watch apart, and reminds them once in three days', async () => {
+    const created = await prisma.user.create({
+      data: {
+        email: 'new-runner@example.com',
+        password: 'hash',
+        firstName: 'New',
+        lastName: 'Runner',
+        athlete: {
+          create: { coachAthletes: { create: { userId: COACH_USER_ID } } },
+        },
+      },
+      include: { athlete: true },
+    });
+    const athleteId = created.athlete!.athleteId;
+    const alerts = async () =>
+      (await service.getCoachDashboard(coach)).athletes.find(
+        (a) => a.athleteId === athleteId,
+      )!.alerts;
+    expect(await alerts()).toEqual([
+      { type: 'not_connected', remindedAt: null },
+    ]);
+
+    const emit = jest.fn();
+    const nudges = new ConnectNudgeService(
+      prisma,
+      { get: () => 'https://app.example.com/' } as never,
+      { emit } as never,
+    );
+    const now = new Date();
+    // A double click sends one email
+    const results = await Promise.allSettled([
+      nudges.remind(COACH_USER_ID, athleteId, now),
+      nudges.remind(COACH_USER_ID, athleteId, now),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit.mock.calls[0][1].payload).toEqual({
+      type: 'connect-nudge',
+      to: 'new-runner@example.com',
+      params: {
+        coachName: expect.any(String),
+        name: 'New',
+        url: 'https://app.example.com/dashboard/settings?tab=connectors',
+      },
+    });
+    expect(await alerts()).toEqual([
+      { type: 'not_connected', remindedAt: now.toISOString() },
+    ]);
+
+    await expect(
+      nudges.remind(
+        COACH_USER_ID,
+        athleteId,
+        new Date(now.getTime() + 2 * DAY_MS),
+      ),
+    ).rejects.toMatchObject({ status: 429 });
+    await nudges.remind(
+      COACH_USER_ID,
+      athleteId,
+      new Date(now.getTime() + 3 * DAY_MS),
+    );
+    expect(emit).toHaveBeenCalledTimes(2);
+
+    // Someone else's athlete, then one who connected a watch
+    await expect(
+      nudges.remind(DELETED_USER_ID, athleteId),
+    ).rejects.toMatchObject({ status: 404 });
+    await prisma.providerAccount.create({
+      data: { athleteId, provider: 'STRAVA', accessToken: 'token' },
+    });
+    await expect(
+      nudges.remind(
+        COACH_USER_ID,
+        athleteId,
+        new Date(now.getTime() + 9 * DAY_MS),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    // Connected and nothing recorded yet: the usual alert
+    expect(await alerts()).toEqual([{ type: 'inactive', days: null }]);
   });
 
   it('lists nothing to watch for an athlete who trains steadily', async () => {

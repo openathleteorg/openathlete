@@ -112,6 +112,12 @@ describe('needsAiDataSharingConsent', () => {
     ).toBe(true);
   });
 
+  it('does not ask for transcription before a text feature no model can run', () => {
+    const voiceOnly = nothingSetUp({ transcriptionProvider: 'openai' });
+    expect(needsAiDataSharingConsent(voiceOnly, false)).toBe(false);
+    expect(needsAiDataSharingConsent(access(), false)).toBe(true);
+  });
+
   it('does not ask once allowed, or when no AI is set up', () => {
     expect(
       needsAiDataSharingConsent(access({ dataSharingConsent: true })),

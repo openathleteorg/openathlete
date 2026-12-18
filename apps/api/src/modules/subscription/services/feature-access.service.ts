@@ -145,7 +145,8 @@ export class FeatureAccessService {
    * A coach tool the user may use on these athletes: with their own rights,
    * or for athletes they reach only through clubs whose owner has the coach
    * tools. Without athletes (a whole dashboard): their own rights, or staff
-   * of such a club.
+   * of such a club. Their demo athlete is where a coach tries the tools
+   * before paying: it is always covered.
    */
   async canAsCoach(
     userId: number,
@@ -172,26 +173,33 @@ export class FeatureAccessService {
     const links = await this.prisma.coachAthlete.findMany({
       where: {
         userId,
-        clubId: { not: null },
-        OR: [
-          ...(ids.length ? [{ athleteId: { in: ids } }] : []),
-          ...(userIds.length ? [{ athlete: { userId: { in: userIds } } }] : []),
+        AND: [
+          { OR: [{ clubId: { not: null } }, { origin: 'DEMO' }] },
+          {
+            OR: [
+              ...(ids.length ? [{ athleteId: { in: ids } }] : []),
+              ...(userIds.length
+                ? [{ athlete: { userId: { in: userIds } } }]
+                : []),
+            ],
+          },
         ],
       },
       select: {
         athleteId: true,
         clubId: true,
+        origin: true,
         athlete: { select: { userId: true } },
       },
     });
     const clubs = new Map<number, boolean>();
     const covered = new Set<string>();
     for (const link of links) {
-      const clubId = link.clubId as number;
-      if (!clubs.has(clubId)) {
+      const clubId = link.clubId;
+      if (clubId !== null && !clubs.has(clubId)) {
         clubs.set(clubId, (await this.clubPerks(clubId)).coachTools);
       }
-      if (clubs.get(clubId)) {
+      if (link.origin === 'DEMO' || (clubId !== null && clubs.get(clubId))) {
         covered.add(`a${link.athleteId}`);
         covered.add(`u${link.athlete.userId}`);
       }

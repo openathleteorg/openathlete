@@ -118,12 +118,24 @@ export class AthleteAPI {
       email: string;
       token: string | null;
       status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | null;
+      /** The last reminder, automatic or sent again by the coach */
+      remindedAt: string | null;
+      /** The invitee asked for no more emails about it */
+      remindersStoppedAt: string | null;
       createdAt: string;
       updatedAt: string;
     }>
   > {
     const res = await client.get(routes.athlete.getSentAthleteInvitations);
     return res.data;
+  }
+
+  static async resendAthleteInvitation(
+    invitationId: number,
+  ): Promise<{ remindedAt: string }> {
+    return (
+      await client.post(routes.athlete.resendAthleteInvitation(invitationId))
+    ).data;
   }
 
   static async cancelAthleteInvitation(invitationId: number): Promise<void> {

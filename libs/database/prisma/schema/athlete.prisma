@@ -78,6 +78,8 @@ model CoachAthlete {
   /// How the link was first made; null for those made before it was recorded.
   /// A club link the pair later made their own keeps CLUB
   origin    CoachAthleteOrigin?
+  /// When this coach last reminded the athlete to connect a watch
+  connectRemindedAt DateTime? @map("connect_reminded_at")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

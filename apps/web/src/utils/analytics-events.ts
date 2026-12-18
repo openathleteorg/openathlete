@@ -61,6 +61,17 @@ export const AnalyticsEvent = {
    * was, the option and amount picked, and whether the terms were accepted
    */
   supporter_cta_clicked: 'supporter_cta_clicked',
+  /** The Coach offer's button, with the same properties as the Supporter's */
+  coach_cta_clicked: 'coach_cta_clicked',
+  /**
+   * The coach took their join link away: as a link, inside the ready-made
+   * message, or through the share sheet (`method`), and from where (`source`)
+   */
+  join_link_copied: 'join_link_copied',
+  /** Somebody signed out opened a coach's join link */
+  join_page_viewed: 'join_page_viewed',
+  /** A first step's button clicked, and whether it led to the demo athlete */
+  coach_checklist_step_clicked: 'coach_checklist_step_clicked',
   /** A pasted list of athletes invited at once, with how many went out */
   athletes_invited_bulk: 'athletes_invited_bulk',
   /** The announcement of a trial that started on its own was shown */

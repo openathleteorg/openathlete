@@ -70,6 +70,7 @@ describe("coach's first steps (PostgreSQL)", () => {
 
     await expect(service.get(DELETED_USER_ID)).resolves.toEqual({
       invited: 2,
+      linked: 1,
       workoutSent: false,
       weekPlanned: false,
       // The fixture holds a finished TrainingPeaks import of theirs
@@ -103,13 +104,31 @@ describe("coach's first steps (PostgreSQL)", () => {
     expect((await service.get(COACH_USER_ID)).weekPlanned).toBe(true);
   });
 
-  it('leaves the demo athlete out of the planned week', async () => {
+  it('counts a week planned on the demo athlete, where a coach first tries', async () => {
     await planned(2009, DELETED_USER_ID, [
       '2026-01-05',
       '2026-01-06',
       '2026-01-07',
     ]);
-    expect((await service.get(DELETED_USER_ID)).weekPlanned).toBe(false);
+    expect((await service.get(DELETED_USER_ID)).weekPlanned).toBe(true);
+  });
+
+  it('ends the first step with one athlete who joined, or three invitations', () => {
+    const steps = {
+      invited: 2,
+      linked: 0,
+      workoutSent: false,
+      weekPlanned: false,
+      libraryImported: false,
+      skipped: [],
+    };
+    expect(gettingStartedStepDone(steps, 'invites')).toBe(false);
+    expect(gettingStartedStepDone({ ...steps, linked: 1 }, 'invites')).toBe(
+      true,
+    );
+    expect(gettingStartedStepDone({ ...steps, invited: 3 }, 'invites')).toBe(
+      true,
+    );
   });
 
   it("sees a session of the coach's on a watch, and a finished import", async () => {

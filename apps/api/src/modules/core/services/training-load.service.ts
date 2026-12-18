@@ -318,26 +318,16 @@ export class TrainingLoadService {
     athleteId: number,
     type: TrainingLoadCalculationType,
   ) {
-    let calculation = await this.prisma.trainingLoadCalculation.findUnique({
-      where: {
-        athleteId_type: {
-          athleteId: athleteId,
-          type,
-        },
-      },
+    // ON CONFLICT DO NOTHING, not read-then-create: activities of one athlete
+    // are processed concurrently, and the loser of that race lost its load
+    // (Prisma's upsert does not run natively on this compound key)
+    await this.prisma.trainingLoadCalculation.createMany({
+      data: [{ athleteId, type, isActive: true }],
+      skipDuplicates: true,
     });
-
-    if (!calculation) {
-      calculation = await this.prisma.trainingLoadCalculation.create({
-        data: {
-          athleteId: athleteId,
-          type,
-          isActive: true,
-        },
-      });
-    }
-
-    return calculation;
+    return this.prisma.trainingLoadCalculation.findUniqueOrThrow({
+      where: { athleteId_type: { athleteId, type } },
+    });
   }
 
   /**

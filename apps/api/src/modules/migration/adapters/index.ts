@@ -5,12 +5,11 @@ import type { MigrationBundle } from '../bundle';
 import { readGarmin } from './garmin.adapter';
 import { readStrava } from './strava.adapter';
 import { readTrainingPeaks } from './trainingpeaks.adapter';
-import { readWorkoutFiles } from './workout-files.adapter';
 
 /**
  * Turns an upload into a bundle, by its source. A source without an adapter
- * of its own yet reads what any tool exports, workout and activity files,
- * and lists the rest as unreadable: the maintainer is told and the import
+ * of its own yet reads what any tool exports, workout and activity files
+ * and plans in CSV, and lists the rest as unreadable: the maintainer is told and the import
  * waits.
  */
 export function readMigration(
@@ -26,6 +25,7 @@ export function readMigration(
     case MigrationSource.GARMIN:
       return readGarmin(expandFiles(uploads));
     default:
-      return readWorkoutFiles(expandFiles(uploads));
+      // Its CSVs too: TrainingPeaks' layout, made by hand for it, or a plan
+      return readTrainingPeaks(expandFiles(uploads), language);
   }
 }

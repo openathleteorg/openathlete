@@ -33,7 +33,7 @@ describe('freePlanSections', () => {
   });
 
   it('never puts them first for someone without athletes, even in the coach space', () => {
-    expect(freePlanSections(sub({}), true)).toEqual(['supporter', 'coach']);
+    expect(freePlanSections(sub({}), true)).toEqual(['coach', 'supporter']);
     expect(freePlanSections(sub({}), false)).toEqual(['supporter']);
   });
 

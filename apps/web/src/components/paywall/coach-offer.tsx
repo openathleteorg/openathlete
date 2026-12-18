@@ -29,6 +29,7 @@ import {
   BillingInterval,
   BillingProvider,
   COACH_TRIAL_DAYS,
+  FREE_PLAN_MAX_ATHLETES,
   Feature,
   Offer,
   SubscriptionStatus,
@@ -130,7 +131,7 @@ export function CoachOffer({
         : null);
 
   const subscribe = async () => {
-    posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
+    posthog?.capture(AnalyticsEvent.coach_cta_clicked, {
       source: analyticsSource,
       feature: feature ?? null,
       offer,
@@ -175,12 +176,18 @@ export function CoachOffer({
     }
   };
 
+  // What a year costs less than twelve months, in whole months
+  const monthsFree = Math.floor(
+    12 -
+      coachPlanCents(offer, BillingInterval.YEAR) /
+        coachPlanCents(offer, BillingInterval.MONTH),
+  );
   const perks = [
     m.coach_offer_perk_athletes({ coach: COACH_PLAN_ATHLETES }),
     m.coach_offer_perk_tools(),
     m.coach_offer_perk_messages(),
     m.coach_offer_perk_supporter(),
-    m.coach_offer_perk_free_athletes(),
+    m.coach_offer_perk_free_athletes({ free: FREE_PLAN_MAX_ATHLETES }),
   ];
 
   return (
@@ -239,6 +246,11 @@ export function CoachOffer({
                 )}
               >
                 {supporterIntervalName(option)}
+                {option === BillingInterval.YEAR && monthsFree > 0 && (
+                  <span className="block text-xs font-normal text-primary">
+                    {m.coach_offer_yearly_saving({ months: monthsFree })}
+                  </span>
+                )}
               </button>
             ))}
           </div>

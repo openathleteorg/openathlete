@@ -31,6 +31,8 @@ export function alertText(
         location: alert.location,
         score: painOutOf10(alert.painScore),
       });
+    case 'not_connected':
+      return m.coach_alert_not_connected();
     case 'inactive':
       return alert.days === null
         ? m.coach_alert_never_active()

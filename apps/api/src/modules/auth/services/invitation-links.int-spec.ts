@@ -202,6 +202,80 @@ describe('invitation links (PostgreSQL)', () => {
   });
 
   // Invited by email, then signed up from the app stores without the link
+  it('sends an open invitation again, three days after its last email', async () => {
+    const DAY = 24 * 3_600_000;
+    const sent = new Date('2026-12-01T10:00:00Z');
+    const { athleteInvitationId } = await prisma.athleteInvitation.create({
+      data: {
+        userId: COACH_USER_ID,
+        email: 'late@example.com',
+        token: 'late-token',
+        createdAt: sent,
+      },
+    });
+    const at = (days: number) => new Date(sent.getTime() + days * DAY);
+
+    await expect(
+      athleteInvitations.resendInvitation(
+        COACH_USER_ID,
+        athleteInvitationId,
+        at(2),
+      ),
+    ).rejects.toMatchObject({ status: 429 });
+    await expect(
+      athleteInvitations.resendInvitation(
+        DELETED_USER_ID,
+        athleteInvitationId,
+        at(4),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+
+    // A double click sends it once
+    const results = await Promise.allSettled([
+      athleteInvitations.resendInvitation(
+        COACH_USER_ID,
+        athleteInvitationId,
+        at(4),
+      ),
+      athleteInvitations.resendInvitation(
+        COACH_USER_ID,
+        athleteInvitationId,
+        at(4),
+      ),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    // It counts as a reminder, and the link lives seven days from it
+    expect(
+      await prisma.athleteInvitation.findUnique({
+        where: { athleteInvitationId },
+        select: { reminderCount: true, remindedAt: true },
+      }),
+    ).toEqual({ reminderCount: 1, remindedAt: at(4) });
+    await expect(
+      athleteInvitations.resendInvitation(
+        COACH_USER_ID,
+        athleteInvitationId,
+        at(6),
+      ),
+    ).rejects.toMatchObject({ status: 429 });
+
+    // The invitee asked for no more emails about it
+    await prisma.athleteInvitation.update({
+      where: { athleteInvitationId },
+      data: { remindersStoppedAt: at(6) },
+    });
+    await expect(
+      athleteInvitations.resendInvitation(
+        COACH_USER_ID,
+        athleteInvitationId,
+        at(9),
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
   describe('an invitation sent before the account existed', () => {
     it('is offered to the athlete, who accepts it once', async () => {
       const { athleteInvitationId } = await prisma.athleteInvitation.create({

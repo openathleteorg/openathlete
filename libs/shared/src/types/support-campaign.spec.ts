@@ -86,6 +86,15 @@ describe('showsSupportCampaignBanner', () => {
     ).toBe(false);
   });
 
+  it('waits two weeks before asking a new account', () => {
+    expect(
+      showsSupportCampaignBanner(DECEMBER, '2026-12-17', null, '2026-12-04'),
+    ).toBe(false);
+    expect(
+      showsSupportCampaignBanner(DECEMBER, '2026-12-17', null, '2026-12-03'),
+    ).toBe(true);
+  });
+
   it('forgets a banner closed during an earlier campaign', () => {
     const nextYear = { start: '2027-12-01', end: '2027-12-31' };
     expect(

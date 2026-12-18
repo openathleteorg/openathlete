@@ -7,6 +7,7 @@ import { m } from '@/paraglide/messages';
 import {
   Activity,
   Award,
+  CalendarPlus,
   ClipboardList,
   ClipboardPaste,
   ClipboardType,
@@ -27,6 +28,7 @@ import { SparklesIcon } from '../ui/sparkles-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { useEventClipboard } from './contexts/event-clipboard-context';
 import { useCalendarContext } from './hooks/use-calendar-context';
+import { periodOn } from './utils/period-on';
 
 type ItemProps = Pick<
   ComponentProps<typeof DropdownMenuItem>,
@@ -64,6 +66,7 @@ export function CalendarDayActions({
   const { Item, Separator } = MENUS[menu];
   const {
     createEvent,
+    createCycle,
     createEventFromTemplate,
     createEventWithAI,
     importPlan,
@@ -181,6 +184,13 @@ export function CalendarDayActions({
       <Item onClick={() => createEvent(day, EVENT_TYPE.ACTIVITY)}>
         <PenLine className="mr-2 h-4 w-4" />
         {m.event_dialog_plan_activity()}
+      </Item>
+      <Separator />
+      {/* A period is otherwise made by dragging over days, which a finger
+          cannot do and nothing on the page tells */}
+      <Item onClick={() => createCycle(...periodOn(day))}>
+        <CalendarPlus className="mr-2 h-4 w-4" />
+        {m.plan_a_period()}
       </Item>
     </>
   );

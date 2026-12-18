@@ -27,6 +27,7 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { FeatureAccessService } from 'src/modules/subscription';
 
 import {
+  athleteJoinedEmail,
   athleteWaitingEmail,
   holdForCoach,
   settleWaiting,
@@ -153,7 +154,7 @@ export class CoachJoinLinkService {
 
     const athlete = await this.prisma.athlete.findUnique({
       where: { userId },
-      select: { athleteId: true },
+      select: { athleteId: true, user: { select: { email: true } } },
     });
     if (!athlete) throw new NotFoundException('Athlete not found');
 
@@ -206,6 +207,15 @@ export class CoachJoinLinkService {
           origin: 'JOIN_LINK',
         },
       });
+      // The coach may also have invited this address by email: answered
+      // here, that invitation must not stay in their list as still waiting
+      await tx.athleteInvitation.deleteMany({
+        where: {
+          userId: coach.userId,
+          email: { equals: athlete.user.email, mode: 'insensitive' },
+          OR: [{ status: 'PENDING' }, { status: null }],
+        },
+      });
       await settleWaiting(tx, coach.userId, userId);
       return true;
     });
@@ -219,6 +229,13 @@ export class CoachJoinLinkService {
         'coach_linked',
         { invited_by: 'join_link' },
       );
+      const joined = await athleteJoinedEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coach.userId,
+        athlete.athleteId,
+      );
+      if (joined) this.eventEmitter?.emit(SendEmailEvent.SLUG, joined);
     }
 
     return { coachName, alreadyLinked: !created };

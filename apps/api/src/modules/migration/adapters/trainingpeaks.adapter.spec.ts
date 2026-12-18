@@ -1,6 +1,7 @@
-import { MetricType } from '@openathlete/database';
+import { MetricType, MigrationSource } from '@openathlete/database';
 import { SPORT_TYPE } from '@openathlete/shared';
 
+import { readMigration } from '.';
 import { readTrainingPeaks } from './trainingpeaks.adapter';
 
 // The FIT SDK is native ESM, which Jest's VM cannot load: take Node's copy
@@ -115,5 +116,101 @@ describe('readTrainingPeaks', () => {
     expect(other.unreadable).toEqual([
       { file: 'x.csv', reason: 'unknown_csv' },
     ]);
+  });
+
+  it('reads a file written for an import into TrainingPeaks', () => {
+    const made = readTrainingPeaks([
+      file(
+        'plan.csv',
+        [
+          'Title,WorkoutType,WorkoutDescription,PlannedDuration,PlannedDistance,WorkoutDay',
+          'Easy run,Run,Zone 2,0.5,6000,2026-12-17',
+          'Rest,DayOff,,,,2026-12-18',
+        ].join('\n'),
+      ),
+    ]);
+    expect(made.sessions).toEqual([
+      expect.objectContaining({
+        date: '2026-12-17',
+        name: 'Easy run',
+        plannedDuration: 1800,
+        plannedDistance: 6000,
+      }),
+    ]);
+  });
+});
+
+describe('a plan in CSV', () => {
+  // As a spreadsheet in Portuguese writes it: semicolons, quoted details
+  const PLAN = [
+    '\uFEFFData;Dia;Semana;Tipo de treino;Distância/estrutura;Detalhes',
+    '2027-01-05;Terça;Semana 1;Intervalado;8 x 800 m;"Aquecimento 2 km; 8 x 800 m a 3:48/km"',
+    '2027-01-06;Quarta;Semana 1;Rodagem leve;8 km;8 km leve',
+    '2027-01-07;Quinta;Semana 1;Descanso;;',
+    '2027-01-08;Sexta;Semana 1;Alongamento;;20 min',
+  ].join('\r\n');
+  const bundle = readTrainingPeaks([file('plano.csv', PLAN)]);
+
+  it('makes a session of each row, on its day, under its name', () => {
+    expect(bundle.sessions.map((s) => [s.date, s.name, s.sport])).toEqual([
+      ['2027-01-05', 'Intervalado', SPORT_TYPE.RUNNING],
+      ['2027-01-06', 'Rodagem leve', SPORT_TYPE.RUNNING],
+      ['2027-01-08', 'Alongamento', SPORT_TYPE.OTHER],
+    ]);
+    expect(bundle.sessions[0].description).toBe(
+      'Dia: Terça\n\nSemana: Semana 1\n\nDistância/estrutura: 8 x 800 m\n\nDetalhes: Aquecimento 2 km; 8 x 800 m a 3:48/km',
+    );
+    expect(bundle.unreadable).toEqual([]);
+  });
+
+  it('says which rows it could not give a sport', () => {
+    expect(bundle.warnings).toEqual([
+      { code: 'unknown_sport', where: 'plano.csv:5', detail: 'Alongamento' },
+    ]);
+  });
+
+  it('reads a day and a number as a metric, the day first when it says so', () => {
+    const report = readTrainingPeaks([
+      file(
+        'Fréquence cardiaque au repos-2026-12-08.csv',
+        '\uFEFF,Fréquence cardiaque au repos\n11/11/2026,53\n08/12/2026,51\n30/11/2026,52',
+      ),
+    ]);
+    expect(report.sessions).toEqual([]);
+    expect(report.metrics).toEqual([
+      { type: MetricType.HR_REST, date: '2026-11-11', value: 53 },
+      { type: MetricType.HR_REST, date: '2026-12-08', value: 51 },
+      { type: MetricType.HR_REST, date: '2026-11-30', value: 52 },
+    ]);
+  });
+
+  it('leaves a day and an unknown number to a review', () => {
+    const other = readTrainingPeaks([
+      file('x.csv', 'Date,Steps\n2026-11-11,9000'),
+    ]);
+    expect(other.unreadable).toEqual([
+      { file: 'x.csv', reason: 'unknown_csv' },
+    ]);
+  });
+
+  it('gives the plan its one sport where a row names none', () => {
+    const runs = readTrainingPeaks([
+      file(
+        'p.csv',
+        'Date;Treino\n2027-01-05;Corrida leve\n2027-01-06;Intervalado 10 x 400 m',
+      ),
+    ]);
+    expect(runs.sessions.map((s) => s.sport)).toEqual([
+      SPORT_TYPE.RUNNING,
+      SPORT_TYPE.RUNNING,
+    ]);
+    expect(runs.warnings).toEqual([]);
+  });
+
+  it('is read under any source without an adapter of its own', () => {
+    const files = readMigration(MigrationSource.FILES, [
+      file('plano.csv', PLAN),
+    ]);
+    expect(files.sessions).toHaveLength(3);
   });
 });

@@ -71,6 +71,8 @@ const emailSubjects: {
   'coach-invitation-new': Record<EmailLanguage, string>;
   'coach-invitation-existing': Record<EmailLanguage, string>;
   'athlete-waiting': Record<EmailLanguage, string>;
+  'athlete-joined': Record<EmailLanguage, string>;
+  'connect-nudge': Record<EmailLanguage, string>;
   'signup-notification': Record<EmailLanguage, string>;
   'club-invitation': Record<EmailLanguage, string>;
   'coach-search-request': Record<EmailLanguage, string>;
@@ -220,6 +222,16 @@ const emailSubjects: {
     PL: 'Nowe zaproszenie od trenera',
     NL: 'Nieuwe uitnodiging van een coach',
   },
+  'connect-nudge': {
+    ES: 'Tu entrenador espera tus sesiones',
+    FR: 'Votre coach attend vos séances',
+    EN: 'Your coach is waiting for your sessions',
+    IT: 'Il tuo coach aspetta le tue sessioni',
+    PT_BR: 'Seu treinador está esperando seus treinos',
+    DE: 'Dein Coach wartet auf deine Einheiten',
+    PL: 'Twój trener czeka na Twoje treningi',
+    NL: 'Je coach wacht op je trainingen',
+  },
   'athlete-waiting': {
     ES: 'Un atleta espera para unirse a ti',
     FR: 'Un athlète attend de vous rejoindre',
@@ -229,6 +241,16 @@ const emailSubjects: {
     DE: 'Ein Athlet wartet darauf, zu dir zu kommen',
     PL: 'Zawodnik czeka, aby do Ciebie dołączyć',
     NL: 'Een atleet wacht om zich bij je aan te sluiten',
+  },
+  'athlete-joined': {
+    ES: 'Un atleta se ha unido a ti',
+    FR: 'Un athlète vous a rejoint',
+    EN: 'An athlete has joined you',
+    IT: 'Hai un nuovo atleta',
+    PT_BR: 'Um atleta se juntou a você',
+    DE: 'Ein Athlet hat sich dir angeschlossen',
+    PL: 'Zawodnik do Ciebie dołączył',
+    NL: 'Een atleet heeft zich bij je aangesloten',
   },
   'signup-notification': {
     ES: 'Nuevo registro de usuario',
@@ -252,6 +274,8 @@ export const emailLibrary = {
     props: {} as {
       name?: string;
       connections_url: string;
+      /** For a coach who does not train: where they invite their athletes */
+      invite_url?: string;
       /** Who signs, on instances that write to their users in person */
       signature?: string;
     },
@@ -294,9 +318,23 @@ export const emailLibrary = {
     defaultSubject: emailSubjects['coach-invitation-existing'],
     props: {} as CoachInvitationExistingProps,
   },
+  'connect-nudge': {
+    defaultSubject: emailSubjects['connect-nudge'],
+    props: {} as {
+      /** The coach who reminds the athlete to connect a watch */
+      coachName: string;
+      name?: string;
+      url: string;
+    },
+  },
   'athlete-waiting': {
     defaultSubject: emailSubjects['athlete-waiting'],
     props: {} as AthleteWaitingProps,
+  },
+  'athlete-joined': {
+    defaultSubject: emailSubjects['athlete-joined'],
+    /** To a coach: who joined, and their calendar, where planning starts */
+    props: {} as { athleteName: string; url: string; inviteUrl: string },
   },
   'club-invitation': {
     defaultSubject: emailSubjects['club-invitation'],

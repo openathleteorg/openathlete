@@ -35,6 +35,7 @@ import {
 } from '@openathlete/shared';
 
 import { Language } from 'src/common/constants/languages.constant';
+import { defaultHeartrateZones } from 'src/common/constants/training-zones.constant';
 import { maskEmail } from 'src/common/utils/mask-email';
 import { zonedInstant } from 'src/common/utils/time-zone';
 import { HeartRateProfileChangedEvent, SendEmailEvent } from 'src/events';
@@ -194,6 +195,8 @@ export class UserService {
         lastName: true,
         gender: true,
         roles: true,
+        // What the account said it is: the app opens a coach on its athletes
+        onboardingRoles: true,
         onboardingCompleted: true,
         language: true,
         timeZone: true,
@@ -362,48 +365,6 @@ export class UserService {
       throw new ConflictException('User already exists');
     }
 
-    // Default 5-zone heart rate system for new athletes
-    // Colors chosen to be coherent and compatible with color inputs (hex)
-    const DEFAULT_HR_ZONES = [
-      {
-        name: 'Zone 1',
-        description: 'Recovery',
-        min: 0,
-        max: 131,
-        color: '#9CA3AF', // gray-400
-      },
-      {
-        name: 'Zone 2',
-        description: 'Endurance',
-        min: 132,
-        max: 142,
-        color: '#22C55E', // green-500
-      },
-      {
-        name: 'Zone 3',
-        description: 'Tempo',
-        min: 143,
-        max: 152,
-        color: '#EAB308', // yellow-500
-      },
-      {
-        name: 'Zone 4',
-        description: 'Threshold',
-        min: 153,
-        max: 163,
-        color: '#F97316', // orange-500
-      },
-      {
-        name: 'Zone 5',
-        description: 'VO2 Max',
-        min: 164,
-        max: 220,
-        color: '#EF4444', // red-500
-      },
-    ];
-
-    const allSports = Object.values(SportType) as SportType[];
-
     const created = await this.prisma.user
       .create({
         data: {
@@ -419,24 +380,7 @@ export class UserService {
           roles: [UserRole.ATHLETE, UserRole.COACH],
           athlete: {
             create: {
-              trainingZones: {
-                create: DEFAULT_HR_ZONES.map((z, idx) => ({
-                  name: z.name,
-                  description: z.description,
-                  index: idx,
-                  type: 'HEARTRATE',
-                  color: z.color,
-                  values: {
-                    create: [
-                      {
-                        min: z.min,
-                        max: z.max,
-                        sports: allSports,
-                      },
-                    ],
-                  },
-                })),
-              },
+              trainingZones: { create: defaultHeartrateZones() },
             },
           },
         },
@@ -469,20 +413,6 @@ export class UserService {
         created.userId,
       );
     }
-
-    this.eventEmitter.emit(
-      SendEmailEvent.SLUG,
-      new SendEmailEvent({
-        type: 'welcome',
-        to: normalizedEmail,
-        params: {
-          name: firstName,
-          connections_url: `${this.configService.get('APP_URL')}/dashboard/settings?tab=connectors`,
-          signature: this.configService.get('EMAIL_SIGNATURE') || undefined,
-        },
-        language,
-      }),
-    );
 
     // Opt-in: a self-hosted instance must not tell anyone about its users
     const notificationEmail = this.configService.get(
@@ -697,6 +627,12 @@ export class UserService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
     );
 
+    const { onboardingCompleted: alreadyOnboarded } =
+      await this.prisma.user.findUniqueOrThrow({
+        where: { userId: user.userId },
+        select: { onboardingCompleted: true },
+      });
+
     const updated = await this.prisma.user.update({
       where: { userId: user.userId },
       data: {
@@ -713,6 +649,27 @@ export class UserService {
       },
       select: { timeZone: true, email: true, firstName: true },
     });
+
+    // The welcome waits for the role: a coach who does not train has no
+    // watch to connect, their first step is to invite. Once per account
+    if (!alreadyOnboarded) {
+      const appUrl = this.configService.get('APP_URL');
+      this.eventEmitter.emit(
+        SendEmailEvent.SLUG,
+        new SendEmailEvent({
+          type: 'welcome',
+          to: updated.email,
+          params: {
+            name: updated.firstName,
+            connections_url: `${appUrl}/dashboard/settings?tab=connectors`,
+            ...(!data.roles.includes('ATHLETE') && {
+              invite_url: `${appUrl}/dashboard/coach?open=invite&source=welcome_email`,
+            }),
+            signature: this.configService.get('EMAIL_SIGNATURE') || undefined,
+          },
+        }),
+      );
+    }
 
     // Few enough for the team to write to each coach who brings athletes; the
     // inbox that takes their migration requests. Opt-in: a self-hosted

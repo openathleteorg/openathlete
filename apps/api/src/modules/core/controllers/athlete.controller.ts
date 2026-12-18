@@ -445,6 +445,29 @@ export class AthleteController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.publicWrite)
+  @Post('invitations/athletes/:invitationId/resend')
+  @ApiOperation({
+    summary: 'Send an open athlete invitation again',
+    description:
+      'Sends the email of an invitation still waiting for an answer again, three days after its last email at the earliest.',
+  })
+  @ApiResponse({ status: 201, description: 'When the email left' })
+  @ApiResponse({ status: 400, description: 'Answered, or reminders stopped' })
+  @ApiResponse({ status: 404, description: 'Not an invitation of this user' })
+  @ApiResponse({ status: 429, description: 'INVITATION_RESENT_RECENTLY' })
+  resendAthleteInvitation(
+    @JwtUser() user: AuthUser,
+    @Param('invitationId', ParseIntPipe) invitationId: number,
+  ): Promise<{ remindedAt: string }> {
+    return this.athleteService.resendAthleteInvitation(
+      user.userId,
+      invitationId,
+    );
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Delete('invitations/athletes/:invitationId')
   @ApiOperation({
     summary: 'Cancel a sent athlete invitation',

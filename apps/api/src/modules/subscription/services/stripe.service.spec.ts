@@ -77,7 +77,12 @@ describe('StripeService', () => {
         automatic_tax: { enabled: true },
         customer_update: { address: 'auto', name: 'auto' },
         tax_id_collection: { enabled: true },
-        excluded_payment_method_types: ['paypal'],
+        excluded_payment_method_types: [
+          'paypal',
+          'klarna',
+          'amazon_pay',
+          'revolut_pay',
+        ],
         // Left unpaid, Stripe hands back a link that reopens the page
         after_expiration: {
           recovery: { enabled: true, allow_promotion_codes: true },
@@ -427,6 +432,9 @@ describe('StripeService', () => {
       expect(params).not.toHaveProperty('subscription_data');
       expect(params).toHaveProperty('excluded_payment_method_types', [
         'paypal',
+        'klarna',
+        'amazon_pay',
+        'revolut_pay',
       ]);
       expect(params).toHaveProperty('after_expiration.recovery.enabled', true);
     });

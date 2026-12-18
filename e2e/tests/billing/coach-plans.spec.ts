@@ -9,6 +9,7 @@ import {
   type TestUser,
   apiHeaders,
   createAthlete,
+  createNewUser,
   linkCoach,
 } from '../../support/api';
 import { setCoachTrial, setPlan } from '../../support/billing';
@@ -288,6 +289,34 @@ test('the dashboard counts the free athletes and says what Coach costs after its
   });
 });
 
+test('a coach who arrives with a team reads where the free plan ends, once the onboarding is done', async ({
+  page,
+  request,
+}) => {
+  const coach = await createNewUser(request);
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  await page.goto('/dashboard/onboarding');
+  await page.getByRole('button', { name: /^Coach athletes/ }).click();
+  await page.getByRole('button', { name: '6 to 20' }).click();
+  await page.getByRole('button', { name: 'TrainingPeaks' }).click();
+  await page.getByRole('button', { name: /^Import it myself/ }).click();
+  await page.getByRole('button', { name: 'Later' }).click();
+  await page.getByRole('button', { name: 'Reddit' }).click();
+
+  const note = page.locator('[data-onboarding-coach-plan]');
+  await expect(note).toContainText(
+    'Coaching your first 5 athletes is free. Beyond that, the Coach plan asks for a card and charges nothing for 30 days.',
+  );
+  // Nothing starts at the click: it leads to the plans
+  await note.getByRole('link', { name: 'See the plans' }).click();
+  await expect(page.locator('[data-coach-offer]')).toBeVisible();
+  expect(await current(request, coach)).toMatchObject({
+    maxAthletes: 5,
+    coaching: { trial: { status: 'available' } },
+  });
+});
+
 test('each plan has its own coaching rights, and an earlier Supporter keeps theirs', async ({
   request,
 }) => {
@@ -406,4 +435,78 @@ test('anyone creates a club for free, limited by its members and not by its owne
     'href',
     /^mailto:contact@openathlete\.org\?subject=Club%20plan%20for%20Free%20Club/,
   );
+});
+
+// A coach at work who meets the AI is shown the plans made for them, which
+// include it; an athlete, Supporter. This instance has no AI key of its own:
+// the app is told it has
+test('an AI action leads a coach to the Coach plans, and an athlete to Supporter', async ({
+  browser,
+  page,
+  request,
+  isMobile,
+}) => {
+  // The day's menu is a right click: the phone has its own, tested apart
+  test.skip(isMobile, 'opens from the desktop calendar');
+  const withHostedAi = (target: Page) =>
+    target.route('**/ai/access*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), upgradeUnlocksHosted: true },
+      });
+    });
+  const askAi = async (
+    target: Page,
+    path = '/dashboard/calendar',
+    name = 'Set up AI',
+  ) => {
+    await target.goto(path);
+    await target
+      .locator('[data-calendar-day]')
+      .first()
+      .click({ button: 'right' });
+    await target.getByRole('menuitem', { name: 'Create with AI' }).click();
+    return target.getByRole('dialog', { name });
+  };
+
+  // In the coach space, the calendar is an athlete's
+  const coach = await coachWith(request, 1);
+  const coached = await request.get(`${API_URL}/athlete/coached`, {
+    headers: apiHeaders(undefined, coach.accessToken),
+  });
+  const [{ athleteId }] = (await coached.json()) as { athleteId: number }[];
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  await withHostedAi(page);
+  // A coach is shown the plans first, their own key second
+  const setup = await askAi(
+    page,
+    `/dashboard/calendar/${athleteId}`,
+    'AI is included in the Coach plans',
+  );
+  await expect(
+    setup.getByRole('button', { name: 'Use my own key' }),
+  ).toBeVisible();
+  await setup.getByRole('button', { name: 'See the Coach plans' }).click();
+  const offer = page.getByRole('dialog', { name: 'AI for your coaching' });
+  await expect(offer).toContainText('The Coach plans include AI every week');
+  await expect(
+    offer.getByRole('button', { name: 'Try Coach for 30 days' }),
+  ).toBeVisible();
+  await expect(offer).not.toContainText('Become a Supporter');
+
+  const athletePage = await browser.newPage({
+    baseURL: test.info().project.use.baseURL,
+  });
+  await signIn(athletePage, await createAthlete(request));
+  await withHostedAi(athletePage);
+  const athleteSetup = await askAi(athletePage);
+  await athleteSetup
+    .getByRole('button', { name: 'Become a Supporter' })
+    .click();
+  await expect(
+    athletePage.getByRole('dialog', { name: 'AI for your training' }),
+  ).toBeVisible();
+  await athletePage.close();
 });
