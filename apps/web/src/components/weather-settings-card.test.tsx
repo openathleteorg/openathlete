@@ -55,6 +55,10 @@ describe('weather settings card', () => {
     [...element.querySelectorAll('button')].find(
       (node) => node.textContent === text,
     );
+  const suggestion = (name: string) =>
+    [...element.querySelectorAll<HTMLButtonElement>('[data-weather-place]')].find(
+      (node) => node.textContent?.startsWith(name),
+    );
   const type = async (value: string) => {
     await act(async () => {
       Object.getOwnPropertyDescriptor(
@@ -67,7 +71,7 @@ describe('weather settings card', () => {
   /** Lets the debounce run out */
   const settle = async () => {
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(400);
+      await vi.advanceTimersByTimeAsync(800);
     });
   };
 
@@ -108,7 +112,7 @@ describe('weather settings card', () => {
     // The place names come back in the interface language
     expect(api.search).toHaveBeenLastCalledWith('Dresden', 'de');
 
-    await act(async () => button(dresden.label)!.click());
+    await act(async () => suggestion('Dresden')!.click());
     expect(api.mutate).toHaveBeenCalledWith({
       weatherLocationName: dresden.label,
       weatherLocationLatitude: dresden.latitude,
@@ -119,18 +123,26 @@ describe('weather settings card', () => {
     expect(input().value).toBe('');
   });
 
-  it('waits for three characters and a pause before searching', async () => {
+  it('waits for four characters and a pause before searching', async () => {
     await render(null);
-    await type('Dr');
+    await type('Dre');
     await settle();
-    // Two characters are no name the search asks for
+    // Three characters are no name the search asks for
     expect(api.search).toHaveBeenLastCalledWith('', 'de');
 
-    await type('Dre');
+    await type('Dres');
     // Typing alone does not send anything yet
     expect(api.search).toHaveBeenLastCalledWith('', 'de');
     await settle();
-    expect(api.search).toHaveBeenLastCalledWith('Dre', 'de');
+    expect(api.search).toHaveBeenLastCalledWith('Dres', 'de');
+  });
+
+  it('says how long the name has to be while it is too short', async () => {
+    await render(null);
+    await type('Dr');
+    expect(element.textContent).toContain('weather_place_min_chars');
+    await type('Dresden');
+    expect(element.textContent).not.toContain('weather_place_min_chars');
   });
 
   it('says when no place matches the name', async () => {
@@ -139,6 +151,18 @@ describe('weather settings card', () => {
     await type('Xyzzy');
     await settle();
     expect(element.textContent).toContain('weather_place_no_result');
+  });
+
+  it('marks the place that is already chosen', async () => {
+    api.search.mockReturnValue({ data: [dresden], isFetching: false });
+    await render({
+      weatherLocationName: dresden.label,
+      weatherLocationEnabled: true,
+    });
+    await type('Dresden');
+    await settle();
+    const row = suggestion('Dresden')!;
+    expect(row.querySelector('svg.text-primary')).not.toBeNull();
   });
 
   it('switches the calendar weather off without losing the place', async () => {

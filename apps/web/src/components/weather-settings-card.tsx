@@ -15,11 +15,15 @@ import {
   SettingsRow,
   SettingsSection,
 } from '@/views/dashboard/settings-view/settings-section';
-import { MapPin, X } from 'lucide-react';
+import { Check, MapPin, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-/** Typing settles before the next search leaves: one request, not one per key */
-const SEARCH_DEBOUNCE_MS = 300;
+/**
+ * Typing settles before the next search leaves: one request per name, not one
+ * per pause. The geocoder sits behind the publicWrite limit of twenty calls
+ * an hour, so the pause is generous.
+ */
+const SEARCH_DEBOUNCE_MS = 750;
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -28,6 +32,13 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
     return () => clearTimeout(id);
   }, [value, delayMs]);
   return debounced;
+}
+
+/** "Dresden, Sachsen, Deutschland": the name on one line, the rest below */
+function splitLabel(label: string) {
+  const comma = label.indexOf(', ');
+  if (comma < 0) return { name: label, rest: '' };
+  return { name: label.slice(0, comma), rest: label.slice(comma + 2) };
 }
 
 /**
@@ -42,7 +53,8 @@ export function WeatherSettingsCard({ athleteId }: { athleteId: number }) {
   const [query, setQuery] = useState('');
   // A name is searched once typing settles, or at once on Enter or the button
   const [asked, setAsked] = useState<string | null>(null);
-  const settled = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
+  const trimmed = query.trim();
+  const settled = useDebouncedValue(trimmed, SEARCH_DEBOUNCE_MS);
   const term = asked ?? settled;
   const searches = term.length >= MIN_PLACE_QUERY;
   const { data: places, isFetching } = useSearchWeatherPlacesQuery(
@@ -54,6 +66,8 @@ export function WeatherSettingsCard({ athleteId }: { athleteId: number }) {
 
   const place = settings?.weatherLocationName ?? null;
   const enabled = settings?.weatherLocationEnabled ?? true;
+  // The hint speaks while the field holds something too short to search
+  const tooShort = trimmed.length > 0 && trimmed.length < MIN_PLACE_QUERY;
 
   const choose = (picked: {
     label: string;
@@ -117,28 +131,49 @@ export function WeatherSettingsCard({ athleteId }: { athleteId: number }) {
             <Button
               variant="outline"
               className="min-h-11"
+              isLoading={isFetching}
               onClick={() => setAsked(query.trim())}
-              disabled={query.trim().length < MIN_PLACE_QUERY || isFetching}
+              disabled={trimmed.length < MIN_PLACE_QUERY}
             >
               {m.weather_place_search()}
             </Button>
           </div>
           {/* Results arrive while the field is being read, not after an action */}
           <div aria-live="polite">
+            {tooShort && (
+              <p className="text-sm text-muted-foreground">
+                {m.weather_place_min_chars({ min: MIN_PLACE_QUERY })}
+              </p>
+            )}
             {searches && (places?.length ?? 0) > 0 && (
               <ul className="divide-y rounded-md border">
-                {places!.map((suggestion) => (
-                  <li key={`${suggestion.label}-${suggestion.latitude}`}>
-                    <button
-                      type="button"
-                      className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
-                      onClick={() => choose(suggestion)}
-                    >
-                      <MapPin className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{suggestion.label}</span>
-                    </button>
-                  </li>
-                ))}
+                {places!.map((suggestion) => {
+                  const { name, rest } = splitLabel(suggestion.label);
+                  const current = place === suggestion.label;
+                  return (
+                    <li key={`${suggestion.label}-${suggestion.latitude}`}>
+                      <button
+                        type="button"
+                        data-weather-place
+                        className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
+                        onClick={() => choose(suggestion)}
+                      >
+                        <MapPin className="size-4 shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{name}</span>
+                          {rest ? (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {rest}
+                            </span>
+                          ) : null}
+                        </span>
+                        {current ? (
+                          <Check className="size-4 shrink-0 text-primary" />
+                        ) : null}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {searches && !isFetching && (places?.length ?? 0) === 0 && (
