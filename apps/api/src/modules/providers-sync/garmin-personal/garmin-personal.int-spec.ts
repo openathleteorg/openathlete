@@ -38,7 +38,11 @@ import {
   PersonalMetricsJob,
   personalMetricsRange,
 } from './garmin-personal-metrics-service';
-import { GarminPersonalService, PersonalJob } from './garmin-personal-service';
+import {
+  GarminPersonalService,
+  PersonalActivityLeaseBusy,
+  PersonalJob,
+} from './garmin-personal-service';
 
 jest.mock('@garmin/fitsdk', () => {
   const sdk = process.getBuiltinModule('module').createRequire(__filename)(
@@ -1417,5 +1421,138 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       ['2020-02-26', '2020-03-10'],
     ]);
     expect((await connection()).status).toBe('completed');
+  });
+
+  it('resumes after a cooldown without searching a completed window again', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const history = { startDate: '2020-01-01', endDate: '2020-02-25' };
+    await service.enqueue(DELETED_USER_ID, history);
+    const job = [...jobs.values()][0].data;
+    const attempt = { finalAttempt: false, retryDelayMs: 60000 };
+    client.activities
+      .mockResolvedValueOnce([{ activityId: '111' }])
+      .mockRejectedValueOnce(new GarminPersonalError('rate_limited', 900000))
+      .mockResolvedValueOnce([{ activityId: '222' }]);
+    client.download
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
+      )
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
+      );
+
+    await expect(service.run(job, attempt)).rejects.toMatchObject({
+      code: 'rate_limited',
+    });
+    const waiting = await connection();
+    expect(waiting).toMatchObject({
+      version: job.version,
+      status: 'queued',
+      error: 'rate_limited',
+      activityCheckpoint: {
+        version: job.version,
+        ...history,
+        nextWindow: 1,
+        result: { imported: 1 },
+      },
+    });
+    expect(waiting.queuedAt!.getTime()).toBeGreaterThan(Date.now() + 800000);
+    await service.enqueue(DELETED_USER_ID, history, true);
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    await expect(service.run(job, attempt)).rejects.toBeInstanceOf(
+      PersonalActivityLeaseBusy,
+    );
+    expect(client.activities).toHaveBeenCalledTimes(2);
+
+    await prisma.garminPersonalConnection.update({
+      where: { id: waiting.id },
+      data: { queuedAt: new Date(Date.now() - 1000) },
+    });
+    await expect(
+      service.run({ ...job, rateLimitRetries: 1 }, attempt),
+    ).resolves.toMatchObject({
+      imported: 2,
+      matched: 0,
+      failed: 0,
+    });
+    expect(client.activities.mock.calls.map((call) => call[1])).toEqual([
+      '2020-01-01',
+      '2020-01-29',
+      '2020-01-29',
+    ]);
+    expect(await personalActivities()).toBe(2);
+    expect(await connection()).toMatchObject({
+      status: 'completed',
+      activityCheckpoint: null,
+    });
+
+    // Redis can redeliver a completed job if its acknowledgement was lost.
+    await expect(service.run(job, attempt)).resolves.toMatchObject({
+      imported: 2,
+    });
+    expect(client.activities).toHaveBeenCalledTimes(3);
+  });
+
+  it('resumes a retained job after its worker lease expires and fences late writes', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const history = { startDate: '2020-01-01', endDate: '2020-02-25' };
+    await service.enqueue(DELETED_USER_ID, history);
+    const job = [...jobs.values()][0].data;
+    const attempt = { finalAttempt: false, retryDelayMs: 60000 };
+    let release!: (value: { activityId: string }[]) => void;
+    let started!: () => void;
+    const interrupted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    client.activities
+      .mockResolvedValueOnce([{ activityId: '111' }])
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+            started();
+          }),
+      )
+      .mockResolvedValueOnce([{ activityId: '222' }]);
+    client.download
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
+      )
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
+      );
+
+    const abandoned = service.run(job, attempt);
+    const abandonedResult = expect(abandoned).rejects.toMatchObject({
+      code: 'key_required',
+    });
+    await interrupted;
+    try {
+      const c = await connection();
+      expect(c.activityCheckpoint).toMatchObject({
+        nextWindow: 1,
+        result: { imported: 1 },
+      });
+      await prisma.garminPersonalConnection.update({
+        where: { id: c.id },
+        data: { leaseUntil: new Date(Date.now() - 1000) },
+      });
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'queued',
+      });
+      expect((await connection()).version).toBe(job.version);
+      await expect(service.run(job, attempt)).resolves.toMatchObject({
+        imported: 2,
+      });
+    } finally {
+      release([{ activityId: '333' }]);
+    }
+    await abandonedResult;
+    expect(await personalActivities()).toBe(2);
+    expect(client.download).toHaveBeenCalledTimes(2);
+    expect(await connection()).toMatchObject({
+      status: 'completed',
+      activityCheckpoint: null,
+    });
   });
 });
