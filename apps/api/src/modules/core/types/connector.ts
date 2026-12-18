@@ -225,14 +225,29 @@ export interface GarminDailySummary {
   highStressDurationInSeconds?: number;
   bodyBatteryChargedValue?: number;
   bodyBatteryDrainedValue?: number;
+  /** Local midnight of calendarDate, in UTC */
+  startTimeInSeconds?: number;
+  startTimeOffsetInSeconds?: number;
+  /** Seconds since startTimeInSeconds: bpm over the 15 seconds before */
   timeOffsetHeartRateSamples?: Record<string, number>;
+}
+
+export interface GarminSleepTimeRange {
+  startTimeInSeconds: number;
+  endTimeInSeconds: number;
 }
 
 export interface GarminSleepSummary {
   summaryId: string;
   calendarDate: string;
   validation?: string;
+  startTimeInSeconds?: number;
+  startTimeOffsetInSeconds?: number;
+  /** Asleep time: awake and unmeasurable times are not in it */
   durationInSeconds?: number;
+  unmeasurableSleepInSeconds?: number;
+  /** deep, light, rem, awake: unix time ranges */
+  sleepLevelsMap?: Record<string, GarminSleepTimeRange[]>;
   totalNapDurationInSeconds?: number;
   deepSleepDurationInSeconds?: number;
   lightSleepDurationInSeconds?: number;
@@ -298,6 +313,10 @@ export interface GarminHrvSummary {
   calendarDate: string;
   lastNightAvg?: number;
   lastNight5MinHigh?: number;
+  startTimeInSeconds?: number;
+  startTimeOffsetInSeconds?: number;
+  /** rmssd in ms, by seconds since startTimeInSeconds (every 5 minutes) */
+  hrvValues?: Record<string, number>;
 }
 
 export interface GarminBloodPressureSummary {

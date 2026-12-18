@@ -419,10 +419,41 @@ describe('GarminProviderService.processNotification', () => {
       backfillRequested: true,
     });
 
-    expect(mockedGet).toHaveBeenCalledTimes(2);
-    expect(mockedGet.mock.calls[1][1].params.summaryStartTimeInSeconds).toBe(
+    const activityCalls = mockedGet.mock.calls.filter(([url]) =>
+      String(url).endsWith('/backfill/activities'),
+    );
+    expect(activityCalls).toHaveLength(2);
+    expect(activityCalls[1][1].params.summaryStartTimeInSeconds).toBe(
       Math.floor(conflictEnd.getTime() / 1000),
     );
+  });
+
+  it('asks for the month of nights too, when metrics are imported', async () => {
+    const sharingAccount = {
+      ...account,
+      scopes: 'permissions:ACTIVITY_EXPORT',
+    } as unknown as ProviderAccount;
+    const { service } = setup([sharingAccount]);
+    mockedGet
+      .mockResolvedValueOnce({ status: 202, data: '' })
+      // A refused health backfill never holds back the activities
+      .mockRejectedValueOnce(new Error('Garmin is down'))
+      .mockResolvedValue({ status: 202, data: '' });
+
+    await expect(service.queueFullImport(sharingAccount)).resolves.toEqual({
+      queuedActivities: 0,
+      backfillRequested: true,
+    });
+    expect(
+      mockedGet.mock.calls.map(([url]) => String(url).split('/').pop()),
+    ).toEqual(['activities', 'dailies', 'sleeps', 'hrv']);
+
+    mockedGet.mockClear();
+    await service.queueFullImport({
+      ...sharingAccount,
+      importMetricsEnabled: false,
+    } as ProviderAccount);
+    expect(mockedGet).toHaveBeenCalledTimes(1);
   });
 
   it('asks for as much history as Garmin serves, just under 31 days', async () => {

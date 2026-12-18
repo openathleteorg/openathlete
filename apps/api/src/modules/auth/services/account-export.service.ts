@@ -342,6 +342,7 @@ export class AccountExportService {
         createdAt: true,
         settings: true,
         metrics: { orderBy: { date: 'asc' } },
+        sleepNights: { orderBy: [{ date: 'asc' }, { source: 'asc' }] },
         // Measures the athlete's coaches defined, with the athlete's values
         customMetricValues: {
           select: {

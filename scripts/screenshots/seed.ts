@@ -19,7 +19,8 @@ import { CAMILLE_EMAIL, COACH_EMAIL, DOMAIN, PASSWORD } from './lib/accounts';
 import {
   CLUB_DESCRIPTION, CLUB_MEMBERS, CLUB_NAME, GROUPS, GroupKey, PENDING_CLUB_INVITATIONS, ROSTER_GROUPS, STAFF,
 } from './lib/club';
-import { addDays, at, daysBetween, mondayOf, today as getToday, TIME_ZONE } from './lib/dates';
+import { addDays, at, daysBetween, isoDay, mondayOf, today as getToday, TIME_ZONE } from './lib/dates';
+import { seedCamilleNights } from './lib/nights';
 import { seedQuestionnaires } from './lib/questionnaires';
 import { hashSeed, Random } from './lib/random';
 import { PENDING_INVITE, ROSTER, RosterAthlete } from './lib/roster';
@@ -444,7 +445,8 @@ async function seedCamille(db: Db, today: Date, coachUserId: number, passwordHas
   }
 
   // Health metrics, every day for a year
-  await seedCamilleMetrics(db, athleteId, today);
+  const sleepByDay = await seedCamilleMetrics(db, athleteId, today);
+  await seedCamilleNights(db, athleteId, today, sleepByDay);
 
   const season = buildSeason(today);
   const rng = new Random(42);
@@ -645,6 +647,7 @@ async function seedCamilleMetrics(db: Db, athleteId: number, today: Date) {
       value: Math.round(value * 10) / 10,
       source: fromGarmin.has(type) ? 'GARMIN' : null,
     });
+  const sleepByDay = new Map<string, number>();
   let weight = 58.4;
   let hrv = 62;
   for (let i = 365; i >= 0; i--) {
@@ -658,6 +661,7 @@ async function seedCamilleMetrics(db: Db, athleteId: number, today: Date) {
     add(day, 'HR_REST', badNight ? 55 : 48 - 2 * progress + rng.normal(0, 1.2) + ill * 9);
     const sleep = badNight ? 4.8 : Math.min(9.2, Math.max(5.6, rng.normal(7.5, 0.55)));
     add(day, 'SLEEP_DURATION', sleep);
+    sleepByDay.set(isoDay(day), Math.round(sleep * 10) / 10);
     add(day, 'SLEEP_SCORE', badNight ? 41 : Math.min(97, Math.max(52, 55 + (sleep - 6) * 15 + rng.normal(0, 4))));
     add(day, 'DAILY_STEPS', Math.round(rng.normal(11500, 2800)));
     if (i % 3 === 0) {
@@ -678,6 +682,7 @@ async function seedCamilleMetrics(db: Db, athleteId: number, today: Date) {
   ];
   for (const [ago, type, value] of tests) add(addDays(today, -ago), type, value);
   await db.athleteMetric.createMany({ data: rows, skipDuplicates: true });
+  return sleepByDay;
 }
 
 // ---------------------------------------------------------------------------

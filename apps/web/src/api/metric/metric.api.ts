@@ -5,6 +5,7 @@ import {
   CreateMetricDto,
   HeartRateSuggestionDto,
   METRIC_TYPE,
+  SleepNightResponse,
   UpdateMetricDto,
 } from '@openathlete/shared';
 
@@ -42,6 +43,17 @@ export class MetricAPI {
   ): Promise<Record<string, AthleteMetric>> {
     const res = await client.get(routes.metric.getLatestMetrics, {
       params: athleteId ? { athleteId } : undefined,
+    });
+    return res.data;
+  }
+
+  /** The night of `date` (the latest without one) and the dates around it */
+  static async getSleepNight(
+    athleteId?: number,
+    date?: string,
+  ): Promise<SleepNightResponse> {
+    const res = await client.get(routes.metric.sleepNight, {
+      params: { ...(athleteId && { athleteId }), ...(date && { date }) },
     });
     return res.data;
   }
