@@ -34,11 +34,31 @@ test('two activities are compared on a phone', async ({ page, request }) => {
   await expect(
     page.locator('[data-compare-stat="movingTime"] [data-compare-difference]'),
   ).toHaveText('−15:00');
+  const chart = page.locator('[data-activity-compare-chart]');
+  await expect(chart.locator('[data-compare-track="speed"]')).toBeVisible();
   await page.waitForLoadState('networkidle');
   const overflows = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(overflows).toBe(false);
+
+  // A finger on the charts reads both at the same point, and the cursor
+  // stays once it lifts
+  const plot = chart.locator('[data-chart-plot]');
+  await plot.scrollIntoViewIfNeeded();
+  const box = (await plot.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width * 0.25, box.y + 30);
+  await expect(chart.locator('[data-compare-cursor]')).toHaveText(/km$/);
+  const pace = chart.locator('[data-compare-track="speed"]');
+  await expect(pace.locator('[data-cursor-value="a"]')).toHaveText(
+    /\d+:\d\d min\/km$/,
+  );
+  await expect(pace.locator('[data-cursor-value="b"]')).toHaveText(
+    /\d+:\d\d min\/km$/,
+  );
+  // Past where A ended: 7.3 of B's 8.1 km
+  await page.touchscreen.tap(box.x + box.width * 0.9, box.y + 30);
+  await expect(pace.locator('[data-cursor-value="a"]')).toHaveText(/–$/);
 
   // Another B, from the comparison itself
   await page.locator('[data-compare-change]').click();
