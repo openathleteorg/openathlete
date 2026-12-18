@@ -14,7 +14,7 @@ import { weatherKeys } from './weather.keys';
 const dayKey = (date: Date) => format(date, 'yyyy-MM-dd');
 
 /** A place name shorter than this is no search */
-export const MIN_PLACE_QUERY = 3;
+export const MIN_PLACE_QUERY = 4;
 
 /**
  * While a place has no stored week yet (the settings save asked for one
@@ -94,6 +94,8 @@ export const useSearchWeatherPlacesQuery = (query: string, language: string) =>
     enabled: query.trim().length >= MIN_PLACE_QUERY,
     queryFn: () => WeatherAPI.searchPlaces(query, language),
     queryKey: [weatherKeys.searchPlaces, query, language],
+    // The rows of the last search stay while the next one is on its way
+    placeholderData: (previous) => previous,
     // Typing settles before the next search leaves
     staleTime: 5 * 60 * 1000,
   });
