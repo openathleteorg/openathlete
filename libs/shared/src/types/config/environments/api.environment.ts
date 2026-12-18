@@ -607,6 +607,14 @@ export const ApiEnvSchema = z
         'Open-Meteo to ask for past weather (/v1/archive) when it runs on another host than OPEN_METEO_BASE_URL. Unset, archive requests go to OPEN_METEO_BASE_URL, or to the public archive-api.open-meteo.com',
       ),
 
+    OPEN_METEO_GEOCODING_BASE_URL: z
+      .string()
+      .url('OPEN_METEO_GEOCODING_BASE_URL must be a URL')
+      .optional()
+      .describe(
+        'Open-Meteo geocoder to ask for place names (/v1/search) instead of the public geocoding-api.open-meteo.com. It is its own host, so it does not follow OPEN_METEO_BASE_URL',
+      ),
+
     // Stripe (optional, required for subscription features)
     STRIPE_SECRET_KEY: z
       .string()

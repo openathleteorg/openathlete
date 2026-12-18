@@ -334,15 +334,39 @@ describe('place search', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("searches on the instance's own Open-Meteo when one is set", async () => {
+  it("searches on the instance's own geocoder when one is set", async () => {
+    fetchMock.mockResolvedValue(answer(200, undefined, { results: [] }));
+    await provider({
+      OPEN_METEO_BASE_URL: 'http://weather.local:8080',
+      OPEN_METEO_GEOCODING_BASE_URL: 'http://geocoding.local:8081',
+    }).searchPlaces('Dresden');
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.origin + url.pathname).toBe(
+      'http://geocoding.local:8081/v1/search',
+    );
+  });
+
+  it('keeps the public geocoder when only the forecast host is set', async () => {
     fetchMock.mockResolvedValue(answer(200, undefined, { results: [] }));
     await provider({
       OPEN_METEO_BASE_URL: 'http://weather.local:8080',
     }).searchPlaces('Dresden');
     const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
     expect(url.origin + url.pathname).toBe(
-      'http://weather.local:8080/v1/search',
+      'https://geocoding-api.open-meteo.com/v1/search',
     );
+  });
+
+  it('asks for the place names in the language it is given', async () => {
+    fetchMock.mockResolvedValue(answer(200, undefined, { results: [] }));
+    await provider().searchPlaces('Dresden', 'de');
+    await provider().searchPlaces('Dresden', 'pt-BR');
+    await provider().searchPlaces('Dresden', 'PT_BR');
+    await provider().searchPlaces('Dresden', 'klingon');
+    const langs = fetchMock.mock.calls.map((call) =>
+      new URL((call as [string])[0]).searchParams.get('language'),
+    );
+    expect(langs).toEqual(['de', 'pt', 'pt', 'en']);
   });
 
   it('skips a result without coordinates', async () => {
