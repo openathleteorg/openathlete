@@ -84,6 +84,13 @@ export class EquipmentController {
           example: true,
           default: false,
         },
+        distanceOffset: {
+          type: 'number',
+          description:
+            'Baseline distance in meters added to the activity-computed total (career distance ridden before OA tracking). Optional.',
+          example: 15000000,
+          minimum: 0,
+        },
       },
       required: ['name', 'type', 'sports'],
     },
@@ -113,6 +120,12 @@ export class EquipmentController {
           example: 0,
         },
         isDefault: { type: 'boolean', example: true },
+        distanceOffset: {
+          type: 'number',
+          description:
+            'Baseline distance in meters added to the computed total (career distance before OA tracking)',
+          example: 0,
+        },
         createdAt: { type: 'string', format: 'date-time' },
         updatedAt: { type: 'string', format: 'date-time' },
       },
@@ -181,6 +194,13 @@ export class EquipmentController {
             'Updated default flag. If true, other default equipment for these sports will be unset.',
           example: false,
         },
+        distanceOffset: {
+          type: 'number',
+          description:
+            'Baseline distance in meters added to the activity-computed total (career distance ridden before OA tracking). Optional.',
+          example: 15000000,
+          minimum: 0,
+        },
       },
     },
   })
@@ -209,6 +229,12 @@ export class EquipmentController {
           example: 15000,
         },
         isDefault: { type: 'boolean', example: false },
+        distanceOffset: {
+          type: 'number',
+          description:
+            'Baseline distance in meters added to the computed total (career distance before OA tracking)',
+          example: 0,
+        },
         updatedAt: { type: 'string', format: 'date-time' },
       },
     },
@@ -304,6 +330,12 @@ export class EquipmentController {
             example: 15000,
           },
           isDefault: { type: 'boolean', example: true },
+          distanceOffset: {
+            type: 'number',
+            description:
+              'Baseline distance in meters added to the computed total (career distance before OA tracking)',
+            example: 0,
+          },
           createdAt: { type: 'string', format: 'date-time' },
           updatedAt: { type: 'string', format: 'date-time' },
         },
@@ -365,6 +397,12 @@ export class EquipmentController {
           example: 15000,
         },
         isDefault: { type: 'boolean', example: true },
+        distanceOffset: {
+          type: 'number',
+          description:
+            'Baseline distance in meters added to the computed total (career distance before OA tracking)',
+          example: 0,
+        },
         createdAt: { type: 'string', format: 'date-time' },
         updatedAt: { type: 'string', format: 'date-time' },
       },

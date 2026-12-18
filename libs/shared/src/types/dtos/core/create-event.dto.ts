@@ -75,7 +75,11 @@ export const activityEventSchema = baseEventSchema.extend({
   distance: z.number().min(0).max(1_000_000).optional().nullable(),
   /** Meters */
   elevationGain: z.number().min(0).max(30_000).optional().nullable(),
+  /** One equipment (legacy slot); kept in sync with the primary of equipmentIds */
   equipmentId: z.number().int().positive().optional().nullable(),
+  /** Every equipment carried by the activity (bike, chain, cassette...);
+   *  wins over equipmentId when present */
+  equipmentIds: z.array(z.number().int().positive()).optional(),
   isRace: z.boolean().optional(),
 });
 

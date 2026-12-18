@@ -289,6 +289,9 @@ model EventActivity {
   isRace              Boolean                     @default(false) @map("is_race")
   equipment           Equipment?                  @relation(fields: [equipmentId], references: [equipmentId])
   equipmentId         Int?                        @map("equipment_id")
+  /// Every equipment carried by the activity (bike, chain, cassette...);
+  /// the legacy equipmentId column stays in sync with the primary one
+  equipmentAssignments EventActivityEquipment[]
   weather             EventActivityWeather?
   normalization       EventActivityNormalization?
   trainingLoadEntries TrainingLoadEntry[]

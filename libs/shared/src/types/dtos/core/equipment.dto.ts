@@ -7,6 +7,9 @@ export const createEquipmentDtoSchema = z.object({
   type: z.nativeEnum(EQUIPMENT_TYPE),
   sports: z.array(z.nativeEnum(SPORT_TYPE)),
   isDefault: z.boolean().default(false),
+  /** Baseline distance in meters added to the activity-computed total
+   * (career distance ridden before OA tracking). Optional, never overwritten by imports. */
+  distanceOffset: z.number().min(0).optional(),
 });
 
 export const updateEquipmentDtoSchema = createEquipmentDtoSchema.partial();

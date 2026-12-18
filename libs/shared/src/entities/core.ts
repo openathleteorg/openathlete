@@ -154,6 +154,11 @@ export type ActivityEvent = Omit<
     sport: SPORT_TYPE;
     records?: Record[];
     equipment?: Equipment;
+    /** Every equipment carried by the activity, when read with the include */
+    equipmentAssignments?: {
+      equipmentId: number;
+      equipment: Pick<Equipment, 'equipmentId' | 'name' | 'type'>;
+    }[];
     segments?: ActivitySegment[];
     feedbackQuestions?: ActivityFeedbackQuestion[];
     extractedInjuries?: ActivityInjuryNote[];

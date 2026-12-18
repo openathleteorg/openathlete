@@ -50,8 +50,11 @@ const activityEventUpdateSchema = baseEventUpdateSchema.extend({
   sport: z.nativeEnum(SPORT_TYPE).optional(),
   description: z.string().optional(),
   rpe: z.number().optional().nullable(),
-  /** One of the athlete's equipment, null to detach it */
+  /** One of the athlete's equipment, null to detach it (legacy slot) */
   equipmentId: z.number().int().positive().optional().nullable(),
+  /** Every equipment carried by the activity (bike, chain, cassette...);
+   *  replaces the whole assignment and wins over equipmentId when present */
+  equipmentIds: z.array(z.number().int().positive()).optional(),
   isRace: z.boolean().optional(),
 });
 
