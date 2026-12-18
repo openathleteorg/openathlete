@@ -5,6 +5,7 @@ import { InjuryLogsTable } from '@/components/metrics/injury-logs-table';
 import { MetricDetail } from '@/components/metrics/metric-detail';
 import { MetricList } from '@/components/metrics/metric-list';
 import { MetricQuickEntry } from '@/components/metrics/metric-quick-entry';
+import { SleepNight } from '@/components/metrics/sleep-night';
 import { usePinnedMetrics } from '@/components/metrics/use-pinned-metrics';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -102,6 +103,7 @@ export function MetricsView({ athleteId }: P) {
       <Tabs defaultValue="tracking" className="gap-4">
         <TabsList>
           <TabsTrigger value="tracking">{m.metrics_tab_tracking()}</TabsTrigger>
+          <TabsTrigger value="nights">{m.metrics_tab_nights()}</TabsTrigger>
           <TabsTrigger value="injuries">{m.injury_logs()}</TabsTrigger>
           {isCurrentUser && coachMeasures.length > 0 && (
             <TabsTrigger value="coach">
@@ -129,6 +131,10 @@ export function MetricsView({ athleteId }: P) {
               {!isMobile && detail}
             </div>
           )}
+        </TabsContent>
+
+        <TabsContent value="nights">
+          <SleepNight athleteId={athleteId} />
         </TabsContent>
 
         <TabsContent value="injuries">

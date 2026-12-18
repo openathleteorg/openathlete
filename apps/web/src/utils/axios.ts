@@ -185,6 +185,7 @@ export const routes = {
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
     createMetric: '/metric',
     importAppleHealth: '/metric/apple-health',
+    sleepNight: '/sleep-night',
     updateMetric: (metricId: number) => `/metric/${metricId}`,
     deleteMetric: (metricId: number) => `/metric/${metricId}`,
   },
