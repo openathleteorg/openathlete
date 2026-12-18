@@ -28,6 +28,8 @@ export interface GarminNotificationJobData {
   /** Ping: where to pull the data. Push: absent, the entry is the data. */
   callbackURL?: string;
   entry: Record<string, unknown>;
+  /** Sent by the former Garmin app, while an instance moves to another */
+  legacy?: boolean;
 }
 
 /** A Suunto webhook, handled out of the request: Suunto waits 2 seconds */

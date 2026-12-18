@@ -1,3 +1,5 @@
+import { athleteDigestResultSchema } from '@openathlete/shared';
+
 import { isDemoEmail } from 'src/common/utils/demo-athlete';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { CustomMetricService } from 'src/modules/monitoring/services/custom-metric.service';
@@ -33,19 +35,11 @@ describe('Demo athlete (PostgreSQL)', () => {
     await prisma.$connect();
     billing = { billingEnabled: true, sellsCoachPlans: true };
     subscriptions = new SubscriptionService(prisma, billing as never);
-    const features = new FeatureAccessService(
-      subscriptions,
-      billing as never,
-      prisma,
-      { get: () => undefined } as never,
-      analytics as never,
-    );
     deletion = new AccountDeletionService(prisma, billing as never);
     demos = new DemoAthleteService(
       prisma,
       deletion,
       queue as never,
-      features,
       analytics as never,
     );
     athletes = new AthleteService(
@@ -104,6 +98,12 @@ describe('Demo athlete (PostgreSQL)', () => {
     expect(demo.password).toBe('');
     expect(isDemoEmail(demo.email)).toBe(true);
     expect(demo.onboardingCompleted).toBe(false);
+    // A session typed in zones (15' Z2) works on it, as on a new athlete
+    expect(
+      await prisma.trainingZone.count({
+        where: { athleteId, type: 'HEARTRATE' },
+      }),
+    ).toBe(5);
     expect(demo.pushToken).toBeNull();
     expect(demo).toMatchObject({
       emailWeekly: false,
@@ -111,6 +111,19 @@ describe('Demo athlete (PostgreSQL)', () => {
       emailTips: false,
       trainingReminders: false,
     });
+
+    // A digest written in advance, the coach's to read: no model ran
+    const digest = await prisma.aiInsight.findFirstOrThrow({
+      where: { userId: coach.userId, athleteId },
+    });
+    expect(digest).toMatchObject({
+      kind: 'ATHLETE_DIGEST',
+      status: 'READY',
+      subjectKey: `athlete:${athleteId}`,
+    });
+    expect(
+      athleteDigestResultSchema.safeParse(digest.result).data?.headline,
+    ).toContain('Alex');
 
     const activities = await prisma.event.findMany({
       where: { athleteId, type: 'ACTIVITY' },
@@ -138,10 +151,36 @@ describe('Demo athlete (PostgreSQL)', () => {
 
     expect(await subscriptions.coachedAthletes(coach.userId)).toBe(0);
     expect(events('demo_athlete_added')).toHaveLength(1);
-    // The demo opens the coach tools preview, as a first athlete would
-    expect(events('coach_tools_preview_started')).toEqual([
-      [coach.userId, 'coach_tools_preview_started', { source: 'demo' }],
-    ]);
+    // A demo gives no right: the coach tools are the Coach plans'
+    expect(
+      (
+        await prisma.subscription.findUnique({
+          where: { userId: coach.userId },
+        })
+      )?.coachToolsPreviewEndsAt ?? null,
+    ).toBeNull();
+  });
+
+  it('counts a session as done only once it has ended', async () => {
+    const first = await user({ roles: ['COACH'] });
+    const noon = new Date('2027-03-10T12:00:00Z');
+    const sample = await demos.add(first.userId, noon);
+    const session = await prisma.event.findFirstOrThrow({
+      where: {
+        athleteId: sample.athleteId,
+        type: 'TRAINING',
+        startDate: { lt: noon },
+      },
+      orderBy: { startDate: 'desc' },
+    });
+    // Twenty minutes into that session: the athlete is still running
+    const now = new Date(session.startDate.getTime() + 20 * 60 * 1000);
+    const coach = await user({ roles: ['COACH'] });
+    const { athleteId } = await demos.add(coach.userId, now);
+    const unfinished = await prisma.event.count({
+      where: { athleteId, type: 'ACTIVITY', endDate: { gt: now } },
+    });
+    expect(unfinished).toBe(0);
   });
 
   it('shows a norm and a recent dip of HRV and sleep to the coach', async () => {
@@ -201,9 +240,9 @@ describe('Demo athlete (PostgreSQL)', () => {
         data: { userId: coach.userId, athleteId: athlete.athlete!.athleteId },
       });
     }
-    expect(await subscriptions.admitAthlete(coach.userId)).toEqual({
-      trialStarted: false,
-    });
+    await expect(
+      subscriptions.admitAthlete(coach.userId),
+    ).resolves.toBeUndefined();
     expect(await subscriptions.canAddAthlete(coach.userId)).toBe(true);
   });
 

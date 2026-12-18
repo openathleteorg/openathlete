@@ -3,7 +3,6 @@ import { NotFoundException } from '@nestjs/common';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { QueueService } from 'src/modules/queue/queue.service';
-import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { DemoAthleteService } from './demo-athlete.service';
 
@@ -14,7 +13,6 @@ describe('DemoAthleteService.remove', () => {
     { user: { findMany } } as unknown as PrismaService,
     { deleteAccount } as unknown as AccountDeletionService,
     {} as QueueService,
-    {} as FeatureAccessService,
   );
 
   beforeEach(() => {

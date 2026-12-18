@@ -20,6 +20,11 @@ export type SupporterNudgeSource =
  */
 let shownKey: string | null = null;
 
+/** A new page load, for tests: they share one loaded module */
+export function forgetShownSupporterNudge() {
+  shownKey = null;
+}
+
 /**
  * Whether to show a Supporter mention in context. `key` names the place
  * (e.g. the activity), so that coming back to it shows the same mention,

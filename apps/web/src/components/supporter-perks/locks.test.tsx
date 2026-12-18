@@ -151,6 +151,29 @@ describe('FeatureGate', () => {
 });
 
 describe('LockedPanel', () => {
+  it('sells Coach, not Supporter, on a coach tool', () => {
+    mocks.features = { [Feature.COACH_READINESS]: LOCKED };
+    render(<LockedPanel feature={Feature.COACH_READINESS} place="coach" />);
+    expect(container.querySelector('[data-supporter-lock]')!.textContent).toBe(
+      'plan_coach_name',
+    );
+    const cta = container.querySelector('button')!;
+    expect(cta.textContent).toBe('feature_gate_cta_coach');
+    act(() => cta.click());
+    expect(mocks.open).toHaveBeenCalledWith(Feature.COACH_READINESS, 'coach');
+  });
+
+  it('keeps Supporter on an athlete perk', () => {
+    mocks.features = { [Feature.LAB]: LOCKED };
+    render(<LockedPanel feature={Feature.LAB} place="statistics" />);
+    expect(container.querySelector('[data-supporter-lock]')!.textContent).toBe(
+      'feature_lock_label',
+    );
+    expect(container.querySelector('button')!.textContent).toBe(
+      'feature_gate_cta',
+    );
+  });
+
   it('stays hidden once dismissed', () => {
     mocks.features = { [Feature.LAB]: LOCKED };
     render(<LockedPanel feature={Feature.LAB} place="overview" dismissible />);

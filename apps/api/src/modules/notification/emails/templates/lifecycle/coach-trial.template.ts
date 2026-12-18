@@ -43,7 +43,33 @@ interface Texts {
     offer: (v: Values) => string;
     cta: string;
   };
+  /** A plan taken with days without a charge: five days before the first */
+  firstCharge: {
+    subject: (v: ChargeValues) => string;
+    preview: string;
+    body: (v: ChargeValues) => string;
+    keep: string;
+    stop: (v: ChargeValues) => string;
+    cta: string;
+  };
 }
+
+interface ChargeProps extends LifecycleEmailProps {
+  /** Day of the first charge */
+  chargedOn: Date;
+  /** "Coach" or "Coach Pro" */
+  plan: string;
+  /** What is charged, formatted for the language */
+  amount: string;
+  yearly: boolean;
+  freeLimit: number;
+  settingsUrl: string;
+}
+
+type ChargeValues = Pick<
+  ChargeProps,
+  'plan' | 'amount' | 'yearly' | 'freeLimit'
+> & { date: string };
 
 /**
  * The two emails of the Coach trial: when it starts, often because an
@@ -77,6 +103,17 @@ const translations: Record<EmailLanguage, Texts> = {
         `Le plan Coach coûte ${v.monthPrice} par mois ou ${v.yearPrice} par an, jusqu'à ${v.coachLimit} athlètes. C'est lui qui finance OpenAthlete.`,
       cta: 'Voir les plans',
     },
+    firstCharge: {
+      subject: (v) =>
+        `premier prélèvement de votre plan ${v.plan} le ${v.date}`,
+      preview: 'Rien à faire pour continuer. Pour arrêter, un clic suffit.',
+      body: (v) =>
+        `Vos jours sans prélèvement se terminent : le ${v.date}, votre plan ${v.plan} sera prélevé pour la première fois, ${v.amount}, puis la même somme chaque ${v.yearly ? 'année' : 'mois'}.`,
+      keep: "Pour continuer, il n'y a rien à faire : vos athlètes et vos outils coach restent tels quels.",
+      stop: (v) =>
+        `Pour arrêter avant cette date, résiliez en un clic depuis Paramètres > Abonnement. Vos athlètes restent liés à vous ; au-delà de ${v.freeLimit}, vous ne pourrez simplement plus en ajouter, et les outils coach se verrouilleront.`,
+      cta: 'Gérer mon abonnement',
+    },
   },
   EN: {
     started: {
@@ -102,6 +139,16 @@ const translations: Record<EmailLanguage, Texts> = {
       offer: (v) =>
         `The Coach plan costs ${v.monthPrice} a month or ${v.yearPrice} a year, for up to ${v.coachLimit} athletes. It is what funds OpenAthlete.`,
       cta: 'See the plans',
+    },
+    firstCharge: {
+      subject: (v) => `first charge for your ${v.plan} plan on ${v.date}`,
+      preview: 'Nothing to do to continue. To stop, one click is enough.',
+      body: (v) =>
+        `Your days without a charge are ending: on ${v.date}, your ${v.plan} plan will be charged for the first time, ${v.amount}, then the same amount every ${v.yearly ? 'year' : 'month'}.`,
+      keep: 'To continue, there is nothing to do: your athletes and your coach tools stay as they are.',
+      stop: (v) =>
+        `To stop before that date, cancel in one click from Settings > Subscription. Your athletes stay linked to you; beyond ${v.freeLimit}, you simply cannot add more, and the coach tools lock.`,
+      cta: 'Manage my subscription',
     },
   },
   IT: {
@@ -129,6 +176,17 @@ const translations: Record<EmailLanguage, Texts> = {
         `Il piano Coach costa ${v.monthPrice} al mese o ${v.yearPrice} all'anno, fino a ${v.coachLimit} atleti. È ciò che finanzia OpenAthlete.`,
       cta: 'Vedi i piani',
     },
+    firstCharge: {
+      subject: (v) => `primo addebito del tuo piano ${v.plan} il ${v.date}`,
+      preview:
+        'Per continuare non devi fare nulla. Per fermarti basta un clic.',
+      body: (v) =>
+        `I tuoi giorni senza addebito stanno per finire: il ${v.date} il tuo piano ${v.plan} verrà addebitato per la prima volta, ${v.amount}, poi la stessa cifra ogni ${v.yearly ? 'anno' : 'mese'}.`,
+      keep: 'Per continuare non devi fare nulla: i tuoi atleti e gli strumenti del coach restano come sono.',
+      stop: (v) =>
+        `Per fermarti prima di quella data, disdici con un clic da Impostazioni > Abbonamento. I tuoi atleti restano collegati a te; oltre ${v.freeLimit} non potrai semplicemente aggiungerne altri, e gli strumenti del coach si bloccheranno.`,
+      cta: 'Gestisci il mio abbonamento',
+    },
   },
   ES: {
     started: {
@@ -154,6 +212,17 @@ const translations: Record<EmailLanguage, Texts> = {
       offer: (v) =>
         `El plan Coach cuesta ${v.monthPrice} al mes o ${v.yearPrice} al año, hasta ${v.coachLimit} atletas. Es lo que financia OpenAthlete.`,
       cta: 'Ver los planes',
+    },
+    firstCharge: {
+      subject: (v) => `primer cobro de tu plan ${v.plan} el ${v.date}`,
+      preview:
+        'Para seguir no tienes que hacer nada. Para parar, basta un clic.',
+      body: (v) =>
+        `Tus días sin cobro terminan: el ${v.date} se cobrará tu plan ${v.plan} por primera vez, ${v.amount}, y después la misma cantidad cada ${v.yearly ? 'año' : 'mes'}.`,
+      keep: 'Para seguir no tienes que hacer nada: tus atletas y tus herramientas de entrenador siguen como están.',
+      stop: (v) =>
+        `Para parar antes de esa fecha, cancela con un clic desde Ajustes > Suscripción. Tus atletas siguen vinculados a ti; por encima de ${v.freeLimit}, simplemente no podrás añadir más, y las herramientas de entrenador se bloquearán.`,
+      cta: 'Gestionar mi suscripción',
     },
   },
   PT_BR: {
@@ -181,6 +250,17 @@ const translations: Record<EmailLanguage, Texts> = {
         `O plano Coach custa ${v.monthPrice} por mês ou ${v.yearPrice} por ano, até ${v.coachLimit} atletas. É ele que financia o OpenAthlete.`,
       cta: 'Ver os planos',
     },
+    firstCharge: {
+      subject: (v) => `primeira cobrança do seu plano ${v.plan} em ${v.date}`,
+      preview:
+        'Para continuar, não é preciso fazer nada. Para parar, basta um clique.',
+      body: (v) =>
+        `Seus dias sem cobrança estão terminando: em ${v.date}, seu plano ${v.plan} será cobrado pela primeira vez, ${v.amount}, e depois o mesmo valor a cada ${v.yearly ? 'ano' : 'mês'}.`,
+      keep: 'Para continuar, não é preciso fazer nada: seus atletas e suas ferramentas de treinador ficam como estão.',
+      stop: (v) =>
+        `Para parar antes dessa data, cancele com um clique em Configurações > Assinatura. Seus atletas continuam vinculados a você; acima de ${v.freeLimit}, você apenas não poderá adicionar outros, e as ferramentas de treinador serão bloqueadas.`,
+      cta: 'Gerenciar minha assinatura',
+    },
   },
   DE: {
     started: {
@@ -206,6 +286,17 @@ const translations: Record<EmailLanguage, Texts> = {
       offer: (v) =>
         `Der Coach-Tarif kostet ${v.monthPrice} im Monat oder ${v.yearPrice} im Jahr, für bis zu ${v.coachLimit} Athleten. Er finanziert OpenAthlete.`,
       cta: 'Tarife ansehen',
+    },
+    firstCharge: {
+      subject: (v) => `erste Abbuchung für deinen ${v.plan}-Tarif am ${v.date}`,
+      preview:
+        'Zum Weitermachen ist nichts zu tun. Zum Beenden genügt ein Klick.',
+      body: (v) =>
+        `Deine Tage ohne Abbuchung enden: Am ${v.date} wird dein ${v.plan}-Tarif zum ersten Mal abgebucht, ${v.amount}, danach derselbe Betrag jedes ${v.yearly ? 'Jahr' : 'Monat'}.`,
+      keep: 'Zum Weitermachen ist nichts zu tun: Deine Athleten und deine Coach-Werkzeuge bleiben, wie sie sind.',
+      stop: (v) =>
+        `Um vorher aufzuhören, kündige mit einem Klick unter Einstellungen > Abonnement. Deine Athleten bleiben mit dir verbunden; über ${v.freeLimit} hinaus kannst du lediglich keine weiteren hinzufügen, und die Coach-Werkzeuge werden gesperrt.`,
+      cta: 'Mein Abonnement verwalten',
     },
   },
   PL: {
@@ -233,6 +324,17 @@ const translations: Record<EmailLanguage, Texts> = {
         `Plan Coach kosztuje ${v.monthPrice} miesięcznie lub ${v.yearPrice} rocznie, do ${v.coachLimit} zawodników. To on finansuje OpenAthlete.`,
       cta: 'Zobacz plany',
     },
+    firstCharge: {
+      subject: (v) => `pierwsza płatność za plan ${v.plan}: ${v.date}`,
+      preview:
+        'Aby kontynuować, nie musisz nic robić. Aby przerwać, wystarczy jedno kliknięcie.',
+      body: (v) =>
+        `Twoje dni bez opłat dobiegają końca: ${v.date} po raz pierwszy pobierzemy opłatę za plan ${v.plan}, ${v.amount}, a potem tę samą kwotę co ${v.yearly ? 'rok' : 'miesiąc'}.`,
+      keep: 'Aby kontynuować, nie musisz nic robić: Twoi zawodnicy i narzędzia trenera zostają bez zmian.',
+      stop: (v) =>
+        `Aby przerwać przed tą datą, zrezygnuj jednym kliknięciem w Ustawienia > Subskrypcja. Twoi zawodnicy pozostają z Tobą połączeni; powyżej ${v.freeLimit} po prostu nie dodasz kolejnych, a narzędzia trenera zostaną zablokowane.`,
+      cta: 'Zarządzaj subskrypcją',
+    },
   },
   NL: {
     started: {
@@ -258,6 +360,18 @@ const translations: Record<EmailLanguage, Texts> = {
       offer: (v) =>
         `Het Coach-abonnement kost ${v.monthPrice} per maand of ${v.yearPrice} per jaar, tot ${v.coachLimit} atleten. Het financiert OpenAthlete.`,
       cta: 'Bekijk de abonnementen',
+    },
+    firstCharge: {
+      subject: (v) =>
+        `eerste afschrijving voor je ${v.plan}-abonnement op ${v.date}`,
+      preview:
+        'Om door te gaan hoef je niets te doen. Stoppen kan met één klik.',
+      body: (v) =>
+        `Je dagen zonder afschrijving lopen af: op ${v.date} wordt je ${v.plan}-abonnement voor het eerst afgeschreven, ${v.amount}, daarna elk${v.yearly ? ' jaar' : 'e maand'} hetzelfde bedrag.`,
+      keep: 'Om door te gaan hoef je niets te doen: je atleten en je coachtools blijven zoals ze zijn.',
+      stop: (v) =>
+        `Om vóór die datum te stoppen, zeg je met één klik op via Instellingen > Abonnement. Je atleten blijven aan je gekoppeld; boven ${v.freeLimit} kun je er alleen geen meer toevoegen, en de coachtools worden vergrendeld.`,
+      cta: 'Mijn abonnement beheren',
     },
   },
 };
@@ -319,6 +433,37 @@ export function buildCoachTrialEndingEmail(props: Props): LifecycleEmail {
         ),
         paragraph(t.offer(values)),
         button({ href: props.plansUrl, label: t.cta }),
+        signature(props.signature),
+      ],
+    }),
+  };
+}
+
+/** Five days before the first charge of a plan taken with days without one */
+export function buildCoachFirstChargeEmail(props: ChargeProps): LifecycleEmail {
+  const t = translations[props.language].firstCharge;
+  const values: ChargeValues = {
+    date: formatDay(props.language, props.chargedOn),
+    plan: props.plan,
+    amount: props.amount,
+    yearly: props.yearly,
+    freeLimit: props.freeLimit,
+  };
+  const subject = t.subject(values);
+  return {
+    subject,
+    ...renderEmail({
+      language: props.language,
+      title: subject,
+      preview: t.preview,
+      footer: props.footer,
+      variant: 'letter',
+      blocks: [
+        paragraph(greeting(props.language, props.name)),
+        paragraph(t.body(values)),
+        paragraph(t.keep),
+        paragraph(t.stop(values)),
+        button({ href: props.settingsUrl, label: t.cta }),
         signature(props.signature),
       ],
     }),

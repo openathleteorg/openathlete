@@ -35,7 +35,7 @@ export function ReplyDraftBar({
             : status === 'ready'
               ? m.ai_reply_draft_again()
               : m.ai_reply_draft_cta()}
-          {flow.locked && <ButtonLock />}
+          {flow.locked && <ButtonLock feature={flow.feature} />}
         </Button>
         <EarlyAccessChip feature={flow.feature} />
         <AiHelp feature={Feature.AI_REPLY_DRAFT} />

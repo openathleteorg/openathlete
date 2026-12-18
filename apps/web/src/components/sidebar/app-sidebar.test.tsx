@@ -45,6 +45,9 @@ vi.mock('@/components/sidebar/nav-user', () => ({ NavUser: () => null }));
 vi.mock('@/components/sidebar/space-switcher', () => ({
   SpaceSwitcher: () => null,
 }));
+vi.mock('@/components/sidebar/garmin-reconnect-notice', () => ({
+  GarminReconnectNotice: () => null,
+}));
 vi.mock('@/components/sidebar/support-reminder', () => ({
   SupportReminder: () => null,
 }));

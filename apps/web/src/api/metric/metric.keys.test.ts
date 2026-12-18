@@ -52,6 +52,25 @@ describe('metric dependent cache refresh', () => {
       cache.clear();
     }
   });
+  it('drops data written without a way to refetch it', async () => {
+    const cache = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const failed = vi.fn();
+    const unsubscribe = cache.getQueryCache().subscribe(({ query }) => {
+      if (query.state.status === 'error') failed(query.state.error);
+    });
+    try {
+      // What saving a session does for an event whose page was never opened
+      cache.setQueryData([eventKeys.getEvent, 7], 'saved');
+      await invalidateMetricDependentQueries(cache);
+      expect(failed).not.toHaveBeenCalled();
+      expect(cache.getQueryData([eventKeys.getEvent, 7])).toBeUndefined();
+    } finally {
+      unsubscribe();
+      cache.clear();
+    }
+  });
   it('refreshes raw metrics first and waits for the background recalculation to refresh loads', async () => {
     const cache = new QueryClient({
       defaultOptions: {

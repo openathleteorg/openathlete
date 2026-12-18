@@ -9,8 +9,14 @@ import {
 } from '@nestjs/common';
 
 import { Prisma, UserLanguage } from '@openathlete/database';
-import { DemoAthleteDto, READINESS_HISTORY_DAYS } from '@openathlete/shared';
+import {
+  AthleteDigest,
+  AthleteDigestResult,
+  DemoAthleteDto,
+  READINESS_HISTORY_DAYS,
+} from '@openathlete/shared';
 
+import { defaultHeartrateZones } from 'src/common/constants/training-zones.constant';
 import { demoEmail } from 'src/common/utils/demo-athlete';
 import {
   addDaysToDateKey,
@@ -21,7 +27,6 @@ import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { QueueService } from 'src/modules/queue/queue.service';
-import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -345,6 +350,127 @@ function mondayOf(date: Date): Date {
  * a job and visible at once. The activities then go through the usual
  * processing jobs, as a history import, for the training load.
  */
+/**
+ * The digest the demo athlete comes with, written once: a coach sees what
+ * the tool gives without a model being called for a made-up runner
+ */
+const DIGEST: Record<UserLanguage, AthleteDigest> = {
+  FR: {
+    headline:
+      'Alex a tenu ses huit semaines, mais dort moins bien depuis cinq jours.',
+    highlights: [
+      'Les deux séances de qualité de la semaine sont faites, aux allures prévues.',
+      'La sortie longue progresse sans que la fréquence cardiaque monte.',
+    ],
+    watch: [
+      'Variabilité cardiaque et sommeil sous sa norme depuis cinq jours.',
+    ],
+    actions: [
+      'Lui demander comment se passent ses nuits.',
+      'Alléger la séance de fractionné si la baisse continue.',
+    ],
+  },
+  EN: {
+    headline:
+      'Alex completed the eight weeks, but has been sleeping worse for five days.',
+    highlights: [
+      'Both quality sessions of the week are done, at the planned paces.',
+      'The long run is getting longer without the heart rate rising.',
+    ],
+    watch: [
+      "Heart rate variability and sleep below Alex's norm for five days.",
+    ],
+    actions: [
+      'Ask how the nights are going.',
+      'Ease the interval session if the dip goes on.',
+    ],
+  },
+  IT: {
+    headline:
+      'Alex ha rispettato le otto settimane, ma dorme peggio da cinque giorni.',
+    highlights: [
+      'Le due sedute di qualità della settimana sono fatte, ai ritmi previsti.',
+      'Il lungo cresce senza che la frequenza cardiaca salga.',
+    ],
+    watch: [
+      'Variabilità cardiaca e sonno sotto la sua norma da cinque giorni.',
+    ],
+    actions: [
+      'Chiedergli come vanno le notti.',
+      'Alleggerire le ripetute se il calo continua.',
+    ],
+  },
+  ES: {
+    headline:
+      'Alex ha cumplido sus ocho semanas, pero duerme peor desde hace cinco días.',
+    highlights: [
+      'Las dos sesiones de calidad de la semana están hechas, a los ritmos previstos.',
+      'La tirada larga crece sin que suba la frecuencia cardíaca.',
+    ],
+    watch: [
+      'Variabilidad cardíaca y sueño por debajo de su norma desde hace cinco días.',
+    ],
+    actions: [
+      'Preguntarle cómo van sus noches.',
+      'Aligerar las series si la bajada continúa.',
+    ],
+  },
+  PT_BR: {
+    headline: 'Alex cumpriu as oito semanas, mas dorme pior há cinco dias.',
+    highlights: [
+      'Os dois treinos de qualidade da semana foram feitos, nos ritmos previstos.',
+      'O longo cresce sem a frequência cardíaca subir.',
+    ],
+    watch: ['Variabilidade cardíaca e sono abaixo da sua norma há cinco dias.'],
+    actions: [
+      'Perguntar como estão as noites.',
+      'Aliviar o treino intervalado se a queda continuar.',
+    ],
+  },
+  DE: {
+    headline:
+      'Alex hat die acht Wochen durchgezogen, schläft aber seit fünf Tagen schlechter.',
+    highlights: [
+      'Beide Qualitätseinheiten der Woche sind gemacht, im geplanten Tempo.',
+      'Der lange Lauf wird länger, ohne dass die Herzfrequenz steigt.',
+    ],
+    watch: [
+      'Herzfrequenzvariabilität und Schlaf seit fünf Tagen unter der eigenen Norm.',
+    ],
+    actions: [
+      'Nachfragen, wie die Nächte laufen.',
+      'Die Intervalle entschärfen, wenn der Rückgang anhält.',
+    ],
+  },
+  PL: {
+    headline: 'Alex zrealizował osiem tygodni, ale od pięciu dni śpi gorzej.',
+    highlights: [
+      'Oba treningi jakościowe tygodnia wykonane, w zaplanowanym tempie.',
+      'Długie wybieganie rośnie bez wzrostu tętna.',
+    ],
+    watch: ['Zmienność tętna i sen poniżej jego normy od pięciu dni.'],
+    actions: [
+      'Zapytać, jak mijają noce.',
+      'Złagodzić interwały, jeśli spadek się utrzyma.',
+    ],
+  },
+  NL: {
+    headline:
+      'Alex hield de acht weken vol, maar slaapt sinds vijf dagen slechter.',
+    highlights: [
+      'Beide kwaliteitstrainingen van de week zijn gedaan, op het geplande tempo.',
+      'De lange duurloop groeit zonder dat de hartslag stijgt.',
+    ],
+    watch: [
+      'Hartslagvariabiliteit en slaap sinds vijf dagen onder de eigen norm.',
+    ],
+    actions: [
+      'Vragen hoe de nachten gaan.',
+      'De intervaltraining lichter maken als de dip aanhoudt.',
+    ],
+  },
+};
+
 @Injectable()
 export class DemoAthleteService {
   private readonly logger = new Logger(DemoAthleteService.name);
@@ -353,7 +479,6 @@ export class DemoAthleteService {
     private readonly prisma: PrismaService,
     private readonly accountDeletion: AccountDeletionService,
     private readonly queue: QueueService,
-    private readonly features: FeatureAccessService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -392,7 +517,10 @@ export class DemoAthleteService {
             emailWeekly: false,
             emailCoachWeekly: false,
             emailQuestionnaires: false,
-            athlete: { create: {} },
+            // Zones as any new athlete has: sessions typed in zones (Z2) work
+            athlete: {
+              create: { trainingZones: { create: defaultHeartrateZones() } },
+            },
           },
           select: { athlete: { select: { athleteId: true } } },
         });
@@ -423,6 +551,24 @@ export class DemoAthleteService {
             }),
           ),
         });
+        // Kept as any digest the coach asked for: theirs to read, and to
+        // write again once they have the tool and a model
+        const digest: AthleteDigestResult = {
+          ...DIGEST[coach.language],
+          since: new Date(now.getTime() - 7 * DAY).toISOString(),
+          until: now.toISOString(),
+        };
+        await tx.aiInsight.create({
+          data: {
+            userId: coachUserId,
+            athleteId,
+            kind: 'ATHLETE_DIGEST',
+            subjectKey: `athlete:${athleteId}`,
+            status: 'READY',
+            result: digest,
+            requestedAt: now,
+          },
+        });
         const activities = await this.createSessions(
           tx,
           athleteId,
@@ -451,8 +597,6 @@ export class DemoAthleteService {
     await this.analytics?.capture(coachUserId, 'demo_athlete_added', {
       activities: activities.length,
     });
-    // The demo is the coach's first athlete: the tools are what it shows
-    await this.features.startCoachToolsPreview(coachUserId, 'demo');
     return { athleteId };
   }
 
@@ -513,8 +657,10 @@ export class DemoAthleteService {
         );
         const minutes = Math.round(shape.minutes * LOAD[week]);
         const planned = minutes * 60;
-        // About one session in nine is missed, never two in a row
-        const done = start < now && n % 9 !== 5;
+        // About one session in nine is missed, never two in a row. Done
+        // means finished: a session still under way would end in the future
+        const done =
+          start.getTime() + planned * 1000 * 1.1 < now.getTime() && n % 9 !== 5;
         let relatedActivityId: number | null = null;
         if (done) {
           const movingTime = Math.round(planned * wobble(n, 0.06));

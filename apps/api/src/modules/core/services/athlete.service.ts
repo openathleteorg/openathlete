@@ -265,6 +265,13 @@ export class AthleteService {
     await this.athleteInvitationService.cancelInvitation(userId, invitationId);
   }
 
+  async resendAthleteInvitation(
+    userId: AuthUser['userId'],
+    invitationId: number,
+  ) {
+    return this.athleteInvitationService.resendInvitation(userId, invitationId);
+  }
+
   async getSentCoachInvitations(userId: AuthUser['userId']) {
     return this.coachInvitationService.getSentInvitationsForAthlete(userId);
   }

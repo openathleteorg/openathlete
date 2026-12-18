@@ -45,10 +45,13 @@ const LOGOS: Record<string, ReactNode> = {
 
 export function ConnectStep({
   connected,
+  coached = false,
   personalConnected = false,
   isLoadingConnected,
 }: {
   connected: ConnectedProvider[];
+  /** Has a coach: the watch is how the two of them work together */
+  coached?: boolean;
   personalConnected?: boolean;
   isLoadingConnected: boolean;
 }) {
@@ -88,7 +91,9 @@ export function ConnectStep({
         subtitle={
           usePersonal
             ? m.onboarding_connect_personal_subtitle()
-            : m.onboarding_connect_subtitle()
+            : coached
+              ? m.onboarding_connect_subtitle_coached()
+              : m.onboarding_connect_subtitle()
         }
       />
 

@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import type { ToolContext } from './context';
+import { serverInstructions } from './prompts';
 import { registerActivityWriteTools } from './tools/activity-write.tools';
 import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
@@ -65,7 +66,7 @@ describe('MCP tool definitions', () => {
   it('point a health-free client at no tool it lacks', async () => {
     const tools = await listTools(true);
     expect(JSON.stringify(tools)).not.toMatch(
-      /get_messages|get_questionnaire_answers|delete_activity/,
+      /get_messages|get_questionnaire_answers|delete_activity|link_activity/,
     );
   });
 
@@ -73,6 +74,31 @@ describe('MCP tool definitions', () => {
     const tools = await listTools();
     const save = tools.find((tool) => tool.name === 'save_coach_note');
     expect(save?.annotations?.destructiveHint).toBe(true);
+  });
+
+  it('mark linking an activity as a change that may undo another link', async () => {
+    const tools = await listTools();
+    for (const name of ['link_activity', 'unlink_activity']) {
+      const tool = tools.find((candidate) => candidate.name === name);
+      expect({ name, annotations: tool?.annotations }).toEqual({
+        name,
+        annotations: expect.objectContaining({
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: true,
+        }),
+      });
+    }
+  });
+
+  it('link only an activity the user confirmed', async () => {
+    const tools = await listTools();
+    const link = tools.find((tool) => tool.name === 'link_activity');
+    expect(link?.description).toMatch(/wait for their yes/);
+    expect(serverInstructions(false)).toMatch(
+      /link_activity once the user confirmed which activity it was/,
+    );
+    expect(serverInstructions(true)).not.toMatch(/link_activity/);
   });
 
   it('keep illness and injury periods for other clients', async () => {

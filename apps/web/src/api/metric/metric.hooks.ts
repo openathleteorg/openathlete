@@ -39,6 +39,16 @@ export const useGetLatestMetricsQuery = (
   });
 };
 
+export const useHeartRateSuggestionQuery = (
+  athleteId: number | undefined,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: [metricKeys.heartRateSuggestion, athleteId],
+    queryFn: () => MetricAPI.heartRateSuggestion(athleteId),
+    enabled,
+  });
+
 export const useGetMetricHistoryQuery = (
   type: METRIC_TYPE,
   athleteId?: number,

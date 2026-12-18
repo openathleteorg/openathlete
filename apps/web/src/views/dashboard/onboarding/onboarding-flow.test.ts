@@ -8,6 +8,7 @@ import {
   nextStep,
   onboardingPath,
   parseProgress,
+  startCoachedAthlete,
   toCompleteOnboardingDto,
 } from './onboarding-flow';
 
@@ -277,5 +278,51 @@ describe('parseProgress', () => {
     );
     expect(progress.step).toBe('connect');
     expect(progress.answers).toEqual({ ...EMPTY_ANSWERS, role: 'ATHLETE' });
+  });
+});
+
+describe('startCoachedAthlete', () => {
+  const invited = { hasCoach: true };
+
+  it('takes someone a coach invited straight to their sports, the role one step back', () => {
+    expect(startCoachedAthlete(INITIAL_PROGRESS, invited)).toMatchObject({
+      answers: { role: 'ATHLETE' },
+      step: 'sports',
+      history: ['role'],
+    });
+  });
+
+  it('asks an invited athlete for their sports and their watch only', () => {
+    const { answers } = startCoachedAthlete(INITIAL_PROGRESS, invited);
+    expect(onboardingPath(answers, invited)).toEqual([
+      'role',
+      'sports',
+      'connect',
+      'done',
+    ]);
+    expect(toCompleteOnboardingDto(answers)).toMatchObject({
+      trainingGoal: 'FOLLOW_COACH',
+      acquisitionSource: 'COACH_OR_FRIEND',
+    });
+    // A coach invited by another coach keeps the whole path
+    expect(onboardingPath({ ...answers, role: 'BOTH' }, invited)).toContain(
+      'goal',
+    );
+  });
+
+  it('leaves everyone else, and whoever came back to the role, where they are', () => {
+    expect(startCoachedAthlete(INITIAL_PROGRESS, { hasCoach: false })).toBe(
+      INITIAL_PROGRESS,
+    );
+    const back = {
+      ...INITIAL_PROGRESS,
+      answers: { ...EMPTY_ANSWERS, role: 'ATHLETE' as const },
+    };
+    expect(startCoachedAthlete(back, invited)).toBe(back);
+    const helped = {
+      ...INITIAL_PROGRESS,
+      answers: { ...EMPTY_ANSWERS, wantsHelp: true },
+    };
+    expect(startCoachedAthlete(helped, invited)).toBe(helped);
   });
 });

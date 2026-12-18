@@ -131,7 +131,9 @@ export function QuestionnaireLibraryView() {
         >
           <Plus />
           {m.questionnaire_create()}
-          {!mayActivate && tool.locked && <ButtonLock />}
+          {!mayActivate && tool.locked && (
+            <ButtonLock feature={Feature.COACH_QUESTIONNAIRES} />
+          )}
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">

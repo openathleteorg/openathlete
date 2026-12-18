@@ -26,6 +26,7 @@ describe('One-time Supporter payments (PostgreSQL)', () => {
     const stripe = {
       billingEnabled: true,
       intervalOfPrice: () => null,
+      getCustomer: async () => ({ metadata: { userId: String(userId) } }),
     };
     service = new SubscriptionService(prisma, stripe as never);
   });
@@ -288,6 +289,58 @@ describe('One-time Supporter payments (PostgreSQL)', () => {
       billingInterval: 'once',
       status: 'active',
       stripeSubscriptionId: null,
+    });
+  });
+
+  const stripeSub = (id: string, status: string) =>
+    ({
+      id,
+      customer: 'cus_1',
+      status,
+      cancel_at_period_end: false,
+      items: { data: [] },
+    }) as unknown as Stripe.Subscription;
+
+  it('keeps a new subscription when the one it replaced ends', async () => {
+    // The card failed on the first, the user subscribed again
+    await service.saveStripeSubscription(
+      userId,
+      'cus_1',
+      stripeSub('sub_old', 'past_due'),
+    );
+    await service.saveStripeSubscription(
+      userId,
+      'cus_1',
+      stripeSub('sub_new', 'active'),
+    );
+
+    for (const status of ['past_due', 'canceled']) {
+      const row = await service.updateSubscriptionFromWebhook(
+        stripeSub('sub_old', status),
+      );
+      expect(row).toMatchObject({
+        status: 'active',
+        stripeSubscriptionId: 'sub_new',
+      });
+    }
+  });
+
+  it('follows the user to a new subscription once the old one ended', async () => {
+    await service.saveStripeSubscription(
+      userId,
+      'cus_1',
+      stripeSub('sub_old', 'canceled'),
+    );
+
+    const row = await service.saveStripeSubscription(
+      userId,
+      'cus_1',
+      stripeSub('sub_new', 'active'),
+    );
+
+    expect(row).toMatchObject({
+      status: 'active',
+      stripeSubscriptionId: 'sub_new',
     });
   });
 

@@ -155,7 +155,7 @@ export class UserController {
   @ApiOperation({
     summary: 'Create a new user account',
     description:
-      'Registers a new user account with email and password. Automatically creates an athlete profile with default 5-zone heart rate training zones (Recovery, Endurance, Tempo, Threshold, VO2 Max) for all sports. If invitation tokens are provided, they will be consumed to link the new account to existing coach/athlete relationships. Sends a welcome email to the new user and a signup notification to the admin.',
+      'Registers a new user account with email and password. Automatically creates an athlete profile with default 5-zone heart rate training zones (Recovery, Endurance, Tempo, Threshold, VO2 Max) for all sports. If invitation tokens are provided, they will be consumed to link the new account to existing coach/athlete relationships. Sends a signup notification to the admin; the welcome email follows the onboarding.',
   })
   @ApiBody({
     description: 'Account creation data',

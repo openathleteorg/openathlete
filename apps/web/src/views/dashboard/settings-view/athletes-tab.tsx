@@ -4,6 +4,7 @@ import {
   useGetSentAthleteInvitationsQuery,
   useInviteAthleteMutation,
   useRemoveAthleteMutation,
+  useResendAthleteInvitationMutation,
 } from '@/api/athlete';
 import { GroupsManager } from '@/components/clubs/groups-manager';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
@@ -27,12 +28,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAthleteLimit } from '@/hooks/use-feature-access';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { getPath } from '@/routes/paths';
-import { COACH_PLAN_ATHLETES } from '@/utils/coach-plans';
+import { isAxiosError } from 'axios';
 import { MoreHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+
+import { invitationResendableAt } from '@openathlete/shared';
 
 import { SentInvitationsSection } from './sent-invitations-section';
 import {
@@ -59,11 +63,7 @@ export function AthletesTab() {
   const [inviteAthleteDialog, setInviteAthleteDialog] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
 
-  const {
-    maxAthletes,
-    subscription,
-    isLoading: isLoadingLimit,
-  } = useAthleteLimit();
+  const { maxAthletes, isLoading: isLoadingLimit } = useAthleteLimit();
   // Athletes coached through a club do not count towards the plan's limit,
   // nor does the demo athlete
   const currentAthleteCount =
@@ -72,15 +72,10 @@ export function AthletesTab() {
   const removing = athletes?.find(
     (athlete) => athlete.athleteId === deleteAthleteDialog,
   );
-  // A coach who never tried Coach may invite past the free limit: their
-  // trial starts when the athlete joins
-  const trialOpensRoom =
-    subscription?.coaching?.trial.status === 'available' &&
-    currentAthleteCount < COACH_PLAN_ATHLETES;
   const canAddAthlete = useMemo(() => {
     if (maxAthletes === null) return true; // Unlimited
-    return currentAthleteCount < maxAthletes || trialOpensRoom;
-  }, [maxAthletes, currentAthleteCount, trialOpensRoom]);
+    return currentAthleteCount < maxAthletes;
+  }, [maxAthletes, currentAthleteCount]);
   const removeAthleteMutation = useRemoveAthleteMutation();
   const inviteAthleteMutation = useInviteAthleteMutation({
     onSuccess: () => {
@@ -88,6 +83,7 @@ export function AthletesTab() {
       toast.success(m.athlete_invited_successfully());
     },
   });
+  const resendInvitationMutation = useResendAthleteInvitationMutation();
   const cancelInvitationMutation = useCancelAthleteInvitationMutation({
     onSuccess: () => {
       toast.success(m.invitation_cancelled());
@@ -115,6 +111,15 @@ export function AthletesTab() {
         </DialogContent>
       </Dialog>
       <SettingsSection
+        // How much room the plan leaves, before the invitation says so
+        title={
+          maxAthletes !== null && currentAthleteCount > 0
+            ? m.coach_roster_count({
+                count: currentAthleteCount,
+                max: maxAthletes,
+              })
+            : undefined
+        }
         action={
           <Button
             size="sm"
@@ -236,7 +241,11 @@ export function AthletesTab() {
         description={m.join_link_description()}
       >
         <SettingsPanel padded className="divide-y-0">
-          <CoachJoinLinkCard framed={false} withHeader={false} />
+          <CoachJoinLinkCard
+            framed={false}
+            withHeader={false}
+            source="settings"
+          />
         </SettingsPanel>
       </SettingsSection>
       <SentInvitationsSection
@@ -246,10 +255,33 @@ export function AthletesTab() {
           id: invitation.athleteInvitationId,
           email: invitation.email,
           createdAt: invitation.createdAt,
+          note: invitation.remindedAt
+            ? m.invitation_reminded_on({
+                date: new Date(invitation.remindedAt).toLocaleDateString(
+                  getLocale(),
+                  { day: 'numeric', month: 'long' },
+                ),
+              })
+            : undefined,
+          resendableAt: invitation.remindersStoppedAt
+            ? undefined
+            : invitationResendableAt(invitation),
         }))}
         isLoading={sentInvitationsLoading}
         isCancelling={cancelInvitationMutation.isPending}
         onCancel={(id) => cancelInvitationMutation.mutate(id)}
+        isResending={resendInvitationMutation.isPending}
+        onResend={(id) =>
+          resendInvitationMutation.mutate(id, {
+            onSuccess: () => toast.success(m.invitation_resent()),
+            onError: (error) =>
+              toast.error(
+                isAxiosError(error) && error.response?.status === 429
+                  ? m.reminder_too_soon()
+                  : m.reminder_failed(),
+              ),
+          })
+        }
       />
 
       <InviteAthleteDialog

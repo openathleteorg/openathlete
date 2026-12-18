@@ -12,10 +12,13 @@ export const localDate = () =>
   z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'A date as YYYY-MM-DD')
-    .refine(
-      (value) => new Date(`${value}T00:00:00Z`).toISOString().startsWith(value),
-      'Not a calendar date',
-    )
+    .refine((value) => {
+      const date = new Date(`${value}T00:00:00Z`);
+      // Month 13 gives no date at all, and toISOString() throws on it
+      return (
+        !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+      );
+    }, 'Not a calendar date')
     .describe("Date as YYYY-MM-DD, in the athlete's time zone");
 
 export const localTime = () =>

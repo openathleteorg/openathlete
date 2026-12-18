@@ -29,7 +29,8 @@ test('a coach without athletes tries the dashboard with a demo athlete, then rem
 
   const notice = page.locator('[data-demo-athlete-notice]');
   await expect(notice).toContainText('Alex (demo) is a demo athlete');
-  await expect(page.locator('[data-coach-empty]')).toHaveCount(0);
+  // The demo athlete is no reason to stop inviting the real ones
+  await expect(page.locator('[data-coach-empty]')).toBeVisible();
   await expect(page.getByText('Alex (demo)').first()).toBeVisible();
   await expect(page.locator('[data-coach-tools-preview-banner]')).toHaveCount(
     0,
@@ -65,8 +66,9 @@ test('a coach without athletes tries the dashboard with a demo athlete, then rem
 
   // Removed, the coach is back to having no athletes, and to the ways to start
   await notice.locator('[data-demo-athlete-remove]').click();
+  // Eight weeks of data go with it: the notice leaves once they are gone
+  await expect(notice).toHaveCount(0, { timeout: 20_000 });
   await expect(page.locator('[data-coach-empty]')).toBeVisible();
-  await expect(notice).toHaveCount(0);
   expect(
     (await (
       await request.get(`${API_URL}/athlete/coached`, {

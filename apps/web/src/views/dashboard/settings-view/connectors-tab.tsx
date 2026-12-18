@@ -24,6 +24,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
+import { InsightBanner } from '@/components/ui/insight-banner';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useUserRoles } from '@/contexts/auth';
@@ -34,6 +35,7 @@ import {
   setOauthConnectSourceForRedirect,
 } from '@/utils/analytics-events';
 import { isIOS } from '@/utils/capacitor';
+import { garminReconnectText } from '@/utils/garmin-reconnect';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { openOAuthUrl } from '@/utils/oauth';
 import { cn } from '@/utils/shadcn';
@@ -263,8 +265,21 @@ export function ConnectorsTab() {
     });
   };
 
+  const reconnectText = garminReconnectText(connectedProviders);
+
   return (
     <div className="space-y-8">
+      {reconnectText && (
+        <InsightBanner
+          text={reconnectText}
+          actions={[
+            {
+              label: m.garmin_reconnect_cta(),
+              onClick: () => getOAuthUriMutation.mutate({ provider: 'GARMIN' }),
+            },
+          ]}
+        />
+      )}
       {instance?.garminPersonalApi && <GarminPersonalSection />}
       {isIOS() && instance?.appleHealth && roles?.includes('ATHLETE') && (
         <AppleHealthSection />

@@ -1,5 +1,6 @@
 import { useInviteAthletesMutation } from '@/api/athlete';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
+import { FreeAthleteSlots } from '@/components/coach/coach-trial';
 import { FormProvider, RHFTextarea } from '@/components/hook-form';
 import { Button } from '@/components/ui/button';
 import {
@@ -214,7 +215,7 @@ export function InviteAthleteDialog({
             <div className="flex min-w-0 flex-col gap-4">
               {withJoinLink && (
                 <>
-                  <CoachJoinLinkCard />
+                  <CoachJoinLinkCard source="dialog" />
                   <div
                     className="flex items-center gap-3 text-xs text-muted-foreground uppercase"
                     aria-hidden="true"
@@ -238,6 +239,7 @@ export function InviteAthleteDialog({
                 spellCheck={false}
                 className="max-h-[40vh] min-h-28 text-base md:text-sm"
               />
+              <FreeAthleteSlots adding={count} onSeePlans={onLimitReached} />
               {text.trim() !== '' && (
                 <div className="flex flex-col gap-1 text-sm" aria-live="polite">
                   <p className="font-medium">

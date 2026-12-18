@@ -143,15 +143,53 @@ export function onboardingPath(
     if (start === 'WITH_TEAM') path.push('migration-help');
     if (invitesAthletes(answers)) path.push('invite-athletes');
   }
-  if (trains(answers.role)) {
+  // Invited by their coach, who plans: their sports and their watch are all
+  // it takes, and how they heard of the app is known
+  const invited = context.hasCoach && answers.role === 'ATHLETE';
+  if (invited) {
+    path.push('sports', 'connect');
+  } else if (trains(answers.role)) {
     path.push('sports', 'goal', 'connect', 'hours');
     if (answers.goal === 'FOLLOW_COACH' && !context.hasCoach) {
       path.push('invite-coach');
     }
   }
-  if (!context.referred) path.push('source');
+  if (!context.referred && !invited) path.push('source');
   path.push('done');
   return path;
+}
+
+/**
+ * Someone a coach invited came to train: the question of who they are is
+ * answered, and they start at their sports. The role screen stays one step
+ * back, for a coach invited by another coach.
+ */
+export function startCoachedAthlete(
+  progress: OnboardingProgress,
+  context: FlowContext,
+): OnboardingProgress {
+  const { answers, step, history } = progress;
+  if (
+    !context.hasCoach ||
+    step !== 'role' ||
+    answers.role !== null ||
+    answers.wantsHelp ||
+    history.length > 0
+  ) {
+    return progress;
+  }
+  return {
+    ...progress,
+    // What the shorter path no longer asks
+    answers: {
+      ...answers,
+      role: 'ATHLETE',
+      goal: 'FOLLOW_COACH',
+      source: 'COACH_OR_FRIEND',
+    },
+    step: 'sports',
+    history: ['role'],
+  };
 }
 
 /** The step after `step`, or `step` itself at the end. */

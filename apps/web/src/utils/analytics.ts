@@ -2,10 +2,9 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import posthog from 'posthog-js';
 
-import type { User } from '@openathlete/shared';
+import { type User, isBrowserNoise } from '@openathlete/shared';
 
 import { whenConsentGranted } from './consent';
-import { isBrowserNoise } from './error-monitoring';
 
 const posthogToken = import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN as
   string | undefined;

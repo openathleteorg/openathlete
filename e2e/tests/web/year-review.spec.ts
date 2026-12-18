@@ -64,6 +64,35 @@ test('announces the year review in December, then keeps it in the sidebar', asyn
   expect(problems).toEqual([]);
 });
 
+test('opens the story straight from the link of the Monday email', async ({
+  page,
+  request,
+}) => {
+  const { year, firstDaysAgo } = reviewYear();
+  const athlete = await createAthlete(request, { firstName: 'Camille' });
+  for (let i = 0; i < 10; i++) {
+    await importRecentRun(request, athlete, 'RUNNING', firstDaysAgo + i, 30);
+  }
+  await fakeToday(page, `${year}-12-21T10:00:00`);
+  await signIn(page, athlete);
+
+  await page.goto('/dashboard/calendar?yearReview=1&utm_source=openathlete');
+  const story = page.getByRole('dialog', {
+    name: `${year} in review`,
+    exact: true,
+  });
+  await expect(story).toBeVisible();
+  // No announcement in between, and a reload does not open it again
+  await expect(
+    page.getByRole('dialog', { name: `Your ${year} in review is here` }),
+  ).toHaveCount(0);
+  await expect(page).not.toHaveURL(/yearReview/);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Calendar' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await expect(story).toBeHidden();
+});
+
 test('hides the year review outside its season', async ({ page, request }) => {
   const athlete = await createAthlete(request);
   for (let i = 0; i < 10; i++) {

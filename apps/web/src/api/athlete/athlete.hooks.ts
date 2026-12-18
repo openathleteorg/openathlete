@@ -309,6 +309,18 @@ export const useCancelAthleteInvitationMutation = (
   });
 };
 
+/** Sends an open invitation's email again; the list then shows its date */
+export const useResendAthleteInvitationMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: AthleteAPI.resendAthleteInvitation,
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: [athleteKeys.getSentAthleteInvitations],
+      }),
+  });
+};
+
 export const useCancelCoachInvitationMutation = (
   opt?: MutationOptions<
     Awaited<ReturnType<typeof AthleteAPI.cancelCoachInvitation>>,

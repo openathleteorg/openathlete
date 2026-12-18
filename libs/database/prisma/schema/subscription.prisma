@@ -67,8 +67,8 @@ model Subscription {
   /// When the coach was told of a trial that started on its own (an athlete
   /// joined beyond the free limit); null until then, and before any trial
   coachTrialSeenAt           DateTime?          @map("coach_trial_seen_at")
-  /// End of the coach tools preview, given once at the first athlete: the
-  /// coach tools only, for COACH_TOOLS_PREVIEW_DAYS. Null until then
+  /// End of the coach tools preview given in December 2026 at the first
+  /// athlete (none starts any more): the coach tools only. Null otherwise
   coachToolsPreviewEndsAt    DateTime?          @map("coach_tools_preview_ends_at")
   /// The Supporter agreed to appear on the public wall of the transparency page
   showOnSupporterWall        Boolean            @default(false) @map("show_on_supporter_wall")

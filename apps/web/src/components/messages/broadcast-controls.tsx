@@ -53,7 +53,7 @@ export function BroadcastControls({ compact = false }: { compact?: boolean }) {
           // An icon button keeps its shape: the lock is said, not drawn
           title={
             broadcast.locked
-              ? m.feature_locked_title({ name: m.broadcast_title() })
+              ? m.feature_locked_title_coach({ name: m.broadcast_title() })
               : m.broadcast_title()
           }
           onClick={() =>

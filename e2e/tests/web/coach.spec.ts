@@ -3,6 +3,7 @@ import { type Page, expect, test } from '@playwright/test';
 import {
   type TestUser,
   apiHeaders,
+  createAthlete,
   createCoachWithAthlete,
 } from '../../support/api';
 import { signIn } from '../../support/browser';
@@ -33,6 +34,38 @@ test('the coach dashboard lists a linked athlete and opens their calendar', asyn
   await page.locator('[data-coach-table]').getByTitle('View calendar').click();
 
   await expect(page).toHaveURL(new RegExp(`/dashboard/calendar/${athleteId}$`));
+  expect(problems).toEqual([]);
+});
+
+// An athlete who joined and connected nothing: the coach sees why the
+// calendar stays empty, and reminds them, once every few days
+test('a coach reminds an athlete without a watch to connect one', async ({
+  page,
+  request,
+}) => {
+  const { coach, athleteId } = await createCoachWithAthlete(request);
+  await signInAsCoach(page, coach);
+  const problems = trackPageProblems(page);
+
+  await page.goto('/dashboard/coach');
+  await expect(
+    page.locator('[data-coach-alert="not_connected"]'),
+  ).toContainText('No watch connected');
+  await page
+    .getByRole('button', { name: /^Remind .+ to connect a watch$/ })
+    .click();
+  await expect(page.getByText(/^Reminder sent to /)).toBeVisible();
+  await expect(page.locator('[data-connect-reminded]')).toContainText(
+    'Reminded on',
+  );
+  await expect(page.locator('[data-connect-remind]')).toHaveCount(0);
+
+  // The API holds the limit, whatever the page shows
+  const again = await request.post(
+    `${API_URL}/coach/athletes/${athleteId}/connect-reminder`,
+    { headers: apiHeaders(undefined, coach.accessToken) },
+  );
+  expect(again.status()).toBe(429);
   expect(problems).toEqual([]);
 });
 
@@ -213,4 +246,59 @@ test('a coach writes in their general notebook, saved as they type', async ({
     page.getByRole('link', { name: 'https://video.example/warmup' }),
   ).toBeVisible();
   expect(problems).toEqual([]);
+});
+
+// A coach who trains nobody but their athletes never has to find the coach
+// space again: not on a new device, not after signing out
+test('opens an account that signed up as a coach on its athletes, also after signing out', async ({
+  page,
+  request,
+}) => {
+  const coach = await createAthlete(request, {
+    roles: ['COACH'],
+    firstName: 'Coach',
+  });
+  await signIn(page, coach);
+
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/dashboard\/coach$/);
+
+  await page.getByRole('button', { name: coach.email }).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(/\/auth\/login/);
+  // The page they left is nobody's next landing page
+  expect(
+    await page.evaluate(() => sessionStorage.getItem('openathlete-return-to')),
+  ).toBeNull();
+
+  // signIn fills the empty session again on the next load
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/dashboard\/coach$/);
+});
+
+test('keeps the space a coach who also trains chose, after signing out', async ({
+  page,
+  request,
+}) => {
+  const coach = await createAthlete(request, {
+    roles: ['ATHLETE', 'COACH'],
+    firstName: 'Coach',
+  });
+  await signIn(page, coach);
+
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/dashboard\/calendar/);
+  await page.evaluate(() => {
+    const [, payload] = localStorage.getItem('access_token')!.split('.');
+    const { userId } = JSON.parse(atob(payload));
+    localStorage.setItem('current_space', `${userId}:COACH`);
+  });
+
+  await page.goto('/dashboard/calendar');
+  await page.getByRole('button', { name: coach.email }).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
+  await expect(page).toHaveURL(/\/auth\/login/);
+
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/dashboard\/coach$/);
 });

@@ -40,13 +40,17 @@ export class NotificationService {
       const language: EmailLanguage =
         user?.language ?? payload.language ?? Language.FR;
 
-      const defaultSubject = emailLibrary[payload.type].defaultSubject;
-      const subject = payload.subject || defaultSubject[language];
-
       const build = emailTemplates[payload.type] as (
         props: EmailPropsFromId<T> & { language?: EmailLanguage },
-      ) => RenderedEmail;
-      const { html, text } = build({ ...payload.params, language });
+      ) => RenderedEmail & { subject?: string };
+      const built = build({ ...payload.params, language });
+      const { html, text } = built;
+
+      // A template may name who writes or who arrived; else the fixed subject
+      const subject =
+        payload.subject ||
+        built.subject ||
+        emailLibrary[payload.type].defaultSubject[language];
 
       await this.emailTransport.send({
         to: payload.to,
