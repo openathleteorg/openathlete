@@ -25,6 +25,7 @@ import {
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { MissingAthleteTargetsException } from '../helpers/athlete-targets';
 import { EventService } from './event.service';
 import { TrainingPlanLibraryService } from './training-plan-library.service';
 import { TrainingPlanService } from './training-plan.service';
@@ -753,11 +754,29 @@ describe('training plan library (PostgreSQL)', () => {
 
   it('lets a coach apply their plan to an athlete, and nobody else', async () => {
     const template = await newTemplate(coach);
-    const result = await apply(
-      template.trainingPlanTemplateId,
-      { targets: [{ athleteId: DELETED_ATHLETE_ID, date: `${Y}-03-04` }] },
-      coach,
-    );
+    const body = {
+      targets: [{ athleteId: DELETED_ATHLETE_ID, date: `${Y}-03-04` }],
+    };
+    // Sent to another athlete, a % FTP target needs their FTP: nothing is
+    // written until it is entered
+    await expect(
+      apply(template.trainingPlanTemplateId, body, coach),
+    ).rejects.toBeInstanceOf(MissingAthleteTargetsException);
+    expect(
+      await prisma.trainingPlan.count({
+        where: { athleteId: DELETED_ATHLETE_ID },
+      }),
+    ).toBe(0);
+    await prisma.athleteMetric.create({
+      data: {
+        athleteId: DELETED_ATHLETE_ID,
+        type: 'FTP_RUNNING',
+        date: new Date(`${Y}-01-01`),
+        value: 300,
+      },
+    });
+
+    const result = await apply(template.trainingPlanTemplateId, body, coach);
     expect(result.sessions).toBe(3);
 
     // Someone else's library plan does not exist for the athlete
