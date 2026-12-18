@@ -101,23 +101,11 @@ export const EWMA_ALPHA_CTL = 1 - Math.exp(-1 / CTL_TIME_CONSTANT_DAYS);
 // Training Stress Balance (TSB) Thresholds
 // ============================================================================
 
-/**
- * TSB below which recent load is well above fitness.
- *
- * A convention to describe the curve, not a validated limit: TSB alone does
- * not diagnose overreaching. -20 keeps the former -10 with the corrected time
- * constants: on a steady ramp TSB is proportional to their gap, 35 days against
- * 17.5 before.
- */
-export const TSB_OVERREACHING_THRESHOLD = -20;
-
-/**
- * TSB above which recent load is well below fitness.
- *
- * A convention to describe the curve, not a sign of detraining by itself: a
- * taper gets there too.
- */
-export const TSB_DETRAINING_THRESHOLD = 25;
+// One definition for the API, the app and the emails
+export {
+  TSB_DETRAINING_THRESHOLD,
+  TSB_OVERREACHING_THRESHOLD,
+} from '@openathlete/shared';
 
 // ============================================================================
 // Training Zone Percentages (%HRmax)

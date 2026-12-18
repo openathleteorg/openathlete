@@ -3,12 +3,18 @@ import { describe, expect, it } from 'vitest';
 import {
   COACH_TRIAL_ENTITLEMENTS,
   OFFERS,
+  ORGANISATION_TIERS,
   Offer,
   WEB_OFFERS,
   clubHasRoom,
   clubLimits,
   effectiveEntitlements,
   entitlementsOf,
+  nextOrganisationTier,
+  organisationLookupKey,
+  organisationPriceOf,
+  organisationStripePrices,
+  organisationTierFor,
   stripePricesOf,
 } from './entitlements';
 import { BillingInterval, PAID_PLANS, isPaidPlan } from './subscription.types';
@@ -128,6 +134,20 @@ describe('effectiveEntitlements', () => {
         .maxCoachedAthletes,
     ).toBeNull();
   });
+
+  it('gives the coach tools during the preview, and nothing else', () => {
+    expect(rights({ offer: Offer.FREE, coachToolsPreview: true })).toEqual({
+      ...rights({ offer: Offer.FREE }),
+      coachTools: true,
+    });
+    // Neither the athletes nor the perks of the trial, and nothing lowered
+    expect(rights({ offer: Offer.SUPPORTER, coachToolsPreview: true })).toEqual(
+      { ...rights({ offer: Offer.SUPPORTER }), coachTools: true },
+    );
+    expect(
+      rights({ offer: Offer.FREE, coachTrial: true, coachToolsPreview: true }),
+    ).toEqual(rights({ offer: Offer.FREE, coachTrial: true }));
+  });
 });
 
 describe('club limits', () => {
@@ -149,5 +169,70 @@ describe('club limits', () => {
     expect(clubHasRoom('club', 'athlete', 149)).toBe(true);
     expect(clubHasRoom('club', 'athlete', 150)).toBe(false);
     expect(clubHasRoom('club', 'staff', 400)).toBe(true);
+  });
+});
+
+describe('Organisation', () => {
+  const table = (currency: 'eur' | 'usd') =>
+    ORGANISATION_TIERS.map((tier) => [
+      tier.maxAthletes,
+      tier.prices[currency].monthly / 100,
+      tier.prices[currency].yearly / 100,
+      tier.prices[currency].flexible / 100,
+    ]);
+
+  it('prices fixed tiers by athletes, before VAT, in euros and dollars', () => {
+    // athletes, committed a month, a year at once, a month without commitment
+    expect(table('eur')).toEqual([
+      [150, 150, 1800, 180],
+      [300, 290, 3480, 348],
+      [600, 525, 6300, 630],
+      [1000, 825, 9900, 990],
+    ]);
+    expect(table('usd')).toEqual([
+      [150, 175, 2100, 210],
+      [300, 335, 4020, 400],
+      [600, 605, 7260, 725],
+      [1000, 950, 11400, 1140],
+    ]);
+  });
+
+  it('gives the smallest tier that takes the athletes, then a quote', () => {
+    expect(organisationTierFor(1)?.maxAthletes).toBe(150);
+    expect(organisationTierFor(150)?.maxAthletes).toBe(150);
+    expect(organisationTierFor(151)?.maxAthletes).toBe(300);
+    expect(organisationTierFor(1000)?.maxAthletes).toBe(1000);
+    expect(organisationTierFor(1001)).toBeNull();
+    expect(nextOrganisationTier(150)?.maxAthletes).toBe(300);
+    expect(nextOrganisationTier(1000)).toBeNull();
+    expect(nextOrganisationTier(null)).toBeNull();
+  });
+
+  it('limits the athletes to the tier, never the staff', () => {
+    expect(clubLimits('organisation', 300)).toEqual({
+      athlete: 300,
+      staff: null,
+    });
+    expect(clubHasRoom('organisation', 'athlete', 299, 300)).toBe(true);
+    expect(clubHasRoom('organisation', 'athlete', 300, 300)).toBe(false);
+    // Agreed by hand beyond the tiers: no limit
+    expect(clubHasRoom('organisation', 'athlete', 5000, null)).toBe(true);
+  });
+
+  it('finds each price back from its lookup key', () => {
+    const prices = organisationStripePrices();
+    expect(prices).toHaveLength(12);
+    expect(new Set(prices.map((price) => price.lookupKey)).size).toBe(12);
+    expect(prices[0]).toEqual({
+      lookupKey: 'organisation_150_monthly',
+      interval: BillingInterval.MONTH,
+      amountCents: 15000,
+    });
+    expect(organisationPriceOf(organisationLookupKey(600, 'yearly'))).toEqual({
+      tier: ORGANISATION_TIERS[2],
+      billing: 'yearly',
+    });
+    expect(organisationPriceOf('club_15000_year')).toBeNull();
+    expect(organisationPriceOf('organisation_42_monthly')).toBeNull();
   });
 });

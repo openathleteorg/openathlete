@@ -2,9 +2,12 @@ import {
   useDeleteEventMutation,
   useDeleteEventSeriesMutation,
   useDuplicateEventMutation,
+  useSessionDoneMutation,
   useUnsetRelatedActivityMutation,
 } from '@/api/event';
 import { useCreateEventTemplateMutation } from '@/api/event-template';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
+import { TrainingObjectives } from '@/components/training-objectives';
 import { useIsEventValidated } from '@/hooks/use-event-validation';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
@@ -17,10 +20,15 @@ import {
   getSportColor,
 } from '@/utils/color';
 import { cn } from '@/utils/shadcn';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldCalendarMark } from '@/world/brand/world-calendar-mark';
+import { canRideInWorld } from '@/world/can-ride';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ActivityIcon,
+  CircleCheck,
+  CircleX,
   ClipboardCheck,
   ClipboardList,
   Copy,
@@ -41,6 +49,7 @@ import {
   EVENT_TYPE,
   Event,
   SPORT_TYPE,
+  endOfDay,
 } from '@openathlete/shared';
 
 import { ConfirmAction } from '../confirm-action';
@@ -68,7 +77,9 @@ import {
   PlannedEvent,
   complianceStripClass,
   getCompliance,
+  isMarkedDone,
   isPlannedEvent,
+  isSessionDone,
   isShownCompliance,
 } from './utils/compliance';
 import { complianceLabel } from './utils/compliance-labels';
@@ -219,6 +230,7 @@ function CommentBadge({
 
 export function CalendarEvent({ event, wrapped, detailed = false }: P) {
   const posthog = usePostHog();
+  const world = useWorldEntry();
   const bulk = useBulkWorkoutSelection();
   const selectable = !!bulk?.selecting && bulk.eligible.has(event.eventId);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -273,7 +285,7 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
           (other.eventId === event.eventId ||
             (other.type === EVENT_TYPE.QUESTIONNAIRE
               ? !other.answeredAt
-              : !isPlannedEvent(other) || !other.relatedActivity)),
+              : !isPlannedEvent(other) || !isSessionDone(other))),
       );
       undoable(m.calendar_items_deleted({ count: deleted }), () =>
         restoreDeleted(queryClient, occurrences),
@@ -287,6 +299,9 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
         event_type: duplicated.type,
       });
     },
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
+    },
   });
   const createEventTemplateMutation = useCreateEventTemplateMutation({
     onSuccess: () => {
@@ -297,6 +312,27 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
     },
   });
   const unsetRelatedActivityMutation = useUnsetRelatedActivityMutation();
+  const sessionDoneMutation = useSessionDoneMutation();
+  // One tap: the planned time as done, the rest can be told in its details
+  const markDone = (sessionId: Event['eventId'], duration: number | null) =>
+    sessionDoneMutation.mutate(
+      { eventId: sessionId, done: { duration } },
+      {
+        onSuccess: () =>
+          undoable(m.session_marked_done(), () =>
+            sessionDoneMutation.mutateAsync({ eventId: sessionId, done: null }),
+          ),
+        onError: () => toast.error(m.session_mark_done_failed()),
+      },
+    );
+  const unmarkDone = (sessionId: Event['eventId']) =>
+    sessionDoneMutation.mutate(
+      { eventId: sessionId, done: null },
+      {
+        onSuccess: () => toast.success(m.session_unmarked_done()),
+        onError: () => toast.error(m.session_mark_done_failed()),
+      },
+    );
   const unlinkActivity = (sessionId: Event['eventId']) =>
     unsetRelatedActivityMutation.mutate(sessionId, {
       onSuccess: () => toast.success(m.calendar_unlink_done()),
@@ -471,6 +507,13 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                       }
                     />
                   ))}
+                {isMarkedDone(event) && (
+                  <CircleCheck
+                    className="inline-block mr-1 size-3.5 text-green-600 dark:text-green-400"
+                    role="img"
+                    aria-label={m.session_done_unrecorded()}
+                  />
+                )}
                 {event.seriesId && (
                   <Repeat
                     className="inline-block mr-1 size-3 text-muted-foreground"
@@ -516,7 +559,18 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                     <ActivityIcon className="inline-block w-3 h-3 mr-1 text-muted-foreground" />
                   )}
                 {event.name}
+                {!compact &&
+                  event.type === EVENT_TYPE.TRAINING &&
+                  !event.relatedActivity &&
+                  world.open &&
+                  canRideInWorld(
+                    event.sport,
+                    event.workout?.steps.length ?? 0,
+                  ) && <WorldCalendarMark />}
               </div>
+              {event.type === EVENT_TYPE.TRAINING && (
+                <TrainingObjectives objectives={event.objectives} compact />
+              )}
               {display.card.profile &&
                 event.type === EVENT_TYPE.TRAINING &&
                 !!event.workout?.steps.length &&
@@ -593,6 +647,30 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
               >
                 <FileText className="w-4 h-4 mr-2" />
                 {m.save_as_template()}
+              </ContextMenuItem>
+            )}
+            {event.type === EVENT_TYPE.TRAINING &&
+              !isSessionDone(event) &&
+              event.startDate <= endOfDay(new Date()) && (
+                <ContextMenuItem
+                  onClick={(e) => {
+                    markDone(event.eventId, event.goalDuration);
+                    e.stopPropagation();
+                  }}
+                >
+                  <CircleCheck className="w-4 h-4 mr-2" />
+                  {m.session_mark_done()}
+                </ContextMenuItem>
+              )}
+            {isMarkedDone(event) && (
+              <ContextMenuItem
+                onClick={(e) => {
+                  unmarkDone(event.eventId);
+                  e.stopPropagation();
+                }}
+              >
+                <CircleX className="w-4 h-4 mr-2" />
+                {m.session_unmark_done()}
               </ContextMenuItem>
             )}
             {isPlannedEvent(event) && event.relatedActivity && (

@@ -13,6 +13,7 @@ import {
   Section,
   SectionHeading,
 } from '@/components/site/layout-primitives';
+import { MigrationHelp } from '@/components/site/migration-help';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import {
@@ -170,6 +171,7 @@ export default async function SwitchPage({ params }: Props) {
                 <Check className="size-4 text-mint-strong" />
                 {m.switch_free()}
               </p>
+              <MigrationHelp placement={placement} className="mt-8" />
             </div>
             <Reveal delay={0.1} className="lg:col-span-5 lg:pt-10">
               <div className="rounded-3xl border border-border bg-white/80 p-6 backdrop-blur sm:p-7">

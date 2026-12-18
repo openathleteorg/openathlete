@@ -5,6 +5,7 @@ export * from './geoposition';
 export * from './date';
 export * from './metric-unit.map';
 export * from './ftp-model';
+export * from './cycling-analysis';
 export * from './running-economy';
 export * from './training-check';
 export * from './metric-calculation.map';
@@ -16,6 +17,7 @@ export * from './cycle-colors';
 export * from './provider-import';
 export * from './year-review';
 export * from './units';
+export * from './project-links';
 export {
   calculateWorkoutDuration,
   calculateWorkoutDistance,
@@ -45,10 +47,20 @@ export {
 } from './workout.mappers';
 export { formatTarget } from './workout.formatters';
 export {
+  zoneForTarget,
+  zoneValueForSport,
+  zoneAppliesTo,
+  zoneNameKey,
+  zoneReferenceOf,
+  withZoneReferences,
+  lacksPercentageMetric,
+  stepsLackPercentageMetric,
+} from './workout-targets';
+export type { ZoneCandidate } from './workout-targets';
+export {
   getCompatibleMetrics,
   isMetricCompatibleWithTarget,
   targetMetricMap,
-  defaultMetricForTarget,
 } from './target-metric.map';
 export { getTargetIntensity, DEFAULT_METRIC_VALUES } from './target-intensity';
 export * from './activity-decoupling';
@@ -61,3 +73,9 @@ export * from './strength';
 export * from './questionnaire';
 export * from './critical-model';
 export * from './capacity-profile';
+export * from './browser-noise';
+export * from './monitoring';
+export * from './zone-colors';
+export * from './zone-models';
+export * from './threshold-zones';
+export * from './heart-rate-percentages';

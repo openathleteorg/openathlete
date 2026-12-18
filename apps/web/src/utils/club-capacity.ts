@@ -22,8 +22,12 @@ export function toastClubError(error: unknown) {
 export function clubIsFull(capacity: Capacity | null | undefined): boolean {
   if (!capacity) return false;
   return (
-    !clubHasRoom(capacity.plan, 'athlete', capacity.athletes) ||
-    !clubHasRoom(capacity.plan, 'staff', capacity.staff)
+    !clubHasRoom(
+      capacity.plan,
+      'athlete',
+      capacity.athletes,
+      capacity.maxAthletes,
+    ) || !clubHasRoom(capacity.plan, 'staff', capacity.staff)
   );
 }
 
@@ -40,6 +44,7 @@ export function blockedInvitations(
     capacity.plan,
     'athlete',
     capacity.athletes,
+    capacity.maxAthletes,
   );
   const staffFull = !clubHasRoom(capacity.plan, 'staff', capacity.staff);
   return invitations.filter((invitation) =>

@@ -12,9 +12,9 @@ import { join } from 'path';
  * to.
  *
  * Rendered on the first request and cached until the next deployment, not
- * at build time: the ~1,000 cards took most of the site's build minutes on
- * Vercel. Paths that are not a page of the site get a 404, so random URLs
- * cannot fill the cache. The files read at runtime here and in og-titles and
+ * at build time: the ~1,000 cards took most of the site's build minutes.
+ * Paths that are not a page of the site get a 404, so random URLs cannot
+ * fill the cache. The files read at runtime here and in og-titles and
  * site-routes are traced into the function by next.config.js.
  */
 /* eslint-disable react-refresh/only-export-components -- a route handler */

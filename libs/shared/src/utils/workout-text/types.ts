@@ -9,6 +9,8 @@ export interface WorkoutTextZone {
   trainingZoneId: number;
   type: TRAINING_ZONE_TYPE;
   index: number;
+  /** Finds the zone a target made on another athlete's zones names */
+  name?: string;
 }
 
 export interface WorkoutTextContext {

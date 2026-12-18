@@ -4,6 +4,7 @@ import {
   NATIVE_OAUTH_STATE,
   callbackPathFromAppUrl,
   nativeReturnUrl,
+  ssoPathFromAppUrl,
   withNativeOAuthState,
 } from './native-oauth';
 
@@ -74,5 +75,24 @@ describe('callbackPathFromAppUrl', () => {
     expect(
       callbackPathFromAppUrl('org.openathlete://auth/callback/STRAVA/extra'),
     ).toBeNull();
+  });
+});
+
+describe('ssoPathFromAppUrl', () => {
+  it('opens the sign-in route with the fragment of the API', () => {
+    expect(
+      ssoPathFromAppUrl('org.openathlete://auth/sso#code=abc&state=xyz'),
+    ).toBe('/auth/sso#code=abc&state=xyz');
+  });
+
+  it('ignores other schemes and paths', () => {
+    expect(ssoPathFromAppUrl('https://auth/sso#code=abc')).toBeNull();
+    expect(ssoPathFromAppUrl('org.openathlete://auth/other#code=abc')).toBe(
+      null,
+    );
+    expect(
+      ssoPathFromAppUrl('org.openathlete://auth/callback/STRAVA?code=abc'),
+    ).toBeNull();
+    expect(ssoPathFromAppUrl('not a url')).toBeNull();
   });
 });

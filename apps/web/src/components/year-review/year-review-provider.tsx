@@ -1,11 +1,15 @@
 import { AnimatePresence } from 'framer-motion';
-import { ReactNode, useCallback, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import { YearReviewAnnouncement } from './entry/year-review-announcement';
 import { useYearReview } from './use-year-review';
 import { YearReviewContext } from './year-review-context';
 import { LaunchOrigin, YearReviewLaunch } from './year-review-launch';
+
+/** `?yearReview=1` on any dashboard page opens the story */
+const YEAR_REVIEW_PARAM = 'yearReview';
 
 /**
  * Holds the year review of the dashboard: whether it is out, the one-time
@@ -29,12 +33,31 @@ export function YearReviewProvider({ children }: { children: ReactNode }) {
     [markSeen],
   );
   const close = useCallback(() => setOrigin(null), []);
+
+  // A link that opens the story at once (the Monday email): no announcement
+  // in between. Left in the address until the review is known to be there
+  const [searchParams, setSearchParams] = useSearchParams();
+  const asked = searchParams.has(YEAR_REVIEW_PARAM);
+  const { available } = entry;
+  useEffect(() => {
+    if (!asked || !available) return;
+    open();
+    setSearchParams(
+      (params) => {
+        params.delete(YEAR_REVIEW_PARAM);
+        return params;
+      },
+      { replace: true },
+    );
+  }, [asked, available, open, setSearchParams]);
   const value = { ...entry, open };
 
   return (
     <YearReviewContext.Provider value={value}>
       {children}
-      {entry.available && !entry.seen && !origin && <YearReviewAnnouncement />}
+      {available && !entry.seen && !origin && !asked && (
+        <YearReviewAnnouncement />
+      )}
       {createPortal(
         <AnimatePresence>
           {origin && review && (

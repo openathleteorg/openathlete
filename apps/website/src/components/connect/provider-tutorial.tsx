@@ -4,12 +4,22 @@ import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { Screenshot } from '@/components/site/visuals/screenshot';
 import { m } from '@/paraglide/messages';
 
-import { type Connector, providerMessage } from './data';
+import {
+  type Connector,
+  optionalProviderMessage,
+  providerMessage,
+} from './data';
 
 export function ProviderTutorial({ connector }: { connector: Connector }) {
   const provider = connector.name;
   const steps = [
-    { title: m.connect_step_1_title(), body: m.connect_step_1_body() },
+    {
+      title: m.connect_step_1_title(),
+      // Apple Health exists only in the iPhone app
+      body:
+        optionalProviderMessage(connector.slug, 'step_1') ??
+        m.connect_step_1_body(),
+    },
     {
       title: m.connect_step_2_title({ provider }),
       body: providerMessage(connector.slug, 'step_2'),

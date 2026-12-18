@@ -1,11 +1,10 @@
 /**
  * Creates or updates environment variables of the hosted instance through
- * the Coolify API, then redeploys. The hosted API and worker are one
- * Coolify application (docker-compose.coolify.yml); COOLIFY_APP_UUIDS may
- * still list several, comma-separated.
+ * the Coolify API, then redeploys. The hosted API and worker are two
+ * Coolify applications: list both in COOLIFY_APP_UUIDS, comma-separated.
  *
  *   COOLIFY_URL=https://coolify.example.org COOLIFY_TOKEN=... \
- *   COOLIFY_APP_UUIDS=<uuid> \
+ *   COOLIFY_APP_UUIDS=<api uuid>,<worker uuid> \
  *     node scripts/coolify/set-env.ts SUPPORT_CAMPAIGN_START=2026-12-01 SUPPORT_CAMPAIGN_END=2026-12-31
  *   ... node scripts/coolify/set-env.ts SUPPORT_CAMPAIGN_START=2026-12-01 --apply
  *
@@ -18,8 +17,7 @@
  * Idempotent: a variable that already has the value is left alone, and
  * nothing is redeployed when nothing changed (--no-deploy: never redeploy;
  * --deploy: redeploy anyway). Only production variables are touched, never
- * the preview ones. A variable must also be passed to the containers by
- * docker-compose.coolify.yml to reach the API and the worker.
+ * the preview ones. Coolify hands each variable to the app's container.
  *
  * Endpoints (Coolify 4, https://coolify.io/docs/api): GET, POST and PATCH
  * /api/v1/applications/{uuid}/envs, POST /api/v1/deploy?uuid=. Node 22.18 or

@@ -124,6 +124,21 @@ describe('lifecycle emails (PostgreSQL)', () => {
       },
     });
 
+  /** A coach who said so at the onboarding, and does not train */
+  const createCoach = async (
+    data: {
+      onboardingPlatform?: 'WEB' | 'IOS';
+      coachTeamSize?: 'OVER_20';
+    } = {},
+  ) => {
+    const coach = await createUser();
+    await prisma.user.update({
+      where: { userId: coach.userId },
+      data: { onboardingRoles: ['COACH'], coachCurrentTool: 'NOLIO', ...data },
+    });
+    return coach;
+  };
+
   it('reminds a new account to connect a watch, once', async () => {
     const user = await createUser();
     // Robots never finish onboarding
@@ -628,6 +643,62 @@ describe('lifecycle emails (PostgreSQL)', () => {
       env.SUPPORT_CAMPAIGN_END = '2026-12-31';
       env.STRIPE_SECRET_KEY = undefined;
       expect(await scheduler.sendLifecycleEmails(LETTER_DAY)).toBe(0);
+    });
+  });
+
+  describe("a coach's getting-started emails", () => {
+    it('come from the team, with no reply asked, without a team to help', async () => {
+      await createCoach({ onboardingPlatform: 'IOS' });
+
+      expect(await scheduler.sendLifecycleEmails(NOW)).toBe(1);
+      expect(sent[0].subject).toBe('Your coach space');
+      expect(sent[0].senderName).toBe('OpenAthlete');
+      expect(sent[0].replyTo).toBeUndefined();
+      expect(sent[0].text).toContain('The OpenAthlete team');
+      expect(sent[0].text).not.toContain('Tristan');
+      expect(sent[0].text).not.toContain('open=help');
+      // Signed up on a phone
+      expect(sent[0].text).toContain('your space is at app.example');
+      expect(sent[0].text).toContain(
+        'https://app.example/dashboard/coach?open=invite&utm_source=openathlete&utm_medium=email&utm_campaign=coach_start',
+      );
+      // Not the reminder to connect a watch: they do not train
+      expect(sent[0].text).not.toContain('watch');
+    });
+
+    it('are signed by the person who answers, where the team helps', async () => {
+      env.MIGRATION_HELP_NOTIFY_EMAIL = 'help@example.org';
+      await createCoach({ coachTeamSize: 'OVER_20' });
+
+      expect(await scheduler.sendLifecycleEmails(NOW)).toBe(1);
+      expect(sent[0].senderName).toBe('Tristan · OpenAthlete');
+      expect(sent[0].replyTo).toBe('help@example.org');
+      expect(sent[0].text).toContain("You're coming from Nolio");
+      expect(sent[0].text).toContain('open=help');
+      expect(sent[0].text).not.toContain('your space is at');
+    });
+
+    it('count a demo athlete as none, and stop at the first real one', async () => {
+      const coach = await createCoach();
+      const demo = await createUser();
+      await prisma.user.update({
+        where: { userId: demo.userId },
+        data: { demoOwnerId: coach.userId, onboardingCompleted: false },
+      });
+      await prisma.coachAthlete.create({
+        data: { userId: coach.userId, athleteId: demo.athlete!.athleteId },
+      });
+      expect(await scheduler.sendLifecycleEmails(NOW)).toBe(1);
+      expect(sent[0].subject).toBe('Your coach space');
+
+      const other = await createCoach();
+      const athlete = await createUser({ onboardingCompleted: false });
+      await prisma.coachAthlete.create({
+        data: { userId: other.userId, athleteId: athlete.athlete!.athleteId },
+      });
+      // The first one waits two days for the next; the other has an athlete
+      sent = [];
+      expect(await scheduler.sendLifecycleEmails(NOW)).toBe(0);
     });
   });
 });

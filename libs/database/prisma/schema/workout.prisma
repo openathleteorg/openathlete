@@ -116,15 +116,18 @@ model WorkoutStepTarget {
 
   // fields
   /// Target type: OPEN, PACE, HEARTRATE, POWER, CADENCE, RPE, WEIGHT, or ZONE
-  targetType  WorkoutTargetType @map("target_type")
+  targetType    WorkoutTargetType @map("target_type")
   /// Minimum value for range targets
-  targetMin   Float?            @map("target_min")
+  targetMin     Float?            @map("target_min")
   /// Maximum value for range targets
-  targetMax   Float?            @map("target_max")
-  /// Single value target (for ZONE type, this is the zone number 1-5)
-  targetValue Float?            @map("target_value")
+  targetMax     Float?            @map("target_max")
+  /// Single value target (for ZONE type, the id of a zone of the athlete)
+  targetValue   Float?            @map("target_value")
   /// Metric type for context (optional)
-  metricType  MetricType?       @map("metric_type")
+  metricType    MetricType?       @map("metric_type")
+  /// For ZONE targets: { type, name } of the zone, matched by name against
+  /// another athlete's zones when the session is copied to them
+  zoneReference Json?             @map("zone_reference")
 
   // relationships
   step   WorkoutStep @relation(fields: [stepId], references: [workoutStepId], onDelete: Cascade)

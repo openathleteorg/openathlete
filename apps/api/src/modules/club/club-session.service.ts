@@ -10,10 +10,12 @@ import { Cron } from '@nestjs/schedule';
 
 import { ClubRole, Prisma } from '@openathlete/database';
 import {
+  CLUB_COACH_ROLES,
   CLUB_SESSION_HORIZON_DAYS,
   ClubSessionDto,
   ClubSessionForEventDto,
   CreateClubSessionDto,
+  MissingTarget,
   isClubCoach,
   isClubStaff,
   startOfDay,
@@ -30,17 +32,27 @@ import {
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
-import { remapZonesForAthlete } from 'src/modules/core/helpers/workout-zones';
+import {
+  copiedFrom,
+  describeMissingTarget,
+  resolvePlacements,
+  resolveTargetsOrRefuse,
+} from 'src/modules/core/helpers/athlete-targets';
+import { missingTargetKey } from 'src/modules/core/helpers/workout-zones';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import {
   SOURCE_INCLUDE,
   SourceEvent,
+  WorkoutSteps,
   copyTo,
   stepsOf,
 } from 'src/modules/core/services/event-copy';
 import { EventService } from 'src/modules/core/services/event.service';
 import { PushNotificationService } from 'src/modules/notification';
-import { clubSessionNotification } from 'src/modules/notification/push/club-session';
+import {
+  clubSessionNotification,
+  clubSessionSkippedNotification,
+} from 'src/modules/notification/push/club-session';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { requireClubRole } from './club.service';
@@ -54,6 +66,22 @@ const localDay = (instant: Date, timeZone: string) =>
 type Session = Prisma.ClubSessionGetPayload<{
   include: { club: { select: { name: true } } };
 }>;
+
+type SkipSession = Pick<
+  Session,
+  'clubSessionId' | 'clubId' | 'createdById' | 'title' | 'club'
+>;
+
+/** The members a run newly left out of one session */
+interface SessionSkips {
+  session: SkipSession;
+  notices: { clubSessionTargetNoticeId: number; athleteId: number }[];
+}
+
+interface Coach {
+  userId: number;
+  user: { language: string };
+}
 
 /** The days a session falls on between two local days, called off ones out */
 export function occurrenceDays(
@@ -165,6 +193,36 @@ export class ClubSessionService {
     }
   }
 
+  /**
+   * Refuses a template some recipient lacks a zone or a metric for, before
+   * anything is written: the coach fixes it, rather than the cron skipping.
+   */
+  private async requireTargets(
+    clubId: number,
+    dto: Partial<CreateClubSessionDto>,
+  ) {
+    if (!dto.templateId) return;
+    const template = await this.prisma.eventTemplate.findUnique({
+      where: { eventTemplateId: dto.templateId },
+      include: { event: { include: SOURCE_INCLUDE } },
+    });
+    const steps = template?.event ? stepsOf(template.event) : null;
+    if (!steps) return;
+    const athletes = await this.recipients({
+      clubId,
+      groupId: dto.groupId ?? null,
+    });
+    await resolveTargetsOrRefuse(
+      this.prisma,
+      athletes.map(({ athleteId }) => ({
+        athleteId,
+        sport: template!.event!.training?.sport,
+        steps,
+        origin: copiedFrom(null),
+      })),
+    );
+  }
+
   async create(
     user: AuthUser,
     clubId: number,
@@ -172,6 +230,7 @@ export class ClubSessionService {
   ): Promise<ClubSessionDto> {
     await this.requireCoach(user.userId, clubId);
     await this.validate(clubId, dto);
+    await this.requireTargets(clubId, dto);
     const session = await this.prisma.clubSession.create({
       data: {
         clubId,
@@ -203,6 +262,11 @@ export class ClubSessionService {
     await this.requireCoach(user.userId, clubId);
     const before = await this.requireSession(clubId, clubSessionId);
     await this.validate(clubId, dto);
+    // A new title or time must not wait for every member's zones
+    const workoutChanged =
+      (dto.templateId ?? null) !== before.templateId ||
+      (dto.groupId ?? null) !== before.groupId;
+    if (workoutChanged) await this.requireTargets(clubId, dto);
     await this.prisma.clubSession.update({
       where: { clubSessionId },
       data: {
@@ -219,8 +283,13 @@ export class ClubSessionService {
         timeZone: validTimeZone(dto.timeZone),
       },
     });
-    // The coming occurrences are made again from the new session
-    const informed = await this.removeUpcoming(clubSessionId);
+    // Made again, the occurrences of a member who now lacks a target would
+    // be lost: theirs are only moved
+    const kept = workoutChanged
+      ? new Set<number>()
+      : await this.lackingTargets(clubSessionId);
+    const informed = await this.removeUpcoming(clubSessionId, undefined, kept);
+    await this.retime(clubSessionId, kept, before.timeZone);
     await this.materialize(clubSessionId);
     await this.notify(informed, 'changed', before, dayOf(before.firstDate));
     return this.describe(clubSessionId);
@@ -285,7 +354,11 @@ export class ClubSessionService {
    * Deletes the occurrences still to do, from today or of one day, and
    * says who had them.
    */
-  private async removeUpcoming(clubSessionId: number, onlyDay?: string) {
+  private async removeUpcoming(
+    clubSessionId: number,
+    onlyDay?: string,
+    keptAthletes: ReadonlySet<number> = new Set(),
+  ) {
     const session = await this.prisma.clubSession.findUniqueOrThrow({
       where: { clubSessionId },
       select: { timeZone: true },
@@ -302,8 +375,9 @@ export class ClubSessionService {
       },
       select: {
         eventId: true,
+        athleteId: true,
         startDate: true,
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         athlete: {
           select: { user: { select: { userId: true, language: true } } },
         },
@@ -311,8 +385,10 @@ export class ClubSessionService {
     });
     const informed = new Map<number, { language: string; date: string }>();
     for (const event of events) {
-      if (event.training?.relatedActivityId) continue; // done: history now
-      await this.eventService.removeEvent(event.eventId, { notify: false });
+      if (event.training?.relatedActivityId || event.training?.doneAt) continue; // done: history now
+      if (!event.athleteId || !keptAthletes.has(event.athleteId)) {
+        await this.eventService.removeEvent(event.eventId, { notify: false });
+      }
       if (event.athlete) {
         informed.set(event.athlete.user.userId, {
           language: event.athlete.user.language,
@@ -351,8 +427,13 @@ export class ClubSessionService {
   /**
    * Puts the session's coming occurrences in its athletes' calendars, and
    * takes out those of athletes no longer concerned. Idempotent.
+   * `skips` collects who was newly skipped for a missing target, for the
+   * coach; only the cron passes it, as saving already refuses such a template.
    */
-  async materialize(clubSessionId: number): Promise<number> {
+  async materialize(
+    clubSessionId: number,
+    { skips }: { skips?: SessionSkips[] } = {},
+  ): Promise<number> {
     const session = await this.prisma.clubSession.findUnique({
       where: { clubSessionId },
       include: {
@@ -381,13 +462,17 @@ export class ClubSessionService {
         eventId: true,
         athleteId: true,
         startDate: true,
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
       },
     });
     const have = new Set<string>();
     for (const event of existing) {
       const key = `${event.athleteId}|${localDay(event.startDate, session.timeZone)}`;
-      if (wanted.has(key) || event.training?.relatedActivityId) {
+      if (
+        wanted.has(key) ||
+        event.training?.relatedActivityId ||
+        event.training?.doneAt
+      ) {
         have.add(key);
       } else {
         await this.eventService.removeEvent(event.eventId, { notify: false });
@@ -395,7 +480,13 @@ export class ClubSessionService {
     }
 
     const source = session.template?.event as SourceEvent | null | undefined;
+    const { steps: stepsFor, missing } = await this.stepsByAthlete(
+      clubSessionId,
+      source,
+      athletes.map((athlete) => athlete.athleteId),
+    );
     const created: number[] = [];
+    const skipped = new Set<number>();
     for (const day of days) {
       const startDate = zonedInstant(day, session.startTime, session.timeZone);
       const endDate = new Date(
@@ -403,20 +494,18 @@ export class ClubSessionService {
       );
       for (const athlete of athletes) {
         if (have.has(`${athlete.athleteId}|${day}`)) continue;
+        const steps = stepsFor.get(athlete.athleteId);
+        if (steps === undefined) {
+          skipped.add(athlete.athleteId);
+          continue;
+        }
         const data: Prisma.EventCreateInput = source
           ? {
               ...copyTo(source, {
                 athleteId: athlete.athleteId,
                 startDate,
                 endDate,
-                steps: stepsOf(source)
-                  ? await remapZonesForAthlete(
-                      this.prisma,
-                      athlete.athleteId,
-                      source.training?.sport,
-                      stepsOf(source)!,
-                    )
-                  : null,
+                steps,
                 keepLoad: false,
               }),
               name: session.title,
@@ -453,7 +542,281 @@ export class ClubSessionService {
         );
       }
     }
+    if (skips) {
+      const recorded = await this.recordSkips(session, missing, skipped);
+      if (recorded) skips.push(recorded);
+    }
     return created.length;
+  }
+
+  /**
+   * Records which members this run skips, once per member and state of what
+   * they lack, and returns those not recorded before. The unique notice row
+   * keeps the API and the worker, both running the cron, from telling twice.
+   */
+  private async recordSkips(
+    session: SkipSession,
+    missing: Map<number, MissingTarget[]>,
+    skipped: ReadonlySet<number>,
+  ): Promise<SessionSkips | null> {
+    const { clubSessionId } = session;
+    const stateOf = new Map(
+      [...missing].map(([athleteId, items]) => [
+        athleteId,
+        [...new Set(items.map(missingTargetKey))].sort().join(','),
+      ]),
+    );
+    // A resolved target must be eligible for a new notice if it goes missing again.
+    const stale = (
+      await this.prisma.clubSessionTargetNotice.findMany({
+        where: { clubSessionId },
+        select: {
+          clubSessionTargetNoticeId: true,
+          athleteId: true,
+          stateKey: true,
+        },
+      })
+    ).filter((row) => stateOf.get(row.athleteId) !== row.stateKey);
+    await this.deleteNotices(stale);
+    if (!skipped.size) return null;
+
+    const fresh = await this.prisma.clubSessionTargetNotice.createManyAndReturn(
+      {
+        data: [...skipped].map((athleteId) => ({
+          clubSessionId,
+          athleteId,
+          stateKey: stateOf.get(athleteId) ?? '',
+        })),
+        skipDuplicates: true,
+        select: { clubSessionTargetNoticeId: true, athleteId: true },
+      },
+    );
+    return fresh.length ? { session, notices: fresh } : null;
+  }
+
+  /**
+   * One push per coach for everything this run skipped. A notice stays
+   * recorded even when the coach has no push token: retrying every hour
+   * would not reach them either. Only a failed lookup releases it.
+   */
+  private async tellCoaches(skips: SessionSkips[]) {
+    const byCoach = new Map<number, { coach: Coach; skips: SessionSkips[] }>();
+    for (const skip of skips) {
+      let coach: Coach | null;
+      try {
+        coach = await this.sessionCoach(skip.session);
+      } catch (error) {
+        await this.releaseSkips([skip], error);
+        continue;
+      }
+      if (!coach) continue;
+      const group = byCoach.get(coach.userId) ?? { coach, skips: [] };
+      group.skips.push(skip);
+      byCoach.set(coach.userId, group);
+    }
+    for (const { coach, skips: coachSkips } of byCoach.values()) {
+      try {
+        await this.pushSkipped(coach, coachSkips);
+      } catch (error) {
+        await this.releaseSkips(coachSkips, error);
+      }
+    }
+  }
+
+  private async releaseSkips(skips: SessionSkips[], cause: unknown) {
+    const ids = skips.map((skip) => skip.session.clubSessionId).join(', ');
+    this.logger.error(
+      `Club sessions ${ids}: failed to tell the coach about skipped members: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+    try {
+      await this.deleteNotices(skips.flatMap((skip) => skip.notices));
+    } catch {
+      this.logger.error(
+        `Club sessions ${ids}: failed to release unsent target notices`,
+      );
+    }
+  }
+
+  private async deleteNotices(rows: { clubSessionTargetNoticeId: number }[]) {
+    if (!rows.length) return;
+    await this.prisma.clubSessionTargetNotice.deleteMany({
+      where: {
+        clubSessionTargetNoticeId: {
+          in: rows.map((row) => row.clubSessionTargetNoticeId),
+        },
+      },
+    });
+  }
+
+  /** The coach who planned the session, else the club's owner */
+  private async sessionCoach(
+    session: Pick<Session, 'clubId' | 'createdById'>,
+  ): Promise<Coach | null> {
+    const select = { userId: true, user: { select: { language: true } } };
+    const planner = session.createdById
+      ? await this.prisma.clubMember.findFirst({
+          where: {
+            clubId: session.clubId,
+            userId: session.createdById,
+            role: { in: [...CLUB_COACH_ROLES] },
+          },
+          select,
+        })
+      : null;
+    return (
+      planner ??
+      this.prisma.clubMember.findFirst({
+        where: { clubId: session.clubId, role: ClubRole.OWNER },
+        select,
+      })
+    );
+  }
+
+  private async pushSkipped(coach: Coach, skips: SessionSkips[]) {
+    if (!this.push) return;
+    const athleteIds = new Set(
+      skips.flatMap((skip) => skip.notices.map((notice) => notice.athleteId)),
+    );
+    const named = await this.prisma.athlete.findMany({
+      where: { athleteId: { in: [...athleteIds] } },
+      select: { user: { select: { firstName: true, lastName: true } } },
+    });
+    const clubs = new Map(
+      skips.map(({ session }) => [session.clubId, session.club.name]),
+    );
+    const { title, body } = clubSessionSkippedNotification(
+      coach.user.language as Language,
+      {
+        club: [...clubs.values()].join(', '),
+        titles: [...new Set(skips.map(({ session }) => session.title))],
+        names: named
+          .map(({ user }) => `${user.firstName} ${user.lastName}`.trim())
+          .sort((a, b) => a.localeCompare(b)),
+      },
+    );
+    const [clubId] = clubs.keys();
+    await this.push.sendPushNotification({
+      userId: coach.userId,
+      title,
+      body,
+      // A coach of several clubs gets the list of clubs, not one of them
+      data: {
+        type: 'club_session_skipped',
+        ...(clubs.size === 1 && { clubId: String(clubId) }),
+      },
+    });
+  }
+
+  /** The session's athletes whose steps no longer resolve */
+  private async lackingTargets(clubSessionId: number): Promise<Set<number>> {
+    const session = await this.prisma.clubSession.findUniqueOrThrow({
+      where: { clubSessionId },
+      include: {
+        template: { include: { event: { include: SOURCE_INCLUDE } } },
+      },
+    });
+    const athleteIds = (await this.recipients(session)).map(
+      ({ athleteId }) => athleteId,
+    );
+    const { steps: stepsFor } = await this.stepsByAthlete(
+      clubSessionId,
+      session.template?.event as SourceEvent | null | undefined,
+      athleteIds,
+    );
+    return new Set(athleteIds.filter((id) => !stepsFor.has(id)));
+  }
+
+  /** Gives these athletes' coming occurrences the session's title and time */
+  private async retime(
+    clubSessionId: number,
+    athleteIds: ReadonlySet<number>,
+    previousTimeZone: string,
+  ) {
+    if (!athleteIds.size) return;
+    const session = await this.prisma.clubSession.findUniqueOrThrow({
+      where: { clubSessionId },
+    });
+    const today = localDay(new Date(), previousTimeZone);
+    const events = await this.prisma.event.findMany({
+      where: {
+        clubSessionId,
+        athleteId: { in: [...athleteIds] },
+        startDate: { gte: startOfZonedDay(today, previousTimeZone) },
+      },
+      select: {
+        eventId: true,
+        startDate: true,
+        training: { select: { relatedActivityId: true, doneAt: true } },
+      },
+    });
+    const moved: number[] = [];
+    for (const event of events) {
+      if (event.training?.relatedActivityId || event.training?.doneAt) continue;
+      const startDate = zonedInstant(
+        localDay(event.startDate, previousTimeZone),
+        session.startTime,
+        session.timeZone,
+      );
+      await this.prisma.event.update({
+        where: { eventId: event.eventId },
+        data: {
+          name: session.title,
+          startDate,
+          endDate: new Date(
+            startDate.getTime() + session.durationMinutes * 60_000,
+          ),
+        },
+      });
+      moved.push(event.eventId);
+    }
+    if (moved.length) {
+      this.eventBulkService.afterChange(
+        await this.eventBulkService.reload(moved),
+      );
+    }
+  }
+
+  /**
+   * The template's steps resolved for each athlete (null without a workout).
+   * An athlete who lacks a zone or a metric is left out and logged: the
+   * others still get the session. `missing` says what each one lacks.
+   */
+  private async stepsByAthlete(
+    clubSessionId: number,
+    source: SourceEvent | null | undefined,
+    athleteIds: number[],
+  ): Promise<{
+    steps: Map<number, WorkoutSteps | null>;
+    missing: Map<number, MissingTarget[]>;
+  }> {
+    const steps = source ? stepsOf(source) : null;
+    if (!steps) {
+      return {
+        steps: new Map(athleteIds.map((id) => [id, null])),
+        missing: new Map(),
+      };
+    }
+    const resolved = await resolvePlacements(
+      this.prisma,
+      athleteIds.map((athleteId) => ({
+        athleteId,
+        sport: source!.training?.sport,
+        steps,
+        origin: copiedFrom(null),
+      })),
+    );
+    const byAthlete = new Map<number, WorkoutSteps | null>();
+    athleteIds.forEach((athleteId, i) => {
+      const lacks = resolved.missing.get(athleteId);
+      if (!lacks) {
+        byAthlete.set(athleteId, resolved.steps[i]);
+        return;
+      }
+      this.logger.warn(
+        `Club session ${clubSessionId}: athlete ${athleteId} skipped, lacks ${lacks.map(describeMissingTarget).join(', ')}`,
+      );
+    });
+    return { steps: byAthlete, missing: resolved.missing };
   }
 
   /**
@@ -473,15 +836,19 @@ export class ClubSessionService {
       },
       select: { clubSessionId: true },
     });
+    const skips: SessionSkips[] | undefined = this.push?.isConfigured()
+      ? []
+      : undefined;
     for (const { clubSessionId } of running) {
       try {
-        await this.materialize(clubSessionId);
+        await this.materialize(clubSessionId, { skips });
       } catch (error) {
         this.logger.error(
           `Club session ${clubSessionId}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }
+    if (skips?.length) await this.tellCoaches(skips);
   }
 
   private async describe(clubSessionId: number): Promise<ClubSessionDto> {

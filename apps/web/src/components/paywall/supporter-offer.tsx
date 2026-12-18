@@ -4,6 +4,7 @@ import {
   useRestoreStorePurchases,
   useStorePurchase,
 } from '@/api/subscription';
+import { useSpaceContext } from '@/contexts/space';
 import { m } from '@/paraglide/messages';
 import {
   AnalyticsEvent,
@@ -25,6 +26,7 @@ import {
   supporterIntervalName,
   supporterPriceLabel,
   supporterTiers,
+  supporterYearlyPerMonthLabel,
   termsOfSaleUrl,
 } from '@/utils/supporter';
 import { useQuery } from '@tanstack/react-query';
@@ -40,6 +42,7 @@ import {
   SubscriptionPlan,
 } from '@openathlete/shared';
 
+import { LabSampleChart } from '../statistics/lab-sample-chart';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
@@ -89,56 +92,82 @@ function OptionCards({
   value,
   onChange,
   options,
+  collapsed = false,
+  onExpand,
 }: {
   value: BillingInterval;
   onChange: (interval: BillingInterval) => void;
   options: OfferOption[];
+  /** Shows the first two options, and a link to the rest */
+  collapsed?: boolean;
+  onExpand?: () => void;
 }) {
+  const group = useRef<HTMLDivElement>(null);
+  // Collapsed: the yearly and the monthly price, the rest on request
+  const shown = collapsed ? options.slice(0, 2) : options;
   return (
-    <div
-      role="radiogroup"
-      aria-label={m.supporter_interval_label()}
-      className="grid gap-2"
-    >
-      {options.map((option) => {
-        const checked = value === option.interval;
-        return (
-          <button
-            key={option.interval}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            onClick={() => onChange(option.interval)}
-            className={cn(
-              'flex min-h-14 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors',
-              checked ? 'border-primary bg-primary/5' : 'hover:bg-muted',
-            )}
-          >
-            <span
-              aria-hidden
+    <div>
+      <div
+        ref={group}
+        role="radiogroup"
+        aria-label={m.supporter_interval_label()}
+        className="grid gap-2"
+      >
+        {shown.map((option) => {
+          const checked = value === option.interval;
+          return (
+            <button
+              key={option.interval}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              onClick={() => onChange(option.interval)}
               className={cn(
-                'flex size-4 shrink-0 items-center justify-center rounded-full border',
-                checked ? 'border-primary' : 'border-input',
+                'flex min-h-14 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors',
+                checked ? 'border-primary bg-primary/5' : 'hover:bg-muted',
               )}
             >
-              {checked && <span className="size-2 rounded-full bg-primary" />}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium">
-                {supporterIntervalName(option.interval)}
+              <span
+                aria-hidden
+                className={cn(
+                  'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                  checked ? 'border-primary' : 'border-input',
+                )}
+              >
+                {checked && <span className="size-2 rounded-full bg-primary" />}
               </span>
-              {option.hint && (
-                <span className="block text-xs text-muted-foreground">
-                  {option.hint}
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">
+                  {supporterIntervalName(option.interval)}
                 </span>
-              )}
-            </span>
-            <span className="shrink-0 font-medium tabular-nums">
-              {option.price}
-            </span>
-          </button>
-        );
-      })}
+                {option.hint && (
+                  <span className="block text-xs text-muted-foreground">
+                    {option.hint}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 font-medium tabular-nums">
+                {option.price}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {collapsed && (
+        <button
+          type="button"
+          onClick={() => {
+            onExpand?.();
+            // The link goes away: the focus stays on the choice made
+            group.current
+              ?.querySelector<HTMLElement>('[aria-checked="true"]')
+              ?.focus();
+          }}
+          className="inline-flex min-h-11 items-center text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          {m.supporter_offer_other_options()}
+        </button>
+      )}
     </div>
   );
 }
@@ -208,18 +237,61 @@ function GiveMore({
   );
 }
 
+/** Made-up curves, as in the Lab's own locked preview */
+function LabGlimpse() {
+  return (
+    <div
+      aria-hidden
+      data-lab-glimpse
+      className="grid grid-cols-2 gap-2 select-none"
+    >
+      {([0, 1] as const).map((variant) => (
+        <div key={variant} className="rounded-md border px-2 [&>svg]:h-16">
+          <LabSampleChart variant={variant} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The features whose paywall shows the Lab's curves */
+const LAB_FEATURES: Feature[] = [Feature.LAB, Feature.STATISTICS_COMPARE];
+
 /**
- * Why Supporter exists, then what it unlocks: the hosted AI first. A
- * feature's paywall has said why already, in its own title: the list only.
+ * Why Supporter exists, then what it unlocks: the Lab, the one perk that
+ * sells, with a glimpse of its charts, and the hosted AI; the rest after.
+ * A feature's paywall has said why already, in its own title: the list only.
  */
-function SupporterPerks({ intro = true }: { intro?: boolean }) {
-  const perks = [m.supporter_perk_ai(), m.supporter_perk_more()];
+function SupporterPerks({
+  intro = true,
+  after = false,
+  withoutLab = false,
+}: {
+  intro?: boolean;
+  /** Under the button of a feature's paywall: what else comes with it */
+  after?: boolean;
+  /** The paywall is the Lab's own: its title said it */
+  withoutLab?: boolean;
+}) {
+  const { space } = useSpaceContext();
+  const perks = [
+    ...(withoutLab ? [] : [m.supporter_perk_lab()]),
+    m.supporter_perk_ai(),
+    m.supporter_perk_more(),
+  ];
   return (
     <div className="space-y-3">
       {intro && (
         <p className="text-sm text-pretty text-muted-foreground">
           {m.supporter_offer_intro()}
         </p>
+      )}
+      {after ? (
+        <p className="text-xs font-medium text-muted-foreground">
+          {m.supporter_offer_also()}
+        </p>
+      ) : (
+        <LabGlimpse />
       )}
       <ul className="space-y-2">
         {perks.map((perk) => (
@@ -229,6 +301,15 @@ function SupporterPerks({ intro = true }: { intro?: boolean }) {
           </li>
         ))}
       </ul>
+      {/* Coaches bought Supporter to follow a sixth athlete: it does not */}
+      {space === 'COACH' && (
+        <p
+          data-supporter-coach-note
+          className="text-xs text-pretty text-muted-foreground"
+        >
+          {m.supporter_offer_coach_note()}
+        </p>
+      )}
     </div>
   );
 }
@@ -250,6 +331,9 @@ function StripeSupporterOffer({
     defaultSupporterTier(BillingInterval.YEAR),
   );
   const [showTiers, setShowTiers] = useState(false);
+  // A feature's paywall shows the yearly price and the button first: the
+  // other ways to pay open on request
+  const [showOptions, setShowOptions] = useState(false);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [termsMissing, setTermsMissing] = useState(false);
   const termsRef = useRef<HTMLButtonElement>(null);
@@ -261,6 +345,13 @@ function StripeSupporterOffer({
     sameTierIn(amountCents, interval, option);
   // A single payment for a fixed time: one amount, and nothing to cancel
   const once = interval === BillingInterval.ONCE;
+  // Yearly reads as its monthly cost, next to the monthly price; what is
+  // billed is always said with it
+  const yearly = supporterYearlyPerMonthLabel(tierIn(BillingInterval.YEAR));
+  const yearlyPrice = m.supporter_price_billed({
+    monthly: yearly.perMonth,
+    yearly: yearly.billed,
+  });
 
   const subscribe = async () => {
     posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
@@ -314,21 +405,19 @@ function StripeSupporterOffer({
       className={cn('space-y-5 rounded-lg border p-5', className)}
     >
       {!feature && <OfferHeader />}
-      <SupporterPerks intro={!feature} />
+      {!feature && <SupporterPerks />}
+      {feature && LAB_FEATURES.includes(feature) && <LabGlimpse />}
       <div className="space-y-2">
         <OptionCards
           value={interval}
           onChange={changeInterval}
+          collapsed={Boolean(feature) && !showOptions}
+          onExpand={() => setShowOptions(true)}
           options={[
             {
               interval: BillingInterval.YEAR,
-              price: supporterPriceLabel(
-                BillingInterval.YEAR,
-                tierIn(BillingInterval.YEAR),
-              ),
-              hint: m.supporter_yearly_hint({
-                cents: Math.round(tierIn(BillingInterval.YEAR) / 365),
-              }),
+              price: yearly.perMonth,
+              hint: m.supporter_yearly_hint({ price: yearly.billed }),
             },
             {
               interval: BillingInterval.MONTH,
@@ -353,7 +442,7 @@ function StripeSupporterOffer({
               : []),
           ]}
         />
-        {!once && (
+        {!once && (!feature || showOptions) && (
           <GiveMore open={showTiers} onOpen={() => setShowTiers(true)}>
             <TierPicker
               tiers={supporterTiers(interval)}
@@ -411,15 +500,19 @@ function StripeSupporterOffer({
             </a>
           </>
         )}
+        {/* The yearly label is long: it wraps on a phone, never widens it */}
         <Button
-          className="h-11 w-full"
+          className="h-auto min-h-11 w-full whitespace-normal"
           onClick={subscribe}
           disabled={createCheckout.isPending}
         >
           {createCheckout.isPending
             ? m.loading()
             : m.supporter_cta_price({
-                price: supporterPriceLabel(interval, amountCents),
+                price:
+                  interval === BillingInterval.YEAR
+                    ? yearlyPrice
+                    : supporterPriceLabel(interval, amountCents),
               })}
         </Button>
         {termsAtCheckout && (
@@ -439,6 +532,13 @@ function StripeSupporterOffer({
           {once ? m.supporter_reassurance_once() : m.supporter_reassurance()}
         </p>
       </div>
+      {feature && (
+        <SupporterPerks
+          intro={false}
+          after
+          withoutLab={LAB_FEATURES.includes(feature)}
+        />
+      )}
     </div>
   );
 }
@@ -556,7 +656,8 @@ function StoreSupporterOffer({
       className={cn('space-y-5 rounded-lg border p-5', className)}
     >
       {!feature && <OfferHeader />}
-      <SupporterPerks intro={!feature} />
+      {!feature && <SupporterPerks />}
+      {feature && LAB_FEATURES.includes(feature) && <LabGlimpse />}
       <div className="space-y-2">
         <OptionCards
           value={interval}
@@ -659,6 +760,13 @@ function StoreSupporterOffer({
           {restore.isPending ? m.loading() : m.app_store_restore()}
         </Button>
       </div>
+      {feature && (
+        <SupporterPerks
+          intro={false}
+          after
+          withoutLab={LAB_FEATURES.includes(feature)}
+        />
+      )}
     </div>
   );
 }

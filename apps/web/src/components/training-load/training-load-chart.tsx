@@ -418,18 +418,6 @@ export function TrainingLoadChart({
                 }
               />
             </div>
-            {data.monotony !== null && (
-              <p
-                className="flex items-center gap-1 text-sm text-muted-foreground"
-                data-monotony
-              >
-                {m.statistics_monotony()}
-                <span className="font-medium text-foreground tabular-nums">
-                  {data.monotony.toFixed(2)}
-                </span>
-                <MetricInfo metric="monotony" />
-              </p>
-            )}
             {chartData.some((point) => point.sessionRpe > 0) && (
               <div className="space-y-2" data-session-rpe>
                 <p className="flex items-center gap-1 text-sm text-muted-foreground">

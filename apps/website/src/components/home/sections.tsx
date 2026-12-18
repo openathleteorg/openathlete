@@ -393,16 +393,31 @@ export function HomeAi({ locale }: { locale: SupportedLocale }) {
                 </RevealItem>
               ))}
             </RevealGroup>
-            <Link
-              href={localePath(locale, '/features/ai-coach')}
-              className={buttonStyles({
-                variant: 'secondary',
-                className: 'mt-10',
-              })}
-            >
-              {m.home_ai_cta()}
-              <ArrowRight />
-            </Link>
+            <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <Link
+                href={localePath(locale, '/features/ai-coach')}
+                className={buttonStyles({ variant: 'secondary' })}
+              >
+                {m.home_ai_cta()}
+                <ArrowRight />
+              </Link>
+              {/* AI assistants bring most visitors: give them their guide */}
+              {(
+                [
+                  ['ChatGPT', '/ai/chatgpt'],
+                  ['Claude', '/ai/claude'],
+                ] as const
+              ).map(([name, path]) => (
+                <Link
+                  key={path}
+                  href={localePath(locale, path)}
+                  className="inline-flex items-center gap-1.5 text-[0.95rem] font-medium text-ink underline decoration-border underline-offset-4 hover:decoration-ink"
+                >
+                  {m.home_ai_guide({ name })}
+                  <ArrowRight className="size-3.5" />
+                </Link>
+              ))}
+            </div>
           </div>
           <Reveal delay={0.1} className="lg:col-span-6">
             <div className="ink-band relative overflow-hidden rounded-3xl p-6 sm:p-8 lg:sticky lg:top-28">

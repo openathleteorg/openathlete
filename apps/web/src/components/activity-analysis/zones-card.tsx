@@ -109,10 +109,9 @@ export function ZonesCard({ event, stream }: P) {
           : m.speed();
   const bounds = (zone: { min: number; max: number }) => {
     if (kind === 'speed') {
-      const speed = paceZoneAsSpeed({ id: 0, ...zone });
+      // Already converted to speeds for timeInZones; read from slow to fast
       const unit = formatSpeedUnit(speedUnit);
-      // Read from slow to fast, as the zones go up
-      return `${formatSpeed(speed.min, speedUnit)}–${formatSpeed(speed.max, speedUnit)} ${unit}`;
+      return `${formatSpeed(zone.min, speedUnit)}–${formatSpeed(zone.max, speedUnit)} ${unit}`;
     }
     const unit = kind === 'power' ? m.watts() : m.bpm();
     return `${Math.round(zone.min)}–${Math.round(zone.max)} ${unit}`;

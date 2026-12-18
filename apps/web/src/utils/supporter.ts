@@ -34,11 +34,29 @@ export function sameTierIn(
   return supporterTiers(to)[index] ?? defaultSupporterTier(to);
 }
 
-/** Euros from cents, without decimals when there are none: 8, 7.99 */
+/** Euros from cents, without decimals when there are none: 8, 7.99 (7,99) */
 function euros(amountCents: number): string {
-  return Number.isInteger(amountCents / 100)
-    ? String(amountCents / 100)
-    : (amountCents / 100).toFixed(2);
+  const whole = Number.isInteger(amountCents / 100);
+  return new Intl.NumberFormat(getLocale(), {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(amountCents / 100);
+}
+
+/**
+ * What a yearly price comes to each month, next to what is billed:
+ * "€4.17/month, billed €50/year". Web prices only: a store names its own.
+ */
+export function supporterYearlyPerMonthLabel(amountCents: number): {
+  perMonth: string;
+  billed: string;
+} {
+  return {
+    perMonth: m.supporter_price_month({
+      price: euros(Math.round(amountCents / 12)),
+    }),
+    billed: supporterPriceLabel(BillingInterval.YEAR, amountCents),
+  };
 }
 
 /** A Supporter price, e.g. "€8/month", "80 €/an" or "50 € une fois". */
@@ -58,18 +76,23 @@ export function supporterPriceLabel(
 }
 
 /**
- * The terms of sale on the website, in the language of the app (the website
- * serves English without a prefix). Only the hosted instance sells
- * subscriptions, so the website defaults to openathlete.org.
+ * A page of the website, in the language of the app (the website serves
+ * English without a prefix). Only the hosted instance sells subscriptions,
+ * so the website defaults to openathlete.org.
  */
-export function termsOfSaleUrl(): string {
+export function websiteUrl(path: string): string {
   const website = (
     (import.meta.env.VITE_WEBSITE_URL as string | undefined) ||
     'https://openathlete.org'
   ).replace(/\/$/, '');
   const locale = getLocale();
   const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
-  return `${website}${prefix}/terms-of-sale`;
+  return `${website}${prefix}${path}`;
+}
+
+/** The terms of sale on the website */
+export function termsOfSaleUrl(): string {
+  return websiteUrl('/terms-of-sale');
 }
 
 /** The name of a way to pay: yearly, monthly, once */

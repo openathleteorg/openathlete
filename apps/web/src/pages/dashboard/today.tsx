@@ -3,9 +3,11 @@ import {
   useGetMyEventsQuery,
   useGetUpcomingCompetitionsQuery,
 } from '@/api/event';
+import { useGetLatestMetricsQuery } from '@/api/metric';
 import { useTrainingLoadMetrics } from '@/api/training-load';
 import { TrainingLoadCalculationType } from '@/api/training-load/training-load.api';
 import { useGetMeQuery } from '@/api/user';
+import { WeeklyReviewCard } from '@/components/ai-insight/weekly-review-card';
 import {
   complianceDotClass,
   getCompliance,
@@ -18,13 +20,18 @@ import {
   formatCompactDuration,
   formatCompactKilometers,
 } from '@/components/calendar/utils/week-summary';
+import { CoachAwaitsWatch } from '@/components/dashboard/coach-awaits-watch';
+import { useCoachAwaitingWatch } from '@/components/dashboard/use-coach-awaiting-watch';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import { garminActivityLabel } from '@/components/garmin-attribution/garmin-source';
+import { InviteCard } from '@/components/invite/invite-card';
 import { PushPromptCard } from '@/components/mobile/push-prompt-card';
 import { PendingQuestionnaires } from '@/components/questionnaires/pending-questionnaires';
 import { SportIcon } from '@/components/sport-icon/sport-icon';
 import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
 import { SupporterGoal } from '@/components/supporter/supporter-goal';
+import { SupporterValueCard } from '@/components/supporter/supporter-value-card';
+import { HeartRateSetup } from '@/components/training-load/heart-rate-setup';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { YearReviewButton } from '@/components/year-review/entry/year-review-button';
@@ -43,6 +50,9 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldTodayCard } from '@/world/brand/world-today-card';
+import { isRideableSession, isWorldAvailable } from '@/world/can-ride';
 import {
   addDays,
   differenceInCalendarDays,
@@ -56,7 +66,7 @@ import { ChevronRight, Flag } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
-import { EVENT_TYPE, Event } from '@openathlete/shared';
+import { EVENT_TYPE, Event, TrainingEvent } from '@openathlete/shared';
 
 function eventDuration(event: Event) {
   if (event.type === EVENT_TYPE.ACTIVITY) return event.movingTime;
@@ -165,7 +175,9 @@ const List = ({ children }: { children: React.ReactNode }) => (
 
 /** What matters now: today's session, form, the week and the next race. */
 function TodayScreen() {
+  const world = useWorldEntry();
   const { data: me } = useGetMeQuery();
+  const awaiting = useCoachAwaitingWatch();
   const { data: athlete } = useGetMyAthleteQuery();
   const athleteId = athlete?.athleteId;
   const { now, start, end, monday } = useMemo(() => {
@@ -210,6 +222,15 @@ function TodayScreen() {
     (event) => !(isPlannedEvent(event) && event.relatedActivity),
   );
   const todayEvents = shown.filter((event) => isSameDay(event.startDate, now));
+  // Bike days, where the browser can reach a trainer: World is one tap away
+  const ride =
+    world.open && isWorldAvailable()
+      ? todayEvents.find(
+          (event): event is TrainingEvent =>
+            event.type === EVENT_TYPE.TRAINING &&
+            isRideableSession(event.sport, event.workout?.steps.length ?? 0),
+        )
+      : undefined;
   const coming = shown
     .filter(
       (event) =>
@@ -254,6 +275,13 @@ function TodayScreen() {
   useAppBar(appBar);
   const race = races[0];
   const form = load?.tsb;
+  // The API answers zeros to an athlete without any load: a form of 0
+  // would read "balanced" where there is nothing to read
+  const { data: latestMetrics } = useGetLatestMetricsQuery();
+  const hasHeartRates = Boolean(
+    latestMetrics?.HR_MAX && latestMetrics?.HR_REST,
+  );
+  const noLoad = load !== undefined && load.ctl === 0 && load.atl === 0;
   const formStatus = form === undefined ? undefined : getFormStatus(form);
   const weekProgress = week.duration.planned
     ? Math.min(1, week.duration.done / week.duration.planned)
@@ -266,7 +294,14 @@ function TodayScreen() {
       </h2>
 
       <SupportCampaignBanner />
+      <SupporterValueCard />
       <PendingQuestionnaires />
+      {awaiting.coach ? (
+        <CoachAwaitsWatch coach={awaiting.coach} onDismiss={awaiting.dismiss} />
+      ) : (
+        // Nothing to review before a first activity comes in
+        <WeeklyReviewCard />
+      )}
       <YearReviewButton variant="card" />
 
       <Section title={m.today_session()}>
@@ -278,7 +313,13 @@ function TodayScreen() {
               <EventRow key={event.eventId} event={event} />
             ))}
           </List>
-        ) : (
+        ) : null}
+        {ride && (
+          <WorldTodayCard
+            session={{ eventId: ride.eventId, name: ride.name }}
+          />
+        )}
+        {!isPending && todayEvents.length === 0 && (
           <div className="rounded-2xl border bg-card px-4 py-5">
             <p className="font-medium">{m.today_rest_day()}</p>
             <p className="mt-0.5 text-sm text-muted-foreground">
@@ -288,13 +329,26 @@ function TodayScreen() {
         )}
       </Section>
 
+      <HeartRateSetup />
+
       <div className="grid grid-cols-2 gap-3">
         <Link
           to={getPath(['dashboard', 'statistics'])}
           className="rounded-2xl border bg-card p-4 active:bg-accent"
         >
           <SectionLabel>{m.today_form()}</SectionLabel>
-          {formStatus && form !== undefined ? (
+          {noLoad ? (
+            <>
+              <p className="mt-1 text-3xl font-semibold tracking-tight text-muted-foreground">
+                –
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground" data-form-empty>
+                {latestMetrics && !hasHeartRates
+                  ? m.today_form_missing_hr()
+                  : m.today_form_no_sessions()}
+              </p>
+            </>
+          ) : formStatus && form !== undefined ? (
             <>
               <p
                 className={cn(
@@ -400,6 +454,8 @@ function TodayScreen() {
           </List>
         </Section>
       )}
+
+      <InviteCard />
 
       <SupporterGoal className="px-1" />
     </div>

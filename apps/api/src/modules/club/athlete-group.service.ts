@@ -10,6 +10,7 @@ import { ClubRole, Prisma } from '@openathlete/database';
 import {
   AthleteGroupDto,
   CreateAthleteGroupDto,
+  DEMO_ATHLETE_NOT_ALLOWED,
   isClubCoach,
 } from '@openathlete/shared';
 
@@ -186,6 +187,20 @@ export class AthleteGroupService {
    * group; the club's athletes, for a club group.
    */
   private async assertEligible(tx: Db, group: GroupRow, athleteIds: number[]) {
+    // Groups are how sessions and messages reach real people
+    const demos = await tx.athlete.count({
+      where: {
+        athleteId: { in: athleteIds },
+        user: { demoOwnerId: { not: null } },
+      },
+    });
+    if (demos > 0) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: DEMO_ATHLETE_NOT_ALLOWED,
+        message: 'A demo athlete joins no group',
+      });
+    }
     const eligible =
       group.clubId !== null
         ? await tx.athlete.findMany({

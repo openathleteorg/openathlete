@@ -3,6 +3,7 @@ import { m } from '@/paraglide/messages';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { CoachSearchLink } from '../coach-search/coach-search-link';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';
@@ -39,7 +40,11 @@ export function InviteCoachDialog({ open, onClose }: P) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {/* Someone without a coach to invite */}
+            <span className="mr-auto">
+              <CoachSearchLink onClick={onClose} />
+            </span>
             <Button
               variant="outline"
               size="sm"

@@ -60,7 +60,7 @@ describe('rejectOversizedArrays', () => {
 
   it('lets Garmin notifications through, which skip Zod', () => {
     expect(
-      run('/provider/garmin/webhook/health-ping', huge).next,
+      run('/provider/garmin/webhook/s3cret/health-ping', huge).next,
     ).toHaveBeenCalled();
   });
 });
@@ -85,7 +85,7 @@ describe('drainGarminActivityDetails', () => {
 
   it('reads oversized activity details to the end and answers 200', async () => {
     const { req, res, next } = run(
-      '/provider/garmin/webhook/activity-details',
+      '/provider/garmin/webhook/s3cret/activity-details',
       50 * 1024 * 1024,
     );
     req.end(Buffer.alloc(1024));
@@ -96,7 +96,7 @@ describe('drainGarminActivityDetails', () => {
 
   it('refuses activity details past 100 MB', () => {
     const { res, next } = run(
-      '/provider/garmin/webhook/activity-details',
+      '/provider/garmin/webhook/s3cret/activity-details',
       101 * 1024 * 1024,
     );
     expect(next).not.toHaveBeenCalled();
@@ -105,7 +105,7 @@ describe('drainGarminActivityDetails', () => {
 
   it('leaves smaller bodies and other routes to the JSON parser', () => {
     expect(
-      run('/provider/garmin/webhook/activity-details', 1024).next,
+      run('/provider/garmin/webhook/s3cret/activity-details', 1024).next,
     ).toHaveBeenCalled();
     expect(
       run('/provider/garmin/webhook', 50 * 1024 * 1024).next,

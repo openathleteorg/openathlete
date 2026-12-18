@@ -1,9 +1,13 @@
+import { registerPlugin } from '@capacitor/core';
+
 import {
   SignupAttribution,
   externalReferrerHost,
   readAttribution,
   signupAttributionSchema,
 } from '@openathlete/shared';
+
+import { isAndroid } from './capacitor';
 
 /**
  * Where a visitor came from, kept in sessionStorage from the first page of
@@ -61,5 +65,29 @@ export function forgetSignupAttribution() {
     sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     // Nothing to forget
+  }
+}
+
+/** android/app/src/main/java/org/openathlete/InstallReferrerPlugin.java */
+const InstallReferrer = registerPlugin<{
+  get(): Promise<{ referrer: string }>;
+}>('InstallReferrer');
+
+/**
+ * Where the install of the Android app came from: what the Play Store link
+ * carried (storeLink), or Play's own `utm_source=google-play&utm_medium=organic`
+ * for an install from the store itself. Play keeps it 90 days, so it is read
+ * when the signup needs it, not stored. The App Store tells the iOS app
+ * nothing.
+ */
+export async function readInstallAttribution(): Promise<SignupAttribution | null> {
+  if (!isAndroid()) return null;
+  try {
+    const { referrer } = await InstallReferrer.get();
+    const attribution = readAttribution(new URLSearchParams(referrer));
+    return Object.keys(attribution).length > 0 ? attribution : null;
+  } catch {
+    // No Play Store on the device, or an app installed from elsewhere
+    return null;
   }
 }

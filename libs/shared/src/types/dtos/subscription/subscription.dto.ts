@@ -8,7 +8,10 @@ import {
   subscriptionPlanSchema,
   subscriptionStatusSchema,
 } from '../../subscription.types';
-import { supportCampaignDtoSchema } from '../../support-campaign';
+import {
+  supportCampaignDtoSchema,
+  supporterValueCardDtoSchema,
+} from '../../support-campaign';
 
 /**
  * Current subscription DTO
@@ -71,7 +74,11 @@ export const currentSubscriptionDtoSchema = z.object({
       legacy: z.boolean(),
       /** Coach and Coach Pro can be bought on the web: Stripe has their prices */
       plansAvailable: z.boolean(),
-      /** The Coach trial: 30 days, free, without a card, once per account */
+      /**
+       * The 30 days without a charge a first Coach plan starts with, once
+       * per account: available, over, or running for those who had the
+       * earlier trial without a card
+       */
       trial: z.object({
         status: z.enum(['available', 'running', 'over']),
         endsAt: z.date().nullable(),
@@ -81,6 +88,16 @@ export const currentSubscriptionDtoSchema = z.object({
          */
         unseen: z.boolean(),
       }),
+      /**
+       * End of the coach tools preview some coaches were given in December
+       * 2026 (none starts any more); null for everyone else
+       */
+      previewEndsAt: z.date().nullable(),
+      /**
+       * Athletes who answered the coach while there was no room left: they
+       * are linked once the coach's plan has room
+       */
+      waitingAthletes: z.number().int(),
     })
     .nullable(),
   /** The instance sells subscriptions (Stripe is configured) */
@@ -112,6 +129,11 @@ export const currentSubscriptionDtoSchema = z.object({
    * for someone with Supporter rights and on an instance that sells nothing
    */
   supportCampaign: supportCampaignDtoSchema.nullable(),
+  /**
+   * The support card after a moment of value, outside of a campaign; null
+   * when none is due, and always on an instance that sells nothing
+   */
+  supporterValueCard: supporterValueCardDtoSchema.nullable(),
 });
 
 /** Users one request about badges may name */

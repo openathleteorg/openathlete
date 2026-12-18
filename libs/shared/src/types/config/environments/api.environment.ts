@@ -159,6 +159,36 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Garmin OAuth redirect URI (optional)'),
 
+    GARMIN_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe(
+        'Secret path segment of the Garmin webhook URLs, APP_URL/api/provider/garmin/webhook/<secret>; Garmin notifications are refused without it',
+      ),
+
+    // While an instance moves from one Garmin app to another (evaluation key
+    // to production key): the former app's credentials keep the accounts
+    // connected through it working until their users connect again
+    GARMIN_LEGACY_CLIENT_ID: z
+      .string()
+      .optional()
+      .describe(
+        'Client ID of the Garmin app this instance used before GARMIN_CLIENT_ID (optional)',
+      ),
+
+    GARMIN_LEGACY_CLIENT_SECRET: z
+      .string()
+      .optional()
+      .describe('Client secret of that former Garmin app (optional)'),
+
+    GARMIN_LEGACY_UNTIL: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'GARMIN_LEGACY_UNTIL must be YYYY-MM-DD')
+      .optional()
+      .describe(
+        'Last day (YYYY-MM-DD) the former Garmin app keeps working, told to the users who must connect again (optional)',
+      ),
+
     // Suunto OAuth (optional)
     SUUNTO_CLIENT_ID: z
       .string()
@@ -347,12 +377,21 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Name on the sign-in button. Default: SSO'),
 
+    OIDC_AUTO_PROVISION: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true')
+      .describe(
+        'Create the account on a first OpenID Connect sign-in whatever SIGNUP_MODE: the provider already decides who may sign in. Default: false',
+      ),
+
     // Who may create an account
     SIGNUP_MODE: z
       .enum(['open', 'invite', 'closed'])
       .default('open')
       .describe(
-        'open: anyone can sign up; invite: only with an invitation from a coach or athlete; closed: nobody, except the first account of the instance',
+        'open: anyone can sign up; invite: only with an invitation from a coach or athlete; closed: nobody, except the first account of the instance and OIDC sign-ins when OIDC_AUTO_PROVISION=true',
       ),
 
     // Where the hosted instance hears about new accounts (optional)
@@ -362,6 +401,33 @@ export const ApiEnvSchema = z
       .optional()
       .describe(
         'Receives an email for each new account (optional, needs email)',
+      ),
+
+    // Where the hosted instance hears about athletes looking for a coach
+    COACH_SEARCH_NOTIFY_EMAIL: z
+      .string()
+      .email('COACH_SEARCH_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the "I\'m looking for a coach" requests of athletes; unset hides the form (optional, needs email)',
+      ),
+
+    // Where the hosted instance receives the quote requests of its website
+    ORGANISATION_QUOTE_NOTIFY_EMAIL: z
+      .string()
+      .email('ORGANISATION_QUOTE_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the Organisation quote requests sent from the website; unset answers them with 503 (optional, needs email)',
+      ),
+
+    // Where the hosted instance hears about coaches who want help moving over
+    MIGRATION_HELP_NOTIFY_EMAIL: z
+      .string()
+      .email('MIGRATION_HELP_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the requests of coaches who want help moving their team from another tool; unset hides the offer (optional, needs email)',
       ),
 
     // AI Services (optional)
@@ -489,6 +555,22 @@ export const ApiEnvSchema = z
       .describe(
         'AI model for the summary of an activity (e.g. anthropic/claude-haiku-5-5)',
       ),
+    AI_MODEL_TRAINING_INSIGHTS: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model for the weekly review, session explanations and athlete digests',
+      ),
+    AI_MODEL_PLAN_IMPORT: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model reading a pasted plan or its screenshot into sessions; it must accept images',
+      ),
+    AI_MODEL_COACH_WRITING: z
+      .string()
+      .optional()
+      .describe('Instance model drafting coach replies and note suggestions'),
 
     // Redis
     REDIS_URL: z
@@ -514,7 +596,15 @@ export const ApiEnvSchema = z
       .url('OPEN_METEO_BASE_URL must be a URL')
       .optional()
       .describe(
-        'Open-Meteo to ask for activity weather instead of the public api.open-meteo.com and archive-api.open-meteo.com: a self-hosted Open-Meteo, a proxy, or the fake in the E2E stack. Serves both /v1/forecast and /v1/archive',
+        'Open-Meteo to ask for activity weather instead of the public api.open-meteo.com and archive-api.open-meteo.com: a self-hosted Open-Meteo, a proxy, or the fake in the E2E stack. Serves /v1/forecast, and /v1/archive unless OPEN_METEO_ARCHIVE_BASE_URL is set',
+      ),
+
+    OPEN_METEO_ARCHIVE_BASE_URL: z
+      .string()
+      .url('OPEN_METEO_ARCHIVE_BASE_URL must be a URL')
+      .optional()
+      .describe(
+        'Open-Meteo to ask for past weather (/v1/archive) when it runs on another host than OPEN_METEO_BASE_URL. Unset, archive requests go to OPEN_METEO_BASE_URL, or to the public archive-api.open-meteo.com',
       ),
 
     // Stripe (optional, required for subscription features)

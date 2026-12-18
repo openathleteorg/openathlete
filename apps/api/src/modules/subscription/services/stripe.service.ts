@@ -14,15 +14,20 @@ import {
   ApiEnvSchemaType,
   BillingInterval,
   CLUB_PLAN_PRICE_CENTS,
+  COACH_TRIAL_DAYS,
   EmailLanguage,
   ONCE_PAYMENT_MONTHS,
   Offer,
+  OrganisationBilling,
+  OrganisationCurrency,
   RECURRING_INTERVALS,
   RecurringInterval,
   TERMS_OF_SALE_VERSION,
   WEB_OFFERS,
   WebOffer,
   isTierPrice,
+  organisationLookupKey,
+  organisationStripePrices,
   stripeLookupKey,
   stripePricesOf,
   tierPrices,
@@ -79,6 +84,18 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Lookup keys Stripe accepts in one request for prices */
 const STRIPE_LOOKUP_KEYS_MAX = 10;
 
+/**
+ * Lookup keys in requests Stripe accepts. stripe-mock takes more than ten:
+ * only the real Stripe refuses them.
+ */
+export function lookupKeyChunks(keys: string[]): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < keys.length; i += STRIPE_LOOKUP_KEYS_MAX) {
+    chunks.push(keys.slice(i, i + STRIPE_LOOKUP_KEYS_MAX));
+  }
+  return chunks;
+}
+
 /** How long a catalogue with a price missing is kept before asking again */
 const INCOMPLETE_CATALOG_TTL_MS = 10 * 60 * 1000;
 /** After a failed read, how long the page loads leave Stripe alone */
@@ -96,6 +113,27 @@ export const ONCE_PAYMENT_KIND = 'supporter_once';
  * the plan of the club, not a subscription of the user who paid.
  */
 export const CLUB_PLAN_KIND = 'club_plan';
+
+/** The same for an Organisation: a club's plan too, at a tier */
+export const ORGANISATION_KIND = 'organisation';
+
+/**
+ * Metadata of an Organisation paid monthly: when its 12-month commitment
+ * started, in seconds, when not at the start of the subscription
+ */
+export const COMMITMENT_START_KEY = 'commitment_start';
+
+/** Kinds of checkout a club pays, for the club */
+export const CLUB_KINDS: readonly string[] = [
+  CLUB_PLAN_KIND,
+  ORGANISATION_KIND,
+];
+
+/**
+ * Marks, in its metadata, the portal configuration of club plans. Bump the
+ * value when its features change: the next lookup then creates a new one.
+ */
+const CLUB_PORTAL_METADATA = { openathlete: 'club_plan_portal' };
 
 /** Stripe's limit for the business name of a customer */
 const STRIPE_BUSINESS_NAME_MAX = 150;
@@ -115,6 +153,10 @@ export interface SupporterStripePrice {
   interval: BillingInterval;
   amountCents: number;
 }
+
+/** Payment methods the Stripe Dashboard offers and a subscription leaves out */
+export const EXCLUDED_PAYMENT_METHODS: Stripe.Checkout.SessionCreateParams.ExcludedPaymentMethodType[] =
+  ['paypal', 'klarna', 'amazon_pay', 'revolut_pay'];
 
 @Injectable()
 export class StripeService implements OnApplicationBootstrap {
@@ -139,6 +181,8 @@ export class StripeService implements OnApplicationBootstrap {
   } | null = null;
   /** When the catalogue could not be read last, to not ask at every call */
   private catalogFailedAt = 0;
+  /** The portal configuration of club plans, found or created once */
+  private clubPortal: Promise<string> | null = null;
 
   constructor(
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
@@ -251,8 +295,9 @@ export class StripeService implements OnApplicationBootstrap {
   /**
    * Create a checkout session for an offer: a subscription, or for
    * Supporter a one-time payment that buys ONCE_PAYMENT_MONTHS and never
-   * renews. Stripe runs no trial of its own: the Coach trial needs no
-   * card, and a plan paid during it only keeps its end (`trialEndsAt`).
+   * renews. A Coach plan may start with days without a charge
+   * (`trialEndsAt`, see coachPlanChargedFrom): Stripe asks for the card and
+   * waits.
    */
   async createCheckoutSession(
     customerId: string,
@@ -263,10 +308,7 @@ export class StripeService implements OnApplicationBootstrap {
     tracking: CheckoutTracking = {},
     language: EmailLanguage = 'EN',
     offer: WebOffer = Offer.SUPPORTER,
-    /**
-     * The end of a running Coach trial: a Coach plan taken during it
-     * starts charging then, so paying early never shortens the trial
-     */
+    /** The day a Coach plan starts charging, when not at once */
     trialEndsAt?: Date,
     /** For a one-time payment: the day the support will end once paid */
     onceEndsAt?: Date,
@@ -307,6 +349,11 @@ export class StripeService implements OnApplicationBootstrap {
     );
     const common = {
       customer: customerId,
+      // PayPal is off: it renews only with Reference Transactions, never
+      // granted, and the PayPal account was restricted on 2026-12-15.
+      // Klarna, Amazon Pay and Revolut Pay crowded the page of a
+      // subscription whose first days are free: card, wallets and SEPA stay
+      excluded_payment_method_types: EXCLUDED_PAYMENT_METHODS,
       line_items: [{ price, quantity: 1 }],
       allow_promotion_codes: true,
       automatic_tax: { enabled: true },
@@ -329,6 +376,15 @@ export class StripeService implements OnApplicationBootstrap {
       },
       ...(this.termsAtCheckout && {
         consent_collection: { terms_of_service: 'required' },
+      }),
+      // Left unpaid, the expired session carries a link that reopens a copy
+      // of it for 30 days: the webhook emails it. Stripe sends nothing
+      // itself. Not with a Coach trial, whose end the copy would keep even
+      // once it is past.
+      ...(!coachTrial && {
+        after_expiration: {
+          recovery: { enabled: true, allow_promotion_codes: true },
+        },
       }),
     } satisfies Partial<Stripe.Checkout.SessionCreateParams>;
 
@@ -359,9 +415,16 @@ export class StripeService implements OnApplicationBootstrap {
       subscription_data: {
         metadata: { ...accepted, ...origin },
         // Stripe asks for the card now and charges nothing before then
-        ...(coachTrial && {
-          trial_end: Math.floor(coachTrial.getTime() / 1000),
-        }),
+        // A full free period is given in days: from an end date Stripe
+        // counts the whole days left and tells "29 days free" for 30
+        ...(coachTrial &&
+          (Math.abs(
+            coachTrial.getTime() -
+              Date.now() -
+              COACH_TRIAL_DAYS * 24 * 60 * 60 * 1000,
+          ) < 60_000
+            ? { trial_period_days: COACH_TRIAL_DAYS }
+            : { trial_end: Math.floor(coachTrial.getTime() / 1000) })),
       },
     });
   }
@@ -382,13 +445,59 @@ export class StripeService implements OnApplicationBootstrap {
   async createCustomerPortalSession(
     customerId: string,
     returnUrl: string,
+    /** A configuration of its own; the account's default otherwise */
+    configuration?: string,
   ): Promise<Stripe.BillingPortal.Session> {
     const session = await this.stripe.billingPortal.sessions.create({
       customer: customerId,
       return_url: returnUrl,
+      ...(configuration && { configuration }),
     });
 
     return session;
+  }
+
+  /**
+   * The portal of club plans: invoices, payment method and billing details
+   * only. Changing tier and cancelling happen in the app, which keeps an
+   * Organisation's commitment; the account's default portal would let it
+   * cancel at the end of any month. Found by its metadata, or created the
+   * first time, so that no setting is needed.
+   */
+  clubPortalConfigurationId(): Promise<string> {
+    this.clubPortal ??= this.findOrCreateClubPortal().catch((error) => {
+      this.clubPortal = null;
+      throw error;
+    });
+    return this.clubPortal;
+  }
+
+  private async findOrCreateClubPortal(): Promise<string> {
+    for await (const configuration of this.stripe.billingPortal.configurations.list(
+      { active: true, limit: 100 },
+    )) {
+      if (
+        configuration.metadata?.openathlete === CLUB_PORTAL_METADATA.openathlete
+      ) {
+        return configuration.id;
+      }
+    }
+    const created = await this.stripe.billingPortal.configurations.create({
+      name: 'OpenAthlete club plans',
+      features: {
+        invoice_history: { enabled: true },
+        payment_method_update: { enabled: true },
+        customer_update: {
+          enabled: true,
+          allowed_updates: ['address', 'tax_id', 'name'],
+        },
+        subscription_cancel: { enabled: false },
+        subscription_update: { enabled: false },
+      },
+      metadata: CLUB_PORTAL_METADATA,
+    });
+    this.logger.log(`Created the portal configuration of club plans`);
+    return created.id;
   }
 
   /**
@@ -438,17 +547,16 @@ export class StripeService implements OnApplicationBootstrap {
   private async loadSupporterPrices(): Promise<
     Map<string, SupporterStripePrice>
   > {
-    const wanted = CATALOG_OFFERS.flatMap((offer) => stripePricesOf(offer));
+    const groups = [
+      ...CATALOG_OFFERS.map((offer) => stripePricesOf(offer)),
+      organisationStripePrices(),
+    ];
+    const wanted = groups.flat();
     // Stripe takes at most ten lookup keys a request: one request per
-    // offer, and more for an offer that would have more than ten prices
-    const requests = CATALOG_OFFERS.flatMap((offer) => {
-      const keys = stripePricesOf(offer).map((price) => price.lookupKey);
-      const chunks: string[][] = [];
-      for (let i = 0; i < keys.length; i += STRIPE_LOOKUP_KEYS_MAX) {
-        chunks.push(keys.slice(i, i + STRIPE_LOOKUP_KEYS_MAX));
-      }
-      return chunks;
-    });
+    // offer, and more for an offer that has more than ten prices
+    const requests = groups.flatMap((prices) =>
+      lookupKeyChunks(prices.map((price) => price.lookupKey)),
+    );
     const found = (
       await Promise.all(
         requests.map((lookup_keys) =>
@@ -533,6 +641,33 @@ export class StripeService implements OnApplicationBootstrap {
     return Boolean(this.known?.prices.has(this.clubPriceKey));
   }
 
+  /**
+   * Whether Organisation can be paid online: Stripe has every price of its
+   * tiers. Like sellsClubPlan, it answers from the last catalogue read.
+   */
+  get sellsOrganisation(): boolean {
+    if (!this.client) return false;
+    if (Date.now() - this.catalogFailedAt > CATALOG_RETRY_MS) {
+      void this.supporterPrices().catch(() => undefined);
+    }
+    return organisationStripePrices().every((price) =>
+      this.known?.prices.has(price.lookupKey),
+    );
+  }
+
+  /** The Stripe price of an Organisation tier, or a 503 until it exists */
+  async organisationPriceId(
+    maxAthletes: number,
+    billing: OrganisationBilling,
+  ): Promise<string> {
+    const prices = await this.supporterPrices();
+    const price = prices.get(organisationLookupKey(maxAthletes, billing));
+    if (!price) {
+      throw new ServiceUnavailableException('ORGANISATION_UNAVAILABLE');
+    }
+    return price.priceId;
+  }
+
   private get clubPriceKey(): string {
     return stripeLookupKey(
       Offer.CLUB,
@@ -595,17 +730,23 @@ export class StripeService implements OnApplicationBootstrap {
   async createClubCheckoutSession(
     clubId: number,
     customerId: string,
-    /** The plan's price, from clubPlanPriceId */
+    /** The plan's price, from clubPlanPriceId or organisationPriceId */
     priceId: string,
     /** The owner who pays, for the events */
     userId: number,
     successUrl: string,
     cancelUrl: string,
     language: EmailLanguage = 'EN',
+    /** An Organisation tier instead of the Club plan, and its currency */
+    organisation?: {
+      maxAthletes: number;
+      billing: OrganisationBilling;
+      currency: OrganisationCurrency;
+    },
   ): Promise<Stripe.Checkout.Session> {
     const accepted = this.termsAtCheckout ? {} : termsAcceptance(new Date());
     const metadata = {
-      kind: CLUB_PLAN_KIND,
+      kind: organisation ? ORGANISATION_KIND : CLUB_PLAN_KIND,
       club_id: String(clubId),
       user_id: String(userId),
     };
@@ -615,6 +756,8 @@ export class StripeService implements OnApplicationBootstrap {
       customer: customerId,
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
+      // The price holds both amounts (currency_options): the one chosen
+      ...(organisation && { currency: organisation.currency }),
       payment_method_types: methods,
       allow_promotion_codes: true,
       automatic_tax: { enabled: true },
@@ -632,7 +775,18 @@ export class StripeService implements OnApplicationBootstrap {
       metadata,
       subscription_data: { metadata: { ...metadata, ...accepted } },
       custom_text: {
-        submit: { message: checkoutSubmitMessage(language, { kind: 'club' }) },
+        submit: {
+          message: checkoutSubmitMessage(
+            language,
+            organisation
+              ? {
+                  kind: 'organisation',
+                  athletes: organisation.maxAthletes,
+                  billing: organisation.billing,
+                }
+              : { kind: 'club' },
+          ),
+        },
         ...(this.termsAtCheckout && {
           terms_of_service_acceptance: {
             message: checkoutTermsMessage(language, false),
@@ -764,9 +918,58 @@ export class StripeService implements OnApplicationBootstrap {
    */
   async resumeSubscription(
     subscriptionId: string,
+    /** Also clears an end set on a date (an Organisation's commitment) */
+    clearCancelAt = false,
   ): Promise<Stripe.Subscription> {
     return await this.stripe.subscriptions.update(subscriptionId, {
       cancel_at_period_end: false,
+      ...(clearCancelAt && { cancel_at: '' }),
+    });
+  }
+
+  /** Ends a subscription on a date: the end of an Organisation's commitment */
+  async cancelSubscriptionAt(
+    subscriptionId: string,
+    at: Date,
+  ): Promise<Stripe.Subscription> {
+    return await this.stripe.subscriptions.update(subscriptionId, {
+      cancel_at: Math.floor(at.getTime() / 1000),
+    });
+  }
+
+  /**
+   * Moves a club's plan to another price (an Organisation tier), at once:
+   * the unused part is credited and the difference invoiced. Without
+   * proration, the new price only bills from the next period.
+   */
+  async changeClubPlanPrice(
+    subscriptionId: string,
+    priceId: string,
+    acceptedTerms: boolean,
+    options: {
+      prorate?: boolean;
+      /** A new year paid from today, the unused part credited */
+      newPeriod?: boolean;
+      /** Start of a 12-month commitment paid monthly */
+      commitmentStart?: Date;
+    } = {},
+  ): Promise<Stripe.Subscription> {
+    const subscription = await this.getSubscription(subscriptionId);
+    if (!subscription) throw new Error('Subscription not found');
+    const { prorate = true, newPeriod, commitmentStart } = options;
+    return await this.stripe.subscriptions.update(subscriptionId, {
+      items: [{ id: subscription.items.data[0].id, price: priceId }],
+      proration_behavior: prorate ? 'always_invoice' : 'none',
+      ...(newPeriod && { billing_cycle_anchor: 'now' as const }),
+      metadata: {
+        kind: ORGANISATION_KIND,
+        ...(acceptedTerms && termsAcceptance(new Date())),
+        ...(commitmentStart && {
+          [COMMITMENT_START_KEY]: String(
+            Math.floor(commitmentStart.getTime() / 1000),
+          ),
+        }),
+      },
     });
   }
 

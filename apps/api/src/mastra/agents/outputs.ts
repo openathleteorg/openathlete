@@ -11,7 +11,9 @@ export const feedbackQuestionsOutputSchema = z.object({
   questions: z
     .array(
       z.object({
-        text: z.string().min(1),
+        // Not min(1): one empty question must not void the others, and
+        // the listener drops it
+        text: z.string(),
         // Null for an open question, not left out: Groq's strict JSON
         // schema refuses a property missing from `required`
         qcmOptions: z.array(z.object({ label: z.string().min(1) })).nullable(),

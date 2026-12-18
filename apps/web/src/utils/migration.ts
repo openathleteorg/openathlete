@@ -83,6 +83,8 @@ export function migrationSourceLabel(source: MIGRATION_SOURCE): string {
       return 'Strava';
     case MIGRATION_SOURCE.FILES:
       return m.migration_source_files();
+    case MIGRATION_SOURCE.OTHER:
+      return m.migration_source_other();
   }
 }
 
@@ -114,6 +116,8 @@ export type MigrationFilesProblem =
  */
 export function checkMigrationFiles(
   files: Pick<File, 'name' | 'size'>[],
+  /** Handed to the team, who reads any kind of file */
+  anyType = false,
 ): MigrationFilesProblem | null {
   if (files.length === 0) return { kind: 'none' };
   if (files.length > MAX_MIGRATION_UPLOAD_FILES) {
@@ -121,6 +125,7 @@ export function checkMigrationFiles(
   }
   const unsupported = files.find(
     (file) =>
+      !anyType &&
       !MIGRATION_FILE_EXTENSIONS.some((extension) =>
         file.name.toLowerCase().endsWith(extension),
       ),

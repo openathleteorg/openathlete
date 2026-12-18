@@ -1,4 +1,5 @@
 import { UserAPI } from '@/api/user/user.api';
+import { clubPath, clubsPath } from '@/routes/paths';
 import { PushNotifications } from '@capacitor/push-notifications';
 
 import { PUSH_TOKEN_PATTERN } from '@openathlete/shared';
@@ -21,19 +22,8 @@ function decodeToken(token: string): string | null {
     return token;
   }
 
-  if (!token.includes(':') && !token.includes('-')) {
-    try {
-      const base64Decoded = atob(token);
-      if (base64Decoded.includes(':') || base64Decoded.includes('-')) {
-        if (!/^[0-9A-Fa-f]{64}$/.test(base64Decoded)) {
-          return base64Decoded;
-        }
-      }
-    } catch {
-      // Not base64, continue to hex check
-    }
-  }
-
+  // iOS hands the token over as hex. Nothing sends base64, and trying it
+  // first read most hex tokens as base64 garbage, which was then dropped.
   if (/^[0-9A-Fa-f]+$/.test(token) && token.length % 2 === 0) {
     try {
       const hexPairs = token.match(/.{1,2}/g);
@@ -176,4 +166,37 @@ export async function sendPendingTokenIfAny(): Promise<void> {
   } catch (error) {
     console.error('[PushNotifications] Failed to send pending token:', error);
   }
+}
+
+/** Where a tap on a notification leads, from the data the API sent */
+export function pushTapPath(
+  data: Record<string, unknown> | undefined,
+): string | null {
+  const athleteId = Number(data?.athleteId);
+  if (data?.type === 'monitoring_alert' && Number.isInteger(athleteId)) {
+    // The dashboard opens that athlete's state of the day
+    return `/dashboard/coach?readiness=${athleteId}`;
+  }
+  // The Sunday review waits at the top of the athlete's home
+  if (data?.type === 'weekly_review') return '/dashboard/today';
+  if (data?.type === 'club_session_skipped') {
+    // Without a club, the skips span several of the coach's clubs
+    const clubId = Number(data.clubId);
+    return Number.isInteger(clubId) ? clubPath(clubId) : clubsPath();
+  }
+  return null;
+}
+
+/** Opens the page a tapped notification is about */
+export function listenForPushTaps(navigate: (path: string) => void) {
+  const listener = PushNotifications.addListener(
+    'pushNotificationActionPerformed',
+    (action) => {
+      const path = pushTapPath(action.notification.data);
+      if (path) navigate(path);
+    },
+  );
+  return () => {
+    void listener.then((handle) => handle.remove());
+  };
 }

@@ -131,6 +131,7 @@ export function WorkoutSummary({
                         target={target}
                         showAbsoluteValues={true}
                         athleteId={athleteId}
+                        sport={sport}
                       />
                     ),
                   )}

@@ -27,6 +27,7 @@ const EXPORTED_TABLES = [
   'agent_thread',
   'ai_credential',
   'ai_custom_instruction',
+  'ai_insight',
   'ai_model_preference',
   'ai_usage',
   'athlete',
@@ -41,10 +42,14 @@ const EXPORTED_TABLES = [
   'club_session_attendance',
   'coach_athlete',
   'coach_metric_threshold',
+  'coach_monitoring_episode',
   'coach_activity_alert_settings',
   'coach_note',
+  'coach_search_request',
   'coach_notebook',
   'custom_exercise',
+  'custom_metric',
+  'custom_metric_value',
   'stored_file',
   'cycle',
   'equipment',
@@ -57,13 +62,29 @@ const EXPORTED_TABLES = [
   'questionnaire',
   'record',
   'scheduled_message',
+  'sleep_night',
   'subscription',
   'supporter_payment',
   'training_load_calculation',
   'training_plan',
   'training_zone',
+  // The profile; the inviter (referred_by_id) is exported by first name only
+  'user',
+  'world_badge',
+  'world_effort',
+  'world_goal',
+  'world_purchase',
+  'world_ride_day',
+  'world_wallet',
 ];
 const NOT_EXPORTED_TABLES = {
+  metric_batch: 'undo copies of a bulk entry, kept a day',
+  metric_batch_entry:
+    'undo copies of a bulk entry, kept a day; the values are exported as metrics',
+  coach_monitoring_check:
+    'technical: when the automatic alerts last looked at an athlete',
+  garmin_personal_metric_day:
+    'technical daily import progress and leases; wellness values are exported through athlete_metric',
   garmin_personal_item:
     'technical source identity, local deletion and processing receipts; activity data is exported through events',
   activity_chat_notice:
@@ -72,6 +93,8 @@ const NOT_EXPORTED_TABLES = {
   club_invitation: 'invitations to a club, sent to other people',
   club_session:
     "sessions planned for a club's athletes: the club's, not the coach's",
+  club_session_target_notice:
+    'receipts of which skipped members a coach was told about, no content',
   coach_invitation: 'pending invitations, also other people’s data',
   event_template_folder: 'exported with each template, by name',
   mcp_grant:
@@ -84,6 +107,7 @@ const NOT_EXPORTED_TABLES = {
   provider_workout_export: 'technical sync state with providers',
   oauth_authorization_code: 'short-lived OAuth secrets, hashed',
   token: 'password reset and invitation secrets',
+  user: 'the account itself is exported as user; demo_owner_id only links the sample demo athletes a coach added',
 };
 
 /** The parts of the export document these tests read. */
@@ -92,6 +116,7 @@ interface ExportDocument {
   user: Record<string, unknown>;
   athlete: {
     metrics: unknown[];
+    sleepNights: unknown[];
     trainingZones: { values: unknown[] }[];
     injuries: unknown[];
     cycles: { weeks: unknown[] }[];
@@ -168,13 +193,20 @@ describe('AccountExportService (PostgreSQL)', () => {
       email: 'athlete@example.com',
       firstName: 'Ath',
       subscription: { plan: 'SUPPORTER' },
+      coachSearchRequest: { sport: 'RUNNING', goal: 'First marathon' },
       // What was paid, without Stripe's identifiers
       supporterPayments: [
         { amountCents: 5000, currency: 'eur', months: 12, refundedAt: null },
       ],
     });
     expect(JSON.stringify(data.user)).not.toContain('pi_deleted');
+    // The code of their own invitation link; nobody invited them
+    expect(data.user).toMatchObject({
+      referralCode: 'athlete-code',
+      referredBy: null,
+    });
     expect(data.athlete.metrics).toHaveLength(1);
+    expect(data.athlete.sleepNights).toHaveLength(1);
     expect(data.athlete.trainingZones[0].values).toHaveLength(1);
     expect(data.athlete.injuries).toHaveLength(1);
     expect(data.athlete.cycles[0].weeks).toHaveLength(1);
@@ -210,6 +242,10 @@ describe('AccountExportService (PostgreSQL)', () => {
   });
 
   it('includes every event with its workout and activity', async () => {
+    await prisma.eventTraining.update({
+      where: { eventTrainingId: 3101 },
+      data: { objectives: ['ENDURANCE', 'CLIMBING'] },
+    });
     const { data } = await exportOf(USER_ID);
 
     expect(data.events.map((event) => event.eventId)).toEqual([
@@ -223,6 +259,7 @@ describe('AccountExportService (PostgreSQL)', () => {
       }),
     ]);
     const training = data.events[0].training;
+    expect(training).toMatchObject({ objectives: ['ENDURANCE', 'CLIMBING'] });
     expect(training?.workout.steps.length).toBeGreaterThan(0);
     const activity = data.events[1].activity;
     expect(activity).toMatchObject({ distance: 10000, sport: 'RUNNING' });
@@ -264,6 +301,11 @@ describe('AccountExportService (PostgreSQL)', () => {
     const coach = await exportOf(COACH_USER_ID);
 
     expect(text).not.toContain('coach@example.com');
+    // The athlete invited the coach: named, by first name only
+    expect(coach.data.user).toMatchObject({ referredBy: { firstName: 'Ath' } });
+    expect(coach.text).not.toContain('athlete@example.com');
+    expect(coach.text).not.toContain('athlete-code');
+    expect(coach.text).not.toContain('"referredById"');
     // As an athlete, the coach has only the questionnaires sent to them
     expect(coach.data.events.map((event) => event.eventId)).toEqual([
       3007, 3008,

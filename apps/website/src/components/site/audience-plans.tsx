@@ -16,7 +16,7 @@ import {
 } from '@/config';
 import { formatPrice } from '@/content/pricing';
 import { useLocale, useMessageLocale } from '@/i18n/client';
-import { signupUrl } from '@/lib/links';
+import { coachSignupUrl, signupUrl } from '@/lib/links';
 import { m } from '@/paraglide/messages';
 import { track } from '@/utils/analytics';
 import { DATE_LOCALES } from '@/utils/locales';
@@ -140,7 +140,7 @@ export function CoachPlans({ placement }: { placement: string }) {
   };
   const cta = (plan: string, variant: 'secondary' | 'light') => (
     <TrackedLink
-      href={signupUrl(`${placement}_plan_${plan}`)}
+      href={coachSignupUrl(`${placement}_plan_${plan}`, plan !== 'free')}
       event="cta_clicked"
       properties={{ placement, cta: 'signup', plan }}
       className={buttonStyles({ variant, className: 'mt-8 w-full' })}
@@ -251,7 +251,7 @@ export function CoachPlans({ placement }: { placement: string }) {
 
       <div className="mx-auto mt-8 max-w-3xl space-y-2 text-center text-[0.92rem] text-muted-foreground">
         <p>{m.coachplans_trial_note(vars, { locale: ml })}</p>
-        <MigrationHelp locale={ml} className="font-medium text-ink" />
+        <MigrationHelp locale={ml} placement={placement} className="mt-4" />
       </div>
     </div>
   );

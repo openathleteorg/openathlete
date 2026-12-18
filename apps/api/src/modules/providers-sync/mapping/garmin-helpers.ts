@@ -4,6 +4,7 @@ import {
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
   getTargetIntensity,
+  zoneValueForSport,
 } from '@openathlete/shared';
 import type { NormalizedWorkoutStepTarget } from '@openathlete/shared';
 
@@ -233,11 +234,7 @@ function paceToSpeed(minutesPerKm: number): number {
 }
 
 function zoneValue(zone: GarminZone, sport: SportType) {
-  return (
-    zone.values.find((value) => value.sports.includes(sport)) ??
-    zone.values.find((value) => value.sports.length === 0) ??
-    zone.values[0]
-  );
+  return zoneValueForSport(zone.values, sport) ?? zone.values[0];
 }
 
 function absoluteTarget(
@@ -356,8 +353,8 @@ export function mapTargetToGarmin(
         // A default VMA would put a stranger's pace on the watch
         return percentNote(target);
       }
-      // Speeds in m/s, or a fraction of VMA or threshold pace converted by
-      // getTargetIntensity
+      // Speeds in m/s; metricType VMA or PACE_THRESHOLD marks a fraction of
+      // that pace, converted by getTargetIntensity
       const intensity = getTargetIntensity(target, metrics);
       const bounds = range(
         intensity.min,

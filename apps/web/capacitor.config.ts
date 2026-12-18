@@ -40,13 +40,18 @@ const config: CapacitorConfig = {
     // sells Supporter once the instance can check those purchases. Add new
     // plugins here too.
     includePlugins: [
+      '@capacitor-community/bluetooth-le',
+      '@capacitor-community/keep-awake',
       '@capacitor-community/safe-area',
       '@capacitor-firebase/authentication',
       '@capgo/native-purchases',
       '@capacitor/app',
       '@capacitor/browser',
+      '@capacitor/filesystem',
       '@capacitor/haptics',
       '@capacitor/push-notifications',
+      '@capacitor/screen-orientation',
+      '@capacitor/share',
       '@capacitor/status-bar',
       'capacitor-voice-recorder',
     ],

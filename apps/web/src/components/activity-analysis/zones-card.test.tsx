@@ -120,6 +120,8 @@ describe('ZonesCard', () => {
     ).toBe('speed');
     // 4 m/s is 4:10/km, in the fast zone
     expect(share(4)).toContain('1:40');
+    // Bounds read as the configured paces, not converted twice
+    expect(share(3)).toContain('8:00–5:00');
   });
 
   it('counts only the selected part', () => {

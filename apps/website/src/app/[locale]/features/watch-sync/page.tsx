@@ -1,3 +1,4 @@
+import { messageSlug } from '@/components/connect/data';
 import { faqEntries, msg } from '@/components/features/helpers';
 import {
   ArrowLink,
@@ -56,22 +57,30 @@ const STATES: Record<string, Cell['state'][]> = {
   polar: ['yes', 'no', 'yes', 'no'],
   suunto: ['yes', 'partial', 'yes', 'yes'],
   coros: ['yes', 'yes', 'yes', 'yes'],
+  'apple-watch': ['yes', 'partial', 'yes', 'no'],
 };
+
+const BRANDS = [
+  'garmin',
+  'coros',
+  'suunto',
+  'polar',
+  'strava',
+  'apple-watch',
+] as const;
 
 export default async function WatchSyncPage({ params }: Props) {
   const locale = initLocale((await params).locale);
   const faqs = faqEntries('features_sync_faq', 6);
   const na: Cell = { state: 'na', text: m.features_sync_na() };
 
-  const brandRows: MatrixRow[] = (
-    ['garmin', 'coros', 'suunto', 'polar', 'strava'] as const
-  ).map((slug) => ({
+  const brandRows: MatrixRow[] = BRANDS.map((slug) => ({
     name: PROVIDERS.find((p) => p.slug === slug)!.name,
     slug,
     href: localePath(locale, `/connect/${slug}`),
     cells: (['a', 'h', 'w', 'o'] as const).map((col, index) => ({
       state: STATES[slug][index],
-      text: msg(`features_sync_${slug}_${col}`),
+      text: msg(`features_sync_${messageSlug(slug)}_${col}`),
     })),
   }));
   const rows: MatrixRow[] = [
@@ -154,42 +163,40 @@ export default async function WatchSyncPage({ params }: Props) {
             kicker={m.features_sync_brands_kicker()}
             title={m.features_sync_brands_title()}
           />
-          <RevealGroup className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            {(['garmin', 'coros', 'suunto', 'polar', 'strava'] as const).map(
-              (slug) => {
-                const provider = PROVIDERS.find((p) => p.slug === slug)!;
-                return (
-                  <RevealItem key={slug}>
-                    <Link
-                      href={localePath(locale, `/connect/${slug}`)}
-                      className="group flex h-full flex-col rounded-2xl border border-border bg-white p-5 transition-shadow hover:shadow-[0_20px_40px_-24px_rgb(5_12_52/0.35)]"
-                    >
-                      <span className="flex h-7 items-center justify-between">
-                        <Image
-                          src={provider.logo}
-                          alt={provider.name}
-                          width={Math.round((provider.width / 128) * 18)}
-                          height={18}
-                          unoptimized
-                          className="h-[18px] w-auto"
-                        />
-                        {slug === 'coros' && (
-                          <span className="rounded-full bg-mint/25 px-2 py-0.5 text-[0.68rem] font-medium text-mint-strong">
-                            {m.features_sync_new()}
-                          </span>
-                        )}
-                      </span>
-                      <p className="mt-4 text-[0.9rem] leading-snug text-muted-foreground">
-                        {msg(`features_sync_brand_${slug}`)}
-                      </p>
-                      <span className="mt-auto pt-4">
-                        <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-ink" />
-                      </span>
-                    </Link>
-                  </RevealItem>
-                );
-              },
-            )}
+          <RevealGroup className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {BRANDS.map((slug) => {
+              const provider = PROVIDERS.find((p) => p.slug === slug)!;
+              return (
+                <RevealItem key={slug}>
+                  <Link
+                    href={localePath(locale, `/connect/${slug}`)}
+                    className="group flex h-full flex-col rounded-2xl border border-border bg-white p-5 transition-shadow hover:shadow-[0_20px_40px_-24px_rgb(5_12_52/0.35)]"
+                  >
+                    <span className="flex h-7 items-center justify-between">
+                      <Image
+                        src={provider.logo}
+                        alt={provider.name}
+                        width={Math.round((provider.width / 128) * 18)}
+                        height={18}
+                        unoptimized
+                        className="h-[18px] w-auto"
+                      />
+                      {slug === 'apple-watch' && (
+                        <span className="rounded-full bg-mint/25 px-2 py-0.5 text-[0.68rem] font-medium text-mint-strong">
+                          {m.features_sync_new()}
+                        </span>
+                      )}
+                    </span>
+                    <p className="mt-4 text-[0.9rem] leading-snug text-muted-foreground">
+                      {msg(`features_sync_brand_${messageSlug(slug)}`)}
+                    </p>
+                    <span className="mt-auto pt-4">
+                      <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-ink" />
+                    </span>
+                  </Link>
+                </RevealItem>
+              );
+            })}
           </RevealGroup>
         </Container>
       </Section>

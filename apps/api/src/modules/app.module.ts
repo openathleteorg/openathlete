@@ -27,12 +27,16 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth';
 import { CalendarModule } from './calendar/calendar.module';
 import { ClubModule } from './club/club.module';
+import { CoachSearchModule } from './coach-search/coach-search.module';
 import { CoreModule } from './core';
 import { InstanceModule } from './instance/instance.module';
 import { McpModule } from './mcp/mcp.module';
 import { MessagesModule } from './messages/messages.module';
+import { MigrationHelpModule } from './migration-help/migration-help.module';
 import { MigrationModule } from './migration/migration.module';
+import { MonitoringModule } from './monitoring/monitoring.module';
 import { NotificationModule } from './notification';
+import { OrganisationQuoteModule } from './organisation-quote/organisation-quote.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ProvidersSyncModule } from './providers-sync/providers-sync.module';
 import { QuestionnaireModule } from './questionnaire/questionnaire.module';
@@ -41,6 +45,7 @@ import { SeoPlanModule } from './seo/seo-plan.module';
 import { FilesModule } from './stored-files/files.module';
 import { StorageModule } from './stored-files/storage.module';
 import { SubscriptionModule } from './subscription';
+import { WorldModule } from './world/world.module';
 
 @Module({
   imports: [
@@ -59,6 +64,9 @@ import { SubscriptionModule } from './subscription';
     ThrottlerModule.forRoot(DEFAULT_RATE_LIMIT),
     AuthModule,
     CoreModule,
+    CoachSearchModule,
+    MigrationHelpModule,
+    OrganisationQuoteModule,
     InstanceModule,
     AgentModule,
     AiModule,
@@ -70,10 +78,12 @@ import { SubscriptionModule } from './subscription';
     QuestionnaireModule,
     EventEmitterModule.forRoot(),
     NotificationModule,
+    MonitoringModule,
     ProvidersSyncModule,
     QueueModule,
     SeoPlanModule,
     SubscriptionModule,
+    WorldModule,
   ],
   controllers: [AppController],
   providers: [

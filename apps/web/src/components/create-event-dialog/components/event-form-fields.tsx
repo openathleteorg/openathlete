@@ -24,6 +24,7 @@ import {
   type EventFormValues,
   NO_EQUIPMENT,
 } from '../utils/event-form-schemas';
+import { CompetitionDetailsFields } from './competition-details-fields';
 import { CompetitionPriorityField } from './competition-priority-field';
 
 type Props = {
@@ -173,7 +174,12 @@ export function EventFormFields({
             label={m.goal_elevation_gain()}
           />
           <RHFRpe name="goalRpe" label={m.goal_rpe()} />
-          {type === EVENT_TYPE.COMPETITION && <CompetitionPriorityField />}
+          {type === EVENT_TYPE.COMPETITION && (
+            <>
+              <CompetitionPriorityField />
+              <CompetitionDetailsFields />
+            </>
+          )}
         </>
       )}
       {type === EVENT_TYPE.ACTIVITY && logging && (

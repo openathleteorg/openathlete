@@ -31,7 +31,11 @@ export class AiSettingsAPI {
   }
 
   static async deleteCredential(aiCredentialId: number): Promise<void> {
-    await client.delete(routes.aiSettings.credential(aiCredentialId));
+    await client.delete(routes.aiSettings.credential(aiCredentialId), {
+      // Already gone, from a double tap or another device: the wish is fulfilled
+      validateStatus: (status) =>
+        (status >= 200 && status < 300) || status === 404,
+    });
   }
 
   static async testCredential(

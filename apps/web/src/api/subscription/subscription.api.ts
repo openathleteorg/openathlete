@@ -73,14 +73,6 @@ export class SubscriptionAPI {
     return res.data;
   }
 
-  /** Starts the Coach trial: 30 days, free, without a card, once */
-  static async startCoachTrial(): Promise<CurrentSubscriptionDto> {
-    const res = await client.post<CurrentSubscriptionDto>(
-      routes.subscription.coachTrial,
-    );
-    return res.data;
-  }
-
   /** The coach was told of the trial that started on its own */
   static async markCoachTrialSeen(): Promise<void> {
     await client.post(routes.subscription.coachTrialSeen);

@@ -65,7 +65,7 @@ function humanContributors(
 
 /**
  * The repository's contributors. GitHub allows 60 anonymous calls an hour
- * per IP, shared with every site on the same Vercel IP: refreshed once a day,
+ * per IP, shared with everything else on the server: refreshed once a day,
  * and the hand-kept count stands in when the call fails.
  */
 export async function fetchContributors(): Promise<Contributors> {

@@ -16,6 +16,9 @@ concurrency:
 jobs:
   lint:
     name: Lint
+    # The public repository checks main for free; the private mirror only its
+    # own pull requests (Atelier), on the Coolify runner (CI_SELF_HOSTED)
+    if: github.repository == 'openathleteorg/openathlete' || github.event_name == 'pull_request'
     # GitHub-hosted: the shared Coolify runner queues for minutes. Set the
     # repository variable CI_SELF_HOSTED=true to fall back to it when the
     # organization runs out of Actions minutes.
@@ -27,6 +30,7 @@ jobs:
 
   type-check:
     name: Type check
+    if: github.repository == 'openathleteorg/openathlete' || github.event_name == 'pull_request'
     # GitHub-hosted: the shared Coolify runner queues for minutes. Set the
     # repository variable CI_SELF_HOSTED=true to fall back to it when the
     # organization runs out of Actions minutes.
@@ -38,6 +42,7 @@ jobs:
 
   test:
     name: Test (TZ=${{ matrix.tz }})
+    if: github.repository == 'openathleteorg/openathlete' || github.event_name == 'pull_request'
     # GitHub-hosted: the shared Coolify runner queues for minutes. Set the
     # repository variable CI_SELF_HOSTED=true to fall back to it when the
     # organization runs out of Actions minutes.

@@ -52,6 +52,8 @@ test('a coach watches a metric, picks columns and compares athletes', async ({
   // An alert above 58 bpm for Ines
   await page.locator('[data-coach-thresholds]').click();
   const thresholds = page.locator('[data-thresholds-dialog]');
+  // Alerts on the athlete's norm come first; bounds are the second tab
+  await thresholds.getByRole('tab', { name: 'Fixed thresholds' }).click();
   await thresholds.getByLabel(/Maximum/).fill('58');
   await thresholds.getByText('Ines Athlete').click();
   await thresholds

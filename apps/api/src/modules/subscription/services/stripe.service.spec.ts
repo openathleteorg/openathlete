@@ -6,6 +6,7 @@ import {
   Offer,
   TERMS_OF_SALE_VERSION,
   WEB_OFFERS,
+  organisationStripePrices,
 } from '@openathlete/shared';
 
 import { CheckoutTracking, StripeService } from './stripe.service';
@@ -40,10 +41,11 @@ function catalogue(
 }
 
 /**
- * A read of the catalogue: one request per offer sold to a user, and one
- * for the Club plan (ten keys at most each)
+ * A read of the catalogue: one request per offer sold to a user, one for
+ * the Club plan, and two for the twelve Organisation prices (ten keys at
+ * most each)
  */
-const REQUESTS_PER_READ = WEB_OFFERS.length + 1;
+const REQUESTS_PER_READ = WEB_OFFERS.length + 1 + 2;
 
 describe('StripeService', () => {
   it('charges tax on an existing customer, at the chosen tier', async () => {
@@ -75,6 +77,16 @@ describe('StripeService', () => {
         automatic_tax: { enabled: true },
         customer_update: { address: 'auto', name: 'auto' },
         tax_id_collection: { enabled: true },
+        excluded_payment_method_types: [
+          'paypal',
+          'klarna',
+          'amazon_pay',
+          'revolut_pay',
+        ],
+        // Left unpaid, Stripe hands back a link that reopens the page
+        after_expiration: {
+          recovery: { enabled: true, allow_promotion_codes: true },
+        },
       }),
     );
     expect(create.mock.calls[0][0]).not.toHaveProperty(
@@ -113,7 +125,7 @@ describe('StripeService', () => {
     type Params = {
       locale?: string;
       custom_text?: { submit?: { message: string } };
-      subscription_data?: { trial_end?: number };
+      subscription_data?: { trial_end?: number; trial_period_days?: number };
     };
     const params = (create: jest.SpyInstance) =>
       create.mock.calls[0][0] as Params;
@@ -156,7 +168,7 @@ describe('StripeService', () => {
       );
     });
 
-    it('starts a Coach plan bought during the trial when the trial ends', async () => {
+    it('charges a Coach plan with days without a charge only when they end', async () => {
       const { stripe, create } = ready();
       const endsAt = new Date('2027-12-27T09:30:00Z');
       await stripe.createCheckoutSession(
@@ -174,8 +186,29 @@ describe('StripeService', () => {
         Math.floor(endsAt.getTime() / 1000),
       );
       expect(params(create).custom_text?.submit?.message).toMatch(
-        /^Votre essai continue : rien n'est prélevé avant le 27 décembre 2027\. Coach : jusqu'à 15 athlètes/,
+        /^Rien n'est prélevé avant le 27 décembre 2027\. Coach : jusqu'à 15 athlètes/,
       );
+      // A reopened copy would keep this end date once it is past
+      expect(params(create)).not.toHaveProperty('after_expiration');
+    });
+
+    it('gives the full free period in days, so that Stripe tells 30 and not 29', async () => {
+      const { stripe, create } = ready();
+      await stripe.createCheckoutSession(
+        'cus_1',
+        BillingInterval.YEAR,
+        12000,
+        'https://ok',
+        'https://ko',
+        {},
+        'FR',
+        Offer.COACH,
+        new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      );
+      expect(params(create).subscription_data).toMatchObject({
+        trial_period_days: 30,
+      });
+      expect(params(create).subscription_data?.trial_end).toBeUndefined();
     });
 
     it('charges at once without a trial to keep', async () => {
@@ -397,6 +430,13 @@ describe('StripeService', () => {
       });
       // Nothing of a subscription: nothing renews
       expect(params).not.toHaveProperty('subscription_data');
+      expect(params).toHaveProperty('excluded_payment_method_types', [
+        'paypal',
+        'klarna',
+        'amazon_pay',
+        'revolut_pay',
+      ]);
+      expect(params).toHaveProperty('after_expiration.recovery.enabled', true);
     });
 
     it('lets the payment page ask for the terms, like a subscription', async () => {
@@ -659,6 +699,57 @@ describe('StripeService', () => {
       });
     });
 
+    it('sells Organisation once Stripe has the price of every tier', async () => {
+      const prices = organisationStripePrices().map((price) => ({
+        id: `price_${price.lookupKey}`,
+        lookup_key: price.lookupKey,
+        amount: price.amountCents,
+        interval: price.interval,
+      }));
+      const partial = service();
+      catalogue(partial, prices.slice(1));
+      await expect(partial.organisationPriceId(150, 'monthly')).rejects.toThrow(
+        'ORGANISATION_UNAVAILABLE',
+      );
+      expect(partial.sellsOrganisation).toBe(false);
+
+      const ready = service();
+      catalogue(ready, prices);
+      await expect(ready.organisationPriceId(300, 'flexible')).resolves.toBe(
+        'price_organisation_300_flexible',
+      );
+      expect(ready.sellsOrganisation).toBe(true);
+    });
+
+    it('takes an Organisation in the currency chosen, with its commitment', async () => {
+      const stripe = service();
+      const create = sessionsOf(stripe);
+      await stripe.createClubCheckoutSession(
+        12,
+        'cus_club',
+        'price_org',
+        7,
+        'a',
+        'b',
+        'EN',
+        { maxAthletes: 300, billing: 'monthly', currency: 'usd' },
+      );
+      const [params] = create.mock.calls[0];
+      expect(params).toMatchObject({
+        currency: 'usd',
+        automatic_tax: { enabled: true },
+        tax_id_collection: { enabled: true },
+        billing_address_collection: 'required',
+        metadata: { kind: 'organisation', club_id: '12' },
+        subscription_data: { metadata: { kind: 'organisation' } },
+      });
+      const message = (
+        params as { custom_text?: { submit?: { message: string } } }
+      ).custom_text?.submit?.message;
+      expect(message).toContain('up to 300 athletes');
+      expect(message).toContain('12-month commitment');
+    });
+
     it('is in the language of the owner and says what the club gets', async () => {
       const stripe = service();
       const create = sessionsOf(stripe);
@@ -788,6 +879,95 @@ describe('StripeService', () => {
         stripe.getOrCreateCustomer(7, 'o@x.io'),
       ).resolves.toMatchObject({ id: 'cus_user' });
       expect(create).not.toHaveBeenCalled();
+    });
+
+    describe('its portal', () => {
+      /** The active configurations Stripe lists, page after page */
+      const configurations = (stripe: StripeService, found: object[]) =>
+        jest
+          .spyOn(stripe['stripe'].billingPortal.configurations, 'list')
+          .mockImplementation(
+            () =>
+              (async function* () {
+                yield* found;
+              })() as never,
+          );
+
+      it('is created once, without cancelling nor changing tier', async () => {
+        const stripe = service();
+        const list = configurations(stripe, [
+          { id: 'bpc_default', metadata: {} },
+        ]);
+        const create = jest
+          .spyOn(stripe['stripe'].billingPortal.configurations, 'create')
+          .mockResolvedValue({ id: 'bpc_club' } as never);
+
+        await expect(stripe.clubPortalConfigurationId()).resolves.toBe(
+          'bpc_club',
+        );
+        await expect(stripe.clubPortalConfigurationId()).resolves.toBe(
+          'bpc_club',
+        );
+        expect(list).toHaveBeenCalledTimes(1);
+        expect(create).toHaveBeenCalledTimes(1);
+        expect(create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            features: {
+              invoice_history: { enabled: true },
+              payment_method_update: { enabled: true },
+              customer_update: {
+                enabled: true,
+                allowed_updates: ['address', 'tax_id', 'name'],
+              },
+              subscription_cancel: { enabled: false },
+              subscription_update: { enabled: false },
+            },
+            metadata: { openathlete: 'club_plan_portal' },
+          }),
+        );
+      });
+
+      it('is found again by its metadata, and asked again after a failure', async () => {
+        const stripe = service();
+        const list = jest
+          .spyOn(stripe['stripe'].billingPortal.configurations, 'list')
+          .mockImplementationOnce(() => {
+            throw new Error('Stripe is down');
+          });
+        await expect(stripe.clubPortalConfigurationId()).rejects.toThrow(
+          'Stripe is down',
+        );
+        list.mockRestore();
+        configurations(stripe, [
+          { id: 'bpc_default', metadata: {} },
+          { id: 'bpc_club', metadata: { openathlete: 'club_plan_portal' } },
+        ]);
+        const create = jest.spyOn(
+          stripe['stripe'].billingPortal.configurations,
+          'create',
+        );
+        await expect(stripe.clubPortalConfigurationId()).resolves.toBe(
+          'bpc_club',
+        );
+        expect(create).not.toHaveBeenCalled();
+      });
+
+      it('opens on that configuration', async () => {
+        const stripe = service();
+        const create = jest
+          .spyOn(stripe['stripe'].billingPortal.sessions, 'create')
+          .mockResolvedValue({ url: 'https://billing.test' } as never);
+        await stripe.createCustomerPortalSession(
+          'cus_club',
+          'https://app.test',
+          'bpc_club',
+        );
+        expect(create).toHaveBeenCalledWith({
+          customer: 'cus_club',
+          return_url: 'https://app.test',
+          configuration: 'bpc_club',
+        });
+      });
     });
   });
 

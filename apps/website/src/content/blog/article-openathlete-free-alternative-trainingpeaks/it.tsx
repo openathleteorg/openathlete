@@ -215,6 +215,11 @@ export function ContentIt() {
         .
       </p>
       <p>
+        Arrivi da Nolio o da Final Surge? Cosa si esporta, e cosa no:{' '}
+        <Link href="/it/switch/nolio">lasciare Nolio</Link> e{' '}
+        <Link href="/it/switch/final-surge">lasciare Final Surge</Link>.
+      </p>
+      <p>
         Se vuoi provare OpenAthlete, la{' '}
         <Link href="/it/pricing">pagina dei prezzi</Link> spiega cosa è gratuito
         e cosa aggiunge Supporter.

@@ -14,12 +14,16 @@ const saved = {
 };
 
 /** The controller, receiving `event` as if Stripe had signed it */
-function setup(event: {
-  id: string;
-  type: string;
-  created?: number;
-  data: { object: unknown };
-}) {
+function setup(
+  event: {
+    id: string;
+    type: string;
+    created?: number;
+    data: { object: unknown };
+  },
+  /** The subscription of the event's Stripe customer, when they have one */
+  subscription: typeof saved | null = null,
+) {
   const analytics = { send: jest.fn() };
   const recordTermsAcceptance = jest.fn();
   const subscriptionService = {
@@ -49,7 +53,7 @@ function setup(event: {
     } as never,
     subscriptionService as never,
     {
-      subscription: { findUnique: jest.fn().mockResolvedValue(null) },
+      subscription: { findUnique: jest.fn().mockResolvedValue(subscription) },
       user: {
         findUnique: jest
           .fn()
@@ -136,6 +140,88 @@ describe('StripeWebhookController', () => {
       },
       expect.objectContaining({ uuid: expect.any(String) }),
     );
+  });
+
+  describe('the link that reopens an unpaid payment page', () => {
+    const expired = (overrides: Record<string, unknown> = {}) => ({
+      id: 'evt_expired',
+      type: 'checkout.session.expired',
+      data: {
+        object: {
+          id: 'cs_1',
+          metadata: { user_id: '7', offer: 'SUPPORTER' },
+          after_expiration: {
+            recovery: { url: 'https://buy.stripe.com/r/abc' },
+          },
+          recovered_from: null,
+          ...overrides,
+        },
+      },
+    });
+
+    it('is handed over for the reminder', async () => {
+      const { emit, receive } = setup(expired());
+      await receive();
+      expect(emit).toHaveBeenCalledWith('billing.checkout-recoverable', {
+        payload: { userId: 7, recoveryUrl: 'https://buy.stripe.com/r/abc' },
+      });
+    });
+
+    it.each([
+      ['Stripe gave none', { after_expiration: null }],
+      ['the page was itself a reopened one', { recovered_from: 'cs_0' }],
+      ['the session names no account', { metadata: {} }],
+    ])('is not when %s', async (_, overrides) => {
+      const { emit, receive } = setup(expired(overrides));
+      await receive();
+      expect(emit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a payment Stripe could not take', () => {
+    const failed = (billing_reason: string) => ({
+      id: 'evt_failed',
+      type: 'invoice.payment_failed',
+      data: {
+        object: {
+          id: 'in_1',
+          customer: 'cus_1',
+          billing_reason,
+          attempt_count: 1,
+          amount_due: 5000,
+          currency: 'eur',
+        },
+      },
+    });
+
+    it('is told to the subscriber when a renewal fails', async () => {
+      const { analytics, emit, receive } = setup(
+        failed('subscription_cycle'),
+        saved,
+      );
+      await receive();
+      expect(analytics.send).toHaveBeenCalledWith(
+        7,
+        'subscription_payment_failed',
+        expect.objectContaining({ attempt: 1, amount: 50 }),
+        expect.anything(),
+      );
+      expect(emit).toHaveBeenCalledWith('billing.payment-failed', {
+        payload: { userId: 7, invoiceId: 'in_1' },
+      });
+    });
+
+    it('is not when it fails on the payment page, in front of them', async () => {
+      const { emit, receive } = setup(failed('subscription_create'), saved);
+      await receive();
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('is not for a customer the app does not know', async () => {
+      const { emit, receive } = setup(failed('subscription_cycle'));
+      await receive();
+      expect(emit).not.toHaveBeenCalled();
+    });
   });
 
   it('reports nothing for a session that names no account', async () => {

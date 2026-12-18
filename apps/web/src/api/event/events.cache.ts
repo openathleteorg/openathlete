@@ -37,6 +37,32 @@ export function linkActivityInEvents(
   });
 }
 
+/**
+ * Cached events once a training is marked done without a recording, or
+ * unmarked with `done` null, as the API saves it
+ */
+export function markDoneInEvents(
+  events: Event[],
+  sessionId: Event['eventId'],
+  done: {
+    duration?: number | null;
+    rpe?: number | null;
+    note?: string | null;
+  } | null,
+): Event[] {
+  return events.map((event) =>
+    event.type === EVENT_TYPE.TRAINING && event.eventId === sessionId
+      ? {
+          ...event,
+          doneAt: done ? new Date() : null,
+          doneDuration: done?.duration ?? null,
+          doneRpe: done?.rpe ?? null,
+          doneNote: done?.note || null,
+        }
+      : event,
+  );
+}
+
 /** Cached events once the session's activity is unlinked */
 export function unlinkActivityInEvents(
   events: Event[],

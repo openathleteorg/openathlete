@@ -1,15 +1,17 @@
 import axios, { isAxiosError } from 'axios';
 import Redis from 'ioredis';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import {
   BadRequestException,
   Inject,
   Injectable,
   OnModuleDestroy,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Cron } from '@nestjs/schedule';
 
 import {
   ConnectorProvider,
@@ -40,6 +42,12 @@ import {
   roundMetricValue,
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
+import {
+  type TimedStage,
+  type TimedValue,
+  absoluteSeries,
+} from '../../core/helpers/sleep-night';
+import { SleepNightService } from '../../core/services/sleep-night.service';
 import type {
   GarminActivityFileNotification,
   GarminActivitySummary,
@@ -78,9 +86,19 @@ import { GarminActivityNotSavedError } from '../errors/garmin-activity-not-saved
 import { InvalidRefreshTokenError } from '../errors/invalid-refresh-token.error';
 import { ProviderRateLimitError } from '../errors/provider-rate-limit.error';
 import {
+  garminAccountsOfApp,
+  garminLegacyClient,
+  garminLegacyUntil,
+  isGarminLegacyAccount,
+} from '../garmin-legacy';
+import {
   GarminDailyPartial,
   GarminMetricRecord,
   aggregateGarminPartials,
+  garminDailyHeartRate,
+  garminLocalDay,
+  garminNightHrv,
+  garminNightWindow,
   garminPulseOxPartials,
   garminRespirationPartials,
   mapGarminBloodPressures,
@@ -95,12 +113,22 @@ import {
 
 const GARMIN_API_HOST = 'apis.garmin.com';
 const GARMIN_USER_API = `https://${GARMIN_API_HOST}/partner-gateway/rest/user`;
+const GARMIN_TRAINING_API = `https://${GARMIN_API_HOST}/training-api`;
 
 /**
  * How far back a backfill may start: Garmin refuses any start before 31
  * days ago ("before min start time"). The hour of margin covers clock skew.
  */
 const BACKFILL_WINDOW_SECONDS = 31 * 24 * 60 * 60 - 3600;
+
+/** Health summaries a backfill asks for: what a night is made of */
+const HEALTH_BACKFILL_TYPES = ['dailies', 'sleeps', 'hrv'] as const;
+
+/** Between two reads of the permissions of a registration Garmin is still making */
+const PERMISSIONS_RETRY_MS = 2000;
+
+/** Between two accounts of the former Garmin app ended at its last day */
+const LEGACY_RETIRE_PAUSE_MS = 1500;
 
 /** Permissions a Garmin user grants, stored in `scopes` with this prefix */
 const PERMISSIONS_PREFIX = 'permissions:';
@@ -194,10 +222,11 @@ export function formatGarminPermissions(permissions: string[]): string {
 /**
  * Splits a Garmin webhook body into one job per entry. Garmin sends every
  * summary type to its configured URL, as `{ "<summaryType>": [entries] }`,
- * with a callback URL (ping) or the data itself (push).
+ * with a callback URL (ping) or the data itself (push, which the job ignores).
  */
 export function parseGarminNotifications(
   body: unknown,
+  legacy = false,
 ): GarminNotificationJobData[] {
   if (!isObject(body)) return [];
   const notifications: GarminNotificationJobData[] = [];
@@ -218,6 +247,7 @@ export function parseGarminNotifications(
         userId: entry.userId,
         callbackURL,
         entry: callbackURL || !ANSWER_ONLY_TYPES.has(summaryType) ? entry : {},
+        legacy,
       });
     }
   }
@@ -301,6 +331,9 @@ export class GarminProviderService
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
     private readonly activityFileParserService: ActivityFileParserService,
+    @Optional()
+    @Inject(forwardRef(() => SleepNightService))
+    private readonly sleepNights?: SleepNightService,
   ) {
     super(prisma, configService);
   }
@@ -389,23 +422,34 @@ export class GarminProviderService
     });
   }
 
+  /**
+   * Garmin refuses a refresh token presented by another app than the one
+   * that issued it ("Wrong client for this refresh token"): the account says
+   * which app that was.
+   */
   override async refreshAccessToken(
     refreshToken: string,
+    account?: ProviderAccount,
   ): Promise<OAuthTokenResponse> {
-    return this.requestToken({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-    });
+    return this.requestToken(
+      { grant_type: 'refresh_token', refresh_token: refreshToken },
+      account,
+    );
   }
 
   private async requestToken(
     params: Record<string, string>,
+    account?: ProviderAccount,
   ): Promise<OAuthTokenResponse> {
+    const legacy =
+      account && isGarminLegacyAccount(account, this.configService)
+        ? garminLegacyClient(this.configService)
+        : null;
     const { data } = await axios.post<OAuthTokenResponse>(
       this.oauthConfig.tokenUrl,
       new URLSearchParams({
-        client_id: this.oauthConfig.clientId,
-        client_secret: this.oauthConfig.clientSecret,
+        client_id: legacy?.clientId ?? this.oauthConfig.clientId,
+        client_secret: legacy?.clientSecret ?? this.oauthConfig.clientSecret,
         ...params,
       }).toString(),
       {
@@ -434,6 +478,7 @@ export class GarminProviderService
     expiresIn?: number;
     scopes?: string;
     externalUserId?: string;
+    oauthClientId?: string;
   }): Promise<ProviderAccount> {
     return super.saveProviderAccount({
       ...params,
@@ -473,7 +518,10 @@ export class GarminProviderService
       throw new Error(`No refresh token available for ${this.provider}`);
     }
 
-    const tokenResponse = await this.refreshAccessToken(refreshToken);
+    const tokenResponse = await this.refreshAccessToken(
+      refreshToken,
+      stored ?? account,
+    );
     const updated = await this.prisma.providerAccount.update({
       where: { providerAccountId: account.providerAccountId },
       data: {
@@ -557,7 +605,8 @@ export class GarminProviderService
     // at Garmin until this call
     const accessToken =
       account.status !== 'active' && account.refreshToken
-        ? (await this.refreshAccessToken(account.refreshToken)).access_token
+        ? (await this.refreshAccessToken(account.refreshToken, account))
+            .access_token
         : await this.getValidAccessToken(account);
     try {
       await axios.delete(`${GARMIN_USER_API}/registration`, {
@@ -619,13 +668,30 @@ export class GarminProviderService
       );
     }
 
+    // Garmin needs a few seconds after the consent before it answers for a
+    // new registration (403 until then): without the permissions, an account
+    // connected again would keep those of its former connection
     let permissions: string[] | null = null;
-    try {
-      permissions = await this.getUserPermissions(tokenResponse.access_token);
-    } catch (error) {
-      this.logger.warn(
-        `Could not read Garmin permissions at connection: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    for (let attempt = 1; !permissions && attempt <= 3; attempt++) {
+      if (attempt > 1) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, PERMISSIONS_RETRY_MS),
+        );
+      }
+      try {
+        permissions = await this.getUserPermissions(tokenResponse.access_token);
+      } catch (error) {
+        this.logger.warn(
+          `Could not read Garmin permissions at connection (attempt ${attempt}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    const former = await this.prisma.providerAccount.findFirst({
+      where: { athleteId, provider: ConnectorProvider.GARMIN },
+    });
+    if (former && isGarminLegacyAccount(former, this.configService)) {
+      await this.retireLegacyConnection(former);
     }
 
     // A Garmin user connected to another athlete moves here: notifications
@@ -647,7 +713,105 @@ export class GarminProviderService
       expiresIn: tokenResponse.expires_in,
       scopes: permissions ? formatGarminPermissions(permissions) : undefined,
       externalUserId: userId,
+      oauthClientId: this.oauthConfig.clientId,
     });
+  }
+
+  /**
+   * Ends what the former Garmin app holds for an athlete who just connected
+   * through the current one. The current app cannot touch the workouts the
+   * former one sent (403), so they are removed with the former app's token
+   * and their exports forgotten: the next export sends them again. Then the
+   * former registration goes, or both apps would notify of the same data.
+   * Nothing here may stop the new connection.
+   */
+  private async retireLegacyConnection(former: ProviderAccount): Promise<void> {
+    const exported = {
+      athleteId: former.athleteId,
+      provider: ConnectorProvider.GARMIN,
+    };
+    try {
+      if (former.refreshToken) {
+        const accessToken =
+          former.status === 'active'
+            ? await this.getValidAccessToken(former)
+            : (await this.refreshAccessToken(former.refreshToken, former))
+                .access_token;
+        const headers = { Authorization: `Bearer ${accessToken}` };
+        const upcoming = await this.prisma.providerWorkoutExport.findMany({
+          where: {
+            ...exported,
+            externalId: { not: null },
+            plannedDate: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+          },
+          select: { externalId: true },
+        });
+        for (const { externalId } of upcoming) {
+          await axios
+            .delete(`${GARMIN_TRAINING_API}/workout/v2/${externalId}`, {
+              headers,
+              timeout: 15000,
+            })
+            .catch((error) =>
+              this.logger.warn(
+                `Could not remove workout ${externalId} of the former Garmin app: ${garminErrorMessage(error)}`,
+              ),
+            );
+        }
+        await axios
+          .delete(`${GARMIN_USER_API}/registration`, {
+            headers,
+            timeout: 15000,
+          })
+          .catch((error) => {
+            if (!isAxiosError(error) || error.response?.status !== 404) {
+              throw error;
+            }
+          });
+      }
+    } catch (error) {
+      this.logger.error(
+        `Could not end the former Garmin app's registration of account ${former.providerAccountId}: ${garminErrorMessage(error)}`,
+      );
+    }
+    await this.prisma.providerWorkoutExport.deleteMany({ where: exported });
+  }
+
+  /**
+   * Once GARMIN_LEGACY_UNTIL has passed, the connections still made through
+   * the former Garmin app end, as their users were told: each is
+   * deregistered at Garmin with that app's credentials while they still
+   * work, and its user hears that the connection was lost. Returns how many.
+   */
+  @Cron('40 3 * * *', { timeZone: 'UTC' })
+  async retireLegacyAccounts(now = new Date()): Promise<number> {
+    // The API and the worker run the same image: the worker does it
+    if (this.configService.get('ENABLE_ACTIVITY_IMPORT') !== true) return 0;
+    const until = garminLegacyUntil(this.configService);
+    if (!until || now.toISOString().slice(0, 10) <= until) return 0;
+
+    const accounts = await this.prisma.providerAccount.findMany({
+      where: {
+        provider: ConnectorProvider.GARMIN,
+        status: 'active',
+        ...garminAccountsOfApp(this.configService, true),
+      },
+    });
+    for (const [index, account] of accounts.entries()) {
+      // The former app is an evaluation one: 100 calls a minute for everyone
+      if (index > 0) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, LEGACY_RETIRE_PAUSE_MS),
+        );
+      }
+      await this.disconnect(account);
+    }
+    if (accounts.length > 0) {
+      this.logger.log(
+        `${accounts.length} Garmin connection(s) of the former app ended after ${until}`,
+      );
+    }
+    return accounts.length;
   }
 
   // ---------------------------------------------------------------------------
@@ -671,11 +835,26 @@ export class GarminProviderService
     const end = Math.floor(Date.now() / 1000);
     const start = end - BACKFILL_WINDOW_SECONDS;
     const accessToken = await this.getValidAccessToken(account);
-    await this.requestActivitiesBackfill(accessToken, start, end);
+    await this.requestBackfill('activities', accessToken, start, end);
+    if (account.importMetricsEnabled) {
+      // The month of nights and their heart rate, through the usual pings.
+      // A refusal there never holds back the activities
+      for (const summaryType of HEALTH_BACKFILL_TYPES) {
+        await this.requestBackfill(summaryType, accessToken, start, end).catch(
+          (error: unknown) =>
+            this.logger.warn(
+              `Garmin ${summaryType} backfill for account ${account.providerAccountId} failed: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            ),
+        );
+      }
+    }
     return { queuedActivities: 0, backfillRequested: true };
   }
 
-  private async requestActivitiesBackfill(
+  private async requestBackfill(
+    summaryType: string,
     accessToken: string,
     start: number,
     end: number,
@@ -683,7 +862,7 @@ export class GarminProviderService
   ): Promise<void> {
     try {
       await axios.get(
-        `https://${GARMIN_API_HOST}/wellness-api/rest/backfill/activities`,
+        `https://${GARMIN_API_HOST}/wellness-api/rest/backfill/${summaryType}`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
           params: {
@@ -703,7 +882,8 @@ export class GarminProviderService
           ? parseBackfillConflictEnd(garminErrorMessage(error))
           : null;
         if (conflictEnd && conflictEnd > start && conflictEnd < end) {
-          await this.requestActivitiesBackfill(
+          await this.requestBackfill(
+            summaryType,
             accessToken,
             conflictEnd,
             end,
@@ -753,25 +933,57 @@ export class GarminProviderService
    * are applied at once; data notifications are queued, so the webhook
    * answers within Garmin's 30 seconds.
    */
-  async handleWebhook(body: unknown): Promise<void> {
+  /**
+   * Whether a notification comes from Garmin, which signs nothing: the URL
+   * set in its endpoint configuration carries GARMIN_WEBHOOK_SECRET as a path
+   * segment. Without the variable every notification is refused, since an
+   * unchecked one can revoke a connection or change its permissions.
+   */
+  verifyWebhookSecret(received: string | undefined): boolean {
+    const secret = this.configService.get('GARMIN_WEBHOOK_SECRET');
+    if (!secret) {
+      this.logger.warn(
+        'GARMIN_WEBHOOK_SECRET is not set: Garmin notification refused',
+      );
+      return false;
+    }
+    if (!received) return false;
+    // Hashed first so the comparison takes the same time whatever the length
+    const digest = (value: string) =>
+      createHash('sha256').update(value).digest();
+    return timingSafeEqual(digest(received), digest(secret));
+  }
+
+  /**
+   * `legacy`: the notification came through the former Garmin app's URLs.
+   * Each app speaks for the accounts connected through it only: a user who
+   * moved to the current app is deregistered from the former one, which
+   * must not revoke their new connection.
+   */
+  async handleWebhook(body: unknown, legacy = false): Promise<void> {
     if (!isObject(body)) return;
 
     if (Array.isArray(body.deregistrations)) {
       await this.handleDeregistrations(
         body.deregistrations as GarminDeregistration[],
+        legacy,
       );
     }
     if (Array.isArray(body.userPermissionsChange)) {
       await this.handlePermissionChanges(
         body.userPermissionsChange as GarminUserPermissionsChange[],
+        legacy,
       );
     }
     await this.queueService.addGarminNotificationJobs(
-      parseGarminNotifications(body),
+      parseGarminNotifications(body, legacy),
     );
   }
 
-  private async handleDeregistrations(entries: GarminDeregistration[]) {
+  private async handleDeregistrations(
+    entries: GarminDeregistration[],
+    legacy: boolean,
+  ) {
     for (const entry of entries) {
       if (!entry?.userId) continue;
       const { count } = await this.prisma.providerAccount.updateMany({
@@ -779,6 +991,7 @@ export class GarminProviderService
           provider: ConnectorProvider.GARMIN,
           externalUserId: entry.userId,
           status: 'active',
+          ...garminAccountsOfApp(this.configService, legacy),
         },
         data: {
           status: 'revoked',
@@ -795,6 +1008,7 @@ export class GarminProviderService
 
   private async handlePermissionChanges(
     entries: GarminUserPermissionsChange[],
+    legacy: boolean,
   ) {
     for (const entry of entries) {
       if (!entry?.userId || !Array.isArray(entry.permissions)) continue;
@@ -802,6 +1016,7 @@ export class GarminProviderService
         where: {
           provider: ConnectorProvider.GARMIN,
           externalUserId: entry.userId,
+          ...garminAccountsOfApp(this.configService, legacy),
         },
         data: { scopes: formatGarminPermissions(entry.permissions) },
       });
@@ -833,7 +1048,18 @@ export class GarminProviderService
     { lastAttempt }: { lastAttempt: boolean },
   ): Promise<void> {
     const { summaryType, userId, callbackURL } = notification;
-    const stored = await this.findAccount(userId);
+    const found = await this.findAccount(userId);
+    // The other Garmin app's notification about this user (connected again
+    // through the current app, still registered with the former one): its
+    // callback only opens with that app's token. Answered as an unknown user
+    // (a job queued before the apps were told apart says nothing: it goes on)
+    const stored =
+      found &&
+      notification.legacy !== undefined &&
+      garminLegacyClient(this.configService) &&
+      isGarminLegacyAccount(found, this.configService) !== notification.legacy
+        ? null
+        : found;
     const account = stored?.status === 'active' ? stored : null;
 
     if (stored && !account && stored.refreshToken) {
@@ -847,9 +1073,19 @@ export class GarminProviderService
       return;
     }
 
-    const summaries = callbackURL
-      ? await this.pullSummaries(callbackURL, account, summaryType)
-      : [notification.entry];
+    // Pushed data is never trusted: only a pull, made with the user's own
+    // token, says what Garmin holds for them
+    if (!callbackURL) {
+      this.logger.debug(
+        `Garmin ${summaryType} notification without callbackURL ignored: set the summary type to Ping`,
+      );
+      return;
+    }
+    const summaries = await this.pullSummaries(
+      callbackURL,
+      account,
+      summaryType,
+    );
 
     if (!account) {
       this.logger.debug(
@@ -1104,10 +1340,23 @@ export class GarminProviderService
           event: { athleteId: account.athleteId },
         },
       });
-      if (!activity && !lastAttempt) {
+      // Left out by the sport filter: it will never be saved, so its file
+      // is pulled to answer the ping and dropped without waiting
+      const filtered =
+        !activity &&
+        (await this.prisma.providerSkippedImport.findUnique({
+          where: {
+            providerAccountId_externalId: {
+              providerAccountId: account.providerAccountId,
+              externalId: activityId,
+            },
+          },
+          select: { providerSkippedImportId: true },
+        }));
+      if (!activity && !filtered && !lastAttempt) {
         throw new GarminActivityNotSavedError(activityId);
       }
-      if (!activity) {
+      if (!activity && !filtered) {
         // The file is still pulled to answer the ping, but its stream is lost
         this.logger.warn(
           `Garmin activity ${activityId} was still not saved after every attempt: its file is dropped`,
@@ -1203,9 +1452,17 @@ export class GarminProviderService
         metrics = mapGarminDailies(
           summaries as unknown as GarminDailySummary[],
         );
+        await this.saveNightHeartRate(
+          account.athleteId,
+          summaries as unknown as GarminDailySummary[],
+        );
         break;
       case 'sleeps':
         metrics = mapGarminSleeps(summaries as unknown as GarminSleepSummary[]);
+        await this.saveNights(
+          account.athleteId,
+          summaries as unknown as GarminSleepSummary[],
+        );
         break;
       case 'bodyComps':
         metrics = mapGarminBodyComps(
@@ -1224,6 +1481,10 @@ export class GarminProviderService
         break;
       case 'hrv':
         metrics = mapGarminHrv(summaries as unknown as GarminHrvSummary[]);
+        await this.saveNightHrv(
+          account.athleteId,
+          summaries as unknown as GarminHrvSummary[],
+        );
         break;
       case 'bloodPressures':
         metrics = mapGarminBloodPressures(
@@ -1293,6 +1554,157 @@ export class GarminProviderService
       if (metric) metrics.push(metric);
     }
     return metrics;
+  }
+
+  /**
+   * A night's heart rate comes with the dailies of the evening and of the
+   * morning, its window with sleeps and its HRV with hrv, in any order and
+   * resent as they get more complete. Each day's series waits in Redis,
+   * merged by minute, and the night is rebuilt whenever a part arrives.
+   */
+  private async stashSeries(key: string, samples: TimedValue[]) {
+    if (!samples.length) return;
+    const redis = this.getRedis();
+    await redis.hset(
+      key,
+      Object.fromEntries(samples.map(([time, value]) => [time, value])),
+    );
+    await redis.expire(key, DAILY_PARTIALS_TTL_SECONDS);
+  }
+
+  private async stashedSeries(keys: string[]): Promise<TimedValue[]> {
+    const redis = this.getRedis();
+    const series: TimedValue[] = [];
+    for (const key of keys) {
+      for (const [time, value] of Object.entries(await redis.hgetall(key))) {
+        series.push([Number(time), Number(value)]);
+      }
+    }
+    return series;
+  }
+
+  private async saveNightHeartRate(
+    athleteId: number,
+    summaries: GarminDailySummary[],
+  ) {
+    if (!this.sleepNights) return;
+    for (const summary of summaries) {
+      const daily = garminDailyHeartRate(summary);
+      if (!daily) continue;
+      await this.stashSeries(
+        `garmin:hr:${athleteId}:${daily.day}`,
+        daily.samples,
+      );
+      const times = daily.samples.map(([time]) => time);
+      const nights = await this.sleepNights.overlapping(
+        athleteId,
+        ConnectorProvider.GARMIN,
+        new Date(Math.min(...times) * 1000),
+        new Date((Math.max(...times) + 60) * 1000),
+      );
+      for (const night of nights) {
+        await this.rebuildNight(athleteId, {
+          day: night.date.toISOString().slice(0, 10),
+          startAt: night.startAt,
+          endAt: night.endAt,
+          utcOffsetMinutes: night.utcOffsetMinutes,
+          stages: null,
+        });
+      }
+    }
+  }
+
+  private async saveNights(athleteId: number, summaries: GarminSleepSummary[]) {
+    if (!this.sleepNights) return;
+    for (const summary of summaries) {
+      const window = garminNightWindow(summary);
+      if (window) await this.rebuildNight(athleteId, window, true);
+    }
+  }
+
+  private async saveNightHrv(athleteId: number, summaries: GarminHrvSummary[]) {
+    if (!this.sleepNights) return;
+    for (const summary of summaries) {
+      const hrv = garminNightHrv(summary);
+      if (!hrv) continue;
+      await this.stashSeries(`garmin:hrv:${athleteId}:${hrv.day}`, hrv.samples);
+      const night = await this.sleepNights.find(
+        athleteId,
+        hrv.day,
+        ConnectorProvider.GARMIN,
+      );
+      if (night) {
+        await this.rebuildNight(athleteId, {
+          day: hrv.day,
+          startAt: night.startAt,
+          endAt: night.endAt,
+          utcOffsetMinutes: night.utcOffsetMinutes,
+          stages: null,
+        });
+      }
+    }
+  }
+
+  /**
+   * shortcut: a daily and a sleep handled at the same instant by two jobs can
+   * miss each other; the next resend of either (Garmin resends the day's
+   * daily on every sync) fills the night in.
+   */
+  private async rebuildNight(
+    athleteId: number,
+    window: {
+      day: string;
+      startAt: Date;
+      endAt: Date;
+      utcOffsetMinutes: number;
+      stages: TimedStage[] | null;
+    },
+    fromSleep = false,
+  ) {
+    const sleepNights = this.sleepNights;
+    if (!sleepNights) return;
+    const stored = await sleepNights.find(
+      athleteId,
+      window.day,
+      ConnectorProvider.GARMIN,
+    );
+    const offset = window.utcOffsetMinutes * 60;
+    // A night crosses midnight: the evening's daily and the morning's
+    const days = new Set(
+      [window.startAt, window.endAt]
+        .map((date) => garminLocalDay(date.getTime() / 1000, offset))
+        .filter((day): day is string => day !== null),
+    );
+    const merge = (kept: TimedValue[], fresh: TimedValue[]) => [
+      ...new Map([...kept, ...fresh].map(([t, v]) => [t, v] as const)),
+    ];
+    const heartRate = merge(
+      stored ? absoluteSeries(stored.startAt, stored.heartRate) : [],
+      await this.stashedSeries(
+        [...days].map((d) => `garmin:hr:${athleteId}:${d}`),
+      ),
+    );
+    const hrv = merge(
+      stored ? absoluteSeries(stored.startAt, stored.hrv) : [],
+      await this.stashedSeries([`garmin:hrv:${athleteId}:${window.day}`]),
+    );
+    const start = (date: Date) => Math.floor(date.getTime() / 1000);
+    const stages: TimedStage[] | null = fromSleep
+      ? window.stages
+      : stored && Array.isArray(stored.stages)
+        ? (stored.stages as TimedStage[]).map(([from, to, stage]) => [
+            start(stored.startAt) + from,
+            start(stored.startAt) + to,
+            stage,
+          ])
+        : null;
+    if (!fromSleep && !stored) return;
+    await sleepNights.save(athleteId, ConnectorProvider.GARMIN, {
+      ...window,
+      heartRate,
+      hrv,
+      stages,
+    });
   }
 
   private async saveMetrics(

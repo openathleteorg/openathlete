@@ -105,6 +105,11 @@ const COPY: Record<
     what: m.metric_monotony_what,
     limits: m.metric_monotony_limits,
   },
+  strain: {
+    name: m.statistics_strain,
+    what: m.metric_strain_what,
+    limits: m.metric_strain_limits,
+  },
   gap: { name: m.gap, what: m.metric_gap_what, limits: m.metric_gap_limits },
 };
 

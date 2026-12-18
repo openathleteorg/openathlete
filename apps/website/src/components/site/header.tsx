@@ -8,6 +8,7 @@ import { localePath } from '@/utils/locales';
 import { cn } from '@/utils/shadcn';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Bike,
   BookA,
   BookOpen,
   Bot,
@@ -86,6 +87,13 @@ function useMenus(): { groups: MenuGroup[]; links: MenuItem[] } {
             label: m.site_nav_integrations({}, { locale: ml }),
             description: m.site_nav_integrations_desc({}, { locale: ml }),
             icon: <Plug />,
+          },
+          {
+            href: p('/world'),
+            label: m.site_nav_world({}, { locale: ml }),
+            description: m.site_nav_world_desc({}, { locale: ml }),
+            icon: <Bike />,
+            badge: m.site_nav_new({}, { locale: ml }),
           },
           {
             href: p('/mobile'),
@@ -248,7 +256,7 @@ function Dropdown({ group }: { group: MenuGroup }) {
     <div className="relative" onMouseEnter={show} onMouseLeave={hide}>
       <button
         type="button"
-        className="flex h-9 items-center gap-1 rounded-full px-3 text-[0.9rem] text-ink/80 transition-colors hover:bg-secondary hover:text-ink"
+        className="header-bar-item flex h-9 items-center gap-1 rounded-full px-3 text-[0.9rem] text-ink/80 transition-colors hover:bg-secondary hover:text-ink"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
@@ -283,6 +291,9 @@ function Dropdown({ group }: { group: MenuGroup }) {
   );
 }
 
+/** Pages whose first screen is a dark picture under the header */
+const NIGHT_PAGES = /\/world\/?$/;
+
 export function Header() {
   const ml = useMessageLocale();
   const locale = useLocale();
@@ -300,6 +311,10 @@ export function Header() {
 
   useEffect(() => setMobileOpen(false), [pathname]);
 
+  // The World page opens on a night-blue picture that runs under the
+  // header: light text over it, until the page scrolls
+  const night = NIGHT_PAGES.test(pathname) && !scrolled && !mobileOpen;
+
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? 'hidden' : '';
     return () => {
@@ -316,6 +331,7 @@ export function Header() {
         {m.site_nav_skip({}, { locale: ml })}
       </a>
       <header
+        data-night={night || undefined}
         className={cn(
           'sticky top-0 z-40 h-[var(--header-height)] transition-[background-color,box-shadow,backdrop-filter] duration-300',
           scrolled || mobileOpen
@@ -329,7 +345,7 @@ export function Header() {
             aria-label="OpenAthlete"
             className="shrink-0"
           >
-            <Logo />
+            <Logo tone={night ? 'light' : 'dark'} />
           </Link>
 
           <nav className="hidden items-center lg:flex" aria-label="Main">
@@ -341,7 +357,7 @@ export function Header() {
                 key={link.href}
                 href={link.href}
                 className={cn(
-                  'flex h-9 items-center rounded-full px-3 text-[0.9rem] text-ink/80 transition-colors hover:bg-secondary hover:text-ink',
+                  'header-bar-item flex h-9 items-center rounded-full px-3 text-[0.9rem] text-ink/80 transition-colors hover:bg-secondary hover:text-ink',
                   pathname === link.href && 'text-ink',
                 )}
               >
@@ -356,7 +372,7 @@ export function Header() {
               href={GITHUB_URL}
               event="github_clicked"
               properties={{ placement: 'header' }}
-              className="hidden size-9 place-items-center rounded-full text-ink/70 transition-colors hover:bg-secondary hover:text-ink sm:grid"
+              className="header-bar-item hidden size-9 place-items-center rounded-full text-ink/70 transition-colors hover:bg-secondary hover:text-ink sm:grid"
               aria-label="GitHub"
             >
               <GithubIcon className="size-[18px]" />
@@ -366,7 +382,7 @@ export function Header() {
               href={loginUrl()}
               className={cn(
                 buttonStyles({ variant: 'ghost', size: 'sm' }),
-                'hidden md:inline-flex',
+                'header-bar-item hidden md:inline-flex',
               )}
             >
               {m.site_nav_login({}, { locale: ml })}
@@ -376,7 +392,10 @@ export function Header() {
               event="cta_clicked"
               properties={{ placement: 'header', cta: 'signup' }}
               className={cn(
-                buttonStyles({ size: 'sm' }),
+                buttonStyles({
+                  size: 'sm',
+                  variant: night ? 'light' : 'primary',
+                }),
                 'hidden min-[420px]:inline-flex',
               )}
             >
@@ -384,7 +403,7 @@ export function Header() {
             </TrackedLink>
             <button
               type="button"
-              className="grid size-10 place-items-center rounded-full text-ink hover:bg-secondary lg:hidden"
+              className="header-bar-item grid size-10 place-items-center rounded-full text-ink hover:bg-secondary lg:hidden"
               aria-label={
                 mobileOpen
                   ? m.site_nav_close({}, { locale: ml })

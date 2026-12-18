@@ -58,4 +58,10 @@ export const RATE_LIMITS = {
    * McpThrottlerGuard): an agent planning a season chains many tool calls.
    */
   mcp: { default: { limit: 240, ttl: MINUTE } },
+  /**
+   * What a World ride sends: a credit every half minute, a segment or a
+   * badge now and then, a purchase in the shop. Several riders may share
+   * an address (a club's room), a script hammering the wallet may not
+   */
+  worldProgress: { default: { limit: 60, ttl: MINUTE } },
 } as const;

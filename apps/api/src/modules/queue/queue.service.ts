@@ -28,6 +28,8 @@ export interface GarminNotificationJobData {
   /** Ping: where to pull the data. Push: absent, the entry is the data. */
   callbackURL?: string;
   entry: Record<string, unknown>;
+  /** Sent by the former Garmin app, while an instance moves to another */
+  legacy?: boolean;
 }
 
 /** A Suunto webhook, handled out of the request: Suunto waits 2 seconds */
@@ -73,9 +75,28 @@ export interface StravaDescriptionJobData {
   eventActivityId: number;
 }
 
-/** TRIMP of all an athlete's activities, after HR max or resting HR changed */
+/** Sending a ride recorded in World to the athlete's Strava */
+export interface StravaUploadJobData {
+  providerAccountId: number;
+  /** The activity's name on Strava */
+  name: string;
+  /** Names the file for Strava, which refuses the same one twice */
+  externalId: string;
+  /** The FIT file, base64: a ride is a few hundred kilobytes at most */
+  fit: string;
+}
+
+/**
+ * TRIMP of all an athlete's activities, after HR max or resting HR changed,
+ * and the load of the sessions they still have to do
+ */
 export interface TrainingLoadRecalcJobData {
   athleteId: number;
+  /**
+   * Only the planned sessions: threshold HR, VMA, threshold pace and zones
+   * enter their estimate, not the TRIMP of activities
+   */
+  plannedOnly?: boolean;
 }
 
 export interface ActivityProcessingJobData {
@@ -107,6 +128,8 @@ export class QueueService {
     private readonly duplicateActivitiesQueue: Queue<DuplicateActivitiesJobData>,
     @InjectQueue('strava-description')
     private readonly stravaDescriptionQueue: Queue<StravaDescriptionJobData>,
+    @InjectQueue('strava-upload')
+    private readonly stravaUploadQueue: Queue<StravaUploadJobData>,
     @InjectQueue('training-load-recalc')
     private readonly trainingLoadRecalcQueue: Queue<TrainingLoadRecalcJobData>,
   ) {}
@@ -119,9 +142,12 @@ export class QueueService {
    * sync failing here would be retried with a profile already complete, so
    * the recalculation would never be queued. The loads stay as they are.
    */
-  async addTrainingLoadRecalcJob(athleteId: number): Promise<void> {
+  async addTrainingLoadRecalcJob(
+    athleteId: number,
+    { plannedOnly = false }: { plannedOnly?: boolean } = {},
+  ): Promise<void> {
     try {
-      await this.queueTrainingLoadRecalc(athleteId);
+      await this.queueTrainingLoadRecalc(athleteId, plannedOnly);
     } catch (error) {
       this.logger.error(
         `Could not queue the training load recalculation for athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -129,7 +155,30 @@ export class QueueService {
     }
   }
 
-  private async queueTrainingLoadRecalc(athleteId: number): Promise<void> {
+  /** Read-only progress for clients following metric imports and their derived loads. */
+  async isTrainingLoadRecalculationPending(
+    athleteId: number,
+  ): Promise<boolean> {
+    const ids = [
+      `training-load-recalc-${athleteId}`,
+      `training-load-recalc-${athleteId}-next`,
+    ];
+    const states = await Promise.all(
+      ids.map(async (id) => {
+        const job = await this.trainingLoadRecalcQueue.getJob(id);
+        return job?.getState();
+      }),
+    );
+    return states.some(
+      (state) =>
+        state === 'waiting' || state === 'delayed' || state === 'active',
+    );
+  }
+
+  private async queueTrainingLoadRecalc(
+    athleteId: number,
+    plannedOnly: boolean,
+  ): Promise<void> {
     // Two ids, so that requests during a run collapse into one follow-up
     const ids = [
       `training-load-recalc-${athleteId}`,
@@ -139,7 +188,15 @@ export class QueueService {
       ids.map((id) => this.trainingLoadRecalcQueue.getJob(id)),
     );
     const states = await Promise.all(jobs.map((job) => job?.getState()));
-    if (states.some((state) => state === 'delayed' || state === 'waiting')) {
+    const pending = states.findIndex(
+      (state) => state === 'delayed' || state === 'waiting',
+    );
+    if (pending !== -1) {
+      // A run for the planned sessions only grows into a full one
+      const job = jobs[pending];
+      if (!plannedOnly && job?.data.plannedOnly) {
+        await job.updateData({ athleteId });
+      }
       return;
     }
     // A run under way reads the values it started with: the other id queues
@@ -149,7 +206,7 @@ export class QueueService {
     await jobs[free]?.remove();
     await this.trainingLoadRecalcQueue.add(
       'recalc',
-      { athleteId },
+      plannedOnly ? { athleteId, plannedOnly } : { athleteId },
       { jobId: ids[free], delay: 60_000 },
     );
   }
@@ -165,6 +222,13 @@ export class QueueService {
     await this.stravaDescriptionQueue.add('write', data, {
       jobId: `strava-description-${data.stravaActivityId}`,
       delay: delayMs,
+    });
+  }
+
+  /** The same file queued twice is sent once: its id is the file's */
+  async addStravaUploadJob(data: StravaUploadJobData): Promise<void> {
+    await this.stravaUploadQueue.add('upload', data, {
+      jobId: `strava-upload-${data.externalId}`,
     });
   }
 

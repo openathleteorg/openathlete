@@ -27,6 +27,7 @@ export const routes = {
     deleteAccount: '/user',
     analyticsConsent: '/user/me/analytics-consent',
     signupAttribution: '/user/me/signup-attribution',
+    referralCode: '/user/me/referral-code',
     exportData: '/user/me/export',
     updateLanguage: '/user/language',
     passwordReset: '/user/password-reset',
@@ -42,6 +43,7 @@ export const routes = {
     fit: '/activity-import/fit',
     gpx: '/activity-import/gpx',
     tcx: '/activity-import/tcx',
+    appleHealth: '/activity-import/apple-health',
     removeDuplicates: '/activity-duplicates/removal',
   },
   event: {
@@ -58,6 +60,7 @@ export const routes = {
     getMyEvents: '/event',
     season: '/event/season',
     getUpcomingCompetitions: '/event/upcoming-competitions',
+    competitionByRef: '/event/competition-by-ref',
     search: '/event/search',
     getEvent: (eventId: Event['eventId']) => `/event/${eventId}`,
     getEventStream: (eventId: Event['eventId']) => `/event/${eventId}/stream`,
@@ -75,6 +78,7 @@ export const routes = {
     ) => `/event/${eventId}/related-activity/${activityId}`,
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
+    sessionDone: (eventId: Event['eventId']) => `/event/${eventId}/done`,
     getMyIcalCalendarSecret: '/event/ical/secret',
     getUnvalidatedSessions: (
       athleteId: number,
@@ -111,6 +115,7 @@ export const routes = {
   instance: {
     getInstanceInfo: '/instance',
   },
+  coachSearch: '/coach-search',
   record: {
     getRecords: '/record',
     getRecordSports: '/record/sports',
@@ -161,12 +166,26 @@ export const routes = {
     update: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
     delete: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
   },
+  world: {
+    progress: '/world/progress',
+    start: '/world/progress/start',
+    name: '/world/name',
+    sparks: '/world/sparks',
+    leaderboards: '/world/leaderboards',
+    efforts: '/world/efforts',
+    badges: '/world/badges',
+    purchase: '/world/shop/purchase',
+    strava: '/world/strava',
+  },
   metric: {
     getMetrics: '/metric',
     getLatestMetrics: '/metric/latest',
+    heartRateSuggestion: '/metric/heart-rate-suggestion',
     getMetricHistory: (type: string) => `/metric/history/${type}`,
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
     createMetric: '/metric',
+    importAppleHealth: '/metric/apple-health',
+    sleepNight: '/sleep-night',
     updateMetric: (metricId: number) => `/metric/${metricId}`,
     deleteMetric: (metricId: number) => `/metric/${metricId}`,
   },
@@ -204,6 +223,8 @@ export const routes = {
     getSentAthleteInvitations: '/athlete/invitations/athletes/sent',
     cancelAthleteInvitation: (invitationId: number) =>
       `/athlete/invitations/athletes/${invitationId}`,
+    resendAthleteInvitation: (invitationId: number) =>
+      `/athlete/invitations/athletes/${invitationId}/resend`,
     getSentCoachInvitations: '/athlete/invitations/coaches/sent',
     cancelCoachInvitation: (invitationId: number) =>
       `/athlete/invitations/coaches/${invitationId}`,
@@ -228,6 +249,22 @@ export const routes = {
     load: '/statistics/load',
   },
   yearReview: '/year-review',
+  bulkMeasures: {
+    save: '/metric/bulk',
+    undo: (batchId: number) => `/metric/bulk/${batchId}/undo`,
+    latest: '/metric/bulk/latest',
+  },
+  customMetric: {
+    list: '/coach/custom-metrics',
+    one: (customMetricId: number) => `/coach/custom-metrics/${customMetricId}`,
+    value: (customMetricId: number, athleteId: number) =>
+      `/coach/custom-metrics/${customMetricId}/athletes/${athleteId}/values`,
+    own: '/athlete/custom-metrics',
+    ownValue: (customMetricId: number) =>
+      `/athlete/custom-metrics/${customMetricId}/values`,
+    ownValueOn: (customMetricId: number, date: string) =>
+      `/athlete/custom-metrics/${customMetricId}/values/${date}`,
+  },
   coach: {
     dashboard: (start?: string, end?: string, compare?: boolean) => {
       const params = new URLSearchParams();
@@ -243,6 +280,17 @@ export const routes = {
     threshold: (id: number) => `/coach/thresholds/${id}`,
     calendarExport: (athleteId: number) =>
       `/coach/athletes/${athleteId}/calendar-export`,
+    demoAthlete: '/coach/demo-athlete',
+    connectReminder: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/connect-reminder`,
+    gettingStarted: '/coach/getting-started',
+    gettingStartedSkip: '/coach/getting-started/skip',
+    staffReport: (week?: string) =>
+      week ? `/coach/report?week=${week}` : '/coach/report',
+    monitoring: (athleteId: number, from: string, to: string) =>
+      `/coach/athletes/${athleteId}/monitoring?from=${from}&to=${to}`,
+    acknowledgeReadiness: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/monitoring/acknowledge`,
     getPendingInvitations: '/coach/invitations/pending',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,
@@ -264,6 +312,9 @@ export const routes = {
     planPortal: (clubId: number) => `/club/${clubId}/subscription/portal`,
     planCancel: (clubId: number) => `/club/${clubId}/subscription/cancel`,
     planResume: (clubId: number) => `/club/${clubId}/subscription/resume`,
+    organisation: (clubId: number) =>
+      `/club/${clubId}/subscription/organisation`,
+    export: (clubId: number) => `/club/${clubId}/export`,
     joinLinks: (clubId: number) => `/club/${clubId}/join-links`,
     rotateJoinLink: (clubId: number) => `/club/${clubId}/join-links/rotate`,
     invitations: (clubId: number) => `/club/${clubId}/invitations`,
@@ -311,6 +362,11 @@ export const routes = {
   aiFeatures: {
     generateEvent: '/agent/ai/events/generate',
     modifyEvent: '/agent/ai/events/modify',
+  },
+  aiInsights: {
+    request: '/agent/ai/insights',
+    lookup: '/agent/ai/insights/lookup',
+    get: (aiInsightId: number) => `/agent/ai/insights/${aiInsightId}`,
   },
   mcp: {
     info: '/mcp/info',
@@ -374,7 +430,6 @@ export const routes = {
     badge: '/subscription/badge',
     badges: '/subscription/badges',
     checkout: '/subscription/checkout',
-    coachTrial: '/subscription/coach-trial',
     coachTrialSeen: '/subscription/coach-trial/seen',
     cancel: '/subscription/cancel',
     resume: '/subscription/resume',
@@ -394,6 +449,7 @@ export const routes = {
       `/migration/imports/${migrationImportId}/confirm`,
     undo: (migrationImportId: number) =>
       `/migration/imports/${migrationImportId}/undo`,
+    help: '/migration/help',
   },
   seoPlan: {
     create: '/seo-plan',

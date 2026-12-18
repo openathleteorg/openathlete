@@ -1,0 +1,121 @@
+import { AxiosError, AxiosHeaders } from 'axios';
+
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+
+import { ProviderOAuthController } from './provider-oauth.controller';
+
+jest.mock('@garmin/fitsdk', () => ({}));
+
+function refusal(status: number) {
+  return new AxiosError('refused', String(status), undefined, undefined, {
+    status,
+    statusText: '',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+    data: { message: 'Bad Request' },
+  });
+}
+
+function setup(error: Error) {
+  const strava = { connect: jest.fn().mockRejectedValue(error) };
+  const prisma = {
+    athlete: { findUnique: jest.fn().mockResolvedValue({ athleteId: 3 }) },
+  };
+  const controller = new ProviderOAuthController(
+    {} as never,
+    strava as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    prisma as never,
+    {} as never,
+    {} as never,
+  );
+  const user = { userId: 1 } as never;
+  return { controller, user };
+}
+
+describe('ProviderOAuthController.connectProvider', () => {
+  it('answers 400 when the provider refuses a used or expired code', async () => {
+    const { controller, user } = setup(refusal(400));
+    await expect(
+      controller.connectProvider(user, 'strava', { code: 'used' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('lets other failures through', async () => {
+    const { controller, user } = setup(refusal(503));
+    await expect(
+      controller.connectProvider(user, 'strava', { code: 'fine' }),
+    ).rejects.toBeInstanceOf(AxiosError);
+  });
+});
+
+describe('ProviderOAuthController.disconnectProvider', () => {
+  it('answers 404 when the account is already disconnected', async () => {
+    const prisma = {
+      athlete: { findUnique: jest.fn().mockResolvedValue({ athleteId: 3 }) },
+      providerAccount: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const controller = new ProviderOAuthController(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+    await expect(
+      controller.disconnectProvider({ userId: 1 } as never, 'strava'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('ProviderOAuthController.garminWebhook', () => {
+  function setup() {
+    const garmin = {
+      verifyWebhookSecret: jest.fn((secret: string) => secret === 's3cret'),
+      handleWebhook: jest.fn(),
+    };
+    const blank = {} as never;
+    const controller = new ProviderOAuthController(
+      blank,
+      blank,
+      garmin as never,
+      blank,
+      blank,
+      blank,
+      blank,
+      blank,
+      blank,
+    );
+    return { controller, garmin };
+  }
+
+  it.each([
+    [undefined, false],
+    ['activity-ping', false],
+    [['health-ping'], false],
+    // A summary type is no flag: only the first segment says which app speaks
+    [['activity-ping', 'legacy'], false],
+    ['legacy/activity-ping', true],
+    [['legacy', 'deregistration'], true],
+    [['legacy'], true],
+  ])('path %j: from the former app = %s', async (path, legacy) => {
+    const { controller, garmin } = setup();
+    await controller.garminWebhook('s3cret', path, { dailies: [] });
+    expect(garmin.handleWebhook).toHaveBeenCalledWith({ dailies: [] }, legacy);
+  });
+
+  it('refuses a wrong secret before reading the path', async () => {
+    const { controller, garmin } = setup();
+    await expect(
+      controller.garminWebhook('nope', 'legacy', {}),
+    ).rejects.toThrow('Unauthorized');
+    expect(garmin.handleWebhook).not.toHaveBeenCalled();
+  });
+});

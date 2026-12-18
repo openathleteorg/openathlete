@@ -9,6 +9,7 @@ const Page404 = lazy(() => import('@/pages/404'));
 const UnsubscribePage = lazy(() => import('@/pages/emails/unsubscribe'));
 const CoachJoinPage = lazy(() => import('@/pages/join'));
 const ClubJoinPage = lazy(() => import('@/pages/join/club'));
+const AddCompetitionPage = lazy(() => import('@/pages/add-competition'));
 
 export const mainRoutes: RouteObject[] = [
   {
@@ -29,6 +30,8 @@ export const mainRoutes: RouteObject[] = [
       { path: 'join/:token', element: <CoachJoinPage /> },
       // A club's join links, for athletes or coaches, signed in or out
       { path: 'club-join/:token', element: <ClubJoinPage /> },
+      // "Add to OpenAthlete" links of other sites, signed in or out
+      { path: 'add-competition', element: <AddCompetitionPage /> },
     ],
   },
 ];

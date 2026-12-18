@@ -1,4 +1,5 @@
 import AdmZip from 'adm-zip';
+import { unzipSync } from 'fflate';
 import { constants as bufferConstants } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
@@ -16,7 +17,9 @@ export interface UploadedFile {
  * a Strava archive's gzipped recordings take three to four times their size
  */
 export const ARCHIVE_LIMITS = {
-  files: 50_000,
+  // A Garmin export of a few years holds 90,000: one small FIT per day of
+  // monitoring, next to the recordings
+  files: 500_000,
   /** Total uncompressed bytes */
   bytes: 4 * 1024 * 1024 * 1024,
   /** Zips inside zips */
@@ -78,27 +81,78 @@ export function* expandFiles(
     if (depth >= ARCHIVE_LIMITS.depth) {
       throw new ArchiveTooLargeError(`Zips nested too deep: ${file.path}`);
     }
-    let zip: AdmZip;
+    let entries: ZipEntry[];
     try {
-      zip = new AdmZip(file.bytes);
+      entries = zipEntries(file.bytes);
     } catch {
       // A broken zip is reported like any unreadable file
       yield file;
       continue;
     }
-    const entries = zip.getEntries().filter((entry) => !entry.isDirectory);
     for (const entry of entries) {
-      if (isNoise(entry.entryName)) continue;
+      if (isNoise(entry.name)) continue;
       // Checked before inflating: the header's size is what it would take
-      count(budget, 0, entry.header.size);
-      const bytes = entry.getData();
-      budget.bytes -= entry.header.size;
+      count(budget, 0, entry.size);
+      let bytes: Buffer;
+      try {
+        bytes = entry.read();
+      } catch {
+        // One damaged entry (a truncated download) must not lose the rest:
+        // it goes on empty, and the adapter reports it as unreadable
+        bytes = Buffer.alloc(0);
+      }
+      budget.bytes -= entry.size;
       yield* expandFiles(
-        [{ path: `${file.path}/${entry.entryName}`, bytes }],
+        [{ path: `${file.path}/${entry.name}`, bytes }],
         budget,
         depth + 1,
       );
     }
+  }
+}
+
+interface ZipEntry {
+  name: string;
+  /** Uncompressed bytes, from the headers */
+  size: number;
+  read: () => Buffer;
+}
+
+function zipEntries(bytes: Buffer): ZipEntry[] {
+  try {
+    return new AdmZip(bytes)
+      .getEntries()
+      .filter((entry) => !entry.isDirectory)
+      .map((entry) => ({
+        name: entry.entryName,
+        size: entry.header.size,
+        read: () => entry.getData(),
+      }));
+  } catch {
+    // adm-zip refuses a name listed twice (TrainingPeaks exports have some):
+    // fflate keeps the last copy. Both copies count, so neither hides a bomb
+    const sizes = new Map<string, number>();
+    unzipSync(bytes, {
+      filter: (entry) => {
+        sizes.set(
+          entry.name,
+          (sizes.get(entry.name) ?? 0) + entry.originalSize,
+        );
+        return false;
+      },
+    });
+    // shortcut: one pass over the zip per entry, fine for the few hundred
+    // files of these exports; stream with fflate's Unzip if big ones show up
+    return [...sizes]
+      .filter(([name]) => !name.endsWith('/'))
+      .map(([name, size]) => ({
+        name,
+        size,
+        read: () =>
+          Buffer.from(
+            unzipSync(bytes, { filter: (entry) => entry.name === name })[name],
+          ),
+      }));
   }
 }
 

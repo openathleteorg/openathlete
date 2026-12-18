@@ -1,15 +1,15 @@
 import {
   APP_STORE_URL,
   APP_URL,
-  DISCORD_URL,
   DOCS_URL,
   GITHUB_URL,
   GOOGLE_PLAY_URL,
   MCP_URL,
   SELF_HOSTING_DOCS_URL,
+  SOCIAL_LINKS,
 } from '@/config';
 import { getPostBySlug } from '@/content/blog';
-import { IMPORT_GUIDE_URL } from '@/content/switch';
+import { IMPORT_GUIDE_URL, SWITCH_SOURCES } from '@/content/switch';
 import { ogContent } from '@/lib/og-titles';
 import { siteRoutes } from '@/lib/site-routes';
 import { supporterPriceVars } from '@/lib/supporter-prices';
@@ -67,6 +67,8 @@ const SEO_TITLES: Record<string, () => string> = {
   '/athletes': () => m.athletes_seo_title({}, en),
   '/coaches': () => m.coachespage_seo_title({}, en),
   '/clubs': () => m.clubspage_seo_title({}, en),
+  '/organisations': () => m.orgpage_seo_title({}, en),
+  '/world': () => m.worldpage_seo_title({}, en),
   '/pricing': () => m.pricing_page_seo_title(prices, en),
   '/open-source': () => m.opensource_seo_title({}, en),
   '/mobile': () => m.mobile_seo_title({}, en),
@@ -109,8 +111,6 @@ function body(): string {
     '',
     `> ${m.home_seo_description({}, en)}`,
     '',
-    m.home_hero_lead({}, en),
-    '',
     `- Web app: ${APP_URL}`,
     `- iPhone app: ${APP_STORE_URL}`,
     `- Android app: ${GOOGLE_PLAY_URL}`,
@@ -119,11 +119,25 @@ function body(): string {
     `- Self-hosting guide: ${SELF_HOSTING_DOCS_URL}`,
     `- Import from TrainingPeaks, intervals.icu and workout files (free on every plan): ${IMPORT_GUIDE_URL}`,
     `- MCP server for Claude, ChatGPT and other assistants: ${MCP_URL}`,
-    `- Community: ${DISCORD_URL}`,
+    '',
+    '## Community and channels',
+    '',
+    ...SOCIAL_LINKS.map((account) => `- ${account.name}: ${account.url}`),
     '',
     '## Frequently asked questions',
     '',
     ...FAQ.flatMap(([q, a]) => [`### ${q(prices, en)}`, '', a(prices, en), '']),
+    // Assistants get asked for coaching software: the same facts as /coaches
+    '## For coaches',
+    '',
+    m.coachespage_seo_description(prices, en),
+    m.coachespage_hero_lead(prices, en),
+    m.coachespage_switch_4_body({}, en),
+    `Step-by-step switching guides: ${SWITCH_SOURCES.map(
+      (source) =>
+        `[${source.name}](${localizedUrl('en', `/switch/${source.slug}`)})`,
+    ).join(', ')}.`,
+    '',
   ];
 
   const listed = new Set<string>();

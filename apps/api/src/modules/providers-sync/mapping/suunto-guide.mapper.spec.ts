@@ -231,6 +231,24 @@ describe('mapWorkoutDtoToSuuntoGuide', () => {
     });
   });
 
+  it('reads a slow pace without metric as a speed, not a share of VMA', () => {
+    const guide = guideOf(
+      [
+        step({
+          targets: [{ targetType: 'PACE', targetMin: 1.5, targetMax: 2 }],
+        } as Partial<WorkoutStepDto>),
+      ],
+      SportType.RUNNING,
+      { metrics: { VMA: { value: 18 } } },
+    );
+
+    expect(fieldsStep(guide.steps[0]).fields[0]).toEqual({
+      type: 'targetPace',
+      min: 1.5,
+      max: 2,
+    });
+  });
+
   it('does not guess a target from a reference the athlete has not set', () => {
     const guide = guideOf(
       [
@@ -267,8 +285,8 @@ describe('mapWorkoutDtoToSuuntoGuide', () => {
   it('offers a run in every running mode, its own sport first', () => {
     const guide = guideOf([step({})], SportType.TRAIL_RUNNING);
 
-    // Trail, then running, treadmill, track and orienteering; vertical and
-    // track running are left out, the Guides API refuses them
-    expect(guide.activities).toEqual([22, 1, 53, 59, 60]);
+    // Trail, then running and treadmill; vertical and track running are left
+    // out, the Guides API refuses them
+    expect(guide.activities).toEqual([22, 1, 53]);
   });
 });

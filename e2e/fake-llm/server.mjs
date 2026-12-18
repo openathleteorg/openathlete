@@ -26,6 +26,25 @@ const trainingEvent = {
 
 function answerFor(messages) {
   const text = JSON.stringify(messages);
+  // The insights, by a word only their instructions hold
+  if (text.includes('dayOffset')) {
+    const { startDate, endDate, ...session } = trainingEvent;
+    return {
+      sessions: [
+        { dayOffset: 0, session },
+        { dayOffset: 2, session: { ...session, name: 'Tempo run' } },
+      ],
+      remarks: ['Wednesday had no duration: 45 minutes assumed'],
+    };
+  }
+  if (text.includes('pitfalls')) {
+    return {
+      purpose: 'An easy run to build endurance between two harder days.',
+      feel: 'You can talk in full sentences from start to finish.',
+      pitfalls: ['Drifting into a moderate pace on the way back'],
+      tip: null,
+    };
+  }
   if (text.includes('headline')) {
     return {
       headline: 'A steady run, the climbs costing a little time',
@@ -70,7 +89,8 @@ createServer((request, response) => {
           index: 0,
           message: {
             role: 'assistant',
-            content: typeof answer === 'string' ? answer : JSON.stringify(answer),
+            content:
+              typeof answer === 'string' ? answer : JSON.stringify(answer),
           },
           finish_reason: 'stop',
         },

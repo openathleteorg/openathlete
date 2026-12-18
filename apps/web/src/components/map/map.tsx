@@ -125,6 +125,9 @@ export function Map({
       // Leaflet stacks its panes up to z-index 1000: without a stacking
       // context of its own the map covers the sticky headers
       className={cn('isolate', className)}
+      // Unmounted mid-zoom, the animation reads panes already gone
+      // (`_leaflet_pos`); lists of maps unmount them while they settle
+      zoomAnimation={false}
     >
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
       <FitToSelection

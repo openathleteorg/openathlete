@@ -65,8 +65,6 @@ pnpm-debug.log*
 tmp
 temp
 
-# Vercel
-.vercel
 
 # Large/binary assets not required for build
 **/*.mp4

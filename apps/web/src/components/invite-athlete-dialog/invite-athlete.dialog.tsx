@@ -1,4 +1,6 @@
 import { useInviteAthletesMutation } from '@/api/athlete';
+import { CoachJoinLinkCard } from '@/components/coach-join-link';
+import { FreeAthleteSlots } from '@/components/coach/coach-trial';
 import { FormProvider, RHFTextarea } from '@/components/hook-form';
 import { Button } from '@/components/ui/button';
 import {
@@ -65,6 +67,8 @@ interface P {
   isLoading?: boolean;
   /** Opens the way to more athletes, when the limit stopped invitations */
   onLimitReached: () => void;
+  /** Offers the join link above the addresses */
+  withJoinLink?: boolean;
 }
 
 export function InviteAthleteDialog({
@@ -73,6 +77,7 @@ export function InviteAthleteDialog({
   onInvite,
   isLoading,
   onLimitReached,
+  withJoinLink = false,
 }: P) {
   const posthog = usePostHog();
   const [results, setResults] = useState<InviteAthletesResponseDto | null>(
@@ -208,6 +213,19 @@ export function InviteAthleteDialog({
         ) : (
           <FormProvider methods={methods} onSubmit={onSubmit}>
             <div className="flex min-w-0 flex-col gap-4">
+              {withJoinLink && (
+                <>
+                  <CoachJoinLinkCard source="dialog" />
+                  <div
+                    className="flex items-center gap-3 text-xs text-muted-foreground uppercase"
+                    aria-hidden="true"
+                  >
+                    <span className="h-px flex-1 bg-border" />
+                    {m.invite_athletes_or_email()}
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                </>
+              )}
               <p className="text-sm text-muted-foreground">
                 {m.invite_athletes_emails_hint()}
               </p>
@@ -221,6 +239,7 @@ export function InviteAthleteDialog({
                 spellCheck={false}
                 className="max-h-[40vh] min-h-28 text-base md:text-sm"
               />
+              <FreeAthleteSlots adding={count} onSeePlans={onLimitReached} />
               {text.trim() !== '' && (
                 <div className="flex flex-col gap-1 text-sm" aria-live="polite">
                   <p className="font-medium">

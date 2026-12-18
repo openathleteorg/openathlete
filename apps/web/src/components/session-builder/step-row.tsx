@@ -47,11 +47,22 @@ import {
 
 import type { BuilderAction, BuilderStep } from './builder-state';
 import { issueMessage } from './issue-message';
-import { lineOf, parseLength, parseLine, parseTargets } from './line-parse';
-import { type TargetLabel, describeTarget } from './step-format';
+import {
+  keepHiddenTargets,
+  lineOf,
+  parseLength,
+  parseLine,
+  parseTargets,
+} from './line-parse';
+import {
+  type TargetLabel,
+  describeTarget,
+  describeTargets,
+} from './step-format';
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
+import { ZoneTypeSwitch } from './zone-type-switch';
 
 const EDITABLE_TYPES = [
   WORKOUT_STEP_TYPE.WARMUP,
@@ -257,6 +268,7 @@ function TargetEditor({
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-3" align="start">
+        <ZoneTypeSwitch env={env} className="mb-2" />
         {zones.length > 0 && (
           <div className="mb-3 grid grid-cols-5 gap-1">
             {zones.map((zone) => (
@@ -294,23 +306,7 @@ function TargetEditor({
         <p className="mt-1.5 min-h-4 text-xs text-muted-foreground">
           {text.trim()
             ? parsed
-              ? parsed
-                  .map((target) =>
-                    describeTarget(
-                      target,
-                      env.sport,
-                      env.zonesByType,
-                      env.metrics,
-                      env.unitSystem,
-                    ),
-                  )
-                  .filter(Boolean)
-                  .map((label) =>
-                    [label!.primary, label!.secondary]
-                      .filter(Boolean)
-                      .join(' · '),
-                  )
-                  .join(' + ') || m.builder_target_none()
+              ? describeTargets(parsed, env) || m.builder_target_none()
               : m.builder_not_understood()
             : m.builder_target_hint({
                 pace: env.unitSystem === 'IMPERIAL' ? '7:15/mi' : '4:30/km',
@@ -357,7 +353,7 @@ function LineEditor({
 
   const commit = () => {
     if (errors.length || steps.length === 0) return;
-    const [first, ...rest] = steps;
+    const [first, ...rest] = keepHiddenTargets([step], steps, env);
     // "400m Z5 r1'" makes two steps: the first replaces this one
     dispatch({
       type: 'update',

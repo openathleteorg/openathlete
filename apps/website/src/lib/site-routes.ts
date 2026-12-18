@@ -47,6 +47,11 @@ function staticPaths(dir = APP_DIR, base = ''): string[] {
   return paths;
 }
 
+/** Pages written in some languages only; the others show the English. */
+export const PARTIAL_LOCALES: Record<string, readonly SupportedLocale[]> = {
+  '/add-a-race': ['en', 'fr'],
+};
+
 /** Pages that only redirect elsewhere: a sitemap must list final URLs. */
 const REDIRECTS = new Set(['/ai', '/self-hosting']);
 
@@ -56,7 +61,7 @@ export function siteRoutes(): SiteRoute[] {
     .filter((path) => !REDIRECTS.has(path))
     .map((path) => ({
       path,
-      locales: SUPPORTED_LOCALES,
+      locales: PARTIAL_LOCALES[path] ?? SUPPORTED_LOCALES,
       lastModified: KNOWN_DATES[path],
     }));
 

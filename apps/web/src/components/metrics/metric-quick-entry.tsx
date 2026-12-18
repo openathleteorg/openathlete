@@ -26,7 +26,8 @@ import { z } from 'zod';
 
 import {
   METRIC_TYPE,
-  createMetricDtoSchema,
+  createMetricBaseSchema,
+  isMetricValueAllowed,
   metricFromDisplay,
 } from '@openathlete/shared';
 
@@ -42,20 +43,26 @@ const MANUAL_METRICS = [
   METRIC_TYPE.FTP_CYCLING,
 ];
 
-const positiveOrEmpty = z
-  .string()
-  .optional()
-  .refine(
-    (value) =>
-      !value?.trim() ||
-      createMetricDtoSchema.shape.value.safeParse(value.replace(',', '.'))
-        .success,
-    { message: m.metrics_value_positive() },
-  );
-
 const quickEntrySchema = z.object({
-  date: createMetricDtoSchema.shape.date,
-  values: z.record(z.string(), positiveOrEmpty),
+  date: createMetricBaseSchema.shape.date,
+  values: z
+    .record(z.string(), z.string().optional())
+    .superRefine((values, ctx) => {
+      for (const [type, value] of Object.entries(values)) {
+        if (!value?.trim()) continue;
+        if (
+          !isMetricValueAllowed(
+            type as METRIC_TYPE,
+            Number(value.replace(',', '.')),
+          )
+        )
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [type],
+            message: m.metrics_value_positive(),
+          });
+      }
+    }),
 });
 type QuickEntry = z.infer<typeof quickEntrySchema>;
 

@@ -56,6 +56,7 @@ import { JwtStrategy } from './strategies';
     UserTypeGuard,
   ],
   exports: [
+    AccountDeletionService,
     CaslAbilityFactory,
     UserService,
     JwtModule,

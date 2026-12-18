@@ -1,10 +1,14 @@
+import { beatsPrevious } from 'src/modules/core/services/record.service';
+
 import {
   SUPPORTER_BAR_EVERY,
   dueMonday,
   isStillTraining,
+  orderRecords,
   showsSupporterBar,
   supporterLine,
   weekIndex,
+  weekStreak,
   weeksAround,
 } from './weekly-window';
 
@@ -154,5 +158,61 @@ describe('supporterLine', () => {
     expect(
       supporterLine({ supporters: { count: 9, goal: 100 }, tiers: null }, url),
     ).toBeNull();
+  });
+});
+
+describe('weekStreak', () => {
+  const weeks = new Set([
+    '2026-11-16',
+    '2026-11-09',
+    '2026-11-02',
+    '2026-10-19',
+  ]);
+
+  it('counts the weeks in a row before the Monday, and stops at a gap', () => {
+    expect(weekStreak(weeks, '2026-11-23')).toBe(3);
+  });
+
+  it('is over once the past week has no activity', () => {
+    expect(weekStreak(weeks, '2026-11-30')).toBe(0);
+    // The running week does not count: it has only begun
+    expect(weekStreak(new Set(['2026-11-23']), '2026-11-23')).toBe(0);
+  });
+
+  it('crosses a year', () => {
+    expect(
+      weekStreak(new Set(['2026-12-28', '2026-12-21']), '2027-01-04'),
+    ).toBe(2);
+  });
+});
+
+describe('the records of the week', () => {
+  it('counts a record once it shows: a second or a watt better', () => {
+    const speed = (value: number, previous: number | null) =>
+      beatsPrevious({ type: 'SPEED', value, previous });
+    expect(speed(2905, 2990)).toBe(true);
+    expect(speed(2990, 2905)).toBe(false);
+    // A first effort beats nothing
+    expect(speed(2905, null)).toBe(false);
+    // 1:25 after 1:25
+    expect(speed(85.1, 85.4)).toBe(false);
+    expect(
+      beatsPrevious({ type: 'POWER', value: 251.4, previous: 251.1 }),
+    ).toBe(false);
+    expect(beatsPrevious({ type: 'POWER', value: 252, previous: 251 })).toBe(
+      true,
+    );
+  });
+
+  it('tells the longest effort of each sport before the shorter ones', () => {
+    const run = (distance: number) => ({
+      family: 'RUN',
+      distance,
+      duration: null,
+    });
+    const ride = { family: 'RIDE', distance: null, duration: 1200 };
+    expect(
+      orderRecords([run(400), ride, run(10_000), run(5000), run(3000)]),
+    ).toEqual([run(10_000), ride, run(5000), run(3000), run(400)]);
   });
 });

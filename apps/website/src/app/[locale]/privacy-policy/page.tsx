@@ -9,7 +9,7 @@ import { generateMetadata as pageMetadata } from '../../metadata';
 type Props = { params: Promise<{ locale: string }> };
 
 // Update when the policy changes; never the build date
-const LAST_UPDATED = '2026-11-16';
+const LAST_UPDATED = '2026-12-09';
 
 // eslint-disable-next-line react-refresh/only-export-components
 export async function generateMetadata({ params }: Props) {
@@ -110,6 +110,7 @@ export default async function PrivacyPolicyPage({ params }: Props) {
                   m.privacy_policy_sharing_list_2(),
                   m.privacy_policy_sharing_list_3(),
                   m.privacy_policy_sharing_list_4(),
+                  m.privacy_policy_sharing_list_5(),
                 ]}
               />
             ),
@@ -152,6 +153,24 @@ export default async function PrivacyPolicyPage({ params }: Props) {
                   ]}
                 />
                 <p>{m.privacy_policy_garmin_outro()}</p>
+              </>
+            ),
+          },
+          {
+            // Required by App Review (guideline 5.1.3) for HealthKit
+            id: 'apple-health',
+            title: m.privacy_policy_apple_health_title(),
+            body: (
+              <>
+                <p>{m.privacy_policy_apple_health_intro()}</p>
+                <List
+                  items={[
+                    m.privacy_policy_apple_health_list_1(),
+                    m.privacy_policy_apple_health_list_2(),
+                    m.privacy_policy_apple_health_list_3(),
+                    m.privacy_policy_apple_health_list_4(),
+                  ]}
+                />
               </>
             ),
           },

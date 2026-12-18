@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { overwriteGetLocale } from '@/paraglide/runtime';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { SubscriptionPlan, SubscriptionStatus } from '@openathlete/shared';
 
-import { currentPlanOf, hasSupporterPerks } from './supporter';
+import {
+  currentPlanOf,
+  hasSupporterPerks,
+  supporterYearlyPerMonthLabel,
+} from './supporter';
 
 describe('currentPlanOf', () => {
   it.each([SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIALING])(
@@ -51,5 +56,24 @@ describe('hasSupporterPerks', () => {
         status: SubscriptionStatus.CANCELED,
       }),
     ).toBe(false);
+  });
+});
+
+describe('supporterYearlyPerMonthLabel', () => {
+  afterEach(() => overwriteGetLocale(() => 'en'));
+
+  it('gives the monthly cost of a year in the locale, next to what is billed', () => {
+    overwriteGetLocale(() => 'en');
+    expect(supporterYearlyPerMonthLabel(5000)).toEqual({
+      perMonth: '€4.17/month',
+      billed: '€50/year',
+    });
+    overwriteGetLocale(() => 'fr');
+    expect(supporterYearlyPerMonthLabel(5000)).toEqual({
+      perMonth: '4,17 €/mois',
+      billed: '50 €/an',
+    });
+    // A round month stays round
+    expect(supporterYearlyPerMonthLabel(12000).perMonth).toBe('10 €/mois');
   });
 });

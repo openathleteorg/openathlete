@@ -69,7 +69,7 @@ export async function createNewUser(
 }
 
 /** Signs up a new user and completes the onboarding with the given roles. */
-async function createUser(
+export async function createUser(
   request: APIRequestContext,
   roles: ('ATHLETE' | 'COACH')[],
   { firstName = 'Test', lastName = 'Athlete' } = {},

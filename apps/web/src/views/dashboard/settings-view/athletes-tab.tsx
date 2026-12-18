@@ -4,9 +4,11 @@ import {
   useGetSentAthleteInvitationsQuery,
   useInviteAthleteMutation,
   useRemoveAthleteMutation,
+  useResendAthleteInvitationMutation,
 } from '@/api/athlete';
 import { GroupsManager } from '@/components/clubs/groups-manager';
 import { CoachJoinLinkCard } from '@/components/coach-join-link';
+import { AddDemoAthlete, DemoBadge } from '@/components/coach/demo-athlete';
 import { ConfirmAction } from '@/components/confirm-action';
 import { InviteAthleteDialog } from '@/components/invite-athlete-dialog/invite-athlete.dialog';
 import { ActivityAlertSettings } from '@/components/messages/activity-alert-settings';
@@ -26,12 +28,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAthleteLimit } from '@/hooks/use-feature-access';
 import { m } from '@/paraglide/messages';
+import { getLocale } from '@/paraglide/runtime';
 import { getPath } from '@/routes/paths';
-import { COACH_PLAN_ATHLETES } from '@/utils/coach-plans';
+import { isAxiosError } from 'axios';
 import { MoreHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+
+import { invitationResendableAt } from '@openathlete/shared';
 
 import { SentInvitationsSection } from './sent-invitations-section';
 import {
@@ -41,6 +46,9 @@ import {
   SettingsRowsSkeleton,
   SettingsSection,
 } from './settings-section';
+
+const isDemo = (athlete: { user?: { demoOwnerId: number | null } }) =>
+  athlete.user?.demoOwnerId != null;
 
 export function AthletesTab() {
   const { data: athletes, isPending: isLoadingAthletes } =
@@ -55,23 +63,19 @@ export function AthletesTab() {
   const [inviteAthleteDialog, setInviteAthleteDialog] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
 
-  const {
-    maxAthletes,
-    subscription,
-    isLoading: isLoadingLimit,
-  } = useAthleteLimit();
-  // Athletes coached through a club do not count towards the plan's limit
+  const { maxAthletes, isLoading: isLoadingLimit } = useAthleteLimit();
+  // Athletes coached through a club do not count towards the plan's limit,
+  // nor does the demo athlete
   const currentAthleteCount =
-    athletes?.filter((athlete) => !athlete.club).length || 0;
-  // A coach who never tried Coach may invite past the free limit: their
-  // trial starts when the athlete joins
-  const trialOpensRoom =
-    subscription?.coaching?.trial.status === 'available' &&
-    currentAthleteCount < COACH_PLAN_ATHLETES;
+    athletes?.filter((athlete) => !athlete.club && !isDemo(athlete)).length ||
+    0;
+  const removing = athletes?.find(
+    (athlete) => athlete.athleteId === deleteAthleteDialog,
+  );
   const canAddAthlete = useMemo(() => {
     if (maxAthletes === null) return true; // Unlimited
-    return currentAthleteCount < maxAthletes || trialOpensRoom;
-  }, [maxAthletes, currentAthleteCount, trialOpensRoom]);
+    return currentAthleteCount < maxAthletes;
+  }, [maxAthletes, currentAthleteCount]);
   const removeAthleteMutation = useRemoveAthleteMutation();
   const inviteAthleteMutation = useInviteAthleteMutation({
     onSuccess: () => {
@@ -79,6 +83,7 @@ export function AthletesTab() {
       toast.success(m.athlete_invited_successfully());
     },
   });
+  const resendInvitationMutation = useResendAthleteInvitationMutation();
   const cancelInvitationMutation = useCancelAthleteInvitationMutation({
     onSuccess: () => {
       toast.success(m.invitation_cancelled());
@@ -106,6 +111,15 @@ export function AthletesTab() {
         </DialogContent>
       </Dialog>
       <SettingsSection
+        // How much room the plan leaves, before the invitation says so
+        title={
+          maxAthletes !== null && currentAthleteCount > 0
+            ? m.coach_roster_count({
+                count: currentAthleteCount,
+                max: maxAthletes,
+              })
+            : undefined
+        }
         action={
           <Button
             size="sm"
@@ -127,17 +141,27 @@ export function AthletesTab() {
         {isLoadingAthletes ? (
           <SettingsRowsSkeleton count={3} />
         ) : !athletes?.length ? (
-          <SettingsEmpty>{m.no_athletes_yet()}</SettingsEmpty>
+          <>
+            <SettingsEmpty>{m.no_athletes_yet()}</SettingsEmpty>
+            <AddDemoAthlete />
+          </>
         ) : (
           <SettingsPanel>
             {athletes.map((athlete) => (
               <SettingsRow
                 key={athlete.athleteId}
-                title={`${athlete.user?.firstName} ${athlete.user?.lastName}`}
+                title={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    {`${athlete.user?.firstName} ${athlete.user?.lastName}`}
+                    {isDemo(athlete) && <DemoBadge />}
+                  </span>
+                }
                 description={
-                  athlete.club
-                    ? `${athlete.user?.email} · ${m.via_club({ club: athlete.club.name })}`
-                    : athlete.user?.email
+                  isDemo(athlete)
+                    ? undefined
+                    : athlete.club
+                      ? `${athlete.user?.email} · ${m.via_club({ club: athlete.club.name })}`
+                      : athlete.user?.email
                 }
               >
                 <Button
@@ -185,6 +209,7 @@ export function AthletesTab() {
                     {!athlete.club && (
                       <DropdownMenuItem
                         variant="destructive"
+                        data-remove-athlete
                         onClick={() =>
                           setDeleteAthleteDialog(athlete.athleteId)
                         }
@@ -202,18 +227,25 @@ export function AthletesTab() {
       <GroupsManager
         clubId={null}
         canManage
-        athletes={(athletes ?? []).map((athlete) => ({
-          id: athlete.athleteId,
-          name: `${athlete.user?.firstName} ${athlete.user?.lastName}`,
-          detail: athlete.user?.email,
-        }))}
+        // A demo athlete joins no group (the API refuses it too)
+        athletes={(athletes ?? [])
+          .filter((athlete) => !isDemo(athlete))
+          .map((athlete) => ({
+            id: athlete.athleteId,
+            name: `${athlete.user?.firstName} ${athlete.user?.lastName}`,
+            detail: athlete.user?.email,
+          }))}
       />
       <SettingsSection
         title={m.join_link_title()}
         description={m.join_link_description()}
       >
         <SettingsPanel padded className="divide-y-0">
-          <CoachJoinLinkCard framed={false} withHeader={false} />
+          <CoachJoinLinkCard
+            framed={false}
+            withHeader={false}
+            source="settings"
+          />
         </SettingsPanel>
       </SettingsSection>
       <SentInvitationsSection
@@ -223,10 +255,33 @@ export function AthletesTab() {
           id: invitation.athleteInvitationId,
           email: invitation.email,
           createdAt: invitation.createdAt,
+          note: invitation.remindedAt
+            ? m.invitation_reminded_on({
+                date: new Date(invitation.remindedAt).toLocaleDateString(
+                  getLocale(),
+                  { day: 'numeric', month: 'long' },
+                ),
+              })
+            : undefined,
+          resendableAt: invitation.remindersStoppedAt
+            ? undefined
+            : invitationResendableAt(invitation),
         }))}
         isLoading={sentInvitationsLoading}
         isCancelling={cancelInvitationMutation.isPending}
         onCancel={(id) => cancelInvitationMutation.mutate(id)}
+        isResending={resendInvitationMutation.isPending}
+        onResend={(id) =>
+          resendInvitationMutation.mutate(id, {
+            onSuccess: () => toast.success(m.invitation_resent()),
+            onError: (error) =>
+              toast.error(
+                isAxiosError(error) && error.response?.status === 429
+                  ? m.reminder_too_soon()
+                  : m.reminder_failed(),
+              ),
+          })
+        }
       />
 
       <InviteAthleteDialog
@@ -245,8 +300,16 @@ export function AthletesTab() {
           }
           setDeleteAthleteDialog(null);
         }}
-        title={m.delete_athlete()}
-        message={m.confirm_delete_athlete()}
+        title={
+          removing && isDemo(removing)
+            ? m.coach_demo_remove()
+            : m.delete_athlete()
+        }
+        message={
+          removing && isDemo(removing)
+            ? m.coach_demo_remove_confirm()
+            : m.confirm_delete_athlete()
+        }
         isLoading={removeAthleteMutation.isPending}
       />
       <PaywallDialog

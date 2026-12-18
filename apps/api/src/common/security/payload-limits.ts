@@ -15,8 +15,10 @@ const GARMIN_WEBHOOK_BODY_BYTES = 10 * 1024 * 1024;
  * Activity details, which the review requires accepting up to 100 MB. The
  * app drops them (the activity file brings the same stream): a body past
  * the JSON limit is read to its end and answered 200, without being kept.
+ * The path holds the webhook secret: `/provider/garmin/webhook/<secret>/activity-details`.
  */
-export const GARMIN_ACTIVITY_DETAILS_PATH = `${GARMIN_WEBHOOK_PATH}/activity-details`;
+const GARMIN_ACTIVITY_DETAILS_PATH =
+  /^\/provider\/garmin\/webhook\/[^/]+\/activity-details\/?$/;
 export const GARMIN_ACTIVITY_DETAILS_MAX_BYTES = 100 * 1024 * 1024;
 
 /** Drains pushed activity details too large to parse, before any parser */
@@ -28,7 +30,7 @@ export function drainGarminActivityDetails(
   const length = Number(req.headers['content-length']);
   if (
     req.method !== 'POST' ||
-    !req.path.startsWith(GARMIN_ACTIVITY_DETAILS_PATH) ||
+    !GARMIN_ACTIVITY_DETAILS_PATH.test(req.path) ||
     !(length > GARMIN_WEBHOOK_BODY_BYTES)
   ) {
     next();

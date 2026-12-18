@@ -1,10 +1,12 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { OnEvent } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
 
 import {
   BillingInterval,
   BillingProvider,
+  ClubPlanOffer,
   ClubRole,
   LifecycleEmailKind,
   Prisma,
@@ -15,10 +17,13 @@ import {
   ApiEnvSchemaType,
   CLUB_PLAN_PRICE_CENTS,
   EmailLanguage,
+  ORGANISATION_CURRENCIES,
+  ORGANISATION_TIERS,
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
 
 import { maskEmail } from 'src/common/utils/mask-email';
+import { CheckoutRecoverableEvent, PaymentFailedEvent } from 'src/events';
 import {
   AnalyticsService,
   stableUuid,
@@ -28,12 +33,17 @@ import { termsOfSaleUrl } from 'src/modules/subscription/services/checkout-terms
 import { StripeService } from 'src/modules/subscription/services/stripe.service';
 import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
 
-import { formatEuros } from '../emails/core/format';
+import { formatEuros, formatPrice } from '../emails/core/format';
+import { EmailFooter } from '../emails/core/layout';
+import { buildCheckoutRecoveryEmail } from '../emails/templates/lifecycle/checkout-recovery.template';
 import { LifecycleEmail } from '../emails/templates/lifecycle/common';
+import { buildPaymentFailedEmail } from '../emails/templates/lifecycle/payment-failed.template';
 import { buildRenewalNoticeEmail } from '../emails/templates/lifecycle/renewal-notice.template';
 import { buildTermsUpdatedEmail } from '../emails/templates/lifecycle/terms-updated.template';
 import { EmailTransportService } from '../services/email-transport.service';
 import { campaignLink } from './campaign-link';
+import { LIST_OF_KIND } from './email-lists';
+import { listFooter, unsubscribeHeaders } from './list-email';
 import {
   RENEWAL_NOTICE_DAYS,
   renewalNoticeDue,
@@ -174,11 +184,17 @@ export class CustomerNoticeScheduler {
   }
 
   /**
-   * The same notice for the Club plan of a club, paid online once a year:
-   * to the club's owner, who alone can stop it. An association is owed it
-   * like a consumer is.
+   * The same notice for the plan of a club paid online, to the club's
+   * owner, who alone can stop it: an association is owed it like a
+   * consumer is. The Club plan renews each year; an Organisation renews
+   * its 12-month commitment, paid monthly or at once, and has no renewal
+   * to announce when billed monthly without commitment (or moving to it).
    */
   async sendClubRenewalNotices(now: Date): Promise<number> {
+    const window = {
+      gt: now,
+      lte: new Date(now.getTime() + RENEWAL_NOTICE_DAYS * DAY),
+    };
     const renewing = await this.prisma.clubSubscription.findMany({
       where: {
         // Paid online: a plan granted by hand renews nothing
@@ -187,14 +203,23 @@ export class CustomerNoticeScheduler {
           in: [SubscriptionStatus.active, SubscriptionStatus.trialing],
         },
         cancelAtPeriodEnd: false,
-        currentPeriodEnd: {
-          gt: now,
-          lte: new Date(now.getTime() + RENEWAL_NOTICE_DAYS * DAY),
-        },
+        OR: [
+          { offer: ClubPlanOffer.CLUB, currentPeriodEnd: window },
+          {
+            offer: ClubPlanOffer.ORGANISATION,
+            flexibleFrom: null,
+            commitmentEndsAt: window,
+          },
+        ],
       },
       select: {
         clubId: true,
         currentPeriodEnd: true,
+        offer: true,
+        athleteLimit: true,
+        billing: true,
+        currency: true,
+        commitmentEndsAt: true,
         club: {
           select: {
             name: true,
@@ -223,9 +248,29 @@ export class CustomerNoticeScheduler {
     });
 
     let sent = 0;
-    for (const { clubId, currentPeriodEnd: renewsAt, club } of renewing) {
+    for (const { clubId, club, ...plan } of renewing) {
       const owner = club.members[0]?.user;
+      const organisation = plan.offer === ClubPlanOffer.ORGANISATION;
+      const renewsAt = organisation
+        ? plan.commitmentEndsAt
+        : plan.currentPeriodEnd;
+      const currency = ORGANISATION_CURRENCIES.find(
+        (code) => code === plan.currency,
+      );
+      const tier = ORGANISATION_TIERS.find(
+        (option) => option.maxAthletes === plan.athleteLimit,
+      );
+      // shortcut: the price list, not the Stripe price; read the price's
+      // currency_options once an Organisation price changes for clubs on it
+      const cents =
+        tier && currency && plan.billing
+          ? tier.prices[currency][plan.billing]
+          : null;
       if (!renewsAt || !owner) continue;
+      if (organisation && (!tier || !currency || cents === null)) {
+        this.logger.warn(`No price to announce for the plan of club ${clubId}`);
+        continue;
+      }
       // One notice per club and renewal; a new owner gets their own
       const ref = `club-${clubId}:${renewalRef(renewsAt)}`;
       if (owner.lifecycleEmails.some((email) => email.ref === ref)) continue;
@@ -237,9 +282,21 @@ export class CustomerNoticeScheduler {
         (base, link) =>
           buildRenewalNoticeEmail({
             ...base,
-            plan: `Club (${club.name})`,
+            ...(organisation && tier && currency && cents !== null
+              ? {
+                  plan: 'Organisation',
+                  price: formatPrice(base.language, cents, currency),
+                  organisation: {
+                    clubName: club.name,
+                    athletes: tier.maxAthletes,
+                    monthly: plan.billing === 'monthly',
+                  },
+                }
+              : {
+                  plan: `Club (${club.name})`,
+                  price: formatEuros(base.language, CLUB_PLAN_PRICE_CENTS),
+                }),
             renewsOn: renewsAt,
-            price: formatEuros(base.language, CLUB_PLAN_PRICE_CENTS),
             club: true,
             cancelUrl: link(
               `${this.appUrl()}/dashboard/settings?tab=clubs&club=${clubId}&cancel=1`,
@@ -318,6 +375,80 @@ export class CustomerNoticeScheduler {
     return sent;
   }
 
+  /**
+   * A renewal Stripe could not charge. One email per invoice, whatever the
+   * number of attempts Stripe then makes on it.
+   */
+  @OnEvent(PaymentFailedEvent.SLUG)
+  async onPaymentFailed(
+    { payload }: PaymentFailedEvent,
+    now = new Date(),
+  ): Promise<boolean> {
+    if (!this.transport.isEnabled()) return false;
+    const user = await this.prisma.user.findUnique({
+      where: { userId: payload.userId },
+      select: { userId: true, email: true, firstName: true, language: true },
+    });
+    if (!user) return false;
+    return this.send(
+      user,
+      LifecycleEmailKind.PAYMENT_FAILED,
+      payload.invoiceId,
+      now,
+      (base, link) =>
+        buildPaymentFailedEmail({
+          ...base,
+          subscriptionUrl: link(
+            `${this.appUrl()}/dashboard/settings?tab=subscription`,
+          ),
+        }),
+    );
+  }
+
+  /**
+   * A payment page left unpaid: Stripe's link that reopens it. A commercial
+   * email, so only to who asked for news (CNIL), once a month at most, and
+   * not to who paid since from another page.
+   */
+  @OnEvent(CheckoutRecoverableEvent.SLUG)
+  async onCheckoutRecoverable(
+    { payload }: CheckoutRecoverableEvent,
+    now = new Date(),
+  ): Promise<boolean> {
+    if (!this.transport.isEnabled()) return false;
+    const user = await this.prisma.user.findUnique({
+      where: { userId: payload.userId },
+      select: {
+        userId: true,
+        email: true,
+        firstName: true,
+        language: true,
+        emailNewsConsentAt: true,
+        subscription: true,
+      },
+    });
+    if (!user?.emailNewsConsentAt) return false;
+    if (
+      user.subscription &&
+      user.subscription.plan !== SubscriptionPlan.FREE &&
+      this.subscriptions.isEntitled(user.subscription, now)
+    ) {
+      return false;
+    }
+    return this.send(
+      user,
+      LifecycleEmailKind.CHECKOUT_RECOVERY,
+      now.toISOString().slice(0, 7),
+      now,
+      // Stripe's own link, left as it is: it must not gain parameters
+      (base) =>
+        buildCheckoutRecoveryEmail({
+          ...base,
+          recoveryUrl: payload.recoveryUrl,
+        }),
+    );
+  }
+
   private appUrl(): string {
     return this.config.get('APP_URL').replace(/\/$/, '');
   }
@@ -333,7 +464,7 @@ export class CustomerNoticeScheduler {
         language: EmailLanguage;
         name?: string;
         signature: string;
-        footer: { kind: 'account' };
+        footer: EmailFooter;
       },
       link: (url: string) => string,
     ) => LifecycleEmail,
@@ -360,13 +491,25 @@ export class CustomerNoticeScheduler {
       // A notice owed to a customer goes out even on an instance whose
       // owner signs no email in person
       const signature = this.config.get('EMAIL_SIGNATURE') || instance;
+      const language = user.language as EmailLanguage;
+      // About a subscription they pay for: no list to leave. The reminder
+      // of an unpaid page is news, with its way out.
+      const list = LIST_OF_KIND[kind];
+      const lists = {
+        secret: this.config.get('JWT_SECRET_KEY'),
+        appUrl: this.appUrl(),
+        apiUrl: (
+          this.config.get('API_PUBLIC_URL') ?? `${this.appUrl()}/api`
+        ).replace(/\/$/, ''),
+      };
       const email = build(
         {
-          language: user.language as EmailLanguage,
+          language,
           name: user.firstName || undefined,
           signature,
-          // About a subscription they pay for: no list to leave
-          footer: { kind: 'account' },
+          footer: list
+            ? listFooter(lists, user.userId, list, language)
+            : { kind: 'account' },
         },
         (url) => campaignLink(url, kind),
       );
@@ -380,6 +523,7 @@ export class CustomerNoticeScheduler {
         senderName: instance.includes(signature)
           ? instance
           : `${signature} · ${instance}`,
+        ...(list && { headers: unsubscribeHeaders(lists, user.userId, list) }),
       });
       await this.analytics?.capture(
         user.userId,

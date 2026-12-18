@@ -132,11 +132,12 @@ export function ContentFr() {
       <p>
         Tout ce qu'il faut pour s'entraîner est gratuit sur la version hébergée.
         Son API et sa base de données tournent chez OVH, en France, et
-        l'application web est servie par Vercel. L'offre Supporter (à partir de
-        5 € par mois ou 50 € par an) aide à payer les serveurs et, en
-        remerciement, ajoute le Lab, l'accès anticipé aux nouveautés, les outils
-        coach avancés et les clubs, l'IA sur les clés d'OpenAthlete et le suivi
-        de plus de cinq athlètes. Les raisons du projet sont détaillées sur la{' '}
+        l'application web est servie depuis les mêmes serveurs, derrière
+        Cloudflare. L'offre Supporter (à partir de 5 € par mois ou 50 € par an)
+        aide à payer les serveurs et, en remerciement, ajoute le Lab, l'accès
+        anticipé aux nouveautés, les outils coach avancés et les clubs, l'IA sur
+        les clés d'OpenAthlete et le suivi de plus de cinq athlètes. Les raisons
+        du projet sont détaillées sur la{' '}
         <Link href="/fr/open-source">page open source</Link>.
       </p>
     </div>

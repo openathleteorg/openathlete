@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SupportLetter } from './support-letter';
 
 const mocks = vi.hoisted(() => ({
-  channel: vi.fn<() => 'stripe' | 'app-store' | null>(() => 'stripe'),
+  channel: vi.fn<() => 'stripe' | 'app-store' | 'play-store' | null>(
+    () => 'stripe',
+  ),
   campaign: null as unknown,
   oncePaymentAvailable: true,
   announcement: 'none' as 'none' | 'loading' | 'showing',
@@ -83,6 +85,12 @@ vi.mock('@/paraglide/messages', () => ({
       `I support OpenAthlete for ${nextYear}`,
     support_letter_thanks: () => 'Thank you for being here,',
     support_letter_decline: () => 'Not this year',
+    support_letter_news: () => 'In November: the iPhone app.',
+    support_letter_coach: ({ free, days }: { free: number; days: number }) =>
+      `P.S. Coaching is free for ${free} athletes, try Coach for ${days} days.`,
+    support_letter_coach_link: () => 'OpenAthlete for coaches',
+    support_letter_follow: () => 'Follow OpenAthlete on',
+    support_letter_and: () => 'and',
   },
 }));
 
@@ -224,6 +232,33 @@ describe('SupportLetter', () => {
       'Help it stay independent in 2027.',
     );
     expect(container.textContent).not.toContain('€');
+  });
+
+  it('tells the news, then the Coach offer and where to follow the project', () => {
+    render();
+    settle();
+
+    expect(container.textContent).toContain('In November: the iPhone app.');
+    expect(container.textContent).toContain(
+      'Coaching is free for 5 athletes, try Coach for 30 days.',
+    );
+    const hrefs = [...container.querySelectorAll('a')].map((a) => a.href);
+    expect(hrefs).toEqual([
+      // The website of the environment, in English at its root
+      expect.stringMatching(/^https?:\/\/[^/]+\/coaches$/),
+      'https://www.youtube.com/@openathlete',
+      'https://www.instagram.com/openathleteorg/',
+    ]);
+  });
+
+  it('names no Coach plan in the mobile apps', () => {
+    mocks.channel.mockReturnValue('play-store');
+    render();
+    settle();
+
+    expect(container.textContent).not.toContain('Coach');
+    expect(container.textContent).toContain('YouTube');
+    expect(container.textContent).toContain('Instagram');
   });
 
   it('never shows in a build that sells nothing', () => {

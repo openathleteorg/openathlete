@@ -1,13 +1,19 @@
 import { useGetUpcomingCompetitionsQuery } from '@/api/event';
 import { AthleteMetric, useGetMetricsQuery } from '@/api/metric';
-import { useTrainingLoadMetrics } from '@/api/training-load';
+import {
+  useTrainingLoadHistoryQuery,
+  useTrainingLoadMetrics,
+} from '@/api/training-load';
 import { TrainingLoadCalculationType } from '@/api/training-load/training-load.api';
+import { AthleteDigestCard } from '@/components/ai-insight/athlete-digest-card';
+import { WeeklyReviewCard } from '@/components/ai-insight/weekly-review-card';
 import { CompetitionPriorityBadge } from '@/components/calendar/competition-priority-badge';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import {
   formatMetricValue,
   hasOwnUnit,
 } from '@/components/metrics/metric-stats';
+import { HeartRateSetup } from '@/components/training-load/heart-rate-setup';
 import { Card, CardContent } from '@/components/ui/card';
 import { InsightBanner } from '@/components/ui/insight-banner';
 import { MetricTile } from '@/components/ui/metric-tile';
@@ -26,13 +32,22 @@ import {
   formStatusTextClass,
   formatForm,
   getFormStatus,
+  hasHeartRateProfile,
 } from '@/utils/training-form';
+import {
+  CTL_LOOKBACK_MONTHS,
+  ctlStatusLabel,
+  getCtlStatus,
+} from '@/utils/training-load-status';
+import { startOfDay, subMonths } from 'date-fns';
 import { Calendar } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { EVENT_TYPE, METRIC_TYPE } from '@openathlete/shared';
 
+import { CoachAwaitsWatch } from './coach-awaits-watch';
 import { ModeledMetrics } from './modeled-metrics';
+import { useCoachAwaitingWatch } from './use-coach-awaiting-watch';
 
 interface AthleteDashboardHeaderProps {
   athleteId?: number;
@@ -69,9 +84,36 @@ export function AthleteDashboardHeader({
   const { data: trainingLoadMetrics, isLoading: isLoadingTrainingLoad } =
     useTrainingLoadMetrics(TrainingLoadCalculationType.TRIMP, today, athleteId);
 
+  // The athlete's own last twelve months, to read the CTL against. Whole
+  // days, so the query key is the same on every remount and gets cached
+  const historyEnd = useMemo(() => startOfDay(today), [today]);
+  const historyStart = useMemo(
+    () => subMonths(historyEnd, CTL_LOOKBACK_MONTHS),
+    [historyEnd],
+  );
+
+  const { data: ctlHistory } = useTrainingLoadHistoryQuery(
+    TrainingLoadCalculationType.TRIMP,
+    historyStart,
+    historyEnd,
+    athleteId,
+    Boolean(trainingLoadMetrics) && !isMobile,
+  );
+
+  const ctlStatus = useMemo(
+    () =>
+      trainingLoadMetrics && ctlHistory
+        ? getCtlStatus(trainingLoadMetrics.ctl, ctlHistory)
+        : null,
+    [trainingLoadMetrics, ctlHistory],
+  );
+
   // Get all metrics to find recent updates
-  const { data: allMetrics = [], isLoading: isLoadingMetrics } =
-    useGetMetricsQuery(undefined, athleteId);
+  const {
+    data: allMetrics = [],
+    isLoading: isLoadingMetrics,
+    isSuccess: metricsLoaded,
+  } = useGetMetricsQuery(undefined, athleteId);
 
   // Get 2-3 most recent metrics with different types
   const recentMetrics = useMemo(() => {
@@ -111,6 +153,10 @@ export function AthleteDashboardHeader({
     return m.dashboard_header_days_until({ days: diffDays });
   };
 
+  const awaiting = useCoachAwaitingWatch();
+  const missingHeartRateProfile =
+    !asCoach && metricsLoaded && !hasHeartRateProfile(allMetrics);
+
   if (isMobile) {
     return null;
   }
@@ -121,11 +167,30 @@ export function AthleteDashboardHeader({
 
   return (
     <>
-      {form !== null && (
+      {!asCoach && awaiting.coach && (
+        <CoachAwaitsWatch
+          coach={awaiting.coach}
+          onDismiss={awaiting.dismiss}
+          className="mx-4 mb-4 md:mx-0"
+        />
+      )}
+      {!asCoach && <HeartRateSetup className="mx-4 mb-4 md:mx-0" />}
+      {form !== null && !missingHeartRateProfile && (
         <InsightBanner
           className="mx-4 mb-4 md:mx-0"
           text={formInsight[getFormStatus(form)]({ form: formatForm(form) })}
         />
+      )}
+      {asCoach ? (
+        athleteId !== undefined && (
+          <AthleteDigestCard
+            athleteId={athleteId}
+            className="mx-4 mb-4 md:mx-0"
+          />
+        )
+      ) : awaiting.coach ? null : (
+        // Nothing to review before a first activity comes in
+        <WeeklyReviewCard className="mx-4 mb-4 md:mx-0" />
       )}
       <Card className="mx-4 mb-6 md:mx-0">
         <CardContent>
@@ -195,6 +260,9 @@ export function AthleteDashboardHeader({
                   <MetricTile
                     label="CTL"
                     value={Math.round(trainingLoadMetrics.ctl)}
+                    caption={
+                      ctlStatus ? ctlStatusLabel[ctlStatus]() : undefined
+                    }
                   />
                   <MetricTile
                     label="ATL"

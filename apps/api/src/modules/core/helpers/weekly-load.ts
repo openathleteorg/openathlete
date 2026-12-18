@@ -1,5 +1,6 @@
 import {
   FitnessState,
+  activityDayStart,
   addUtcDays,
   advanceFitness,
   getUtcWeekStart,
@@ -36,9 +37,14 @@ export interface WeekLoad {
 }
 
 /**
- * Buckets loads into UTC weeks, Monday to Sunday, from the week of `from` to
- * the week of `to`, and runs the fitness model day by day over the whole span:
+ * Buckets loads into weeks, Monday to Sunday, from the week of `from` to the
+ * week of `to`, and runs the fitness model day by day over the whole span:
  * done activities up to today, then the sessions still planned.
+ *
+ * Entries are stored under the athlete's local day; sessions are bucketed the
+ * same way, so a session planned for the athlete's evening lands on the day
+ * they live it rather than on the next UTC day. A null `timeZone` falls back
+ * to UTC for both.
  *
  * Missed sessions (past and not done) count in `planned` only: they neither
  * add to the remaining load nor to the projected fitness.
@@ -52,16 +58,18 @@ export function buildWeeklyLoads({
   entries,
   sessions,
   today,
+  timeZone,
 }: {
   from: Date;
   to: Date;
   entries: LoadEntry[];
   sessions: PlannedSessionLoad[];
   today: Date;
+  timeZone?: string | null;
 }): WeekLoad[] {
   const firstWeek = getUtcWeekStart(from);
   const lastWeek = getUtcWeekStart(to);
-  const todayStart = startOfUtcDay(today);
+  const todayStart = activityDayStart(today, timeZone);
 
   const weeks = new Map<string, WeekLoad>();
   for (
@@ -96,12 +104,13 @@ export function buildWeeklyLoads({
   }
 
   for (const session of sessions) {
-    const week = weekOf(session.startDate);
+    const sessionDay = activityDayStart(session.startDate, timeZone);
+    const week = weekOf(sessionDay);
     if (!week || session.load === null) continue;
     week.planned += session.load;
-    if (!session.done && session.startDate >= todayStart) {
+    if (!session.done && sessionDay >= todayStart) {
       week.estimated += session.load;
-      addDailyLoad(session.startDate, session.load);
+      addDailyLoad(sessionDay, session.load);
     }
   }
 
@@ -130,7 +139,8 @@ export interface DayLoad {
 /**
  * The same model day by day, for the days from `from` to `to`. It starts at
  * `warmupFrom` like the weekly summary does, so the form at the end of a
- * week matches its summary.
+ * week matches its summary. Sessions are bucketed under the athlete's local
+ * day, like the weekly summary; a null `timeZone` falls back to UTC.
  */
 export function buildDailyLoads({
   warmupFrom,
@@ -139,6 +149,7 @@ export function buildDailyLoads({
   entries,
   sessions,
   today,
+  timeZone,
 }: {
   warmupFrom: Date;
   from: Date;
@@ -146,8 +157,9 @@ export function buildDailyLoads({
   entries: LoadEntry[];
   sessions: PlannedSessionLoad[];
   today: Date;
+  timeZone?: string | null;
 }): DayLoad[] {
-  const todayStart = startOfUtcDay(today);
+  const todayStart = activityDayStart(today, timeZone);
   const dailyLoad = new Map<string, number>();
   const add = (date: Date, load: number) => {
     const key = toUtcDateKey(date);
@@ -155,12 +167,9 @@ export function buildDailyLoads({
   };
   for (const entry of entries) add(entry.date, entry.value);
   for (const session of sessions) {
-    if (
-      session.load !== null &&
-      !session.done &&
-      session.startDate >= todayStart
-    ) {
-      add(session.startDate, session.load);
+    const sessionDay = activityDayStart(session.startDate, timeZone);
+    if (session.load !== null && !session.done && sessionDay >= todayStart) {
+      add(sessionDay, session.load);
     }
   }
 

@@ -180,6 +180,11 @@ export function ContentEn() {
         </Link>
         .
       </p>
+      <p>
+        Coming from Nolio or Final Surge? What exports from them, and what does
+        not: <Link href="/switch/nolio">leaving Nolio</Link> and{' '}
+        <Link href="/switch/final-surge">leaving Final Surge</Link>.
+      </p>
     </div>
   );
 }

@@ -129,8 +129,9 @@ export function ContentIt() {
       </p>
       <p>
         L'API e il database della versione ospitata girano su OVH, in Francia, e
-        l'app web è servita da Vercel. Un'istanza self-hosted non invia nulla a
-        OpenAthlete, e un test automatico lo verifica a ogni rilascio.
+        l'app web è servita dagli stessi server, dietro Cloudflare. Un'istanza
+        self-hosted non invia nulla a OpenAthlete, e un test automatico lo
+        verifica a ogni rilascio.
       </p>
 
       <h2>Da dove cominciare</h2>

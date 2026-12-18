@@ -39,6 +39,7 @@ import {
   WORKOUT_TARGET_TYPE,
   getCompatibleMetrics,
   getSportConfig,
+  zoneReferenceSchema,
 } from '@openathlete/shared';
 
 import { useWorkoutAthleteId } from './workout-athlete-context';
@@ -98,6 +99,7 @@ const targetFormSchema = z.object({
   targetMax: z.number().nullable().optional(),
   targetValue: z.number().nullable().optional(),
   metricType: z.string().nullable().optional(),
+  zoneReference: zoneReferenceSchema.nullable().optional(),
 });
 
 type TargetFormValues = z.infer<typeof targetFormSchema>;
@@ -238,6 +240,7 @@ export function TargetForm({
           ? toDisplayWeight(initialValues?.targetValue)
           : initialValues?.targetValue || null,
       metricType: initialMetricType,
+      zoneReference: initialValues?.zoneReference ?? null,
     },
   });
 
@@ -308,6 +311,7 @@ export function TargetForm({
       targetMax: showRange ? finalMax : null,
       targetValue: !showRange || isZoneType ? finalValue : null,
       metricType: values.metricType || null,
+      zoneReference: isZoneType ? (values.zoneReference ?? null) : null,
     };
     onSubmit(cleanedValues);
   };
@@ -414,6 +418,7 @@ export function TargetForm({
         {isZoneType ? (
           <RHFZoneSelector
             name="targetValue"
+            referenceName="zoneReference"
             label={m.target_form_single_value()}
             sport={sport}
           />

@@ -122,8 +122,9 @@ export function ContentEn() {
       </p>
       <p>
         The hosted API and database run at OVH in France, and the web app is
-        served by Vercel. A self-hosted instance sends nothing to OpenAthlete,
-        and an automated test checks that on every release.
+        served from the same servers, behind Cloudflare. A self-hosted instance
+        sends nothing to OpenAthlete, and an automated test checks that on every
+        release.
       </p>
 
       <h2>Where to start</h2>

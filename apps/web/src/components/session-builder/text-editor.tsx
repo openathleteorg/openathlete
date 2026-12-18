@@ -7,7 +7,7 @@ import type { CreateWorkoutStepDto } from '@openathlete/shared';
 import { serializeWorkoutText } from '@openathlete/shared';
 
 import { issueMessage } from './issue-message';
-import { parseLines } from './line-parse';
+import { keepHiddenTargets, parseLines } from './line-parse';
 import type { BuilderEnv } from './use-builder-env';
 
 interface TextEditorProps {
@@ -35,7 +35,14 @@ export function TextEditor({ steps, env, onChange }: TextEditorProps) {
   );
   const area = useRef<HTMLTextAreaElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
-  const result = useMemo(() => parseLines(text, env), [text, env]);
+  const [initialSteps] = useState(steps);
+  const result = useMemo(() => {
+    const parsed = parseLines(text, env);
+    return {
+      ...parsed,
+      steps: keepHiddenTargets(initialSteps, parsed.steps, env),
+    };
+  }, [text, env, initialSteps]);
   const errors = result.issues.filter((issue) => issue.severity === 'error');
   const lineCount = text.split('\n').length;
   const errorLines = new Set(errors.map((issue) => issue.line));

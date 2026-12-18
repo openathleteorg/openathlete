@@ -46,7 +46,7 @@ const KIND_OF_TYPE = Object.fromEntries(
 const PERCENT_METRICS = {
   VMA: WORKOUT_TARGET_TYPE.PACE,
   PACE_THRESHOLD: WORKOUT_TARGET_TYPE.PACE,
-  CRITICAL_POWER_RUNNING: WORKOUT_TARGET_TYPE.PACE,
+  CRITICAL_POWER_RUNNING: WORKOUT_TARGET_TYPE.POWER,
   HR_MAX: WORKOUT_TARGET_TYPE.HEARTRATE,
   HR_THRESHOLD: WORKOUT_TARGET_TYPE.HEARTRATE,
   HR_RESERVE: WORKOUT_TARGET_TYPE.HEARTRATE,
@@ -151,7 +151,7 @@ const makeTargetSchema = (mode: Mode) =>
       metric: z
         .enum(PERCENT_METRIC_NAMES)
         .describe(
-          'VMA, PACE_THRESHOLD (threshold pace) and CRITICAL_POWER_RUNNING give a pace, HR_MAX, HR_THRESHOLD (lactate threshold heart rate) and HR_RESERVE a heart rate, FTP_* and CRITICAL_POWER_CYCLING a power',
+          'VMA and PACE_THRESHOLD (threshold pace) give a pace, HR_MAX, HR_THRESHOLD (lactate threshold heart rate) and HR_RESERVE a heart rate, FTP_* and CRITICAL_POWER_* a power',
         ),
       ...range('% of the metric, e.g. 85', () => z.number().min(1).max(200)),
     }),

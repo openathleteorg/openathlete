@@ -6,11 +6,9 @@ import { purchaseChannel } from '@/utils/capacitor';
 import { coachPlanOf } from '@/utils/coach-plans';
 import { SettingsSection } from '@/views/dashboard/settings-view/settings-section';
 
-import { CoachTrialButton } from './coach-trial';
-
 /**
- * The Coach plans on the subscription page: the trial (to start, or
- * running), then Coach and Coach Pro. On the web only, and only where
+ * The Coach plans on the subscription page: the earlier trial while it
+ * runs, then Coach and Coach Pro. On the web only, and only where
  * coaching is limited: an instance that sells nothing shows none of it,
  * nor does someone whose earlier subscription already covers them.
  */
@@ -49,7 +47,6 @@ export function CoachPlansSection({
           })}
         </p>
       )}
-      <CoachTrialButton source={analyticsSource} />
       <CoachOffer
         analyticsSource={analyticsSource}
         untitled

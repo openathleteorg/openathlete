@@ -1,9 +1,9 @@
-import { Job, UnrecoverableError } from 'bullmq';
+import { Job } from 'bullmq';
 
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger, Optional, forwardRef } from '@nestjs/common';
 
-import { MetricType, SportType } from '@openathlete/database';
+import { SportType } from '@openathlete/database';
 import {
   AiErrorCode,
   AiTask,
@@ -23,6 +23,7 @@ import {
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { reportJobFailure } from 'src/modules/analytics/job-failure';
 import {
+  PLANNED_LOAD_METRICS,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
 } from 'src/modules/core/helpers/training-load';
@@ -117,15 +118,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
             include: {
               user: { select: { gender: true } },
               metrics: {
-                where: {
-                  type: {
-                    in: [
-                      MetricType.HR_MAX,
-                      MetricType.HR_REST,
-                      MetricType.HR_THRESHOLD,
-                    ],
-                  },
-                },
+                where: { type: { in: [...PLANNED_LOAD_METRICS] } },
                 orderBy: { date: 'desc' },
                 distinct: ['type'],
               },
@@ -135,8 +128,19 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
         },
       });
 
+      // Deleted since the save that queued this job: a retry would not find
+      // it either, and there is nobody left to tell that it failed
       if (!event?.training || !event.athlete) {
-        throw new Error(`Event ${eventId} or training data not found`);
+        this.logger.log(
+          `Event ${eventId} is gone: no training load to estimate`,
+        );
+        return {
+          success: true,
+          eventId,
+          eventTrainingId,
+          trimp: null,
+          method: null,
+        };
       }
 
       const profile = getHeartRateProfile(
@@ -177,6 +181,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
           athlete: event.athlete,
         },
         athleteId,
+        job.attemptsMade + 1 >= (job.opts?.attempts ?? 1),
       );
       if (aiEstimate != null) {
         await this.saveAndNotify(
@@ -280,6 +285,7 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
   private async estimateWithAi(
     event: EventForAiFallback,
     athleteId: number,
+    lastAttempt: boolean,
   ): Promise<number | null> {
     const model = await this.aiModelResolver.tryResolveForAthlete(
       AiTask.TRAINING_LOAD_ESTIMATION,
@@ -351,12 +357,19 @@ export class TrainingLoadEstimationProcessor extends WorkerHost {
         );
         return null;
       }
-      if (!isRetryableAiError(error)) {
-        throw new UnrecoverableError(
-          error instanceof Error ? error.message : String(error),
-        );
+      if (isRetryableAiError(error) && !lastAttempt) throw error;
+      // A provider down or refusing must not leave the session without a
+      // load: the duration and RPE estimate stands in. Only the instance's
+      // keys are ours to fix, so only they are reported
+      if (model.source !== 'own_key') {
+        this.analytics?.captureException(error, {
+          ai_task: AiTask.TRAINING_LOAD_ESTIMATION,
+        });
       }
-      throw error;
+      this.logger.warn(
+        `Training load of a session of athlete ${athleteId} estimated without AI: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
     }
   }
 }

@@ -225,6 +225,12 @@ export function ContentFr() {
         .
       </p>
       <p>
+        Vous venez de Nolio ou de Final Surge&nbsp;? Ce qui s'en exporte, et ce
+        qui ne s'en exporte pas&nbsp;:{' '}
+        <Link href="/fr/switch/nolio">quitter Nolio</Link> et{' '}
+        <Link href="/fr/switch/final-surge">quitter Final Surge</Link>.
+      </p>
+      <p>
         Pour essayer OpenAthlete, la <Link href="/fr/pricing">page tarifs</Link>{' '}
         détaille ce qui est gratuit et ce qu'ajoute Supporter.
       </p>

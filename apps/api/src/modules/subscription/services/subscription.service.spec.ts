@@ -64,6 +64,7 @@ function setup({
       upsert: jest.fn(({ create }) => Promise.resolve(create)),
     },
     coachAthlete: { count: jest.fn().mockResolvedValue(coachedAthletes) },
+    clubSubscription: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const stripe = {
     billingEnabled,

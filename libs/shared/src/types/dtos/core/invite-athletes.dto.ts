@@ -6,6 +6,20 @@ export const MAX_BULK_INVITATIONS = 50;
 /** Longest address accepted (RFC 5321) */
 const MAX_EMAIL_LENGTH = 254;
 
+/** A coach can send an open invitation again this long after its last email */
+export const INVITATION_RESEND_EVERY_DAYS = 3;
+export const INVITATION_RESENT_RECENTLY = 'INVITATION_RESENT_RECENTLY';
+
+/** When the coach can send an open invitation again; in the past: now */
+export const invitationResendableAt = (invitation: {
+  createdAt: string | Date;
+  remindedAt?: string | Date | null;
+}) =>
+  new Date(
+    new Date(invitation.remindedAt ?? invitation.createdAt).getTime() +
+      INVITATION_RESEND_EVERY_DAYS * 24 * 3_600_000,
+  );
+
 /** What became of one address of a bulk invitation */
 export const INVITE_ATHLETE_RESULT = {
   /** The email went out */
@@ -83,6 +97,12 @@ export function parseEmailList(text: string): ParsedEmailList {
   const seen = new Set<string>();
 
   for (const raw of text.split(/[\s,;]+/)) {
+    // Too long to be an address: never hand it to the trimming patterns,
+    // which take quadratic time on a long run of quotes
+    if (raw.length > MAX_EMAIL_LENGTH + 16) {
+      if (raw.includes('@')) invalid.push(`${raw.slice(0, 40)}…`);
+      continue;
+    }
     const cell = raw.replace(/^["'(<]+|["')>]+$/g, '').replace(/^mailto:/i, '');
     if (!cell.includes('@')) continue;
     const email = normalizeEmail(cell);

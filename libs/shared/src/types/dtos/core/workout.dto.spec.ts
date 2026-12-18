@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { knownMetricType } from '../../../utils/workout.utils';
-import { METRIC_TYPE, WORKOUT_TARGET_TYPE } from '../../misc';
-import { createWorkoutStepTargetSchema } from './workout.dto';
+import {
+  METRIC_TYPE,
+  TRAINING_ZONE_TYPE,
+  WORKOUT_TARGET_TYPE,
+} from '../../misc';
+import {
+  createWorkoutStepTargetSchema,
+  zoneReferenceSchema,
+} from './workout.dto';
 
 describe('createWorkoutStepTargetSchema', () => {
   // An AI model answered a zone target with the metric "HEARTRATE", which is
@@ -37,5 +44,27 @@ describe('knownMetricType', () => {
     expect(knownMetricType('')).toBeNull();
     expect(knownMetricType(null)).toBeNull();
     expect(knownMetricType(undefined)).toBeNull();
+  });
+});
+
+describe('zoneReferenceSchema', () => {
+  it('accepts a zone type and a name', () => {
+    const parsed = createWorkoutStepTargetSchema.safeParse({
+      targetType: WORKOUT_TARGET_TYPE.ZONE,
+      targetValue: 12,
+      zoneReference: { type: TRAINING_ZONE_TYPE.HEARTRATE, name: 'Endurance' },
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it('refuses an unknown zone type or an empty name', () => {
+    for (const reference of [
+      { type: 'CADENCE', name: 'Endurance' },
+      { type: TRAINING_ZONE_TYPE.POWER, name: '  ' },
+      { type: TRAINING_ZONE_TYPE.POWER },
+    ]) {
+      expect(zoneReferenceSchema.safeParse(reference).success).toBe(false);
+    }
   });
 });

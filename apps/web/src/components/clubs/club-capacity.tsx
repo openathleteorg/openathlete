@@ -2,9 +2,15 @@ import { m } from '@/paraglide/messages';
 import { purchaseChannel } from '@/utils/capacitor';
 import { clubPlanPrice } from '@/utils/club-plan';
 
-import { ClubDetailDto, OFFERS, Offer } from '@openathlete/shared';
+import {
+  ClubDetailDto,
+  OFFERS,
+  Offer,
+  nextOrganisationTier,
+} from '@openathlete/shared';
 
 import { ClubPlanBuy } from './club-plan';
+import { OrganisationOffer } from './organisation-plan';
 
 type Capacity = NonNullable<ClubDetailDto['capacity']>;
 
@@ -48,8 +54,14 @@ export function ClubLimitPanel({
   clubName: string;
   billing: ClubDetailDto['billing'];
 }) {
-  const sells = purchaseChannel() === 'stripe' && capacity.plan === 'free';
+  const web = purchaseChannel() === 'stripe';
+  const sells = web && capacity.plan === 'free';
   const club = OFFERS[Offer.CLUB];
+  // Beyond its tier, an Organisation is offered the next one, or a quote
+  const next =
+    capacity.plan === 'organisation' && capacity.maxAthletes !== null
+      ? nextOrganisationTier(capacity.maxAthletes)
+      : null;
 
   return (
     <div
@@ -64,7 +76,16 @@ export function ClubLimitPanel({
               athletes: capacity.maxAthletes,
               staff: capacity.maxStaff,
             })
-          : m.club_limit_toast()}
+          : capacity.plan === 'organisation' &&
+              capacity.maxAthletes !== null &&
+              web
+            ? next
+              ? m.organisation_full({
+                  athletes: capacity.maxAthletes,
+                  next: next.maxAthletes,
+                })
+              : m.organisation_full_quote({ athletes: capacity.maxAthletes })
+            : m.club_limit_toast()}
       </p>
       {sells && club.maxClubAthletes !== null && (
         <>
@@ -77,6 +98,18 @@ export function ClubLimitPanel({
           <ClubPlanBuy clubId={clubId} clubName={clubName} billing={billing} />
         </>
       )}
+      {/* The Club plan and Organisation, beyond the limits of each */}
+      {web &&
+        billing &&
+        (capacity.plan !== 'free' || billing.organisationPurchasable) && (
+          <OrganisationOffer
+            clubId={clubId}
+            clubName={clubName}
+            capacity={capacity}
+            billing={billing}
+            upgradeOnly
+          />
+        )}
     </div>
   );
 }

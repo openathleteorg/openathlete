@@ -13,6 +13,11 @@ export function ContentIt() {
         cosa misura bene e dove ti può ingannare.
       </p>
 
+      <p>
+        Per la versione breve con le FAQ, vedi la scheda{' '}
+        <Link href="/learn/trimp">TRIMP del glossario</Link>.
+      </p>
+
       <h2>La formula</h2>
       <p>
         Il TRIMP di Banister moltiplica la durata della seduta per la quota di

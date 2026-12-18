@@ -35,3 +35,25 @@ export function greeting(language: EmailLanguage, name?: string) {
       return name ? `Hoi ${name},` : 'Hoi,';
   }
 }
+
+/** The signature of an email the instance's team sends, not a person */
+export function teamSignature(language: EmailLanguage, instance: string) {
+  switch (language) {
+    case 'FR':
+      return `L’équipe ${instance}`;
+    case 'EN':
+      return `The ${instance} team`;
+    case 'IT':
+      return `Il team di ${instance}`;
+    case 'ES':
+      return `El equipo de ${instance}`;
+    case 'PT_BR':
+      return `Equipe ${instance}`;
+    case 'DE':
+      return `Das ${instance}-Team`;
+    case 'PL':
+      return `Zespół ${instance}`;
+    case 'NL':
+      return `Het ${instance}-team`;
+  }
+}

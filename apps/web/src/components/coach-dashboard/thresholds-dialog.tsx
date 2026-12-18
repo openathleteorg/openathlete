@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
@@ -38,6 +39,8 @@ import {
   metricFromDisplay,
   metricToDisplay,
 } from '@openathlete/shared';
+
+import { AutoAlertsPanel } from './auto-alerts-panel';
 
 /** Sleep is stored in hours; the coach types hours too */
 const parse = (value: string) => {
@@ -142,105 +145,123 @@ export function ThresholdsDialog({
             {m.coach_thresholds_description()}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-          {!!thresholds?.length && (
-            <ul className="divide-y rounded-xl border" data-thresholds-list>
-              {thresholds.map((threshold) => (
-                <li
-                  key={threshold.metricThresholdId}
-                  className="flex min-h-11 items-center justify-between gap-2 px-3 py-1.5 text-sm"
-                >
-                  <span className="min-w-0 truncate">
-                    <span className="font-medium">
-                      {names.get(threshold.athleteId) ?? '–'}
-                    </span>
-                    {' · '}
-                    {label(threshold.metricType)}{' '}
-                    <span className="text-muted-foreground tabular-nums">
-                      {formatBound(threshold.metricType, threshold.min)} ↔{' '}
-                      {formatBound(threshold.metricType, threshold.max)}
-                    </span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="max-md:w-11"
-                    aria-label={m.delete_()}
-                    disabled={deleteThreshold.isPending}
-                    onClick={() =>
-                      deleteThreshold.mutate(threshold.metricThresholdId)
-                    }
-                  >
-                    <X className="size-4" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {/* Thresholds already set keep notifying; adding is a coach tool */}
-          <FeatureGate
-            feature={Feature.COACH_THRESHOLDS}
-            place="coach_thresholds"
+        <Tabs defaultValue="auto" className="min-h-0 gap-3">
+          <TabsList className="w-full">
+            <TabsTrigger value="auto">
+              {m.coach_thresholds_tab_auto()}
+            </TabsTrigger>
+            <TabsTrigger value="fixed">
+              {m.coach_thresholds_tab_fixed()}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="auto" className="min-h-0 overflow-y-auto">
+            <AutoAlertsPanel />
+          </TabsContent>
+          <TabsContent
+            value="fixed"
+            className="flex min-h-0 flex-col gap-4 overflow-y-auto"
           >
-            <div className="space-y-3 rounded-xl border p-3">
-              <p className="text-sm font-medium">{m.coach_thresholds_add()}</p>
-              <div className="grid gap-2">
-                <Label>{m.coach_thresholds_metric()}</Label>
-                <Select value={metricType} onValueChange={setMetricType}>
-                  <SelectTrigger aria-label={m.coach_thresholds_metric()}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DASHBOARD_METRIC_TYPES.map((type) => (
-                      <SelectItem key={type} value={type}>
-                        {label(type)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+            {!!thresholds?.length && (
+              <ul className="divide-y rounded-xl border" data-thresholds-list>
+                {thresholds.map((threshold) => (
+                  <li
+                    key={threshold.metricThresholdId}
+                    className="flex min-h-11 items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                  >
+                    <span className="min-w-0 truncate">
+                      <span className="font-medium">
+                        {names.get(threshold.athleteId) ?? '–'}
+                      </span>
+                      {' · '}
+                      {label(threshold.metricType)}{' '}
+                      <span className="text-muted-foreground tabular-nums">
+                        {formatBound(threshold.metricType, threshold.min)} ↔{' '}
+                        {formatBound(threshold.metricType, threshold.max)}
+                      </span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="max-md:w-11"
+                      aria-label={m.delete_()}
+                      disabled={deleteThreshold.isPending}
+                      onClick={() =>
+                        deleteThreshold.mutate(threshold.metricThresholdId)
+                      }
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {/* Thresholds already set keep notifying; adding is a coach tool */}
+            <FeatureGate
+              feature={Feature.COACH_THRESHOLDS}
+              place="coach_thresholds"
+            >
+              <div className="space-y-3 rounded-xl border p-3">
+                <p className="text-sm font-medium">
+                  {m.coach_thresholds_add()}
+                </p>
                 <div className="grid gap-2">
-                  <Label htmlFor="threshold-min">
-                    {m.coach_thresholds_min()} {unit && `(${unit})`}
-                  </Label>
-                  <Input
-                    id="threshold-min"
-                    inputMode="decimal"
-                    value={min}
-                    onChange={(event) => setMin(event.target.value)}
-                  />
+                  <Label>{m.coach_thresholds_metric()}</Label>
+                  <Select value={metricType} onValueChange={setMetricType}>
+                    <SelectTrigger aria-label={m.coach_thresholds_metric()}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DASHBOARD_METRIC_TYPES.map((type) => (
+                        <SelectItem key={type} value={type}>
+                          {label(type)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="threshold-max">
-                    {m.coach_thresholds_max()} {unit && `(${unit})`}
-                  </Label>
-                  <Input
-                    id="threshold-max"
-                    inputMode="decimal"
-                    value={max}
-                    onChange={(event) => setMax(event.target.value)}
-                  />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-2">
+                    <Label htmlFor="threshold-min">
+                      {m.coach_thresholds_min()} {unit && `(${unit})`}
+                    </Label>
+                    <Input
+                      id="threshold-min"
+                      inputMode="decimal"
+                      value={min}
+                      onChange={(event) => setMin(event.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="threshold-max">
+                      {m.coach_thresholds_max()} {unit && `(${unit})`}
+                    </Label>
+                    <Input
+                      id="threshold-max"
+                      inputMode="decimal"
+                      value={max}
+                      onChange={(event) => setMax(event.target.value)}
+                    />
+                  </div>
+                </div>
+                <AthletePicker
+                  athletes={athletes}
+                  selected={selected}
+                  onChange={setSelected}
+                />
+                <div className="flex justify-end">
+                  <Button
+                    onClick={save}
+                    disabled={invalid || setThresholds.isPending}
+                    isLoading={setThresholds.isPending}
+                  >
+                    {m.coach_thresholds_save({ count: selected.size })}
+                  </Button>
                 </div>
               </div>
-              <AthletePicker
-                athletes={athletes}
-                selected={selected}
-                onChange={setSelected}
-              />
-              <div className="flex justify-end">
-                <Button
-                  onClick={save}
-                  disabled={invalid || setThresholds.isPending}
-                  isLoading={setThresholds.isPending}
-                >
-                  {m.coach_thresholds_save({ count: selected.size })}
-                </Button>
-              </div>
-            </div>
-          </FeatureGate>
-        </div>
+            </FeatureGate>
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

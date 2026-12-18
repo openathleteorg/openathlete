@@ -1,4 +1,10 @@
-import { ClubRole, ConnectorProvider, TokenType } from '@openathlete/database';
+import {
+  ClubRole,
+  ConnectorProvider,
+  MigrationSource,
+  MigrationStatus,
+  TokenType,
+} from '@openathlete/database';
 
 import { passwordResetUrl } from 'src/modules/auth/helpers/password-reset-url';
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
@@ -16,7 +22,9 @@ export const USAGE = `Usage: openathlete <command>
   sync-resend-contacts        Add the people who agreed to receive news to the
                               Resend segment (safe to run again)
   garmin-backfill             Ask Garmin to resend the last 30 days of activities
-                              of every connected account (the worker imports them)
+                              of every connected account, with their nights and
+                              daily health when metrics import is on (the worker
+                              imports them)
   campaign-preview <email>    What this account sees of the support campaign
                               today (banner, letter in the app and by email),
                               and why not when it sees nothing
@@ -32,7 +40,19 @@ export const USAGE = `Usage: openathlete <command>
   migration-code <email> --yes
                               Make a personal code for a coach who comes from
                               another platform: half price for the first year of
-                              Coach or Coach Pro, once, by this account only`;
+                              Coach or Coach Pro, once, by this account only
+  migration-analyze <id>... [--import] [--source <SOURCE>] [--to-owner] --yes
+                              Read these imports' kept files again, once the
+                              importer reads more (the worker does it). With
+                              --import, an import that reads becomes imported
+                              again at once: for imports the athlete already
+                              confirmed, what was missing comes over. With
+                              --source (TRAININGPEAKS, GARMIN, STRAVA, FILES…),
+                              read them as that platform's export. With
+                              --to-owner, a library import goes to its
+                              uploader's own calendar instead. An import
+                              the user handed to the team is released to them,
+                              and they get an email once it is ready`;
 
 export interface CliDeps {
   prisma: PrismaService;
@@ -42,6 +62,11 @@ export interface CliDeps {
   appUrl: string;
   /** What an account sees of the support campaign, line by line */
   campaignPreview: (userId: number) => Promise<string[]>;
+  /** Queues the analysis of these imports on the worker */
+  queueMigrationAnalyses: (
+    migrationImportIds: number[],
+    thenImport: boolean,
+  ) => Promise<void>;
   /** Queues the historical import of these provider accounts */
   queueFullImports: (providerAccountIds: number[]) => Promise<void>;
   /** The whole standard input */
@@ -57,7 +82,7 @@ export interface CliDeps {
 }
 
 /** Options followed by a value, which is then not a positional argument */
-const VALUE_OPTIONS = ['--until', '--club'];
+const VALUE_OPTIONS = ['--until', '--club', '--source'];
 
 /** The last instant of a YYYY-MM-DD day (UTC); undefined when it is not one */
 function endOfDay(day: string | undefined): Date | undefined {
@@ -65,6 +90,13 @@ function endOfDay(day: string | undefined): Date | undefined {
   const date = new Date(`${day}T23:59:59.999Z`);
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
+
+/** A job of the worker holds these imports: a second one would race it */
+const BUSY: MigrationStatus[] = [
+  MigrationStatus.PENDING,
+  MigrationStatus.ANALYZING,
+  MigrationStatus.IMPORTING,
+];
 
 /** How often delete-users reports its progress */
 const PROGRESS_EVERY = 500;
@@ -140,6 +172,8 @@ export async function runCommand(
   switch (command) {
     case 'list-users': {
       const users = await deps.prisma.user.findMany({
+        // A coach's demo athlete is no one's account
+        where: { demoOwnerId: null },
         select: {
           userId: true,
           email: true,
@@ -297,6 +331,90 @@ export async function runCommand(
       out(`Code for ${user.email}: ${code}`);
       out(
         'To type on the Stripe payment page of Coach or Coach Pro (yearly or monthly), from this account.',
+      );
+      return 0;
+    }
+
+    case 'migration-analyze': {
+      const ids = positional.map(Number);
+      if (
+        ids.length === 0 ||
+        ids.some((id) => !Number.isInteger(id) || id <= 0)
+      ) {
+        out(USAGE);
+        return 1;
+      }
+      const rows = await deps.prisma.migrationImport.findMany({
+        where: { migrationImportId: { in: ids } },
+        select: {
+          migrationImportId: true,
+          source: true,
+          status: true,
+          files: true,
+          credentials: true,
+          athleteId: true,
+          user: { select: { athlete: { select: { athleteId: true } } } },
+        },
+      });
+      const toOwner = rest.includes('--to-owner');
+      const thenImport = rest.includes('--import');
+      const source = option('--source');
+      if (
+        source !== undefined &&
+        !(Object.values(MigrationSource) as string[]).includes(source)
+      ) {
+        out(
+          `Unknown source ${source}: ${Object.values(MigrationSource).join(', ')}`,
+        );
+        return 1;
+      }
+      const ready: number[] = [];
+      for (const id of ids) {
+        const row = rows.find((r) => r.migrationImportId === id);
+        const kept =
+          (Array.isArray(row?.files) && row.files.length > 0) ||
+          Boolean(row?.credentials);
+        const why = !row
+          ? 'no such import'
+          : BUSY.includes(row.status)
+            ? `${row.status.toLowerCase()} now`
+            : row.status === MigrationStatus.UNDONE
+              ? 'undone by its owner'
+              : !kept
+                ? 'its files are deleted'
+                : toOwner && !row.athleteId && !row.user?.athlete
+                  ? 'its uploader has no calendar'
+                  : null;
+        out(
+          `${id}\t${row?.source ?? '-'}\t${row?.status ?? '-'}\t${why ? `skipped: ${why}` : 'ok'}`,
+        );
+        if (!why) ready.push(id);
+      }
+      if (ready.length === 0) return 1;
+      if (!rest.includes('--yes')) {
+        out(
+          `This analyses ${ready.length} import${ready.length === 1 ? '' : 's'} again${thenImport ? ' and imports what they read, without asking their owners' : ': their owners confirm them in the app'}. Add --yes to confirm.`,
+        );
+        return 1;
+      }
+      if (source) {
+        await deps.prisma.migrationImport.updateMany({
+          where: { migrationImportId: { in: ready } },
+          data: { source: source as MigrationSource },
+        });
+      }
+      if (toOwner) {
+        for (const row of rows) {
+          if (!ready.includes(row.migrationImportId) || row.athleteId) continue;
+          await deps.prisma.migrationImport.update({
+            where: { migrationImportId: row.migrationImportId },
+            data: { athleteId: row.user?.athlete?.athleteId },
+          });
+        }
+      }
+      await deps.queueMigrationAnalyses(ready, thenImport);
+      out(
+        `Queued ${ready.length} analys${ready.length === 1 ? 'is' : 'es'}${thenImport ? ', then the import' : ''}: follow them with migration_import.status`,
       );
       return 0;
     }

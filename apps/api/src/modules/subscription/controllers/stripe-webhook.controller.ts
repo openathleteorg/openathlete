@@ -16,6 +16,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
+import { SubscriptionStatus } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   BillingInterval,
@@ -24,7 +25,11 @@ import {
   TERMS_OF_SALE_VERSION,
 } from '@openathlete/shared';
 
-import { SendEmailEvent } from 'src/events';
+import {
+  CheckoutRecoverableEvent,
+  PaymentFailedEvent,
+  SendEmailEvent,
+} from 'src/events';
 import {
   AnalyticsService,
   stableUuid,
@@ -33,8 +38,10 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ClubPlanService } from '../services/club-plan.service';
 import {
+  CLUB_KINDS,
   CLUB_PLAN_KIND,
   ONCE_PAYMENT_KIND,
+  ORGANISATION_KIND,
   StripeService,
 } from '../services/stripe.service';
 import {
@@ -76,7 +83,8 @@ export class StripeWebhookController {
       '- `checkout.session.completed` in payment mode, and `checkout.session.async_payment_succeeded`: a one-time Supporter payment, once paid, adds its months to the user. Each session counts once.\n' +
       '- `checkout.session.async_payment_failed`: reports the bank debit of a one-time payment that did not settle.\n' +
       '- `charge.refunded`: a one-time payment refunded in full loses its months; a partial refund changes nothing.\n' +
-      '- `checkout.session.expired`: a payment page left unpaid, reported for the funnels (`checkout_abandoned`).\n' +
+      '- `checkout.session.expired`: a payment page left unpaid, reported for the funnels (`checkout_abandoned`); its recovery link is emailed once a month at most, to users who asked for news only.\n' +
+      '- `invoice.payment_failed`: a renewal that could not be charged is reported, and the user is emailed once per invoice to update their card.\n' +
       '- `invoice.paid`: Logs payment confirmation.\n' +
       "- The same events for a club's Club plan (session and subscription marked `club_plan`) save the plan of the club, not a subscription of the member who paid.\n\n" +
       '**Security:** The endpoint verifies the Stripe signature header to ensure requests are authentic. Invalid signatures are rejected and logged. The endpoint returns 200 OK to acknowledge receipt, even if the event type is unhandled, to prevent Stripe from retrying the webhook.',
@@ -156,6 +164,7 @@ export class StripeWebhookController {
         case 'checkout.session.expired': {
           const session = event.data.object as Stripe.Checkout.Session;
           this.reportAbandonedCheckout(session, event.id);
+          this.offerRecovery(session);
           break;
         }
 
@@ -194,7 +203,7 @@ export class StripeWebhookController {
 
         case 'invoice.payment_failed': {
           const invoice = event.data.object as Stripe.Invoice;
-          await this.reportForCustomer(
+          const subscription = await this.reportForCustomer(
             invoice.customer,
             'subscription_payment_failed',
             event.id,
@@ -204,6 +213,20 @@ export class StripeWebhookController {
               currency: invoice.currency,
             },
           );
+          // A first invoice fails on the payment page, in front of the
+          // customer; a renewal fails unseen, so they are told by email
+          if (
+            subscription &&
+            invoice.billing_reason !== 'subscription_create'
+          ) {
+            this.eventEmitter.emit(
+              PaymentFailedEvent.SLUG,
+              new PaymentFailedEvent({
+                userId: subscription.userId,
+                invoiceId: invoice.id,
+              }),
+            );
+          }
           break;
         }
 
@@ -235,7 +258,7 @@ export class StripeWebhookController {
     eventCreated: number,
   ) {
     // Paid by a club, for the club: never a subscription of who paid
-    if (session.metadata?.kind === CLUB_PLAN_KIND) {
+    if (CLUB_KINDS.includes(session.metadata?.kind ?? '')) {
       await this.clubPlans.checkoutCompleted(session, eventId, eventCreated);
       return;
     }
@@ -351,8 +374,12 @@ export class StripeWebhookController {
       },
     );
 
-    // The trial did its job: the coach it let in now pays for the plan
-    if (coachTrialConverted(saved)) {
+    // The trial did its job: the coach it let in now pays for the plan.
+    // Days without a charge are no payment yet: see the first charge
+    if (
+      coachTrialConverted(saved) &&
+      saved.status !== SubscriptionStatus.trialing
+    ) {
       this.analytics?.send(
         numericUserId,
         'coach_trial_converted',
@@ -384,6 +411,11 @@ export class StripeWebhookController {
               OFFERS[OFFER_OF_PLAN[saved.plan]].maxCoachedAthletes ?? undefined,
             // A one-time payment has an end, and nothing to cancel
             ends_at: once ? saved.currentPeriodEnd?.toISOString() : undefined,
+            // Days without a charge: the day of the first one
+            first_charge_at:
+              saved.status === SubscriptionStatus.trialing
+                ? saved.trialEnd?.toISOString()
+                : undefined,
           },
         }),
       );
@@ -403,17 +435,37 @@ export class StripeWebhookController {
     const userId = Number(metadata.user_id);
     if (!Number.isInteger(userId) || userId <= 0) return;
     const club = metadata.kind === CLUB_PLAN_KIND;
+    const organisation = metadata.kind === ORGANISATION_KIND;
     this.analytics?.send(
       userId,
       'checkout_abandoned',
       {
-        offer: club ? 'CLUB' : (metadata.offer ?? null),
+        offer: club
+          ? 'CLUB'
+          : organisation
+            ? 'ORGANISATION'
+            : (metadata.offer ?? null),
         interval: club ? 'year' : (metadata.interval ?? null),
         amount_cents: Number(metadata.amount_cents) || null,
         source: metadata.source ?? null,
         feature: metadata.feature ?? null,
       },
       { uuid: stableUuid(`checkout_abandoned:${eventId}`) },
+    );
+  }
+
+  /**
+   * Hands the link that reopens an unpaid payment page to who writes the
+   * reminder. A reopened page that expires again is left alone.
+   */
+  private offerRecovery(session: Stripe.Checkout.Session) {
+    const recoveryUrl = session.after_expiration?.recovery?.url;
+    const userId = Number(session.metadata?.user_id);
+    if (!recoveryUrl || session.recovered_from) return;
+    if (!Number.isInteger(userId) || userId <= 0) return;
+    this.eventEmitter.emit(
+      CheckoutRecoverableEvent.SLUG,
+      new CheckoutRecoverableEvent({ userId, recoveryUrl }),
     );
   }
 
@@ -490,6 +542,7 @@ export class StripeWebhookController {
           cancelAtPeriodEnd: true,
           amountCents: true,
           billingInterval: true,
+          status: true,
         },
       });
       const updated =
@@ -508,6 +561,19 @@ export class StripeWebhookController {
             : 'subscription_cancel_reverted',
           billingEventProperties(updated),
           { uuid: stableUuid(eventId) },
+        );
+      }
+      // The first charge after the days without one: the coach stays
+      if (
+        previous?.status === SubscriptionStatus.trialing &&
+        updated.status === SubscriptionStatus.active &&
+        coachTrialConverted(updated)
+      ) {
+        this.analytics?.send(
+          updated.userId,
+          'coach_trial_converted',
+          billingEventProperties(updated),
+          { uuid: stableUuid(`coach_trial_converted:${eventId}`) },
         );
       }
       // Tier or interval changes from the portal; the app's own are sent
@@ -553,8 +619,10 @@ export class StripeWebhookController {
         await this.subscriptionService.updateSubscriptionFromWebhook(
           subscription,
         );
-      // Heard of late, after a one-time payment took over: nothing ended
+      // Heard of late, after a one-time payment or a new subscription took
+      // over: nothing ended
       if (this.subscriptionService.isRunningOncePayment(ended)) return;
+      if (ended.stripeSubscriptionId !== subscription.id) return;
       this.analytics?.send(
         ended.userId,
         'subscription_canceled',
@@ -594,7 +662,7 @@ export class StripeWebhookController {
   ) {
     const stripeCustomerId =
       typeof customer === 'string' ? customer : customer?.id;
-    if (!stripeCustomerId) return;
+    if (!stripeCustomerId) return null;
     const subscription = await this.prisma.subscription.findUnique({
       where: { stripeCustomerId },
     });
@@ -606,5 +674,6 @@ export class StripeWebhookController {
         { uuid: stableUuid(eventId) },
       );
     }
+    return subscription;
   }
 }

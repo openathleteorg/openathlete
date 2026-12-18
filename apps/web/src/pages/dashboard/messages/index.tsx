@@ -43,7 +43,7 @@ function formatConversationCount(count: number) {
   return `${count} ${label}`;
 }
 
-export function MessagesPage() {
+function MessagesContent() {
   const posthog = usePostHog();
   const [filter, setFilter] = useState<ThreadFilter>('all');
   const [newThreadDialogOpen, setNewThreadDialogOpen] = useState(false);
@@ -409,6 +409,7 @@ export function MessagesPage() {
                 onClick={handleNewConversation}
                 size="icon"
                 variant="default"
+                aria-label={m.chatbot_new_conversation()}
                 disabled={createMessageThreadMutation.isPending}
               >
                 <Plus className="h-5 w-5" />
@@ -559,5 +560,14 @@ export function MessagesPage() {
         isLoading={createMessageThreadMutation.isPending}
       />
     </div>
+  );
+}
+
+export function MessagesPage() {
+  return (
+    <>
+      <title>{m.messages()}</title>
+      <MessagesContent />
+    </>
   );
 }

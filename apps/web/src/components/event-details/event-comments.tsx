@@ -16,16 +16,28 @@ import { toast } from 'sonner';
 
 import { Event } from '@openathlete/shared';
 
+import { ReplyDraftBar } from '../ai-insight/reply-draft';
+import { useReplyDraft } from '../ai-insight/use-reply-draft';
+
 /**
  * The conversation between the athlete and their coaches about one session
  * or activity. Opening it marks it read; it also shows in Messages.
  */
-export function EventComments({ eventId }: { eventId: Event['eventId'] }) {
+export function EventComments({
+  eventId,
+  draftReply = false,
+}: {
+  eventId: Event['eventId'];
+  /** A coach on an athlete's activity: the AI may draft their reply */
+  draftReply?: boolean;
+}) {
   const { data, isPending } = useEventCommentsQuery(eventId);
   const add = useAddEventCommentMutation(eventId);
   const markRead = useMarkEventCommentsReadMutation(eventId);
   const [draft, setDraft] = useState('');
   const unread = data?.unread ?? 0;
+  const replyDraft = useReplyDraft(eventId, setDraft);
+  const drafting = draftReply && replyDraft.status === 'pending';
 
   useEffect(() => {
     if (unread > 0) markRead.mutate();
@@ -91,22 +103,31 @@ export function EventComments({ eventId }: { eventId: Event['eventId'] }) {
           {m.event_comments_empty()}
         </p>
       )}
+      {draftReply && <ReplyDraftBar flow={replyDraft} />}
       <form onSubmit={send} className="flex items-end gap-2">
-        <Textarea
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            // Ctrl or ⌘ + Enter sends; Enter alone starts a new line
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-              void send();
-            }
-          }}
-          placeholder={m.event_comments_placeholder()}
-          aria-label={m.event_comments_placeholder()}
-          maxLength={5000}
-          rows={2}
-          className="min-h-11 resize-y"
-        />
+        <div
+          className={cn(
+            'min-w-0 flex-1',
+            drafting && 'ai-rotating-brand-border-textarea',
+          )}
+        >
+          <Textarea
+            disabled={drafting}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              // Ctrl or ⌘ + Enter sends; Enter alone starts a new line
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                void send();
+              }
+            }}
+            placeholder={m.event_comments_placeholder()}
+            aria-label={m.event_comments_placeholder()}
+            maxLength={5000}
+            rows={2}
+            className="min-h-11 resize-y"
+          />
+        </div>
         <Button
           type="submit"
           size="icon"

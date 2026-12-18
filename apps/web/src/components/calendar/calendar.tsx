@@ -22,6 +22,7 @@ import {
   CalendarView,
   useCalendarData,
 } from '@/components/calendar/hooks/use-calendar-data';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -31,6 +32,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Loader } from '@/components/ui/loader';
+import { useFeature } from '@/hooks/use-feature';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { type PageAction } from '@/hooks/use-page-actions';
 import { m } from '@/paraglide/messages';
@@ -43,7 +45,9 @@ import { format, isValid, parseISO } from 'date-fns';
 import {
   Activity,
   Award,
+  CalendarPlus,
   ClipboardList,
+  ClipboardType,
   Copy,
   Plus,
   Sparkles,
@@ -63,9 +67,11 @@ import {
   EVENT_TYPE,
   Event,
   EventTemplate,
+  Feature,
 } from '@openathlete/shared';
 
 import { AIGenerateEventDialog } from '../ai-generate-event-dialog/ai-generate-event.dialog';
+import { PlanImportDialog } from '../ai-insight/plan-import-dialog';
 import { AiSetupDialog } from '../ai-settings';
 import { CreateCycleDialog } from '../create-cycle-dialog';
 import {
@@ -99,6 +105,7 @@ import { UnavailableSessionsDialog } from './unavailable-sessions-dialog';
 import { isPlannedEvent } from './utils/compliance';
 import { isUnavailableKind } from './utils/cycle-kind';
 import { parseLinkDropId } from './utils/link-drop';
+import { periodOn } from './utils/period-on';
 import { createRefreshBatcher } from './utils/refresh-batcher';
 import {
   COPY_KEY,
@@ -181,6 +188,9 @@ export function Calendar({
   // Files import into the signed-in athlete's own activities only
   const { data: myAthlete } = useGetMyAthleteQuery();
   const ownCalendar = !athleteId || athleteId === myAthlete?.athleteId;
+  const planImport = useFeature(
+    ownCalendar ? Feature.AI_PLAN_IMPORT : Feature.AI_COACH_PLAN_PASTE,
+  );
   const [droppedFiles, setDroppedFiles] = useState<{
     files: File[];
     at: number;
@@ -437,6 +447,7 @@ export function Calendar({
     useState<Date | null>(null);
   const [aiGenerateEventDialog, setAIGenerateEventDialog] =
     useState<Date | null>(null);
+  const [planImportDialog, setPlanImportDialog] = useState<Date | null>(null);
   const [editEventDialog, setEditEventDialog] = useState<
     Event['eventId'] | null
   >(null);
@@ -488,8 +499,8 @@ export function Calendar({
     onSuccess: () => {
       toast.success(m.event_created_successfully());
     },
-    onError: () => {
-      toast.error(m.failed_to_create_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
   const { registerCalendarHandler } = useSharedDnd() || {};
@@ -587,6 +598,7 @@ export function Calendar({
       },
       createEventFromTemplate: setCreateEventFromTemplateDialog,
       createEventWithAI: setAIGenerateEventDialog,
+      importPlan: setPlanImportDialog,
       openEventDetails,
       eventDetailsOpened,
       editEvent: (eventId) => {
@@ -712,21 +724,27 @@ export function Calendar({
       endDate.setFullYear(day.getFullYear());
 
       if (!altKey) {
-        updateEventMutation.mutate({
-          eventId: event.eventId,
-          body: {
-            startDate,
-            endDate,
+        updateEventMutation.mutate(
+          { eventId: event.eventId, body: { startDate, endDate } },
+          {
+            onError: (error) => {
+              if (!toastMissingTargets(error)) {
+                toast.error(m.failed_to_update_event());
+              }
+            },
           },
-        });
+        );
       } else {
-        duplicateEventMutation.mutate({
-          eventId: event.eventId,
-          body: {
-            startDate,
-            endDate,
+        duplicateEventMutation.mutate(
+          { eventId: event.eventId, body: { startDate, endDate } },
+          {
+            onError: (error) => {
+              if (!toastMissingTargets(error)) {
+                toast.error(m.failed_to_create_event());
+              }
+            },
           },
-        });
+        );
       }
     },
     [
@@ -833,6 +851,15 @@ export function Calendar({
             },
           ]
         : []),
+      // The only way to a period on a phone: dragging over days needs a mouse
+      {
+        label: m.plan_a_period(),
+        icon: CalendarPlus,
+        onClick: () => {
+          const [startDate, endDate] = periodOn(planningDate);
+          setCreateCycleDialog({ startDate, endDate });
+        },
+      },
     ];
 
     // Shown without AI too: it leads to the AI settings
@@ -844,9 +871,23 @@ export function Calendar({
           ? setAIGenerateEventDialog(planningDate)
           : setAiSetupOpen(true),
     });
+    if (!planImport.hidden) {
+      actions.splice(3, 0, {
+        label: m.ai_plan_import_action(),
+        icon: ClipboardType,
+        onClick: () => setPlanImportDialog(planningDate),
+      });
+    }
 
     return actions;
-  }, [isMobile, allowCreate, hasAIAccess, planningDate, canPlaceQuestionnaire]);
+  }, [
+    isMobile,
+    allowCreate,
+    hasAIAccess,
+    planningDate,
+    canPlaceQuestionnaire,
+    planImport.hidden,
+  ]);
 
   // Handle global mouse up to end drag selection and cycle resize
   useEffect(() => {
@@ -999,6 +1040,12 @@ export function Calendar({
               <CalendarShortcutsDialog
                 open={shortcutsOpen}
                 onOpenChange={setShortcutsOpen}
+              />
+              <PlanImportDialog
+                open={planImportDialog !== null}
+                onClose={() => setPlanImportDialog(null)}
+                date={planImportDialog ?? new Date()}
+                athleteId={ownCalendar ? undefined : athleteId}
               />
               <AIGenerateEventDialog
                 open={aiGenerateEventDialog !== null}

@@ -214,6 +214,21 @@ describe('parseFitWorkout', () => {
     expect(workout.warnings).toEqual([{ code: 'nested_repeat_flattened' }]);
   });
 
+  it('leaves a recording that names its workout to the activities', () => {
+    // As a Wahoo ELEMNT writes it: the workout's name, none of its steps
+    const encoder = new Encoder();
+    encoder.onMesg(Profile.MesgNum.FILE_ID, {
+      type: 'activity',
+      manufacturer: 'wahooFitness',
+      product: 0,
+      serialNumber: 1,
+    });
+    encoder.onMesg(Profile.MesgNum.WORKOUT, { wktName: 'Sweet spot' });
+    expect(() => parseFitWorkout(encoder.close())).toThrow(
+      expect.objectContaining({ reason: 'not_this_format' }),
+    );
+  });
+
   it('refuses what is not a FIT file', () => {
     expect(() =>
       parseFitWorkout(new TextEncoder().encode('<workout_file/>')),

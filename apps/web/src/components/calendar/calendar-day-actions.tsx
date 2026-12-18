@@ -1,11 +1,16 @@
 import { useAiTaskAvailable } from '@/api/ai-settings';
+import { useGetMyAthleteQuery } from '@/api/athlete';
 import { useDuplicateEventMutation } from '@/api/event';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
+import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import {
   Activity,
   Award,
+  CalendarPlus,
   ClipboardList,
   ClipboardPaste,
+  ClipboardType,
   FileText,
   PenLine,
   StickyNote,
@@ -14,14 +19,16 @@ import {
 import { ComponentProps, ComponentType } from 'react';
 import { toast } from 'sonner';
 
-import { AiTask, EVENT_TYPE } from '@openathlete/shared';
+import { AiTask, EVENT_TYPE, Feature } from '@openathlete/shared';
 
+import { SupporterMark } from '../supporter-perks/locks';
 import { ContextMenuItem, ContextMenuSeparator } from '../ui/context-menu';
 import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu';
 import { SparklesIcon } from '../ui/sparkles-icon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 import { useEventClipboard } from './contexts/event-clipboard-context';
 import { useCalendarContext } from './hooks/use-calendar-context';
+import { periodOn } from './utils/period-on';
 
 type ItemProps = Pick<
   ComponentProps<typeof DropdownMenuItem>,
@@ -59,11 +66,20 @@ export function CalendarDayActions({
   const { Item, Separator } = MENUS[menu];
   const {
     createEvent,
+    createCycle,
     createEventFromTemplate,
     createEventWithAI,
+    importPlan,
+    athleteId,
     canPlaceQuestionnaire,
   } = useCalendarContext();
   const { clipboard, hasClipboard } = useEventClipboard();
+  const { data: myAthlete } = useGetMyAthleteQuery();
+  const planImportFeature =
+    athleteId && athleteId !== myAthlete?.athleteId
+      ? Feature.AI_COACH_PLAN_PASTE
+      : Feature.AI_PLAN_IMPORT;
+  const planImport = useFeature(planImportFeature);
   const { available: hasAIAccess } = useAiTaskAvailable(
     AiTask.EVENT_GENERATION,
   );
@@ -71,8 +87,8 @@ export function CalendarDayActions({
     onSuccess: () => {
       toast.success(m.event_created_successfully());
     },
-    onError: () => {
-      toast.error(m.failed_to_create_event());
+    onError: (error) => {
+      if (!toastMissingTargets(error)) toast.error(m.failed_to_create_event());
     },
   });
 
@@ -129,6 +145,18 @@ export function CalendarDayActions({
         <SparklesIcon className="mr-2 h-4 w-4" />
         {m.create_with_ai()}
       </Item>
+      {!planImport.hidden && (
+        <Item onClick={() => importPlan(day)}>
+          <ClipboardType className="mr-2 h-4 w-4" />
+          {m.ai_plan_import_action()}
+          {planImport.locked && (
+            <SupporterMark
+              feature={planImportFeature}
+              className="ml-auto pl-3"
+            />
+          )}
+        </Item>
+      )}
       <Separator />
       <Item onClick={() => createEventFromTemplate(day)}>
         <FileText className="mr-2 h-4 w-4" />
@@ -156,6 +184,13 @@ export function CalendarDayActions({
       <Item onClick={() => createEvent(day, EVENT_TYPE.ACTIVITY)}>
         <PenLine className="mr-2 h-4 w-4" />
         {m.event_dialog_plan_activity()}
+      </Item>
+      <Separator />
+      {/* A period is otherwise made by dragging over days, which a finger
+          cannot do and nothing on the page tells */}
+      <Item onClick={() => createCycle(...periodOn(day))}>
+        <CalendarPlus className="mr-2 h-4 w-4" />
+        {m.plan_a_period()}
       </Item>
     </>
   );

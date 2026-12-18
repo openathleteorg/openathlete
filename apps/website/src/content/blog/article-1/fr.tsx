@@ -134,9 +134,9 @@ export function ContentFr() {
       </p>
       <p>
         L'API et la base de données de la version hébergée tournent chez OVH, en
-        France, et l'application web est servie par Vercel. Une instance
-        auto-hébergée n'envoie rien à OpenAthlete, ce qu'un test automatisé
-        vérifie à chaque version.
+        France, et l'application web est servie depuis les mêmes serveurs,
+        derrière Cloudflare. Une instance auto-hébergée n'envoie rien à
+        OpenAthlete, ce qu'un test automatisé vérifie à chaque version.
       </p>
 
       <h2>Par où commencer</h2>

@@ -1,0 +1,70 @@
+---
+title: Targets for each athlete
+description: How a workout template or a copied session takes each athlete's own zones and thresholds.
+---
+
+A coach writes a workout once and gives it to many athletes. Each athlete
+then gets targets in their own bpm, watts or pace. This works for templates,
+for copied sessions, and on the watch.
+
+## Zone targets
+
+A zone target remembers the zone's type (heart rate, power or pace) and its
+name, such as *Zone 2* or *Threshold*.
+
+When the session lands on an athlete, it uses that athlete's zone with the
+same type and the same name. Case and spaces do not count, so *zone 2*
+matches *Zone 2*. Only zones that apply to the session's sport are used.
+
+The athlete's calendar shows their own range. Garmin and Suunto watches get
+the same range when the session is sent.
+
+## Percentage targets
+
+A percentage target remembers its metric: FTP, maximum heart rate, VMA, and
+so on. When the session lands on an athlete, it uses that athlete's own
+value. 90% of FTP is 225 W for an athlete with an FTP of 250 W, and 270 W for
+one with 300 W.
+
+A heart rate or power percentage without a metric is flagged in the editor.
+Until you pick one, it is read as a share of the athlete's maximum heart rate
+or cycling FTP. An athlete without that value gets 190 bpm or 225 W.
+
+## When an athlete lacks something
+
+When a session is sent to an athlete from somewhere else, and any athlete
+lacks what a target needs, nothing is created, for anyone. An athlete can
+lack:
+
+- the metric of a percentage target, such as no FTP;
+- a zone with the name of a zone target, for the session's sport.
+
+The error lists, for each athlete, what is missing. Add the metric or the
+zone in that athlete's settings, or rename their zone to match, and assign
+again.
+
+The same rule applies everywhere a session goes to another athlete:
+
+- using a template for another athlete, and planning for several athletes;
+- copying a session or a workout to another athlete;
+- club sessions;
+- the MCP tool `copy_sessions_to_athletes`
+  (see [AI agents](/docs/guides/ai-agents)).
+
+A session written in the athlete's own calendar is always saved: by the
+athlete, by their coach, through the MCP tool `plan_sessions`, from one of
+the athlete's own templates, by importing a website training plan, or by an
+import from another platform. So are copies of a session, day or week to the
+same athlete. A target the athlete has no value for yet shows no range until
+they add it.
+
+For [club sessions](/docs/guides/clubs#weekly-club-sessions), saving the
+session is refused while a member lacks something. Later, the session is
+added to members' calendars on its own, for example for a new member. Then
+an athlete who lacks something is skipped, and the others still get it.
+
+## Older templates
+
+Some older templates have percentage targets that lost their metric. The
+editor marks these steps as needing one edit. Open the step, pick the metric
+again and save. The template then works for every athlete.

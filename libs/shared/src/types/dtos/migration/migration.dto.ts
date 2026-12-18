@@ -12,6 +12,11 @@ export enum MIGRATION_SOURCE {
    * recorded activities (.fit, .gpx, .tcx)
    */
   FILES = 'FILES',
+  /**
+   * A platform we have no reader for, or the user does not know: read as
+   * files, and the instance's team takes it from there
+   */
+  OTHER = 'OTHER',
 }
 
 /** Mirrors the database enum `MigrationStatus` */
@@ -119,6 +124,8 @@ export const migrationImportSchema = z.object({
   report: migrationReportSchema.nullable(),
   createdAt: z.coerce.date(),
   completedAt: z.coerce.date().nullable(),
+  /** The user asked the instance's team to handle it */
+  assisted: z.boolean(),
 });
 export type MigrationImportDto = z.infer<typeof migrationImportSchema>;
 
@@ -143,6 +150,16 @@ export const createMigrationImportSchema = z.object({
     .union([z.boolean(), z.enum(['true', 'false'])])
     .optional()
     .transform((value) => value === true || value === 'true'),
+  /**
+   * The instance's team handles it: it is told at once, whatever the
+   * analysis finds. Only where the instance offers it (`migrationHelp`)
+   */
+  assisted: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .optional()
+    .transform((value) => value === true || value === 'true'),
+  /** What the user tells the team with the upload */
+  note: z.string().trim().max(2000).optional(),
 });
 /** Sources read through an API key rather than uploaded files */
 export const MIGRATION_API_SOURCES: readonly MIGRATION_SOURCE[] = [

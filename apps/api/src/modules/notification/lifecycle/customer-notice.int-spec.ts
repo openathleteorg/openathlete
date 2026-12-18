@@ -22,6 +22,7 @@ interface Sent {
   subject: string;
   text: string;
   kind: string;
+  headers?: Record<string, string>;
 }
 
 describe('Notices owed to paying customers (PostgreSQL)', () => {
@@ -54,9 +55,11 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
       { isEnabled: () => true, send } as never,
       {
         get: (key: string) =>
-          ({ APP_URL: 'https://app.example/', EMAIL_SIGNATURE: 'Tristan' })[
-            key
-          ],
+          ({
+            APP_URL: 'https://app.example/',
+            EMAIL_SIGNATURE: 'Tristan',
+            JWT_SECRET_KEY: 'integration-secret',
+          })[key],
       } as never,
       new SubscriptionService(prisma, billing as never),
       billing as never,
@@ -228,6 +231,69 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
         expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
       });
 
+      describe('of an Organisation', () => {
+        const organisation = (plan: Record<string, unknown>) =>
+          clubPlan({
+            offer: 'ORGANISATION',
+            athleteLimit: 300,
+            currency: 'eur',
+            ...plan,
+          });
+
+        it('announces a yearly one at its tier and price, before VAT, once', async () => {
+          const { clubId, owner } = await organisation({
+            billing: 'yearly',
+            commitmentEndsAt: inDays(40),
+          });
+          expect(await job.sendClubRenewalNotices(NOW)).toBe(1);
+          expect(await job.sendClubRenewalNotices(inDays(1))).toBe(0);
+          const [email] = sent();
+          expect(email.text).toMatch(
+            /abonnement Organisation \(Lakeside Runners, jusqu'à 300 athlètes\) .* se renouvelle le 20 octobre 2027, pour un an, au prix de 3\s480\s€ HT/,
+          );
+          expect(email.text).not.toContain('Club (');
+          expect(await kindsOf(owner.userId)).toEqual([
+            `SUPPORTER_RENEWAL_NOTICE:club-${clubId}:2027-10-20`,
+          ]);
+        });
+
+        it('announces the end of a monthly commitment, not each month', async () => {
+          await organisation({
+            billing: 'monthly',
+            currency: 'usd',
+            // Its month renews within the notice window, its year does not
+            currentPeriodEnd: inDays(20),
+            commitmentEndsAt: inDays(200),
+          });
+          expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
+
+          expect(await job.sendClubRenewalNotices(inDays(160))).toBe(1);
+          expect(await job.sendClubRenewalNotices(inDays(170))).toBe(0);
+          const [email] = sent();
+          expect(email.subject).toBe(
+            'votre abonnement se renouvelle le 28 mars 2028',
+          );
+          expect(email.text).toMatch(
+            /engagement de 12 mois le 28 mars 2028\. Il se renouvelle alors pour un nouvel engagement de 12 mois, au prix de 335\s\$US HT par mois/,
+          );
+          expect(email.text).toContain("fin de l'engagement en cours");
+        });
+
+        it('announces nothing billed without commitment, or moving to it', async () => {
+          await organisation({
+            billing: 'flexible',
+            currentPeriodEnd: inDays(20),
+            commitmentEndsAt: null,
+          });
+          await organisation({
+            billing: 'monthly',
+            commitmentEndsAt: inDays(40),
+            flexibleFrom: inDays(40),
+          });
+          expect(await job.sendClubRenewalNotices(NOW)).toBe(0);
+        });
+      });
+
       it('comes beside the notice of the owner’s own subscription', async () => {
         const { owner } = await clubPlan();
         await prisma.subscription.create({
@@ -251,6 +317,111 @@ describe('Notices owed to paying customers (PostgreSQL)', () => {
     it('goes out late when it was missed, until the renewal', async () => {
       await customer({ currentPeriodEnd: inDays(8) });
       expect(await job.sendRenewalNotices(NOW)).toBe(1);
+    });
+  });
+
+  describe('a renewal Stripe could not charge', () => {
+    const failed = (userId: number, invoiceId = 'in_1') => ({
+      payload: { userId, invoiceId },
+    });
+
+    it('is told once per invoice, whatever Stripe retries', async () => {
+      const user = await customer({ status: 'past_due' });
+
+      expect(await job.onPaymentFailed(failed(user.userId), NOW)).toBe(true);
+      expect(await job.onPaymentFailed(failed(user.userId), inDays(3))).toBe(
+        false,
+      );
+
+      const [email] = sent();
+      expect(sent()).toHaveLength(1);
+      expect(email.to).toBe(user.email);
+      expect(email.kind).toBe('lifecycle_PAYMENT_FAILED');
+      expect(email.subject).toBe("votre paiement n'est pas passé");
+      expect(email.text).toContain(
+        'https://app.example/dashboard/settings?tab=subscription',
+      );
+      // A service email: nothing to unsubscribe from
+      expect(email.headers).toBeUndefined();
+      expect(await kindsOf(user.userId)).toEqual(['PAYMENT_FAILED:in_1']);
+    });
+
+    it('is told again for the next invoice', async () => {
+      const user = await customer({ status: 'past_due' });
+      await job.onPaymentFailed(failed(user.userId), NOW);
+
+      expect(
+        await job.onPaymentFailed(failed(user.userId, 'in_2'), inDays(31)),
+      ).toBe(true);
+    });
+  });
+
+  describe('a payment page left unpaid', () => {
+    const URL = 'https://buy.stripe.com/r/abc';
+    const left = (userId: number) => ({
+      payload: { userId, recoveryUrl: URL },
+    });
+    const visitor = async (consent: boolean) =>
+      prisma.user.create({
+        data: {
+          email: `visitor-${++seq}@example.com`,
+          password: 'x',
+          firstName: 'Lou',
+          lastName: 'B',
+          emailNewsConsentAt: consent ? inDays(-10) : null,
+        },
+      });
+
+    it('is recalled to who asked for news, with Stripe’s link and a way out', async () => {
+      const user = await visitor(true);
+
+      expect(await job.onCheckoutRecoverable(left(user.userId), NOW)).toBe(
+        true,
+      );
+
+      const [email] = sent();
+      expect(email.kind).toBe('lifecycle_CHECKOUT_RECOVERY');
+      // The link as Stripe gave it, without tracking parameters
+      expect(email.text).toContain(`${URL}\n`);
+      expect(email.text).toContain('/emails/unsubscribe?token=');
+      expect(email.headers?.['List-Unsubscribe']).toContain(
+        '/emails/unsubscribe?token=',
+      );
+      expect(await kindsOf(user.userId)).toEqual(['CHECKOUT_RECOVERY:2027-09']);
+    });
+
+    it('is never recalled without that consent', async () => {
+      const user = await visitor(false);
+
+      expect(await job.onCheckoutRecoverable(left(user.userId), NOW)).toBe(
+        false,
+      );
+      expect(send).not.toHaveBeenCalled();
+      expect(await kindsOf(user.userId)).toEqual([]);
+    });
+
+    it('is recalled once a month at most', async () => {
+      const user = await visitor(true);
+      await job.onCheckoutRecoverable(left(user.userId), NOW);
+
+      expect(
+        await job.onCheckoutRecoverable(left(user.userId), inDays(2)),
+      ).toBe(false);
+      expect(
+        await job.onCheckoutRecoverable(left(user.userId), inDays(30)),
+      ).toBe(true);
+    });
+
+    it('is not recalled to who paid since', async () => {
+      const user = await customer({});
+      await prisma.user.update({
+        where: { userId: user.userId },
+        data: { emailNewsConsentAt: NOW },
+      });
+
+      expect(await job.onCheckoutRecoverable(left(user.userId), NOW)).toBe(
+        false,
+      );
     });
   });
 

@@ -16,6 +16,7 @@ import {
   MS_TO_MPH,
   roundImperialDistance,
 } from '../units';
+import { zoneForTarget } from '../workout-targets';
 import { inferChildType, inferTopLevelType } from './infer';
 import { defaultZoneType, isReservedWord } from './parse';
 import { MINUTES_BELOW, parseTarget } from './tokens';
@@ -153,12 +154,32 @@ function bounds(
   return null;
 }
 
+function formatZone(
+  target: CreateWorkoutStepTarget,
+  sport: SPORT_TYPE,
+  zones: WorkoutTextZone[],
+): string | null {
+  const zone = zoneForTarget(
+    target,
+    zones.map((z) => ({ ...z, name: z.name ?? '' })),
+    sport,
+  );
+  if (!zone) return null;
+  const suffix =
+    zone.type === defaultZoneType(sport, zones)
+      ? ''
+      : ` ${ZONE_TYPE_SUFFIX[zone.type]}`;
+  return `Z${zone.index + 1}${suffix}`;
+}
+
 function formatTarget(
   target: CreateWorkoutStepTarget,
   sport: SPORT_TYPE,
   zones: WorkoutTextZone[],
   unitSystem: UnitSystem = 'METRIC',
 ): string | null {
+  if (target.targetType === WORKOUT_TARGET_TYPE.ZONE)
+    return formatZone(target, sport, zones);
   const values = bounds(target);
   if (!values) return null;
   const [low, high] = values;
@@ -175,15 +196,6 @@ function formatTarget(
     return `${join((value) => trimNumber(value * 100, 1), '%')}${suffix}`;
   }
   switch (target.targetType) {
-    case WORKOUT_TARGET_TYPE.ZONE: {
-      const zone = zones.find((z) => z.trainingZoneId === low);
-      if (!zone) return null;
-      const suffix =
-        zone.type === defaultZoneType(sport, zones)
-          ? ''
-          : ` ${ZONE_TYPE_SUFFIX[zone.type]}`;
-      return `Z${zone.index + 1}${suffix}`;
-    }
     case WORKOUT_TARGET_TYPE.PACE: {
       const unit = getSportConfig(sport)?.speedUnit;
       if (unit === 'km/h') {
@@ -330,4 +342,57 @@ export function serializeWorkoutText(
   });
   if (loose.length) blocks.push(loose);
   return blocks.map((block) => block.join('\n')).join('\n\n');
+}
+
+type StepsOptions = Pick<
+  WorkoutTextSerializeOptions,
+  'sport' | 'zones' | 'unitSystem'
+>;
+
+function withKeptTargets(
+  before: CreateWorkoutStepDto | undefined,
+  after: CreateWorkoutStepDto,
+  options: StepsOptions,
+): CreateWorkoutStepDto {
+  if (!before) return after;
+  const { sport, zones = [], unitSystem } = options;
+  const written = after.targets ?? [];
+  const unwritten = (before.targets ?? []).filter(
+    (target) =>
+      (target.targetType === WORKOUT_TARGET_TYPE.ZONE || bounds(target)) &&
+      !formatTarget(target, sport, zones, unitSystem) &&
+      !written.some((other) => other.targetType === target.targetType),
+  );
+  const children = after.repeatBlock?.childSteps;
+  return {
+    ...after,
+    ...(unwritten.length ? { targets: [...written, ...unwritten] } : {}),
+    ...(after.repeatBlock && children
+      ? {
+          repeatBlock: {
+            ...after.repeatBlock,
+            childSteps: keepUnwrittenTargets(
+              before.repeatBlock?.childSteps ?? [],
+              children,
+              options,
+            ),
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * The steps read back from text, with the targets the text could not write
+ * (a zone the athlete lacks, say) put back on the step at the same place:
+ * editing the text must not drop them unseen.
+ */
+export function keepUnwrittenTargets(
+  before: CreateWorkoutStepDto[],
+  after: CreateWorkoutStepDto[],
+  options: StepsOptions,
+): CreateWorkoutStepDto[] {
+  return after.map((step, index) =>
+    withKeptTargets(before[index], step, options),
+  );
 }

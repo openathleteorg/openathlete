@@ -3,27 +3,49 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import type { ToolContext } from './context';
+import { serverInstructions } from './prompts';
+import { registerActivityWriteTools } from './tools/activity-write.tools';
 import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
 import { registerCalendarReadTools } from './tools/calendar-read.tools';
 import { registerCalendarWriteTools } from './tools/calendar-write.tools';
+import {
+  registerCoachTools,
+  registerCoachWriteTools,
+} from './tools/coach.tools';
 import type { ToolDeps } from './tools/deps';
+import {
+  registerEquipmentTools,
+  registerEquipmentWriteTools,
+} from './tools/equipment.tools';
 import { registerExerciseTools } from './tools/exercise.tools';
 import { registerLoadTools } from './tools/load.tools';
 import { registerQuestionnaireTools } from './tools/questionnaire.tools';
 
-async function listTools() {
+async function listTools(healthFree = false) {
   const server = new McpServer({ name: 'test', version: '1' });
-  const ctx = {} as ToolContext;
+  const ctx = { healthFree } as ToolContext;
   const deps = {} as ToolDeps;
   for (const register of [
+    // The factory leaves recorded-activity changes and gear out of the
+    // health-free profile, while the ChatGPT plugin is in OpenAI's review
+    ...(healthFree
+      ? []
+      : [
+          registerActivityWriteTools,
+          registerEquipmentTools,
+          registerEquipmentWriteTools,
+        ]),
     registerAthleteTools,
     registerAthleteWriteTools,
     registerCalendarReadTools,
     registerCalendarWriteTools,
     registerExerciseTools,
     registerLoadTools,
-    registerQuestionnaireTools,
+    registerCoachTools,
+    registerCoachWriteTools,
+    // The factory leaves questionnaires out of the health-free profile
+    ...(healthFree ? [] : [registerQuestionnaireTools]),
   ]) {
     register(server, ctx, deps);
   }
@@ -34,6 +56,67 @@ async function listTools() {
 }
 
 describe('MCP tool definitions', () => {
+  it('say nothing of illness, injury or pain to a health-free client', async () => {
+    for (const tool of await listTools(true)) {
+      expect([tool.name, JSON.stringify(tool)]).not.toEqual([
+        tool.name,
+        expect.stringMatching(
+          /illness|injur|symptom|pain|fever|HOOPER|BLOOD_PRESSURE|SPO2|PULSE_OX|SKIN_TEMP/i,
+        ),
+      ]);
+    }
+  });
+
+  it('take no free-text metric notes from a health-free client', async () => {
+    const tools = await listTools(true);
+    const log = tools.find((tool) => tool.name === 'log_metrics');
+    expect(JSON.stringify(log?.inputSchema)).not.toContain('"notes"');
+  });
+
+  it('point a health-free client at no tool it lacks', async () => {
+    const tools = await listTools(true);
+    expect(JSON.stringify(tools)).not.toMatch(
+      /get_messages|get_questionnaire_answers|delete_activity|update_activity|set_activity_equipment|list_equipment|create_equipment|update_equipment|link_activity/,
+    );
+  });
+
+  it('mark the tools that overwrite data as destructive', async () => {
+    const tools = await listTools();
+    const save = tools.find((tool) => tool.name === 'save_coach_note');
+    expect(save?.annotations?.destructiveHint).toBe(true);
+  });
+
+  it('mark linking an activity as a change that may undo another link', async () => {
+    const tools = await listTools();
+    for (const name of ['link_activity', 'unlink_activity']) {
+      const tool = tools.find((candidate) => candidate.name === name);
+      expect({ name, annotations: tool?.annotations }).toEqual({
+        name,
+        annotations: expect.objectContaining({
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: true,
+        }),
+      });
+    }
+  });
+
+  it('link only an activity the user confirmed', async () => {
+    const tools = await listTools();
+    const link = tools.find((tool) => tool.name === 'link_activity');
+    expect(link?.description).toMatch(/wait for their yes/);
+    expect(serverInstructions(false)).toMatch(
+      /link_activity once the user confirmed which activity it was/,
+    );
+    expect(serverInstructions(true)).not.toMatch(/link_activity/);
+  });
+
+  it('keep illness and injury periods for other clients', async () => {
+    const tools = await listTools();
+    const create = tools.find((tool) => tool.name === 'create_period');
+    expect(JSON.stringify(create?.inputSchema)).toMatch(/illness.*injury/);
+  });
+
   it('give every tool a title, where clients look for it', async () => {
     const tools = await listTools();
     expect(tools.length).toBeGreaterThan(10);

@@ -19,6 +19,7 @@ import {
   ClubJoinLinkInfoDto,
   ClubJoinLinkKind,
   ClubJoinLinksDto,
+  DEMO_ATHLETE_NOT_ALLOWED,
   UpdateClubJoinLinksDto,
   isClubAdmin,
   isClubStaff,
@@ -315,6 +316,17 @@ export class ClubJoinLinkService {
       // Opening the link again, or the other link, changes nothing: roles
       // change through the admins
       if (existing) return { role: existing.role, alreadyMember: true };
+      const { demoOwnerId } = await tx.user.findUniqueOrThrow({
+        where: { userId },
+        select: { demoOwnerId: true },
+      });
+      if (demoOwnerId !== null) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: DEMO_ATHLETE_NOT_ALLOWED,
+          message: 'A demo athlete joins no club',
+        });
+      }
       // A club at the limit of its plan keeps its members but takes no new
       // one; whoever joins is not told why. Counted under the lock, so two
       // people joining together do not both take the last place

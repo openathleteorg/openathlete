@@ -99,12 +99,43 @@ export function formatZoned(instant: Date, timeZone: string): string {
   return `${local}${sign}${pad(Math.abs(offset) / 60)}:${pad(Math.abs(offset) % 60)}`;
 }
 
-/** `timeZone` when the runtime knows it, else UTC: device values can be odd */
+/**
+ * Old names that browsers (ICU) still report but PostgreSQL, built without
+ * tzdata's `backward` links, refuses in `AT TIME ZONE`.
+ * shortcut: the names seen in production and their neighbours, extend if a
+ * "time zone … not recognized" error names another.
+ */
+const RENAMED_TIME_ZONES: Record<string, string> = {
+  'Africa/Asmera': 'Africa/Asmara',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Godthab': 'America/Nuuk',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Louisville': 'America/Kentucky/Louisville',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+};
+
+/**
+ * `timeZone` when the runtime knows it, under the name PostgreSQL knows too,
+ * else UTC: device values can be odd
+ */
 export function validTimeZone(timeZone: string | null | undefined): string {
   if (!timeZone) return 'UTC';
+  const current = RENAMED_TIME_ZONES[timeZone] ?? timeZone;
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone });
-    return timeZone;
+    new Intl.DateTimeFormat('en-US', { timeZone: current });
+    return current;
   } catch {
     return 'UTC';
   }

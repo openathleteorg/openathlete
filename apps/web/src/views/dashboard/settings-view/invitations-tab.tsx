@@ -85,8 +85,10 @@ export function InvitationsTab() {
     });
 
   const acceptAthleteInvitation = useAcceptInvitationMutation({
-    onSuccess: () => {
-      toast.success(m.invitation_accepted());
+    onSuccess: (result) => {
+      // The coach has no room left: the answer waits for them
+      if (result?.waiting) toast.info(m.invitation_accepted_waiting());
+      else toast.success(m.invitation_accepted());
     },
     onError: (error: unknown) => {
       // The coach's plan is full: the athlete can only tell them

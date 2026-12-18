@@ -1,0 +1,84 @@
+---
+title: Apple Health
+description: Import Apple Watch workouts and daily values from the iPhone app
+---
+
+The OpenAthlete iPhone app reads Apple Health and sends what it finds to your
+OpenAthlete account: workouts recorded by an Apple Watch (or any app that saves
+to Health), and daily values such as sleep, resting heart rate and HRV. Apple
+offers no server API for Health data, so this only works from the iPhone app,
+not from the web.
+
+The data goes from the phone straight to the instance you signed in to. It goes
+through no other service, and OpenAthlete writes nothing to Apple Health.
+
+## Connect
+
+1. In the iPhone app, open **Me > Connectors > Apple Health** and tap **Connect**.
+2. iOS asks which data OpenAthlete may read. Allow what you want to share. You
+   can change it later in the iPhone's **Settings > Health > Data Access &
+   Devices > OpenAthlete**.
+3. The first sync imports the last 30 days. Later syncs send what is new.
+
+The app syncs each time it opens or comes back to the foreground, and when you
+tap **Sync now**. It does not sync in the background: a workout recorded while
+the app is closed arrives the next time you open it.
+
+**Disconnect** stops syncing from this iPhone and keeps what was imported.
+Syncing is remembered per iPhone, server and account: connect again on each
+phone you use.
+
+## Workouts
+
+Each workout is converted on the phone to a TCX file, then imported like a file
+you upload: route, heart rate, cadence, power, distance, altitude, calories, and
+the moving time Apple Watch measured. The activity shows **Imported from Apple
+Health** in its header.
+
+| Apple Health | OpenAthlete sport |
+| --- | --- |
+| Outdoor run, indoor run | Running, virtual running |
+| Outdoor cycle, indoor cycle | Cycling, virtual cycling |
+| Pool and open water swim | Swimming |
+| Walking, hiking, strength, rowing, skiing… | The closest sport, else Other |
+
+A workout that is already in your calendar from another source (Strava, Garmin,
+a file) is skipped, by the same rule as other imports: two activities that start
+less than 3 minutes apart and last about as long count as the same session.
+Importing the same Health workout twice does nothing.
+
+## Daily values
+
+| Apple Health | OpenAthlete metric |
+| --- | --- |
+| Resting heart rate | Resting heart rate |
+| Heart rate variability | HRV (SDNN) |
+| Sleep, with its stages when the watch records them | Sleep, REM, deep, light (core) and awake time |
+| Weight, body fat | Weight, body fat |
+| VO2 max (Cardio fitness) | VO2 max |
+| Steps, active energy | Daily steps, active calories |
+| Respiratory rate, blood oxygen | Respiration rate, SpO2 |
+
+- Apple measures HRV as **SDNN**, not RMSSD like most chest straps and Garmin.
+  The two are not comparable, so OpenAthlete keeps them apart.
+- A night counts for the day you wake up: from 6 pm the day before to 6 pm. When
+  several apps record sleep, the one with the most sleep that night is used.
+- Each day is one value per metric, saved with the source Apple Health and
+  replacing the earlier Apple Health value for that day. The last two days are
+  sent again at each sync, since a night or an HRV reading can arrive late.
+- Your first resting heart rate, with a maximum heart rate, completes your
+  heart rate profile, and your training load is computed again.
+
+## Self-hosted instances
+
+Nothing to configure: the iOS app shows Apple Health when the server announces
+`appleHealth: true` on `GET /instance`, which every version with this feature
+does. Older servers keep it hidden.
+
+The app uses two endpoints, both for the signed-in athlete:
+
+- `POST /activity-import/apple-health`: multipart with `file` (TCX), `name`,
+  `sport` and `workoutId` (the HealthKit UUID). The activity is saved with the
+  provider `APPLE_HEALTH`; the response is the one of a file import.
+- `POST /metric/apple-health`: `{ "metrics": [{ "type", "date", "value" }] }`,
+  up to 2,000 values per request, `date` as `YYYY-MM-DD`.

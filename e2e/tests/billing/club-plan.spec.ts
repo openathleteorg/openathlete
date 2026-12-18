@@ -180,3 +180,150 @@ test('the owner moves their club to the Club plan from its page', async ({
     setClubPlan(clubId, null);
   }
 });
+
+test('Organisation lifts the athlete limit to its tier, and only it exports the club', async ({
+  request,
+}) => {
+  const owner = await newCoach(request);
+  const clubId = await newClub(request, owner);
+  const as = apiHeaders(undefined, owner.accessToken);
+  const club = async () =>
+    (await (
+      await request.get(`${BILLING_API_URL}/club/${clubId}`, { headers: as })
+    ).json()) as Record<string, unknown>;
+  const checkout = (organisation: Record<string, unknown>) =>
+    request.post(`${BILLING_API_URL}/club/${clubId}/subscription/checkout`, {
+      headers: as,
+      data: { ...CHECKOUT, acceptTerms: true, organisation },
+    });
+
+  try {
+    expect(await club()).toMatchObject({
+      billing: { organisationPurchasable: false, commitmentEndsAt: null },
+    });
+    // Only the tiers of the table, and never one smaller than the club
+    const unknown = await checkout({
+      maxAthletes: 200,
+      billing: 'monthly',
+      currency: 'eur',
+    });
+    expect(unknown.status()).toBe(400);
+    expect(await unknown.json()).toMatchObject({ message: 'UNKNOWN_TIER' });
+    // stripe-mock has no Organisation price: the offer is unavailable, not
+    // broken
+    const unpriced = await checkout({
+      maxAthletes: 150,
+      billing: 'yearly',
+      currency: 'usd',
+    });
+    expect(unpriced.status()).toBe(503);
+
+    // The club's export is Organisation's
+    const before = await request.get(
+      `${BILLING_API_URL}/club/${clubId}/export`,
+      {
+        headers: as,
+      },
+    );
+    expect(before.status()).toBe(403);
+
+    setClubPlan(clubId, { endsInDays: 200, organisationAthletes: 300 });
+    expect(await club()).toMatchObject({
+      capacity: { plan: 'organisation', maxAthletes: 300, maxStaff: null },
+      billing: { online: true },
+    });
+    const after = await request.get(
+      `${BILLING_API_URL}/club/${clubId}/export`,
+      {
+        headers: as,
+      },
+    );
+    expect(after.status(), await after.text()).toBe(200);
+    expect(await after.json()).toMatchObject({
+      format: 'openathlete-club-export-v1',
+    });
+
+    // Stripe's pages open on the club plans' own configuration, found or
+    // created through the API: invoices and payment method, no cancelling
+    const portal = await request.post(
+      `${BILLING_API_URL}/club/${clubId}/subscription/portal`,
+      { headers: as, data: { returnUrl: 'http://localhost:18081/club' } },
+    );
+    expect(portal.status(), await portal.text()).toBe(201);
+    expect(await portal.json()).toMatchObject({ url: expect.any(String) });
+  } finally {
+    setClubPlan(clubId, null);
+  }
+});
+
+test('the owner buys Organisation from the club page, priced before VAT', async ({
+  page,
+  request,
+}) => {
+  const owner = await newCoach(request);
+  const clubId = await newClub(request, owner);
+  const clubUrl = `/dashboard/settings?tab=clubs&club=${clubId}`;
+
+  // Stripe has every price
+  await page.route(`**/club/${clubId}`, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    try {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        billing: Record<string, unknown> | null;
+      };
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          billing: body.billing && {
+            ...body.billing,
+            purchasable: true,
+            organisationPurchasable: true,
+          },
+        },
+      });
+    } catch {
+      // The page moved on while the call was in flight
+    }
+  });
+  let sent: Record<string, unknown> | null = null;
+  await page.route(`**/club/${clubId}/subscription/checkout`, async (route) => {
+    sent = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({
+      status: 201,
+      json: { url: `${BILLING_WEB_URL}${clubUrl}` },
+    });
+  });
+
+  await signIn(page, owner);
+  await page.goto(clubUrl);
+  const offer = page.locator('[data-club-plan] [data-organisation-offer]');
+  await expect(offer).toContainText(
+    'one plan sized by your number of athletes',
+  );
+  await expect(offer.locator('[data-organisation-price]')).toHaveText(
+    '€150/month excl. VAT',
+  );
+  await expect(offer.locator('[data-organisation-quote]')).toHaveAttribute(
+    'href',
+    /^mailto:contact@openathlete\.org/,
+  );
+
+  // Yearly, in dollars
+  await offer.getByRole('combobox', { name: 'Billing' }).click();
+  await page.getByRole('option', { name: 'Yearly, paid upfront' }).click();
+  await offer.getByRole('combobox', { name: 'Currency' }).click();
+  await page.getByRole('option', { name: 'USD' }).click();
+  await expect(offer.locator('[data-organisation-price]')).toHaveText(
+    '$2,100/year excl. VAT',
+  );
+
+  await offer.locator('#organisation-terms').click();
+  await offer.locator('[data-organisation-buy]').click();
+  await expect.poll(() => sent).not.toBeNull();
+  expect(sent).toMatchObject({
+    acceptTerms: true,
+    organisation: { maxAthletes: 150, billing: 'yearly', currency: 'usd' },
+  });
+});

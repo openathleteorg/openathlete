@@ -14,6 +14,11 @@ export function ContentNl() {
         je misleidt.
       </p>
 
+      <p>
+        De korte versie met FAQ staat in het{' '}
+        <Link href="/learn/trimp">TRIMP-woordenlijstartikel</Link>.
+      </p>
+
       <h2>De formule</h2>
       <p>
         Banisters TRIMP vermenigvuldigt de duur van een training met hoe diep je

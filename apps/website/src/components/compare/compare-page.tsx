@@ -51,6 +51,8 @@ import { type PriceBar, PriceBars } from './price-bars';
 import { collectFootnotes, hasMsg, money, msg, priceVars } from './text';
 
 const USD_TO_EUR = 0.87;
+/** Tools coaches plan their athletes with: their pages offer the move */
+const COACH_TOOLS = ['trainingpeaks', 'nolio', 'final-surge', 'intervals-icu'];
 
 function range(count: number) {
   return Array.from({ length: count }, (_, index) => index + 1);
@@ -322,9 +324,6 @@ export function ComparePage({
             kicker={m.compare_better_kicker()}
             title={m.compare_better_heading()}
           />
-          {(isTp || competitor.slug === 'nolio') && (
-            <MigrationHelp className="mx-auto mt-6 max-w-2xl text-center text-[0.95rem] text-ink/80" />
-          )}
           <div className="mt-14 grid gap-5 lg:grid-cols-2">
             <Reveal className="ink-band relative overflow-hidden rounded-3xl p-7 sm:p-10">
               <div className="dot-grid absolute inset-0 opacity-40" />
@@ -501,6 +500,9 @@ export function ComparePage({
                   </Link>
                 )}
               </Reveal>
+              {COACH_TOOLS.includes(competitor.slug) && (
+                <MigrationHelp placement={`compare_${p}`} />
+              )}
               <Reveal
                 delay={0.1}
                 className="rounded-3xl border border-border bg-paper p-6 sm:p-7"

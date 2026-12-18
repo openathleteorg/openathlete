@@ -96,6 +96,11 @@ export class ProviderExportService {
     previousExternalId?: string;
   }): Promise<{ skipped: boolean; externalId?: string }> {
     const { athleteId, provider, workoutId, date, normalized } = params;
+    // A demo athlete's sessions stay in the app, whatever account it holds
+    const demo = await this.prisma.athlete.count({
+      where: { athleteId, user: { demoOwnerId: { not: null } } },
+    });
+    if (demo > 0) return { skipped: true };
     const providerEnum = providerKeyToEnum(provider);
     const plannedDate = new Date(`${date}T00:00:00.000Z`);
     const adapter = this.adapters[provider];

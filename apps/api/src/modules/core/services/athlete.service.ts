@@ -10,12 +10,15 @@ import {
 import { Athlete, SportType } from '@openathlete/database';
 import { GarminDataAthletes } from '@openathlete/shared';
 
+import { withoutDemoEmail } from 'src/common/utils/demo-athlete';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { AthleteInvitationService } from 'src/modules/auth/services/athlete-invitation.service';
 import { CoachInvitationService } from 'src/modules/auth/services/coach-invitation.service';
 import { pruneCoachGroups } from 'src/modules/club/club-access';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import { DemoAthleteService } from './demo-athlete.service';
 
 const ATHLETE_INCLUDES = {
   trainingZones: {
@@ -30,6 +33,7 @@ const ATHLETE_INCLUDES = {
       firstName: true,
       lastName: true,
       email: true,
+      demoOwnerId: true,
     },
   },
 };
@@ -41,6 +45,7 @@ export class AthleteService {
     private readonly abilities: CaslAbilityFactory,
     private athleteInvitationService: AthleteInvitationService,
     private coachInvitationService: CoachInvitationService,
+    private readonly demoAthletes: DemoAthleteService,
   ) {}
 
   private async seedDefaultHeartrateZonesIfEmpty(athleteId: number) {
@@ -135,7 +140,7 @@ export class AthleteService {
       });
     }
 
-    return athlete;
+    return athlete && { ...athlete, user: withoutDemoEmail(athlete.user) };
   }
 
   async getAthleteByUserId(user: AuthUser) {
@@ -180,6 +185,7 @@ export class AthleteService {
     // club, not the coach, ends that link
     return athletes.map(({ coachAthletes, ...athlete }) => ({
       ...athlete,
+      user: withoutDemoEmail(athlete.user),
       club: coachAthletes[0]?.club ?? null,
     }));
   }
@@ -192,10 +198,16 @@ export class AthleteService {
   async getGarminDataAthleteIds(
     userId: AuthUser['userId'],
   ): Promise<GarminDataAthletes> {
+    // In two steps: with the visible athletes and Garmin data in one OR,
+    // PostgreSQL scanned every Garmin activity and metric (0.7 s a call)
+    const visible = await this.prisma.athlete.findMany({
+      where: { OR: [{ userId }, { coachAthletes: { some: { userId } } }] },
+      select: { athleteId: true },
+    });
     const athletes = await this.prisma.athlete.findMany({
       where: {
         AND: [
-          { OR: [{ userId }, { coachAthletes: { some: { userId } } }] },
+          { athleteId: { in: visible.map(({ athleteId }) => athleteId) } },
           {
             OR: [
               { events: { some: { activity: { provider: 'GARMIN' } } } },
@@ -253,6 +265,13 @@ export class AthleteService {
     await this.athleteInvitationService.cancelInvitation(userId, invitationId);
   }
 
+  async resendAthleteInvitation(
+    userId: AuthUser['userId'],
+    invitationId: number,
+  ) {
+    return this.athleteInvitationService.resendInvitation(userId, invitationId);
+  }
+
   async getSentCoachInvitations(userId: AuthUser['userId']) {
     return this.coachInvitationService.getSentInvitationsForAthlete(userId);
   }
@@ -273,10 +292,17 @@ export class AthleteService {
   ) {
     const athlete = await this.prisma.athlete.findUnique({
       where: { athleteId: athleteId },
+      select: { user: { select: { demoOwnerId: true } } },
     });
 
     if (!athlete) {
       throw new NotFoundException('Athlete not found');
+    }
+
+    // The demo is no one else's athlete: unlinking it deletes it, as its own
+    // remove button does
+    if (athlete.user.demoOwnerId === userId) {
+      return this.demoAthletes.remove(userId);
     }
 
     await this.unlink({ userId, athleteId });

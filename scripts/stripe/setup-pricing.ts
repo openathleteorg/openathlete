@@ -5,7 +5,9 @@
  * code of the Coach plans. Idempotent: run it again after a change of the
  * offers table.
  *
- * Prices are VAT included (tax_behavior: inclusive). A price's amount
+ * Prices are VAT included (tax_behavior: inclusive), except Organisation's,
+ * sold to businesses before VAT (exclusive), in euros with a dollar amount
+ * in currency_options. A price's amount
  * cannot change in Stripe: when it differs, a new price takes the lookup
  * key over (transfer_lookup_key) and the old one is archived. Existing
  * subscriptions keep their price, founders' included.
@@ -37,6 +39,8 @@ interface PriceSpec {
   /** "once" is a one-time price: it buys a fixed time, and never renews */
   interval: "month" | "year" | "once";
   amountCents: number;
+  /** The same price in dollars, in the price's currency_options */
+  usdCents?: number;
 }
 
 interface ProductSpec {
@@ -44,7 +48,29 @@ interface ProductSpec {
   offer: string;
   name: string;
   prices: PriceSpec[];
+  /** Before VAT (businesses); VAT included otherwise */
+  taxBehavior?: "inclusive" | "exclusive";
 }
+
+/** What the script reads of a Stripe price */
+interface ListedPrice {
+  id: string;
+  lookup_key: string;
+  active: boolean;
+  unit_amount: number;
+  currency: string;
+  type: string;
+  recurring?: { interval: string } | null;
+  tax_behavior: string;
+  product: string;
+  currency_options?: Record<
+    string,
+    { unit_amount: number; tax_behavior: string }
+  >;
+}
+
+/** Stripe refuses more lookup keys than this in one request */
+const LOOKUP_KEYS_MAX = 10;
 
 /**
  * The offers sold through Stripe: to a user, and for Club to a club. No
@@ -72,6 +98,23 @@ const PRODUCTS: ProductSpec[] = [
     offer: shared.Offer.CLUB,
     name: "OpenAthlete Club",
     prices: shared.stripePricesOf(shared.Offer.CLUB),
+  },
+  {
+    offer: shared.Offer.ORGANISATION,
+    name: "OpenAthlete Organisation",
+    taxBehavior: "exclusive",
+    prices: shared.ORGANISATION_TIERS.flatMap(
+      (tier: {
+        maxAthletes: number;
+        prices: Record<"eur" | "usd", Record<string, number>>;
+      }) =>
+        shared.ORGANISATION_BILLINGS.map((billing: string) => ({
+          lookupKey: shared.organisationLookupKey(tier.maxAthletes, billing),
+          interval: billing === "yearly" ? "year" : "month",
+          amountCents: tier.prices.eur[billing],
+          usdCents: tier.prices.usd[billing],
+        })),
+    ),
   },
 ];
 
@@ -108,10 +151,14 @@ const say = (line: string) => {
 };
 
 const euros = (cents: number) => `${cents / 100} €`;
-const describe = (price: PriceSpec) =>
-  price.interval === "once"
-    ? `${euros(price.amountCents)} once`
-    : `${euros(price.amountCents)} a ${price.interval}`;
+const describe = (price: PriceSpec) => {
+  const amount = price.usdCents
+    ? `${euros(price.amountCents)} / ${price.usdCents / 100} $`
+    : euros(price.amountCents);
+  return price.interval === "once"
+    ? `${amount} once`
+    : `${amount} a ${price.interval}`;
+};
 
 /**
  * The product of an offer, by its metadata. Listed, not searched: Stripe's
@@ -154,13 +201,23 @@ async function setUpProduct(spec: ProductSpec) {
     console.log(`product "${spec.name}" is up to date (${product.id})`);
   }
 
-  const existing = await stripe.prices.list({
-    lookup_keys: spec.prices.map((price) => price.lookupKey),
-    limit: 100,
-  });
+  // Ten lookup keys a request at most, which stripe-mock does not enforce
+  const existing: { data: ListedPrice[] } = { data: [] };
+  for (let i = 0; i < spec.prices.length; i += LOOKUP_KEYS_MAX) {
+    const page = await stripe.prices.list({
+      lookup_keys: spec.prices
+        .slice(i, i + LOOKUP_KEYS_MAX)
+        .map((price) => price.lookupKey),
+      // The dollar amount is only listed when asked for
+      expand: ["data.currency_options"],
+      limit: 100,
+    });
+    existing.data.push(...page.data);
+  }
+  const taxBehavior = spec.taxBehavior ?? "inclusive";
   for (const price of spec.prices) {
     const current = existing.data.find(
-      (item: { lookup_key: string }) => item.lookup_key === price.lookupKey,
+      (item) => item.lookup_key === price.lookupKey,
     );
     const sameBilling =
       price.interval === "once"
@@ -172,14 +229,17 @@ async function setUpProduct(spec: ProductSpec) {
       current.unit_amount === price.amountCents &&
       current.currency === "eur" &&
       sameBilling &&
-      current.tax_behavior === "inclusive" &&
+      current.tax_behavior === taxBehavior &&
+      (price.usdCents === undefined ||
+        (current.currency_options?.usd?.unit_amount === price.usdCents &&
+          current.currency_options?.usd?.tax_behavior === taxBehavior)) &&
       current.product === product?.id;
     if (matches) {
       console.log(`price ${price.lookupKey} is up to date (${current.id})`);
       continue;
     }
     say(
-      `${current ? "replace" : "create"} price ${price.lookupKey}: ${describe(price)}, VAT included`,
+      `${current ? "replace" : "create"} price ${price.lookupKey}: ${describe(price)}, ${taxBehavior === "inclusive" ? "VAT included" : "before VAT"}`,
     );
     if (!apply || !product) continue;
     await stripe.prices.create({
@@ -189,7 +249,12 @@ async function setUpProduct(spec: ProductSpec) {
       ...(price.interval !== "once" && {
         recurring: { interval: price.interval },
       }),
-      tax_behavior: "inclusive",
+      tax_behavior: taxBehavior,
+      ...(price.usdCents !== undefined && {
+        currency_options: {
+          usd: { unit_amount: price.usdCents, tax_behavior: taxBehavior },
+        },
+      }),
       lookup_key: price.lookupKey,
       transfer_lookup_key: true,
       nickname: `${spec.name}, ${describe(price)}`,

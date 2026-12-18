@@ -14,6 +14,11 @@ export function ContentPl() {
         błąd.
       </p>
 
+      <p>
+        Krótką wersję z FAQ znajdziesz w haśle{' '}
+        <Link href="/learn/trimp">TRIMP w słowniku</Link>.
+      </p>
+
       <h2>Wzór</h2>
       <p>
         TRIMP Banistera mnoży czas trwania treningu przez to, jak głęboko

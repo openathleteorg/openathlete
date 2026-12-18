@@ -95,6 +95,20 @@ describe('readStrava', () => {
     expect(bundle.warnings).toEqual([]);
   });
 
+  it('takes recordings uploaded on their own, out of the archive', () => {
+    const bundle = readStrava(
+      expandFiles([
+        { path: '20590741971.gpx', bytes: GPX },
+        { path: '21750869607.fit.gz', bytes: gzipSync(FIT) },
+      ]),
+    );
+    expect(bundle.activities.map((a) => [a.path, a.format])).toEqual([
+      ['20590741971.gpx', 'GPX'],
+      ['21750869607.fit', 'FIT'],
+    ]);
+    expect(bundle.unreadable).toEqual([]);
+  });
+
   it('sends an archive it does not recognise to review', () => {
     const bundle = readStrava(
       expandFiles(archive({ 'data/everything.json': Buffer.from('{}') })),

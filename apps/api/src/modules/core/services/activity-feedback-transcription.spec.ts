@@ -1,3 +1,6 @@
+import OpenAI from 'openai';
+
+import { BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
@@ -44,6 +47,20 @@ const audio = {
 };
 
 describe('voice note transcription', () => {
+  it('answers 400, not 500, when OpenAI cannot read the recording', async () => {
+    const { service, create } = setup(UserLanguage.EN);
+    create.mockRejectedValue(
+      Object.assign(Object.create(OpenAI.APIError.prototype), {
+        status: 400,
+        message: '400 Invalid file format',
+      }),
+    );
+
+    await expect(
+      service.transcribeAudio({ userId: 1 } as AuthUser, audio),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it.each([
     [UserLanguage.EN, 'en'],
     [UserLanguage.FR, 'fr'],

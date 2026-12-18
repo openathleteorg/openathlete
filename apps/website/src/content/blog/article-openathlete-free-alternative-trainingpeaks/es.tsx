@@ -217,6 +217,11 @@ export function ContentEs() {
         .
       </p>
       <p>
+        ¿Vienes de Nolio o de Final Surge? Lo que se exporta, y lo que no:{' '}
+        <Link href="/es/switch/nolio">dejar Nolio</Link> y{' '}
+        <Link href="/es/switch/final-surge">dejar Final Surge</Link>.
+      </p>
+      <p>
         Si quieres probar OpenAthlete, la{' '}
         <Link href="/es/pricing">página de precios</Link> detalla qué es gratis
         y qué añade Supporter.

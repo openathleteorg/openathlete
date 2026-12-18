@@ -29,6 +29,18 @@ export const COACH_TEAM_SIZES = [
 export const coachTeamSizeSchema = z.enum(COACH_TEAM_SIZES);
 export type CoachTeamSize = z.infer<typeof coachTeamSizeSchema>;
 
+/** The tool a coach with a team plans with before OpenAthlete */
+export const COACH_CURRENT_TOOLS = [
+  'TRAININGPEAKS',
+  'NOLIO',
+  'FINAL_SURGE',
+  'INTERVALS_ICU',
+  'SPREADSHEET',
+  'OTHER',
+] as const;
+export const coachCurrentToolSchema = z.enum(COACH_CURRENT_TOOLS);
+export type CoachCurrentTool = z.infer<typeof coachCurrentToolSchema>;
+
 /** Sports offered as choices during onboarding, the most common first */
 export const ONBOARDING_SPORTS = [
   SPORT_TYPE.RUNNING,

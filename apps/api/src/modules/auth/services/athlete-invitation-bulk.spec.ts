@@ -205,11 +205,14 @@ describe('AthleteInvitationService.bulkCreateInvitations', () => {
     const response = await service.bulkCreateInvitations(1, [
       'a@example.com',
       'coach@example.com',
+      'demo-abc@demo.invalid',
     ]);
 
     expect(response.results).toEqual([
       { email: 'a@example.com', result: 'INVITED' },
       { email: 'coach@example.com', result: 'SELF' },
+      // A demo athlete's placeholder address: nobody to invite
+      { email: 'demo-abc@demo.invalid', result: 'INVALID' },
     ]);
     expect(emitter.emit).toHaveBeenCalledTimes(1);
   });

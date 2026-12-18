@@ -63,7 +63,7 @@ export function LocaleSwitcher({ className }: { className?: string }) {
         aria-expanded={open}
         aria-label={m.site_language({}, { locale: ml })}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[0.85rem] text-ink/70 transition-colors hover:bg-secondary hover:text-ink"
+        className="header-bar-item flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[0.85rem] text-ink/70 transition-colors hover:bg-secondary hover:text-ink"
       >
         <Globe className="size-4" />
         <span className="font-mono text-[0.75rem] uppercase">

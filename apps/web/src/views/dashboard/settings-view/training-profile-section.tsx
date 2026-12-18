@@ -1,5 +1,6 @@
 import { useGetMeQuery, useUpdateAccountMutation } from '@/api/user';
 import { userKeys } from '@/api/user/user.keys';
+import { ChoiceChip } from '@/components/ui/choice-chip';
 import {
   Select,
   SelectContent,
@@ -14,7 +15,6 @@ import {
   HOURS_LABELS,
   TEAM_LABELS,
 } from '@/views/dashboard/onboarding/onboarding-labels';
-import { ChoiceChip } from '@/views/dashboard/onboarding/onboarding-steps';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 

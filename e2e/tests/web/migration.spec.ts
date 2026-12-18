@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, gzipSync } from 'node:zlib';
 
@@ -55,6 +56,8 @@ test('imports workout files into the library, then undoes it', async ({
   }
 
   await page.locator('[data-migration-files]').setInputFiles(workoutFiles(run));
+  // A self-hosted instance has no team to hand the export to
+  await expect(page.locator('[data-migration-hand-over]')).toHaveCount(0);
   await page.locator('[data-migration-submit]').click();
 
   // Read by the worker in the background, then previewed
@@ -171,6 +174,54 @@ test('imports the activities of a Strava archive, then undoes it', async ({
   });
   await expect(page.locator('[data-migration-report]')).toBeVisible();
 
+  await page.locator('[data-migration-undo]').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Undo the import' })
+    .click();
+  await expect(page.locator('[data-migration-import="UNDONE"]')).toBeVisible({
+    timeout: 60_000,
+  });
+});
+
+test('recognises an unzipped Strava export dropped on the first step', async ({
+  page,
+}) => {
+  const tcx = readFileSync(
+    join(import.meta.dirname, '../../fixtures/synthetic-run.tcx'),
+    'utf8',
+  ).replaceAll('2024-05-03', '2023-02-15');
+  // The folder a Mac leaves after a double click on the archive
+  const folder = join(mkdtempSync(join(tmpdir(), 'oa-e2e-')), 'export_9002');
+  mkdirSync(join(folder, 'activities'), { recursive: true });
+  writeFileSync(
+    join(folder, 'activities.csv'),
+    'Activity ID,Activity Name,Activity Type,Activity Description,Filename\n' +
+      '9002,E2E Strava folder run,Run,From a folder,activities/9002.tcx.gz\n',
+  );
+  writeFileSync(join(folder, 'activities/9002.tcx.gz'), gzipSync(tcx));
+  writeFileSync(join(folder, 'profile.csv'), 'Athlete ID\n1\n');
+
+  await page.goto('/dashboard/migration');
+  // No platform to choose: the folder goes straight on
+  await page.locator('[data-migration-folder]').setInputFiles(folder);
+  const target = page.locator('[data-migration-target]');
+  if (await target.isVisible()) {
+    await page.getByRole('button', { name: 'Next' }).click();
+  }
+  await expect(page.getByText('export_9002 (folder, 3 files)')).toBeVisible();
+  await page.locator('[data-migration-submit]').click();
+
+  await expect(page.locator('[data-migration-import="READY"]')).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.locator('[data-migration-import="READY"]')).toContainText(
+    'Strava',
+  );
+  await page.locator('[data-migration-confirm]').click();
+  await expect(page.locator('[data-migration-import="DONE"]')).toBeVisible({
+    timeout: 60_000,
+  });
   await page.locator('[data-migration-undo]').click();
   await page
     .getByRole('dialog')

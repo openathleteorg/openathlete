@@ -17,6 +17,7 @@ import {
   CreateClubDto,
   CreateClubSessionDto,
   InviteToClubDto,
+  OrganisationChangeDto,
   UpdateClubDto,
   UpdateClubJoinLinksDto,
 } from '@openathlete/shared';
@@ -145,6 +146,11 @@ export const useCancelClubPlanMutation = (clubId: number) =>
 
 export const useResumeClubPlanMutation = (clubId: number) =>
   useClubMutation(() => ClubAPI.resumePlan(clubId));
+
+export const useChangeOrganisationMutation = (clubId: number) =>
+  useClubMutation((body: OrganisationChangeDto) =>
+    ClubAPI.changeOrganisation(clubId, body),
+  );
 
 export const useClubJoinLinksQuery = (clubId: number, enabled: boolean) =>
   useQuery({

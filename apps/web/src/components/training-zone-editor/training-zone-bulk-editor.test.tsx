@@ -18,7 +18,9 @@ const toast = vi.hoisted(() => ({ error: vi.fn() }));
 
 vi.mock('@/utils/axios', () => ({
   default: api,
-  routes: { metric: { getLatestMetrics: '/metric/latest' } },
+  routes: {
+    metric: { getLatestMetrics: '/metric/latest', createMetric: '/metric' },
+  },
 }));
 vi.mock('sonner', () => ({ toast }));
 // Every message renders as its key.
@@ -320,6 +322,23 @@ describe('TrainingZoneBulkEditor', () => {
     expect(previews()).toHaveLength(5);
     expect(previews()[0]).toBe('100–119 bpm');
     expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("saves a typed maximum heart rate as the athlete's metric", async () => {
+    await render({ hrMax: null });
+    await type('zones-hr-max', '190');
+    await save();
+    expect(completed).toBe(1);
+    const metrics = api.post.mock.calls.filter(([url]) => url === '/metric');
+    expect(metrics).toHaveLength(1);
+    expect(metrics[0][1]).toMatchObject({ type: 'HR_MAX', value: 190 });
+  });
+
+  it('does not save the heart rates it only displayed', async () => {
+    await render();
+    await save();
+    expect(completed).toBe(1);
+    expect(api.post.mock.calls.some(([url]) => url === '/metric')).toBe(false);
   });
 
   it('keeps the zones created before a failed save', async () => {

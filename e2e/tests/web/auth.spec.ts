@@ -175,6 +175,58 @@ test('records where a new account came from, as the website link says', async ({
   });
 });
 
+test('a training partner signs up through a member’s invitation link', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const inviter = await createAthlete(request);
+  const referral = await request.get(`${API_URL}/user/me/referral-code`, {
+    headers: apiHeaders(undefined, inviter.accessToken),
+  });
+  const { code } = (await referral.json()) as { code: string };
+
+  const email = `e2e-${randomUUID()}@example.com`;
+  const password = 'E2e-Test-Passw0rd!';
+  // What the website passes on after a visit from the shared link
+  await page.goto(
+    `/auth/create-account?utm_source=referral&utm_campaign=partner&oa_inviter=${code}`,
+  );
+  await page.fill('input[name="email"]', email);
+  await page.fill('input[name="firstName"]', 'Training');
+  await page.fill('input[name="lastName"]', 'Partner');
+  await page.fill('input[name="password"]', password);
+  const recorded = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/user/me/signup-attribution') &&
+      response.request().method() === 'PUT',
+  );
+  await submitSignUp(page);
+  expect((await recorded).status()).toBe(204);
+
+  // The invitation answers how they heard of us: no question about it
+  await page.getByRole('button', { name: /^Coach athletes/ }).click();
+  await page.getByRole('button', { name: '1 to 5' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Your coach space is ready' }),
+  ).toBeVisible();
+
+  const { accessToken } = await login(request, email, password);
+  const exported = await request.get(`${API_URL}/user/me/export`, {
+    headers: apiHeaders(undefined, accessToken),
+  });
+  const { user } = (await exported.json()) as {
+    user: { acquisitionSource: string; signupAttribution: unknown };
+  };
+  expect(user.acquisitionSource).toBe('REFERRAL');
+  // The code led to the inviter; it is not kept
+  expect(user.signupAttribution).toEqual({
+    utmSource: 'referral',
+    utmCampaign: 'partner',
+  });
+});
+
 test('logs in and lands on the dashboard', async ({ page, request }) => {
   const athlete = await createAthlete(request);
 

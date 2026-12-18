@@ -32,7 +32,7 @@ import { DATE_LOCALES, type SupportedLocale } from '@/utils/locales';
  *   months;
  * - `clubYear`: the Club plan;
  * - `free`, `coach`: athletes coached for free and with Coach; `days`: the
- *   Coach trial; `clubAthletes`, `clubStaff`, `clubMax`: members of a free
+ *   days a first Coach plan charges nothing; `clubAthletes`, `clubStaff`, `clubMax`: members of a free
  *   club and of a club on the Club plan.
  */
 export function supporterPriceVars(locale: SupportedLocale) {
@@ -55,6 +55,7 @@ export function supporterPriceVars(locale: SupportedLocale) {
     coachProMonth: price(COACH_PRO_MONTHLY_EUR),
     coachProYear: price(COACH_PRO_YEARLY_EUR),
     clubYear: price(CLUB_YEARLY_EUR),
+    clubMonth: price(Math.round((CLUB_YEARLY_EUR / 12) * 100) / 100),
     free: String(FREE_COACHED_ATHLETES),
     coach: String(COACH_ATHLETES),
     days: String(COACH_TRIAL_LENGTH_DAYS),

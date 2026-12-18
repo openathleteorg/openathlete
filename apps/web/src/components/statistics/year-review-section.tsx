@@ -9,9 +9,11 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { getDateFnsLocale } from '@/utils/locales';
+import { canShareFiles } from '@/utils/share-file';
 import { format, parseISO } from 'date-fns';
-import { Share2 } from 'lucide-react';
+import { Download, Share2 } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { formatDuration } from '@openathlete/shared';
 
@@ -161,11 +163,20 @@ function Review({
             attribution: hasGarminData
               ? m.garmin_attribution_insights()
               : undefined,
-          })
+          }).catch(() => toast.error(m.year_review_share_failed()))
         }
       >
-        <Share2 className="size-4" />
-        {m.statistics_review_share()}
+        {canShareFiles() ? (
+          <>
+            <Share2 className="size-4" />
+            {m.statistics_review_share()}
+          </>
+        ) : (
+          <>
+            <Download className="size-4" />
+            {m.year_review_save_image()}
+          </>
+        )}
       </Button>
       {supporterNudge && (
         <SupporterNudge source="year_review">

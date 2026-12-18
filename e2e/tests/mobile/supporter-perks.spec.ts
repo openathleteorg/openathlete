@@ -17,6 +17,7 @@ test('an instance without Stripe locks nothing on a phone', async ({
     await expect(page.locator('[data-locked-feature]')).toHaveCount(0);
     await expect(page.locator('[data-support-campaign]')).toHaveCount(0);
     await expect(page.locator('[data-support-letter]')).toHaveCount(0);
+    await expect(page.locator('[data-supporter-value-card]')).toHaveCount(0);
   }
   await page.goto('/dashboard/statistics');
   await expect(page.getByRole('tablist').first().getByRole('tab')).toHaveCount(

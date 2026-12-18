@@ -17,21 +17,19 @@ import { useState } from 'react';
 import {
   METRIC_TYPE,
   TRAINING_ZONE_TYPE,
-  formatSpeedUnit,
-  powerToPace,
-} from '@openathlete/shared';
-
-import { thresholdZones } from './threshold-zones';
-import {
   ZoneModelChoice,
   ZoneModelSport,
   ZoneRole,
   customTable,
   defaultCustomLimits,
+  formatSpeedUnit,
   mergedTable,
+  powerToPace,
+  thresholdZones,
   zoneModelChoices,
   zoneModelSport,
-} from './zone-models';
+} from '@openathlete/shared';
+
 import { ZoneDraft, formatPace, parsePace } from './zone-profiles';
 
 interface Source {

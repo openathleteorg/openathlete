@@ -1,4 +1,5 @@
 import AdmZip from 'adm-zip';
+import { strToU8, zipSync } from 'fflate';
 import { gzipSync } from 'node:zlib';
 
 import {
@@ -84,6 +85,18 @@ describe('expandFiles', () => {
     const files = [...expandFiles([{ path: 'broken.zip', bytes: broken }])];
     expect(files.map((f) => f.path)).toEqual(['broken.zip']);
   });
+
+  it('reads the rest of a zip when one entry is damaged', () => {
+    const outer = zip({ 'a.zwo': 'aaaaaaaaaaaaaaaaaaaa', 'b.zwo': 'ok' });
+    // Corrupt a.zwo's compressed data, as a truncated download does
+    const at = outer.indexOf(Buffer.from('a.zwo')) + 'a.zwo'.length;
+    outer.fill(0xff, at, at + 4);
+    const files = [...expandFiles([{ path: 'export.zip', bytes: outer }])];
+    expect(files.map((f) => [f.path, f.bytes.toString()])).toEqual([
+      ['export.zip/a.zwo', ''],
+      ['export.zip/b.zwo', 'ok'],
+    ]);
+  });
 });
 
 describe('file names', () => {
@@ -91,5 +104,28 @@ describe('file names', () => {
     expect(extensionOf('export.zip/Bike/SST 3x10.ZWO')).toBe('zwo');
     expect(extensionOf('README')).toBe('');
     expect(baseName('export.zip/Bike/SST 3x10.zwo')).toBe('SST 3x10');
+  });
+});
+
+describe('expandFiles with a name listed twice', () => {
+  it('opens the zip and keeps one copy of the file', () => {
+    // fflate cannot write a duplicate: rename b.fit to a.fit in its headers
+    const bytes = Buffer.from(
+      zipSync(
+        { 'a.fit': strToU8('first'), 'b.fit': strToU8('second') },
+        { level: 0 },
+      ),
+    );
+    let at = bytes.indexOf('b.fit');
+    while (at !== -1) {
+      bytes.write('a.fit', at);
+      at = bytes.indexOf('b.fit', at);
+    }
+    expect(() => new AdmZip(bytes).getEntries()).toThrow(/Duplicate/);
+
+    const files = [...expandFiles([{ path: 'tp.zip', bytes }])];
+
+    expect(files.map((file) => file.path)).toEqual(['tp.zip/a.fit']);
+    expect(files[0].bytes.toString()).toBe('second');
   });
 });

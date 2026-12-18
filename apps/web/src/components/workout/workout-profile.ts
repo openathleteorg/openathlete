@@ -8,10 +8,12 @@ import {
   METRIC_TYPE,
   SPORT_TYPE,
   TRAINING_ZONE_TYPE,
+  VMA_PERCENTAGES,
   WORKOUT_TARGET_TYPE,
   defaultSpeedForSport,
   getTargetIntensity,
   kmhToSpeedMs,
+  zoneForTarget,
 } from '@openathlete/shared';
 
 /**
@@ -79,17 +81,10 @@ function calculateIntensityFromTarget(
   const targetMin = intensityValues.min;
   const targetMax = intensityValues.max;
 
-  if (targetType === 'ZONE' && targetValue) {
-    for (const zoneType of [
-      TRAINING_ZONE_TYPE.HEARTRATE,
-      TRAINING_ZONE_TYPE.POWER,
-      TRAINING_ZONE_TYPE.PACE,
-    ]) {
-      const zones = zonesByType[zoneType] || [];
-      const zone = zones.find((z) => z.id === targetValue);
-      if (zone) {
-        return { intensity: zone.index, color: zone.color };
-      }
+  if (targetType === 'ZONE') {
+    const found = zoneInfoForTarget(target, zonesByType);
+    if (found) {
+      return { intensity: found.zone.index, color: found.zone.color };
     }
   }
 
@@ -141,10 +136,14 @@ function calculateIntensityFromTarget(
         // Estimate intensity based on % of VMA
         const vmaPercent = (paceValue / convertedVma) * 100;
         // Map %VMA to zone (approximate)
-        if (vmaPercent >= 100) return { intensity: 5, color: '#EF4444' };
-        if (vmaPercent >= 90) return { intensity: 4, color: '#F97316' };
-        if (vmaPercent >= 80) return { intensity: 3, color: '#EAB308' };
-        if (vmaPercent >= 70) return { intensity: 2, color: '#22C55E' };
+        if (vmaPercent >= VMA_PERCENTAGES[3])
+          return { intensity: 5, color: '#EF4444' };
+        if (vmaPercent >= VMA_PERCENTAGES[2])
+          return { intensity: 4, color: '#F97316' };
+        if (vmaPercent >= VMA_PERCENTAGES[1])
+          return { intensity: 3, color: '#EAB308' };
+        if (vmaPercent >= VMA_PERCENTAGES[0])
+          return { intensity: 2, color: '#22C55E' };
         return { intensity: 1, color: '#9CA3AF' };
       }
     }
@@ -316,17 +315,14 @@ function getHeartRateIntensityRatio(
     return null;
   }
 
-  const hrZones = zonesByType?.[TRAINING_ZONE_TYPE.HEARTRATE] || [];
   const hrMax = getMetricValueWithFallback(METRIC_TYPE.HR_MAX, metrics);
 
   for (const target of targets) {
     if (target.targetType !== WORKOUT_TARGET_TYPE.HEARTRATE) {
-      if (
-        target.targetType === WORKOUT_TARGET_TYPE.ZONE &&
-        hrZones.length > 0 &&
-        target.targetValue
-      ) {
-        const zone = hrZones.find((z) => z.id === target.targetValue);
+      if (target.targetType === WORKOUT_TARGET_TYPE.ZONE && zonesByType) {
+        const found = zoneInfoForTarget(target, zonesByType);
+        const zone =
+          found?.type === TRAINING_ZONE_TYPE.HEARTRATE ? found.zone : null;
         if (zone && hrMax && hrMax > 0) {
           const zoneMid = (zone.min + zone.max) / 2;
           return zoneMid / hrMax;
@@ -542,6 +538,21 @@ export function flattenSteps(
 
 export type ZonesByType = Record<TRAINING_ZONE_TYPE, ZoneInfo[]>;
 
+/**
+ * The bounds a zone has for the sport: those listing it, else those for every
+ * sport (no sports listed, or NULL), as the API and `zoneAppliesTo` read them
+ */
+export function zoneValueFor<V extends { sports?: string[] | null }>(
+  values: V[],
+  sport?: string | null,
+): V | undefined {
+  if (!sport) return values[0];
+  return (
+    values.find(({ sports }) => sports?.includes(sport)) ??
+    values.find(({ sports }) => !sports || sports.length === 0)
+  );
+}
+
 /** The athlete's zones of each type that apply to `sport`, in order */
 export function buildZonesByType(
   zones: (TrainingZone & { values: TrainingZoneValue[] })[],
@@ -561,22 +572,50 @@ export function buildZonesByType(
       .filter((zone) => zone.type === zoneType)
       .sort((a, b) => a.index - b.index)
       .map((zone) => {
-        const values = zone.values.filter(
-          (value) => !sport || value.sports.includes(sport),
-        );
-        if (values.length === 0) return null;
+        const value = zoneValueFor(zone.values, sport);
+        if (!value) return null;
         return {
           id: zone.trainingZoneId,
           name: zone.name,
           color: zone.color,
-          min: values[0].min,
-          max: values[0].max,
+          min: value.min,
+          max: value.max,
           index: zone.index,
         };
       })
       .filter((zone): zone is ZoneInfo => zone !== null);
   }
   return result;
+}
+
+/** The zones as `zoneForTarget` and `withZoneReferences` read them */
+export function zoneCandidates(zonesByType: ZonesByType) {
+  return (
+    Object.entries(zonesByType) as [TRAINING_ZONE_TYPE, ZoneInfo[]][]
+  ).flatMap(([type, zones]) =>
+    zones.map((zone) => ({
+      trainingZoneId: zone.id,
+      type,
+      index: zone.index,
+      name: zone.name,
+      zone,
+    })),
+  );
+}
+
+/**
+ * The zone a ZONE target means among the athlete's zones for the sport: by
+ * id, else by the zone name the target refers to.
+ */
+export function zoneInfoForTarget(
+  target: Pick<
+    WorkoutStepTargetDto,
+    'targetType' | 'targetValue' | 'zoneReference'
+  >,
+  zonesByType: ZonesByType,
+): { zone: ZoneInfo; type: TRAINING_ZONE_TYPE } | null {
+  const found = zoneForTarget(target, zoneCandidates(zonesByType));
+  return found ? { zone: found.zone, type: found.type } : null;
 }
 
 /** Latest metrics as { type: { value } }, the shape targets resolve against */

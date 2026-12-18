@@ -5,6 +5,7 @@ import {
   OFFERS,
   ONCE_PAYMENT_MONTHS,
   Offer,
+  OrganisationBilling,
 } from '@openathlete/shared';
 
 /** The language of the Stripe payment page, from the account's */
@@ -27,7 +28,8 @@ export type CheckoutPurchase =
   | { kind: 'supporter' }
   | { kind: 'supporter-once'; endsAt: Date }
   | { kind: 'coach' | 'coach-pro'; trialEndsAt?: Date }
-  | { kind: 'club' };
+  | { kind: 'club' }
+  | { kind: 'organisation'; athletes: number; billing: OrganisationBilling };
 
 interface Texts {
   supporter: string;
@@ -36,7 +38,10 @@ interface Texts {
   coach: (athletes: number) => string;
   coachPro: string;
   club: (athletes: number) => string;
-  /** Paid during the Coach trial: charged only when it ends */
+  /** Organisation, and how it is billed (prices before VAT) */
+  organisation: (athletes: number) => string;
+  organisationBilling: Record<OrganisationBilling, string>;
+  /** A Coach plan that starts with days without a charge: the first one */
   trial: (date: string) => string;
 }
 
@@ -63,8 +68,15 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       "Coach Pro : autant d'athlètes que vous voulez, avec les outils du coach. Résiliable à tout moment depuis l'application.",
     club: (athletes) =>
       `Plan Club pour tout le club : jusqu'à ${athletes} athlètes et autant d'entraîneurs que nécessaire, renouvelé chaque année.`,
-    trial: (date) =>
-      `Votre essai continue : rien n'est prélevé avant le ${date}.`,
+    organisation: (athletes) =>
+      `Organisation pour toute la structure : jusqu'à ${athletes} athlètes, entraîneurs illimités, sans commission. Prix hors TVA.`,
+    organisationBilling: {
+      monthly:
+        'Engagement de 12 mois, payé chaque mois, renouvelé chaque année.',
+      yearly: "12 mois payés d'avance, renouvelés chaque année.",
+      flexible: 'Payé chaque mois, sans engagement.',
+    },
+    trial: (date) => `Rien n'est prélevé avant le ${date}.`,
   },
   EN: {
     supporter:
@@ -77,7 +89,14 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       'Coach Pro: as many athletes as you like, with the coach tools. Cancel at any time from the app.',
     club: (athletes) =>
       `Club plan for the whole club: up to ${athletes} athletes and as many coaches as needed, renewed every year.`,
-    trial: (date) => `Your trial goes on: nothing is charged before ${date}.`,
+    organisation: (athletes) =>
+      `Organisation for the whole structure: up to ${athletes} athletes, unlimited coaches, no commission. Prices exclude VAT.`,
+    organisationBilling: {
+      monthly: '12-month commitment, billed monthly, renewed every year.',
+      yearly: '12 months paid upfront, renewed every year.',
+      flexible: 'Billed monthly, no commitment.',
+    },
+    trial: (date) => `Nothing is charged before ${date}.`,
   },
   IT: {
     supporter:
@@ -90,8 +109,14 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       "Coach Pro: tutti gli atleti che vuoi, con gli strumenti del coach. Disdici quando vuoi dall'app.",
     club: (athletes) =>
       `Piano Club per tutto il club: fino a ${athletes} atleti e tutti gli allenatori necessari, rinnovato ogni anno.`,
-    trial: (date) =>
-      `La tua prova continua: nulla viene addebitato prima del ${date}.`,
+    organisation: (athletes) =>
+      `Organisation per tutta la struttura: fino a ${athletes} atleti, allenatori illimitati, nessuna commissione. Prezzi IVA esclusa.`,
+    organisationBilling: {
+      monthly: 'Impegno di 12 mesi, pagato ogni mese, rinnovato ogni anno.',
+      yearly: '12 mesi pagati in anticipo, rinnovati ogni anno.',
+      flexible: 'Pagato ogni mese, senza impegno.',
+    },
+    trial: (date) => `Nulla viene addebitato prima del ${date}.`,
   },
   ES: {
     supporter:
@@ -104,7 +129,14 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       'Coach Pro: todos los atletas que quieras, con las herramientas del coach. Cancela cuando quieras desde la app.',
     club: (athletes) =>
       `Plan Club para todo el club: hasta ${athletes} atletas y todos los entrenadores necesarios, renovado cada año.`,
-    trial: (date) => `Tu prueba continúa: no se cobra nada antes del ${date}.`,
+    organisation: (athletes) =>
+      `Organisation para toda la estructura: hasta ${athletes} atletas, entrenadores ilimitados, sin comisión. Precios sin IVA.`,
+    organisationBilling: {
+      monthly: 'Compromiso de 12 meses, pagado cada mes, renovado cada año.',
+      yearly: '12 meses pagados por adelantado, renovados cada año.',
+      flexible: 'Pagado cada mes, sin compromiso.',
+    },
+    trial: (date) => `No se cobra nada antes del ${date}.`,
   },
   PT_BR: {
     supporter:
@@ -117,7 +149,14 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       'Coach Pro: quantos atletas você quiser, com as ferramentas do coach. Cancele quando quiser pelo app.',
     club: (athletes) =>
       `Plano Club para o clube inteiro: até ${athletes} atletas e quantos treinadores forem necessários, renovado a cada ano.`,
-    trial: (date) => `Seu teste continua: nada é cobrado antes de ${date}.`,
+    organisation: (athletes) =>
+      `Organisation para toda a estrutura: até ${athletes} atletas, treinadores ilimitados, sem comissão. Preços sem impostos.`,
+    organisationBilling: {
+      monthly: 'Compromisso de 12 meses, pago todo mês, renovado a cada ano.',
+      yearly: '12 meses pagos adiantado, renovados a cada ano.',
+      flexible: 'Pago todo mês, sem compromisso.',
+    },
+    trial: (date) => `Nada é cobrado antes de ${date}.`,
   },
   DE: {
     supporter:
@@ -130,8 +169,14 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       'Coach Pro: so viele Athleten, wie du willst, mit den Coach-Tools. Jederzeit in der App kündbar.',
     club: (athletes) =>
       `Club-Tarif für den ganzen Verein: bis zu ${athletes} Athleten und beliebig viele Trainer, jährlich verlängert.`,
-    trial: (date) =>
-      `Deine Testphase läuft weiter: Vor dem ${date} wird nichts abgebucht.`,
+    organisation: (athletes) =>
+      `Organisation für die ganze Struktur: bis zu ${athletes} Athleten, unbegrenzt viele Trainer, keine Provision. Preise zzgl. MwSt.`,
+    organisationBilling: {
+      monthly: '12 Monate Laufzeit, monatlich bezahlt, jährlich verlängert.',
+      yearly: '12 Monate im Voraus bezahlt, jährlich verlängert.',
+      flexible: 'Monatlich bezahlt, ohne Mindestlaufzeit.',
+    },
+    trial: (date) => `Vor dem ${date} wird nichts abgebucht.`,
   },
   PL: {
     supporter:
@@ -144,8 +189,15 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       'Coach Pro: dowolna liczba zawodników, z narzędziami trenera. Możesz anulować w dowolnym momencie w aplikacji.',
     club: (athletes) =>
       `Plan Club dla całego klubu: do ${athletes} zawodników i dowolna liczba trenerów, odnawiany co roku.`,
-    trial: (date) =>
-      `Twój okres próbny trwa dalej: nic nie zostanie pobrane przed ${date}.`,
+    organisation: (athletes) =>
+      `Organisation dla całej struktury: do ${athletes} sportowców, bez limitu trenerów, bez prowizji. Ceny netto (bez VAT).`,
+    organisationBilling: {
+      monthly:
+        'Zobowiązanie na 12 miesięcy, płatne co miesiąc, odnawiane co roku.',
+      yearly: '12 miesięcy płatnych z góry, odnawiane co roku.',
+      flexible: 'Płatne co miesiąc, bez zobowiązania.',
+    },
+    trial: (date) => `Nic nie zostanie pobrane przed ${date}.`,
   },
   NL: {
     supporter:
@@ -158,8 +210,15 @@ const TEXTS: Record<EmailLanguage, Texts> = {
       'Coach Pro: zoveel atleten als je wilt, met de coachtools. Op elk moment op te zeggen in de app.',
     club: (athletes) =>
       `Club-abonnement voor de hele club: tot ${athletes} atleten en zoveel trainers als nodig, elk jaar verlengd.`,
-    trial: (date) =>
-      `Je proefperiode loopt door: er wordt niets afgeschreven vóór ${date}.`,
+    organisation: (athletes) =>
+      `Organisation voor de hele structuur: tot ${athletes} atleten, onbeperkt trainers, geen commissie. Prijzen exclusief btw.`,
+    organisationBilling: {
+      monthly:
+        'Verbintenis van 12 maanden, maandelijks betaald, elk jaar verlengd.',
+      yearly: '12 maanden vooruitbetaald, elk jaar verlengd.',
+      flexible: 'Maandelijks betaald, zonder verbintenis.',
+    },
+    trial: (date) => `Er wordt niets afgeschreven vóór ${date}.`,
   },
 };
 
@@ -187,6 +246,8 @@ export function checkoutSubmitMessage(
       return t.once(ONCE_PAYMENT_MONTHS, longDate(language, purchase.endsAt));
     case 'club':
       return t.club(OFFERS[Offer.CLUB].maxClubAthletes ?? 0);
+    case 'organisation':
+      return `${t.organisation(purchase.athletes)} ${t.organisationBilling[purchase.billing]}`;
     case 'coach':
     case 'coach-pro': {
       const plan =

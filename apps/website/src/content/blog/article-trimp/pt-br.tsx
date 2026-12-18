@@ -13,6 +13,11 @@ export function ContentPtBr() {
         melhor jeito de entender o que ele mede bem e onde pode te enganar.
       </p>
 
+      <p>
+        Para a versão curta com FAQ, veja o verbete{' '}
+        <Link href="/learn/trimp">TRIMP no glossário</Link>.
+      </p>
+
       <h2>A fórmula</h2>
       <p>
         O TRIMP de Banister multiplica a duração do treino pela fração da sua

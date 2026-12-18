@@ -19,7 +19,8 @@ import { CAMILLE_EMAIL, COACH_EMAIL, DOMAIN, PASSWORD } from './lib/accounts';
 import {
   CLUB_DESCRIPTION, CLUB_MEMBERS, CLUB_NAME, GROUPS, GroupKey, PENDING_CLUB_INVITATIONS, ROSTER_GROUPS, STAFF,
 } from './lib/club';
-import { addDays, at, daysBetween, mondayOf, today as getToday, TIME_ZONE } from './lib/dates';
+import { addDays, at, daysBetween, isoDay, mondayOf, today as getToday, TIME_ZONE } from './lib/dates';
+import { seedCamilleNights } from './lib/nights';
 import { seedQuestionnaires } from './lib/questionnaires';
 import { hashSeed, Random } from './lib/random';
 import { PENDING_INVITE, ROSTER, RosterAthlete } from './lib/roster';
@@ -444,7 +445,8 @@ async function seedCamille(db: Db, today: Date, coachUserId: number, passwordHas
   }
 
   // Health metrics, every day for a year
-  await seedCamilleMetrics(db, athleteId, today);
+  const sleepByDay = await seedCamilleMetrics(db, athleteId, today);
+  await seedCamilleNights(db, athleteId, today, sleepByDay);
 
   const season = buildSeason(today);
   const rng = new Random(42);
@@ -564,7 +566,7 @@ async function seedCamille(db: Db, today: Date, coachUserId: number, passwordHas
   // The calf, as the post-activity feedback would have recorded it
   await db.athleteInjury.create({
     data: {
-      athleteId, location: 'Left calf', painScore: 3, status: 'IMPROVING',
+      athleteId, location: 'Left calf', painScore: 0.3, status: 'IMPROVING',
       context: 'Tightness after the weekend run, no pain when walking. Same leg as the June soleus strain.',
       sourceActivityId: lastLongRunActivityId,
       createdAt: addDays(today, -2), updatedAt: today,
@@ -645,6 +647,7 @@ async function seedCamilleMetrics(db: Db, athleteId: number, today: Date) {
       value: Math.round(value * 10) / 10,
       source: fromGarmin.has(type) ? 'GARMIN' : null,
     });
+  const sleepByDay = new Map<string, number>();
   let weight = 58.4;
   let hrv = 62;
   for (let i = 365; i >= 0; i--) {
@@ -658,6 +661,7 @@ async function seedCamilleMetrics(db: Db, athleteId: number, today: Date) {
     add(day, 'HR_REST', badNight ? 55 : 48 - 2 * progress + rng.normal(0, 1.2) + ill * 9);
     const sleep = badNight ? 4.8 : Math.min(9.2, Math.max(5.6, rng.normal(7.5, 0.55)));
     add(day, 'SLEEP_DURATION', sleep);
+    sleepByDay.set(isoDay(day), Math.round(sleep * 10) / 10);
     add(day, 'SLEEP_SCORE', badNight ? 41 : Math.min(97, Math.max(52, 55 + (sleep - 6) * 15 + rng.normal(0, 4))));
     add(day, 'DAILY_STEPS', Math.round(rng.normal(11500, 2800)));
     if (i % 3 === 0) {
@@ -678,11 +682,44 @@ async function seedCamilleMetrics(db: Db, athleteId: number, today: Date) {
   ];
   for (const [ago, type, value] of tests) add(addDays(today, -ago), type, value);
   await db.athleteMetric.createMany({ data: rows, skipDuplicates: true });
+  return sleepByDay;
 }
 
 // ---------------------------------------------------------------------------
 // Roster
 // ---------------------------------------------------------------------------
+
+/**
+ * Julien's own measures: a weekly jump test for the roster (one athlete
+ * jumps lower for two weeks), the urine colour Camille logs herself, and a
+ * monthly skinfold sum that only shows a trend.
+ */
+async function seedCustomMetrics(db: Db, today: Date, coachUserId: number, camille: { userId: number; athleteId: number }, roster: number[]) {
+  const camilleAthleteId = camille.athleteId;
+  const [cmj, urine, skinfolds] = await Promise.all(
+    [
+      { name: 'CMJ', unit: 'cm', direction: 'UP' as const, decimals: 1, template: 'cmj' },
+      { name: 'Couleur des urines', unit: '', direction: 'DOWN' as const, decimals: 0, template: 'urine_color', athleteCanLog: true },
+      { name: 'Somme de 7 plis', unit: 'mm', direction: 'NEUTRAL' as const, decimals: 1, template: 'skinfolds7' },
+    ].map((data) => db.customMetric.create({ data: { ...data, coachUserId, createdAt: addDays(today, -90) } })),
+  );
+  const values: Prisma.CustomMetricValueCreateManyInput[] = [];
+  for (const [index, athleteId] of [camilleAthleteId, ...roster].entries()) {
+    const rng = new Random(hashSeed(`custom-${athleteId}`));
+    const base = rng.normal(38, 4);
+    for (let week = 0; week < 11; week++) {
+      const drop = index === 3 && week < 2 ? 5 : 0;
+      values.push({ customMetricId: cmj.customMetricId, athleteId, date: addDays(today, -1 - week * 7), value: Math.round((rng.normal(base, 0.8) - drop) * 10) / 10, enteredByUserId: coachUserId });
+    }
+    for (let month = 0; month < 3; month++) {
+      values.push({ customMetricId: skinfolds.customMetricId, athleteId, date: addDays(today, -3 - month * 28), value: Math.round(rng.normal(62, 2) * 10) / 10, enteredByUserId: coachUserId });
+    }
+  }
+  for (let i = 0; i < 30; i += 2) {
+    values.push({ customMetricId: urine.customMetricId, athleteId: camilleAthleteId, date: addDays(today, -i), value: i < 2 ? 5 : 2 + (i % 3), enteredByUserId: camille.userId });
+  }
+  await db.customMetricValue.createMany({ data: values });
+}
 
 async function seedRosterAthlete(
   db: Db,
@@ -716,10 +753,24 @@ async function seedRosterAthlete(
     { athleteId, type: 'HR_MAX', value: spec.hrMax, date: addDays(today, -110) },
     { athleteId, type: 'HR_REST', value: spec.hrRest, date: addDays(today, -110) },
   ];
-  for (let i = 0; i < 30; i++) {
+  // 75 days: enough for each athlete's own norm (60 days) and the week after
+  // it. Three stories for the readiness column: heart rate variability
+  // falling, short nights, resting heart rate climbing.
+  const hrvBase = rng.normal(58, 6);
+  for (let i = 0; i < 75; i++) {
     const source = spec.provider === 'GARMIN' ? ('GARMIN' as const) : null;
-    metrics.push({ athleteId, type: 'HRV_LAST_NIGHT_AVG', value: Math.round(rng.normal(58, 7)), date: addDays(today, -i), source });
-    metrics.push({ athleteId, type: 'SLEEP_DURATION', value: Math.round(rng.normal(7.3, 0.6) * 10) / 10, date: addDays(today, -i), source });
+    const date = addDays(today, -i);
+    const hrvDrop = index === 1 && i < 6 ? 16 : 0;
+    const shortNight = index === 4 && i < 3 ? 1.9 : 0;
+    const restUp = index === 6 && i < 5 ? 7 : 0;
+    metrics.push({ athleteId, type: 'HRV_LAST_NIGHT_AVG', value: Math.round(rng.normal(hrvBase, 4) - hrvDrop), date, source });
+    metrics.push({ athleteId, type: 'SLEEP_DURATION', value: Math.round((rng.normal(7.3, 0.45) - shortNight) * 10) / 10, date, source });
+    metrics.push({ athleteId, type: 'HR_REST', value: Math.round(rng.normal(spec.hrRest, 1.5) + restUp), date, source });
+    // A weight loss over last week, for the staff report's "what moved"
+    if (index === 3 && i % 2 === 0) {
+      const kg = 74 + rng.normal(0, 0.2) - (date >= addDays(mondayOf(today), -4) ? 1.9 : 0);
+      metrics.push({ athleteId, type: 'WEIGHT', value: Math.round(kg * 10) / 10, date, source });
+    }
   }
   await db.athleteMetric.createMany({ data: metrics, skipDuplicates: true });
 
@@ -1320,6 +1371,8 @@ async function main() {
   for (const [i, spec] of ROSTER.entries()) {
     rosterIds[spec.lastName] = await seedRosterAthlete(db, spec, i, today, coach.user.userId, passwordHash, rosterActivities);
   }
+  await seedCustomMetrics(db, today, coach.user.userId, camille, ROSTER.map((spec) => rosterIds[spec.lastName].athleteId));
+  log('custom measures: CMJ, urine colour, skinfolds');
   await seedQuestionnaires(db, today, coach.user.userId, [
     { athleteId: camille.athleteId, story: true },
     ...['Martin', 'Bernard', 'Rossi', 'Dubois'].map((lastName) => ({ athleteId: rosterIds[lastName].athleteId, story: false })),

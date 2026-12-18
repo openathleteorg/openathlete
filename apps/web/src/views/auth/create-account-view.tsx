@@ -1,5 +1,6 @@
 import { useLoginMutation } from '@/api/auth';
 import { AuthAPI } from '@/api/auth/auth.api';
+import { useCoachJoinLinkInfoQuery } from '@/api/coach-join-link';
 import { useInstanceInfoQuery } from '@/api/instance';
 import { useCreateAccountMutation } from '@/api/user';
 import { FormProvider, RHFTextField } from '@/components/hook-form';
@@ -9,6 +10,7 @@ import { useAuthContext } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import { readPendingClubJoinToken } from '@/utils/club-join';
+import { readPendingCoachJoinToken } from '@/utils/coach-join';
 import { currentLanguage } from '@/utils/language-choice';
 import { localizedNewPasswordSchema } from '@/utils/password';
 import { localizedPersonNameSchema } from '@/utils/person-name';
@@ -44,6 +46,15 @@ export function CreateAccountView({ className }: React.ComponentProps<'form'>) {
   const [clubJoinToken] = useState(readPendingClubJoinToken);
   const planToken = searchParams.get('planToken');
   const [invitationEmail, setInvitationEmail] = useState<string | null>(null);
+  // Who the account is for stays in sight after the invitation or the
+  // coach's link page: an email names its coach, a join link waits in storage
+  const [invitedBy, setInvitedBy] = useState<string | null>(null);
+  const { data: joinLink } = useCoachJoinLinkInfoQuery(
+    invitationToken || coachInvitationToken
+      ? undefined
+      : (readPendingCoachJoinToken() ?? undefined),
+  );
+  const coachName = invitedBy ?? joinLink?.coachName;
   const [isVerifyingInvitation, setIsVerifyingInvitation] = useState(false);
   const methods = useForm<z.infer<typeof createAccountDtoSchema>>({
     resolver: zodResolver(
@@ -84,6 +95,7 @@ export function CreateAccountView({ className }: React.ComponentProps<'form'>) {
       AuthAPI.verifyInvitation(token)
         .then((result) => {
           if (result.valid && result.email) {
+            setInvitedBy(result.coachName ?? null);
             setInvitationEmail(result.email);
             methods.setValue('email', result.email);
           }
@@ -170,9 +182,11 @@ export function CreateAccountView({ className }: React.ComponentProps<'form'>) {
       <div className="flex flex-col items-center gap-2 text-center">
         <h1 className="text-2xl font-bold">{m.create_an_account()}</h1>
         <p className="text-muted-foreground text-sm text-balance">
-          {invitationEmail
-            ? m.create_account_from_invitation()
-            : m.enter_details_to_create_account()}
+          {coachName
+            ? m.create_account_for_coach({ coach: coachName })
+            : invitationEmail
+              ? m.create_account_from_invitation()
+              : m.enter_details_to_create_account()}
         </p>
       </div>
       {isVerifyingInvitation && (

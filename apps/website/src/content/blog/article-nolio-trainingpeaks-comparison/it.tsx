@@ -190,6 +190,11 @@ export function ContentIt() {
         </Link>
         .
       </p>
+      <p>
+        Arrivi da Nolio o da Final Surge? Cosa si esporta, e cosa no:{' '}
+        <Link href="/it/switch/nolio">lasciare Nolio</Link> e{' '}
+        <Link href="/it/switch/final-surge">lasciare Final Surge</Link>.
+      </p>
     </div>
   );
 }

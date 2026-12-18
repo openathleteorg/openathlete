@@ -14,7 +14,7 @@ import {
   SectionHeading,
 } from '@/components/site/layout-primitives';
 import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
-import { DOCS_URL, MCP_URL } from '@/config';
+import { DOCS_URL, GLAMA_CONNECTOR_URL, MCP_URL } from '@/config';
 import { initLocale } from '@/i18n/server';
 import { m } from '@/paraglide/messages';
 import { localePath } from '@/utils/locales';
@@ -47,7 +47,7 @@ const EXAMPLES = [
   ],
   ['create_period', 'get_calendar', 'move_sessions', 'update_session'],
   ['get_calendar', 'get_activity', 'get_training_load'],
-  ['log_metrics', 'update_training_zone'],
+  ['log_metrics', 'apply_zone_model'],
 ];
 
 function Code({ children }: { children: string }) {
@@ -199,7 +199,7 @@ export default async function McpServerPage({ params }: Props) {
               <ToolList
                 tone="read"
                 title={m.features_mcp_read_title()}
-                badge="read · 12"
+                badge="read · 13"
                 rows={[
                   {
                     tools: ['get_athlete_context'],
@@ -216,6 +216,10 @@ export default async function McpServerPage({ params }: Props) {
                   {
                     tools: ['get_activities', 'get_training_volume'],
                     body: m.features_mcp_t_history(),
+                  },
+                  {
+                    tools: ['list_equipment'],
+                    body: m.features_mcp_t_gear(),
                   },
                   {
                     tools: ['get_training_load'],
@@ -236,12 +240,16 @@ export default async function McpServerPage({ params }: Props) {
               <ToolList
                 tone="write"
                 title={m.features_mcp_write_title()}
-                badge="write · 11"
+                badge="write · 15"
                 rows={[
                   { tools: ['plan_sessions'], body: m.features_mcp_t_plan() },
                   {
                     tools: ['update_session'],
                     body: m.features_mcp_t_update(),
+                  },
+                  {
+                    tools: ['update_activity'],
+                    body: m.features_mcp_t_activity_edit(),
                   },
                   {
                     tools: ['move_sessions', 'copy_sessions', 'repeat_session'],
@@ -252,11 +260,23 @@ export default async function McpServerPage({ params }: Props) {
                     body: m.features_mcp_t_delete(),
                   },
                   {
+                    tools: [
+                      'create_equipment',
+                      'update_equipment',
+                      'set_activity_equipment',
+                    ],
+                    body: m.features_mcp_t_gear_write(),
+                  },
+                  {
                     tools: ['create_period', 'update_period', 'delete_period'],
                     body: m.features_mcp_t_period(),
                   },
                   {
-                    tools: ['log_metrics', 'update_training_zone'],
+                    tools: [
+                      'log_metrics',
+                      'set_training_zones',
+                      'apply_zone_model',
+                    ],
                     body: m.features_mcp_t_log(),
                   },
                 ]}
@@ -281,6 +301,14 @@ export default async function McpServerPage({ params }: Props) {
             <code className="font-mono text-[0.95rem] break-all text-ink sm:text-base">
               {MCP_URL}
             </code>
+            <a
+              href={GLAMA_CONNECTOR_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-auto text-[0.88rem] text-muted-foreground underline underline-offset-4 hover:text-ink"
+            >
+              Glama
+            </a>
           </Reveal>
           <RevealGroup className="mt-5 grid gap-4 md:grid-cols-2">
             {setups.map((setup) => (

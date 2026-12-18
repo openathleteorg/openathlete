@@ -163,6 +163,26 @@ describe('agent workout format', () => {
     expect(workoutSchema.safeParse(read).success).toBe(true);
   });
 
+  it('stores a share of running critical power as a power target', () => {
+    const [step] = toStoredWorkout([
+      {
+        kind: 'steady',
+        durationSeconds: 600,
+        targets: [
+          { type: 'percent_of', metric: 'CRITICAL_POWER_RUNNING', min: 90 },
+        ],
+      },
+    ]);
+
+    expect(step.targets).toMatchObject([
+      {
+        targetType: TARGET.POWER,
+        targetValue: 0.9,
+        metricType: 'CRITICAL_POWER_RUNNING',
+      },
+    ]);
+  });
+
   it('summarizes a workout on one line', () => {
     expect(
       summarizeWorkout(

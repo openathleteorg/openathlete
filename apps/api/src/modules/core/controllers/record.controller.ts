@@ -49,7 +49,7 @@ export class RecordController {
   @ApiOperation({
     summary: 'Get best records for an athlete',
     description:
-      'Best record at each distance (pace, climbing) or duration (power, heart rate), computed from activity streams. Pass a sport: records of different sports do not compare. from and to restrict them to activities in a period, to compare seasons. Without athleteId, uses the authenticated user; reading another athlete requires access to them.',
+      'Best record at each distance (pace, climbing) or duration (power, heart rate), computed from activity streams. Pass a sport: records of different sports do not compare. Virtual cycling is simulated and returned only with sport=VIRTUAL_RIDE; unfiltered records exclude it. from and to restrict them to activities in a period, to compare seasons. Without athleteId, uses the authenticated user; reading another athlete requires access to them.',
   })
   @ApiQuery({ name: 'sport', enum: SportType, required: false })
   @ApiQuery({ name: 'athleteId', type: Number, required: false })

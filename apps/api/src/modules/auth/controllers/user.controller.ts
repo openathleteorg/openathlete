@@ -36,9 +36,11 @@ import {
   Feature,
   PasswordResetDto,
   PasswordResetRequestDto,
+  ReferralCodeDto,
   SignupAttribution,
   UpdateAccountDto,
   UpdatePushTokenDto,
+  autoAlertsChanged,
   completeOnboardingDtoSchema,
   createAccountDtoSchema,
   passwordResetRequestSchema,
@@ -108,6 +110,21 @@ export class UserController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Get('me/referral-code')
+  @ApiOperation({
+    summary: 'Code of the user’s link to invite training partners',
+    description:
+      'Opaque code, created on first request, that the partner invitation link carries to the signup of whoever follows it.',
+  })
+  @ApiResponse({ status: 200, description: '{ code }' })
+  async getReferralCode(@JwtUser() user: AuthUser): Promise<ReferralCodeDto> {
+    return {
+      code: await this.userService.getOrCreateReferralCode(user.userId),
+    };
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Throttle(RATE_LIMITS.dataExport)
   @Get('me/export')
   @ApiOperation({
@@ -138,7 +155,7 @@ export class UserController {
   @ApiOperation({
     summary: 'Create a new user account',
     description:
-      'Registers a new user account with email and password. Automatically creates an athlete profile with default 5-zone heart rate training zones (Recovery, Endurance, Tempo, Threshold, VO2 Max) for all sports. If invitation tokens are provided, they will be consumed to link the new account to existing coach/athlete relationships. Sends a welcome email to the new user and a signup notification to the admin.',
+      'Registers a new user account with email and password. Automatically creates an athlete profile with default 5-zone heart rate training zones (Recovery, Endurance, Tempo, Threshold, VO2 Max) for all sports. If invitation tokens are provided, they will be consumed to link the new account to existing coach/athlete relationships. Sends a signup notification to the admin; the welcome email follows the onboarding.',
   })
   @ApiBody({
     description: 'Account creation data',
@@ -346,15 +363,19 @@ export class UserController {
       where: { userId: user.userId },
       select: { coachDashboard: true },
     });
-    const before = new Set(
-      readCoachDashboardSettings(stored?.coachDashboard).columns,
-    );
+    const saved = readCoachDashboardSettings(stored?.coachDashboard);
+    const before = new Set(saved.columns);
     const after = new Set(body.coachDashboard?.columns ?? []);
     const same =
       before.size === after.size &&
       [...after].every((column) => before.has(column));
     if (!same) {
       await this.features.assertAsCoach(user.userId, Feature.COACH_COLUMNS);
+    }
+    // Muting the pushes stays free; choosing what alerts is the coach tool
+    const next = readCoachDashboardSettings(body.coachDashboard).autoAlerts;
+    if (autoAlertsChanged(saved.autoAlerts, next)) {
+      await this.features.assertAsCoach(user.userId, Feature.COACH_AUTO_ALERTS);
     }
   }
 

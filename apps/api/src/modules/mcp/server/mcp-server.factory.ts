@@ -1,10 +1,16 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
+import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
+import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
+import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
@@ -14,16 +20,28 @@ import { RecordService } from 'src/modules/core/services/record.service';
 import { StatisticsService } from 'src/modules/core/services/statistics.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
+import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
+import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
+import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { McpPrincipal } from '../auth/mcp-auth.service';
 import { ToolContext } from './context';
-import { SERVER_INSTRUCTIONS, registerPrompts } from './prompts';
+import { registerPrompts, serverInstructions } from './prompts';
+import { registerActivityWriteTools } from './tools/activity-write.tools';
 import { registerAthleteWriteTools } from './tools/athlete-write.tools';
 import { registerAthleteTools } from './tools/athlete.tools';
 import { registerCalendarReadTools } from './tools/calendar-read.tools';
 import { registerCalendarWriteTools } from './tools/calendar-write.tools';
+import {
+  registerCoachTools,
+  registerCoachWriteTools,
+} from './tools/coach.tools';
 import { ToolDeps } from './tools/deps';
+import {
+  registerEquipmentTools,
+  registerEquipmentWriteTools,
+} from './tools/equipment.tools';
 import { registerExerciseTools } from './tools/exercise.tools';
 import { registerLoadTools } from './tools/load.tools';
 import { registerQuestionnaireTools } from './tools/questionnaire.tools';
@@ -51,6 +69,13 @@ export class McpServerFactory {
     records: RecordService,
     statistics: StatisticsService,
     customExercises: CustomExerciseService,
+    coach: CoachService,
+    coachNotes: CoachNoteService,
+    comments: EventCommentService,
+    threads: MessageThreadService,
+    messages: MessageService,
+    equipment: EquipmentService,
+    config: ConfigService<ApiEnvSchemaType, true>,
   ) {
     this.deps = {
       prisma,
@@ -66,10 +91,18 @@ export class McpServerFactory {
       records,
       statistics,
       customExercises,
+      coach,
+      coachNotes,
+      comments,
+      threads,
+      messages,
+      equipment,
+      config,
     };
   }
 
   create(principal: McpPrincipal): McpServer {
+    const ctx = new ToolContext(principal, this.deps.prisma);
     const server = new McpServer(
       {
         name: 'openathlete',
@@ -78,23 +111,34 @@ export class McpServerFactory {
         websiteUrl: 'https://openathlete.org',
       },
       {
-        instructions: SERVER_INSTRUCTIONS,
+        instructions: serverInstructions(ctx.healthFree),
         capabilities: { tools: {}, prompts: {} },
       },
     );
-    const ctx = new ToolContext(principal, this.deps.prisma);
     if (ctx.can('read')) {
       registerAthleteTools(server, ctx, this.deps);
       registerCalendarReadTools(server, ctx, this.deps);
       registerLoadTools(server, ctx, this.deps);
-      registerQuestionnaireTools(server, ctx, this.deps);
+      // Questionnaires ask about pain and soreness in free words, which no
+      // filter removes reliably: the health-free profile goes without them
+      if (!ctx.healthFree) registerQuestionnaireTools(server, ctx, this.deps);
       registerExerciseTools(server, ctx, this.deps);
+      // Gear stays out of the health-free profile while the ChatGPT plugin
+      // is in OpenAI's review, for the reason given for the write tools below
+      if (!ctx.healthFree) registerEquipmentTools(server, ctx, this.deps);
+      registerCoachTools(server, ctx, this.deps);
     }
     if (ctx.can('write')) {
+      // Changing or deleting recorded activities stays out of the health-free
+      // profile: while the ChatGPT plugin is in OpenAI's review, a destructive
+      // tool appearing or vanishing there would change its tool list mid-review
+      if (!ctx.healthFree) registerActivityWriteTools(server, ctx, this.deps);
       registerCalendarWriteTools(server, ctx, this.deps);
       registerAthleteWriteTools(server, ctx, this.deps);
+      if (!ctx.healthFree) registerEquipmentWriteTools(server, ctx, this.deps);
+      registerCoachWriteTools(server, ctx, this.deps);
     }
-    registerPrompts(server, ctx.can('write'));
+    registerPrompts(server, ctx.can('write'), ctx.healthFree);
     return server;
   }
 }

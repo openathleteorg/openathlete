@@ -35,6 +35,7 @@ import { toast } from 'sonner';
 
 import type { CoachNote } from '@openathlete/shared';
 
+import { NoteSuggestions } from '../ai-insight/note-suggestions';
 import { CoachNoteDialog } from './coach-note-dialog';
 
 interface P {
@@ -129,6 +130,8 @@ export function CoachNotesPanel({ athleteId, className }: P) {
           <span className="hidden sm:inline">{m.coach_notes_new()}</span>
         </Button>
       </div>
+
+      {athleteId !== undefined && <NoteSuggestions athleteId={athleteId} />}
 
       {isPending ? (
         <div className="space-y-3">

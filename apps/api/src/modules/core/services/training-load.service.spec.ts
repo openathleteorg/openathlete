@@ -4,6 +4,7 @@ import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { estimatePlannedSessionTrimp } from '../helpers/training-load';
 import { TrainingLoadService } from './training-load.service';
 
 const athlete: AuthUser = {
@@ -277,5 +278,166 @@ describe('TrainingLoadService weekly planned load', () => {
       {},
     );
     expect(summary.estimatedLoad).toBe(0);
+  });
+});
+
+describe('TrainingLoadService training load metrics in the athlete time zone', () => {
+  // 22:00 UTC on the 7th is 01:30 the next day in Kolkata: the rider's local
+  // today is already the 8th there
+  beforeAll(() => {
+    jest.useFakeTimers({ now: new Date('2026-12-07T22:00:00Z') });
+  });
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  /** Stand-in database: one TRIMP entry on the athlete's local today */
+  function metricsService(timeZone: string | null) {
+    const entries = [{ date: new Date('2026-12-08T00:00:00Z'), value: 60 }];
+    const prisma = {
+      athlete: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ athleteId: 12, user: { timeZone } }),
+        findUnique: jest.fn().mockResolvedValue({ athleteId: 12 }),
+      },
+      trainingLoadCalculation: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ trainingLoadCalculationId: 1 }),
+      },
+      trainingLoadEntry: {
+        // The real read is bounded by date; the stand-in obeys, so a day
+        // past the target never leaks into the metrics
+        findMany: jest.fn(
+          async ({ where }: { where: { date: { gte: Date; lte: Date } } }) =>
+            entries.filter(
+              (entry) =>
+                entry.date >= where.date.gte && entry.date <= where.date.lte,
+            ),
+        ),
+      },
+      event: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new TrainingLoadService(
+      prisma as unknown as PrismaService,
+      {
+        getFor: jest.fn().mockResolvedValue({ can: () => true }),
+      } as unknown as CaslAbilityFactory,
+    );
+    return { prisma, service };
+  }
+
+  it('ends todays read on the local day, east of UTC', async () => {
+    const { service } = metricsService('Asia/Kolkata');
+    const metrics = await service.getTrainingLoadMetrics(athlete, 'TRIMP');
+    // The entry of the 8th belongs to today in Kolkata and feeds the form,
+    // where the UTC convention would leave it outside the read
+    expect(metrics.totalLoad).toBe(60);
+    expect(metrics.ctl).toBeGreaterThan(0);
+  });
+
+  it('reads the UTC day when the athlete has no time zone', async () => {
+    const { service } = metricsService(null);
+    const metrics = await service.getTrainingLoadMetrics(athlete, 'TRIMP');
+    // The same entry falls on the day after the UTC today: missed
+    expect(metrics.totalLoad).toBe(0);
+    expect(metrics.ctl).toBe(0);
+  });
+});
+
+describe('TrainingLoadService planned loads recalculation', () => {
+  /** An athlete with HR max, resting HR and VMA, and one session to do */
+  function recalcService(timeZone: string | null) {
+    const training = {
+      eventTrainingId: 70,
+      sport: 'RUNNING',
+      goalDuration: null,
+      goalRpe: null,
+      estimatedLoad: 42,
+      workout: {
+        steps: [
+          {
+            durationType: 'TIME',
+            durationValue: 600,
+            targets: [{ targetType: 'PACE', targetValue: 1000 / 270 }],
+          },
+        ],
+      },
+    };
+    const metrics: Record<string, number> = {
+      HR_MAX: 190,
+      HR_REST: 50,
+      VMA: 20,
+    };
+    const prisma = {
+      athlete: {
+        findUnique: jest.fn().mockResolvedValue({
+          userId: 2,
+          user: { gender: 'MALE', timeZone },
+          trainingZones: [],
+        }),
+      },
+      athleteMetric: {
+        findFirst: jest.fn(async ({ where }: { where: { type: string } }) =>
+          where.type in metrics ? { value: metrics[where.type] } : null,
+        ),
+      },
+      event: { findMany: jest.fn().mockResolvedValue([{ training }]) },
+      eventTraining: { update: jest.fn() },
+    };
+    const service = new TrainingLoadService(
+      prisma as unknown as PrismaService,
+      new CaslAbilityFactory(),
+    );
+    return { prisma, service };
+  }
+
+  afterEach(() => jest.useRealTimers());
+
+  it.each([
+    // 23:30 on the 11th in New York: its midnight was 05:00 UTC
+    ['America/New_York', '2026-12-12T04:30:00Z', '2026-12-11T05:00:00Z'],
+    // 08:00 on the 12th in Auckland: its midnight was 11:00 UTC on the 11th
+    ['Pacific/Auckland', '2026-12-11T19:00:00Z', '2026-12-11T11:00:00Z'],
+    [null, '2026-12-11T19:00:00Z', '2026-12-11T00:00:00Z'],
+  ])(
+    'starts from the local midnight of an athlete in %s',
+    async (timeZone, now, midnight) => {
+      jest.useFakeTimers({ now: new Date(now), doNotFake: ['nextTick'] });
+      const { prisma, service } = recalcService(timeZone);
+      await expect(
+        service.recalculateAthleteTrimp(12, { plannedOnly: true }),
+      ).resolves.toEqual({ processed: 0, errors: 0, planned: 1 });
+      expect(prisma.event.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.event.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            type: 'TRAINING',
+            startDate: { gte: new Date(midnight) },
+            training: { doneAt: null, relatedActivityId: null },
+          }),
+        }),
+      );
+      expect(prisma.eventTraining.update).toHaveBeenCalledWith({
+        where: { eventTrainingId: 70 },
+        data: { estimatedLoad: expect.any(Number) },
+      });
+    },
+  );
+
+  it('leaves a load that has not changed', async () => {
+    const { prisma, service } = recalcService(null);
+    const [{ training }] = await prisma.event.findMany();
+    const { value } = estimatePlannedSessionTrimp({
+      sport: 'RUNNING',
+      workout: training.workout,
+      profile: { hrMax: 190, hrRest: 50, vma: 20, gender: 'male' },
+    })!;
+    training.estimatedLoad = value;
+    await expect(
+      service.recalculateAthleteTrimp(12, { plannedOnly: true }),
+    ).resolves.toEqual({ processed: 0, errors: 0, planned: 0 });
+    expect(prisma.eventTraining.update).not.toHaveBeenCalled();
   });
 });

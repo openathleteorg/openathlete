@@ -18,9 +18,11 @@ const getFirebaseAppMock = getFirebaseApp as jest.MockedFunction<
 function createService(env: Record<string, string> = {}) {
   const prisma = {
     user: {
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({ userId: 7, pushToken: 'device-token' }),
+      findUnique: jest.fn().mockResolvedValue({
+        userId: 7,
+        pushToken: 'device-token',
+        demoOwnerId: null,
+      }),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
   };
@@ -55,6 +57,19 @@ describe('PushNotificationService', () => {
         data: { eventId: '42' },
       }),
     );
+  });
+
+  it('never notifies a demo athlete', async () => {
+    getFirebaseAppMock.mockReturnValue({} as never);
+    const { service, prisma } = createService();
+    prisma.user.findUnique.mockResolvedValue({
+      userId: 7,
+      pushToken: 'device-token',
+      demoOwnerId: 3,
+    });
+
+    await expect(service.sendPushNotification(params)).resolves.toBe(false);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('clears a token FCM reports as unregistered', async () => {

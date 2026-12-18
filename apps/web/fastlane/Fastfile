@@ -77,7 +77,8 @@ def sync_native(platform)
   ENV.keys.select { |name| name.start_with?("VITE_") && ENV[name].strip.empty? }
      .each { |name| ENV.delete(name) }
   Dir.chdir(WEB_DIR) do
-    sh({ "CAPACITOR" => "true" }, "pnpm", "build")
+    # Same heap as the Docker build: the default runs out on the CI runners
+    sh({ "CAPACITOR" => "true", "NODE_OPTIONS" => "--max-old-space-size=4096" }, "pnpm", "build")
     sh("pnpm", "exec", "cap", "sync", platform)
   end
 end

@@ -3,6 +3,7 @@ import { UnitSystem, WorkoutStepTargetDto } from '../types';
 import { formatSpeed, formatSpeedUnit } from './numeric-stats.formatter';
 import { getTargetIntensity } from './target-intensity';
 import { localSpeedUnit, toUnitWeight } from './units';
+import { zoneForTarget } from './workout-targets';
 
 /**
  * Format a workout target for display
@@ -10,8 +11,10 @@ import { localSpeedUnit, toUnitWeight } from './units';
  * @param getMetricLabel - Optional function to get metric label (for i18n)
  * @param metrics - Optional record of metric types to their values for calculating absolute values
  * @param trainingZones - The zones of the athlete the workout belongs to
- * @param unknownZoneLabel - Shown for a zone id that is not one of them
+ * @param unknownZoneLabel - Shown for a zone neither its id nor its
+ * reference finds among them, and without a reference name
  * @param unitSystem - User display unit system (defaults to metric)
+ * @param sport - The session's sport, to pick a zone by name among its zones
  * @returns Human-readable formatted target
  */
 export function formatTarget(
@@ -21,6 +24,7 @@ export function formatTarget(
   trainingZones?: TrainingZone[],
   unknownZoneLabel?: string,
   unitSystem: UnitSystem = 'METRIC',
+  sport?: string | null,
 ): string {
   const { targetType, targetMin, targetMax, targetValue, metricType } = target;
   const paceUnit = localSpeedUnit('min/km', unitSystem);
@@ -48,12 +52,14 @@ export function formatTarget(
     targetValue !== null &&
     targetValue !== undefined
   ) {
-    const zone = trainingZones?.find((z) => z.trainingZoneId === targetValue);
+    const zone = zoneForTarget(target, trainingZones ?? [], sport);
     if (zone) {
       return zone.name;
     }
     // The raw id means nothing to a reader
-    return unknownZoneLabel ?? `Zone ${targetValue}`;
+    return (
+      target.zoneReference?.name ?? unknownZoneLabel ?? `Zone ${targetValue}`
+    );
   }
 
   // If metricType is set, values are percentages (0-1)

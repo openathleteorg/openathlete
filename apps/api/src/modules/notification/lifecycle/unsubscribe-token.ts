@@ -8,6 +8,9 @@ export const EMAIL_LISTS = [
   'questionnaires',
   'weekly',
   'coach_weekly',
+  // Reminders of a coach's invitation, to a person without an account: the
+  // id of its token is the invitation's, not a user's
+  'invitation',
 ] as const;
 export type EmailList = (typeof EMAIL_LISTS)[number];
 

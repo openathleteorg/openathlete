@@ -17,6 +17,8 @@ import {
   GarminPersonalController,
   GarminPersonalEnabledGuard,
 } from './garmin-personal/garmin-personal-controller';
+import { GarminPersonalMetricsController } from './garmin-personal/garmin-personal-metrics-controller';
+import { GarminPersonalMetricsService } from './garmin-personal/garmin-personal-metrics-service';
 import {
   GarminPersonalProcessor,
   GarminPersonalScheduler,
@@ -43,11 +45,13 @@ import { ProviderExportScheduler } from './scheduler.service';
   controllers: [
     ActivityDescriptionController,
     GarminPersonalController,
+    GarminPersonalMetricsController,
     ProviderOAuthController,
   ],
   providers: [
     GarminPersonalClient,
     GarminPersonalService,
+    GarminPersonalMetricsService,
     GarminPersonalEnabledGuard,
     ...(process.env.GARMIN_PERSONAL_API_ENABLED === 'true' &&
     process.env.ENABLE_ACTIVITY_IMPORT === 'true'

@@ -28,6 +28,7 @@ import {
   TSB_DETRAINING_THRESHOLD,
   TSB_OVERREACHING_THRESHOLD,
 } from 'src/common/constants/training-formulas.constants';
+import { startOfZonedDay, validTimeZone } from 'src/common/utils/time-zone';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
@@ -36,6 +37,8 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { uncompressActivityStream } from '../helpers/activity-stream';
 import {
   HeartRateProfile,
+  PLANNED_LOAD_METRICS,
+  activityDayStart,
   addUtcDays,
   advanceFitness,
   calculateTrimpFromAverage,
@@ -45,6 +48,7 @@ import {
   getUtcWeekStart,
   startOfUtcDay,
   toUtcDateKey,
+  toZonedDateKey,
 } from '../helpers/training-load';
 import {
   LoadEntry,
@@ -314,26 +318,16 @@ export class TrainingLoadService {
     athleteId: number,
     type: TrainingLoadCalculationType,
   ) {
-    let calculation = await this.prisma.trainingLoadCalculation.findUnique({
-      where: {
-        athleteId_type: {
-          athleteId: athleteId,
-          type,
-        },
-      },
+    // ON CONFLICT DO NOTHING, not read-then-create: activities of one athlete
+    // are processed concurrently, and the loser of that race lost its load
+    // (Prisma's upsert does not run natively on this compound key)
+    await this.prisma.trainingLoadCalculation.createMany({
+      data: [{ athleteId, type, isActive: true }],
+      skipDuplicates: true,
     });
-
-    if (!calculation) {
-      calculation = await this.prisma.trainingLoadCalculation.create({
-        data: {
-          athleteId: athleteId,
-          type,
-          isActive: true,
-        },
-      });
-    }
-
-    return calculation;
+    return this.prisma.trainingLoadCalculation.findUniqueOrThrow({
+      where: { athleteId_type: { athleteId, type } },
+    });
   }
 
   /**
@@ -414,6 +408,7 @@ export class TrainingLoadService {
         user: {
           select: {
             gender: true,
+            timeZone: true,
           },
         },
       },
@@ -517,17 +512,9 @@ export class TrainingLoadService {
     });
 
     const startDate = new Date(event.startDate);
-    const activityDate = new Date(
-      Date.UTC(
-        startDate.getUTCFullYear(),
-        startDate.getUTCMonth(),
-        startDate.getUTCDate(),
-        0,
-        0,
-        0,
-        0,
-      ),
-    );
+    // Bucket on the athlete's local calendar day (UTC fallback) so an evening
+    // session doesn't leak into the next UTC day and shift the daily load.
+    const activityDate = activityDayStart(startDate, athlete.user?.timeZone);
 
     if (existingEntry) {
       return await this.prisma.trainingLoadEntry.update({
@@ -655,18 +642,20 @@ export class TrainingLoadService {
   async getTrainingLoadMetrics(
     user: AuthUser,
     calculationType: TrainingLoadCalculationType,
-    targetDate: Date = new Date(),
+    targetDate?: Date,
     athleteId?: Athlete['athleteId'],
   ): Promise<TrainingLoadMetrics> {
     const ability = await this.abilities.getFor({ user });
 
     // Determine which athlete's training load to fetch
     let targetAthleteId: number;
+    let timeZone: string | null;
 
     if (athleteId) {
       // Check if user can access this athlete's data
       const athlete = await this.prisma.athlete.findUnique({
         where: { athleteId: athleteId },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -678,6 +667,7 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     } else {
       // Use current user's athlete ID
       const athlete = await this.prisma.athlete.findFirst({
@@ -686,6 +676,7 @@ export class TrainingLoadService {
             userId: user.userId,
           },
         },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -693,16 +684,24 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athlete.athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     }
 
-    const periodStart = addUtcDays(targetDate, -42);
+    // Without an explicit target, today is the athlete's local day: an evening
+    // ride east of UTC belongs to the day the rider lived it, and must count in
+    // today's form instead of appearing as a future day
+    const targetDay = targetDate
+      ? startOfUtcDay(targetDate)
+      : activityDayStart(new Date(), timeZone);
+
+    const periodStart = addUtcDays(targetDay, -42);
     const startDate = await this.fitnessStart(targetAthleteId, periodStart);
 
     const dailyLoads = await this.getTrainingLoadByPeriod(
       user,
       calculationType,
       startDate,
-      targetDate,
+      targetDay,
       targetAthleteId,
     );
 
@@ -713,12 +712,12 @@ export class TrainingLoadService {
       loadMap.set(dateKey, day.load);
     });
 
-    // Generate ALL days from startDate to targetDate (including days without activity)
+    // Generate ALL days from startDate to targetDay (including days without activity)
     const allDays: Array<{ date: Date; load: number }> = [];
     const dailyLoadLookup = new Map<string, number>();
     const currentDate = startOfUtcDay(startDate);
 
-    while (currentDate <= targetDate) {
+    while (currentDate <= targetDay) {
       const dateKey = toUtcDateKey(currentDate);
       const load = loadMap.get(dateKey) || 0; // 0 load for rest days
 
@@ -756,10 +755,7 @@ export class TrainingLoadService {
       status = 'optimal';
     }
 
-    const weeklyLoads = this.getRecentWeeklyLoads(
-      dailyLoadLookup,
-      startOfUtcDay(targetDate),
-    );
+    const weeklyLoads = this.getRecentWeeklyLoads(dailyLoadLookup, targetDay);
 
     const recommendedLoadRange =
       this.calculateRecommendedRangeFromWeeklyLoads(weeklyLoads);
@@ -919,37 +915,31 @@ export class TrainingLoadService {
 
   /**
    * Heart rate profile used to estimate planned sessions, the same one the
-   * TRIMP of activities uses. Null when the athlete has not set it.
+   * TRIMP of activities uses, with the paces that read pace targets. Null
+   * when the athlete has not set HR max and resting HR.
    */
   async getHeartRateProfile(
     athleteId: number,
   ): Promise<HeartRateProfile | null> {
-    const [hrMax, hrRest, hrThreshold, athlete] = await Promise.all([
-      this.prisma.athleteMetric.findFirst({
-        where: { athleteId, type: MetricType.HR_MAX },
-        orderBy: { date: 'desc' },
-      }),
-      this.prisma.athleteMetric.findFirst({
-        where: { athleteId, type: MetricType.HR_REST },
-        orderBy: { date: 'desc' },
-      }),
-      this.prisma.athleteMetric.findFirst({
-        where: { athleteId, type: MetricType.HR_THRESHOLD },
-        orderBy: { date: 'desc' },
-      }),
+    const [athlete, latest] = await Promise.all([
       this.prisma.athlete.findUnique({
         where: { athleteId },
         select: { user: { select: { gender: true } } },
       }),
+      Promise.all(
+        PLANNED_LOAD_METRICS.map((type) =>
+          this.prisma.athleteMetric.findFirst({
+            where: { athleteId, type },
+            orderBy: { date: 'desc' },
+          }),
+        ),
+      ),
     ]);
     return getHeartRateProfile(
-      [
-        ...(hrMax ? [{ type: MetricType.HR_MAX, value: hrMax.value }] : []),
-        ...(hrRest ? [{ type: MetricType.HR_REST, value: hrRest.value }] : []),
-        ...(hrThreshold
-          ? [{ type: MetricType.HR_THRESHOLD, value: hrThreshold.value }]
-          : []),
-      ],
+      PLANNED_LOAD_METRICS.flatMap((type, index) => {
+        const metric = latest[index];
+        return metric ? [{ type, value: metric.value }] : [];
+      }),
       athlete?.user?.gender,
     );
   }
@@ -976,7 +966,9 @@ export class TrainingLoadService {
         },
         select: {
           startDate: true,
-          training: { select: { ...goals.select, estimatedLoad: true } },
+          training: {
+            select: { ...goals.select, estimatedLoad: true, doneAt: true },
+          },
           competition: goals,
         },
       }),
@@ -997,7 +989,8 @@ export class TrainingLoadService {
         {
           startDate,
           load: training?.estimatedLoad ?? fallback,
-          done: session.relatedActivityId !== null,
+          // Done without a recording: no load to project, none to count
+          done: session.relatedActivityId !== null || !!training?.doneAt,
         },
       ];
     });
@@ -1018,6 +1011,7 @@ export class TrainingLoadService {
     const ability = await this.abilities.getFor({ user });
     const athlete = await this.prisma.athlete.findFirst({
       where: athleteId ? { athleteId } : { user: { userId: user.userId } },
+      include: { user: { select: { timeZone: true } } },
     });
     if (!athlete) {
       throw new NotFoundException('Athlete not found');
@@ -1068,6 +1062,7 @@ export class TrainingLoadService {
       entries,
       sessions,
       today: new Date(),
+      timeZone: athlete.user?.timeZone ?? null,
     }).map(({ date, load, fitness, projected }) => {
       const key = toUtcDateKey(date);
       return {
@@ -1091,10 +1086,12 @@ export class TrainingLoadService {
     const ability = await this.abilities.getFor({ user });
 
     let targetAthleteId: number;
+    let timeZone: string | null;
 
     if (athleteId) {
       const athlete = await this.prisma.athlete.findUnique({
         where: { athleteId: athleteId },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -1106,6 +1103,7 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     } else {
       const athlete = await this.prisma.athlete.findFirst({
         where: {
@@ -1113,6 +1111,7 @@ export class TrainingLoadService {
             userId: user.userId,
           },
         },
+        include: { user: { select: { timeZone: true } } },
       });
 
       if (!athlete) {
@@ -1120,6 +1119,7 @@ export class TrainingLoadService {
       }
 
       targetAthleteId = athlete.athleteId;
+      timeZone = athlete.user?.timeZone ?? null;
     }
 
     const normalizedStart = getUtcWeekStart(startDate);
@@ -1148,6 +1148,7 @@ export class TrainingLoadService {
       entries,
       sessions,
       today: new Date(),
+      timeZone,
     });
 
     const recommendations: Array<{ min: number; max: number } | null> =
@@ -1292,49 +1293,150 @@ export class TrainingLoadService {
 
   /**
    * The TRIMP of every activity of an athlete, computed again with their
-   * current HR max and resting HR. Without both, nothing changes: the loads
-   * already there stay. For the recalculation job, without access check.
+   * current HR max and resting HR, then the load of the sessions they still
+   * have to do (`recalculatePlannedLoads`). Without both, nothing changes:
+   * the loads already there stay. For the recalculation job, without access
+   * check. `plannedOnly` leaves the activities alone, for changes that do
+   * not enter their TRIMP.
    */
   async recalculateAthleteTrimp(
     athleteId: number,
-  ): Promise<{ processed: number; errors: number; skipped?: string }> {
+    { plannedOnly = false }: { plannedOnly?: boolean } = {},
+  ): Promise<{
+    processed: number;
+    errors: number;
+    planned?: number;
+    skipped?: string;
+  }> {
     const athlete = await this.prisma.athlete.findUnique({
       where: { athleteId },
       select: { userId: true },
     });
     if (!athlete) return { processed: 0, errors: 0, skipped: 'no athlete' };
-    if (!(await this.getHeartRateProfile(athleteId))) {
+    const profile = await this.getHeartRateProfile(athleteId);
+    if (!profile) {
       return { processed: 0, errors: 0, skipped: 'no HR max or resting HR' };
     }
 
+    let processed = 0;
+    let errors = 0;
+    if (!plannedOnly) {
+      const events = await this.prisma.event.findMany({
+        where: {
+          athleteId,
+          type: 'ACTIVITY',
+          // Some watches report 0 for a session recorded without a strap
+          activity: { averageHeartrate: { gt: 0 } },
+        },
+        select: { eventId: true },
+        orderBy: { startDate: 'asc' },
+      });
+      const user = { userId: athlete.userId } as AuthUser;
+
+      for (const { eventId } of events) {
+        try {
+          await this.calculateActivityLoad(user, eventId, 'TRIMP');
+          processed++;
+        } catch (error) {
+          this.logger.warn(
+            `TRIMP not recalculated for activity ${eventId}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          errors++;
+        }
+      }
+    }
+    const planned = await this.recalculatePlannedLoads(athleteId, profile);
+    this.logger.log(
+      `TRIMP recalculated for athlete ${athleteId}: ${processed} activities, ${errors} errors, ${planned} planned sessions`,
+    );
+    return { processed, errors, planned };
+  }
+
+  /**
+   * The load of the athlete's sessions still to do (from their local today,
+   * neither done nor linked to an activity), estimated again from their
+   * workout with the current profile and zones. Only a deterministic estimate
+   * is written, and it replaces an AI or duration/RPE one, the order a save
+   * follows. A session it cannot read keeps the load it has: the AI is not
+   * asked again for every session, and a load is never cleared here. Past
+   * sessions keep the load they were planned with. Returns how many changed.
+   */
+  private async recalculatePlannedLoads(
+    athleteId: number,
+    profile: HeartRateProfile,
+  ): Promise<number> {
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { athleteId },
+      select: {
+        user: { select: { timeZone: true } },
+        trainingZones: { include: { values: true } },
+      },
+    });
+    if (!athlete) return 0;
+    // Sessions start at an instant, not on a UTC-midnight day: count from
+    // the athlete's local midnight, or a morning session east of UTC is left out
+    const timeZone = validTimeZone(athlete.user?.timeZone);
+    const today = startOfZonedDay(
+      toZonedDateKey(new Date(), timeZone),
+      timeZone,
+    );
     const events = await this.prisma.event.findMany({
       where: {
         athleteId,
-        type: 'ACTIVITY',
-        // Some watches report 0 for a session recorded without a strap
-        activity: { averageHeartrate: { gt: 0 } },
+        type: 'TRAINING',
+        startDate: { gte: today },
+        templates: { none: {} },
+        training: { doneAt: null, relatedActivityId: null },
       },
-      select: { eventId: true },
-      orderBy: { startDate: 'asc' },
+      select: {
+        training: {
+          select: {
+            eventTrainingId: true,
+            sport: true,
+            goalDuration: true,
+            goalRpe: true,
+            estimatedLoad: true,
+            workout: {
+              include: {
+                steps: {
+                  include: {
+                    targets: true,
+                    repeatBlock: {
+                      include: {
+                        childSteps: {
+                          include: { targets: true },
+                          orderBy: { orderIndex: 'asc' },
+                        },
+                      },
+                    },
+                  },
+                  orderBy: { orderIndex: 'asc' },
+                },
+              },
+            },
+          },
+        },
+      },
     });
-    const user = { userId: athlete.userId } as AuthUser;
 
-    let processed = 0;
-    let errors = 0;
-    for (const { eventId } of events) {
-      try {
-        await this.calculateActivityLoad(user, eventId, 'TRIMP');
-        processed++;
-      } catch (error) {
-        this.logger.warn(
-          `TRIMP not recalculated for activity ${eventId}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        errors++;
-      }
+    let changed = 0;
+    for (const { training } of events) {
+      if (!training) continue;
+      const estimate = estimatePlannedSessionTrimp({
+        goalDuration: training.goalDuration,
+        goalRpe: training.goalRpe,
+        sport: training.sport,
+        workout: training.workout,
+        zones: athlete.trainingZones,
+        profile,
+      });
+      if (!estimate || estimate.value === training.estimatedLoad) continue;
+      await this.prisma.eventTraining.update({
+        where: { eventTrainingId: training.eventTrainingId },
+        data: { estimatedLoad: estimate.value },
+      });
+      changed++;
     }
-    this.logger.log(
-      `TRIMP recalculated for athlete ${athleteId}: ${processed} activities, ${errors} errors`,
-    );
-    return { processed, errors };
+    return changed;
   }
 }

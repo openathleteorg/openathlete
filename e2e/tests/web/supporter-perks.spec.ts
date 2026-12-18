@@ -21,6 +21,7 @@ async function expectNoLock(page: Page) {
   await expect(page.locator('[data-early-access]')).toHaveCount(0);
   await expect(page.locator('[data-support-campaign]')).toHaveCount(0);
   await expect(page.locator('[data-support-letter]')).toHaveCount(0);
+  await expect(page.locator('[data-supporter-value-card]')).toHaveCount(0);
 }
 
 test('an instance without Stripe locks no feature', async ({ page }) => {

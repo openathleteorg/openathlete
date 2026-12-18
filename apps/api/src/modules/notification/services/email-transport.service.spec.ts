@@ -36,6 +36,15 @@ describe('EmailTransportService', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('never writes to a demo athlete, whatever asks for it', async () => {
+    const service = createService({ BREVO_API_KEY: 'key' });
+
+    await expect(
+      service.send({ ...email, to: 'Demo-abc@demo.invalid' }),
+    ).resolves.toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('posts the email to Brevo', async () => {
     fetchMock.mockResolvedValue(new Response('{}', { status: 201 }));
     const service = createService({
@@ -166,6 +175,21 @@ describe('EmailTransportService through Resend', () => {
       text: 'Hi',
       headers: { 'List-Unsubscribe': '<https://x.org/u>' },
       tags: [{ name: 'kind', value: 'weekly_recap' }],
+    });
+  });
+
+  it("sends answers to the email's own reply address when it has one", async () => {
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200 }));
+    const service = createService({
+      RESEND_API_KEY: 'k',
+      EMAIL_REPLY_TO: 'hello@example.com',
+    });
+
+    await service.send({ ...email, replyTo: 'runner@example.com' });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      reply_to: 'runner@example.com',
     });
   });
 

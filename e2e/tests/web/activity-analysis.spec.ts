@@ -104,6 +104,16 @@ test('reads an activity against its plan, step by step and part by part', async 
     .click();
   await expect(selection).toBeHidden();
 
+  // Multiple steps only contribute to the table, never a continuous chart
+  // selection that could also include unselected steps.
+  await laps.locator('[data-lap-row]').first().click();
+  await laps.locator('[data-lap-row]').last().click();
+  await expect(laps.getByRole('status')).toHaveText('2 selected');
+  await expect(laps.locator('[data-lap-average]')).toContainText('5:00');
+  await expect(selection).toBeHidden();
+  await laps.getByRole('button', { name: 'Clear selection' }).click();
+  await expect(laps.locator('[data-lap-average]')).toHaveCount(0);
+
   // So does a drag across the charts, on either axis
   const chart = page.locator('[data-activity-streams-chart]');
   await chart.getByRole('button', { name: 'Time', exact: true }).click();

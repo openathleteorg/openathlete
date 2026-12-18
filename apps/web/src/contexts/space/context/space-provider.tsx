@@ -30,12 +30,13 @@ export function SpaceProvider({ children }: Props) {
   }, [user]);
 
   const handleSpaceChange = useCallback(
-    (space: UserRole) => {
+    (space: UserRole, { stay = false }: { stay?: boolean } = {}) => {
       setCurrentSpace(space);
       setItem(
         CURRENT_SPACE,
         userId === undefined ? space : `${userId}:${space}`,
       );
+      if (stay) return;
       if (space === 'COACH') {
         nav(getPath(['dashboard', 'coach']));
       } else {

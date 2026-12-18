@@ -26,6 +26,8 @@ type Props = Omit<ComponentProps<'input'>, 'onChange'> & {
   zoneType?: TRAINING_ZONE_TYPE;
   /** The athlete whose zones to offer; default: the workout's athlete */
   athleteId?: number | null;
+  /** The field that takes the picked zone's type and name */
+  referenceName?: string;
 };
 
 // Determine zone type based on sport
@@ -50,9 +52,10 @@ export const RHFZoneSelector = ({
   sport,
   zoneType,
   athleteId,
+  referenceName,
   ...other
 }: Props) => {
-  const { control } = useFormContext();
+  const { control, setValue } = useFormContext();
   const workoutAthleteId = useWorkoutAthleteId();
   const actualZoneType =
     zoneType ||
@@ -97,6 +100,15 @@ export const RHFZoneSelector = ({
                 const numValue =
                   value === '' ? undefined : Number.parseInt(value, 10);
                 field.onChange(numValue);
+                if (referenceName) {
+                  const zone = zones.find((z) => z.id === numValue);
+                  setValue(
+                    referenceName,
+                    zone
+                      ? { type: actualZoneType, name: zone.name.trim() }
+                      : null,
+                  );
+                }
                 onChange?.(numValue);
               }}
             >

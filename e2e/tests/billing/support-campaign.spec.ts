@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { apiHeaders, createAthlete } from '../../support/api';
-import { setPlan } from '../../support/billing';
+import { setAccountAge, setPlan } from '../../support/billing';
 import { signIn } from '../../support/browser';
 import { BILLING_API_URL } from '../../support/env';
 
@@ -18,6 +18,11 @@ test('a free account sees the campaign banner, and closes it for good', async ({
     request
       .get(`${BILLING_API_URL}/subscription/current`, { headers })
       .then((response) => response.json());
+  // Someone who just signed up, maybe invited by a coach, is not asked yet
+  expect(await current()).toMatchObject({
+    supportCampaign: { phase: 'running', banner: false },
+  });
+  setAccountAge(athlete.email, 20);
   // No funding tier is configured here: the banner shows no figure
   expect(await current()).toMatchObject({
     supportCampaign: { phase: 'running', coveragePercent: null, banner: true },
@@ -28,10 +33,7 @@ test('a free account sees the campaign banner, and closes it for good', async ({
   await page.goto('/dashboard');
   const banner = page.locator('[data-support-campaign]');
   await expect(banner).toContainText('OpenAthlete is funded by its users');
-  await expect(banner.getByRole('link', { name: 'Take part' })).toHaveAttribute(
-    'href',
-    '/dashboard/settings?tab=subscription&source=campaign_banner',
-  );
+  await expect(banner.getByRole('button', { name: 'Take part' })).toBeVisible();
 
   const saved = page.waitForResponse(
     (response) =>
@@ -51,11 +53,12 @@ test('a free account sees the campaign banner, and closes it for good', async ({
   await expect(banner).toHaveCount(0);
 });
 
-test('the banner leads to the offer, which remembers where from', async ({
+test('the banner opens the offer on the spot, which remembers where from', async ({
   page,
   request,
 }) => {
   const athlete = await createAthlete(request);
+  setAccountAge(athlete.email, 20);
   await signIn(page, athlete);
   const sent: Record<string, unknown>[] = [];
   await page.route('**/subscription/checkout', async (route) => {
@@ -71,11 +74,20 @@ test('the banner leads to the offer, which remembers where from', async ({
   await page.goto('/dashboard');
   await page
     .locator('[data-support-campaign]')
-    .getByRole('link', { name: 'Take part' })
+    .getByRole('button', { name: 'Take part' })
     .click();
-  await expect(page).toHaveURL(/tab=subscription/);
-  await page.getByRole('checkbox').check();
-  await page.getByRole('button', { name: /Become a Supporter/ }).click();
+  // No detour through the settings
+  await expect(page).not.toHaveURL(/tab=subscription/);
+  const offer = page.getByRole('dialog');
+  // The long yearly label wraps on a phone: the sheet never scrolls sideways
+  await expect(
+    offer.getByRole('button', { name: /billed €50\/year/ }),
+  ).toBeVisible();
+  expect(
+    await offer.evaluate((sheet) => sheet.scrollWidth <= sheet.clientWidth),
+  ).toBe(true);
+  await offer.getByRole('checkbox').check();
+  await offer.getByRole('button', { name: /Become a Supporter/ }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ source: 'campaign_banner' });
 });

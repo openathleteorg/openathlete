@@ -198,6 +198,12 @@ export function ContentFr() {
         </Link>
         .
       </p>
+      <p>
+        Vous venez de Nolio ou de Final Surge&nbsp;? Ce qui s'en exporte, et ce
+        qui ne s'en exporte pas&nbsp;:{' '}
+        <Link href="/fr/switch/nolio">quitter Nolio</Link> et{' '}
+        <Link href="/fr/switch/final-surge">quitter Final Surge</Link>.
+      </p>
     </div>
   );
 }

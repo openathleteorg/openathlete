@@ -1,5 +1,5 @@
 import type { Locale } from 'date-fns';
-import { de, enUS, es, fr, it, nl, pl, ptBR } from 'date-fns/locale';
+import { de, enUS, es, fr, it, ja, nl, pl, ptBR } from 'date-fns/locale';
 
 export const SUPPORTED_LOCALES = [
   'en',
@@ -10,6 +10,7 @@ export const SUPPORTED_LOCALES = [
   'de',
   'pl',
   'nl',
+  'ja',
 ] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
@@ -23,6 +24,7 @@ export const getLocaleName = (locale: string) => {
     de: 'Deutsch',
     pl: 'Polski',
     nl: 'Nederlands',
+    ja: '日本語',
   };
   return localeMap[locale] || locale;
 };
@@ -37,6 +39,7 @@ export const getDateLocale = (locale: string) => {
     de: 'de-DE',
     pl: 'pl-PL',
     nl: 'nl-NL',
+    ja: 'ja-JP',
   };
   return localeMap[locale] || locale;
 };
@@ -51,6 +54,7 @@ export const getDateFnsLocale = (locale: string) => {
     de,
     pl,
     nl,
+    ja,
   };
   return localeMap[locale] || enUS;
 };

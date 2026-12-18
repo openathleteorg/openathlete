@@ -1,16 +1,18 @@
 import { z } from 'zod';
 
 import { SportType, TrainingLoadCalculationType } from '@openathlete/database';
-import { cycleColorName, metricUnitMap } from '@openathlete/shared';
+import { metricUnitMap, painOutOf10 } from '@openathlete/shared';
 
 import {
   addDaysToDateKey,
   startOfZonedDay,
   zonedClock,
 } from 'src/common/utils/time-zone';
+import { groupZoneSets } from 'src/modules/core/helpers/zone-sets';
 
 import { athleteIdInput, run } from '../context';
 import { daysBetween } from '../dates';
+import { HEALTH_METRICS, periodSchema, toPeriod } from '../presenters';
 import { READ_ONLY, ToolRegistrar, registerTool } from './deps';
 
 const round = (value: number, digits = 0) =>
@@ -29,7 +31,17 @@ const narrowedSports = (sports: SportType[]) =>
 
 const ZONE_UNITS = { HEARTRATE: 'bpm', POWER: 'W', PACE: 'min/km' } as const;
 
-const contextOutput = z.object({
+const injuriesOutput = z.array(
+  z.object({
+    location: z.string(),
+    painScore: z.number().describe('0-10'),
+    status: z.string(),
+    reportedOn: z.string(),
+    context: z.string(),
+  }),
+);
+
+const baseContextOutput = z.object({
   athlete: z.object({
     athleteId: z.number(),
     name: z.string(),
@@ -80,6 +92,8 @@ const contextOutput = z.object({
           sports: z
             .array(z.string())
             .optional()
+            // Shared with the ChatGPT profile: its definitions stay as they are
+            // while OpenAI reviews the plugin
             .describe('Omitted: every sport'),
         }),
       ),
@@ -122,30 +136,20 @@ const contextOutput = z.object({
       goalMinutes: z.number().optional(),
     }),
   ),
-  periods: z
-    .array(
-      z.object({
-        periodId: z.number(),
-        name: z.string(),
-        kind: z.enum(['training', 'travel', 'illness', 'injury']),
-        startDate: z.string(),
-        endDate: z.string(),
-        color: z.string().describe('Palette name, or hex when set outside it'),
-        description: z.string().optional(),
-      }),
-    )
-    .describe('Current and coming periods: blocks, and times without training'),
-  injuries: z.array(
-    z.object({
-      location: z.string(),
-      painScore: z.number().describe('0-10'),
-      status: z.string(),
-      reportedOn: z.string(),
-      context: z.string(),
-    }),
-  ),
   devices: z.array(z.string()).describe('Connected device platforms'),
 });
+
+/** Without health data: no injuries, and illness or injury periods read as time off */
+const contextOutput = (healthFree: boolean) => {
+  const output = baseContextOutput.extend({
+    periods: z
+      .array(periodSchema(healthFree))
+      .describe(
+        'Current and coming periods: blocks, and times without training',
+      ),
+  });
+  return healthFree ? output : output.extend({ injuries: injuriesOutput });
+};
 
 const listAthletesOutput = z.object({
   athletes: z.array(
@@ -168,19 +172,22 @@ const WEEKDAYS = [
 ];
 
 export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
+  const context = contextOutput(ctx.healthFree);
+
   registerTool(
     server,
     'get_athlete_context',
     {
       title: 'Athlete context',
-      description:
-        "Start here. Everything needed to plan for the athlete in one call: today's date and time zone, latest metrics (HR max and rest, VMA, FTP, weight...), training zones with their ids, current fitness, fatigue and form, the last 4 weeks of training, coming races, periods without training (travel, illness, injury) and reported injuries.",
+      description: ctx.healthFree
+        ? "Start here. Everything needed to plan for the athlete in one call: today's date and time zone, latest metrics (HR max and rest, VMA, FTP, weight...), training zones with their ids, current fitness, fatigue and form, the last 4 weeks of training, coming races and periods without training."
+        : "Start here. Everything needed to plan for the athlete in one call: today's date and time zone, latest metrics (HR max and rest, VMA, FTP, weight...), training zones with their ids, current fitness, fatigue and form, the last 4 weeks of training, coming races, periods without training (travel, illness, injury) and reported injuries.",
       inputSchema: { athleteId: athleteIdInput },
-      outputSchema: contextOutput,
+      outputSchema: context,
       annotations: READ_ONLY,
     },
     ({ athleteId }) =>
-      run(contextOutput, async () => {
+      run(context, async () => {
         const scope = await ctx.athlete(athleteId);
         const id = scope.athleteId;
         const now = new Date();
@@ -224,7 +231,7 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
             .getTrainingLoadMetrics(
               ctx.user,
               TrainingLoadCalculationType.TRIMP,
-              now,
+              undefined,
               id,
             )
             .catch(() => null),
@@ -247,16 +254,24 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
             orderBy: { startDate: 'asc' },
             take: 12,
           }),
-          deps.prisma.athleteInjury.findMany({
-            where: { athleteId: id, status: { not: 'RESOLVED' } },
-            orderBy: { createdAt: 'desc' },
-            take: 10,
-          }),
+          ctx.healthFree
+            ? []
+            : deps.prisma.athleteInjury.findMany({
+                where: { athleteId: id, status: { not: 'RESOLVED' } },
+                orderBy: { createdAt: 'desc' },
+                take: 10,
+              }),
           deps.prisma.providerAccount.findMany({
             where: { athleteId: id, status: 'active' },
             select: { provider: true },
           }),
         ]);
+        const setCounts = new Map(
+          (['HEARTRATE', 'POWER', 'PACE'] as const).map((type) => [
+            type,
+            groupZoneSets(zones.filter((zone) => zone.type === type)).length,
+          ]),
+        );
 
         const bySport = new Map<
           string,
@@ -297,6 +312,10 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
           },
           access: { scopes: ctx.principal.scopes, canWrite: ctx.can('write') },
           metrics: Object.values(latest)
+            .filter(
+              (metric) =>
+                !ctx.healthFree || !HEALTH_METRICS.includes(metric.type),
+            )
             .sort((a, b) => a.type.localeCompare(b.type))
             .map((metric) => ({
               type: metric.type,
@@ -315,8 +334,9 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
             ranges: zone.values.map((value) => ({
               min: zone.type === 'PACE' ? decimalPace(value.min) : value.min,
               max: zone.type === 'PACE' ? decimalPace(value.max) : value.max,
-              ...(narrowedSports(value.sports).length && {
-                sports: value.sports,
+              ...((setCounts.get(zone.type)! > 1 ||
+                narrowedSports(value.sports).length) && {
+                sports: value.sports.length ? value.sports : ALL_SPORTS,
               }),
             })),
           })),
@@ -368,23 +388,18 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
               }),
             };
           }),
-          periods: periods.map((period) => ({
-            periodId: period.cycleId,
-            name: period.name,
-            kind: period.kind.toLowerCase() as
-              'training' | 'travel' | 'illness' | 'injury',
-            startDate: localDay(period.startDate),
-            endDate: localDay(period.endDate),
-            color: cycleColorName(period.color),
-            ...(period.description && { description: period.description }),
-          })),
-          injuries: injuries.map((injury) => ({
-            location: injury.location,
-            painScore: injury.painScore,
-            status: injury.status,
-            reportedOn: localDay(injury.createdAt),
-            context: injury.context,
-          })),
+          periods: periods.map((period) =>
+            toPeriod(period, localDay, ctx.healthFree),
+          ),
+          ...(!ctx.healthFree && {
+            injuries: injuries.map((injury) => ({
+              location: injury.location,
+              painScore: painOutOf10(injury.painScore),
+              status: injury.status,
+              reportedOn: localDay(injury.createdAt),
+              context: injury.context,
+            })),
+          }),
           devices: [...new Set(devices.map((device) => device.provider))],
         };
       }),

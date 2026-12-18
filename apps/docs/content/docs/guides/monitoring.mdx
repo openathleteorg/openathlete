@@ -1,0 +1,147 @@
+---
+title: Monitoring athletes' state
+description: How the coach dashboard reads each athlete's recovery against their own norm, what raises an alert, and what it cannot tell you.
+---
+
+The coach dashboard has a **Today's state** column. For each athlete, it
+compares their latest heart rate variability, resting heart rate, sleep,
+Hooper index, weight and custom measures with their own usual values. The
+column shows **As usual**, **Watch** or **Alert** with the number of
+signals, or **No data**. Click it to see which values moved, since when,
+and the athlete's usual range.
+
+These are markers drawn from the athlete's data, not a medical opinion.
+The tool never combines everything into one score: each signal comes from
+one value you can check, and it says which.
+
+## Where it shows
+
+- **Today's state column and panel**: on the coach dashboard. The panel
+  lists the signals, the norm and a sparkline of the last weeks, with
+  shortcuts to write to the athlete, open tomorrow's session or mark the
+  signals as seen.
+- **Monitoring view**: one athlete's load, form, heart rate variability,
+  resting heart rate, sleep, questionnaires and body measurements over 4,
+  8 or 12 weeks, each against their usual range, with a week-by-week
+  table. It exports to CSV and prints.
+- **Weekly staff report**: the state of every group at the end of a week,
+  what moved (weight, a falling heart rate variability, pain, unanswered
+  questionnaires) and the training. It prints on A4 for a staff meeting.
+  The Monday email to coaches gives its summary.
+- **Automatic alerts**: a push notification when one of an athlete's
+  metrics reaches **Alert**, once per episode.
+- **Measures**: custom measures (a jump height, a skinfold, urine colour)
+  and a grid to enter one measure for a whole group in one go.
+
+On openathlete.org these are coach tools, with Supporter early access
+first. On a self-hosted instance without Stripe, they are open to every
+coach.
+
+## The norm
+
+Each metric is read in two parts: a **current value** over a short window,
+and the athlete's **norm** over the weeks before it.
+
+| Metric | Current value | Norm | Smallest gap for an alert |
+| --- | --- | --- | --- |
+| Heart rate variability (night average) | Mean of the last 7 days, at least 4 values | 60 days before, at least 21 values | 3 ms |
+| Resting heart rate | Mean of the last 7 days, at least 4 values | 60 days before, at least 21 values | 3 bpm |
+| Sleep duration | Mean of the last 3 nights, at least 2 | 60 days before, at least 21 nights | 20 minutes |
+| Sleep score | Mean of the last 3 nights, at least 2 | 60 days before, at least 21 nights | 5 points |
+| Hooper index | Latest answer of the last 3 days | 60 days before, at least 8 answers | 2 points |
+| Weight | Mean of the last 7 days | Mean of the 28 days before, at least 2 values | 1 % to watch, 2 % for an alert |
+
+Today counts in the current window. Until the norm has enough values, the
+panel says it is **building** and how many values it still needs: about
+three weeks of daily data for a watch, two or three weeks of answers for
+a questionnaire.
+
+Heart rate variability is compared on its logarithm, as its values are
+skewed: a 7-day mean of the logarithm follows how an athlete adapts much
+better than a single morning (Plews et al., 2013).
+
+Before any figure, the tool leaves out the zeros a watch writes when it
+measured nothing, and values that sit far outside all the others (more
+than six median deviations away), such as a daily mean of 193 bpm after a
+sync glitch.
+
+## Watch and alert
+
+The **usual range** shown to the coach is the norm's mean plus or minus
+half a standard deviation.
+
+- **Watch**: the current value is more than half a standard deviation
+  from the mean, in the wrong direction. It is the smallest change worth
+  a look (Buchheit, 2014).
+- **Alert**: more than one standard deviation away, and further than the
+  smallest gap of the table above, so that a very steady athlete is not
+  flagged for a trifle.
+- Sleep under 6 hours on average is an alert even without a norm.
+- Weight has no good direction: a change of 1 % from the norm, up or
+  down, is to watch; 2 % is an alert.
+
+Other signals join the metrics:
+
+- **Pain**: a pain the athlete reported in the last 14 days. From 6/10 it
+  is an alert, below it is to watch.
+- **Form**: a training stress balance (TSB) under -20 is to watch. Form
+  alone never makes an alert: it describes the load, not the athlete.
+- **Questionnaires**: two questionnaires due and none answered are to
+  watch.
+- **Custom measures**: a measure a coach defined, with a direction, is
+  read like the metrics above.
+
+The athlete's state is their worst signal. With nothing to read, the
+state is **No data**, never "as usual".
+
+## Episodes and notifications
+
+An **episode** starts when a metric of an athlete reaches **Alert**, and
+ends after two days in a row back in the usual range. The coach gets one
+push notification per episode, not one a day.
+
+**Mark as seen** fades the signals of the open episodes and takes them
+out of the counts until a new one opens. Each coach chooses which metrics
+send automatic alerts; heart rate variability, resting heart rate, sleep
+duration and the Hooper index are on by default.
+
+## What it does not do
+
+- It does not diagnose anything: illness, overreaching or an injury. It
+  points to values that moved, for the coach to ask the athlete.
+- It does not compare athletes with each other or with population norms:
+  a heart rate variability of 40 ms can be usual for one athlete and an
+  alert for another.
+- It does not see what the athlete does not record. Without a watch that
+  sends recovery data, only the questionnaires, pain and manual measures
+  count.
+- It is only as good as the measurements: a different watch, a night
+  without the watch, or a morning measured standing rather than lying
+  down shifts the values.
+- The -20 form band is a convention, not a validated limit.
+
+## Privacy
+
+An athlete's recovery data is visible to the coaches linked to them, and
+to nobody else. It never goes to the logs, is not shared with the ChatGPT
+app, and is part of the account export and deletion.
+
+## Sources
+
+- Plews DJ, Laursen PB, Stanley J, Kilding AE, Buchheit M (2013). Training
+  adaptation and heart rate variability in elite endurance athletes:
+  opening the door to effective monitoring. *Sports Medicine* 43, 773–781.
+  [doi:10.1007/s40279-013-0071-8](https://doi.org/10.1007/s40279-013-0071-8)
+- Buchheit M (2014). Monitoring training status with HR measures: do all
+  roads lead to Rome? *Frontiers in Physiology* 5, 73.
+  [doi:10.3389/fphys.2014.00073](https://doi.org/10.3389/fphys.2014.00073)
+- Hooper SL, Mackinnon LT (1995). Monitoring overtraining in athletes.
+  *Sports Medicine* 20, 321–327.
+  [doi:10.2165/00007256-199520050-00003](https://doi.org/10.2165/00007256-199520050-00003)
+- Halson SL (2014). Monitoring training load to understand fatigue in
+  athletes. *Sports Medicine* 44, S139–S147.
+  [doi:10.1007/s40279-014-0253-z](https://doi.org/10.1007/s40279-014-0253-z)
+- Clarke DC, Skiba PF (2013). Rationale and resources for teaching the
+  mathematical modeling of athletic training and performance. *Advances in
+  Physiology Education* 37, 134–152.
+  [doi:10.1152/advan.00078.2011](https://doi.org/10.1152/advan.00078.2011)

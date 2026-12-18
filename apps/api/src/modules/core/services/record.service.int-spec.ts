@@ -1,3 +1,5 @@
+import { RECORD_TYPE, SPORT_TYPE } from '@openathlete/shared';
+
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import {
@@ -134,6 +136,122 @@ describe('RecordService (PostgreSQL)', () => {
       'CYCLING',
       'RUNNING',
     ]);
+  });
+
+  describe('virtual cycling segregation', () => {
+    async function seedRides() {
+      await prisma.record.deleteMany();
+      const ride = async (
+        sport: 'CYCLING' | 'VIRTUAL_RIDE',
+        year: number,
+        watts: number,
+        seconds: number,
+      ) => {
+        const date = new Date(`${year}-06-01T12:00:00Z`);
+        const event = await prisma.event.create({
+          data: {
+            name: `${sport} ${year}`,
+            type: 'ACTIVITY',
+            startDate: date,
+            endDate: date,
+            athleteId: DELETED_ATHLETE_ID,
+            activity: {
+              create: {
+                sport,
+                distance: 5000,
+                elevationGain: 0,
+                movingTime: seconds,
+                averageSpeed: 5000 / seconds,
+                maxSpeed: 20,
+                externalId: `segregation-${sport}-${year}`,
+              },
+            },
+          },
+          include: { activity: true },
+        });
+        await prisma.record.createMany({
+          data: [
+            { type: 'POWER' as const, duration: 300, value: watts },
+            { type: 'SPEED' as const, distance: 5000, value: seconds },
+          ].map((record) => ({
+            ...record,
+            date,
+            athleteId: DELETED_ATHLETE_ID,
+            eventActivityId: event.activity!.eventActivityId,
+          })),
+        });
+        return event;
+      };
+      await ride('CYCLING', 2025, 300, 650);
+      const outdoor = await ride('CYCLING', 2026, 310, 600);
+      await ride('VIRTUAL_RIDE', 2025, 500, 450);
+      const virtual = await ride('VIRTUAL_RIDE', 2026, 600, 300);
+      return { outdoor, virtual };
+    }
+
+    it('keeps faster virtual records out of unfiltered and outdoor queries', async () => {
+      const { outdoor, virtual } = await seedRides();
+      const unfiltered = await service.getRecords(athlete, {});
+      expect(unfiltered).toHaveLength(2);
+      expect(
+        unfiltered.every((record) => record.eventId === outdoor.eventId),
+      ).toBe(true);
+      expect(await service.getRecords(athlete, { sport: 'CYCLING' })).toEqual(
+        unfiltered,
+      );
+      const simulated = await service.getRecords(athlete, {
+        sport: 'VIRTUAL_RIDE',
+      });
+      expect(simulated).toHaveLength(2);
+      expect(
+        simulated.every((record) => record.eventId === virtual.eventId),
+      ).toBe(true);
+      expect(simulated.find((record) => record.type === 'SPEED')?.value).toBe(
+        300,
+      );
+      expect(simulated.find((record) => record.type === 'POWER')?.value).toBe(
+        600,
+      );
+    });
+
+    it('preserves separate virtual history and record-effort lists', async () => {
+      await seedRides();
+      const history = await service.getHistory(athlete, {
+        sport: 'VIRTUAL_RIDE',
+      });
+      expect(history.years).toHaveLength(4);
+      expect(history.podium).toHaveLength(4);
+      expect(
+        [...history.years, ...history.podium].every((record) =>
+          record.activityName?.startsWith('VIRTUAL_RIDE'),
+        ),
+      ).toBe(true);
+      const efforts = await service.getEfforts(athlete, {
+        sport: SPORT_TYPE.VIRTUAL_RIDE,
+        type: RECORD_TYPE.SPEED,
+        distance: 5000,
+      });
+      expect(efforts.map((record) => record.value)).toEqual([300, 450]);
+    });
+
+    it('keeps simulated power out of outdoor year-review records', async () => {
+      await seedRides();
+      const reader = new RecordService(prisma, new CaslAbilityFactory());
+      const records = await reader.getPeriodBests(
+        athlete,
+        DELETED_ATHLETE_ID,
+        new Date('2026-01-01'),
+        new Date('2027-01-01'),
+      );
+      expect(records).toEqual([
+        expect.objectContaining({
+          family: 'RIDE',
+          type: 'POWER',
+          value: 310,
+          previous: 300,
+        }),
+      ]);
+    });
   });
 
   describe('modelled FTP', () => {

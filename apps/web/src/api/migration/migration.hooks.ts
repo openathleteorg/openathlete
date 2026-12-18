@@ -124,3 +124,6 @@ export function useUndoMigrationImportMutation() {
     onSuccess: (item) => storeImport(queryClient, item),
   });
 }
+
+export const useRequestMigrationHelpMutation = () =>
+  useMutation({ mutationFn: MigrationAPI.requestHelp });

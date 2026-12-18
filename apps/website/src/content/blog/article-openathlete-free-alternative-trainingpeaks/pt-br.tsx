@@ -215,6 +215,11 @@ export function ContentPtBr() {
         .
       </p>
       <p>
+        Vem do Nolio ou do Final Surge? O que sai deles, e o que não sai:{' '}
+        <Link href="/pt-br/switch/nolio">sair do Nolio</Link> e{' '}
+        <Link href="/pt-br/switch/final-surge">sair do Final Surge</Link>.
+      </p>
+      <p>
         Se quiser testar o OpenAthlete, a{' '}
         <Link href="/pt-br/pricing">página de preços</Link> mostra o que é
         grátis e o que o Supporter acrescenta.

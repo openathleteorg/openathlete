@@ -127,9 +127,9 @@ export function ContentPl() {
       </p>
       <p>
         Hostowane API i baza danych działają w OVH we Francji, a aplikacja
-        webowa jest serwowana przez Vercel. Instancja self-hosted nie wysyła
-        niczego do OpenAthlete, a automatyczny test sprawdza to przy każdym
-        wydaniu.
+        webowa jest serwowana z tych samych serwerów, za Cloudflare. Instancja
+        self-hosted nie wysyła niczego do OpenAthlete, a automatyczny test
+        sprawdza to przy każdym wydaniu.
       </p>
 
       <h2>Od czego zacząć</h2>

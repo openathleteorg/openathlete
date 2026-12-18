@@ -65,8 +65,10 @@ import {
   WORKOUT_TARGET_TYPE,
   calculateWorkoutDistance,
   calculateWorkoutDuration,
+  withZoneReferences,
 } from '@openathlete/shared';
 
+import { zoneCandidates } from '../workout/workout-profile';
 import { AddBar } from './add-bar';
 import {
   type BuilderAction,
@@ -89,6 +91,7 @@ import { formatKm, formatTotal } from './step-summary';
 import { quickTemplates } from './templates';
 import { TextEditor } from './text-editor';
 import { useBuilderEnv } from './use-builder-env';
+import { ZoneTypeSwitch } from './zone-type-switch';
 
 interface SessionBuilderProps {
   steps: CreateWorkoutStepDto[];
@@ -366,13 +369,19 @@ export function SessionBuilder({
   // The parent hears every change; steps it sets itself (AI, template)
   // replace the builder's
   const emitted = useRef(JSON.stringify(steps));
+  const candidates = useMemo(
+    () => zoneCandidates(env.zonesByType),
+    [env.zonesByType],
+  );
   useEffect(() => {
-    const plain = withoutUids(state.steps);
-    const serialized = JSON.stringify(plain);
+    // Zone names let the session find the same zones for another athlete.
+    // Storing what was sent keeps the reset below from undoing the edit.
+    const named = withZoneReferences(withoutUids(state.steps), candidates);
+    const serialized = JSON.stringify(named);
     if (serialized === emitted.current) return;
     emitted.current = serialized;
-    onChange(plain);
-  }, [state.steps, onChange]);
+    onChange(named);
+  }, [state.steps, candidates, onChange]);
   useEffect(() => {
     const serialized = JSON.stringify(steps);
     if (serialized === emitted.current) return;
@@ -552,8 +561,16 @@ export function SessionBuilder({
       });
       return;
     }
-    const zone = env.zones.find((z) => z.trainingZoneId === zoneId);
-    add(parseLines(`- 5m Z${(zone?.index ?? 0) + 1}`, env).steps);
+    // By id: a bare "Z3" in text means the sport's default zone type, which
+    // may not be the one the palette shows
+    add(
+      parseLines('- 5m', env).steps.map((step) => ({
+        ...step,
+        targets: [
+          { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId },
+        ],
+      })),
+    );
   };
   const templates = quickTemplates(sport).filter(
     (template) =>
@@ -718,6 +735,7 @@ export function SessionBuilder({
               className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
               data-zone-palette
             >
+              <ZoneTypeSwitch env={env} />
               <span className="shrink-0 text-xs text-muted-foreground">
                 {selectedStep && !isRepeat(selectedStep)
                   ? m.builder_zone_set()

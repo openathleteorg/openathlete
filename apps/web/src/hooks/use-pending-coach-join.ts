@@ -24,7 +24,7 @@ export function coachJoinErrorMessage(error: unknown): string | null {
     (data as { message?: unknown } | undefined)?.message ?? '',
   );
   if (status === 404) return m.join_link_invalid_title();
-  // The coach is at the limit of their plan, and has had their trial
+  // Servers before December 2026 refused an athlete at the coach's limit
   if (athleteLimitOf(error) !== null) return m.join_link_limit_reached();
   if (status === 400 && message.includes('own link')) {
     return m.join_link_own_link();
@@ -34,7 +34,10 @@ export function coachJoinErrorMessage(error: unknown): string | null {
 }
 
 export function toastCoachJoined(result: AcceptCoachJoinLinkResponseDto) {
-  if (result.alreadyLinked) {
+  if (result.waiting) {
+    // The coach has no room left: the answer waits for them
+    toast.info(m.join_link_waiting({ coach: result.coachName }));
+  } else if (result.alreadyLinked) {
     toast.info(m.join_link_already_joined({ coach: result.coachName }));
   } else {
     toast.success(m.join_link_joined({ coach: result.coachName }));

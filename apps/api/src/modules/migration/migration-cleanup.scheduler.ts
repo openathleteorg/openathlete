@@ -9,6 +9,17 @@ export class MigrationCleanupScheduler {
 
   constructor(private readonly migration: MigrationService) {}
 
+  /** Imports read but never confirmed, in the European morning */
+  @Cron('0 8 * * *', { timeZone: 'UTC' })
+  async remindUnconfirmed() {
+    try {
+      const count = await this.migration.remindUnconfirmed();
+      if (count) this.logger.log(`Reminded ${count} unconfirmed import(s)`);
+    } catch (error) {
+      this.logger.error('Migration reminders failed', error);
+    }
+  }
+
   /** Uploads are not kept past their time. Idempotent across containers */
   @Cron('40 3 * * *', { timeZone: 'UTC' })
   async deleteExpiredFiles() {

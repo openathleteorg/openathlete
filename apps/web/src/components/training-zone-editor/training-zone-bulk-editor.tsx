@@ -1,4 +1,7 @@
-import { useGetLatestMetricsQuery } from '@/api/metric';
+import {
+  useCreateMetricMutation,
+  useGetLatestMetricsQuery,
+} from '@/api/metric';
 import {
   useCreateTrainingZone,
   useDeleteTrainingZone,
@@ -16,19 +19,17 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  DEFAULT_HEART_RATE_PERCENTAGES,
   METRIC_TYPE,
   TRAINING_ZONE_TYPE,
   TrainingZone,
   TrainingZoneValue,
-} from '@openathlete/shared';
-
-import {
-  DEFAULT_HEART_RATE_PERCENTAGES,
   heartRateToPercentage,
   isValidMaxHeartRate,
   isValidRestingHeartRate,
   percentageToHeartRate,
-} from './heart-rate-percentages';
+} from '@openathlete/shared';
+
 import { MultiSportSelector } from './multi-sport-selector';
 import { ALL_SPORTS, describeSports } from './sport-summary';
 import { ThresholdZonesPanel } from './threshold-zones-panel';
@@ -152,6 +153,7 @@ export function TrainingZoneBulkEditor({
   const createZone = useCreateTrainingZone();
   const updateZone = useUpdateTrainingZone();
   const deleteZone = useDeleteTrainingZone();
+  const createMetric = useCreateMetricMutation();
 
   const updateActive = (change: Partial<ZoneProfile>) =>
     setProfiles((current) =>
@@ -315,6 +317,22 @@ export function TrainingZoneBulkEditor({
             );
           }
         }
+      }
+
+      // A value typed here is the athlete's new max or resting heart rate:
+      // the training load and the dashboard read it from their metrics
+      const typed = [
+        [METRIC_TYPE.HR_MAX, hrMaxInput],
+        [METRIC_TYPE.HR_REST, hrRestInput],
+      ] as const;
+      for (const [metricType, input] of typed) {
+        const value = Number(input);
+        if (!input || !(value > 0)) continue;
+        if (metrics?.[metricType]?.value === value) continue;
+        await createMetric.mutateAsync({
+          body: { type: metricType, value, date: new Date() },
+          athleteId,
+        });
       }
 
       onComplete();

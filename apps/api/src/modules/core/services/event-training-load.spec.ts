@@ -255,6 +255,49 @@ describe('EventService.computeAndApplyPlannedTrainingLoad', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('reads a pace workout itself once the athlete has a VMA, without AI', async () => {
+    const paceWorkoutEvent = {
+      ...baseEvent,
+      training: {
+        ...baseEvent.training,
+        workout: {
+          steps: [
+            {
+              durationType: 'DISTANCE',
+              durationValue: 1000,
+              targets: [{ targetType: 'PACE', targetValue: 1000 / 270 }],
+            },
+          ],
+        },
+      },
+    };
+
+    const { service, prisma, trainingLoadEstimationService } = createService({
+      event: paceWorkoutEvent,
+      metrics: [
+        { type: MetricType.HR_MAX, value: 190 },
+        { type: MetricType.HR_REST, value: 50 },
+        { type: MetricType.VMA, value: 20 },
+      ],
+    });
+
+    const result = await service.computeAndApplyPlannedTrainingLoad(
+      eventId,
+      athleteId,
+      eventTrainingId,
+      true,
+    );
+
+    expect(result).toBeGreaterThan(0);
+    expect(prisma.eventTraining.update).toHaveBeenCalledWith({
+      where: { eventTrainingId },
+      data: { estimatedLoad: result },
+    });
+    expect(
+      trainingLoadEstimationService.scheduleEstimation,
+    ).not.toHaveBeenCalled();
+  });
+
   it('falls back to duration and RPE when AI is not available for athlete on unreadable structured workout', async () => {
     const paceWorkoutEvent = {
       ...baseEvent,

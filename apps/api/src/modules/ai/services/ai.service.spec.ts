@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { AiErrorCode, AiTask } from '@openathlete/shared';
 
-import { AiProviderException } from '../ai.errors';
+import { AiProviderException, isRetryableAiError } from '../ai.errors';
 import { ResolvedAiModel } from './ai-model-resolver.service';
 import { AiService } from './ai.service';
 
@@ -187,6 +187,96 @@ describe('AiService', () => {
         z.object({ headline: z.string() }),
       ),
     ).rejects.toMatchObject({ code: AiErrorCode.INVALID_OUTPUT });
+  });
+
+  it('puts the schema in the prompt when the provider refuses it', async () => {
+    const { service } = setup();
+    const groq = { ...ownKeyModel, provider: 'groq', modelId: 'gpt-oss-120b' };
+    generate
+      .mockRejectedValueOnce(
+        Object.assign(new Error('`not` is not supported'), { statusCode: 400 }),
+      )
+      .mockResolvedValueOnce({ object: { value: 3 } });
+
+    await expect(
+      service.generateObject(
+        agent,
+        groq,
+        'Count',
+        z.object({ value: z.number() }),
+      ),
+    ).resolves.toEqual({ value: 3 });
+    expect(
+      generate.mock.calls.map(
+        ([, o]) => o.structuredOutput.jsonPromptInjection,
+      ),
+    ).toEqual(['auto', true]);
+  });
+
+  it('does not try again a key without credit', async () => {
+    const { service } = setup();
+    generate.mockRejectedValue(
+      Object.assign(new Error('You have no credits remaining'), {
+        statusCode: 429,
+      }),
+    );
+
+    const error = await service
+      .generateObject(
+        agent,
+        { ...ownKeyModel, provider: 'openai', modelId: 'gpt-4.1' },
+        'Count',
+        z.object({ value: z.number() }),
+      )
+      .catch((e: AiProviderException) => e);
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    // The owner of the key reads which model failed and what its provider said
+    expect((error as AiProviderException).getResponse()).toMatchObject({
+      code: AiErrorCode.QUOTA_EXCEEDED,
+      source: 'own_key',
+      provider: 'openai',
+      model: 'gpt-4.1',
+      providerMessage: 'You have no credits remaining',
+    });
+  });
+
+  it("keeps the provider's words to itself on the instance keys and for a rejected key", async () => {
+    const { service } = setup();
+    generate.mockRejectedValue(
+      Object.assign(new Error('Incorrect API key provided: sk-123'), {
+        statusCode: 401,
+      }),
+    );
+
+    for (const model of [
+      ownKeyModel,
+      { ...ownKeyModel, source: 'hosted' as const, credentialId: null },
+    ]) {
+      const error = await service
+        .generateText(agent, model, 'Hi')
+        .catch((e: AiProviderException) => e);
+      expect((error as AiProviderException).getResponse()).not.toHaveProperty(
+        'providerMessage',
+      );
+    }
+  });
+
+  it('reports a timed out call as one not worth another try', async () => {
+    const { service } = setup();
+    generate.mockResolvedValue({ text: '', finishReason: 'aborted' });
+
+    const error = await service
+      .generateObject(
+        agent,
+        ownKeyModel,
+        'Count',
+        z.object({ value: z.number() }),
+      )
+      .catch((e: AiProviderException) => e);
+
+    expect(isRetryableAiError(error)).toBe(false);
+    expect((error as AiProviderException).providerStatus).toBe(504);
   });
 
   it('records a successful use of the key', async () => {

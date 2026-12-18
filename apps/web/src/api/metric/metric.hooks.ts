@@ -10,7 +10,7 @@ import {
 import { METRIC_TYPE } from '@openathlete/shared';
 
 import { MetricAPI } from './metric.api';
-import { metricKeys } from './metric.keys';
+import { invalidateMetricDependentQueries, metricKeys } from './metric.keys';
 
 export const useGetMetricsQuery = (
   type?: METRIC_TYPE,
@@ -25,6 +25,12 @@ export const useGetMetricsQuery = (
   });
 };
 
+export const useSleepNightQuery = (athleteId?: number, date?: string) =>
+  useQuery({
+    queryKey: [metricKeys.sleepNight, athleteId, date],
+    queryFn: () => MetricAPI.getSleepNight(athleteId, date),
+  });
+
 export const useGetLatestMetricsQuery = (
   athleteId?: number,
   opt?: Omit<
@@ -38,6 +44,16 @@ export const useGetLatestMetricsQuery = (
     queryFn: () => MetricAPI.getLatestMetrics(athleteId),
   });
 };
+
+export const useHeartRateSuggestionQuery = (
+  athleteId: number | undefined,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: [metricKeys.heartRateSuggestion, athleteId],
+    queryFn: () => MetricAPI.heartRateSuggestion(athleteId),
+    enabled,
+  });
 
 export const useGetMetricHistoryQuery = (
   type: METRIC_TYPE,
@@ -79,13 +95,7 @@ export const useCreateMetricMutation = (
     mutationFn: ({ body, athleteId }) =>
       MetricAPI.createMetric(body, athleteId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [metricKeys.getMetrics] });
-      queryClient.invalidateQueries({
-        queryKey: [metricKeys.getLatestMetrics],
-      });
-      queryClient.invalidateQueries({
-        queryKey: [metricKeys.getMetricHistory],
-      });
+      void invalidateMetricDependentQueries(queryClient);
     },
   });
 };
@@ -102,13 +112,7 @@ export const useUpdateMetricMutation = (
     ...opt,
     mutationFn: MetricAPI.updateMetric,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [metricKeys.getMetrics] });
-      queryClient.invalidateQueries({
-        queryKey: [metricKeys.getLatestMetrics],
-      });
-      queryClient.invalidateQueries({
-        queryKey: [metricKeys.getMetricHistory],
-      });
+      void invalidateMetricDependentQueries(queryClient);
     },
   });
 };
@@ -128,13 +132,7 @@ export const useDeleteMetricMutation = (
     ...opt,
     mutationFn: ({ id, athleteId }) => MetricAPI.deleteMetric(id, athleteId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [metricKeys.getMetrics] });
-      queryClient.invalidateQueries({
-        queryKey: [metricKeys.getLatestMetrics],
-      });
-      queryClient.invalidateQueries({
-        queryKey: [metricKeys.getMetricHistory],
-      });
+      void invalidateMetricDependentQueries(queryClient);
     },
   });
 };

@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { ApiEnvSchemaType } from '@openathlete/shared';
+import {
+  ApiEnvSchemaType,
+  DEMO_ATHLETE_NOT_ALLOWED,
+} from '@openathlete/shared';
 
 import { AccountDeletionService } from 'src/modules/auth/services/account-deletion.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -337,6 +340,50 @@ describe('clubs (PostgreSQL)', () => {
         ).athleteGroupId,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('keeps a demo athlete out of clubs and groups', async () => {
+    const { clubId, owner, athlete } = await setUpClub();
+    // A demo the owner added, linked to them as their own athlete
+    const demo = await prisma.user.create({
+      data: {
+        email: 'demo-x@demo.invalid',
+        password: '',
+        firstName: 'Alex',
+        lastName: '(demo)',
+        demoOwnerId: owner.userId,
+        athlete: { create: {} },
+      },
+      select: { userId: true, athlete: { select: { athleteId: true } } },
+    });
+    const demoAthleteId = demo.athlete!.athleteId;
+    await prisma.coachAthlete.create({
+      data: { userId: owner.userId, athleteId: demoAthleteId },
+    });
+    const own = await groups.create(owner.userId, { name: 'Own' });
+    const refused = { response: { code: DEMO_ATHLETE_NOT_ALLOWED } };
+
+    await expect(
+      groups.addAthletes(owner.userId, own.athleteGroupId, [demoAthleteId]),
+    ).rejects.toMatchObject({ status: 400, ...refused });
+    await expect(
+      joinLinks.accept(demo.userId, athlete.token),
+    ).rejects.toMatchObject({ status: 403, ...refused });
+    await expect(
+      invitations.invite(owner.userId, clubId, {
+        role: 'ATHLETE',
+        people: [{ email: 'demo-x@demo.invalid' }],
+      }),
+    ).rejects.toMatchObject({ status: 400, ...refused });
+    expect(
+      await prisma.athleteGroupMember.count({
+        where: { athleteId: demoAthleteId },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.clubMember.count({ where: { userId: demo.userId } }),
+    ).toBe(0);
+    expect(await prisma.clubInvitation.count()).toBe(0);
   });
 
   it('lets only the owner manage admins, and never the owner', async () => {

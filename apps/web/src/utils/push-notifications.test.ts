@@ -68,6 +68,13 @@ describe('push notifications', () => {
       expect(validateAndDecodeToken(hex(fcm))).toBe(fcm);
     });
 
+    it('decodes the upper-case hex iOS sends, which also reads as base64', async () => {
+      const { validateAndDecodeToken } = await import('./push-notifications');
+      // "4C30" is base64 for a dash: read as base64, the token was dropped
+      const token = `L0${fcm}`;
+      expect(validateAndDecodeToken(hex(token).toUpperCase())).toBe(token);
+    });
+
     it('drops a device token that decodes to binary bytes', async () => {
       const { validateAndDecodeToken } = await import('./push-notifications');
       // 80 bytes of an APNs token, with a NUL and a dash once decoded
@@ -75,5 +82,37 @@ describe('push notifications', () => {
       expect(validateAndDecodeToken(apns)).toBeNull();
       expect(validateAndDecodeToken('ab'.repeat(32))).toBeNull();
     });
+  });
+
+  it('opens the athlete a monitoring alert is about, and nothing else', async () => {
+    const { pushTapPath } = await import('./push-notifications');
+    expect(pushTapPath({ type: 'monitoring_alert', athleteId: '12' })).toBe(
+      '/dashboard/coach?readiness=12',
+    );
+    expect(pushTapPath({ type: 'metric_threshold', athleteId: '12' })).toBe(
+      null,
+    );
+    expect(pushTapPath({ type: 'monitoring_alert' })).toBe(null);
+    expect(pushTapPath({ type: 'weekly_review', week: '2026-12-07' })).toBe(
+      '/dashboard/today',
+    );
+    expect(pushTapPath(undefined)).toBe(null);
+  });
+
+  it('opens the club whose session skipped members', async () => {
+    const { pushTapPath } = await import('./push-notifications');
+    expect(
+      pushTapPath({
+        type: 'club_session_skipped',
+        clubId: '7',
+      }),
+    ).toBe('/dashboard/settings?tab=clubs&club=7');
+  });
+
+  it('opens the list of clubs when the skips span several', async () => {
+    const { pushTapPath } = await import('./push-notifications');
+    expect(pushTapPath({ type: 'club_session_skipped' })).toBe(
+      '/dashboard/settings?tab=clubs',
+    );
   });
 });

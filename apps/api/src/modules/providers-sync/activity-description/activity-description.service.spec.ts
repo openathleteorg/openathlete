@@ -7,6 +7,8 @@ import {
   SportType,
 } from '@openathlete/database';
 
+import { RefusedJobError } from 'src/modules/analytics/job-failure';
+
 import { ActivityDescriptionService } from './activity-description.service';
 
 const WRITE_SCOPES = 'read,activity:read_all,activity:write';
@@ -158,9 +160,7 @@ describe('ActivityDescriptionService.write', () => {
     for (const status of [401, 403, 404]) {
       const { service, strava } = setup();
       strava.updateActivityDescription.mockRejectedValue(httpError(status));
-      await expect(service.write(job)).rejects.toBeInstanceOf(
-        UnrecoverableError,
-      );
+      await expect(service.write(job)).rejects.toBeInstanceOf(RefusedJobError);
     }
     const { service, strava } = setup();
     strava.updateActivityDescription.mockRejectedValue(httpError(502));

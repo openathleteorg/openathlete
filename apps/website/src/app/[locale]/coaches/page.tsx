@@ -22,11 +22,11 @@ import { Reveal, RevealGroup, RevealItem } from '@/components/site/reveal';
 import { TrackedLink } from '@/components/site/tracked-link';
 import { Screenshot } from '@/components/site/visuals/screenshot';
 import { TiltIn } from '@/components/site/visuals/tilt-in';
-import { COACH_YEARLY_EUR, DISCORD_URL, GITHUB_URL } from '@/config';
+import { COACH_YEARLY_EUR, DISCORD_URL, DOCS_URL, GITHUB_URL } from '@/config';
 import { PRICES_CHECKED_ON, formatPrice } from '@/content/pricing';
 import { SWITCH_SOURCES } from '@/content/switch';
 import { initLocale } from '@/i18n/server';
-import { signupUrl } from '@/lib/links';
+import { coachSignupUrl, signupUrl } from '@/lib/links';
 import { supporterPriceVars } from '@/lib/supporter-prices';
 import { m } from '@/paraglide/messages';
 import {
@@ -48,6 +48,10 @@ import {
 import Link from 'next/link';
 
 import { generateMetadata as pageMetadata } from '../../metadata';
+import {
+  OrganisationSection,
+  SustainabilitySection,
+} from '../pricing/organisation';
 import { CheckList, PHOTOS, Photo, faqEntries } from '../pricing/page-kit';
 import {
   AiKeyFlow,
@@ -172,7 +176,7 @@ export default async function CoachesPage({ params }: Props) {
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <TrackedLink
-                href={signupUrl('coaches_hero')}
+                href={coachSignupUrl('coaches_hero')}
                 event="cta_clicked"
                 properties={{ placement: 'coaches_hero', cta: 'signup' }}
                 className={buttonStyles({
@@ -206,7 +210,6 @@ export default async function CoachesPage({ params }: Props) {
               sizes="(min-width: 1200px) 1150px, 100vw"
             />
           </TiltIn>
-          <MigrationHelp className="mt-8 rounded-2xl border border-border bg-white px-5 py-4 text-[0.95rem] leading-relaxed" />
           <p className="mt-6 max-w-3xl text-[0.75rem] leading-relaxed text-muted-foreground">
             {m.coachespage_hero_footnote({ ...prices, date: checkedOn })}
           </p>
@@ -383,6 +386,41 @@ export default async function CoachesPage({ params }: Props) {
         </Container>
       </Section>
 
+      {/* Athlete state */}
+      <Section tone="paper">
+        <Container>
+          <SplitRow
+            flip
+            kicker={m.coachespage_monitor_kicker()}
+            title={m.coachespage_monitor_title()}
+            body={m.coachespage_monitor_body()}
+            points={[
+              m.coachespage_monitor_point_1(),
+              m.coachespage_monitor_point_2(),
+              m.coachespage_monitor_point_3(),
+            ]}
+            visual={
+              <Screenshot
+                src={shots.coachReadiness}
+                alt={m.coachespage_monitor_shot_alt()}
+                sizes="(min-width: 1024px) 680px, 100vw"
+              />
+            }
+          >
+            <p className="mt-7 flex gap-2.5 rounded-2xl bg-white p-4 text-[0.88rem] leading-relaxed text-muted-foreground">
+              <Info className="mt-0.5 size-4 shrink-0 text-sky-strong" />
+              {m.coachespage_monitor_honest()}
+            </p>
+            <ArrowLink
+              href={`${DOCS_URL}/docs/guides/monitoring`}
+              className="mt-5"
+            >
+              {m.coachespage_monitor_link()}
+            </ArrowLink>
+          </SplitRow>
+        </Container>
+      </Section>
+
       {/* AI on the coach's key */}
       <Section tone="ink">
         <Container>
@@ -399,6 +437,15 @@ export default async function CoachesPage({ params }: Props) {
               </p>
               <p className="mt-6 border-l-2 border-mint/60 pl-4 text-[0.95rem] leading-relaxed text-white/60">
                 {m.coachespage_ai_note()}
+              </p>
+              <p className="mt-6 text-[0.95rem] leading-relaxed text-white/70">
+                {m.coachespage_ai_mcp()}{' '}
+                <Link
+                  href={localePath(locale, '/features/mcp-server')}
+                  className="font-medium text-white underline decoration-white/40 underline-offset-4 hover:decoration-white"
+                >
+                  {m.coachespage_ai_mcp_link()}
+                </Link>
               </p>
             </Reveal>
             <Reveal delay={0.15} className="lg:col-span-5 lg:col-start-8">
@@ -433,6 +480,8 @@ export default async function CoachesPage({ params }: Props) {
         </Container>
       </Section>
 
+      <OrganisationSection locale={locale} placement="coaches" />
+
       {/* Switching */}
       <Section tone="paper">
         <Container>
@@ -461,6 +510,7 @@ export default async function CoachesPage({ params }: Props) {
               </RevealItem>
             ))}
           </RevealGroup>
+          <MigrationHelp placement="coaches_switch" className="mt-8" />
           <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="max-w-2xl text-[0.92rem] text-muted-foreground">
               {m.coachespage_switch_tip()}
@@ -604,6 +654,8 @@ export default async function CoachesPage({ params }: Props) {
           </Reveal>
         </Container>
       </section>
+
+      <SustainabilitySection />
 
       {/* FAQ */}
       <Section id="faq">

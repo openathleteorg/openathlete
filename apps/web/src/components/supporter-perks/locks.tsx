@@ -8,14 +8,28 @@ import { Feature } from '@openathlete/shared';
 
 import { Button } from '../ui/button';
 import { SelectItem } from '../ui/select';
-import { lockedOptionValue, useFeaturePaywall } from './feature-paywall';
+import {
+  isCoachTool,
+  lockLabel,
+  lockedOptionValue,
+  useFeaturePaywall,
+} from './feature-paywall';
 import { FEATURE_TEXTS } from './feature-texts';
 import { formatFeatureDay } from './format-feature-day';
 import { useGateEvents, useGateViewed } from './gate-analytics';
 import { useDismissed } from './use-dismissed';
 
-/** "Supporter" with a small lock: calm, next to what it locks */
-export function SupporterMark({ className }: { className?: string }) {
+/**
+ * "Supporter" with a small lock: calm, next to what it locks. Pass the
+ * feature of a coach tool: its lock says "Coach"
+ */
+export function SupporterMark({
+  feature,
+  className,
+}: {
+  feature?: Feature;
+  className?: string;
+}) {
   return (
     <span
       data-supporter-lock
@@ -25,7 +39,7 @@ export function SupporterMark({ className }: { className?: string }) {
       )}
     >
       <Lock aria-hidden className="size-3" />
-      {m.feature_lock_label()}
+      {lockLabel(feature)}
     </span>
   );
 }
@@ -34,18 +48,21 @@ export function SupporterMark({ className }: { className?: string }) {
  * The lock inside a button: a small icon after the label, so the button
  * keeps its shape. Menus, panels and labels use SupporterMark, with the word
  */
-export function ButtonLock() {
+export function ButtonLock({ feature }: { feature?: Feature }) {
   return (
     <Lock
       role="img"
-      aria-label={m.feature_lock_label()}
+      aria-label={lockLabel(feature)}
       data-supporter-lock
       className="size-3.5 opacity-70"
     />
   );
 }
 
-/** "New · Supporters · for everyone on 20 Dec", at the entry of a feature */
+/**
+ * "New · Supporters · for everyone on 20 Dec", at the entry of a feature.
+ * A coach tool never opens to everyone: "with Supporter until 20 Dec"
+ */
 export function EarlyAccessChip({
   feature,
   className,
@@ -64,7 +81,9 @@ export function EarlyAccessChip({
       )}
     >
       <Sparkles aria-hidden className="size-3" />
-      {m.feature_early_access_chip({
+      {(isCoachTool(feature)
+        ? m.feature_early_access_chip_coach
+        : m.feature_early_access_chip)({
         date: formatFeatureDay(availableToAllOn),
       })}
     </span>
@@ -126,7 +145,7 @@ export function LockedPanel({
           <X />
         </Button>
       )}
-      <SupporterMark />
+      <SupporterMark feature={feature} />
       {preview}
       <div className="space-y-1 pr-8">
         <h3 className="text-sm font-medium text-pretty">{texts.title()}</h3>
@@ -140,7 +159,9 @@ export function LockedPanel({
           className="h-11 md:h-8"
           onClick={() => paywall.open(feature, place)}
         >
-          {m.feature_gate_cta()}
+          {isCoachTool(feature)
+            ? m.feature_gate_cta_coach()
+            : m.feature_gate_cta()}
         </Button>
         {secondary && (
           <Button
@@ -191,7 +212,7 @@ export function LockedOption({
     <SelectItem value={lockedOptionValue(feature, value)}>
       <span className="flex w-full items-center justify-between gap-3">
         {children}
-        <SupporterMark />
+        <SupporterMark feature={feature} />
       </span>
     </SelectItem>
   );

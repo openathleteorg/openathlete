@@ -1,5 +1,6 @@
 import { useCurrentSubscription } from '@/api/subscription';
 import { SparklesIcon } from '@/components/ui/sparkles-icon';
+import { useSpaceContext } from '@/contexts/space';
 import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
@@ -18,7 +19,6 @@ import {
   Offer,
 } from '@openathlete/shared';
 
-import { CoachTrialButton } from '../coach/coach-trial';
 import { FEATURE_TEXTS } from '../supporter-perks/feature-texts';
 import { formatFeatureDay } from '../supporter-perks/format-feature-day';
 import { SupporterGoal } from '../supporter/supporter-goal';
@@ -33,7 +33,8 @@ import {
 import { CoachOffer } from './coach-offer';
 import { SupporterOffer } from './supporter-offer';
 
-type PaywallReason = 'ai-feature' | 'athlete-limit' | 'feature';
+// 'support': the offer for its own sake, opened from a campaign banner
+type PaywallReason = 'ai-feature' | 'athlete-limit' | 'feature' | 'support';
 
 interface PaywallDialogProps {
   open: boolean;
@@ -49,6 +50,7 @@ const REASON_EVENT: Record<PaywallReason, string> = {
   'ai-feature': 'ai_feature',
   'athlete-limit': 'athlete_limit',
   feature: 'feature',
+  support: 'support',
 };
 
 /**
@@ -69,9 +71,16 @@ export function PaywallDialog({
   const featureKey = reason === 'feature' ? (feature ?? null) : null;
   const featureState = useFeature(featureKey ?? Feature.LAB);
   // Coaching beyond the free limit and the coach tools are the Coach
-  // plans'. A coach tool still in Supporter early access is Supporter's
+  // plans', new tools included: the API says 'early-access' only to a
+  // Supporter who has the tool, or from a server older than this app
+  // A coach at work who meets the AI: the Coach plans include it too, and
+  // are what they came for. Only where they are sold: the stores keep
+  // Supporter
+  const coachSpace = useSpaceContext().space === 'COACH';
+  const aiForCoach = isAIReason && coachSpace && purchaseChannel() === 'stripe';
   const forCoach =
     reason === 'athlete-limit' ||
+    aiForCoach ||
     (featureKey !== null &&
       FEATURES[featureKey].perk === 'coachTools' &&
       !featureState.earlyAccess);
@@ -87,7 +96,7 @@ export function PaywallDialog({
       source: analyticsSource,
     });
     // Kept for the AI funnels built on it
-    if (reason !== 'feature') {
+    if (reason !== 'feature' && reason !== 'support') {
       posthog?.capture(AnalyticsEvent.ai_paywall_viewed, {
         reason: REASON_EVENT[reason],
         source: analyticsSource,
@@ -137,6 +146,11 @@ export function PaywallDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         {featureKey ? (
           <FeatureHeader feature={featureKey} />
+        ) : reason === 'support' ? (
+          // The offer carries its own heading and says why
+          <DialogHeader className="sr-only">
+            <DialogTitle>{m.supporter_cta()}</DialogTitle>
+          </DialogHeader>
         ) : (
           <DialogHeader>
             <div className="mb-2 flex items-center gap-3">
@@ -146,40 +160,44 @@ export function PaywallDialog({
                 <Users className="size-7 text-primary" />
               )}
               <DialogTitle className="text-xl">
-                {isAIReason
-                  ? m.paywall_ai_feature_title()
-                  : m.paywall_athlete_limit_title()}
+                {aiForCoach
+                  ? m.paywall_ai_coach_title()
+                  : isAIReason
+                    ? m.paywall_ai_feature_title()
+                    : m.paywall_athlete_limit_title()}
               </DialogTitle>
             </div>
             <DialogDescription className="text-base">
-              {isAIReason
-                ? m.paywall_ai_feature_description()
-                : onCoachPlan
-                  ? m.paywall_athlete_limit_coach({ count: limit })
-                  : m.paywall_athlete_limit_description({
-                      count: FREE_PLAN_MAX_ATHLETES,
-                    })}
+              {aiForCoach
+                ? m.paywall_ai_coach_description()
+                : isAIReason
+                  ? m.paywall_ai_feature_description()
+                  : onCoachPlan
+                    ? m.paywall_athlete_limit_coach({ count: limit })
+                    : m.paywall_athlete_limit_description({
+                        count: FREE_PLAN_MAX_ATHLETES,
+                      })}
             </DialogDescription>
           </DialogHeader>
         )}
 
-        {featureKey && !forCoach && <SupporterGoal />}
+        {reason === 'support' && <SupporterGoal />}
 
         {forCoach ? (
-          <>
-            <CoachTrialButton source={analyticsSource} />
-            <CoachOffer
-              analyticsSource={analyticsSource}
-              feature={featureKey ?? undefined}
-              onNavigate={() => onOpenChange(false)}
-            />
-          </>
+          <CoachOffer
+            analyticsSource={analyticsSource}
+            feature={featureKey ?? undefined}
+            onNavigate={() => onOpenChange(false)}
+          />
         ) : (
           <SupporterOffer
             analyticsSource={analyticsSource}
             feature={featureKey ?? undefined}
           />
         )}
+
+        {/* After the price and the button: who funds it, not before */}
+        {featureKey && !forCoach && <SupporterGoal />}
 
         {isAIReason && (
           <Button
@@ -191,6 +209,16 @@ export function PaywallDialog({
             }}
           >
             {m.paywall_ai_own_key()}
+          </Button>
+        )}
+        {featureKey && !forCoach && (
+          <Button
+            variant="ghost"
+            className="h-11"
+            data-paywall-later
+            onClick={() => onOpenChange(false)}
+          >
+            {m.supporter_nudge_later()}
           </Button>
         )}
       </DialogContent>

@@ -28,6 +28,34 @@ export enum Feature {
   IMAGES = 'images',
   /** Accent colour themes */
   THEMES = 'themes',
+  /** OpenAthlete World: riding the island on a trainer */
+  WORLD = 'world',
+  /** Alerts when a metric leaves the athlete's own norm */
+  COACH_AUTO_ALERTS = 'coach-auto-alerts',
+  /** The "today" column and panel: who is fine, who to watch, why */
+  COACH_READINESS = 'coach-readiness',
+  /** Creating and changing one's own measurements */
+  CUSTOM_METRICS = 'custom-metrics',
+  /** Entering measurements for a whole group in one grid */
+  COACH_BULK_MEASURES = 'coach-bulk-measures',
+  /** An athlete's measurements and load on one screen */
+  COACH_MONITORING_VIEW = 'coach-monitoring-view',
+  /** The AI's review of the athlete's week, every Sunday evening */
+  AI_WEEKLY_REVIEW = 'ai-weekly-review',
+  /** "Why this session?": the AI explains a planned session */
+  AI_SESSION_EXPLANATION = 'ai-session-explanation',
+  /** Sessions read from a screenshot or a pasted text, into one's calendar */
+  AI_PLAN_IMPORT = 'ai-plan-import',
+  /** What happened for an athlete since the coach's last digest */
+  AI_ATHLETE_DIGEST = 'ai-athlete-digest',
+  /** A plan pasted as text or a screenshot, into a coached athlete's calendar */
+  AI_COACH_PLAN_PASTE = 'ai-coach-plan-paste',
+  /** A reply drafted to an athlete's session feedback */
+  AI_REPLY_DRAFT = 'ai-reply-draft',
+  /** Notes about an athlete suggested from their exchanges */
+  AI_NOTE_SUGGESTIONS = 'ai-note-suggestions',
+  /** A night's heart rate curve over the sleep stages */
+  SLEEP_NIGHTS = 'sleep-nights',
   /** The training check: is a runner getting fitter? */
   TRAINING_CHECK = 'training-check',
 }
@@ -56,6 +84,15 @@ export const EARLY_ACCESS_DEFAULT_DAYS = 30;
 
 /** Days an early-access entry may stay in FEATURES after going public */
 export const EARLY_ACCESS_CLEANUP_DAYS = 60;
+
+/**
+ * The AI assistants' day on the hosted instance (YYYY-MM-DD, UTC): set it
+ * to the day of the deploy
+ */
+const AI_ASSISTANTS_RELEASE_DAY = '2026-12-14';
+
+/** The monitoring tools' day on the hosted instance (YYYY-MM-DD, UTC) */
+const MONITORING_RELEASE_DAY = '2026-12-11';
 
 export const FEATURES: Record<Feature, FeatureRule> = {
   // Each period stays readable on its own: only the overlay is a perk, so
@@ -114,11 +151,106 @@ export const FEATURES: Record<Feature, FeatureRule> = {
     teaser: 'locked-entry',
     serverEnforced: true,
   },
+  // Free for everyone in the end: Supporters ride it first, for the three
+  // months of the beta (2 December 2026 to 2 March 2027). `since` is the
+  // day planned for the hosted instance: move it if the deploy moves
+  [Feature.WORLD]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-08', days: 90 },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // The monitoring tools. `since` is the day planned for the hosted
+  // instance: set it to the day of the deploy
+  [Feature.COACH_AUTO_ALERTS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.COACH_READINESS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // Reading and entering values of an existing measurement is never locked
+  [Feature.CUSTOM_METRICS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.COACH_BULK_MEASURES]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.COACH_MONITORING_VIEW]: {
+    perk: 'coachTools',
+    earlyAccess: { since: MONITORING_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // The AI assistants. Which model runs them, and on whose key, is a matter
+  // of Settings > AI, not of these rules. The athlete's are everyone's after
+  // the early access; the coach's are tools of the Coach plans
+  [Feature.AI_WEEKLY_REVIEW]: {
+    perk: 'everyone',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_SESSION_EXPLANATION]: {
+    perk: 'everyone',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_PLAN_IMPORT]: {
+    perk: 'everyone',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_ATHLETE_DIGEST]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_COACH_PLAN_PASTE]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_REPLY_DRAFT]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  [Feature.AI_NOTE_SUGGESTIONS]: {
+    perk: 'coachTools',
+    earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // The nights are stored for everyone from the first day, so the curve is
+  // there when it opens to all; get_metrics (MCP) is never locked
+  [Feature.SLEEP_NIGHTS]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-18' },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
   // For everyone once the early access is over. `since` is the day of the
   // deploy: set it then
   [Feature.TRAINING_CHECK]: {
     perk: 'everyone',
-    earlyAccess: { since: '2026-12-02' },
+    earlyAccess: { since: '2026-12-18' },
     teaser: 'hidden',
     serverEnforced: true,
   },
@@ -135,7 +267,10 @@ export const featureAccessReasonSchema = z.enum([
   'free',
   /** The user's rights include it */
   'perk',
-  /** Supporters only until availableToAllOn */
+  /**
+   * Supporters only until availableToAllOn. For a coach tool: a Supporter
+   * without the coach tools has it until then
+   */
   'early-access',
   /** Needs a perk the user does not have */
   'locked',
@@ -205,6 +340,17 @@ export function featureAccess(
     return { available: true, reason: 'free', availableToAllOn: null };
   }
   if (availableToAllOn) {
+    // A coach tool is the Coach plans' from its first day: whoever holds
+    // the coach tools has it, and nobody else is told of a day it opens to
+    // all, since it never does. Supporters keep it for the early access
+    if (rule.perk === 'coachTools') {
+      if (context.perks.coachTools) {
+        return { available: true, reason: 'perk', availableToAllOn: null };
+      }
+      if (!context.perks.supporterPerks) {
+        return { available: false, reason: 'locked', availableToAllOn: null };
+      }
+    }
     return {
       available: context.perks.supporterPerks,
       reason: 'early-access',

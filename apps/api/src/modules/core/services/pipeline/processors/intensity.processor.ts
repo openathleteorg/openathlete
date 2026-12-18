@@ -14,9 +14,10 @@ import { ActivityPipelineContext, ActivityProcessor } from '../types';
  * Bump when the figures below change: activities computed with an older
  * version are recomputed in the background (IntensityBackfillService).
  */
-// 6: heart rate by speed and power on the flat stretches of a run, for the
+// 6: include virtual cycling in the shared cycling analysis policy.
+// 7: heart rate by speed and power on the flat stretches of a run, for the
 // training check
-export const INTENSITY_VERSION = 6;
+export const INTENSITY_VERSION = 7;
 
 /** Reads the recording once, so statistics never have to. */
 @Injectable()

@@ -28,6 +28,8 @@ import { toast } from 'sonner';
 import {
   BillingInterval,
   BillingProvider,
+  COACH_TRIAL_DAYS,
+  FREE_PLAN_MAX_ATHLETES,
   Feature,
   Offer,
   SubscriptionStatus,
@@ -53,6 +55,8 @@ interface CoachOfferProps {
 }
 
 const INTERVALS = [BillingInterval.YEAR, BillingInterval.MONTH] as const;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** How far the trial's end must be for Stripe to wait for it (48 h, rounded up) */
 const TRIAL_KEPT_FROM_MS = 49 * 60 * 60 * 1000;
@@ -108,17 +112,26 @@ export function CoachOffer({
     new Date(subscription.currentPeriodEnd).getTime() > Date.now()
       ? new Date(subscription.currentPeriodEnd)
       : null;
+  // A first Coach plan asks for the card and charges nothing for 30 days,
+  // once per account (the server decides: coachPlanChargedFrom)
+  const [freeDaysEnd] = useState(
+    () => new Date(Date.now() + COACH_TRIAL_DAYS * DAY_MS),
+  );
+  const freeDays =
+    !subscribed && subscription?.coaching?.trial.status === 'available';
   const chargedFrom =
     paidTrialEnd ??
-    (!subscribed &&
-    subscription?.coaching?.trial.status === 'running' &&
-    trialEndsAt &&
-    new Date(trialEndsAt).getTime() - Date.now() > TRIAL_KEPT_FROM_MS
-      ? new Date(trialEndsAt)
-      : null);
+    (freeDays
+      ? freeDaysEnd
+      : !subscribed &&
+          subscription?.coaching?.trial.status === 'running' &&
+          trialEndsAt &&
+          new Date(trialEndsAt).getTime() - Date.now() > TRIAL_KEPT_FROM_MS
+        ? new Date(trialEndsAt)
+        : null);
 
   const subscribe = async () => {
-    posthog?.capture(AnalyticsEvent.supporter_cta_clicked, {
+    posthog?.capture(AnalyticsEvent.coach_cta_clicked, {
       source: analyticsSource,
       feature: feature ?? null,
       offer,
@@ -163,12 +176,18 @@ export function CoachOffer({
     }
   };
 
+  // What a year costs less than twelve months, in whole months
+  const monthsFree = Math.floor(
+    12 -
+      coachPlanCents(offer, BillingInterval.YEAR) /
+        coachPlanCents(offer, BillingInterval.MONTH),
+  );
   const perks = [
     m.coach_offer_perk_athletes({ coach: COACH_PLAN_ATHLETES }),
     m.coach_offer_perk_tools(),
     m.coach_offer_perk_messages(),
     m.coach_offer_perk_supporter(),
-    m.coach_offer_perk_free_athletes(),
+    m.coach_offer_perk_free_athletes({ free: FREE_PLAN_MAX_ATHLETES }),
   ];
 
   return (
@@ -227,6 +246,11 @@ export function CoachOffer({
                 )}
               >
                 {supporterIntervalName(option)}
+                {option === BillingInterval.YEAR && monthsFree > 0 && (
+                  <span className="block text-xs font-normal text-primary">
+                    {m.coach_offer_yearly_saving({ months: monthsFree })}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -345,21 +369,33 @@ export function CoachOffer({
             >
               {createCheckout.isPending
                 ? m.loading()
-                : m.coach_offer_cta({
-                    plan: coachPlanName(offer),
-                    price: coachPlanPriceLabel(offer, interval),
-                  })}
+                : freeDays
+                  ? m.coach_offer_cta_free_days({
+                      plan: coachPlanName(offer),
+                      days: COACH_TRIAL_DAYS,
+                    })
+                  : m.coach_offer_cta({
+                      plan: coachPlanName(offer),
+                      price: coachPlanPriceLabel(offer, interval),
+                    })}
             </Button>
             {chargedFrom && (
               <p
                 className="text-center text-xs font-medium text-pretty"
                 data-coach-no-charge
               >
-                {m.coach_offer_no_charge_until({
-                  date: chargedFrom.toLocaleDateString(getLocale(), {
-                    dateStyle: 'long',
-                  }),
-                })}
+                {freeDays
+                  ? m.coach_offer_free_days_note({
+                      date: chargedFrom.toLocaleDateString(getLocale(), {
+                        dateStyle: 'long',
+                      }),
+                      price: coachPlanPriceLabel(offer, interval),
+                    })
+                  : m.coach_offer_no_charge_until({
+                      date: chargedFrom.toLocaleDateString(getLocale(), {
+                        dateStyle: 'long',
+                      }),
+                    })}
               </p>
             )}
             {termsAtCheckout && !changing && (

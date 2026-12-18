@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { Request, Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
 
@@ -11,6 +12,7 @@ import {
   HttpStatus,
   Inject,
   Logger,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -36,7 +38,7 @@ import {
 } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 
-import { ConnectorProvider } from '@openathlete/database';
+import { ConnectorProvider, SportType } from '@openathlete/database';
 import type { ApiEnvSchemaType } from '@openathlete/shared';
 import {
   COROS_REGIONS,
@@ -59,6 +61,11 @@ import {
   SuuntoWebhookPayload,
 } from '../../core/types/connector';
 import { configuredProviders } from '../base/provider-config';
+import {
+  GARMIN_LEGACY_WEBHOOK_SEGMENT,
+  garminLegacyUntil,
+  isGarminLegacyAccount,
+} from '../garmin-legacy';
 import { CorosProviderService, SuuntoProviderService } from '../providers';
 import {
   GarminProviderService,
@@ -69,6 +76,7 @@ import {
   StravaProviderService,
   hasStravaWriteScope,
 } from '../providers/strava.provider.service';
+import { ProviderExportScheduler } from '../scheduler.service';
 
 // A limited import counts months as 30 days: a day either way is fine
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -92,6 +100,7 @@ export class ProviderOAuthController {
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
+    private readonly exportScheduler: ProviderExportScheduler,
   ) {}
 
   private async getAthleteForUser(user: AuthUser) {
@@ -100,7 +109,7 @@ export class ProviderOAuthController {
     });
 
     if (!athlete) {
-      throw new Error('Athlete not found');
+      throw new NotFoundException('Athlete not found');
     }
 
     return athlete;
@@ -121,7 +130,7 @@ export class ProviderOAuthController {
     });
 
     if (!account) {
-      throw new Error('Provider account not found');
+      throw new NotFoundException('Provider account not found');
     }
 
     return { athlete, account };
@@ -311,62 +320,86 @@ export class ProviderOAuthController {
 
     const athlete = await this.getAthleteForUser(user);
 
-    switch (providerEnum) {
-      case ConnectorProvider.STRAVA:
-        return this.stravaProviderService.connect(
-          user,
-          code,
-          typeof body.scope === 'string' ? body.scope : undefined,
-        );
-      case ConnectorProvider.GARMIN: {
-        // Garmin PKCE requires code_verifier
-        const codeVerifier = body.codeVerifier;
-        if (!codeVerifier) {
-          throw new Error(
-            'codeVerifier is required for Garmin OAuth (PKCE flow)',
+    try {
+      switch (providerEnum) {
+        case ConnectorProvider.STRAVA:
+          return await this.stravaProviderService.connect(
+            user,
+            code,
+            typeof body.scope === 'string' ? body.scope : undefined,
+          );
+        case ConnectorProvider.GARMIN: {
+          // Garmin PKCE requires code_verifier
+          const codeVerifier = body.codeVerifier;
+          if (!codeVerifier) {
+            throw new Error(
+              'codeVerifier is required for Garmin OAuth (PKCE flow)',
+            );
+          }
+          const account = await this.garminProviderService.connect(
+            code,
+            codeVerifier,
+            athlete.athleteId,
+          );
+          // The coming sessions reach the watch now, not with tonight's
+          // sync: a first connection, or one that moved to another Garmin
+          // app, whose exports start over
+          void this.exportScheduler
+            .syncExportsForWindow(undefined, undefined, athlete.athleteId)
+            .catch((error) =>
+              this.logger.warn(
+                `Could not send the coming sessions to Garmin after connecting: ${error instanceof Error ? error.message : String(error)}`,
+              ),
+            );
+          return account;
+        }
+        case ConnectorProvider.SUUNTO: {
+          const tokenResponse =
+            await this.suuntoProviderService.exchangeCodeForTokens(code);
+          // Try to get user ID or username from token (JWT decode)
+          // Prefer username as webhooks use username
+          const externalUserId = await this.suuntoProviderService.getUserId(
+            tokenResponse.access_token,
+          );
+          this.logger.log(
+            `Suunto OAuth: Extracted external_userId: ${externalUserId || 'none'}`,
+          );
+          return await this.suuntoProviderService.saveProviderAccount({
+            athleteId: athlete.athleteId,
+            accessToken: tokenResponse.access_token,
+            refreshToken: tokenResponse.refresh_token || '',
+            expiresIn: tokenResponse.expires_in,
+            scopes: tokenResponse.scope,
+            externalUserId: externalUserId || undefined,
+          });
+        }
+        case ConnectorProvider.COROS: {
+          if (!body.codeVerifier) {
+            throw new BadRequestException('codeVerifier is required for COROS');
+          }
+          return await this.corosProviderService.connect(
+            code,
+            body.codeVerifier,
+            athlete.athleteId,
           );
         }
-        return this.garminProviderService.connect(
-          code,
-          codeVerifier,
-          athlete.athleteId,
-        );
-      }
-      case ConnectorProvider.SUUNTO: {
-        const tokenResponse =
-          await this.suuntoProviderService.exchangeCodeForTokens(code);
-        // Try to get user ID or username from token (JWT decode)
-        // Prefer username as webhooks use username
-        const externalUserId = await this.suuntoProviderService.getUserId(
-          tokenResponse.access_token,
-        );
-        this.logger.log(
-          `Suunto OAuth: Extracted external_userId: ${externalUserId || 'none'}`,
-        );
-        return this.suuntoProviderService.saveProviderAccount({
-          athleteId: athlete.athleteId,
-          accessToken: tokenResponse.access_token,
-          refreshToken: tokenResponse.refresh_token || '',
-          expiresIn: tokenResponse.expires_in,
-          scopes: tokenResponse.scope,
-          externalUserId: externalUserId || undefined,
-        });
-      }
-      case ConnectorProvider.COROS: {
-        if (!body.codeVerifier) {
-          throw new BadRequestException('codeVerifier is required for COROS');
+        case ConnectorProvider.POLAR: {
+          return await this.polarProviderService.connect(
+            code,
+            athlete.athleteId,
+          );
         }
-        return this.corosProviderService.connect(
-          code,
-          body.codeVerifier,
-          athlete.athleteId,
+        default:
+          throw new Error(`Provider ${provider} not supported`);
+      }
+    } catch (error) {
+      // The code was already used, or has expired: the user only has to connect again
+      if (isAxiosError(error) && error.response?.status === 400) {
+        throw new BadRequestException(
+          'The provider refused the authorization code',
         );
       }
-      case ConnectorProvider.POLAR: {
-        return this.polarProviderService.connect(code, athlete.athleteId);
-      }
-      default:
-        throw new Error(`Provider ${provider} not supported`);
+      throw error;
     }
   }
 
@@ -500,6 +533,23 @@ export class ProviderOAuthController {
             example: true,
             description: 'Whether activity import is enabled',
           },
+          excludedSports: {
+            type: 'array',
+            items: { type: 'string', example: 'WALK' },
+            description:
+              'Sports left out of the activity import; empty imports every sport',
+          },
+          importedActivities: {
+            type: 'integer',
+            example: 12,
+            description: 'Activities saved from this provider for the athlete',
+          },
+          skippedBySportFilter: {
+            type: 'integer',
+            example: 5,
+            description:
+              'Activities the provider sent that the sport filter left out',
+          },
           exportWorkoutsEnabled: {
             type: 'boolean',
             example: false,
@@ -528,6 +578,19 @@ export class ProviderOAuthController {
             example: true,
             description:
               'Whether the connection allows editing activities; without it, the user connects again to turn the analysis on',
+          },
+          needsReconnect: {
+            type: 'boolean',
+            example: false,
+            description:
+              'Garmin, on an instance moving to another Garmin app: the connection was made through the former app and the user must connect again',
+          },
+          reconnectBy: {
+            type: 'string',
+            nullable: true,
+            example: '2027-01-31',
+            description:
+              'Last day (YYYY-MM-DD) such a connection keeps working, when the instance announces one',
           },
           historyShared: {
             type: 'boolean',
@@ -573,11 +636,42 @@ export class ProviderOAuthController {
       return [];
     }
 
+    // The import summary: what each connection brought, and what its sport
+    // filter left out
+    const accountIds = athlete.providerAccounts.map((a) => a.providerAccountId);
+    const [imported, skipped] = accountIds.length
+      ? await Promise.all([
+          this.prisma.eventActivity.groupBy({
+            by: ['provider'],
+            where: {
+              provider: {
+                in: athlete.providerAccounts.map((account) => account.provider),
+              },
+              event: { athleteId: athlete.athleteId },
+            },
+            _count: { _all: true },
+          }),
+          this.prisma.providerSkippedImport.groupBy({
+            by: ['providerAccountId'],
+            where: { providerAccountId: { in: accountIds } },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], []];
+
     return athlete.providerAccounts.map((account) => ({
       provider: account.provider,
       status: account.status,
       connectedAt: account.createdAt,
       importActivitiesEnabled: account.importActivitiesEnabled,
+      excludedSports: account.excludedSports,
+      importedActivities:
+        imported.find((row) => row.provider === account.provider)?._count
+          ._all ?? 0,
+      skippedBySportFilter:
+        skipped.find(
+          (row) => row.providerAccountId === account.providerAccountId,
+        )?._count._all ?? 0,
       exportWorkoutsEnabled: account.exportWorkoutsEnabled,
       importMetricsEnabled: account.importMetricsEnabled,
       activityDescriptionEnabled: account.activityDescriptionEnabled,
@@ -588,6 +682,10 @@ export class ProviderOAuthController {
       historyShared:
         account.provider !== ConnectorProvider.GARMIN ||
         garminSharesHistory(account.scopes),
+      needsReconnect:
+        account.status === 'active' &&
+        isGarminLegacyAccount(account, this.configService),
+      reconnectBy: garminLegacyUntil(this.configService),
       fullImportRequestedAt: account.fullImportRequestedAt,
       fullImportCompletedAt: account.fullImportCompletedAt,
     }));
@@ -620,6 +718,13 @@ export class ProviderOAuthController {
           type: 'boolean',
           description: 'Enable/disable automatic activity import from provider',
           example: true,
+        },
+        excludedSports: {
+          type: 'array',
+          items: { type: 'string', example: 'WALK' },
+          description:
+            'Sports to leave out of the activity import (history, webhooks and sync). Applies to what is imported next: nothing already saved is deleted. Empty imports every sport',
+          example: ['WALK', 'SOCCER'],
         },
         exportWorkoutsEnabled: {
           type: 'boolean',
@@ -744,12 +849,35 @@ export class ProviderOAuthController {
       }
     }
 
-    await this.prisma.providerAccount.update({
-      where: {
-        providerAccountId: account.providerAccountId,
-      },
-      data,
-    });
+    if (body.excludedSports !== undefined) {
+      if (!capabilities.importActivities) {
+        throw new BadRequestException(
+          `Importing activities is not available for ${provider}`,
+        );
+      }
+      data.excludedSports = body.excludedSports;
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.providerAccount.update({
+        where: {
+          providerAccountId: account.providerAccountId,
+        },
+        data,
+      }),
+      // A sport taken off the filter comes in again from the next import:
+      // its receipts no longer count as skipped
+      ...(body.excludedSports !== undefined
+        ? [
+            this.prisma.providerSkippedImport.deleteMany({
+              where: {
+                providerAccountId: account.providerAccountId,
+                sport: { notIn: body.excludedSports as SportType[] },
+              },
+            }),
+          ]
+        : []),
+    ]);
 
     // Polar sends webhooks for new data only: fetch the days it already has
     if (
@@ -955,16 +1083,17 @@ export class ProviderOAuthController {
     const mode = request.query['hub.mode'];
     const token = request.query['hub.verify_token'];
     const challenge = request.query['hub.challenge'];
-    this.logger.log(
-      `Strava webhook verification: mode=${mode}, token=${token}, challenge=${challenge}, STRAVA_WEBHOOK_TOKEN=${this.configService.get('STRAVA_WEBHOOK_TOKEN')}`,
-    );
-
     const verifyToken = this.configService.get('STRAVA_WEBHOOK_TOKEN');
-    if (mode === 'subscribe' && token === verifyToken) {
+    // Without a token set, any caller would pass: refuse instead
+    const verified =
+      mode === 'subscribe' && !!verifyToken && token === verifyToken;
+    this.logger.log(
+      `Strava webhook verification ${verified ? 'accepted' : 'refused'} (mode=${mode})`,
+    );
+    if (verified) {
       return response.status(200).send({ 'hub.challenge': challenge });
-    } else {
-      return response.sendStatus(403);
     }
+    return response.sendStatus(403);
   }
 
   /**
@@ -1020,25 +1149,19 @@ export class ProviderOAuthController {
   /**
    * Garmin notifications. Garmin posts each summary type (activities,
    * activity files, dailies, sleeps..., deregistrations and permission
-   * changes) to the URL set for it in its endpoint configuration tool; all
-   * of these routes accept any of them. Data notifications are queued and
-   * the 200 goes out at once: Garmin gives up after 30 seconds.
+   * changes) to the URL set for it in its endpoint configuration tool, which
+   * carries GARMIN_WEBHOOK_SECRET; any suffix after it is accepted, so each
+   * type may have its own URL. A suffix starting with `legacy/` marks the
+   * former Garmin app of an instance moving to another (garmin-legacy.ts). Data notifications are queued and the 200
+   * goes out at once: Garmin gives up after 30 seconds.
    */
   @SkipThrottle()
-  @Post([
-    'garmin/webhook',
-    'garmin/webhook/activity-ping',
-    'garmin/webhook/health-ping',
-    'garmin/webhook/activity-files',
-    'garmin/webhook/activity-details',
-    'garmin/webhook/deregistration',
-    'garmin/webhook/user-permissions-change',
-  ])
+  @Post(['garmin/webhook/:secret', 'garmin/webhook/:secret/*path'])
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Garmin notification webhook',
     description:
-      'Receives Garmin ping and push notifications of every summary type, as { "<summaryType>": [entries] }. Pings carry a callbackURL that the worker pulls; pushes carry the data. Deregistrations and user permission changes are applied immediately. Answers 200 once the notifications are queued.',
+      'Receives Garmin notifications of every summary type, as { "<summaryType>": [entries] }, at a URL holding the webhook secret. Pings carry a callbackURL that the worker pulls with the user\'s token; data pushed in the body is ignored. Deregistrations and user permission changes are applied immediately. Answers 200 once the notifications are queued, 401 without the right secret.',
   })
   @ApiBody({
     description: 'Garmin notification body',
@@ -1066,8 +1189,20 @@ export class ProviderOAuthController {
     },
   })
   @ApiResponse({ status: 200, description: 'Notifications accepted' })
-  async garminWebhook(@Body() body: unknown) {
-    await this.garminProviderService.handleWebhook(body);
+  @ApiResponse({ status: 401, description: 'Missing or wrong secret' })
+  async garminWebhook(
+    @Param('secret') secret: string,
+    @Param('path') path: string | string[] | undefined,
+    @Body() body: unknown,
+  ) {
+    if (!this.garminProviderService.verifyWebhookSecret(secret)) {
+      throw new UnauthorizedException();
+    }
+    // The former Garmin app's URLs say so: <secret>/legacy/...
+    const legacy =
+      [path ?? []].flat().join('/').split('/')[0] ===
+      GARMIN_LEGACY_WEBHOOK_SEGMENT;
+    await this.garminProviderService.handleWebhook(body, legacy);
     return { success: true };
   }
 

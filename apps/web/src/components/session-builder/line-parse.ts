@@ -5,6 +5,7 @@ import type {
 } from '@openathlete/shared';
 import {
   WORKOUT_STEP_TYPE,
+  keepUnwrittenTargets,
   parseWorkoutText,
   serializeStepLine,
 } from '@openathlete/shared';
@@ -85,4 +86,17 @@ export function parseTargets(
   );
   if (errors.length || steps.length !== 1) return null;
   return steps[0].targets ?? [];
+}
+
+/** Steps read from text, keeping the targets the text could not show */
+export function keepHiddenTargets(
+  before: CreateWorkoutStepDto[],
+  after: CreateWorkoutStepDto[],
+  env: BuilderEnv,
+): CreateWorkoutStepDto[] {
+  return keepUnwrittenTargets(before, after, {
+    sport: env.sport,
+    zones: env.zones,
+    unitSystem: env.unitSystem,
+  });
 }

@@ -223,7 +223,9 @@ export class ActivityFeedbackListener {
         `Use ${({ French: 'tu', Italian: 'tu', Spanish: 'tú', English: 'you', 'Portuguese (Brazil)': 'você', German: 'du', Polish: 'ty', Dutch: 'je' } as Record<string, string>)[targetLanguage]} form, direct and friendly coaching style.`,
       ].join('\n');
 
-      const { questions } = await this.generateQuestions(context, model);
+      const questions = (
+        await this.generateQuestions(context, model)
+      ).questions.filter((question) => question.text.trim());
 
       if (questions.length === 0) {
         this.logger.warn(

@@ -39,8 +39,8 @@ Playwright traces of failed tests.
 `.github/workflows/post-deploy.yml` runs the suite in the private mirror
 (`tblt-lab/openathlete`) only:
 
-- **web**: on GitHub's `deployment_status` event, when Vercel's
-  `Production – openathlete-web` deployment succeeded;
+- **web**: on `workflow_dispatch`, which `hosted-frontends.yml` sends after
+  deploying the web app;
 - **api**: on `repository_dispatch` of type `api-deployed`, which Constellation
   sends when it sees a new deployment of the API in Coolify (Coolify does not
   report to GitHub);
@@ -53,5 +53,5 @@ alert and a « roll back? » decision card. When the suite could not even start
 (runner, install), nothing is reported: that is not a broken production. The
 Playwright traces of a failed run are kept 7 days as an artifact.
 
-Secrets of the mirror: `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `DEPLOY_CHECK_TOKEN`,
+Secrets of the public repository (openathleteorg/openathlete): `SMOKE_EMAIL`, `SMOKE_PASSWORD`, `DEPLOY_CHECK_TOKEN`,
 `CONSTELLATION_DEPLOY_CHECK_URL`.

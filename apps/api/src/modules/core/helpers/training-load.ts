@@ -12,11 +12,15 @@ import {
   TRIMP_COEFFICIENT_Y_FEMALE,
   TRIMP_COEFFICIENT_Y_MALE,
 } from 'src/common/constants/training-formulas.constants';
+import { validTimeZone, zonedClock } from 'src/common/utils/time-zone';
 
 /**
- * Training load is bucketed by UTC calendar day: entries are stored at UTC
- * midnight and keyed by `YYYY-MM-DD`. Every helper below works on UTC date
- * parts so results do not depend on the server timezone.
+ * Training load is bucketed by calendar day: entries are stored at midnight
+ * (UTC midnight, as a @db.Date value) and keyed by `YYYY-MM-DD`. The day an
+ * activity belongs to is resolved in the athlete's timezone when their user
+ * has one set (UTC otherwise), so a late-evening session lands on the
+ * athlete's local day instead of the next UTC day. Every helper below works
+ * on date parts so results do not depend on the server timezone.
  */
 
 export type TrimpGender = 'male' | 'female';
@@ -29,6 +33,31 @@ export interface TrimpResult {
 
 export function toUtcDateKey(date: Date): string {
   return date.toISOString().split('T')[0];
+}
+
+/**
+ * Calendar day (`YYYY-MM-DD`) an instant falls on in `timeZone`, or in UTC
+ * when no zone is given or it is not a valid IANA name — the day a training
+ * load entry belongs to. Built on the shared zoned-clock utilities so the
+ * "activity day = local day" convention matches the rest of the API (and
+ * keeps the formatter cache).
+ */
+export function toZonedDateKey(date: Date, timeZone?: string | null): string {
+  return zonedClock(date, validTimeZone(timeZone)).date;
+}
+
+/**
+ * UTC midnight of the calendar day `date` falls on in `timeZone` — the shape
+ * `TrainingLoadEntry.date` is stored in (@db.Date, no time component).
+ * Named apart from common/utils `startOfZonedDay` (date-key string in, local
+ * midnight instant out) to avoid two same-named helpers with different
+ * contracts.
+ */
+export function activityDayStart(date: Date, timeZone?: string | null): Date {
+  const [year, month, day] = toZonedDateKey(date, timeZone)
+    .split('-')
+    .map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
 }
 
 export function startOfUtcDay(date: Date): Date {
@@ -136,13 +165,28 @@ export interface HeartRateProfile {
   hrRest: number;
   /** Lactate threshold HR, only to read targets set as a share of it */
   hrThreshold?: number;
+  /**
+   * VMA and threshold pace, as speeds in km/h like their metrics: only to
+   * read the pace targets of planned sessions
+   */
+  vma?: number;
+  paceThreshold?: number;
   gender: TrimpGender;
 }
 
+/** The metrics `getHeartRateProfile` reads, to fetch their latest values */
+export const PLANNED_LOAD_METRICS = [
+  MetricType.HR_MAX,
+  MetricType.HR_REST,
+  MetricType.HR_THRESHOLD,
+  MetricType.VMA,
+  MetricType.PACE_THRESHOLD,
+] as const;
+
 /**
  * Resolves the athlete's heart rate profile from their latest recorded
- * metrics and gender. Both HR_MAX and HR_REST are required; HR_THRESHOLD is
- * optional.
+ * metrics and gender. Both HR_MAX and HR_REST are required; HR_THRESHOLD,
+ * VMA and PACE_THRESHOLD are optional.
  */
 export function getHeartRateProfile(
   metrics: Array<{ type: MetricType | string; value: number }>,
@@ -156,16 +200,23 @@ export function getHeartRateProfile(
   const hrRest = latest.get(MetricType.HR_REST);
   if (hrMax == null || hrRest == null) return null;
   const hrThreshold = latest.get(MetricType.HR_THRESHOLD);
+  const vma = latest.get(MetricType.VMA);
+  const paceThreshold = latest.get(MetricType.PACE_THRESHOLD);
   return {
     hrMax,
     hrRest,
     ...(hrThreshold != null ? { hrThreshold } : {}),
+    ...(vma != null ? { vma } : {}),
+    ...(paceThreshold != null ? { paceThreshold } : {}),
     gender: gender === 'FEMALE' ? 'female' : 'male',
   };
 }
 
 export type PlannedTrimpEstimationMethod =
-  'WORKOUT_HR_TARGETS' | 'DURATION_RPE';
+  | 'WORKOUT_HR_TARGETS'
+  /** Some step read its heart rate or its duration from a pace */
+  | 'WORKOUT_PACE_TARGETS'
+  | 'DURATION_RPE';
 
 export interface PlannedTrimpEstimate {
   value: number;
@@ -173,11 +224,13 @@ export interface PlannedTrimpEstimate {
 }
 
 /**
- * Minimal persisted workout shape used by the deterministic estimator. Only
- * timed steps with an explicit HEARTRATE target or a HEARTRATE ZONE target are
- * supported. Every top-level step (and every child of a repeat) must be
- * supported; otherwise the workout is considered partial and duration/RPE is
- * used only when that complete fallback is available.
+ * Minimal persisted workout shape used by the deterministic estimator. A step
+ * is supported when it is timed and has a heart rate (HEARTRATE target or
+ * HEARTRATE zone) or, in running, a pace (PACE target, share of VMA or of
+ * threshold pace, PACE zone); a distance step needs a pace to know how long
+ * it lasts. Every top-level step (and every child of a repeat) must be
+ * supported; otherwise the workout is considered partial and goes to the AI
+ * estimate, or duration/RPE.
  */
 export interface PlannedWorkoutStep {
   durationType: string;
@@ -273,18 +326,23 @@ function resolveExplicitHeartRateTarget(
   }
 }
 
-function resolveHeartRateZoneTarget(
+/**
+ * The one value of a zone that applies to the sport: the sport's own, else
+ * the zone's value for every sport. Null when none or several apply.
+ */
+function zoneValueForSport(
   target: PlannedWorkoutTarget,
   zones: PlannedHeartRateZone[],
   sport: string | null | undefined,
-): number | null {
+  type: 'HEARTRATE' | 'PACE',
+): { min: number; max: number } | null {
   if (target.targetType !== 'ZONE' || !Number.isFinite(target.targetValue)) {
     return null;
   }
   const zone = zones.find(
     (candidate) =>
       candidate.trainingZoneId === target.targetValue &&
-      candidate.type === 'HEARTRATE',
+      candidate.type === type,
   );
   if (!zone) return null;
 
@@ -305,16 +363,25 @@ function resolveHeartRateZoneTarget(
   ) {
     return null;
   }
-  return (value.min + value.max) / 2;
+  return value;
 }
 
-function resolveHeartRateTarget(
+function resolveHeartRateZoneTarget(
+  target: PlannedWorkoutTarget,
+  zones: PlannedHeartRateZone[],
+  sport: string | null | undefined,
+): number | null {
+  const value = zoneValueForSport(target, zones, sport, 'HEARTRATE');
+  return value ? (value.min + value.max) / 2 : null;
+}
+
+function resolveHeartRateTargets(
   targets: PlannedWorkoutTarget[] | undefined,
   zones: PlannedHeartRateZone[],
   sport: string | null | undefined,
   profile: HeartRateProfile,
-): number | null {
-  const candidates = (targets ?? [])
+): number[] {
+  return (targets ?? [])
     .map(
       (target) =>
         resolveExplicitHeartRateTarget(target, profile) ??
@@ -322,18 +389,150 @@ function resolveHeartRateTarget(
     )
     .filter((value): value is number => value != null)
     .filter((value) => value >= profile.hrRest && value <= profile.hrMax);
-
-  // Multiple HR targets can conflict; do not guess which one the athlete will use.
-  return candidates.length === 1 ? candidates[0] : null;
 }
 
-function estimateTimedSteps(
-  steps: PlannedWorkoutStep[],
+/** VMA and threshold pace are running speeds: no pace load in other sports */
+const PACE_LOAD_SPORTS = new Set(['RUNNING', 'TRAIL_RUNNING', 'VIRTUAL_RUN']);
+
+/** Shares of VMA or threshold pace a session can sensibly ask for */
+const MAX_PACE_SHARE = 1.5;
+
+/**
+ * Speed (m/s) a pace target asks for. Absolute PACE targets are stored in
+ * m/s, shares of VMA or threshold pace as 0–1 of a metric in km/h, and pace
+ * zones in decimal minutes per km. Null when the reference is missing: no
+ * population default stands in for the athlete's own pace.
+ */
+function resolvePaceTargetSpeed(
+  target: PlannedWorkoutTarget,
   zones: PlannedHeartRateZone[],
   sport: string | null | undefined,
   profile: HeartRateProfile,
 ): number | null {
+  if (target.targetType === 'ZONE') {
+    const value = zoneValueForSport(target, zones, sport, 'PACE');
+    // A zone open on one side (0 min/km) has no midpoint
+    if (!value || !(value.min > 0)) return null;
+    const toSpeed = (minutesPerKm: number) => 1000 / (minutesPerKm * 60);
+    return (toSpeed(value.min) + toSpeed(value.max)) / 2;
+  }
+  if (target.targetType !== 'PACE') return null;
+  const value = midpointOrValue(target);
+  if (value == null || !(value > 0)) return null;
+
+  const share = (referenceKmh: number | undefined) =>
+    referenceKmh != null && referenceKmh > 0 && value <= MAX_PACE_SHARE
+      ? (value * referenceKmh) / 3.6
+      : null;
+  switch (target.metricType) {
+    case null:
+    case undefined:
+      return value;
+    case 'VMA':
+      return share(profile.vma);
+    case 'PACE_THRESHOLD':
+      return share(profile.paceThreshold);
+    default:
+      return null;
+  }
+}
+
+/**
+ * Heart rate a steady run at `speed` (m/s) brings, so that a pace session
+ * gets a TRIMP on the same scale as heart rate sessions and activities.
+ *
+ * The share of heart rate reserve grows in proportion to speed, from resting
+ * HR when standing still. Two well-established relations give it: the ACSM
+ * running equation (VO2 = 3.5 + 0.2 × speed in m/min) makes the oxygen
+ * uptake above rest proportional to speed, and the share of HR reserve
+ * tracks the share of VO2 reserve (Swain & Leutholtz, 1997). Running at VMA
+ * (vVO2max) thus sits at HR max, and 80% of VMA at 80% of HR reserve.
+ *
+ * When the athlete has both a threshold pace and a threshold HR, the line
+ * goes through that pair instead: it is measured on them, and takes in their
+ * economy and their own HR at a given effort better than the population
+ * relation. Otherwise VMA anchors it at HR max. Without either the step is
+ * not estimable, and the session falls back as before.
+ *
+ * Faster than the anchor allows, HR stops at HR max. Short fast repetitions
+ * are slightly overstated, as HR lags behind effort; the recoveries between
+ * them are slightly understated for the same reason, which offsets it.
+ *
+ * Matching pace zones to heart rate zones of the same index was set aside:
+ * an absolute pace between zones or outside them has no match, and athletes'
+ * pace and HR zone sets often come from unrelated models.
+ */
+function heartRateAtSpeed(
+  speed: number,
+  profile: HeartRateProfile,
+): number | null {
+  const reserve = profile.hrMax - profile.hrRest;
+  let anchor: { speed: number; reserveShare: number } | null = null;
+  if (
+    profile.paceThreshold != null &&
+    profile.paceThreshold > 0 &&
+    profile.hrThreshold != null &&
+    profile.hrThreshold > profile.hrRest &&
+    profile.hrThreshold <= profile.hrMax
+  ) {
+    anchor = {
+      speed: profile.paceThreshold / 3.6,
+      reserveShare: (profile.hrThreshold - profile.hrRest) / reserve,
+    };
+  } else if (profile.vma != null && profile.vma > 0) {
+    anchor = { speed: profile.vma / 3.6, reserveShare: 1 };
+  }
+  if (!anchor || !(speed > 0)) return null;
+  const share = Math.min(1, (anchor.reserveShare * speed) / anchor.speed);
+  return profile.hrRest + share * reserve;
+}
+
+interface StepIntensity {
+  hr: number;
+  /** m/s, when the step names one pace */
+  speed: number | null;
+  fromPace: boolean;
+}
+
+/**
+ * A heart rate target wins over a pace on the same step: it is what TRIMP
+ * reads. The pace then only gives a distance step its duration. Several
+ * targets of the same kind can conflict; do not guess which one the athlete
+ * will follow.
+ */
+function resolveStepIntensity(
+  targets: PlannedWorkoutTarget[] | undefined,
+  zones: PlannedHeartRateZone[],
+  sport: string | null | undefined,
+  profile: HeartRateProfile,
+): StepIntensity | null {
+  const heartRates = resolveHeartRateTargets(targets, zones, sport, profile);
+  const speeds =
+    sport && PACE_LOAD_SPORTS.has(sport)
+      ? (targets ?? [])
+          .map((target) =>
+            resolvePaceTargetSpeed(target, zones, sport, profile),
+          )
+          .filter((value): value is number => value != null)
+      : [];
+  const speed = speeds.length === 1 ? speeds[0] : null;
+
+  if (heartRates.length > 1) return null;
+  if (heartRates.length === 1) {
+    return { hr: heartRates[0], speed, fromPace: false };
+  }
+  const hr = speed != null ? heartRateAtSpeed(speed, profile) : null;
+  return hr == null ? null : { hr, speed, fromPace: true };
+}
+
+function estimateSteps(
+  steps: PlannedWorkoutStep[],
+  zones: PlannedHeartRateZone[],
+  sport: string | null | undefined,
+  profile: HeartRateProfile,
+): { value: number; fromPace: boolean } | null {
   let total = 0;
+  let fromPace = false;
 
   for (const step of steps) {
     if (step.repeatBlock) {
@@ -346,37 +545,48 @@ function estimateTimedSteps(
       ) {
         return null;
       }
-      const repeated = estimateTimedSteps(children, zones, sport, profile);
+      const repeated = estimateSteps(children, zones, sport, profile);
       if (repeated == null) return null;
-      total += repeated * repetitions;
+      total += repeated.value * repetitions;
+      fromPace ||= repeated.fromPace;
       continue;
     }
 
-    if (
-      step.durationType !== 'TIME' ||
-      !Number.isFinite(step.durationValue) ||
-      step.durationValue! <= 0
-    ) {
+    if (!Number.isFinite(step.durationValue) || step.durationValue! <= 0) {
       return null;
     }
-    const hr = resolveHeartRateTarget(step.targets, zones, sport, profile);
-    if (hr == null) return null;
+    const intensity = resolveStepIntensity(step.targets, zones, sport, profile);
+    if (intensity == null) return null;
+
+    let seconds: number;
+    if (step.durationType === 'TIME') {
+      seconds = step.durationValue!;
+    } else if (step.durationType === 'DISTANCE' && intensity.speed != null) {
+      // Metres over m/s: how long the athlete runs it at the asked pace
+      seconds = step.durationValue! / intensity.speed;
+      fromPace = true;
+    } else {
+      return null;
+    }
+    fromPace ||= intensity.fromPace;
     total += calculateTrimpFromAverage(
-      hr,
-      step.durationValue!,
+      intensity.hr,
+      seconds,
       profile.hrMax,
       profile.hrRest,
       profile.gender,
     ).value;
   }
 
-  return total;
+  return { value: total, fromPace };
 }
 
 /**
  * Deterministic planned-session TRIMP. HR-targeted steps are summed per
- * segment because the Banister intensity term is nonlinear. A structured
- * workout must be completely understood before it wins over duration/RPE.
+ * segment because the Banister intensity term is nonlinear; pace-targeted
+ * steps first get the heart rate their pace brings (`heartRateAtSpeed`). A
+ * structured workout must be completely understood before it wins over the
+ * AI estimate and duration/RPE.
  */
 export function estimatePlannedSessionTrimp(
   input: PlannedTrimpEstimationInput,
@@ -386,14 +596,17 @@ export function estimatePlannedSessionTrimp(
 
   const steps = input.workout?.steps;
   if (steps?.length) {
-    const value = estimateTimedSteps(
+    const estimate = estimateSteps(
       steps,
       input.zones ?? [],
       input.sport,
       profile,
     );
-    if (value != null) return { value, method: 'WORKOUT_HR_TARGETS' };
-    return null;
+    if (estimate == null) return null;
+    return {
+      value: estimate.value,
+      method: estimate.fromPace ? 'WORKOUT_PACE_TARGETS' : 'WORKOUT_HR_TARGETS',
+    };
   }
 
   if (

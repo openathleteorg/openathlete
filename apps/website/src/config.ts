@@ -5,6 +5,8 @@ import {
   OFFERS,
   ONCE_PAYMENT_MONTHS,
   Offer,
+  PROJECT_LINKS,
+  SOCIAL_ACCOUNTS,
   tierPrices,
 } from '@openathlete/shared';
 
@@ -15,16 +17,40 @@ export const SITE_URL =
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
-export const BUY_ME_A_COFFEE_URL = 'https://buymeacoffee.com/openathlete';
-export const GITHUB_URL = 'https://github.com/openathleteorg/openathlete';
+export const BUY_ME_A_COFFEE_URL = PROJECT_LINKS.buyMeACoffee;
+export const GITHUB_URL = PROJECT_LINKS.github;
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6756783342';
 export const GOOGLE_PLAY_URL =
   'https://play.google.com/store/apps/details?id=org.openathlete';
-export const DISCORD_URL = 'https://discord.gg/j4PP6tDwuP';
+/**
+ * `pt` of Apple's campaign links: the provider ID of the developer account,
+ * shown by App Store Connect > Analytics > Acquisition > Campaigns >
+ * Generate campaign link. While empty, App Store links carry no campaign.
+ */
+export const APP_STORE_PROVIDER_TOKEN = '128387910';
+export const DISCORD_URL = PROJECT_LINKS.discord;
+/** The project's accounts, from libs/shared: the footer, sameAs, llms.txt */
+export const SOCIAL_LINKS = SOCIAL_ACCOUNTS;
 export const DOCS_URL = 'https://docs.openathlete.org';
 export const SELF_HOSTING_DOCS_URL = `${DOCS_URL}/docs/getting-started/self-hosting`;
 export const MCP_URL = 'https://api.openathlete.org/mcp';
+/** The connector's page in Glama's MCP directory; lists that index it ask for a link from this site. */
+export const GLAMA_CONNECTOR_URL =
+  'https://glama.ai/mcp/connectors/org.openathlete/mcp';
 export const CONTACT_EMAIL = 'contact@openathlete.org';
+
+/**
+ * Where a structure books its 20-minute call (the openathlete-meet service).
+ * Empty, the button writes to CONTACT_EMAIL instead.
+ */
+export const ORGANISATION_CALL_URL = 'https://meet.openathlete.org';
+/** Founding organisations: places, months of frozen price, last day */
+export const FOUNDING_ORGANISATIONS = {
+  places: 5,
+  frozenMonths: 24,
+  tierDiscountPercent: 25,
+  closesOn: '2027-06-30',
+} as const;
 
 const euros = (cents: readonly number[]) => cents.map((amount) => amount / 100);
 
@@ -59,7 +85,7 @@ export const SUPPORTER_ONCE_MONTHS = ONCE_PAYMENT_MONTHS;
 /**
  * Coaching: free up to FREE_COACHED_ATHLETES athletes, then a fixed price,
  * never per athlete. Coach covers COACH_ATHLETES athletes, Coach Pro any
- * number. Sold on the web, after a trial that needs no card.
+ * number. Sold on the web; a first plan charges nothing for its first days.
  */
 export const FREE_COACHED_ATHLETES = FREE_PLAN_MAX_ATHLETES;
 export const COACH_ATHLETES = OFFERS[Offer.COACH].maxCoachedAthletes as number;
