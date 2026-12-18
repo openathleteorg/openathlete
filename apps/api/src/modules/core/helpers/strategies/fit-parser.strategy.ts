@@ -185,8 +185,9 @@ export class FitParserStrategy implements ActivityParser {
         mergeHeartRates: true,
         decodeMemoGlobs: false,
       });
-      sessionsExtended = (messagesExtended?.sessionMesgs ??
-        []) as Array<Record<string, unknown>>;
+      sessionsExtended = (messagesExtended?.sessionMesgs ?? []) as Array<
+        Record<string, unknown>
+      >;
     } catch {
       // Second pass is best effort; keep the main parse result intact.
     }

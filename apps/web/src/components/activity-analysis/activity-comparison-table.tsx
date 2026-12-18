@@ -54,6 +54,9 @@ const LABELS: Record<ComparisonStatKey, () => string> = {
   normalizedPower: m.normalized_power,
   maxPower: m.max_power,
   averageCadence: m.average_cadence,
+  caloriesConsumed: m.calories_consumed,
+  sweatLost: m.sweat_lost,
+  fluidsIngested: m.fluids_ingested,
   trainingLoad: m.training_load,
 };
 
