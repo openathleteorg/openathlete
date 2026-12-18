@@ -109,12 +109,15 @@ test('reviews generated objectives and preserves the athlete’s selection when 
   const day = page.locator('[data-calendar-day]').nth(9);
   await day.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Create with AI' }).click();
-  const generate = page.getByRole('dialog', { name: 'Create with AI' });
+  const generate = page.getByRole('dialog', {
+    name: 'Create with AI',
+    exact: true,
+  });
   await generate.getByLabel('Session description').fill('45 minutes easy run');
   await generate.getByRole('button', { name: 'Generate', exact: true }).click();
   await expect(generate).toBeHidden();
 
-  const session = page.getByRole('dialog');
+  const session = page.locator('[data-session-composer]');
   await expect(session.locator('[data-session-name]')).toHaveValue(
     'Easy endurance run',
   );
@@ -132,7 +135,10 @@ test('reviews generated objectives and preserves the athlete’s selection when 
   await objectives.getByRole('button', { name: 'Climbing' }).click();
 
   await session.getByRole('button', { name: 'Modify with AI' }).click();
-  const modify = page.getByRole('dialog', { name: 'Modify with AI' });
+  const modify = page.getByRole('dialog', {
+    name: 'Modify with AI',
+    exact: true,
+  });
   await modify
     .getByLabel('Modification description')
     .fill('Shorten to 30 minutes without changing the objectives');

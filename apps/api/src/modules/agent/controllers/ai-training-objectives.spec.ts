@@ -29,12 +29,10 @@ describe('AI session objectives', () => {
   it('passes generated objectives through to the reviewable proposal', async () => {
     const controller = new AIFeaturesController(
       {
-        generateTrainingEvent: jest
-          .fn()
-          .mockResolvedValue({
-            ...session,
-            objectives: ['RECOVERY', 'CADENCE'],
-          }),
+        generateTrainingEvent: jest.fn().mockResolvedValue({
+          ...session,
+          objectives: ['RECOVERY', 'CADENCE'],
+        }),
       } as never,
       {} as never,
       {} as never,
