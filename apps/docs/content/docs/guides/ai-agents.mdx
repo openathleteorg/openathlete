@@ -85,7 +85,10 @@ With **write** access as well:
 | `move_sessions`, `copy_sessions`, `repeat_session` | Moves or copies sessions by days, repeats one every few weeks |
 | `delete_sessions` | Deletes planned sessions only |
 | `create_period`, `update_period`, `delete_period` | Training blocks, and periods without training (travel, illness, injury) |
-| `log_metrics`, `update_training_zone` | Records measurements, changes a zone after a test |
+| `log_metrics` | Records measurements. To rebuild zones after a test, follow with `apply_zone_model` |
+| `apply_zone_model` | Rebuilds one sport’s heart rate, power or pace zones from the latest logged measurement or a value you give for that sport. Choose a model such as Coggan for seven cycling power zones |
+| `set_training_zones` | Replaces your zones of one type for some sports, e.g. 7 power zones for cycling, leaving the other sports' zones as they are. Planned sessions keep their zone by rank; a change that would remove a zone they target asks first |
+| `update_training_zone` | In ChatGPT, in place of the two above: changes the bounds of one zone |
 | `create_equipment`, `update_equipment` | Adds your own gear, renames it, makes it the default for its sports, or retires it. Retired gear is never added to new activities |
 | `update_activity` | Changes one of your own recorded activities: name, sport, effort (RPE 1–10), notes or gear. Notes are posted in the activity’s thread with your coach, effort or notes notify your coach, and both together start the AI feedback. A sport change triggers recalculation of records and training load |
 | `delete_activity` | Previews your own recorded activities and deletes them after confirmation |

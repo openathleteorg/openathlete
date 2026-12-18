@@ -239,6 +239,66 @@ export function CoachLimitNotice({ className }: { className?: string }) {
 }
 
 /**
+ * Where a coach invites athletes: how many free places are left and, once
+ * the addresses go beyond them, that the athletes who accept will wait for
+ * room. Nothing on an instance that sells nothing, nor once a plan lifts the
+ * free limit; the mobile apps name no plan.
+ */
+export function FreeAthleteSlots({
+  adding,
+  onSeePlans,
+}: {
+  /** Addresses about to be invited */
+  adding: number;
+  /** Opens the coach plans; without it, no button */
+  onSeePlans?: () => void;
+}) {
+  const { data: subscription } = useCurrentSubscription();
+  const coaching = subscription?.coaching;
+  if (!coaching || subscription.maxAthletes !== FREE_PLAN_MAX_ATHLETES) {
+    return null;
+  }
+  const left = Math.max(0, FREE_PLAN_MAX_ATHLETES - coaching.athletes);
+  const sells = purchaseChannel() === 'stripe';
+  return (
+    <div className="flex flex-col gap-2 text-sm" data-free-athlete-slots>
+      <p className="inline-flex items-center gap-2 text-muted-foreground">
+        <Users className="size-4" aria-hidden />
+        {m.coach_free_counter({
+          count: Math.min(coaching.athletes, FREE_PLAN_MAX_ATHLETES),
+          max: FREE_PLAN_MAX_ATHLETES,
+        })}
+      </p>
+      {adding > left && (
+        <div className="flex flex-col gap-2 rounded-md bg-muted p-3 sm:flex-row sm:items-center">
+          <p className="flex-1 text-pretty" aria-live="polite">
+            {m.invite_free_slots_wait({ left })}
+          </p>
+          {sells && onSeePlans && (
+            <Button
+              type="button"
+              size="sm"
+              className="max-md:h-11"
+              onClick={onSeePlans}
+            >
+              {freeDaysAvailable(subscription)
+                ? m.coach_free_counter_cta({
+                    days: COACH_TRIAL_DAYS,
+                    price: coachPlanPriceLabel(
+                      Offer.COACH,
+                      BillingInterval.MONTH,
+                    ),
+                  })
+                : m.coach_trial_see_plans()}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Tells a coach that their trial started on its own: until December 2026,
  * an athlete joining beyond the free limit started one, often while the
  * coach was away. Shown once, at their next visit, and recorded when

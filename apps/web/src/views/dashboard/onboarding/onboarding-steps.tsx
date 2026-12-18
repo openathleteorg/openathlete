@@ -1,3 +1,4 @@
+import { FreeAthleteSlots } from '@/components/coach/coach-trial';
 import { Button } from '@/components/ui/button';
 import { ChoiceChip } from '@/components/ui/choice-chip';
 import { Input } from '@/components/ui/input';
@@ -422,6 +423,7 @@ export function EmailPasteInput({
           )}
         </div>
       )}
+      <FreeAthleteSlots adding={valid.length} />
     </div>
   );
 }

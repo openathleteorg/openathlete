@@ -1,4 +1,5 @@
 import { SportIcon } from '@/components/sport-icon/sport-icon';
+import { TrainingObjectives } from '@/components/training-objectives';
 import { Separator } from '@/components/ui/separator';
 import { WorkoutGraph } from '@/components/workout/workout-graph';
 import { useUnits } from '@/hooks/use-units';
@@ -108,6 +109,7 @@ function TrainingTooltipContent({ event }: { event: TrainingEvent }) {
           <SportIcon sport={event.sport} className="w-4 h-4" />
           <span className="font-semibold text-sm">{event.name}</span>
         </div>
+        <TrainingObjectives objectives={event.objectives} />
         {event.description && (
           <p className="text-xs text-muted-foreground">
             {event.description.split('\n').map((line, index) => (

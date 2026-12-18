@@ -19,19 +19,17 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
+  DEFAULT_HEART_RATE_PERCENTAGES,
   METRIC_TYPE,
   TRAINING_ZONE_TYPE,
   TrainingZone,
   TrainingZoneValue,
-} from '@openathlete/shared';
-
-import {
-  DEFAULT_HEART_RATE_PERCENTAGES,
   heartRateToPercentage,
   isValidMaxHeartRate,
   isValidRestingHeartRate,
   percentageToHeartRate,
-} from './heart-rate-percentages';
+} from '@openathlete/shared';
+
 import { MultiSportSelector } from './multi-sport-selector';
 import { ALL_SPORTS, describeSports } from './sport-summary';
 import { ThresholdZonesPanel } from './threshold-zones-panel';

@@ -98,6 +98,12 @@ describe('Demo athlete (PostgreSQL)', () => {
     expect(demo.password).toBe('');
     expect(isDemoEmail(demo.email)).toBe(true);
     expect(demo.onboardingCompleted).toBe(false);
+    // A session typed in zones (15' Z2) works on it, as on a new athlete
+    expect(
+      await prisma.trainingZone.count({
+        where: { athleteId, type: 'HEARTRATE' },
+      }),
+    ).toBe(5);
     expect(demo.pushToken).toBeNull();
     expect(demo).toMatchObject({
       emailWeekly: false,

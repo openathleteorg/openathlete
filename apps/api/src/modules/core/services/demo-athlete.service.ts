@@ -16,6 +16,7 @@ import {
   READINESS_HISTORY_DAYS,
 } from '@openathlete/shared';
 
+import { defaultHeartrateZones } from 'src/common/constants/training-zones.constant';
 import { demoEmail } from 'src/common/utils/demo-athlete';
 import {
   addDaysToDateKey,
@@ -516,7 +517,10 @@ export class DemoAthleteService {
             emailWeekly: false,
             emailCoachWeekly: false,
             emailQuestionnaires: false,
-            athlete: { create: {} },
+            // Zones as any new athlete has: sessions typed in zones (Z2) work
+            athlete: {
+              create: { trainingZones: { create: defaultHeartrateZones() } },
+            },
           },
           select: { athlete: { select: { athleteId: true } } },
         });

@@ -8,6 +8,7 @@ import {
   startOfZonedDay,
   zonedClock,
 } from 'src/common/utils/time-zone';
+import { groupZoneSets } from 'src/modules/core/helpers/zone-sets';
 
 import { athleteIdInput, run } from '../context';
 import { daysBetween } from '../dates';
@@ -91,6 +92,8 @@ const baseContextOutput = z.object({
           sports: z
             .array(z.string())
             .optional()
+            // Shared with the ChatGPT profile: its definitions stay as they are
+            // while OpenAI reviews the plugin
             .describe('Omitted: every sport'),
         }),
       ),
@@ -263,6 +266,12 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
             select: { provider: true },
           }),
         ]);
+        const setCounts = new Map(
+          (['HEARTRATE', 'POWER', 'PACE'] as const).map((type) => [
+            type,
+            groupZoneSets(zones.filter((zone) => zone.type === type)).length,
+          ]),
+        );
 
         const bySport = new Map<
           string,
@@ -325,8 +334,9 @@ export const registerAthleteTools: ToolRegistrar = (server, ctx, deps) => {
             ranges: zone.values.map((value) => ({
               min: zone.type === 'PACE' ? decimalPace(value.min) : value.min,
               max: zone.type === 'PACE' ? decimalPace(value.max) : value.max,
-              ...(narrowedSports(value.sports).length && {
-                sports: value.sports,
+              ...((setCounts.get(zone.type)! > 1 ||
+                narrowedSports(value.sports).length) && {
+                sports: value.sports.length ? value.sports : ALL_SPORTS,
               }),
             })),
           })),

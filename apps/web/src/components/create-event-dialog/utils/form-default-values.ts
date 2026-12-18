@@ -60,6 +60,7 @@ export function getFormDefaultValues(
       return {
         ...base,
         sport: props.event.sport,
+        objectives: props.event.objectives ?? [],
         goalDistance: props.event.goalDistance ?? null,
         goalDuration: props.event.goalDuration ?? null,
         goalElevationGain: props.event.goalElevationGain ?? null,
@@ -109,6 +110,7 @@ export function getFormDefaultValues(
       return {
         ...base,
         sport: prefilled.sport,
+        objectives: prefilled.objectives ?? [],
         goalDistance: prefilled.goalDistance ?? null,
         goalDuration: prefilled.goalDuration ?? null,
         goalElevationGain: prefilled.goalElevationGain ?? null,

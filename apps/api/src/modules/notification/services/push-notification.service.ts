@@ -69,6 +69,13 @@ export class PushNotificationService {
     });
   }
 
+  isConfigured(): boolean {
+    return Boolean(
+      this.firebaseFunctionsUrl ||
+      this.configService.get('FIREBASE_SERVICE_ACCOUNT_JSON'),
+    );
+  }
+
   async sendPushNotification(
     params: SendPushNotificationParams,
   ): Promise<boolean> {

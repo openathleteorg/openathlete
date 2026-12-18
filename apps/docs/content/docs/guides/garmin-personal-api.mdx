@@ -23,9 +23,11 @@ and [Personal API FAQ](https://developer.garmin.com/gc-developer-program/persona
    the key. Save validates both the key and access to Garmin's profile endpoint.
 3. Enable activity imports and/or daily wellness separately. Both are off by default.
    Saving a key alone imports nothing.
-4. Select an inclusive range of up to 28 calendar days and start an import.
-   Repeat with older ranges for historical data. The selected dates apply to both
-   enabled imports; wellness does not require an activity on that date.
+4. Select an inclusive range and start an import. Activity imports accept up to
+   366 calendar days, and longer ranges are imported as consecutive windows
+   automatically. Daily wellness is limited to 28 calendar days per import. Repeat
+   with older ranges for historical data. The selected dates apply to both enabled
+   imports; wellness does not require an activity on that date.
 5. Optionally enable automatic sync. Activities look back seven calendar days
    each hour. Wellness checks today and yesterday each hour and revisits the last
    seven calendar days once a day. Wellness uses your OpenAthlete timezone to
@@ -47,8 +49,9 @@ old jobs are invalidated so they cannot resume after recovery.
 Disconnecting remains available to stop it. API callers receive HTTP 409
 `sync_in_progress` if they attempt a preference change during that period.
 
-A request queues work; it does not mean import has finished. Each pull stops at
-1,000 recordings and reports truncation; use a smaller date range if needed.
+A request queues work; it does not mean import has finished. Each 28-day
+segment stops at 1,000 recordings and reports truncation; if one saturates,
+import a smaller date range.
 
 ## Data and duplicate handling
 

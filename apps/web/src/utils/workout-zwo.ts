@@ -1,5 +1,6 @@
 import {
   type Event,
+  type TrainingObjective,
   WORKOUT_TARGET_TYPE,
   type WorkoutStep,
   type ZoneCandidate,
@@ -147,6 +148,33 @@ const escapeXML = (value: string) =>
         "'": '&apos;',
       })[c]!,
   );
+
+// Keep the file independent of the exporting athlete's display language.
+const zwoTagNames: Record<TrainingObjective, string> = {
+  RECOVERY: 'Recovery',
+  ENDURANCE: 'Endurance',
+  TEMPO: 'Tempo',
+  SWEET_SPOT: 'Sweet Spot',
+  THRESHOLD: 'Threshold',
+  VO2_MAX: 'VO2 Max',
+  ANAEROBIC: 'Anaerobic',
+  SPRINT: 'Sprint',
+  STRENGTH: 'Strength',
+  MOBILITY: 'Mobility',
+  TECHNIQUE: 'Technique',
+  CADENCE: 'Cadence',
+  CLIMBING: 'Climbing',
+};
+
+function serializeTags(objectives: TrainingObjective[] = []) {
+  const tags = objectives
+    .map((objective) => zwoTagNames[objective])
+    .filter(Boolean)
+    .map((name) => `<tag name="${escapeXML(name)}"/>`)
+    .join('');
+  return tags ? `<tags>${tags}</tags>` : '<tags/>';
+}
+
 const unsupported = (): never => {
   throw new WorkoutZwoError('unsupported');
 };
@@ -473,7 +501,7 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
   const xmlSteps = steps(event.workout!.steps);
   if (!xmlSteps.length) return unsupported();
   if (xmlSteps.length > MAX_ZWO_BLOCKS) throw new WorkoutZwoError('limit');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file><author>OpenAthlete</author><name>${escapeXML(event.name)}</name><description>${escapeXML(event.description ?? '')}</description><sportType>bike</sportType><tags/><workout>${xmlSteps.map(serializeBlock).join('')}</workout></workout_file>`;
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file><author>OpenAthlete</author><name>${escapeXML(event.name)}</name><description>${escapeXML(event.description ?? '')}</description><sportType>bike</sportType>${serializeTags(event.objectives)}<workout>${xmlSteps.map(serializeBlock).join('')}</workout></workout_file>`;
   return { xml, durationSeconds, hasRanges, hasRpe, hasFreeRide };
 }
 
