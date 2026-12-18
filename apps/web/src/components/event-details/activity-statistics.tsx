@@ -155,6 +155,30 @@ export function ActivityStatistics({ event, stream }: P) {
             unit={m.rpm()}
           />
         );
+      case 'caloriesConsumed':
+        return (
+          <ValueStat
+            label={m.calories_consumed()}
+            value={event.caloriesConsumed!}
+            unit={m.kcal()}
+          />
+        );
+      case 'sweatLost':
+        return (
+          <ValueStat
+            label={m.sweat_lost()}
+            value={event.sweatLostMl!}
+            unit={m.ml()}
+          />
+        );
+      case 'fluidsIngested':
+        return (
+          <ValueStat
+            label={m.fluids_ingested()}
+            value={event.fluidsIngestedMl!}
+            unit={m.ml()}
+          />
+        );
       case 'equipment':
         return <EquipmentStat equipmentId={event.equipmentId!} />;
     }

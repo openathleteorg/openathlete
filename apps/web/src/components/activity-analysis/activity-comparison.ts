@@ -111,6 +111,12 @@ export function comparisonStatValue(
       return positiveOrNull(activity.maxWatts);
     case 'averageCadence':
       return positiveOrNull(activity.averageCadence);
+    case 'caloriesConsumed':
+      return positiveOrNull(activity.caloriesConsumed);
+    case 'sweatLost':
+      return positiveOrNull(activity.sweatLostMl);
+    case 'fluidsIngested':
+      return positiveOrNull(activity.fluidsIngestedMl);
     case 'trainingLoad':
       return positiveOrNull(activity.trainingLoad);
   }
@@ -201,6 +207,11 @@ function display(
       return { ...whole, unit: m.watts() };
     case 'averageCadence':
       return { ...whole, unit: m.rpm() };
+    case 'caloriesConsumed':
+      return { ...whole, unit: m.kcal() };
+    case 'sweatLost':
+    case 'fluidsIngested':
+      return { ...whole, unit: m.ml() };
     case 'trainingLoad':
       return { ...whole, unit: m.trimp_unit() };
   }

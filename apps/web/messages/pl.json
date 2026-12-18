@@ -4624,5 +4624,10 @@
   "hr_setup_saved": "Zapisano. Twoje obciążenie jest obliczane: forma pojawi się za minutę lub dwie.",
   "hr_setup_failed": "Nie udało się zapisać tych wartości. Spróbuj ponownie.",
   "today_form_missing_hr": "Uzupełnij tętno",
-  "today_form_no_sessions": "Brak obliczonego obciążenia"
+  "today_form_no_sessions": "Brak obliczonego obciążenia",
+  "calories_consumed": "Energia spożyta",
+  "sweat_lost": "Utracona woda",
+  "fluids_ingested": "Spożyte płyny",
+  "kcal": "kcal",
+  "ml": "ml"
 }

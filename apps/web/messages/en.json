@@ -4624,5 +4624,10 @@
   "hr_setup_saved": "Saved. Your load is being calculated: your form shows up in a minute or two.",
   "hr_setup_failed": "These values could not be saved. Try again.",
   "today_form_missing_hr": "Heart rate to set",
-  "today_form_no_sessions": "No load calculated yet"
+  "today_form_no_sessions": "No load calculated yet",
+  "calories_consumed": "Energy consumed",
+  "sweat_lost": "Sweat lost",
+  "fluids_ingested": "Fluids ingested",
+  "kcal": "kcal",
+  "ml": "ml"
 }

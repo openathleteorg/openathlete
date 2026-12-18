@@ -4624,5 +4624,10 @@
   "hr_setup_saved": "C'est noté. Votre charge se calcule : votre forme arrive dans une minute ou deux.",
   "hr_setup_failed": "Ces valeurs n'ont pas pu être enregistrées. Réessayez.",
   "today_form_missing_hr": "FC à renseigner",
-  "today_form_no_sessions": "Pas encore de charge calculée"
+  "today_form_no_sessions": "Pas encore de charge calculée",
+  "calories_consumed": "Énergie consommée",
+  "sweat_lost": "Transpiration",
+  "fluids_ingested": "Hydratation",
+  "kcal": "kcal",
+  "ml": "ml"
 }

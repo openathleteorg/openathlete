@@ -4624,5 +4624,10 @@
   "hr_setup_saved": "Salvato. Il tuo carico è in calcolo: la forma arriva tra un minuto o due.",
   "hr_setup_failed": "Non è stato possibile salvare questi valori. Riprova.",
   "today_form_missing_hr": "FC da inserire",
-  "today_form_no_sessions": "Nessun carico calcolato per ora"
+  "today_form_no_sessions": "Nessun carico calcolato per ora",
+  "calories_consumed": "Energia assunta",
+  "sweat_lost": "Sudore perso",
+  "fluids_ingested": "Liquidi ingeriti",
+  "kcal": "kcal",
+  "ml": "ml"
 }
