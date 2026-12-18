@@ -23,6 +23,7 @@ import { TrackedLink } from '@/components/site/tracked-link';
 import { Screenshot } from '@/components/site/visuals/screenshot';
 import { TiltIn } from '@/components/site/visuals/tilt-in';
 import { COACH_YEARLY_EUR, DISCORD_URL, DOCS_URL, GITHUB_URL } from '@/config';
+import { COACH_SPORTS } from '@/content/coach-sports';
 import { PRICES_CHECKED_ON, formatPrice } from '@/content/pricing';
 import { SWITCH_SOURCES } from '@/content/switch';
 import { initLocale } from '@/i18n/server';
@@ -52,7 +53,7 @@ import {
   OrganisationSection,
   SustainabilitySection,
 } from '../pricing/organisation';
-import { CheckList, PHOTOS, Photo, faqEntries } from '../pricing/page-kit';
+import { CheckList, PHOTOS, Photo, faqEntries, msg } from '../pricing/page-kit';
 import {
   AiKeyFlow,
   RosterDots,
@@ -212,6 +213,19 @@ export default async function CoachesPage({ params }: Props) {
           </TiltIn>
           <p className="mt-6 max-w-3xl text-[0.75rem] leading-relaxed text-muted-foreground">
             {m.coachespage_hero_footnote({ ...prices, date: checkedOn })}
+          </p>
+          <p className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.92rem]">
+            <span className="text-muted-foreground">
+              {m.coachsport_others()}
+            </span>
+            {COACH_SPORTS.map((sport) => (
+              <ArrowLink
+                key={sport.slug}
+                href={localePath(locale, `/coaches/${sport.slug}`)}
+              >
+                {msg(`coachsport_${sport.prefix}_name`)}
+              </ArrowLink>
+            ))}
           </p>
         </Container>
       </section>
@@ -472,6 +486,12 @@ export default async function CoachesPage({ params }: Props) {
               <p className="mt-8 rounded-2xl border border-border bg-paper p-5 text-[0.9rem] leading-relaxed text-muted-foreground">
                 {m.coachespage_price_stop(prices)}
               </p>
+              <ArrowLink
+                href={localePath(locale, '/compare/coach-pricing')}
+                className="mt-6"
+              >
+                {m.coachprice_link()}
+              </ArrowLink>
             </div>
             <Reveal delay={0.1} className="lg:col-span-7">
               <CostCalculator placement="coaches" />

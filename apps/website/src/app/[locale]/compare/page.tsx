@@ -3,6 +3,7 @@ import { TableLegend } from '@/components/compare/comparison-table';
 import { HubTable } from '@/components/compare/hub-table';
 import { PositioningMap } from '@/components/compare/positioning-map';
 import { msg, priceVars } from '@/components/compare/text';
+import { ArrowLink } from '@/components/features/kit';
 import {
   BreadcrumbListStructuredData,
   JsonLd,
@@ -239,6 +240,12 @@ export default async function CompareHubPage({ params }: Props) {
             <p className="mt-4 leading-relaxed text-muted-foreground">
               {m.compare_hub_method_body({ email: CONTACT_EMAIL })}
             </p>
+            <ArrowLink
+              href={localePath(locale, '/compare/coach-pricing')}
+              className="mt-6"
+            >
+              {m.coachprice_link()}
+            </ArrowLink>
           </div>
         </Container>
       </Section>

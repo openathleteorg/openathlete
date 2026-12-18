@@ -36,7 +36,9 @@ const SECTIONS: Array<{ title: string; match: (path: string) => boolean }> = [
     title: 'Product',
     match: (p) =>
       p === '' ||
-      /^\/(athletes|coaches|clubs|pricing|open-source|mobile)$/.test(p),
+      /^\/(athletes|coaches(\/.+)?|clubs|organisations|pricing|open-source|transparency|mobile|world)$/.test(
+        p,
+      ),
   },
   { title: 'Features', match: (p) => p.startsWith('/features') },
   { title: 'Watches and apps', match: (p) => p.startsWith('/connect') },

@@ -22,7 +22,7 @@ export const negativeSplit: LearnTerm = {
     nl: 'Negatieve split',
   },
   title: {
-    en: 'Negative split: definition, formula, example',
+    en: 'Negative split running: what it is, how to pace it, examples',
     fr: 'Qu’est-ce que le negative split ? Définition, formule, exemple',
     es: '¿Qué es el split negativo? Definición, fórmula y ejemplo',
     it: 'Cos’è il negative split? Definizione, formula, esempio',
@@ -32,7 +32,7 @@ export const negativeSplit: LearnTerm = {
     nl: 'Wat is een negatieve split? Definitie, formule, voorbeeld',
   },
   description: {
-    en: 'A negative split is a faster second half. How to measure the split in %, a 10K and marathon example, how to pace it, and what the research says.',
+    en: 'A negative split means running the second half faster than the first. How to calculate it in %, 10K and marathon pacing examples, and the research.',
     fr: 'Le negative split, c’est une seconde moitié plus rapide. Calcul de l’écart en %, exemples sur 10 km et marathon, gestion d’allure et ce que dit la science.',
     es: 'El split negativo es una segunda mitad más rápida. Cómo calcularlo en %, ejemplos en 10K y maratón, cómo dosificar el ritmo y qué dice la ciencia.',
     it: 'Il negative split è una seconda metà più veloce. Come calcolarlo in %, esempi su 10 km e maratona, come gestire il passo e cosa dice la ricerca.',
