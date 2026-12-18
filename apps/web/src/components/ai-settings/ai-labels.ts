@@ -24,6 +24,8 @@ export function aiTaskLabel(task: AiTask): string {
       return m.ai_task_plan_import();
     case AiTask.COACH_WRITING:
       return m.ai_task_coach_writing();
+    case AiTask.COACH_ASSISTANT:
+      return m.ai_task_coach_assistant();
   }
 }
 

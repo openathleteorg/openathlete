@@ -213,6 +213,24 @@ describe('AiInsightService', () => {
     );
   });
 
+  it("never draws a coach's tool on the athlete's allowance", async () => {
+    const pending = row({ status: 'PENDING', result: null });
+    for (const coachPays of [false, true]) {
+      const { service, resolver } = setup(pending, { coachPays });
+      await service.request(user, { ...dto, refresh: true });
+      await service.run({
+        aiInsightId: 1,
+        requestedAt: pending.requestedAt.toISOString(),
+      });
+      const athleteIds = resolver.resolveForUser.mock.calls.map(
+        ([, , options]: [unknown, unknown, { athleteId?: number }]) =>
+          options.athleteId,
+      );
+      // At the request, then in the job
+      expect(athleteIds).toEqual(coachPays ? [undefined, undefined] : [3, 3]);
+    }
+  });
+
   it('drops a job a newer request made obsolete', async () => {
     const { service, prisma } = setup(row({ status: 'PENDING' }), {});
     expect(

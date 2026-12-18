@@ -27,5 +27,7 @@ import { McpServerFactory } from './server/mcp-server.factory';
     WellKnownController,
   ],
   providers: [OAuthClientsService, OAuthService, McpServerFactory],
+  // The coach assistant reads through the same tools
+  exports: [McpServerFactory],
 })
 export class McpModule {}

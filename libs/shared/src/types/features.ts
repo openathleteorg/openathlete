@@ -54,6 +54,8 @@ export enum Feature {
   AI_REPLY_DRAFT = 'ai-reply-draft',
   /** Notes about an athlete suggested from their exchanges */
   AI_NOTE_SUGGESTIONS = 'ai-note-suggestions',
+  /** Asking the AI about one's athlete, from their own data (read-only) */
+  COACH_ASSISTANT = 'coach-assistant',
 }
 
 /** Who gets a feature once its early access is over */
@@ -231,6 +233,16 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   [Feature.AI_NOTE_SUGGESTIONS]: {
     perk: 'coachTools',
     earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // Everyone's after its early access: AI on one's own key and the MCP
+  // tools it reads through are free, and the instance keys already depend
+  // on the plan. `since` is the day planned for the hosted instance: set it
+  // to the day of the deploy
+  [Feature.COACH_ASSISTANT]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-11' },
     teaser: 'locked-entry',
     serverEnforced: true,
   },
