@@ -28,6 +28,7 @@ describe('toRecreateDto', () => {
       goalDuration: 3600,
       goalElevationGain: null,
       goalRpe: 0.6,
+      objectives: ['TEMPO', 'CADENCE'],
       workout: {
         steps: [
           {
@@ -49,6 +50,7 @@ describe('toRecreateDto', () => {
       startDate: start,
       goalDuration: 3600,
       goalRpe: 0.6,
+      objectives: ['TEMPO', 'CADENCE'],
     });
     expect(dto && 'workout' in dto && dto.workout?.steps).toHaveLength(1);
   });

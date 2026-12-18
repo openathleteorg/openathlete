@@ -91,6 +91,24 @@ enum EventType {
   @@map("event_type")
 }
 
+enum TrainingObjective {
+  RECOVERY
+  ENDURANCE
+  TEMPO
+  SWEET_SPOT
+  THRESHOLD
+  VO2_MAX
+  ANAEROBIC
+  SPRINT
+  STRENGTH
+  MOBILITY
+  TECHNIQUE
+  CADENCE
+  CLIMBING
+
+  @@map("training_objective")
+}
+
 enum QuestionType {
   SHORT_TEXT
   LONG_TEXT

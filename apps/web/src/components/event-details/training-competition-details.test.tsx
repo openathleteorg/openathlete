@@ -33,6 +33,11 @@ vi.mock('@/world/brand/use-world-entry', () => ({
   }),
 }));
 
+// Session explanations fetch their own data independently of the event.
+vi.mock('@/components/ai-insight/session-explanation', () => ({
+  SessionExplanation: () => null,
+}));
+
 // Keep the user's metric unit preference independent of account queries.
 vi.mock('@/hooks/use-units', async () => {
   const { unitsFor } = await import('@/utils/units');
@@ -136,6 +141,21 @@ describe('linking an activity to a session', () => {
     [
       ...container.querySelectorAll('[data-link-suggestions] button'),
     ] as HTMLButtonElement[];
+
+  it('shows the saved objectives with their translated labels', async () => {
+    await render({ ...session(), objectives: ['ENDURANCE', 'CLIMBING'] }, []);
+    const badges = container.querySelectorAll(
+      '[aria-label="session_objectives"] [data-slot="badge"]',
+    );
+    expect([...badges].map((el) => el.textContent)).toEqual([
+      'endurance',
+      'objective_climbing',
+    ]);
+    await render({ ...session(), objectives: [] }, []);
+    expect(
+      container.querySelector('[aria-label="session_objectives"]'),
+    ).toBeNull();
+  });
 
   it('keeps ZWO download and the World entry together for a cycling workout', async () => {
     const cycling = {

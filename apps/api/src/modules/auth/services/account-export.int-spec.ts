@@ -237,6 +237,10 @@ describe('AccountExportService (PostgreSQL)', () => {
   });
 
   it('includes every event with its workout and activity', async () => {
+    await prisma.eventTraining.update({
+      where: { eventTrainingId: 3101 },
+      data: { objectives: ['ENDURANCE', 'CLIMBING'] },
+    });
     const { data } = await exportOf(USER_ID);
 
     expect(data.events.map((event) => event.eventId)).toEqual([
@@ -250,6 +254,7 @@ describe('AccountExportService (PostgreSQL)', () => {
       }),
     ]);
     const training = data.events[0].training;
+    expect(training).toMatchObject({ objectives: ['ENDURANCE', 'CLIMBING'] });
     expect(training?.workout.steps.length).toBeGreaterThan(0);
     const activity = data.events[1].activity;
     expect(activity).toMatchObject({ distance: 10000, sport: 'RUNNING' });
