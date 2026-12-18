@@ -189,7 +189,10 @@ export function prepareManualFit(parsed: ActivityParseResult) {
     } else if (
       values?.some(
         (v: unknown) =>
-          !(key === 'speed' && v === null) &&
+          // `speed` and `dfaAlpha1` are optional channels that can legitimately
+          // carry nulls (no GPS fix / window without enough beats) — tolerate
+          // them instead of rejecting the whole stream.
+          !((key === 'speed' || key === 'dfaAlpha1') && v === null) &&
           (typeof v !== 'number' || !Number.isFinite(v)),
       )
     ) {
