@@ -1,8 +1,11 @@
 import { z } from 'zod';
 
+import { EVENT_TYPE, SPORT_TYPE } from '@openathlete/shared';
+
 import { formatZoned } from 'src/common/utils/time-zone';
 
-import { ToolError, run } from '../context';
+import { ToolContext, ToolError, run } from '../context';
+import { rpeOutOfTen } from '../presenters';
 import { confirmTokenProblem, issueConfirmToken } from './confirm-token';
 import { ToolRegistrar, registerTool } from './deps';
 
@@ -38,6 +41,43 @@ const deleteActivityOutput = z.object({
     .array(z.object({ eventId: z.number(), reason: z.string() }))
     .optional(),
 });
+
+const failures = () =>
+  z.array(z.object({ eventId: z.number(), reason: z.string() }));
+
+const updateActivityOutput = z.object({
+  activity: z.object({
+    eventId: z.number(),
+    name: z.string(),
+    sport: z.string(),
+    rpe: z.number().optional(),
+    description: z.string().nullable(),
+    equipmentId: z.number().nullable(),
+  }),
+});
+
+const setEquipmentOutput = z.object({
+  equipmentId: z.number().nullable(),
+  updated: z.array(z.number()),
+  failed: failures(),
+});
+
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+/**
+ * Recorded activities are the athlete's history: CASL lets a coach manage an
+ * athlete's events, but these tools act only on the user's own activities
+ */
+function ownAthleteId(ctx: ToolContext, tool: string): number {
+  const own = ctx.user.athlete?.athleteId;
+  if (!own) {
+    throw new ToolError(
+      `${tool} acts on your own recorded activities: this account has no athlete profile.`,
+    );
+  }
+  return own;
+}
 
 export const registerActivityWriteTools: ToolRegistrar = (
   server,
@@ -81,24 +121,16 @@ export const registerActivityWriteTools: ToolRegistrar = (
         if (!secret) {
           throw new ToolError('The server has no signing secret configured.');
         }
-        // Recorded activities are the athlete's history: CASL lets a coach
-        // manage an athlete's events, but here only the athlete who recorded
-        // the activity may delete it, so the ownership filter is explicit.
-        const ownAthleteId = ctx.user.athlete?.athleteId;
-        if (!ownAthleteId) {
-          throw new ToolError(
-            'delete_activity deletes your own recorded activities: this account has no athlete profile.',
-          );
-        }
+        const ownId = ownAthleteId(ctx, 'delete_activity');
         // The own scope, for the time zone dates are read in: ctx.athlete()
         // without an id would fall back to a coached athlete, so the own id
         // is passed explicitly
-        const scope = await ctx.athlete(ownAthleteId);
+        const scope = await ctx.athlete(ownId);
         const ids = [...new Set(eventIds)];
         const events = await deps.prisma.event.findMany({
           where: {
             eventId: { in: ids },
-            athleteId: ownAthleteId,
+            athleteId: ownId,
             type: 'ACTIVITY',
           },
           include: {
@@ -175,6 +207,165 @@ export const registerActivityWriteTools: ToolRegistrar = (
           }
         }
         return { status: 'deleted' as const, deleted, failed };
+      }),
+  );
+
+  registerTool(
+    server,
+    'update_activity',
+    {
+      title: 'Edit a recorded activity',
+      description:
+        "Changes the name, sport, perceived effort, notes or gear of one of your own recorded activities; a coach cannot edit an athlete's. Only the fields given change. Changing the sport queues a recalculation of records and training load. Side effects that reach real people: description is posted as your message in the activity's thread, which your coaches read; setting rpe or description notifies your coaches; and rpe with description starts the AI feedback on the activity. Show the user what you will write and change it only once they agree. Use update_session for a planned session and set_activity_equipment for several activities at once.",
+      inputSchema: {
+        eventId: z
+          .number()
+          .int()
+          .positive()
+          .describe('Activity id from get_activities'),
+        name: z.string().trim().min(1).max(100).optional(),
+        sport: z.nativeEnum(SPORT_TYPE).optional(),
+        rpe: z
+          .number()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe('Perceived effort, 1 (very easy) to 10 (maximal)'),
+        description: z
+          .string()
+          .max(5000)
+          .optional()
+          .describe(
+            "Activity notes, posted as your message in the activity's thread with your coaches. Pass an empty string to clear them",
+          ),
+        equipmentId: z
+          .number()
+          .int()
+          .positive()
+          .nullable()
+          .optional()
+          .describe('Id from list_equipment, or null to remove gear'),
+      },
+      outputSchema: updateActivityOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ eventId, rpe, ...changes }) =>
+      run(updateActivityOutput, async () => {
+        if (rpe === undefined && !Object.keys(changes).length) {
+          throw new ToolError('Give at least one field to change.');
+        }
+        const activity = await deps.prisma.event.findFirst({
+          where: {
+            eventId,
+            type: 'ACTIVITY',
+            athleteId: ownAthleteId(ctx, 'update_activity'),
+          },
+          select: { eventId: true },
+        });
+        if (!activity) {
+          throw new ToolError(
+            'Recorded activity not found, or not one of your own: only the athlete who recorded an activity may edit it. Use update_session for a planned session.',
+          );
+        }
+        const updated = await deps.events.updateEvent(ctx.user, eventId, {
+          type: EVENT_TYPE.ACTIVITY,
+          ...changes,
+          ...(rpe !== undefined && { rpe: rpe / 10 }),
+        });
+        return {
+          activity: {
+            eventId,
+            name: updated.name,
+            sport: updated.sport!,
+            rpe: rpeOutOfTen(updated.rpe),
+            description: updated.description ?? null,
+            equipmentId: updated.equipmentId ?? null,
+          },
+        };
+      }),
+  );
+
+  registerTool(
+    server,
+    'set_activity_equipment',
+    {
+      title: 'Set the gear of activities',
+      description:
+        'Assigns your shoes or bike from list_equipment to your own recorded activities; a coach cannot change the gear of an athlete. Pass equipmentId null to remove gear. Distances follow the reassigned activities. Retry only the failed ids.',
+      inputSchema: {
+        equipmentId: z
+          .number()
+          .int()
+          .positive()
+          .nullable()
+          .describe('Id from list_equipment, or null to detach the gear'),
+        eventIds: z
+          .array(z.number().int().positive())
+          .min(1)
+          .max(50)
+          .describe('Ids of recorded activities (get_activities), at most 50'),
+      },
+      outputSchema: setEquipmentOutput,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    ({ equipmentId, eventIds }) =>
+      run(setEquipmentOutput, async () => {
+        const ownId = ownAthleteId(ctx, 'set_activity_equipment');
+        if (equipmentId !== null) {
+          const equipment = await deps.prisma.equipment.findFirst({
+            where: { equipmentId, athleteId: ownId },
+            select: { equipmentId: true },
+          });
+          if (!equipment) {
+            throw new ToolError(
+              `Equipment ${equipmentId} not found among your gear: list_equipment lists it and its ids.`,
+            );
+          }
+        }
+        const ids = [...new Set(eventIds)];
+        const own = new Set(
+          (
+            await deps.prisma.event.findMany({
+              where: {
+                eventId: { in: ids },
+                type: 'ACTIVITY',
+                athleteId: ownId,
+              },
+              select: { eventId: true },
+            })
+          ).map((event) => event.eventId),
+        );
+        const updated: number[] = [];
+        const failed: { eventId: number; reason: string }[] = [];
+        for (const eventId of ids) {
+          if (!own.has(eventId)) {
+            failed.push({
+              eventId,
+              reason: 'Not found, or not one of your own recorded activities',
+            });
+            continue;
+          }
+          try {
+            await deps.events.updateEvent(ctx.user, eventId, {
+              type: EVENT_TYPE.ACTIVITY,
+              equipmentId,
+            });
+            updated.push(eventId);
+          } catch (error) {
+            failed.push({ eventId, reason: errorMessage(error) });
+          }
+        }
+        return { equipmentId, updated, failed };
       }),
   );
 };

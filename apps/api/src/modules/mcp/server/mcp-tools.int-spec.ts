@@ -29,11 +29,13 @@ import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
 import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
+import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
 import { EventService } from 'src/modules/core/services/event.service';
 import { MetricService } from 'src/modules/core/services/metric.service';
+import { EquipmentProcessor } from 'src/modules/core/services/pipeline/processors/equipment.processor';
 import { RecordService } from 'src/modules/core/services/record.service';
 import { StatisticsService } from 'src/modules/core/services/statistics.service';
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
@@ -97,6 +99,7 @@ describe('MCP tools (PostgreSQL)', () => {
   let prisma: PrismaService;
   let factory: McpServerFactory;
   let events: EventService;
+  const addActivityProcessingJob = jest.fn().mockResolvedValue(undefined);
   const athlete = {
     userId: DELETED_USER_ID,
     email: 'athlete@example.com',
@@ -108,18 +111,21 @@ describe('MCP tools (PostgreSQL)', () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
     const abilities = new CaslAbilityFactory();
+    const threads = new MessageThreadService(prisma);
+    const messages = new MessageService(prisma, threads);
     events = new EventService(
       prisma,
       abilities,
       new EventEmitter2(),
-      {} as never,
-      {} as never,
+      threads,
+      messages,
       { deleteExportsForWorkout: jest.fn() } as never,
       {} as never,
+      undefined,
+      undefined,
+      { addActivityProcessingJob } as never,
     );
     const bulk = new EventBulkService(prisma, abilities, events);
-    const threads = new MessageThreadService(prisma);
-    const messages = new MessageService(prisma, threads);
     factory = new McpServerFactory(
       prisma,
       abilities,
@@ -153,6 +159,7 @@ describe('MCP tools (PostgreSQL)', () => {
       new EventCommentService(prisma, abilities, messages),
       threads,
       messages,
+      new EquipmentService(prisma),
       new ConfigService({
         JWT_SECRET_KEY: 'in...32ch',
       }) as unknown as ConfigService<ApiEnvSchemaType, true>,
@@ -241,6 +248,10 @@ describe('MCP tools (PostgreSQL)', () => {
           'link_activity',
           'unlink_activity',
           'delete_activity',
+          'update_activity',
+          'set_activity_equipment',
+          'create_equipment',
+          'update_equipment',
           'create_period',
           'update_period',
           'delete_period',
@@ -381,6 +392,14 @@ describe('MCP tools (PostgreSQL)', () => {
     expect(
       errorOf(await call('delete_activity', { eventIds: [session.eventId] })),
     ).toMatch(/delete_sessions/);
+    expect(
+      errorOf(
+        await call('update_activity', {
+          eventId: session.eventId,
+          name: 'Run',
+        }),
+      ),
+    ).toMatch(/update_session/);
   });
 
   it('refuses a coach deleting an athlete recorded activity', async () => {
@@ -405,10 +424,384 @@ describe('MCP tools (PostgreSQL)', () => {
     ).not.toBeNull();
   });
 
-  it('keeps delete_activity away from the health-free client', async () => {
+  describe('gear', () => {
+    const coach = {
+      userId: COACH_USER_ID,
+      email: 'coach@example.com',
+      athlete: { athleteId: COACH_ATHLETE_ID },
+      coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
+    } as AuthUser;
+
+    type Gear = {
+      equipmentId: number;
+      name: string;
+      isDefault: boolean;
+      retired: boolean;
+      totalKm: number;
+      periodKm?: number;
+      periodActivities?: number;
+    };
+
+    async function bike(
+      call: (
+        name: string,
+        args: Record<string, unknown>,
+      ) => Promise<ToolResult>,
+      name: string,
+      extra: Record<string, unknown> = {},
+    ) {
+      return data<{ equipment: Gear }>(
+        await call('create_equipment', {
+          name,
+          type: 'BIKE',
+          sports: ['CYCLING'],
+          ...extra,
+        }),
+      ).equipment;
+    }
+
+    async function ride(
+      externalId: string,
+      start: string,
+      equipmentId?: number,
+      athleteId = DELETED_ATHLETE_ID,
+    ) {
+      const base = activityData(externalId, externalId);
+      return prisma.event.create({
+        data: {
+          ...base,
+          athleteId,
+          startDate: new Date(start),
+          endDate: new Date(new Date(start).getTime() + 3600_000),
+          activity: { create: { ...base.activity.create, equipmentId } },
+        },
+      });
+    }
+
+    const gearOf = async (eventId: number) =>
+      (await prisma.eventActivity.findFirst({ where: { eventId } }))
+        ?.equipmentId;
+
+    it('edits a recorded activity and reprocesses a changed sport', async () => {
+      const { call } = await connect(athlete);
+      const { equipmentId } = await bike(call, 'Gravel bike');
+      const { eventId } = await ride('change-sport', '2026-10-12T10:00:00Z');
+      const changes = {
+        name: 'Forest tracks',
+        sport: 'GRAVEL_RIDE',
+        rpe: 8,
+        description: 'Loose gravel',
+        equipmentId,
+      };
+      const result = data(
+        await call('update_activity', { eventId, ...changes }),
+      );
+      expect(result.activity).toMatchObject({ eventId, ...changes });
+      const stored = await prisma.eventActivity.findFirstOrThrow({
+        where: { eventId },
+      });
+      expect(stored.rpe).toBeCloseTo(0.8);
+      expect(addActivityProcessingJob).toHaveBeenCalledWith(
+        stored.eventActivityId,
+        eventId,
+        true,
+      );
+      const detached = data(
+        await call('update_activity', { eventId, equipmentId: null }),
+      );
+      expect(detached.activity).toMatchObject({
+        name: changes.name,
+        rpe: 8,
+        description: changes.description,
+      });
+      expect(await gearOf(eventId)).toBeNull();
+    });
+
+    it('rejects invalid effort, foreign activities and foreign gear', async () => {
+      const { call } = await connect(athlete);
+      const coachBike = await prisma.equipment.create({
+        data: {
+          name: 'Coach bike',
+          type: 'BIKE',
+          sports: ['CYCLING'],
+          athleteId: COACH_ATHLETE_ID,
+        },
+      });
+      const { eventId } = await ride('own', '2026-10-12T10:00:00Z');
+      const foreign = await ride(
+        'foreign',
+        '2026-10-12T10:00:00Z',
+        undefined,
+        STRANGER_ATHLETE_ID,
+      );
+      errorOf(await call('update_activity', { eventId, rpe: 11 }));
+      errorOf(
+        await call('update_activity', {
+          eventId,
+          equipmentId: coachBike.equipmentId,
+          name: 'Wrong bike',
+        }),
+      );
+      errorOf(
+        await call('update_activity', {
+          eventId: foreign.eventId,
+          name: 'Forbidden',
+        }),
+      );
+      expect(await gearOf(eventId)).toBeNull();
+      expect(
+        data(await call('update_activity', { eventId, rpe: 7 })).activity,
+      ).toMatchObject({ name: 'own', rpe: 7 });
+    });
+
+    it("refuses a coach editing an athlete's recorded activity or its gear", async () => {
+      const { call } = await connect(coach);
+      const coachBike = await bike(call, 'Coach bike');
+      const { eventId } = await ride('coached', '2026-10-12T10:00:00Z');
+
+      // CASL lets a coach manage an athlete's events; recorded activities are
+      // the athlete's history, so the tools refuse the coach explicitly
+      expect(
+        errorOf(
+          await call('update_activity', {
+            eventId,
+            rpe: 7,
+            description: 'Edited by the coach',
+          }),
+        ),
+      ).toMatch(/not one of your own/);
+      const result = data<{ updated: number[]; failed: { eventId: number }[] }>(
+        await call('set_activity_equipment', {
+          equipmentId: coachBike.equipmentId,
+          eventIds: [eventId],
+        }),
+      );
+      expect(result).toMatchObject({ updated: [], failed: [{ eventId }] });
+      const stored = await prisma.eventActivity.findFirstOrThrow({
+        where: { eventId },
+      });
+      expect(stored).toMatchObject({
+        rpe: null,
+        description: '',
+        equipmentId: null,
+      });
+    });
+
+    it('gives the km of each bike over a period and in total', async () => {
+      const { call } = await connect(athlete);
+      const road = await bike(call, 'Road bike');
+      const gravel = await bike(call, 'Gravel bike');
+      await ride('last-year', '2025-12-31T10:00:00.000Z', road.equipmentId);
+      await ride('this-year-1', '2026-03-01T10:00:00.000Z', road.equipmentId);
+      await ride('this-year-2', '2026-06-01T10:00:00.000Z', road.equipmentId);
+      await ride('this-year-3', '2026-07-01T10:00:00.000Z', gravel.equipmentId);
+      // 23:30 UTC on Dec 31 is already Jan 1 in Paris: this year
+      await ride(
+        'paris-new-year',
+        '2025-12-31T23:30:00.000Z',
+        gravel.equipmentId,
+      );
+
+      const listed = data<{ from: string; to: string; equipment: Gear[] }>(
+        await call('list_equipment', { from: '2026-01-01', to: '2026-12-31' }),
+      );
+      expect(listed).toMatchObject({ from: '2026-01-01', to: '2026-12-31' });
+      const byName = Object.fromEntries(
+        listed.equipment.map((item) => [item.name, item]),
+      );
+      expect(byName['Road bike']).toMatchObject({
+        totalKm: 90,
+        periodKm: 60,
+        periodActivities: 2,
+      });
+      expect(byName['Gravel bike']).toMatchObject({
+        totalKm: 60,
+        periodKm: 60,
+        periodActivities: 2,
+      });
+
+      const total = data<{ equipment: Gear[] }>(await call('list_equipment'));
+      expect(total.equipment[0].periodKm).toBeUndefined();
+    });
+
+    it('keeps one default per sport', async () => {
+      const { call } = await connect(athlete);
+      const road = await bike(call, 'Road bike', { isDefault: true });
+      const gravel = await bike(call, 'Gravel bike', { isDefault: true });
+      const isDefault = async (equipmentId: number) =>
+        (await prisma.equipment.findUnique({ where: { equipmentId } }))
+          ?.isDefault;
+      expect(await isDefault(road.equipmentId)).toBe(false);
+      expect(await isDefault(gravel.equipmentId)).toBe(true);
+
+      const updated = data<{ equipment: Gear }>(
+        await call('update_equipment', {
+          equipmentId: road.equipmentId,
+          isDefault: true,
+        }),
+      ).equipment;
+      expect(updated.isDefault).toBe(true);
+      expect(await isDefault(gravel.equipmentId)).toBe(false);
+
+      const other = await bike(call, 'Other', {
+        sports: ['GRAVEL_RIDE'],
+        isDefault: true,
+      });
+      data(
+        await call('update_equipment', {
+          equipmentId: road.equipmentId,
+          sports: ['GRAVEL_RIDE'],
+        }),
+      );
+      expect(await isDefault(other.equipmentId)).toBe(false);
+    });
+
+    it('never attaches retired gear to a new activity', async () => {
+      const { call } = await connect(athlete);
+      const old = await bike(call, 'Old bike', { isDefault: true });
+      const retired = data<{ equipment: Gear }>(
+        await call('update_equipment', {
+          equipmentId: old.equipmentId,
+          retired: true,
+        }),
+      ).equipment;
+      expect(retired).toMatchObject({ retired: true, isDefault: false });
+
+      const event = await ride('after-retirement', '2026-12-05T10:00:00.000Z');
+      const activity = await prisma.eventActivity.findFirstOrThrow({
+        where: { eventId: event.eventId },
+      });
+      await new EquipmentProcessor(prisma).run({
+        eventActivityId: activity.eventActivityId,
+        eventId: event.eventId,
+      });
+      expect(await gearOf(event.eventId)).toBeNull();
+      expect(
+        errorOf(
+          await call('update_equipment', {
+            equipmentId: old.equipmentId,
+            retired: true,
+            isDefault: true,
+          }),
+        ),
+      ).toMatch(/cannot be the default/);
+    });
+
+    it('sets the gear of many activities, reporting the ones it cannot reach', async () => {
+      const { call } = await connect(athlete);
+      const gravel = await bike(call, 'Gravel bike');
+      const first = await ride('ride-1', '2026-12-01T10:00:00.000Z');
+      const second = await ride('ride-2', '2026-12-02T10:00:00.000Z');
+      const foreign = await ride(
+        'stranger-ride',
+        '2026-12-02T10:00:00.000Z',
+        undefined,
+        STRANGER_ATHLETE_ID,
+      );
+
+      const result = data<{
+        updated: number[];
+        failed: { eventId: number; reason: string }[];
+      }>(
+        await call('set_activity_equipment', {
+          equipmentId: gravel.equipmentId,
+          eventIds: [first.eventId, foreign.eventId, second.eventId],
+        }),
+      );
+      expect(result.updated).toEqual([first.eventId, second.eventId]);
+      expect(result.failed).toEqual([
+        { eventId: foreign.eventId, reason: expect.any(String) },
+      ]);
+      expect(await gearOf(first.eventId)).toBe(gravel.equipmentId);
+      expect(await gearOf(foreign.eventId)).toBeNull();
+
+      data(
+        await call('set_activity_equipment', {
+          equipmentId: null,
+          eventIds: [first.eventId],
+        }),
+      );
+      expect(await gearOf(first.eventId)).toBeNull();
+    });
+
+    it("keeps a coach to their own gear, never a coached athlete's", async () => {
+      await prisma.equipment.create({
+        data: {
+          name: 'Athlete shoes',
+          type: 'SHOE',
+          sports: ['RUNNING'],
+          athleteId: DELETED_ATHLETE_ID,
+        },
+      });
+      const { call } = await connect(coach);
+      const created = data<{ athleteId: number; equipment: Gear }>(
+        await call('create_equipment', {
+          name: 'Race shoes',
+          type: 'SHOE',
+          sports: ['RUNNING'],
+        }),
+      );
+      expect(created.athleteId).toBe(COACH_ATHLETE_ID);
+      const listed = data<{ athleteId: number; equipment: Gear[] }>(
+        await call('list_equipment'),
+      );
+      expect(listed.athleteId).toBe(COACH_ATHLETE_ID);
+      expect(listed.equipment.map((item) => item.name)).toEqual(['Race shoes']);
+    });
+
+    it("refuses a stranger's gear", async () => {
+      const stranger = await prisma.equipment.create({
+        data: {
+          name: 'Their bike',
+          type: 'BIKE',
+          sports: ['CYCLING'],
+          athleteId: STRANGER_ATHLETE_ID,
+        },
+      });
+      const { call } = await connect(athlete);
+      expect(
+        data<{ equipment: Gear[] }>(await call('list_equipment')).equipment,
+      ).not.toContainEqual(expect.objectContaining({ name: 'Their bike' }));
+      expect(
+        errorOf(
+          await call('update_equipment', {
+            equipmentId: stranger.equipmentId,
+            name: 'Mine now',
+          }),
+        ),
+      ).toMatch(/not found/);
+      const event = await ride('own-ride', '2026-12-01T10:00:00.000Z');
+      expect(
+        errorOf(
+          await call('set_activity_equipment', {
+            equipmentId: stranger.equipmentId,
+            eventIds: [event.eventId],
+          }),
+        ),
+      ).toMatch(/not found/);
+      expect(
+        (
+          await prisma.equipment.findUniqueOrThrow({
+            where: { equipmentId: stranger.equipmentId },
+          })
+        ).name,
+      ).toBe('Their bike');
+    });
+  });
+
+  it('keeps activity edits and gear away from the health-free client', async () => {
     const { client } = await connect(athlete, ['read', 'write'], 'chatgpt');
     const names = (await client.listTools()).tools.map((tool) => tool.name);
-    expect(names).not.toContain('delete_activity');
+    for (const name of [
+      'delete_activity',
+      'update_activity',
+      'set_activity_equipment',
+      'list_equipment',
+      'create_equipment',
+      'update_equipment',
+    ]) {
+      expect(names).not.toContain(name);
+    }
     expect(names).toContain('delete_sessions');
   });
 

@@ -14,6 +14,7 @@ import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
 import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
+import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
@@ -50,6 +51,7 @@ export type ToolDeps = {
   comments: EventCommentService;
   threads: MessageThreadService;
   messages: MessageService;
+  equipment: EquipmentService;
   /** Server config, for the secrets destructive tools seal their tokens with */
   config: ConfigService<ApiEnvSchemaType, true>;
 };
