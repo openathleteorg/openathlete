@@ -4657,6 +4657,7 @@
   "weather_place_clear": "Retirer le lieu",
   "weather_place_search_placeholder": "Ville, ex. Dresde",
   "weather_place_search": "Rechercher",
+  "weather_place_min_chars": "Saisissez au moins {min} caractères",
   "weather_place_no_result": "Aucun lieu trouvé pour ce nom.",
   "weather_show": "Afficher la météo dans le calendrier",
   "weather_show_description": "Les prévisions des sept prochains jours, actualisées deux fois par jour."

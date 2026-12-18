@@ -4657,6 +4657,7 @@
   "weather_place_clear": "Usuń miejsce",
   "weather_place_search_placeholder": "Miasto, np. Drezno",
   "weather_place_search": "Szukaj",
+  "weather_place_min_chars": "Wpisz co najmniej {min} znaków",
   "weather_place_no_result": "Nie znaleziono miejsca o tej nazwie.",
   "weather_show": "Pokazuj pogodę w kalendarzu",
   "weather_show_description": "Prognoza na najbliższe siedem dni, odświeżana dwa razy dziennie."
