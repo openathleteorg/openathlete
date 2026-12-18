@@ -65,7 +65,7 @@ With **read** access:
 | `get_athlete_context` | Today's date and time zone, metrics, zones, fitness and form, the last 4 weeks of training, coming races, periods and injuries. Agents call it first |
 | `get_calendar` | Planned sessions (done, missed or to do), races, notes, activities and periods between two dates |
 | `get_session`, `get_activity` | A session's structured workout; an activity's laps and your answers to the post-activity questions |
-| `get_activity_streams` | An activity's heart rate, altitude, pace or speed, cadence, power and distance, averaged over an interval (30 s by default, down to 1 s), for the whole activity or a window of it, at most 2,000 points. Timer pauses come back empty |
+| `get_activity_streams` | An activity's heart rate, altitude, pace or speed, cadence, power and distance, averaged over an interval (30 s by default, down to 1 s), for the whole activity or a window of it, at most 2,000 points. Timer pauses come back empty. On your own activities, the route as well when asked for (`position`); not offered in ChatGPT |
 | `get_activities`, `get_training_volume` | Training history, and volume by week, month or year, per sport or per piece of gear |
 | `get_training_load` | Weekly load, done and planned, with fitness, fatigue and form projected over the planned sessions |
 | `get_metrics`, `get_records` | Metric history (weight, resting HR, HRV, sleep...) and best efforts |
