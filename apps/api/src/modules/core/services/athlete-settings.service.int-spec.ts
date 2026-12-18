@@ -31,6 +31,7 @@ describe('AthleteSettingsService (PostgreSQL)', () => {
     const calendarWeather = {
       clear: async () => undefined,
       refresh: async () => 0,
+      kickRefresh: () => undefined,
     };
     service = new AthleteSettingsService(
       prisma,

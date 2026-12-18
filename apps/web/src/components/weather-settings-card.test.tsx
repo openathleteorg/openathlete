@@ -19,10 +19,14 @@ vi.mock('@/api/athlete', () => ({
     isPending: false,
   }),
 }));
-vi.mock('@/api/weather', () => ({ useSearchWeatherPlacesQuery: api.search }));
+vi.mock('@/api/weather', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/weather')>()),
+  useSearchWeatherPlacesQuery: api.search,
+}));
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_, key) => () => String(key) }),
 }));
+vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'de' }));
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,8 +64,15 @@ describe('weather settings card', () => {
       input().dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
+  /** Lets the debounce run out */
+  const settle = async () => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+  };
 
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.resetAllMocks();
     api.search.mockReturnValue({ data: undefined, isFetching: false });
     element = document.createElement('div');
@@ -69,6 +80,7 @@ describe('weather settings card', () => {
   });
   afterEach(() => {
     act(() => root.unmount());
+    vi.useRealTimers();
   });
 
   it('shows the saved place and offers to remove it', async () => {
@@ -92,8 +104,9 @@ describe('weather settings card', () => {
     expect(button('weather_place_clear')).toBeUndefined();
 
     await type('Dresden');
-    // Two characters are the shortest name the search asks for
-    expect(api.search).toHaveBeenLastCalledWith('Dresden');
+    await act(async () => button('weather_place_search')!.click());
+    // The place names come back in the interface language
+    expect(api.search).toHaveBeenLastCalledWith('Dresden', 'de');
 
     await act(async () => button(dresden.label)!.click());
     expect(api.mutate).toHaveBeenCalledWith({
@@ -106,18 +119,25 @@ describe('weather settings card', () => {
     expect(input().value).toBe('');
   });
 
-  it('asks for nothing until the name is long enough', async () => {
+  it('waits for three characters and a pause before searching', async () => {
     await render(null);
-    await type('D');
-    expect(api.search).toHaveBeenLastCalledWith('');
     await type('Dr');
-    expect(api.search).toHaveBeenLastCalledWith('Dr');
+    await settle();
+    // Two characters are no name the search asks for
+    expect(api.search).toHaveBeenLastCalledWith('', 'de');
+
+    await type('Dre');
+    // Typing alone does not send anything yet
+    expect(api.search).toHaveBeenLastCalledWith('', 'de');
+    await settle();
+    expect(api.search).toHaveBeenLastCalledWith('Dre', 'de');
   });
 
   it('says when no place matches the name', async () => {
     api.search.mockReturnValue({ data: [], isFetching: false });
     await render(null);
     await type('Xyzzy');
+    await settle();
     expect(element.textContent).toContain('weather_place_no_result');
   });
 
