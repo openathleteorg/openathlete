@@ -1,5 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
+
+import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { CalendarWeatherService } from './calendar-weather.service';
 
@@ -8,18 +11,31 @@ import { CalendarWeatherService } from './calendar-weather.service';
  * again at midday: what the calendar reads under each day is there before
  * the athlete opens it, and the day's own first read only asks when the
  * stored run has gone old (see CalendarWeatherService).
+ *
+ * The API and the worker load the same modules and both start this cron:
+ * only the worker asks, the switch that gates the activity listeners picks
+ * it.
  */
 @Injectable()
 export class CalendarWeatherScheduler {
   private readonly logger = new Logger(CalendarWeatherScheduler.name);
 
-  constructor(private readonly calendarWeather: CalendarWeatherService) {}
+  constructor(
+    private readonly calendarWeather: CalendarWeatherService,
+    private readonly config: ConfigService<ApiEnvSchemaType, true>,
+  ) {}
 
   @Cron('0 4,12 * * *')
   async refreshAll(now = new Date()): Promise<number> {
+    if (!this.config.get('ENABLE_ACTIVITY_PROCESSING', { infer: true })) {
+      return 0;
+    }
     const athleteIds = await this.calendarWeather.athletesWithPlace();
     let refreshed = 0;
     for (const athleteId of athleteIds) {
+      // A week that is still fresh needs no call, and a read that already
+      // kicked a refresh must not have it asked twice
+      if (!(await this.calendarWeather.needsRefresh(athleteId))) continue;
       try {
         const days = await this.calendarWeather.refresh(athleteId);
         if (days > 0) refreshed++;

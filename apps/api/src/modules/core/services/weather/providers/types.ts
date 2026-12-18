@@ -55,6 +55,7 @@ export interface WeatherProvider {
   fetchSamples(q: WeatherQuery): Promise<WeatherSample[]>;
   // Day by day forecast at one place, for the calendar
   fetchDaily(q: DailyForecastQuery): Promise<DailyForecastDay[]>;
-  // Places matching what the athlete typed, to pick the forecast's place
-  searchPlaces(query: string): Promise<PlaceSearchResult[]>;
+  // Places matching what the athlete typed, to pick the forecast's place;
+  // the names come back in the language it asks in
+  searchPlaces(query: string, language?: string): Promise<PlaceSearchResult[]>;
 }
