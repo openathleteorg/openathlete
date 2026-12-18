@@ -195,7 +195,16 @@ function PersonalConnection({
         /* Each mutation reports its own error; wellness can still proceed. */
       }
     }
-    if (selected.metrics) syncMetrics.mutate(range.data);
+    if (selected.metrics) {
+      // Wellness reads at most 28 days: the last ones of a longer range
+      const earliest = new Date(`${range.data.endDate}T00:00:00Z`);
+      earliest.setUTCDate(earliest.getUTCDate() - 27);
+      const from = earliest.toISOString().slice(0, 10);
+      syncMetrics.mutate({
+        ...range.data,
+        startDate: range.data.startDate > from ? range.data.startDate : from,
+      });
+    }
   };
   return (
     <SettingsSection

@@ -44,11 +44,26 @@ export const garminPersonalMetricsSyncSchema = z
     },
     { message: 'Choose up to 28 calendar days ending today or earlier' },
   );
-// Wellness checks the last allowed date against the owner's timezone in the service.
-export const garminPersonalSyncSchema = garminPersonalMetricsSyncSchema.refine(
-  ({ endDate }) => endDate <= new Date().toISOString().slice(0, 10),
-  { message: 'Choose up to 28 calendar days ending today or earlier' },
-);
+// Activity history accepts a longer inclusive range (up to 366 calendar days).
+// Wellness stays on the 28-day batch limit above and checks the last allowed
+// date against the owner's timezone in the service.
+export const garminPersonalSyncSchema = z
+  .object({
+    startDate: date,
+    endDate: date,
+  })
+  .strict()
+  .refine(
+    ({ startDate, endDate }) => {
+      const days = (Date.parse(endDate) - Date.parse(startDate)) / 86400000;
+      return (
+        days >= 0 &&
+        days <= 365 &&
+        endDate <= new Date().toISOString().slice(0, 10)
+      );
+    },
+    { message: 'Choose up to 366 calendar days ending today or earlier' },
+  );
 export type GarminPersonalPreferences = z.infer<
   typeof garminPersonalPreferencesSchema
 >;

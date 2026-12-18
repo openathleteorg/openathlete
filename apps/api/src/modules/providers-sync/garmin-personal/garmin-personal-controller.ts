@@ -146,7 +146,7 @@ export class GarminPersonalController {
   @ApiResponse({ status: 429, description: 'Too many import requests' })
   @ApiOperation({
     summary:
-      'Queue your activity imports for an inclusive range of up to 28 calendar days',
+      'Queue your activity imports for an inclusive range of up to 366 calendar days',
   })
   sync(
     @JwtUser() user: AuthUser,
