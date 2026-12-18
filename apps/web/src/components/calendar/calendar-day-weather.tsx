@@ -100,18 +100,13 @@ export function CalendarWeatherLine({
 
 /**
  * The first line under the day in the month and week grids: the weather line
- * centred in the cell. Nothing when the day has no forecast: no place chosen,
- * or a day outside the coming week.
+ * centred in the cell, without a frame of its own. Nothing when the day has
+ * no forecast: no place chosen, or a day outside the coming week.
  */
 export function CalendarDayWeather({
   day,
 }: {
   day: CalendarWeatherDay | undefined;
 }) {
-  if (!day) return null;
-  return (
-    <div className="flex justify-center px-1" data-day-weather-row>
-      <CalendarWeatherLine day={day} />
-    </div>
-  );
+  return <CalendarWeatherLine day={day} className="mx-auto" />;
 }

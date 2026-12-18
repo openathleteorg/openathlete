@@ -135,13 +135,11 @@ export class AthleteSettingsService {
       // Stored days of another place, or of one now hidden, must not show
       await this.calendarWeather.clear(athleteId);
     }
-    // A new place has no forecast yet: ask now, so the calendar shows it
-    // right after the settings are saved. A failing Open-Meteo keeps the
-    // settings; the day's own read asks again
+    // A new place has no forecast yet: ask for one without waiting, so the
+    // settings save returns at once. A failing Open-Meteo keeps the settings;
+    // the calendar read looks again while the stored week is empty
     if (place && dto.weatherLocationEnabled !== false) {
-      await this.calendarWeather
-        .refresh(athleteId, place)
-        .catch(() => undefined);
+      this.calendarWeather.kickRefresh(athleteId, place);
     }
 
     return settings;

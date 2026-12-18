@@ -9,7 +9,8 @@ import {
 const ROUTES = {
   athleteWeather: (athleteId: number, start: string, end: string) =>
     `/weather/athlete/${athleteId}?start=${start}&end=${end}`,
-  places: (query: string) => `/weather/places?q=${encodeURIComponent(query)}`,
+  places: (query: string, language: string) =>
+    `/weather/places?q=${encodeURIComponent(query)}&lang=${encodeURIComponent(language)}`,
 };
 
 export class WeatherAPI {
@@ -22,8 +23,11 @@ export class WeatherAPI {
     return res.data;
   }
 
-  static async searchPlaces(query: string): Promise<WeatherPlaceSuggestion[]> {
-    const res = await client.get(ROUTES.places(query));
+  static async searchPlaces(
+    query: string,
+    language: string,
+  ): Promise<WeatherPlaceSuggestion[]> {
+    const res = await client.get(ROUTES.places(query, language));
     return res.data;
   }
 }
