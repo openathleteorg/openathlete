@@ -22,18 +22,24 @@ describe('training output language', () => {
     generateObject,
   } as unknown as ConstructorParameters<typeof EventGenerationService>[2];
   const generation = new EventGenerationService(prisma, resolver, ai);
-  const context = { zones: [], zoneIdMap: new Map(), text: 'Athlete context' };
+  const context = {
+    zones: [],
+    zoneIdMap: new Map(),
+    text: 'Athlete context',
+    language: 'Spanish' as string | undefined,
+    isOwnAthlete: true,
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(generation, 'athleteContext').mockResolvedValue(context);
   });
 
-  it('passes Spanish as the default while keeping an explicit language request', async () => {
+  it('prefers the athlete language while keeping an explicit language request', async () => {
     generateObject.mockResolvedValue({ name: 'Easy ride', sport: 'CYCLING' });
     const request = 'Dame una salida suave con instrucciones en inglés.';
 
-    await generation.generateTrainingEvent(request, 1, 2, 'es');
+    await generation.generateTrainingEvent(request, 1, 2, 'en');
 
     const [agent, , prompt] = generateObject.mock.calls[0];
     expect(prompt).toContain('Default output language: Spanish.');
@@ -43,52 +49,109 @@ describe('training output language', () => {
     );
   });
 
-  it('retains the prompt language policy for clients that omit the locale', async () => {
+  it('uses the account language for clients that omit the locale', async () => {
     generateObject.mockResolvedValue({ name: 'Easy ride', sport: 'CYCLING' });
 
     await generation.generateTrainingEvent('Easy cycling', 1, 2);
 
-    expect(generateObject.mock.calls[0][2]).not.toContain(
-      'Default output language:',
+    expect(generateObject.mock.calls[0][2]).toContain(
+      'Default output language: Spanish.',
+    );
+  });
+
+  it('uses Japanese for a Japanese interface on the user’s own calendar', async () => {
+    generateObject.mockResolvedValue({ name: 'Easy ride', sport: 'CYCLING' });
+    jest.spyOn(generation, 'athleteContext').mockResolvedValue({
+      ...context,
+      language: 'English',
+    });
+
+    await generation.generateTrainingEvent('Easy cycling', 1, 2, 'ja');
+
+    expect(generateObject.mock.calls[0][2]).toContain(
+      'Default output language: Japanese.',
+    );
+  });
+
+  it('keeps the coached athlete’s language when the coach uses Japanese', async () => {
+    generateObject.mockResolvedValue({ name: 'Easy ride', sport: 'CYCLING' });
+    jest.spyOn(generation, 'athleteContext').mockResolvedValue({
+      ...context,
+      isOwnAthlete: false,
+    });
+
+    await generation.generateTrainingEvent('Easy cycling', 1, 2, 'ja');
+
+    expect(generateObject.mock.calls[0][2]).toContain(
+      'Default output language: Spanish.',
     );
   });
 
   it.each([
-    { text: 'Ride easy for 45 minutes' },
-    { image: 'data:image/png;base64,AA==' },
-  ])('uses the locale carried by a queued plan import', async (source) => {
-    generateObject.mockResolvedValue({ sessions: [], remarks: [] });
-    const builder = new PlanImportBuilder(
-      prisma,
-      {} as ConstructorParameters<typeof PlanImportBuilder>[1],
-      generation,
-      ai,
-    );
-    const input = builder.input(
-      requestAiInsightDtoSchema.parse({
-        kind: AiInsightKind.PLAN_IMPORT,
-        locale: 'es',
-        startDate: '2026-12-16',
-        ...source,
-      }),
-    );
-    const run = {
-      insight: { athleteId: 1, input },
-      user: { userId: 2 },
-      model: {},
-      language: 'English',
-    } as InsightRun;
+    {
+      source: { text: 'Ride easy for 45 minutes' },
+      athleteLanguage: 'Spanish',
+      locale: 'en',
+      expected: 'Spanish',
+    },
+    {
+      source: { image: 'data:image/png;base64,AA==' },
+      athleteLanguage: 'Spanish',
+      locale: 'en',
+      expected: 'Spanish',
+    },
+    {
+      source: { text: 'Ride easy for 45 minutes' },
+      athleteLanguage: undefined,
+      locale: 'en',
+      expected: 'English',
+    },
+    {
+      source: { image: 'data:image/png;base64,AA==' },
+      athleteLanguage: 'English',
+      locale: 'ja',
+      expected: 'Japanese',
+    },
+  ])(
+    'uses $expected for a queued plan import',
+    async ({ source, athleteLanguage, locale, expected }) => {
+      jest.spyOn(generation, 'athleteContext').mockResolvedValue({
+        ...context,
+        language: athleteLanguage,
+      });
+      generateObject.mockResolvedValue({ sessions: [], remarks: [] });
+      const builder = new PlanImportBuilder(
+        prisma,
+        {} as ConstructorParameters<typeof PlanImportBuilder>[1],
+        generation,
+        ai,
+      );
+      const input = builder.input(
+        requestAiInsightDtoSchema.parse({
+          kind: AiInsightKind.PLAN_IMPORT,
+          locale,
+          startDate: '2026-12-16',
+          ...source,
+        }),
+      );
+      const run = {
+        insight: { athleteId: 1, input },
+        user: { userId: 2 },
+        model: {},
+        language: 'English',
+      } as InsightRun;
 
-    await builder.generate(run);
+      await builder.generate(run);
 
-    const [agent, , prompt] = generateObject.mock.calls[0];
-    expect(typeof prompt === 'string' ? prompt : prompt.text).toContain(
-      'Default output language: Spanish.',
-    );
-    if (source.image) expect(prompt.image).toBe(source.image);
-    if (source.text) expect(prompt).toContain(source.text);
-    expect(agent.instructions).toContain(
-      'Preserve names and instructions quoted from the plan in their original language.',
-    );
-  });
+      const [agent, , prompt] = generateObject.mock.calls[0];
+      expect(typeof prompt === 'string' ? prompt : prompt.text).toContain(
+        `Default output language: ${expected}.`,
+      );
+      if (source.image) expect(prompt.image).toBe(source.image);
+      if (source.text) expect(prompt).toContain(source.text);
+      expect(agent.instructions).toContain(
+        'Preserve names and instructions quoted from the plan in their original language.',
+      );
+    },
+  );
 });

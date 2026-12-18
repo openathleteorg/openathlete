@@ -36,11 +36,13 @@ import {
 export type TrainingEventSchema = z.infer<typeof trainingEventSchema>;
 
 export function defaultOutputLanguageInstruction(
-  locale?: GenerateEventDto['locale'],
+  locale: GenerateEventDto['locale'],
+  language: string | undefined,
+  isOwnAthlete: boolean,
 ): string {
-  if (!locale) return '';
-  const language = new Intl.DisplayNames('en', { type: 'language' }).of(locale);
-  return `Default output language: ${language ?? locale}.\n`;
+  // Japanese is a web locale but cannot be stored as an account language yet.
+  const output = locale === 'ja' && isOwnAthlete ? 'Japanese' : language;
+  return output ? `Default output language: ${output}.\n` : '';
 }
 
 // Types for zones and metrics

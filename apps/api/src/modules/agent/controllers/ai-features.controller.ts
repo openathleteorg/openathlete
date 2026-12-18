@@ -73,7 +73,7 @@ export class AIFeaturesController {
         locale: {
           type: 'string',
           description:
-            'The interface locale used as the default language of the session',
+            'The interface locale, used for Japanese until it can be saved on an account',
           example: 'es',
         },
         date: {
