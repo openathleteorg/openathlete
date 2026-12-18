@@ -42,6 +42,7 @@ export class TrainingLoadListener {
           event: {
             select: {
               athleteId: true,
+              startDate: true,
             },
           },
         },
@@ -153,6 +154,46 @@ export class TrainingLoadListener {
         } else {
           this.logger.debug(
             `HR metrics (HR_MAX: ${!!hrMax}, HR_REST: ${!!hrRest}) not available for athlete ${athleteId}, skipping TRIMP calculations`,
+          );
+        }
+      }
+
+      // Calculate POWER_TSS only when the activity carries a device watts
+      // channel: POWER_TSS is scored from measured power only (#256), so a
+      // watts stream is required. Averages without one (no power meter,
+      // estimated power) are not scored and must not trigger a calculation —
+      // runs/swims have GPS/HR streams but no power, so gating on
+      // `stream != null` alone made every such import attempt an error.
+      const streamHasWatts =
+        activity.stream != null &&
+        typeof activity.stream === 'object' &&
+        'watts' in (activity.stream as object);
+      if (streamHasWatts) {
+        const ftp = await this.trainingLoadService.getFtp(
+          athleteId,
+          activity.sport,
+          activity.event.startDate,
+        );
+        if (ftp != null) {
+          try {
+            await this.trainingLoadService.calculateActivityLoad(
+              authUser,
+              eventId,
+              'POWER_TSS' as TrainingLoadCalculationType,
+            );
+            this.logger.log(
+              `✓ POWER_TSS training load calculated for activity ${eventActivityId}`,
+            );
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error);
+            this.logger.error(
+              `Failed to calculate POWER_TSS for activity ${eventActivityId}: ${message}`,
+            );
+          }
+        } else {
+          this.logger.debug(
+            `No FTP metric for sport ${activity.sport}, skipping POWER_TSS calculation for athlete ${athleteId}`,
           );
         }
       }

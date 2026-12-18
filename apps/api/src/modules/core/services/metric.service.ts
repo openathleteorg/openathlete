@@ -23,6 +23,7 @@ import {
 } from '@openathlete/shared';
 
 import {
+  FtpChangedEvent,
   HeartRateProfileChangedEvent,
   PlannedLoadInputsChangedEvent,
 } from 'src/events';
@@ -46,7 +47,9 @@ export class MetricService {
   /**
    * TRIMP depends on HR max and resting HR: a change recomputes it. The load
    * of planned sessions also reads threshold HR, VMA and threshold pace: a
-   * change of those recomputes it alone.
+   * change of those recomputes it alone. POWER_TSS is scored against the FTP
+   * valid on each activity's date: setting, changing or removing one
+   * recomputes it (#256).
    */
   private afterChange<T extends Pick<AthleteMetric, 'athleteId' | 'type'>>(
     metric: T,
@@ -58,6 +61,14 @@ export class MetricService {
       this.eventEmitter?.emit(
         HeartRateProfileChangedEvent.SLUG,
         new HeartRateProfileChangedEvent({ athleteId: metric.athleteId }),
+      );
+    } else if (
+      metric.type === MetricType.FTP_CYCLING ||
+      metric.type === MetricType.FTP_RUNNING
+    ) {
+      this.eventEmitter?.emit(
+        FtpChangedEvent.SLUG,
+        new FtpChangedEvent({ athleteId: metric.athleteId }),
       );
     } else if (PLANNED_LOAD_METRICS.some((type) => type === metric.type)) {
       this.eventEmitter?.emit(

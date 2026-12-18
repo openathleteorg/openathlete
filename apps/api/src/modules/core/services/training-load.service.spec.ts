@@ -1,5 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 
+import { MetricType } from '@openathlete/database';
+
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
@@ -439,5 +441,277 @@ describe('TrainingLoadService planned loads recalculation', () => {
       service.recalculateAthleteTrimp(12, { plannedOnly: true }),
     ).resolves.toEqual({ processed: 0, errors: 0, planned: 0 });
     expect(prisma.eventTraining.update).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * POWER_TSS scores an activity from its power data against the athlete's FTP.
+ * The device power stream is the only source (#256 measured-power gate):
+ * averages without a stream are not scored, and the metadata records STREAM.
+ */
+describe('TrainingLoadService POWER_TSS', () => {
+  const FTP = 250;
+
+  function setupPower({
+    sport = 'CYCLING',
+    stream = null,
+    weightedAverageWatts = 200,
+    averageWatts = null,
+    movingTime = 3600,
+    hasFtp = true,
+    expectedMetricType = MetricType.FTP_CYCLING,
+    activityStartDate = '2026-12-01T08:00:00Z',
+    ftpMetricDate = '2026-06-01T00:00:00Z',
+  }: {
+    sport?: string;
+    stream?: unknown;
+    weightedAverageWatts?: number | null;
+    averageWatts?: number | null;
+    movingTime?: number;
+    hasFtp?: boolean;
+    /** The FTP metric type getFtp is expected to query for this sport. */
+    expectedMetricType?: string;
+    /** When the activity actually happened. */
+    activityStartDate?: string;
+    /** When the athlete's stored FTP metric applies from. */
+    ftpMetricDate?: string;
+  } = {}) {
+    const metricDate = new Date(ftpMetricDate);
+    const prisma = {
+      athlete: {
+        findFirst: jest.fn().mockResolvedValue({
+          athleteId: 12,
+          user: { gender: 'MALE' },
+        }),
+        // recalculateAthletePowerTss resolves the athlete by id
+        findUnique: jest.fn().mockResolvedValue({ userId: 5 }),
+      },
+      event: {
+        findFirst: jest.fn().mockResolvedValue({
+          eventId: 50,
+          startDate: new Date(activityStartDate),
+          activity: {
+            eventActivityId: 101,
+            sport,
+            stream,
+            weightedAverageWatts,
+            averageWatts,
+            movingTime,
+          },
+        }),
+        // recalculateAthletePowerTss iterates the athlete's activities
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      trainingLoadCalculation: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ trainingLoadCalculationId: 7 }),
+      },
+      athleteMetric: {
+        // Answer only for the metric type actually queried, and only when the
+        // getFtp lookup allows metrics up to the activity's date: a wrong
+        // sport→FTP bucketing or a date filter that ignores the activity then
+        // surfaces as a missing-FTP error.
+        findFirst: jest.fn(
+          async ({
+            where,
+          }: {
+            where: { type: string; date?: { lte: Date } };
+          }) =>
+            hasFtp &&
+            where.type === expectedMetricType &&
+            (!where.date?.lte || where.date.lte >= metricDate)
+              ? { value: FTP }
+              : null,
+        ),
+      },
+      trainingLoadEntry: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest
+          .fn()
+          .mockImplementation(async ({ data }: { data: unknown }) => ({
+            trainingLoadEntryId: 100,
+            ...(data as object),
+          })),
+        update: jest.fn(),
+      },
+    };
+    const service = new TrainingLoadService(
+      prisma as unknown as PrismaService,
+      new CaslAbilityFactory(),
+    );
+    return { prisma, service };
+  }
+
+  it('refuses to score weighted average watts without a power stream', async () => {
+    const { prisma, service } = setupPower();
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('measured power stream');
+    expect(prisma.trainingLoadEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses to score raw average watts without a power stream', async () => {
+    const { prisma, service } = setupPower({
+      weightedAverageWatts: null,
+      averageWatts: 190,
+    });
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('measured power stream');
+    expect(prisma.trainingLoadEntry.create).not.toHaveBeenCalled();
+  });
+
+  it('throws when the athlete has no FTP metric', async () => {
+    const { service } = setupPower({ hasFtp: false });
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('An FTP metric is required');
+  });
+
+  it('throws when the activity carries no measured power stream', async () => {
+    const { service } = setupPower({
+      weightedAverageWatts: null,
+      averageWatts: null,
+      stream: null,
+    });
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('measured power stream');
+  });
+
+  it('scores a second-by-second power stream via NP (method STREAM)', async () => {
+    const seconds = 3601; // t = 0..3600 s at a constant 200 W
+    const { prisma, service } = setupPower({
+      stream: {
+        time: Array.from({ length: seconds }, (_, i) => i),
+        watts: new Array(seconds).fill(200),
+      },
+    });
+    await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
+    const created = prisma.trainingLoadEntry.create.mock.calls[0][0];
+    expect(created.data.value).toBeCloseTo(64, 5);
+    expect(created.data.metadata).toMatchObject({
+      method: 'STREAM',
+      normalizedPower: expect.closeTo(200, 5),
+    });
+  });
+
+  it('maps virtual running to FTP_RUNNING, not FTP_CYCLING', async () => {
+    const seconds = 3601; // constant 200 W: passes the measured-power gate so the FTP lookup is exercised
+    const { prisma, service } = setupPower({
+      sport: 'VIRTUAL_RUN',
+      expectedMetricType: MetricType.FTP_RUNNING,
+      stream: {
+        time: Array.from({ length: seconds }, (_, i) => i),
+        watts: new Array(seconds).fill(200),
+      },
+    });
+    await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
+    expect(prisma.athleteMetric.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ type: MetricType.FTP_RUNNING }),
+      }),
+    );
+  });
+
+  it('does not score sports outside the FTP model (e-bike)', async () => {
+    const { prisma, service } = setupPower({ sport: 'E_BIKE_RIDE' });
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('An FTP metric is required');
+    expect(prisma.athleteMetric.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('reads FTP metrics only up to the activity date (lookback window)', async () => {
+    const seconds = 3601; // constant 200 W → NP 200, same expected TSS as the former weighted-average path
+    const { prisma, service } = setupPower({
+      ftpMetricDate: '2026-06-01T00:00:00Z',
+      stream: {
+        time: Array.from({ length: seconds }, (_, i) => i),
+        watts: new Array(seconds).fill(200),
+      },
+    });
+    await service.calculateActivityLoad(athlete, 50, 'POWER_TSS');
+    expect(prisma.athleteMetric.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          type: MetricType.FTP_CYCLING,
+          date: { lte: new Date('2026-12-01T08:00:00Z') },
+        }),
+      }),
+    );
+    const created = prisma.trainingLoadEntry.create.mock.calls[0][0];
+    expect(created.data.value).toBeCloseTo((200 / FTP) ** 2 * 100, 5);
+  });
+
+  it('does not score an activity older than its first FTP metric', async () => {
+    const { prisma, service } = setupPower({
+      // The only stored metric (250 W) applies from 2026-06-01; the ride is
+      // from a year earlier, when no FTP change existed yet (design #256).
+      activityStartDate: '2025-06-15T08:00:00Z',
+    });
+    await expect(
+      service.calculateActivityLoad(athlete, 50, 'POWER_TSS'),
+    ).rejects.toThrow('An FTP metric is required');
+    expect(prisma.trainingLoadEntry.create).not.toHaveBeenCalled();
+  });
+
+  describe('recalculateAthletePowerTss, the FTP-change hook (#256)', () => {
+    const seconds = 3601;
+    const stream = {
+      time: Array.from({ length: seconds }, (_, i) => i),
+      watts: new Array(seconds).fill(200),
+    };
+
+    it('scores activities with a watts stream and skips the rest', async () => {
+      const { prisma, service } = setupPower({ stream });
+      prisma.event.findMany.mockResolvedValue([
+        { eventId: 50, activity: { stream } },
+        {
+          eventId: 51,
+          activity: { stream: { time: [0], heartrate: [120] } },
+        },
+        { eventId: 52, activity: null },
+      ]);
+
+      await expect(service.recalculateAthletePowerTss(12)).resolves.toEqual({
+        processed: 1,
+        errors: 0,
+        skipped: 2,
+      });
+      expect(prisma.event.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { athleteId: 12, type: 'ACTIVITY' },
+        }),
+      );
+      expect(prisma.trainingLoadEntry.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts an activity whose recalculation fails as an error', async () => {
+      const { prisma, service } = setupPower({ stream, hasFtp: false });
+      prisma.event.findMany.mockResolvedValue([
+        { eventId: 50, activity: { stream } },
+      ]);
+
+      await expect(service.recalculateAthletePowerTss(12)).resolves.toEqual({
+        processed: 0,
+        errors: 1,
+        skipped: 0,
+      });
+      expect(prisma.trainingLoadEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the athlete is gone', async () => {
+      const { prisma, service } = setupPower();
+      prisma.athlete.findUnique.mockResolvedValue(null);
+
+      await expect(service.recalculateAthletePowerTss(12)).resolves.toEqual({
+        processed: 0,
+        errors: 0,
+        skipped: 0,
+      });
+      expect(prisma.event.findMany).not.toHaveBeenCalled();
+    });
   });
 });

@@ -10,6 +10,7 @@ import {
 import {
   Athlete,
   MetricType,
+  SportType,
   TrainingLoadCalculationType,
 } from '@openathlete/database';
 import {
@@ -18,6 +19,7 @@ import {
   CalendarWeekLoadSummary,
   CalendarWellnessMetric,
   CompressedActivityStream,
+  FTP_MODEL_SPORTS,
 } from '@openathlete/shared';
 
 import {
@@ -38,11 +40,13 @@ import { uncompressActivityStream } from '../helpers/activity-stream';
 import {
   HeartRateProfile,
   PLANNED_LOAD_METRICS,
+  TssMethod,
   activityDayStart,
   addUtcDays,
   advanceFitness,
   calculateTrimpFromAverage,
   calculateTrimpFromStream,
+  calculateTssFromStream,
   estimatePlannedSessionTrimp,
   getHeartRateProfile,
   getUtcWeekStart,
@@ -68,6 +72,10 @@ interface TrainingLoadMetadata {
   hrMax?: number;
   hrRest?: number;
   hrReserve?: number;
+  normalizedPower?: number; // watts the TSS was derived from (POWER_TSS)
+  ftp?: number; // functional threshold power (POWER_TSS)
+  intensityFactor?: number; // normalizedPower / ftp (POWER_TSS)
+  method?: TssMethod; // how the power figure was obtained (POWER_TSS)
   zones?: {
     zone: number;
     duration: number; // seconds
@@ -502,6 +510,55 @@ export class TrainingLoadService {
             hrMax,
             hrRest,
             hrReserve: hrMax - hrRest,
+          },
+        };
+        break;
+      }
+
+      case 'POWER_TSS': {
+        // Measured-power gate (#256): POWER_TSS is scored only from a device
+        // watts channel — the power stream of an activity file. Sources
+        // counted: Garmin FIT uploads and Garmin Personal API activities,
+        // trainer/ERG files (MyWhoosh, Zwift), manual FIT imports, Suunto and
+        // Coros streams, and Strava activities that carry a watts stream
+        // (Strava only provides one for power-meter recordings). Sources not
+        // scored: Strava average/weighted-average watts without a power meter,
+        // platform-estimated running power, and averages-only imports — none
+        // of these can prove a device power channel.
+        const ftp = await this.getFtp(
+          athlete.athleteId,
+          activity.sport,
+          event.startDate,
+        );
+        if (ftp == null) {
+          throw new Error(
+            'An FTP metric is required for POWER_TSS calculation; set your FTP first',
+          );
+        }
+
+        const stream = activity.stream
+          ? uncompressActivityStream(
+              activity.stream as CompressedActivityStream,
+            )
+          : null;
+
+        if (!stream?.watts?.length || !stream.time?.length) {
+          throw new Error(
+            'POWER_TSS requires a measured power stream; average watts without one (no power meter, estimated power) are not scored',
+          );
+        }
+
+        const tss = calculateTssFromStream(stream, ftp);
+
+        result = {
+          value: tss.value,
+          metadata: {
+            calculationType: 'POWER_TSS',
+            duration: tss.duration,
+            normalizedPower: tss.normalizedPower,
+            ftp: tss.ftp,
+            intensityFactor: tss.intensityFactor,
+            method: tss.method,
           },
         };
         break;
@@ -955,6 +1012,48 @@ export class TrainingLoadService {
   }
 
   /**
+   * Functional threshold power used to score POWER_TSS, read from the latest
+   * FTP metric of the activity's sport **valid on the activity's own date**
+   * (design #256: per-athlete method stored server-side, FTP versioned by
+   * date, and a recompute when it changes). The sport→metric bucketing reuses
+   * the canonical FTP_MODEL_SPORTS mapping: running sports use FTP_RUNNING and
+   * cycling/graded-road/mountain/virtual-ride use FTP_CYCLING. Sports outside
+   * those buckets (e-bikes, handcycles, swims, …) have no FTP model — their
+   * watts are either motor-assisted or unmodelled — so this returns null and
+   * POWER_TSS is skipped rather than scored against the wrong FTP. Null also
+   * when the athlete has not set an FTP for the relevant bucket, or when every
+   * FTP metric is dated after the activity: activities done before the first
+   * FTP change must not be scored against a value that did not exist yet.
+   */
+  async getFtp(
+    athleteId: number,
+    sport: SportType,
+    activityDate: Date,
+  ): Promise<number | null> {
+    const runningSports: readonly string[] = FTP_MODEL_SPORTS.running;
+    const cyclingSports: readonly string[] = FTP_MODEL_SPORTS.cycling;
+    const metricType = runningSports.includes(sport)
+      ? MetricType.FTP_RUNNING
+      : cyclingSports.includes(sport)
+        ? MetricType.FTP_CYCLING
+        : null;
+    if (!metricType) {
+      return null;
+    }
+
+    const metric = await this.prisma.athleteMetric.findFirst({
+      where: {
+        athleteId,
+        type: metricType,
+        date: { lte: activityDate },
+      },
+      orderBy: { date: 'desc' },
+    });
+
+    return metric?.value ?? null;
+  }
+
+  /**
    * Estimated load of every planned training and competition in the range.
    * The AI estimate wins when there is one; otherwise the load comes from
    * the planned duration and RPE, so it works without any AI key.
@@ -1299,6 +1398,67 @@ export class TrainingLoadService {
     }
 
     return { processed, errors };
+  }
+
+  /**
+   * The POWER_TSS of every activity of an athlete, computed again after their
+   * FTP changed (#256): entries are scored against the FTP valid on each
+   * activity's date, so a set or changed FTP recomputes them. Without an FTP
+   * metric, nothing changes: every activity raises and the entries already
+   * there stay — the same caveat as the TRIMP recalculation. Activities
+   * without a device watts channel are skipped quietly, POWER_TSS being
+   * scored from measured power only. Every entry is overwritten, so a retry
+   * is safe. For the recalculation job, without access check.
+   */
+  async recalculateAthletePowerTss(athleteId: number): Promise<{
+    processed: number;
+    errors: number;
+    skipped: number;
+  }> {
+    const athlete = await this.prisma.athlete.findUnique({
+      where: { athleteId },
+      select: { userId: true },
+    });
+    if (!athlete) return { processed: 0, errors: 0, skipped: 0 };
+
+    const events = await this.prisma.event.findMany({
+      where: { athleteId, type: 'ACTIVITY' },
+      select: { eventId: true, activity: { select: { stream: true } } },
+      orderBy: { startDate: 'asc' },
+    });
+
+    const user = { userId: athlete.userId } as AuthUser;
+    let processed = 0;
+    let errors = 0;
+    let skipped = 0;
+
+    for (const { eventId, activity } of events) {
+      // The device-channel check the import listener applies: a watts key in
+      // the stored stream, before paying to uncompress it.
+      const streamHasWatts =
+        activity?.stream != null &&
+        typeof activity.stream === 'object' &&
+        'watts' in (activity.stream as object);
+      if (!streamHasWatts) {
+        skipped++;
+        continue;
+      }
+      try {
+        await this.calculateActivityLoad(
+          user,
+          eventId,
+          'POWER_TSS' as TrainingLoadCalculationType,
+        );
+        processed++;
+      } catch (error) {
+        this.logger.warn(
+          `POWER_TSS not recalculated for activity ${eventId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        errors++;
+      }
+    }
+
+    return { processed, errors, skipped };
   }
 
   /**
