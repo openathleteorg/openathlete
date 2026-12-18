@@ -13,8 +13,8 @@ import { weatherKeys } from './weather.keys';
 
 const dayKey = (date: Date) => format(date, 'yyyy-MM-dd');
 
-/** A place name shorter than this is no search */
-export const MIN_PLACE_QUERY = 4;
+/** A place name shorter than this is no search (Hof, As, Of exist) */
+export const MIN_PLACE_QUERY = 2;
 
 /**
  * While a place has no stored week yet (the settings save asked for one
