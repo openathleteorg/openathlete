@@ -26,6 +26,14 @@ import { WeatherService } from './weather/weather.service';
  */
 const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
 
+/**
+ * How long a place that just failed is left alone. Without it a stored week
+ * that never arrives (no forecast yet, Open-Meteo down) has the calendar ask
+ * again for every read: a tab polling every two seconds would hammer the
+ * provider and log a warning each time.
+ */
+const RETRY_AFTER_FAILURE_MS = 15 * 60 * 1000;
+
 export type AthleteWeatherPlace = {
   name: string;
   latitude: number;
@@ -37,6 +45,8 @@ export class CalendarWeatherService {
   private readonly logger = new Logger(CalendarWeatherService.name);
   /** Athletes whose forecast is being asked for right now */
   private readonly refreshing = new Set<number>();
+  /** When the last attempt of an athlete failed, by athlete id */
+  private readonly lastFailure = new Map<number, number>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -80,16 +90,30 @@ export class CalendarWeatherService {
    */
   kickRefresh(athleteId: number, place: AthleteWeatherPlace): void {
     if (this.refreshing.has(athleteId)) return;
+    if (this.failedRecently(athleteId)) return;
     this.refreshing.add(athleteId);
     void this.refresh(athleteId, place)
+      .then(() => {
+        // A good run ends the wait; the next read may ask again when needed
+        this.lastFailure.delete(athleteId);
+      })
       .catch((error: unknown) => {
         // Nobody is waiting on this call, so the failure is only ever seen
         // here: a forecast that stopped coming in must not be silent
+        this.lastFailure.set(athleteId, Date.now());
         this.logger.warn(
           `Could not refresh the calendar weather of athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
         );
       })
       .finally(() => this.refreshing.delete(athleteId));
+  }
+
+  /** Whether the last attempt of an athlete failed too recently to try again */
+  private failedRecently(athleteId: number): boolean {
+    const failedAt = this.lastFailure.get(athleteId);
+    return (
+      failedAt !== undefined && Date.now() - failedAt < RETRY_AFTER_FAILURE_MS
+    );
   }
 
   /**
@@ -146,6 +170,8 @@ export class CalendarWeatherService {
    * new one, nor stay behind a calendar that shows none.
    */
   async clear(athleteId: number): Promise<void> {
+    // A new place starts fresh: the failure of the old one must not hold it
+    this.lastFailure.delete(athleteId);
     await this.prisma.athleteWeatherForecastDay.deleteMany({
       where: { athleteId },
     });
