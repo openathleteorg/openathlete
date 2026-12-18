@@ -89,10 +89,7 @@ export const useAthleteWeatherQuery = (
 };
 
 /** Places matching what the athlete types in the settings */
-export const useSearchWeatherPlacesQuery = (
-  query: string,
-  language: string,
-) =>
+export const useSearchWeatherPlacesQuery = (query: string, language: string) =>
   useQuery({
     enabled: query.trim().length >= MIN_PLACE_QUERY,
     queryFn: () => WeatherAPI.searchPlaces(query, language),

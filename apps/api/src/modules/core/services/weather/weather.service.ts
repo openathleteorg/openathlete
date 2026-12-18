@@ -28,10 +28,7 @@ export class WeatherService {
   }
 
   /** Places matching what the athlete typed, in their language */
-  searchPlaces(
-    query: string,
-    language?: string,
-  ): Promise<PlaceSearchResult[]> {
+  searchPlaces(query: string, language?: string): Promise<PlaceSearchResult[]> {
     return this.provider.searchPlaces(query, language);
   }
 
