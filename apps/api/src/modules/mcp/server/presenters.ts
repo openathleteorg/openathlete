@@ -73,7 +73,6 @@ const ACTIVITY_SELECT = {
   rpe: true,
   isRace: true,
   description: true,
-  equipmentId: true,
   provider: true,
   deviceName: true,
   // The load the app charts: TRIMP
@@ -169,10 +168,6 @@ export const calendarItemSchema = () =>
     rpe: optionalNumber().describe('Perceived effort, 1-10'),
     load: optionalNumber().describe('Training load of the activity (TRIMP)'),
     isRace: z.boolean().optional(),
-    // Health-free tools share this schema and lack list_equipment
-    equipmentId: optionalNumber().describe(
-      'Id of the gear used: shoes or bike',
-    ),
     source: z
       .string()
       .optional()
@@ -369,7 +364,6 @@ export function toCalendarItem(
         rpe: rpeOutOfTen(activity.rpe),
         load: activity.trainingLoadEntries.length ? round(load) : undefined,
         isRace: activity.isRace || undefined,
-        equipmentId: activity.equipmentId,
         source: activitySource(activity.provider, activity.deviceName),
         attribution:
           activity.provider === 'GARMIN' ? GARMIN_ATTRIBUTION : undefined,
