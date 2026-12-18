@@ -13,6 +13,9 @@ import { extractGarminFitRpe } from './garmin';
 
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;
 
+/** Channels whose samples may be null where the sensor recorded none */
+const NULLABLE_SENSOR_CHANNELS = new Set(['speed', 'stanceTime']);
+
 export function fitSport(sport: unknown, subSport: unknown): SPORT_TYPE {
   if (sport === 1)
     return subSport === 3 ? SPORT_TYPE.TRAIL_RUNNING : SPORT_TYPE.RUNNING;
@@ -189,7 +192,7 @@ export function prepareManualFit(parsed: ActivityParseResult) {
     } else if (
       values?.some(
         (v: unknown) =>
-          !(key === 'speed' && v === null) &&
+          !(NULLABLE_SENSOR_CHANNELS.has(key) && v === null) &&
           (typeof v !== 'number' || !Number.isFinite(v)),
       )
     ) {
