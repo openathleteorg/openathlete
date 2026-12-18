@@ -67,7 +67,7 @@ describe('DraggableTemplate', () => {
 
     expect(
       container.querySelector('[aria-label="session_objectives"]')?.textContent,
-    ).toContain('objective_climbing');
+    ).toBe('objective_endurance · objective_climbing');
     expect(nameOf('button[data-template-drag]')).toBe('builder_drag');
     expect(nameOf('button[data-template-edit]')).toBe('edit_template');
     expect(nameOf('button[data-template-delete]')).toBe('delete_template');
