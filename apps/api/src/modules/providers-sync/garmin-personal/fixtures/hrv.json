@@ -1,0 +1,38 @@
+{
+  "userProfilePk": 1,
+  "hrvSummary": {
+    "calendarDate": "2000-01-01",
+    "weeklyAvg": 1,
+    "lastNightAvg": 48,
+    "lastNight5MinHigh": 68,
+    "baseline": {
+      "lowUpper": 1,
+      "balancedLow": 1,
+      "balancedUpper": 1,
+      "markerValue": 1
+    },
+    "status": "ANONYMIZED",
+    "feedbackPhrase": "ANONYMIZED",
+    "createTimeStamp": "ANONYMIZED"
+  },
+  "hrvReadings": [
+    {
+      "hrvValue": 1,
+      "readingTimeGMT": "ANONYMIZED",
+      "readingTimeLocal": "ANONYMIZED"
+    },
+    {
+      "hrvValue": 1,
+      "readingTimeGMT": "ANONYMIZED",
+      "readingTimeLocal": "ANONYMIZED"
+    }
+  ],
+  "startTimestampGMT": "ANONYMIZED",
+  "endTimestampGMT": "ANONYMIZED",
+  "startTimestampLocal": "ANONYMIZED",
+  "endTimestampLocal": "ANONYMIZED",
+  "sleepStartTimestampGMT": "ANONYMIZED",
+  "sleepEndTimestampGMT": "ANONYMIZED",
+  "sleepStartTimestampLocal": "ANONYMIZED",
+  "sleepEndTimestampLocal": "ANONYMIZED"
+}

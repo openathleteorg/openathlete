@@ -21,10 +21,12 @@ export const ApiEnvSchema = z
     ENV: z
       .nativeEnum(ENV, {
         required_error:
-          'ENV is required. Must be one of: development, staging, production',
+          'ENV is required. Must be one of: development, staging, preview, production',
         invalid_type_error: 'ENV must be a valid environment enum value',
       })
-      .describe('Application environment (development, staging, production)'),
+      .describe(
+        'Application environment (development, staging, preview, production)',
+      ),
 
     NODE_ENV: z
       .nativeEnum(NODE_ENV, {
@@ -157,6 +159,36 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Garmin OAuth redirect URI (optional)'),
 
+    GARMIN_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe(
+        'Secret path segment of the Garmin webhook URLs, APP_URL/api/provider/garmin/webhook/<secret>; Garmin notifications are refused without it',
+      ),
+
+    // While an instance moves from one Garmin app to another (evaluation key
+    // to production key): the former app's credentials keep the accounts
+    // connected through it working until their users connect again
+    GARMIN_LEGACY_CLIENT_ID: z
+      .string()
+      .optional()
+      .describe(
+        'Client ID of the Garmin app this instance used before GARMIN_CLIENT_ID (optional)',
+      ),
+
+    GARMIN_LEGACY_CLIENT_SECRET: z
+      .string()
+      .optional()
+      .describe('Client secret of that former Garmin app (optional)'),
+
+    GARMIN_LEGACY_UNTIL: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'GARMIN_LEGACY_UNTIL must be YYYY-MM-DD')
+      .optional()
+      .describe(
+        'Last day (YYYY-MM-DD) the former Garmin app keeps working, told to the users who must connect again (optional)',
+      ),
+
     // Suunto OAuth (optional)
     SUUNTO_CLIENT_ID: z
       .string()
@@ -221,12 +253,34 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Secret key for verifying Polar webhook requests (optional)'),
 
-    // Email service (Brevo, optional)
+    // Email through Resend (optional), the first transport tried
+    RESEND_API_KEY: z
+      .string()
+      .optional()
+      .describe(
+        'Resend API key, which turns email on through Resend (optional)',
+      ),
+
+    RESEND_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe(
+        'Signing secret of the Resend webhook (whsec_...); POST /api/webhooks/resend answers 503 without it (optional)',
+      ),
+
+    RESEND_NEWS_SEGMENT_ID: z
+      .string()
+      .optional()
+      .describe(
+        'Resend segment that holds the people who agreed to receive news; without it contacts are not synced (optional)',
+      ),
+
+    // Deprecated: replaced by RESEND_API_KEY, to be removed
     BREVO_API_KEY: z
       .string()
       .optional()
       .describe(
-        'Brevo (formerly Sendinblue) API key for email service (optional)',
+        'Deprecated, use RESEND_API_KEY. Brevo (formerly Sendinblue) API key for email service (optional)',
       ),
 
     BREVO_FROM_EMAIL: z
@@ -235,7 +289,7 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Default sender email address for Brevo emails (optional)'),
 
-    // Email through any SMTP server, used when BREVO_API_KEY is not set
+    // Email through any SMTP server, used when neither RESEND_API_KEY nor BREVO_API_KEY is set
     SMTP_HOST: z
       .string()
       .optional()
@@ -271,7 +325,7 @@ export const ApiEnvSchema = z
       .email('EMAIL_FROM must be a valid email address')
       .optional()
       .describe(
-        'Sender address of every email, for Brevo and SMTP. Default: BREVO_FROM_EMAIL, else noreply@openathlete.org',
+        'Sender address of every email, for Resend, Brevo and SMTP. Default: BREVO_FROM_EMAIL, else noreply@openathlete.org',
       ),
 
     EMAIL_FROM_NAME: z
@@ -323,12 +377,21 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Name on the sign-in button. Default: SSO'),
 
+    OIDC_AUTO_PROVISION: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((value) => value === 'true')
+      .describe(
+        'Create the account on a first OpenID Connect sign-in whatever SIGNUP_MODE: the provider already decides who may sign in. Default: false',
+      ),
+
     // Who may create an account
     SIGNUP_MODE: z
       .enum(['open', 'invite', 'closed'])
       .default('open')
       .describe(
-        'open: anyone can sign up; invite: only with an invitation from a coach or athlete; closed: nobody, except the first account of the instance',
+        'open: anyone can sign up; invite: only with an invitation from a coach or athlete; closed: nobody, except the first account of the instance and OIDC sign-ins when OIDC_AUTO_PROVISION=true',
       ),
 
     // Where the hosted instance hears about new accounts (optional)
@@ -337,7 +400,34 @@ export const ApiEnvSchema = z
       .email('SIGNUP_NOTIFICATION_EMAIL must be a valid email address')
       .optional()
       .describe(
-        'Receives an email for each new account (optional, needs Brevo)',
+        'Receives an email for each new account (optional, needs email)',
+      ),
+
+    // Where the hosted instance hears about athletes looking for a coach
+    COACH_SEARCH_NOTIFY_EMAIL: z
+      .string()
+      .email('COACH_SEARCH_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the "I\'m looking for a coach" requests of athletes; unset hides the form (optional, needs email)',
+      ),
+
+    // Where the hosted instance receives the quote requests of its website
+    ORGANISATION_QUOTE_NOTIFY_EMAIL: z
+      .string()
+      .email('ORGANISATION_QUOTE_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the Organisation quote requests sent from the website; unset answers them with 503 (optional, needs email)',
+      ),
+
+    // Where the hosted instance hears about coaches who want help moving over
+    MIGRATION_HELP_NOTIFY_EMAIL: z
+      .string()
+      .email('MIGRATION_HELP_NOTIFY_EMAIL must be a valid email address')
+      .optional()
+      .describe(
+        'Receives the requests of coaches who want help moving their team from another tool; unset hides the offer (optional, needs email)',
       ),
 
     // AI Services (optional)
@@ -465,6 +555,22 @@ export const ApiEnvSchema = z
       .describe(
         'AI model for the summary of an activity (e.g. anthropic/claude-haiku-5-5)',
       ),
+    AI_MODEL_TRAINING_INSIGHTS: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model for the weekly review, session explanations and athlete digests',
+      ),
+    AI_MODEL_PLAN_IMPORT: z
+      .string()
+      .optional()
+      .describe(
+        'Instance model reading a pasted plan or its screenshot into sessions; it must accept images',
+      ),
+    AI_MODEL_COACH_WRITING: z
+      .string()
+      .optional()
+      .describe('Instance model drafting coach replies and note suggestions'),
 
     // Redis
     REDIS_URL: z
@@ -474,11 +580,46 @@ export const ApiEnvSchema = z
       .default('redis://localhost:6379/0')
       .describe('Redis connection URL for queue and caching'),
 
+    FEATURES_CLOCK: z
+      .string()
+      .regex(
+        /^\d{4}-\d{2}-\d{2}$/,
+        'FEATURES_CLOCK must be a date (YYYY-MM-DD)',
+      )
+      .optional()
+      .describe(
+        'Testing only: the day the Supporter feature registry takes as today (early access). Without Stripe it changes nothing',
+      ),
+
+    OPEN_METEO_BASE_URL: z
+      .string()
+      .url('OPEN_METEO_BASE_URL must be a URL')
+      .optional()
+      .describe(
+        'Open-Meteo to ask for activity weather instead of the public api.open-meteo.com and archive-api.open-meteo.com: a self-hosted Open-Meteo, a proxy, or the fake in the E2E stack. Serves /v1/forecast, and /v1/archive unless OPEN_METEO_ARCHIVE_BASE_URL is set',
+      ),
+
+    OPEN_METEO_ARCHIVE_BASE_URL: z
+      .string()
+      .url('OPEN_METEO_ARCHIVE_BASE_URL must be a URL')
+      .optional()
+      .describe(
+        'Open-Meteo to ask for past weather (/v1/archive) when it runs on another host than OPEN_METEO_BASE_URL. Unset, archive requests go to OPEN_METEO_BASE_URL, or to the public archive-api.open-meteo.com',
+      ),
+
     // Stripe (optional, required for subscription features)
     STRIPE_SECRET_KEY: z
       .string()
       .optional()
       .describe('Stripe secret key for payment processing (optional)'),
+
+    STRIPE_API_URL: z
+      .string()
+      .url('STRIPE_API_URL must be a URL')
+      .optional()
+      .describe(
+        'Testing only: the Stripe API to call instead of api.stripe.com (stripe-mock in the E2E stack)',
+      ),
 
     STRIPE_PRICE_SUPPORTER_MONTHLY: z
       .string()
@@ -497,6 +638,85 @@ export const ApiEnvSchema = z
         'Stripe webhook secret for verifying webhook requests (optional)',
       ),
 
+    // Funding tiers of the transparency page (optional, hosted instance only)
+    TRANSPARENCY_TIER_1_EUR: z
+      .string()
+      .regex(/^\d+(\.\d+)?$/, 'TRANSPARENCY_TIER_1_EUR must be a number')
+      .optional()
+      .transform((val) => (val === undefined ? undefined : Number(val)))
+      .describe(
+        'Monthly revenue, in euros excluding VAT, at which funding tier 1 of the transparency page is reached. Only its progress is published. Unset (any tier): the page shows the Supporter count alone',
+      ),
+
+    TRANSPARENCY_TIER_2_EUR: z
+      .string()
+      .regex(/^\d+(\.\d+)?$/, 'TRANSPARENCY_TIER_2_EUR must be a number')
+      .optional()
+      .transform((val) => (val === undefined ? undefined : Number(val)))
+      .describe(
+        'Monthly revenue, in euros excluding VAT, at which funding tier 2 of the transparency page is reached. Only its progress is published. Unset (any tier): the page shows the Supporter count alone',
+      ),
+
+    TRANSPARENCY_TIER_3_EUR: z
+      .string()
+      .regex(/^\d+(\.\d+)?$/, 'TRANSPARENCY_TIER_3_EUR must be a number')
+      .optional()
+      .transform((val) => (val === undefined ? undefined : Number(val)))
+      .describe(
+        'Monthly revenue, in euros excluding VAT, at which funding tier 3 of the transparency page is reached. Only its progress is published. Unset (any tier): the page shows the Supporter count alone',
+      ),
+
+    TRANSPARENCY_TIER_4_EUR: z
+      .string()
+      .regex(/^\d+(\.\d+)?$/, 'TRANSPARENCY_TIER_4_EUR must be a number')
+      .optional()
+      .transform((val) => (val === undefined ? undefined : Number(val)))
+      .describe(
+        'Monthly revenue, in euros excluding VAT, at which funding tier 4 of the transparency page is reached. Only its progress is published. Unset (any tier): the page shows the Supporter count alone',
+      ),
+
+    TRANSPARENCY_TIER_5_EUR: z
+      .string()
+      .regex(/^\d+(\.\d+)?$/, 'TRANSPARENCY_TIER_5_EUR must be a number')
+      .optional()
+      .transform((val) => (val === undefined ? undefined : Number(val)))
+      .describe(
+        'Optional fifth funding tier of the transparency page, a small team, above tier 4. Unset: the page shows it as a horizon without progress',
+      ),
+
+    STRIPE_CHECKOUT_TERMS_CONSENT: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((val) => val === 'true')
+      .describe(
+        'Set to "true" once the terms of service URL is set in the Stripe Dashboard (Settings > Public details): the customer then accepts the terms of sale on the Stripe payment page instead of in the app. Stripe refuses to create a checkout session with it while that URL is missing (scripts/stripe/check-checkout.ts checks)',
+      ),
+
+    // Support campaign (optional, hosted instance only)
+    SUPPORT_CAMPAIGN_START: z
+      .string()
+      .optional()
+      .describe(
+        "First day (YYYY-MM-DD, in each user's own time zone) of the support campaign: a banner on the dashboard with the share of the running costs the Supporters cover. Needs Stripe and SUPPORT_CAMPAIGN_END. Unset or invalid: no campaign",
+      ),
+
+    SUPPORT_CAMPAIGN_END: z
+      .string()
+      .optional()
+      .describe(
+        'Last day (YYYY-MM-DD, included) of the support campaign. A banner closed earlier comes back once for its last four days',
+      ),
+
+    SUPPORT_LETTER_INCLUDE_RECAP: z
+      .string()
+      .optional()
+      .default('false')
+      .transform((val) => val === 'true')
+      .describe(
+        'The letter of the support campaign goes by email to those who asked for news. Set to "true" to send it to the subscribers of the monthly recap as well, with a one-click unsubscribe from that list',
+      ),
+
     // App Store in-app purchases (optional, hosted iOS app only)
     APPLE_IAP_APP_ID: z
       .string()
@@ -507,6 +727,28 @@ export const ApiEnvSchema = z
       .optional()
       .describe(
         'Apple ID of the iOS app (App Store Connect > App Information); enables Supporter subscriptions bought in the iOS app (optional)',
+      ),
+
+    // Google Play Billing (optional, hosted Android app only)
+    GOOGLE_PLAY_PACKAGE_NAME: z
+      .string()
+      .optional()
+      .describe(
+        'Package name of the Android app on Google Play (org.openathlete). With GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, enables Supporter subscriptions bought in the Android app (optional)',
+      ),
+
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: z
+      .string()
+      .optional()
+      .describe(
+        'Key of a Google Cloud service account allowed to read and acknowledge purchases of the app in the Play Console, as JSON or as the path of its JSON file. Used to check every purchase the Android app reports with the Android Publisher API',
+      ),
+
+    GOOGLE_PLAY_RTDN_AUDIENCE: z
+      .string()
+      .optional()
+      .describe(
+        'Audience of the Cloud Pub/Sub push subscription that delivers the Real-time developer notifications of Google Play to /subscription/google/notifications. Without it, notifications are refused: renewals and cancellations then show only when the app is opened',
       ),
 
     // Images in notes and messages, on S3-compatible storage (optional)

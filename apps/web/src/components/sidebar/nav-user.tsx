@@ -23,14 +23,27 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { useWhatsNew } from '@/components/whats-new/whats-new';
+import {
+  WhatsNewDialog,
+  WhatsNewDot,
+} from '@/components/whats-new/whats-new-dialog';
 import { useAuthContext } from '@/contexts/auth';
 import { useLanguageSync } from '@/hooks/use-language-sync';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getPath } from '@/routes/paths';
 import { SUPPORTED_LOCALES, getLocaleName } from '@/utils/locales';
-import { ChevronsUpDown, CogIcon, Download, LogOut } from 'lucide-react';
+import { currentPlanOf } from '@/utils/supporter';
+import {
+  ChevronsUpDown,
+  CogIcon,
+  Download,
+  LogOut,
+  Sparkles,
+} from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { SubscriptionPlan } from '@openathlete/shared';
@@ -38,6 +51,8 @@ import { SubscriptionPlan } from '@openathlete/shared';
 const planNameMap: Record<SubscriptionPlan, string> = {
   [SubscriptionPlan.FREE]: m.plan_free_name(),
   [SubscriptionPlan.SUPPORTER]: m.plan_supporter_name(),
+  [SubscriptionPlan.COACH]: m.plan_coach_name(),
+  [SubscriptionPlan.COACH_PRO]: m.plan_coach_pro_name(),
 };
 
 export function NavUser() {
@@ -48,6 +63,9 @@ export function NavUser() {
   const { theme, setTheme } = useTheme();
   const { syncLanguage } = useLanguageSync();
   const installApp = useInstallApp();
+  const whatsNew = useWhatsNew();
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const hasNews = whatsNew.unread.size > 0;
 
   const handleNavigation = (path: string) => {
     navigate(path);
@@ -64,11 +82,9 @@ export function NavUser() {
   const fullName = `${user.firstName || ''} ${user.lastName || ''}`;
   const initials =
     `${user.firstName?.charAt(0) ?? ''}${user.lastName?.charAt(0) ?? ''}`.toUpperCase();
-  const currentPlan = subscription?.plan as SubscriptionPlan | undefined;
-  const planName =
-    currentPlan && subscription?.billingEnabled
-      ? planNameMap[currentPlan]
-      : null;
+  const planName = subscription?.billingEnabled
+    ? planNameMap[currentPlanOf(subscription)]
+    : null;
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -78,11 +94,17 @@ export function NavUser() {
               size="lg"
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
-              <Avatar className="h-8 w-8 rounded-lg">
-                <AvatarFallback className="rounded-lg">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
+              <span className="relative">
+                <Avatar className="h-8 w-8 rounded-lg">
+                  <AvatarFallback className="rounded-lg">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                {/* On the avatar: it shows with the sidebar collapsed too */}
+                {hasNews && (
+                  <WhatsNewDot className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />
+                )}
+              </span>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{fullName}</span>
                 <span className="truncate text-xs">{user.email}</span>
@@ -126,6 +148,16 @@ export function NavUser() {
                 <CogIcon />
                 {m.settings()}
               </DropdownMenuItem>
+              {whatsNew.entries.length > 0 && (
+                <DropdownMenuItem
+                  data-whats-new-open
+                  onClick={() => setWhatsNewOpen(true)}
+                >
+                  <Sparkles />
+                  {m.whats_new_title()}
+                  {hasNews && <WhatsNewDot className="ml-auto" />}
+                </DropdownMenuItem>
+              )}
               {installApp.available && (
                 <DropdownMenuItem onClick={installApp.install}>
                   <Download />
@@ -189,6 +221,7 @@ export function NavUser() {
           </DropdownMenuContent>
         </DropdownMenu>
         {installApp.dialog}
+        <WhatsNewDialog open={whatsNewOpen} onOpenChange={setWhatsNewOpen} />
       </SidebarMenuItem>
     </SidebarMenu>
   );

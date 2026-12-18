@@ -1,5 +1,6 @@
 import { useGetMeQuery, useUpdateAccountMutation } from '@/api/user';
 import { userKeys } from '@/api/user/user.keys';
+import { ChoiceChip } from '@/components/ui/choice-chip';
 import {
   Select,
   SelectContent,
@@ -14,7 +15,6 @@ import {
   HOURS_LABELS,
   TEAM_LABELS,
 } from '@/views/dashboard/onboarding/onboarding-labels';
-import { ChoiceChip } from '@/views/dashboard/onboarding/onboarding-steps';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -109,8 +109,14 @@ export function TrainingProfileSection() {
       <SettingsPanel>
         {isAthlete && (
           <>
-            <SettingsRow title={m.settings_training_profile_sports()} stacked>
-              <div className="flex flex-wrap gap-2 sm:justify-end">
+            {/* The sports take the whole width under their title: beside
+                it, they never wrap and crush it to a letter per line */}
+            <SettingsRow
+              title={m.settings_training_profile_sports()}
+              stacked
+              className="sm:flex-col sm:items-stretch"
+            >
+              <div className="flex flex-wrap gap-2">
                 {sportChoices.map((sport) => {
                   const selected = practiced.includes(sport);
                   return (

@@ -1,4 +1,22 @@
-import { StatisticsEfficiencyDto } from '@openathlete/shared';
+import {
+  SPORT_TYPE,
+  SportGroup,
+  StatisticsEfficiencyDto,
+  runEfficiencySports,
+} from '@openathlete/shared';
+
+/**
+ * Whether the athlete has runs under this filter: the efficiency figures are
+ * a runner's, and the card stays out of a view on rides or on skiing.
+ */
+export function hasEfficiencyRuns(
+  sports: readonly SPORT_TYPE[],
+  sport?: SPORT_TYPE | null,
+  group?: SportGroup | null,
+) {
+  const runs = runEfficiencySports(sport ?? undefined, group ?? undefined);
+  return sports.some((value) => runs.includes(value));
+}
 
 export type EfficiencyKind =
   'factor' | 'powerFactor' | 'effectiveness' | 'decoupling';

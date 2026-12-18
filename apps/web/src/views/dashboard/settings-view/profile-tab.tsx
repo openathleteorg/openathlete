@@ -10,6 +10,7 @@ import { ConfirmAction } from '@/components/confirm-action';
 import { FormProvider, RHFTextField } from '@/components/hook-form';
 import { RHFSelect } from '@/components/hook-form/rhf-select';
 import { SessionValidationSettingsCard } from '@/components/session-validation-settings-card';
+import { AccentThemeSettings } from '@/components/supporter-perks/accent-theme';
 import { Button } from '@/components/ui/button';
 import { SelectItem } from '@/components/ui/select';
 import { useAuthContext } from '@/contexts/auth';
@@ -55,11 +56,18 @@ export function ProfileTab() {
     },
   });
   const { data: subscription } = useCurrentSubscription();
-  // Deleting the account cannot stop Apple from billing
-  const appStoreRenews =
-    subscription?.provider === BillingProvider.APPLE &&
-    subscription.status === SubscriptionStatus.ACTIVE &&
-    !subscription.cancelAtPeriodEnd;
+  // Deleting the account cannot stop a store from billing
+  const storeRenews =
+    subscription?.status === SubscriptionStatus.ACTIVE &&
+    !subscription.cancelAtPeriodEnd
+      ? subscription.provider
+      : null;
+  const storeRenewalWarning =
+    storeRenews === BillingProvider.APPLE
+      ? m.delete_account_app_store_warning()
+      : storeRenews === BillingProvider.GOOGLE
+        ? m.delete_account_play_store_warning()
+        : null;
   const deleteAccountMutation = useDeleteAccountMutation({
     onSuccess: async () => {
       toast.success(m.account_deleted_successfully());
@@ -157,6 +165,7 @@ export function ProfileTab() {
       {athlete?.athleteId && (
         <SessionValidationSettingsCard athleteId={athlete.athleteId} />
       )}
+      <AccentThemeSettings />
       <TrainingProfileSection />
       {athlete?.athleteId && <TrainingRemindersSection />}
       <EmailPreferencesSection />
@@ -199,8 +208,8 @@ export function ProfileTab() {
         }}
         title={m.delete_account()}
         message={
-          appStoreRenews
-            ? `${m.confirm_delete_account()} ${m.delete_account_app_store_warning()}`
+          storeRenewalWarning
+            ? `${m.confirm_delete_account()} ${storeRenewalWarning}`
             : m.confirm_delete_account()
         }
         confirmText={m.delete_account()}

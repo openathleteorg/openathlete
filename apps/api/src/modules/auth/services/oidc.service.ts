@@ -1,4 +1,5 @@
 import { sign, verify } from 'jsonwebtoken';
+import { createHash, randomUUID } from 'node:crypto';
 import type * as OpenIdClient from 'openid-client';
 
 import {
@@ -36,12 +37,38 @@ type PendingSignIn = {
   clubJoinToken?: string;
   language?: CreateAccountDto['language'];
   unitSystem?: CreateAccountDto['unitSystem'];
+  /** Started from the native app: its own state and PKCE challenge */
+  app?: OidcAppStart;
+};
+
+/** What the native app sends when it starts a sign-in */
+export type OidcAppStart = {
+  /** Given back with the result, checked by the app */
+  state: string;
+  /** S256 of the verifier the app keeps, needed to exchange the code */
+  challenge: string;
 };
 
 export type OidcStart = Omit<PendingSignIn, 'state' | 'nonce' | 'verifier'>;
 
-/** How a sign-in ends: back to the web app with a one-time code or an error */
-export type OidcResult = { code: string } | { error: OidcError };
+/**
+ * How a sign-in ends: a one-time code or an error, for the web app, or for
+ * the native app with the state it started with.
+ */
+export type OidcResult = ({ code: string } | { error: OidcError }) & {
+  state?: string;
+};
+
+/** The PKCE S256 challenge of a verifier (RFC 7636) */
+export function pkceChallenge(verifier: string): string {
+  return createHash('sha256').update(verifier).digest('base64url');
+}
+
+/**
+ * The stored form of a one-time code bound to an app's PKCE challenge: the
+ * code alone, as it travels in the app's return URL, finds no token.
+ */
+const boundCode = (code: string, challenge: string) => `${code}.${challenge}`;
 
 // openid-client is ESM only: loaded when first needed, which also keeps it
 // out of instances that don't use OpenID Connect
@@ -52,8 +79,8 @@ const openIdClient = () => (library ??= import('openid-client'));
  * Sign-in through the instance's OpenID Connect provider (Authentik,
  * Keycloak, Authelia...): authorization code with PKCE, run by the API. The
  * provider's verified address names the account, created on first sign-in
- * within the sign-up mode; the web app then exchanges a one-time code for
- * its session.
+ * within the sign-up mode unless OIDC_AUTO_PROVISION; the web app then
+ * exchanges a one-time code for its session.
  */
 @Injectable()
 export class OidcService {
@@ -157,16 +184,27 @@ export class OidcService {
   async callback(callbackUrl: URL, cookie?: string): Promise<OidcResult> {
     let pending: PendingSignIn;
     try {
-      const payload = verify(cookie ?? '', this.stateKey, {
-        algorithms: ['HS256'],
-      }) as unknown as PendingSignIn & { type?: string };
-      if (payload.type !== STATE_TYPE) throw new Error('Not a sign-in state');
-      pending = payload;
+      pending = this.readState(cookie);
     } catch {
       this.logger.warn('OpenID Connect callback without a valid state');
       return { error: 'failed' };
     }
+    const result = await this.signIn(callbackUrl, pending);
+    return pending.app ? { ...result, state: pending.app.state } : result;
+  }
 
+  private readState(cookie?: string): PendingSignIn {
+    const payload = verify(cookie ?? '', this.stateKey, {
+      algorithms: ['HS256'],
+    }) as unknown as PendingSignIn & { type?: string };
+    if (payload.type !== STATE_TYPE) throw new Error('Not a sign-in state');
+    return payload;
+  }
+
+  private async signIn(
+    callbackUrl: URL,
+    pending: PendingSignIn,
+  ): Promise<OidcResult> {
     let claims: OpenIdClient.IDToken;
     try {
       const provider = await this.provider();
@@ -196,21 +234,36 @@ export class OidcService {
     }
 
     try {
-      const user = await this.auth.providerAccount({
-        email,
-        name: typeof claims.name === 'string' ? claims.name : undefined,
-        firstName:
-          typeof claims.given_name === 'string' ? claims.given_name : undefined,
-        lastName:
-          typeof claims.family_name === 'string'
-            ? claims.family_name
-            : undefined,
-        invitationToken: pending.invitationToken,
-        coachInvitationToken: pending.coachInvitationToken,
-        clubJoinToken: pending.clubJoinToken,
-        language: pending.language,
-        unitSystem: pending.unitSystem,
-      });
+      const user = await this.auth.providerAccount(
+        {
+          email,
+          name: typeof claims.name === 'string' ? claims.name : undefined,
+          firstName:
+            typeof claims.given_name === 'string'
+              ? claims.given_name
+              : undefined,
+          lastName:
+            typeof claims.family_name === 'string'
+              ? claims.family_name
+              : undefined,
+          invitationToken: pending.invitationToken,
+          coachInvitationToken: pending.coachInvitationToken,
+          clubJoinToken: pending.clubJoinToken,
+          language: pending.language,
+          unitSystem: pending.unitSystem,
+        },
+        { autoProvision: this.config.get('OIDC_AUTO_PROVISION') },
+      );
+      if (pending.app) {
+        // Only the app that holds the verifier can exchange this code
+        const code = randomUUID();
+        await this.tokens.createToken(
+          { userId: user.userId },
+          TokenType.OIDC_LOGIN,
+          boundCode(code, pending.app.challenge),
+        );
+        return { code };
+      }
       const { token } = await this.tokens.createToken(
         { userId: user.userId },
         TokenType.OIDC_LOGIN,
@@ -233,9 +286,16 @@ export class OidcService {
     }
   }
 
-  /** The web app's session for a one-time code, which is then spent */
-  async exchange(code: string): Promise<AuthResponseDto | null> {
-    const user = await this.tokens.consumeToken(code, TokenType.OIDC_LOGIN);
+  /**
+   * The session for a one-time code, which is then spent. The native app's
+   * code needs the verifier of its challenge; the web app's has none.
+   */
+  async exchange(
+    code: string,
+    verifier?: string,
+  ): Promise<AuthResponseDto | null> {
+    const stored = verifier ? boundCode(code, pkceChallenge(verifier)) : code;
+    const user = await this.tokens.consumeToken(stored, TokenType.OIDC_LOGIN);
     return user ? this.auth.sessionFor(user) : null;
   }
 }

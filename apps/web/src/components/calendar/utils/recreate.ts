@@ -30,6 +30,7 @@ export function toRecreateDto(event: Event): CreateEventDto | null {
         goalDuration: event.goalDuration,
         goalElevationGain: event.goalElevationGain,
         goalRpe: event.goalRpe,
+        objectives: event.objectives,
         workout: { steps: cleanWorkoutSteps(event.workout?.steps ?? []) },
       };
     case EVENT_TYPE.COMPETITION:

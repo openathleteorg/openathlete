@@ -12,7 +12,16 @@ export type GroupSummary = {
   averageTsb: number | null;
   /** Athletes with an alert or a message to read */
   toWatch: number;
+  /** Athletes per state of the day; null without the readiness tool */
+  readiness: Record<ReadinessLevel, number> | null;
 };
+
+export type ReadinessLevel = 'alert' | 'watch' | 'ok' | 'unknown';
+
+export const readinessLevelOf = (
+  row: CoachDashboardAthleteRowDto,
+): ReadinessLevel | null =>
+  'locked' in row.readiness ? null : row.readiness.level;
 
 /**
  * What a group did over the period. Sessions are summed before dividing,
@@ -45,5 +54,15 @@ export function summarizeGroup(
     toWatch: rows.filter(
       (row) => row.alerts.length > 0 || row.unreadMessages > 0,
     ).length,
+    readiness: rows.some((row) => readinessLevelOf(row) !== null)
+      ? rows.reduce(
+          (counts, row) => {
+            const level = readinessLevelOf(row);
+            if (level) counts[level] += 1;
+            return counts;
+          },
+          { alert: 0, watch: 0, ok: 0, unknown: 0 },
+        )
+      : null,
   };
 }

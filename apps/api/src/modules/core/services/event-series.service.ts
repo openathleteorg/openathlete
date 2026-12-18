@@ -19,7 +19,12 @@ import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { EventBulkService } from './event-bulk.service';
-import { SHIFTABLE_TYPES, SOURCE_INCLUDE, copyOf } from './event-copy';
+import {
+  SHIFTABLE_TYPES,
+  SOURCE_INCLUDE,
+  copyOf,
+  resolvedStepsOf,
+} from './event-copy';
 import { EventService } from './event.service';
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -85,12 +90,13 @@ export class EventSeriesService {
       throw new BadRequestException('Nothing to repeat before this date');
     }
 
+    const steps = (await resolvedStepsOf(this.prisma, [source])).get(eventId);
     const seriesId = source.seriesId ?? randomUUID();
     const [, ...created] = await this.prisma.$transaction([
       this.prisma.event.update({ where: { eventId }, data: { seriesId } }),
       ...offsets.map((days) =>
         this.prisma.event.create({
-          data: { ...copyOf(source, days), seriesId },
+          data: { ...copyOf(source, days, user.userId, steps), seriesId },
           select: { eventId: true },
         }),
       ),
@@ -191,7 +197,7 @@ export class EventSeriesService {
         ],
       },
       include: {
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         competition: { select: { relatedActivityId: true } },
         questionnaire: { select: { answeredAt: true } },
       },
@@ -202,6 +208,7 @@ export class EventSeriesService {
       (occurrence) =>
         occurrence.eventId === eventId ||
         (!occurrence.training?.relatedActivityId &&
+          !occurrence.training?.doneAt &&
           !occurrence.competition?.relatedActivityId &&
           !occurrence.questionnaire?.answeredAt),
     );

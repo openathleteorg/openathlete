@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
+import { Prisma } from '@openathlete/database';
 import {
   COMPETITION_PRIORITY,
   CreateEventDto,
   EVENT_TYPE,
+  MAX_COMPETITION_LINKS,
   SPORT_TYPE,
   UpdateEventDto,
   calculateWorkoutDuration,
+  competitionLinksSchema,
   isDurationSetByHand,
 } from '@openathlete/shared';
 import {
@@ -33,11 +36,13 @@ import {
 import {
   Workout,
   toStoredWorkout,
+  workoutProblems,
   workoutSchema,
   workoutSeconds,
   zoneIdsOf,
 } from '../workout-format';
 import { ToolDeps, ToolRegistrar, registerTool, zoneNamesOf } from './deps';
+import { checkExercises, customExercisesOnce } from './exercise.tools';
 
 /** Planned sessions without a time sit at midday: no time zone moves them a day */
 const DEFAULT_TIME = '12:00';
@@ -78,15 +83,34 @@ const sessionFields = {
     .nativeEnum(COMPETITION_PRIORITY)
     .optional()
     .describe('Races only: A the goal race, B important, C a training race'),
+  location: z
+    .string()
+    .max(200)
+    .optional()
+    .describe('Races only: where it takes place (town, venue)'),
+  links: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(80).describe('Website, Registration...'),
+        url: z.string().max(2000).describe('https URL'),
+      }),
+    )
+    .max(MAX_COMPETITION_LINKS)
+    .optional()
+    .describe(
+      "Races only: the race's pages, https only. On update, replaces the list",
+    ),
   workoutSteps: workoutSchema
     .optional()
-    .describe('Trainings only: the structured workout, sent to watches'),
+    .describe(
+      'Trainings only: the structured workout, sent to watches. Strength sessions read from get_session come as exercise and group items: send them back as read. New ones: exercise items with exerciseRef from list_exercises and sets of reps or seconds, loads in kg, rests in seconds',
+    ),
 };
 
 const sessionInput = z.object({
   type: z.enum(['training', 'race', 'note']).default('training'),
-  date: localDate,
-  time: localTime
+  date: localDate(),
+  time: localTime()
     .optional()
     .describe(
       'Start time shown in the calendar and editable by the athlete; omitted, the session starts at 12:00',
@@ -97,32 +121,61 @@ type SessionInput = z.infer<typeof sessionInput>;
 
 const itemsOutput = z.object({
   count: z.number(),
-  items: z.array(calendarItemSchema),
+  items: z.array(calendarItemSchema()),
 });
 
 const deletedOutput = z.object({
   deleted: z.number(),
 });
 
+const linkOutput = itemsOutput.extend({
+  items: z
+    .array(calendarItemSchema())
+    .describe(
+      'The session and the activities concerned, as get_calendar shows them now',
+    ),
+  movedFromSessionId: z
+    .number()
+    .optional()
+    .describe(
+      'The session the activity was linked to before: it no longer counts it as done',
+    ),
+  unlinkedActivityId: z
+    .number()
+    .optional()
+    .describe(
+      'The activity the session was linked to before: it is now linked to no session',
+    ),
+});
+
 /** A readable error for one of several sessions */
 const at = (index: number, message: string) =>
   new ToolError(`sessions[${index}]: ${message}`);
 
-async function checkZones(
+/** The problem with the zones a workout uses, if any */
+async function zoneProblems(
   deps: ToolDeps,
   athleteId: number,
   workout: Workout | undefined,
-  where: (message: string) => ToolError,
-) {
+): Promise<string[]> {
   const used = workout ? zoneIdsOf(workout) : [];
-  if (!used.length) return;
+  if (!used.length) return [];
   const zones = await zoneNamesOf(deps, athleteId);
   const unknown = used.filter((id) => !zones.has(id));
-  if (unknown.length) {
-    throw where(
-      `zone ${unknown.join(', ')} is not one of the athlete's zones (see get_athlete_context)`,
-    );
-  }
+  return unknown.length
+    ? [
+        `zone ${unknown.join(', ')} is not one of the athlete's zones (see get_athlete_context)`,
+      ]
+    : [];
+}
+
+/** Reports what the stored model would drop, rather than dropping it */
+function checkWorkout(
+  workout: Workout | undefined,
+  where: (message: string) => ToolError,
+) {
+  const problems = workout ? workoutProblems(workout) : [];
+  if (problems.length) throw where(problems.join('; '));
 }
 
 function plannedFields(
@@ -139,6 +192,33 @@ function plannedFields(
       goalElevationGain: Math.round(input.elevationGainM),
     }),
     ...(input.rpe !== undefined && { goalRpe: input.rpe / 10 }),
+  };
+}
+
+/**
+ * A race's place and links, checked as the app checks them; an error
+ * message for anything else than a race carrying them.
+ */
+function raceFields(
+  input: Pick<SessionInput, 'location' | 'links'>,
+  isRace: boolean,
+): { fields: object } | { error: string } {
+  if (!isRace) {
+    return input.location !== undefined || input.links !== undefined
+      ? { error: 'location and links are for races only' }
+      : { fields: {} };
+  }
+  const links = competitionLinksSchema.safeParse(input.links ?? []);
+  if (!links.success) {
+    return { error: 'links need a label and an https URL' };
+  }
+  return {
+    fields: {
+      ...(input.links !== undefined && { links: links.data }),
+      ...(input.location !== undefined && {
+        locationName: input.location.trim() || null,
+      }),
+    },
   };
 }
 
@@ -167,6 +247,8 @@ function toCreateDto(
     athleteId: scope.athleteId,
   };
 
+  const race = raceFields(input, input.type === 'race');
+  if ('error' in race) throw at(index, race.error);
   if (input.type === 'note') {
     return {
       ...base,
@@ -191,6 +273,7 @@ function toCreateDto(
       description: '',
       ...plannedFields(input, seconds),
       priority: input.priority ?? null,
+      ...race.fields,
     } as CreateEventDto;
   }
   if (input.priority) {
@@ -206,6 +289,46 @@ function toCreateDto(
       ? { steps: toStoredWorkout(input.workoutSteps) }
       : null,
   } as CreateEventDto;
+}
+
+/** What a link changes, read before it is made */
+const LINK_SELECT = {
+  eventId: true,
+  type: true,
+  athleteId: true,
+  training: { select: { relatedActivity: { select: { eventId: true } } } },
+  competition: { select: { relatedActivity: { select: { eventId: true } } } },
+  activity: {
+    select: {
+      relatedTraining: { select: { eventId: true } },
+      relatedCompetition: { select: { eventId: true } },
+    },
+  },
+} satisfies Prisma.EventSelect;
+type LinkedEvent = Prisma.EventGetPayload<{ select: typeof LINK_SELECT }>;
+
+/** The activity a session or race is linked to, if any */
+const linkedActivityOf = (session: LinkedEvent) =>
+  session.training?.relatedActivity?.eventId ??
+  session.competition?.relatedActivity?.eventId;
+
+/** The session or race an activity is linked to, if any */
+const linkedSessionOf = (activity: LinkedEvent) =>
+  activity.activity?.relatedTraining?.eventId ??
+  activity.activity?.relatedCompetition?.eventId;
+
+/** Refuses an event that is not a planned session or race, saying what to pass */
+function assertPlannedSession(event: LinkedEvent, tool: string) {
+  if (event.type === 'TRAINING' || event.type === 'COMPETITION') return;
+  if (event.type === 'ACTIVITY') {
+    const session = linkedSessionOf(event);
+    throw new ToolError(
+      `${event.eventId} is a recorded activity: ${tool} takes the eventId of the planned session or race as sessionId${session ? ` (this activity is linked to ${session})` : ''}.`,
+    );
+  }
+  throw new ToolError(
+    `${event.eventId} is a ${event.type.toLowerCase()}, not a planned session or race: get_calendar lists the sessions and their ids.`,
+  );
 }
 
 export const registerCalendarWriteTools: ToolRegistrar = (
@@ -245,7 +368,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         ],
       },
       include: {
-        training: { select: { relatedActivityId: true } },
+        training: { select: { relatedActivityId: true, doneAt: true } },
         competition: { select: { relatedActivityId: true } },
       },
     });
@@ -260,7 +383,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     const activities = events.filter((event) => event.type === 'ACTIVITY');
     if (activities.length) {
       throw new ToolError(
-        `${activities.map((event) => event.eventId).join(', ')}: recorded activities cannot be changed here, only planned sessions, races and notes.`,
+        `${activities.map((event) => event.eventId).join(', ')}: recorded activities cannot be changed here${ctx.healthFree ? ', only planned sessions, races and notes.' : '. delete_activity deletes one, after a preview and a confirm token; this tool changes planned sessions, races and notes.'}`,
       );
     }
     const athletes = new Set(events.map((event) => event.athleteId));
@@ -275,17 +398,8 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     };
   };
 
-  /**
-   * The planned duration a session takes with a new workout: its total,
-   * unless the stored duration was set apart from the old workout's, by a
-   * coach in the app or by an agent; that one stays (undefined: unchanged)
-   */
-  const durationOfNewWorkout = async (
-    eventId: number,
-    workout: Workout,
-    sport: SPORT_TYPE | undefined,
-  ): Promise<number | undefined> => {
-    const training = await prisma.eventTraining.findUnique({
+  const trainingOf = (eventId: number) =>
+    prisma.eventTraining.findUnique({
       where: { eventId },
       select: {
         sport: true,
@@ -293,6 +407,18 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         workout: { include: WORKOUT_STEPS_INCLUDE },
       },
     });
+  type StoredTraining = Awaited<ReturnType<typeof trainingOf>>;
+
+  /**
+   * The planned duration a session takes with a new workout: its total,
+   * unless the stored duration was set apart from the old workout's, by a
+   * coach in the app or by an agent; that one stays (undefined: unchanged)
+   */
+  const durationOfNewWorkout = (
+    training: StoredTraining,
+    workout: Workout,
+    sport: SPORT_TYPE | undefined,
+  ): number | undefined => {
     if (training) {
       const before = training.workout
         ? calculateWorkoutDuration(
@@ -309,6 +435,26 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         sport ?? (training?.sport as SPORT_TYPE | undefined),
       ) || undefined
     );
+  };
+
+  /**
+   * Exercise refs the session already stores, with the name stored for each
+   * (the first one, if the ref is stored both with and without a name)
+   */
+  const storedExercises = (
+    training: StoredTraining,
+  ): Map<string, string | null> => {
+    const steps = training?.workout?.steps ?? [];
+    const stored = new Map<string, string | null>();
+    for (const step of [
+      ...steps,
+      ...steps.flatMap((step) => step.repeatBlock?.childSteps ?? []),
+    ]) {
+      if (step.exerciseRef && !stored.get(step.exerciseRef)) {
+        stored.set(step.exerciseRef, step.name || null);
+      }
+    }
+    return stored;
   };
 
   registerTool(
@@ -336,15 +482,33 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         // Check them all before saving any, and report every problem at once
         const problems: string[] = [];
         const dtos: CreateEventDto[] = [];
+        // One load of the custom exercises for all sessions
+        const custom = customExercisesOnce(deps, ctx);
         for (const [index, session] of sessions.entries()) {
           try {
-            dtos.push(toCreateDto(session, scope, index));
-            await checkZones(
+            // Collected, not thrown: every problem of every session at once
+            const exercises = await checkExercises(
+              custom,
+              session.workoutSteps,
+            );
+            const zones = await zoneProblems(
               deps,
               scope.athleteId,
               session.workoutSteps,
-              (message) => at(index, message),
             );
+            for (const message of [
+              ...workoutProblems(session.workoutSteps ?? []),
+              ...zones,
+              ...exercises.problems,
+            ]) {
+              problems.push(at(index, message).message);
+            }
+            const dto = toCreateDto(
+              { ...session, workoutSteps: exercises.workout },
+              scope,
+              index,
+            );
+            dtos.push(dto);
           } catch (error) {
             if (!(error instanceof ToolError)) throw error;
             problems.push(error.message);
@@ -388,8 +552,8 @@ export const registerCalendarWriteTools: ToolRegistrar = (
           .describe(
             'Repeated sessions: this one only, or this one and the following',
           ),
-        date: localDate.optional().describe('New date'),
-        time: localTime.optional().describe('New start time'),
+        date: localDate().optional().describe('New date'),
+        time: localTime().optional().describe('New start time'),
         ...sessionFields,
         name: sessionFields.name.optional(),
       },
@@ -407,12 +571,25 @@ export const registerCalendarWriteTools: ToolRegistrar = (
           events: [event],
           scope,
         } = await editable([eventId], 'update');
-        await checkZones(
+        checkWorkout(fields.workoutSteps, (message) => new ToolError(message));
+        const [zoneProblem] = await zoneProblems(
           deps,
           scope.athleteId,
           fields.workoutSteps,
-          (message) => new ToolError(message),
         );
+        if (zoneProblem) throw new ToolError(zoneProblem);
+        // The stored training is read once, for the exercises and the duration
+        const training = fields.workoutSteps ? await trainingOf(eventId) : null;
+        // A session may keep an exercise since deleted, or a coach's own
+        const exercises = await checkExercises(
+          customExercisesOnce(deps, ctx),
+          fields.workoutSteps,
+          storedExercises(training),
+        );
+        if (exercises.problems.length) {
+          throw new ToolError(exercises.problems.join('; '));
+        }
+        const workoutSteps = exercises.workout;
 
         const local = formatZoned(event.startDate, scope.timeZone);
         const startDate =
@@ -425,12 +602,8 @@ export const registerCalendarWriteTools: ToolRegistrar = (
             : event.startDate;
         const seconds = fields.durationMinutes
           ? Math.round(fields.durationMinutes * 60)
-          : event.type === 'TRAINING' && fields.workoutSteps
-            ? await durationOfNewWorkout(
-                eventId,
-                fields.workoutSteps,
-                fields.sport,
-              )
+          : event.type === 'TRAINING' && workoutSteps
+            ? durationOfNewWorkout(training, workoutSteps, fields.sport)
             : undefined;
         const lengthMs = seconds
           ? seconds * 1000
@@ -439,6 +612,9 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         const dates = moved
           ? { startDate, endDate: new Date(startDate.getTime() + lengthMs) }
           : {};
+
+        const race = raceFields(fields, event.type === 'COMPETITION');
+        if ('error' in race) throw new ToolError(`${race.error}.`);
 
         let dto: UpdateEventDto;
         if (event.type === 'QUESTIONNAIRE') {
@@ -474,6 +650,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
             ...(fields.sport && { sport: fields.sport }),
             ...plannedFields(fields, seconds),
             ...(fields.priority && { priority: fields.priority }),
+            ...race.fields,
             ...dates,
           };
         } else {
@@ -485,8 +662,8 @@ export const registerCalendarWriteTools: ToolRegistrar = (
             ...(fields.name && { name: fields.name }),
             ...(fields.sport && { sport: fields.sport }),
             ...plannedFields(fields, seconds),
-            ...(fields.workoutSteps && {
-              workout: { steps: toStoredWorkout(fields.workoutSteps) },
+            ...(workoutSteps && {
+              workout: { steps: toStoredWorkout(workoutSteps) },
             }),
             ...dates,
           };
@@ -524,8 +701,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     'move_sessions',
     {
       title: 'Move sessions',
-      description:
-        'Moves planned sessions, races or notes by a number of days, keeping their local time, all or none. Use it to push a block back after an illness, or to swap days.',
+      description: `Moves planned sessions, races or notes by a number of days, keeping their local time, all or none. Use it to push a block back after ${ctx.healthFree ? 'a time off' : 'an illness'}, or to swap days.`,
       inputSchema: shiftInput,
       outputSchema: itemsOutput,
       annotations: {
@@ -597,8 +773,8 @@ export const registerCalendarWriteTools: ToolRegistrar = (
           .min(1)
           .max(PLAN_FOR_ATHLETES_MAX_ATHLETES)
           .describe('Athletes to copy to'),
-        date: localDate.describe('Day the first session lands on'),
-        time: localTime
+        date: localDate().describe('Day the first session lands on'),
+        time: localTime()
           .optional()
           .describe('Start time for every session; absent, each keeps its own'),
       },
@@ -668,7 +844,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
       inputSchema: {
         eventId: z.number().int(),
         everyWeeks: z.number().int().min(1).max(4).default(1),
-        until: localDate.describe('Last day an occurrence may fall on'),
+        until: localDate().describe('Last day an occurrence may fall on'),
       },
       outputSchema: itemsOutput,
       annotations: {
@@ -703,8 +879,9 @@ export const registerCalendarWriteTools: ToolRegistrar = (
     'delete_sessions',
     {
       title: 'Delete sessions',
-      description:
-        'Deletes planned sessions, races or notes. Sessions already done (linked to an activity) and recorded activities are kept: they are the athlete\'s history. For one repeated session, scope "following" also deletes the next occurrences still to do.',
+      description: ctx.healthFree
+        ? 'Deletes planned sessions, races or notes. Sessions already done (linked to an activity) and recorded activities are kept: they are the athlete\'s history. For one repeated session, scope "following" also deletes the next occurrences still to do.'
+        : 'Deletes planned sessions, races or notes. Sessions already done (linked to an activity) and recorded activities are kept: they are the athlete\'s history. A recorded activity that is a duplicate or a broken recording is deleted with delete_activity, which previews it first and then deletes it with the confirm token it returns. For one repeated session, scope "following" also deletes the next occurrences still to do.',
       inputSchema: {
         eventIds: shiftInput.eventIds.describe(
           'Planned sessions, races or notes',
@@ -731,6 +908,7 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         const done = events.filter(
           (event) =>
             event.training?.relatedActivityId ||
+            event.training?.doneAt ||
             event.competition?.relatedActivityId,
         );
         if (done.length) {
@@ -747,4 +925,147 @@ export const registerCalendarWriteTools: ToolRegistrar = (
         return { deleted: eventIds.length };
       }),
   );
+
+  // Linking stays out of the health-free profile, as delete_activity does:
+  // while the ChatGPT plugin is in OpenAI's review, a tool appearing there
+  // would change its tool list mid-review
+  if (!ctx.healthFree) {
+    /** A session or race, or a recorded activity, as a link sees it */
+    const linkedEvent = (eventId: number) =>
+      prisma.event.findUnique({ where: { eventId }, select: LINK_SELECT });
+
+    registerTool(
+      server,
+      'link_activity',
+      {
+        title: 'Link an activity to a session',
+        description:
+          "Links a recorded activity to the planned session or race it was the outcome of, as dragging it onto the session does in the calendar: the session then counts as done, with the activity's data. Use it when the automatic match missed it: another sport recorded on the watch (a strength session saved as cross-training, a run logged as a walk), another day, or several sessions the same day. Both must be the same athlete's. An activity belongs to one session: linking it here moves it from the session it was linked to, which no longer counts it as done. A session holds one activity: the one linked before is unlinked. unlink_activity undoes a link. Before linking, show the user the activity you found and wait for their yes, even when it looks like the only match: a wrong link is worse than a missed session.",
+        inputSchema: {
+          sessionId: z
+            .number()
+            .int()
+            .positive()
+            .describe(
+              'eventId of the planned training or race, from get_calendar',
+            ),
+          activityId: z
+            .number()
+            .int()
+            .positive()
+            .describe(
+              'eventId of the recorded activity, from get_calendar or get_activities',
+            ),
+        },
+        outputSchema: linkOutput,
+        annotations: {
+          readOnlyHint: false,
+          // It may unlink an activity from another session, or this session's
+          // own activity
+          destructiveHint: true,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      ({ sessionId, activityId }) =>
+        run(linkOutput, async () => {
+          // Only the user's own athlete and those they coach; the service then
+          // applies the calendar's CASL rules
+          const scope = await ctx.athleteOfEvent(sessionId);
+          const [session, activity] = await Promise.all([
+            linkedEvent(sessionId),
+            linkedEvent(activityId),
+          ]);
+          if (!session) {
+            throw new ToolError(
+              `Event ${sessionId} not found: get_calendar lists the events and their ids.`,
+            );
+          }
+          assertPlannedSession(session, 'link_activity');
+          // Another athlete's activity is reported as missing: the service
+          // would refuse it, and it is not theirs to see here
+          if (!activity || activity.athleteId !== scope.athleteId) {
+            throw new ToolError(
+              `Activity ${activityId} not found among ${scope.isSelf ? 'your' : `${scope.name}'s`} activities: get_calendar or get_activities list them and their ids.`,
+            );
+          }
+          if (activity.type !== 'ACTIVITY') {
+            throw new ToolError(
+              `${activityId} is not a recorded activity: activityId takes the eventId of an activity from get_calendar or get_activities.`,
+            );
+          }
+
+          const linkedBefore = linkedActivityOf(session);
+          const sessionBefore = linkedSessionOf(activity);
+          await deps.events.setRelatedActivity(ctx.user, sessionId, activityId);
+
+          const movedFromSessionId =
+            sessionBefore !== sessionId ? sessionBefore : undefined;
+          const unlinkedActivityId =
+            linkedBefore !== activityId ? linkedBefore : undefined;
+          return {
+            ...(await present(
+              [
+                sessionId,
+                activityId,
+                ...(movedFromSessionId ? [movedFromSessionId] : []),
+                ...(unlinkedActivityId ? [unlinkedActivityId] : []),
+              ],
+              scope,
+            )),
+            movedFromSessionId,
+            unlinkedActivityId,
+          };
+        }),
+    );
+
+    registerTool(
+      server,
+      'unlink_activity',
+      {
+        title: 'Unlink an activity from a session',
+        description:
+          'Removes the link between a planned session or race and its recorded activity, as Unlink does in the calendar. The activity is kept; the session counts as missed again, or as planned if its day is still to come, unless the athlete also marked it done without a recording. A session with no linked activity is left as it is.',
+        inputSchema: {
+          sessionId: z
+            .number()
+            .int()
+            .positive()
+            .describe(
+              'eventId of the planned training or race, from get_calendar',
+            ),
+        },
+        outputSchema: linkOutput,
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      ({ sessionId }) =>
+        run(linkOutput, async () => {
+          const scope = await ctx.athleteOfEvent(sessionId);
+          const session = await linkedEvent(sessionId);
+          if (!session) {
+            throw new ToolError(
+              `Event ${sessionId} not found: get_calendar lists the events and their ids.`,
+            );
+          }
+          assertPlannedSession(session, 'unlink_activity');
+
+          const linkedBefore = linkedActivityOf(session);
+          // Called even without a link: the service checks the user may
+          // change the session
+          await deps.events.unsetRelatedActivity(ctx.user, sessionId);
+          return {
+            ...(await present(
+              [sessionId, ...(linkedBefore ? [linkedBefore] : [])],
+              scope,
+            )),
+            unlinkedActivityId: linkedBefore,
+          };
+        }),
+    );
+  }
 };

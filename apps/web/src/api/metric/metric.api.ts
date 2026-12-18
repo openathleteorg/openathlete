@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import {
   ConnectorProvider,
   CreateMetricDto,
+  HeartRateSuggestionDto,
   METRIC_TYPE,
   UpdateMetricDto,
 } from '@openathlete/shared';
@@ -40,6 +41,16 @@ export class MetricAPI {
     athleteId?: number,
   ): Promise<Record<string, AthleteMetric>> {
     const res = await client.get(routes.metric.getLatestMetrics, {
+      params: athleteId ? { athleteId } : undefined,
+    });
+    return res.data;
+  }
+
+  /** A max heart rate read from the sessions, for the athlete to confirm */
+  static async heartRateSuggestion(
+    athleteId?: number,
+  ): Promise<HeartRateSuggestionDto> {
+    const res = await client.get(routes.metric.heartRateSuggestion, {
       params: athleteId ? { athleteId } : undefined,
     });
     return res.data;

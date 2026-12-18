@@ -63,9 +63,11 @@ const HANDLED_RESTRICT_KEYS = [
   'questionnaire_answer.question_id -> questionnaire_question',
   'record.athlete_id -> athlete',
   'subscription.user_id -> user',
+  'supporter_payment.user_id -> user',
   'token.user_id -> user',
   'training_zone.athlete_id -> athlete',
   'training_zone_value.training_zone_id -> training_zone',
+  'user.demo_owner_id -> user',
 ];
 
 describe('AccountDeletionService (PostgreSQL)', () => {
@@ -138,10 +140,12 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       user: 1,
       garmin_personal_connection: 1,
       garmin_personal_item: 1,
+      garmin_personal_metric_day: 1,
       athlete: 1,
       ai_credential: 1,
       ai_model_preference: 1,
       ai_custom_instruction: 1,
+      ai_insight: 1,
       oauth_client: 1,
       mcp_grant: 1,
       mcp_token: 1,
@@ -150,9 +154,21 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       message: 1,
       lifecycle_email: 1,
       custom_exercise: 1,
+      // The coach's measure stays, without the deleted athlete's value
+      custom_metric: 1,
+      // The coach's bulk entry stays, without the deleted athlete's cell
+      metric_batch: 1,
       coach_note: 1,
       coach_notebook: 1,
       stored_file: 1,
+      world_badge: 1,
+      // The coach's club and session, without the notice about the athlete
+      club: 1,
+      club_member: 1,
+      club_session: 1,
+      // The coach's library import and its template's item
+      migration_import: 1,
+      migration_item: 1,
       // The coach's questionnaire, and the one the coach answered
       questionnaire: 2,
       questionnaire_question: 2,
@@ -166,6 +182,8 @@ describe('AccountDeletionService (PostgreSQL)', () => {
       include: { athlete: true },
     });
     expect(coach?.athlete?.athleteId).toBe(COACH_ATHLETE_ID);
+    // Who invited them is forgotten with the inviter's account
+    expect(coach?.referredById).toBeNull();
 
     for (const key of await foreignKeys()) {
       const id =

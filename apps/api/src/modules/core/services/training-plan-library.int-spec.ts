@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   CreateTrainingPlanTemplateDto,
+  SEOPlanData,
   SPORT_TYPE,
   TRAINING_PLAN_CONFLICT_MODE,
   TrainingPlanContent,
@@ -796,38 +797,58 @@ describe('training plan library (PostgreSQL)', () => {
 
   it('imports the website plans through the same path', async () => {
     const service = new TrainingPlanService(prisma, library);
+    const website: SEOPlanData = {
+      plan: {
+        name: 'Marathon',
+        description: '',
+        goal: 'Sub 3:30',
+        sportType: SPORT_TYPE.RUNNING,
+        distance: 42195,
+        duration: 1,
+      },
+      cycles: [
+        {
+          name: 'Base',
+          description: '',
+          phase: 'BASE' as never,
+          weeks: [
+            {
+              weekNumber: 1,
+              sessions: [
+                {
+                  dayOfWeek: 1,
+                  name: 'Easy',
+                  sport: SPORT_TYPE.RUNNING,
+                  description: '',
+                  // A % FTP target, without the athlete's FTP: a website
+                  // plan on their own calendar keeps it and resolves once
+                  // FTP is entered, it never refuses the import
+                  workout: {
+                    steps: [
+                      {
+                        stepType: WORKOUT_STEP_TYPE.STEADY,
+                        durationType: WORKOUT_DURATION_TYPE.TIME,
+                        durationValue: 1200,
+                        targets: [
+                          {
+                            targetType: WORKOUT_TARGET_TYPE.POWER,
+                            targetValue: 0.9,
+                            metricType: 'FTP_RUNNING',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
     const imported = await service.importSeoPlan(
       athlete,
-      {
-        plan: {
-          name: 'Marathon',
-          description: '',
-          goal: 'Sub 3:30',
-          sportType: SPORT_TYPE.RUNNING,
-          distance: 42195,
-          duration: 1,
-        },
-        cycles: [
-          {
-            name: 'Base',
-            description: '',
-            phase: 'BASE' as never,
-            weeks: [
-              {
-                weekNumber: 1,
-                sessions: [
-                  {
-                    dayOfWeek: 1,
-                    name: 'Easy',
-                    sport: SPORT_TYPE.RUNNING,
-                    description: '',
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
+      website,
       // Wednesday, March 6, local midnight in Berlin as the app sends it
       new Date(`${Y}-03-05T23:00:00Z`),
     );
@@ -835,5 +856,23 @@ describe('training plan library (PostgreSQL)', () => {
     // Weeks start on the chosen Wednesday: Monday ends the week
     const [session] = await sessionsOf(imported!.trainingPlanId);
     expect(session.startDate).toEqual(new Date(`${Y}-03-11T08:00:00Z`));
+    expect(session.createdById).toBe(athlete.userId);
+    expect(session.training?.workout?.steps[0].targets[0]).toMatchObject({
+      metricType: 'FTP_RUNNING',
+    });
+
+    // A coach imports it into an athlete's calendar: their session, planned
+    // by the coach
+    const forAthlete = await service.importSeoPlan(
+      coach,
+      website,
+      new Date(`${Y}-03-05T23:00:00Z`),
+      DELETED_ATHLETE_ID,
+    );
+    const [coached] = await sessionsOf(forAthlete!.trainingPlanId);
+    expect(coached).toMatchObject({
+      athleteId: DELETED_ATHLETE_ID,
+      createdById: coach.userId,
+    });
   });
 });

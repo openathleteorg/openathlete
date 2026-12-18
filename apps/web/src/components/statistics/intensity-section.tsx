@@ -16,11 +16,8 @@ import { cadenceFactor } from '../activity-analysis/tracks';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../ui/chart';
 import { SkeletonChart } from '../ui/skeleton';
-import {
-  IntensityUnit,
-  intensityRows,
-  intensityShares,
-} from './intensity-data';
+import { IntensityAnalysisSection } from './intensity-analysis';
+import { IntensityUnit, intensityRows, periodShares } from './intensity-data';
 import { MetricInfo } from './metric-info';
 import { StatChart } from './stat-chart';
 import { bucketLabel, bucketTick } from './stat-chart-format';
@@ -97,7 +94,8 @@ function Distribution({
               tickFormatter={(value: number) =>
                 hours
                   ? `${Math.round(value * 10) / 10} h`
-                  : `${value}${m.percent_symbol()}`
+                  : // Recharts' ticks carry float noise (100.00000000000001)
+                    `${Math.round(value)}${m.percent_symbol()}`
               }
             />
             <ChartTooltip
@@ -140,21 +138,6 @@ function Distribution({
         </ChartContainer>
       </CardContent>
     </Card>
-  );
-}
-
-/** Shares of a whole period, as bars of a chart would not line up */
-function periodShares({ buckets }: StatisticsIntensityDto) {
-  return intensityShares(
-    buckets.reduce(
-      (sum, bucket) => ({
-        ...sum,
-        low: sum.low + bucket.low,
-        middle: sum.middle + bucket.middle,
-        high: sum.high + bucket.high,
-      }),
-      { ...buckets[0], low: 0, middle: 0, high: 0 },
-    ),
   );
 }
 
@@ -311,6 +294,15 @@ function Intensity({
       <Distribution data={data} unit={unit} />
       {compared && before && <Comparison data={data} before={before} />}
       {steady && <SteadyTrends data={data} sport={sport} />}
+      {period && (
+        <IntensityAnalysisSection
+          athleteId={athleteId}
+          sport={sport}
+          group={group}
+          endDate={period.end}
+          domains={DOMAINS}
+        />
+      )}
     </div>
   );
 }

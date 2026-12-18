@@ -19,6 +19,17 @@ export function xSeries(
   return stream?.time;
 }
 
+/** Where a pointer at `clientX` falls on a plot showing `view` */
+export function xAtClientX(
+  clientX: number,
+  rect: { left: number; width: number } | undefined,
+  view: [number, number],
+): number | undefined {
+  if (!rect || rect.width === 0) return undefined;
+  const share = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  return view[0] + share * (view[1] - view[0]);
+}
+
 /**
  * The first and last samples inside [from, to] of a non-decreasing series,
  * or null when none is.
@@ -44,6 +55,27 @@ export function indexRange(
   }
   const end = lo - 1;
   return start <= end ? [start, end] : null;
+}
+
+/** Locate chart samples on a separately sampled GPS route. */
+export function routeRange(
+  chart: ActivityStream,
+  route: ActivityStream,
+  start: number,
+  end: number,
+): [number, number] | null {
+  for (const key of ['time', 'distance'] as const) {
+    const source = chart[key];
+    const target = route[key];
+    if (!source || !target || target.length !== route.latlng?.length) continue;
+    const from = source[start];
+    const to = source[end];
+    if (to > from && target[target.length - 1] > target[0]) {
+      const range = indexRange(target, [from, to]);
+      if (range) return range;
+    }
+  }
+  return null;
 }
 
 export interface RangeStats {

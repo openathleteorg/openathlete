@@ -48,6 +48,8 @@ function placeholder(task: AiInstructionTask): string {
       return m.ai_instructions_placeholder_post_activity_questions();
     case AiTask.ACTIVITY_SUMMARY:
       return m.ai_instructions_placeholder_activity_summary();
+    case AiTask.COACH_WRITING:
+      return m.ai_instructions_placeholder_coach_writing();
   }
 }
 

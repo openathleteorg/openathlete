@@ -7,6 +7,7 @@ import {
 } from '@/api/club';
 import { useGetMyEventTemplatesQuery } from '@/api/event-template';
 import { ConfirmAction } from '@/components/confirm-action';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -135,7 +136,9 @@ function SessionDialog({
           onClose();
           toast.success(m.club_sessions_saved());
         },
-        onError: () => toast.error(m.club_save_failed()),
+        onError: (error) => {
+          if (!toastMissingTargets(error)) toast.error(m.club_save_failed());
+        },
       },
     );
 
@@ -325,9 +328,12 @@ function SessionDialog({
 export function ClubSessionsSection({
   clubId,
   canManage,
+  canCreate = canManage,
 }: {
   clubId: number;
   canManage: boolean;
+  /** New sessions need a Supporter owner; the planned ones keep going */
+  canCreate?: boolean;
 }) {
   const { data: sessions } = useClubSessionsQuery(clubId, true);
   const cancel = useCancelClubSessionOccurrenceMutation(clubId);
@@ -341,7 +347,7 @@ export function ClubSessionsSection({
       title={m.club_sessions_title()}
       description={m.club_sessions_description()}
       action={
-        canManage ? (
+        canCreate ? (
           <Button
             size="sm"
             onClick={() => setDialog('new')}

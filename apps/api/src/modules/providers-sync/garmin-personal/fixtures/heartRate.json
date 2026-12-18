@@ -1,0 +1,32 @@
+{
+  "userProfilePK": 1,
+  "calendarDate": "2000-01-01",
+  "startTimestampGMT": "ANONYMIZED",
+  "endTimestampGMT": "ANONYMIZED",
+  "startTimestampLocal": "ANONYMIZED",
+  "endTimestampLocal": "ANONYMIZED",
+  "maxHeartRate": 1,
+  "minHeartRate": 1,
+  "restingHeartRate": 52,
+  "lastSevenDaysAvgRestingHeartRate": 1,
+  "heartRateValueDescriptors": [
+    {
+      "index": 1,
+      "key": "ANONYMIZED"
+    },
+    {
+      "index": 1,
+      "key": "ANONYMIZED"
+    }
+  ],
+  "heartRateValues": [
+    [
+      1,
+      1
+    ],
+    [
+      1,
+      1
+    ]
+  ]
+}

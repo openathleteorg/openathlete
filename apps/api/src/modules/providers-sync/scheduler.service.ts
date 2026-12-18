@@ -9,6 +9,7 @@ import {
   normalizeWorkoutForExport,
 } from '@openathlete/shared';
 
+import { validTimeZone, zonedClock } from '../../common/utils/time-zone';
 import { PrismaService } from '../prisma/services/prisma.service';
 import { ProviderRateLimitError } from './errors/provider-rate-limit.error';
 import { ProviderExportService } from './export.service';
@@ -131,6 +132,7 @@ export class ProviderExportScheduler {
             },
           },
           include: {
+            athlete: { select: { user: { select: { timeZone: true } } } },
             training: {
               include: {
                 workout: {
@@ -217,9 +219,11 @@ export class ProviderExportScheduler {
             workout: workoutDto,
           });
 
-          const eventDate = new Date(event.startDate);
-          eventDate.setUTCHours(0, 0, 0, 0);
-          const dateStr = eventDate.toISOString().split('T')[0]; // YYYY-MM-DD
+          // The athlete's local day, as the listener sends it
+          const dateStr = zonedClock(
+            event.startDate,
+            validTimeZone(event.athlete?.user.timeZone),
+          ).date;
 
           // Export to all connected providers
           const exportPromises = Array.from(providers)

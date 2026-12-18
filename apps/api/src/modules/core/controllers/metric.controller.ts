@@ -27,8 +27,10 @@ import {
 import { Athlete, MetricType } from '@openathlete/database';
 import {
   CreateMetricDto,
+  ImportAppleHealthMetricsDto,
   UpdateMetricDto,
   createMetricDtoSchema,
+  importAppleHealthMetricsDtoSchema,
   updateMetricDtoSchema,
 } from '@openathlete/shared';
 
@@ -137,6 +139,24 @@ export class MetricController {
     athleteId?: Athlete['athleteId'],
   ) {
     return this.metricService.createMetric(user, dto, athleteId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Post('apple-health')
+  @ApiOperation({
+    summary: 'Import daily values from Apple Health',
+    description:
+      "Sent by the iOS app: up to 2,000 daily values (resting heart rate, HRV SDNN, sleep, weight, body fat, VO2max, steps, active calories, respiration, blood oxygen) for the caller's own athlete, each for a calendar day. A value replaces that day's value of the same type, and is marked as coming from Apple Health.",
+  })
+  @ApiResponse({ status: 201, description: '{ saved }: values written' })
+  @ApiResponse({ status: 403, description: 'No athlete profile' })
+  importAppleHealth(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(importAppleHealthMetricsDtoSchema))
+    dto: ImportAppleHealthMetricsDto,
+  ) {
+    return this.metricService.importAppleHealth(user, dto);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
@@ -357,6 +377,30 @@ export class MetricController {
       athleteId,
       fromDate,
     );
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('heart-rate-suggestion')
+  @ApiOperation({
+    summary: 'Max heart rate read from the sessions',
+    description:
+      "For an athlete without a max heart rate: the highest rate held for a minute that two of their sessions of the last two years confirm. A proposal for them to confirm, never saved by this call. `hrMax` is null when the sessions say too little or when a max heart rate is already set. If no athleteId is provided, uses the authenticated user's athlete.",
+  })
+  @ApiQuery({ name: 'athleteId', type: Number, required: false })
+  @ApiResponse({
+    status: 200,
+    description: 'The proposal',
+    schema: { example: { hrMax: 187, sessions: 84 } },
+  })
+  @ApiResponse({ status: 403, description: 'No read access to this athlete' })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  heartRateSuggestion(
+    @JwtUser() user: AuthUser,
+    @Query('athleteId', new ParseIntPipe({ optional: true }))
+    athleteId?: Athlete['athleteId'],
+  ) {
+    return this.metricService.heartRateSuggestion(user, athleteId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

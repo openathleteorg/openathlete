@@ -1,7 +1,13 @@
 import { useInstallApp } from '@/components/pwa/use-install-app';
+import { GarminReconnectNotice } from '@/components/sidebar/garmin-reconnect-notice';
 import { SupportReminder } from '@/components/sidebar/support-reminder';
 import { SectionLabel } from '@/components/ui/section-label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useWhatsNew } from '@/components/whats-new/whats-new';
+import {
+  WhatsNewDialog,
+  WhatsNewDot,
+} from '@/components/whats-new/whats-new-dialog';
 import { useAuthContext, useUserRoles } from '@/contexts/auth';
 import { useSpaceContext } from '@/contexts/space';
 import { useLanguageSync } from '@/hooks/use-language-sync';
@@ -9,12 +15,15 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { usePushPermission } from '@/hooks/use-push-permission';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
-import { getPath } from '@/routes/paths';
+import { WORLD_PATH, getPath } from '@/routes/paths';
 import { SUPPORTED_LOCALES, getLocaleName } from '@/utils/locales';
 import {
   SETTINGS_TAB_ICONS,
   useSettingsTabs,
 } from '@/views/dashboard/settings-view/use-settings-tabs';
+import { useWorldEntry } from '@/world/brand/use-world-entry';
+import { WorldPortal } from '@/world/brand/world-portal';
+import { isWorldAvailable } from '@/world/can-ride';
 import {
   Bell,
   ChevronRight,
@@ -24,8 +33,10 @@ import {
   LogOut,
   type LucideIcon,
   Moon,
+  Sparkles,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -125,8 +136,32 @@ function NotificationsRow() {
   );
 }
 
+/** What shipped lately, with a dot until it is read */
+function WhatsNewRow() {
+  const { entries, unread } = useWhatsNew();
+  const [open, setOpen] = useState(false);
+  if (entries.length === 0) return null;
+  return (
+    <>
+      <button
+        type="button"
+        data-whats-new-open
+        className={rowClass}
+        onClick={() => setOpen(true)}
+      >
+        <Sparkles className="size-5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{m.whats_new_title()}</span>
+        {unread.size > 0 && <WhatsNewDot />}
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground/60" />
+      </button>
+      <WhatsNewDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
 /** The Me tab: who is signed in, and everything that is set up once. */
 function MeScreen() {
+  const world = useWorldEntry();
   const { user, logout } = useAuthContext();
   const roles = useUserRoles();
   const { space, setSpace } = useSpaceContext();
@@ -172,6 +207,14 @@ function MeScreen() {
         </Tabs>
       )}
 
+      {space === 'ATHLETE' && world.open && (
+        <WorldPortal
+          to={WORLD_PATH}
+          meta={m.world_portal_free_meta()}
+          available={isWorldAvailable()}
+        />
+      )}
+
       <Group title={m.me_section_training()}>
         {trainingTabs.map((tab) => (
           <SettingRow key={tab} tab={tab} label={tabLabels[tab]} />
@@ -192,6 +235,7 @@ function MeScreen() {
           <SettingRow key={tab} tab={tab} label={tabLabels[tab]} />
         ))}
         <NotificationsRow />
+        <WhatsNewRow />
         <PickerRow
           icon={Globe}
           label={m.language()}
@@ -229,6 +273,7 @@ function MeScreen() {
       </Group>
       {installApp.dialog}
 
+      <GarminReconnectNotice />
       <SupportReminder />
 
       <button
@@ -246,7 +291,10 @@ function MeScreen() {
 export function ProfilePage() {
   const isMobile = useIsMobile();
   return isMobile ? (
-    <MeScreen />
+    <>
+      <title>{m.profile()}</title>
+      <MeScreen />
+    </>
   ) : (
     <Navigate to={getPath(['dashboard', 'settings'])} replace />
   );

@@ -23,6 +23,7 @@ describe('AthleteService.getGarminDataAthleteIds (PostgreSQL)', () => {
       null as never,
       null as never,
       null as never,
+      null as never,
     );
   });
 

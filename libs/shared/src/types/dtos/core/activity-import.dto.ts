@@ -28,6 +28,21 @@ export type ImportTcxActivityFileDto = z.infer<
   typeof importTcxActivityFileDtoSchema
 >;
 
+/**
+ * A workout the iOS app read from Apple Health, sent as a TCX file the app
+ * writes. HealthKit's own id keeps a workout from being imported twice.
+ */
+export const importAppleHealthWorkoutDtoSchema = importActivityFileDtoSchema
+  .extend({
+    sport: z.nativeEnum(SPORT_TYPE),
+    workoutId: z.string().uuid(),
+  })
+  .strict();
+
+export type ImportAppleHealthWorkoutDto = z.infer<
+  typeof importAppleHealthWorkoutDtoSchema
+>;
+
 /** Data a file lacked, or that was left out to keep series aligned. */
 export const ACTIVITY_IMPORT_WARNINGS = [
   'FIT_INCOMPLETE_CHANNELS',

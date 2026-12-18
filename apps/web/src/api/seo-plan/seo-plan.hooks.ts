@@ -8,7 +8,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { ImportPlanDto, SEOPlanData } from '@openathlete/shared';
+import {
+  ImportPlanDto,
+  ImportPlanResultDto,
+  SEOPlanData,
+} from '@openathlete/shared';
 
 import { SeoPlanAPI } from './seo-plan.api';
 import { seoPlanKeys } from './seo-plan.keys';
@@ -54,12 +58,7 @@ export function useCreateTemporaryPlan(
  * Creates a TrainingPlan with all cycles, weeks, and events
  */
 export function useImportPlan(
-  options?: MutationOptions<
-    { trainingPlanId: number; name: string },
-    Error,
-    ImportPlanDto,
-    unknown
-  >,
+  options?: MutationOptions<ImportPlanResultDto, Error, ImportPlanDto, unknown>,
 ) {
   const queryClient = useQueryClient();
 

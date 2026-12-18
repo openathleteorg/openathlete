@@ -16,7 +16,8 @@ function setup(account: { language: EmailLanguage } | null) {
   );
   const sendInvitation = (language?: EmailLanguage) =>
     service.sendEmail({
-      type: 'athlete-invitation',
+      // Its subject is the fixed one of its language
+      type: 'athlete-invitation-existing',
       to: 'new@example.com',
       params: { coachName: 'Ana Lopez', url: 'http://localhost/invite' },
       language,
@@ -26,7 +27,7 @@ function setup(account: { language: EmailLanguage } | null) {
   return { sendInvitation, sent };
 }
 
-const subjects = emailLibrary['athlete-invitation'].defaultSubject;
+const subjects = emailLibrary['athlete-invitation-existing'].defaultSubject;
 
 describe('NotificationService.sendEmail language', () => {
   it("writes in the recipient's saved language", async () => {
@@ -50,6 +51,19 @@ describe('NotificationService.sendEmail language', () => {
     expect(sent().html).toContain('<html lang="de">');
   });
 
+  it.each([
+    ['PL', 'pl'],
+    ['NL', 'nl'],
+  ] as const)(
+    'writes in the language of a %s recipient',
+    async (language, lang) => {
+      const { sendInvitation, sent } = setup({ language });
+      await sendInvitation();
+      expect(sent().subject).toBe(subjects[language]);
+      expect(sent().html).toContain(`<html lang="${lang}">`);
+    },
+  );
+
   it("uses the payload's language when the recipient has no account", async () => {
     const { sendInvitation, sent } = setup(null);
     await sendInvitation('ES');
@@ -62,5 +76,49 @@ describe('NotificationService.sendEmail language', () => {
     await sendInvitation();
     expect(sent().subject).toBe(subjects.FR);
     expect(sent().html).toContain('<html lang="fr">');
+  });
+});
+
+describe('NotificationService.sendEmail reply address', () => {
+  it('passes the reply address of the send to the transport', async () => {
+    const transport = { isEnabled: () => true, send: jest.fn() };
+    const service = new NotificationService(
+      transport as unknown as EmailTransportService,
+      {
+        user: { findUnique: jest.fn().mockResolvedValue(null) },
+      } as unknown as PrismaService,
+    );
+
+    await service.sendEmail({
+      type: 'signup-notification',
+      to: 'team@example.com',
+      params: { email: 'runner@example.com' },
+      replyTo: 'runner@example.com',
+    });
+
+    expect(transport.send).toHaveBeenCalledWith(
+      expect.objectContaining({ replyTo: 'runner@example.com' }),
+    );
+  });
+});
+
+describe('NotificationService.sendEmail subject', () => {
+  it('takes the subject a template writes, here who invites', async () => {
+    const transport = { isEnabled: () => true, send: jest.fn() };
+    const service = new NotificationService(
+      transport as unknown as EmailTransportService,
+      {
+        user: { findUnique: jest.fn().mockResolvedValue(null) },
+      } as unknown as PrismaService,
+    );
+    await service.sendEmail({
+      type: 'athlete-invitation',
+      to: 'new@example.com',
+      params: { coachName: 'Ana Lopez', url: 'http://localhost/invite' },
+      language: 'EN',
+    });
+    expect(transport.send.mock.calls[0][0].subject).toBe(
+      'Ana Lopez invites you to join OpenAthlete',
+    );
   });
 });

@@ -3,7 +3,7 @@ import { SportType } from '@openathlete/database';
 import { mapSportToSuuntoActivityIds } from './suunto-helpers';
 
 describe('mapSportToSuuntoActivityIds', () => {
-  const RUNNING_MODES = [1, 22, 53, 59, 60];
+  const RUNNING_MODES = [1, 22, 53];
   const CYCLING_MODES = [2, 10, 52, 99];
 
   it.each([SportType.RUNNING, SportType.TRAIL_RUNNING, SportType.VIRTUAL_RUN])(
@@ -30,11 +30,9 @@ describe('mapSportToSuuntoActivityIds', () => {
   });
 
   it('lists the modes of the planned sport first', () => {
-    expect(mapSportToSuuntoActivityIds(SportType.RUNNING)).toEqual([
-      1, 53, 59, 60, 22,
-    ]);
+    expect(mapSportToSuuntoActivityIds(SportType.RUNNING)).toEqual([1, 53, 22]);
     expect(mapSportToSuuntoActivityIds(SportType.TRAIL_RUNNING)).toEqual([
-      22, 1, 53, 59, 60,
+      22, 1, 53,
     ]);
     expect(mapSportToSuuntoActivityIds(SportType.GRAVEL_RIDE)[0]).toBe(99);
   });

@@ -1,6 +1,6 @@
 import { DelayedError, Job } from 'bullmq';
 
-import { ConnectorProvider } from '@openathlete/database';
+import { ConnectorProvider, SportType } from '@openathlete/database';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { ProviderRateLimitError } from '../../providers-sync/errors/provider-rate-limit.error';
@@ -35,10 +35,12 @@ function setup(
     known = false,
     copy = null,
     provider = ConnectorProvider.STRAVA,
+    excludedSports = [],
   }: {
     known?: boolean;
     copy?: { eventId: number; eventActivityId: number } | null;
     provider?: ConnectorProvider;
+    excludedSports?: SportType[];
   } = {},
 ) {
   const prisma = {
@@ -49,8 +51,10 @@ function setup(
         provider,
         status: 'active',
         importActivitiesEnabled: true,
+        excludedSports,
       }),
     },
+    providerSkippedImport: { upsert: jest.fn() },
     eventActivity: {
       findUnique: jest
         .fn()
@@ -79,7 +83,15 @@ function setup(
     undefined,
     descriptions as never,
   );
-  return { processor, emitter, queue, strava, duplicates, descriptions };
+  return {
+    processor,
+    prisma,
+    emitter,
+    queue,
+    strava,
+    duplicates,
+    descriptions,
+  };
 }
 
 const job = (bulkImport = false) =>
@@ -88,6 +100,7 @@ const job = (bulkImport = false) =>
       providerAccountId: 7,
       activity: {
         externalId: 'strava-1',
+        sport: SportType.WALK,
         startDate: '2026-01-06T07:00:00.000Z',
         endDate: '2026-01-06T08:00:00.000Z',
         duration: 3600,
@@ -187,6 +200,75 @@ describe('ActivityImportProcessor', () => {
     await processor.process(job());
     expect(duplicates.findDuplicate).not.toHaveBeenCalled();
     expect(strava.importActivity).toHaveBeenCalled();
+  });
+
+  it('leaves out a new activity of an excluded sport, and counts it once', async () => {
+    const { processor, prisma, strava, queue, emitter, duplicates } = setup(
+      true,
+      { excludedSports: [SportType.WALK, SportType.SOCCER] },
+    );
+    await expect(processor.process(job())).resolves.toEqual({
+      success: true,
+      skipped: 'sport-filter',
+    });
+    expect(prisma.providerSkippedImport.upsert).toHaveBeenCalledWith({
+      where: {
+        providerAccountId_externalId: {
+          providerAccountId: 7,
+          externalId: 'strava-1',
+        },
+      },
+      create: {
+        providerAccountId: 7,
+        externalId: 'strava-1',
+        sport: SportType.WALK,
+      },
+      update: { sport: SportType.WALK },
+    });
+    expect(strava.importActivity).not.toHaveBeenCalled();
+    expect(duplicates.findDuplicate).not.toHaveBeenCalled();
+    expect(queue.addActivityProcessingJob).not.toHaveBeenCalled();
+    expect(emitter.emit).not.toHaveBeenCalled();
+  });
+
+  it('imports the sports the filter does not name', async () => {
+    const { processor, prisma, strava } = setup(true, {
+      excludedSports: [SportType.SOCCER],
+    });
+    await processor.process(job());
+    expect(prisma.providerSkippedImport.upsert).not.toHaveBeenCalled();
+    expect(strava.importActivity).toHaveBeenCalled();
+  });
+
+  it('keeps updating an activity saved before its sport was excluded', async () => {
+    const { processor, prisma, strava } = setup(false, {
+      known: true,
+      excludedSports: [SportType.WALK],
+    });
+    await processor.process(job());
+    expect(prisma.providerSkippedImport.upsert).not.toHaveBeenCalled();
+    expect(strava.importActivity).toHaveBeenCalled();
+  });
+
+  it('skips the activities of an account disconnected during its import', async () => {
+    const { processor, prisma, strava } = setup(true);
+    prisma.providerAccount.findUnique.mockResolvedValue({
+      providerAccountId: 7,
+      status: 'revoked',
+    });
+    await expect(processor.process(job(true))).resolves.toMatchObject({
+      skipped: 'account-inactive',
+    });
+    expect(strava.importActivity).not.toHaveBeenCalled();
+  });
+
+  it('skips the activities of a deleted account', async () => {
+    const { processor, prisma, strava } = setup(true);
+    prisma.providerAccount.findUnique.mockResolvedValue(null);
+    await expect(processor.process(job(true))).resolves.toMatchObject({
+      skipped: 'account-inactive',
+    });
+    expect(strava.importActivity).not.toHaveBeenCalled();
   });
 
   it('waits for the quota without spending an attempt', async () => {

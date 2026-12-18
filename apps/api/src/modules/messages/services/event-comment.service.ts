@@ -8,6 +8,7 @@ import { EventCommentCount, EventComments } from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { readableAthleteIds } from 'src/modules/auth/services/casl-ability.factory';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
@@ -213,7 +214,9 @@ export class EventCommentService {
       where: {
         AND: [
           accessibleBy(ability, 'read').Event,
-          athleteId ? { athleteId } : { athleteId: { not: null } },
+          athleteId
+            ? { athleteId }
+            : { athleteId: { in: readableAthleteIds(user) } },
           { startDate: { gte: startDate, lte: endDate } },
           {
             OR: [

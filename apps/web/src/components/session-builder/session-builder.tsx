@@ -61,11 +61,15 @@ import {
 
 import type { CreateWorkoutStepDto, SPORT_TYPE } from '@openathlete/shared';
 import {
+  WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
   calculateWorkoutDistance,
   calculateWorkoutDuration,
+  withZoneReferences,
 } from '@openathlete/shared';
 
+import { zoneCandidates } from '../workout/workout-profile';
+import { AddBar } from './add-bar';
 import {
   type BuilderAction,
   type BuilderStep,
@@ -80,11 +84,14 @@ import { parseLines } from './line-parse';
 import { ProfileChart } from './profile-chart';
 import { QuickAdd } from './quick-add';
 import { describeSteps } from './quick-add-text';
+import { type AddableType, defaultStep } from './step-defaults';
+import { StepPanel } from './step-panel';
 import { StepRow } from './step-row';
 import { formatKm, formatTotal } from './step-summary';
 import { quickTemplates } from './templates';
 import { TextEditor } from './text-editor';
 import { useBuilderEnv } from './use-builder-env';
+import { ZoneTypeSwitch } from './zone-type-switch';
 
 interface SessionBuilderProps {
   steps: CreateWorkoutStepDto[];
@@ -305,6 +312,18 @@ function RepeatHeader({
   );
 }
 
+type Mode = 'blocks' | 'text';
+const MODE_KEY = 'openathlete.builder.mode';
+
+/** Each coach keeps the way they build: clicking or typing */
+function savedMode(): Mode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'text' ? 'text' : 'blocks';
+  } catch {
+    return 'blocks';
+  }
+}
+
 const SHORTCUTS: [string, () => string][] = [
   ['/', () => m.builder_key_quick()],
   ['↑ ↓', () => m.builder_key_select()],
@@ -331,21 +350,38 @@ export function SessionBuilder({
 }: SessionBuilderProps) {
   const env = useBuilderEnv(sport, athleteId);
   const [state, dispatch] = useReducer(builderReducer, steps, initialState);
-  const [mode, setMode] = useState<'blocks' | 'text'>('blocks');
+  const [mode, setModeState] = useState<Mode>(savedMode);
+  const setMode = (next: Mode) => {
+    setModeState(next);
+    try {
+      localStorage.setItem(MODE_KEY, next);
+    } catch {
+      // Private browsing: the choice lasts for this session only
+    }
+  };
   const [editing, setEditing] = useState<string | null>(null);
+  // The step whose panel is open; a step added from the bar opens its own
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const expandAdded = useRef(false);
   const quickAdd = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
 
   // The parent hears every change; steps it sets itself (AI, template)
   // replace the builder's
   const emitted = useRef(JSON.stringify(steps));
+  const candidates = useMemo(
+    () => zoneCandidates(env.zonesByType),
+    [env.zonesByType],
+  );
   useEffect(() => {
-    const plain = withoutUids(state.steps);
-    const serialized = JSON.stringify(plain);
+    // Zone names let the session find the same zones for another athlete.
+    // Storing what was sent keeps the reset below from undoing the edit.
+    const named = withZoneReferences(withoutUids(state.steps), candidates);
+    const serialized = JSON.stringify(named);
     if (serialized === emitted.current) return;
     emitted.current = serialized;
-    onChange(plain);
-  }, [state.steps, onChange]);
+    onChange(named);
+  }, [state.steps, candidates, onChange]);
   useEffect(() => {
     const serialized = JSON.stringify(steps);
     if (serialized === emitted.current) return;
@@ -363,6 +399,28 @@ export function SessionBuilder({
     },
     [state.selected],
   );
+
+  const addFromBar = (type: AddableType) => {
+    expandAdded.current = true;
+    // Efforts and recoveries join the repeat a selected step is in; a
+    // warm-up or a cool-down goes after the repeat
+    const where = state.selected ? locate(state.steps, state.selected) : null;
+    const joinsRepeat =
+      type === WORKOUT_STEP_TYPE.INTERVAL_ACTIVE ||
+      type === WORKOUT_STEP_TYPE.INTERVAL_REST;
+    dispatch({
+      type: 'insert',
+      steps: [defaultStep(type, env)],
+      after: where?.parent && !joinsRepeat ? where.parent : state.selected,
+      explicit: true,
+    });
+  };
+  useEffect(() => {
+    if (!expandAdded.current) return;
+    expandAdded.current = false;
+    const added = state.selected ? locate(state.steps, state.selected) : null;
+    setExpanded(added && !isRepeat(added.step) ? added.step.uid : null);
+  }, [state.selected, state.steps]);
 
   const totals = useMemo(() => {
     const plain = withoutUids(state.steps);
@@ -503,8 +561,16 @@ export function SessionBuilder({
       });
       return;
     }
-    const zone = env.zones.find((z) => z.trainingZoneId === zoneId);
-    add(parseLines(`- 5m Z${(zone?.index ?? 0) + 1}`, env).steps);
+    // By id: a bare "Z3" in text means the sport's default zone type, which
+    // may not be the one the palette shows
+    add(
+      parseLines('- 5m', env).steps.map((step) => ({
+        ...step,
+        targets: [
+          { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId },
+        ],
+      })),
+    );
   };
   const templates = quickTemplates(sport).filter(
     (template) =>
@@ -528,12 +594,13 @@ export function SessionBuilder({
           </span>
           {totals.distance ? (
             <span className="text-sm tabular-nums text-muted-foreground">
-              ≈ {formatKm(totals.distance)}
+              ≈ {formatKm(totals.distance, env.unitSystem)}
             </span>
           ) : null}
           <span className="text-sm text-muted-foreground">
             {describeSteps(
               withoutUids(state.steps).filter((step) => isRepeat(step)),
+              env.unitSystem,
             )}
           </span>
         </div>
@@ -668,6 +735,7 @@ export function SessionBuilder({
               className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
               data-zone-palette
             >
+              <ZoneTypeSwitch env={env} />
               <span className="shrink-0 text-xs text-muted-foreground">
                 {selectedStep && !isRepeat(selectedStep)
                   ? m.builder_zone_set()
@@ -692,11 +760,12 @@ export function SessionBuilder({
           )}
 
           {state.steps.length === 0 ? (
-            <div className="rounded-xl border border-dashed px-4 py-8 text-center">
+            <div className="rounded-xl border border-dashed px-4 py-6 text-center">
               <p className="text-sm font-medium">{m.builder_empty_title()}</p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {m.builder_empty_hint()}
               </p>
+              <AddBar onAdd={addFromBar} className="mt-4 justify-center" />
             </div>
           ) : (
             <DndContext
@@ -778,9 +847,30 @@ export function SessionBuilder({
                               editing={editing === row.id}
                               onEditingChange={(on) => {
                                 setEditing(on ? row.id : null);
-                                if (!on) root.current?.focus();
+                                if (on) setExpanded(null);
+                                else root.current?.focus();
+                              }}
+                              expanded={expanded === row.id}
+                              onExpandedChange={(on) => {
+                                setExpanded(on ? row.id : null);
+                                if (on) setEditing(null);
                               }}
                             />
+                            {expanded === row.id && (
+                              <StepPanel
+                                step={row.step}
+                                env={env}
+                                dispatch={dispatch}
+                                onClose={() => {
+                                  setExpanded(null);
+                                  root.current?.focus();
+                                }}
+                                onEditAsText={() => {
+                                  setExpanded(null);
+                                  setEditing(row.id);
+                                }}
+                              />
+                            )}
                           </div>
                         )}
                       </Sortable>
@@ -790,6 +880,7 @@ export function SessionBuilder({
               </SortableContext>
             </DndContext>
           )}
+          {state.steps.length > 0 && <AddBar onAdd={addFromBar} />}
         </>
       )}
     </div>

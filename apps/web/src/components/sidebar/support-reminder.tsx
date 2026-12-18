@@ -10,15 +10,15 @@ import { useSidebar } from '@/components/ui/sidebar';
 import { m } from '@/paraglide/messages';
 import { getPath } from '@/routes/paths';
 import {
-  BUY_ME_A_COFFEE_URL,
   shouldShowSupportReminder,
   shouldShowSupporterReminder,
 } from '@/utils/support-reminder';
-import { isActiveSupporter } from '@/utils/supporter';
+import { hasSupporterPerks, isActiveSupporter } from '@/utils/supporter';
 import { useQueryClient } from '@tanstack/react-query';
 import { Coffee, Heart, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { PROJECT_LINKS } from '@openathlete/shared';
 import { User } from '@openathlete/shared';
 
 import { SupporterGauge } from '../supporter/supporter-goal';
@@ -54,7 +54,10 @@ export function SupportReminder() {
     ready &&
     shouldShowSupporterReminder({
       ...reminder,
-      isSupporter: isActiveSupporter(subscription),
+      // The perks without paying for Supporter (the Coach trial, a Coach
+      // plan) leave nothing to ask for, as the nudges know
+      isSupporter:
+        hasSupporterPerks(subscription) || isActiveSupporter(subscription),
       dismissedAt: me.supportReminderDismissedAt
         ? new Date(me.supportReminderDismissedAt)
         : null,
@@ -120,7 +123,11 @@ export function SupportReminder() {
             className="mt-2 w-full"
             onClick={dismiss}
           >
-            <a href={BUY_ME_A_COFFEE_URL} target="_blank" rel="noreferrer">
+            <a
+              href={PROJECT_LINKS.buyMeACoffee}
+              target="_blank"
+              rel="noreferrer"
+            >
               <Coffee className="h-4 w-4" />
               {m.buy_me_a_coffee()}
             </a>

@@ -1,9 +1,10 @@
-import { SportType } from '@openathlete/database';
+import { MetricType, SportType } from '@openathlete/database';
 import {
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
   WORKOUT_TARGET_TYPE,
   getTargetIntensity,
+  zoneValueForSport,
 } from '@openathlete/shared';
 import type { NormalizedWorkoutStepTarget } from '@openathlete/shared';
 
@@ -215,17 +216,25 @@ function range(
 const round = (value: number, digits = 0) =>
   Math.round(value * 10 ** digits) / 10 ** digits;
 
+/** A percentage of a reference the athlete has not set, kept as a note */
+function percentNote(target: NormalizedWorkoutStepTarget): GarminTarget {
+  const low = target.targetMin ?? target.targetValue;
+  if (low === null || low === undefined) return NO_TARGET;
+  const high = target.targetMax;
+  const percent = (value: number) => `${round(value * 100)}%`;
+  return {
+    ...NO_TARGET,
+    note: `${percent(low)}${high !== null && high !== undefined && high !== low ? `-${percent(high)}` : ''} ${target.metricType}`,
+  };
+}
+
 /** Pace zones are stored in min/km; Garmin wants speeds in m/s */
 function paceToSpeed(minutesPerKm: number): number {
   return 1000 / (minutesPerKm * 60);
 }
 
 function zoneValue(zone: GarminZone, sport: SportType) {
-  return (
-    zone.values.find((value) => value.sports.includes(sport)) ??
-    zone.values.find((value) => value.sports.length === 0) ??
-    zone.values[0]
-  );
+  return zoneValueForSport(zone.values, sport) ?? zone.values[0];
 }
 
 function absoluteTarget(
@@ -301,6 +310,14 @@ export function mapTargetToGarmin(
       const metric = target.metricType
         ? metrics?.[target.metricType]
         : undefined;
+      if (
+        target.metricType === MetricType.HR_THRESHOLD &&
+        metric === undefined
+      ) {
+        // The watch reads a heart rate percentage as one of max HR: 95% of
+        // threshold would become a far harder 95% of max
+        return percentNote(target);
+      }
       if (target.metricType && metric === undefined) {
         // Without the athlete's reference value, let the watch apply the
         // percentage to its own max HR or FTP
@@ -334,16 +351,10 @@ export function mapTargetToGarmin(
     case WORKOUT_TARGET_TYPE.PACE: {
       if (target.metricType && metrics?.[target.metricType] === undefined) {
         // A default VMA would put a stranger's pace on the watch
-        const low = target.targetMin ?? target.targetValue;
-        if (low === null || low === undefined) return NO_TARGET;
-        const high = target.targetMax;
-        const percent = (value: number) => `${round(value * 100)}%`;
-        return {
-          ...NO_TARGET,
-          note: `${percent(low)}${high !== null && high !== undefined && high !== low ? `-${percent(high)}` : ''} ${target.metricType}`,
-        };
+        return percentNote(target);
       }
-      // Speeds in m/s, or a fraction of VMA converted by getTargetIntensity
+      // Speeds in m/s; metricType VMA or PACE_THRESHOLD marks a fraction of
+      // that pace, converted by getTargetIntensity
       const intensity = getTargetIntensity(target, metrics);
       const bounds = range(
         intensity.min,

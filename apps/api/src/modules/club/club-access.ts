@@ -1,4 +1,4 @@
-import { ClubRole, Prisma } from '@openathlete/database';
+import { ClubRole, CoachAthleteOrigin, Prisma } from '@openathlete/database';
 import { CLUB_COACH_ROLES, CLUB_STAFF_ROLES } from '@openathlete/shared';
 
 type Tx = Prisma.TransactionClient;
@@ -141,7 +141,9 @@ async function relinkFromAnotherClub(
   for (const { clubId } of clubs) {
     const pairs = await clubCoachingPairs(tx, clubId);
     if (pairs.has(pairKey(pair))) {
-      await tx.coachAthlete.create({ data: { ...pair, clubId } });
+      await tx.coachAthlete.create({
+        data: { ...pair, clubId, origin: CoachAthleteOrigin.CLUB },
+      });
       return true;
     }
   }
@@ -173,11 +175,19 @@ export async function pruneCoachGroups(
 
 /**
  * Makes the club's coach_athlete links match its members, roles and groups:
- * creates the missing ones, removes those it no longer grants. A pair the
- * coach and athlete already linked on their own, or through another club,
- * keeps that link: there is never more than one link per pair.
+ * removes those it no longer allows. A club allows its staff to follow its
+ * athletes individually, and a coach chooses whom (followClubAthlete): each
+ * one counts in the coach's own limit, so a club is no way around it. Where
+ * nothing is sold (`followAll`), nothing is counted either: the club links
+ * every pair it allows, as it always did. A pair the coach and athlete
+ * already linked on their own, or through another club, keeps that link:
+ * there is never more than one link per pair.
  */
-export async function syncClubAccess(tx: Tx, clubId: number): Promise<void> {
+export async function syncClubAccess(
+  tx: Tx,
+  clubId: number,
+  followAll: boolean,
+): Promise<void> {
   await lockClubAccess(tx);
 
   const wanted = await clubCoachingPairs(tx, clubId);
@@ -202,6 +212,7 @@ export async function syncClubAccess(tx: Tx, clubId: number): Promise<void> {
     await pruneCoachGroups(tx, dropped);
   }
 
+  if (!followAll) return;
   const missing = [...wanted.values()].filter(
     (pair) => !currentKeys.has(pairKey(pair)),
   );
@@ -214,7 +225,11 @@ export async function syncClubAccess(tx: Tx, clubId: number): Promise<void> {
   const toCreate = missing.filter((pair) => !linkedKeys.has(pairKey(pair)));
   if (toCreate.length > 0) {
     await tx.coachAthlete.createMany({
-      data: toCreate.map((pair) => ({ ...pair, clubId })),
+      data: toCreate.map((pair) => ({
+        ...pair,
+        clubId,
+        origin: CoachAthleteOrigin.CLUB,
+      })),
     });
   }
 }
@@ -228,17 +243,96 @@ export async function dissolveClubAccess(
   clubId: number,
 ): Promise<void> {
   await tx.clubMember.deleteMany({ where: { clubId } });
-  await syncClubAccess(tx, clubId);
+  // Nobody is left to link: only removals happen
+  await syncClubAccess(tx, clubId, false);
 }
+
+/** How a coach follows an athlete of the club individually */
+export type ClubFollow = 'club' | 'own' | 'none';
+
+/**
+ * Whether `userId` follows each athlete the club lets them follow: through
+ * this club ('club', which they can stop here), on their own or through
+ * another club ('own'), or not yet ('none'). Athletes the club does not let
+ * them follow are absent.
+ */
+export async function clubFollows(
+  tx: Tx,
+  clubId: number,
+  userId: number,
+): Promise<Map<number, ClubFollow>> {
+  const allowed = [...(await clubCoachingPairs(tx, clubId)).values()].filter(
+    (pair) => pair.userId === userId,
+  );
+  const links = await tx.coachAthlete.findMany({
+    where: { userId, athleteId: { in: allowed.map((pair) => pair.athleteId) } },
+    select: { athleteId: true, clubId: true },
+  });
+  const linked = new Map(links.map((link) => [link.athleteId, link.clubId]));
+  return new Map(
+    allowed.map((pair): [number, ClubFollow] => {
+      if (!linked.has(pair.athleteId)) return [pair.athleteId, 'none'];
+      return [
+        pair.athleteId,
+        linked.get(pair.athleteId) === clubId ? 'club' : 'own',
+      ];
+    }),
+  );
+}
+
+/**
+ * Lets a coach of the club follow one of its athletes individually: their
+ * calendar, metrics and messages. Refused for a pair the club does not
+ * allow; nothing to do when the pair is already linked.
+ */
+export async function followClubAthlete(
+  tx: Tx,
+  clubId: number,
+  pair: CoachingPair,
+): Promise<'followed' | 'already'> {
+  await lockClubAccess(tx);
+  if (!(await clubCoachingPairs(tx, clubId)).has(pairKey(pair))) {
+    throw new ClubFollowRefused();
+  }
+  const existing = await tx.coachAthlete.findFirst({
+    where: pair,
+    select: { coachAthleteId: true },
+  });
+  if (existing) return 'already';
+  await tx.coachAthlete.create({
+    data: { ...pair, clubId, origin: CoachAthleteOrigin.CLUB },
+  });
+  return 'followed';
+}
+
+/**
+ * Stops following an athlete through the club. A link the coach and athlete
+ * made themselves is not the club's to remove, and stays.
+ */
+export async function unfollowClubAthlete(
+  tx: Tx,
+  clubId: number,
+  pair: CoachingPair,
+): Promise<void> {
+  await lockClubAccess(tx);
+  const removed = await tx.coachAthlete.deleteMany({
+    where: { ...pair, clubId },
+  });
+  if (removed.count > 0) await pruneCoachGroups(tx, [pair]);
+}
+
+/** The club does not let this coach follow this athlete */
+export class ClubFollowRefused extends Error {}
 
 /**
  * Links a coach and an athlete who chose each other (invitation): a link a
  * club made becomes their own, so it outlives the club, and no second row
- * is created next to it.
+ * is created next to it. `origin` says who invited whom, for a new link.
  */
 export async function linkCoachAndAthlete(
   tx: Tx,
   pair: CoachingPair,
+  origin: CoachAthleteOrigin,
 ): Promise<void> {
   const existing = await tx.coachAthlete.findFirst({
     where: pair,
@@ -246,7 +340,7 @@ export async function linkCoachAndAthlete(
     select: { coachAthleteId: true, clubId: true },
   });
   if (!existing) {
-    await tx.coachAthlete.create({ data: pair });
+    await tx.coachAthlete.create({ data: { ...pair, origin } });
   } else if (existing.clubId !== null) {
     await tx.coachAthlete.update({
       where: { coachAthleteId: existing.coachAthleteId },

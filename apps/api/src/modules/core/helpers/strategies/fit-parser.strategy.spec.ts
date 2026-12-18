@@ -31,7 +31,7 @@ const sdk = process.getBuiltinModule('module').createRequire(__filename)(
 );
 
 /** Three one-second records; `withoutPosition` lists records with no GPS fix. */
-function fitFile(withoutPosition: number[]) {
+function fitFile(withoutPosition: number[], seconds = [0, 1, 2]) {
   const encoder = new sdk.Encoder();
   const start =
     (Date.parse('2020-01-02T09:00:00Z') - Date.UTC(1989, 11, 31)) / 1000;
@@ -41,9 +41,9 @@ function fitFile(withoutPosition: number[]) {
     product: 1,
     timeCreated: start,
   });
-  for (let i = 0; i < 3; i++)
+  for (const [i, second] of seconds.entries())
     encoder.onMesg(20, {
-      timestamp: start + i,
+      timestamp: start + second,
       heartRate: 120 + i,
       ...(withoutPosition.includes(i)
         ? {}
@@ -74,5 +74,14 @@ describe('FitParserStrategy GPS', () => {
     const { stream } = await new FitParserStrategy().parse(fitFile([0, 1, 2]));
     expect(stream.latlng).toBeUndefined();
     expect(stream.time).toHaveLength(3);
+  });
+
+  it('drops records written again with an earlier time', async () => {
+    const { stream } = await new FitParserStrategy().parse(
+      fitFile([], [0, 2, 1, 2, 3]),
+    );
+    expect(stream.time).toEqual([0, 2, 2, 3]);
+    expect(stream.heartrate).toEqual([120, 121, 123, 124]);
+    expect(stream.latlng).toHaveLength(4);
   });
 });

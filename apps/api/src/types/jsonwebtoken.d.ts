@@ -14,6 +14,7 @@ declare module 'jsonwebtoken' {
     options?: {
       expiresIn?: string | number;
       algorithm?: string;
+      keyid?: string;
     },
   ): string;
 
@@ -22,6 +23,8 @@ declare module 'jsonwebtoken' {
     secretOrPublicKey: string | Buffer,
     options?: {
       algorithms?: string[];
+      audience?: string | string[];
+      issuer?: string | string[];
     },
   ): JwtPayload;
 }

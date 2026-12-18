@@ -35,6 +35,10 @@ const user = (i: number) => ({ userId: 6000 + i }) as AuthUser;
 describe('manual imports at the same moment (PostgreSQL)', () => {
   let prisma: PrismaService;
   let service: ManualFitImportService;
+  const queue = {
+    addActivityProcessingJob: jest.fn().mockResolvedValue(undefined),
+  };
+  const emitter = { emit: jest.fn() };
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -50,10 +54,9 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
     );
     service = new ManualFitImportService(
       prisma,
-      {
-        addActivityProcessingJob: jest.fn().mockResolvedValue(undefined),
-      } as unknown as QueueService,
+      queue as unknown as QueueService,
       new ActivityDuplicateService(prisma, events, {} as never),
+      emitter as unknown as EventEmitter2,
     );
   });
 
@@ -62,6 +65,8 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    jest.clearAllMocks();
+    jest.restoreAllMocks();
     const tables = await prisma.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`;
@@ -105,5 +110,115 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
       true,
     ]);
     expect(await prisma.event.count({ where: { athleteId: 7000 } })).toBe(1);
+  });
+
+  // The fixture's run starts on 2024-05-02 at 07:00 UTC
+  const processedAs = () =>
+    queue.addActivityProcessingJob.mock.calls.map((call) => call[2]);
+  const notices = () => emitter.emit.mock.calls.length;
+
+  it('processes a run of the last days as new, once', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2024-05-02T18:00:00Z'));
+
+    await service.importGpx(user(0), file(), 'Morning run');
+    await service.importGpx(user(0), file(), 'Morning run');
+
+    // The same file again is history: no second notice nor AI summary
+    expect(processedAs()).toEqual([false, true]);
+    expect(notices()).toBe(1);
+  });
+
+  it('imports an older run as history, without a notice', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2024-05-20T18:00:00Z'));
+
+    await service.importGpx(user(0), file(), 'Morning run');
+
+    expect(processedAs()).toEqual([true]);
+    expect(notices()).toBe(0);
+  });
+
+  describe('Apple Health workouts', () => {
+    const workoutId = '3F2504E0-4F89-41D3-9A0C-0305E82C3301';
+    const points = Array.from(
+      { length: 61 },
+      (_, i) =>
+        `<Trackpoint><Time>${new Date(Date.parse('2024-05-02T07:00:00Z') + i * 10000).toISOString()}</Time><Position><LatitudeDegrees>${48.85 + i * 0.0003}</LatitudeDegrees><LongitudeDegrees>2.35</LongitudeDegrees></Position><HeartRateBpm><Value>${140 + (i % 5)}</Value></HeartRateBpm></Trackpoint>`,
+    ).join('');
+    const TCX = Buffer.from(
+      `<?xml version="1.0"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Running"><Id>2024-05-02T07:00:00Z</Id><Lap StartTime="2024-05-02T07:00:00Z"><TotalTimeSeconds>600</TotalTimeSeconds><Track>${points}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`,
+    );
+    const workout = () => ({
+      buffer: TCX,
+      originalname: 'workout.tcx',
+      size: TCX.length,
+    });
+
+    it('saves the workout under Apple Health and its HealthKit id, once', async () => {
+      const first = await service.importAppleHealth(
+        user(0),
+        workout(),
+        'Morning run',
+        'RUNNING' as never,
+        workoutId,
+      );
+      const again = await service.importAppleHealth(
+        user(0),
+        workout(),
+        'Morning run',
+        'RUNNING' as never,
+        workoutId,
+      );
+
+      expect([first.alreadyImported, again.alreadyImported]).toEqual([
+        false,
+        true,
+      ]);
+      const activity = await prisma.eventActivity.findFirstOrThrow({
+        include: { event: true },
+      });
+      expect(activity).toMatchObject({
+        provider: 'APPLE_HEALTH',
+        externalId: `apple-health:7000:${workoutId.toLowerCase()}`,
+        sport: 'RUNNING',
+        movingTime: 600,
+        event: { athleteId: 7000, name: 'Morning run' },
+      });
+      expect(activity.averageHeartrate).toBeGreaterThan(139);
+    });
+
+    it('refuses a workout already synced from another source', async () => {
+      await prisma.event.create({
+        data: {
+          athleteId: 7000,
+          type: 'ACTIVITY',
+          name: 'Strava run',
+          startDate: new Date('2024-05-02T07:00:30Z'),
+          endDate: new Date('2024-05-02T07:10:30Z'),
+          activity: {
+            create: {
+              sport: 'RUNNING',
+              provider: 'STRAVA',
+              externalId: '987654',
+              movingTime: 600,
+              distance: 2000,
+              elevationGain: 0,
+              averageSpeed: 3.3,
+              maxSpeed: 4,
+            },
+          },
+        },
+      });
+
+      await expect(
+        service.importAppleHealth(
+          user(0),
+          workout(),
+          'Morning run',
+          'RUNNING' as never,
+          workoutId,
+        ),
+      ).rejects.toThrow('TCX_DUPLICATE_TIME');
+      expect(await prisma.event.count({ where: { athleteId: 7000 } })).toBe(1);
+    });
   });
 });

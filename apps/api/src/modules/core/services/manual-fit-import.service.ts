@@ -10,12 +10,14 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { Athlete, Prisma } from '@openathlete/database';
+import { Athlete, ConnectorProvider, Prisma } from '@openathlete/database';
 import {
   CompressedActivityStream,
   SPORT_TYPE,
   isValidGpsPoint,
 } from '@openathlete/shared';
+
+import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -25,6 +27,7 @@ import { uncompressActivityStream } from '../helpers/activity-stream';
 import {
   MAX_MANUAL_FIT_BYTES,
   prepareManualFit,
+  splitFitSessions,
 } from '../helpers/manual-fit-import';
 import { prepareManualGpx } from '../helpers/manual-gpx-import';
 import { prepareManualTcx } from '../helpers/manual-tcx-import';
@@ -37,7 +40,8 @@ export type ManualFitFile = {
   buffer: Buffer;
 };
 
-type FileFormat = 'FIT' | 'GPX' | 'TCX';
+export type ActivityFileFormat = 'FIT' | 'GPX' | 'TCX';
+type FileFormat = ActivityFileFormat;
 type PreparedActivity =
   | ReturnType<typeof prepareManualFit>
   | ReturnType<typeof prepareManualGpx>
@@ -138,9 +142,159 @@ export class ManualFitImportService {
   }
 
   /**
+   * A workout the iOS app read from Apple Health, written as TCX on the
+   * phone. Saved under HealthKit's id, so sending it again changes nothing,
+   * and processed like an activity synced from a watch.
+   */
+  async importAppleHealth(
+    user: AuthUser,
+    file: ManualFitFile | undefined,
+    name: string,
+    sport: SPORT_TYPE,
+    workoutId: string,
+  ) {
+    const athlete = await this.ownAthlete(user);
+    this.checkFile(file, 'TCX');
+    let tcx: ReturnType<typeof prepareManualTcx>;
+    try {
+      tcx = prepareManualTcx(file.buffer, sport);
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException('TCX_INVALID');
+    }
+    return this.save(athlete, tcx, file, name, 'TCX', {
+      source: {
+        provider: 'APPLE_HEALTH',
+        externalId: `apple-health:${athlete.athleteId}:${workoutId.toLowerCase()}`,
+      },
+    });
+  }
+
+  /**
+   * A recorded file brought by an import from another platform, for an
+   * athlete the caller may already write to. Handled as history: no coach
+   * notice, processed with the bulk priority. A multisport FIT becomes one
+   * activity per sport, as Garmin Connect splits it. Returns the activities
+   * created, and how many the athlete already had, from this file or synced
+   * from a watch. Throws a 400 with the format's code when the file is not
+   * an activity.
+   */
+  async importRecorded(
+    athleteId: number,
+    file: {
+      bytes: Buffer;
+      format: ActivityFileFormat;
+      /** Or made from the sport the file states, when the source has none */
+      name: string | ((sport: SPORT_TYPE) => string);
+      description?: string | null;
+      sport?: SPORT_TYPE | null;
+    },
+  ): Promise<{ eventIds: number[]; duplicates: number }> {
+    const athlete = await this.prisma.athlete.findUniqueOrThrow({
+      where: { athleteId },
+    });
+    const upload: ManualFitFile = {
+      originalname: `activity.${file.format.toLowerCase()}`,
+      size: file.bytes.length,
+      buffer: file.bytes,
+    };
+    this.checkFile(upload, file.format);
+    const parts = await this.prepare(file.bytes, file.format, file.sport);
+    const result = { eventIds: [] as number[], duplicates: 0 };
+    for (const [index, prepared] of parts.entries()) {
+      try {
+        const saved = await this.save(
+          athlete,
+          prepared,
+          upload,
+          typeof file.name === 'string'
+            ? file.name
+            : file.name(prepared.activity.sport as SPORT_TYPE),
+          file.format,
+          {
+            description: file.description ?? '',
+            history: true,
+            ...(parts.length > 1 ? { part: index } : {}),
+          },
+        );
+        if (saved.alreadyImported) result.duplicates++;
+        else result.eventIds.push(saved.eventId);
+      } catch (error) {
+        if (!(error instanceof ConflictException)) throw error;
+        result.duplicates++;
+      }
+    }
+    return result;
+  }
+
+  /** A recorded file, read: one part per sport of a multisport file */
+  private async prepare(
+    bytes: Buffer,
+    format: ActivityFileFormat,
+    fileSport?: SPORT_TYPE | null,
+  ): Promise<PreparedActivity[]> {
+    const sport = fileSport ?? undefined;
+    if (format === 'FIT') {
+      let parsed: Awaited<ReturnType<FitParserStrategy['parse']>>;
+      try {
+        parsed = await new FitParserStrategy().parse(
+          Uint8Array.from(bytes).buffer,
+        );
+      } catch {
+        throw new BadRequestException('FIT_INVALID');
+      }
+      return splitFitSessions(parsed).map(prepareManualFit);
+    }
+    if (format === 'GPX') return [prepareManualGpx(bytes, sport)];
+    try {
+      return [prepareManualTcx(bytes, sport)];
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException('TCX_INVALID');
+    }
+  }
+
+  /**
+   * Whether the athlete's calendar already holds this recording, synced from
+   * a watch or Strava: what an import would skip, told before it runs. An
+   * unreadable file is not, and the import says why.
+   */
+  async alreadyRecorded(
+    athleteId: number,
+    file: { bytes: Buffer; format: ActivityFileFormat },
+  ): Promise<boolean> {
+    let parts: PreparedActivity[];
+    try {
+      parts = await this.prepare(file.bytes, file.format);
+    } catch {
+      return false;
+    }
+    if (parts.length === 0) return false;
+    for (const part of parts) {
+      // The same two checks as the import: an activity starting at the same
+      // second, or a synced copy of the same workout
+      const sameStart = await this.prisma.event.findFirst({
+        where: { athleteId, type: 'ACTIVITY', startDate: part.startDate },
+        select: { eventId: true },
+      });
+      const copy =
+        sameStart ??
+        (await this.duplicates.findDuplicate(athleteId, {
+          source: 'FILE',
+          startDate: part.startDate,
+          endDate: part.endDate,
+          movingTime: part.activity.movingTime,
+        }));
+      if (!copy) return false;
+    }
+    return true;
+  }
+
+  /**
    * Stores a prepared file once: the same file again restores only missing
-   * GPS, another activity with the same start is refused, and new activities
-   * go through the normal processing pipeline without AI feedback.
+   * GPS, and another activity with the same start is refused. A new file of
+   * the last days is processed like a synced activity; an older one, or the
+   * same file again, as history.
    */
   private async save(
     athlete: Athlete,
@@ -148,8 +302,19 @@ export class ManualFitImportService {
     file: ManualFitFile,
     name: string,
     format: FileFormat,
+    options: {
+      description?: string;
+      history?: boolean;
+      /** Which sport of a multisport file: each has an id of its own */
+      part?: number;
+      /** A connector's own id, instead of the file's hash */
+      source?: { provider: ConnectorProvider; externalId: string };
+    } = {},
   ) {
-    const externalId = `${format.toLowerCase()}-manual:${athlete.athleteId}:${createHash('sha256').update(file.buffer).digest('hex')}`;
+    const externalId =
+      options.source?.externalId ??
+      `${format.toLowerCase()}-manual:${athlete.athleteId}:${createHash('sha256').update(file.buffer).digest('hex')}${options.part === undefined ? '' : `:${options.part}`}`;
+    const provider = options.source?.provider ?? null;
     const findExisting = () =>
       this.prisma.eventActivity.findUnique({
         where: { externalId },
@@ -205,7 +370,7 @@ export class ManualFitImportService {
             (await this.duplicates.findDuplicate(
               athlete.athleteId,
               {
-                source: 'FILE',
+                source: provider ?? 'FILE',
                 startDate: fit.startDate,
                 endDate: fit.endDate,
                 movingTime: fit.activity.movingTime,
@@ -224,8 +389,11 @@ export class ManualFitImportService {
               activity: {
                 create: {
                   ...fit.activity,
+                  ...(options.description
+                    ? { description: options.description }
+                    : {}),
                   externalId,
-                  provider: null,
+                  provider,
                   stream: fit.details
                     .stream as unknown as Prisma.InputJsonObject,
                   segments: { create: fit.details.segments },
@@ -255,7 +423,13 @@ export class ManualFitImportService {
       if (!existing) throw new ConflictException(`${format}_CONFLICT`);
       saved = { activity: existing, alreadyImported: true };
     }
-    if (!saved.alreadyImported)
+    // Apps send activities as they are recorded, as provider webhooks do: the
+    // same age rule tells them from an archive uploaded at once
+    const isNew =
+      !options.history &&
+      !saved.alreadyImported &&
+      isRecentActivity(saved.activity.event.startDate);
+    if (isNew)
       this.emitter?.emit(
         CoachActivityNoticeEvent.SLUG,
         new CoachActivityNoticeEvent({
@@ -266,12 +440,11 @@ export class ManualFitImportService {
       );
     let processingQueued = true;
     try {
-      // Historical file import uses the normal pipeline without generating AI feedback.
       // Reimporting an identical file can retry queue submission without duplicating data.
       await this.queue.addActivityProcessingJob(
         saved.activity.eventActivityId,
         saved.activity.eventId,
-        true,
+        !isNew,
       );
     } catch {
       processingQueued = false;

@@ -24,8 +24,9 @@ export class TrainingPlanService {
     user: AuthUser,
     planData: SEOPlanData,
     startDate: Date | string,
+    /** Whose calendar: checked by the caller when it is not the user's own */
+    athleteId: number | undefined = user?.athlete?.athleteId,
   ) {
-    const athleteId = user?.athlete?.athleteId;
     if (!athleteId) {
       throw new BadRequestException('Athlete ID is required');
     }
@@ -45,6 +46,7 @@ export class TrainingPlanService {
       user,
       planData,
       day,
+      athleteId,
     );
 
     return this.prisma.trainingPlan.findUnique({

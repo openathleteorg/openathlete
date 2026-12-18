@@ -1,57 +1,60 @@
 import { z } from 'zod';
 
 import { Prisma, SportType } from '@openathlete/database';
-import { cycleColorName } from '@openathlete/shared';
+import { CompressedActivityStream, isClubStaff } from '@openathlete/shared';
 
-import { zonedClock } from 'src/common/utils/time-zone';
+import { formatZoned, zonedClock } from 'src/common/utils/time-zone';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
+import { uncompressActivityStream } from 'src/modules/core/helpers/activity-stream';
+import { libraryWhere } from 'src/modules/core/helpers/template-library';
 
+import {
+  MAX_STREAM_POINTS,
+  STREAM_CHANNELS,
+  averageStreams,
+} from '../activity-streams';
 import { ToolError, athleteIdInput, run } from '../context';
 import { localDate, localRange } from '../dates';
 import {
   CALENDAR_INCLUDE,
   EVENT_TYPE_OF_KIND,
+  GARMIN_ATTRIBUTION,
+  activitySource,
   calendarItemSchema,
+  paceMeters,
+  periodSchema,
   speedFields,
   toCalendarItem,
+  toPeriod,
   workoutOf,
 } from '../presenters';
-import { workoutSchema } from '../workout-format';
+import { workoutOutputSchema } from '../workout-format';
 import { READ_ONLY, ToolRegistrar, registerTool, zoneNamesOf } from './deps';
 
 const round = (value: number, digits = 0) =>
   Math.round(value * 10 ** digits) / 10 ** digits;
 
-const periodSchema = z.object({
-  periodId: z.number(),
-  name: z.string(),
-  kind: z.enum(['training', 'travel', 'illness', 'injury']),
-  startDate: z.string(),
-  endDate: z.string(),
-  color: z.string().describe('Palette name, or hex when set outside it'),
-  description: z.string().optional(),
-});
-
-const calendarOutput = z.object({
-  athleteId: z.number(),
-  timeZone: z.string(),
-  today: z.string(),
-  from: z.string(),
-  to: z.string(),
-  items: z.array(calendarItemSchema),
-  periods: z.array(periodSchema),
-});
+const calendarOutput = (healthFree: boolean) =>
+  z.object({
+    athleteId: z.number(),
+    timeZone: z.string(),
+    today: z.string(),
+    from: z.string(),
+    to: z.string(),
+    items: z.array(calendarItemSchema()),
+    periods: z.array(periodSchema(healthFree)),
+  });
 
 const sessionOutput = z.object({
-  session: calendarItemSchema,
-  workoutSteps: workoutSchema
+  session: calendarItemSchema(),
+  workoutSteps: workoutOutputSchema
     .optional()
     .describe('The structured workout, in the format update_session takes'),
-  doneActivity: calendarItemSchema.optional(),
+  doneActivity: calendarItemSchema().optional(),
 });
 
 const activityOutput = z.object({
-  activity: calendarItemSchema,
+  activity: calendarItemSchema(),
   laps: z
     .array(
       z.object({
@@ -69,8 +72,91 @@ const activityOutput = z.object({
   feedback: z
     .array(z.object({ question: z.string(), answer: z.string() }))
     .describe("The athlete's answers after the activity"),
-  plannedSession: calendarItemSchema.optional(),
+  plannedSession: calendarItemSchema().optional(),
 });
+
+const series = (unit: string) =>
+  z.array(z.number().nullable()).optional().describe(unit);
+
+const streamsBase = z.object({
+  eventId: z.number(),
+  sport: z.string(),
+  start: z.string().describe('Local start time with UTC offset'),
+  intervalSeconds: z
+    .number()
+    .describe(
+      `Seconds each point averages: wider than asked when the window would hold more than ${MAX_STREAM_POINTS} points`,
+    ),
+  window: z.object({ fromSeconds: z.number(), toSeconds: z.number() }),
+  points: z.number(),
+  t: z
+    .array(z.number())
+    .describe('Start of each interval, in seconds from the start'),
+  heartrate: series('bpm'),
+  altitude: series('m'),
+  paceSecondsPerKm: series('Foot sports'),
+  paceSecondsPer100m: series('Swimming'),
+  paceSecondsPer500m: series('Rowing'),
+  speedKmh: series('Other sports'),
+  cadence: series('rpm, or steps per minute as the device records it'),
+  watts: series('W'),
+  distanceKm: series('Distance covered at the end of each interval'),
+  source: z.string().optional(),
+  attribution: z
+    .string()
+    .optional()
+    .describe(
+      "The source's attribution notice, present on Garmin-sourced activities",
+    ),
+});
+
+// The ChatGPT profile never serves positions, so its schemas don't name them
+const streamsOutput = (healthFree: boolean) =>
+  healthFree
+    ? streamsBase
+    : streamsBase.extend({
+        position: z
+          .array(z.tuple([z.number(), z.number()]).nullable())
+          .optional()
+          .describe(
+            '[latitude, longitude] recorded nearest the middle of each interval, null without a fix',
+          ),
+      });
+
+/** Where an activity went reveals where its athlete lives */
+const POSITION = 'position';
+
+// Slower than a slow walk is standing still, where a pace would run to hours
+const MOVING_SPEED = 0.5;
+const PACE_KEYS: Record<
+  number,
+  'paceSecondsPerKm' | 'paceSecondsPer100m' | 'paceSecondsPer500m'
+> = {
+  1000: 'paceSecondsPerKm',
+  100: 'paceSecondsPer100m',
+  500: 'paceSecondsPer500m',
+};
+
+/** A pace series for foot, swim and rowing sports, a speed otherwise */
+function speedSeries(sport: string, speed: (number | null)[]) {
+  const meters = paceMeters(sport);
+  const key = meters ? PACE_KEYS[meters] : undefined;
+  if (!meters || !key) {
+    return {
+      speedKmh: speed.map((v) => (v === null ? null : round(v * 3.6, 1))),
+    };
+  }
+  // Swimmers and rowers move slower than a walk and still race
+  const moving = meters === 1000 ? MOVING_SPEED : 0.2;
+  return {
+    [key]: speed.map((v) =>
+      v === null || v < moving ? null : Math.round(meters / v),
+    ),
+  };
+}
+
+const rounded = (values: (number | null)[], digits = 0) =>
+  values.map((v) => (v === null ? null : round(v, digits)));
 
 const activitiesOutput = z.object({
   athleteId: z.number(),
@@ -80,22 +166,29 @@ const activitiesOutput = z.object({
   truncated: z
     .boolean()
     .describe('More activities than the limit: narrow the range'),
-  activities: z.array(calendarItemSchema),
+  activities: z.array(calendarItemSchema()),
 });
 
-const templateSchema = calendarItemSchema
+const templateSchema = calendarItemSchema()
   .omit({
     eventId: true,
     date: true,
     start: true,
     status: true,
     doneActivityId: true,
+    doneWithoutRecording: true,
     completion: true,
   })
   .extend({
     templateId: z.number(),
     folder: z.string().optional(),
-    workoutSteps: workoutSchema.optional(),
+    club: z
+      .string()
+      .optional()
+      .describe(
+        "The club whose shared library holds it; omitted: the user's own",
+      ),
+    workoutSteps: workoutOutputSchema.optional(),
   });
 
 const templatesOutput = z.object({ templates: z.array(templateSchema) });
@@ -107,6 +200,7 @@ const kindsInput = z
 
 export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
+  const calendar = calendarOutput(ctx.healthFree);
 
   registerTool(
     server,
@@ -117,15 +211,15 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
         'Planned sessions, races, notes and done activities between two dates (at most 92 days), with the periods overlapping them. Planned sessions show their workout in one line and whether they were done or missed; activities show their metrics and load.',
       inputSchema: {
         athleteId: athleteIdInput,
-        from: localDate.describe('First day, YYYY-MM-DD'),
-        to: localDate.describe('Last day, included, YYYY-MM-DD'),
+        from: localDate().describe('First day, YYYY-MM-DD'),
+        to: localDate().describe('Last day, included, YYYY-MM-DD'),
         types: kindsInput,
       },
-      outputSchema: calendarOutput,
+      outputSchema: calendar,
       annotations: READ_ONLY,
     },
     ({ athleteId, from, to, types }) =>
-      run(calendarOutput, async () => {
+      run(calendar, async () => {
         const scope = await ctx.athlete(athleteId);
         const { start, end } = localRange(from, to, scope.timeZone, 92);
         const ability = await deps.abilities.getFor({ user: ctx.user });
@@ -170,17 +264,9 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
           items: events.map((event) =>
             toCalendarItem(event, scope.timeZone, scope.today, zoneNames),
           ),
-          periods: periods.map((period) => ({
-            periodId: period.cycleId,
-            name: period.name,
-            kind: period.kind.toLowerCase() as z.infer<
-              typeof periodSchema
-            >['kind'],
-            startDate: day(period.startDate),
-            endDate: day(period.endDate),
-            color: cycleColorName(period.color),
-            ...(period.description && { description: period.description }),
-          })),
+          periods: periods.map((period) =>
+            toPeriod(period, day, ctx.healthFree),
+          ),
         };
       }),
   );
@@ -205,7 +291,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Session details',
       description:
-        'One planned session or race in full: its structured workout step by step (in the format update_session takes) and the activity that fulfilled it, if any.',
+        'One planned session or race in full: its structured workout step by step, strength sessions as exercises with sets (in the format update_session takes), and the activity that fulfilled it, if any.',
       inputSchema: {
         eventId: z.number().int().describe('eventId from get_calendar'),
       },
@@ -253,8 +339,9 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     'get_activity',
     {
       title: 'Activity details',
-      description:
-        "One done activity in full: metrics, laps, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
+      description: ctx.healthFree
+        ? 'One done activity in full: metrics, laps and the planned session it fulfilled.'
+        : "One done activity in full: metrics, laps, the athlete's feedback answers (feelings, pain, notes) and the planned session it fulfilled.",
       inputSchema: {
         eventId: z.number().int().describe('eventId of the activity'),
       },
@@ -322,10 +409,14 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               ? speedFields(sport, segment.averageSpeed)
               : {}),
           })),
-          feedback: details.feedbackQuestions.map((entry) => ({
-            question: entry.questionText,
-            answer: entry.answerText ?? '',
-          })),
+          // Free answers to questions on pain and injuries: no filter is
+          // reliable enough, so the health-free profile gets none
+          feedback: (ctx.healthFree ? [] : details.feedbackQuestions).map(
+            (entry) => ({
+              question: entry.questionText,
+              answer: entry.answerText ?? '',
+            }),
+          ),
           ...(planned && {
             plannedSession: toCalendarItem(
               planned,
@@ -334,6 +425,159 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               zoneNames,
             ),
           }),
+        };
+      }),
+  );
+
+  const activityStreamsOutput = streamsOutput(ctx.healthFree);
+  const channelInput = ctx.healthFree
+    ? z.enum(STREAM_CHANNELS)
+    : z.enum([...STREAM_CHANNELS, POSITION]);
+
+  registerTool(
+    server,
+    'get_activity_streams',
+    {
+      title: 'Activity streams',
+      description: `An activity's heart rate, altitude, pace or speed, cadence, power and distance, averaged over a chosen interval (30 s by default): the whole activity, or a window of it to zoom into a climb or an interval, down to 1 s. At most ${MAX_STREAM_POINTS} points: a longer window widens the interval. null where an interval holds no sample (timer paused, sensor lost). Use it to judge heart-rate drift over a steady effort, climbs or pacing within a lap; get_activity gives the laps.${
+        ctx.healthFree
+          ? ''
+          : ` Add 'position' to channels for the route, on your own activities only: [lat, lon] recorded nearest each interval's middle. A map reads well at 300 to 500 points.`
+      }`,
+      inputSchema: {
+        eventId: z.number().int().describe('eventId of the activity'),
+        intervalSeconds: z
+          .number()
+          .int()
+          .min(1)
+          .max(600)
+          .default(30)
+          .describe('Seconds each point averages'),
+        fromSeconds: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe('Start of the window, in seconds from the start'),
+        toSeconds: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('End of the window, in seconds from the start'),
+        channels: z
+          .array(channelInput)
+          .min(1)
+          .optional()
+          .describe(
+            ctx.healthFree
+              ? 'Default: every channel the activity recorded'
+              : 'Default: every channel the activity recorded, except position',
+          ),
+      },
+      outputSchema: activityStreamsOutput,
+      annotations: READ_ONLY,
+    },
+    ({ eventId, intervalSeconds, fromSeconds, toSeconds, channels }) =>
+      run(activityStreamsOutput, async () => {
+        const { scope, event } = await readEvent(eventId);
+        const position = channels?.includes(POSITION) ?? false;
+        // Only the athlete reads their own route: not their coaches, and not
+        // through the ChatGPT profile
+        if (position && (ctx.healthFree || !scope.isSelf)) {
+          throw new ToolError(
+            'Positions are served only to the athlete, on their own activities: ask again without position.',
+          );
+        }
+        const asked = channels?.filter(
+          (channel): channel is (typeof STREAM_CHANNELS)[number] =>
+            channel !== POSITION,
+        );
+        const activity = event.activity;
+        if (!activity) {
+          throw new ToolError(
+            `Event ${eventId} is not an activity: use get_session for planned sessions.`,
+          );
+        }
+        if (
+          fromSeconds !== undefined &&
+          toSeconds !== undefined &&
+          toSeconds <= fromSeconds
+        ) {
+          throw new ToolError('toSeconds must come after fromSeconds.');
+        }
+        const { stream } = await prisma.eventActivity.findUniqueOrThrow({
+          where: { eventActivityId: activity.eventActivityId },
+          select: { stream: true },
+        });
+        // Only what the means read: route, temperature and the rest stay packed
+        const needed = new Set<string>([
+          'time',
+          'timerPaused',
+          'distance',
+          ...(asked ?? STREAM_CHANNELS),
+          ...(position ? ['latlng'] : []),
+        ]);
+        const averaged = stream
+          ? averageStreams(
+              uncompressActivityStream(
+                Object.fromEntries(
+                  Object.entries(stream as CompressedActivityStream).filter(
+                    ([key]) => needed.has(key),
+                  ),
+                ) as CompressedActivityStream,
+              ),
+              {
+                intervalSeconds,
+                fromSeconds,
+                toSeconds,
+                channels: asked,
+                position,
+              },
+            )
+          : null;
+        if (!averaged) {
+          throw new ToolError(
+            `Activity ${eventId} has no recorded streams: it was entered by hand or imported without samples.`,
+          );
+        }
+        if (fromSeconds !== undefined && fromSeconds > averaged.fromSeconds) {
+          throw new ToolError(
+            `The window starts after the activity ends (${round(averaged.toSeconds)} s).`,
+          );
+        }
+        const source = activitySource(activity.provider, activity.deviceName);
+        return {
+          eventId,
+          sport: activity.sport,
+          start: formatZoned(event.startDate, scope.timeZone),
+          intervalSeconds: averaged.intervalSeconds,
+          window: {
+            fromSeconds: round(averaged.fromSeconds),
+            toSeconds: round(averaged.toSeconds),
+          },
+          points: averaged.t.length,
+          t: averaged.t.map((v) => round(v)),
+          ...(averaged.heartrate && {
+            heartrate: rounded(averaged.heartrate),
+          }),
+          ...(averaged.altitude && { altitude: rounded(averaged.altitude) }),
+          ...(averaged.speed && speedSeries(activity.sport, averaged.speed)),
+          ...(averaged.cadence && { cadence: rounded(averaged.cadence) }),
+          ...(averaged.watts && { watts: rounded(averaged.watts) }),
+          ...(averaged.distance && {
+            distanceKm: averaged.distance.map((v) =>
+              v === null ? null : round(v / 1000, 2),
+            ),
+          }),
+          // 5 decimals: about a metre
+          ...(averaged.position && {
+            position: averaged.position.map((point) =>
+              point ? [round(point[0], 5), round(point[1], 5)] : null,
+            ),
+          }),
+          // Garmin's attribution, which its data keeps through an API
+          ...(source && { source, attribution: GARMIN_ATTRIBUTION }),
         };
       }),
   );
@@ -347,8 +591,8 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
         'Done activities between two dates (at most a year), newest first, with their metrics and load: use it to judge training history and trends over months.',
       inputSchema: {
         athleteId: athleteIdInput,
-        from: localDate,
-        to: localDate,
+        from: localDate(),
+        to: localDate(),
         sport: z.nativeEnum(SportType).optional().describe('Only this sport'),
         limit: z.number().int().min(1).max(300).default(150),
       },
@@ -398,7 +642,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Workout library',
       description:
-        "The user's saved session templates, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
+        "The user's saved session templates, and those of the clubs they coach in, with their structured workouts: reuse them when planning, by passing their workoutSteps to plan_sessions.",
       inputSchema: {
         search: z.string().max(100).optional().describe('Part of the name'),
       },
@@ -407,15 +651,25 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
     },
     ({ search }) =>
       run(templatesOutput, async () => {
+        // Club libraries are for their staff only (template-library.ts)
+        const clubIds = (ctx.user.clubMemberships ?? [])
+          .filter((member) => isClubStaff(member.role))
+          .map((member) => member.clubId);
         const templates = await prisma.eventTemplate.findMany({
           where: {
-            userId: ctx.user.userId,
-            clubId: null,
+            OR: [
+              libraryWhere(ctx.user.userId, null),
+              ...(clubIds.length ? [{ clubId: { in: clubIds } }] : []),
+            ],
             ...(search && {
               event: { name: { contains: search, mode: 'insensitive' } },
             }),
           },
-          include: { event: { include: CALENDAR_INCLUDE }, folder: true },
+          include: {
+            event: { include: CALENDAR_INCLUDE },
+            folder: true,
+            club: { select: { name: true } },
+          },
           orderBy: { event: { name: 'asc' } },
           take: 100,
         });
@@ -429,6 +683,7 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
               ...toCalendarItem(template.event, 'UTC', '', zoneNames),
               templateId: template.eventTemplateId,
               ...(template.folder && { folder: template.folder.name }),
+              ...(template.club && { club: template.club.name }),
               ...(workoutSteps && { workoutSteps }),
             };
           }),

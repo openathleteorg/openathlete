@@ -26,6 +26,7 @@ import {
   Pencil,
   Repeat,
   Trash2,
+  Type,
   Zap,
 } from 'lucide-react';
 import {
@@ -46,11 +47,22 @@ import {
 
 import type { BuilderAction, BuilderStep } from './builder-state';
 import { issueMessage } from './issue-message';
-import { lineOf, parseLength, parseLine, parseTargets } from './line-parse';
-import { type TargetLabel, describeTarget } from './step-format';
+import {
+  keepHiddenTargets,
+  lineOf,
+  parseLength,
+  parseLine,
+  parseTargets,
+} from './line-parse';
+import {
+  type TargetLabel,
+  describeTarget,
+  describeTargets,
+} from './step-format';
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
+import { ZoneTypeSwitch } from './zone-type-switch';
 
 const EDITABLE_TYPES = [
   WORKOUT_STEP_TYPE.WARMUP,
@@ -82,9 +94,14 @@ function lengthPresets(env: BuilderEnv): string[] {
     '1h',
   ];
   const distance =
-    env.sport === 'SWIMMING'
-      ? ['25m', '50m', '100m', '200m', '400m']
-      : ['200m', '400m', '1km', '2km', '5km'];
+    // Tracks are metric everywhere: imperial runners still run 400 m reps
+    env.unitSystem === 'IMPERIAL'
+      ? env.sport === 'SWIMMING'
+        ? ['25yd', '50yd', '100yd', '200yd', '500yd']
+        : ['200m', '400m', '800m', '1mi', '2mi', '5mi']
+      : env.sport === 'SWIMMING'
+        ? ['25m', '50m', '100m', '200m', '400m']
+        : ['200m', '400m', '1km', '2km', '5km'];
   return [...time, ...distance, 'lap'];
 }
 
@@ -135,7 +152,8 @@ function LengthEditor({
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const parsed = text.trim() ? parseLength(text, env) : null;
-  const label = formatStepLength(step) ?? m.builder_length_open();
+  const label =
+    formatStepLength(step, env.unitSystem) ?? m.builder_length_open();
 
   const apply = (value: string) => {
     const length = parseLength(value, env);
@@ -174,9 +192,11 @@ function LengthEditor({
         <p className="mt-1.5 h-4 text-xs text-muted-foreground">
           {text.trim()
             ? parsed
-              ? `→ ${formatStepLength(parsed) ?? ''}`
+              ? `→ ${formatStepLength(parsed, env.unitSystem) ?? ''}`
               : m.builder_not_understood()
-            : m.builder_length_hint()}
+            : m.builder_length_hint({
+                distance: env.unitSystem === 'IMPERIAL' ? '1mi' : '2km',
+              })}
         </p>
         <div className="mt-2 flex flex-wrap gap-1">
           {lengthPresets(env).map((preset) => (
@@ -248,6 +268,7 @@ function TargetEditor({
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-3" align="start">
+        <ZoneTypeSwitch env={env} className="mb-2" />
         {zones.length > 0 && (
           <div className="mb-3 grid grid-cols-5 gap-1">
             {zones.map((zone) => (
@@ -285,24 +306,11 @@ function TargetEditor({
         <p className="mt-1.5 min-h-4 text-xs text-muted-foreground">
           {text.trim()
             ? parsed
-              ? parsed
-                  .map((target) =>
-                    describeTarget(
-                      target,
-                      env.sport,
-                      env.zonesByType,
-                      env.metrics,
-                    ),
-                  )
-                  .filter(Boolean)
-                  .map((label) =>
-                    [label!.primary, label!.secondary]
-                      .filter(Boolean)
-                      .join(' · '),
-                  )
-                  .join(' + ') || m.builder_target_none()
+              ? describeTargets(parsed, env) || m.builder_target_none()
               : m.builder_not_understood()
-            : m.builder_target_hint()}
+            : m.builder_target_hint({
+                pace: env.unitSystem === 'IMPERIAL' ? '7:15/mi' : '4:30/km',
+              })}
         </p>
         {(step.targets?.length ?? 0) > 0 && (
           <Button
@@ -345,7 +353,7 @@ function LineEditor({
 
   const commit = () => {
     if (errors.length || steps.length === 0) return;
-    const [first, ...rest] = steps;
+    const [first, ...rest] = keepHiddenTargets([step], steps, env);
     // "400m Z5 r1'" makes two steps: the first replaces this one
     dispatch({
       type: 'update',
@@ -398,6 +406,9 @@ interface StepRowProps {
   handleProps?: HTMLAttributes<HTMLButtonElement>;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
+  /** The step panel is open under the row */
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
 }
 
 export function StepRow({
@@ -409,10 +420,18 @@ export function StepRow({
   handleProps,
   editing,
   onEditingChange,
+  expanded,
+  onExpandedChange,
 }: StepRowProps) {
   const labels = (step.targets ?? [])
     .map((target) =>
-      describeTarget(target, env.sport, env.zonesByType, env.metrics),
+      describeTarget(
+        target,
+        env.sport,
+        env.zonesByType,
+        env.metrics,
+        env.unitSystem,
+      ),
     )
     .filter((label): label is TargetLabel => label !== null);
   const zoneColor = labels.find((label) => label.color)?.color;
@@ -427,11 +446,12 @@ export function StepRow({
         selected
           ? 'border-ring ring-2 ring-ring/30'
           : 'hover:border-foreground/20',
+        expanded && 'rounded-b-none',
       )}
       data-step-row={step.uid}
       data-selected={selected || undefined}
       onClick={() => dispatch({ type: 'select', uid: step.uid })}
-      onDoubleClick={() => onEditingChange(true)}
+      onDoubleClick={() => !editing && onExpandedChange(!expanded)}
     >
       <button
         type="button"
@@ -513,14 +533,17 @@ export function StepRow({
         >
           <Button
             type="button"
-            variant="ghost"
+            variant={expanded ? 'secondary' : 'ghost'}
             size="icon"
-            className="hidden size-8 sm:inline-flex"
-            aria-label={m.builder_edit_line()}
+            className="size-8"
+            aria-label={m.builder_edit_step()}
+            aria-expanded={expanded}
             onClick={(event) => {
               event.stopPropagation();
-              onEditingChange(true);
+              dispatch({ type: 'select', uid: step.uid });
+              onExpandedChange(!expanded);
             }}
+            data-step-edit
           >
             <Pencil />
           </Button>
@@ -551,8 +574,11 @@ export function StepRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => onExpandedChange(true)}>
+                <Pencil /> {m.builder_edit_step()}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => onEditingChange(true)}>
-                <Pencil /> {m.builder_edit_line()}
+                <Type /> {m.builder_edit_line()}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => dispatch({ type: 'duplicate', uid: step.uid })}

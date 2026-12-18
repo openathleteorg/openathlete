@@ -5,13 +5,21 @@ import {
   useDeleteEventSeriesMutation,
 } from '@/api/event';
 import { SparklesIcon } from '@/components/ui/sparkles-icon';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core/sport-type.label-map';
 import { cn } from '@/utils/shadcn';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
@@ -19,6 +27,7 @@ import { AiTask } from '@openathlete/shared';
 import type {
   CreateEventDto,
   CreateWorkoutStepDto,
+  Event,
   SPORT_TYPE,
   UpdateEventDto,
 } from '@openathlete/shared';
@@ -30,7 +39,7 @@ import {
   type SeriesScope,
   SeriesScopeDialog,
 } from '../calendar/series-scope-dialog';
-import { isPlannedEvent } from '../calendar/utils/compliance';
+import { isPlannedEvent, isSessionDone } from '../calendar/utils/compliance';
 import { restoreDeleted } from '../calendar/utils/restore-deleted';
 import { undoable } from '../calendar/utils/undo';
 import { ConfirmAction } from '../confirm-action/confirm-action';
@@ -63,22 +72,32 @@ import {
 import { getFormDefaultValues } from './utils/form-default-values';
 import { plannedEndDate } from './utils/planned-duration';
 
-type P =
-  | {
-      open: boolean;
-      onClose: () => void;
-      date?: Date;
-      type?: DialogEventType;
-      prefilledData?: DialogCreateEventDto;
-    }
-  | {
-      open: boolean;
-      onClose: () => void;
-      event?: DialogEvent;
-      isTemplate?: boolean;
-      /** After the event is deleted from the dialog */
-      onDeleted?: () => void;
-    };
+/** Shared by both modes: what a caller outside the calendar sets */
+type Common = {
+  open: boolean;
+  onClose: () => void;
+  /** Above the fields: where a race comes from, whose calendar... */
+  banner?: ReactNode;
+  /** After the API saved the event, created or updated */
+  onSaved?: (event: Event) => void;
+};
+
+type P = Common &
+  (
+    | {
+        date?: Date;
+        type?: DialogEventType;
+        prefilledData?: DialogCreateEventDto;
+        /** Whose calendar; the calendar's own by default */
+        athleteId?: number;
+      }
+    | {
+        event?: DialogEvent;
+        isTemplate?: boolean;
+        /** After the event is deleted from the dialog */
+        onDeleted?: () => void;
+      }
+  );
 
 /** Whole sentences: "Edit" + "a" + type reads wrong in every language */
 const EDIT_TITLES: Record<DialogEventType, () => string> = {
@@ -94,8 +113,17 @@ const PLAN_TITLES: Record<DialogEventType, () => string> = {
   [EVENT_TYPE.ACTIVITY]: () => m.event_dialog_plan_activity(),
 };
 
-export function CreateEventDialog({ open, onClose, ...rest }: P) {
-  const { athleteId, events: calendarEvents } = useCalendarContext();
+export function CreateEventDialog({
+  open,
+  onClose,
+  banner,
+  onSaved,
+  ...rest
+}: P) {
+  const calendar = useCalendarContext();
+  const calendarEvents = calendar.events;
+  const athleteId =
+    ('athleteId' in rest && rest.athleteId) || calendar.athleteId;
   const edit = 'event' in rest;
   const create = 'type' in rest && 'date' in rest;
 
@@ -147,7 +175,8 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
   const isTemplate = edit && 'isTemplate' in rest && !!rest.isTemplate;
   // Zone targets are ids of the session athlete's zones: the event's when
   // editing, the calendar's when creating. A template has no athlete: the
-  // signed-in user's zones (remapped when it is applied to an athlete).
+  // signed-in user's zones, matched by type and name for each athlete it is
+  // used for.
   const workoutAthleteId = isTemplate
     ? null
     : edit && 'event' in rest && rest.event
@@ -201,6 +230,7 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
     workoutSteps,
     onClose,
     chooseSeriesScope,
+    onSaved,
   );
 
   // The session ends its planned duration after it starts, however set
@@ -241,7 +271,7 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
           other.startDate >= deletedEvent.startDate &&
           (other.eventId === deletedEvent.eventId ||
             !isPlannedEvent(other) ||
-            !other.relatedActivity),
+            !isSessionDone(other)),
       );
       undoable(m.calendar_items_deleted({ count: deleted }), () =>
         restoreDeleted(queryClient, occurrences),
@@ -250,6 +280,10 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
     onError: () => toast.error(m.failed_to_delete_event()),
   });
   const isSeriesEvent = edit && 'event' in rest && !!rest.event?.seriesId;
+  // A plan can be repeated when created, and later too, as long as it is
+  // not in a series yet: a session dropped from the library starts single
+  const canRepeat =
+    !isTemplate && type !== EVENT_TYPE.ACTIVITY && (create || !isSeriesEvent);
   const deleteEvent = async () => {
     if (!('event' in rest) || !rest.event) return;
     const { eventId } = rest.event;
@@ -408,6 +442,7 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
     }
   };
 
+  const units = useUnits();
   // Until the coach names it, the session takes the name of its content
   const nameSuggestion = useMemo(
     () =>
@@ -416,9 +451,10 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
             workoutSteps,
             sportTypeLabelMap[sportValue],
             calculatedDuration,
+            units.unitSystem,
           )
         : '',
-    [workoutSteps, sportValue, calculatedDuration],
+    [workoutSteps, sportValue, calculatedDuration, units.unitSystem],
   );
   const lastSuggestion = useRef('');
   useEffect(() => {
@@ -548,9 +584,7 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
                 onFollowWorkout={followWorkout}
                 hasGoals={hasGoals}
               />
-              {create && !isTemplate && (
-                <RepeatFields startDate={startDateValue} />
-              )}
+              {canRepeat && <RepeatFields startDate={startDateValue} />}
               <div className="md:mt-auto">{actions}</div>
             </aside>
           </FormProvider>
@@ -572,6 +606,7 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
             onSubmit={onSubmit(handleSubmit)}
             className="space-y-4 md:space-y-6 pt-3"
           >
+            {banner}
             <EventFormFields
               type={type}
               logging={create && type === EVENT_TYPE.ACTIVITY}
@@ -592,9 +627,7 @@ export function CreateEventDialog({ open, onClose, ...rest }: P) {
               setValue={setValue}
               isTemplate={isTemplate}
             />
-            {create && !isTemplate && type !== EVENT_TYPE.ACTIVITY && (
-              <RepeatFields startDate={startDateValue} />
-            )}
+            {canRepeat && <RepeatFields startDate={startDateValue} />}
             {actions}
           </FormProvider>
         </DialogContent>

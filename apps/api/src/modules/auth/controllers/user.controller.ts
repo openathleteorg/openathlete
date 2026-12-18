@@ -8,12 +8,14 @@ import {
   Delete,
   Get,
   HttpCode,
+  Inject,
   Patch,
   Post,
   Put,
   Query,
   Res,
   UseGuards,
+  forwardRef,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import {
@@ -31,16 +33,22 @@ import {
   ACQUISITION_SOURCES,
   CompleteOnboardingDto,
   CreateAccountDto,
+  Feature,
   PasswordResetDto,
   PasswordResetRequestDto,
+  ReferralCodeDto,
   SignupAttribution,
   UpdateAccountDto,
+  UpdatePushTokenDto,
+  autoAlertsChanged,
   completeOnboardingDtoSchema,
   createAccountDtoSchema,
   passwordResetRequestSchema,
   passwordResetSchema,
+  readCoachDashboardSettings,
   signupAttributionSchema,
   updateAccountDtoSchema,
+  updatePushTokenDtoSchema,
 } from '@openathlete/shared';
 import {
   AnalyticsConsentDto,
@@ -50,6 +58,8 @@ import {
 import { Language } from 'src/common/constants/languages.constant';
 import { RATE_LIMITS } from 'src/common/security/rate-limits';
 
+import { PrismaService } from '../../prisma/services/prisma.service';
+import { FeatureAccessService } from '../../subscription/services/feature-access.service';
 import { JwtUser } from '../decorators';
 import { AuthUser } from '../decorators/user.decorator';
 import { UserTypeGuard } from '../guards';
@@ -62,6 +72,9 @@ export class UserController {
   constructor(
     private userService: UserService,
     private readonly accountExportService: AccountExportService,
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => FeatureAccessService))
+    private readonly features: FeatureAccessService,
   ) {}
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
@@ -97,6 +110,21 @@ export class UserController {
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
+  @Get('me/referral-code')
+  @ApiOperation({
+    summary: 'Code of the user’s link to invite training partners',
+    description:
+      'Opaque code, created on first request, that the partner invitation link carries to the signup of whoever follows it.',
+  })
+  @ApiResponse({ status: 200, description: '{ code }' })
+  async getReferralCode(@JwtUser() user: AuthUser): Promise<ReferralCodeDto> {
+    return {
+      code: await this.userService.getOrCreateReferralCode(user.userId),
+    };
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
   @Throttle(RATE_LIMITS.dataExport)
   @Get('me/export')
   @ApiOperation({
@@ -127,7 +155,7 @@ export class UserController {
   @ApiOperation({
     summary: 'Create a new user account',
     description:
-      'Registers a new user account with email and password. Automatically creates an athlete profile with default 5-zone heart rate training zones (Recovery, Endurance, Tempo, Threshold, VO2 Max) for all sports. If invitation tokens are provided, they will be consumed to link the new account to existing coach/athlete relationships. Sends a welcome email to the new user and a signup notification to the admin.',
+      'Registers a new user account with email and password. Automatically creates an athlete profile with default 5-zone heart rate training zones (Recovery, Endurance, Tempo, Threshold, VO2 Max) for all sports. If invitation tokens are provided, they will be consumed to link the new account to existing coach/athlete relationships. Sends a signup notification to the admin; the welcome email follows the onboarding.',
   })
   @ApiBody({
     description: 'Account creation data',
@@ -311,11 +339,44 @@ export class UserController {
     status: 401,
     description: 'Unauthorized - invalid or missing authentication token',
   })
-  updateAccount(
+  async updateAccount(
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(updateAccountDtoSchema)) body: UpdateAccountDto,
   ) {
+    if (body.coachDashboard) await this.assertMayChangeColumns(user, body);
+    // An accent colour is a Supporter perk; going back to the default is not
+    if (body.accentTheme) {
+      await this.features.assert(user.userId, Feature.THEMES);
+    }
     return this.userService.updateAccount(user, body);
+  }
+
+  /**
+   * Choosing the dashboard columns is a coach tool. The columns already
+   * chosen stay; only a change needs the tool.
+   */
+  private async assertMayChangeColumns(
+    user: AuthUser,
+    body: UpdateAccountDto,
+  ): Promise<void> {
+    const stored = await this.prisma.user.findUnique({
+      where: { userId: user.userId },
+      select: { coachDashboard: true },
+    });
+    const saved = readCoachDashboardSettings(stored?.coachDashboard);
+    const before = new Set(saved.columns);
+    const after = new Set(body.coachDashboard?.columns ?? []);
+    const same =
+      before.size === after.size &&
+      [...after].every((column) => before.has(column));
+    if (!same) {
+      await this.features.assertAsCoach(user.userId, Feature.COACH_COLUMNS);
+    }
+    // Muting the pushes stays free; choosing what alerts is the coach tool
+    const next = readCoachDashboardSettings(body.coachDashboard).autoAlerts;
+    if (autoAlertsChanged(saved.autoAlerts, next)) {
+      await this.features.assertAsCoach(user.userId, Feature.COACH_AUTO_ALERTS);
+    }
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
@@ -395,7 +456,7 @@ export class UserController {
   @ApiOperation({
     summary: 'Update user preferred language',
     description:
-      "Updates the authenticated user's preferred language for the application interface. Supported languages are French (FR), English (EN), Italian (IT), Spanish (ES), Brazilian Portuguese (PT_BR), and German (DE).",
+      "Updates the authenticated user's preferred language for the application interface. Supported languages are French (FR), English (EN), Italian (IT), Spanish (ES), Brazilian Portuguese (PT_BR), German (DE), Polish (PL), and Dutch (NL).",
   })
   @ApiBody({
     description: 'Language preference',
@@ -686,8 +747,8 @@ export class UserController {
   })
   updatePushToken(
     @JwtUser() user: AuthUser,
-    @Body(new ZodValidationPipe(z.object({ pushToken: z.string().min(1) })))
-    body: { pushToken: string },
+    @Body(new ZodValidationPipe(updatePushTokenDtoSchema))
+    body: UpdatePushTokenDto,
   ) {
     return this.userService.updatePushToken(user, body.pushToken);
   }

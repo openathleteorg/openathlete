@@ -38,6 +38,7 @@ import {
   HardDrive,
   History,
   KeyRound,
+  Minus,
   Plane,
   Server,
   ShieldCheck,
@@ -89,7 +90,7 @@ const LIBRARY = [
       },
       {
         text: m.aig_lib_p4,
-        tools: ['update_training_zone', 'get_calendar', 'update_session'],
+        tools: ['log_metrics', 'get_calendar', 'update_session'],
       },
     ],
   },
@@ -143,6 +144,7 @@ function quote(locale: SupportedLocale, text: string): string {
   if (locale === 'fr') return `«\u00a0${text}\u00a0»`;
   if (locale === 'es' || locale === 'it') return `«${text}»`;
   if (locale === 'de') return `„${text}“`;
+  if (locale === 'pl') return `„${text}”`;
   return `“${text}”`;
 }
 
@@ -767,7 +769,12 @@ export function AiGuidePage({ locale, brand }: Props) {
                     </tr>
                     <tr>
                       <td className="px-5 py-4">{m.aig_sup_row_athletes()}</td>
-                      <td className="px-5 py-4 text-white/70">5</td>
+                      <td className="px-5 py-4 text-white/70">
+                        <Minus
+                          className="size-5 text-white/35"
+                          aria-label={m.pricing_page_cell_no()}
+                        />
+                      </td>
                       <td className="px-5 py-4 text-white/70">
                         {m.aig_sup_unlimited()}
                       </td>

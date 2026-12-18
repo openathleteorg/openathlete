@@ -89,13 +89,33 @@ test('a coach gets a join link to share during the onboarding', async ({
   await page.getByRole('button', { name: /^Coach athletes/ }).click();
   await page.getByRole('button', { name: '6 to 20' }).click();
 
+  // A team: their tool and how they begin come before the invitation
+  await page.getByRole('button', { name: 'TrainingPeaks' }).click();
+  await expect(
+    page.getByText('Your athletes keep their whole history and pay nothing.', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: /^Try it first with 2 or 3 athletes/ })
+    .click();
+
   await expect(
     page.getByRole('heading', { name: 'Invite your athletes' }),
   ).toBeVisible();
   await expect(page.getByText(/\/join\//)).toBeVisible();
+  // A team: the whole list is pasted at once, as a spreadsheet gives it
+  const stamp = Date.now();
+  await page
+    .getByLabel('Email addresses')
+    .fill(`Ana;ana-${stamp}@example.com\nBen;ben-${stamp}@example.com`);
+  await expect(page.getByText('Addresses to invite: 2')).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await page.getByRole('button', { name: 'Skip' }).click();
+  // The source is required; an AI assistant asks which one
+  await expect(page.getByRole('button', { name: 'Skip' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'ChatGPT or another AI' }).click();
+  await page.getByRole('button', { name: 'Claude' }).click();
   await expect(
     page.getByRole('heading', { name: 'Your coach space is ready' }),
   ).toBeVisible();
@@ -106,5 +126,56 @@ test('a coach gets a join link to share during the onboarding', async ({
   expect(await me.json()).toMatchObject({
     onboardingCompleted: true,
     coachTeamSize: 'FROM_6_TO_20',
+    acquisitionSource: 'AI_ASSISTANT',
   });
+  const invitations = await request.get(
+    `${API_URL}/athlete/invitations/athletes/sent`,
+    { headers: apiHeaders(undefined, user.accessToken) },
+  );
+  expect(await invitations.json()).toHaveLength(2);
+
+  // The invitations just left: the next ones come second, and an instance
+  // that sells nothing says nothing of a plan
+  await expect(
+    page.getByRole('link', { name: 'Invite more athletes' }),
+  ).toBeVisible();
+  await expect(page.locator('[data-onboarding-coach-plan]')).toHaveCount(0);
+
+  // The coach space opens on a demo athlete, added on its own, beside the
+  // ways to bring the real ones
+  await page
+    .getByRole('link', { name: 'Explore the coach space with a demo athlete' })
+    .click();
+  await expect(page.locator('[data-demo-athlete-notice]')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.locator('[data-coach-pending]')).toContainText(
+    'Invitations without an answer: 2',
+  );
+});
+
+test('a coach with a team opens the import on their tool', async ({
+  page,
+  request,
+}) => {
+  const user = await createNewUser(request);
+  await signIn(page, user);
+
+  await page.goto('/dashboard/onboarding');
+  await page.getByRole('button', { name: /^Coach athletes/ }).click();
+  await page.getByRole('button', { name: 'More than 20' }).click();
+  await page.getByRole('button', { name: 'TrainingPeaks' }).click();
+  await page.getByRole('button', { name: /^Import it myself/ }).click();
+  // The import brings no athlete: the list can be pasted now, or later
+  await expect(page.getByLabel('Email addresses')).toBeVisible();
+  await page.getByRole('button', { name: 'Later' }).click();
+  await page.getByRole('button', { name: 'Reddit' }).click();
+
+  await page.getByRole('button', { name: 'Open the import' }).click();
+  await expect(page).toHaveURL(
+    /\/dashboard\/migration\?.*source=TRAININGPEAKS/,
+  );
+  await expect(
+    page.getByRole('heading', { name: 'Get your export from TrainingPeaks' }),
+  ).toBeVisible();
 });

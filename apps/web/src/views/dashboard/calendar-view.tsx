@@ -3,6 +3,8 @@ import { useGetMyEventsQuery } from '@/api/event';
 import { ActivityFeedbackDialog } from '@/components/activity-feedback/activity-feedback-dialog';
 import { Calendar } from '@/components/calendar/calendar';
 import { AthleteDashboardHeader } from '@/components/dashboard/athlete-dashboard-header';
+import { SupportCampaignBanner } from '@/components/supporter/support-campaign-banner';
+import { SupporterValueCard } from '@/components/supporter/supporter-value-card';
 import { useSpaceContext } from '@/contexts/space';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/utils/shadcn';
@@ -134,6 +136,13 @@ export function CalendarView() {
         isMobile ? 'p-0' : 'p-4 md:p-8',
       )}
     >
+      {/* The calendar is the athlete's home on a large screen */}
+      {space === 'ATHLETE' && !isMobile && (
+        <>
+          <SupportCampaignBanner className="mb-4" />
+          <SupporterValueCard className="mb-4" />
+        </>
+      )}
       {space === 'ATHLETE' && !isMobile && (
         <AthleteDashboardHeader athleteId={athlete?.athleteId} />
       )}

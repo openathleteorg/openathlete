@@ -13,7 +13,8 @@ export type PlannedEvent = TrainingEvent | CompetitionEvent;
  * - `complete`: done within ±20% of the plan (or done, with nothing to compare);
  * - `partial`: done at 50-79% or 121-150% of the plan;
  * - `off`: done, but more than 50% away from the plan;
- * - `missed`: its day is over and no activity is linked;
+ * - `missed`: its day is over, no activity is linked and it was not marked
+ *   done;
  * - `pending`: still to do, today or later.
  */
 export type ComplianceStatus =
@@ -21,6 +22,8 @@ export type ComplianceStatus =
 
 export interface Compliance {
   status: ComplianceStatus;
+  /** Marked done by the athlete, with no activity to show */
+  unrecorded?: true;
   /** Done over planned, on the metric below; absent without a goal */
   ratio?: number;
   metric?: 'duration' | 'distance';
@@ -36,6 +39,16 @@ export const isShownCompliance = (
 
 export const isPlannedEvent = (event: Event): event is PlannedEvent =>
   event.type === EVENT_TYPE.TRAINING || event.type === EVENT_TYPE.COMPETITION;
+
+/** Marked done without a recording, and no activity linked since */
+export const isMarkedDone = (event: Event): event is TrainingEvent =>
+  event.type === EVENT_TYPE.TRAINING &&
+  !event.relatedActivity &&
+  !!event.doneAt;
+
+/** Done: an activity is linked, or the athlete marked it done */
+export const isSessionDone = (event: PlannedEvent) =>
+  !!event.relatedActivity || isMarkedDone(event);
 
 function statusForRatio(ratio: number): ComplianceStatus {
   const gap = Math.abs(ratio - 1);
@@ -53,6 +66,13 @@ export function getCompliance(
   now: Date = new Date(),
 ): Compliance {
   const activity = event.relatedActivity;
+
+  if (isMarkedDone(event)) {
+    return {
+      ...complianceAgainstGoals(event, { movingTime: event.doneDuration }),
+      unrecorded: true,
+    };
+  }
 
   if (!activity) {
     // Missed only once the whole local day is over: an evening run still counts

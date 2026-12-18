@@ -1,0 +1,34 @@
+/**
+ * TSB below which recent load is well above fitness.
+ *
+ * A convention to describe the curve, not a validated limit: TSB alone does
+ * not diagnose overreaching. -20 keeps the former -10 with the corrected time
+ * constants (CTL 42 days, ATL 7 days): on a steady ramp TSB is proportional to
+ * their gap, 35 days against 17.5 before.
+ */
+export const TSB_OVERREACHING_THRESHOLD = -20;
+
+/**
+ * TSB above which recent load is well below fitness. A convention as well,
+ * not a sign of detraining by itself: a taper gets there too.
+ */
+export const TSB_DETRAINING_THRESHOLD = 25;
+
+export type FormZone = 'fatigue' | 'balanced' | 'fresh';
+
+/** The zone of the training status for a form (TSB = CTL - ATL) */
+export function formZone(tsb: number): FormZone {
+  if (tsb < TSB_OVERREACHING_THRESHOLD) return 'fatigue';
+  if (tsb > TSB_DETRAINING_THRESHOLD) return 'fresh';
+  return 'balanced';
+}
+
+/**
+ * The scale pain is stored on: 0 (none) to 1 (severe), as the injury agent
+ * extracts it. People read it out of 10.
+ */
+export const PAIN_SCORE_MAX = 1;
+
+/** A stored pain score (0-1) as people read it, a whole number out of 10 */
+export const painOutOf10 = (painScore: number) =>
+  Math.round(Math.min(Math.max(painScore, 0), PAIN_SCORE_MAX) * 10);

@@ -64,6 +64,7 @@ export const metricCalculationMap: Record<METRIC_TYPE, MetricCalculation> = {
     calculate: (values) =>
       values[METRIC_TYPE.HR_MAX]! - values[METRIC_TYPE.HR_REST]!,
   },
+  [METRIC_TYPE.HR_THRESHOLD]: { canAutoCalculate: false },
   [METRIC_TYPE.RMSSD]: { canAutoCalculate: false },
   [METRIC_TYPE.HRV_LAST_NIGHT_AVG]: { canAutoCalculate: false },
   [METRIC_TYPE.HRV_LAST_NIGHT_5MIN_HIGH]: { canAutoCalculate: false },
@@ -92,6 +93,7 @@ export const metricCalculationMap: Record<METRIC_TYPE, MetricCalculation> = {
   [METRIC_TYPE.SKIN_TEMP_DEVIATION]: { canAutoCalculate: false },
 
   [METRIC_TYPE.VMA]: { canAutoCalculate: false },
+  [METRIC_TYPE.PACE_THRESHOLD]: { canAutoCalculate: false },
   [METRIC_TYPE.CRITICAL_POWER_RUNNING]: { canAutoCalculate: false },
   [METRIC_TYPE.CRITICAL_POWER_CYCLING]: { canAutoCalculate: false },
   [METRIC_TYPE.VO2MAX]: { canAutoCalculate: false },

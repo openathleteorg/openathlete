@@ -7,13 +7,16 @@ import { ZodValidationPipe } from 'nestjs-zod';
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
+  HttpCode,
   NotFoundException,
   Optional,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   ServiceUnavailableException,
@@ -41,17 +44,27 @@ import {
   ApiEnvSchemaType,
   AppleAccountTokenDto,
   AppleTransactionDto,
+  BillingInterval,
   CreateCheckoutSessionDto,
   CurrentSubscriptionDto,
+  EmailLanguage,
   FeatureName,
   InvoiceDto,
+  ONCE_PAYMENT_MONTHS,
   Offer,
   SUPPORTER_GOAL,
+  SUPPORTER_WALL_NAME_MAX_LENGTH,
+  SupporterBadgesDto,
   SupporterCountDto,
+  UpdateSupporterBadgeDto,
+  UpdateSupporterWallDto,
   appleTransactionDtoSchema,
   createCheckoutSessionDtoSchema,
   featuredPrice,
   isTierPrice,
+  supporterBadgesQuerySchema,
+  updateSupporterBadgeDtoSchema,
+  updateSupporterWallDtoSchema,
 } from '@openathlete/shared';
 
 import { SendEmailEvent } from 'src/events';
@@ -65,10 +78,22 @@ import { JwtUser } from '../../auth/decorators/user.decorator';
 import { AuthUser } from '../../auth/decorators/user.decorator';
 import { UserTypeGuard } from '../../auth/guards/user-type.guard';
 import { AppleStoreService } from '../apple/apple-store.service';
+import { GooglePlayService } from '../google/google-play.service';
+import { coachPlanChargedFrom } from '../services/coach-trial-checkout';
 import { FeatureAccessService } from '../services/feature-access.service';
+import { oncePaymentLapsed, oncePeriodEnd } from '../services/once-payment';
 import { StripeService } from '../services/stripe.service';
-import { SubscriptionService } from '../services/subscription.service';
-import { billingEventProperties } from '../subscription-events';
+import {
+  OFFER_OF_PLAN,
+  PLAN_OF_OFFER,
+  SubscriptionService,
+} from '../services/subscription.service';
+import { SupportCampaignService } from '../services/support-campaign.service';
+import { TransparencyService } from '../services/transparency.service';
+import {
+  billingEventProperties,
+  coachTrialConverted,
+} from '../subscription-events';
 
 @ApiTags('Subscription')
 @Controller('subscription')
@@ -83,6 +108,9 @@ export class SubscriptionController {
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly transparencyService: TransparencyService,
+    private readonly supportCampaign: SupportCampaignService,
+    private readonly googlePlayService: GooglePlayService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -132,6 +160,11 @@ export class SubscriptionController {
           type: 'boolean',
           description: 'Whether the subscription gives its benefits now',
         },
+        supporterPerks: {
+          type: 'boolean',
+          description:
+            'Whether the user has the Supporter perks now, whatever gives them',
+        },
         isFounder: {
           type: 'boolean',
           description:
@@ -150,15 +183,30 @@ export class SubscriptionController {
         },
         provider: {
           type: 'string',
-          enum: ['stripe', 'apple'],
+          enum: ['stripe', 'apple', 'google'],
           nullable: true,
           description:
-            'Store billing the subscription: Stripe (web) or the App Store (iOS app)',
+            'Store billing the subscription: Stripe (web), the App Store (iOS app) or Google Play (Android app)',
+        },
+        playStoreEnabled: {
+          type: 'boolean',
+          description:
+            'Whether the Android app can sell subscriptions (GOOGLE_PLAY_PACKAGE_NAME and GOOGLE_PLAY_SERVICE_ACCOUNT_JSON are set)',
         },
         appStoreEnabled: {
           type: 'boolean',
           description:
             'Whether the iOS app can sell subscriptions (APPLE_IAP_APP_ID is set)',
+        },
+        showOnSupporterWall: {
+          type: 'boolean',
+          description:
+            'Whether the user agreed to appear on the Supporter wall of the website',
+        },
+        wallName: {
+          type: 'string',
+          nullable: true,
+          description: 'Name shown on the wall instead of the first name',
         },
         status: {
           type: 'string',
@@ -208,6 +256,9 @@ export class SubscriptionController {
         'billingEnabled',
         'provider',
         'appStoreEnabled',
+        'playStoreEnabled',
+        'showOnSupporterWall',
+        'wallName',
       ],
     },
   })
@@ -228,10 +279,15 @@ export class SubscriptionController {
     subscription: Subscription,
     userId: number,
   ): Promise<CurrentSubscriptionDto> {
+    // A one-time payment is over with its months, even before the job
+    // that settles its status has passed
+    const status = oncePaymentLapsed(subscription, new Date())
+      ? SubscriptionStatus.canceled
+      : subscription.status;
     return {
       subscriptionId: subscription.subscriptionId,
       plan: subscription.plan as CurrentSubscriptionDto['plan'],
-      status: subscription.status as CurrentSubscriptionDto['status'],
+      status: status as CurrentSubscriptionDto['status'],
       currentPeriodStart: subscription.currentPeriodStart,
       currentPeriodEnd: subscription.currentPeriodEnd,
       trialEnd: subscription.trialEnd,
@@ -241,11 +297,33 @@ export class SubscriptionController {
       amountCents: subscription.amountCents,
       currency: subscription.currency,
       entitled: this.subscriptionService.isEntitled(subscription),
+      supporterPerks:
+        this.subscriptionService.entitlements(subscription).supporterPerks,
       isFounder: subscription.isFounder,
       provider: subscription.provider as CurrentSubscriptionDto['provider'],
+      stripeBilling: subscription.stripeCustomerId !== null,
+      discount:
+        subscription.discountAmountCents !== null &&
+        (subscription.discountEndsAt === null ||
+          subscription.discountEndsAt > new Date())
+          ? {
+              amountCents: subscription.discountAmountCents,
+              endsAt: subscription.discountEndsAt,
+            }
+          : null,
       maxAthletes: await this.subscriptionService.getMaxAthletesForUser(userId),
+      coaching: await this.subscriptionService.coachingOf(subscription),
       billingEnabled: this.stripeService.billingEnabled,
       appStoreEnabled: this.appleStoreService.enabled,
+      playStoreEnabled: this.googlePlayService.enabled,
+      termsAtCheckout: this.stripeService.termsAtCheckout,
+      oncePaymentAvailable: this.stripeService.sellsOncePayment,
+      showOnSupporterWall: subscription.showOnSupporterWall,
+      wallName: subscription.wallName,
+      showSupporterBadge: subscription.showSupporterBadge,
+      features: await this.featureAccessService.accessMap(userId),
+      supportCampaign: await this.supportCampaign.stateFor(userId),
+      supporterValueCard: await this.supportCampaign.valueCardFor(userId),
     };
   }
 
@@ -281,6 +359,83 @@ export class SubscriptionController {
     };
   }
 
+  @Patch('wall')
+  @ApiOperation({
+    summary: 'Appear on the Supporter wall',
+    description:
+      "Shows or hides the user on the Supporter wall of the website's transparency page, under a chosen name or their first name. Only running Supporter subscriptions appear there; the choice is kept if the subscription ends.",
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        show: { type: 'boolean' },
+        name: {
+          type: 'string',
+          nullable: true,
+          maxLength: SUPPORTER_WALL_NAME_MAX_LENGTH,
+          description:
+            'Name shown instead of the first name; empty: the first name',
+        },
+      },
+      required: ['show'],
+    },
+  })
+  @ApiResponse({ status: 200, description: 'The updated subscription' })
+  async updateSupporterWall(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(updateSupporterWallDtoSchema))
+    body: UpdateSupporterWallDto,
+  ): Promise<CurrentSubscriptionDto> {
+    const subscription = await this.subscriptionService.updateSupporterWall(
+      user.userId,
+      body,
+    );
+    this.transparencyService.invalidate();
+    return this.toCurrentSubscriptionDto(subscription, user.userId);
+  }
+
+  @Patch('badge')
+  @ApiOperation({
+    summary: 'Show or hide the Supporter badge',
+    description:
+      'The badge coaches, athletes, club members and conversation partners see next to the user. On by default; shown only while a Supporter subscription runs.',
+  })
+  @ApiResponse({ status: 200, description: 'The updated subscription' })
+  async updateSupporterBadge(
+    @JwtUser() user: AuthUser,
+    @Body(new ZodValidationPipe(updateSupporterBadgeDtoSchema))
+    body: UpdateSupporterBadgeDto,
+  ): Promise<CurrentSubscriptionDto> {
+    const subscription = await this.subscriptionService.updateSupporterBadge(
+      user.userId,
+      body.show,
+    );
+    return this.toCurrentSubscriptionDto(subscription, user.userId);
+  }
+
+  @Get('badges')
+  @ApiOperation({
+    summary: 'Who shows the Supporter badge',
+    description:
+      'Among the given users (comma-separated ids), those the requester sees in the app (coaches, athletes, club mates, conversation partners) who are running Supporters with the badge on. Always empty without billing.',
+  })
+  @ApiResponse({ status: 200, description: '{ userIds }' })
+  async getSupporterBadges(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(supporterBadgesQuerySchema))
+    query: { userIds: number[] },
+  ): Promise<SupporterBadgesDto> {
+    // Self-hosted instances never mention Supporter
+    if (!this.stripeService.billingEnabled) return { userIds: [] };
+    return {
+      userIds: await this.subscriptionService.supporterBadges(
+        user.userId,
+        query.userIds,
+      ),
+    };
+  }
+
   @Get('apple/account-token')
   @ApiOperation({
     summary: 'Get the App Store account token',
@@ -310,7 +465,17 @@ export class SubscriptionController {
   @ApiBody({
     schema: {
       type: 'object',
-      properties: { signedTransaction: { type: 'string' } },
+      properties: {
+        signedTransaction: { type: 'string' },
+        feature: {
+          type: 'string',
+          description: 'After a purchase: the locked feature that led to it',
+        },
+        source: {
+          type: 'string',
+          description: 'After a purchase: where the offer was shown',
+        },
+      },
       required: ['signedTransaction'],
     },
   })
@@ -366,7 +531,11 @@ export class SubscriptionController {
       this.analytics?.send(
         user.userId,
         'subscription_started',
-        billingEventProperties(subscription),
+        {
+          ...billingEventProperties(subscription),
+          source: dto.source ?? null,
+          feature: dto.feature ?? null,
+        },
         {
           uuid: stableUuid(`apple:${transaction.transactionId}`),
           set: { plan: 'SUPPORTER', store: 'apple' },
@@ -417,11 +586,24 @@ export class SubscriptionController {
     }
   }
 
+  @Post('coach-trial/seen')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'The coach was told their trial started',
+    description:
+      'A trial that started on its own (an athlete joined beyond the free limit, before December 2026) is announced once, at the coach’s next visit.',
+  })
+  @ApiResponse({ status: 204, description: 'Recorded' })
+  async markCoachTrialSeen(@JwtUser() user: AuthUser): Promise<void> {
+    await this.subscriptionService.markCoachTrialSeen(user.userId);
+  }
+
   @Post('checkout')
   @ApiOperation({
-    summary: 'Become a Supporter, or change tier or billing interval',
+    summary:
+      'Subscribe to Supporter, Coach or Coach Pro, or change offer, tier or billing interval',
     description:
-      'Creates a Stripe checkout session for the Supporter subscription at the chosen tier, billed monthly or yearly (no trial). Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who is already a Supporter moves to the tier and interval immediately, with proration, and gets the success URL back.',
+      'Creates a Stripe checkout session for the offer (Supporter when absent): a subscription at the chosen tier, billed monthly or yearly, or for Supporter a one-time payment (interval once). A first Coach or Coach Pro plan asks for the card and charges nothing for 30 days, once per account. Subscribing requires acceptTerms: the terms of sale and an immediate start within the withdrawal period; the accepted version is stored on the Stripe subscription. A user who already subscribes moves to the offer, tier and interval immediately, with proration, and gets the success URL back.',
   })
   @ApiBody({
     description: 'Checkout session creation data',
@@ -430,21 +612,22 @@ export class SubscriptionController {
       properties: {
         interval: {
           type: 'string',
-          enum: ['month', 'year'],
+          enum: ['month', 'year', 'once'],
           example: 'year',
-          description: 'Billing interval of the Supporter subscription',
+          description:
+            'Billing interval of the Supporter subscription, or once: a single payment for 12 months of Supporter, which never renews. Paid again while it runs, it adds 12 months',
         },
         amountCents: {
           type: 'number',
-          example: 8000,
+          example: 5000,
           description:
-            'Price of the Supporter tier for the interval, in cents (500, 800 or 1200 a month; 5000, 8000 or 12000 a year). Defaults to the featured tier.',
+            'Price of the Supporter tier for the interval, in cents (500, 800 or 1200 a month; 5000, 8000 or 12000 a year; 5000 once). Defaults to the lowest tier.',
         },
         acceptTerms: {
           type: 'boolean',
           enum: [true],
           description:
-            'Required to subscribe: accepts the terms of sale and asks for an immediate start',
+            'Accepts the terms of sale and asks for an immediate start. Required to subscribe, unless the Stripe payment page asks for it (termsAtCheckout of the current subscription). With a change of tier or interval, records that the customer confirmed it under the terms in force',
         },
         successUrl: {
           type: 'string',
@@ -459,6 +642,18 @@ export class SubscriptionController {
           example:
             'https://app.openathlete.org/dashboard/settings/subscription?canceled=true',
           description: 'URL to redirect to if checkout is canceled',
+        },
+        feature: {
+          type: 'string',
+          example: 'lab',
+          description:
+            'The locked feature whose paywall led here, for the funnels',
+        },
+        source: {
+          type: 'string',
+          example: 'paywall_dialog',
+          description:
+            'Where the offer was shown, a short code of the app, for the funnels. It is kept in the metadata of the checkout session and reported with the payment.',
         },
       },
       required: ['interval', 'successUrl', 'cancelUrl'],
@@ -492,7 +687,7 @@ export class SubscriptionController {
   @ApiResponse({
     status: 400,
     description:
-      'Bad request - invalid interval, UNKNOWN_TIER, or TERMS_NOT_ACCEPTED when subscribing without accepting the terms of sale',
+      'Bad request - invalid interval, UNKNOWN_TIER, or TERMS_NOT_ACCEPTED when subscribing without accepting the terms of sale while the app asks for them',
   })
   @ApiResponse({
     status: 401,
@@ -502,16 +697,21 @@ export class SubscriptionController {
     status: 404,
     description: 'Not found - user not found',
   })
+  @ApiResponse({
+    status: 409,
+    description:
+      'MANAGED_BY_APP_STORE; ALREADY_SUPPORTER (a one-time payment while a subscription or other Supporter rights run); ONCE_PAYMENT_RUNNING (a subscription while the months of a one-time payment run)',
+  })
   async createCheckoutSession(
     @JwtUser() user: AuthUser,
     @Body(new ZodValidationPipe(createCheckoutSessionDtoSchema))
     dto: CreateCheckoutSessionDto,
   ) {
-    const amountCents =
-      dto.amountCents ?? featuredPrice(Offer.SUPPORTER, dto.interval);
+    const offer = dto.offer ?? Offer.SUPPORTER;
+    const amountCents = dto.amountCents ?? featuredPrice(offer, dto.interval);
     if (
       amountCents === null ||
-      !isTierPrice(Offer.SUPPORTER, dto.interval, amountCents)
+      !isTierPrice(offer, dto.interval, amountCents)
     ) {
       throw new BadRequestException('UNKNOWN_TIER');
     }
@@ -520,21 +720,39 @@ export class SubscriptionController {
       await this.subscriptionService.getCurrentSubscription(user.userId);
     // Supporters through the App Store switch or cancel in iOS settings
     await this.subscriptionService.assertBilledByStripe(user.userId);
+    const once = dto.interval === BillingInterval.ONCE;
+    // A one-time payment adds months to nothing but another one: beside a
+    // subscription or rights granted by hand, it would be paid for nothing
+    if (once && this.subscriptionService.hasOtherSupport(currentSubscription)) {
+      throw new ConflictException('ALREADY_SUPPORTER');
+    }
+    // And a subscription is not taken over months already paid for
     if (
+      !once &&
+      this.subscriptionService.isRunningOncePayment(currentSubscription)
+    ) {
+      throw new ConflictException('ONCE_PAYMENT_RUNNING');
+    }
+    if (
+      !once &&
       currentSubscription?.stripeSubscriptionId &&
       (currentSubscription.status === SubscriptionStatus.active ||
         currentSubscription.status === SubscriptionStatus.trialing)
     ) {
-      const updatedSubscription = await this.stripeService.changeSupporterPrice(
-        currentSubscription.stripeSubscriptionId,
-        dto.interval,
-        amountCents,
-      );
+      const updatedSubscription =
+        await this.stripeService.changeSubscriptionPrice(
+          currentSubscription.stripeSubscriptionId,
+          dto.interval,
+          amountCents,
+          dto.acceptTerms === true,
+          offer,
+        );
       await this.subscriptionService.updateSubscriptionFromWebhook(
         updatedSubscription,
       );
       await this.analytics?.send(user.userId, 'subscription_changed', {
-        offer: Offer.SUPPORTER,
+        offer,
+        previous_offer: OFFER_OF_PLAN[currentSubscription.plan],
         amount_cents: amountCents,
         interval: dto.interval,
         provider: 'stripe',
@@ -542,17 +760,33 @@ export class SubscriptionController {
         previous_amount_cents: currentSubscription.amountCents,
         previous_interval: currentSubscription.billingInterval,
       });
+      // A Supporter who tried Coach and moves to it
+      if (
+        coachTrialConverted({
+          plan: PLAN_OF_OFFER[offer],
+          coachTrialUsedAt: currentSubscription.coachTrialUsedAt,
+        }) &&
+        !coachTrialConverted(currentSubscription)
+      ) {
+        await this.analytics?.send(user.userId, 'coach_trial_converted', {
+          offer,
+          amount_cents: amountCents,
+          interval: dto.interval,
+          provider: 'stripe',
+        });
+      }
       // No checkout needed: back to the app
       return { sessionId: null, url: dto.successUrl };
     }
 
-    if (!dto.acceptTerms) {
+    // Unless the payment page itself asks for the terms
+    if (!dto.acceptTerms && !this.stripeService.termsAtCheckout) {
       throw new BadRequestException('TERMS_NOT_ACCEPTED');
     }
 
     const userRecord = await this.prisma.user.findUnique({
       where: { userId: user.userId },
-      select: { email: true },
+      select: { email: true, language: true },
     });
     if (!userRecord) {
       throw new NotFoundException('User not found');
@@ -569,12 +803,30 @@ export class SubscriptionController {
       amountCents,
       dto.successUrl,
       dto.cancelUrl,
+      { source: dto.source, feature: dto.feature, userId: user.userId },
+      userRecord.language as EmailLanguage,
+      offer,
+      coachPlanChargedFrom(offer, currentSubscription),
+      // A second payment adds its months to the ones still running
+      once
+        ? oncePeriodEnd(
+            new Date(),
+            currentSubscription &&
+              this.subscriptionService.isRunningOncePayment(currentSubscription)
+              ? currentSubscription.currentPeriodEnd
+              : null,
+            ONCE_PAYMENT_MONTHS,
+          )
+        : undefined,
     );
 
     // Sent from here: the redirect to Stripe often cuts off the browser's event
     await this.analytics?.capture(user.userId, 'checkout_started', {
+      offer,
       interval: dto.interval,
       amount_cents: amountCents,
+      feature: dto.feature ?? null,
+      source: dto.source ?? null,
     });
 
     return {

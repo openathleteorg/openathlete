@@ -1,4 +1,5 @@
 import { RecordType } from '@openathlete/database';
+import { SPORT_TYPE } from '@openathlete/shared';
 
 interface PlausibleRecord {
   type: RecordType;
@@ -42,8 +43,44 @@ const HIGHEST_POWER: [number, number][] = [
   [7200, 550],
 ];
 
+/**
+ * The short durations of a ride on a trainer sit lower: one spiking sample
+ * (a glitching trainer, an estimate held for a second) drags up the best
+ * average over those windows, and a track sprinter's 5 s is not ridden on
+ * a virtual course. Every other sport keeps the ceilings above, so that no real
+ * sprint is refused.
+ */
+const HIGHEST_VIRTUAL_POWER: [number, number][] = [
+  [5, 1900],
+  [15, 1700],
+  [30, 1400],
+  [60, 1150],
+  [120, 900],
+  [300, 680],
+];
+
 const HIGHEST_HEART_RATE = 230;
 const RUNNING = new Set(['RUNNING', 'TRAIL_RUNNING']);
+const CYCLING = new Set<string>([
+  SPORT_TYPE.CYCLING,
+  SPORT_TYPE.E_BIKE_RIDE,
+  SPORT_TYPE.E_MOUNTAIN_BIKE_RIDE,
+  SPORT_TYPE.GRAVEL_RIDE,
+  SPORT_TYPE.HANDCYCLE,
+  SPORT_TYPE.MOUNTAIN_BIKE_RIDE,
+  SPORT_TYPE.VIRTUAL_RIDE,
+]);
+
+/**
+ * m/s, about 126 km/h, as an average over a record distance (400 m at the
+ * shortest). The fastest descents of the professional peloton touch 130 km/h
+ * for an instant, never over 400 m. Beyond it, a "segment" is a GPS fix or a
+ * virtual-course jump, where the route's distance leaps without the time
+ * following. Velomobiles are left out: a faired one can hold more downhill.
+ * The whole record is refused, the real effort behind it included: a missing
+ * record is easier to live with than a curve built on a jump.
+ */
+const MAX_CYCLING_SPEED = 35;
 
 const lookup = (table: [number, number][], key: number | null | undefined) =>
   table.find(([at]) => at === key)?.[1];
@@ -55,10 +92,18 @@ export function isPlausibleRecord(
 ): boolean {
   if (type === 'HEARTRATE') return value <= HIGHEST_HEART_RATE;
   if (type === 'POWER') {
-    return value <= (lookup(HIGHEST_POWER, duration) ?? Infinity);
+    const ceiling =
+      (sport === SPORT_TYPE.VIRTUAL_RIDE
+        ? lookup(HIGHEST_VIRTUAL_POWER, duration)
+        : undefined) ?? lookup(HIGHEST_POWER, duration);
+    return value <= (ceiling ?? Infinity);
   }
   if (type === 'SPEED' && RUNNING.has(sport)) {
     return value >= (lookup(FASTEST_RUN, distance) ?? 0);
+  }
+  if (type === 'SPEED' && CYCLING.has(sport)) {
+    if (distance == null || distance <= 0 || value <= 0) return true;
+    return distance / value <= MAX_CYCLING_SPEED;
   }
   return true;
 }

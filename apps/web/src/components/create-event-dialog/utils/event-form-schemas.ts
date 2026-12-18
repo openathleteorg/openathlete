@@ -6,8 +6,12 @@ import {
   type CreateEventDto,
   EVENT_TYPE,
   type Event,
+  MAX_COMPETITION_LINKS,
   type QuestionnaireEvent,
   SPORT_TYPE,
+  competitionDetailsSchema,
+  httpsUrlSchema,
+  trainingObjectivesSchema,
 } from '@openathlete/shared';
 
 /** The events this dialog writes: questionnaires are placed apart */
@@ -44,7 +48,7 @@ export const baseEventFormSchema = z.object({
   name: z.string().min(1, m.required()).max(100),
   description: z.string().optional(),
   saveAsTemplate: z.boolean().optional(),
-  // Only to repeat a new session; not sent with the event
+  // Only to repeat the session once saved; not sent with the event
   repeatEveryWeeks: z.string().optional(),
   repeatUntil: z.string().optional(),
 });
@@ -56,6 +60,7 @@ export const trainingEventFormSchema = baseEventFormSchema.extend({
     required_error: m.required(),
   }),
   description: z.string(),
+  objectives: trainingObjectivesSchema,
   goalDistance: z.number().optional().nullable(),
   goalDuration: z.number().optional().nullable(),
   goalElevationGain: z.number().optional().nullable(),
@@ -74,6 +79,35 @@ export const competitionEventFormSchema = baseEventFormSchema.extend({
   goalElevationGain: z.number().optional().nullable(),
   goalRpe: z.number().optional().nullable(),
   priority: z.nativeEnum(COMPETITION_PRIORITY).optional().nullable(),
+  // The API's rules, with messages the athlete reads
+  links: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1, m.required()).max(80),
+        url: z
+          .string()
+          .trim()
+          .refine(
+            (url) => httpsUrlSchema.safeParse(url).success,
+            m.competition_link_https(),
+          ),
+      }),
+    )
+    .max(MAX_COMPETITION_LINKS)
+    .optional(),
+  locationName: z
+    .string()
+    .max(200)
+    .optional()
+    .nullable()
+    .transform((value) =>
+      value === undefined ? undefined : value?.trim() || null,
+    ),
+  // Kept as received, not edited here
+  latitude: competitionDetailsSchema.shape.latitude,
+  longitude: competitionDetailsSchema.shape.longitude,
+  source: competitionDetailsSchema.shape.source,
+  externalId: competitionDetailsSchema.shape.externalId,
 });
 
 // Note event schema

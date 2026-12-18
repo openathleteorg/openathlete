@@ -83,7 +83,16 @@ describe('SubscriptionService with App Store purchases (PostgreSQL)', () => {
       appleOriginalTransactionId: '2000000000000001',
     });
     expect(await service.hasAIFeaturesAccess(userId)).toBe(true);
+    // Supporter is the athlete's plan: coaching more is what Coach sells,
+    // on the web. A subscription from before those plans keeps its rights
+    expect(await service.getMaxAthletesForUser(userId)).toBe(5);
+    await prisma.subscription.update({
+      where: { userId },
+      data: { legacyCoaching: true },
+    });
     expect(await service.getMaxAthletesForUser(userId)).toBeNull();
+    // ...through its renewals
+    expect((await purchase()).legacyCoaching).toBe(true);
   });
 
   it("refuses a purchase made with another user's account token", async () => {

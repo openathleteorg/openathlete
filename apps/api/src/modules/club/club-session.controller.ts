@@ -69,7 +69,7 @@ export class ClubSessionController {
       "A place, a local time and a group (or all athletes), once or every week, with a template of the club's library as content. Each occurrence becomes a session in its athletes' calendars, four weeks ahead.",
   })
   @ApiResponse({ status: 201, description: 'The session' })
-  create(
+  async create(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubIdParamsSchema)) params: ClubIdParamsDto,
     @Body(new ZodValidationPipe(createClubSessionDtoSchema))
@@ -85,7 +85,7 @@ export class ClubSessionController {
       'Its coming occurrences are made again, and the athletes who had them are told.',
   })
   @ApiResponse({ status: 200, description: 'The session' })
-  update(
+  async update(
     @JwtUser() user: AuthUser,
     @Param(new ZodValidationPipe(clubSessionParamsSchema))
     params: ClubSessionParamsDto,

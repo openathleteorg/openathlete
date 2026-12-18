@@ -1,4 +1,5 @@
 import { SportIcon } from '@/components/sport-icon/sport-icon';
+import { TrainingObjectivePicker } from '@/components/training-objectives';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core/sport-type.label-map';
 import { cn } from '@/utils/shadcn';
@@ -165,6 +166,7 @@ export function TrainingDetails({
   onFollowWorkout,
   hasGoals,
 }: TrainingDetailsProps) {
+  const { control } = useFormContext<EventFormValues>();
   const [goalsOpen, setGoalsOpen] = useState(hasGoals);
   return (
     <div className="space-y-4">
@@ -176,6 +178,16 @@ export function TrainingDetails({
         label={m.composer_description()}
         placeholder={m.composer_description_placeholder()}
         className="h-24"
+      />
+      <Controller
+        name="objectives"
+        control={control}
+        render={({ field }) => (
+          <TrainingObjectivePicker
+            objectives={field.value}
+            onChange={field.onChange}
+          />
+        )}
       />
       <div className="rounded-lg border">
         <button

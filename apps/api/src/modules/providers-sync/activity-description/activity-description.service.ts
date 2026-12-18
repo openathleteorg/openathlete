@@ -1,5 +1,4 @@
 import { isAxiosError } from 'axios';
-import { UnrecoverableError } from 'bullmq';
 
 import { Inject, Injectable, Logger, forwardRef } from '@nestjs/common';
 
@@ -11,6 +10,7 @@ import {
   TrainingLoadCalculationType,
 } from '@openathlete/database';
 
+import { RefusedJobError } from 'src/modules/analytics/job-failure';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
@@ -301,7 +301,7 @@ export class ActivityDescriptionService {
       const status = isAxiosError(error) ? error.response?.status : undefined;
       // Write access revoked, or the activity deleted: a retry can't help
       if (status === 401 || status === 403 || status === 404) {
-        throw new UnrecoverableError(
+        throw new RefusedJobError(
           `Strava refused to update activity ${job.stravaActivityId} (HTTP ${status})`,
         );
       }

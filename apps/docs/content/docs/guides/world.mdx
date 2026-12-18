@@ -1,0 +1,102 @@
+---
+title: Ride in OpenAthlete World
+description: "Ride your sessions on a 3D island with your trainer: what you need, how to connect your sensors, and what to do when something does not work."
+---
+
+OpenAthlete World is an island to ride on your trainer: 20 routes, timed
+climbs and sprints, and the other riders who are on the same route as you.
+It opens today's cycling session in one click, drives your trainer through
+its intervals, and saves the ride in your calendar when you stop.
+
+World is a beta. On openathlete.org, Supporters ride first, then it opens to
+every account; on a self-hosted instance it is available to everyone.
+
+## What you need
+
+| | |
+| --- | --- |
+| A computer | Mac or PC. Phones, tablets and the iOS and Android apps do not show World yet. |
+| Chrome, Edge or Opera | World talks to your sensors with Web Bluetooth, which Safari and Firefox do not have. |
+| A trainer | A smart trainer, or a classic trainer with a power meter on the bike. |
+| Optional | A heart rate strap or armband, a cadence sensor. |
+
+Smart trainers are driven through the Bluetooth FTMS standard, which nearly
+every recent trainer speaks. Tacx trainers that only speak FE-C over
+Bluetooth and Wahoo KICKRs from before FTMS are supported too. A power meter
+alone is enough to ride: the trainer is then not driven, and you shift gears
+yourself.
+
+Your speed always comes from your power, your weight and the slope, never
+from the trainer: two riders at the same power and weight ride at the same
+speed, whatever they ride on.
+
+## Connect your sensors
+
+1. Open **World** from the sidebar, or **Ride in World** from a cycling
+   session of your calendar.
+2. Choose **Manage sensors**, then **Connect** on each kind of sensor. Your
+   browser lists the devices in range: pick yours.
+3. Choose **Enter the world**.
+
+Sensors stay connected between rides while World is open. A sensor that
+drops out during a ride reconnects by itself; the ride goes on meanwhile.
+
+<Callout type="warn">
+  A Bluetooth sensor talks to one app at a time. Close Zwift, the Wahoo or
+  Garmin apps and any other training software on your computer and your
+  phone before connecting.
+</Callout>
+
+## Ride a session, or just ride
+
+- **A planned session**: your trainer holds each target in ERG mode, and
+  every interval stands ahead as a gate on the road. Targets come from the
+  FTP and the zones of your settings.
+- **A free ride**: pick a route, and your trainer follows the slope. The
+  **trainer difficulty** setting scales how much of the slope you feel; it
+  does not change your speed.
+
+Press <kbd>Space</kbd> to pause. When you end the ride, give it a name and
+save it: it becomes an activity in your calendar, linked to the planned
+session when there is one, and counts in your training load and records.
+
+With Strava connected, the summary has a **Send to Strava too** switch. Turn
+it on and each ride you save is also uploaded to your own Strava as a
+virtual ride, a few minutes later; the choice is remembered on that
+computer. If the switch is replaced by a note asking to connect Strava
+again, your connection dates from before OpenAthlete asked for the right to
+upload: disconnect and reconnect Strava in the settings.
+
+A ride in progress is kept on your computer every few seconds. If the
+browser closes or the page breaks, World offers to pick the ride up, or to
+save it as it is, the next time you open it.
+
+## Sparks, levels and leaderboards
+
+Riding earns Sparks: 10 a minute at your FTP, more when you push harder,
+with bonuses for a route ridden in full, a personal record on a climb or a
+sprint, and the week's three challenges. Sparks buy looks for your rider and
+your bike. They cannot be bought, and nothing they buy makes you faster.
+
+Each climb and sprint has its leaderboard. Other riders see your first name
+and the initial of your last name; choose another name in **Settings ›
+Avatar › Name on the road**.
+
+## When something does not work
+
+| What you see | What to do |
+| --- | --- |
+| World is not in the sidebar | You are on a phone or a tablet, or in the mobile app: use a computer. On openathlete.org during the beta, World is open to Supporters first. |
+| "World needs Web Bluetooth" | Use Chrome, Edge or Opera. On Linux, enable Web Bluetooth in `chrome://flags`. |
+| Your trainer is not in the list | Wake it by pedalling, and close every other app that may hold it, on the computer and on your phone. |
+| "This device does not offer the expected Bluetooth service" | You picked the wrong device, or a trainer that only speaks ANT+. |
+| The picture is slow | Lower **Settings › Graphics**, down to **No 3D**: the ride, its numbers and its recording stay the same. |
+| "3D stopped on this device" | The browser lost its graphics context. The ride goes on in the simple view; reload World to get the island back. |
+| The resistance does not change | Check that the trainer card says **ERG ready**, and that no other app is driving the trainer. |
+
+## Self-hosting
+
+World needs nothing more than the rest of OpenAthlete: no extra service, no
+extra environment variable. Riders see each other through the API's
+WebSocket (`/world`), which your reverse proxy must let through, as it
+already does for messages.

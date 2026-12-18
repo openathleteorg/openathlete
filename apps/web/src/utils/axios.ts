@@ -1,4 +1,8 @@
-import { getAccessToken } from '@/utils/auth';
+import {
+  TemporaryAuthError,
+  getAccessToken,
+  refreshFailedTemporarily,
+} from '@/utils/auth';
 import { QueryClient } from '@tanstack/react-query';
 import axios, { isAxiosError } from 'axios';
 
@@ -23,6 +27,7 @@ export const routes = {
     deleteAccount: '/user',
     analyticsConsent: '/user/me/analytics-consent',
     signupAttribution: '/user/me/signup-attribution',
+    referralCode: '/user/me/referral-code',
     exportData: '/user/me/export',
     updateLanguage: '/user/language',
     passwordReset: '/user/password-reset',
@@ -38,6 +43,7 @@ export const routes = {
     fit: '/activity-import/fit',
     gpx: '/activity-import/gpx',
     tcx: '/activity-import/tcx',
+    appleHealth: '/activity-import/apple-health',
     removeDuplicates: '/activity-duplicates/removal',
   },
   event: {
@@ -54,10 +60,12 @@ export const routes = {
     getMyEvents: '/event',
     season: '/event/season',
     getUpcomingCompetitions: '/event/upcoming-competitions',
+    competitionByRef: '/event/competition-by-ref',
     search: '/event/search',
     getEvent: (eventId: Event['eventId']) => `/event/${eventId}`,
     getEventStream: (eventId: Event['eventId']) => `/event/${eventId}/stream`,
     getEventGpx: (eventId: Event['eventId']) => `/event/${eventId}/gpx`,
+    getEventFit: (eventId: Event['eventId']) => `/event/${eventId}/fit`,
     activityCorrections: (eventId: Event['eventId']) =>
       `/event/${eventId}/activity/corrections`,
     getEventWeather: (eventId: Event['eventId']) => `/event/${eventId}/weather`,
@@ -70,6 +78,7 @@ export const routes = {
     ) => `/event/${eventId}/related-activity/${activityId}`,
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
+    sessionDone: (eventId: Event['eventId']) => `/event/${eventId}/done`,
     getMyIcalCalendarSecret: '/event/ical/secret',
     getUnvalidatedSessions: (
       athleteId: number,
@@ -106,10 +115,12 @@ export const routes = {
   instance: {
     getInstanceInfo: '/instance',
   },
+  coachSearch: '/coach-search',
   record: {
     getRecords: '/record',
     getRecordSports: '/record/sports',
     getModeledMetrics: '/record/modeled-metrics',
+    getRunningEconomy: '/record/running-economy',
     getRecordHistory: '/record/history',
     getRecordEfforts: '/record/efforts',
     getRecordExclusions: '/record/exclusions',
@@ -170,12 +181,25 @@ export const routes = {
     update: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
     delete: (coachNoteId: number) => `/coach-notes/${coachNoteId}`,
   },
+  world: {
+    progress: '/world/progress',
+    start: '/world/progress/start',
+    name: '/world/name',
+    sparks: '/world/sparks',
+    leaderboards: '/world/leaderboards',
+    efforts: '/world/efforts',
+    badges: '/world/badges',
+    purchase: '/world/shop/purchase',
+    strava: '/world/strava',
+  },
   metric: {
     getMetrics: '/metric',
     getLatestMetrics: '/metric/latest',
+    heartRateSuggestion: '/metric/heart-rate-suggestion',
     getMetricHistory: (type: string) => `/metric/history/${type}`,
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
     createMetric: '/metric',
+    importAppleHealth: '/metric/apple-health',
     updateMetric: (metricId: number) => `/metric/${metricId}`,
     deleteMetric: (metricId: number) => `/metric/${metricId}`,
   },
@@ -203,6 +227,7 @@ export const routes = {
     getGarminData: '/athlete/garmin-data',
     inviteCoach: '/athlete/invite/coach',
     inviteAthlete: '/athlete/invite/athlete',
+    inviteAthletes: '/athlete/invite/athletes',
     removeAthlete: (athleteId: number) => `/athlete/${athleteId}`,
     removeCoach: (coachId: number) => `/athlete/coach/${coachId}`,
     getAthleteSettings: (athleteId: number) => `/athlete/${athleteId}/settings`,
@@ -212,6 +237,8 @@ export const routes = {
     getSentAthleteInvitations: '/athlete/invitations/athletes/sent',
     cancelAthleteInvitation: (invitationId: number) =>
       `/athlete/invitations/athletes/${invitationId}`,
+    resendAthleteInvitation: (invitationId: number) =>
+      `/athlete/invitations/athletes/${invitationId}/resend`,
     getSentCoachInvitations: '/athlete/invitations/coaches/sent',
     cancelCoachInvitation: (invitationId: number) =>
       `/athlete/invitations/coaches/${invitationId}`,
@@ -236,6 +263,22 @@ export const routes = {
     load: '/statistics/load',
   },
   yearReview: '/year-review',
+  bulkMeasures: {
+    save: '/metric/bulk',
+    undo: (batchId: number) => `/metric/bulk/${batchId}/undo`,
+    latest: '/metric/bulk/latest',
+  },
+  customMetric: {
+    list: '/coach/custom-metrics',
+    one: (customMetricId: number) => `/coach/custom-metrics/${customMetricId}`,
+    value: (customMetricId: number, athleteId: number) =>
+      `/coach/custom-metrics/${customMetricId}/athletes/${athleteId}/values`,
+    own: '/athlete/custom-metrics',
+    ownValue: (customMetricId: number) =>
+      `/athlete/custom-metrics/${customMetricId}/values`,
+    ownValueOn: (customMetricId: number, date: string) =>
+      `/athlete/custom-metrics/${customMetricId}/values/${date}`,
+  },
   coach: {
     dashboard: (start?: string, end?: string, compare?: boolean) => {
       const params = new URLSearchParams();
@@ -249,6 +292,19 @@ export const routes = {
     },
     thresholds: '/coach/thresholds',
     threshold: (id: number) => `/coach/thresholds/${id}`,
+    calendarExport: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/calendar-export`,
+    demoAthlete: '/coach/demo-athlete',
+    connectReminder: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/connect-reminder`,
+    gettingStarted: '/coach/getting-started',
+    gettingStartedSkip: '/coach/getting-started/skip',
+    staffReport: (week?: string) =>
+      week ? `/coach/report?week=${week}` : '/coach/report',
+    monitoring: (athleteId: number, from: string, to: string) =>
+      `/coach/athletes/${athleteId}/monitoring?from=${from}&to=${to}`,
+    acknowledgeReadiness: (athleteId: number) =>
+      `/coach/athletes/${athleteId}/monitoring/acknowledge`,
     getPendingInvitations: '/coach/invitations/pending',
     acceptInvitation: (invitationId: number) =>
       `/coach/invitations/${invitationId}/accept`,
@@ -263,7 +319,16 @@ export const routes = {
     delete: (clubId: number) => `/club/${clubId}`,
     member: (clubId: number, userId: number) =>
       `/club/${clubId}/members/${userId}`,
+    follow: (clubId: number, athleteId: number) =>
+      `/club/${clubId}/athletes/${athleteId}/follow`,
     transfer: (clubId: number) => `/club/${clubId}/transfer`,
+    planCheckout: (clubId: number) => `/club/${clubId}/subscription/checkout`,
+    planPortal: (clubId: number) => `/club/${clubId}/subscription/portal`,
+    planCancel: (clubId: number) => `/club/${clubId}/subscription/cancel`,
+    planResume: (clubId: number) => `/club/${clubId}/subscription/resume`,
+    organisation: (clubId: number) =>
+      `/club/${clubId}/subscription/organisation`,
+    export: (clubId: number) => `/club/${clubId}/export`,
     joinLinks: (clubId: number) => `/club/${clubId}/join-links`,
     rotateJoinLink: (clubId: number) => `/club/${clubId}/join-links/rotate`,
     invitations: (clubId: number) => `/club/${clubId}/invitations`,
@@ -311,6 +376,11 @@ export const routes = {
   aiFeatures: {
     generateEvent: '/agent/ai/events/generate',
     modifyEvent: '/agent/ai/events/modify',
+  },
+  aiInsights: {
+    request: '/agent/ai/insights',
+    lookup: '/agent/ai/insights/lookup',
+    get: (aiInsightId: number) => `/agent/ai/insights/${aiInsightId}`,
   },
   mcp: {
     info: '/mcp/info',
@@ -370,13 +440,30 @@ export const routes = {
   subscription: {
     current: '/subscription/current',
     supporters: '/subscription/supporters',
+    wall: '/subscription/wall',
+    badge: '/subscription/badge',
+    badges: '/subscription/badges',
     checkout: '/subscription/checkout',
+    coachTrialSeen: '/subscription/coach-trial/seen',
     cancel: '/subscription/cancel',
     resume: '/subscription/resume',
     invoices: '/subscription/invoices',
     portal: '/subscription/portal',
     appleAccountToken: '/subscription/apple/account-token',
     appleTransactions: '/subscription/apple/transactions',
+    googleAccountToken: '/subscription/google/account-token',
+    googlePurchases: '/subscription/google/purchases',
+  },
+  migration: {
+    list: '/migration/imports',
+    create: '/migration/imports',
+    get: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}`,
+    confirm: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/confirm`,
+    undo: (migrationImportId: number) =>
+      `/migration/imports/${migrationImportId}/undo`,
+    help: '/migration/help',
   },
   seoPlan: {
     create: '/seo-plan',
@@ -393,9 +480,24 @@ const client = axios.create({
 export const isNetworkError = (error: unknown) =>
   isAxiosError(error) && !error.response;
 
+/**
+ * A failure that says nothing of the session: no answer, too many
+ * requests, the server down, or a token that could not be renewed for
+ * now. The session stays; the app tries again later.
+ */
+export const isTemporaryFailure = (error: unknown) =>
+  isNetworkError(error) ||
+  error instanceof TemporaryAuthError ||
+  (isAxiosError(error) &&
+    error.response !== undefined &&
+    (error.response.status === 429 || error.response.status >= 500));
+
 client.interceptors.request.use(async (config) => {
   config.baseURL = getApiBaseUrl();
   const token = await getAccessToken();
+  // Sent without its token, the request would come back 401 and end a
+  // session that is only waiting to be renewed
+  if (!token && refreshFailedTemporarily()) throw new TemporaryAuthError();
   if (token?.refreshToken) {
     setItem(REFRESH_TOKEN, token.refreshToken);
     setItem(ACCESS_TOKEN, token.accessToken);

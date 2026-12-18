@@ -62,6 +62,9 @@ function access(overrides: Partial<AiAccessDto> = {}): AiAccessDto {
       [AiTask.FEEDBACK_EXTRACTION]: off,
       [AiTask.TRAINING_LOAD_ESTIMATION]: off,
       [AiTask.ACTIVITY_SUMMARY]: off,
+      [AiTask.TRAINING_INSIGHTS]: off,
+      [AiTask.PLAN_IMPORT]: off,
+      [AiTask.COACH_WRITING]: off,
     },
     hostedAccess: true,
     upgradeUnlocksHosted: false,
@@ -88,6 +91,9 @@ const nothingSetUp = (overrides: Partial<AiAccessDto> = {}) =>
       [AiTask.FEEDBACK_EXTRACTION]: off,
       [AiTask.TRAINING_LOAD_ESTIMATION]: off,
       [AiTask.ACTIVITY_SUMMARY]: off,
+      [AiTask.TRAINING_INSIGHTS]: off,
+      [AiTask.PLAN_IMPORT]: off,
+      [AiTask.COACH_WRITING]: off,
     },
     transcriptionProvider: null,
     ...overrides,
@@ -104,6 +110,12 @@ describe('needsAiDataSharingConsent', () => {
         nothingSetUp({ transcriptionProvider: 'openai' }),
       ),
     ).toBe(true);
+  });
+
+  it('does not ask for transcription before a text feature no model can run', () => {
+    const voiceOnly = nothingSetUp({ transcriptionProvider: 'openai' });
+    expect(needsAiDataSharingConsent(voiceOnly, false)).toBe(false);
+    expect(needsAiDataSharingConsent(access(), false)).toBe(true);
   });
 
   it('does not ask once allowed, or when no AI is set up', () => {

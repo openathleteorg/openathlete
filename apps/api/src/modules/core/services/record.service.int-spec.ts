@@ -1,3 +1,5 @@
+import { RECORD_TYPE, SPORT_TYPE } from '@openathlete/shared';
+
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import {
@@ -136,6 +138,122 @@ describe('RecordService (PostgreSQL)', () => {
     ]);
   });
 
+  describe('virtual cycling segregation', () => {
+    async function seedRides() {
+      await prisma.record.deleteMany();
+      const ride = async (
+        sport: 'CYCLING' | 'VIRTUAL_RIDE',
+        year: number,
+        watts: number,
+        seconds: number,
+      ) => {
+        const date = new Date(`${year}-06-01T12:00:00Z`);
+        const event = await prisma.event.create({
+          data: {
+            name: `${sport} ${year}`,
+            type: 'ACTIVITY',
+            startDate: date,
+            endDate: date,
+            athleteId: DELETED_ATHLETE_ID,
+            activity: {
+              create: {
+                sport,
+                distance: 5000,
+                elevationGain: 0,
+                movingTime: seconds,
+                averageSpeed: 5000 / seconds,
+                maxSpeed: 20,
+                externalId: `segregation-${sport}-${year}`,
+              },
+            },
+          },
+          include: { activity: true },
+        });
+        await prisma.record.createMany({
+          data: [
+            { type: 'POWER' as const, duration: 300, value: watts },
+            { type: 'SPEED' as const, distance: 5000, value: seconds },
+          ].map((record) => ({
+            ...record,
+            date,
+            athleteId: DELETED_ATHLETE_ID,
+            eventActivityId: event.activity!.eventActivityId,
+          })),
+        });
+        return event;
+      };
+      await ride('CYCLING', 2025, 300, 650);
+      const outdoor = await ride('CYCLING', 2026, 310, 600);
+      await ride('VIRTUAL_RIDE', 2025, 500, 450);
+      const virtual = await ride('VIRTUAL_RIDE', 2026, 600, 300);
+      return { outdoor, virtual };
+    }
+
+    it('keeps faster virtual records out of unfiltered and outdoor queries', async () => {
+      const { outdoor, virtual } = await seedRides();
+      const unfiltered = await service.getRecords(athlete, {});
+      expect(unfiltered).toHaveLength(2);
+      expect(
+        unfiltered.every((record) => record.eventId === outdoor.eventId),
+      ).toBe(true);
+      expect(await service.getRecords(athlete, { sport: 'CYCLING' })).toEqual(
+        unfiltered,
+      );
+      const simulated = await service.getRecords(athlete, {
+        sport: 'VIRTUAL_RIDE',
+      });
+      expect(simulated).toHaveLength(2);
+      expect(
+        simulated.every((record) => record.eventId === virtual.eventId),
+      ).toBe(true);
+      expect(simulated.find((record) => record.type === 'SPEED')?.value).toBe(
+        300,
+      );
+      expect(simulated.find((record) => record.type === 'POWER')?.value).toBe(
+        600,
+      );
+    });
+
+    it('preserves separate virtual history and record-effort lists', async () => {
+      await seedRides();
+      const history = await service.getHistory(athlete, {
+        sport: 'VIRTUAL_RIDE',
+      });
+      expect(history.years).toHaveLength(4);
+      expect(history.podium).toHaveLength(4);
+      expect(
+        [...history.years, ...history.podium].every((record) =>
+          record.activityName?.startsWith('VIRTUAL_RIDE'),
+        ),
+      ).toBe(true);
+      const efforts = await service.getEfforts(athlete, {
+        sport: SPORT_TYPE.VIRTUAL_RIDE,
+        type: RECORD_TYPE.SPEED,
+        distance: 5000,
+      });
+      expect(efforts.map((record) => record.value)).toEqual([300, 450]);
+    });
+
+    it('keeps simulated power out of outdoor year-review records', async () => {
+      await seedRides();
+      const reader = new RecordService(prisma, new CaslAbilityFactory());
+      const records = await reader.getPeriodBests(
+        athlete,
+        DELETED_ATHLETE_ID,
+        new Date('2026-01-01'),
+        new Date('2027-01-01'),
+      );
+      expect(records).toEqual([
+        expect.objectContaining({
+          family: 'RIDE',
+          type: 'POWER',
+          value: 310,
+          previous: 300,
+        }),
+      ]);
+    });
+  });
+
   describe('modelled FTP', () => {
     const now = new Date('2026-11-16T10:00:00Z');
     const power = (
@@ -212,6 +330,96 @@ describe('RecordService (PostgreSQL)', () => {
       const modeled = await service.getModeledMetrics(athlete, undefined, now);
       expect(modeled.ftpRunning).toBeNull();
       expect(modeled.ftpCycling).toBeNull();
+    });
+  });
+
+  describe('running economy', () => {
+    const now = new Date('2026-11-16T10:00:00Z');
+    /** A steady run: a sample a second for 15 minutes */
+    const steadyRun = (speed: number, watts: number) => ({
+      time: [{ s: 0, i: 900 }],
+      distance: Array.from({ length: 900 }, (_, i) => i * speed),
+      watts: [{ r: 900, v: watts }],
+    });
+    const addRun = async (
+      id: number,
+      stream: object,
+      {
+        elevationGain = 20,
+        sport = 'RUNNING',
+        date = '2026-11-01',
+        averageWatts = 320 as number | null,
+      } = {},
+    ) =>
+      prisma.event.create({
+        data: {
+          name: `Run ${id}`,
+          type: 'ACTIVITY',
+          startDate: new Date(date),
+          endDate: new Date(date),
+          athleteId: DELETED_ATHLETE_ID,
+          activity: {
+            create: {
+              sport: sport as 'RUNNING',
+              distance: 3600,
+              elevationGain,
+              movingTime: 900,
+              averageSpeed: 4,
+              maxSpeed: 5,
+              externalId: `economy-${id}`,
+              averageWatts,
+              stream,
+            },
+          },
+        },
+      });
+
+    it('takes the median of the flat runs with power', async () => {
+      await addRun(1, steadyRun(4, 320)); // 80 J/m
+      await addRun(2, steadyRun(4, 328)); // 82 J/m
+      await addRun(3, steadyRun(3.5, 315), { sport: 'TRAIL_RUNNING' }); // 90 J/m
+      await addRun(4, steadyRun(4, 400), { elevationGain: 200 }); // hilly
+      await addRun(5, steadyRun(4, 400), { date: '2026-07-01' }); // too old
+      // No power in the stream: left out
+      await addRun(6, {
+        time: [{ s: 0, i: 900 }],
+        distance: steadyRun(4, 0).distance,
+      });
+
+      expect(
+        await service.getRunningEconomy(athlete, undefined, now),
+      ).toMatchObject({ value: 82, activities: 3, days: 90 });
+    });
+
+    it('reads power from the stream when the summary has none', async () => {
+      // Suunto leaves average_watts empty
+      await addRun(1, steadyRun(4, 320), { averageWatts: null });
+      await addRun(2, steadyRun(4, 328), { averageWatts: null });
+      await addRun(3, steadyRun(4, 336), { averageWatts: null });
+      expect(
+        await service.getRunningEconomy(athlete, undefined, now),
+      ).toMatchObject({ value: 82, activities: 3 });
+    });
+
+    it('reads the most recent flat runs only', async () => {
+      // 14 runs at 80 J/m, then 2 older ones at 100 J/m out of the 12
+      for (let day = 1; day <= 14; day++)
+        await addRun(day, steadyRun(4, 320), {
+          date: `2026-11-${String(day).padStart(2, '0')}`,
+        });
+      await addRun(20, steadyRun(4, 400), { date: '2026-10-01' });
+      await addRun(21, steadyRun(4, 400), { date: '2026-10-02' });
+      expect(
+        await service.getRunningEconomy(athlete, undefined, now),
+      ).toMatchObject({ value: 80, activities: 12 });
+    });
+
+    it('needs three flat runs', async () => {
+      await addRun(1, steadyRun(4, 320));
+      await addRun(2, steadyRun(4, 328));
+      expect(
+        await service.getRunningEconomy(athlete, undefined, now),
+      ).toBeNull();
     });
   });
 

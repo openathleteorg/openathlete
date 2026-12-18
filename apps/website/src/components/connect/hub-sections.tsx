@@ -67,7 +67,7 @@ export function HubHero({ locale }: { locale: SupportedLocale }) {
           <h1 className="display-1 mt-4">{m.connect_hub_h1()}</h1>
           <p className="lead mx-auto mt-6 max-w-2xl">{m.connect_hub_lead()}</p>
         </div>
-        <RevealGroup className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <RevealGroup className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {CONNECTORS.map((connector) => (
             <RevealItem key={connector.slug}>
               <ConnectorCard connector={connector} locale={locale} />

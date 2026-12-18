@@ -1,3 +1,5 @@
+import { AgentSupportCard } from '@/components/supporter/agent-support-card';
+
 import { AgentConnectionsSection } from './agent-connections-section';
 import { McpServerSection } from './mcp-server-section';
 
@@ -7,6 +9,7 @@ export function AgentsTab() {
     <div className="space-y-8">
       <McpServerSection />
       <AgentConnectionsSection />
+      <AgentSupportCard />
     </div>
   );
 }

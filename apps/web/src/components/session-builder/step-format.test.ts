@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   SPORT_TYPE,
@@ -7,7 +7,15 @@ import {
 } from '@openathlete/shared';
 
 import type { ZonesByType } from '../workout/workout-profile';
-import { describeTarget, formatSportSpeed } from './step-format';
+import {
+  describeTarget,
+  describeTargets,
+  formatSportSpeed,
+} from './step-format';
+
+vi.mock('@/paraglide/messages', () => ({
+  m: { workout_target_needs_metric: () => 'Needs a metric' },
+}));
 
 const zonesByType: ZonesByType = {
   [TRAINING_ZONE_TYPE.HEARTRATE]: [
@@ -70,6 +78,44 @@ describe('describeTarget', () => {
     ).toMatchObject({ primary: '90–100% FTP', secondary: '225–250 W' });
   });
 
+  it('gives what a share of threshold heart rate or pace means', () => {
+    const thresholds = {
+      HR_THRESHOLD: { value: 160 },
+      PACE_THRESHOLD: { value: 14.4 },
+    };
+    expect(
+      describeTarget(
+        {
+          targetType: T.HEARTRATE,
+          targetMin: 0.9,
+          targetMax: 0.95,
+          metricType: 'HR_THRESHOLD',
+        },
+        SPORT_TYPE.RUNNING,
+        zonesByType,
+        thresholds,
+      ),
+    ).toMatchObject({ primary: '90–95% LTHR', secondary: '144–152 bpm' });
+    // 14.4 km/h is 4:10/km, 6:42/mi
+    const pace = {
+      targetType: T.PACE,
+      targetValue: 1,
+      metricType: 'PACE_THRESHOLD',
+    };
+    expect(
+      describeTarget(pace, SPORT_TYPE.RUNNING, zonesByType, thresholds),
+    ).toMatchObject({ primary: '100% Pace', secondary: '4:10/km' });
+    expect(
+      describeTarget(
+        pace,
+        SPORT_TYPE.RUNNING,
+        zonesByType,
+        thresholds,
+        'IMPERIAL',
+      )?.secondary,
+    ).toBe('6:42/mi');
+  });
+
   it('writes absolute targets, the faster pace first', () => {
     expect(
       describe_({
@@ -88,5 +134,72 @@ describe('describeTarget', () => {
 
   it('says nothing of a zone the athlete does not have', () => {
     expect(describe_({ targetType: T.ZONE, targetValue: 99 })).toBeNull();
+  });
+
+  it("finds another athlete's zone by the name it refers to", () => {
+    expect(
+      describe_({
+        targetType: T.ZONE,
+        targetValue: 99,
+        zoneReference: { type: TRAINING_ZONE_TYPE.HEARTRATE, name: 'z 2' },
+      }),
+    ).toMatchObject({ primary: 'Z2 FC', secondary: '132–142 bpm' });
+  });
+
+  it('names a referred zone the athlete does not have', () => {
+    expect(
+      describe_({
+        targetType: T.ZONE,
+        targetValue: 99,
+        zoneReference: { type: TRAINING_ZONE_TYPE.POWER, name: 'Sweet spot' },
+      }),
+    ).toEqual({
+      primary: 'Sweet spot',
+      secondary: null,
+      kind: 'power',
+      color: null,
+      zoneIndex: null,
+    });
+  });
+
+  it('shows no range for a percentage target that lost its metric', () => {
+    expect(
+      describe_(
+        { targetType: T.POWER, targetMin: 0.85, targetMax: 0.95 },
+        SPORT_TYPE.CYCLING,
+      ),
+    ).toEqual({
+      primary: 'Needs a metric',
+      secondary: null,
+      kind: 'power',
+      color: null,
+      zoneIndex: null,
+    });
+  });
+
+  it('keeps a slow absolute pace, which looks like a fraction', () => {
+    expect(
+      describe_({ targetType: T.PACE, targetValue: 1 }, SPORT_TYPE.SWIMMING),
+    ).toMatchObject({ primary: '1:40/100m' });
+  });
+});
+
+describe('describeTargets', () => {
+  it('reads typed targets back in one line, skipping what it cannot show', () => {
+    expect(
+      describeTargets(
+        [
+          { targetType: T.PACE, targetMin: 1000 / 270, targetMax: 1000 / 260 },
+          { targetType: T.ZONE, targetValue: 12 },
+          { targetType: T.OPEN },
+        ],
+        {
+          sport: SPORT_TYPE.RUNNING,
+          zonesByType,
+          metrics,
+          unitSystem: 'METRIC',
+        },
+      ),
+    ).toBe('4:20–4:30/km + Z2 FC · 132–142 bpm');
   });
 });

@@ -5,6 +5,12 @@ export const PROVIDERS = [
   { slug: 'suunto', name: 'Suunto', logo: '/providers/suunto.svg', width: 398 },
   { slug: 'polar', name: 'Polar', logo: '/providers/polar.svg', width: 776 },
   { slug: 'strava', name: 'Strava', logo: '/providers/strava.svg', width: 608 },
+  {
+    slug: 'apple-watch',
+    name: 'Apple Watch',
+    logo: '/providers/apple-watch.svg',
+    width: 660,
+  },
 ] as const;
 
 export type ProviderSlug = (typeof PROVIDERS)[number]['slug'];

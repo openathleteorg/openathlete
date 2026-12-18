@@ -14,14 +14,17 @@ export const ATTRIBUTION_PARAMS = {
   landingPage: 'oa_landing',
   sitePage: 'oa_page',
   cta: 'oa_cta',
+  inviter: 'oa_inviter',
 } as const satisfies Record<keyof SignupAttribution, string>;
 
-const UTM_KEYS = [
+/** What a link from outside puts on the landing page */
+const CAMPAIGN_KEYS = [
   'utmSource',
   'utmMedium',
   'utmCampaign',
   'utmTerm',
   'utmContent',
+  'inviter',
 ] as const;
 
 const KEYS = Object.keys(ATTRIBUTION_PARAMS) as (keyof SignupAttribution)[];
@@ -57,11 +60,14 @@ export function readAttribution(search: QueryParams): SignupAttribution {
   return attribution;
 }
 
-/** Only UTM parameters: what a campaign link put on the landing page. */
+/**
+ * Only what a campaign link put on the landing page: its UTM parameters and
+ * the code of the member who shared it.
+ */
 export function readUtm(search: QueryParams): SignupAttribution {
   const all = readAttribution(search);
   return Object.fromEntries(
-    UTM_KEYS.filter((key) => all[key]).map((key) => [key, all[key]]),
+    CAMPAIGN_KEYS.filter((key) => all[key]).map((key) => [key, all[key]]),
   );
 }
 
@@ -93,4 +99,57 @@ export function externalReferrerHost(
     return undefined;
   }
   return clean('referrer', referrerHost);
+}
+
+/** Apple's campaign token: 40 characters of letters, digits, `.`, `-`, `_` */
+const campaignToken = (value: string) =>
+  value
+    .replace(/[^\w.]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+
+/** No URL class here: this library is built without the DOM types */
+function withQuery(href: string, params: [string, string][]): string {
+  // Ours come last: cutting there lets a link be attributed again
+  const base = href.split(/[?&](?:referrer|pt)=/)[0];
+  const query = params
+    .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+    .join('&');
+  return `${base}${base.includes('?') ? '&' : '?'}${query}`;
+}
+
+/**
+ * A store link that says where the install comes from, or null for any
+ * other link.
+ * - Google Play hands `referrer` to the installed app, which reads it with
+ *   readAttribution, and shows its utm_* in the Play Console.
+ * - The App Store tells the app nothing: App Store Connect counts the
+ *   installs of each campaign `ct` (source, then campaign or page) of the
+ *   developer account `pt`, and ignores `ct` without it.
+ */
+export function storeLink(
+  href: string,
+  attribution: SignupAttribution,
+  appStoreProviderToken?: string,
+): string | null {
+  if (href.startsWith('https://play.google.com/')) {
+    const referrer = attributionParams(attribution)
+      .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+      .join('&');
+    return referrer ? withQuery(href, [['referrer', referrer]]) : null;
+  }
+  if (href.startsWith('https://apps.apple.com/')) {
+    const ct = campaignToken(
+      [attribution.utmSource, attribution.utmCampaign ?? attribution.sitePage]
+        .filter(Boolean)
+        .join('-'),
+    );
+    if (!appStoreProviderToken || !ct) return null;
+    return withQuery(href, [
+      ['pt', appStoreProviderToken],
+      ['ct', ct],
+      ['mt', '8'],
+    ]);
+  }
+  return null;
 }

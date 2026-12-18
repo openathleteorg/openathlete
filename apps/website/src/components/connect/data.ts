@@ -22,7 +22,8 @@ export interface Connector {
  * What each connection does, as implemented in apps/api providers-sync:
  * Garmin and Suunto backfill 30 days, COROS walks back through the whole
  * history at 50 files a day, Polar's API is read-only and has no history,
- * Strava only shares activities.
+ * Strava only shares activities, Apple Watch goes through Apple Health in
+ * the iPhone app (30 days back, nothing sent to the watch yet).
  */
 const SUPPORT: Record<
   ProviderSlug,
@@ -45,7 +46,6 @@ const SUPPORT: Record<
       workouts: 'yes',
     },
     history: 'slow',
-    isNew: true,
     selfHostReady: true,
   },
   suunto: {
@@ -75,6 +75,17 @@ const SUPPORT: Record<
     },
     history: 'full',
   },
+  'apple-watch': {
+    support: {
+      activities: 'yes',
+      history: 'partial',
+      metrics: 'yes',
+      workouts: 'no',
+    },
+    history: '30',
+    isNew: true,
+    selfHostReady: true,
+  },
 };
 
 export const CONNECTORS: Connector[] = PROVIDERS.map((provider) => ({
@@ -97,13 +108,24 @@ export const CAPABILITIES: Capability[] = [
 
 type Msg = (inputs?: Record<string, string>) => string;
 
-/** Per-provider copy lives under `connect_<slug>_<name>`. */
+/** A slug as it appears in message keys: `apple-watch` → `apple_watch`. */
+export const messageSlug = (slug: ProviderSlug) => slug.replace('-', '_');
+
+/** Per-provider copy, under `connect_<slug>_<name>`, if it exists. */
+export function optionalProviderMessage(
+  slug: ProviderSlug,
+  name: string,
+): string | undefined {
+  return (m as unknown as Record<string, Msg | undefined>)[
+    `connect_${messageSlug(slug)}_${name}`
+  ]?.();
+}
+
 export function providerMessage(slug: ProviderSlug, name: string): string {
-  const message = (m as unknown as Record<string, Msg | undefined>)[
-    `connect_${slug}_${name}`
-  ];
-  if (!message) throw new Error(`Missing message connect_${slug}_${name}`);
-  return message();
+  const message = optionalProviderMessage(slug, name);
+  if (message === undefined)
+    throw new Error(`Missing message connect_${messageSlug(slug)}_${name}`);
+  return message;
 }
 
 export function capabilityLabel(capability: Capability): string {

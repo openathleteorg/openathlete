@@ -15,7 +15,8 @@
     "lint:fix": "eslint \"src/**/*.{ts,tsx,js,jsx}\" --fix",
     "format": "prettier --check \"src/**/*.{ts,tsx,js,jsx,css,scss,sass}\"",
     "format:write": "prettier --write \"src/**/*.{ts,tsx,js,jsx,css,scss,sass}\"",
-    "tsc:check": "tsc --noEmit"
+    "tsc:check": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@inlang/paraglide-js": "2.29.3",
@@ -49,6 +50,7 @@
     "globals": "^15.15.0",
     "postcss": "^8.5.31",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.72.2"
+    "typescript-eslint": "^8.72.2",
+    "vitest": "^4.1.12"
   }
 }

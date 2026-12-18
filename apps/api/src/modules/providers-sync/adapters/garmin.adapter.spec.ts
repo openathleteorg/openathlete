@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { AxiosError, AxiosHeaders } from 'axios';
 
 import { SPORT_TYPE } from '@openathlete/shared';
 
@@ -131,5 +131,32 @@ describe('GarminAdapter.upsertPlannedWorkout', () => {
       scheduleId: '777',
     });
     expect(del).not.toHaveBeenCalled();
+  });
+
+  it('creates the workout again when another Garmin app made the saved one', async () => {
+    const { adapter, input } = setup();
+    // What Garmin answers the app an instance moved to, about a workout the
+    // former app created
+    const foreign = new AxiosError('Forbidden', '403', undefined, undefined, {
+      status: 403,
+      statusText: 'Forbidden',
+      headers: {},
+      config: { headers: new AxiosHeaders() },
+      data: {
+        message: 'Consumer APP does not have access to workout.',
+        error: 'ForbiddenException',
+      },
+    });
+    jest.spyOn(axios, 'get').mockRejectedValue(foreign);
+    jest.spyOn(axios, 'put').mockRejectedValue(foreign);
+    jest.spyOn(axios, 'delete').mockRejectedValue(foreign);
+    jest
+      .spyOn(axios, 'post')
+      .mockResolvedValueOnce({ data: { workoutId: 555 } })
+      .mockResolvedValueOnce({ data: 777 });
+
+    await expect(
+      adapter.upsertPlannedWorkout({ ...input, previousExternalId: '444' }),
+    ).resolves.toEqual({ externalId: '555', scheduleId: '777' });
   });
 });

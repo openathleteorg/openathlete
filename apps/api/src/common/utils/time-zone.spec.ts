@@ -118,5 +118,8 @@ describe('time zones', () => {
     expect(validTimeZone('Europe/Paris')).toBe('Europe/Paris');
     expect(validTimeZone('Mars/Olympus')).toBe('UTC');
     expect(validTimeZone(null)).toBe('UTC');
+    // PostgreSQL refuses the old names browsers still report
+    expect(validTimeZone('Asia/Calcutta')).toBe('Asia/Kolkata');
+    expect(validTimeZone('Europe/Kiev')).toBe('Europe/Kyiv');
   });
 });

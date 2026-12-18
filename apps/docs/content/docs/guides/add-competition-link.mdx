@@ -1,0 +1,106 @@
+---
+title: Add a race from any website
+description: An "Add to OpenAthlete" link that opens a race, already filled in, for the athlete to check and save.
+---
+
+Any website (a race calendar, an organiser, a registration platform) can
+offer an "Add to OpenAthlete" link. It opens the app's dialog for a new
+race, filled in from the link. **The athlete checks and saves it**: nothing
+is written from the link itself, and nothing reaches the instance until they
+click.
+
+The same route works on every instance, with no configuration: on
+openathlete.org it is `https://app.openathlete.org/add-competition`, on a
+self-hosted instance `https://<your domain>/add-competition`.
+
+## Format
+
+```
+/add-competition?name=…&date=YYYY-MM-DD[&time=HH:mm][&sport=<SportType>]
+  [&distance=<metres>][&elevation=<metres>][&location=…]
+  [&link=<label>|<https url>]…
+  [&source=<slug>][&ref=<external id>]
+  [&utm_*=…]
+```
+
+| Parameter | Rule |
+| --- | --- |
+| `name` | Required. Trimmed, control characters removed, cut to 100 characters. |
+| `date` | Required. A real calendar day, `YYYY-MM-DD`, local to the athlete. |
+| `time` | `HH:mm`, 24-hour clock. Without it, the race starts at 12:00. |
+| `sport` | A `SPORT_TYPE` value (`RUNNING`, `TRAIL_RUNNING`, `CYCLING`, `TRIATHLON`…). Defaults to `RUNNING` in the form. |
+| `distance` | Metres, positive, 1,000 km at most. |
+| `elevation` | Metres, positive, 30,000 at most. |
+| `location` | 200 characters at most. |
+| `link` | Repeatable, 5 at most. Cut at the first `\|`: label (80 characters at most) then an `https` URL. A bare URL gets its host as label. |
+| `source` | Slug of the sending site: `[a-z0-9-]{1,50}`. |
+| `ref` | The race's id on that site, 100 characters at most. |
+| `utm_*` | Read by the app's existing sign-up attribution, nothing else. |
+
+Only `name` and `date` block the link. Any other invalid parameter is
+dropped. The parser is `parseAddCompetitionParams` in
+`libs/shared/src/types/dtos/core/competition-details.dto.ts`, with its tests.
+
+### Examples
+
+```
+https://app.openathlete.org/add-competition?name=City%2010K&date=2027-03-14
+```
+
+```
+https://app.openathlete.org/add-competition?name=Trail%20du%20Lac
+  &date=2027-05-02&time=07%3A30&sport=TRAIL_RUNNING&distance=42000
+  &elevation=2500&location=Annecy
+  &link=Website%7Chttps%3A%2F%2Fexample.com%2Ftrail-du-lac
+  &source=example&ref=trail-du-lac-2027
+```
+
+(One line in practice; encode every value with `encodeURIComponent`.)
+
+## What happens
+
+1. `/add-competition` parses the link. Invalid: a page says so. Valid: the
+   request is stored in `localStorage` (`openathlete-pending-competition`)
+   for one hour, and PostHog receives `competition_import_opened` with the
+   `source` only, when the user consented to analytics.
+2. Signed out, the page offers to log in or create an account. The stored
+   request survives login, sign-up, OIDC and onboarding.
+3. In the dashboard (outside onboarding), the event dialog opens as a new
+   race, filled in, with the origin shown discreetly (the first link's host,
+   else `source`). The athlete sets the A/B/C priority, edits, and saves. A
+   coach picks the athlete's calendar in the dialog; their own comes first
+   when they are an athlete too.
+4. With `source` and `ref`, the app first asks
+   `GET /event/competition-by-ref?source=&ref=[&athleteId=]`. A race already
+   there opens instead, marked "Already in your calendar", with a button that
+   applies the received fields; the athlete still saves. The API also refuses
+   a second race with the same `source` and `ref` for one athlete (`409`, with
+   the existing `eventId`).
+5. Saved: `competition_import_saved`, with `source` again.
+
+## Race fields
+
+Races (`EventCompetition`) carry, besides their goals:
+
+- `links`: `[{ label, url }]`, 10 at most, `https` only
+  (`competitionLinksSchema`), stored as JSON;
+- `locationName`, `latitude`, `longitude`;
+- `source`, `externalId`, indexed together.
+
+They go through the event DTOs, copies, templates, the iCal feed (as
+`LOCATION` and in the description) and the MCP tools: `get_calendar`
+returns `location` and `links`, `plan_sessions` and `update_session` accept
+them for races.
+
+## Mobile apps
+
+The iOS and Android apps do not declare universal links or App Links yet, so
+a link opens the web app in the browser. Supporting them needs an
+`apple-app-site-association` file and an `assetlinks.json` on the app's
+domain, the associated domains entitlement and an `autoVerify` intent filter.
+
+## Ideas, not built
+
+- A write API for third parties (OAuth), to add races without a click per
+  race.
+- Import from a race page URL, reading its schema.org `SportsEvent` JSON-LD.

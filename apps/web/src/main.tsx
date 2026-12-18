@@ -12,8 +12,10 @@ import { initAnalytics } from './utils/analytics';
 import { isCapacitor } from './utils/capacitor';
 import { initChunkLoadRecovery } from './utils/chunk-recovery';
 import { initErrorMonitoring } from './utils/error-monitoring';
+import { holdPortrait } from './utils/orientation';
 import { initPwa } from './utils/pwa';
 import { captureSignupAttribution } from './utils/signup-attribution';
+import { captureSignupIntent } from './utils/signup-intent';
 import { initStatusBar } from './utils/status-bar';
 
 if (isCapacitor()) {
@@ -30,9 +32,11 @@ document.documentElement.lang = getLocale();
 
 // Before a redirect drops the query of the first page
 captureSignupAttribution();
+captureSignupIntent();
 initErrorMonitoring();
 initAnalytics();
 initStatusBar();
+holdPortrait();
 initChunkLoadRecovery();
 initPwa();
 

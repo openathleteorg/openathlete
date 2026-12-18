@@ -1,12 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 
-import { AiTask } from '@openathlete/shared';
+import { AiTask, type EmailLanguage } from '@openathlete/shared';
 
 import { Language } from 'src/common/constants/languages.constant';
 import { ActivityImportedEvent } from 'src/events';
 import { AiModelResolverService } from 'src/modules/ai';
+import { recordPush } from 'src/modules/notification/emails/templates/lifecycle/record.template';
 import { getPushNotificationTranslation } from 'src/modules/notification/push';
+import { RecordNotificationService } from 'src/modules/notification/records/record-notification.service';
 import { PushNotificationService } from 'src/modules/notification/services/push-notification.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
@@ -18,6 +20,7 @@ export class ActivityPushNotificationListener {
     private readonly prisma: PrismaService,
     private readonly pushNotificationService: PushNotificationService,
     private readonly aiModelResolver: AiModelResolverService,
+    private readonly records: RecordNotificationService,
   ) {}
 
   @OnEvent(ActivityImportedEvent.SLUG, { async: true })
@@ -71,6 +74,13 @@ export class ActivityPushNotificationListener {
       const user = activity.event.athlete.user;
       const athleteId = activity.event.athleteId;
 
+      // A record the session set: an email to those who do not open the
+      // app, and the words of the one push, never a second one
+      // Neither may cost the push: a failed look is no record, and the
+      // email goes on its own, never throwing
+      const news = await this.records.newsOf(eventActivityId).catch(() => null);
+      if (news) void this.records.sendEmail(news);
+
       if (!user.pushToken) {
         this.logger.debug(
           `User ${user.userId} does not have a push token, skipping notification`,
@@ -94,13 +104,14 @@ export class ActivityPushNotificationListener {
       const hasQuestions = activity.feedbackQuestions.length > 0;
 
       const language = (user.language ?? Language.FR) as Language;
-      const translation = getPushNotificationTranslation(
-        'activity_processed',
-        language,
-        {
-          hasQuestions: feedbackQuestionsEnabled && hasQuestions,
-        },
-      );
+      const translation = news
+        ? recordPush(language as EmailLanguage, {
+            ...news.record,
+            url: null,
+          })
+        : getPushNotificationTranslation('activity_processed', language, {
+            hasQuestions: feedbackQuestionsEnabled && hasQuestions,
+          });
 
       await this.pushNotificationService.sendPushNotification({
         userId: user.userId,
@@ -113,6 +124,8 @@ export class ActivityPushNotificationListener {
           hasQuestions: String(hasQuestions),
         },
       });
+
+      if (news) await this.records.reportSent(user.userId, news, 'push');
 
       this.logger.log(
         `Push notification sent for activity ${eventActivityId} to user ${user.userId}`,

@@ -24,7 +24,7 @@ import {
   roundPower,
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
-import { stravaActivitySport } from '../../core/helpers/strava';
+import { stravaActivitySport, stravaRpe } from '../../core/helpers/strava';
 import { StravaSteam, StravaSummaryActivity } from '../../core/types/connector';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { QueueService } from '../../queue/queue.service';
@@ -54,6 +54,13 @@ export function hasStravaWriteScope(scopes: string | null | undefined) {
 
 // Strava's quotas reset every 15 minutes
 const STRAVA_RATE_LIMIT_RETRY_MS = 15 * 60 * 1000;
+const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
+
+function tokenExpiry(token: OAuthTokenResponse): Date | null {
+  return token.expires_in
+    ? new Date(Date.now() + token.expires_in * 1000)
+    : null;
+}
 
 @Injectable()
 export class StravaProviderService
@@ -147,14 +154,19 @@ export class StravaProviderService
   }
 
   /**
-   * Strava-specific: Override getValidAccessToken (Strava doesn't provide expires_in)
+   * Strava-specific: an account without an expiry (connected before it was
+   * stored) keeps its token until Strava refuses it with a 401
    */
   override async getValidAccessToken(
     account: ProviderAccount,
   ): Promise<string> {
-    // Strava access tokens don't expire (or expire very rarely)
-    // So we can use stored token if it exists
-    if (account.accessToken) {
+    // Access tokens last six hours: refresh shortly before, rather than
+    // spending a refused request on each first call after the expiry
+    if (
+      account.accessToken &&
+      (!account.expiresAt ||
+        account.expiresAt.getTime() - EXPIRY_MARGIN_MS > Date.now())
+    ) {
       return account.accessToken;
     }
 
@@ -169,17 +181,19 @@ export class StravaProviderService
 
     const tokenResponse = await this.refreshAccessToken(account.refreshToken);
 
-    // Strava doesn't provide expires_in, so we set expires_at to null
-    await this.prisma.providerAccount.update({
+    const updated = await this.prisma.providerAccount.update({
       where: {
         providerAccountId: account.providerAccountId,
       },
       data: {
         accessToken: tokenResponse.access_token,
         refreshToken: tokenResponse.refresh_token ?? account.refreshToken,
-        expiresAt: null, // Strava tokens don't expire
+        expiresAt: tokenExpiry(tokenResponse),
       },
     });
+    account.accessToken = updated.accessToken;
+    account.refreshToken = updated.refreshToken;
+    account.expiresAt = updated.expiresAt;
 
     return tokenResponse.access_token;
   }
@@ -222,7 +236,7 @@ export class StravaProviderService
           data: {
             accessToken: tokenResponse.access_token,
             refreshToken: tokenResponse.refresh_token ?? account.refreshToken,
-            expiresAt: null, // Strava tokens don't expire
+            expiresAt: tokenExpiry(tokenResponse),
           },
         });
 
@@ -350,6 +364,48 @@ export class StravaProviderService
         );
       });
     } catch (error) {
+      this.rethrowRateLimit(error);
+    }
+  }
+
+  /**
+   * Sends a recorded FIT file to the athlete's Strava as a virtual ride.
+   * Strava reads it in the background and tells us by webhook, like any
+   * new activity. `externalId` names the file: Strava refuses the same
+   * one twice, which is reported as `duplicate`, never as a failure.
+   */
+  async uploadVirtualRide(
+    account: ProviderAccount,
+    file: { bytes: Buffer; name: string; externalId: string },
+  ): Promise<'sent' | 'duplicate'> {
+    const form = new FormData();
+    form.append(
+      'file',
+      new Blob([new Uint8Array(file.bytes)]),
+      `${file.externalId}.fit`,
+    );
+    form.append('data_type', 'fit');
+    form.append('name', file.name);
+    form.append('sport_type', 'VirtualRide');
+    form.append('trainer', '1');
+    form.append('external_id', `${file.externalId}.fit`);
+    try {
+      await this.makeAuthenticatedRequest(account, async (accessToken) => {
+        await axios.post('https://www.strava.com/api/v3/uploads', form, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          timeout: 30000,
+        });
+      });
+      return 'sent';
+    } catch (error) {
+      // 400 with "duplicate of activity 123": Strava has this ride already
+      if (
+        isAxiosError(error) &&
+        error.response?.status === 400 &&
+        /duplicate/i.test(JSON.stringify(error.response.data ?? ''))
+      ) {
+        return 'duplicate';
+      }
       this.rethrowRateLimit(error);
     }
   }
@@ -509,7 +565,8 @@ export class StravaProviderService
         },
       );
     } else {
-      this.logger.warn(
+      // A manual entry has no recording: nothing is wrong
+      this.logger.debug(
         `Skipping stream fetch for Strava activity ${activity.id} (manual: ${activity.manual}, hasPolyline: ${!!activity.map?.summary_polyline?.length}, distance: ${activity.distance})`,
       );
     }
@@ -550,6 +607,7 @@ export class StravaProviderService
         averageHeartrate: roundHeartrate(activity.average_heartrate),
         maxHeartrate: roundHeartrate(activity.max_heartrate),
         kilojoules: roundEnergy(activity.kilojoules),
+        rpe: stravaRpe(activity.perceived_exertion),
         sport,
         stream: compressedActivityStream as object,
         externalId: activity.id.toString(),
@@ -701,14 +759,15 @@ export class StravaProviderService
   async handleWebhook(payload: {
     object_id: number;
     owner_id: number;
-    // Writing a description sends an update back: only creations import
+    // Writing a description sends an update back: only creations import,
+    // updates only fill an effort rated after the upload
     aspect_type: 'create' | 'update' | 'delete';
   }): Promise<void> {
     this.logger.log(
       `Handling Strava webhook: objectId=${payload.object_id}, ownerId=${payload.owner_id}, aspectType=${payload.aspect_type}`,
     );
     if (
-      payload.aspect_type === 'create' &&
+      (payload.aspect_type === 'create' || payload.aspect_type === 'update') &&
       payload.object_id &&
       payload.owner_id
     ) {
@@ -759,6 +818,16 @@ export class StravaProviderService
         },
       });
 
+      if (payload.aspect_type === 'update') {
+        if (
+          existingActivity?.provider === ConnectorProvider.STRAVA &&
+          existingActivity.rpe == null
+        ) {
+          await this.importRpe(account, existingActivity, activityId);
+        }
+        return;
+      }
+
       if (existingActivity) {
         this.logger.debug(
           `Activity ${payload.object_id} already imported, skipping`,
@@ -766,23 +835,8 @@ export class StravaProviderService
         return;
       }
 
-      // Fetch activity details from Strava
-      const activity =
-        await this.makeAuthenticatedRequest<StravaSummaryActivity>(
-          account,
-          async (accessToken) => {
-            const response = await axios.get<StravaSummaryActivity>(
-              this.getStravaActivityUrl(activityId),
-              {
-                headers: {
-                  Authorization: `Bearer ${accessToken}`,
-                },
-                timeout: 15000, // 15 seconds timeout for activity details
-              },
-            );
-            return response.data;
-          },
-        );
+      const activity = await this.fetchActivityDetails(account, activityId);
+      if (!activity) return;
 
       const endDate = new Date(activity.start_date);
       endDate.setSeconds(endDate.getSeconds() + activity.elapsed_time);
@@ -805,6 +859,61 @@ export class StravaProviderService
       );
 
       this.logger.log(`Queued activity ${activityId} from webhook for import`);
+    }
+  }
+
+  /** The detailed activity, or null once deleted or made private. */
+  private async fetchActivityDetails(
+    account: ProviderAccount,
+    activityId: string,
+  ): Promise<StravaSummaryActivity | null> {
+    try {
+      return await this.makeAuthenticatedRequest<StravaSummaryActivity>(
+        account,
+        async (accessToken) => {
+          const response = await axios.get<StravaSummaryActivity>(
+            this.getStravaActivityUrl(activityId),
+            {
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+              },
+              timeout: 15000, // 15 seconds timeout for activity details
+            },
+          );
+          return response.data;
+        },
+      );
+    } catch (error) {
+      if (isAxiosError(error) && error.response?.status === 404) {
+        this.logger.warn(`Strava activity ${activityId} is gone, skipping`);
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Athletes often rate their effort on Strava after the watch uploaded the
+   * activity: take it while ours has none, never over the athlete's own.
+   */
+  private async importRpe(
+    account: ProviderAccount,
+    existing: EventActivity,
+    activityId: string,
+  ): Promise<void> {
+    const activity = await this.fetchActivityDetails(account, activityId);
+    const rpe = stravaRpe(activity?.perceived_exertion);
+    if (rpe == null) return;
+
+    const { count } = await this.prisma.eventActivity.updateMany({
+      where: { eventActivityId: existing.eventActivityId, rpe: null },
+      data: { rpe },
+    });
+    if (count > 0 && existing.eventId) {
+      await this.queueService.addActivityProcessingJob(
+        existing.eventActivityId,
+        existing.eventId,
+      );
     }
   }
 }

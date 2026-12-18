@@ -1,4 +1,4 @@
-import type { EmailLanguage } from '@openathlete/shared';
+import { type EmailLanguage, SOCIAL_ACCOUNTS } from '@openathlete/shared';
 
 import { Block } from './blocks';
 import { brand } from './brand';
@@ -11,6 +11,8 @@ const htmlLanguages: Record<EmailLanguage, string> = {
   ES: 'es',
   PT_BR: 'pt-BR',
   DE: 'de',
+  PL: 'pl',
+  NL: 'nl',
 };
 
 const footers = {
@@ -48,6 +50,18 @@ const footers = {
     unsubscribe: 'Diese E-Mails abbestellen',
     preferences: 'E-Mail-Einstellungen verwalten',
   },
+  PL: {
+    account:
+      'Otrzymujesz tę wiadomość w związku z działaniem na Twoim koncie OpenAthlete.',
+    unsubscribe: 'Nie chcę więcej tych wiadomości',
+    preferences: 'Ustawienia e-maili',
+  },
+  NL: {
+    account:
+      'Je ontvangt deze e-mail naar aanleiding van een actie in je OpenAthlete-account.',
+    unsubscribe: 'Geen e-mails meer van dit soort',
+    preferences: 'E-mailinstellingen',
+  },
 } as const satisfies Record<EmailLanguage, Record<string, string>>;
 
 /** Why the email came, at its foot */
@@ -59,7 +73,8 @@ export type EmailFooter =
       kind: 'list';
       reason: string;
       unsubscribeUrl: string;
-      preferencesUrl: string;
+      /** None for a person without an account */
+      preferencesUrl?: string;
     };
 
 export interface RenderedEmail {
@@ -94,8 +109,26 @@ export function renderEmail({
       ? [escapeHtml(t.account)]
       : [
           escapeHtml(footer.reason),
-          `<a href="${escapeAttribute(footer.unsubscribeUrl)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(t.unsubscribe)}</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="${escapeAttribute(footer.preferencesUrl)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(t.preferences)}</a>`,
+          [
+            [footer.unsubscribeUrl, t.unsubscribe],
+            ...(footer.preferencesUrl
+              ? [[footer.preferencesUrl, t.preferences]]
+              : []),
+          ]
+            .map(
+              ([url, label]) =>
+                `<a href="${escapeAttribute(url)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(label)}</a>`,
+            )
+            .join('&nbsp;&nbsp;·&nbsp;&nbsp;'),
         ];
+  if (showsProjectAccounts()) {
+    footerLines.push(
+      SOCIAL_ACCOUNTS.map(
+        (account) =>
+          `<a href="${escapeAttribute(account.url)}" style="color:${brand.muted};text-decoration:underline;">${escapeHtml(account.name)}</a>`,
+      ).join('&nbsp;&nbsp;·&nbsp;&nbsp;'),
+    );
+  }
   const footerHtml = footerLines
     .map(
       (line) =>
@@ -169,10 +202,30 @@ export function renderEmail({
   const footerText =
     footer.kind === 'account'
       ? t.account
-      : `${footer.reason}\n${t.unsubscribe}: ${footer.unsubscribeUrl}\n${t.preferences}: ${footer.preferencesUrl}`;
-  const text = `${blocks.map((block) => block.text).join('\n\n')}\n\n--\n${footerText}\n`;
+      : `${footer.reason}\n${t.unsubscribe}: ${footer.unsubscribeUrl}${
+          footer.preferencesUrl
+            ? `\n${t.preferences}: ${footer.preferencesUrl}`
+            : ''
+        }`;
+  const accountsText = showsProjectAccounts()
+    ? `\n${SOCIAL_ACCOUNTS.map((account) => `${account.name}: ${account.url}`).join('\n')}`
+    : '';
+  const text = `${blocks.map((block) => block.text).join('\n\n')}\n\n--\n${footerText}${accountsText}\n`;
 
   return { html, text };
+}
+
+/**
+ * The project's accounts sit at the foot of the hosted instance's emails
+ * only: a self-hosted instance never points its users to them. Read like
+ * `personalEmails` of GET /instance: EMAIL_SIGNATURE is set by the team that
+ * writes the hosted instance's emails.
+ * shortcut: reads the environment directly rather than through ConfigService,
+ * since 35 templates call renderEmail; pass a flag down if a second setting
+ * ever decides the footer.
+ */
+function showsProjectAccounts() {
+  return Boolean(process.env.EMAIL_SIGNATURE?.trim());
 }
 
 /**

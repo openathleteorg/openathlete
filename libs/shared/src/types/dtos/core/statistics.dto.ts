@@ -35,6 +35,32 @@ export const SPORT_GROUPS = {
 export type SportGroup = keyof typeof SPORT_GROUPS;
 const sportGroupSchema = z.enum(['RUNNING', 'CYCLING', 'SKIING']);
 
+/** Efficiency figures are a runner's: grade-adjusted pace, running power */
+export const RUN_EFFICIENCY_SPORTS: readonly SPORT_TYPE[] = [
+  SPORT_TYPE.RUNNING,
+  SPORT_TYPE.TRAIL_RUNNING,
+  SPORT_TYPE.VIRTUAL_RUN,
+];
+
+/**
+ * The runs a sport filter leaves for the efficiency figures. They are grade
+ * adjusted, so road and trail runs read on one scale: without a sport, all
+ * the runs count, not only those of the most practised running sport.
+ */
+export function runEfficiencySports(
+  sport?: SPORT_TYPE,
+  group?: SportGroup,
+): SPORT_TYPE[] {
+  const chosen: readonly SPORT_TYPE[] | null = sport
+    ? [sport]
+    : group
+      ? SPORT_GROUPS[group]
+      : null;
+  return RUN_EFFICIENCY_SPORTS.filter(
+    (value) => !chosen || chosen.includes(value),
+  );
+}
+
 const statisticsPeriodSchema = z.object({
   athleteId: z.coerce.number().int().positive(),
   from: z.coerce.date(),
@@ -277,6 +303,42 @@ export type StatisticsEfficiencyDto = z.infer<
   typeof statisticsEfficiencySchema
 >;
 
+/**
+ * The one figure of the Lab a non-Supporter sees: the capacity of the
+ * profile that progressed the most over the last twelve months against the
+ * twelve before, real and computed for the athlete. Null without progress.
+ */
+export const labTeaserSchema = z
+  .object({
+    axis: z.enum(['climb', 'descent', 'critical', 'cost']),
+    /** m/h (climb, descent), m/s or W (critical), bpm (cost) */
+    value: z.number(),
+    /** Progress in percent, positive: better */
+    change: z.number(),
+    /** What critical output or cardiac cost is read against */
+    unit: z.enum(['speed', 'power']).nullable(),
+    /** Cardiac cost: the speed (km/h) or power (W) it is read at */
+    reference: z.number().nullable(),
+  })
+  .nullable();
+export type LabTeaserDto = z.infer<typeof labTeaserSchema>;
+
+/** What a Lab endpoint answers a user who does not have the Lab */
+export const lockedStatisticsSchema = z.object({
+  locked: z.literal(true),
+  teaser: labTeaserSchema,
+});
+export type LockedStatisticsDto = z.infer<typeof lockedStatisticsSchema>;
+
+/** A Lab answer: the data, or the teaser when locked */
+export type LabResponse<T> = T | LockedStatisticsDto;
+
+export function isLockedStatistics<T extends object>(
+  data: LabResponse<T> | undefined,
+): data is LockedStatisticsDto {
+  return !!data && 'locked' in data && data.locked === true;
+}
+
 export const statisticsDurabilitySchema = z.object({
   /** How much the output dropped and the heart rate rose, by outing length */
   series: z.array(
@@ -330,8 +392,33 @@ export const statisticsLoadSchema = z.object({
       projected: z.boolean(),
     }),
   ),
-  /** Foster's monotony of the last 7 days: null on an empty or even week */
+  /**
+   * Foster's monotony of the last 7 days: null on an empty or even week.
+   * Superseded by `weeks`, kept for the app versions still reading it.
+   */
   monotony: z.number().nullable(),
+  /**
+   * Completed calendar weeks (Monday to Sunday, in the athlete's local days) that
+   * end within the period, oldest first, with Foster's monotony and strain
+   */
+  weeks: z.array(
+    z.object({
+      /** Monday, YYYY-MM-DD */
+      start: z.string(),
+      /** Load of each day, Monday first, rest days at 0 */
+      loads: z.array(z.number()).length(7),
+      load: z.number(),
+      /** Mean / population SD of the 7 loads: null when they are all equal */
+      monotony: z.number().nullable(),
+      /** Weekly load × monotony */
+      strain: z.number().nullable(),
+      /** At least 4 of the 12 weeks before have a value to compare with */
+      compared: z.boolean(),
+      /** Above every value of the 12 weeks before */
+      highMonotony: z.boolean(),
+      highStrain: z.boolean(),
+    }),
+  ),
   /** Days of a race, within the period */
   races: z.array(z.string()),
   /** Days of load behind the last point: below 126, fitness is still rising */

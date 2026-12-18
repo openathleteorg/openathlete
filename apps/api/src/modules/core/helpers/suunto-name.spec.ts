@@ -1,4 +1,9 @@
-import { isGeneratedSuuntoName, suuntoWorkoutName } from './suunto';
+import {
+  isGeneratedSuuntoName,
+  suuntoActivityName,
+  suuntoGenericName,
+  suuntoWorkoutName,
+} from './suunto';
 
 describe('suuntoWorkoutName', () => {
   it('names a workout after its sport, as the Suunto app does', () => {
@@ -28,5 +33,23 @@ describe('isGeneratedSuuntoName', () => {
     ).toBe(true);
     expect(isGeneratedSuuntoName('Suunto Workout with friends')).toBe(false);
     expect(isGeneratedSuuntoName('Indoor cycling')).toBe(false);
+  });
+});
+
+describe('suuntoActivityName (selfhost)', () => {
+  it("takes the athlete's title from the description first", () => {
+    expect(
+      suuntoActivityName({
+        activityId: 22,
+        description: 'Heimgarten\nmit Sabine',
+      }),
+    ).toBe('Heimgarten');
+  });
+
+  it("falls back to Suunto's name: the workout's, else its sport", () => {
+    expect(suuntoActivityName({ activityId: 22, description: '  ' })).toBe(
+      suuntoWorkoutName({ activityId: 22 }),
+    );
+    expect(suuntoGenericName({ activityId: 52 })).toBe('Indoor cycling');
   });
 });

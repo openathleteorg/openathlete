@@ -197,12 +197,15 @@ export function ContentIt() {
       <h3>OpenAthlete</h3>
       <p>
         Il nostro, quindi giudica di conseguenza. È open source (AGPL), gratis
-        da ospitare in proprio, oppure ospitato da noi in Francia. Tutte le
-        funzioni sono gratuite nella versione ospitata, compreso il coaching
-        fino a 5 atleti; Supporter, a partire da 5 € al mese o 50 €
-        all&apos;anno, aggiunge atleti illimitati e IA con le nostre chiavi (
-        <Link href="/it/pricing">prezzi</Link>). I club hanno uno spazio
-        gratuito, senza limiti di atleti: gruppi con i loro allenatori, libreria
+        da ospitare in proprio, oppure ospitato da noi in Francia. Tutto ciò che
+        serve per allenarsi è gratuito nella versione ospitata, compreso il
+        coaching fino a 5 atleti; Supporter, a partire da 5 € al mese o 50 €
+        all&apos;anno, finanzia il progetto e aggiunge l&apos;IA con le nostre
+        chiavi, il Lab e l&apos;accesso anticipato alle novità; oltre i 5 atleti
+        un allenatore paga un prezzo fisso, 120 € all&apos;anno fino a 15 atleti
+        e 290 € all&apos;anno senza limiti (
+        <Link href="/it/pricing">prezzi</Link>). Un club è gratuito fino a 30
+        atleti e i membri entrano gratis: gruppi con i loro allenatori, libreria
         condivisa, sedute settimanali del club e piani copiati a tutto un
         gruppo. Le sedute pianificate vanno sugli orologi Garmin, Suunto e
         COROS; le attività arrivano da questi tre marchi, da Polar e da Strava.
@@ -213,8 +216,8 @@ export function ContentIt() {
       </p>
       <p>
         I limiti sono reali. Non c&apos;è un marketplace per vendere piani, né
-        la fatturazione per i club (lo spazio club è gratuito, ma le quote si
-        gestiscono fuori da OpenAthlete), né un&apos;app per i rulli, né
+        la fatturazione per i club (entrare in un club è gratuito, ma le quote
+        si gestiscono fuori da OpenAthlete), né un&apos;app per i rulli, né
         l&apos;invio di allenamenti agli orologi Polar. L&apos;analisi è meno
         profonda di quella di intervals.icu, e il progetto è giovane e
         sviluppato da una sola persona. La nostra risposta a «e se sparite?» è
@@ -242,9 +245,15 @@ export function ContentIt() {
         dice che l&apos;esportazione in blocco è per gli abbonati Athlete
         Edition, e alcuni utenti nei forum riferiscono che serve Premium:
         controlla cosa mostra il tuo account. Sei anni di storico sono sei
-        esportazioni. Fallo prima di disdire, non dopo. Non abbiamo trovato un
-        modo documentato per esportare in blocco la libreria di allenamenti o il
-        piano futuro, quindi metti in conto di ricreare i modelli che usi.
+        esportazioni. Fallo prima di disdire, non dopo. Il riepilogo CSV
+        contiene anche gli allenamenti pianificati, passati e futuri, con i loro
+        commenti, e ogni allenamento strutturato si può esportare dalla sua
+        Quick View. OpenAthlete importa tutto gratis: sedute pianificate,
+        libreria e metriche (
+        <Link href="/it/switch/trainingpeaks">
+          come passare da TrainingPeaks
+        </Link>
+        ).
       </p>
 
       <h3>Ricollega gli account dell&apos;orologio</h3>

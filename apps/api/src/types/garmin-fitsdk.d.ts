@@ -25,11 +25,24 @@ declare module '@garmin/fitsdk' {
     decode(): unknown;
   }
 
+  export class Encoder {
+    constructor(options?: { fieldDescriptions?: unknown });
+    onMesg(mesgNum: number, mesg: Record<string, unknown>): this;
+    close(): Uint8Array;
+  }
+
   export class Stream {
     constructor(buffer: ArrayBuffer | Buffer);
     static fromBuffer(buffer: ArrayBuffer | Buffer): Stream;
+    static fromByteArray(bytes: number[]): Stream;
     [key: string]: unknown;
   }
+
+  export const Profile: {
+    MesgNum: Record<string, number>;
+    types: Record<string, Record<string, string>>;
+    [key: string]: unknown;
+  };
 
   export interface FitFile {
     // Add type definitions as needed

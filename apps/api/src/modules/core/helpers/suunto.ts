@@ -342,12 +342,24 @@ const SUUNTO_ACTIVITY_NAMES: Record<number, string> = {
   121: 'Yoga',
 };
 
+const SUUNTO_OWN_NAMES = new Set([
+  ...Object.values(SUUNTO_ACTIVITY_NAMES),
+  'Suunto activity',
+]);
+
 /** The name we gave Suunto workouts before reading their sport */
 const GENERATED_NAME = /^Suunto Workout [0-9a-f]+$/;
 
 /** Whether an activity still has the name we generated from its key */
 export const isGeneratedSuuntoName = (name: string) =>
   GENERATED_NAME.test(name);
+
+/**
+ * Whether an activity is still named after its sport or its key, and not by
+ * its athlete: the title written in the Suunto app is still worth asking for
+ */
+export const isSuuntoOwnName = (name: string) =>
+  SUUNTO_OWN_NAMES.has(name) || isGeneratedSuuntoName(name);
 
 /**
  * A workout's name: the one the athlete gave it in the Suunto app, else its
@@ -420,3 +432,39 @@ export const mapSuuntoWorkoutToSportType = (workout: {
   // Default fallback
   return SportType.OTHER;
 };
+
+const SUUNTO_NAME_MAX = 100;
+
+/** Suunto's name of a workout, before the athlete's own title is read */
+export function suuntoGenericName(workout: {
+  workoutName?: string | null;
+  activityId?: number;
+}): string {
+  return suuntoWorkoutName(workout);
+}
+
+/**
+ * The title the athlete gave a workout in the Suunto app, which Suunto keeps
+ * in its description: the first line, cut to the length of a name.
+ */
+export function suuntoWorkoutTitle(workout: {
+  description?: string | null;
+}): string | null {
+  const line = (workout.description ?? '')
+    .split(/\r?\n/)
+    .map((part) => part.trim())
+    .find((part) => part.length > 0);
+  if (!line) return null;
+  return line.length > SUUNTO_NAME_MAX
+    ? `${line.slice(0, SUUNTO_NAME_MAX - 1).trimEnd()}…`
+    : line;
+}
+
+/** The athlete's title when there is one, else Suunto's name of the workout */
+export function suuntoActivityName(workout: {
+  workoutName?: string | null;
+  activityId?: number;
+  description?: string | null;
+}): string {
+  return suuntoWorkoutTitle(workout) ?? suuntoGenericName(workout);
+}

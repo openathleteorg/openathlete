@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react-swc';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+import { worldCapturePlugin } from './scripts/world-capture-plugin';
 import { APP_LOCALE_COOKIE } from './src/utils/locale-cookie';
 
 // Only the hosted builds have the key: the others ship no source map
@@ -74,10 +75,20 @@ export default defineConfig(async () => ({
       // The iOS app runs on capacitor://, where WKWebView keeps no cookie:
       // localStorage holds its choice. The cookie stays first for the web,
       // where the E2E tests and older visits set it
-      strategy: ['cookie', 'localStorage', 'globalVariable', 'baseLocale'],
+      // A first visit follows the browser; an explicit saved choice still wins.
+      strategy: [
+        'cookie',
+        'localStorage',
+        'globalVariable',
+        'preferredLanguage',
+        'custom-instance-default',
+        'baseLocale',
+      ],
     }),
     react(),
     tailwindcss(),
+    // The World explorer's captures, on the dev server only
+    worldCapturePlugin(),
     posthogApiKey &&
       (await import('@posthog/rollup-plugin')).default({
         personalApiKey: posthogApiKey,

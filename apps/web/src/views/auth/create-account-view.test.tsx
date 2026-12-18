@@ -12,6 +12,11 @@ const api = vi.hoisted(() => ({
   createAccount: vi.fn(),
   login: vi.fn(),
   toastError: vi.fn(),
+  joinLinkInfo: vi.fn(),
+}));
+
+vi.mock('@/api/coach-join-link/coach-join-link.api', () => ({
+  CoachJoinLinkAPI: { getInfo: api.joinLinkInfo },
 }));
 
 vi.mock('@/api/user/user.api', () => ({
@@ -127,5 +132,50 @@ describe('CreateAccountView', () => {
     await signUp();
     expect(api.login).toHaveBeenCalled();
     expect(api.toastError).toHaveBeenCalledWith('signup_login_failed');
+  });
+});
+
+describe("CreateAccountView after a coach's link page", () => {
+  const token = 'abcdefghijklmnopqrstuv';
+  let container: HTMLDivElement;
+  let root: Root;
+
+  const render = async () => {
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <CreateAccountView />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      ),
+    );
+  };
+
+  beforeEach(() => vi.clearAllMocks());
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.clear();
+  });
+
+  it('keeps saying which coach the account is for', async () => {
+    localStorage.setItem('openathlete-pending-coach-join', token);
+    api.joinLinkInfo.mockResolvedValue({ coachName: 'Ana L.' });
+    await render();
+    await waitUntil(() =>
+      container.textContent!.includes('create_account_for_coach'),
+    );
+    expect(api.joinLinkInfo).toHaveBeenCalledWith(token);
+  });
+
+  it('asks nothing and names nobody without a link', async () => {
+    await render();
+    expect(container.textContent).toContain('enter_details_to_create_account');
+    expect(api.joinLinkInfo).not.toHaveBeenCalled();
   });
 });

@@ -48,7 +48,9 @@ function suuntoActivityIds(sport: SportType): number[] {
     // Running
     case SportType.RUNNING:
     case SportType.VIRTUAL_RUN:
-      return [1, 53, 59, 60, 103]; // Running, Treadmill, Track, Orienteering, Track running
+      // Not track and field (59) nor orienteering (60): a watch without one of
+      // the listed modes, like the Suunto Run 2, refuses the whole guide (#267)
+      return [1, 53, 103]; // Running, Treadmill, Track running
     case SportType.TRAIL_RUNNING:
       return [22, 115]; // Trail running, Vertical running
 

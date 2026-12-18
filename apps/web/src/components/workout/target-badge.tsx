@@ -7,6 +7,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useAthleteTrainingZones } from '@/hooks/use-training-zones';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { cn } from '@/utils/shadcn';
@@ -14,9 +15,17 @@ import { getTargetTypeLabel } from '@/utils/workout';
 import { useMemo } from 'react';
 
 import type { WorkoutStepTargetDto } from '@openathlete/shared';
-import { SPORT_TYPE, formatTarget } from '@openathlete/shared';
+import {
+  SPORT_TYPE,
+  TRAINING_ZONE_TYPE,
+  formatTarget,
+  lacksPercentageMetric,
+  zoneForTarget,
+} from '@openathlete/shared';
 
+import { zoneBounds } from '../session-builder/step-format';
 import { useWorkoutAthleteId } from './workout-athlete-context';
+import { zoneValueFor } from './workout-profile';
 
 interface TargetBadgeProps {
   target: WorkoutStepTargetDto;
@@ -33,8 +42,10 @@ export function TargetBadge({
   className,
   showTooltip = true,
   showAbsoluteValues = false,
+  sport,
   athleteId,
 }: TargetBadgeProps) {
+  const units = useUnits();
   const workoutAthleteId = useWorkoutAthleteId();
   const ownerId = athleteId === undefined ? workoutAthleteId : athleteId;
   const { data: me } = useGetMyAthleteQuery();
@@ -69,9 +80,28 @@ export function TargetBadge({
         trainingZones ?? [],
         // Until the zones load, no verdict on the zone
         trainingZones ? m.workout_target_unknown_zone() : '…',
+        units.unitSystem,
+        sport,
       ),
-    [target, metricsForFormat, showAbsoluteValues, trainingZones],
+    [
+      target,
+      metricsForFormat,
+      showAbsoluteValues,
+      trainingZones,
+      units.unitSystem,
+      sport,
+    ],
   );
+  const zone = useMemo(() => {
+    const found = zoneForTarget(target, trainingZones ?? [], sport);
+    const values = found && zoneValueFor(found.values, sport);
+    return values && { type: found.type as TRAINING_ZONE_TYPE, values };
+  }, [target, trainingZones, sport]);
+  const text = lacksPercentageMetric(target)
+    ? m.workout_target_needs_metric()
+    : showAbsoluteValues && zone
+      ? `${formatted} · ${zoneBounds(zone.values, zone.type, units.unitSystem)}`
+      : formatted;
 
   const label = getTargetTypeLabel(target.targetType);
 
@@ -82,8 +112,11 @@ export function TargetBadge({
         'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
         className,
       )}
+      data-target-type={target.targetType}
+      data-zone-min={zone?.values.min}
+      data-zone-max={zone?.values.max}
     >
-      {formatted}
+      {text}
     </span>
   );
 
@@ -97,7 +130,7 @@ export function TargetBadge({
         <TooltipTrigger asChild>{badge}</TooltipTrigger>
         <TooltipContent>
           <p className="text-sm">
-            <span className="font-medium">{label}:</span> {formatted}
+            <span className="font-medium">{label}:</span> {text}
           </p>
         </TooltipContent>
       </Tooltip>

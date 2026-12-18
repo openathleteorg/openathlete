@@ -12,7 +12,7 @@
 model Athlete {
   garminPersonalConnection GarminPersonalConnection?
   // primary key
-  athleteId Int @id @default(autoincrement()) @map("athlete_id")
+  athleteId                Int                       @id @default(autoincrement()) @map("athlete_id")
 
   // fields
   /// Random token of the athlete's calendar feed URL (iCal). Created on first
@@ -21,8 +21,8 @@ model Athlete {
   calendarFeedToken String? @unique @map("calendar_feed_token")
 
   // relationships
-  user                     User                      @relation(fields: [userId], references: [userId])
-  userId                   Int                       @unique @map("user_id")
+  user                     User                         @relation(fields: [userId], references: [userId])
+  userId                   Int                          @unique @map("user_id")
   coachAthletes            CoachAthlete[]
   events                   Event[]
   trainingZones            TrainingZone[]
@@ -39,12 +39,20 @@ model Athlete {
   coachAlertSettings       CoachActivityAlertSettings[]
   injuries                 AthleteInjury[]
   coachNotes               CoachNote[]
+  aiInsights               AiInsight[]
   groupMemberships         AthleteGroupMember[]
   metricThresholds         CoachMetricThreshold[]
+  monitoringEpisodes       CoachMonitoringEpisode[]
+  monitoringChecks         CoachMonitoringCheck[]
+  customMetricValues       CustomMetricValue[]
+  metricBatchEntries       MetricBatchEntry[]
+  clubSessionTargetNotices ClubSessionTargetNotice[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
+
+  migrationImports MigrationImport[]
 
   @@map("athlete")
 }
@@ -68,6 +76,11 @@ model CoachAthlete {
   /// the athlete or the coach leaves it.
   club      Club?   @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
   clubId    Int?    @map("club_id")
+  /// How the link was first made; null for those made before it was recorded.
+  /// A club link the pair later made their own keeps CLUB
+  origin    CoachAthleteOrigin?
+  /// When this coach last reminded the athlete to connect a watch
+  connectRemindedAt DateTime? @map("connect_reminded_at")
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -101,6 +114,7 @@ model TrainingZoneValue {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@index([trainingZoneId])
   @@map("training_zone_value")
 }
 
@@ -133,6 +147,8 @@ model TrainingZone {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  // Every read of an athlete's zones filtered on it: without it, a full scan
+  @@index([athleteId])
   @@map("training_zone")
 }
 
@@ -152,6 +168,12 @@ model AthleteInvitation {
   token  String?           @unique
   /// Invitation status: null = auto-accept on account creation, PENDING = user exists and needs to accept, ACCEPTED, REJECTED
   status InvitationStatus?
+  /// Reminders sent to an invitee without an account: two at most
+  reminderCount      Int       @default(0) @map("reminder_count")
+  /// When the last reminder left: the link is valid 7 days from then
+  remindedAt         DateTime? @map("reminded_at")
+  /// When the invitee asked for no more reminders
+  remindersStoppedAt DateTime? @map("reminders_stopped_at")
 
   // relationships
   user   User @relation(fields: [userId], references: [userId])
@@ -181,6 +203,9 @@ model CoachInvitation {
   token  String?          @unique
   /// Invitation status: PENDING (default), ACCEPTED, or REJECTED
   status InvitationStatus @default(PENDING)
+  /// The athlete answered the coach (invitation accepted, join link used)
+  /// while the coach had no room left: accepted once their plan has room
+  awaitingCapacity Boolean @default(false) @map("awaiting_capacity")
 
   // relationships
   athleteUser   User  @relation("CoachInvitationsSent", fields: [athleteUserId], references: [userId])

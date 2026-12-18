@@ -5,7 +5,14 @@ import type {
 } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { ConfigService } from '@nestjs/config';
+
+import { ApiEnvSchemaType } from '@openathlete/shared';
+
 import { CaslAbilityFactory } from 'src/modules/auth';
+import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
+import { CoachService } from 'src/modules/core/services/coach.service';
+import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
@@ -17,6 +24,9 @@ import { StatisticsService } from 'src/modules/core/services/statistics.service'
 import { TrainingLoadService } from 'src/modules/core/services/training-load.service';
 import { TrainingPlanLibraryService } from 'src/modules/core/services/training-plan-library.service';
 import { TrainingZoneService } from 'src/modules/core/services/training-zone.service';
+import { EventCommentService } from 'src/modules/messages/services/event-comment.service';
+import { MessageThreadService } from 'src/modules/messages/services/message-thread.service';
+import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ToolContext } from '../context';
@@ -35,6 +45,14 @@ export type ToolDeps = {
   zones: TrainingZoneService;
   records: RecordService;
   statistics: StatisticsService;
+  customExercises: CustomExerciseService;
+  coach: CoachService;
+  coachNotes: CoachNoteService;
+  comments: EventCommentService;
+  threads: MessageThreadService;
+  messages: MessageService;
+  /** Server config, for the secrets destructive tools seal their tokens with */
+  config: ConfigService<ApiEnvSchemaType, true>;
   plans: TrainingPlanLibraryService;
 };
 
@@ -61,10 +79,15 @@ export function registerTool<Shape extends z.ZodRawShape>(
   },
   handler: (args: z.output<z.ZodObject<Shape>>) => Promise<CallToolResult>,
 ) {
+  // Clients read the display name from annotations.title, the spec's older
+  // spot, as well as from the top-level title
   (server.registerTool as (...args: unknown[]) => unknown).call(
     server,
     name,
-    config,
+    {
+      ...config,
+      annotations: { title: config.title, ...config.annotations },
+    },
     handler,
   );
 }
@@ -74,6 +97,14 @@ export const READ_ONLY = {
   readOnlyHint: true,
   destructiveHint: false,
   idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
+/** Tools that change the user's data */
+export const WRITE = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
   openWorldHint: false,
 } as const;
 

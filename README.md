@@ -23,6 +23,10 @@
   ·
   <a href="https://discord.gg/j4PP6tDwuP">Discord</a>
   ·
+  <a href="https://www.youtube.com/@openathlete">YouTube</a>
+  ·
+  <a href="https://www.instagram.com/openathleteorg/">Instagram</a>
+  ·
   <a href="https://api.openathlete.org/docs">API</a>
 </p>
 
@@ -33,7 +37,9 @@
    <a href="https://github.com/openathleteorg/openathlete/pulse"><img src="https://img.shields.io/github/commit-activity/m/openathleteorg/openathlete" alt="Commits per month"></a>
    <a href="https://apps.apple.com/app/id6756783342"><img src="https://img.shields.io/badge/App_Store-iPhone-0D96F6?logo=apple&logoColor=white" alt="Download on the App Store"></a>
    <a href="https://play.google.com/store/apps/details?id=org.openathlete"><img src="https://img.shields.io/badge/Google_Play-Android-34A853?logo=googleplay&logoColor=white" alt="Get it on Google Play"></a>
-   <a href="https://discord.gg/j4PP6tDwuP"><img src="https://img.shields.io/badge/Discord-Community-5865F2" alt="Discord"></a>
+   <a href="https://discord.gg/j4PP6tDwuP"><img src="https://img.shields.io/discord/1458087510826549442?label=Discord&logo=discord&logoColor=white&color=5865F2" alt="Discord members"></a>
+   <a href="https://www.youtube.com/@openathlete"><img src="https://img.shields.io/badge/YouTube-@openathlete-FF0000?logo=youtube&logoColor=white" alt="YouTube"></a>
+   <a href="https://www.instagram.com/openathleteorg/"><img src="https://img.shields.io/badge/Instagram-@openathleteorg-E4405F?logo=instagram&logoColor=white" alt="Instagram"></a>
    <a href="https://buymeacoffee.com/openathlete"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 </p>
 
@@ -61,7 +67,7 @@ OpenAthlete is free on our servers in France and free on yours. The code is publ
 
 <img src="doc/imgs/readme-coach.webp" alt="Coach dashboard and coach–athlete messages">
 
-**Coach.** Compliance, volume and form for every athlete on one screen, alerts for reported pain, inactivity and unread messages, planning for several athletes at once, comments and real-time chat. Five athletes free, unlimited with Supporter.
+**Coach.** Compliance, volume and form for every athlete on one screen, alerts for reported pain, inactivity and unread messages, planning for several athletes at once, comments and real-time chat. Five athletes free, 15 with Coach (€12/mo or €120/yr), unlimited with Coach Pro (€29/mo or €290/yr), 30-day trial.
 
 **AI, on your terms.** Generate or edit a session from a sentence, get a short read of each activity and three questions on how it felt. Bring your own key (OpenAI, Anthropic, Google, Mistral, OpenRouter, DeepSeek, xAI, Groq, or a local model when self-hosted), pick the model per feature, or use the allowance included with Supporter. Nothing reaches an AI provider until you allow it. An **MCP server** lets Claude, ChatGPT or Cursor read your training and plan sessions straight into your calendar.
 
@@ -75,14 +81,14 @@ OpenAthlete is free on our servers in France and free on yours. The code is publ
 | Planned workouts sent to the watch | ✅ Free (Garmin, COROS, Suunto) | Premium only | ✅ | ❌ |
 | Fitness / fatigue / form | ✅ Formulas in the code | ✅ | ✅ | Subscription |
 | AI | Your key, or included with Supporter; MCP server | — | Connector (Supporter) | — |
-| Coaching | 5 athletes free, unlimited from €50/yr | From $21.99/mo + per-athlete fees | Supporter | — |
+| Coaching | 5 athletes free, 15 from €12/mo, unlimited from €29/mo | From $21.99/mo + per-athlete fees | Supporter | — |
 | Athlete price | Free (Supporter from €5/mo or €50/yr, optional) | $19.95/mo or $134.99/yr | Free ($4/mo Supporter) | €59.99/yr |
 
 Prices from each vendor's pricing page, checked on 3 November 2026 (USD before tax). Detailed, sourced comparisons: [openathlete.org/compare](https://openathlete.org/compare).
 
 ## Built with
 
-React 19 and Vite (web, with Capacitor for iOS and Android), NestJS 11 with BullMQ jobs and Mastra agents (API), Prisma and PostgreSQL with pgvector, Redis, Next.js (website), Paraglide (6 languages), Tailwind CSS.
+React 19 and Vite (web, with Capacitor for iOS and Android), NestJS 11 with BullMQ jobs and Mastra agents (API), Prisma and PostgreSQL with pgvector, Redis, Next.js (website), Paraglide (8 languages), Tailwind CSS.
 
 <!-- GETTING STARTED -->
 
@@ -282,7 +288,7 @@ For a complete list of environment variables, see the `.env.example` files in ea
 
 > OpenAthlete is built by one developer in Grenoble, supported by the community. There are three ways to help the project thrive:
 >
-> - **Become a Supporter** on [openathlete.org](https://openathlete.org/pricing): from €5/month or €50/year. It pays for the servers and adds AI on our keys and unlimited coached athletes.
+> - **Become a Supporter** on [openathlete.org](https://openathlete.org/pricing): from €5/month or €50/year. It pays for the servers and adds AI on our keys. Coaches pick Coach (€12/month, 15 athletes) or Coach Pro (€29/month, unlimited).
 > - **Buy a coffee**: one-off support, even if you self-host. [buymeacoffee.com/openathlete](https://buymeacoffee.com/openathlete).
 > - **Contribute**: star the repo, open issues, send pull requests, translate, or join the [Discord](https://discord.gg/j4PP6tDwuP).
 >
@@ -311,7 +317,7 @@ Distributed under the [AGPLv3 License](https://github.com/openathleteorg/openath
 
 ## Contributing
 
-Please see our [contributing guide](/CONTRIBUTING.md).
+Please see our [contributing guide](/CONTRIBUTING.md). To follow the project between releases, find OpenAthlete on [YouTube](https://www.youtube.com/@openathlete), [Instagram](https://www.instagram.com/openathleteorg/) and [Discord](https://discord.gg/j4PP6tDwuP).
 
 ### Good First Issues
 

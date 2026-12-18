@@ -106,9 +106,20 @@ const ActivityPage = lazy(() =>
     default: module.ActivityPage,
   })),
 );
+const ActivityComparePage = lazy(() =>
+  import('@/pages/dashboard/activity').then((module) => ({
+    default: module.ActivityComparePage,
+  })),
+);
 const MessagesPage = lazy(() =>
   import('@/pages/dashboard/messages').then((module) => ({
     default: module.MessagesPage,
+  })),
+);
+
+const MigrationPage = lazy(() =>
+  import('@/pages/dashboard/migration').then((module) => ({
+    default: module.MigrationPage,
   })),
 );
 
@@ -147,6 +158,24 @@ const CoachDashboardPage = lazy(() =>
   })),
 );
 
+const CoachMeasuresPage = lazy(() =>
+  import('@/pages/dashboard/coach/measures').then((module) => ({
+    default: module.CoachMeasuresPage,
+  })),
+);
+
+const CoachReportPage = lazy(() =>
+  import('@/pages/dashboard/coach/report').then((module) => ({
+    default: module.CoachReportPage,
+  })),
+);
+
+const MonitoringPage = lazy(() =>
+  import('@/pages/dashboard/monitoring').then((module) => ({
+    default: module.MonitoringPage,
+  })),
+);
+
 const OnboardingPage = lazy(() =>
   import('@/pages/dashboard/onboarding').then((module) => ({
     default: module.OnboardingPage,
@@ -180,6 +209,18 @@ export const dashboardRoutes: RouteObject[] = [
       {
         path: getPath(['dashboard', 'coach']),
         element: <CoachDashboardPage />,
+      },
+      {
+        path: getPath(['dashboard', 'coachMeasures']),
+        element: <CoachMeasuresPage />,
+      },
+      {
+        path: getPath(['dashboard', 'coachReport']),
+        element: <CoachReportPage />,
+      },
+      {
+        path: getPath(['dashboard', 'monitoring', 'athleteId']),
+        element: <MonitoringPage />,
       },
       {
         path: getPath(['dashboard', 'onboarding']),
@@ -284,8 +325,16 @@ export const dashboardRoutes: RouteObject[] = [
         element: <ActivityPage />,
       },
       {
+        path: getPath(['dashboard', 'activity', 'compare']),
+        element: <ActivityComparePage />,
+      },
+      {
         path: getPath(['dashboard', 'messages']),
         element: <MessagesPage />,
+      },
+      {
+        path: getPath(['dashboard', 'migration']),
+        element: <MigrationPage />,
       },
       {
         path: getPath(['dashboard', 'profile']),

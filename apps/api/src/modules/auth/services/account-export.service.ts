@@ -55,6 +55,10 @@ export class AccountExportService {
         onboardingCompleted: true,
         acquisitionSource: true,
         signupAttribution: true,
+        referralCode: true,
+        // Who invited the user, by first name like their coaches: never
+        // another person's email or id
+        referredBy: { select: { firstName: true } },
         createdAt: true,
         subscription: {
           select: {
@@ -64,8 +68,34 @@ export class AccountExportService {
             createdAt: true,
           },
         },
+        // One-time Supporter payments; their invoices are in the app
+        supporterPayments: {
+          select: {
+            amountCents: true,
+            currency: true,
+            months: true,
+            termsOfSaleVersion: true,
+            termsAcceptedAt: true,
+            refundedAt: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
         // The onboarding, recap and news emails sent, and when
         lifecycleEmails: { select: { kind: true, ref: true, sentAt: true } },
+        // "I'm looking for a coach", as last sent
+        coachSearchRequest: {
+          select: {
+            sport: true,
+            goal: true,
+            language: true,
+            format: true,
+            city: true,
+            budget: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
         athlete: { select: { athleteId: true } },
       },
     });
@@ -86,6 +116,49 @@ export class AccountExportService {
     write('templates', await this.templates(userId));
     write('trainingPlanLibrary', await this.trainingPlanLibrary(userId));
     write('messages', await this.messages(userId));
+    // World: the Sparks, the items owned, the routes ridden in full, the
+    // segment times, the days ridden and the week's goals reached
+    write('world', {
+      wallet: await this.prisma.worldWallet.findUnique({
+        where: { userId },
+        select: {
+          sparks: true,
+          lifetime: true,
+          nickname: true,
+          createdAt: true,
+        },
+      }),
+      items: await this.prisma.worldPurchase.findMany({
+        where: { userId },
+        select: { itemId: true, price: true, createdAt: true },
+        orderBy: { worldPurchaseId: 'asc' },
+      }),
+      badges: await this.prisma.worldBadge.findMany({
+        where: { userId },
+        select: { routeId: true, earnedAt: true },
+        orderBy: { worldBadgeId: 'asc' },
+      }),
+      efforts: await this.prisma.worldEffort.findMany({
+        where: { userId },
+        select: {
+          segmentId: true,
+          timeMs: true,
+          avgPowerW: true,
+          createdAt: true,
+        },
+        orderBy: { worldEffortId: 'asc' },
+      }),
+      days: await this.prisma.worldRideDay.findMany({
+        where: { userId },
+        select: { day: true, ridingS: true, distanceM: true, ascentM: true },
+        orderBy: { day: 'asc' },
+      }),
+      goals: await this.prisma.worldGoal.findMany({
+        where: { userId },
+        select: { goalId: true, sparks: true, reachedAt: true },
+        orderBy: { worldGoalId: 'asc' },
+      }),
+    });
     // Messages the user wrote to send later
     write(
       'scheduledMessages',
@@ -122,6 +195,44 @@ export class AccountExportService {
         where: { coachUserId: userId },
         select: { athleteId: true, metricType: true, min: true, max: true },
         orderBy: { metricThresholdId: 'asc' },
+      }),
+    );
+    // Automatic alerts the user received as a coach
+    write(
+      'monitoringEpisodes',
+      await this.prisma.coachMonitoringEpisode.findMany({
+        where: { coachUserId: userId },
+        select: {
+          athleteId: true,
+          metricKey: true,
+          level: true,
+          startedOn: true,
+          resolvedAt: true,
+          notifiedAt: true,
+          acknowledgedAt: true,
+          current: true,
+          low: true,
+          high: true,
+        },
+        orderBy: { episodeId: 'asc' },
+      }),
+    );
+    // Measures the user defined as a coach, without athletes' values
+    write(
+      'customMetrics',
+      await this.prisma.customMetric.findMany({
+        where: { coachUserId: userId },
+        select: {
+          name: true,
+          unit: true,
+          direction: true,
+          decimals: true,
+          athleteCanLog: true,
+          template: true,
+          archivedAt: true,
+          createdAt: true,
+        },
+        orderBy: { customMetricId: 'asc' },
       }),
     );
     // The user's private notes as a coach, whoever they are about
@@ -232,6 +343,15 @@ export class AccountExportService {
         createdAt: true,
         settings: true,
         metrics: { orderBy: { date: 'asc' } },
+        // Measures the athlete's coaches defined, with the athlete's values
+        customMetricValues: {
+          select: {
+            date: true,
+            value: true,
+            customMetric: { select: { name: true, unit: true } },
+          },
+          orderBy: { date: 'asc' },
+        },
         trainingZones: { include: { values: true } },
         equipment: true,
         injuries: true,
@@ -243,7 +363,9 @@ export class AccountExportService {
         garminPersonalConnection: {
           select: {
             activities: true,
+            metrics: true,
             automatic: true,
+            excludedSports: true,
             status: true,
             lastSyncedAt: true,
             createdAt: true,
@@ -257,6 +379,11 @@ export class AccountExportService {
             externalUserId: true,
             scopes: true,
             importActivitiesEnabled: true,
+            excludedSports: true,
+            // Activities the sport filter left out, as receipts
+            skippedImports: {
+              select: { externalId: true, sport: true, createdAt: true },
+            },
             exportWorkoutsEnabled: true,
             importMetricsEnabled: true,
             activityDescriptionEnabled: true,
@@ -393,52 +520,66 @@ export class AccountExportService {
 
   /** Providers, models and instructions the user set up, never the keys. */
   private async aiSettings(userId: number) {
-    const [credentials, models, instructions, usage] = await Promise.all([
-      this.prisma.aiCredential.findMany({
-        where: { userId },
-        select: {
-          provider: true,
-          label: true,
-          apiKeyHint: true,
-          baseUrl: true,
-          createdAt: true,
-        },
-      }),
-      this.prisma.aiModelPreference.findMany({
-        where: { userId },
-        select: {
-          task: true,
-          modelId: true,
-          credential: { select: { label: true } },
-        },
-      }),
-      this.prisma.aiCustomInstruction.findMany({
-        where: { userId },
-        select: { task: true, instructions: true, updatedAt: true },
-        orderBy: { task: 'asc' },
-      }),
-      this.prisma.aiUsage.findMany({
-        where: { userId },
-        select: {
-          day: true,
-          task: true,
-          source: true,
-          inputTokens: true,
-          outputTokens: true,
-          calls: true,
-        },
-        orderBy: [{ day: 'asc' }, { task: 'asc' }],
-      }),
-    ]);
+    const [credentials, models, instructions, usage, insights] =
+      await Promise.all([
+        this.prisma.aiCredential.findMany({
+          where: { userId },
+          select: {
+            provider: true,
+            label: true,
+            apiKeyHint: true,
+            baseUrl: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.aiModelPreference.findMany({
+          where: { userId },
+          select: {
+            task: true,
+            modelId: true,
+            credential: { select: { label: true } },
+          },
+        }),
+        this.prisma.aiCustomInstruction.findMany({
+          where: { userId },
+          select: { task: true, instructions: true, updatedAt: true },
+          orderBy: { task: 'asc' },
+        }),
+        this.prisma.aiUsage.findMany({
+          where: { userId },
+          select: {
+            day: true,
+            task: true,
+            source: true,
+            inputTokens: true,
+            outputTokens: true,
+            calls: true,
+          },
+          orderBy: [{ day: 'asc' }, { task: 'asc' }],
+        }),
+        // What the AI wrote for the user: reviews, explanations, drafts
+        this.prisma.aiInsight.findMany({
+          where: { userId, status: 'READY' },
+          select: {
+            kind: true,
+            subjectKey: true,
+            result: true,
+            requestedAt: true,
+          },
+          orderBy: { requestedAt: 'asc' },
+        }),
+      ]);
     return {
       keys: credentials,
       models,
       instructions,
       usage: monthlyAiUsage(usage),
+      insights,
     };
   }
 
-  private async writeEvents(
+  /** The events of an athlete, as items of a JSON array already open */
+  async writeEvents(
     athleteId: number,
     sink: ExportSink,
     includeStreams: boolean,

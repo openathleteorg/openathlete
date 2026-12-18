@@ -55,6 +55,9 @@ const VOICE_LANG: Record<string, string> = {
   it: 'it-IT',
   'pt-BR': 'pt-BR',
   de: 'de-DE',
+  pl: 'pl-PL',
+  nl: 'nl-NL',
+  ja: 'ja-JP',
 };
 
 export function speak(text: string) {

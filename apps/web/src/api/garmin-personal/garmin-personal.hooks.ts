@@ -25,11 +25,12 @@ export function personalPollingInterval(
   return queuedForMs < 15000 ? 3000 : 15000;
 }
 
-export function useGarminPersonalStatus(userId: number) {
+export function useGarminPersonalStatus(userId: number, enabled = true) {
   const queuedAt = useRef<number | null>(null);
   const query = useQuery({
     queryKey: garminPersonalKeys.status(userId),
     queryFn: GarminPersonalAPI.status,
+    enabled,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status !== 'queued') queuedAt.current = null;
@@ -47,4 +48,22 @@ export function useGarminPersonalStatus(userId: number) {
       queuedAt.current = null;
     },
   };
+}
+
+/** Shared with the dashboard observer, so leaving Settings does not stop a pull. */
+export function useGarminPersonalMetricsStatus(
+  userId: number,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: garminPersonalKeys.metricsStatus(userId),
+    queryFn: GarminPersonalAPI.metricsStatus,
+    enabled,
+    refetchOnMount: 'always',
+    refetchInterval: (query) =>
+      query.state.data?.recalculating ||
+      ['queued', 'running'].includes(query.state.data?.status ?? '')
+        ? 3000
+        : 60000,
+  });
 }

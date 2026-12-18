@@ -1,8 +1,12 @@
+import { SUPPORTER_GAUGE_FROM, TransparencyDto } from '@openathlete/shared';
+
 import {
   addDaysToDateKey,
   startOfZonedDay,
   zonedClock,
 } from 'src/common/utils/time-zone';
+
+import { SupporterLine } from '../emails/templates/lifecycle/supporter-bar';
 
 const DAY = 24 * 3_600_000;
 
@@ -62,6 +66,22 @@ export function showsSupporterBar(monday: string, userId: number): boolean {
 }
 
 /**
+ * What the Supporter bar says. With enough Supporters, how far they are
+ * from the goal. Before, a count near zero would say the project is
+ * fragile: the bar shows the share of the running costs they cover (the
+ * first funding tier) instead, and nothing when that share is unknown.
+ */
+export function supporterLine(
+  funding: Pick<TransparencyDto, 'supporters' | 'tiers'>,
+  url: string,
+): SupporterLine | null {
+  const { count, goal } = funding.supporters;
+  if (count >= SUPPORTER_GAUGE_FROM) return { count, goal, url };
+  const coverage = funding.tiers?.[0];
+  return coverage === undefined ? null : { coverage, url };
+}
+
+/**
  * Still worth an email: an activity or a planned session in the last three
  * weeks, or a session planned for the week to come.
  */
@@ -75,4 +95,41 @@ export function isStillTraining(
     (lastActivityAt !== null && lastActivityAt.getTime() >= since) ||
     (lastPlannedAt !== null && lastPlannedAt.getTime() >= since)
   );
+}
+
+/**
+ * Weeks in a row with an activity, ending with the week before `monday`.
+ * `weeks` holds the local Monday (YYYY-MM-DD) of every week with one.
+ */
+export function weekStreak(weeks: ReadonlySet<string>, monday: string): number {
+  let streak = 0;
+  for (
+    let week = addDaysToDateKey(monday, -7);
+    weeks.has(week);
+    week = addDaysToDateKey(week, -7)
+  ) {
+    streak++;
+  }
+  return streak;
+}
+
+/**
+ * Records in the order the email tells them: the longest effort of each
+ * sport first, then the rest by length. One fast 10 km beats every shorter
+ * distance, and would push a ride's record out of sight.
+ */
+export function orderRecords<
+  T extends {
+    family: string;
+    distance: number | null;
+    duration: number | null;
+  },
+>(records: T[]): T[] {
+  const length = (record: T) => record.distance ?? record.duration ?? 0;
+  const sorted = [...records].sort((a, b) => length(b) - length(a));
+  const firsts = sorted.filter(
+    (record, index) =>
+      sorted.findIndex((other) => other.family === record.family) === index,
+  );
+  return [...firsts, ...sorted.filter((record) => !firsts.includes(record))];
 }

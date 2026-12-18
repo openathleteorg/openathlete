@@ -2,6 +2,7 @@ import client from '@/utils/axios';
 
 import {
   ConnectGarminPersonal,
+  GarminPersonalMetricsStatus,
   GarminPersonalPreferences,
   GarminPersonalStatus,
   GarminPersonalSync,
@@ -10,6 +11,14 @@ import {
 
 const path = '/provider/garmin-personal';
 export const GarminPersonalAPI = {
+  metricsStatus: () =>
+    client
+      .get<GarminPersonalMetricsStatus>(`${path}/metrics`)
+      .then((r) => r.data),
+  syncMetrics: (body: GarminPersonalSync) =>
+    client
+      .post<GarminPersonalSyncResponse>(`${path}/metrics/sync`, body)
+      .then((r) => r.data),
   status: () => client.get<GarminPersonalStatus>(path).then((r) => r.data),
   connect: (body: ConnectGarminPersonal) =>
     client.post<GarminPersonalStatus>(path, body).then((r) => r.data),

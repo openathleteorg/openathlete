@@ -7,6 +7,8 @@ export enum CYCLE_KIND {
   TRAVEL = 'TRAVEL',
   ILLNESS = 'ILLNESS',
   INJURY = 'INJURY',
+  /** Cannot train, without saying why */
+  UNAVAILABLE = 'UNAVAILABLE',
 }
 
 /** Kinds that mark a period without training */
@@ -14,4 +16,5 @@ export const UNAVAILABLE_CYCLE_KINDS = [
   CYCLE_KIND.TRAVEL,
   CYCLE_KIND.ILLNESS,
   CYCLE_KIND.INJURY,
+  CYCLE_KIND.UNAVAILABLE,
 ] as const;

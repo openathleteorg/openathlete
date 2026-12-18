@@ -51,6 +51,7 @@ const stream = {
 
 const queryClient = new QueryClient();
 queryClient.setQueryData(['UserAPI.getMe'], {});
+const onHover = vi.fn();
 
 function Harness() {
   const [xAxis, setXAxis] = useState<XAxisKind>('distance');
@@ -62,7 +63,11 @@ function Harness() {
         xAxis={xAxis}
         onXAxisChange={setXAxis}
       >
-        <ActivityStreamsChart stream={stream} sport={SPORT_TYPE.RUNNING} />
+        <ActivityStreamsChart
+          stream={stream}
+          sport={SPORT_TYPE.RUNNING}
+          onHover={onHover}
+        />
       </ActivityDetailsSelectionProvider>
     </QueryClientProvider>
   );
@@ -73,6 +78,7 @@ describe('ActivityStreamsChart', () => {
   let root: Root;
 
   beforeEach(() => {
+    onHover.mockClear();
     localStorage.clear();
     container = document.createElement('div');
     document.body.append(container);
@@ -82,7 +88,7 @@ describe('ActivityStreamsChart', () => {
     // jsdom lays nothing out: the plot spans 0 to 1000 px
     plot.getBoundingClientRect = () =>
       ({ left: 0, width: 1000, top: 0, height: 200 }) as DOMRect;
-    plot.setPointerCapture = () => {};
+    plot.setPointerCapture = vi.fn();
   });
 
   afterEach(() => {
@@ -91,11 +97,17 @@ describe('ActivityStreamsChart', () => {
   });
 
   const plot = () => container.querySelector<HTMLElement>('[data-chart-plot]')!;
-  const pointer = (type: string, clientX: number) =>
+  const pointer = (
+    type: string,
+    clientX: number,
+    pointerType = 'mouse',
+    clientY = 0,
+  ) =>
     act(() => {
-      plot().dispatchEvent(
-        new MouseEvent(type, { bubbles: true, clientX }) as PointerEvent,
-      );
+      const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+      Object.defineProperty(event, 'pointerType', { value: pointerType });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      plot().dispatchEvent(event);
     });
   const drag = (from: number, to: number) => {
     pointer('pointerdown', from);
@@ -138,6 +150,57 @@ describe('ActivityStreamsChart', () => {
   it('takes a tap for a reading, not a selection', () => {
     drag(500, 503);
     expect(container.querySelector('[data-selection-stats]')).toBeNull();
+  });
+
+  it('does not flash readings or move the map pin while scrolling', () => {
+    const readout = container.querySelector('[data-chart-readout]')!;
+    pointer('pointerdown', 500, 'touch', 100);
+    expect(readout.textContent).toBe('activity_chart_hint');
+    pointer('pointermove', 504, 'touch', 96);
+    pointer('pointermove', 512, 'touch', 60);
+    // Even if the finger changes direction, this is still a scroll.
+    pointer('pointermove', 650, 'touch', 75);
+    pointer('pointerup', 650, 'touch', 75);
+    pointer('pointerout', 650, 'touch', 75);
+    expect(plot().setPointerCapture).not.toHaveBeenCalled();
+    expect(onHover).not.toHaveBeenCalled();
+    expect(readout.textContent).toBe('activity_chart_hint');
+    expect(container.querySelector('[data-selection-stats]')).toBeNull();
+  });
+
+  it('keeps a tapped reading when the browser takes over a scroll', () => {
+    const readout = container.querySelector('[data-chart-readout]')!;
+    pointer('pointerdown', 500, 'touch');
+    pointer('pointerup', 500, 'touch');
+    pointer('pointerout', 500, 'touch');
+    expect(readout.textContent).toContain('150 bpm');
+    pointer('pointerdown', 200, 'touch');
+    pointer('pointercancel', 201, 'touch', 5);
+    pointer('pointerout', 201, 'touch', 5);
+    expect(readout.textContent).toContain('150 bpm');
+    expect(onHover).toHaveBeenCalledTimes(1);
+    // A cancellation can also arrive after a drag has started.
+    pointer('pointerdown', 200, 'touch');
+    pointer('pointermove', 300, 'touch');
+    expect(readout.textContent).toContain('130 bpm');
+    pointer('pointercancel', 300, 'touch');
+    expect(readout.textContent).toContain('150 bpm');
+    expect(container.querySelector('[data-selection-stats]')).toBeNull();
+  });
+
+  it('selects from the original touch only on a horizontal drag', () => {
+    pointer('pointerdown', 500, 'touch', 100);
+    pointer('pointermove', 700, 'touch', 102);
+    expect(plot().setPointerCapture).toHaveBeenCalledWith(1);
+    pointer('pointermove', 1000, 'touch', 110);
+    pointer('pointerup', 1000, 'touch', 110);
+    const selection = container.querySelector('[data-selection-stats]')!;
+    expect(selection.textContent).toContain('175 bpm');
+
+    pointer('pointerdown', 0, 'touch', 20);
+    pointer('pointermove', 30, 'touch', 100);
+    pointer('pointerup', 30, 'touch', 100);
+    expect(selection.textContent).toContain('175 bpm');
   });
 
   it('hides a track and remembers it for the sport', async () => {

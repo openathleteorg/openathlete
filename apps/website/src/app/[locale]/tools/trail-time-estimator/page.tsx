@@ -2,6 +2,7 @@ import { RelatedLinks } from '@/components/tools/related-links';
 import { ToolPage } from '@/components/tools/tool-page';
 import { TrailTimeEstimator } from '@/components/tools/trail-time-estimator';
 import { initLocale } from '@/i18n/server';
+import { resolveLearnLink } from '@/lib/learn';
 import { m } from '@/paraglide/messages';
 
 import { generateMetadata as pageMetadata } from '../../../metadata';
@@ -67,6 +68,7 @@ export default async function Page({ params }: Props) {
           <RelatedLinks
             locale={locale}
             links={[
+              resolveLearnLink('/learn/km-effort', locale),
               { href: '/tools/grade-adjusted-pace', label: m.tools_gap_name() },
               { href: '/tools/race-predictor', label: m.tools_rp_name() },
               {

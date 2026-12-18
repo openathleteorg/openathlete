@@ -1,3 +1,4 @@
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { useMemo, useState } from 'react';
@@ -9,19 +10,17 @@ import {
   formatSpeedUnit,
   getSportConfig,
 } from '@openathlete/shared';
-import {
-  MIN_DECOUPLING_SECONDS,
-  aerobicDecoupling,
-  decouplingLevel,
-} from '@openathlete/shared';
+import { MIN_DECOUPLING_SECONDS, decouplingLevel } from '@openathlete/shared';
 
 import { useActivityDetailsSelection } from '../event-details/activity-details-selection-context';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import {
+  decouplingOutput,
+  displayedEfficiencyFactor,
+  rowsDecoupling,
+} from './stream-decoupling';
 import { indexRange, xSeries } from './stream-range';
 import { buildChartRows } from './tracks';
-
-// Slower than a slow walk is standing still, which says nothing of the drift
-const MOVING_SPEED = 0.5;
 
 const LEVEL_STYLE = {
   steady: 'bg-green-500',
@@ -44,7 +43,9 @@ interface P {
  * effort to the second, warm-up left out, and the efficiency factor.
  */
 export function DecouplingCard({ stream, sport }: P) {
+  const units = useUnits();
   const config = getSportConfig(sport);
+  const speedUnit = units.speedUnit(config.speedUnit);
   const { domain, xAxis } = useActivityDetailsSelection();
   const [warmupMinutes, setWarmupMinutes] = useState(0);
 
@@ -52,15 +53,7 @@ export function DecouplingCard({ stream, sport }: P) {
     () => buildChartRows(stream, sport, 'time', { smooth: false }),
     [stream, sport],
   );
-  // Power when there is some, else pace, grade adjusted on foot
-  const output = tracks.includes('power')
-    ? 'power'
-    : tracks.includes('gap')
-      ? 'gap'
-      : tracks.includes('speed')
-        ? 'speed'
-        : undefined;
-  const hasHeartrate = tracks.includes('heartrate');
+  const output = decouplingOutput(tracks);
 
   const base = useMemo((): [number, number] | null => {
     if (!rows.length) return null;
@@ -77,21 +70,15 @@ export function DecouplingCard({ stream, sport }: P) {
   const skipMinutes = domain ? 0 : Math.min(warmupMinutes, totalMinutes / 2);
 
   const result = useMemo(() => {
-    if (!output || !hasHeartrate || !base) return null;
+    if (!output || !base) return null;
     const times = rows.map((row) => row.time);
     const range = indexRange(times, [
       times[base[0]] + skipMinutes * 60,
       times[base[1]],
     ]);
     if (!range) return null;
-    return aerobicDecoupling(
-      rows.map((row) => row[output]),
-      rows.map((row) => row.heartrate),
-      times,
-      range,
-      (value) => output !== 'power' && value < MOVING_SPEED,
-    );
-  }, [output, hasHeartrate, base, rows, skipMinutes]);
+    return rowsDecoupling(rows, output, range);
+  }, [output, base, rows, skipMinutes]);
 
   if (!output || !result) return null;
   const level = decouplingLevel(result.percent);
@@ -99,10 +86,10 @@ export function DecouplingCard({ stream, sport }: P) {
   const formatOutput = (value: number) =>
     usesPower
       ? `${Math.round(value)} ${m.watts()}`
-      : `${formatSpeed(value, config.speedUnit)} ${formatSpeedUnit(config.speedUnit)}`;
-  const efficiency = usesPower
-    ? `${result.efficiencyFactor.toFixed(2)} ${m.activity_ef_unit_power()}`
-    : `${(result.efficiencyFactor * 60).toFixed(2)} ${m.activity_ef_unit_speed()}`;
+      : `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
+  const efficiency = `${displayedEfficiencyFactor(result, output).toFixed(2)} ${
+    usesPower ? m.activity_ef_unit_power() : m.activity_ef_unit_speed()
+  }`;
 
   return (
     <Card className="col-span-2 sm:col-span-1" data-decoupling={level}>

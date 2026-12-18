@@ -16,6 +16,38 @@ async function planTraining(page: Page) {
   return page.getByRole('dialog');
 }
 
+test('session objectives appear on the calendar and can be cleared on edit', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await signIn(page, athlete);
+  const form = await planTraining(page);
+  await form.locator('[data-session-name]').fill('Hilly run');
+  const picker = form.getByRole('button', { name: 'Session objectives' });
+  await picker.click();
+  const group = form.getByRole('group', { name: 'Session objectives' });
+  await group.getByRole('button', { name: 'Endurance' }).click();
+  await group.getByRole('button', { name: 'Climbing' }).click();
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+
+  const card = page.locator('.calendar-event', { hasText: 'Hilly run' });
+  await expect(card).toContainText('Endurance · Climbing');
+  await card.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await picker.click();
+  await expect(group.getByRole('button', { pressed: true })).toHaveCount(2);
+  await group.getByRole('button', { name: 'Clear objectives' }).click();
+  await form.locator('[data-event-submit]').click();
+  await expect(form).toBeHidden();
+  await page.reload();
+  await expect(card).toBeVisible();
+  await expect(
+    card.getByRole('group', { name: 'Session objectives' }),
+  ).toHaveCount(0);
+});
+
 interface StoredStep {
   stepType: string;
   durationType: string;
@@ -94,6 +126,104 @@ test('a structured run is typed in a few seconds and saved as written', async ({
   ]);
   expect(steps[1].repeatBlock).toMatchObject({ repetitions: 6 });
   expect(problems).toEqual([]);
+});
+
+test('a session is built with clicks alone, the way the old builder did', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await signIn(page, athlete);
+  const problems = trackPageProblems(page);
+  const form = await planTraining(page);
+
+  // One tap adds a step and opens its panel: fields and presets, no syntax
+  await form.locator('[data-add-step="WARMUP"]').click();
+  const panel = form.locator('[data-step-panel]');
+  await expect(panel).toHaveCount(1);
+  await panel.locator('[data-panel-minutes]').fill('15');
+  await panel.locator('[data-panel-done]').click();
+  await expect(panel).toHaveCount(0);
+
+  // A repeat comes with an effort and its recovery
+  await form.locator('[data-add-step="REPEAT"]').click();
+  await expect(form.locator('[data-repeat-count]')).toHaveValue('4');
+  await form.getByRole('button', { name: 'One more' }).click();
+
+  // The effort becomes 1 km, with a cue for the athlete
+  const effort = form.locator('[data-step-row]').nth(1);
+  await effort.locator('[data-step-edit]').click();
+  await panel.locator('[data-panel-length-kind="distance"]').click();
+  await panel.getByRole('button', { name: '1 km', exact: true }).click();
+  await panel.locator('[data-panel-notes]').fill('Relaxed shoulders');
+  await panel.locator('[data-panel-done]').click();
+  await expect(effort.locator('[data-step-length]')).toHaveText('1 km');
+
+  await form.locator('[data-add-step="COOLDOWN"]').click();
+  await form.locator('[data-panel-done]').click();
+  await expect(form.locator('[data-step-row]')).toHaveCount(4);
+  await expect(form.locator('[data-session-name]')).toHaveValue('5 × 1 km');
+
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname.endsWith('/event'),
+  );
+  await form.getByRole('button', { name: 'Create', exact: true }).click();
+  expect((await saved).ok()).toBe(true);
+
+  const events = (await (
+    await request.get(`${API_URL}/event`, {
+      headers: apiHeaders(undefined, athlete.accessToken),
+    })
+  ).json()) as { eventId: number }[];
+  const stored = (await (
+    await request.get(`${API_URL}/event/${events[0].eventId}`, {
+      headers: apiHeaders(undefined, athlete.accessToken),
+    })
+  ).json()) as { workout: { steps: (StoredStep & { orderIndex: number })[] } };
+  const steps = [...stored.workout.steps].sort(
+    (a, b) => a.orderIndex - b.orderIndex,
+  );
+  expect(
+    steps.map((step) => [step.stepType, step.durationType, step.durationValue]),
+  ).toEqual([
+    ['WARMUP', 'TIME', 900],
+    ['REPEAT', expect.anything(), null],
+    ['COOLDOWN', 'TIME', 600],
+  ]);
+  expect(steps[1].repeatBlock?.repetitions).toBe(5);
+  const [stored1km] = [...(steps[1].repeatBlock?.childSteps ?? [])].sort(
+    (a, b) =>
+      (a as never as { orderIndex: number }).orderIndex -
+      (b as never as { orderIndex: number }).orderIndex,
+  );
+  expect(stored1km).toMatchObject({
+    stepType: 'INTERVAL_ACTIVE',
+    durationType: 'DISTANCE',
+    durationValue: 1000,
+    notes: 'Relaxed shoulders',
+  });
+  expect(problems).toEqual([]);
+});
+
+test('the builder opens in the mode the coach last chose', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  await signIn(page, athlete);
+  let form = await planTraining(page);
+  await expect(form.locator('[data-builder-mode="blocks"]')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await form.locator('[data-builder-mode="text"]').click();
+  await page.keyboard.press('Escape');
+  await expect(form).toHaveCount(0);
+
+  form = await planTraining(page);
+  await expect(form.getByLabel('Session as text')).toBeVisible();
 });
 
 test('a session written as text comes back as blocks', async ({
@@ -252,5 +382,68 @@ test('a step is dragged after a repeat, or into it when pushed right', async ({
   const last = (await form.locator('[data-step-row]').last().boundingBox())!;
   await drag(2, last.y - 20, 40);
   await expect.poll(levels).toEqual(['in 1 km', "in 2'", "in 10'"]);
+  expect(problems).toEqual([]);
+});
+
+test('a runner with pace zones builds in paces', async ({ page, request }) => {
+  const athlete = await createAthlete(request);
+  const headers = apiHeaders(undefined, athlete.accessToken);
+  const me = (await (
+    await request.get(`${API_URL}/athlete/me`, { headers })
+  ).json()) as { athleteId: number };
+  // Sign-up gives heart rate zones; pace zones come on top
+  for (let index = 0; index < 5; index++) {
+    const response = await request.post(`${API_URL}/training-zone`, {
+      headers,
+      data: {
+        name: `Pace ${index + 1}`,
+        type: 'PACE',
+        // Decimal minutes per km, slowest zone first; min is the faster bound
+        min: 6 - index * 0.5,
+        max: 6.5 - index * 0.5,
+        color: '#3b82f6',
+        sports: [],
+        athleteId: me.athleteId,
+      },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+  }
+  await signIn(page, athlete);
+  const problems = trackPageProblems(page);
+  let form = await planTraining(page);
+
+  // The zone row switches from heart rate to pace
+  const pace = form.locator('[data-zone-palette] [data-zone-type="PACE"]');
+  await expect(
+    form.locator('[data-zone-palette] [data-zone-type="HEARTRATE"]'),
+  ).toHaveAttribute('aria-checked', 'true');
+  await pace.click();
+  await expect(pace).toHaveAttribute('aria-checked', 'true');
+  await form.locator('[data-zone-palette] button', { hasText: /^Z4$/ }).click();
+
+  // A pace typed in the step's own pace field, in the user's units
+  await form.locator('[data-step-edit]').first().click();
+  const panel = form.locator('[data-step-panel]');
+  await panel.locator('[data-panel-add-pace]').click();
+  const paceInput = page.locator('[data-pace-input]');
+  await expect(paceInput).toHaveAttribute('placeholder', '4:20-4:30/km');
+  await paceInput.fill('4:20-4:30/km');
+  await paceInput.press('Enter');
+  await panel.locator('[data-panel-done]').click();
+
+  await form.locator('[data-builder-mode="text"]').click();
+  const text = form.getByLabel('Session as text');
+  await expect(text).toHaveValue(/^- 5m Z4 Pace 4:20-4:30\/km$/);
+  await form.locator('[data-builder-mode="blocks"]').click();
+
+  // The next session opens on pace zones again
+  form = await planTraining(page);
+  await expect(
+    form.locator('[data-zone-palette] [data-zone-type="PACE"]'),
+  ).toHaveAttribute('aria-checked', 'true');
+  await expect(form.locator('[data-quick-add]')).toHaveAttribute(
+    'placeholder',
+    "E.g. 6x(1km 3:50/km / 2' Z1)",
+  );
   expect(problems).toEqual([]);
 });

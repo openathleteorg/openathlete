@@ -151,6 +151,39 @@ describe('COROS course mapping', () => {
     ).toEqual([20, 20, 5]);
   });
 
+  it('sends a warm-up longer than COROS allows as training', () => {
+    const course = mapWorkoutToCorosCourse(
+      workout([
+        step({
+          stepType: 'WARMUP',
+          durationType: 'DISTANCE',
+          durationValue: 12000,
+        }),
+        step({ stepType: 'WARMUP', durationValue: 1200 }, 1),
+      ]),
+      SportType.RUNNING,
+      null,
+      null,
+    );
+    expect(course?.sections).toEqual([
+      { sectionType: 2, targetType: 1, targetValue: 12000 },
+      { sectionType: 1, targetType: 2, targetValue: 1200 },
+    ]);
+  });
+
+  it('splits a step past 10 hours into several sections', () => {
+    const course = mapWorkoutToCorosCourse(
+      workout([step({ durationValue: 45000 })]),
+      SportType.CYCLING,
+      null,
+      null,
+    );
+    expect(course?.sections).toEqual([
+      { sectionType: 2, targetType: 2, targetValue: 22500 },
+      { sectionType: 2, targetType: 2, targetValue: 22500 },
+    ]);
+  });
+
   it('has no course for a sport COROS cannot create', () => {
     expect(
       mapWorkoutToCorosCourse(

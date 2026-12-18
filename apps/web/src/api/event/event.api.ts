@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import {
   ActivityCorrection,
   ActivityStream,
+  type CompetitionByRefQuery,
   CreateEventDto,
   DuplicateEventDto,
   DuplicateWorkoutDto,
@@ -10,6 +11,7 @@ import {
   EventNormalizationFactorDto,
   EventSearchResult,
   GetEventWeatherResponseDto,
+  MarkSessionDoneDto,
   PlanForAthletesDto,
   PlanForAthletesPreviewDto,
   PlanForAthletesResultDto,
@@ -137,6 +139,17 @@ export class EventAPI {
     return mapEvent(res.data);
   }
 
+  /** The race an athlete already has from a site, or null */
+  static async findCompetitionByRef(
+    query: CompetitionByRefQuery,
+  ): Promise<Event | null> {
+    const res = await client.get(routes.event.competitionByRef, {
+      params: query,
+    });
+    const { event } = res.data as { event: Event | null };
+    return event ? mapEvent(event) : null;
+  }
+
   static async getEvent(eventId: Event['eventId']): Promise<Event> {
     const res = await client.get(routes.event.getEvent(eventId));
     return mapEvent(res.data);
@@ -145,6 +158,14 @@ export class EventAPI {
   /** The GPS track of an activity, as a GPX file */
   static async getEventGpx(eventId: Event['eventId']): Promise<Blob> {
     const res = await client.get(routes.event.getEventGpx(eventId), {
+      responseType: 'blob',
+    });
+    return res.data;
+  }
+
+  /** The recording of an activity, as a FIT file */
+  static async getEventFit(eventId: Event['eventId']): Promise<Blob> {
+    const res = await client.get(routes.event.getEventFit(eventId), {
       responseType: 'blob',
     });
     return res.data;
@@ -192,6 +213,17 @@ export class EventAPI {
 
   static async unsetRelatedActivity(eventId: Event['eventId']): Promise<void> {
     await client.delete(routes.event.unsetRelatedActivity(eventId));
+  }
+
+  static async markSessionDone({
+    eventId,
+    ...dto
+  }: MarkSessionDoneDto & { eventId: Event['eventId'] }): Promise<void> {
+    await client.put(routes.event.sessionDone(eventId), dto);
+  }
+
+  static async unmarkSessionDone(eventId: Event['eventId']): Promise<void> {
+    await client.delete(routes.event.sessionDone(eventId));
   }
 
   static async getMyIcalCalendarSecret(): Promise<string> {

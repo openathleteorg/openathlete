@@ -1,4 +1,5 @@
 import { useStatisticsLongRunsQuery } from '@/api/statistics';
+import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { activityPath } from '@/routes/paths';
@@ -6,11 +7,13 @@ import { getDateFnsLocale } from '@/utils/locales';
 import { format, parseISO } from 'date-fns';
 import { Link } from 'react-router-dom';
 
-import { SPORT_TYPE, SportGroup, formatDistance } from '@openathlete/shared';
+import { SPORT_TYPE, SportGroup } from '@openathlete/shared';
 
 import { TrainingLoadChart } from '../training-load';
+import { HeartRateSetup } from '../training-load/heart-rate-setup';
 import { Card, CardContent } from '../ui/card';
 import { MetricInfo } from './metric-info';
+import { MonotonyCard } from './monotony-card';
 import { StatSection } from './stat-section';
 import { Period } from './statistics-period';
 
@@ -35,6 +38,7 @@ function LongRuns({
   period: Period;
   visible: boolean;
 }) {
+  const units = useUnits();
   const locale = getDateFnsLocale(getLocale());
   const { data } = useStatisticsLongRunsQuery(
     { athleteId, from: period.start, to: period.end },
@@ -57,11 +61,11 @@ function LongRuns({
               >
                 <span>
                   {format(parseISO(run.date), 'PP', { locale })} ·{' '}
-                  {formatDistance(run.distance)} {m.kilometers()}
+                  {units.formatDist(run.distance)} {units.distanceLabel}
                 </span>
                 <span className="text-muted-foreground tabular-nums">
                   {m.statistics_long_run_before({
-                    distance: formatDistance(run.longest),
+                    distance: `${units.formatDist(run.longest)} ${units.distanceLabel}`,
                   })}
                 </span>
               </Link>
@@ -78,10 +82,18 @@ export function LoadSection({ athleteId, period, compared, sport, group }: P) {
     <StatSection id="load" title={m.statistics_section_load()}>
       {(visible) => (
         <>
+          <HeartRateSetup athleteId={athleteId} />
           <TrainingLoadChart
             athleteId={athleteId}
             period={period}
             compared={compared}
+            sport={sport}
+            group={group}
+            enabled={visible}
+          />
+          <MonotonyCard
+            athleteId={athleteId}
+            period={period}
             sport={sport}
             group={group}
             enabled={visible}

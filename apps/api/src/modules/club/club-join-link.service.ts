@@ -14,10 +14,12 @@ import { ClubRole, Prisma } from '@openathlete/database';
 import {
   AcceptClubJoinLinkResponseDto,
   ApiEnvSchemaType,
+  CLUB_CLOSED_ERROR,
   CLUB_JOIN_CODE_ALPHABET,
   ClubJoinLinkInfoDto,
   ClubJoinLinkKind,
   ClubJoinLinksDto,
+  DEMO_ATHLETE_NOT_ALLOWED,
   UpdateClubJoinLinksDto,
   isClubAdmin,
   isClubStaff,
@@ -26,6 +28,7 @@ import {
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { coachDisplayName } from 'src/modules/auth/services/coach-join-link.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { lockClubAccess, syncClubAccess } from './club-access';
 import { openClubInvitationWhere, openClubLinkWhere } from './club-join-token';
@@ -53,6 +56,7 @@ export class ClubJoinLinkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
+    private readonly features: FeatureAccessService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
@@ -277,6 +281,10 @@ export class ClubJoinLinkService {
     return {
       clubName: club.name,
       role,
+      acceptsMembers: await this.features.clubHasRoom(
+        club.clubId,
+        role === ClubRole.ATHLETE ? 'athlete' : 'staff',
+      ),
       // The athlete is about to share their training with these people
       staff: club.members.map((member) => ({
         name: coachDisplayName(member.user.firstName, member.user.lastName),
@@ -290,7 +298,6 @@ export class ClubJoinLinkService {
     token: string,
   ): Promise<AcceptClubJoinLinkResponseDto> {
     const { club, role, groupId, invitationId } = await this.findByToken(token);
-
     const result = await this.prisma.$transaction(async (tx) => {
       // Serializes a double submit, so the check below sees the first one
       await lockClubAccess(tx);
@@ -309,6 +316,32 @@ export class ClubJoinLinkService {
       // Opening the link again, or the other link, changes nothing: roles
       // change through the admins
       if (existing) return { role: existing.role, alreadyMember: true };
+      const { demoOwnerId } = await tx.user.findUniqueOrThrow({
+        where: { userId },
+        select: { demoOwnerId: true },
+      });
+      if (demoOwnerId !== null) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: DEMO_ATHLETE_NOT_ALLOWED,
+          message: 'A demo athlete joins no club',
+        });
+      }
+      // A club at the limit of its plan keeps its members but takes no new
+      // one; whoever joins is not told why. Counted under the lock, so two
+      // people joining together do not both take the last place
+      const open = await this.features.clubHasRoom(
+        club.clubId,
+        role === ClubRole.ATHLETE ? 'athlete' : 'staff',
+        tx,
+      );
+      if (!open) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: CLUB_CLOSED_ERROR,
+          message: 'The club takes no new members for now',
+        });
+      }
 
       if (role === ClubRole.ATHLETE) {
         const athlete = await tx.athlete.findUnique({
@@ -340,7 +373,7 @@ export class ClubJoinLinkService {
           });
         }
       }
-      await syncClubAccess(tx, club.clubId);
+      await syncClubAccess(tx, club.clubId, !this.features.billingEnabled);
       return { role, alreadyMember: false };
     });
 

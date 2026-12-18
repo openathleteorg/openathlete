@@ -130,8 +130,12 @@ export function defaultZoneType(
 
 /** Which target type a percentage of this metric constrains */
 function percentTargetType(metric: string): WORKOUT_TARGET_TYPE {
-  if (metric === 'HR_MAX') return WORKOUT_TARGET_TYPE.HEARTRATE;
-  if (metric === 'VMA') return WORKOUT_TARGET_TYPE.PACE;
+  if (metric === 'HR_MAX' || metric === 'HR_THRESHOLD') {
+    return WORKOUT_TARGET_TYPE.HEARTRATE;
+  }
+  if (metric === 'VMA' || metric === 'PACE_THRESHOLD') {
+    return WORKOUT_TARGET_TYPE.PACE;
+  }
   return WORKOUT_TARGET_TYPE.POWER;
 }
 

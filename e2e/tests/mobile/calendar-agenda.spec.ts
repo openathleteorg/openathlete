@@ -26,6 +26,23 @@ test('the agenda plans on the day picked in the week strip', async ({
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+test('an illness is marked from the plan sheet, no mouse needed', async ({
+  page,
+}) => {
+  await page.goto('/dashboard/calendar?view=month');
+
+  await page.locator('[data-calendar-plan-trigger]').tap();
+  await page
+    .getByRole('menuitem', { name: 'Add a period (illness, injury, block)' })
+    .tap();
+  const dialog = page.getByRole('dialog', { name: 'Create Cycle' });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole('radio', { name: 'Illness' }).tap();
+  await dialog.getByRole('button', { name: 'Create' }).tap();
+  await expect(page.getByText('Cycle created successfully')).toBeVisible();
+});
+
 test('view options open as a sheet and close again', async ({ page }) => {
   await page.goto('/dashboard/calendar?view=month');
 

@@ -1,8 +1,15 @@
 import { z } from 'zod';
 
-import { ConnectorProvider, Prisma } from '@openathlete/database';
+import {
+  ConnectorProvider,
+  Cycle,
+  MetricType,
+  Prisma,
+} from '@openathlete/database';
 import {
   SPORT_TYPE,
+  competitionLinksSchema,
+  cycleColorName,
   getSportConfig,
   paceDistanceMeters,
 } from '@openathlete/shared';
@@ -97,73 +104,107 @@ export type CalendarEvent = Prisma.EventGetPayload<{
   include: typeof CALENDAR_INCLUDE;
 }>;
 
-const optionalNumber = z.number().optional();
+// A fresh schema per field: a shared instance becomes a relative $ref in the
+// JSON schema, which some MCP clients do not resolve
+const optionalNumber = () => z.number().optional();
 
-export const calendarItemSchema = z.object({
-  eventId: z.number(),
-  type: z.enum(['training', 'race', 'note', 'activity', 'questionnaire']),
-  name: z.string(),
-  date: z.string().describe('Local date'),
-  start: z.string().describe('Local start time with UTC offset'),
-  sport: z.string().optional(),
-  description: z.string().optional(),
-  plannedMinutes: optionalNumber,
-  plannedKm: optionalNumber,
-  plannedElevationM: optionalNumber,
-  plannedRpe: optionalNumber.describe('Intended effort, 1-10'),
-  estimatedLoad: optionalNumber.describe('Planned load (TRIMP)'),
-  workout: z.string().optional().describe('Structured workout, in one line'),
-  priority: z.enum(['A', 'B', 'C']).optional(),
-  repeats: z
-    .boolean()
-    .optional()
-    .describe('One occurrence of a repeated session (see scope on updates)'),
-  status: z
-    .enum(['done', 'missed', 'planned'])
-    .optional()
-    .describe(
-      'Planned sessions: done (an activity is linked), missed or planned. Questionnaires: done once the athlete answered',
+export const calendarItemSchema = () =>
+  z.object({
+    eventId: z.number(),
+    type: z.enum(['training', 'race', 'note', 'activity', 'questionnaire']),
+    name: z.string(),
+    date: z.string().describe('Local date'),
+    start: z.string().describe('Local start time with UTC offset'),
+    sport: z.string().optional(),
+    description: z.string().optional(),
+    plannedMinutes: optionalNumber(),
+    plannedKm: optionalNumber(),
+    plannedElevationM: optionalNumber(),
+    plannedRpe: optionalNumber().describe('Intended effort, 1-10'),
+    estimatedLoad: optionalNumber().describe('Planned load (TRIMP)'),
+    workout: z.string().optional().describe('Structured workout, in one line'),
+    priority: z.enum(['A', 'B', 'C']).optional(),
+    location: z.string().optional().describe('Races: where it takes place'),
+    links: z
+      .array(z.object({ label: z.string(), url: z.string() }))
+      .optional()
+      .describe("Races: the race's pages (website, registration...)"),
+    repeats: z
+      .boolean()
+      .optional()
+      .describe('One occurrence of a repeated session (see scope on updates)'),
+    status: z
+      .enum(['done', 'missed', 'planned'])
+      .optional()
+      .describe(
+        'Planned sessions: done (an activity is linked, or the athlete marked it done without a recording), missed or planned. Questionnaires: done once the athlete answered',
+      ),
+    doneActivityId: optionalNumber().describe('eventId of the activity done'),
+    doneWithoutRecording: z
+      .object({
+        minutes: optionalNumber(),
+        rpe: optionalNumber().describe('1-10'),
+        note: z.string().optional(),
+      })
+      .optional()
+      .describe(
+        'Marked done by the athlete with no activity: what they reported, and no pace, heart rate or load',
+      ),
+    completion: optionalNumber().describe('Done moving time / planned time, %'),
+    movingMinutes: optionalNumber(),
+    distanceKm: optionalNumber(),
+    elevationGainM: optionalNumber(),
+    avgHeartRate: optionalNumber(),
+    maxHeartRate: optionalNumber(),
+    avgPower: optionalNumber(),
+    normalizedPower: optionalNumber(),
+    avgCadence: optionalNumber(),
+    avgPace: z
+      .string()
+      .optional()
+      .describe('e.g. 4:35/km, or 1:52/100m swimming'),
+    avgSpeedKmh: optionalNumber(),
+    rpe: optionalNumber().describe('Perceived effort, 1-10'),
+    load: optionalNumber().describe('Training load of the activity (TRIMP)'),
+    isRace: z.boolean().optional(),
+    source: z
+      .string()
+      .optional()
+      .describe(
+        'Where the activity was recorded, e.g. "Garmin Forerunner 965"',
+      ),
+    attribution: z
+      .string()
+      .optional()
+      .describe(
+        "The source's attribution notice, present on Garmin-sourced activities",
+      ),
+    plannedSessionId: optionalNumber().describe(
+      'eventId of the planned session it fulfils',
     ),
-  doneActivityId: optionalNumber.describe('eventId of the activity done'),
-  completion: optionalNumber.describe('Done moving time / planned time, %'),
-  movingMinutes: optionalNumber,
-  distanceKm: optionalNumber,
-  elevationGainM: optionalNumber,
-  avgHeartRate: optionalNumber,
-  maxHeartRate: optionalNumber,
-  avgPower: optionalNumber,
-  normalizedPower: optionalNumber,
-  avgCadence: optionalNumber,
-  avgPace: z
-    .string()
-    .optional()
-    .describe('e.g. 4:35/km, or 1:52/100m swimming'),
-  avgSpeedKmh: optionalNumber,
-  rpe: optionalNumber.describe('Perceived effort, 1-10'),
-  load: optionalNumber.describe('Training load of the activity (TRIMP)'),
-  isRace: z.boolean().optional(),
-  source: z
-    .string()
-    .optional()
-    .describe(
-      'Where the activity was recorded, e.g. "Garmin Forerunner 965": cite it whenever showing the activity or what you derive from it',
-    ),
-  plannedSessionId: optionalNumber.describe(
-    'eventId of the planned session it fulfils',
-  ),
-});
-export type CalendarItem = z.infer<typeof calendarItemSchema>;
+  });
+export type CalendarItem = z.infer<ReturnType<typeof calendarItemSchema>>;
 
 const round = (value: number, digits = 0) =>
   Math.round(value * 10 ** digits) / 10 ** digits;
 
+/**
+ * The distance a pace counts for a sport (1000 m, 100 m swimming, 500 m
+ * rowing), or null where the sport reads a speed
+ */
+export function paceMeters(sport: string): number | null {
+  const config = getSportConfig(sport as SPORT_TYPE);
+  // Swimmers count per 100 m, rowers per 500 m
+  return config?.speedLabel === 'pace'
+    ? paceDistanceMeters(config.speedUnit)
+    : null;
+}
+
 /** A pace for foot and swim sports, a speed otherwise */
 export function speedFields(sport: string, metersPerSecond: number) {
   if (!metersPerSecond || metersPerSecond <= 0) return {};
-  const config = getSportConfig(sport as SPORT_TYPE);
-  if (config?.speedLabel === 'pace') {
-    // Swimmers count per 100 m, rowers per 500 m
-    const meters = paceDistanceMeters(config.speedUnit);
+  const meters = paceMeters(sport);
+  if (meters) {
     const seconds = Math.round(meters / metersPerSecond);
     return {
       avgPace: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}/${meters === 1000 ? 'km' : `${meters}m`}`,
@@ -171,6 +212,9 @@ export function speedFields(sport: string, metersPerSecond: number) {
   }
   return { avgSpeedKmh: round(metersPerSecond * 3.6, 1) };
 }
+
+export const GARMIN_ATTRIBUTION =
+  'Insights derived in part from Garmin device-sourced data';
 
 /**
  * Garmin's attribution, which its data keeps when shared through an API:
@@ -215,6 +259,8 @@ export function toCalendarItem(
   if (planned) {
     const workoutSteps = event.training?.workout?.steps ?? [];
     const done = planned.relatedActivity;
+    // A linked activity takes precedence over a done mark
+    const marked = !done && event.training?.doneAt ? event.training : null;
     return {
       ...base,
       ...definedOnly({
@@ -236,9 +282,20 @@ export function toCalendarItem(
           ? summarizeWorkout(fromStoredWorkout(workoutSteps, zoneNames))
           : undefined,
         priority: event.competition?.priority ?? undefined,
+        location: event.competition?.locationName ?? undefined,
+        links: raceLinks(event.competition?.links),
         repeats: event.seriesId ? true : undefined,
-        status: done ? 'done' : date < today ? 'missed' : 'planned',
+        status: done || marked ? 'done' : date < today ? 'missed' : 'planned',
         doneActivityId: done?.eventId,
+        doneWithoutRecording: marked
+          ? definedOnly({
+              minutes: marked.doneDuration
+                ? round(marked.doneDuration / 60)
+                : undefined,
+              rpe: rpeOutOfTen(marked.doneRpe),
+              note: marked.doneNote ?? undefined,
+            })
+          : undefined,
         completion:
           done && planned.goalDuration
             ? round((done.movingTime / planned.goalDuration) * 100)
@@ -307,6 +364,8 @@ export function toCalendarItem(
         load: activity.trainingLoadEntries.length ? round(load) : undefined,
         isRace: activity.isRace || undefined,
         source: activitySource(activity.provider, activity.deviceName),
+        attribution:
+          activity.provider === 'GARMIN' ? GARMIN_ATTRIBUTION : undefined,
         plannedSessionId:
           activity.relatedTraining?.eventId ??
           activity.relatedCompetition?.eventId,
@@ -323,4 +382,89 @@ export function workoutOf(
 ): Workout | undefined {
   const steps = event.training?.workout?.steps;
   return steps?.length ? fromStoredWorkout(steps, zoneNames) : undefined;
+}
+
+export const PERIOD_KINDS = [
+  'training',
+  'travel',
+  'illness',
+  'injury',
+  'unavailable',
+] as const;
+export type PeriodKind = (typeof PERIOD_KINDS)[number];
+type PeriodKinds = readonly [PeriodKind, ...PeriodKind[]];
+
+/** Without health data, an illness or an injury is only a time off */
+const HEALTH_FREE_PERIOD_KINDS: PeriodKinds = [
+  'training',
+  'travel',
+  'unavailable',
+];
+
+/** The kinds of periods an agent reads and writes */
+export const periodKinds = (healthFree: boolean): PeriodKinds =>
+  healthFree ? HEALTH_FREE_PERIOD_KINDS : PERIOD_KINDS;
+
+export const periodSchema = (healthFree: boolean) =>
+  z.object({
+    periodId: z.number(),
+    name: healthFree ? z.string().optional() : z.string(),
+    kind: z.enum(periodKinds(healthFree)),
+    startDate: z.string(),
+    endDate: z.string(),
+    color: z.string().describe('Palette name, or hex when set outside it'),
+    description: z.string().optional(),
+  });
+
+/**
+ * A period as agents read it. Without health data, an illness or an injury
+ * reads as a time off, without the name and description that tell which.
+ */
+export function toPeriod(
+  period: Cycle,
+  day: (instant: Date) => string,
+  healthFree: boolean,
+) {
+  const kind = period.kind.toLowerCase() as PeriodKind;
+  const hidden = healthFree && (kind === 'illness' || kind === 'injury');
+  return {
+    periodId: period.cycleId,
+    ...(!hidden && { name: period.name }),
+    kind: hidden ? ('unavailable' as const) : kind,
+    startDate: day(period.startDate),
+    endDate: day(period.endDate),
+    color: cycleColorName(period.color),
+    ...(!hidden && period.description && { description: period.description }),
+  };
+}
+
+/**
+ * Metrics that are medical rather than training data: the Hooper index
+ * scores soreness, blood pressure and blood oxygen are clinical readings,
+ * and a skin temperature deviation flags a fever
+ */
+export const HEALTH_METRICS: string[] = [
+  'HOOPER_INDEX',
+  'BLOOD_PRESSURE_SYSTOLIC',
+  'BLOOD_PRESSURE_DIASTOLIC',
+  'BLOOD_PRESSURE_PULSE',
+  'PULSE_OX_AVG',
+  'PULSE_OX_MIN',
+  'SLEEP_SPO2_AVG',
+  'SNAPSHOT_SPO2_AVG',
+  'SKIN_TEMP_DEVIATION',
+];
+
+/** The metric types an agent may name; without health data, not those */
+export const metricTypeInput = (healthFree: boolean) =>
+  z.enum(
+    Object.values(MetricType).filter(
+      (type) => !healthFree || !HEALTH_METRICS.includes(type),
+    ) as [MetricType, ...MetricType[]],
+  );
+
+/** A race's links as stored, none when empty or unreadable */
+function raceLinks(stored: Prisma.JsonValue | undefined) {
+  const links = competitionLinksSchema.safeParse(stored ?? []);
+  return links.success && links.data.length ? links.data : undefined;
 }

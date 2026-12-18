@@ -24,6 +24,13 @@ const INTENSITY_TYPE = { HEART_RATE: 1, PACE: 2, POWER: 4 };
 const MAX_NAME_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 1000;
 const MAX_REPEATS = 20;
+// COROS refuses longer warm-ups (seen in its errors, 2026-12) and, we assume,
+// cool-downs; a longer one is sent as a training section
+const MAX_EDGE_GOAL: Record<number, number> = {
+  [TARGET_TYPE.TIME]: 3600,
+  [TARGET_TYPE.DISTANCE]: 10000,
+};
+const MAX_SECTION_SECONDS = 36000;
 
 const bpm: [number, number] = [30, 240];
 const watts: [number, number] = [10, 2000];
@@ -184,17 +191,36 @@ export function mapWorkoutToCorosCourse(
   const toSection = (step: WorkoutStepDto, inGroup: boolean): CorosSection => {
     const { intensity, note } = mapIntensity(step, sport, sportType, context);
     if (note) notes.push(note);
-    return {
-      sectionType: sectionType(step, inGroup),
-      ...(mapGoal(step) as Pick<CorosSection, 'targetType'>),
-      ...intensity,
-    };
+    const goal = mapGoal(step) as Pick<CorosSection, 'targetType'> &
+      Partial<CorosSection>;
+    let type = sectionType(step, inGroup);
+    if (
+      (type === SECTION_TYPE.WARMUP || type === SECTION_TYPE.COOLDOWN) &&
+      (goal.targetValue ?? 0) > (MAX_EDGE_GOAL[goal.targetType] ?? Infinity)
+    ) {
+      type = SECTION_TYPE.TRAINING;
+    }
+    return { sectionType: type, ...goal, ...intensity };
+  };
+
+  /** A step past COROS's 10 h per section goes on in further sections */
+  const splitLong = (section: CorosSection): CorosSection[] => {
+    const total = section.targetValue ?? 0;
+    if (section.targetType !== TARGET_TYPE.TIME) return [section];
+    if (total <= MAX_SECTION_SECONDS) return [section];
+    const parts = Math.ceil(total / MAX_SECTION_SECONDS);
+    return Array.from({ length: parts }, (_, index) => ({
+      ...section,
+      targetValue:
+        Math.round((total * (index + 1)) / parts) -
+        Math.round((total * index) / parts),
+    }));
   };
 
   const sections: CorosCourse['sections'] = [];
   for (const step of steps) {
     if (step.stepType !== WORKOUT_STEP_TYPE.REPEAT) {
-      sections.push(toSection(step, false));
+      sections.push(...splitLong(toSection(step, false)));
       continue;
     }
     const sets = [...(step.repeatBlock?.childSteps ?? [])]

@@ -19,9 +19,11 @@ import {
 
 import {
   ImportActivityFileDto,
+  ImportAppleHealthWorkoutDto,
   ImportGpxActivityFileDto,
   ImportTcxActivityFileDto,
   importActivityFileDtoSchema,
+  importAppleHealthWorkoutDtoSchema,
   importGpxActivityFileDtoSchema,
   importTcxActivityFileDtoSchema,
 } from '@openathlete/shared';
@@ -46,7 +48,7 @@ export class ManualFitImportController {
   @ApiOperation({
     summary: 'Import a recorded FIT activity',
     description:
-      'Multipart `file` (one .fit activity, up to 20 MB, 100,000 records and 1,000 laps) and `name`. The activity is saved for the authenticated athlete with its original date, streams and laps, then processed like a synced one, without AI feedback questions. The same file again returns the existing activity; another activity with the same start time is refused. Warnings report omitted or missing data.',
+      'Multipart `file` (one .fit activity, up to 20 MB, 100,000 records and 1,000 laps) and `name`. The activity is saved for the authenticated athlete with its original date, streams and laps, then processed like a synced one. An activity that started in the last 7 days is processed as new (weather, coach notice, push notification, AI summary and questions); an older one, or the same file again, as history. The same file again returns the existing activity; another activity with the same start time is refused. Warnings report omitted or missing data.',
   })
   @ApiResponse({ status: 201, description: 'Imported, or already imported' })
   @ApiResponse({
@@ -142,5 +144,44 @@ export class ManualFitImportController {
     body: ImportTcxActivityFileDto,
   ) {
     return this.service.importTcx(user, file, body.name, body.sport);
+  }
+
+  @Post('apple-health')
+  @ApiOperation({
+    summary: 'Import an Apple Health workout',
+    description:
+      'Sent by the iOS app for each workout it reads from Apple Health. Multipart `file` (the workout written as TCX on the phone, same limits as TCX files), `name`, `sport` and `workoutId` (the HealthKit UUID). The activity is saved under the Apple Health connector and that id: the same workout again returns the existing activity. A copy of the workout already synced from another source (Strava, Garmin...) is refused with 409, as for files.',
+  })
+  @ApiResponse({ status: 201, description: 'Imported, or already imported' })
+  @ApiResponse({
+    status: 400,
+    description: 'TCX_INVALID, TCX_NO_TIME or TCX_LIMIT',
+  })
+  @ApiResponse({ status: 403, description: 'No athlete profile' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'TCX_DUPLICATE_TIME: the workout is already in the calendar from another source',
+  })
+  @ApiResponse({ status: 413, description: 'TCX_LIMIT: file too large' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_MANUAL_FIT_BYTES, files: 1, fields: 3, parts: 5 },
+    }),
+  )
+  importAppleHealth(
+    @JwtUser() user: AuthUser,
+    @UploadedFile() file: ManualFitFile | undefined,
+    @Body(new ZodValidationPipe(importAppleHealthWorkoutDtoSchema))
+    body: ImportAppleHealthWorkoutDto,
+  ) {
+    return this.service.importAppleHealth(
+      user,
+      file,
+      body.name,
+      body.sport,
+      body.workoutId,
+    );
   }
 }

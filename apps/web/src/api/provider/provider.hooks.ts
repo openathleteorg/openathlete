@@ -41,9 +41,12 @@ export const useSetOAuthTokenMutation = (
     ...opt,
     mutationFn: ProviderAPI.setOAuthToken,
     onSuccess: (data, variables, onMutateResult, context) => {
+      // Reset, not invalidate: in the native apps the list is cached and
+      // unmounted during the callback, and refetchOnMount is off, so the
+      // page the user returns to would show the list from before
+      void queryClient.resetQueries({ queryKey: [providerKeys.getConnected] });
       if (opt?.onSuccess)
         opt.onSuccess(data, variables, onMutateResult, context);
-      queryClient.invalidateQueries({ queryKey: [providerKeys.getConnected] });
     },
   });
 };
@@ -106,6 +109,30 @@ export const useUpdateProviderPreferencesMutation = (
     ...opt,
     mutationFn: ({ provider, payload }) =>
       ProviderAPI.updatePreferences(provider, payload),
+    // Sports are picked one after another, each change saved as it is
+    // made: the next one must start from the list the previous one sent
+    onMutate: async (variables, context) => {
+      const { excludedSports } = variables.payload;
+      if (excludedSports) {
+        await queryClient.cancelQueries({
+          queryKey: [providerKeys.getConnected],
+        });
+        queryClient.setQueryData<ConnectedProvider[]>(
+          [providerKeys.getConnected],
+          (accounts) =>
+            accounts?.map((account) =>
+              account.provider === variables.provider
+                ? { ...account, excludedSports }
+                : account,
+            ),
+        );
+      }
+      return opt?.onMutate?.(variables, context);
+    },
+    onError: (error, variables, onMutateResult, context) => {
+      opt?.onError?.(error, variables, onMutateResult, context);
+      queryClient.invalidateQueries({ queryKey: [providerKeys.getConnected] });
+    },
     onSuccess: (data, variables, onMutateResult, context) => {
       if (opt?.onSuccess) {
         opt.onSuccess(data, variables, onMutateResult, context);

@@ -43,6 +43,8 @@ export interface StravaSummaryActivity {
   trainer: boolean;
   commute: boolean;
   manual: boolean;
+  // Detailed activity only, 1-10; absent from the activity list
+  perceived_exertion?: number | null;
   private: boolean;
   flagged: boolean;
   gear_id: string;
@@ -485,6 +487,8 @@ export interface SuuntoLimitedWorkout {
   activityId: number;
   workoutKey: string;
   workoutName?: string;
+  /** What the athlete wrote about the workout in the Suunto app: its title */
+  description?: string | null;
   startTime: number; // milliseconds since epoch
   stopTime?: number; // milliseconds since epoch
   totalTime: number; // seconds

@@ -15,7 +15,11 @@ import {
   readCalendarDisplay,
 } from '@openathlete/shared';
 
-import { buildZonesByType, flattenSteps } from './workout-profile';
+import {
+  buildZonesByType,
+  flattenSteps,
+  zoneValueFor,
+} from './workout-profile';
 
 const zone = (
   trainingZoneId: number,
@@ -54,6 +58,30 @@ describe('workout profile', () => {
       1, 5,
     ]);
     expect(byType[TRAINING_ZONE_TYPE.POWER]).toEqual([]);
+  });
+
+  it("colours a step by the zone its reference names in another athlete's zones", () => {
+    const [segment] = flattenSteps(
+      [
+        step({
+          durationValue: 300,
+          targets: [
+            {
+              targetType: 'ZONE',
+              targetValue: 404,
+              zoneReference: {
+                type: TRAINING_ZONE_TYPE.HEARTRATE,
+                name: 'z5',
+              },
+            },
+          ],
+        }),
+      ] as WorkoutStepDto[],
+      buildZonesByType(zones, SPORT_TYPE.RUNNING),
+      undefined,
+      SPORT_TYPE.RUNNING,
+    );
+    expect(segment).toMatchObject({ intensity: 4, color: '#f00' });
   });
 
   it('expands repeats into steps with their zone intensity and colour', () => {
@@ -134,6 +162,50 @@ describe('workout profile', () => {
         })!,
       ),
     ).toBe(600);
+  });
+
+  it('reads shares of threshold heart rate and pace against the athlete thresholds', () => {
+    const metrics = {
+      [METRIC_TYPE.HR_MAX]: { value: 200 },
+      [METRIC_TYPE.HR_THRESHOLD]: { value: 170 },
+      [METRIC_TYPE.VMA]: { value: 18 },
+      [METRIC_TYPE.PACE_THRESHOLD]: { value: 14.4 },
+    };
+    const segments = flattenSteps(
+      [
+        step({
+          durationType: 'DISTANCE',
+          durationValue: 1000,
+          targets: [
+            {
+              targetType: 'PACE',
+              targetValue: 1,
+              metricType: METRIC_TYPE.PACE_THRESHOLD,
+            },
+          ],
+        }),
+        step({
+          durationType: 'DISTANCE',
+          durationValue: 1000,
+          targets: [
+            {
+              targetType: 'HEARTRATE',
+              targetValue: 0.85,
+              metricType: METRIC_TYPE.HR_THRESHOLD,
+            },
+          ],
+        }),
+      ] as WorkoutStepDto[],
+      buildZonesByType(zones, SPORT_TYPE.RUNNING),
+      metrics,
+      SPORT_TYPE.RUNNING,
+    );
+
+    // 14.4 km/h = 4 m/s
+    expect(segments[0].duration).toBeCloseTo(250);
+    // 85% of 170 bpm = 144.5 bpm: zone 5, at 72% of HR max, so 72% of VMA
+    expect(segments[1]).toMatchObject({ color: '#f00', intensity: 4 });
+    expect(segments[1].duration).toBeCloseTo(1000 / (5 * (144.5 / 200)));
   });
 
   it('estimates step distance from ZONE, HEARTRATE, POWER, and RPE targets using sport pace zones', () => {
@@ -400,5 +472,17 @@ describe('workout profile', () => {
       ],
     };
     expect(Math.round(calculateWorkoutDistance(workout)!)).toBe(2000);
+  });
+});
+
+describe('zoneValueFor', () => {
+  const all = { sports: [] as string[], min: 120, max: 140 };
+  const run = { sports: ['RUNNING'], min: 150, max: 160 };
+  it('prefers the bounds listing the sport, else those for every sport', () => {
+    expect(zoneValueFor([all, run], 'RUNNING')).toBe(run);
+    expect(zoneValueFor([all, run], 'CYCLING')).toBe(all);
+    const legacy = { sports: null, min: 1, max: 2 };
+    expect(zoneValueFor([legacy], 'CYCLING')).toBe(legacy);
+    expect(zoneValueFor([run], 'CYCLING')).toBeUndefined();
   });
 });

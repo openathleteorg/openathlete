@@ -1,6 +1,7 @@
 import { Prisma } from '@openathlete/database';
 import {
   WorkoutStepTargetDto,
+  competitionLinksSchema,
   formatSpeed,
   getTargetIntensity,
 } from '@openathlete/shared';
@@ -72,6 +73,10 @@ export const FEED_EVENT_SELECT = {
       goalDuration: true,
       goalRpe: true,
       priority: true,
+      links: true,
+      locationName: true,
+      latitude: true,
+      longitude: true,
     },
   },
   note: { select: { description: true } },
@@ -99,6 +104,8 @@ const LOCALES: Record<Language, string> = {
   [Language.ES]: 'es',
   [Language.PT_BR]: 'pt-BR',
   [Language.DE]: 'de',
+  [Language.PL]: 'pl',
+  [Language.NL]: 'nl',
 };
 
 interface Labels {
@@ -270,13 +277,67 @@ const LABELS: Record<Language, Labels> = {
       FREE: 'Frei',
     },
   },
+  [Language.PL]: {
+    session: 'Trening',
+    race: 'Zawody',
+    note: 'Notatka',
+    sport: 'Dyscyplina',
+    priority: 'Priorytet',
+    duration: 'Czas trwania',
+    distance: 'Dystans',
+    elevationGain: 'Przewyższenie',
+    targetRpe: 'Docelowe RPE',
+    estimatedLoad: 'Szacowane obciążenie',
+    workout: 'Przebieg',
+    openInApp: 'Otwórz w OpenAthlete',
+    lapButton: 'przycisk Lap',
+    reps: 'powt.',
+    steps: {
+      WARMUP: 'Rozgrzewka',
+      COOLDOWN: 'Schłodzenie',
+      INTERVAL_ACTIVE: 'Interwał',
+      INTERVAL_REST: 'Przerwa',
+      STEADY: 'Tempo ciągłe',
+      REPEAT: 'Powtórzenie',
+      FREE: 'Dowolnie',
+    },
+  },
+  [Language.NL]: {
+    session: 'Training',
+    race: 'Wedstrijd',
+    note: 'Notitie',
+    sport: 'Sport',
+    priority: 'Prioriteit',
+    duration: 'Duur',
+    distance: 'Afstand',
+    elevationGain: 'Hoogtemeters',
+    targetRpe: 'Doel-RPE',
+    estimatedLoad: 'Geschatte belasting',
+    workout: 'Opbouw',
+    openInApp: 'Openen in OpenAthlete',
+    lapButton: 'Lap-knop',
+    reps: 'herhalingen',
+    steps: {
+      WARMUP: 'Warming-up',
+      COOLDOWN: 'Cooling-down',
+      INTERVAL_ACTIVE: 'Interval',
+      INTERVAL_REST: 'Herstel',
+      STEADY: 'Constant tempo',
+      REPEAT: 'Herhaling',
+      FREE: 'Vrij',
+    },
+  },
 };
 
 /** The event's text for calendar apps, in the athlete's language */
 export function describeFeedEvent(
   event: FeedEvent,
   context: FeedContext,
-): { description: string | null; categories: string[] } {
+): {
+  description: string | null;
+  categories: string[];
+  location: FeedLocation | null;
+} {
   const labels = LABELS[context.language];
   const { training, competition, note } = event;
   const planned = training ?? competition;
@@ -310,6 +371,7 @@ export function describeFeedEvent(
   }
 
   const steps = training?.workout?.steps ?? [];
+  const links = competitionLinksSchema.safeParse(competition?.links ?? []);
   const sections = [
     facts.join('\n'),
     planned?.description.trim() ?? note?.description.trim(),
@@ -318,6 +380,9 @@ export function describeFeedEvent(
           `${labels.workout}:`,
           ...steps.flatMap((step) => stepLines(step, context)),
         ].join('\n')
+      : null,
+    links.success && links.data.length
+      ? links.data.map((link) => `${link.label}: ${link.url}`).join('\n')
       : null,
     context.url && `${labels.openInApp}: ${context.url}`,
   ].filter(Boolean);
@@ -330,6 +395,24 @@ export function describeFeedEvent(
   return {
     description: sections.join('\n\n') || null,
     categories: sport ? [kind, sport] : [kind],
+    location: feedLocation(competition),
+  };
+}
+
+export type FeedLocation = {
+  title: string;
+  geo?: { lat: number; lon: number };
+};
+
+/** Where a race takes place, for the LOCATION of calendar apps */
+function feedLocation(
+  competition: FeedEvent['competition'],
+): FeedLocation | null {
+  if (!competition?.locationName) return null;
+  const { latitude: lat, longitude: lon } = competition;
+  return {
+    title: competition.locationName,
+    ...(lat != null && lon != null && { geo: { lat, lon } }),
   };
 }
 

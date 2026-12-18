@@ -1,0 +1,140 @@
+// ============================================================================
+// OpenAthlete World: progress
+// ============================================================================
+// What riding in World earns and keeps, per user: Sparks (a cosmetic-only
+// currency earned by effort), the items bought with them, a badge per route
+// ridden in full, and each segment's times for its leaderboard. Nothing here
+// can be bought with money. Everything goes with the user.
+// ============================================================================
+
+/// A rider's Sparks: the balance, all earned so far, and when the last
+/// were credited (the server caps what a ride can earn by the time since)
+model WorldWallet {
+  // primary key
+  userId Int @id @map("user_id")
+
+  // fields
+  sparks       Int       @default(0)
+  /// Every Spark ever earned, spent or not
+  lifetime     Int       @default(0)
+  lastCreditAt DateTime? @map("last_credit_at")
+  /// Shown to the other riders in place of the first name and initial
+  nickname     String?   @db.VarChar(20)
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("world_wallet")
+}
+
+/// An item of the World shop a rider owns: bought, or kept from before
+/// the shop (price 0)
+model WorldPurchase {
+  // primary key
+  worldPurchaseId Int @id @default(autoincrement()) @map("world_purchase_id")
+
+  // fields
+  userId Int    @map("user_id")
+  /// The catalogue's id (see libs/shared world-progress)
+  itemId String @map("item_id")
+  price  Int
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, itemId])
+  @@map("world_purchase")
+}
+
+/// A route ridden in full, once per route
+model WorldBadge {
+  // primary key
+  worldBadgeId Int @id @default(autoincrement()) @map("world_badge_id")
+
+  // fields
+  userId  Int    @map("user_id")
+  routeId String @map("route_id")
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  earnedAt DateTime @default(now()) @map("earned_at")
+
+  @@unique([userId, routeId])
+  @@map("world_badge")
+}
+
+/// A segment ridden: its time, for the rider's record and the leaderboard
+model WorldEffort {
+  // primary key
+  worldEffortId Int @id @default(autoincrement()) @map("world_effort_id")
+
+  // fields
+  userId    Int    @map("user_id")
+  /// The segment's id, from the island's roads (sprint:… or climb:…)
+  segmentId String @map("segment_id")
+  timeMs    Int    @map("time_ms")
+  avgPowerW Int?   @map("avg_power_w")
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([segmentId, timeMs])
+  @@index([userId, segmentId])
+  @@map("world_effort")
+}
+
+/// What a day of riding in World added up to (UTC days), for the weekly
+/// streak and challenges: credited minute by minute, held by the server to
+/// what the time allows
+model WorldRideDay {
+  // fields
+  userId    Int      @map("user_id")
+  day       DateTime @db.Date
+  ridingS   Int      @default(0) @map("riding_s")
+  distanceM Int      @default(0) @map("distance_m")
+  ascentM   Int      @default(0) @map("ascent_m")
+  /// Sparks credited for riding that day, held to SPARKS_MAX_PER_DAY
+  sparks    Int      @default(0)
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([userId, day])
+  @@map("world_ride_day")
+}
+
+/// A goal reached and paid, once: a challenge of a week, or a week's goal
+model WorldGoal {
+  // primary key
+  worldGoalId Int @id @default(autoincrement()) @map("world_goal_id")
+
+  // fields
+  userId Int    @map("user_id")
+  /// The challenge's id (week:kind:target), or week:<index> for the goal
+  goalId String @map("goal_id")
+  sparks Int
+
+  // relationships
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  // timestamps
+  reachedAt DateTime @default(now()) @map("reached_at")
+
+  @@unique([userId, goalId])
+  @@map("world_goal")
+}

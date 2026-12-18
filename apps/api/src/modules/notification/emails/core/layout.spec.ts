@@ -9,6 +9,8 @@ describe('renderEmail', () => {
     ['IT', 'it', 'azione sul tuo account'],
     ['PT_BR', 'pt-BR', 'ação na sua conta'],
     ['DE', 'de', 'Aktion in deinem OpenAthlete-Konto'],
+    ['PL', 'pl', 'na Twoim koncie OpenAthlete'],
+    ['NL', 'nl', 'actie in je OpenAthlete-account'],
   ] as const)(
     'renders the %s language and footer',
     (language, htmlLanguage, footer) => {
@@ -22,6 +24,48 @@ describe('renderEmail', () => {
       expect(text).toContain(footer);
     },
   );
+
+  describe('project accounts', () => {
+    const signature = process.env.EMAIL_SIGNATURE;
+    afterEach(() => {
+      if (signature === undefined) delete process.env.EMAIL_SIGNATURE;
+      else process.env.EMAIL_SIGNATURE = signature;
+    });
+    const render = () =>
+      renderEmail({ title: 'Test', blocks: [paragraph('Test')] });
+
+    it('links them at the foot of the hosted instance emails', () => {
+      process.env.EMAIL_SIGNATURE = 'Tristan';
+      const { html, text } = render();
+      for (const url of [
+        'https://www.youtube.com/@openathlete',
+        'https://www.instagram.com/openathleteorg/',
+        'https://discord.gg/j4PP6tDwuP',
+        'https://github.com/openathleteorg/openathlete',
+      ]) {
+        expect(html).toContain(`href="${url}"`);
+        expect(text).toContain(url);
+      }
+    });
+
+    it.each([undefined, '', '  '])(
+      'never links them from a self-hosted instance (EMAIL_SIGNATURE %p)',
+      (value) => {
+        if (value === undefined) delete process.env.EMAIL_SIGNATURE;
+        else process.env.EMAIL_SIGNATURE = value;
+        const { html, text } = render();
+        for (const domain of [
+          'youtube.com',
+          'instagram.com',
+          'discord.gg',
+          'github.com',
+        ]) {
+          expect(html).not.toContain(domain);
+          expect(text).not.toContain(domain);
+        }
+      },
+    );
+  });
 
   it('escapes what it is given and defaults to French', () => {
     const { html } = renderEmail({

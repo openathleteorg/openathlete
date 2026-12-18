@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import {
+  ORGANISATION_BILLINGS,
+  ORGANISATION_CURRENCIES,
+} from '../../entitlements';
 import { coachJoinTokenSchema } from '../auth/coach-join-link.dto';
 
 export const CLUB_NAME_MAX = 80;
@@ -85,13 +89,110 @@ export const clubMemberSchema = z.object({
   /** Groups the assistant is entrusted with */
   groupIds: z.array(z.number()),
   joinedAt: z.coerce.date(),
+  /**
+   * For an athlete the viewer may coach: whether the viewer follows them
+   * individually, through this club ('club', which they can stop here), on
+   * their own or through another club ('own'), or not ('none'). Null for
+   * everyone else. Each athlete followed counts in the coach's own limit.
+   */
+  follow: z.enum(['club', 'own', 'none']).nullable(),
 });
 export type ClubMemberDto = z.infer<typeof clubMemberSchema>;
 
 export const clubDetailSchema = clubSummarySchema.extend({
   members: z.array(clubMemberSchema),
+  /** False when the club has no room for one more athlete */
+  acceptsMembers: z.boolean(),
+  /**
+   * The club's members against the limits of its plan, on an instance with
+   * billing; null where nothing is sold and nothing is limited. A club over
+   * a limit keeps everyone: only new members are refused.
+   */
+  capacity: z
+    .object({
+      plan: z.enum(['free', 'club', 'organisation']),
+      athletes: z.number().int(),
+      maxAthletes: z.number().int().nullable(),
+      staff: z.number().int(),
+      maxStaff: z.number().int().nullable(),
+    })
+    .nullable(),
+  /**
+   * The Club plan as the club's owner manages it. Null for everyone else,
+   * and where nothing is sold.
+   */
+  billing: z
+    .object({
+      /** Stripe has the plan's price: it can be paid online */
+      purchasable: z.boolean(),
+      /** Paid online: invoices, payment method and cancellation in the app */
+      online: z.boolean(),
+      /** When the plan renews, or ends when it will not; null without one */
+      currentPeriodEnd: z.coerce.date().nullable(),
+      cancelAtPeriodEnd: z.boolean(),
+      /** The last payment failed, and Stripe is trying again */
+      pastDue: z.boolean(),
+      /** Stripe has every Organisation price: it can be paid online */
+      organisationPurchasable: z.boolean(),
+      /**
+       * End of the year an Organisation committed to, paid monthly or at
+       * once: a cancellation takes effect then. Null without a commitment
+       */
+      commitmentEndsAt: z.coerce.date().nullable(),
+      /**
+       * The day an Organisation moves to monthly billing without
+       * commitment, asked for during its commitment. Null without one
+       */
+      flexibleFrom: z.coerce.date().nullable(),
+      /** How an Organisation paid online is billed; null otherwise */
+      organisationBilling: z.enum(ORGANISATION_BILLINGS).nullable(),
+      /** The currency the plan is paid in, once Stripe has said it */
+      currency: z.enum(ORGANISATION_CURRENCIES).nullable(),
+    })
+    .nullable(),
 });
 export type ClubDetailDto = z.infer<typeof clubDetailSchema>;
+
+/** Starts the payment of the Club plan, by the club's owner */
+export const clubPlanCheckoutSchema = z.object({
+  /**
+   * The terms of sale, and the plan starting at once. Required unless the
+   * payment page asks for it (termsAtCheckout).
+   */
+  acceptTerms: z.literal(true).optional(),
+  successUrl: z.string().url(),
+  cancelUrl: z.string().url(),
+  /** The Organisation at one of its tiers, instead of the Club plan */
+  organisation: z
+    .object({
+      maxAthletes: z.number().int().positive(),
+      billing: z.enum(ORGANISATION_BILLINGS),
+      currency: z.enum(ORGANISATION_CURRENCIES),
+    })
+    .optional(),
+});
+export type ClubPlanCheckoutDto = z.infer<typeof clubPlanCheckoutSchema>;
+
+/**
+ * Moves a club's plan paid online to an Organisation tier: from the Club
+ * plan, or to another tier. Prorated at once, in the currency it is paid in.
+ */
+export const organisationChangeSchema = z.object({
+  maxAthletes: z.number().int().positive(),
+  billing: z.enum(ORGANISATION_BILLINGS),
+  acceptTerms: z.literal(true).optional(),
+});
+export type OrganisationChangeDto = z.infer<typeof organisationChangeSchema>;
+
+/** Opens the Stripe pages of the club: invoices and payment method */
+export const clubPlanPortalSchema = z.object({
+  returnUrl: z.string().url(),
+});
+export type ClubPlanPortalDto = z.infer<typeof clubPlanPortalSchema>;
+
+/** A Stripe page to send the owner to */
+export const clubPlanUrlSchema = z.object({ url: z.string().url() });
+export type ClubPlanUrlDto = z.infer<typeof clubPlanUrlSchema>;
 
 export const updateClubMemberDtoSchema = z.object({
   /** OWNER moves through a transfer, never through a role change */
@@ -113,6 +214,12 @@ export const clubMemberParamsSchema = clubIdParamsSchema.extend({
   userId: z.coerce.number().int().positive(),
 });
 export type ClubMemberParamsDto = z.infer<typeof clubMemberParamsSchema>;
+
+/** A club athlete a coach of the club follows individually, or stops to */
+export const clubAthleteParamsSchema = clubIdParamsSchema.extend({
+  athleteId: z.coerce.number().int().positive(),
+});
+export type ClubAthleteParamsDto = z.infer<typeof clubAthleteParamsSchema>;
 
 // ---------------------------------------------------------------------------
 // Join links
@@ -180,8 +287,13 @@ export const clubJoinLinkInfoSchema = z.object({
   clubName: z.string(),
   role: z.enum(['ATHLETE', 'COACH']),
   staff: z.array(z.object({ name: z.string(), role: clubRoleSchema })),
+  /** False when the club has no room for one more member of that role (CLUB_CLOSED) */
+  acceptsMembers: z.boolean(),
 });
 export type ClubJoinLinkInfoDto = z.infer<typeof clubJoinLinkInfoSchema>;
+
+/** Error code of joining a club that takes no new members for now */
+export const CLUB_CLOSED_ERROR = 'CLUB_CLOSED';
 
 export const acceptClubJoinLinkResponseSchema = z.object({
   clubId: z.number(),

@@ -3,7 +3,7 @@ import { addDays, differenceInCalendarDays, startOfDay } from 'date-fns';
 import { EVENT_TYPE, Event } from '@openathlete/shared';
 
 import { canBulkDeleteWorkout } from './bulk-delete';
-import { isPlannedEvent } from './compliance';
+import { isPlannedEvent, isSessionDone } from './compliance';
 
 /** Planned sessions, races and notes of the local week starting `weekStart` */
 export function weekPlan(events: Event[], weekStart: Date): Event[] {
@@ -23,7 +23,7 @@ export function weekPlan(events: Event[], weekStart: Date): Event[] {
  */
 export function movablePlan(plan: Event[]): Event[] {
   return plan.filter(
-    (event) => !isPlannedEvent(event) || !event.relatedActivity,
+    (event) => !isPlannedEvent(event) || !isSessionDone(event),
   );
 }
 

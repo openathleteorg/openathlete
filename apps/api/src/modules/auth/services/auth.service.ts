@@ -110,10 +110,16 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string): Promise<AuthResponseDto> {
-    const payload = verify(
-      refreshToken,
-      this.configService.getOrThrow('JWT_SECRET_KEY'),
-    ) as JwtPayload & Partial<{ userId: number }>;
+    let payload: JwtPayload & Partial<{ userId: number }>;
+    try {
+      payload = verify(
+        refreshToken,
+        this.configService.getOrThrow('JWT_SECRET_KEY'),
+      ) as JwtPayload & Partial<{ userId: number }>;
+    } catch {
+      // Expired or forged: a 401 signs the app out, a 500 would keep it waiting
+      throw new UnauthorizedException();
+    }
     if (!payload.userId) throw new UnauthorizedException();
     const user = await this.prisma.user.findFirst({
       where: {
@@ -149,10 +155,11 @@ export class AuthService {
   /**
    * The account of an address a provider vouched for (Google,
    * Apple, an OpenID Connect provider), creating it on first sign-in within
-   * the instance's sign-up mode.
+   * the instance's sign-up mode, unless autoProvision (OIDC_AUTO_PROVISION).
    */
   async providerAccount(
     identity: ProviderIdentity,
+    { autoProvision = false }: { autoProvision?: boolean } = {},
   ): Promise<{ userId: number; email: string }> {
     const email = identity.email.toLowerCase();
 
@@ -181,7 +188,7 @@ export class AuthService {
             language: identity.language,
             unitSystem: identity.unitSystem,
           },
-          { emailFromProvider: true },
+          { emailFromProvider: true, autoProvision },
         );
         user = { userId: created.userId, email };
       } catch (error) {
