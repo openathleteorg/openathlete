@@ -139,4 +139,65 @@ describe('averageStreams', () => {
       null,
     );
   });
+
+  describe('position', () => {
+    const seconds = (n: number) => Array.from({ length: n + 1 }, (_, i) => i);
+    // East for 10 s, then north: a mean through the corner would leave the road
+    const corner = (s: number): [number, number] =>
+      s <= 10 ? [46, 4 + s * 1e-4] : [46 + (s - 10) * 1e-4, 4.001];
+
+    it('keeps the point recorded nearest the middle of each interval, only when asked', () => {
+      const stream: ActivityStream = {
+        time: seconds(20),
+        latlng: seconds(20).map(corner),
+      };
+
+      expect(
+        averageStreams(stream, { intervalSeconds: 10, position: true })
+          ?.position,
+      ).toEqual([corner(5), corner(15)]);
+      expect(
+        averageStreams(stream, { intervalSeconds: 10 }),
+      ).not.toHaveProperty('position');
+    });
+
+    it('picks the nearest sample of a watch that records every few seconds', () => {
+      const time = [0, 7, 14, 21, 28];
+      const result = averageStreams(
+        { time, latlng: time.map(corner) },
+        { intervalSeconds: 10, position: true },
+      );
+
+      // Middles at 5, 15 and 24 s
+      expect(result?.position).toEqual([corner(7), corner(14), corner(21)]);
+    });
+
+    it('is null where the signal is lost or the timer paused', () => {
+      const time = seconds(40);
+      const result = averageStreams(
+        {
+          time,
+          // Compression blanks the points without a fix
+          latlng: time.map((s) => (s >= 10 && s < 20 ? [] : corner(s))),
+          timerPaused: time.map((s) => (s >= 20 && s < 30 ? 1 : 0)),
+        },
+        { intervalSeconds: 10, position: true },
+      );
+
+      expect(result?.position).toEqual([corner(5), null, null, corner(35)]);
+    });
+
+    it('is left out of an activity recorded without GPS', () => {
+      const indoor = everySecond(60, () => 130);
+      expect(
+        averageStreams(indoor, { intervalSeconds: 30, position: true }),
+      ).not.toHaveProperty('position');
+      expect(
+        averageStreams(
+          { ...indoor, latlng: indoor.time?.map(() => []) },
+          { intervalSeconds: 30, position: true },
+        ),
+      ).not.toHaveProperty('position');
+    });
+  });
 });
