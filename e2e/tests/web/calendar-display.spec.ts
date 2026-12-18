@@ -22,6 +22,7 @@ test('sessions show their workout profile, and the display settings follow the a
       name: 'Hill repeats',
       sport: 'RUNNING',
       description: '',
+      objectives: ['ENDURANCE', 'CLIMBING'],
       goalDuration: 3000,
       goalDistance: 10000,
       startDate: start.toISOString(),
@@ -61,10 +62,14 @@ test('sessions show their workout profile, and the display settings follow the a
   const card = page.locator('.calendar-event', { hasText: 'Hill repeats' });
   await expect(card.locator('[data-workout-profile] polygon')).toHaveCount(14);
   await expect(card).toContainText('10 km');
+  const objectives = card.getByRole('group', { name: 'Session objectives' });
+  await expect(objectives).toContainText('Endurance');
 
   await page.getByRole('button', { name: 'Display' }).click();
   const settings = page.locator('[data-calendar-display-settings]');
   await settings.getByLabel('Distance').first().click();
+  await settings.getByLabel('Session objectives').click();
+  await expect(objectives).toHaveCount(0);
   await expect(card).not.toContainText('10 km');
   await settings.getByRole('radio', { name: 'Compact' }).click();
   await expect(
@@ -77,12 +82,19 @@ test('sessions show their workout profile, and the display settings follow the a
       const me = await (
         await request.get(`${API_URL}/user/me`, { headers })
       ).json();
-      return me.calendarDisplay?.card?.distance;
+      return {
+        distance: me.calendarDisplay?.card?.distance,
+        objectives: me.calendarDisplay?.card?.objectives,
+      };
     })
-    .toBe(false);
+    .toEqual({ distance: false, objectives: false });
   await page.reload();
   await expect(card).toBeVisible();
   await expect(card).not.toContainText('10 km');
   await expect(card.locator('[data-workout-profile]')).toBeVisible();
+  await expect(objectives).toHaveCount(0);
+  await page.getByRole('button', { name: 'Display' }).click();
+  await settings.getByLabel('Session objectives').click();
+  await expect(objectives).toContainText('Climbing');
   expect(problems).toEqual([]);
 });
