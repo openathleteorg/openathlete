@@ -119,12 +119,14 @@ export async function athleteJoinedEmail(
     }),
   ]);
   if (athletes > ANNOUNCED_ATHLETES) return null;
+  const app = appUrl.replace(/\/$/, '');
   return new SendEmailEvent({
     type: 'athlete-joined',
     to: coach.email,
     params: {
       athleteName: `${athlete.user.firstName} ${athlete.user.lastName}`.trim(),
-      url: `${appUrl.replace(/\/$/, '')}/dashboard/calendar/${athleteId}?source=athlete_joined_email`,
+      url: `${app}/dashboard/calendar/${athleteId}?source=athlete_joined_email`,
+      inviteUrl: `${app}/dashboard/coach?open=invite&source=athlete_joined_email`,
     },
   });
 }

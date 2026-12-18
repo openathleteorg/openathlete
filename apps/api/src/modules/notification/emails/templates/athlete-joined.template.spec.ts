@@ -7,13 +7,18 @@ describe('the word to a coach whose athlete joined', () => {
     'says in %s who joined and links to their calendar',
     (language) => {
       const url = 'https://app.example/dashboard/calendar/12';
-      const { html, text } = buildAthleteJoinedEmail({
+      const inviteUrl = 'https://app.example/dashboard/coach?open=invite';
+      const { subject, html, text } = buildAthleteJoinedEmail({
         athleteName: 'Ana Lopez',
         url,
+        inviteUrl,
         language,
       });
+      expect(subject).toContain('Ana Lopez');
       expect(text).toContain('Ana Lopez');
       expect(html).toContain(url);
+      // The next athletes are one click away
+      expect(html).toContain('open=invite');
     },
   );
 });

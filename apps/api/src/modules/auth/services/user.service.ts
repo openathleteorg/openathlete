@@ -472,20 +472,6 @@ export class UserService {
       );
     }
 
-    this.eventEmitter.emit(
-      SendEmailEvent.SLUG,
-      new SendEmailEvent({
-        type: 'welcome',
-        to: normalizedEmail,
-        params: {
-          name: firstName,
-          connections_url: `${this.configService.get('APP_URL')}/dashboard/settings?tab=connectors`,
-          signature: this.configService.get('EMAIL_SIGNATURE') || undefined,
-        },
-        language,
-      }),
-    );
-
     // Opt-in: a self-hosted instance must not tell anyone about its users
     const notificationEmail = this.configService.get(
       'SIGNUP_NOTIFICATION_EMAIL',
@@ -699,6 +685,12 @@ export class UserService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
     );
 
+    const { onboardingCompleted: alreadyOnboarded } =
+      await this.prisma.user.findUniqueOrThrow({
+        where: { userId: user.userId },
+        select: { onboardingCompleted: true },
+      });
+
     const updated = await this.prisma.user.update({
       where: { userId: user.userId },
       data: {
@@ -715,6 +707,27 @@ export class UserService {
       },
       select: { timeZone: true, email: true, firstName: true },
     });
+
+    // The welcome waits for the role: a coach who does not train has no
+    // watch to connect, their first step is to invite. Once per account
+    if (!alreadyOnboarded) {
+      const appUrl = this.configService.get('APP_URL');
+      this.eventEmitter.emit(
+        SendEmailEvent.SLUG,
+        new SendEmailEvent({
+          type: 'welcome',
+          to: updated.email,
+          params: {
+            name: updated.firstName,
+            connections_url: `${appUrl}/dashboard/settings?tab=connectors`,
+            ...(!data.roles.includes('ATHLETE') && {
+              invite_url: `${appUrl}/dashboard/coach?open=invite&source=welcome_email`,
+            }),
+            signature: this.configService.get('EMAIL_SIGNATURE') || undefined,
+          },
+        }),
+      );
+    }
 
     // Few enough for the team to write to each coach who brings athletes; the
     // inbox that takes their migration requests. Opt-in: a self-hosted

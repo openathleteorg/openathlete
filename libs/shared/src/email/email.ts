@@ -274,6 +274,8 @@ export const emailLibrary = {
     props: {} as {
       name?: string;
       connections_url: string;
+      /** For a coach who does not train: where they invite their athletes */
+      invite_url?: string;
       /** Who signs, on instances that write to their users in person */
       signature?: string;
     },
@@ -332,7 +334,7 @@ export const emailLibrary = {
   'athlete-joined': {
     defaultSubject: emailSubjects['athlete-joined'],
     /** To a coach: who joined, and their calendar, where planning starts */
-    props: {} as { athleteName: string; url: string },
+    props: {} as { athleteName: string; url: string; inviteUrl: string },
   },
   'club-invitation': {
     defaultSubject: emailSubjects['club-invitation'],
