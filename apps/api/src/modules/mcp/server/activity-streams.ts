@@ -1,4 +1,4 @@
-import { ActivityStream } from '@openathlete/shared';
+import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
 /** Points in one answer, so a long activity cannot flood an AI's context */
 export const MAX_STREAM_POINTS = 2000;
@@ -13,12 +13,17 @@ export const STREAM_CHANNELS = [
 ] as const;
 export type StreamChannel = (typeof STREAM_CHANNELS)[number];
 
+/** [latitude, longitude] in degrees */
+export type GpsPoint = [number, number];
+
 export interface StreamWindow {
   intervalSeconds: number;
   /** Seconds from the start; the whole activity by default */
   fromSeconds?: number;
   toSeconds?: number;
   channels?: readonly StreamChannel[];
+  /** Adds the route, which no default includes */
+  position?: boolean;
 }
 
 export interface AveragedStreams {
@@ -37,6 +42,8 @@ export interface AveragedStreams {
   watts?: (number | null)[];
   /** Metres covered at the end of each interval */
   distance?: (number | null)[];
+  /** The point recorded nearest the middle of each interval */
+  position?: (GpsPoint | null)[];
 }
 
 type Samples = readonly (number | null | undefined)[];
@@ -118,6 +125,36 @@ export function averageStreams(
     return result;
   };
 
+  // A mean of coordinates through a bend lands off the track: each interval
+  // keeps the real point recorded nearest its middle instead
+  const nearestPoints = (points: ActivityStream['latlng']) => {
+    if (!points?.length) return undefined;
+    const n = Math.min(time.length, points.length);
+    const result: (GpsPoint | null)[] = [];
+    let i = 0;
+    for (let k = 0; k < count; k++) {
+      const start = from + k * interval;
+      const close = Math.min(start + interval, to);
+      const middle = (start + close) / 2;
+      // The last interval keeps a sample on the window's end
+      const inside = (s: number) =>
+        s < close || (k === count - 1 && s <= close);
+      while (i < n && time[i] - origin < start) i++;
+      let best: GpsPoint | null = null;
+      let gap = Infinity;
+      for (; i < n && inside(time[i] - origin); i++) {
+        const point = points[i];
+        const off = Math.abs(time[i] - origin - middle);
+        if (!paused(i) && isValidGpsPoint(point) && off < gap) {
+          best = [point[0], point[1]];
+          gap = off;
+        }
+      }
+      result.push(best);
+    }
+    return result.some(Boolean) ? result : undefined;
+  };
+
   // Speed recorded by the device, or read off the distance between samples
   const speed =
     stream.speed ??
@@ -147,6 +184,10 @@ export function averageStreams(
   for (const channel of window.channels ?? STREAM_CHANNELS) {
     const values = all[channel]();
     if (values) result[channel] = values;
+  }
+  if (window.position) {
+    const position = nearestPoints(stream.latlng);
+    if (position) result.position = position;
   }
   return result;
 }
