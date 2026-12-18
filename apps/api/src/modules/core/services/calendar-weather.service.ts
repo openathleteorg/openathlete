@@ -3,6 +3,7 @@ import { subject } from '@casl/ability';
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 
@@ -33,6 +34,7 @@ export type AthleteWeatherPlace = {
 
 @Injectable()
 export class CalendarWeatherService {
+  private readonly logger = new Logger(CalendarWeatherService.name);
   /** Athletes whose forecast is being asked for right now */
   private readonly refreshing = new Set<number>();
 
@@ -80,7 +82,13 @@ export class CalendarWeatherService {
     if (this.refreshing.has(athleteId)) return;
     this.refreshing.add(athleteId);
     void this.refresh(athleteId, place)
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        // Nobody is waiting on this call, so the failure is only ever seen
+        // here: a forecast that stopped coming in must not be silent
+        this.logger.warn(
+          `Could not refresh the calendar weather of athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      })
       .finally(() => this.refreshing.delete(athleteId));
   }
 
