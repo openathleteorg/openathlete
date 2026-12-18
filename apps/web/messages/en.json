@@ -506,6 +506,7 @@
   "plan_a_training": "Plan a training",
   "plan_a_competition": "Plan a competition",
   "plan_a_note": "Plan a note",
+  "plan_a_period": "Add a period (illness, injury, block)",
   "create_with_ai": "Create with AI",
   "ai_generate_event_dialog_description": "Describe the training session you want to create, and AI will generate it for you.",
   "ai_generate_event_prompt_placeholder": "Describe the session you want to create...",

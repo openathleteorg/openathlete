@@ -526,6 +526,7 @@
   "plan_a_training": "Training planen",
   "plan_a_competition": "Wettkampf planen",
   "plan_a_note": "Notiz planen",
+  "plan_a_period": "Zeitraum eintragen (Krankheit, Verletzung, Block)",
   "create_with_ai": "Mit KI erstellen",
   "ai_generate_event_dialog_description": "Beschreibe die Trainingseinheit, die du erstellen möchtest, und die KI erstellt sie für dich.",
   "ai_generate_event_prompt_placeholder": "Beschreibe die Einheit, die du erstellen möchtest …",

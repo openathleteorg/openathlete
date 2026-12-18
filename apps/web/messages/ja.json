@@ -506,6 +506,7 @@
   "plan_a_training": "トレーニングを計画",
   "plan_a_competition": "大会を計画",
   "plan_a_note": "メモを追加",
+  "plan_a_period": "期間を追加（病気・けが・ブロック）",
   "create_with_ai": "AI で作成",
   "ai_generate_event_dialog_description": "作成したいトレーニングセッションを説明してください。AI が生成します。",
   "ai_generate_event_prompt_placeholder": "作成したいセッションを説明してください...",

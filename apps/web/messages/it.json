@@ -526,6 +526,7 @@
   "plan_a_training": "Pianifica un allenamento",
   "plan_a_competition": "Pianifica una gara",
   "plan_a_note": "Pianifica una nota",
+  "plan_a_period": "Aggiungi un periodo (malattia, infortunio, blocco)",
   "create_with_ai": "Crea con l'IA",
   "ai_generate_event_dialog_description": "Descrivi la sessione di allenamento che vuoi creare e l'IA la genererà per te.",
   "ai_generate_event_prompt_placeholder": "Descrivi la sessione che vuoi creare...",

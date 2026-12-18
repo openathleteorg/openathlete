@@ -526,6 +526,7 @@
   "plan_a_training": "Training plannen",
   "plan_a_competition": "Wedstrijd plannen",
   "plan_a_note": "Notitie plannen",
+  "plan_a_period": "Periode toevoegen (ziekte, blessure, blok)",
   "create_with_ai": "Maken met AI",
   "ai_generate_event_dialog_description": "Beschrijf de training die je wilt maken, en AI genereert hem voor je.",
   "ai_generate_event_prompt_placeholder": "Beschrijf de training die je wilt maken...",

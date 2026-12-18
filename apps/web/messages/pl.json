@@ -526,6 +526,7 @@
   "plan_a_training": "Zaplanuj trening",
   "plan_a_competition": "Zaplanuj zawody",
   "plan_a_note": "Zaplanuj notatkę",
+  "plan_a_period": "Dodaj okres (choroba, kontuzja, blok)",
   "create_with_ai": "Utwórz z AI",
   "ai_generate_event_dialog_description": "Opisz trening, który chcesz utworzyć, a AI wygeneruje go za Ciebie.",
   "ai_generate_event_prompt_placeholder": "Opisz trening, który chcesz utworzyć...",
