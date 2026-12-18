@@ -15,19 +15,22 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
-import type { SleepNightResponse } from '@openathlete/shared';
+import { Feature, type SleepNightResponse } from '@openathlete/shared';
 
 import { JwtUser, UserTypeGuard } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 
+import { RequireFeature } from '../../subscription/decorators/require-feature.decorator';
+import { FeatureAccessGuard } from '../../subscription/guards/feature-access.guard';
 import { SleepNightService } from '../services/sleep-night.service';
 
 @ApiTags('Metric')
+@RequireFeature(Feature.SLEEP_NIGHTS)
 @Controller('sleep-night')
 export class SleepNightController {
   constructor(private readonly sleepNights: SleepNightService) {}
 
-  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard, FeatureAccessGuard)
   @ApiBearerAuth()
   @Get()
   @ApiOperation({

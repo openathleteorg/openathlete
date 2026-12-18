@@ -7,12 +7,17 @@ import { MetricList } from '@/components/metrics/metric-list';
 import { MetricQuickEntry } from '@/components/metrics/metric-quick-entry';
 import { SleepNight } from '@/components/metrics/sleep-night';
 import { usePinnedMetrics } from '@/components/metrics/use-pinned-metrics';
+import {
+  EarlyAccessChip,
+  FeatureGate,
+} from '@/components/supporter-perks/locks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { PageTitle } from '@/components/ui/page-title';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAthleteInfo } from '@/hooks/use-athlete-info';
+import { useFeature } from '@/hooks/use-feature';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useSetPageActions } from '@/hooks/use-page-actions';
 import { m } from '@/paraglide/messages';
@@ -21,7 +26,7 @@ import { subDays } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 
-import { METRIC_TYPE } from '@openathlete/shared';
+import { Feature, METRIC_TYPE } from '@openathlete/shared';
 
 /** Enough for the 60 values of a baseline, without years of daily data */
 const LIST_WINDOW_DAYS = 120;
@@ -45,6 +50,7 @@ export function MetricsView({ athleteId }: P) {
   const { data: metrics = [], isPending: isLoadingMetrics } =
     useGetMetricsQuery(undefined, athleteId, from);
   const { athlete, isCurrentUser } = useAthleteInfo({ athleteId });
+  const nights = useFeature(Feature.SLEEP_NIGHTS);
   // The coach's measures, on the athlete's own page
   const { data: coachMeasures = [] } = useOwnCustomMetricsQuery(isCurrentUser);
   const {
@@ -103,7 +109,12 @@ export function MetricsView({ athleteId }: P) {
       <Tabs defaultValue="tracking" className="gap-4">
         <TabsList>
           <TabsTrigger value="tracking">{m.metrics_tab_tracking()}</TabsTrigger>
-          <TabsTrigger value="nights">{m.metrics_tab_nights()}</TabsTrigger>
+          {!nights.hidden && (
+            <TabsTrigger value="nights" className="gap-1.5">
+              {m.metrics_tab_nights()}
+              <EarlyAccessChip feature={Feature.SLEEP_NIGHTS} />
+            </TabsTrigger>
+          )}
           <TabsTrigger value="injuries">{m.injury_logs()}</TabsTrigger>
           {isCurrentUser && coachMeasures.length > 0 && (
             <TabsTrigger value="coach">
@@ -134,7 +145,9 @@ export function MetricsView({ athleteId }: P) {
         </TabsContent>
 
         <TabsContent value="nights">
-          <SleepNight athleteId={athleteId} />
+          <FeatureGate feature={Feature.SLEEP_NIGHTS} place="metrics-nights">
+            <SleepNight athleteId={athleteId} />
+          </FeatureGate>
         </TabsContent>
 
         <TabsContent value="injuries">
