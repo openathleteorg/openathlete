@@ -4640,6 +4640,7 @@
   "weather_place_clear": "地点を削除",
   "weather_place_search_placeholder": "都市名（例：ドレスデン）",
   "weather_place_search": "検索",
+  "weather_place_min_chars": "少なくとも {min} 文字入力してください",
   "weather_place_no_result": "その名前の地点は見つかりませんでした。",
   "weather_show": "カレンダーに天気を表示",
   "weather_show_description": "今後7日間の予報を1日2回更新します。"

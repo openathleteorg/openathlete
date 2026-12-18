@@ -4640,6 +4640,7 @@
   "weather_place_clear": "Remover lugar",
   "weather_place_search_placeholder": "Cidade, ex. Dresden",
   "weather_place_search": "Buscar",
+  "weather_place_min_chars": "Digite pelo menos {min} caracteres",
   "weather_place_no_result": "Nenhum lugar encontrado com esse nome.",
   "weather_show": "Mostrar o clima no calendário",
   "weather_show_description": "A previsão dos próximos sete dias, atualizada duas vezes por dia."
