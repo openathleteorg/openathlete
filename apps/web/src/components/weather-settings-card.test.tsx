@@ -123,25 +123,25 @@ describe('weather settings card', () => {
     expect(input().value).toBe('');
   });
 
-  it('waits for four characters and a pause before searching', async () => {
+  it('waits for two characters and a pause before searching', async () => {
     await render(null);
-    await type('Dre');
+    await type('H');
     await settle();
-    // Three characters are no name the search asks for
+    // One character is no name the search asks for
     expect(api.search).toHaveBeenLastCalledWith('', 'de');
 
-    await type('Dres');
+    await type('Hof');
     // Typing alone does not send anything yet
     expect(api.search).toHaveBeenLastCalledWith('', 'de');
     await settle();
-    expect(api.search).toHaveBeenLastCalledWith('Dres', 'de');
+    expect(api.search).toHaveBeenLastCalledWith('Hof', 'de');
   });
 
   it('says how long the name has to be while it is too short', async () => {
     await render(null);
-    await type('Dr');
+    await type('H');
     expect(element.textContent).toContain('weather_place_min_chars');
-    await type('Dresden');
+    await type('Hof');
     expect(element.textContent).not.toContain('weather_place_min_chars');
   });
 
