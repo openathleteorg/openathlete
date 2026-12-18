@@ -47,6 +47,7 @@ function access(overrides: Partial<AiAccessDto> = {}): AiAccessDto {
       [AiTask.TRAINING_INSIGHTS]: unavailable,
       [AiTask.PLAN_IMPORT]: unavailable,
       [AiTask.COACH_WRITING]: unavailable,
+      [AiTask.COACH_ASSISTANT]: unavailable,
     },
     hostedAccess: true,
     upgradeUnlocksHosted: false,

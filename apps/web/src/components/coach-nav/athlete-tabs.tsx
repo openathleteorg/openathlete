@@ -1,7 +1,10 @@
 import { useGetMyCoachedAthletesQuery } from '@/api/athlete';
+import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { Link, useLocation } from 'react-router-dom';
+
+import { Feature } from '@openathlete/shared';
 
 import {
   ATHLETE_PAGES,
@@ -24,6 +27,8 @@ const label = (page: AthletePage) => {
       return m.questionnaires();
     case 'notes':
       return m.coach_notes();
+    case 'assistant':
+      return m.coach_assistant_title();
     case 'settings':
       return m.settings();
   }
@@ -37,6 +42,7 @@ export function AthleteTabs() {
   const { pathname } = useLocation();
   const route = athleteRoute(pathname);
   const { data: athletes } = useGetMyCoachedAthletesQuery();
+  const assistant = useFeature(Feature.COACH_ASSISTANT);
   if (!route) return null;
   const athlete = athletes?.find((a) => a.athleteId === route.athleteId);
   // Progression is part of statistics now
@@ -53,7 +59,10 @@ export function AthleteTabs() {
           {athlete.user?.firstName} {athlete.user?.lastName}
         </span>
       )}
-      {ATHLETE_PAGES.map((page) => (
+      {ATHLETE_PAGES.filter(
+        // A build that sells nothing shows no entry it would lock
+        (page) => page !== 'assistant' || !assistant.hidden,
+      ).map((page) => (
         <Link
           key={page}
           to={athletePagePath(page, route.athleteId)}

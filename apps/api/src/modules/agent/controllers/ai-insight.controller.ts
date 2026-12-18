@@ -42,7 +42,7 @@ export class AiInsightController {
   @ApiOperation({
     summary: 'Ask for an AI insight',
     description:
-      "Returns the insight kept for the subject (a week, a session, an athlete), or starts writing one in the background: poll GET /agent/ai/insights/:id until its status is READY or FAILED. Kinds: weekly review, explanation of a planned session, digest of an athlete, draft of a reply to a session's feedback, suggested coach notes, import of a plan from text or a picture. Runs on the user's own AI key and model (Settings > AI), or on the instance keys when their plan includes AI. Nothing is ever sent or saved in the calendar by an insight.",
+      "Returns the insight kept for the subject (a week, a session, an athlete), or starts writing one in the background: poll GET /agent/ai/insights/:id until its status is READY or FAILED. Kinds: weekly review, explanation of a planned session, digest of an athlete, draft of a reply to a session's feedback, suggested coach notes, import of a plan from text or a picture, answer to a coach's question about one of their athletes (read-only tools over that athlete's data). Runs on the user's own AI key and model (Settings > AI), or on the instance keys when their plan includes AI. Nothing is ever sent or saved in the calendar by an insight.",
   })
   @ApiResponse({ status: 201, description: 'The insight, pending or ready' })
   @ApiResponse({

@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { AiModule } from '../ai';
 import { AuthModule } from '../auth';
 import { CoreModule } from '../core/core.module';
+import { McpModule } from '../mcp/mcp.module';
 import { NotificationModule } from '../notification/notification.module';
 import { QueueModule } from '../queue/queue.module';
 import { SubscriptionModule } from '../subscription';
@@ -12,6 +13,7 @@ import { AiInsightController } from './controllers/ai-insight.controller';
 import { AiInsightProcessor } from './insights/ai-insight.processor';
 import { AiInsightService } from './insights/ai-insight.service';
 import { AthleteDigestBuilder } from './insights/builders/athlete-digest.builder';
+import { CoachAssistantBuilder } from './insights/builders/coach-assistant.builder';
 import { NoteSuggestionsBuilder } from './insights/builders/note-suggestions.builder';
 import { PlanImportBuilder } from './insights/builders/plan-import.builder';
 import { ReplyDraftBuilder } from './insights/builders/reply-draft.builder';
@@ -29,6 +31,7 @@ const BUILDERS = [
   ReplyDraftBuilder,
   NoteSuggestionsBuilder,
   PlanImportBuilder,
+  CoachAssistantBuilder,
 ];
 
 @Module({
@@ -39,6 +42,8 @@ const BUILDERS = [
     NotificationModule,
     // Registers the `ai-insight` queue
     QueueModule,
+    // The coach assistant reads through the MCP server's tools
+    McpModule,
     SubscriptionModule,
     WebSocketModule,
   ],

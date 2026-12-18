@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { isTimeZone } from '../../../utils/date';
 import { Feature } from '../../features';
+import { coachAssistantMessagesSchema } from '../agent/coach-assistant.dto';
 import { AiTask } from './ai-settings.dto';
 
 /**
@@ -22,6 +23,8 @@ export enum AiInsightKind {
   NOTE_SUGGESTIONS = 'NOTE_SUGGESTIONS',
   /** Sessions read from a pasted text or a screenshot of a plan */
   PLAN_IMPORT = 'PLAN_IMPORT',
+  /** A coach's question about an athlete, answered from read-only tools */
+  COACH_ASSISTANT = 'COACH_ASSISTANT',
 }
 
 export enum AiInsightStatus {
@@ -49,6 +52,7 @@ export const AI_INSIGHT_TASKS = {
   [AiInsightKind.REPLY_DRAFT]: AiTask.COACH_WRITING,
   [AiInsightKind.NOTE_SUGGESTIONS]: AiTask.COACH_WRITING,
   [AiInsightKind.PLAN_IMPORT]: AiTask.PLAN_IMPORT,
+  [AiInsightKind.COACH_ASSISTANT]: AiTask.COACH_ASSISTANT,
 } as const satisfies Record<AiInsightKind, AiTask>;
 
 /**
@@ -74,6 +78,8 @@ export function aiInsightFeature(
       return forCoachedAthlete
         ? Feature.AI_COACH_PLAN_PASTE
         : Feature.AI_PLAN_IMPORT;
+    case AiInsightKind.COACH_ASSISTANT:
+      return Feature.COACH_ASSISTANT;
   }
 }
 
@@ -213,6 +219,13 @@ export const requestAiInsightDtoSchema = z
       /** The day the plan starts from when it names none */
       startDate: day,
       timeZone: z.string().refine(isTimeZone, 'Unknown time zone').optional(),
+      refresh,
+    }),
+    z.object({
+      kind: z.literal(AiInsightKind.COACH_ASSISTANT),
+      athleteId: z.number().int().positive(),
+      /** The whole conversation: the server keeps only the last answer */
+      messages: coachAssistantMessagesSchema,
       refresh,
     }),
   ])

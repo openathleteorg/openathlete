@@ -20,7 +20,8 @@ type AiFeature =
   | Feature.AI_ATHLETE_DIGEST
   | Feature.AI_COACH_PLAN_PASTE
   | Feature.AI_REPLY_DRAFT
-  | Feature.AI_NOTE_SUGGESTIONS;
+  | Feature.AI_NOTE_SUGGESTIONS
+  | Feature.COACH_ASSISTANT;
 
 /** What each AI feature reads, and what it never does */
 const HELP: Record<AiFeature, { reads: () => string; never: () => string }> = {
@@ -51,6 +52,10 @@ const HELP: Record<AiFeature, { reads: () => string; never: () => string }> = {
   [Feature.AI_NOTE_SUGGESTIONS]: {
     reads: m.ai_help_note_suggestions_reads,
     never: m.ai_help_note_suggestions_never,
+  },
+  [Feature.COACH_ASSISTANT]: {
+    reads: m.ai_help_coach_assistant_reads,
+    never: m.ai_help_coach_assistant_never,
   },
 };
 
