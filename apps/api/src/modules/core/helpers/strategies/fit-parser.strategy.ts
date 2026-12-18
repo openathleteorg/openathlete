@@ -147,6 +147,17 @@ export class FitParserStrategy implements ActivityParser {
       return { stream: {}, segments: [] };
     }
 
+    // FIT `hrv` messages carry no timestamp of their own, but they are interleaved
+    // with (timestamped) `record` messages in the stream. mesgListener exposes that
+    // ordered stream, so we anchor each hrv message to the last record timestamp —
+    // rebuilding a drift-free real-time axis and letting computeDfaAlpha1 cut out
+    // recording gaps (a pure cumulative-RR clock silently lags after a dropout).
+    let lastRecordMs: number | null = null;
+    const anchoredHrv: Array<{
+      time?: Array<number | null> | null;
+      anchorMs?: number | null;
+    }> = [];
+
     const { messages, errors } = decoder.read({
       applyScaleAndOffset: true,
       expandSubFields: true,
@@ -156,6 +167,27 @@ export class FitParserStrategy implements ActivityParser {
       includeUnknownData: false,
       mergeHeartRates: true,
       decodeMemoGlobs: false,
+      mesgListener: (mesgNum, mesg) => {
+        if (mesgNum === 20) {
+          // record — track the latest timestamp to anchor hrv messages.
+          const ts = (mesg as unknown as { timestamp?: unknown }).timestamp;
+          const ms =
+            ts instanceof Date
+              ? ts.getTime()
+              : typeof ts === 'number'
+                ? ts * 1000
+                : null;
+          if (ms !== null) lastRecordMs = ms;
+        } else if (mesgNum === 78) {
+          // hrv — anchor to the last record timestamp (hrv has none of its own).
+          const time = (
+            mesg as unknown as { time?: Array<number | null> | null }
+          ).time;
+          if (time && time.length > 0) {
+            anchoredHrv.push({ time, anchorMs: lastRecordMs });
+          }
+        }
+      },
     });
 
     if (errors && errors.length > 0) {
@@ -380,7 +412,9 @@ export class FitParserStrategy implements ActivityParser {
       });
     })();
     const dfaAlpha1 = buildDfaAlpha1Channel(
-      (messages.hrvMesgs ?? undefined) as Parameters<
+      (anchoredHrv.length > 0
+        ? anchoredHrv
+        : (messages.hrvMesgs ?? undefined)) as Parameters<
         typeof buildDfaAlpha1Channel
       >[0],
       resolvedTimestamps,

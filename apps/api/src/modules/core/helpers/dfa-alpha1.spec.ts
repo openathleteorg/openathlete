@@ -4,6 +4,7 @@ import {
   detectAndCorrectArtifacts,
   dfaAlpha1ForWindow,
   extractRrIntervalsMs,
+  extractRrWithAnchors,
 } from './dfa-alpha1';
 
 /** Deterministic pseudo-random generator (no dependency on Math.random). */
@@ -37,6 +38,52 @@ const asHrvMesgs = (rrSeconds: number[], perMsg = 5) => {
   return msgs;
 };
 
+/**
+ * Builds anchored hrv messages (anchorMs = the record timestamp each batch was
+ * decoded at) with an optional real-time gap (sensor dropout) inserted after the
+ * message starting at `gapAfterBeat`. Returns the messages plus the gap's
+ * real-time span and total real-time duration so tests can assert which records
+ * fall inside the dropout.
+ */
+const asAnchoredHrvMesgsWithGap = (
+  rrSeconds: number[],
+  opts: {
+    perMsg?: number;
+    gapAfterBeat?: number;
+    gapMs?: number;
+    baseMs?: number;
+  } = {},
+) => {
+  const {
+    perMsg = 5,
+    gapAfterBeat,
+    gapMs = 30_000,
+    baseMs = 1_700_000_000_000,
+  } = opts;
+  const msgs: Array<{ time: Array<number | null>; anchorMs?: number | null }> =
+    [];
+  const anchorsMs: number[] = [];
+  let t = 0;
+  for (let i = 0; i < rrSeconds.length; i += perMsg) {
+    const chunk = rrSeconds.slice(i, i + perMsg);
+    const padded: Array<number | null> = [...chunk];
+    while (padded.length < perMsg) padded.push(null);
+    msgs.push({ time: padded, anchorMs: baseMs + t });
+    anchorsMs.push(baseMs + t);
+    t += chunk.reduce((a, b) => a + b, 0) * 1000;
+    if (gapAfterBeat !== undefined && i === gapAfterBeat) t += gapMs;
+  }
+  const gapIdx = gapAfterBeat !== undefined ? gapAfterBeat / perMsg : -1;
+  const hasGap = gapIdx >= 0 && gapIdx + 1 < anchorsMs.length;
+  return {
+    msgs,
+    baseMs,
+    totalRealMs: t,
+    gapStartMs: hasGap ? anchorsMs[gapIdx] : null,
+    gapEndMs: hasGap ? anchorsMs[gapIdx + 1] : null,
+  };
+};
+
 describe('extractRrIntervalsMs', () => {
   it('flattens hrv messages, scales seconds to ms, drops nulls and non-positive', () => {
     const msgs = [
@@ -53,6 +100,35 @@ describe('extractRrIntervalsMs', () => {
     expect(extractRrIntervalsMs(null)).toEqual([]);
     expect(extractRrIntervalsMs([])).toEqual([]);
     expect(extractRrIntervalsMs([{ time: null }, {}])).toEqual([]);
+  });
+});
+
+describe('extractRrWithAnchors', () => {
+  it('returns per-RR anchors plus message index spans', () => {
+    const { rr, anchors, msgStarts, msgEnds } = extractRrWithAnchors([
+      { time: [0.8, 0.8, 0.8], anchorMs: 1000 },
+      { time: [0.8, 0.8], anchorMs: 2000 },
+      { time: null },
+    ]);
+    expect(rr).toEqual([800, 800, 800, 800, 800]);
+    expect(anchors).toEqual([1000, 1000, 1000, 2000, 2000]);
+    expect(msgStarts).toEqual([0, 3]);
+    expect(msgEnds).toEqual([3, 5]);
+  });
+
+  it('defaults anchorMs to null when the message carries no anchor', () => {
+    const { anchors } = extractRrWithAnchors([{ time: [0.8, 0.8] }]);
+    expect(anchors).toEqual([null, null]);
+  });
+
+  it('drops null and non-positive RR slots', () => {
+    const { rr, anchors, msgStarts, msgEnds } = extractRrWithAnchors([
+      { time: [0.5, null, -0.2, 0], anchorMs: 5000 },
+    ]);
+    expect(rr).toEqual([500]);
+    expect(anchors).toEqual([5000]);
+    expect(msgStarts).toEqual([0]);
+    expect(msgEnds).toEqual([1]);
   });
 });
 
@@ -106,7 +182,6 @@ describe('computeDfaAlpha1', () => {
     const result = computeDfaAlpha1([], timestamps);
     expect(result.alpha1).toEqual([null, null, null]);
     expect(result.artifacts).toEqual([null, null, null]);
-    expect(result.rra1).toEqual([null, null, null]);
   });
 
   it('returns an all-null series when there are no records', () => {
@@ -120,7 +195,6 @@ describe('computeDfaAlpha1', () => {
     const result = computeDfaAlpha1(asHrvMesgs(rr), timestamps);
     expect(result.alpha1).toHaveLength(490);
     expect(result.artifacts).toHaveLength(490);
-    expect(result.rra1).toHaveLength(490);
   });
 
   it('computes plausible alpha-1 values for a realistic series', () => {
@@ -163,6 +237,75 @@ describe('computeDfaAlpha1', () => {
     );
     const result = computeDfaAlpha1(asHrvMesgs(rr), dates);
     expect(result.alpha1).toHaveLength(490);
+  });
+});
+
+describe('computeDfaAlpha1 — anchored timestamps & gap handling', () => {
+  const buildGapCase = (opts: { gapAfterBeat?: number; gapMs?: number } = {}) => {
+    const rr = realisticRrSeconds(400); // ~280 s of RR
+    const { msgs, gapStartMs, gapEndMs, totalRealMs, baseMs } =
+      asAnchoredHrvMesgsWithGap(rr, { perMsg: 5, ...opts });
+    const timestamps = Array.from(
+      { length: Math.floor(totalRealMs / 1000) + 1 },
+      (_, i) => baseMs + i * 1000,
+    );
+    return { msgs, timestamps, gapStartMs, gapEndMs };
+  };
+
+  it('nulls every record inside a detected real-time gap', () => {
+    const { msgs, timestamps, gapStartMs, gapEndMs } = buildGapCase({
+      gapAfterBeat: 200,
+      gapMs: 30_000,
+    });
+    expect(gapStartMs).not.toBeNull();
+    const result = computeDfaAlpha1(msgs, timestamps);
+    expect(result.alpha1).toHaveLength(timestamps.length);
+    let nulled = 0;
+    for (let r = 0; r < timestamps.length; r++) {
+      const ts = timestamps[r];
+      if (ts >= gapStartMs! && ts <= gapEndMs!) {
+        expect(result.alpha1[r]).toBeNull();
+        nulled++;
+      }
+    }
+    expect(nulled).toBeGreaterThan(0);
+  });
+
+  it('keeps computing values outside the gap (anchored placement works)', () => {
+    const { msgs, timestamps, gapStartMs, gapEndMs } = buildGapCase({
+      gapAfterBeat: 200,
+      gapMs: 30_000,
+    });
+    const result = computeDfaAlpha1(msgs, timestamps);
+    const outsideNonNull = result.alpha1.filter((v, r) => {
+      const ts = timestamps[r];
+      const inGap = gapStartMs != null && ts >= gapStartMs && ts <= gapEndMs!;
+      return !inGap && v !== null;
+    });
+    expect(outsideNonNull.length).toBeGreaterThan(0);
+  });
+
+  it('cuts the gap instead of smearing it (legacy cumulative clock drifts)', () => {
+    const { msgs, timestamps, gapStartMs, gapEndMs } = buildGapCase({
+      gapAfterBeat: 200,
+      gapMs: 30_000,
+    });
+    const anchored = computeDfaAlpha1(msgs, timestamps);
+    const legacy = computeDfaAlpha1(
+      msgs.map((m) => ({ time: m.time })),
+      timestamps,
+    );
+    const inGap = (ts: number) =>
+      gapStartMs != null && ts >= gapStartMs && ts <= gapEndMs!;
+    for (let r = 0; r < timestamps.length; r++) {
+      if (inGap(timestamps[r])) expect(anchored.alpha1[r]).toBeNull();
+    }
+    // The legacy path cannot see the dropout and keeps assigning values across
+    // the discontinuity — exactly the temporal drift Tristan flagged.
+    const legacyGapValues = legacy.alpha1.filter(
+      (_, r) => inGap(timestamps[r]) && legacy.alpha1[r] !== null,
+    );
+    expect(legacyGapValues.length).toBeGreaterThan(0);
   });
 });
 
