@@ -1,8 +1,3 @@
-/**
- * WMO weather codes, grouped into the handful of kinds the calendar shows.
- * The code is what Open-Meteo returns ("weathercode"); its full meaning is
- * https://open-meteo.com/en/docs (WMO Weather interpretation codes).
- */
 export type WeatherKind =
   | 'clear'
   | 'partly'
@@ -12,6 +7,12 @@ export type WeatherKind =
   | 'rain'
   | 'snow'
   | 'thunder';
+
+/**
+ * WMO weather codes, grouped into the handful of kinds the calendar shows.
+ * The code is what Open-Meteo returns ("weathercode"); its full meaning is
+ * https://open-meteo.com/en/docs (WMO Weather interpretation codes).
+ */
 
 /**
  * Days of forecast the calendar shows, today included: the days a training
@@ -64,13 +65,4 @@ export function weatherSeverity(day: WeatherDayLike): WeatherSeverity | null {
   if (day.tempMaxC != null && day.tempMaxC >= 28) return 'watch';
   if (day.tempMinC != null && day.tempMinC <= 2) return 'watch';
   return null;
-}
-
-/**
- * Whether a day is worth a word: heat, cold, rain, snow or a thunderstorm.
- * The same thresholds the activity summary uses, so both speak of the same
- * days as remarkable.
- */
-export function isRemarkableWeather(day: WeatherDayLike): boolean {
-  return weatherSeverity(day) !== null;
 }
