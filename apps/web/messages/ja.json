@@ -4495,6 +4495,8 @@
   "feature_ai_note_suggestions_body": "アスリートについての非公開メモに残す価値のあることを AI が提案します。追加するものはあなたが選びます。",
   "feature_sleep_nights_title": "夜間の心拍数",
   "feature_sleep_nights_body": "睡眠段階に重ねて、夜のあいだ心拍数がどう下がるかを確認できます。最低値とその時刻も表示します。",
+  "feature_training_check_title": "トレーニングチェック、まずはサポーターから",
+  "feature_training_check_body": "平坦な道で同じ強度のときの心拍数から、体力が向上しているかを判断します。答えの不確かさも合わせて表示します。",
   "ai_help_open": "仕組みを見る",
   "ai_help_does": "できること",
   "ai_help_reads": "AI が読むもの",

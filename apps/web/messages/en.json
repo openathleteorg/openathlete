@@ -4243,6 +4243,8 @@
   "feature_coach_bulk_measures_body": "Enter a weigh-in or a test day for every athlete in one grid, like a spreadsheet.",
   "feature_coach_monitoring_view_title": "Monitoring view",
   "feature_coach_monitoring_view_body": "An athlete's load, HRV, sleep, questionnaires and body measurements on one screen, day by day and week by week.",
+  "feature_training_check_title": "The training check, first for Supporters",
+  "feature_training_check_body": "Whether you are getting fitter, read from your heart rate at the same effort on flat ground, with what the answer is uncertain by.",
   "lab_overview_open": "See the Lab",
   "club_closed_staff": "This club has reached the number of members of its plan. Check with its owner to take more.",
   "club_closed_join": "This club isn't taking new members for now. Ask its coach.",
