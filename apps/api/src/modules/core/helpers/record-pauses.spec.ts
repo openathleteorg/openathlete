@@ -1,73 +1,94 @@
 import { computeRecords } from './record';
 
 describe('records around FIT timer pauses', () => {
-  it('keeps efforts outside a pause contradicted by continuous samples', () => {
-    const time = Array.from({ length: 301 }, (_, i) => i);
-    const timerPaused = time.map((i) => (i >= 60 && i < 140 ? 1 : 0));
-    const originalMask = [...timerPaused];
+  it('keeps real efforts when a device omits a resume event', () => {
+    // Shape of the reported FIT: a stop, an initial recording gap,
+    // then regular advancing samples inside the stop until another start.
+    const time = [0, 1, ...Array.from({ length: 81 }, (_, i) => 40 + i)];
     const stream = {
       time,
-      timerPaused,
-      distance: time.map((i) => i * 10),
-      speed: time.map(() => 10),
-      watts: timerPaused.map((paused) => (paused ? 900 : 200)),
-      heartrate: timerPaused.map((paused) => (paused ? 210 : 120)),
+      distance: time.map((t) => Math.max(0, t - 40) * 10),
+      altitude: time.map((t) => Math.max(0, t - 40)),
+      watts: time.map(() => 200),
+      heartrate: time.map(() => 150),
     };
-
-    const records = computeRecords(stream, 'VIRTUAL_RIDE');
-
-    expect(records).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ type: 'SPEED', distance: 1500, value: 150 }),
-        expect.objectContaining({ type: 'POWER', duration: 120, value: 200 }),
-        expect.objectContaining({
-          type: 'HEARTRATE',
-          duration: 120,
-          value: 120,
-        }),
-      ]),
+    const timerPaused = time.map((t) => (t >= 1 && t < 100 ? 1 : 0));
+    expect(computeRecords({ ...stream, timerPaused }, 'VIRTUAL_RIDE')).toEqual(
+      computeRecords(stream, 'VIRTUAL_RIDE'),
     );
-    expect(
-      records.every((r) => r.endDuration! <= 60 || r.startDuration! >= 140),
-    ).toBe(true);
-    expect(stream.timerPaused).toEqual(originalMask);
   });
 
-  it('does not credit a relocation across a sparse paused gap', () => {
-    const time = [0, 10, 20, 30, 40, 50, 170, 180, 190, 200, 210, 220];
+  it('excludes a distance jump with implausible speed from speed and climbing only', () => {
+    const time = [0, 10, 20, 30, 40, 50, 80, 90, 100, 110, 120, 130];
     const distance = [
-      0, 100, 200, 300, 400, 500, 1000, 1100, 1200, 1300, 1400, 1500,
+      0, 100, 200, 300, 400, 500, 2500, 2600, 2700, 2800, 2900, 3000,
     ];
     const timerPaused = time.map((t) => (t === 50 ? 1 : 0));
-
-    const records = computeRecords(
-      { time, distance, timerPaused },
-      'VIRTUAL_RIDE',
+    const stream = {
+      time,
+      distance,
+      altitude: time.map((t) => t),
+      watts: time.map(() => 200),
+      heartrate: time.map(() => 120),
+    };
+    const records = computeRecords({ ...stream, timerPaused }, 'VIRTUAL_RIDE');
+    const unaffected = (r: (typeof records)[number]) =>
+      r.type === 'POWER' || r.type === 'HEARTRATE';
+    expect(records.filter(unaffected)).toEqual(
+      computeRecords(stream, 'VIRTUAL_RIDE').filter(unaffected),
     );
-
     expect(records).toContainEqual(
       expect.objectContaining({ type: 'SPEED', distance: 400, value: 40 }),
     );
-    expect(records.some((r) => r.type === 'SPEED' && r.distance === 1000)).toBe(
-      false,
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        type: 'ELEVATION_GAIN',
+        distance: 400,
+        value: 40,
+      }),
     );
+    expect(
+      records
+        .filter((r) => !unaffected(r))
+        .every((r) => r.endDuration! <= 50 || r.startDuration! >= 80),
+    ).toBe(true);
   });
 
-  it('retains elapsed time across an ordinary stationary pause', () => {
-    const time = [0, 10, 20, 30, 40, 50, 170, 180, 190, 200, 210, 220];
-    const distance = [
-      0, 100, 200, 300, 400, 500, 500, 600, 700, 800, 900, 1000,
-    ];
-    const timerPaused = time.map((t) => (t === 50 ? 1 : 0));
-    const speed = time.map((t) => (t === 50 ? 0 : 10));
+  it.each([0, 500])(
+    'keeps an ordinary pause with %i metres of movement',
+    (movement) => {
+      const time = [0, 10, 20, 30, 40, 50, 170, 180, 190, 200, 210, 220];
+      const distance = [
+        0,
+        100,
+        200,
+        300,
+        400,
+        500,
+        ...Array.from({ length: 6 }, (_, i) => 500 + movement + i * 100),
+      ];
+      const timerPaused = time.map((t) => (t === 50 ? 1 : 0));
+      const stream = { time, distance, altitude: time.map((t) => t / 10) };
+      expect(
+        computeRecords({ ...stream, timerPaused }, 'VIRTUAL_RIDE'),
+      ).toEqual(computeRecords(stream, 'VIRTUAL_RIDE'));
+    },
+  );
 
-    const records = computeRecords(
-      { time, distance, timerPaused, speed },
-      'VIRTUAL_RIDE',
-    );
-
-    expect(records).toContainEqual(
-      expect.objectContaining({ type: 'SPEED', distance: 1000, value: 220 }),
-    );
+  it('ignores a GPS relocation when the recorded distance stays stationary', () => {
+    const stream = {
+      time: [0, 50, 170, 220],
+      distance: [0, 500, 500, 1000],
+      altitude: [0, 10, 10, 20],
+      latlng: [
+        [45, 5],
+        [45.001, 5],
+        [46, 5],
+        [46.001, 5],
+      ],
+    };
+    expect(
+      computeRecords({ ...stream, timerPaused: [0, 1, 0, 0] }, 'VIRTUAL_RIDE'),
+    ).toEqual(computeRecords(stream, 'VIRTUAL_RIDE'));
   });
 });

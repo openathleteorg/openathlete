@@ -5,6 +5,8 @@ import {
 } from '@openathlete/database';
 import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
+import { isPlausibleRecord } from './record-plausibility';
+
 // Target distances for all record types (in meters)
 const TARGET_DISTANCES = [
   400, // 400m
@@ -31,97 +33,6 @@ const MAX_SAMPLE_HOLD = 15;
 
 // A broad discontinuity guard, not a sport-specific performance threshold.
 const MAX_DISTANCE_SPEED = 100; // metres per second
-
-// Screen a pause only when short, consecutive samples corroborate movement.
-const MAX_PAUSE_SAMPLE_INTERVAL = 5;
-const MIN_SUSTAINED_MOVEMENT = 30;
-const MIN_MOVING_SPEED = 0.5; // metres per second
-const MIN_RELOCATION_DISTANCE = 100; // metres
-
-/**
- * Count disputed edges up to each sample. The FIT mask and samples remain
- * intact: neither a relocation nor sustained movement proves a resume time.
- */
-function countDisputedPauseEdges({
-  time,
-  timerPaused,
-  distance,
-  latlng,
-  speed,
-  cadence,
-  watts,
-}: ActivityStream): number[] | undefined {
-  if (
-    !time ||
-    timerPaused?.length !== time.length ||
-    !timerPaused.includes(1)
-  ) {
-    return undefined;
-  }
-
-  const disputed = new Uint8Array(time.length);
-  for (let start = 0; start < time.length - 1;) {
-    if (timerPaused[start] !== 1) {
-      start++;
-      continue;
-    }
-
-    let end = start;
-    let movingSeconds = 0;
-    let sustainedMovement = false;
-    while (end < time.length - 1 && timerPaused[end] === 1) {
-      const elapsed = time[end + 1] - time[end];
-      const progress = distance ? distance[end + 1] - distance[end] : NaN;
-      const previous = latlng?.[end];
-      const next = latlng?.[end + 1];
-      const gpsProgress =
-        isValidGpsPoint(previous) && isValidGpsPoint(next)
-          ? calculateHaversineDistance(
-              previous[0],
-              previous[1],
-              next[0],
-              next[1],
-            )
-          : 0;
-      const displacement = Math.max(
-        Number.isFinite(progress) ? progress : 0,
-        gpsProgress,
-      );
-      if (
-        elapsed > MAX_SAMPLE_HOLD &&
-        displacement >= MIN_RELOCATION_DISTANCE
-      ) {
-        disputed[end] = 1;
-      }
-      const effort = (cadence?.[end] ?? 0) > 0 || (watts?.[end] ?? 0) > 20;
-      const recordedDistance = Number.isFinite(progress);
-      const speedOverGround =
-        (recordedDistance ? progress : gpsProgress) / elapsed;
-      const corroborated =
-        effort || (recordedDistance && (speed?.[end] ?? 0) > MIN_MOVING_SPEED);
-      // The edge into the resumed sample can include normal post-pause movement.
-      movingSeconds =
-        timerPaused[end + 1] === 1 &&
-        elapsed > 0 &&
-        elapsed <= MAX_PAUSE_SAMPLE_INTERVAL &&
-        speedOverGround > MIN_MOVING_SPEED &&
-        speedOverGround <= MAX_DISTANCE_SPEED &&
-        corroborated
-          ? movingSeconds + elapsed
-          : 0;
-      sustainedMovement ||= movingSeconds >= MIN_SUSTAINED_MOVEMENT;
-      end++;
-    }
-    if (sustainedMovement) disputed.fill(1, start, end);
-    start = end;
-  }
-
-  const counts = [0];
-  for (let edge = 0; edge < disputed.length - 1; edge++) {
-    counts.push(counts[edge] + disputed[edge]);
-  }
-  return counts.at(-1) ? counts : undefined;
-}
 
 /**
  * Calculate cumulative distances from latlng stream
@@ -202,11 +113,15 @@ function bestStretches(
   timeStream: number[],
   cumulativeDistances: number[],
   score: (stretch: Stretch) => { value: number; rank: number } | null,
+  pauseJumps?: number[],
 ): ComputedRecord[] {
   const records: ComputedRecord[] = [];
   for (const targetDistance of TARGET_DISTANCES) {
     let best: { value: number; rank: number; stretch: Stretch } | null = null;
     for (const stretch of stretchesOf(cumulativeDistances, targetDistance)) {
+      if (pauseJumps && pauseJumps[stretch.right] > pauseJumps[stretch.left]) {
+        continue;
+      }
       const result = score(stretch);
       if (result && (!best || result.rank > best.rank)) {
         best = { ...result, stretch };
@@ -232,18 +147,18 @@ function bestStretches(
 function computeSpeedRecords(
   timeStream: number[],
   cumulativeDistances: number[],
-  disputedPauses?: number[],
+  pauseJumps?: number[],
 ): ComputedRecord[] {
-  return bestStretches('SPEED', timeStream, cumulativeDistances, (stretch) => {
-    if (
-      disputedPauses &&
-      disputedPauses[stretch.right] > disputedPauses[stretch.left]
-    ) {
-      return null;
-    }
-    const time = at(timeStream, stretch) - timeStream[stretch.left];
-    return time > 0 ? { value: time, rank: -time } : null;
-  });
+  return bestStretches(
+    'SPEED',
+    timeStream,
+    cumulativeDistances,
+    (stretch) => {
+      const time = at(timeStream, stretch) - timeStream[stretch.left];
+      return time > 0 ? { value: time, rank: -time } : null;
+    },
+    pauseJumps,
+  );
 }
 
 /**
@@ -254,7 +169,6 @@ function computeDurationRecords(
   type: RecordType,
   timeStream: number[],
   valueStream: number[],
-  disputedPauses?: number[],
 ): ComputedRecord[] {
   const length = Math.min(timeStream.length, valueStream.length);
   if (length < 2) return [];
@@ -280,10 +194,6 @@ function computeDurationRecords(
       const end = timeStream[first] + duration;
       if (end > timeStream[length - 1]) break;
       while (last + 1 < length && timeStream[last + 1] <= end) last++;
-      const endIndex = timeStream[last] === end ? last : last + 1;
-      if (disputedPauses && disputedPauses[endIndex] > disputedPauses[first]) {
-        continue;
-      }
       const average = (integralAt(last, end) - integral[first]) / duration;
       if (!best || average > best.value) {
         best = { value: average, start: timeStream[first] };
@@ -311,6 +221,7 @@ function computeElevationGainRecords(
   timeStream: number[],
   cumulativeDistances: number[],
   altitude: number[],
+  pauseJumps?: number[],
 ): ComputedRecord[] {
   const length = Math.min(altitude.length, cumulativeDistances.length);
   const cumulative = [0];
@@ -337,7 +248,36 @@ function computeElevationGainRecords(
       const gain = at(cumulative, stretch) - cumulative[stretch.left];
       return { value: gain, rank: gain };
     },
+    pauseJumps,
   );
+}
+
+/**
+ * Count implausible jumps in the same cumulative distance used for records.
+ * Only a long paused interval is screened against the existing speed limits;
+ * ordinary movement during a stop and samples with a missing resume can
+ * still describe real efforts.
+ */
+function countPauseJumps(
+  time: number[],
+  cumulativeDistances: number[],
+  timerPaused: ActivityStream['timerPaused'],
+  sport: SportType,
+): number[] | undefined {
+  if (timerPaused?.length !== time.length || !timerPaused.includes(1)) {
+    return undefined;
+  }
+  const jumps = [0];
+  for (let i = 1; i < time.length; i++) {
+    const elapsed = time[i] - time[i - 1];
+    const distance = cumulativeDistances[i] - cumulativeDistances[i - 1];
+    const jump =
+      timerPaused[i - 1] === 1 &&
+      elapsed > MAX_SAMPLE_HOLD &&
+      !isPlausibleRecord({ type: 'SPEED', distance, value: elapsed }, sport);
+    jumps.push(jumps[i - 1] + (jump ? 1 : 0));
+  }
+  return jumps.at(-1) ? jumps : undefined;
 }
 
 /**
@@ -351,13 +291,10 @@ export const computeRecords = (
   const { time, distance, latlng, altitude, heartrate, watts } = stream;
   if (!time || time.length === 0) return [];
 
-  const disputedPauses = countDisputedPauseEdges(stream);
   const records = [
-    ...(watts?.length
-      ? computeDurationRecords('POWER', time, watts, disputedPauses)
-      : []),
+    ...(watts?.length ? computeDurationRecords('POWER', time, watts) : []),
     ...(heartrate?.length
-      ? computeDurationRecords('HEARTRATE', time, heartrate, disputedPauses)
+      ? computeDurationRecords('HEARTRATE', time, heartrate)
       : []),
   ];
 
@@ -390,10 +327,21 @@ export const computeRecords = (
       ? calculateCumulativeDistances(latlng!, time)
       : null;
   if (!cumulativeDistances) return records;
+  const pauseJumps = countPauseJumps(
+    time,
+    cumulativeDistances,
+    stream.timerPaused,
+    sport,
+  );
   return [
-    ...computeSpeedRecords(time, cumulativeDistances, disputedPauses),
+    ...computeSpeedRecords(time, cumulativeDistances, pauseJumps),
     ...(altitude?.length
-      ? computeElevationGainRecords(time, cumulativeDistances, altitude)
+      ? computeElevationGainRecords(
+          time,
+          cumulativeDistances,
+          altitude,
+          pauseJumps,
+        )
       : []),
     ...records,
   ];
