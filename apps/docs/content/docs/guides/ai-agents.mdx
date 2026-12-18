@@ -73,6 +73,7 @@ With **read** access:
 | `list_workout_templates`, `list_athletes` | Your workout library and those of the clubs you coach in; for coaches, the athletes they coach |
 | `get_athletes_overview` | For coaches: every athlete over the last 4 weeks, those who need attention first (compliance, last activity, form, unread messages, alerts) |
 | `get_coach_notes`, `get_messages` | Your private notes about an athlete; your messages and session comments with them |
+| `list_plans` | Your library of training plans, and the plans applied to the athlete with their current week and progress |
 
 With **write** access as well:
 
@@ -90,6 +91,7 @@ With **write** access as well:
 | `update_training_zone` | In ChatGPT, in place of the two above: changes the bounds of one zone |
 | `save_coach_note` | Writes one of your private notes, which the athlete never sees |
 | `send_message` | Sends a message to an athlete, in your conversation or as a comment on a session. Agents show you the text and send it only once you agree |
+| `apply_plan`, `shift_plan`, `remove_plan` | Puts a library plan on the calendar by start date or race day, then moves or removes it whole; done sessions stay |
 
 Workouts read and write in plain units: durations in seconds, paces as
 `4:35` per km, your zones by id, or percentages of your VMA, FTP or maximum
