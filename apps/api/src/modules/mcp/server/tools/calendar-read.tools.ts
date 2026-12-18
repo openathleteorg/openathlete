@@ -78,7 +78,7 @@ const activityOutput = z.object({
 const series = (unit: string) =>
   z.array(z.number().nullable()).optional().describe(unit);
 
-const streamsOutput = z.object({
+const streamsBase = z.object({
   eventId: z.number(),
   sport: z.string(),
   start: z.string().describe('Local start time with UTC offset'),
@@ -109,6 +109,22 @@ const streamsOutput = z.object({
       "The source's attribution notice, present on Garmin-sourced activities",
     ),
 });
+
+// The ChatGPT profile never serves positions, so its schemas don't name them
+const streamsOutput = (healthFree: boolean) =>
+  healthFree
+    ? streamsBase
+    : streamsBase.extend({
+        position: z
+          .array(z.tuple([z.number(), z.number()]).nullable())
+          .optional()
+          .describe(
+            '[latitude, longitude] recorded nearest the middle of each interval, null without a fix',
+          ),
+      });
+
+/** Where an activity went reveals where its athlete lives */
+const POSITION = 'position';
 
 // Slower than a slow walk is standing still, where a pace would run to hours
 const MOVING_SPEED = 0.5;
@@ -413,12 +429,21 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
       }),
   );
 
+  const activityStreamsOutput = streamsOutput(ctx.healthFree);
+  const channelInput = ctx.healthFree
+    ? z.enum(STREAM_CHANNELS)
+    : z.enum([...STREAM_CHANNELS, POSITION]);
+
   registerTool(
     server,
     'get_activity_streams',
     {
       title: 'Activity streams',
-      description: `An activity's heart rate, altitude, pace or speed, cadence, power and distance, averaged over a chosen interval (30 s by default): the whole activity, or a window of it to zoom into a climb or an interval, down to 1 s. At most ${MAX_STREAM_POINTS} points: a longer window widens the interval. null where an interval holds no sample (timer paused, sensor lost). Use it to judge heart-rate drift over a steady effort, climbs or pacing within a lap; get_activity gives the laps.`,
+      description: `An activity's heart rate, altitude, pace or speed, cadence, power and distance, averaged over a chosen interval (30 s by default): the whole activity, or a window of it to zoom into a climb or an interval, down to 1 s. At most ${MAX_STREAM_POINTS} points: a longer window widens the interval. null where an interval holds no sample (timer paused, sensor lost). Use it to judge heart-rate drift over a steady effort, climbs or pacing within a lap; get_activity gives the laps.${
+        ctx.healthFree
+          ? ''
+          : ` Add 'position' to channels for the route, on your own activities only: [lat, lon] recorded nearest each interval's middle. A map reads well at 300 to 500 points.`
+      }`,
       inputSchema: {
         eventId: z.number().int().describe('eventId of the activity'),
         intervalSeconds: z
@@ -441,17 +466,33 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
           .optional()
           .describe('End of the window, in seconds from the start'),
         channels: z
-          .array(z.enum(STREAM_CHANNELS))
+          .array(channelInput)
           .min(1)
           .optional()
-          .describe('Default: every channel the activity recorded'),
+          .describe(
+            ctx.healthFree
+              ? 'Default: every channel the activity recorded'
+              : 'Default: every channel the activity recorded, except position',
+          ),
       },
-      outputSchema: streamsOutput,
+      outputSchema: activityStreamsOutput,
       annotations: READ_ONLY,
     },
     ({ eventId, intervalSeconds, fromSeconds, toSeconds, channels }) =>
-      run(streamsOutput, async () => {
+      run(activityStreamsOutput, async () => {
         const { scope, event } = await readEvent(eventId);
+        const position = channels?.includes(POSITION) ?? false;
+        // Only the athlete reads their own route: not their coaches, and not
+        // through the ChatGPT profile
+        if (position && (ctx.healthFree || !scope.isSelf)) {
+          throw new ToolError(
+            'Positions are served only to the athlete, on their own activities: ask again without position.',
+          );
+        }
+        const asked = channels?.filter(
+          (channel): channel is (typeof STREAM_CHANNELS)[number] =>
+            channel !== POSITION,
+        );
         const activity = event.activity;
         if (!activity) {
           throw new ToolError(
@@ -474,7 +515,8 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
           'time',
           'timerPaused',
           'distance',
-          ...(channels ?? STREAM_CHANNELS),
+          ...(asked ?? STREAM_CHANNELS),
+          ...(position ? ['latlng'] : []),
         ]);
         const averaged = stream
           ? averageStreams(
@@ -485,7 +527,13 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
                   ),
                 ) as CompressedActivityStream,
               ),
-              { intervalSeconds, fromSeconds, toSeconds, channels },
+              {
+                intervalSeconds,
+                fromSeconds,
+                toSeconds,
+                channels: asked,
+                position,
+              },
             )
           : null;
         if (!averaged) {
@@ -520,6 +568,12 @@ export const registerCalendarReadTools: ToolRegistrar = (server, ctx, deps) => {
           ...(averaged.distance && {
             distanceKm: averaged.distance.map((v) =>
               v === null ? null : round(v / 1000, 2),
+            ),
+          }),
+          // 5 decimals: about a metre
+          ...(averaged.position && {
+            position: averaged.position.map((point) =>
+              point ? [round(point[0], 5), round(point[1], 5)] : null,
             ),
           }),
           // Garmin's attribution, which its data keeps through an API
