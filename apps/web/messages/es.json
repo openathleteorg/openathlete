@@ -2645,7 +2645,7 @@
   "garmin_personal_request_failed": "No se pudo completar esta solicitud de configuración. Inténtalo de nuevo.",
   "garmin_personal_consent": "Permitir importar mis actividades de Garmin",
   "garmin_personal_metrics_consent": "Permitir importar mi bienestar diario de Garmin (sueño, FC en reposo, VFC, Body Battery y resumen diario)",
-  "garmin_personal_metrics_hint": "Usa el rango de fechas seleccionado. Se conservan las entradas manuales; los datos ausentes o no compatibles se indican por separado.",
+  "garmin_personal_metrics_hint": "Usa los últimos 28 días del rango seleccionado. Se conservan las entradas manuales; los datos ausentes o no compatibles se indican por separado.",
   "garmin_personal_metrics_title": "Bienestar diario",
   "garmin_personal_metrics_recalculating": "Actualizando la carga y las estadísticas…",
   "garmin_personal_metrics_failed": "No se pudo iniciar o consultar la importación de bienestar diario. Inténtalo de nuevo.",

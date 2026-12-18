@@ -302,6 +302,52 @@ describe('Garmin Personal settings', () => {
       else expect(api.sync).not.toHaveBeenCalled();
     },
   );
+  it('sends wellness only the last 28 days of a longer history import', async () => {
+    api.status.mockResolvedValue({
+      ...disconnected,
+      connected: true,
+      status: 'idle',
+      preferences: { activities: true, metrics: true, automatic: false },
+    });
+    api.metricsStatus.mockResolvedValue({
+      status: 'idle',
+      startDate: null,
+      endDate: null,
+      days: 0,
+      completed: 0,
+      failed: 0,
+      error: null,
+      result: {
+        imported: 0,
+        updated: 0,
+        preserved: 0,
+        missing: 0,
+        warnings: [],
+      },
+      tasks: [],
+    });
+    api.sync.mockResolvedValue({ queued: true });
+    api.syncMetrics.mockResolvedValue({ queued: true });
+    await render();
+    await fill(
+      element.querySelector<HTMLInputElement>('#garmin-personal-start')!,
+      '2020-01-01',
+    );
+    await fill(
+      element.querySelector<HTMLInputElement>('#garmin-personal-end')!,
+      '2020-03-01',
+    );
+    await act(async () => button('garmin_personal_sync').click());
+    await render();
+    expect(api.sync).toHaveBeenCalledWith(
+      { startDate: '2020-01-01', endDate: '2020-03-01' },
+      expect.anything(),
+    );
+    expect(api.syncMetrics).toHaveBeenCalledWith(
+      { startDate: '2020-02-03', endDate: '2020-03-01' },
+      expect.anything(),
+    );
+  });
   it('shows daily wellness tasks and locks controls while they are running', async () => {
     api.status.mockResolvedValue({
       ...disconnected,

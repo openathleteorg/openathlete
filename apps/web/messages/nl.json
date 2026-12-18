@@ -2645,7 +2645,7 @@
   "garmin_personal_request_failed": "Dit verzoek kon niet worden voltooid. Probeer het opnieuw.",
   "garmin_personal_consent": "Importeren van mijn Garmin-activiteiten toestaan",
   "garmin_personal_metrics_consent": "Mijn dagelijkse Garmin-gezondheidsgegevens importeren (slaap, rusthartslag, HRV, Body Battery en dagoverzicht)",
-  "garmin_personal_metrics_hint": "Gebruikt de gekozen periode. Handmatige invoer blijft behouden; ontbrekende of niet-ondersteunde gegevens worden apart vermeld.",
+  "garmin_personal_metrics_hint": "Gebruikt de laatste 28 dagen van de gekozen periode. Handmatige invoer blijft behouden; ontbrekende of niet-ondersteunde gegevens worden apart vermeld.",
   "garmin_personal_metrics_title": "Dagelijkse gezondheidsgegevens",
   "garmin_personal_metrics_recalculating": "Trainingsbelasting en statistieken worden bijgewerkt…",
   "garmin_personal_metrics_failed": "De import van dagelijkse gezondheidsgegevens kon niet worden gestart of opgehaald. Probeer het opnieuw.",

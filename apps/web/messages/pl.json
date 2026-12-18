@@ -2645,7 +2645,7 @@
   "garmin_personal_request_failed": "Nie udało się wykonać tego żądania ustawień. Spróbuj ponownie.",
   "garmin_personal_consent": "Zezwól na import moich aktywności Garmin",
   "garmin_personal_metrics_consent": "Zezwól na import codziennych danych zdrowotnych Garmin (sen, tętno spoczynkowe, HRV, Body Battery i podsumowanie dnia)",
-  "garmin_personal_metrics_hint": "Używa wybranego zakresu dat. Ręczne wpisy są zachowywane; brakujące lub nieobsługiwane dane są wskazywane osobno.",
+  "garmin_personal_metrics_hint": "Używa ostatnich 28 dni wybranego zakresu. Ręczne wpisy są zachowywane; brakujące lub nieobsługiwane dane są wskazywane osobno.",
   "garmin_personal_metrics_title": "Codzienne dane zdrowotne",
   "garmin_personal_metrics_recalculating": "Aktualizowanie obciążenia treningowego i statystyk…",
   "garmin_personal_metrics_failed": "Nie udało się rozpocząć lub odczytać importu codziennych danych zdrowotnych. Spróbuj ponownie.",

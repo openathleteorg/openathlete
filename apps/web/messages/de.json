@@ -2645,7 +2645,7 @@
   "garmin_personal_request_failed": "Diese Anfrage konnte nicht ausgeführt werden. Bitte versuch es erneut.",
   "garmin_personal_consent": "Import meiner Garmin-Aktivitäten erlauben",
   "garmin_personal_metrics_consent": "Tägliche Gesundheitsdaten von Garmin importieren (Schlaf, Ruhepuls, HFV, Body Battery und Tagesübersicht)",
-  "garmin_personal_metrics_hint": "Verwendet den gewählten Zeitraum. Manuelle Einträge bleiben erhalten; fehlende oder nicht unterstützte Daten werden gesondert angezeigt.",
+  "garmin_personal_metrics_hint": "Verwendet die letzten 28 Tage des gewählten Zeitraums. Manuelle Einträge bleiben erhalten; fehlende oder nicht unterstützte Daten werden gesondert angezeigt.",
   "garmin_personal_metrics_title": "Tägliche Gesundheitsdaten",
   "garmin_personal_metrics_recalculating": "Trainingsbelastung und Statistiken werden aktualisiert…",
   "garmin_personal_metrics_failed": "Der Import der täglichen Gesundheitsdaten konnte nicht gestartet oder abgerufen werden. Versuche es erneut.",

@@ -2645,7 +2645,7 @@
   "garmin_personal_request_failed": "Impossible de terminer cette demande de réglage. Veuillez réessayer.",
   "garmin_personal_consent": "Autoriser l’importation de mes activités Garmin",
   "garmin_personal_metrics_consent": "Autoriser l’importation de mon bien-être quotidien Garmin (sommeil, FC au repos, VFC, Body Battery et bilan quotidien)",
-  "garmin_personal_metrics_hint": "Utilise la période sélectionnée. Les saisies manuelles sont conservées ; les données absentes ou non prises en charge sont signalées séparément.",
+  "garmin_personal_metrics_hint": "Utilise les 28 derniers jours de la période sélectionnée. Les saisies manuelles sont conservées ; les données absentes ou non prises en charge sont signalées séparément.",
   "garmin_personal_metrics_title": "Bien-être quotidien",
   "garmin_personal_metrics_recalculating": "Mise à jour de la charge et des statistiques…",
   "garmin_personal_metrics_failed": "Impossible de lancer ou de consulter l’importation du bien-être quotidien. Réessayez.",

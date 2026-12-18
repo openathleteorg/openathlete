@@ -2645,7 +2645,7 @@
   "garmin_personal_request_failed": "Impossibile completare questa richiesta di impostazione. Riprova.",
   "garmin_personal_consent": "Consenti l’importazione delle mie attività Garmin",
   "garmin_personal_metrics_consent": "Consenti l’importazione del benessere quotidiano da Garmin (sonno, FC a riposo, HRV, Body Battery e riepilogo giornaliero)",
-  "garmin_personal_metrics_hint": "Usa il periodo selezionato. I dati inseriti manualmente vengono conservati; quelli mancanti o non supportati sono indicati separatamente.",
+  "garmin_personal_metrics_hint": "Usa gli ultimi 28 giorni del periodo selezionato. I dati inseriti manualmente vengono conservati; quelli mancanti o non supportati sono indicati separatamente.",
   "garmin_personal_metrics_title": "Benessere quotidiano",
   "garmin_personal_metrics_recalculating": "Aggiornamento del carico e delle statistiche…",
   "garmin_personal_metrics_failed": "Impossibile avviare o consultare l’importazione del benessere quotidiano. Riprova.",

@@ -2625,7 +2625,7 @@
   "garmin_personal_request_failed": "Could not complete this settings request. Please try again.",
   "garmin_personal_consent": "Allow importing my Garmin activities",
   "garmin_personal_metrics_consent": "Allow importing my daily wellness from Garmin (sleep, resting HR, HRV, Body Battery and daily summary)",
-  "garmin_personal_metrics_hint": "Uses the selected date range. Manual entries are kept; missing or unsupported data is reported separately.",
+  "garmin_personal_metrics_hint": "Uses the last 28 days of the selected range. Manual entries are kept; missing or unsupported data is reported separately.",
   "garmin_personal_metrics_title": "Daily wellness",
   "garmin_personal_metrics_recalculating": "Updating training load and statistics…",
   "garmin_personal_metrics_failed": "Could not start or read the daily wellness import. Try again.",
