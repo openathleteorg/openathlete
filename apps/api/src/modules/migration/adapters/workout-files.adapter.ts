@@ -23,6 +23,11 @@ import {
   type ImportedWorkout,
   WorkoutFileError,
 } from '../formats/imported-workout';
+import {
+  isPolarAccountData,
+  isPolarSession,
+  polarSessionMeta,
+} from '../formats/polar-session';
 import { parseZwo } from '../formats/zwo.parser';
 
 export const WORKOUT_FILE_EXTENSIONS = ['zwo', 'fit', 'erg', 'mrc'];
@@ -47,7 +52,7 @@ const DOCUMENT_EXTENSIONS = [
 /**
  * Files from any platform. Structured workouts go to the library, and the
  * folders of a zip become folders of the library, so a coach finds their
- * workouts where they kept them. Recorded activities (.fit, .gpx, .tcx) go
+ * workouts where they kept them. Recorded activities (.fit, .gpx, .tcx, Polar Flow sessions) go
  * to the athlete's history.
  */
 export function readWorkoutFiles(
@@ -57,6 +62,18 @@ export function readWorkoutFiles(
   const folders = new Map<string, BundleFolder>();
 
   for (const file of files) {
+    if (isPolarSession(file.path)) {
+      try {
+        bundle.activities.push(
+          bundleActivity(file, 'POLAR', polarSessionMeta(file.bytes)),
+        );
+      } catch {
+        bundle.unreadable.push({ file: file.path, reason: 'parse_error' });
+      }
+      continue;
+    }
+    // Daily activity, sleep and settings: not training
+    if (isPolarAccountData(file.path)) continue;
     const extension = extensionOf(file.path);
     const activityFormat = activityFormatOf(file.path);
     if (activityFormat && (activityFormat !== 'FIT' || !isWorkoutFit(file))) {
