@@ -33,6 +33,9 @@ export type AthleteWeatherPlace = {
 
 @Injectable()
 export class CalendarWeatherService {
+  /** Athletes whose forecast is being asked for right now */
+  private readonly refreshing = new Set<number>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly abilities: CaslAbilityFactory,
@@ -54,11 +57,11 @@ export class CalendarWeatherService {
     const place = await this.getPlace(athleteId);
     if (!place) return { place: null, days: [] };
 
-    // Nothing stored, or only an old run: ask now so the first look at the
-    // calendar shows today's numbers. A failure reads as no forecast rather
-    // than an error on a calendar page
-    if (await this.isStale(athleteId)) {
-      await this.refresh(athleteId, place).catch(() => undefined);
+    // Nothing stored, or only an old run: ask for a new one without waiting
+    // for it, so a slow Open-Meteo never holds up a calendar page. A failure
+    // reads as no forecast rather than as an error
+    if (await this.needsRefresh(athleteId)) {
+      this.kickRefresh(athleteId, place);
     }
 
     const days = await this.prisma.athleteWeatherForecastDay.findMany({
@@ -66,6 +69,19 @@ export class CalendarWeatherService {
       orderBy: { date: 'asc' },
     });
     return { place: place.name, days: days.map(toCalendarDay) };
+  }
+
+  /**
+   * Asks for the forecast of a place without waiting for the answer. A second
+   * caller while the first is still running joins it instead of asking again,
+   * so a page read by several tabs spends one call.
+   */
+  kickRefresh(athleteId: number, place: AthleteWeatherPlace): void {
+    if (this.refreshing.has(athleteId)) return;
+    this.refreshing.add(athleteId);
+    void this.refresh(athleteId, place)
+      .catch(() => undefined)
+      .finally(() => this.refreshing.delete(athleteId));
   }
 
   /**
@@ -170,7 +186,7 @@ export class CalendarWeatherService {
   }
 
   /** Whether the stored week was never asked, or only long ago */
-  private async isStale(athleteId: number): Promise<boolean> {
+  async needsRefresh(athleteId: number): Promise<boolean> {
     const newest = await this.prisma.athleteWeatherForecastDay.findFirst({
       where: { athleteId },
       orderBy: { updatedAt: 'desc' },

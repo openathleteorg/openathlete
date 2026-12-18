@@ -45,24 +45,35 @@ export class WeatherController {
   @ApiOperation({
     summary: 'Search a place for the calendar weather',
     description:
-      'Resolves what the athlete types in the settings ("Dresden") to places with coordinates. The picked coordinates are stored with the athlete settings: the daily forecast asks with them, never with text.',
+      'Resolves what the athlete types in the settings ("Dresden") to places with coordinates, in the language asked for. The picked coordinates are stored with the athlete settings: the daily forecast asks with them, never with text.',
   })
   @ApiQuery({ name: 'q', type: String, required: true, example: 'Dresden' })
+  @ApiQuery({
+    name: 'lang',
+    type: String,
+    required: false,
+    example: 'de',
+    description:
+      'Language of the place names, the interface one (de, en, es, fr, it, ja, nl, pl, pt-BR). Unset or unknown: English',
+  })
   @ApiResponse({ status: 200, description: 'Matching places, at most eight' })
   @ApiResponse({ status: 400, description: 'Text shorter than 2 characters' })
-  searchPlaces(@Query('q') q: string | undefined) {
+  searchPlaces(
+    @Query('q') q: string | undefined,
+    @Query('lang') lang: string | undefined,
+  ) {
     const query = (q ?? '').trim();
     if (query.length < 2) {
       throw new BadRequestException('A place name needs at least 2 characters');
     }
-    return this.weather.searchPlaces(query);
+    return this.weather.searchPlaces(query, lang);
   }
 
   @Get('athlete/:athleteId')
   @ApiOperation({
     summary: 'Get the calendar weather of an athlete',
     description:
-      'The forecast at the place the athlete set in their settings, day by day, for the range the calendar is showing. Only today and the six days that follow have values: days beyond come back absent and the calendar renders nothing for them. Without a place the answer is `{ place: null, days: [] }`. The first read of the day asks Open-Meteo once more when the stored run has gone old.',
+      'The forecast at the place the athlete set in their settings, day by day, for the range the calendar is showing. Only today and the six days that follow have values: days beyond come back absent and the calendar renders nothing for them. Without a place the answer is `{ place: null, days: [] }`. A stored run that has gone old is asked for again in the background: the read never waits for Open-Meteo.',
   })
   @ApiParam({ name: 'athleteId', type: Number, example: 1 })
   @ApiQuery({
