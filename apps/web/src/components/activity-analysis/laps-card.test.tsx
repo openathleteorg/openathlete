@@ -276,7 +276,6 @@ describe('LapsCard and PlanBanner', () => {
       '0.50 kilometers',
       '165',
       '100',
-      '170',
       '15 meters',
     ]);
     toggle(1);

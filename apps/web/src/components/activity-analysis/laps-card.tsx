@@ -86,7 +86,7 @@ export function LapsCard({ event, options }: P) {
     speed: config.showSpeed && has((row) => row.stats.averageSpeed),
     heartrate: has((row) => row.stats.averageHeartrate),
     power: has((row) => row.stats.averagePower),
-    cadence: has((row) => row.stats.averageCadence),
+    cadence: config.showCadence && has((row) => row.stats.averageCadence),
     elevation: config.showElevation && has((row) => row.stats.elevationGainM),
     target: source === 'plan' && rows.some((row) => row.target),
     climb: source === 'climbs',
