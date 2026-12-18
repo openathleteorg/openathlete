@@ -24,6 +24,7 @@ import {
 } from '../ui/dropdown-menu';
 import { CalendarCycleSegment } from './calendar-cycle-segment';
 import { CalendarDayActions } from './calendar-day-actions';
+import { CalendarDayWeather } from './calendar-day-weather';
 import { CalendarDayWellness } from './calendar-day-wellness';
 import { CalendarEvent } from './calendar-event';
 import { useCalendarContext } from './hooks/use-calendar-context';
@@ -55,6 +56,7 @@ export function CalendarDay({
     setCycleResize,
     display,
     dailyForm,
+    weatherByDate,
     importFiles,
   } = useCalendarContext();
   // Activity files dragged from the computer over this day
@@ -62,6 +64,7 @@ export function CalendarDay({
   // The day's plan, copied to other athletes the coach picks
   const [copyingDay, setCopyingDay] = useState(false);
   const { data: coached } = useGetMyCoachedAthletesQuery();
+  const dayWeather = weatherByDate[format(day, 'yyyy-MM-dd')];
   const dayPlan = events.filter((event) => event.type !== EVENT_TYPE.ACTIVITY);
   const copyToAthletes =
     dayPlan.length > 0 &&
@@ -296,6 +299,11 @@ export function CalendarDay({
               </DropdownMenu>
             )}
           </div>
+
+          {/* The day's weather, at the athlete's place: the first line under
+              the number, above cycles and sessions. Every day the forecast
+              window covers has one, in the month too */}
+          <CalendarDayWeather day={dayWeather} />
 
           {/* Cycles display - positioned for cross-cell rendering */}
           {cycleSegments.length > 0 && (

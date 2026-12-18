@@ -4631,5 +4631,17 @@
   "hr_setup_saved": "C'est noté. Votre charge se calcule : votre forme arrive dans une minute ou deux.",
   "hr_setup_failed": "Ces valeurs n'ont pas pu être enregistrées. Réessayez.",
   "today_form_missing_hr": "FC à renseigner",
-  "today_form_no_sessions": "Pas encore de charge calculée"
+  "today_form_no_sessions": "Pas encore de charge calculée",
+  "calendar_weather_range": "Max {max}°, min {min}°",
+  "weather_settings_title": "Météo du calendrier",
+  "weather_settings_description": "Affiche les prévisions des prochains jours sous chaque jour du calendrier, pour un lieu que vous choisissez.",
+  "weather_place_label": "Lieu",
+  "weather_place_none": "Aucun lieu choisi : le calendrier n’affiche pas de météo.",
+  "weather_place_clear": "Retirer le lieu",
+  "weather_place_search_placeholder": "Ville, ex. Dresde",
+  "weather_place_search": "Rechercher",
+  "weather_place_min_chars": "Saisissez au moins {min} caractères",
+  "weather_place_no_result": "Aucun lieu trouvé pour ce nom.",
+  "weather_show": "Afficher la météo dans le calendrier",
+  "weather_show_description": "Les prévisions des sept prochains jours, actualisées deux fois par jour."
 }

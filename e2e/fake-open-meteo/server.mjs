@@ -1,6 +1,6 @@
-// A stand-in for Open-Meteo's forecast and archive APIs for the end-to-end
-// tests: the API reaches it through OPEN_METEO_BASE_URL. Every hour of every
-// asked day has the same weather, so tests can assert exact values.
+// A stand-in for Open-Meteo's forecast, archive and place search APIs for the
+// end-to-end tests: the API reaches it through OPEN_METEO_BASE_URL. Every
+// hour and every day have the same weather, so tests can assert exact values.
 import { createServer } from 'node:http';
 
 const WEATHER = {
@@ -18,6 +18,12 @@ const WEATHER = {
   is_day: [1, ''],
 };
 
+const DAILY = {
+  temperature_2m_max: [18, '°C'],
+  temperature_2m_min: [9, '°C'],
+  weather_code: [1, 'wmo code'],
+};
+
 function send(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json' });
   response.end(JSON.stringify(body));
@@ -32,14 +38,67 @@ function hoursBetween(startDate, endDate) {
   return hours;
 }
 
+/** The days the API answers: today first, as many as were asked for. */
+function daysFromToday(count) {
+  const dates = [];
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  for (let i = 0; i < count; i++) {
+    dates.push(
+      new Date(today.getTime() + i * 86_400_000).toISOString().slice(0, 10),
+    );
+  }
+  return dates;
+}
+
 createServer((request, response) => {
   const url = new URL(request.url, 'http://fake-open-meteo');
 
   if (url.pathname === '/health') return send(response, 200, { ok: true });
+  if (url.pathname === '/v1/search') {
+    const name = url.searchParams.get('name') ?? '';
+    return send(response, 200, {
+      results: [
+        {
+          name,
+          latitude: 51.05089,
+          longitude: 13.73832,
+          admin1: 'Sachsen',
+          country: 'Deutschland',
+        },
+      ],
+    });
+  }
   if (url.pathname !== '/v1/forecast' && url.pathname !== '/v1/archive')
     return send(response, 404, { error: true, reason: 'Not found' });
 
   const params = url.searchParams;
+
+  // The calendar asks for daily values only: no hourly, a week from today
+  if (params.get('daily')) {
+    const dates = daysFromToday(Number(params.get('forecast_days') ?? 7));
+    const variables = params
+      .get('daily')
+      .split(',')
+      .filter((name) => name in DAILY);
+    return send(response, 200, {
+      latitude: Number(params.get('latitude')),
+      longitude: Number(params.get('longitude')),
+      timezone: params.get('timezone') === 'auto' ? 'Europe/Berlin' : 'UTC',
+      daily_units: Object.fromEntries([
+        ['time', 'iso8601'],
+        ...variables.map((name) => [name, DAILY[name][1]]),
+      ]),
+      daily: Object.fromEntries([
+        ['time', dates],
+        ...variables.map((name) => [
+          name,
+          dates.map(() => DAILY[name][0]),
+        ]),
+      ]),
+    });
+  }
+
   const startDate = params.get('start_date');
   const endDate = params.get('end_date') ?? startDate;
   if (!startDate || Number.isNaN(Date.parse(`${startDate}T00:00Z`)))
