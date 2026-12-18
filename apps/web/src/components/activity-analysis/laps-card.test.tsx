@@ -14,7 +14,10 @@ import {
   WorkoutStep,
 } from '@openathlete/shared';
 
-import { ActivityDetailsSelectionProvider } from '../event-details/activity-details-selection-context';
+import {
+  ActivityDetailsSelectionProvider,
+  useActivityDetailsSelection,
+} from '../event-details/activity-details-selection-context';
 import { LapOptions } from './laps';
 import { LapsCard } from './laps-card';
 import { PlanBanner } from './plan-banner';
@@ -113,6 +116,11 @@ const event = {
   },
 } as unknown as ActivityEvent;
 
+function ChartSelection() {
+  const { domain, reset } = useActivityDetailsSelection();
+  return <button onClick={reset}>Chart {domain?.join('–')}</button>;
+}
+
 describe('LapsCard and PlanBanner', () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -128,6 +136,7 @@ describe('LapsCard and PlanBanner', () => {
           xAxis="distance"
           onXAxisChange={() => {}}
         >
+          <ChartSelection />
           <PlanBanner event={event} options={options} />
           <LapsCard event={event} options={options} />
         </ActivityDetailsSelectionProvider>,
@@ -141,6 +150,12 @@ describe('LapsCard and PlanBanner', () => {
   });
 
   const rows = () => [...container.querySelectorAll('[data-lap-row]')];
+  const averages = () =>
+    [...container.querySelectorAll('[data-lap-average] > *')].map(
+      (cell) => cell.textContent,
+    );
+  const toggle = (index: number) =>
+    act(() => rows()[index].querySelector('button')!.click());
   const button = (label: string) =>
     [...container.querySelectorAll('button')].find((b) =>
       b.textContent?.startsWith(label),
@@ -190,5 +205,88 @@ describe('LapsCard and PlanBanner', () => {
     act(() => (rows()[1] as HTMLElement).click());
     expect(rows()[1].getAttribute('data-state')).toBe('selected');
     expect(rows()[0].getAttribute('data-state')).toBeNull();
+  });
+
+  it('only zooms charts for a single row, and follows the chart reset', () => {
+    toggle(1);
+    expect(button('Chart').textContent).toBe('Chart 900–1800');
+    toggle(0);
+    expect(button('Chart').textContent).toBe('Chart ');
+    expect(averages()).toEqual([
+      'activity_laps_average',
+      '5:00',
+      '0.90 kilometers',
+      '5:33 min/km',
+      '153',
+      '–',
+    ]);
+    expect(averages()).toHaveLength(rows()[0].children.length);
+    toggle(1);
+    expect(button('Chart').textContent).toBe('Chart 0–900');
+    expect(averages()[4]).toBe('130');
+    act(() => button('Chart').click());
+    expect(averages()).toEqual([]);
+  });
+
+  it('drops a multi-selection when switching sources or filtering steps', () => {
+    toggle(0);
+    toggle(1);
+    act(() => button('activity_laps_source_device').click());
+    expect(averages()).toEqual([]);
+    act(() => button('activity_laps_source_plan').click());
+    expect(averages()).toEqual([]);
+    toggle(0);
+    toggle(1);
+    act(() =>
+      container.querySelector<HTMLButtonElement>('[role="switch"]')!.click(),
+    );
+    expect(averages()).toEqual([]);
+  });
+
+  it('averages only laps 2, 4 and 6, even without a stream, and clears in one click', () => {
+    const device = {
+      ...options,
+      stream: undefined,
+      workout: undefined,
+      laps: range(6, (i) => ({
+        ...laps[0],
+        activitySegmentId: i + 1,
+        startTimeSeconds: i * 300,
+        endTimeSeconds: i * 300 + (i % 2 ? 180 : 30),
+        distance: i % 2 ? 500 : 100,
+        averageHeartrate: [100, 160, 100, 170, 100, null][i],
+        averageWatts: [400, 0, 400, 100, 400, 200][i],
+        averageCadence: i % 2 ? 85 : 60,
+        elevationGain: i % 2 ? 15 : 0,
+      })),
+    };
+    act(() => root.render(<LapsCard event={event} options={device} />));
+    toggle(1);
+    toggle(3);
+    toggle(5);
+    expect(container.textContent).toContain('activity_laps_selected 3');
+    expect(
+      rows().map((row) =>
+        row.querySelector('button')!.getAttribute('aria-pressed'),
+      ),
+    ).toEqual(['false', 'true', 'false', 'true', 'false', 'true']);
+    expect(averages()).toEqual([
+      'activity_laps_average',
+      '3:00',
+      '0.50 kilometers',
+      '165',
+      '100',
+      '170',
+      '15 meters',
+    ]);
+    toggle(1);
+    expect(container.textContent).toContain('activity_laps_selected 2');
+    expect(averages()[3]).toBe('170');
+    expect(averages()[4]).toBe('150');
+    act(() => button('activity_laps_clear').click());
+    expect(averages()).toEqual([]);
+    expect(
+      container.querySelector('[data-lap-row][data-state="selected"]'),
+    ).toBeNull();
   });
 });
