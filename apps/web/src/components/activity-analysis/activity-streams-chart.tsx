@@ -45,6 +45,25 @@ const TRACK_COLORS: Record<TrackKey, string> = {
 
 // A drag shorter than this share of the view is a tap, not a selection
 const MIN_SELECTION_SHARE = 0.01;
+// Let the finger settle before distinguishing a horizontal drag from scrolling.
+const TOUCH_SLOP_PX = 8;
+
+interface ChartTouch {
+  id: number;
+  x: number;
+  y: number;
+  start: number;
+  dragging: boolean;
+  previousHover: number | undefined;
+}
+
+function touchIntent(touch: ChartTouch, event: PointerEvent) {
+  if (touch.dragging) return 'drag';
+  const dx = Math.abs(event.clientX - touch.x);
+  const dy = Math.abs(event.clientY - touch.y);
+  if (Math.max(dx, dy) < TOUCH_SLOP_PX) return 'tap';
+  return dy >= dx ? 'scroll' : 'drag';
+}
 
 interface P {
   stream: ActivityStream;
@@ -92,6 +111,7 @@ export function ActivityStreamsChart({
     athleteId,
   );
   const plotRef = useRef<HTMLDivElement>(null);
+  const touchRef = useRef<ChartTouch | undefined>(undefined);
   const [hoverX, setHoverX] = useState<number>();
   const [drag, setDrag] = useState<{ start: number; end: number }>();
 
@@ -206,7 +226,10 @@ export function ActivityStreamsChart({
                   variant={xAxis === kind ? 'secondary' : 'ghost'}
                   aria-pressed={xAxis === kind}
                   className="h-8 px-3 text-xs"
-                  onClick={() => setXAxis(kind)}
+                  onClick={() => {
+                    hoverAt(undefined);
+                    setXAxis(kind);
+                  }}
                 >
                   {kind === 'distance' ? m.distance() : m.activity_chart_time()}
                 </Button>
@@ -312,6 +335,20 @@ export function ActivityStreamsChart({
           onPointerDown={(event) => {
             const x = xAtPointer(event);
             if (x === undefined) return;
+            if (event.pointerType === 'touch') {
+              if (touchRef.current) return;
+              // Updating the readout can wrap it onto a second line and
+              // shift the charts under the finger during a page scroll.
+              touchRef.current = {
+                id: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                start: x,
+                dragging: false,
+                previousHover: hoverX,
+              };
+              return;
+            }
             event.currentTarget.setPointerCapture(event.pointerId);
             setDrag({ start: x, end: x });
             hoverAt(x);
@@ -319,21 +356,54 @@ export function ActivityStreamsChart({
           onPointerMove={(event) => {
             const x = xAtPointer(event);
             if (x === undefined) return;
-            if (drag) setDrag({ ...drag, end: x });
+            if (event.pointerType === 'touch') {
+              const touch = touchRef.current;
+              if (!touch || touch.id !== event.pointerId) return;
+              if (!touch.dragging) {
+                const intent = touchIntent(touch, event);
+                if (intent === 'tap') return;
+                if (intent === 'scroll') {
+                  touchRef.current = undefined;
+                  return;
+                }
+                touch.dragging = true;
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }
+              setDrag({ start: touch.start, end: x });
+            } else if (drag) setDrag({ ...drag, end: x });
             hoverAt(x);
           }}
-          onPointerUp={() => {
-            if (drag) {
-              const from = Math.min(drag.start, drag.end);
-              const to = Math.max(drag.start, drag.end);
+          onPointerUp={(event) => {
+            let range = drag;
+            if (event.pointerType === 'touch') {
+              const touch = touchRef.current;
+              if (!touch || touch.id !== event.pointerId) return;
+              touchRef.current = undefined;
+              const intent = touchIntent(touch, event);
+              if (intent === 'scroll') return;
+              const end = xAtPointer(event);
+              if (end !== undefined) {
+                hoverAt(end);
+                if (intent === 'drag') range = { start: touch.start, end };
+              }
+            }
+            if (range) {
+              const from = Math.min(range.start, range.end);
+              const to = Math.max(range.start, range.end);
               if (to - from > (view[1] - view[0]) * MIN_SELECTION_SHARE)
                 setDomain([from, to]);
             }
             setDrag(undefined);
           }}
-          onPointerCancel={() => setDrag(undefined)}
-          onPointerLeave={() => {
-            if (!drag) hoverAt(undefined);
+          onPointerCancel={(event) => {
+            const touch = touchRef.current;
+            if (touch && touch.id !== event.pointerId) return;
+            touchRef.current = undefined;
+            if (touch?.dragging || drag) hoverAt(touch?.previousHover);
+            setDrag(undefined);
+          }}
+          onPointerLeave={(event) => {
+            if (!drag && event.pointerType !== 'touch') hoverAt(undefined);
           }}
           onDoubleClick={reset}
           data-chart-plot
