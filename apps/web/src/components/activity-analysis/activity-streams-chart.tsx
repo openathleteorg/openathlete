@@ -408,11 +408,12 @@ export function ActivityStreamsChart({
                           ifOverflow="hidden"
                         />
                       ))}
+                    {/* DFA α1 — zones: >0.75 vert (aérobie/easy), 0.5-0.75 ambre (seuil LT1), <0.5 rouge (anaérobie) */}
                     {track === 'dfaAlpha1' && (
                       <ReferenceArea
                         y1={0}
                         y2={0.5}
-                        fill="#38bdf8"
+                        fill="#ef4444"
                         fillOpacity={0.1}
                         strokeOpacity={0}
                         ifOverflow="hidden"
@@ -422,7 +423,7 @@ export function ActivityStreamsChart({
                       <ReferenceArea
                         y1={0.5}
                         y2={0.75}
-                        fill="#22c55e"
+                        fill="#f59e0b"
                         fillOpacity={0.1}
                         strokeOpacity={0}
                         ifOverflow="hidden"
@@ -432,7 +433,7 @@ export function ActivityStreamsChart({
                       <ReferenceArea
                         y1={0.75}
                         y2={2}
-                        fill="#ef4444"
+                        fill="#22c55e"
                         fillOpacity={0.1}
                         strokeOpacity={0}
                         ifOverflow="hidden"
@@ -441,7 +442,7 @@ export function ActivityStreamsChart({
                     {track === 'dfaAlpha1' && (
                       <ReferenceLine
                         y={0.75}
-                        stroke="#f59e0b"
+                        stroke="#64748b"
                         strokeDasharray="4 3"
                         strokeOpacity={0.6}
                       />
@@ -449,7 +450,7 @@ export function ActivityStreamsChart({
                     {track === 'dfaAlpha1' && (
                       <ReferenceLine
                         y={0.5}
-                        stroke="#22c55e"
+                        stroke="#64748b"
                         strokeDasharray="4 3"
                         strokeOpacity={0.6}
                       />
