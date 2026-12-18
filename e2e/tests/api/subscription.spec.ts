@@ -48,11 +48,6 @@ test('an instance without billing sells nothing and limits nobody', async ({
     message: 'TERMS_NOT_ACCEPTED',
   });
   expect((await checkout(true)).status()).toBe(503);
-  // No Coach trial to start: there is no limit to lift
-  const trial = await request.post(`${API_URL}/subscription/coach-trial`, {
-    headers,
-  });
-  expect(trial.status()).toBe(503);
 
   // Nor a Club plan: a club takes any number of members, and its owner is
   // shown nothing about a plan

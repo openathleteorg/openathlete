@@ -1,3 +1,4 @@
+import { useIsDemoAthlete } from '@/hooks/use-coach-feature';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getDateLocale } from '@/utils/locales';
@@ -28,10 +29,14 @@ export function AthleteDigestCard({
   athleteId: number;
   className?: string;
 }) {
+  // The demo athlete comes with a digest written in advance: an example of
+  // the tool, shown under its lock
+  const demo = useIsDemoAthlete(athleteId);
   const flow = useAiInsightFlow({
     subject: { kind: AiInsightKind.ATHLETE_DIGEST, athleteId },
     feature: Feature.AI_ATHLETE_DIGEST,
     place: 'athlete_digest',
+    readable: demo,
     parse: (result) => athleteDigestResultSchema.safeParse(result).data ?? null,
   });
 

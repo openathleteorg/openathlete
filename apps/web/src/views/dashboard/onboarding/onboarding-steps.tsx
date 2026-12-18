@@ -566,16 +566,23 @@ export function GoalStep({
 
 export function HoursStep({
   hours,
+  coached = false,
   onSelect,
 }: {
   hours: WeeklyTrainingHours | null;
+  /** Has a coach: "the AI coach" would read as theirs */
+  coached?: boolean;
   onSelect: (hours: WeeklyTrainingHours) => void;
 }) {
   return (
     <>
       <StepHeader
         title={m.onboarding_hours_title()}
-        subtitle={m.onboarding_hours_subtitle()}
+        subtitle={
+          coached
+            ? m.onboarding_hours_subtitle_coached()
+            : m.onboarding_hours_subtitle()
+        }
       />
       <div className="grid gap-2 sm:grid-cols-2">
         {WEEKLY_TRAINING_HOURS.map((value) => (

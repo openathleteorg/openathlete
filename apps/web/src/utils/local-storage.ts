@@ -4,6 +4,8 @@ export const SIDEBAR_OPEN_STATES = 'sidebar_open_states';
 export const CURRENT_SPACE = 'current_space';
 export const MOBILE_SERVER_URL = 'openathlete_mobile_server_url';
 export const PUSH_PROMPT_DISMISSED = 'openathlete_push_prompt_dismissed';
+// Bump the version when the list of trackers changes (utils/consent.ts)
+export const TRACKING_CONSENT_KEY = 'openathlete-tracking-consent-v2';
 export const NATIVE_SSO_ATTEMPT = 'openathlete_native_sso_attempt';
 
 export const getItem = (key: string) => localStorage.getItem(key);
@@ -12,8 +14,9 @@ export const setItem = (key: string, value: string) =>
 export const removeItem = (key: string) => localStorage.removeItem(key);
 
 // Signing out keeps what belongs to the device rather than the session: the
-// server it talks to
-const KEPT_ON_CLEAR = [MOBILE_SERVER_URL];
+// server it talks to, the answer to the tracking banner, and the space an
+// account works in (it carries its account, so nobody else inherits it)
+const KEPT_ON_CLEAR = [MOBILE_SERVER_URL, TRACKING_CONSENT_KEY, CURRENT_SPACE];
 
 export const clear = () => {
   const kept = KEPT_ON_CLEAR.flatMap((key) => {

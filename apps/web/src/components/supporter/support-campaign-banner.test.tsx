@@ -19,6 +19,11 @@ const mocks = vi.hoisted(() => ({
   setQueryData: vi.fn(),
   capture: vi.fn(),
   dialog: vi.fn(),
+  space: 'ATHLETE',
+}));
+
+vi.mock('@/contexts/space', () => ({
+  useSpaceContext: () => ({ space: mocks.space }),
 }));
 
 vi.mock('@/api/subscription', () => ({
@@ -78,6 +83,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.channel.mockReturnValue('stripe');
   mocks.subscriptionLoaded = true;
+  mocks.space = 'ATHLETE';
 });
 
 afterEach(() => {
@@ -97,6 +103,13 @@ const takePart = () =>
   )!;
 
 describe('SupportCampaignBanner', () => {
+  it("asks nothing of a coach at work: Supporter is the athlete's plan", () => {
+    mocks.space = 'COACH';
+    render(RUNNING);
+
+    expect(container.textContent).toBe('');
+  });
+
   it('shows the share of the costs covered and opens the offer on the spot, naming itself', () => {
     render(RUNNING);
 

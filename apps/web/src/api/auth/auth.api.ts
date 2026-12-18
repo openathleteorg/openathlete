@@ -52,6 +52,8 @@ export class AuthAPI {
   static async verifyInvitation(token: string): Promise<{
     valid: boolean;
     email?: string;
+    /** Who invites: first name and last initial */
+    coachName?: string;
   }> {
     const res = await client.get(routes.auth.verifyInvitation, {
       params: { token },

@@ -1,6 +1,7 @@
 import client, { routes } from '@/utils/axios';
 
 import {
+  AcceptAthleteInvitationResponseDto,
   Athlete,
   AthleteSettings,
   GarminDataAthletes,
@@ -117,12 +118,24 @@ export class AthleteAPI {
       email: string;
       token: string | null;
       status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | null;
+      /** The last reminder, automatic or sent again by the coach */
+      remindedAt: string | null;
+      /** The invitee asked for no more emails about it */
+      remindersStoppedAt: string | null;
       createdAt: string;
       updatedAt: string;
     }>
   > {
     const res = await client.get(routes.athlete.getSentAthleteInvitations);
     return res.data;
+  }
+
+  static async resendAthleteInvitation(
+    invitationId: number,
+  ): Promise<{ remindedAt: string }> {
+    return (
+      await client.post(routes.athlete.resendAthleteInvitation(invitationId))
+    ).data;
   }
 
   static async cancelAthleteInvitation(invitationId: number): Promise<void> {
@@ -132,6 +145,8 @@ export class AthleteAPI {
   static async getSentCoachInvitations(): Promise<
     Array<{
       coachInvitationId: number;
+      /** An answer kept until the coach has room: `email` is their name */
+      awaitingCapacity: boolean;
       email: string;
       token: string | null;
       status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
@@ -147,8 +162,13 @@ export class AthleteAPI {
     await client.delete(routes.athlete.cancelCoachInvitation(invitationId));
   }
 
-  static async acceptInvitation(invitationId: number): Promise<void> {
-    await client.post(routes.athlete.acceptInvitation(invitationId));
+  static async acceptInvitation(
+    invitationId: number,
+  ): Promise<AcceptAthleteInvitationResponseDto> {
+    const res = await client.post(
+      routes.athlete.acceptInvitation(invitationId),
+    );
+    return res.data;
   }
 
   static async rejectInvitation(invitationId: number): Promise<void> {

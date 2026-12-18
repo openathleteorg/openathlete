@@ -45,7 +45,7 @@ describe('the letter of the support campaign', () => {
     });
 
     expect(text).toContain(
-      "Le coaching est gratuit jusqu'à 5 athlètes, et le plan Coach s'essaie 30 jours, sans carte.",
+      "Le coaching est gratuit jusqu'à 5 athlètes, et le plan Coach commence par 30 jours sans prélèvement.",
     );
     expect(html).toContain('href="https://openathlete.org/fr/coaches"');
     expect(html).toContain('href="https://www.youtube.com/@openathlete"');

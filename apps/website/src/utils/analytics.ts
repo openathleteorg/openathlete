@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { isBrowserNoise } from '@openathlete/shared';
+
 /**
  * Every visit is measured, without cookies until the visitor accepts: PostHog
  * then identifies them by a daily hash computed on its servers, and storage
@@ -91,6 +93,8 @@ export function initAnalytics() {
       // The site uses no flags; experiments set their `$feature/` property
       // themselves (setExperimentVariant), which evaluation would overwrite
       advanced_disable_feature_flags: true,
+      // Extensions and in-app browsers throw in our pages: not our errors
+      before_send: (event) => (isBrowserNoise(event) ? null : event),
     });
     applyConsent(posthog);
     client = posthog;

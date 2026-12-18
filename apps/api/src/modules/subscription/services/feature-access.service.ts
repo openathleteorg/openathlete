@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
@@ -25,12 +25,13 @@ import {
   nextOrganisationTier,
 } from '@openathlete/shared';
 
-import { AnalyticsService } from 'src/modules/analytics/analytics.service';
-
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { clubPlanRuns } from './club-plan-runs';
 import { StripeService } from './stripe.service';
-import { SubscriptionService } from './subscription.service';
+import {
+  SubscriptionService,
+  isAthleteLimitReached,
+} from './subscription.service';
 
 /** Where a feature is used: in a club, the owner's rights count too */
 export interface FeatureContext {
@@ -54,7 +55,6 @@ export class FeatureAccessService {
     private readonly stripeService: StripeService,
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService<ApiEnvSchemaType, true>,
-    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   /**
@@ -145,7 +145,8 @@ export class FeatureAccessService {
    * A coach tool the user may use on these athletes: with their own rights,
    * or for athletes they reach only through clubs whose owner has the coach
    * tools. Without athletes (a whole dashboard): their own rights, or staff
-   * of such a club.
+   * of such a club. Their demo athlete is where a coach tries the tools
+   * before paying: it is always covered.
    */
   async canAsCoach(
     userId: number,
@@ -172,26 +173,33 @@ export class FeatureAccessService {
     const links = await this.prisma.coachAthlete.findMany({
       where: {
         userId,
-        clubId: { not: null },
-        OR: [
-          ...(ids.length ? [{ athleteId: { in: ids } }] : []),
-          ...(userIds.length ? [{ athlete: { userId: { in: userIds } } }] : []),
+        AND: [
+          { OR: [{ clubId: { not: null } }, { origin: 'DEMO' }] },
+          {
+            OR: [
+              ...(ids.length ? [{ athleteId: { in: ids } }] : []),
+              ...(userIds.length
+                ? [{ athlete: { userId: { in: userIds } } }]
+                : []),
+            ],
+          },
         ],
       },
       select: {
         athleteId: true,
         clubId: true,
+        origin: true,
         athlete: { select: { userId: true } },
       },
     });
     const clubs = new Map<number, boolean>();
     const covered = new Set<string>();
     for (const link of links) {
-      const clubId = link.clubId as number;
-      if (!clubs.has(clubId)) {
+      const clubId = link.clubId;
+      if (clubId !== null && !clubs.has(clubId)) {
         clubs.set(clubId, (await this.clubPerks(clubId)).coachTools);
       }
-      if (clubs.get(clubId)) {
+      if (link.origin === 'DEMO' || (clubId !== null && clubs.get(clubId))) {
         covered.add(`a${link.athleteId}`);
         covered.add(`u${link.athlete.userId}`);
       }
@@ -411,33 +419,28 @@ export class FeatureAccessService {
   }
 
   /**
-   * Before linking a coach and one more athlete: passes, starts the coach's
-   * trial at the free limit, or throws ATHLETE_LIMIT_REACHED. A pair already
-   * linked (through a club, say) is no new athlete and always passes.
+   * Before linking a coach and one more athlete: passes, or throws
+   * ATHLETE_LIMIT_REACHED. A pair already linked (through a club, say) is
+   * no new athlete and always passes.
    */
   async assertCanAddAthlete(userId: number, athleteId?: number): Promise<void> {
-    const { trialStarted } = await this.subscriptionService.admitAthlete(
-      userId,
-      new Date(),
-      athleteId,
-    );
-    if (trialStarted) {
-      await this.analytics?.capture(userId, 'coach_trial_started', {
-        automatic: true,
-      });
-    }
-    await this.startCoachToolsPreview(userId, 'athlete');
+    await this.subscriptionService.admitAthlete(userId, new Date(), athleteId);
   }
 
-  /** The coach tools preview, at the coach's first athlete (real or demo) */
-  async startCoachToolsPreview(
+  /**
+   * assertCanAddAthlete for an athlete who answers their coach: without
+   * room, their answer waits for the coach instead of failing.
+   */
+  async hasRoomForAthlete(
     userId: number,
-    source: 'athlete' | 'demo',
-  ): Promise<void> {
-    if (await this.subscriptionService.startCoachToolsPreview(userId)) {
-      await this.analytics?.capture(userId, 'coach_tools_preview_started', {
-        source,
-      });
+    athleteId?: number,
+  ): Promise<boolean> {
+    try {
+      await this.assertCanAddAthlete(userId, athleteId);
+      return true;
+    } catch (error) {
+      if (isAthleteLimitReached(error)) return false;
+      throw error;
     }
   }
 }

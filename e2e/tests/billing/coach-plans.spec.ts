@@ -9,6 +9,7 @@ import {
   type TestUser,
   apiHeaders,
   createAthlete,
+  createNewUser,
   linkCoach,
 } from '../../support/api';
 import { setCoachTrial, setPlan } from '../../support/billing';
@@ -16,14 +17,15 @@ import { signIn } from '../../support/browser';
 import { API_URL, BILLING_API_URL } from '../../support/env';
 
 // The instance with billing (stripe-mock): coaching is free up to five
-// athletes, the sixth starts the Coach trial, and the Coach plans are sold
-// on the web. The checkout call is intercepted, and the app is told Stripe
+// athletes, the sixth waits until the coach has room, and the Coach plans,
+// whose first 30 days charge nothing, are sold on the web. The checkout call is intercepted, and the app is told Stripe
 // has the prices: stripe-mock knows no lookup key
 
 interface Current {
   maxAthletes: number | null;
   coaching: {
     athletes: number;
+    waitingAthletes: number;
     legacy: boolean;
     trial: { status: string; unseen: boolean; endsAt: string | null };
   } | null;
@@ -51,7 +53,7 @@ async function coachWith(request: APIRequestContext, athletes: number) {
 
 /**
  * The coach invites one more athlete, who accepts on the instance with
- * billing: where the limit, and the trial, apply.
+ * billing: where the limit applies.
  */
 async function oneMoreAthlete(request: APIRequestContext, coach: TestUser) {
   const athlete = await createAthlete(request);
@@ -113,33 +115,59 @@ async function interceptCheckout(page: Page) {
   return sent;
 }
 
-test('the sixth athlete starts the Coach trial, which the coach is told once', async ({
+test('the sixth athlete waits for room: the coach is told, and offered Coach with 30 days without a charge', async ({
   page,
   request,
 }) => {
   test.slow();
   const coach = await coachWith(request, 5);
-  expect(await current(request, coach)).toMatchObject({
-    maxAthletes: 5,
-    coaching: { athletes: 5, legacy: false, trial: { status: 'available' } },
-  });
 
-  // Not refused: the trial starts, without the coach doing anything
+  // Neither refused nor linked: the answer is kept until there is room
   const sixth = await oneMoreAthlete(request, coach);
   expect(sixth.status(), await sixth.text()).toBe(201);
+  expect(await sixth.json()).toEqual({ waiting: true });
+  expect(await coachedBy(request, coach)).toBe(5);
   const after = await current(request, coach);
   expect(after).toMatchObject({
-    maxAthletes: 15,
-    coaching: { athletes: 6, trial: { status: 'running', unseen: true } },
+    maxAthletes: 5,
+    // No trial starts on its own any more
+    coaching: {
+      athletes: 5,
+      waitingAthletes: 1,
+      trial: { status: 'available' },
+    },
   });
-  // The coach tools come with it
-  expect(after.features['coach-columns']).toMatchObject({ available: true });
+  expect(after.features['coach-columns']).toMatchObject({ available: false });
 
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  await page.goto('/dashboard/coach');
+  const banner = page.locator('[data-coach-waiting-banner]');
+  await expect(banner).toContainText('is waiting for a place');
+  await banner.getByRole('link', { name: 'See the plans' }).click();
+
+  const offer = page.locator('[data-coach-offer]');
+  await expect(offer.locator('[data-coach-subscribe]')).toContainText(
+    'Try Coach for 30 days',
+  );
+  await expect(offer.locator('[data-coach-no-charge]')).toContainText(
+    /Nothing is charged before .+, then €120/,
+  );
+  await expect(offer.locator('label[for="coach-terms"]')).toContainText(
+    'Nothing is charged before',
+  );
+});
+
+test('a trial that started on its own, before, is told to the coach once', async ({
+  page,
+  request,
+}) => {
+  const coach = await coachWith(request, 6);
+  setCoachTrial(coach.email, { endsInDays: 20, seen: false });
   await signIn(page, coach);
   await page.goto('/dashboard');
   const dialog = page.locator('[data-coach-trial-dialog]');
   await expect(dialog).toContainText('You now coach 6 athletes');
-  await expect(dialog).toContainText('free for 30 days, with no card');
   await dialog.getByRole('button', { name: 'Got it' }).click();
   await expect(dialog).toHaveCount(0);
   expect((await current(request, coach)).coaching?.trial.unseen).toBe(false);
@@ -150,7 +178,7 @@ test('the sixth athlete starts the Coach trial, which the coach is told once', a
   await expect(dialog).toHaveCount(0);
 });
 
-test('after the trial the athletes stay, the next one is refused, and the paywall sells Coach then Coach Pro', async ({
+test('after the trial the athletes stay, the next one waits, and the paywall sells Coach then Coach Pro, charged at once', async ({
   page,
   request,
 }) => {
@@ -162,12 +190,8 @@ test('after the trial the athletes stay, the next one is refused, and the paywal
     coaching: { trial: { status: 'over', unseen: false } },
   });
 
-  const refused = await oneMoreAthlete(request, coach);
-  expect(refused.status()).toBe(400);
-  expect(await refused.json()).toMatchObject({
-    code: 'ATHLETE_LIMIT_REACHED',
-    limit: 5,
-  });
+  const next = await oneMoreAthlete(request, coach);
+  expect(await next.json()).toEqual({ waiting: true });
   expect(await coachedBy(request, coach)).toBe(5);
 
   await signIn(page, coach);
@@ -191,8 +215,11 @@ test('after the trial the athletes stay, the next one is refused, and the paywal
     /^\/dashboard\/migration/,
   );
   await expect(offer).not.toContainText('MIGRATION');
-  // The trial was used: it is not offered again
-  await expect(page.locator('[data-coach-trial-cta]')).toHaveCount(0);
+  // The free days were used: the plan is charged at once, and says so
+  await expect(offer.locator('[data-coach-subscribe]')).not.toContainText(
+    'Try',
+  );
+  await expect(offer.locator('[data-coach-no-charge]')).toHaveCount(0);
 
   await offer.locator('#coach-terms').click();
   await offer.locator('[data-coach-subscribe]').click();
@@ -240,35 +267,54 @@ test('a coach who pays during the trial is told nothing is due before its end', 
   }
 });
 
-test('a coach starts the trial from the dashboard, which counts the free athletes', async ({
+test('the dashboard counts the free athletes and says what Coach costs after its free days', async ({
   page,
   request,
 }) => {
-  test.slow();
   const coach = await coachWith(request, 4);
   await signIn(page, coach);
+  await withCoachPrices(page);
   await page.goto('/dashboard/coach');
   const counter = page.locator('[data-coach-free-counter]');
   await expect(counter).toContainText('4/5 free athletes');
 
-  await counter.locator('[data-coach-trial-cta]').click();
-  await expect(page.getByText(/Your Coach trial has started/)).toBeVisible();
-  await expect(counter).toHaveCount(0);
+  // Nothing starts at the click: it leads to the plans
+  await counter
+    .getByRole('link', { name: /Try Coach for 30 days, then €/ })
+    .click();
+  await expect(page.locator('[data-coach-offer]')).toBeVisible();
   expect(await current(request, coach)).toMatchObject({
-    maxAthletes: 15,
-    // Started by the coach: nothing to announce later
-    coaching: { trial: { status: 'running', unseen: false } },
+    maxAthletes: 5,
+    coaching: { trial: { status: 'available' } },
   });
+});
 
-  // Once per account
-  const again = await request.post(
-    `${BILLING_API_URL}/subscription/coach-trial`,
-    {
-      headers: apiHeaders(undefined, coach.accessToken),
-    },
+test('a coach who arrives with a team reads where the free plan ends, once the onboarding is done', async ({
+  page,
+  request,
+}) => {
+  const coach = await createNewUser(request);
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  await page.goto('/dashboard/onboarding');
+  await page.getByRole('button', { name: /^Coach athletes/ }).click();
+  await page.getByRole('button', { name: '6 to 20' }).click();
+  await page.getByRole('button', { name: 'TrainingPeaks' }).click();
+  await page.getByRole('button', { name: /^Import it myself/ }).click();
+  await page.getByRole('button', { name: 'Later' }).click();
+  await page.getByRole('button', { name: 'Reddit' }).click();
+
+  const note = page.locator('[data-onboarding-coach-plan]');
+  await expect(note).toContainText(
+    'Coaching your first 5 athletes is free. Beyond that, the Coach plan asks for a card and charges nothing for 30 days.',
   );
-  expect(again.status()).toBe(409);
-  expect(await again.json()).toMatchObject({ message: 'COACH_TRIAL_USED' });
+  // Nothing starts at the click: it leads to the plans
+  await note.getByRole('link', { name: 'See the plans' }).click();
+  await expect(page.locator('[data-coach-offer]')).toBeVisible();
+  expect(await current(request, coach)).toMatchObject({
+    maxAthletes: 5,
+    coaching: { trial: { status: 'available' } },
+  });
 });
 
 test('each plan has its own coaching rights, and an earlier Supporter keeps theirs', async ({
@@ -389,4 +435,78 @@ test('anyone creates a club for free, limited by its members and not by its owne
     'href',
     /^mailto:contact@openathlete\.org\?subject=Club%20plan%20for%20Free%20Club/,
   );
+});
+
+// A coach at work who meets the AI is shown the plans made for them, which
+// include it; an athlete, Supporter. This instance has no AI key of its own:
+// the app is told it has
+test('an AI action leads a coach to the Coach plans, and an athlete to Supporter', async ({
+  browser,
+  page,
+  request,
+  isMobile,
+}) => {
+  // The day's menu is a right click: the phone has its own, tested apart
+  test.skip(isMobile, 'opens from the desktop calendar');
+  const withHostedAi = (target: Page) =>
+    target.route('**/ai/access*', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), upgradeUnlocksHosted: true },
+      });
+    });
+  const askAi = async (
+    target: Page,
+    path = '/dashboard/calendar',
+    name = 'Set up AI',
+  ) => {
+    await target.goto(path);
+    await target
+      .locator('[data-calendar-day]')
+      .first()
+      .click({ button: 'right' });
+    await target.getByRole('menuitem', { name: 'Create with AI' }).click();
+    return target.getByRole('dialog', { name });
+  };
+
+  // In the coach space, the calendar is an athlete's
+  const coach = await coachWith(request, 1);
+  const coached = await request.get(`${API_URL}/athlete/coached`, {
+    headers: apiHeaders(undefined, coach.accessToken),
+  });
+  const [{ athleteId }] = (await coached.json()) as { athleteId: number }[];
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  await withHostedAi(page);
+  // A coach is shown the plans first, their own key second
+  const setup = await askAi(
+    page,
+    `/dashboard/calendar/${athleteId}`,
+    'AI is included in the Coach plans',
+  );
+  await expect(
+    setup.getByRole('button', { name: 'Use my own key' }),
+  ).toBeVisible();
+  await setup.getByRole('button', { name: 'See the Coach plans' }).click();
+  const offer = page.getByRole('dialog', { name: 'AI for your coaching' });
+  await expect(offer).toContainText('The Coach plans include AI every week');
+  await expect(
+    offer.getByRole('button', { name: 'Try Coach for 30 days' }),
+  ).toBeVisible();
+  await expect(offer).not.toContainText('Become a Supporter');
+
+  const athletePage = await browser.newPage({
+    baseURL: test.info().project.use.baseURL,
+  });
+  await signIn(athletePage, await createAthlete(request));
+  await withHostedAi(athletePage);
+  const athleteSetup = await askAi(athletePage);
+  await athleteSetup
+    .getByRole('button', { name: 'Become a Supporter' })
+    .click();
+  await expect(
+    athletePage.getByRole('dialog', { name: 'AI for your training' }),
+  ).toBeVisible();
+  await athletePage.close();
 });

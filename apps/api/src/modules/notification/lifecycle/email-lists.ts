@@ -10,6 +10,8 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   IMPORT_DONE: 'tips',
   PLAN_NUDGE: 'tips',
   CONNECTION_LOST: 'tips',
+  // About a connection they made, which stops unless they act
+  GARMIN_RECONNECT: null,
   MONTHLY_RECAP: 'recap',
   SUPPORTER_ASK: 'news',
   SUPPORTER_CANCELLED: null,
@@ -39,6 +41,8 @@ export const LIST_OF_KIND: Record<LifecycleEmailKind, EmailList | null> = {
   PAYMENT_FAILED: null,
   // Commercial: only to those who asked for news
   CHECKOUT_RECOVERY: 'news',
+  // The athlete's own figures, as the recap is: one setting for both
+  RECORD: 'recap',
 };
 
 /** Why the person gets the emails of a list, at their foot */

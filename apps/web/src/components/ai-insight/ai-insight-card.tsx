@@ -65,7 +65,7 @@ export function AiInsightCard<T>({
           <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
             {title}
             <EarlyAccessChip feature={flow.feature} />
-            {flow.locked && <SupporterMark />}
+            {flow.locked && <SupporterMark feature={flow.feature} />}
           </h3>
           {status === 'idle' && (
             <p className="text-sm text-pretty text-muted-foreground">

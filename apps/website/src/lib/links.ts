@@ -30,6 +30,21 @@ export function migrationHelpUrl(placement: string): string {
   return url.toString();
 }
 
+/**
+ * Signs up from a page for coaches: the onboarding skips the role question.
+ * `plan` is for the button of a paid plan, which then lands on the plans.
+ */
+export function coachSignupUrl(placement: string, plan = false): string {
+  const url = new URL(
+    signupUrl(
+      placement,
+      plan ? '/dashboard/settings?tab=subscription' : undefined,
+    ),
+  );
+  url.searchParams.set('start', 'coach');
+  return url.toString();
+}
+
 /** Signs up, then lands on the subscription tab of the settings. */
 export function supporterUrl(placement: string): string {
   return signupUrl(placement, '/dashboard/settings?tab=subscription');

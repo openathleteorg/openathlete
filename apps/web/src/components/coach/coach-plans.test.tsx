@@ -7,11 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BillingInterval, Offer } from '@openathlete/shared';
 
 import { CoachOffer } from '../paywall/coach-offer';
-import {
-  CoachLimitNotice,
-  CoachTrialButton,
-  CoachTrialDialog,
-} from './coach-trial';
+import { CoachLimitNotice, CoachTrialDialog } from './coach-trial';
 import { MigrationHelp } from './migration-help';
 
 type Trial = { status: string; endsAt: Date | null; unseen: boolean };
@@ -22,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   ),
   subscription: {} as Record<string, unknown>,
   checkout: vi.fn(),
-  startTrial: vi.fn(),
   markSeen: vi.fn(),
   toast: { error: vi.fn(), success: vi.fn() },
   capture: vi.fn(),
@@ -34,10 +29,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/subscription', () => ({
   useCurrentSubscription: () => ({ data: mocks.subscription }),
   useCreateCheckout: () => ({ mutateAsync: mocks.checkout, isPending: false }),
-  useStartCoachTrial: () => ({
-    mutateAsync: mocks.startTrial,
-    isPending: false,
-  }),
   useMarkCoachTrialSeen: () => ({ mutate: mocks.markSeen }),
 }));
 vi.mock('@/api/instance', () => ({
@@ -90,6 +81,7 @@ async function render(node: React.ReactNode) {
 
 const coaching = (trial: Partial<Trial> = {}, over: object = {}) => ({
   athletes: 5,
+  waitingAthletes: 0,
   legacy: false,
   plansAvailable: true,
   trial: { status: 'available', endsAt: null, unseen: false, ...trial },
@@ -211,6 +203,29 @@ describe('CoachOffer', () => {
     expect(container.querySelector('[data-coach-no-charge]')).toBeNull();
   });
 
+  it('starts a first Coach plan with 30 days without a charge, and says the price that follows', async () => {
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(
+      container.querySelector('[data-coach-subscribe]')?.textContent,
+    ).toContain(
+      'coach_offer_cta_free_days{"plan":"plan_coach_name","days":30}',
+    );
+    expect(
+      container.querySelector('[data-coach-no-charge]')?.textContent,
+    ).toMatch(/^coach_offer_free_days_note\{"date":".+","price":".+"\}$/);
+    expect(container.textContent).toContain('coach_terms_consent_trial');
+  });
+
+  it('offers no free days to a coach who already had them', async () => {
+    mocks.subscription = free({ coaching: coaching({ status: 'over' }) });
+    await render(<CoachOffer analyticsSource="test" />);
+    expect(
+      container.querySelector('[data-coach-subscribe]')?.textContent,
+    ).toContain('coach_offer_cta{');
+    expect(container.querySelector('[data-coach-no-charge]')).toBeNull();
+    expect(container.textContent).toContain('supporter_terms_consent');
+  });
+
   it('shows Coach then Coach Pro at the prices of the offers table', async () => {
     await render(<CoachOffer analyticsSource="test" />);
     const plans = [...container.querySelectorAll('[data-coach-plan]')];
@@ -315,50 +330,8 @@ describe('CoachOffer', () => {
   });
 });
 
-describe('CoachTrialButton', () => {
-  it('starts the trial and says until when', async () => {
-    mocks.startTrial.mockResolvedValue({
-      coaching: coaching({
-        status: 'running',
-        endsAt: new Date('2027-02-14T10:00:00Z'),
-      }),
-    });
-    await render(<CoachTrialButton source="test" />);
-    expect(container.textContent).toContain('coach_trial_cta{"days":30}');
-    await click('[data-coach-trial-cta] button');
-    expect(mocks.startTrial).toHaveBeenCalledTimes(1);
-    expect(mocks.toast.success).toHaveBeenCalledWith(
-      expect.stringContaining('coach_trial_started_toast'),
-    );
-  });
-
-  it.each([
-    ['a trial already used', free({ coaching: coaching({ status: 'over' }) })],
-    [
-      'a subscription from before the plans',
-      free({ coaching: coaching({}, { legacy: true }) }),
-    ],
-    ['a coach plan', free({ plan: 'COACH' })],
-    ['an instance that sells nothing', free({ coaching: null })],
-  ])('is not offered with %s', async (_, subscription) => {
-    mocks.subscription = subscription;
-    await render(<CoachTrialButton source="test" />);
-    expect(container.textContent).toBe('');
-  });
-
-  it('is not offered in the mobile apps, which do not sell the plan', async () => {
-    for (const channel of ['app-store', 'play-store', null] as const) {
-      mocks.channel.mockReturnValue(channel);
-      await render(<CoachTrialButton source="test" />);
-      expect(container.textContent).toBe('');
-      act(() => root.unmount());
-    }
-    await render(<CoachTrialButton source="test" />);
-  });
-});
-
 describe('CoachLimitNotice', () => {
-  it('counts the free athletes from four, with the trial to try', async () => {
+  it('counts the free athletes from four, with what Coach costs after its free days', async () => {
     mocks.subscription = free({ coaching: coaching({}, { athletes: 3 }) });
     await render(<CoachLimitNotice />);
     expect(container.textContent).toBe('');
@@ -369,7 +342,48 @@ describe('CoachLimitNotice', () => {
     expect(container.textContent).toContain(
       'coach_free_counter{"count":4,"max":5}',
     );
-    expect(container.querySelector('[data-coach-trial-cta]')).not.toBeNull();
+    const link = container.querySelector('[data-coach-free-counter-cta]');
+    expect(link?.textContent).toMatch(
+      /^coach_free_counter_cta\{"days":30,"price":"supporter_price_month.+\}$/,
+    );
+    expect(link?.getAttribute('href')).toContain('coach_dashboard');
+  });
+
+  it('promises no free days to a Stripe subscriber, whose plan changes at once', async () => {
+    mocks.subscription = free({
+      plan: 'SUPPORTER',
+      provider: 'stripe',
+      coaching: coaching({}, { athletes: 4 }),
+    });
+    await render(<CoachLimitNotice />);
+    expect(
+      container.querySelector('[data-coach-free-counter-cta]')?.textContent,
+    ).toBe('coach_trial_see_plans');
+  });
+
+  it('tells of athletes who wait for room, with the plans on the web only', async () => {
+    mocks.subscription = free({
+      coaching: coaching({}, { waitingAthletes: 2 }),
+    });
+    await render(<CoachLimitNotice />);
+    const banner = () => container.querySelector('[data-coach-waiting-banner]');
+    expect(banner()?.textContent).toContain(
+      'coach_waiting_banner_many{"count":2}',
+    );
+    // Where to accept or refuse them, then what gives room
+    expect(
+      [...(banner()?.querySelectorAll('a') ?? [])].map((a) => a.textContent),
+    ).toEqual(['coach_waiting_banner_requests', 'coach_trial_see_plans']);
+    act(() => root.unmount());
+
+    mocks.channel.mockReturnValue('app-store');
+    mocks.subscription = free({
+      coaching: coaching({}, { waitingAthletes: 1 }),
+    });
+    await render(<CoachLimitNotice />);
+    expect(banner()?.textContent).toBe(
+      'coach_waiting_banner_one' + 'coach_waiting_banner_requests',
+    );
   });
 
   it('counts the real number of athletes kept after the trial, with the plans', async () => {

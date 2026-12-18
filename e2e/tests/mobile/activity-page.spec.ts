@@ -27,6 +27,38 @@ test('an activity page fits a phone', async ({ page, request }) => {
     .click();
   await expect(page.locator('[data-activity-streams-chart]')).toBeInViewport();
 
+  const plot = activity.locator('[data-chart-plot]');
+  const readout = activity.locator('[data-chart-readout]');
+  await plot.scrollIntoViewIfNeeded();
+  const box = (await plot.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const hint = 'Drag across the charts to select a part';
+  // Both phone projects use Chromium. Send a real swipe so the browser
+  // decides when to take over the gesture for native scrolling.
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x, y }],
+  });
+  await expect(readout).toHaveText(hint);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: x + 10, y: y - 80 }],
+  });
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await session.detach();
+  await expect
+    .poll(async () => (await plot.boundingBox())!.y)
+    .toBeLessThan(box.y);
+  await expect(readout).toHaveText(hint);
+  await expect(activity.locator('[data-selection-stats]')).toHaveCount(0);
+  await plot.tap();
+  await expect(readout).toContainText('km');
+
   const overflows = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );

@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     prices: vi.fn(),
     toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
     capture: vi.fn(),
+    space: 'ATHLETE' as 'ATHLETE' | 'COACH',
     termsAtCheckout: false,
     onceAvailable: true,
   };
@@ -45,6 +46,9 @@ vi.mock('@/api/subscription', () => ({
     mocks.hookStores.push(store);
     return { mutateAsync: mocks.restore, isPending: false };
   },
+}));
+vi.mock('@/contexts/space', () => ({
+  useSpaceContext: () => ({ space: mocks.space }),
 }));
 vi.mock('@/utils/capacitor', () => ({
   purchaseChannel: mocks.channel,
@@ -74,6 +78,9 @@ vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
 vi.mock('@/paraglide/messages', () => ({
   m: {
     plan_supporter_name: () => 'Supporter',
+    supporter_offer_also: () => 'Also with Supporter',
+    supporter_offer_other_options: () => 'See the other options',
+    supporter_offer_coach_note: () => 'Not for coaching',
     supporter_interval_label: () => 'Billing',
     supporter_interval_monthly: () => 'Monthly',
     supporter_interval_yearly: () => 'Yearly',
@@ -150,6 +157,7 @@ async function render(feature?: Feature) {
 }
 
 afterEach(() => {
+  mocks.space = 'ATHLETE';
   act(() => root.unmount());
   container.remove();
 });
@@ -206,6 +214,43 @@ describe('SupporterOffer on the web (Stripe)', () => {
     expect(container.textContent).not.toContain('Free to train with.');
     expect(container.querySelector('h3')).toBeNull();
     expect(container.querySelectorAll('li').length).toBeGreaterThan(0);
+  });
+
+  it('shows the yearly price and the button first in a feature’s paywall, the rest on request', async () => {
+    act(() => root.unmount());
+    container.remove();
+    await render(Feature.THEMES);
+    // The yearly and the monthly price, the rest on request
+    expect(container.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    expect(radio('Billing', 'Yearly').getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(container.textContent).not.toContain('I want to give more');
+    // The Lab's curves only where the Lab is what was asked for
+    expect(container.querySelector('[data-lab-glimpse]')).toBeNull();
+    // The other perks come after the button
+    const cta = button('Become a Supporter');
+    const perks = container.querySelector('li')!;
+    expect(
+      cta.compareDocumentPosition(perks) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(container.textContent).toContain('Also with Supporter');
+
+    // Its own paywall does not list the Lab again
+    act(() => root.unmount());
+    container.remove();
+    await render(Feature.LAB);
+    const again = container.querySelectorAll('li');
+    expect([...again].map((item) => item.textContent)).not.toContain('The Lab');
+    expect(container.querySelector('[data-lab-glimpse]')).not.toBeNull();
+
+    act(() => button('See the other options').click());
+    expect(container.textContent).toContain('I want to give more');
+    expect(document.activeElement).toBe(radio('Billing', 'Yearly'));
+    act(() => radio('Billing', 'Monthly').click());
+    expect(button('Become a Supporter').textContent).toBe(
+      'Become a Supporter · €5/month',
+    );
   });
 
   it('puts the Lab, with a glimpse of it, and the hosted AI first, and keeps coaching out', () => {
@@ -424,6 +469,16 @@ describe('SupporterOffer and coaching', () => {
   // Coaching beyond the free limit is what the Coach plans sell
   it('promises nothing about athletes', () => {
     expect(container.textContent).not.toMatch(/athlete/i);
+  });
+
+  // Coaches bought Supporter to follow a sixth athlete
+  it('tells a coach it lifts neither the athlete limit nor the coach tools', async () => {
+    expect(container.querySelector('[data-supporter-coach-note]')).toBeNull();
+    mocks.space = 'COACH';
+    await render();
+    expect(
+      container.querySelector('[data-supporter-coach-note]'),
+    ).not.toBeNull();
   });
 });
 

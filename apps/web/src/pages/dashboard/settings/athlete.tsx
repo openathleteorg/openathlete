@@ -21,6 +21,7 @@ export function AthleteSettingsPage() {
 
   return (
     <div className="w-full max-w-3xl p-4 md:p-8 space-y-6">
+      <title>{pageTitle}</title>
       <h1 className="text-2xl font-semibold">{pageTitle}</h1>
 
       <SessionValidationSettingsCard athleteId={parseInt(athleteId, 10)} />

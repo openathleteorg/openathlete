@@ -109,6 +109,9 @@ export function CoachesTab() {
           id: invitation.coachInvitationId,
           email: invitation.email,
           createdAt: invitation.createdAt,
+          note: invitation.awaitingCapacity
+            ? m.sent_invitation_waiting()
+            : undefined,
         }))}
         isLoading={sentInvitationsLoading}
         isCancelling={cancelInvitationMutation.isPending}

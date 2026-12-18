@@ -15,6 +15,7 @@ import {
   availableLapSources,
   flattenWorkout,
   gradeStep,
+  lapAverages,
   lapRows,
   resolveTarget,
   stepsOnTarget,
@@ -95,6 +96,61 @@ const options = (overrides: Partial<LapOptions> = {}): LapOptions => ({
   zones: [],
   cadenceFactor: 1,
   ...overrides,
+});
+
+describe('lapAverages', () => {
+  it('gives every lap one vote in the displayed units', () => {
+    const [first, second] = lapRows('plan', options());
+    const rows = [
+      {
+        ...first,
+        stats: { durationSec: 300, averageSpeed: 5, distanceM: 1500 },
+      },
+      {
+        ...second,
+        stats: { durationSec: 60, averageSpeed: 2.5, distanceM: 150 },
+      },
+    ];
+    expect(lapAverages(rows, 'km/h')).toMatchObject({
+      durationSec: 180,
+      distanceM: 825,
+      averageSpeed: 3.75,
+    });
+    // The mean of 3:20/km and 6:40/km is 5:00/km.
+    expect(lapAverages(rows, 'min/km')?.averageSpeed).toBeCloseTo(1000 / 300);
+  });
+
+  it('ignores missing values independently and counts real zeros', () => {
+    const [first, second] = lapRows('plan', options());
+    const rows = [
+      {
+        ...first,
+        stats: {
+          durationSec: 60,
+          averagePower: 0,
+          averageCadence: NaN,
+          averageSpeed: 0,
+        },
+      },
+      {
+        ...second,
+        stats: {
+          durationSec: 65,
+          averagePower: 200,
+          averageCadence: 90,
+          averageSpeed: 4,
+        },
+      },
+    ];
+    expect(lapAverages(rows, 'min/km')).toMatchObject({
+      averageHeartrate: undefined,
+      averageCadence: 90,
+      averagePower: 100,
+      averageSpeed: 4,
+    });
+    expect(lapAverages(rows, 'km/h')?.averageSpeed).toBe(2);
+    expect(lapAverages([], 'km/h')).toBeUndefined();
+  });
 });
 
 describe('flattenWorkout', () => {

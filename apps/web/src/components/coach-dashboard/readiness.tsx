@@ -391,7 +391,7 @@ export function ReadinessDetails({
               {m.readiness_tomorrow()}
             </Link>
           </Button>
-          {monitoringTool.locked ? (
+          {monitoringTool.locked && !row.demo ? (
             <Button
               size="sm"
               variant="outline"
@@ -402,7 +402,7 @@ export function ReadinessDetails({
               data-readiness-monitoring
             >
               {m.monitoring_open()}
-              <ButtonLock />
+              <ButtonLock feature={Feature.COACH_MONITORING_VIEW} />
             </Button>
           ) : monitoringTool.hidden ? null : (
             <Button
@@ -481,7 +481,7 @@ export function ReadinessCell({
         data-readiness-locked
       >
         –
-        <ButtonLock />
+        <ButtonLock feature={Feature.COACH_READINESS} />
       </Button>
     );
   }

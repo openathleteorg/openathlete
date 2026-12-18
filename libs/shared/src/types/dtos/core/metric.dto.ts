@@ -83,3 +83,18 @@ export const importAppleHealthMetricsDtoSchema = z
 export type ImportAppleHealthMetricsDto = z.infer<
   typeof importAppleHealthMetricsDtoSchema
 >;
+
+/**
+ * A max heart rate read from the athlete's sessions, for them to confirm:
+ * never saved before they do. `hrMax` is null when the sessions say too
+ * little, or when the athlete already has one.
+ */
+export const heartRateSuggestionDtoSchema = z.object({
+  hrMax: z.number().int().nullable(),
+  /** Sessions with a heart rate it was read from */
+  sessions: z.number().int(),
+});
+
+export type HeartRateSuggestionDto = z.infer<
+  typeof heartRateSuggestionDtoSchema
+>;

@@ -7,14 +7,17 @@ import { AiAccessDto } from '@openathlete/shared';
 /**
  * Whether the user still has to allow their data to be sent to AI providers
  * before an AI feature can run: something is set up, and they have not.
+ * Transcription has a provider of its own: it counts for a voice note only,
+ * or agreeing would lead a text feature to a second dialog, about plans.
  */
 export function needsAiDataSharingConsent(
   access: AiAccessDto | undefined,
+  transcription = true,
 ): boolean {
   if (!access || access.dataSharingConsent) return false;
   return (
     Object.values(access.tasks).some((task) => task.available) ||
-    access.transcriptionProvider !== null
+    (transcription && access.transcriptionProvider !== null)
   );
 }
 

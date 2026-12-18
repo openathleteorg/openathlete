@@ -1,6 +1,7 @@
 import { useCurrentSubscription } from '@/api/subscription';
 import { subscriptionKeys } from '@/api/subscription/subscription.keys';
 import { useUpdateAccountMutation } from '@/api/user';
+import { useSpaceContext } from '@/contexts/space';
 import { m } from '@/paraglide/messages';
 import { AnalyticsEvent } from '@/utils/analytics-events';
 import { purchaseChannel } from '@/utils/capacitor';
@@ -36,7 +37,12 @@ export function SupportCampaignBanner({ className }: { className?: string }) {
   const posthog = usePostHog();
   const campaign = subscription?.supportCampaign ?? null;
   const [offerOpen, setOfferOpen] = useState(false);
-  const shown = Boolean(campaign?.banner) && purchaseChannel() !== null;
+  // Supporter is the athlete's plan: a coach at work is not asked for it
+  const { space } = useSpaceContext();
+  const shown =
+    Boolean(campaign?.banner) &&
+    purchaseChannel() !== null &&
+    space !== 'COACH';
 
   useEffect(() => {
     if (!shown || reported) return;

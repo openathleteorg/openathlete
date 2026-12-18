@@ -30,6 +30,9 @@ describe('coach dashboard', () => {
     expect(alertText({ type: 'inactive', days: null })).toBe(
       'coach_alert_never_active',
     );
+    expect(alertText({ type: 'not_connected', remindedAt: null })).toBe(
+      'coach_alert_not_connected',
+    );
   });
 
   it('reads the form on the zones of the training status', () => {

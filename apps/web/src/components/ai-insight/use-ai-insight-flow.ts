@@ -46,6 +46,8 @@ interface Options<T> {
   parse: (result: unknown) => T | null;
   /** Show what was written before, on arrival (default) */
   resume?: boolean;
+  /** What was written before shows even under a lock (the demo athlete) */
+  readable?: boolean;
   /** Called once when an insight asked for here is ready */
   onReady?: (result: T, insight: AiInsightDto) => void;
 }
@@ -60,6 +62,7 @@ export function useAiInsightFlow<T>({
   place,
   parse,
   resume = true,
+  readable = false,
   onReady,
 }: Options<T>) {
   const access = useFeature(feature);
@@ -71,7 +74,7 @@ export function useAiInsightFlow<T>({
   const asked = useRef<string | null>(null);
 
   const query = useAiInsightQuery(subject, {
-    enabled: access.available && resume,
+    enabled: (access.available || readable) && resume,
   });
   const request = useRequestAiInsightMutation(subject);
   const insight = (resume ? query.data : request.data) ?? null;

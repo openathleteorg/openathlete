@@ -3,7 +3,7 @@ import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import { ZoomOut } from 'lucide-react';
-import { PointerEvent, ReactNode, useMemo, useRef, useState } from 'react';
+import { PointerEvent, useMemo, useRef, useState } from 'react';
 import {
   Line,
   LineChart,
@@ -18,19 +18,18 @@ import {
   ActivityStream,
   SPORT_TYPE,
   TRAINING_ZONE_TYPE,
-  formatSpeed,
-  formatSpeedUnit,
-  getSportConfig,
 } from '@openathlete/shared';
 
 import { useActivityDetailsSelection } from '../event-details/activity-details-selection-context';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { ChartContainer } from '../ui/chart';
+import { AxisTicks } from './axis-ticks';
 import { formatAxisValue } from './format';
 import { SelectionStats } from './selection-stats';
-import { XAxisKind, indexRange, xSeries } from './stream-range';
-import { ChartRow, TrackKey, buildChartRows, cadenceFactor } from './tracks';
+import { XAxisKind, indexRange, xAtClientX, xSeries } from './stream-range';
+import { useTrackFormat } from './track-format';
+import { ChartRow, TrackKey, buildChartRows } from './tracks';
 import { useHiddenTracks } from './use-hidden-tracks';
 
 const TRACK_COLORS: Record<TrackKey, string> = {
@@ -45,6 +44,25 @@ const TRACK_COLORS: Record<TrackKey, string> = {
 
 // A drag shorter than this share of the view is a tap, not a selection
 const MIN_SELECTION_SHARE = 0.01;
+// Let the finger settle before distinguishing a horizontal drag from scrolling.
+const TOUCH_SLOP_PX = 8;
+
+interface ChartTouch {
+  id: number;
+  x: number;
+  y: number;
+  start: number;
+  dragging: boolean;
+  previousHover: number | undefined;
+}
+
+function touchIntent(touch: ChartTouch, event: PointerEvent) {
+  if (touch.dragging) return 'drag';
+  const dx = Math.abs(event.clientX - touch.x);
+  const dy = Math.abs(event.clientY - touch.y);
+  if (Math.max(dx, dy) < TOUCH_SLOP_PX) return 'tap';
+  return dy >= dx ? 'scroll' : 'drag';
+}
 
 interface P {
   stream: ActivityStream;
@@ -81,8 +99,7 @@ export function ActivityStreamsChart({
   onHover,
 }: P) {
   const units = useUnits();
-  const config = getSportConfig(sport);
-  const speedUnit = units.speedUnit(config.speedUnit);
+  const { label: trackLabel, format: formatTrack } = useTrackFormat(sport);
   const { domain, setDomain, reset, fullDomain, xAxis, setXAxis } =
     useActivityDetailsSelection();
   const { hidden, toggle } = useHiddenTracks(sport);
@@ -92,6 +109,7 @@ export function ActivityStreamsChart({
     athleteId,
   );
   const plotRef = useRef<HTMLDivElement>(null);
+  const touchRef = useRef<ChartTouch | undefined>(undefined);
   const [hoverX, setHoverX] = useState<number>();
   const [drag, setDrag] = useState<{ start: number; end: number }>();
 
@@ -129,15 +147,8 @@ export function ActivityStreamsChart({
 
   const hoverRow = hoverX === undefined ? undefined : rowAt(rows, hoverX);
 
-  const xAtPointer = (event: PointerEvent<HTMLDivElement>) => {
-    const rect = plotRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return undefined;
-    const share = Math.min(
-      1,
-      Math.max(0, (event.clientX - rect.left) / rect.width),
-    );
-    return view[0] + share * (view[1] - view[0]);
-  };
+  const xAtPointer = (event: PointerEvent<HTMLDivElement>) =>
+    xAtClientX(event.clientX, plotRef.current?.getBoundingClientRect(), view);
 
   const hoverAt = (x: number | undefined) => {
     setHoverX(x);
@@ -145,48 +156,7 @@ export function ActivityStreamsChart({
     onHover?.(row ? { index: row.index, time: row.time } : undefined);
   };
 
-  const formatTrack = (track: TrackKey, value: number): ReactNode => {
-    switch (track) {
-      case 'speed':
-      case 'gap':
-        return `${formatSpeed(value, speedUnit)} ${formatSpeedUnit(speedUnit)}`;
-      case 'power':
-        return `${Math.round(value)} ${m.watts()}`;
-      case 'heartrate':
-        return `${Math.round(value)} ${m.bpm()}`;
-      case 'altitude':
-        return `${units.elevation(value)} ${units.elevationLabel}`;
-      case 'cadence':
-        return `${Math.round(value)} ${cadenceFactor(sport) === 2 ? m.ppm() : m.rpm()}`;
-      case 'temperature':
-        return units.formatTemp(value);
-    }
-  };
-
-  const trackLabel = (track: TrackKey): string => {
-    switch (track) {
-      case 'speed':
-        return config.speedLabel === 'pace' ? m.pace() : m.speed();
-      case 'gap':
-        return m.gap();
-      case 'power':
-        return m.power();
-      case 'heartrate':
-        return m.heart_rate();
-      case 'altitude':
-        return m.altitude();
-      case 'cadence':
-        return m.cadence();
-      case 'temperature':
-        return m.temperature();
-    }
-  };
-
   if (!rows.length || !tracks.length) return null;
-
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(
-    (share) => view[0] + share * (view[1] - view[0]),
-  );
 
   return (
     <Card className="col-span-2" data-activity-streams-chart>
@@ -206,7 +176,10 @@ export function ActivityStreamsChart({
                   variant={xAxis === kind ? 'secondary' : 'ghost'}
                   aria-pressed={xAxis === kind}
                   className="h-8 px-3 text-xs"
-                  onClick={() => setXAxis(kind)}
+                  onClick={() => {
+                    hoverAt(undefined);
+                    setXAxis(kind);
+                  }}
                 >
                   {kind === 'distance' ? m.distance() : m.activity_chart_time()}
                 </Button>
@@ -312,6 +285,20 @@ export function ActivityStreamsChart({
           onPointerDown={(event) => {
             const x = xAtPointer(event);
             if (x === undefined) return;
+            if (event.pointerType === 'touch') {
+              if (touchRef.current) return;
+              // Updating the readout can wrap it onto a second line and
+              // shift the charts under the finger during a page scroll.
+              touchRef.current = {
+                id: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                start: x,
+                dragging: false,
+                previousHover: hoverX,
+              };
+              return;
+            }
             event.currentTarget.setPointerCapture(event.pointerId);
             setDrag({ start: x, end: x });
             hoverAt(x);
@@ -319,21 +306,54 @@ export function ActivityStreamsChart({
           onPointerMove={(event) => {
             const x = xAtPointer(event);
             if (x === undefined) return;
-            if (drag) setDrag({ ...drag, end: x });
+            if (event.pointerType === 'touch') {
+              const touch = touchRef.current;
+              if (!touch || touch.id !== event.pointerId) return;
+              if (!touch.dragging) {
+                const intent = touchIntent(touch, event);
+                if (intent === 'tap') return;
+                if (intent === 'scroll') {
+                  touchRef.current = undefined;
+                  return;
+                }
+                touch.dragging = true;
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }
+              setDrag({ start: touch.start, end: x });
+            } else if (drag) setDrag({ ...drag, end: x });
             hoverAt(x);
           }}
-          onPointerUp={() => {
-            if (drag) {
-              const from = Math.min(drag.start, drag.end);
-              const to = Math.max(drag.start, drag.end);
+          onPointerUp={(event) => {
+            let range = drag;
+            if (event.pointerType === 'touch') {
+              const touch = touchRef.current;
+              if (!touch || touch.id !== event.pointerId) return;
+              touchRef.current = undefined;
+              const intent = touchIntent(touch, event);
+              if (intent === 'scroll') return;
+              const end = xAtPointer(event);
+              if (end !== undefined) {
+                hoverAt(end);
+                if (intent === 'drag') range = { start: touch.start, end };
+              }
+            }
+            if (range) {
+              const from = Math.min(range.start, range.end);
+              const to = Math.max(range.start, range.end);
               if (to - from > (view[1] - view[0]) * MIN_SELECTION_SHARE)
                 setDomain([from, to]);
             }
             setDrag(undefined);
           }}
-          onPointerCancel={() => setDrag(undefined)}
-          onPointerLeave={() => {
-            if (!drag) hoverAt(undefined);
+          onPointerCancel={(event) => {
+            const touch = touchRef.current;
+            if (touch && touch.id !== event.pointerId) return;
+            touchRef.current = undefined;
+            if (touch?.dragging || drag) hoverAt(touch?.previousHover);
+            setDrag(undefined);
+          }}
+          onPointerLeave={(event) => {
+            if (!drag && event.pointerType !== 'touch') hoverAt(undefined);
           }}
           onDoubleClick={reset}
           data-chart-plot
@@ -426,26 +446,10 @@ export function ActivityStreamsChart({
               </div>
             );
           })}
-          <div className="relative mt-1 h-4 text-[11px] tabular-nums text-muted-foreground">
-            {ticks.map((tick, i) => (
-              <span
-                key={i}
-                className={cn(
-                  'absolute top-0',
-                  i === 0 && 'left-0',
-                  i === ticks.length - 1 && 'right-0',
-                  i > 0 && i < ticks.length - 1 && '-translate-x-1/2',
-                )}
-                style={
-                  i > 0 && i < ticks.length - 1
-                    ? { left: `${(i / (ticks.length - 1)) * 100}%` }
-                    : undefined
-                }
-              >
-                {formatAxisValue(tick, xAxis, units)}
-              </span>
-            ))}
-          </div>
+          <AxisTicks
+            view={view}
+            format={(value) => formatAxisValue(value, xAxis, units)}
+          />
         </div>
       </CardContent>
     </Card>

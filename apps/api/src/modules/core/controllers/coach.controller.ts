@@ -51,6 +51,7 @@ import { FeatureAccessService } from 'src/modules/subscription/services/feature-
 import { AthleteCalendarExportService } from '../services/athlete-calendar-export.service';
 import { CoachGettingStartedService } from '../services/coach-getting-started.service';
 import { CoachService } from '../services/coach.service';
+import { ConnectNudgeService } from '../services/connect-nudge.service';
 import { DemoAthleteService } from '../services/demo-athlete.service';
 import { MetricThresholdService } from '../services/metric-threshold.service';
 
@@ -65,6 +66,7 @@ export class CoachController {
     private readonly calendarExport: AthleteCalendarExportService,
     private readonly demoAthletes: DemoAthleteService,
     private readonly gettingStarted: CoachGettingStartedService,
+    private readonly connectNudges: ConnectNudgeService,
   ) {}
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
@@ -319,6 +321,26 @@ export class CoachController {
     params: MetricThresholdParamsDto,
   ): Promise<void> {
     await this.thresholds.delete(user, params.metricThresholdId);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Throttle(RATE_LIMITS.publicWrite)
+  @Post('athletes/:athleteId/connect-reminder')
+  @ApiOperation({
+    summary: 'Remind an athlete to connect a watch',
+    description:
+      'Emails an athlete of the coach who connected no watch. An athlete gets one such reminder every three days at most.',
+  })
+  @ApiResponse({ status: 201, description: 'When the reminder left' })
+  @ApiResponse({ status: 400, description: 'Connected, or a demo athlete' })
+  @ApiResponse({ status: 404, description: 'Not an athlete of this coach' })
+  @ApiResponse({ status: 429, description: 'CONNECT_REMINDER_TOO_SOON' })
+  async remindToConnect(
+    @JwtUser() user: AuthUser,
+    @Param('athleteId', ParseIntPipe) athleteId: number,
+  ): Promise<{ remindedAt: string }> {
+    return this.connectNudges.remind(user.userId, athleteId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -16,8 +18,10 @@ import { InvitationStatus } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   DEMO_ATHLETE_NOT_ALLOWED,
+  INVITATION_RESENT_RECENTLY,
   INVITE_ATHLETE_RESULT,
   InviteAthletesResponseDto,
+  invitationResendableAt,
   isValidInvitationEmail,
 } from '@openathlete/shared';
 
@@ -35,6 +39,12 @@ import {
   InvitationConflictException,
   invitationRefusalCode,
 } from './athlete-invitation.errors';
+import {
+  athleteJoinedEmail,
+  athleteWaitingEmail,
+  holdForCoach,
+  settleWaiting,
+} from './coach-waiting';
 
 /**
  * Invitations the athlete can still answer. One sent before the account
@@ -335,28 +345,66 @@ export class AthleteInvitationService {
       throw new NotFoundException('Athlete not found');
     }
 
-    // Passes, starts the coach's trial at the free limit, or refuses
-    await this.featureAccessService.assertCanAddAthlete(
+    // A coach without room left keeps the athlete's answer for later
+    const room = await this.featureAccessService.hasRoomForAthlete(
       invitation.userId,
       athlete.athleteId,
     );
 
     // Spend the invitation and link the coach together: of two sign-ups
     // racing with one link, only the first gets in
-    await this.prisma.$transaction(async (tx) => {
+    const tell = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.athleteInvitation.deleteMany({
         where: { athleteInvitationId: invitation.athleteInvitationId, token },
       });
       if (claimed.count !== 1) {
         throw new BadRequestException('Invalid or expired invitation token');
       }
+      if (!room) return holdForCoach(tx, invitation.userId, athleteUserId);
       await linkCoachAndAthlete(
         tx,
         { athleteId: athlete.athleteId, userId: invitation.userId },
         'INVITED_BY_COACH',
       );
+      await settleWaiting(tx, invitation.userId, athleteUserId);
+      return false;
     });
-    await this.reportLinked(invitation.userId, athlete.athleteId);
+    await this.linkedOrWaiting(room, tell, invitation.userId, athlete);
+    return { waiting: !room };
+  }
+
+  /** After an athlete's answer: the link is made, or the coach is told */
+  private async linkedOrWaiting(
+    room: boolean,
+    /** Whether the coach is yet to be told that this athlete waits */
+    tell: boolean,
+    coachUserId: number,
+    athlete: { athleteId: number; userId: number },
+  ) {
+    if (room) {
+      await this.reportLinked(coachUserId, athlete.athleteId);
+      const joined = await athleteJoinedEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coachUserId,
+        athlete.athleteId,
+      );
+      if (joined) this.eventEmitter.emit(SendEmailEvent.SLUG, joined);
+      return;
+    }
+    if (!tell) return;
+    this.eventEmitter.emit(
+      SendEmailEvent.SLUG,
+      await athleteWaitingEmail(
+        this.prisma,
+        this.configService.get('APP_URL'),
+        coachUserId,
+        athlete.userId,
+      ),
+    );
+    await this.analytics?.capture(coachUserId, 'athlete_waiting_for_room', {
+      invited_by: 'coach',
+    });
   }
 
   async acceptInvitation(athleteUserId: number, invitationId: number) {
@@ -386,14 +434,14 @@ export class AthleteInvitationService {
       throw new BadRequestException('This invitation is no longer pending');
     }
 
-    // Passes, starts the coach's trial at the free limit, or refuses
-    await this.featureAccessService.assertCanAddAthlete(
+    // A coach without room left keeps the athlete's answer for later
+    const room = await this.featureAccessService.hasRoomForAthlete(
       invitation.userId,
       athlete.athleteId,
     );
 
     // Accept and link together: a double click links the coach once
-    await this.prisma.$transaction(async (tx) => {
+    const tell = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.athleteInvitation.updateMany({
         where: {
           athleteInvitationId: invitation.athleteInvitationId,
@@ -404,13 +452,17 @@ export class AthleteInvitationService {
       if (claimed.count !== 1) {
         throw new BadRequestException('This invitation is no longer pending');
       }
+      if (!room) return holdForCoach(tx, invitation.userId, athleteUserId);
       await linkCoachAndAthlete(
         tx,
         { athleteId: athlete.athleteId, userId: invitation.userId },
         'INVITED_BY_COACH',
       );
+      await settleWaiting(tx, invitation.userId, athleteUserId);
+      return false;
     });
-    await this.reportLinked(invitation.userId, athlete.athleteId);
+    await this.linkedOrWaiting(room, tell, invitation.userId, athlete);
+    return { waiting: !room };
   }
 
   async rejectInvitation(athleteUserId: number, invitationId: number) {
@@ -512,5 +564,74 @@ export class AthleteInvitationService {
     await this.prisma.athleteInvitation.delete({
       where: { athleteInvitationId: invitationId },
     });
+  }
+
+  /**
+   * Sends an open invitation's email again when the coach asks, a few days
+   * after its last email at the earliest. It counts as one of the automatic
+   * reminders and gives the link its seven days again.
+   */
+  async resendInvitation(
+    coachUserId: number,
+    invitationId: number,
+    now = new Date(),
+  ) {
+    const invitation = await this.prisma.athleteInvitation.findUnique({
+      where: { athleteInvitationId: invitationId },
+      include: {
+        user: { select: { firstName: true, lastName: true, language: true } },
+      },
+    });
+    if (!invitation || invitation.userId !== coachUserId) {
+      throw new NotFoundException('Invitation not found');
+    }
+    // Answered, or the invitee asked for no more emails about it
+    if (!isOpen(invitation.status) || invitation.remindersStoppedAt) {
+      throw new BadRequestException('This invitation cannot be sent again');
+    }
+    const tooSoon = () =>
+      new HttpException(
+        { message: 'Sent recently', code: INVITATION_RESENT_RECENTLY },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    if (invitationResendableAt(invitation) > now) throw tooSoon();
+    // The claim settles a double click: one of the two finds the date moved
+    const claimed = await this.prisma.athleteInvitation.updateMany({
+      where: {
+        athleteInvitationId: invitationId,
+        remindedAt: invitation.remindedAt,
+        OR: OPEN_STATUSES,
+      },
+      data: {
+        remindedAt: now,
+        reminderCount: Math.min(invitation.reminderCount + 1, 2),
+      },
+    });
+    if (claimed.count !== 1) throw tooSoon();
+
+    const appUrl = this.configService.get('APP_URL');
+    const coachName = `${invitation.user.firstName} ${invitation.user.lastName}`;
+    this.eventEmitter.emit(
+      SendEmailEvent.SLUG,
+      invitation.token
+        ? new SendEmailEvent({
+            type: 'athlete-invitation',
+            to: invitation.email,
+            params: {
+              coachName,
+              url: `${appUrl}/auth/create-account?invitation=${invitation.token}`,
+            },
+            language: invitation.user.language,
+          })
+        : new SendEmailEvent({
+            type: 'athlete-invitation-existing',
+            to: invitation.email,
+            params: {
+              coachName,
+              url: `${appUrl}/dashboard/settings?tab=invitations`,
+            },
+          }),
+    );
+    return { remindedAt: now.toISOString() };
   }
 }
