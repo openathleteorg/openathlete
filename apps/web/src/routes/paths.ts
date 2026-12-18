@@ -128,6 +128,10 @@ export const getPath = (parts: string[]): string => {
   return typeof path === 'string' ? path : path.root;
 };
 
+/** The list of the user's clubs, in the settings */
+export const clubsPath = (): string =>
+  `${getPath(['dashboard', 'settings'])}?tab=clubs`;
+
 /** A club's page, in the settings */
 export const clubPath = (clubId: number): string =>
   `${getPath(['dashboard', 'settings'])}?tab=clubs&club=${clubId}`;

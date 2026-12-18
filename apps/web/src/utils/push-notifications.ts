@@ -1,4 +1,5 @@
 import { UserAPI } from '@/api/user/user.api';
+import { clubPath, clubsPath } from '@/routes/paths';
 import { PushNotifications } from '@capacitor/push-notifications';
 
 import { PUSH_TOKEN_PATTERN } from '@openathlete/shared';
@@ -178,6 +179,11 @@ export function pushTapPath(
   }
   // The Sunday review waits at the top of the athlete's home
   if (data?.type === 'weekly_review') return '/dashboard/today';
+  if (data?.type === 'club_session_skipped') {
+    // Without a club, the skips span several of the coach's clubs
+    const clubId = Number(data.clubId);
+    return Number.isInteger(clubId) ? clubPath(clubId) : clubsPath();
+  }
   return null;
 }
 
