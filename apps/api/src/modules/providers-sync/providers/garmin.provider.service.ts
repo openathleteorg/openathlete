@@ -838,15 +838,18 @@ export class GarminProviderService
     await this.requestBackfill('activities', accessToken, start, end);
     if (account.importMetricsEnabled) {
       // The month of nights and their heart rate, through the usual pings.
-      // A refusal there never holds back the activities
+      // A refusal there never holds back the activities; a rate limit puts
+      // the job back, and the requests already accepted then answer 409
       for (const summaryType of HEALTH_BACKFILL_TYPES) {
         await this.requestBackfill(summaryType, accessToken, start, end).catch(
-          (error: unknown) =>
+          (error: unknown) => {
+            if (error instanceof ProviderRateLimitError) throw error;
             this.logger.warn(
               `Garmin ${summaryType} backfill for account ${account.providerAccountId} failed: ${
                 error instanceof Error ? error.message : String(error)
               }`,
-            ),
+            );
+          },
         );
       }
     }
