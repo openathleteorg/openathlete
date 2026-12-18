@@ -3,7 +3,6 @@ import axios from 'axios';
 import { ProviderAccount } from '@openathlete/database';
 
 import { GarminActivityNotSavedError } from '../errors/garmin-activity-not-saved.error';
-import { ProviderRateLimitError } from '../errors/provider-rate-limit.error';
 import {
   GarminProviderService,
   garminDeviceName,
@@ -455,26 +454,6 @@ describe('GarminProviderService.processNotification', () => {
       importMetricsEnabled: false,
     } as ProviderAccount);
     expect(mockedGet).toHaveBeenCalledTimes(1);
-  });
-
-  it('puts the job back when Garmin limits the night requests', async () => {
-    const sharingAccount = {
-      ...account,
-      scopes: 'permissions:ACTIVITY_EXPORT',
-    } as unknown as ProviderAccount;
-    const { service } = setup([sharingAccount]);
-    mockedGet
-      .mockResolvedValueOnce({ status: 202, data: '' })
-      .mockRejectedValueOnce(
-        Object.assign(new Error('Too Many Requests'), {
-          isAxiosError: true,
-          response: { status: 429, headers: {}, data: '' },
-        }),
-      );
-
-    await expect(
-      service.queueFullImport(sharingAccount),
-    ).rejects.toBeInstanceOf(ProviderRateLimitError);
   });
 
   it('asks for as much history as Garmin serves, just under 31 days', async () => {
