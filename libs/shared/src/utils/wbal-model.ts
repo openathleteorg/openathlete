@@ -17,6 +17,11 @@
  * (Welburn, PhD — littérature W'bal).
  */
 
+import { criticalFit } from './critical-model';
+import type { BestRecordDto } from '../types/dtos/core/records.dto';
+import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
+import { SPORT_TYPE } from '../types/misc/core/sport-type.enum';
+
 /** Courbe W'bal (joules par échantillon). */
 export type WbalStream = number[];
 
@@ -74,4 +79,60 @@ export function wbalTimeToEmpty(wbal: number, power: number, cp: number): number
   const surplus = power - cp;
   if (surplus <= 0) return Number.POSITIVE_INFINITY;
   return Math.max(0, wbal) / surplus;
+}
+
+/** Paramètres estimés pour le W'bal : puissance critique, réserve W' et confiance. */
+export interface WbalParameters {
+  /** Puissance critique CP (W) — asymptote de l'hyperbole puissance-durée. */
+  cp: number;
+  /** Réserve W' (J) — capacité anaérobie au-dessus de CP. */
+  wPrime: number;
+  /** Marge de confiance 95 % sur CP (W) : plus large = efforts moins nombreux/concordants. */
+  margin: number;
+  /** Nombre d'efforts soutenus utilisés pour le fit. */
+  efforts: number;
+}
+
+/**
+ * Fenêtre soutenue pour l'estimation de W' : 5–20 min.
+ *
+ * Sous 5 min, les efforts sont pollués par le Pmax (anaérobie) → W' sous-estimée.
+ * Au-delà de 20 min, la régression travail-temps sur-pondère les longues durées
+ * → W' faussée. Validé le 2026-12-18 : cette fenêtre → W' ≈ 22,5 kJ, cohérent avec
+ * le mb_wbal prouvé (20,9 kJ) et le MORTON_3P ICU (22,2 kJ), vs 16 kJ pour un fit 2–20 min.
+ */
+const SUSTAINED_MIN_SECONDS = 300;
+const SUSTAINED_MAX_SECONDS = 1200;
+
+/**
+ * Estime CP et W' pour le W'bal depuis les meilleurs efforts sur la fenêtre
+ * soutenue (5–20 min).
+ *
+ * L'appelant doit passer les records **combinés** outdoor + indoor/virtuel
+ * (CYCLING + VIRTUAL_RIDE, meilleur par durée) — une seule source sous-estimerait
+ * les bests soutenus (l'outdoor seul casse le CP). La marge 95 % indique la
+ * confiance dans l'estimation.
+ *
+ * Renvoie `null` s'il y a moins de 3 efforts dans la fenêtre (pas de quoi faire
+ * un fit fiable) — auquel cas, retomber sur l'override manuel.
+ */
+export function estimateWbalParameters(
+  records: BestRecordDto[],
+  sport: SPORT_TYPE,
+): WbalParameters | null {
+  const sustained = records.filter(
+    (r) =>
+      r.type === RECORD_TYPE.POWER &&
+      r.duration !== null &&
+      r.duration >= SUSTAINED_MIN_SECONDS &&
+      r.duration <= SUSTAINED_MAX_SECONDS,
+  );
+  const fit = criticalFit(sustained, sport);
+  if (fit === null || fit.kind !== 'power') return null;
+  return {
+    cp: fit.critical,
+    wPrime: fit.reserve,
+    margin: fit.margin,
+    efforts: fit.efforts.length,
+  };
 }
