@@ -56,9 +56,9 @@ describe('weather settings card', () => {
       (node) => node.textContent === text,
     );
   const suggestion = (name: string) =>
-    [...element.querySelectorAll<HTMLButtonElement>('[data-weather-place]')].find(
-      (node) => node.textContent?.startsWith(name),
-    );
+    [
+      ...element.querySelectorAll<HTMLButtonElement>('[data-weather-place]'),
+    ].find((node) => node.textContent?.startsWith(name));
   const type = async (value: string) => {
     await act(async () => {
       Object.getOwnPropertyDescriptor(
