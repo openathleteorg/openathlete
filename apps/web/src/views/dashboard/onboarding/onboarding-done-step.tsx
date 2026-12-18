@@ -1,11 +1,16 @@
 import { useStatisticsVolumeQuery } from '@/api/statistics';
+import { useCurrentSubscription } from '@/api/subscription';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { getPath } from '@/routes/paths';
+import { purchaseChannel } from '@/utils/capacitor';
+import { coachPlansPath } from '@/utils/coach-plans';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+
+import { COACH_TRIAL_DAYS, FREE_PLAN_MAX_ATHLETES } from '@openathlete/shared';
 
 import { lastWeeksRange } from './onboarding-flow';
 import { StepHeader } from './onboarding-steps';
@@ -108,10 +113,47 @@ function NextStep({ to, label }: { to: string; label: string }) {
   );
 }
 
+/**
+ * To a coach whose team is larger than the free plan: where the limit is
+ * and how Coach starts, before an athlete meets it. Nothing where no Coach
+ * plan is sold, nor once the days without a charge are spent.
+ */
+function CoachPlanNote() {
+  const { data: subscription } = useCurrentSubscription();
+  const coaching = subscription?.coaching;
+  if (
+    purchaseChannel() !== 'stripe' ||
+    !coaching?.plansAvailable ||
+    coaching.trial.status !== 'available' ||
+    subscription?.maxAthletes !== FREE_PLAN_MAX_ATHLETES
+  ) {
+    return null;
+  }
+  return (
+    <p
+      className="text-muted-foreground text-sm text-pretty"
+      data-onboarding-coach-plan
+    >
+      {m.onboarding_done_coach_plan({
+        free: FREE_PLAN_MAX_ATHLETES,
+        days: COACH_TRIAL_DAYS,
+      })}{' '}
+      <Link
+        to={coachPlansPath('onboarding_done')}
+        className="text-primary font-medium underline-offset-2 hover:underline"
+      >
+        {m.coach_trial_see_plans()}
+      </Link>
+    </p>
+  );
+}
+
 export function DoneStep({
   athlete,
   coach,
   coached,
+  invited,
+  team,
   athleteId,
   hasDevice,
   importing,
@@ -120,6 +162,10 @@ export function DoneStep({
 }: {
   athlete: boolean;
   coach: boolean;
+  /** The coach sent invitations a step ago: the next ones come second */
+  invited: boolean;
+  /** The coach said they follow more athletes than the free plan holds */
+  team: boolean;
   /** Has a coach, who plans: the first thing to see is their sessions */
   coached: boolean;
   athleteId: number | undefined;
@@ -137,6 +183,17 @@ export function DoneStep({
         timeZone: 'UTC',
       }).format(new Date(`${race.date}T12:00:00Z`))
     : null;
+
+  const inviteStep = {
+    to: `${getPath(['dashboard', 'coach'])}?open=invite`,
+    label: invited
+      ? m.onboarding_done_todo_more_athletes()
+      : m.coach_start_invite_title(),
+  };
+  const demoStep = {
+    to: getPath(['dashboard', 'coach']),
+    label: m.onboarding_done_todo_athletes(),
+  };
 
   return (
     <>
@@ -197,19 +254,12 @@ export function DoneStep({
             />
           </>
         )}
-        {coach && (
-          <>
-            <NextStep
-              to={`${getPath(['dashboard', 'coach'])}?open=invite`}
-              label={m.coach_start_invite_title()}
-            />
-            <NextStep
-              to={getPath(['dashboard', 'coach'])}
-              label={m.onboarding_done_todo_athletes()}
-            />
-          </>
-        )}
+        {coach &&
+          (invited ? [demoStep, inviteStep] : [inviteStep, demoStep]).map(
+            (step) => <NextStep key={step.to} {...step} />,
+          )}
       </div>
+      {coach && team && <CoachPlanNote />}
     </>
   );
 }

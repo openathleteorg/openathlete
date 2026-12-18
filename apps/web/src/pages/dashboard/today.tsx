@@ -20,6 +20,8 @@ import {
   formatCompactDuration,
   formatCompactKilometers,
 } from '@/components/calendar/utils/week-summary';
+import { CoachAwaitsWatch } from '@/components/dashboard/coach-awaits-watch';
+import { useCoachAwaitingWatch } from '@/components/dashboard/use-coach-awaiting-watch';
 import { GarminAttribution } from '@/components/garmin-attribution/garmin-attribution';
 import { garminActivityLabel } from '@/components/garmin-attribution/garmin-source';
 import { InviteCard } from '@/components/invite/invite-card';
@@ -175,6 +177,7 @@ const List = ({ children }: { children: React.ReactNode }) => (
 function TodayScreen() {
   const world = useWorldEntry();
   const { data: me } = useGetMeQuery();
+  const awaiting = useCoachAwaitingWatch();
   const { data: athlete } = useGetMyAthleteQuery();
   const athleteId = athlete?.athleteId;
   const { now, start, end, monday } = useMemo(() => {
@@ -293,7 +296,12 @@ function TodayScreen() {
       <SupportCampaignBanner />
       <SupporterValueCard />
       <PendingQuestionnaires />
-      <WeeklyReviewCard />
+      {awaiting.coach ? (
+        <CoachAwaitsWatch coach={awaiting.coach} onDismiss={awaiting.dismiss} />
+      ) : (
+        // Nothing to review before a first activity comes in
+        <WeeklyReviewCard />
+      )}
       <YearReviewButton variant="card" />
 
       <Section title={m.today_session()}>

@@ -92,6 +92,7 @@ import {
   NotebookPen,
   Ruler,
   TableProperties,
+  UserPlus,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -484,6 +485,7 @@ export function CoachDashboardView() {
   const compareFeature = useFeature(Feature.COACH_COMPARE);
   const readinessTool = useFeature(Feature.COACH_READINESS);
   const customTool = useFeature(Feature.CUSTOM_METRICS);
+  const thresholdsFeature = useFeature(Feature.COACH_THRESHOLDS);
   const bulkFeature = useFeature(Feature.COACH_BULK_MEASURES);
   const reportFeature = useFeature(Feature.COACH_READINESS);
   const paywall = useFeaturePaywall();
@@ -561,6 +563,8 @@ export function CoachDashboardView() {
   const compareTool = quiet(compareFeature);
   const bulkTool = quiet(bulkFeature);
   const reportTool = quiet(reportFeature);
+  const thresholdsTool = quiet(thresholdsFeature);
+  const measuresTool = quiet(customTool);
   const badges = useSupporterBadges(
     allRows.flatMap((row) => (row.userId ? [row.userId] : [])),
   );
@@ -629,6 +633,14 @@ export function CoachDashboardView() {
           <CoachRosterLine />
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* One click away once the start cards left: most coaches stop
+              at their first athlete */}
+          {!startCards && (
+            <Button onClick={startDialogs.openInvite} data-coach-invite>
+              <UserPlus className="h-4 w-4" />
+              {m.coach_start_invite_action()}
+            </Button>
+          )}
           {groupOptions.length > 0 && (
             <Select value={groupFilter} onValueChange={setGroupFilter}>
               <SelectTrigger
@@ -701,15 +713,22 @@ export function CoachDashboardView() {
               </PopoverContent>
             </Popover>
           )}
-          <Button
-            variant="outline"
-            onClick={() => setEditingThresholds(true)}
-            data-coach-thresholds
-          >
-            <Bell className="h-4 w-4" />
-            {m.coach_thresholds_button()}
-          </Button>
-          {!customTool.hidden && (
+          {/* What is set keeps running and shows inside; adding is a coach
+              tool, and the lock says so before the click */}
+          {!thresholdsTool.hidden && (
+            <Button
+              variant="outline"
+              onClick={() => setEditingThresholds(true)}
+              data-coach-thresholds
+            >
+              <Bell className="h-4 w-4" />
+              {m.coach_thresholds_button()}
+              {thresholdsTool.locked && (
+                <ButtonLock feature={Feature.COACH_THRESHOLDS} />
+              )}
+            </Button>
+          )}
+          {!measuresTool.hidden && (
             <Button
               variant="outline"
               onClick={() => setEditingMeasures(true)}
@@ -717,6 +736,9 @@ export function CoachDashboardView() {
             >
               <Ruler className="h-4 w-4" />
               {m.custom_metrics_button()}
+              {measuresTool.locked && (
+                <ButtonLock feature={Feature.CUSTOM_METRICS} />
+              )}
             </Button>
           )}
           {bulkTool.locked ? (

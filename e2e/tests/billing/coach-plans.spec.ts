@@ -9,6 +9,7 @@ import {
   type TestUser,
   apiHeaders,
   createAthlete,
+  createNewUser,
   linkCoach,
 } from '../../support/api';
 import { setCoachTrial, setPlan } from '../../support/billing';
@@ -281,6 +282,34 @@ test('the dashboard counts the free athletes and says what Coach costs after its
   await counter
     .getByRole('link', { name: /Try Coach for 30 days, then €/ })
     .click();
+  await expect(page.locator('[data-coach-offer]')).toBeVisible();
+  expect(await current(request, coach)).toMatchObject({
+    maxAthletes: 5,
+    coaching: { trial: { status: 'available' } },
+  });
+});
+
+test('a coach who arrives with a team reads where the free plan ends, once the onboarding is done', async ({
+  page,
+  request,
+}) => {
+  const coach = await createNewUser(request);
+  await signIn(page, coach);
+  await withCoachPrices(page);
+  await page.goto('/dashboard/onboarding');
+  await page.getByRole('button', { name: /^Coach athletes/ }).click();
+  await page.getByRole('button', { name: '6 to 20' }).click();
+  await page.getByRole('button', { name: 'TrainingPeaks' }).click();
+  await page.getByRole('button', { name: /^Import it myself/ }).click();
+  await page.getByRole('button', { name: 'Later' }).click();
+  await page.getByRole('button', { name: 'Reddit' }).click();
+
+  const note = page.locator('[data-onboarding-coach-plan]');
+  await expect(note).toContainText(
+    'Coaching your first 5 athletes is free. Beyond that, the Coach plan asks for a card and charges nothing for 30 days.',
+  );
+  // Nothing starts at the click: it leads to the plans
+  await note.getByRole('link', { name: 'See the plans' }).click();
   await expect(page.locator('[data-coach-offer]')).toBeVisible();
   expect(await current(request, coach)).toMatchObject({
     maxAthletes: 5,

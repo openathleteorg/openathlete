@@ -134,6 +134,13 @@ test('a coach gets a join link to share during the onboarding', async ({
   );
   expect(await invitations.json()).toHaveLength(2);
 
+  // The invitations just left: the next ones come second, and an instance
+  // that sells nothing says nothing of a plan
+  await expect(
+    page.getByRole('link', { name: 'Invite more athletes' }),
+  ).toBeVisible();
+  await expect(page.locator('[data-onboarding-coach-plan]')).toHaveCount(0);
+
   // The coach space opens on a demo athlete, added on its own, beside the
   // ways to bring the real ones
   await page

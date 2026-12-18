@@ -32,6 +32,12 @@ test('a new coach starts from the cards and the checklist counts their invitatio
   const checklist = page.locator('[data-coach-checklist]');
   await expect(checklist.locator('[data-step]')).toHaveCount(4);
   await expect(checklist.locator('[data-done]')).toHaveCount(0);
+  // The cards invite: the header's own button waits for them to leave
+  await expect(page.locator('[data-coach-invite]')).toHaveCount(0);
+  // A watch belongs to an athlete: the step says why its button invites
+  await expect(checklist.locator('[data-step="workout"]')).toContainText(
+    'start by inviting one',
+  );
 
   // The invite card opens the join link and the addresses together
   await start.getByRole('button', { name: /^Invite my athletes/ }).click();
@@ -58,6 +64,11 @@ test('a new coach starts from the cards and the checklist counts their invitatio
   );
   // The choice is made: the cards leave, the checklist says what comes next
   await expect(start).toHaveCount(0);
+  // ...and the next athletes stay one click away, from the header
+  await page.locator('[data-coach-invite]').click();
+  await expect(dialog.locator('[data-coach-join-link]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-demo-athlete-add]')).toBeVisible();
   await expect(checklist.locator('[data-done]')).toHaveCount(0);
 

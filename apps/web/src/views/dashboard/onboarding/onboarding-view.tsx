@@ -765,6 +765,8 @@ export function OnboardingView() {
               athlete={isAthlete}
               coach={isCoach}
               coached={context.hasCoach}
+              invited={answers.athleteEmails.some(isEmail)}
+              team={hasTeam(answers)}
               athleteId={athlete?.athleteId}
               hasDevice={hasDevice}
               importing={!!importing}

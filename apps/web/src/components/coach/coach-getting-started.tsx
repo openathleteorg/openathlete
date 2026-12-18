@@ -190,7 +190,7 @@ export function CoachChecklist({
     {
       key: 'invites',
       done: gettingStartedStepDone(steps, 'invites'),
-      label: m.coach_checklist_invites({ total: GETTING_STARTED_INVITES }),
+      label: m.coach_checklist_invites(),
       hint: m.coach_checklist_invites_count({
         count: invited,
         total: GETTING_STARTED_INVITES,
@@ -202,7 +202,11 @@ export function CoachChecklist({
       key: 'workout',
       done: gettingStartedStepDone(steps, 'workout'),
       label: m.coach_checklist_workout(),
-      hint: m.coach_checklist_workout_hint(),
+      // Why this step's button invites: it says so
+      hint:
+        'to' in real
+          ? m.coach_checklist_workout_hint()
+          : m.coach_checklist_workout_invite_hint(),
       action:
         'to' in real
           ? m.coach_checklist_plan_action()
