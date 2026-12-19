@@ -1,0 +1,196 @@
+import { BadRequestException } from '@nestjs/common';
+
+import {
+  DELETED_ATHLETE_ID,
+  accountFixtureSql,
+} from 'src/modules/auth/services/account-deletion.fixture';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import {
+  ensurePrimaryEquipmentPivot,
+  setActivityEquipment,
+} from './equipment-assignment';
+
+const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
+if (!databaseUrl)
+  throw new Error(
+    'INTEGRATION_DATABASE_URL must point to a disposable test database',
+  );
+
+describe('equipment assignment helpers (PostgreSQL)', () => {
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    prisma = new PrismaService({ datasourceUrl: databaseUrl });
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    const tables = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`;
+    await prisma.$executeRawUnsafe(
+      `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
+    );
+    for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
+  });
+
+  const equipment = (name: string, type: 'BIKE' | 'CHAIN' | 'CASSETTE') =>
+    prisma.equipment.create({
+      data: {
+        name,
+        type,
+        isDefault: false,
+        sports: ['CYCLING'],
+        athleteId: DELETED_ATHLETE_ID,
+      },
+    });
+
+  const cyclingActivity = (equipmentId?: number) =>
+    prisma.event.create({
+      data: {
+        name: 'Ride',
+        type: 'ACTIVITY',
+        startDate: new Date('2026-03-01T07:00:00Z'),
+        endDate: new Date('2026-03-01T08:00:00Z'),
+        athleteId: DELETED_ATHLETE_ID,
+        activity: {
+          create: {
+            sport: 'CYCLING',
+            distance: 40000,
+            elevationGain: 500,
+            movingTime: 5400,
+            averageSpeed: 7.4,
+            maxSpeed: 12,
+            externalId: `ext-ride-${equipmentId ?? 'none'}`,
+            equipmentId,
+          },
+        },
+      },
+      include: { activity: true },
+    });
+
+  const carried = async (eventActivityId: number) =>
+    (
+      await prisma.eventActivityEquipment.findMany({
+        where: { eventActivityId },
+        select: { equipmentId: true },
+        orderBy: { equipmentId: 'asc' },
+      })
+    ).map((r) => r.equipmentId);
+
+  const columnOf = async (eventActivityId: number) =>
+    (
+      await prisma.eventActivity.findUniqueOrThrow({
+        where: { eventActivityId },
+      })
+    ).equipmentId;
+
+  it('swapping the primary keeps the other pieces attached (#266 point 1)', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const chain = await equipment('Chain', 'CHAIN');
+    const cassette = await equipment('Cassette', 'CASSETTE');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+    await prisma.eventActivityEquipment.createMany({
+      data: [
+        { eventActivityId: eaId, equipmentId: bike.equipmentId },
+        { eventActivityId: eaId, equipmentId: chain.equipmentId },
+      ],
+    });
+
+    // The web form edits the single slot: swap the primary to the cassette
+    await ensurePrimaryEquipmentPivot(
+      prisma,
+      DELETED_ATHLETE_ID,
+      eaId,
+      cassette.equipmentId,
+    );
+
+    expect(await carried(eaId)).toEqual(
+      [bike.equipmentId, chain.equipmentId, cassette.equipmentId].sort(
+        (a, b) => a - b,
+      ),
+    );
+  });
+
+  it('clearing the primary detaches nothing', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const chain = await equipment('Chain', 'CHAIN');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+    await prisma.eventActivityEquipment.createMany({
+      data: [
+        { eventActivityId: eaId, equipmentId: bike.equipmentId },
+        { eventActivityId: eaId, equipmentId: chain.equipmentId },
+      ],
+    });
+
+    await ensurePrimaryEquipmentPivot(prisma, DELETED_ATHLETE_ID, eaId, null);
+
+    expect(await carried(eaId)).toHaveLength(2);
+  });
+
+  it('rejects equipment that does not belong to the athlete', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+
+    await expect(
+      ensurePrimaryEquipmentPivot(prisma, 9999, eaId, bike.equipmentId),
+    ).rejects.toThrow(BadRequestException);
+    expect(await carried(eaId)).toEqual([]);
+  });
+
+  it('setActivityEquipment replaces the whole set and syncs the primary', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const chain = await equipment('Chain', 'CHAIN');
+    const cassette = await equipment('Cassette', 'CASSETTE');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+    await prisma.eventActivityEquipment.createMany({
+      data: [
+        { eventActivityId: eaId, equipmentId: bike.equipmentId },
+        { eventActivityId: eaId, equipmentId: chain.equipmentId },
+      ],
+    });
+
+    await setActivityEquipment(prisma, DELETED_ATHLETE_ID, eaId, [
+      cassette.equipmentId,
+    ]);
+
+    expect(await carried(eaId)).toEqual([cassette.equipmentId]);
+    expect(await columnOf(eaId)).toBe(cassette.equipmentId);
+  });
+
+  it('setActivityEquipment([]) detaches everything', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+    await prisma.eventActivityEquipment.create({
+      data: { eventActivityId: eaId, equipmentId: bike.equipmentId },
+    });
+
+    await setActivityEquipment(prisma, DELETED_ATHLETE_ID, eaId, []);
+
+    expect(await carried(eaId)).toEqual([]);
+    expect(await columnOf(eaId)).toBeNull();
+  });
+
+  it('deduplicates requested ids (#266 point 9)', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+
+    await setActivityEquipment(prisma, DELETED_ATHLETE_ID, eaId, [
+      bike.equipmentId,
+      bike.equipmentId,
+    ]);
+
+    expect(await carried(eaId)).toEqual([bike.equipmentId]);
+  });
+});
