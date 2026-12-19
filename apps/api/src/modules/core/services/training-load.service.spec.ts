@@ -721,6 +721,7 @@ describe('TrainingLoadService POWER_TSS', () => {
     };
     const wattsEvent = {
       eventId: 50,
+      eventActivityId: 101,
       startDate: new Date('2026-12-01T08:00:00Z'),
       sport: 'CYCLING',
     };
@@ -758,9 +759,11 @@ describe('TrainingLoadService POWER_TSS', () => {
         skipped: 1,
         deleted: 1,
       });
+      // The entry's activity_id is the event_activity FK (101), not the
+      // event_id (50) — deleting by the wrong one would miss the entry.
       expect(prisma.trainingLoadEntry.deleteMany).toHaveBeenCalledWith({
         where: {
-          activityId: 50,
+          activityId: 101,
           calculation: { athleteId: 12, type: 'POWER_TSS' },
         },
       });
