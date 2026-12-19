@@ -129,7 +129,7 @@ export const registerEquipmentWriteTools: ToolRegistrar = (
     {
       title: 'Add gear',
       description:
-        "Adds a pair of shoes or a bike to your own gear; a coach cannot add gear to an athlete's. As the default for its sports, it is attached to their new activities automatically and replaces the previous default of those sports.",
+        "Adds a pair of shoes, a bike, a chain or a cassette to your own gear; a coach cannot add gear to an athlete's. As the default for its type and sports, it is attached to their new activities automatically and replaces the previous default of that type for those sports.",
       inputSchema: {
         name: z.string().min(1).max(100).describe('E.g. "Pegasus 41"'),
         type: z.nativeEnum(EQUIPMENT_TYPE),
@@ -163,7 +163,7 @@ export const registerEquipmentWriteTools: ToolRegistrar = (
     {
       title: 'Change gear',
       description:
-        'Renames a piece of your own gear, changes its sports, makes it the default for its sports (which replaces the previous default) or retires it. Retired gear keeps its activities and km but is never attached to new activities and stops being a default; retired: false, or making it the default, puts it back in use. Only the fields given change.',
+        'Renames a piece of your own gear, changes its sports, makes it the default for its type and sports (which replaces the previous default of that type) or retires it. Retired gear keeps its activities and km but is never attached to new activities and stops being a default; retired: false, or making it the default, puts it back in use. Only the fields given change.',
       inputSchema: {
         equipmentId: z
           .number()
