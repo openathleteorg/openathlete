@@ -268,6 +268,9 @@ model SleepNight {
   stages           Json?
   /// [[seconds since startAt, ms]], when the source gives values in the night
   hrv              Json?
+  /// What the source's daily summary knew of the night — stage totals, SpO2,
+  /// respiration, score — when it sends no stage timeline to draw
+  summary          Json?
   /// Computed on write from heartRate, for lists and trends
   hrMin            Int?              @map("hr_min")
   hrMinAt          DateTime?         @map("hr_min_at")

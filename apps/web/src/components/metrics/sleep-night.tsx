@@ -19,7 +19,7 @@ import {
 import type { SleepNightDto, SleepStage } from '@openathlete/shared';
 
 import { useMetricDateLabel } from './metric-utils';
-import { hourTicks, nightClock } from './sleep-night-utils';
+import { hourTicks, nightClock, summaryStageRows } from './sleep-night-utils';
 
 const STAGES: { stage: SleepStage; color: string; label: () => string }[] = [
   { stage: 'DEEP', color: 'var(--chart-3)', label: m.sleep_stage_deep },
@@ -36,6 +36,93 @@ function duration(seconds: number) {
 
 const round = (value: number | null) =>
   value === null ? '-' : String(Math.round(value));
+
+/** "96 (80–100)" — an average with its recorded range, or just what exists.
+ *  A range where both ends equal the average adds nothing and stays hidden. */
+function range(avg: number | null, min: number | null, max: number | null) {
+  if (avg === null && min === null && max === null) return null;
+  const span =
+    min !== null && max !== null && (min !== avg || max !== avg)
+      ? ` (${min}–${max})`
+      : '';
+  return avg !== null ? `${avg}${span}` : `${min}–${max}`;
+}
+
+/** What the device's summary knew of the night — stage totals with their
+ *  shares, SpO2, respiration, score — under the curve when the source sends
+ *  no stage timeline to draw. Null fields stay hidden: a missing measurement
+ *  is never a zero. */
+function NightSummary({ night }: { night: SleepNightDto }) {
+  const summary = night.summary;
+  if (!summary) return null;
+
+  const rows = summaryStageRows(summary);
+  const spo2 = range(summary.spo2Avg, summary.spo2Min, summary.spo2Max);
+  const respiration = range(
+    summary.respirationAvg,
+    summary.respirationMin,
+    summary.respirationMax,
+  );
+  if (!rows.length && !spo2 && !respiration && summary.score === null)
+    return null;
+
+  return (
+    <div className="rounded-lg border bg-card px-4 py-3">
+      <p className="text-sm font-medium">{m.sleep_night_summary_title()}</p>
+      <dl className="mt-2 grid gap-x-8 gap-y-1 text-sm sm:grid-cols-2">
+        {rows.map((row) => (
+          <div
+            key={row.stage}
+            className="flex items-baseline justify-between gap-3"
+          >
+            <dt className="text-muted-foreground">
+              {stageStyle[row.stage].label()}
+            </dt>
+            <dd className="tabular-nums">
+              {duration(row.seconds)}
+              {row.percentage !== null && (
+                <span className="text-muted-foreground">
+                  {' · '}
+                  {Math.round(row.percentage)}%
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+        {spo2 !== null && (
+          <div key="spo2" className="flex items-baseline justify-between gap-3">
+            <dt className="text-muted-foreground">
+              {m.sleep_night_summary_spo2()}
+            </dt>
+            <dd className="tabular-nums">{spo2} %</dd>
+          </div>
+        )}
+        {respiration !== null && (
+          <div
+            key="respiration"
+            className="flex items-baseline justify-between gap-3"
+          >
+            <dt className="text-muted-foreground">
+              {m.sleep_night_summary_respiration()}
+            </dt>
+            <dd className="tabular-nums">{respiration} rpm</dd>
+          </div>
+        )}
+        {summary.score !== null && (
+          <div
+            key="score"
+            className="flex items-baseline justify-between gap-3"
+          >
+            <dt className="text-muted-foreground">
+              {m.sleep_night_summary_score()}
+            </dt>
+            <dd className="tabular-nums">{summary.score}</dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
 
 function NightChart({ night }: { night: SleepNightDto }) {
   const dateLabel = useMetricDateLabel();
@@ -288,6 +375,8 @@ export function SleepNight({ athleteId }: P) {
           ))}
         </ul>
       )}
+
+      <NightSummary night={night} />
     </div>
   );
 }
