@@ -27,6 +27,9 @@ function activity(
     weightedAverageWatts: null,
     maxWatts: null,
     averageCadence: null,
+    caloriesConsumed: null,
+    sweatLostMl: null,
+    fluidsIngestedMl: null,
     equipmentId: null,
     ...overrides,
   };
