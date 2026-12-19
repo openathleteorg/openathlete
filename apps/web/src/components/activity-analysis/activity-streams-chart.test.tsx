@@ -213,7 +213,11 @@ describe('ActivityStreamsChart', () => {
       expect(container.querySelector('[data-track="altitude"]')).toBeNull(),
     );
     expect(updateAccount).toHaveBeenCalledWith({
-      hiddenActivityTracks: { RUNNING: ['temperature', 'altitude'] },
+      // Stride length starts hidden: it is what vertical ratio is read
+      // against, not a line of its own (see useHiddenTracks)
+      hiddenActivityTracks: {
+        RUNNING: ['temperature', 'stepLength', 'altitude'],
+      },
     });
   });
 
