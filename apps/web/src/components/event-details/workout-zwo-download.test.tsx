@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   pending: false,
   query: vi.fn(),
   download: vi.fn(),
+  shareFile: vi.fn(),
+  toastError: vi.fn(),
   zones: [] as unknown[],
   zoneQuery: vi.fn(),
   zonesPending: false,
@@ -31,6 +33,8 @@ vi.mock('@/api/metric', () => ({
 }));
 vi.mock('@/utils/capacitor', () => ({ isCapacitor: () => state.native }));
 vi.mock('@/utils/csv', () => ({ downloadFile: state.download }));
+vi.mock('@/utils/share-file', () => ({ shareFile: state.shareFile }));
+vi.mock('sonner', () => ({ toast: { error: state.toastError } }));
 vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_, key) => () => String(key) }),
 }));
@@ -85,6 +89,7 @@ describe('ZWO session download', () => {
     state.zones = [];
     state.zonesPending = false;
     vi.clearAllMocks();
+    state.shareFile.mockResolvedValue('shared');
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -201,13 +206,42 @@ describe('ZWO session download', () => {
     ).toBe(false);
     expect(state.zoneQuery).toHaveBeenLastCalledWith(9, { enabled: true });
   });
-  it('does not offer downloads or request metrics for native or non-cycling views', () => {
+  it('shares the same ZWO file in native apps and handles cancellation and retry', async () => {
     state.native = true;
     render();
-    expect(container.querySelector('button')).toBeNull();
-    expect(state.query).toHaveBeenLastCalledWith(9, { enabled: false });
-    state.native = false;
-    render({ ...event, sport: 'YOGA' } as Event);
-    expect(container.querySelector('button')).toBeNull();
+    click('[data-workout-zwo-open]');
+    const button = container.querySelector<HTMLButtonElement>(
+      '[data-workout-zwo-download]',
+    )!;
+    expect(button.textContent).toContain('share_file_format');
+    state.shareFile.mockResolvedValueOnce('cancelled');
+    await act(async () => button.click());
+    expect(state.shareFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: '2026-12-06-Recovery.zwo',
+        type: 'application/xml;charset=utf-8',
+        size: expect.any(Number),
+      }),
+      { title: '2026-12-06-Recovery.zwo' },
+    );
+    expect(state.query).toHaveBeenLastCalledWith(9, { enabled: true });
+    expect(state.download).not.toHaveBeenCalled();
+    expect(state.toastError).not.toHaveBeenCalled();
+    state.shareFile.mockRejectedValueOnce(new Error('Share failed'));
+    await act(async () => button.click());
+    expect(state.toastError).toHaveBeenCalledWith('file_export_failed');
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(state.shareFile).toHaveBeenCalledTimes(3);
   });
+
+  it.each([false, true])(
+    'does not offer downloads for non-cycling views (native: %s)',
+    (native) => {
+      state.native = native;
+      render({ ...event, sport: 'YOGA' } as Event);
+      expect(container.querySelector('button')).toBeNull();
+      expect(state.query).toHaveBeenLastCalledWith(9, { enabled: false });
+    },
+  );
 });

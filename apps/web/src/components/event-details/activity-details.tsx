@@ -68,7 +68,7 @@ export function ActivityDetails({ event }: P) {
                 </TabsTrigger>
               </TabsList>
             )}
-            <div className="ml-auto flex shrink-0 gap-2">
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
               <CompareActivityButton event={event} />
               <ActivityDownloadButtons event={event} />
             </div>
