@@ -4390,6 +4390,8 @@
   "apple_health_syncing": "Synchronizacja…",
   "apple_health_connected_help": "Nowe treningi i wartości są wysyłane przy każdym otwarciu aplikacji. Rozłączenie zatrzymuje wysyłanie z tego iPhone'a, a zaimportowane dane zostają. Aby wybrać, co OpenAthlete może odczytywać, otwórz Ustawienia > Zdrowie > Dostęp do danych i urządzenia.",
   "apple_health_name": "Zdrowie",
+  "share_file_format": "Udostępnij {format}",
+  "file_export_failed": "Nie udało się wyeksportować pliku. Spróbuj ponownie.",
   "workout_zwo_title": "Eksportuj trening kolarski",
   "workout_zwo_download": "Pobierz ZWO",
   "workout_zwo_ftp_notice": "Aplikacja docelowa używa własnego FTP. Sprawdź, czy odpowiada on kolarskiemu FTP zawodnika.",
