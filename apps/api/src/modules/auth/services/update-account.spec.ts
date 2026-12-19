@@ -47,6 +47,7 @@ describe('account update', () => {
         elevation: true,
         load: true,
         form: true,
+        acRatio: false,
       },
       wellness: true,
       view: 'month',

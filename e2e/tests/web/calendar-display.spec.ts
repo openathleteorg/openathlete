@@ -4,6 +4,7 @@ import { apiHeaders, createAthlete } from '../../support/api';
 import { signIn } from '../../support/browser';
 import { API_URL } from '../../support/env';
 import { trackPageProblems } from '../../support/page-health';
+import { importSession, waitForIntensity } from '../../support/training';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -84,5 +85,60 @@ test('sessions show their workout profile, and the display settings follow the a
   await expect(card).toBeVisible();
   await expect(card).not.toContainText('10 km');
   await expect(card.locator('[data-workout-profile]')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('the A:C ratio is off until chosen, then shows in the week, on each day and in the dashboard', async ({
+  page,
+  request,
+}) => {
+  const athlete = await createAthlete(request);
+  const headers = apiHeaders(undefined, athlete.accessToken);
+  const { athleteId } = (await (
+    await request.get(`${API_URL}/athlete/me`, { headers })
+  ).json()) as { athleteId: number };
+  // A run yesterday gives the week a fitness and a fatigue to divide
+  await importSession(request, athlete, {
+    sport: 'RUNNING',
+    daysAgo: 1,
+    minutes: 45,
+    speed: 3,
+    heartrate: () => 150,
+  });
+  await waitForIntensity(request, athlete, athleteId, 45);
+
+  await signIn(page, athlete);
+  const problems = trackPageProblems(page);
+  await page.goto('/dashboard/calendar?view=week');
+  const summary = page.locator('[data-week-summary]');
+  // The week is not over, so its row also says "projected" before the value
+  const weekRatio = /^A:C.*\d+\.\d{2}$/;
+  const dayRatio = /A:C \d+\.\d{2}/;
+  await expect(summary.locator('[data-week-form]')).toBeVisible();
+  // Off by default: the figure is contested, so each person turns it on
+  await expect(summary.locator('[data-week-ac-ratio]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Display' }).click();
+  await page
+    .locator('[data-calendar-display-settings]')
+    .getByLabel('A:C')
+    .click();
+  await expect(summary.locator('[data-week-ac-ratio]')).toHaveText(weekRatio);
+  await expect(
+    page.locator('[data-day-wellness]', { hasText: dayRatio }).first(),
+  ).toBeVisible();
+  // The dashboard header above the calendar carries it as a tile
+  await expect(
+    page.locator('[data-slot="metric-tile"]', { hasText: 'A:C' }),
+  ).toBeVisible();
+
+  await expect
+    .poll(async () => {
+      const me = await (
+        await request.get(`${API_URL}/user/me`, { headers })
+      ).json();
+      return me.calendarDisplay?.summary?.acRatio;
+    })
+    .toBe(true);
   expect(problems).toEqual([]);
 });
