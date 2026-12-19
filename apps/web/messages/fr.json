@@ -4631,5 +4631,17 @@
   "hr_setup_saved": "C'est noté. Votre charge se calcule : votre forme arrive dans une minute ou deux.",
   "hr_setup_failed": "Ces valeurs n'ont pas pu être enregistrées. Réessayez.",
   "today_form_missing_hr": "FC à renseigner",
-  "today_form_no_sessions": "Pas encore de charge calculée"
+  "today_form_no_sessions": "Pas encore de charge calculée",
+  "tile_explorer_title": "Tile Explorer",
+  "tile_explorer_description": "La carte découpée en carrés d'environ 1,6 km. Chaque carré où vous êtes passé compte une fois, quel que soit le sport. Les sorties virtuelles ne comptent pas.",
+  "tile_explorer_tiles": "Tuiles visitées",
+  "tile_explorer_square": "Plus grand carré",
+  "tile_explorer_square_help": "Le plus grand bloc de tuiles visitées sans trou.",
+  "tile_explorer_cluster": "Plus grand cluster",
+  "tile_explorer_cluster_help": "Tuiles reliées dont les quatre voisines sont aussi visitées.",
+  "tile_explorer_new": "Nouvelles sur la période",
+  "tile_explorer_legend_visited": "Visitées",
+  "tile_explorer_years": "Nouvelles tuiles par année",
+  "tile_explorer_pending": "Encore à lire : {count} enregistrements. Les chiffres vont augmenter.",
+  "tile_explorer_empty": "Aucun enregistrement avec position pour le moment."
 }

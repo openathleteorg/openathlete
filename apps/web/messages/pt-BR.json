@@ -4631,5 +4631,17 @@
   "hr_setup_saved": "Salvo. Sua carga está sendo calculada: sua forma aparece em um ou dois minutos.",
   "hr_setup_failed": "Não foi possível salvar estes valores. Tente de novo.",
   "today_form_missing_hr": "FC a informar",
-  "today_form_no_sessions": "Ainda sem carga calculada"
+  "today_form_no_sessions": "Ainda sem carga calculada",
+  "tile_explorer_title": "Tile Explorer",
+  "tile_explorer_description": "O mapa dividido em quadrados de cerca de 1,6 km. Cada quadrado em que você esteve conta uma vez, seja qual for o esporte. Atividades virtuais não contam.",
+  "tile_explorer_tiles": "Quadrados visitados",
+  "tile_explorer_square": "Maior quadrado",
+  "tile_explorer_square_help": "O maior bloco de quadrados visitados sem falhas.",
+  "tile_explorer_cluster": "Maior cluster",
+  "tile_explorer_cluster_help": "Quadrados conectados cujos quatro vizinhos também foram visitados.",
+  "tile_explorer_new": "Novos no período",
+  "tile_explorer_legend_visited": "Visitados",
+  "tile_explorer_years": "Novos quadrados por ano",
+  "tile_explorer_pending": "Ainda a ler: {count} gravações. Os números vão crescer.",
+  "tile_explorer_empty": "Ainda não há gravação com posição."
 }

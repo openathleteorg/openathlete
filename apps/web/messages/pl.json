@@ -4631,5 +4631,17 @@
   "hr_setup_saved": "Zapisano. Twoje obciążenie jest obliczane: forma pojawi się za minutę lub dwie.",
   "hr_setup_failed": "Nie udało się zapisać tych wartości. Spróbuj ponownie.",
   "today_form_missing_hr": "Uzupełnij tętno",
-  "today_form_no_sessions": "Brak obliczonego obciążenia"
+  "today_form_no_sessions": "Brak obliczonego obciążenia",
+  "tile_explorer_title": "Tile Explorer",
+  "tile_explorer_description": "Mapa podzielona na kwadraty o boku około 1,6 km. Każdy kwadrat, w którym byłeś, liczy się raz, niezależnie od sportu. Aktywności wirtualne się nie liczą.",
+  "tile_explorer_tiles": "Odwiedzone kafle",
+  "tile_explorer_square": "Największy kwadrat",
+  "tile_explorer_square_help": "Największy blok odwiedzonych kafli bez luki.",
+  "tile_explorer_cluster": "Największy klaster",
+  "tile_explorer_cluster_help": "Połączone kafle, których czterech sąsiadów też jest odwiedzonych.",
+  "tile_explorer_new": "Nowe w okresie",
+  "tile_explorer_legend_visited": "Odwiedzone",
+  "tile_explorer_years": "Nowe kafle według lat",
+  "tile_explorer_pending": "Jeszcze do odczytania: {count} nagrań. Liczby będą rosły.",
+  "tile_explorer_empty": "Brak nagrań z pozycją."
 }

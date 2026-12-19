@@ -4631,5 +4631,17 @@
   "hr_setup_saved": "保存しました。負荷を計算中です。1〜2分でフォームが表示されます。",
   "hr_setup_failed": "値を保存できませんでした。もう一度お試しください。",
   "today_form_missing_hr": "心拍数が未設定",
-  "today_form_no_sessions": "負荷はまだ計算されていません"
+  "today_form_no_sessions": "負荷はまだ計算されていません",
+  "tile_explorer_title": "Tile Explorer",
+  "tile_explorer_description": "地図を約1.6 kmの正方形に区切ります。一度でも入った正方形は、スポーツを問わず1回として数えます。バーチャルのアクティビティは数えません。",
+  "tile_explorer_tiles": "訪れたタイル",
+  "tile_explorer_square": "最大の正方形",
+  "tile_explorer_square_help": "訪れたタイルだけでできた、すき間のない最大のブロックです。",
+  "tile_explorer_cluster": "最大のクラスター",
+  "tile_explorer_cluster_help": "上下左右の4つの隣もすべて訪れている、つながったタイルです。",
+  "tile_explorer_new": "期間中の新規",
+  "tile_explorer_legend_visited": "訪問済み",
+  "tile_explorer_years": "年ごとの新しいタイル",
+  "tile_explorer_pending": "まだ読み込み中の記録: {count} 件。数値はこれから増えます。",
+  "tile_explorer_empty": "位置情報のある記録がまだありません。"
 }

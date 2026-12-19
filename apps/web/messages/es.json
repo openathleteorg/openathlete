@@ -4631,5 +4631,17 @@
   "hr_setup_saved": "Guardado. Tu carga se está calculando: tu forma llega en un minuto o dos.",
   "hr_setup_failed": "No se han podido guardar estos valores. Inténtalo de nuevo.",
   "today_form_missing_hr": "FC por indicar",
-  "today_form_no_sessions": "Aún no hay carga calculada"
+  "today_form_no_sessions": "Aún no hay carga calculada",
+  "tile_explorer_title": "Tile Explorer",
+  "tile_explorer_description": "El mapa dividido en cuadrados de unos 1,6 km. Cada cuadrado en el que has estado cuenta una vez, sea cual sea el deporte. Las salidas virtuales no cuentan.",
+  "tile_explorer_tiles": "Casillas visitadas",
+  "tile_explorer_square": "Cuadrado más grande",
+  "tile_explorer_square_help": "El bloque más grande de casillas visitadas sin huecos.",
+  "tile_explorer_cluster": "Clúster más grande",
+  "tile_explorer_cluster_help": "Casillas conectadas cuyas cuatro vecinas también están visitadas.",
+  "tile_explorer_new": "Nuevas en el periodo",
+  "tile_explorer_legend_visited": "Visitadas",
+  "tile_explorer_years": "Casillas nuevas por año",
+  "tile_explorer_pending": "Aún por leer: {count} grabaciones. Las cifras aumentarán.",
+  "tile_explorer_empty": "Todavía no hay grabaciones con posición."
 }
