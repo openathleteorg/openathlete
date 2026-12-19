@@ -275,8 +275,6 @@ export interface GarminFitNutrition {
   sweatLostMl?: number;
   /** FIT session field 179 — fluids ingested (ml). */
   fluidsIngestedMl?: number;
-  /** FIT session field 196 — resting calories (kcal). */
-  restingCalories?: number;
 }
 
 /**
@@ -286,18 +284,20 @@ export interface GarminFitNutrition {
  * decode (`includeUnknownData: false`); only visible via a targeted second
  * pass (`includeUnknownData: true`). The decoder may expose them as numeric
  * keys ('177') or prefixed ('unknown_177') — both shapes are accepted.
+ * Field 196 is intentionally NOT mapped: the SDK 21.221 profile names it
+ * `metabolicCalories` (not resting energy), so it never surfaces under the
+ * unknown-field aliases.
  */
 const NUTRITION_SESSION_FIELDS: Array<[keyof GarminFitNutrition, ...string[]]> =
   [
     ['caloriesConsumed', '177', 'unknown_177'],
     ['sweatLostMl', '178', 'unknown_178'],
     ['fluidsIngestedMl', '179', 'unknown_179'],
-    ['restingCalories', '196', 'unknown_196'],
   ];
 
 /**
  * Extracts the Garmin nutrition/hydration summary from decoded FIT session
- * messages (fields 177/178/179/196). Mirrors `extractGarminFitRpe`: reads
+ * messages (fields 177/178/179). Mirrors `extractGarminFitRpe`: reads
  * `parsed.fit.sessions`; requires a second-pass decode that keeps unknown
  * fields. Returns `undefined` when none of the fields are present.
  */

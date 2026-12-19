@@ -4576,9 +4576,9 @@
   "hr_setup_failed": "値を保存できませんでした。もう一度お試しください。",
   "today_form_missing_hr": "心拍数が未設定",
   "today_form_no_sessions": "負荷はまだ計算されていません",
-  "calories_consumed": " ENERGIE",
-  "sweat_lost": "hnswater",
-  "fluids_ingested": "gnbtsupt",
+  "calories_consumed": "Energy consumed",
+  "sweat_lost": "Sweat lost",
+  "fluids_ingested": "Fluids ingested",
   "kcal": "kcal",
   "ml": "ml"
 }

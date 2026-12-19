@@ -9,16 +9,15 @@ describe('extractGarminFitNutrition', () => {
     expect(extractGarminFitNutrition([])).toBeUndefined();
   });
 
-  it('extracts the four validated fields (177/178/179/196)', () => {
+  it('extracts the three validated fields (177/178/179)', () => {
     expect(
       extractGarminFitNutrition(
-        sessions({ '177': 300, '178': 865, '179': 650, '196': 128 }),
+        sessions({ '177': 300, '178': 865, '179': 650 }),
       ),
     ).toEqual({
       caloriesConsumed: 300,
       sweatLostMl: 865,
       fluidsIngestedMl: 650,
-      restingCalories: 128,
     });
   });
 

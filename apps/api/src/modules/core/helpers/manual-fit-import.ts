@@ -257,7 +257,6 @@ export function prepareManualFit(parsed: ActivityParseResult) {
       caloriesConsumed: nutrition?.caloriesConsumed ?? null,
       sweatLostMl: nutrition?.sweatLostMl ?? null,
       fluidsIngestedMl: nutrition?.fluidsIngestedMl ?? null,
-      restingCalories: nutrition?.restingCalories ?? null,
     },
   };
 }

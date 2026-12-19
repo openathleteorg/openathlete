@@ -80,7 +80,6 @@ export const EVENT_INCLUDES = {
       caloriesConsumed: true,
       sweatLostMl: true,
       fluidsIngestedMl: true,
-      restingCalories: true,
       externalId: true,
       sport: true,
       provider: true,

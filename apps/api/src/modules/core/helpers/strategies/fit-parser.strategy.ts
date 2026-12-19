@@ -169,7 +169,7 @@ export class FitParserStrategy implements ActivityParser {
     }
 
     // Targeted second pass: recover Garmin-proprietary session fields
-    // (nutrition 177/178/179/196, etc.) that the default decode strips
+    // (nutrition 177/178/179, etc.) that the default decode strips
     // (includeUnknownData: false). Best effort — a failure here never
     // affects the main parse result.
     let sessionsExtended: Array<Record<string, unknown>> = [];

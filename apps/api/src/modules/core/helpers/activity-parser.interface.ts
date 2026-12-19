@@ -16,7 +16,7 @@ export interface ActivityParseResult {
     /**
      * Session messages from a targeted second-pass decode
      * (`includeUnknownData: true`), preserving Garmin-proprietary fields
-     * (nutrition 177/178/179/196, etc.) that the primary `sessions` strips.
+     * (nutrition 177/178/179, etc.) that the primary `sessions` strips.
      * Empty when the second pass fails or the file has no sessions.
      */
     sessionsExtended?: Array<Record<string, unknown>>;
