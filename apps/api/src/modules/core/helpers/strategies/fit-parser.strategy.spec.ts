@@ -85,3 +85,128 @@ describe('FitParserStrategy GPS', () => {
     expect(stream.latlng).toHaveLength(4);
   });
 });
+
+/** The five fields, in the units the parser reports them in. */
+type Dynamics = {
+  verticalOscillation?: number;
+  verticalRatio?: number;
+  stepLength?: number;
+  enhancedRespirationRate?: number;
+  stanceTime?: number;
+};
+
+/** Values of a real run, so the numbers keep their order of size. */
+const dynamics = (over: Dynamics = {}): Dynamics => ({
+  verticalOscillation: 92.7,
+  verticalRatio: 8.1,
+  stepLength: 1126,
+  enhancedRespirationRate: 34.9,
+  stanceTime: 277,
+  ...over,
+});
+
+/**
+ * One record per entry, in the given seconds or 0, 1, 2 ...; an undefined
+ * entry writes a record without the five fields, as a watch does while
+ * walking.
+ */
+function dynamicsFitFile(
+  records: (Dynamics | undefined)[],
+  seconds?: number[],
+) {
+  const encoder = new sdk.Encoder();
+  const start =
+    (Date.parse('2020-01-02T09:00:00Z') - Date.UTC(1989, 11, 31)) / 1000;
+  encoder.onMesg(0, {
+    type: 'activity',
+    manufacturer: 'development',
+    product: 1,
+    timeCreated: start,
+  });
+  records.forEach((record, i) =>
+    encoder.onMesg(20, {
+      timestamp: start + (seconds?.[i] ?? i),
+      heartRate: 140 + i,
+      ...(record ?? {}),
+    }),
+  );
+  const last = seconds?.[records.length - 1] ?? records.length - 1;
+  encoder.onMesg(18, {
+    startTime: start,
+    timestamp: start + last,
+    totalElapsedTime: last,
+    totalTimerTime: last,
+    sport: 'running',
+  });
+  return Uint8Array.from(encoder.close()).buffer;
+}
+
+describe('FitParserStrategy running dynamics', () => {
+  it('maps the five fields of each record into the stream', async () => {
+    const { stream } = await new FitParserStrategy().parse(
+      dynamicsFitFile([dynamics(), dynamics(), dynamics()]),
+    );
+    expect(stream.verticalOscillation).toEqual([92.7, 92.7, 92.7]);
+    expect(stream.verticalRatio).toEqual([8.1, 8.1, 8.1]);
+    expect(stream.stepLength).toEqual([1126, 1126, 1126]);
+    expect(stream.respiration).toEqual([34.9, 34.9, 34.9]);
+    expect(stream.stanceTime).toEqual([277, 277, 277]);
+  });
+
+  it('bridges a record without the fields', async () => {
+    const { stream } = await new FitParserStrategy().parse(
+      dynamicsFitFile([
+        dynamics({ stanceTime: 270, verticalOscillation: 90 }),
+        dynamics({ stanceTime: 270, verticalOscillation: 90 }),
+        undefined,
+        dynamics({ stanceTime: 290, verticalOscillation: 94 }),
+        dynamics({ stanceTime: 290, verticalOscillation: 94 }),
+      ]),
+    );
+    expect(stream.time).toHaveLength(5);
+    // Interpolated between the records on either side of the gap
+    expect(stream.stanceTime).toEqual([270, 270, 280, 290, 290]);
+    expect(stream.verticalOscillation).toEqual([90, 90, 92, 94, 94]);
+    expect(stream.verticalRatio).toHaveLength(5);
+    expect(stream.stepLength).toHaveLength(5);
+    expect(stream.respiration).toHaveLength(5);
+  });
+
+  it('reads a zero contact time as a missing sample', async () => {
+    const { stream } = await new FitParserStrategy().parse(
+      dynamicsFitFile([
+        dynamics({ stanceTime: 270 }),
+        dynamics({ stanceTime: 0 }),
+        dynamics({ stanceTime: 290 }),
+      ]),
+    );
+    // 0 ms is no contact time: the sample is bridged like an absent one
+    expect(stream.stanceTime).toEqual([270, 280, 290]);
+  });
+
+  it('leaves a walking pause open on contact time', async () => {
+    const { stream } = await new FitParserStrategy().parse(
+      dynamicsFitFile(
+        [dynamics(), dynamics(), undefined, dynamics()],
+        [0, 1, 100, 101],
+      ),
+    );
+    // A 99 s gap: the 60 s the other channels bridge is not enough here, and
+    // an open gap stays a null rather than an invented value
+    expect(stream.stanceTime).toEqual([277, 277, null, 277]);
+    // The other channels bridge the same gap and keep their length
+    expect(stream.stepLength).toEqual([1126, 1126, 1126, 1126]);
+  });
+
+  it('leaves out all five when the file carries none', async () => {
+    const { stream } = await new FitParserStrategy().parse(
+      dynamicsFitFile([undefined, undefined, undefined]),
+    );
+    expect(stream.verticalOscillation).toBeUndefined();
+    expect(stream.verticalRatio).toBeUndefined();
+    expect(stream.stepLength).toBeUndefined();
+    expect(stream.respiration).toBeUndefined();
+    expect(stream.stanceTime).toBeUndefined();
+    expect(stream.heartrate).toEqual([140, 141, 142]);
+  });
+});
