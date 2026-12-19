@@ -67,20 +67,16 @@ const heartRateDay = z.object({
     .optional(),
 });
 
-/** The night's RMSSD readings, about every five minutes. */
+/** The night's RMSSD readings, about every five minutes — a sibling of
+ *  hrvSummary, not nested in it. */
 const hrvDay = z.object({
-  hrvSummary: z
-    .object({
-      hrvReadings: z
-        .array(
-          z.object({
-            hrvValue: z.number().finite().nullable().optional(),
-            readingTimeGMT: z.string(),
-          }),
-        )
-        .nullable()
-        .optional(),
-    })
+  hrvReadings: z
+    .array(
+      z.object({
+        hrvValue: z.number().finite().nullable().optional(),
+        readingTimeGMT: z.string(),
+      }),
+    )
     .nullable()
     .optional(),
 });
@@ -116,14 +112,12 @@ const heartRateSamples = (payload: unknown): TimedValue[] => {
 const hrvSamples = (payload: unknown): TimedValue[] => {
   const parsed = hrvDay.safeParse(payload);
   if (!parsed.success) return [];
-  return (parsed.data.hrvSummary?.hrvReadings ?? []).flatMap(
-    (reading): TimedValue[] => {
-      const time = toUnixSeconds(reading.readingTimeGMT);
-      const value = finite(reading.hrvValue);
-      if (time === null || value === null) return [];
-      return [[time, value]];
-    },
-  );
+  return (parsed.data.hrvReadings ?? []).flatMap((reading): TimedValue[] => {
+    const time = toUnixSeconds(reading.readingTimeGMT);
+    const value = finite(reading.hrvValue);
+    if (time === null || value === null) return [];
+    return [[time, value]];
+  });
 };
 
 export interface PersonalNightInput {

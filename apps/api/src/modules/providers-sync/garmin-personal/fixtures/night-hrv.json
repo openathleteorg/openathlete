@@ -1,0 +1,38 @@
+{
+  "userProfilePk": 1,
+  "hrvSummary": {
+    "calendarDate": "2026-12-19",
+    "weeklyAvg": 42,
+    "lastNightAvg": 44,
+    "lastNight5MinHigh": 62,
+    "baseline": {
+      "lowUpper": 1,
+      "balancedLow": 1,
+      "balancedUpper": 1,
+      "markerValue": 1
+    },
+    "status": "ANONYMIZED",
+    "feedbackPhrase": "ANONYMIZED",
+    "createTimeStamp": "ANONYMIZED"
+  },
+  "hrvReadings": [
+    {
+      "hrvValue": 27,
+      "readingTimeGMT": "2026-12-19T03:52:12.0",
+      "readingTimeLocal": "2026-12-18T22:52:12.0"
+    },
+    {
+      "hrvValue": 31,
+      "readingTimeGMT": "2026-12-19T03:57:12.0",
+      "readingTimeLocal": "2026-12-18T22:57:12.0"
+    }
+  ],
+  "startTimestampGMT": "2026-12-19T03:51:00.0",
+  "endTimestampGMT": "2026-12-19T13:27:12.0",
+  "startTimestampLocal": "2026-12-18T22:51:00.0",
+  "endTimestampLocal": "2026-12-19T08:27:12.0",
+  "sleepStartTimestampGMT": "2026-12-19T03:51:00.0",
+  "sleepEndTimestampGMT": "2026-12-19T13:31:00.0",
+  "sleepStartTimestampLocal": "2026-12-18T22:51:00.0",
+  "sleepEndTimestampLocal": "2026-12-19T08:31:00.0"
+}
