@@ -16,6 +16,7 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { QueueService } from 'src/modules/queue/queue.service';
 
+import { setActivityEquipment } from '../helpers/equipment-assignment';
 import { EventService } from './event.service';
 
 type ManualActivityDto = z.infer<typeof activityEventSchema>;
@@ -53,11 +54,16 @@ export class ManualActivityService {
         'The end must come after the start, within 48 hours',
       );
     }
-    if (dto.equipmentId) {
-      const equipment = await this.prisma.equipment.findFirst({
-        where: { equipmentId: dto.equipmentId, athleteId },
+    // equipmentIds (every equipment carried) wins over the legacy equipmentId
+    const equipmentIds =
+      dto.equipmentIds ??
+      (dto.equipmentId == null ? undefined : [dto.equipmentId]);
+    if (equipmentIds && equipmentIds.length > 0) {
+      const owned = await this.prisma.equipment.findMany({
+        where: { equipmentId: { in: equipmentIds }, athleteId },
+        select: { equipmentId: true },
       });
-      if (!equipment) {
+      if (owned.length !== equipmentIds.length) {
         throw new BadRequestException(
           "The equipment does not belong to the activity's athlete",
         );
@@ -86,7 +92,6 @@ export class ManualActivityService {
             maxSpeed: speed,
             rpe: dto.rpe ?? null,
             isRace: dto.isRace ?? false,
-            equipmentId: dto.equipmentId ?? null,
           },
         },
       },
@@ -95,6 +100,14 @@ export class ManualActivityService {
         activity: { select: { eventActivityId: true } },
       },
     });
+    if (equipmentIds && created.activity) {
+      await setActivityEquipment(
+        this.prisma,
+        athleteId,
+        created.activity.eventActivityId,
+        equipmentIds,
+      );
+    }
     // Best effort: the activity is saved either way
     await this.queue
       .addActivityProcessingJob(
