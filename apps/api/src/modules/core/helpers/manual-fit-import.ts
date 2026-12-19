@@ -15,7 +15,7 @@ import { extractGarminFitRpe } from './garmin';
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;
 
 /** Channels whose samples may be null where the sensor recorded none */
-const NULLABLE_SENSOR_CHANNELS = new Set(['speed', 'stanceTime']);
+const NULLABLE_SENSOR_CHANNELS = new Set(['speed', 'stanceTime', 'dfaAlpha1']);
 
 export function fitSport(sport: unknown, subSport: unknown): SPORT_TYPE {
   if (sport === 1)

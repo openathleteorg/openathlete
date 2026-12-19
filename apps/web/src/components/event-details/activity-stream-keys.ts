@@ -29,4 +29,5 @@ export const ACTIVITY_STREAM_KEYS = [
   'stepLength',
   'respiration',
   'stanceTime',
+  'dfaAlpha1',
 ];

@@ -24,6 +24,8 @@ export interface ActivityStream {
   respiration?: number[];
   /** Ground contact time in ms; null where the watch recorded none (walking) */
   stanceTime?: (number | null)[];
+  /** DFA alpha-1 (aerobic stability) per record, computed natively from the Garmin HRV RR intervals. Null where not computable. */
+  dfaAlpha1?: (number | null)[];
 }
 
 export type CompressedActivityStreamUnit =
@@ -43,10 +45,11 @@ export interface CompressedActivityStream {
   watts?: CompressedActivityStreamUnit[];
   temp?: CompressedActivityStreamUnit[];
   gap?: CompressedActivityStreamUnit[]; // grade-adjusted speed (m/s)
-  norm?: CompressedActivityStreamUnit[]; // normalized speed (m/s)
+  norm?: CompressedActivityStreamUnit[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.
   verticalOscillation?: CompressedActivityStreamUnit[];
   stepLength?: CompressedActivityStreamUnit[];
   verticalRatio?: CompressedActivityStreamUnit[];
   respiration?: CompressedActivityStreamUnit[];
   stanceTime?: CompressedActivityStreamUnit[];
+  dfaAlpha1?: CompressedActivityStreamUnit[];
 }
