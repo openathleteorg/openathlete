@@ -295,6 +295,7 @@ model EventActivity {
   normalization       EventActivityNormalization?
   trainingLoadEntries TrainingLoadEntry[]
   profileBins         ActivityProfileBin[]
+  tiles               ActivityTiles?
   messageThread       MessageThread?              @relation("ActivityCommentThread") // comment thread for this activity
   segments            ActivitySegment[]
   feedbackQuestions   ActivityFeedbackQuestion[]
@@ -474,4 +475,21 @@ model ActivityProfileBin {
 
   @@id([eventActivityId, kind, bin])
   @@map("activity_profile_bin")
+}
+
+/// The map tiles an activity went through, for the tile explorer: read from
+/// its stream, they hold nothing of their own. One row per activity read,
+/// empty when the recording has no position.
+model ActivityTiles {
+  /// Tiles of OpenStreetMap's grid at zoom 14, each as x * 16384 + y
+  tiles   Int[]
+  /// The way the tiles were read (TILES_VERSION): an older one is read again
+  version Int   @default(1)
+
+  // relationships
+  eventActivity   EventActivity @relation(fields: [eventActivityId], references: [eventActivityId], onDelete: Cascade)
+  eventActivityId Int           @id @map("event_activity_id")
+
+  @@index([version])
+  @@map("activity_tiles")
 }

@@ -35,6 +35,7 @@ import { FeatureAccessService } from 'src/modules/subscription/services/feature-
 
 import { LabTeaserService } from '../services/lab-teaser.service';
 import { StatisticsService } from '../services/statistics.service';
+import { TileExplorerService } from '../services/tile-explorer.service';
 import { TrainingCheckService } from '../services/training-check.service';
 
 @ApiTags('Statistics')
@@ -45,6 +46,7 @@ export class StatisticsController {
     private features: FeatureAccessService,
     private labTeaser: LabTeaserService,
     private trainingCheck: TrainingCheckService,
+    private tileExplorer: TileExplorerService,
   ) {}
 
   /**
@@ -349,6 +351,34 @@ export class StatisticsController {
     query: GetStatisticsSectionQueryDto,
   ) {
     return this.statisticsService.getEfficiency(user, query);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard)
+  @ApiBearerAuth()
+  @Get('tiles')
+  @ApiOperation({
+    summary: 'Tile explorer: the map tiles visited',
+    description:
+      "The tiles of OpenStreetMap's grid at zoom 14 the athlete's recordings went through, whenever it was, as keys (x * 16384 + y): all of them, those first visited in the period, the largest square without a gap, the largest cluster of tiles whose four neighbours are visited, and the new tiles of each year. The sport narrows all of it. Virtual outings visit no tile. `pending` counts the recordings not read yet.",
+  })
+  @ApiQuery({ name: 'athleteId', type: Number })
+  @ApiQuery({ name: 'from', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'to', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'sport', enum: SportType, required: false })
+  @ApiQuery({
+    name: 'group',
+    enum: ['RUNNING', 'CYCLING', 'SKIING'],
+    required: false,
+  })
+  @ApiResponse({ status: 400, description: 'Invalid period or sport' })
+  @ApiResponse({ status: 403, description: 'Not allowed to read the athlete' })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  getTiles(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(getStatisticsSectionQuerySchema))
+    query: GetStatisticsSectionQueryDto,
+  ) {
+    return this.tileExplorer.getTiles(user, query);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

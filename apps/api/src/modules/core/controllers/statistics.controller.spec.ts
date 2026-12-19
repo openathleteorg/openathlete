@@ -6,6 +6,7 @@ import { FeatureAccessService } from 'src/modules/subscription/services/feature-
 
 import { LabTeaserService } from '../services/lab-teaser.service';
 import { StatisticsService } from '../services/statistics.service';
+import { TileExplorerService } from '../services/tile-explorer.service';
 import { TrainingCheckService } from '../services/training-check.service';
 import { StatisticsController } from './statistics.controller';
 
@@ -42,6 +43,7 @@ function build(lab: boolean) {
     features as unknown as FeatureAccessService,
     labTeaser as unknown as LabTeaserService,
     trainingCheck as unknown as TrainingCheckService,
+    { getTiles: jest.fn() } as unknown as TileExplorerService,
   );
   return { controller, statistics, features, labTeaser, trainingCheck };
 }

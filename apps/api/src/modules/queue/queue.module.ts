@@ -29,6 +29,7 @@ import { GapBackfillService } from './services/gap-backfill.service';
 import { IntensityBackfillService } from './services/intensity-backfill.service';
 import { InvitationReminderScheduler } from './services/invitation-reminder.scheduler';
 import { RecordsBackfillService } from './services/records-backfill.service';
+import { TilesBackfillService } from './services/tiles-backfill.service';
 import { TrainingLoadBackfillService } from './services/training-load-backfill.service';
 import { TrainingLoadEstimationService } from './services/training-load-estimation.service';
 import { WeeklyEmailScheduler } from './services/weekly-email.scheduler';
@@ -497,6 +498,7 @@ function parseRedisUrl(redisUrl: string): {
           RecordsBackfillService,
           GapBackfillService,
           IntensityBackfillService,
+          TilesBackfillService,
           TrainingLoadBackfillService,
         ]
       : []),

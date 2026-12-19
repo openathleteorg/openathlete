@@ -36,6 +36,7 @@ export * from './activity-description-preview.dto';
 export * from './injury.dto';
 export * from './records.dto';
 export * from './statistics.dto';
+export * from './tile-explorer.dto';
 export * from './year-review.dto';
 export * from './instance.dto';
 export * from './calendar-display.dto';
