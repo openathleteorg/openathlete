@@ -293,37 +293,6 @@ export function calculateTssFromStream(
   };
 }
 
-/**
- * TSS estimated from a recorded average power, for activities without a power
- * stream. `method` records whether the figure was the provider's weighted
- * (normalized) average or the raw average, so the metadata stays honest about
- * its precision.
- *
- * Not used by POWER_TSS scoring (#256): that load type requires a measured
- * watts channel, and averages alone no longer unlock it. Kept for readers and
- * displays that may still quote an estimate from provider averages.
- */
-export function calculateTssFromAverage(
-  averagePower: number,
-  durationSeconds: number,
-  ftp: number,
-  method: TssMethod = 'AVERAGE',
-): TssResult {
-  const { value, intensityFactor } = calculateTss(
-    averagePower,
-    ftp,
-    durationSeconds,
-  );
-  return {
-    value,
-    normalizedPower: averagePower,
-    ftp,
-    intensityFactor,
-    duration: durationSeconds,
-    method,
-  };
-}
-
 export interface HeartRateProfile {
   hrMax: number;
   hrRest: number;

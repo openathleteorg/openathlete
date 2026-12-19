@@ -17,7 +17,6 @@ import {
   calculateTrimpFromAverage,
   calculateTrimpFromStream,
   calculateTss,
-  calculateTssFromAverage,
   calculateTssFromStream,
   estimatePlannedSessionTrimp,
   estimatePlannedTrimp,
@@ -182,24 +181,6 @@ describe('calculateTssFromStream', () => {
     expect(() => calculateTssFromStream({ watts: [], time: [] }, 240)).toThrow(
       'Power or time data not available',
     );
-  });
-});
-
-describe('calculateTssFromAverage', () => {
-  it('scores a recorded weighted average and keeps its method', () => {
-    const result = calculateTssFromAverage(200, 3600, 250, 'WEIGHTED_AVERAGE');
-    expect(result.value).toBeCloseTo(64, 5);
-    expect(result).toMatchObject({
-      normalizedPower: 200,
-      ftp: 250,
-      intensityFactor: 0.8,
-      duration: 3600,
-      method: 'WEIGHTED_AVERAGE',
-    });
-  });
-
-  it('defaults to the AVERAGE method', () => {
-    expect(calculateTssFromAverage(200, 3600, 250).method).toBe('AVERAGE');
   });
 });
 

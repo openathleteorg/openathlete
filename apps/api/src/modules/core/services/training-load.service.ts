@@ -450,6 +450,14 @@ export class TrainingLoadService {
       calculationType,
     );
 
+    // The athlete's local calendar day (UTC midnight, the @db.Date shape of
+    // TrainingLoadEntry.date): buckets the entry so an evening session does
+    // not leak into the next UTC day, and is the day the POWER_TSS FTP lookup
+    // below reads — an FTP set on the activity's local day is the one valid
+    // for it (#246 review).
+    const startDate = new Date(event.startDate);
+    const activityDate = activityDayStart(startDate, athlete.user?.timeZone);
+
     let result: { value: number; metadata: TrainingLoadMetadata };
 
     switch (calculationType) {
@@ -518,7 +526,7 @@ export class TrainingLoadService {
         const ftp = await this.getFtp(
           athlete.athleteId,
           activity.sport,
-          event.startDate,
+          activityDate,
         );
         if (ftp == null) {
           throw new Error(
@@ -567,11 +575,6 @@ export class TrainingLoadService {
         },
       },
     });
-
-    const startDate = new Date(event.startDate);
-    // Bucket on the athlete's local calendar day (UTC fallback) so an evening
-    // session doesn't leak into the next UTC day and shift the daily load.
-    const activityDate = activityDayStart(startDate, athlete.user?.timeZone);
 
     if (existingEntry) {
       return await this.prisma.trainingLoadEntry.update({
@@ -1393,43 +1396,78 @@ export class TrainingLoadService {
   /**
    * The POWER_TSS of every activity of an athlete, computed again after their
    * FTP changed (#256): entries are scored against the FTP valid on each
-   * activity's date, so a set or changed FTP recomputes them. Without an FTP
-   * metric, nothing changes: every activity raises and the entries already
-   * there stay — the same caveat as the TRIMP recalculation. Activities
-   * without a device watts channel are skipped quietly, POWER_TSS being
-   * scored from measured power only. Every entry is overwritten, so a retry
-   * is safe. For the recalculation job, without access check.
+   * activity's local day. Entries that can no longer be scored are deleted,
+   * not left stale (#246 review): activities whose watts stream is gone are
+   * removed in one set-based statement, activities whose FTP has since been
+   * removed lose their entry, and activities with a device watts channel are
+   * rescored — POWER_TSS being scored from measured power only. Every entry
+   * is overwritten, so a retry is safe. For the recalculation job, without
+   * access check.
    */
   async recalculateAthletePowerTss(athleteId: number): Promise<{
     processed: number;
     errors: number;
     skipped: number;
+    deleted: number;
   }> {
     const athlete = await this.prisma.athlete.findUnique({
       where: { athleteId },
-      select: { userId: true },
+      select: { userId: true, user: { select: { timeZone: true } } },
     });
-    if (!athlete) return { processed: 0, errors: 0, skipped: 0 };
+    if (!athlete) {
+      return { processed: 0, errors: 0, skipped: 0, deleted: 0 };
+    }
+    const timeZone = athlete.user?.timeZone;
 
-    const events = await this.prisma.event.findMany({
-      where: { athleteId, type: 'ACTIVITY' },
-      select: { eventId: true, activity: { select: { stream: true } } },
-      orderBy: { startDate: 'asc' },
-    });
+    // Entries whose activity no longer carries a watts channel can no longer
+    // be scored: delete them in SQL rather than fetching every stream to find
+    // out in application code.
+    const deletedStale = await this.prisma.$executeRaw`
+      DELETE FROM training_load_entry t
+      USING training_load_calculation c, event_activity ea, event e
+      WHERE t.calculation_id = c.training_load_calculation_id
+        AND t.activity_id = ea.event_activity_id
+        AND ea.event_id = e.event_id
+        AND c.athlete_id = ${athleteId}
+        AND c.type = 'POWER_TSS'
+        AND (ea.stream IS NULL OR NOT jsonb_exists(ea.stream::jsonb, 'watts'))`;
+
+    // Only the activities the filter keeps are fetched — the watts channel is
+    // filtered in SQL, and no stream data is selected: scoring re-reads the
+    // activity it needs.
+    const events = await this.prisma.$queryRaw<
+      { eventId: number; startDate: Date; sport: string }[]
+    >`
+      SELECT e.event_id AS "eventId", e.start_date AS "startDate",
+        ea.sport AS "sport"
+      FROM event e
+      JOIN event_activity ea ON ea.event_id = e.event_id
+      WHERE e.athlete_id = ${athleteId} AND e.type = 'ACTIVITY'
+        AND jsonb_exists(ea.stream::jsonb, 'watts')
+      ORDER BY e.start_date ASC`;
 
     const user = { userId: athlete.userId } as AuthUser;
     let processed = 0;
     let errors = 0;
     let skipped = 0;
+    let deletedFtp = 0;
 
-    for (const { eventId, activity } of events) {
-      // The device-channel check the import listener applies: a watts key in
-      // the stored stream, before paying to uncompress it.
-      const streamHasWatts =
-        activity?.stream != null &&
-        typeof activity.stream === 'object' &&
-        'watts' in (activity.stream as object);
-      if (!streamHasWatts) {
+    for (const { eventId, startDate, sport } of events) {
+      // An FTP valid on the activity's local day is required to score; one
+      // that has since been removed leaves the entry unscoreable — delete it.
+      const ftp = await this.getFtp(
+        athleteId,
+        sport as SportType,
+        activityDayStart(new Date(startDate), timeZone),
+      );
+      if (ftp == null) {
+        const removed = await this.prisma.trainingLoadEntry.deleteMany({
+          where: {
+            activityId: eventId,
+            calculation: { athleteId, type: 'POWER_TSS' },
+          },
+        });
+        deletedFtp += removed.count;
         skipped++;
         continue;
       }
@@ -1448,7 +1486,7 @@ export class TrainingLoadService {
       }
     }
 
-    return { processed, errors, skipped };
+    return { processed, errors, skipped, deleted: deletedStale + deletedFtp };
   }
 
   /**
