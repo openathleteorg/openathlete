@@ -602,7 +602,7 @@
   "power": "Vermogen",
   "speed": "Snelheid",
   "cadence": "Cadans",
-   "vertical_oscillation": "Verticale oscillatie",
+  "vertical_oscillation": "Verticale oscillatie",
   "vertical_ratio": "Verticale ratio",
   "step_length": "Staplengte",
   "respiration": "Ademfrequentie",
