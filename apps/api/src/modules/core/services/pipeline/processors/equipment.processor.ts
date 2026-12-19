@@ -34,6 +34,7 @@ export class EquipmentProcessor implements ActivityProcessor {
       where: {
         athleteId: activity.event.athleteId,
         isDefault: true,
+        retiredAt: null,
         sports: { has: activity.sport },
       },
       orderBy: { createdAt: 'asc' },

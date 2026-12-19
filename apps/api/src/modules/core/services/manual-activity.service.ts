@@ -63,7 +63,7 @@ export class ManualActivityService {
         where: { equipmentId: { in: equipmentIds }, athleteId },
         select: { equipmentId: true },
       });
-      if (owned.length !== equipmentIds.length) {
+      if (owned.length !== new Set(equipmentIds).size) {
         throw new BadRequestException(
           "The equipment does not belong to the activity's athlete",
         );

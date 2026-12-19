@@ -1090,8 +1090,27 @@ export class EventService {
       if ('equipmentIds' in rest) {
         equipmentAssignment = (rest.equipmentIds as number[] | undefined) ?? [];
         delete rest.equipmentIds;
+        // equipmentIds wins — the legacy slot is never written (review N1)
+        delete rest.equipmentId;
       } else if ('equipmentId' in rest) {
         legacyPrimary = rest.equipmentId as number | null | undefined;
+        // Validate ownership BEFORE the column write: the FK only checks
+        // existence, and the pivot helper runs after the update — a foreign
+        // id must never reach event_activity.equipment_id (#266 review B1)
+        if (legacyPrimary != null) {
+          const ownedPrimary = await this.prisma.equipment.findFirst({
+            where: {
+              equipmentId: legacyPrimary,
+              athleteId: event.athleteId!,
+            },
+            select: { equipmentId: true },
+          });
+          if (!ownedPrimary) {
+            throw new BadRequestException(
+              "The equipment does not belong to the activity's athlete",
+            );
+          }
+        }
         // equipmentId stays in `rest`: the normal update sets the column
       }
     }

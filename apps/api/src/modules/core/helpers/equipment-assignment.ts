@@ -39,6 +39,7 @@ export async function setActivityEquipment(
   const owned = await prisma.equipment.findMany({
     where: { equipmentId: { in: uniqueIds }, athleteId },
     select: { equipmentId: true, type: true },
+    orderBy: { equipmentId: 'asc' },
   });
   if (owned.length !== uniqueIds.length) {
     throw new BadRequestException(
