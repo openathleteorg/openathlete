@@ -19,6 +19,9 @@ export interface SleepNightWrite extends SleepNightInput {
   /** Local day of waking up, YYYY-MM-DD */
   day: string;
   utcOffsetMinutes: number;
+  /** What the source's daily summary knew of the night (JSON), when it has
+   * no stage timeline to send — null fields stay null, never zeros */
+  summary?: unknown;
 }
 
 const dayDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -51,6 +54,7 @@ export function toSleepNightDto(night: SleepNight): SleepNightDto {
     heartRate: night.heartRate as SleepNightDto['heartRate'],
     stages: night.stages as SleepNightDto['stages'],
     hrv: night.hrv as SleepNightDto['hrv'],
+    summary: (night.summary as SleepNightDto['summary']) ?? null,
     hrMin: night.hrMin,
     hrMinAt: night.hrMinAt?.toISOString() ?? null,
     hrAvg: night.hrAvg,
@@ -89,6 +93,7 @@ export class SleepNightService {
       heartRate: json(series.heartRate),
       stages: json(series.stages),
       hrv: json(series.hrv),
+      summary: json(night.summary ?? null),
     };
     const date = dayDate(night.day);
     return this.prisma.sleepNight.upsert({
