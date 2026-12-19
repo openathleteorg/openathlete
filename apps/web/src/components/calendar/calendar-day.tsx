@@ -325,8 +325,12 @@ export function CalendarDay({
                 />
               ))}
           </div>
-          {display.wellness && (
-            <CalendarDayWellness form={dailyForm[format(day, 'yyyy-MM-dd')]} />
+          {(display.wellness || display.summary.acRatio) && (
+            <CalendarDayWellness
+              form={dailyForm[format(day, 'yyyy-MM-dd')]}
+              measurements={display.wellness}
+              acRatio={display.summary.acRatio}
+            />
           )}
         </ContextMenuTrigger>
         {allowCreate && (

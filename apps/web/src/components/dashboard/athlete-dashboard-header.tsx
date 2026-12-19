@@ -26,6 +26,7 @@ import { isCapacitor } from '@/utils/capacitor';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getDateLocale } from '@/utils/locales';
 import { getMetricUnit } from '@/utils/metric-unit';
+import { cn } from '@/utils/shadcn';
 import {
   FormStatus,
   formStatusLabel,
@@ -39,11 +40,21 @@ import {
   ctlStatusLabel,
   getCtlStatus,
 } from '@/utils/training-load-status';
+import {
+  acRatioLabel,
+  acRatioTextClass,
+  formatAcRatio,
+} from '@/utils/training-ratio';
 import { startOfDay, subMonths } from 'date-fns';
 import { Calendar } from 'lucide-react';
 import { useMemo } from 'react';
 
-import { EVENT_TYPE, METRIC_TYPE } from '@openathlete/shared';
+import {
+  EVENT_TYPE,
+  METRIC_TYPE,
+  acRatioZone,
+  acuteChronicRatio,
+} from '@openathlete/shared';
 
 import { CoachAwaitsWatch } from './coach-awaits-watch';
 import { ModeledMetrics } from './modeled-metrics';
@@ -164,6 +175,10 @@ export function AthleteDashboardHeader({
     trainingLoadMetrics && trainingLoadMetrics.ctl > 0
       ? trainingLoadMetrics.tsb
       : null;
+  const acRatio = trainingLoadMetrics
+    ? acuteChronicRatio(trainingLoadMetrics.atl, trainingLoadMetrics.ctl)
+    : null;
+  const acRatioZoneOfLoad = acRatio === null ? null : acRatioZone(acRatio);
 
   return (
     <>
@@ -256,7 +271,12 @@ export function AthleteDashboardHeader({
                   ))}
                 </div>
               ) : trainingLoadMetrics ? (
-                <div className="grid grid-cols-3 gap-2">
+                <div
+                  className={cn(
+                    'grid gap-2',
+                    acRatio === null ? 'grid-cols-3' : 'grid-cols-4',
+                  )}
+                >
                   <MetricTile
                     label="CTL"
                     value={Math.round(trainingLoadMetrics.ctl)}
@@ -280,6 +300,14 @@ export function AthleteDashboardHeader({
                       getFormStatus(trainingLoadMetrics.tsb)
                     ]()}
                   />
+                  {acRatio !== null && acRatioZoneOfLoad !== null && (
+                    <MetricTile
+                      label="A:C"
+                      value={formatAcRatio(acRatio)}
+                      valueClassName={acRatioTextClass[acRatioZoneOfLoad]}
+                      caption={acRatioLabel[acRatioZoneOfLoad]()}
+                    />
+                  )}
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">
