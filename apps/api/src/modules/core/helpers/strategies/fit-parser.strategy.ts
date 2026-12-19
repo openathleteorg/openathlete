@@ -102,7 +102,8 @@ function bridgeShortGaps(
     const b = known[k];
     if (b - a < 2) continue;
     const span = time[b] - time[a];
-    if (span > maxGapSeconds) continue;      // die Gehpause bleibt ein Loch
+    // A walking pause stays a gap, not an invented contact time
+    if (span > maxGapSeconds) continue;
     for (let i = a + 1; i < b; i++) {
       const share = span > 0 ? (time[i] - time[a]) / span : 0;
       filled[i] = values[a]! + (values[b]! - values[a]!) * share;
@@ -426,10 +427,6 @@ export class FitParserStrategy implements ActivityParser {
     }
 
     const stanceTimeSeries = bridgeShortGaps(stanceTime, time);
-    if (stanceTimeSeries) {
-      result.stanceTime = stanceTimeSeries;
-    }
-
     if (stanceTimeSeries) {
       result.stanceTime = stanceTimeSeries;
     }
