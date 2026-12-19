@@ -1,7 +1,7 @@
 // ============================================================================
 // Equipment Models
 // ============================================================================
-// Equipment tracking for athletes (shoes, bikes, etc.) with distance tracking.
+// Equipment tracking for athletes (shoes, bikes, chains, cassettes...) with distance tracking.
 // ============================================================================
 
 /// Equipment item.
@@ -12,19 +12,23 @@ model Equipment {
   equipmentId Int @id @default(autoincrement()) @map("equipment_id")
 
   // fields
-  /// Equipment name (e.g., "Nike Pegasus 40", "Road Bike")
-  name          String
-  /// Equipment type: SHOE or BIKE
-  type          EquipmentType
+  /// Equipment name (e.g., "Nike Pegasus 40", "Road Bike", "Shimano 12-speed chain")
+  name           String
+  /// Equipment type: SHOE, BIKE, CHAIN or CASSETTE
+  type           EquipmentType
   /// Total distance used in meters
-  totalDistance Float         @default(0) @map("total_distance")
+  totalDistance  Float         @default(0) @map("total_distance")
   /// Whether this is the default equipment for its type
-  isDefault     Boolean       @default(false) @map("is_default")
+  isDefault      Boolean       @default(false) @map("is_default")
+  /// Baseline distance in meters added to the activity-computed total.
+  /// Lets the athlete seed career distance ridden before OA tracking
+  /// (e.g. a bike already at 15 000 km). Never overwritten by imports.
+  distanceOffset Float         @default(0) @map("distance_offset")
   /// Sports this equipment is used for
-  sports        SportType[]
+  sports         SportType[]
   /// When the athlete stopped using it: it keeps its activities but is never
   /// attached to new ones. Null while in use.
-  retiredAt     DateTime?     @map("retired_at")
+  retiredAt      DateTime?     @map("retired_at")
 
   // relationships
   athlete    Athlete         @relation(fields: [athleteId], references: [athleteId])
