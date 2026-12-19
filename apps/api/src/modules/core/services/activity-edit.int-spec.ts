@@ -128,6 +128,78 @@ describe('editing an activity (PostgreSQL)', () => {
     expect((await activity()).equipmentId).toBe(SHOES_ID);
   });
 
+  it('keeps the other pieces attached when the legacy slot is edited (#266 M7)', async () => {
+    const bike = await prisma.equipment.create({
+      data: { name: 'Bike', type: 'BIKE', athleteId: DELETED_ATHLETE_ID },
+    });
+    const chain = await prisma.equipment.create({
+      data: { name: 'Chain', type: 'CHAIN', athleteId: DELETED_ATHLETE_ID },
+    });
+    const cassette = await prisma.equipment.create({
+      data: {
+        name: 'Cassette',
+        type: 'CASSETTE',
+        athleteId: DELETED_ATHLETE_ID,
+      },
+    });
+    // A ride carrying the bike as its primary and the chain as a secondary
+    const ride = await prisma.event.create({
+      data: {
+        name: 'Ride',
+        type: 'ACTIVITY',
+        startDate: new Date('2026-03-01T07:00:00Z'),
+        endDate: new Date('2026-03-01T08:00:00Z'),
+        athleteId: DELETED_ATHLETE_ID,
+        activity: {
+          create: {
+            sport: 'CYCLING',
+            distance: 40000,
+            elevationGain: 500,
+            movingTime: 5400,
+            averageSpeed: 7.4,
+            maxSpeed: 12,
+            externalId: 'ext-m7-ride',
+            equipmentId: bike.equipmentId,
+          },
+        },
+      },
+      include: { activity: true },
+    });
+    const eaId = ride.activity!.eventActivityId;
+    await prisma.eventActivityEquipment.createMany({
+      data: [
+        { eventActivityId: eaId, equipmentId: bike.equipmentId },
+        { eventActivityId: eaId, equipmentId: chain.equipmentId },
+      ],
+    });
+
+    // The web form only knows the single legacy slot: swap the primary
+    await events.updateEvent(athlete, ride.eventId, {
+      type: EVENT_TYPE.ACTIVITY,
+      equipmentId: cassette.equipmentId,
+    });
+
+    // The chain stays attached and the primary column moved to the cassette —
+    // a revert of the wiring to setActivityEquipment would drop the chain here
+    const carried = (
+      await prisma.eventActivityEquipment.findMany({
+        where: { eventActivityId: eaId },
+        select: { equipmentId: true },
+      })
+    )
+      .map((r) => r.equipmentId)
+      .sort((a, b) => a - b);
+    expect(carried).toEqual(
+      [bike.equipmentId, chain.equipmentId, cassette.equipmentId].sort(
+        (a, b) => a - b,
+      ),
+    );
+    const { equipmentId } = await prisma.eventActivity.findUniqueOrThrow({
+      where: { eventActivityId: eaId },
+    });
+    expect(equipmentId).toBe(cassette.equipmentId);
+  });
+
   it('moves the activity with its duration and its records', async () => {
     await prisma.event.update({
       where: { eventId: EVENT_ID },
