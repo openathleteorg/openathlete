@@ -477,12 +477,16 @@ model ActivityProfileBin {
   @@map("activity_profile_bin")
 }
 
-/// The map tiles an activity went through, for the tile explorer: read from
-/// its stream, they hold nothing of their own. One row per activity read,
-/// empty when the recording has no position.
+/// The map tiles an activity went through, for the tile explorer, and its
+/// simplified line, for the heatmap: read from its stream, they hold nothing
+/// of their own. One row per activity read, empty when the recording has no
+/// position.
 model ActivityTiles {
   /// Tiles of OpenStreetMap's grid at zoom 14, each as x * 16384 + y
   tiles   Int[]
+  /// Simplified lines in Google's encoded polyline format, separated by
+  /// spaces (encodeTrack); null until read with version 2
+  track   String?
   /// The way the tiles were read (TILES_VERSION): an older one is read again
   version Int   @default(1)
 

@@ -79,4 +79,5 @@ export * from './zone-colors';
 export * from './zone-models';
 export * from './threshold-zones';
 export * from './heart-rate-percentages';
+export * from './heatmap';
 export * from './tile-explorer';

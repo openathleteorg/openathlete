@@ -3,6 +3,7 @@ import { ForbiddenException } from '@nestjs/common';
 import {
   ActivityStream,
   SPORT_TYPE,
+  decodeTrack,
   tileBounds,
   tileKey,
   tileOf,
@@ -233,6 +234,46 @@ describe('tile explorer (PostgreSQL)', () => {
     expect(await prisma.activityTiles.count()).toBe(1);
     await prisma.eventActivity.delete({ where: { eventActivityId: 9001 } });
     expect(await prisma.activityTiles.count()).toBe(0);
+  });
+
+  it('gives the lines of the period for the heatmap, oldest first', async () => {
+    await record(9001, '2025-06-01', 'CYCLING', through([X, Y], [X + 3, Y]));
+    await record(9002, '2026-03-02', 'CYCLING', through([X, Y], [X, Y + 2]));
+    await record(9003, '2026-02-01', 'RUNNING', through([X, Y], [X + 1, Y]));
+    await record(
+      9004,
+      '2026-03-03',
+      'VIRTUAL_RIDE',
+      through([X, Y], [X, Y + 1]),
+    );
+    await record(9005, '2026-03-04', 'RUNNING', through([X, Y], [X + 2, Y]));
+    expect((await service.getHeatmap(athlete, query)).pending).toBe(3);
+
+    await backfill.run();
+    const heatmap = await service.getHeatmap(athlete, query);
+    expect(heatmap.pending).toBe(0);
+    // 2025 is outside the period, a virtual ride has no line
+    expect(heatmap.activities.map((a) => a.eventId)).toEqual([
+      9003, 9002, 9005,
+    ]);
+    expect(heatmap.activities[0]).toMatchObject({
+      name: 'Outing 9003',
+      sport: 'RUNNING',
+      startDate: '2026-02-01T08:00:00.000Z',
+    });
+    // A straight recording: its two ends only
+    const [line] = decodeTrack(heatmap.activities[0].track);
+    expect(line).toHaveLength(2);
+    expect(line[0][0]).toBeCloseTo(centre(X, Y)[0], 4);
+
+    const rides = await service.getHeatmap(athlete, {
+      ...query,
+      sport: SPORT_TYPE.CYCLING,
+    });
+    expect(rides.activities.map((a) => a.eventId)).toEqual([9002]);
+    await expect(service.getHeatmap(stranger, query)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('shows where an athlete trains to those who may read them only', async () => {

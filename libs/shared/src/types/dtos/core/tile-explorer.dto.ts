@@ -27,3 +27,24 @@ export const statisticsTilesSchema = z.object({
   pending: z.number().int().nonnegative(),
 });
 export type StatisticsTilesDto = z.infer<typeof statisticsTilesSchema>;
+
+/**
+ * The heatmap of an athlete: the recordings of the period as simplified
+ * lines (encodeTrack), each with what the map shows of it on a click.
+ */
+export const statisticsHeatmapSchema = z.object({
+  activities: z.array(
+    z.object({
+      eventId: z.number().int(),
+      name: z.string(),
+      /** When it started, ISO 8601 */
+      startDate: z.string(),
+      sport: z.string(),
+      /** Lines in Google's encoded polyline format, separated by spaces */
+      track: z.string(),
+    }),
+  ),
+  /** Recordings not read yet: lines still appear while this is not 0 */
+  pending: z.number().int().nonnegative(),
+});
+export type StatisticsHeatmapDto = z.infer<typeof statisticsHeatmapSchema>;

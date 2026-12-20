@@ -11,6 +11,7 @@ import {
   GetStatisticsSectionQueryDto,
   SPORT_GROUPS,
   SPORT_TYPE,
+  StatisticsHeatmapDto,
   StatisticsTilesDto,
   largestCluster,
   largestSquare,
@@ -19,6 +20,7 @@ import {
 import { validTimeZone } from 'src/common/utils/time-zone';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { TILES_VERSION } from 'src/modules/core/services/pipeline/processors/tiles.processor';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 /**
@@ -131,6 +133,60 @@ export class TileExplorerService {
       years: [...years]
         .map(([year, tiles]) => ({ year, tiles }))
         .sort((a, b) => a.year - b.year),
+      pending,
+    };
+  }
+  /**
+   * The recordings of the period as simplified lines, oldest first, for the
+   * heatmap. The sport narrows them as for the tiles.
+   */
+  async getHeatmap(
+    user: AuthUser,
+    { athleteId, from, to, sport, group }: GetStatisticsSectionQueryDto,
+  ): Promise<StatisticsHeatmapDto> {
+    await this.readableTimeZone(user, athleteId);
+    const sports = sport ? [sport] : group ? SPORT_GROUPS[group] : [];
+    const activity: Prisma.EventActivityWhereInput = {
+      sport: {
+        notIn: VIRTUAL_SPORTS as SportType[],
+        ...(sports.length ? { in: sports as SportType[] } : {}),
+      },
+      event: { athleteId, startDate: { gte: from, lte: to } },
+    };
+    const [rows, pending] = await Promise.all([
+      this.prisma.activityTiles.findMany({
+        where: { track: { not: null }, eventActivity: activity },
+        select: {
+          track: true,
+          eventActivity: {
+            select: {
+              sport: true,
+              event: { select: { eventId: true, name: true, startDate: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.eventActivity.count({
+        where: {
+          ...activity,
+          stream: { not: Prisma.DbNull },
+          OR: [
+            { tiles: { is: null } },
+            { tiles: { version: { lt: TILES_VERSION } } },
+          ],
+        },
+      }),
+    ]);
+    return {
+      activities: rows
+        .map(({ track, eventActivity: { sport, event } }) => ({
+          eventId: event.eventId,
+          name: event.name,
+          startDate: event.startDate.toISOString(),
+          sport,
+          track: track ?? '',
+        }))
+        .sort((a, b) => a.startDate.localeCompare(b.startDate)),
       pending,
     };
   }

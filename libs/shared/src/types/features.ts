@@ -58,6 +58,8 @@ export enum Feature {
   SLEEP_NIGHTS = 'sleep-nights',
   /** The training check: is a runner getting fitter? */
   TRAINING_CHECK = 'training-check',
+  /** Every recording on one map, brighter where they pile up */
+  HEATMAP = 'heatmap',
 }
 
 /** Who gets a feature once its early access is over */
@@ -251,6 +253,14 @@ export const FEATURES: Record<Feature, FeatureRule> = {
   [Feature.TRAINING_CHECK]: {
     perk: 'everyone',
     earlyAccess: { since: '2026-12-18' },
+    teaser: 'hidden',
+    serverEnforced: true,
+  },
+  // For everyone once the early access is over. `since` is the day of the
+  // deploy: set it then
+  [Feature.HEATMAP]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-20' },
     teaser: 'hidden',
     serverEnforced: true,
   },

@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
-import { ActivityStream, trackTiles } from '@openathlete/shared';
+import {
+  ActivityStream,
+  encodeTrack,
+  simplifyTrack,
+  trackTiles,
+} from '@openathlete/shared';
 
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
@@ -11,9 +16,12 @@ import { ActivityPipelineContext, ActivityProcessor } from '../types';
  * Bump when the way tiles are read changes: activities read with an older
  * version, or never, are read in the background (TilesBackfillService).
  */
-export const TILES_VERSION = 1;
+export const TILES_VERSION = 2;
 
-/** Reads the map tiles of a recording once, so the explorer never has to. */
+/**
+ * Reads the map tiles and the simplified line of a recording once, so the
+ * tile explorer and the heatmap never read its stream.
+ */
 @Injectable()
 export class TilesProcessor implements ActivityProcessor {
   name = 'tiles';
@@ -26,21 +34,24 @@ export class TilesProcessor implements ActivityProcessor {
       select: { stream: true },
     });
     if (!activity) return;
-    const tiles = activity.stream
-      ? trackTiles(
-          uncompressActivityStream(activity.stream as ActivityStream).latlng ??
-            [],
-        )
+    const latlng = activity.stream
+      ? (uncompressActivityStream(activity.stream as ActivityStream).latlng ??
+        [])
       : [];
-    await this.save(eventActivityId, tiles);
+    const lines = simplifyTrack(latlng);
+    await this.save(
+      eventActivityId,
+      trackTiles(latlng),
+      lines.length ? encodeTrack(lines) : null,
+    );
   }
 
   /** An activity without a position keeps an empty row: it was read */
-  async save(eventActivityId: number, tiles: number[]) {
+  async save(eventActivityId: number, tiles: number[], track: string | null) {
     await this.prisma.activityTiles.upsert({
       where: { eventActivityId },
-      create: { eventActivityId, tiles, version: TILES_VERSION },
-      update: { tiles, version: TILES_VERSION },
+      create: { eventActivityId, tiles, track, version: TILES_VERSION },
+      update: { tiles, track, version: TILES_VERSION },
     });
   }
 }

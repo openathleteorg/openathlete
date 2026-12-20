@@ -19,7 +19,7 @@ const BATCH_SIZE = 50;
 const SWEEP_INTERVAL_MS = 30 * 60 * 1000;
 
 /**
- * Reads the map tiles of the activities that have none yet, or were read
+ * Reads the map tiles and lines of the activities that have none yet, or were read
  * with an older version: the whole history once, when the tile explorer
  * arrives on an instance. Runs on the containers that process activities, a
  * batch at a time, at startup and then regularly.
@@ -85,7 +85,7 @@ export class TilesBackfillService
             `Tiles of activity ${ctx.eventActivityId} could not be read: ${error instanceof Error ? error.message : String(error)}`,
           );
           // Failed: an empty row, not to retry forever
-          await this.tiles.save(ctx.eventActivityId, []);
+          await this.tiles.save(ctx.eventActivityId, [], null);
         }
         done++;
         // The worker also runs import jobs: let them through

@@ -381,6 +381,39 @@ export class StatisticsController {
     return this.tileExplorer.getTiles(user, query);
   }
 
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard, FeatureAccessGuard)
+  @RequireFeature(Feature.HEATMAP)
+  @ApiBearerAuth()
+  @Get('heatmap')
+  @ApiOperation({
+    summary: 'Heatmap: the recordings of the period as lines',
+    description:
+      "The athlete's recordings of the period as simplified lines, oldest first: Google's encoded polyline format (5 decimals), one line per stretch without a gap of more than 500 m, separated by spaces. Points closer than 12 m to the line are dropped. The sport narrows them. Virtual outings have no line. `pending` counts the recordings of the period not read yet.",
+  })
+  @ApiQuery({ name: 'athleteId', type: Number })
+  @ApiQuery({ name: 'from', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'to', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'sport', enum: SportType, required: false })
+  @ApiQuery({
+    name: 'group',
+    enum: ['RUNNING', 'CYCLING', 'SKIING'],
+    required: false,
+  })
+  @ApiResponse({ status: 400, description: 'Invalid period or sport' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Not allowed to read the athlete, or FEATURE_LOCKED during the early access',
+  })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  getHeatmap(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(getStatisticsSectionQuerySchema))
+    query: GetStatisticsSectionQueryDto,
+  ) {
+    return this.tileExplorer.getHeatmap(user, query);
+  }
+
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)
   @ApiBearerAuth()
   @Get('durability')
