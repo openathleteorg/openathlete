@@ -811,6 +811,13 @@
 .map-base-satellite {
   filter: brightness(0.8) saturate(0.85);
 }
+/* The zoom buttons of the statistics maps, large enough for a finger */
+.stat-map .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+}
 /* Behind the tiles while they load, in the tone of the map they show */
 .map-surface-dark {
   background: #2b2b2b;

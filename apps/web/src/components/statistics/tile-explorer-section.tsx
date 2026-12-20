@@ -185,7 +185,7 @@ function TileExplorer({ data }: { data: StatisticsTilesDto }) {
           bounds={view}
           // Leaflet stacks its panes up to z-index 1000: without a stacking
           // context of its own the map covers the sticky headers
-          className={`isolate h-[28rem] w-full map-surface-${base}`}
+          className={`stat-map isolate h-[28rem] w-full map-surface-${base}`}
           // The page scrolls past the map: the wheel must not zoom it
           scrollWheelZoom={false}
           zoomAnimation={false}
