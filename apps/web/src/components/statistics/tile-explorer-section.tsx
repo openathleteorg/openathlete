@@ -2,18 +2,28 @@ import { useStatisticsTilesQuery } from '@/api/statistics';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useMemo } from 'react';
-import { MapContainer, Rectangle, TileLayer, useMap } from 'react-leaflet';
+import { useMemo } from 'react';
+import { MapContainer, Rectangle } from 'react-leaflet';
 
 import {
   SPORT_TYPE,
   SportGroup,
   StatisticsTilesDto,
+  TILE_ZOOM,
   tileBounds,
+  tileOfKey,
 } from '@openathlete/shared';
 
 import { Card, CardContent } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
+import { PALETTE_COLOURS, Palette, useMapAppearance } from './map-appearance';
+import { useLayer, useZoom } from './map-hooks';
+import {
+  BaseMapLayer,
+  ClusterCircles,
+  MapStyleControls,
+  WeightedPoint,
+} from './map-pieces';
 import { StatSection } from './stat-section';
 import { Period } from './statistics-period';
 import { TileExplorerLayer } from './tile-explorer-layer';
@@ -25,29 +35,64 @@ interface P {
   group: SportGroup | null;
 }
 
-const VISITED = 'rgba(37, 99, 235, 0.3)';
-const CLUSTER = 'rgba(37, 99, 235, 0.55)';
-const NEW = 'rgba(249, 115, 22, 0.6)';
-const OUTLINE = 'rgba(30, 64, 175, 0.35)';
-const SQUARE = '#1e3a8a';
+const OUTLINE = 'rgba(255, 255, 255, 0.18)';
 
-function TilesLayer({ data }: { data: StatisticsTilesDto }) {
-  const map = useMap();
-  useEffect(() => {
-    const layer = new TileExplorerLayer(
+/**
+ * Up to this zoom, circles counting the tiles stand for them: a tile is a
+ * pixel or less, as the heatmap's lines are lost in their own tangle
+ */
+export const TILE_CIRCLES_UNTIL = 8;
+
+function TilesLayer({
+  data,
+  palette,
+}: {
+  data: StatisticsTilesDto;
+  palette: Palette;
+}) {
+  const zoom = useZoom();
+  const shown = zoom > TILE_CIRCLES_UNTIL;
+  useLayer(() => {
+    if (!shown) return null;
+    const colours = PALETTE_COLOURS[palette];
+    return new TileExplorerLayer(
       [
-        { tiles: new Set(data.tiles), fill: VISITED },
-        { tiles: new Set(data.cluster), fill: CLUSTER },
-        { tiles: new Set(data.newTiles), fill: NEW },
+        { tiles: new Set(data.tiles), fill: colours.visited },
+        { tiles: new Set(data.cluster), fill: colours.cluster },
+        { tiles: new Set(data.newTiles), fill: colours.fresh },
       ],
       OUTLINE,
     );
-    layer.addTo(map);
-    return () => {
-      layer.remove();
-    };
-  }, [map, data]);
+  }, [data, palette, shown]);
   return null;
+}
+
+/** The middle of each visited tile, for the circles */
+function TileCircles({
+  data,
+  palette,
+}: {
+  data: StatisticsTilesDto;
+  palette: Palette;
+}) {
+  const zoom = useZoom();
+  const points = useMemo<WeightedPoint[]>(
+    () =>
+      data.tiles.map((key) => {
+        const { x, y } = tileOfKey(key);
+        const [[south, west], [north, east]] = tileBounds(x, y);
+        return { lat: (south + north) / 2, lng: (west + east) / 2, weight: 1 };
+      }),
+    [data],
+  );
+  if (zoom > TILE_CIRCLES_UNTIL) return null;
+  return (
+    <ClusterCircles
+      points={points}
+      colour={PALETTE_COLOURS[palette].swatch}
+      zoomTo={Math.min(TILE_ZOOM - 3, TILE_CIRCLES_UNTIL + 2)}
+    />
+  );
 }
 
 function Figure({
@@ -83,6 +128,8 @@ function Legend({ color, label }: { color: string; label: string }) {
 }
 
 function TileExplorer({ data }: { data: StatisticsTilesDto }) {
+  const { palette, base } = useMapAppearance();
+  const colours = PALETTE_COLOURS[palette];
   const number = useMemo(() => new Intl.NumberFormat(getLocale()), []);
   const { square } = data;
   // Around the largest square: all the tiles can span continents
@@ -133,34 +180,36 @@ function TileExplorer({ data }: { data: StatisticsTilesDto }) {
         />
       </div>
       <Card className="gap-0 overflow-hidden py-0">
+        <MapStyleControls />
         <MapContainer
           bounds={view}
           // Leaflet stacks its panes up to z-index 1000: without a stacking
           // context of its own the map covers the sticky headers
-          className="isolate h-[28rem] w-full"
+          className={`isolate h-[28rem] w-full map-surface-${base}`}
           // The page scrolls past the map: the wheel must not zoom it
           scrollWheelZoom={false}
           zoomAnimation={false}
         >
-          <TileLayer
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          />
-          <TilesLayer data={data} />
+          <BaseMapLayer base={base} />
+          <TilesLayer data={data} palette={palette} />
+          <TileCircles data={data} palette={palette} />
           <Rectangle
             bounds={tileBounds(square.x, square.y, square.size)}
-            pathOptions={{ color: SQUARE, weight: 3, fill: false }}
+            pathOptions={{ color: colours.square, weight: 3, fill: false }}
             interactive={false}
           />
         </MapContainer>
         <CardContent className="flex flex-wrap gap-x-4 gap-y-1 p-3 text-xs text-muted-foreground">
-          <Legend color={VISITED} label={m.tile_explorer_legend_visited()} />
-          <Legend color={CLUSTER} label={m.tile_explorer_cluster()} />
-          <Legend color={NEW} label={m.tile_explorer_new()} />
+          <Legend
+            color={colours.visited}
+            label={m.tile_explorer_legend_visited()}
+          />
+          <Legend color={colours.cluster} label={m.tile_explorer_cluster()} />
+          <Legend color={colours.fresh} label={m.tile_explorer_new()} />
           <span className="flex items-center gap-1.5">
             <span
               className="size-3 rounded-[2px] border-2"
-              style={{ borderColor: SQUARE }}
+              style={{ borderColor: colours.square }}
             />
             {m.tile_explorer_square()}
           </span>
