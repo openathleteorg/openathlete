@@ -10,7 +10,9 @@
     "de",
     "pl",
     "nl",
-    "ja"
+    "ja",
+    "zh-Hant",
+    "zh-Hans"
   ],
   "modules": [
     "https://cdn.jsdelivr.net/npm/@inlang/plugin-message-format@4.4.4/dist/index.js",

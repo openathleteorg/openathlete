@@ -5,11 +5,11 @@ description: Add or change user-facing text in OpenAthlete (web app Paraglide ca
 
 # User-facing text
 
-Web app supported languages: English (`en`), French (`fr`), Italian (`it`), Spanish (`es`), Brazilian Portuguese (`pt-BR`), German (`de`), Polish (`pl`), Dutch (`nl`) and Japanese (`ja`). The marketing website (`apps/website`) supports the same languages except Japanese (`pt-br` in its URLs). French users use the informal "tu" in AI-generated text and the formal "vous" in the UI, as the existing catalogs do. Brazilian Portuguese uses "você" and natural imperative forms. German uses the informal "du" everywhere, as German sports apps do; keep short labels short (German runs about 30% longer than English and must not break buttons, tabs or table headers). Polish uses the informal "ty" and Dutch the informal "je/jij" everywhere, like German. Japanese uses the polite です・ます form in sentences and plain noun endings for short labels; keep short labels short.
+Web app supported languages: English (`en`), French (`fr`), Italian (`it`), Spanish (`es`), Brazilian Portuguese (`pt-BR`), German (`de`), Polish (`pl`), Dutch (`nl`), Japanese (`ja`), Traditional Chinese (`zh-Hant`) and Simplified Chinese (`zh-Hans`). The marketing website (`apps/website`) supports the same languages except Japanese and Chinese (`pt-br` in its URLs): it does not support `zh-Hant`/`zh-Hans` yet. French users use the informal "tu" in AI-generated text and the formal "vous" in the UI, as the existing catalogs do. Brazilian Portuguese uses "você" and natural imperative forms. German uses the informal "du" everywhere, as German sports apps do; keep short labels short (German runs about 30% longer than English and must not break buttons, tabs or table headers). Polish uses the informal "ty" and Dutch the informal "je/jij" everywhere, like German. Japanese uses the polite です・ます form in sentences and plain noun endings for short labels; keep short labels short. Traditional Chinese (`zh-Hant`) is the Hong Kong written form and Simplified Chinese (`zh-Hans`) the Mainland form; both use the neutral「你」.
 
 ## Web app
 
-1. Add the key to all nine catalogs in `apps/web/messages/{en,fr,it,es,pt-BR,de,pl,nl,ja}.json`:
+1. Add the key to all eleven catalogs in `apps/web/messages/{en,fr,it,es,pt-BR,de,pl,nl,ja,zh-Hant,zh-Hans}.json`:
    - use snake_case, prefixed by the feature (`full_import_started`, `calendar_day_events_label`);
    - write parameters as `{name}`;
    - add it next to related keys, not only at the end, to limit merge conflicts.
