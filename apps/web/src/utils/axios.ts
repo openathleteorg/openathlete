@@ -243,6 +243,7 @@ export const routes = {
     cardiacCost: '/statistics/cardiac-cost',
     efficiency: '/statistics/efficiency',
     tiles: '/statistics/tiles',
+    heatmap: '/statistics/heatmap',
     durability: '/statistics/durability',
     longRuns: '/statistics/long-runs',
     intensity: '/statistics/intensity',

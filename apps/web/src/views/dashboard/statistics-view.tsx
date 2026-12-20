@@ -3,6 +3,7 @@ import { GarminAttribution } from '@/components/garmin-attribution/garmin-attrib
 import { EfficiencyCard } from '@/components/statistics/efficiency-card';
 import { hasEfficiencyRuns } from '@/components/statistics/efficiency-data';
 import { EnduranceSection } from '@/components/statistics/endurance-section';
+import { HeatmapSection } from '@/components/statistics/heatmap-section';
 import { IntensitySection } from '@/components/statistics/intensity-section';
 import {
   LabOverviewCard,
@@ -105,6 +106,12 @@ export function StatisticsView({ athleteId }: P) {
             group={group}
           />
           <TileExplorerSection
+            athleteId={athleteId}
+            period={period}
+            sport={sport}
+            group={group}
+          />
+          <HeatmapSection
             athleteId={athleteId}
             period={period}
             sport={sport}

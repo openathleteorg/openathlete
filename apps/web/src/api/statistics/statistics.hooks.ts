@@ -152,6 +152,17 @@ export const useStatisticsTilesQuery = (
     queryFn: () => StatisticsAPI.getTiles(params),
     queryKey: [statisticsKeys.tiles, ...paramsKey(params)],
   });
+
+export const useStatisticsHeatmapQuery = (
+  params: StatisticsSectionParams,
+  enabled: boolean,
+) =>
+  useQuery({
+    ...sectionOptions(enabled),
+    queryFn: () => StatisticsAPI.getHeatmap(params),
+    queryKey: [statisticsKeys.heatmap, ...paramsKey(params)],
+  });
+
 export const useStatisticsDurabilityQuery = (
   params: StatisticsSectionParams & { sport: SPORT_TYPE },
   enabled: boolean,

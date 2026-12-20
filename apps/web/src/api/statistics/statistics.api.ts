@@ -9,6 +9,7 @@ import {
   StatisticsDurabilityDto,
   StatisticsEfficiencyDto,
   StatisticsFiltersDto,
+  StatisticsHeatmapDto,
   StatisticsIntensityDto,
   StatisticsLoadDto,
   StatisticsLongRunsDto,
@@ -108,6 +109,15 @@ export class StatisticsAPI {
     const res = await client.get(routes.statistics.tiles, { params });
     return res.data;
   }
+
+  /** The heatmap: the recordings of the period as lines. */
+  static async getHeatmap(
+    params: StatisticsSectionParams,
+  ): Promise<StatisticsHeatmapDto> {
+    const res = await client.get(routes.statistics.heatmap, { params });
+    return res.data;
+  }
+
   static async getDurability(
     params: StatisticsSectionParams & { sport: SPORT_TYPE },
   ): Promise<LabResponse<StatisticsDurabilityDto>> {
