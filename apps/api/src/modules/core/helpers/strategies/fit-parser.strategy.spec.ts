@@ -1,3 +1,4 @@
+import { prepareManualFit } from '../manual-fit-import';
 import { FitParserStrategy } from './fit-parser.strategy';
 
 jest.mock('@garmin/fitsdk', () => {
@@ -31,7 +32,7 @@ const sdk = process.getBuiltinModule('module').createRequire(__filename)(
 );
 
 /** Three one-second records; `withoutPosition` lists records with no GPS fix. */
-function fitFile(withoutPosition: number[], seconds = [0, 1, 2], metadata?: { fileId: Record<string, unknown>; devices: Record<string, unknown>[] }) {
+function fitFile(withoutPosition: number[], seconds = [0, 1, 2], metadata?: { fileId: Record<string, unknown>; devices: Record<string, unknown>[]; barometerData?: boolean }) {
   const encoder = new sdk.Encoder();
   const start =
     (Date.parse('2020-01-02T09:00:00Z') - Date.UTC(1989, 11, 31)) / 1000;
@@ -43,6 +44,7 @@ function fitFile(withoutPosition: number[], seconds = [0, 1, 2], metadata?: { fi
     ...metadata?.fileId,
   });
   for (const device of metadata?.devices ?? []) encoder.onMesg(23, { timestamp: start, ...device });
+  if (metadata?.barometerData) encoder.onMesg(209, { timestamp: start, timestampMs: 0, sampleTimeOffset: [0], baroPres: [101325] });
   for (const [i, second] of seconds.entries())
     encoder.onMesg(20, {
       timestamp: start + second,
@@ -215,6 +217,10 @@ describe('FitParserStrategy running dynamics', () => {
 
 
 describe('FIT recording metadata', () => {
+  it('recognizes an explicit barometer data message without a device entry', async () => {
+    const { fit } = await new FitParserStrategy().parse(fitFile([], [0, 1, 2], { fileId: {}, devices: [], barometerData: true }));
+    expect(fit?.recordingMetadata).toEqual({ version: 1, barometer: true });
+  });
   it('retains explicit app, equipment roles and barometer evidence without identifiers', async () => {
     const { fit } = await new FitParserStrategy().parse(fitFile([], [0, 1, 2], {
       fileId: { manufacturer: 'virtualtraining', productName: 'Rouvy', serialNumber: 78787878 },
@@ -237,18 +243,20 @@ describe('FIT recording metadata', () => {
   });
 
   it('identifies only the creator as the recording device and leaves missing evidence unknown', async () => {
-    const { fit } = await new FitParserStrategy().parse(fitFile([], [0, 1, 2], {
+    const parsed = await new FitParserStrategy().parse(fitFile([], [0, 1, 2], {
       fileId: { manufacturer: 'garmin', product: 4062 },
       devices: [
         { deviceIndex: 0, manufacturer: 'garmin', product: 4062, sourceType: 'local' },
         { deviceIndex: 1, sourceType: 'antplus', deviceType: 120, productName: 'Heart rate monitor' },
       ],
     }));
+    const { fit } = parsed;
     expect(fit?.deviceName).toBe('Edge 840');
     expect(fit?.recordingMetadata).toEqual({
       version: 1,
       connectedEquipment: [{ role: 'heart_rate', name: 'Heart rate monitor' }],
     });
+    expect(prepareManualFit(parsed).activity).toMatchObject({ deviceName: 'Edge 840', recordingMetadata: fit?.recordingMetadata });
     const empty = await new FitParserStrategy().parse(fitFile([]));
     expect(empty.fit?.recordingMetadata).toBeUndefined();
     expect(empty.fit?.deviceName).toBeUndefined();
