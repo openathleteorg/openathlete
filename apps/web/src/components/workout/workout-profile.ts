@@ -1,3 +1,5 @@
+import { type PowerProfile, workoutPowerProfile, zwoCyclingSports } from '@/utils/workout-power-profile';
+
 import type {
   TrainingZone,
   TrainingZoneValue,
@@ -30,6 +32,7 @@ export interface StepSegment {
   intensity: number; // 0-5 (zone level)
   isWarmup: boolean;
   isCooldown: boolean;
+  powerProfile?: PowerProfile;
 }
 
 export interface ZoneInfo {
@@ -468,6 +471,34 @@ function calculateStepDuration(
   return 0;
 }
 
+function cyclingPowerProfile(step: WorkoutStepDto, zonesByType: ZonesByType, metrics: Record<string, { value: number }> | undefined): PowerProfile | undefined {
+  const powerTargets = (step.targets ?? []).flatMap((target) => {
+    if (target.targetType === 'POWER') return [{ target, zone: false }];
+    if (target.targetType !== 'ZONE') return [];
+    const found = zoneInfoForTarget(target, zonesByType);
+    if (found?.type !== TRAINING_ZONE_TYPE.POWER) return [];
+    return [{ target: { ...target, metricType: null, targetValue: null, targetMin: found.zone.min, targetMax: found.zone.max }, zone: true }];
+  });
+  if (powerTargets.length !== 1) return undefined;
+  const { target, zone } = powerTargets[0];
+  if (target.metricType && target.metricType !== METRIC_TYPE.FTP_CYCLING) return undefined;
+  const divisor = target.metricType ? 1 : metrics?.[METRIC_TYPE.FTP_CYCLING]?.value;
+  const min = target.targetValue ?? target.targetMin;
+  const max = target.targetValue ?? target.targetMax;
+  if (divisor == null || !Number.isFinite(divisor) || divisor <= 0 || min == null || max == null || !Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max < min || max / divisor > 5) return undefined;
+  return workoutPowerProfile(step.stepType, min / divisor, max / divisor, zone);
+}
+
+export function workoutPowerScale(segments: StepSegment[]): number {
+  return Math.max(1.25, ...segments.map((segment) => Math.max(segment.powerProfile?.start ?? 0, segment.powerProfile?.end ?? 0)));
+}
+
+export function segmentLevels(segment: StepSegment, zoneScale: number, powerScale: number): PowerProfile {
+  if (segment.powerProfile) return { start: segment.powerProfile.start / powerScale, end: segment.powerProfile.end / powerScale };
+  const level = Math.min(segment.intensity / zoneScale, 1);
+  return { start: segment.isWarmup ? 0 : level, end: segment.isCooldown ? 0 : level };
+}
+
 export function flattenSteps(
   steps: WorkoutStepDto[],
   zonesByType: Record<TRAINING_ZONE_TYPE, ZoneInfo[]>,
@@ -476,6 +507,19 @@ export function flattenSteps(
 ): StepSegment[] {
   const segments: StepSegment[] = [];
   let currentTime = 0;
+
+  const shape = (step: WorkoutStepDto) => {
+    if (!sport || !zwoCyclingSports.has(sport)) return {
+      isWarmup: step.stepType === 'WARMUP',
+      isCooldown: step.stepType === 'COOLDOWN',
+    };
+    const powerProfile = cyclingPowerProfile(step, zonesByType, metrics);
+    return {
+      powerProfile,
+      isWarmup: !!powerProfile && powerProfile.end > powerProfile.start,
+      isCooldown: !!powerProfile && powerProfile.end < powerProfile.start,
+    };
+  };
 
   const processStep = (step: WorkoutStepDto) => {
     if (step.stepType === 'REPEAT' && step.repeatBlock) {
@@ -500,8 +544,7 @@ export function flattenSteps(
             startTime: currentTime,
             color,
             intensity,
-            isWarmup: childStep.stepType === 'WARMUP',
-            isCooldown: childStep.stepType === 'COOLDOWN',
+            ...shape(childStep),
           });
           currentTime += duration;
         }
@@ -521,8 +564,7 @@ export function flattenSteps(
           startTime: currentTime,
           color,
           intensity,
-          isWarmup: step.stepType === 'WARMUP',
-          isCooldown: step.stepType === 'COOLDOWN',
+          ...shape(step),
         });
         currentTime += duration;
       }
