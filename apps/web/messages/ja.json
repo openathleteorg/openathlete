@@ -4396,6 +4396,8 @@
   "apple_health_syncing": "同期中…",
   "apple_health_connected_help": "新しいワークアウトと値は、アプリを開くたびに送信されます。接続を解除すると、このiPhoneでの送信は停止しますが、取り込み済みのデータは残ります。OpenAthleteが読み取れる内容を選ぶには、「設定」>「ヘルスケア」>「データアクセスとデバイス」を開いてください。",
   "apple_health_name": "Apple Health",
+  "share_file_format": "{format} を共有",
+  "file_export_failed": "ファイルをエクスポートできませんでした。もう一度お試しください。",
   "workout_zwo_title": "バイクのワークアウトをエクスポート",
   "workout_zwo_download": "ZWOをダウンロード",
   "workout_zwo_ftp_notice": "インポート先のアプリは独自のFTPを使用します。バイクのFTPと一致していることを確認してください。",

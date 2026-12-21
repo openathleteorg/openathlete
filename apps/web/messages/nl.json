@@ -4398,6 +4398,8 @@
   "apple_health_syncing": "Synchroniseren…",
   "apple_health_connected_help": "Nieuwe trainingen en waarden worden verstuurd telkens als je de app opent. Ontkoppelen stopt dit op deze iPhone en houdt wat al geïmporteerd is. Kies wat OpenAthlete mag lezen via Instellingen > Gezondheid > Gegevenstoegang en apparaten.",
   "apple_health_name": "Apple Gezondheid",
+  "share_file_format": "{format} delen",
+  "file_export_failed": "Het bestand kon niet worden geëxporteerd. Probeer het opnieuw.",
   "workout_zwo_title": "Fietstraining exporteren",
   "workout_zwo_download": "ZWO downloaden",
   "workout_zwo_ftp_notice": "De doelapp gebruikt zijn eigen FTP. Controleer of dit overeenkomt met de fiets-FTP van de atleet.",

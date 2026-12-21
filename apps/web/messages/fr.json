@@ -4398,6 +4398,8 @@
   "apple_health_syncing": "Synchronisation…",
   "apple_health_connected_help": "Les nouvelles séances et valeurs sont envoyées à chaque ouverture de l'app. Déconnecter arrête l'envoi depuis cet iPhone et garde ce qui a été importé. Pour choisir ce qu'OpenAthlete peut lire, ouvrez Réglages > Santé > Accès aux données et appareils.",
   "apple_health_name": "Apple Santé",
+  "share_file_format": "Partager le fichier {format}",
+  "file_export_failed": "Impossible d’exporter le fichier. Réessayez.",
   "workout_zwo_title": "Exporter la séance de vélo",
   "workout_zwo_download": "Télécharger ZWO",
   "workout_zwo_ftp_notice": "L’application de destination utilise son propre FTP. Vérifiez qu’il correspond au FTP cycliste de l’athlète.",

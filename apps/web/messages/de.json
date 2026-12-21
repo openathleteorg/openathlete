@@ -4398,6 +4398,8 @@
   "apple_health_syncing": "Synchronisiere…",
   "apple_health_connected_help": "Neue Trainings und Werte werden bei jedem Öffnen der App übertragen. Trennen beendet das auf diesem iPhone, Importiertes bleibt erhalten. Was OpenAthlete lesen darf, wählst du unter Einstellungen > Health > Datenzugriff & Geräte.",
   "apple_health_name": "Apple Health",
+  "share_file_format": "{format} teilen",
+  "file_export_failed": "Die Datei konnte nicht exportiert werden. Versuche es erneut.",
   "workout_zwo_title": "Radtraining exportieren",
   "workout_zwo_download": "ZWO herunterladen",
   "workout_zwo_ftp_notice": "Die Ziel-App verwendet ihren eigenen FTP. Prüfe, ob er dem Rad-FTP des Athleten entspricht.",
