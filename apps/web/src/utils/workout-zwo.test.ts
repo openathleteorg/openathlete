@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
+import {
+  buildZonesByType,
+  flattenSteps,
+} from '@/components/workout/workout-profile';
 import { describe, expect, it } from 'vitest';
 
-import { SPORT_TYPE, type Event, type WorkoutStepDto } from '@openathlete/shared';
-import { buildZonesByType, flattenSteps } from '@/components/workout/workout-profile';
+import {
+  type Event,
+  SPORT_TYPE,
+  type WorkoutStepDto,
+} from '@openathlete/shared';
 
 import { workoutZwo, workoutZwoFileName } from './workout-zwo';
 
@@ -368,17 +375,29 @@ describe('ZWO configured zones and compact intervals', () => {
   it('exports the actual profile endpoints for ranges, watts and zones', () => {
     const steps = [
       step({ stepType: 'WARMUP', targets: [power(0.28, 0.56)] }),
-      step({ orderIndex: 1, stepType: 'COOLDOWN', targets: [power(0.28, 0.56)] }),
+      step({
+        orderIndex: 1,
+        stepType: 'COOLDOWN',
+        targets: [power(0.28, 0.56)],
+      }),
       step({ orderIndex: 2, stepType: 'WARMUP', targets: [target] }),
-      step({ orderIndex: 3, stepType: 'COOLDOWN', targets: [{ targetType: 'POWER', targetMin: 50, targetMax: 100 }] }),
+      step({
+        orderIndex: 3,
+        stepType: 'COOLDOWN',
+        targets: [{ targetType: 'POWER', targetMin: 50, targetMax: 100 }],
+      }),
       step({ orderIndex: 4, stepType: 'STEADY', targets: [power(0.6, 0.8)] }),
       step({ orderIndex: 5, stepType: 'WARMUP', targets: [power(0.5)] }),
     ];
     const ftp = 200;
     const chart = flattenSteps(
       steps as unknown as WorkoutStepDto[],
-      buildZonesByType(zones as unknown as Parameters<typeof buildZonesByType>[0], SPORT_TYPE.VIRTUAL_RIDE),
-      { FTP_CYCLING: { value: ftp } }, SPORT_TYPE.VIRTUAL_RIDE,
+      buildZonesByType(
+        zones as unknown as Parameters<typeof buildZonesByType>[0],
+        SPORT_TYPE.VIRTUAL_RIDE,
+      ),
+      { FTP_CYCLING: { value: ftp } },
+      SPORT_TYPE.VIRTUAL_RIDE,
     );
     const xml = parse(workoutZwo(event(steps), { ftp, zones }).xml);
     const blocks = [...xml.querySelectorAll('workout > *')];
@@ -393,9 +412,15 @@ describe('ZWO configured zones and compact intervals', () => {
     ]);
     for (const [index, block] of blocks.entries()) {
       const profile = chart[index].powerProfile!;
-      expect(Number(block.getAttribute('PowerLow') ?? block.getAttribute('Power'))).toBeCloseTo(profile.start, 4);
-      expect(Number(block.getAttribute('PowerHigh') ?? block.getAttribute('Power'))).toBeCloseTo(profile.end, 4);
-      expect(block.tagName === 'Warmup' || block.tagName === 'Cooldown').toBe(chart[index].isWarmup || chart[index].isCooldown);
+      expect(
+        Number(block.getAttribute('PowerLow') ?? block.getAttribute('Power')),
+      ).toBeCloseTo(profile.start, 4);
+      expect(
+        Number(block.getAttribute('PowerHigh') ?? block.getAttribute('Power')),
+      ).toBeCloseTo(profile.end, 4);
+      expect(block.tagName === 'Warmup' || block.tagName === 'Cooldown').toBe(
+        chart[index].isWarmup || chart[index].isCooldown,
+      );
     }
   });
 

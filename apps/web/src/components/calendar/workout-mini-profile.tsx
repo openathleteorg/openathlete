@@ -8,9 +8,9 @@ import { SPORT_TYPE, WorkoutStepDto } from '@openathlete/shared';
 import {
   buildZonesByType,
   flattenSteps,
+  metricValues,
   segmentLevels,
   workoutPowerScale,
-  metricValues,
 } from '../workout/workout-profile';
 
 type Props = {
@@ -68,9 +68,18 @@ export function WorkoutMiniProfile({
     return segments.map((segment, index) => {
       const width = (segment.duration / total) * WIDTH;
       const levels = segmentLevels(segment, scale, powerScale);
-      const y = (level: number) => HEIGHT - HEIGHT * (MIN_RATIO + (1 - MIN_RATIO) * level);
-      const start = segment.powerProfile ? y(levels.start) : segment.isWarmup ? HEIGHT : y(levels.start);
-      const end = segment.powerProfile ? y(levels.end) : segment.isCooldown ? HEIGHT : y(levels.end);
+      const y = (level: number) =>
+        HEIGHT - HEIGHT * (MIN_RATIO + (1 - MIN_RATIO) * level);
+      const start = segment.powerProfile
+        ? y(levels.start)
+        : segment.isWarmup
+          ? HEIGHT
+          : y(levels.start);
+      const end = segment.powerProfile
+        ? y(levels.end)
+        : segment.isCooldown
+          ? HEIGHT
+          : y(levels.end);
       const points = `${x},${start} ${x + width},${end} ${x + width},${HEIGHT} ${x},${HEIGHT}`;
       x += width;
       return { key: index, points, color: segment.color };

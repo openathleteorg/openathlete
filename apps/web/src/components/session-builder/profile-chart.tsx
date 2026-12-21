@@ -4,7 +4,11 @@ import { useMemo, useState } from 'react';
 
 import type { WORKOUT_STEP_TYPE, WorkoutStepDto } from '@openathlete/shared';
 
-import { flattenSteps, segmentLevels, workoutPowerScale } from '../workout/workout-profile';
+import {
+  flattenSteps,
+  segmentLevels,
+  workoutPowerScale,
+} from '../workout/workout-profile';
 import type { BuilderStep } from './builder-state';
 import { STEP_TONE, formatClock } from './step-summary';
 import type { BuilderEnv } from './use-builder-env';
@@ -101,12 +105,17 @@ export function ProfileChart({
           const x = (segment.startTime / total) * WIDTH;
           const width = Math.max((segment.duration / total) * WIDTH - 1.5, 1);
           const levels = segmentLevels(segment, 5, powerScale);
-          const height = Math.max(MIN_LEVEL, levels.start, levels.end) * (HEIGHT - 6);
+          const height =
+            Math.max(MIN_LEVEL, levels.start, levels.end) * (HEIGHT - 6);
           const ramp = segment.isWarmup || segment.isCooldown;
           const y = HEIGHT - height;
-          const endpoint = (level: number) => HEIGHT - (
-            segment.powerProfile ? level * (HEIGHT - 6) : (level === 0 ? height * 0.45 : height)
-          );
+          const endpoint = (level: number) =>
+            HEIGHT -
+            (segment.powerProfile
+              ? level * (HEIGHT - 6)
+              : level === 0
+                ? height * 0.45
+                : height);
           const points = `${x},${HEIGHT} ${x},${endpoint(levels.start)} ${x + width},${endpoint(levels.end)} ${x + width},${HEIGHT}`;
           const dim = anySelected && !isSelected(index);
           // Without a target, the step's own tone, as on its row below

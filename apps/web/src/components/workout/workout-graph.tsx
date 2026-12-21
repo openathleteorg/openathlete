@@ -24,9 +24,9 @@ import {
   StepSegment,
   buildZonesByType,
   flattenSteps,
+  metricValues,
   segmentLevels,
   workoutPowerScale,
-  metricValues,
 } from './workout-profile';
 
 interface WorkoutGraphProps {
@@ -92,7 +92,8 @@ function StepBar({
   const units = useUnits();
   const height = Math.max(
     MIN_BAR_HEIGHT,
-    Math.max(...Object.values(segmentLevels(segment, 5, powerScale))) * maxHeight || MIN_BAR_HEIGHT,
+    Math.max(...Object.values(segmentLevels(segment, 5, powerScale))) *
+      maxHeight || MIN_BAR_HEIGHT,
   );
 
   const content = (
@@ -239,7 +240,8 @@ export function WorkoutGraph({
     const calculatedMaxHeight = segments.reduce((max, segment) => {
       const height = Math.max(
         MIN_BAR_HEIGHT,
-        Math.max(...Object.values(segmentLevels(segment, 5, powerScale))) * maxHeight || MIN_BAR_HEIGHT,
+        Math.max(...Object.values(segmentLevels(segment, 5, powerScale))) *
+          maxHeight || MIN_BAR_HEIGHT,
       );
       return Math.max(max, height);
     }, MIN_BAR_HEIGHT);

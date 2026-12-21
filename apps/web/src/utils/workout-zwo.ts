@@ -401,7 +401,9 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
           high = raw[1] / divisor;
         if (high > 5) return unsupported();
         const { start, end } = workoutPowerProfile(
-          step.stepType, low, high,
+          step.stepType,
+          low,
+          high,
           step.targets.some((target) => target.targetType === 'ZONE'),
         );
         const ramp = start !== end;
