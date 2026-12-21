@@ -48,6 +48,7 @@ export const PERSONAL_QUEUE_TTL_MS = 5 * 60000;
 export const PERSONAL_ACTIVITY_RETRY_DELAY_MS = 60000;
 export const MAX_ACTIVITY_RATE_LIMIT_RETRIES = 3;
 export const MAX_ACTIVITY_QUEUE_AGE_MS = 6 * 60 * 60000;
+const ACTIVITY_QUEUE_LOOKUP_TIMEOUT_MS = 5000;
 
 export function activityRateLimitDelay(retryAfterMs?: number): number {
   return Math.min(
@@ -189,22 +190,48 @@ export class GarminPersonalService {
     }
     return null;
   }
+  private importInProgress(c: GarminPersonalConnection | null): boolean {
+    return (
+      !!c && (!!this.activeUntil(c) || ['queued', 'running'].includes(c.status))
+    );
+  }
+
+  // A failed or slow Redis lookup is different from a missing job. Keep the
+  // checkpoint and version until the job state can be verified.
+  private async queueRecoveryDeadline(
+    c: GarminPersonalConnection,
+  ): Promise<number> {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const lookup = async () => {
+        const job = await this.jobs?.getJob(`personal-${c.id}-${c.version}`);
+        if (!job) return 0;
+        const deadline = job.timestamp + MAX_ACTIVITY_QUEUE_AGE_MS;
+        if (deadline <= Date.now()) return 0;
+        const state = await job.getState();
+        return ['waiting', 'delayed', 'active'].includes(state) ? deadline : 0;
+      };
+      return await Promise.race([
+        lookup(),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error('Garmin Personal queue lookup timed out')),
+            ACTIVITY_QUEUE_LOOKUP_TIMEOUT_MS,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   private async recoverStale(
     tx: Prisma.TransactionClient,
     c: GarminPersonalConnection,
+    deadline: number,
   ) {
-    if (!['queued', 'running'].includes(c.status) || this.activeUntil(c))
-      return c;
-    // Redis can still be delivering a delayed or stalled job. Keep its version
-    // and persisted progress, but release an expired database lease.
-    const job = await this.jobs?.getJob(`personal-${c.id}-${c.version}`);
-    const state = await job?.getState();
-    const deadline = job ? job.timestamp + MAX_ACTIVITY_QUEUE_AGE_MS : 0;
     const now = Date.now();
-    const recoverable =
-      deadline > now &&
-      !!state &&
-      ['waiting', 'delayed', 'active'].includes(state);
+    const recoverable = deadline > now;
     // Match the whole lease snapshot: a heartbeat/claim racing this write wins
     // rather than being erased. Bumping version invalidates abandoned jobs.
     await tx.garminPersonalConnection.updateMany({
@@ -228,8 +255,8 @@ export class GarminPersonalService {
           : null,
       },
     });
-    return tx.garminPersonalConnection.findUniqueOrThrow({
-      where: { id: c.id },
+    return tx.garminPersonalConnection.findUnique({
+      where: { athleteId: c.athleteId },
     });
   }
   private async readConnection(athleteId: number) {
@@ -243,12 +270,19 @@ export class GarminPersonalService {
       this.activeUntil(observed)
     )
       return observed;
-    return this.prisma.$transaction(async (tx) => {
-      await this.lock(tx, athleteId);
-      const c = await tx.garminPersonalConnection.findUnique({
+    let deadline: number;
+    try {
+      // Redis I/O is outside the transaction. The exact observed snapshot
+      // is used for the conditional recovery after obtaining the lock.
+      deadline = await this.queueRecoveryDeadline(observed);
+    } catch {
+      return this.prisma.garminPersonalConnection.findUnique({
         where: { athleteId },
       });
-      return c ? this.recoverStale(tx, c) : null;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, athleteId);
+      return this.recoverStale(tx, observed, deadline);
     });
   }
   private statusOf(c: GarminPersonalConnection | null): GarminPersonalStatus {
@@ -329,17 +363,17 @@ export class GarminPersonalService {
   }
   async preferences(userId: number, preferences: GarminPersonalPreferences) {
     const athleteId = await this.athlete(userId);
-    if (this.activeUntil(await this.readConnection(athleteId)))
+    if (this.importInProgress(await this.readConnection(athleteId)))
       throw new ConflictException('sync_in_progress');
     await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, athleteId);
-      let c = await tx.garminPersonalConnection.findUnique({
+      const c = await tx.garminPersonalConnection.findUnique({
         where: { athleteId },
       });
       if (!c?.encryptedCredentials || c.status === 'key_required')
         throw new BadRequestException('key_required');
-      c = await this.recoverStale(tx, c);
-      if (this.activeUntil(c)) throw new ConflictException('sync_in_progress');
+      if (this.importInProgress(c))
+        throw new ConflictException('sync_in_progress');
       // The conditional write also covers a worker acquiring its lease after
       // this transaction read the connection. Do not invalidate an active job.
       const changed = await tx.garminPersonalConnection.updateMany({
@@ -427,16 +461,16 @@ export class GarminPersonalService {
   ): Promise<GarminPersonalSyncResponse> {
     if (!this.jobs) throw new BadRequestException('PROVIDER_NOT_CONFIGURED');
     const athleteId = await this.athlete(userId);
+    await this.readConnection(athleteId);
     const c = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, athleteId);
-      let c = await tx.garminPersonalConnection.findUnique({
+      const c = await tx.garminPersonalConnection.findUnique({
         where: { athleteId },
       });
       if (!c?.encryptedCredentials || c.status === 'key_required')
         throw new BadRequestException('key_required');
-      c = await this.recoverStale(tx, c);
       if (!c.activities) throw new BadRequestException('imports_disabled');
-      if (this.activeUntil(c)) return null;
+      if (this.importInProgress(c)) return null;
       return tx.garminPersonalConnection.update({
         where: { id: c.id },
         data: {

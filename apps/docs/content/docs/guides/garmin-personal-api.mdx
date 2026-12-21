@@ -46,7 +46,9 @@ retry, and while a running worker holds its renewable lease (up to twenty minute
 between heartbeats). If a queued or running lease expires, a retained BullMQ job
 can resume its checkpoint while the job is less than six hours old. If its job
 is missing, terminal or too old, it recovers to a retryable failure and the
-abandoned version is invalidated.
+abandoned version is invalidated. If the queue cannot be reached, status reads
+keep the last persisted progress and recovery is deferred until the job can
+be checked. Preference changes and new imports wait for that verification.
 Disconnecting remains available to stop it. API callers receive HTTP 409
 `sync_in_progress` if they attempt a preference change during that period.
 

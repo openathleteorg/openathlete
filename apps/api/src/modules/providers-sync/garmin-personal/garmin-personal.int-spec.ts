@@ -868,6 +868,136 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     },
   );
 
+  it('preserves the stale import when Redis cannot confirm its state', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
+    const c = await connection();
+    const checkpoint = {
+      version: job.version,
+      ...range,
+      nextWindow: 1,
+      result: { imported: 1 },
+    };
+    await prisma.garminPersonalConnection.update({
+      where: { id: c.id },
+      data: {
+        queuedAt: new Date(Date.now() - 6 * 60000),
+        activityCheckpoint: checkpoint,
+      },
+    });
+    const queued = jobs.get(`personal-${c.id}-${job.version}`)!;
+    queue.getJob.mockRejectedValueOnce(new Error('Redis unavailable'));
+    expect(await service.status(DELETED_USER_ID)).toMatchObject({
+      status: 'queued',
+      activeUntil: null,
+    });
+    const originalGetState = queued.getState;
+    queued.getState = async () => {
+      throw new Error('Redis unavailable');
+    };
+    try {
+      await expect(
+        service.preferences(DELETED_USER_ID, {
+          activities: false,
+          automatic: false,
+        }),
+      ).rejects.toThrow('sync_in_progress');
+      await expect(service.enqueue(DELETED_USER_ID, range)).resolves.toEqual({
+        queued: true,
+      });
+      expect(queue.add).toHaveBeenCalledTimes(1);
+      expect(await connection()).toMatchObject({
+        status: 'queued',
+        version: job.version,
+        activityCheckpoint: checkpoint,
+      });
+    } finally {
+      queued.getState = originalGetState;
+    }
+    expect(await service.status(DELETED_USER_ID)).toMatchObject({
+      status: 'queued',
+    });
+    expect((await connection()).activityCheckpoint).toEqual(checkpoint);
+  });
+
+  it('releases the status request when the queue lookup never answers', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
+    const c = await connection();
+    await prisma.garminPersonalConnection.update({
+      where: { id: c.id },
+      data: { queuedAt: new Date(Date.now() - 6 * 60000) },
+    });
+    let finish: (value: typeof queued | undefined) => void = () => {};
+    const queued = jobs.get(`personal-${c.id}-${job.version}`);
+    queue.getJob.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    try {
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'queued',
+        activeUntil: null,
+      });
+      expect((await connection()).version).toBe(job.version);
+    } finally {
+      finish(queued);
+    }
+  }, 20000);
+
+  it('does not hold the activity lock during the queue probe or erase a newer heartbeat', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
+    const c = await connection();
+    await prisma.garminPersonalConnection.update({
+      where: { id: c.id },
+      data: {
+        status: 'running',
+        leaseId: 'expired-worker',
+        leaseUntil: new Date(Date.now() - 1000),
+      },
+    });
+    let begin: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      begin = resolve;
+    });
+    let finish: (value: undefined) => void = () => {};
+    queue.getJob.mockImplementationOnce(() => {
+      begin();
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    const reading = service.status(DELETED_USER_ID);
+    await started;
+    const leaseUntil = new Date(Date.now() + 60000);
+    try {
+      await prisma.$transaction(async (tx) => {
+        const [result] = await tx.$queryRaw<
+          { locked: boolean }[]
+        >`SELECT pg_try_advisory_xact_lock(72468, ${c.athleteId}::integer) AS locked`;
+        expect(result.locked).toBe(true);
+        await tx.garminPersonalConnection.update({
+          where: { id: c.id },
+          data: { leaseId: 'new-worker', leaseUntil },
+        });
+      });
+    } finally {
+      // The stale snapshot's Redis job disappeared, but a new worker now owns it.
+      finish(undefined);
+    }
+    expect(await reading).toMatchObject({
+      status: 'running',
+      activeUntil: leaseUntil.toISOString(),
+    });
+    expect(await connection()).toMatchObject({
+      version: job.version,
+      leaseId: 'new-worker',
+    });
+  }, 20000);
+
   it.each(['queued', 'running'] as const)(
     'recovers stale %s directly through PATCH without requiring a status visit',
     async (status) => {
