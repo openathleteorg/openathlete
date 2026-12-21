@@ -12,8 +12,8 @@ import { groupZoneSets } from 'src/modules/core/helpers/zone-sets';
 
 import { athleteIdInput, run } from '../context';
 import { daysBetween } from '../dates';
-import { HEALTH_METRICS, periodSchema, toPeriod } from '../presenters';
 import { injuriesSchema, toInjury } from '../injuries';
+import { HEALTH_METRICS, periodSchema, toPeriod } from '../presenters';
 import { READ_ONLY, ToolRegistrar, registerTool } from './deps';
 
 const round = (value: number, digits = 0) =>
@@ -31,7 +31,6 @@ const narrowedSports = (sports: SportType[]) =>
   ALL_SPORTS.every((sport) => sports.includes(sport)) ? [] : sports;
 
 const ZONE_UNITS = { HEARTRATE: 'bpm', POWER: 'W', PACE: 'min/km' } as const;
-
 
 const baseContextOutput = z.object({
   athlete: z.object({

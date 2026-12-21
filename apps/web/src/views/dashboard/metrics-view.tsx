@@ -1,5 +1,5 @@
-import { useCreateCycleMutation } from '@/api/cycle';
 import { useOwnCustomMetricsQuery } from '@/api/custom-metric';
+import { useCreateCycleMutation } from '@/api/cycle';
 import { useCreateInjuryMutation, useGetInjuriesQuery } from '@/api/injury';
 import { useGetLatestMetricsQuery, useGetMetricsQuery } from '@/api/metric';
 import { CoachMeasures } from '@/components/metrics/coach-measures';
@@ -25,10 +25,10 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { useSetPageActions } from '@/hooks/use-page-actions';
 import { m } from '@/paraglide/messages';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
-import { endOfDay, startOfDay, subDays } from 'date-fns';
-import { toast } from 'sonner';
+import { endOfDay, format, startOfDay, subDays } from 'date-fns';
 import { Plus } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 
 import { CYCLE_KIND, Feature, METRIC_TYPE } from '@openathlete/shared';
 
@@ -112,8 +112,9 @@ export function MetricsView({ athleteId }: P) {
    * then failed.
    */
   const submitInjury = async (values: InjuryFormValues) => {
+    // Read once, before the period: the message names the day it runs to
+    const until = new Date(values.until ?? Date.now());
     if (values.blockTraining) {
-      const until = values.until ? new Date(values.until) : new Date();
       try {
         await createCycle.mutateAsync({
           name: values.location,
@@ -137,7 +138,7 @@ export function MetricsView({ athleteId }: P) {
       });
       toast.success(
         values.blockTraining
-          ? m.injury_logged_with_block()
+          ? m.injury_logged_with_block({ date: format(until, 'dd/MM/yyyy') })
           : m.injury_logged(),
       );
       setIsInjuryFormOpen(false);

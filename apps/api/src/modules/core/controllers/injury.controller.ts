@@ -200,7 +200,8 @@ export class InjuryController {
         },
         context: {
           type: 'string',
-          description: 'What happened, what makes it worse (at most 2000 characters)',
+          description:
+            'What happened, what makes it worse (at most 2000 characters)',
           example: 'Sore since the Sunday long run, worse uphill',
           maxLength: 2000,
         },
@@ -341,7 +342,8 @@ export class InjuryController {
   })
   @ApiResponse({
     status: 403,
-    description: 'Forbidden - user cannot change the athlete this entry belongs to',
+    description:
+      'Forbidden - user cannot change the athlete this entry belongs to',
   })
   @ApiResponse({
     status: 404,
@@ -385,7 +387,8 @@ export class InjuryController {
   })
   @ApiResponse({
     status: 403,
-    description: 'Forbidden - user cannot change the athlete this entry belongs to',
+    description:
+      'Forbidden - user cannot change the athlete this entry belongs to',
   })
   @ApiResponse({
     status: 404,

@@ -22,29 +22,33 @@ type Can = (action: string, subject: unknown) => boolean;
  * The service asks CASL about the athlete, so the test rules answer the way
  * the ability factory does: own athlete, coached athlete, and nothing else.
  */
-const allow = (allowed: number[]): Can => (_action, subject) => {
-  const athlete = subject as { athleteId?: number };
-  return allowed.includes(athlete.athleteId ?? -1);
-};
+const allow =
+  (allowed: number[]): Can =>
+  (_action, subject) => {
+    const athlete = subject as { athleteId?: number };
+    return allowed.includes(athlete.athleteId ?? -1);
+  };
 
 const setup = (allowed: number[] = [42, 43]) => {
   const prisma = {
     athlete: {
-      findUnique: jest.fn(async ({ where }: { where: { athleteId: number } }) =>
-        where.athleteId === 42
-          ? ownAthlete
-          : where.athleteId === 43
-            ? coachAthlete
-            : null,
+      findUnique: jest.fn(
+        async ({ where }: { where: { athleteId: number } }) =>
+          where.athleteId === 42
+            ? ownAthlete
+            : where.athleteId === 43
+              ? coachAthlete
+              : null,
       ),
       findFirst: jest.fn(async () => ownAthlete),
     },
     athleteInjury: {
       findMany: jest.fn().mockResolvedValue([storedInjury]),
-      findUnique: jest.fn(async ({ where }: { where: { athleteInjuryId: number } }) =>
-        where.athleteInjuryId === storedInjury.athleteInjuryId
-          ? { ...storedInjury }
-          : null,
+      findUnique: jest.fn(
+        async ({ where }: { where: { athleteInjuryId: number } }) =>
+          where.athleteInjuryId === storedInjury.athleteInjuryId
+            ? { ...storedInjury }
+            : null,
       ),
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
         ...storedInjury,
@@ -121,9 +125,9 @@ describe('InjuryService recording by hand', () => {
         status: INJURY_STATUS.STABLE,
         context: '',
       });
-      expect(
-        prisma.athleteInjury.create.mock.calls[0][0].data.painScore,
-      ).toBe(stored);
+      expect(prisma.athleteInjury.create.mock.calls[0][0].data.painScore).toBe(
+        stored,
+      );
     }
   });
 
@@ -144,12 +148,16 @@ describe('InjuryService recording by hand', () => {
   it('lets a coach record for an athlete they coach, and nobody else', async () => {
     const { prisma, service } = setup([42]);
     await expect(
-      service.createInjury(user, {
-        location: 'Knee',
-        painOutOf10: 2,
-        status: INJURY_STATUS.STABLE,
-        context: '',
-      }, 43),
+      service.createInjury(
+        user,
+        {
+          location: 'Knee',
+          painOutOf10: 2,
+          status: INJURY_STATUS.STABLE,
+          context: '',
+        },
+        43,
+      ),
     ).rejects.toThrow(ForbiddenException);
     expect(prisma.athleteInjury.create).not.toHaveBeenCalled();
   });
@@ -157,12 +165,16 @@ describe('InjuryService recording by hand', () => {
   it('says so when the athlete does not exist', async () => {
     const { service } = setup();
     await expect(
-      service.createInjury(user, {
-        location: 'Knee',
-        painOutOf10: 2,
-        status: INJURY_STATUS.STABLE,
-        context: '',
-      }, 999),
+      service.createInjury(
+        user,
+        {
+          location: 'Knee',
+          painOutOf10: 2,
+          status: INJURY_STATUS.STABLE,
+          context: '',
+        },
+        999,
+      ),
     ).rejects.toThrow(NotFoundException);
   });
 });
@@ -201,9 +213,9 @@ describe('InjuryService changing and deleting', () => {
 
   it('refuses an entry of an athlete the user cannot change', async () => {
     const { prisma, service } = setup([]);
-    await expect(service.updateInjury(user, 5, { status: INJURY_STATUS.RESOLVED })).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      service.updateInjury(user, 5, { status: INJURY_STATUS.RESOLVED }),
+    ).rejects.toThrow(ForbiddenException);
     await expect(service.deleteInjury(user, 5)).rejects.toThrow(
       ForbiddenException,
     );

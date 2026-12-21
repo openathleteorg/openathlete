@@ -92,8 +92,7 @@ export const registerInjuryWriteTools: ToolRegistrar = (server, ctx, deps) => {
           },
           scope.athleteId,
         );
-        const day = (instant: Date) =>
-          zonedClock(instant, scope.timeZone).date;
+        const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
         return toInjury(injury, day);
       }),
   );
@@ -127,8 +126,7 @@ export const registerInjuryWriteTools: ToolRegistrar = (server, ctx, deps) => {
           ...(status !== undefined && { status }),
           ...(context !== undefined && { context }),
         });
-        const day = (instant: Date) =>
-          zonedClock(instant, scope.timeZone).date;
+        const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
         return toInjury(injury, day);
       }),
   );

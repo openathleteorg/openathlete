@@ -56,7 +56,9 @@ export function InjuryLogsTable({
   const { data: injuries = [], isLoading } = useGetInjuriesQuery(athleteId);
   const updateInjury = useUpdateInjuryMutation();
   const deleteInjury = useDeleteInjuryMutation();
-  const [pendingDelete, setPendingDelete] = useState<AthleteInjury | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AthleteInjury | null>(
+    null,
+  );
 
   const setStatus = (injury: AthleteInjury, status: INJURY_STATUS) =>
     updateInjury.mutate(

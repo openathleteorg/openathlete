@@ -255,6 +255,9 @@ describe('MCP tools (PostgreSQL)', () => {
           'create_period',
           'update_period',
           'delete_period',
+          'log_injury',
+          'update_injury',
+          'delete_injury',
           'log_metrics',
           'update_training_zone',
           'set_training_zones',
@@ -2483,16 +2486,18 @@ describe('MCP tools (PostgreSQL)', () => {
       await call('log_injury', { location: 'Achilles left', pain: 6 }),
     );
     expect(again.injuryId).not.toBe(logged.injuryId);
+    // The fixture already holds one injury, extracted from an activity: the
+    // two new rows are the manual ones, without a source activity
     expect(
       await prisma.athleteInjury.count({
-        where: { athleteId: DELETED_ATHLETE_ID },
+        where: { athleteId: DELETED_ATHLETE_ID, sourceActivityId: null },
       }),
     ).toBe(2);
 
     // The context read carries the id the write tools take
-    const context = data<{ injuries: { injuryId: number; painScore: number }[] }>(
-      await call('get_athlete_context'),
-    );
+    const context = data<{
+      injuries: { injuryId: number; painScore: number }[];
+    }>(await call('get_athlete_context'));
     expect(context.injuries.map((injury) => injury.injuryId)).toContain(
       logged.injuryId,
     );

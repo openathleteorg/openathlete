@@ -28,10 +28,7 @@ export class InjuryAPI {
     athleteInjuryId: number,
     body: UpdateInjuryDto,
   ): Promise<AthleteInjury> {
-    const res = await client.patch(
-      routes.injury.update(athleteInjuryId),
-      body,
-    );
+    const res = await client.patch(routes.injury.update(athleteInjuryId), body);
     return res.data;
   }
 

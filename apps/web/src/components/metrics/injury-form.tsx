@@ -4,11 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import {
-  AthleteInjury,
-  INJURY_STATUS,
-  painOutOf10,
-} from '@openathlete/shared';
+import { AthleteInjury, INJURY_STATUS, painOutOf10 } from '@openathlete/shared';
 
 import {
   FormProvider,
@@ -27,7 +23,7 @@ import { SelectItem } from '../ui/select';
  * injury: it creates the period on the calendar in the same step, because two
  * separate screens are what made an injury vanish between the two.
  */
-export const injuryFormSchema = z.object({
+const injuryFormSchema = z.object({
   location: z.string().trim().min(1).max(100),
   painOutOf10: z.coerce.number().int().min(0).max(10),
   status: z.nativeEnum(INJURY_STATUS),
