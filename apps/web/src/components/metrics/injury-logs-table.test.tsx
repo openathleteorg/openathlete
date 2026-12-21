@@ -100,13 +100,31 @@ describe('Injury log table', () => {
     ).toBe(false);
   });
 
-  it('shows a status control per entry, so a status can progress', async () => {
+  it('shows the status in its own column, so a status can progress', async () => {
     await render();
     // One trigger per row, named after the body part, holding the status
     const trigger = byLabel('status Achilles left');
     expect(trigger).toBeTruthy();
     expect(trigger?.textContent).toContain(INJURY_STATUS.STABLE);
     expect(byLabel('status Knee')).toBeTruthy();
+
+    // In the Status column, not beside the trash: the state is data
+    const headers = [...element.querySelectorAll('th')].map((th) =>
+      th.textContent?.trim(),
+    );
+    const row = trigger?.closest('tr');
+    const cells = [...(row?.querySelectorAll('td') ?? [])];
+    expect(headers).toHaveLength(cells.length);
+    const statusIndex = headers.findIndex((header) => header === 'status');
+    expect(statusIndex).toBeGreaterThan(-1);
+    expect(cells[statusIndex]?.contains(trigger!)).toBe(true);
+    // And the last column is the actions one, with the trash button alone
+    expect(headers[headers.length - 1]).toBe('actions');
+    const trash = cells[cells.length - 1]?.querySelector(
+      'button[aria-label^="injury_delete"]',
+    );
+    expect(trash).toBeTruthy();
+    expect(cells[cells.length - 1]?.contains(trigger!)).toBe(false);
   });
 
   it('asks before deleting: the trash button alone deletes nothing', async () => {

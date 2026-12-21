@@ -74,38 +74,43 @@ export function InjuryLogsTable({
     });
   };
 
+  /**
+   * The status is its own column: the entry's state is data, not an action,
+   * and the dropdown is the easiest place to read and change it.
+   */
+  const statusCell = (injury: AthleteInjury) => (
+    <Select
+      value={injury.status}
+      disabled={updateInjury.isPending}
+      onValueChange={(value) => setStatus(injury, value as INJURY_STATUS)}
+    >
+      <SelectTrigger
+        className="h-8 w-[9.5rem]"
+        aria-label={`${m.status()} ${injury.location}`}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {Object.values(INJURY_STATUS).map((status) => (
+          <SelectItem key={status} value={status}>
+            {injuryStatusLabelMap[status]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
   const rowActions = (injury: AthleteInjury) => (
     <TableCell className="text-right">
-      <div className="flex items-center justify-end gap-2">
-        <Select
-          value={injury.status}
-          disabled={updateInjury.isPending}
-          onValueChange={(value) => setStatus(injury, value as INJURY_STATUS)}
-        >
-          <SelectTrigger
-            className="h-8 w-[9.5rem]"
-            aria-label={`${m.status()} ${injury.location}`}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.values(INJURY_STATUS).map((status) => (
-              <SelectItem key={status} value={status}>
-                {injuryStatusLabelMap[status]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="max-md:w-11"
-          aria-label={`${m.injury_delete()} ${injury.location}`}
-          onClick={() => setPendingDelete(injury)}
-        >
-          <Trash className="size-4" />
-        </Button>
-      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="max-md:w-11"
+        aria-label={`${m.injury_delete()} ${injury.location}`}
+        onClick={() => setPendingDelete(injury)}
+      >
+        <Trash className="size-4" />
+      </Button>
     </TableCell>
   );
 
@@ -124,11 +129,12 @@ export function InjuryLogsTable({
                 <TableHead>{m.pain_score()}</TableHead>
                 <TableHead>{m.status()}</TableHead>
                 <TableHead>{m.context()}</TableHead>
+                <TableHead className="text-right">{m.actions()}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {Array.from({ length: 3 }).map((_, i) => (
-                <SkeletonTableRow key={i} colCount={5} />
+                <SkeletonTableRow key={i} colCount={6} />
               ))}
             </TableBody>
           </Table>
@@ -187,7 +193,7 @@ export function InjuryLogsTable({
                     {(injury.painScore * 10).toFixed(0)}/10
                   </div>
                 </TableCell>
-
+                <TableCell>{statusCell(injury)}</TableCell>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <TableCell className="max-w-md truncate">
