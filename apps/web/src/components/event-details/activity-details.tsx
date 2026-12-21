@@ -9,13 +9,12 @@ import { useState } from 'react';
 
 import { ActivityEvent } from '@openathlete/shared';
 
-import { ActivityRecordingMetadata } from './activity-recording-metadata';
-
 import { CompareActivityButton } from '../activity-analysis/compare-activity-button';
 import { ActivityFeedbackOverlay } from '../activity-feedback/activity-feedback-overlay';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ActivityDownloadButtons } from './activity-download-buttons';
 import { ActivityNormalizationCard } from './activity-normalization-card';
+import { ActivityRecordingMetadata } from './activity-recording-metadata';
 import {
   ACTIVITY_STREAM_KEYS,
   ACTIVITY_STREAM_RESOLUTION,

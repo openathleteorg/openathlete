@@ -25,8 +25,8 @@ import {
   type WorkoutStepTarget as PrismaWorkoutStepTarget,
 } from '@openathlete/database';
 
-import type { RecordingMetadata } from '../types/dtos/core/recording-metadata.dto';
 import type { CompetitionLink } from '../types/dtos/core/competition-details.dto';
+import type { RecordingMetadata } from '../types/dtos/core/recording-metadata.dto';
 import {
   EQUIPMENT_TYPE,
   EVENT_TYPE,

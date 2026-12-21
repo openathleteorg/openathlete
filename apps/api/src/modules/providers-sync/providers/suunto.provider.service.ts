@@ -882,7 +882,11 @@ export class SuuntoProviderService
         },
         // A corrected activity keeps its corrections over the new recording
         data: {
-          ...(await streamUpdate(this.prisma, activity.eventActivityId, compressedStream)),
+          ...(await streamUpdate(
+            this.prisma,
+            activity.eventActivityId,
+            compressedStream,
+          )),
           ...fitRecordingFields(parseResult, activity.deviceName),
         },
       });

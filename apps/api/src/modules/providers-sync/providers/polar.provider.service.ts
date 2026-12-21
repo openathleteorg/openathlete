@@ -671,7 +671,11 @@ export class PolarProviderService
       where: { eventActivityId: activity.eventActivityId },
       // A corrected activity keeps its corrections over the new recording
       data: {
-        ...(await streamUpdate(this.prisma, activity.eventActivityId, compressActivityStream(stream))),
+        ...(await streamUpdate(
+          this.prisma,
+          activity.eventActivityId,
+          compressActivityStream(stream),
+        )),
         ...recordingFields,
       },
     });

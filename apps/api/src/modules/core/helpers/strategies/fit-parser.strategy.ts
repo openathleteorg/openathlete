@@ -14,7 +14,6 @@ import {
   toFitTimestamp,
   toNumber,
 } from '../activity-parser.utils';
-
 import { fitRecordingMetadata } from '../fit-recording-metadata';
 
 const logger = new Logger('FitParserStrategy');
@@ -217,7 +216,8 @@ export class FitParserStrategy implements ActivityParser {
       ...fitRecordingMetadata(
         (messages.fileIdMesgs ?? []) as Array<Record<string, unknown>>,
         (messages.deviceInfoMesgs ?? []) as Array<Record<string, unknown>>,
-        !!messages.barometerDataMesgs?.length,
+        Array.isArray(messages.barometerDataMesgs) &&
+          messages.barometerDataMesgs.length > 0,
       ),
     };
     const records = (messages.recordMesgs ?? []) as Array<
