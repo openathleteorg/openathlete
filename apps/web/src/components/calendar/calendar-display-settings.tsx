@@ -15,6 +15,7 @@ type SummaryField = keyof CalendarDisplay['summary'];
 
 const CARD_FIELDS: { key: CardField; label: () => string }[] = [
   { key: 'profile', label: m.calendar_display_profile },
+  { key: 'objectives', label: m.session_objectives },
   { key: 'duration', label: m.duration },
   { key: 'distance', label: m.distance },
   { key: 'elevation', label: m.elevation_gain },

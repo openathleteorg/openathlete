@@ -22,6 +22,7 @@ import { EVENT_TYPE, formatDuration } from '@openathlete/shared';
 
 import { ConfirmAction } from '../confirm-action';
 import { SportIcon } from '../sport-icon/sport-icon';
+import { TrainingObjectives } from '../training-objectives';
 import { Button } from '../ui/button';
 import { DraggableType, getTemplateId } from './dnd-types';
 
@@ -144,6 +145,10 @@ export function DraggableTemplate({
           >
             <AlertTriangle className="h-4 w-4 text-oa-warning" />
           </span>
+        )}
+
+        {template.event.type === EVENT_TYPE.TRAINING && (
+          <TrainingObjectives objectives={template.event.objectives} compact />
         )}
 
         {!isCompact && (

@@ -130,11 +130,20 @@ describe('workout profile', () => {
 
   it('reads any stored display preference as a full one', () => {
     expect(readCalendarDisplay(null).card.profile).toBe(true);
+    expect(readCalendarDisplay(null).card.objectives).toBe(true);
+    expect(
+      readCalendarDisplay({ card: { objectives: false } }).card.objectives,
+    ).toBe(false);
     expect(
       readCalendarDisplay({ density: 'compact', card: { distance: false } }),
     ).toMatchObject({
       density: 'compact',
-      card: { profile: true, distance: false, duration: true },
+      card: {
+        profile: true,
+        objectives: true,
+        distance: false,
+        duration: true,
+      },
       summary: { form: true },
     });
     expect(readCalendarDisplay({ density: 'huge' }).density).toBe(
