@@ -24,7 +24,7 @@ import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
-import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-metadata';
+import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { compressActivityStream } from '../../core/helpers/activity-stream';

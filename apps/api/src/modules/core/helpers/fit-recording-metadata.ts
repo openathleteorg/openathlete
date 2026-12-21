@@ -6,11 +6,9 @@ import {
   readRecordingMetadata,
 } from '@openathlete/shared';
 
+import type { RecordingDetails } from './fit-recording-fields';
+
 type Message = Record<string, unknown>;
-type RecordingDetails = {
-  deviceName?: string;
-  recordingMetadata?: RecordingMetadata;
-};
 
 const apps: Record<string, string> = {
   virtualtraining: 'ROUVY',
@@ -102,9 +100,12 @@ function recorderName(
 }
 
 function equipmentName(message: Message): string | undefined {
+  const model = garminModel(message)?.replace(/SingleByteProductId$/, '');
+  // The FIT profile gives the same sensor a short and a full product ID.
+  // Normalize the alias and retain the reported manufacturer's model code.
   return (
-    humanize(garminModel(message)) ??
     safeName(message.productName) ??
+    (model ? safeName(`Garmin ${model}`) : undefined) ??
     humanize(enumName('manufacturer', message.manufacturer))
   );
 }
@@ -186,18 +187,5 @@ export function fitRecordingMetadata(
   return {
     ...(deviceName ? { deviceName } : {}),
     ...(recordingMetadata ? { recordingMetadata } : {}),
-  };
-}
-
-export function fitRecordingFields(
-  parsed: { fit?: RecordingDetails } | null,
-  existingDeviceName?: string | null,
-): RecordingDetails {
-  const metadata = readRecordingMetadata(parsed?.fit?.recordingMetadata);
-  return {
-    ...(parsed?.fit?.deviceName && !existingDeviceName
-      ? { deviceName: parsed.fit.deviceName }
-      : {}),
-    ...(metadata ? { recordingMetadata: metadata } : {}),
   };
 }

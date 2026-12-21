@@ -291,6 +291,24 @@ describe('FIT recording metadata', () => {
     );
   });
 
+  it('deduplicates the Garmin short and full product IDs for the same sensor model', async () => {
+    const { fit } = await new FitParserStrategy().parse(
+      fitFile([], [0, 1, 2], {
+        fileId: { manufacturer: 'garmin', product: 4062 },
+        devices: [15, 3192].map((product) => ({
+          deviceIndex: 5,
+          manufacturer: 'garmin',
+          product,
+          deviceType: 123,
+          sourceType: 'antplus',
+        })),
+      }),
+    );
+    expect(fit?.recordingMetadata?.connectedEquipment).toEqual([
+      { role: 'speed', name: 'Garmin gen3Bsm' },
+    ]);
+  });
+
   it('identifies only the creator as the recording device and leaves missing evidence unknown', async () => {
     const parsed = await new FitParserStrategy().parse(
       fitFile([], [0, 1, 2], {

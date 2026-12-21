@@ -9,7 +9,7 @@ import {
 import { ActivityParseResult } from './activity-parser.interface';
 import { calculateSegmentMetrics } from './activity-segment';
 import { buildFitActivityDetails } from './fit-activity-details';
-import { fitRecordingFields } from './fit-recording-metadata';
+import { fitRecordingFields } from './fit-recording-fields';
 import { extractGarminFitRpe } from './garmin';
 
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;

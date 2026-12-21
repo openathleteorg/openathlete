@@ -25,7 +25,7 @@ import {
 } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
-import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-metadata';
+import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { ActivityParseResult } from '../../core/helpers/activity-parser.interface';
