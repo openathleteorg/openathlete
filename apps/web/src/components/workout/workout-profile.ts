@@ -480,7 +480,8 @@ function cyclingPowerProfile(
   zonesByType: ZonesByType,
   metrics: Record<string, { value: number }> | undefined,
 ): PowerProfile | undefined {
-  const powerTargets = (step.targets ?? []).flatMap((target) => {
+  const targets: WorkoutStepTargetDto[] = step.targets ?? [];
+  const powerTargets = targets.flatMap((target) => {
     if (target.targetType === 'POWER') return [{ target, zone: false }];
     if (target.targetType !== 'ZONE') return [];
     const found = zoneInfoForTarget(target, zonesByType);
