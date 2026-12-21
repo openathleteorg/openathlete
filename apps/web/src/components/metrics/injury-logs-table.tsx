@@ -44,14 +44,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 interface InjuryLogsTableProps {
   athleteId?: number;
   className?: string;
-  /** The add action lives on the page, which knows the active tab */
-  onAdd?: () => void;
 }
 
 export function InjuryLogsTable({
   athleteId,
   className,
-  onAdd,
 }: InjuryLogsTableProps) {
   const { data: injuries = [], isLoading } = useGetInjuriesQuery(athleteId);
   const updateInjury = useUpdateInjuryMutation();
@@ -147,13 +144,8 @@ export function InjuryLogsTable({
           <CardTitle>{m.injury_logs()}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col items-start gap-3 text-sm text-muted-foreground">
-            <span>{m.no_injuries_found()}</span>
-            {onAdd && (
-              <Button size="sm" onClick={onAdd}>
-                {m.injury_add()}
-              </Button>
-            )}
+          <div className="text-sm text-muted-foreground">
+            {m.no_injuries_found()}
           </div>
         </CardContent>
       </Card>

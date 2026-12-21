@@ -48,11 +48,11 @@ describe('Injury log table', () => {
   let root: Root;
   let cache: QueryClient;
 
-  const render = async (onAdd?: () => void) => {
+  const render = async () => {
     await act(async () => {
       root.render(
         <QueryClientProvider client={cache}>
-          <InjuryLogsTable onAdd={onAdd} />
+          <InjuryLogsTable />
         </QueryClientProvider>,
       );
     });
@@ -87,17 +87,17 @@ describe('Injury log table', () => {
     cache.clear();
   });
 
-  it('offers the add action in the empty state, not a line of text', async () => {
+  it('says the log is empty, leaving the add action to the page header', async () => {
     api.getInjuries.mockResolvedValue([]);
-    const onAdd = vi.fn();
-    await render(onAdd);
+    await render();
     expect(element.textContent).toContain('no_injuries_found');
-    const add = [...element.querySelectorAll('button')].find(
-      (candidate) => candidate.textContent === 'injury_add',
-    );
-    expect(add).toBeTruthy();
-    await act(async () => add!.click());
-    expect(onAdd).toHaveBeenCalledTimes(1);
+    // The page header carries the one add action: a second button in the
+    // empty card read as a duplicate, so the table has none
+    expect(
+      [...element.querySelectorAll('button')].some(
+        (candidate) => candidate.textContent === 'injury_add',
+      ),
+    ).toBe(false);
   });
 
   it('shows a status control per entry, so a status can progress', async () => {

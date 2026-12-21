@@ -1044,7 +1044,7 @@
   "injury_block_training_until": "Bloccato fino al",
   "injury_create_failed": "Impossibile salvare questo infortunio. Riprova.",
   "injury_delete": "Elimina infortunio",
-  "injury_delete_confirm": "Eliminare questa voce?",
+  "injury_delete_confirm": "Eliminare questa voce? Un blocco di allenamento nel calendario resta: eliminalo lì.",
   "injury_delete_failed": "Impossibile eliminare questo infortunio. Riprova.",
   "injury_location_placeholder": "es. tendine d'Achille sinistro",
   "injury_logged": "Infortunio registrato",

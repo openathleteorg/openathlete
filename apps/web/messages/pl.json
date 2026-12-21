@@ -1044,7 +1044,7 @@
   "injury_block_training_until": "Zablokowane do",
   "injury_create_failed": "Nie udało się zapisać tego urazu. Spróbuj ponownie.",
   "injury_delete": "Usuń uraz",
-  "injury_delete_confirm": "Usunąć ten wpis?",
+  "injury_delete_confirm": "Usunąć ten wpis? Blok treningowy w kalendarzu zostaje: usuń go tam.",
   "injury_delete_failed": "Nie udało się usunąć tego urazu. Spróbuj ponownie.",
   "injury_location_placeholder": "np. ścięgno Achillesa lewe",
   "injury_logged": "Uraz zapisany",

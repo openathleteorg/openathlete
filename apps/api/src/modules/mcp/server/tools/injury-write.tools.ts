@@ -137,7 +137,7 @@ export const registerInjuryWriteTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Delete an injury',
       description:
-        'Removes an entry recorded by mistake from the injury log. An injury that is over is closed with update_injury (status RESOLVED) and stays in the log, so that the history of the pain score remains readable.',
+        'Removes an entry recorded by mistake from the injury log. An injury that is over is closed with update_injury (status RESOLVED) and stays in the log, so that the history of the pain score remains readable. A period on the calendar (kind injury) is a separate thing and stays: delete it with delete_period if it is no longer wanted.',
       inputSchema: {
         injuryId: z
           .number()

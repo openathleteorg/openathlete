@@ -166,9 +166,11 @@ export function MetricsView({ athleteId }: P) {
     <div className="w-full space-y-5 p-4 md:p-8">
       <div className="flex items-center justify-between gap-2">
         <PageTitle desktopOnly>{pageTitle}</PageTitle>
-        <Button onClick={openQuickEntry} className="hidden md:flex">
+        {/* The desktop button reads the action the mobile top bar shows:
+            enter values on tracking, add an injury entry on injuries */}
+        <Button onClick={actions[0].onClick} className="hidden md:flex">
           <Plus className="mr-2 h-4 w-4" />
-          {m.metrics_enter_values()}
+          {actions[0].label}
         </Button>
       </div>
 
@@ -217,7 +219,7 @@ export function MetricsView({ athleteId }: P) {
         </TabsContent>
 
         <TabsContent value="injuries">
-          <InjuryLogsTable athleteId={athleteId} onAdd={openInjuryForm} />
+          <InjuryLogsTable athleteId={athleteId} />
         </TabsContent>
 
         {isCurrentUser && coachMeasures.length > 0 && (

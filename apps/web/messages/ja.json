@@ -1024,7 +1024,7 @@
   "injury_block_training_until": "ブロック期限",
   "injury_create_failed": "このけがを保存できませんでした。もう一度お試しください。",
   "injury_delete": "けがを削除",
-  "injury_delete_confirm": "この記録を削除しますか？",
+  "injury_delete_confirm": "この記録を削除しますか？カレンダーのトレーニングブロックは残ります。そちらで削除してください。",
   "injury_delete_failed": "このけがを削除できませんでした。もう一度お試しください。",
   "injury_location_placeholder": "例：左アキレス腱",
   "injury_logged": "けがを記録しました",

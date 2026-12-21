@@ -1044,7 +1044,7 @@
   "injury_block_training_until": "Blockiert bis",
   "injury_create_failed": "Verletzung konnte nicht gespeichert werden. Versuch es nochmal.",
   "injury_delete": "Verletzung löschen",
-  "injury_delete_confirm": "Diesen Eintrag löschen?",
+  "injury_delete_confirm": "Diesen Eintrag löschen? Ein Trainingsblock im Kalender bleibt bestehen und wird dort gelöscht.",
   "injury_delete_failed": "Verletzung konnte nicht gelöscht werden. Versuch es nochmal.",
   "injury_location_placeholder": "z. B. Achillessehne links",
   "injury_logged": "Verletzung erfasst",
