@@ -552,9 +552,11 @@ export function SessionBuilder({
         type: 'update',
         uid: selectedStep.uid,
         patch: {
-          targets: replaceTargets(selectedStep.targets ?? [], [
-            { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId },
-          ], env.zones),
+          targets: replaceTargets(
+            selectedStep.targets ?? [],
+            [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId }],
+            env.zones,
+          ),
         },
       });
       return;

@@ -84,8 +84,16 @@ export function toggleZoneTarget(
       target.targetValue === zoneId,
   );
   return had
-    ? targets.filter((target) => target.targetType !== WORKOUT_TARGET_TYPE.ZONE && target.targetType !== WORKOUT_TARGET_TYPE.OPEN)
-    : replaceTargets(targets, [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId }], zones);
+    ? targets.filter(
+        (target) =>
+          target.targetType !== WORKOUT_TARGET_TYPE.ZONE &&
+          target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
+      )
+    : replaceTargets(
+        targets,
+        [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId }],
+        zones,
+      );
 }
 
 /** Keep complementary variables, replacing the same variable even if it was
@@ -97,8 +105,12 @@ export function replaceTargets(
   added: CreateWorkoutStepTarget[],
   zones: WorkoutTextZone[],
 ): CreateWorkoutStepTarget[] {
-  const kinds = new Set(added.map((target) => workoutTargetVariable(target, zones)));
-  const hasZone = added.some((target) => target.targetType === WORKOUT_TARGET_TYPE.ZONE);
+  const kinds = new Set(
+    added.map((target) => workoutTargetVariable(target, zones)),
+  );
+  const hasZone = added.some(
+    (target) => target.targetType === WORKOUT_TARGET_TYPE.ZONE,
+  );
   const kept = targets.filter(
     (target) =>
       !kinds.has(workoutTargetVariable(target, zones)) &&

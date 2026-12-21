@@ -235,9 +235,13 @@ function TargetEditor({
   const zones = env.zonesByType[env.zoneType] ?? [];
 
   const setZone = (id: number) => {
-    onChange(replaceTargets(step.targets ?? [], [
-      { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id },
-    ], env.zones));
+    onChange(
+      replaceTargets(
+        step.targets ?? [],
+        [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id }],
+        env.zones,
+      ),
+    );
     setOpen(false);
   };
 

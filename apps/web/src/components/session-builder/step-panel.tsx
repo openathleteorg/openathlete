@@ -520,7 +520,9 @@ function IntensitySection({
                 aria-pressed={active}
                 title={zone.name}
                 onClick={() =>
-                  update({ targets: toggleZoneTarget(targets, zone.id, env.zones) })
+                  update({
+                    targets: toggleZoneTarget(targets, zone.id, env.zones),
+                  })
                 }
                 className={cn(
                   'flex h-11 flex-col items-center justify-center gap-1 rounded-md border text-xs font-semibold transition-colors hover:bg-accent',
@@ -555,7 +557,11 @@ function IntensitySection({
                 sport={env.sport}
                 onSubmit={(next) =>
                   update({
-                    targets: replaceTargets(targets.filter((_, i) => i !== index), [next], env.zones),
+                    targets: replaceTargets(
+                      targets.filter((_, i) => i !== index),
+                      [next],
+                      env.zones,
+                    ),
                   })
                 }
                 trigger={

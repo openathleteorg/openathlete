@@ -121,12 +121,21 @@ describe('toggleZoneTarget', () => {
   });
 
   it('replaces explicit FTP power while retaining cadence', () => {
-    const power = { targetType: WORKOUT_TARGET_TYPE.POWER, targetMin: 100, targetMax: 200 };
-    expect(toggleZoneTarget([power, cadence], 301, zones)).toEqual([zone(301), cadence]);
+    const power = {
+      targetType: WORKOUT_TARGET_TYPE.POWER,
+      targetMin: 100,
+      targetMax: 200,
+    };
+    expect(toggleZoneTarget([power, cadence], 301, zones)).toEqual([
+      zone(301),
+      cadence,
+    ]);
   });
 
   it('clears the zone the step already has', () => {
-    expect(toggleZoneTarget([zone(203), cadence], 203, zones)).toEqual([cadence]);
+    expect(toggleZoneTarget([zone(203), cadence], 203, zones)).toEqual([
+      cadence,
+    ]);
   });
 
   it('drops "open" once the step aims at a zone', () => {
@@ -158,9 +167,18 @@ describe('replaceTargets', () => {
       targetValue: 999,
       zoneReference: { type: POWER, name: 'Z2' },
     };
-    const cadence = { targetType: WORKOUT_TARGET_TYPE.CADENCE, targetValue: 90 };
+    const cadence = {
+      targetType: WORKOUT_TARGET_TYPE.CADENCE,
+      targetValue: 90,
+    };
     const power = { targetType: WORKOUT_TARGET_TYPE.POWER, targetValue: 120 };
-    expect(replaceTargets([powerZone, cadence], [power], zones)).toEqual([cadence, power]);
-    expect(replaceTargets([power, cadence], [powerZone], zones)).toEqual([powerZone, cadence]);
+    expect(replaceTargets([powerZone, cadence], [power], zones)).toEqual([
+      cadence,
+      power,
+    ]);
+    expect(replaceTargets([power, cadence], [powerZone], zones)).toEqual([
+      powerZone,
+      cadence,
+    ]);
   });
 });

@@ -16,7 +16,7 @@ import {
   MS_TO_MPH,
   roundImperialDistance,
 } from '../units';
-import { zoneForTarget , workoutTargetVariable } from '../workout-targets';
+import { workoutTargetVariable, zoneForTarget } from '../workout-targets';
 import { inferChildType, inferTopLevelType } from './infer';
 import { defaultZoneType, isReservedWord } from './parse';
 import { MINUTES_BELOW, parseTarget } from './tokens';
@@ -365,7 +365,8 @@ function withKeptTargets(
         (other) =>
           other.targetType === target.targetType ||
           (exclusiveTargetVariables &&
-            workoutTargetVariable(other, zones) === workoutTargetVariable(target, zones)),
+            workoutTargetVariable(other, zones) ===
+              workoutTargetVariable(target, zones)),
       ),
   );
   const children = after.repeatBlock?.childSteps;
