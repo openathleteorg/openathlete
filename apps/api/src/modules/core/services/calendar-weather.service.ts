@@ -43,8 +43,8 @@ export type AthleteWeatherPlace = {
 @Injectable()
 export class CalendarWeatherService {
   private readonly logger = new Logger(CalendarWeatherService.name);
-  /** Athletes whose forecast is being asked for right now */
-  private readonly refreshing = new Set<number>();
+  /** Athlete and place whose forecast is being asked for right now */
+  private readonly refreshing = new Set<string>();
   /** When the last attempt of an athlete failed, by athlete id */
   private readonly lastFailure = new Map<number, number>();
 
@@ -89,9 +89,12 @@ export class CalendarWeatherService {
    * so a page read by several tabs spends one call.
    */
   kickRefresh(athleteId: number, place: AthleteWeatherPlace): void {
-    if (this.refreshing.has(athleteId)) return;
+    // Keyed on the place too: a place picked while the old one is still being
+    // asked is a second question, not the same one
+    const key = inFlightKey(athleteId, place);
+    if (this.refreshing.has(key)) return;
     if (this.failedRecently(athleteId)) return;
-    this.refreshing.add(athleteId);
+    this.refreshing.add(key);
     void this.refresh(athleteId, place)
       .then(async (days) => {
         if (days > 0) {
@@ -116,7 +119,7 @@ export class CalendarWeatherService {
           `Could not refresh the calendar weather of athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
         );
       })
-      .finally(() => this.refreshing.delete(athleteId));
+      .finally(() => this.refreshing.delete(key));
   }
 
   /** Whether the last attempt of an athlete failed too recently to try again */
@@ -258,7 +261,12 @@ export class CalendarWeatherService {
   }
 }
 
-/** Whether the same place is still the one the athlete set */
+/** The athlete and the place being asked about, as one key */
+function inFlightKey(athleteId: number, place: AthleteWeatherPlace): string {
+  return `${athleteId}|${place.latitude}|${place.longitude}`;
+}
+
+/** Whether the place that was asked is still the one the athlete set */
 function samePlace(
   asked: AthleteWeatherPlace,
   current: AthleteWeatherPlace | null,
