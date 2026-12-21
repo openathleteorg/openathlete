@@ -40,6 +40,7 @@ import {
 } from './garmin-personal-metrics-service';
 import {
   GarminPersonalService,
+  MAX_ACTIVITY_QUEUE_AGE_MS,
   PersonalActivityLeaseBusy,
   PersonalJob,
 } from './garmin-personal-service';
@@ -126,7 +127,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   };
   const jobs = new Map<
     string,
-    { data: PersonalJob; getState: () => Promise<string> }
+    { data: PersonalJob; timestamp: number; getState: () => Promise<string> }
   >();
   const queue = {
     addBulk: jest.fn(async (tasks: { data: PersonalMetricsJob }[]) => {
@@ -135,7 +136,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     }),
     getJob: jest.fn(async (id: string) => jobs.get(id)),
     add: jest.fn(async (_name, data, opts) => {
-      const job = { data, getState: async () => 'waiting' };
+      const job = {
+        data,
+        timestamp: Date.now(),
+        getState: async () => 'waiting',
+      };
       jobs.set(opts.jobId, job);
       return job;
     }),
@@ -804,6 +809,49 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       imported: 1,
     });
   });
+  it.each(['waiting', 'delayed', 'active'])(
+    'unlocks an expired %s Redis job even when it still exists',
+    async (state) => {
+      await service.connect(DELETED_USER_ID, dto);
+      await service.enqueue(DELETED_USER_ID, range);
+      const queued = [...jobs.values()][0];
+      const c = await connection();
+      queued.getState = async () => state;
+      await prisma.garminPersonalConnection.update({
+        where: { id: c.id },
+        data: { queuedAt: new Date(Date.now() - 6 * 60000) },
+      });
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'queued',
+      });
+      queued.timestamp = Date.now() - MAX_ACTIVITY_QUEUE_AGE_MS - 1000;
+      await prisma.garminPersonalConnection.update({
+        where: { id: c.id },
+        data: { queuedAt: new Date(Date.now() - 6 * 60000) },
+      });
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'failed',
+        error: 'unavailable',
+        activeUntil: null,
+      });
+      expect((await connection()).version).toBeGreaterThan(queued.data.version);
+      expect(jobs.size).toBe(1);
+      await expect(
+        service.run(queued.data, { finalAttempt: true, retryDelayMs: 60000 }),
+      ).resolves.toBeUndefined();
+      expect(client.activities).not.toHaveBeenCalled();
+      await expect(
+        service.preferences(DELETED_USER_ID, {
+          activities: false,
+          automatic: false,
+        }),
+      ).resolves.toMatchObject({
+        status: 'idle',
+        preferences: { activities: false },
+      });
+    },
+  );
+
   it.each(['queued', 'running'] as const)(
     'recovers stale %s directly through PATCH without requiring a status visit',
     async (status) => {
@@ -1423,6 +1471,30 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect((await connection()).status).toBe('completed');
   });
 
+  it('caps an excessive upstream Retry-After in the checkpoint and thrown error', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    await service.enqueue(DELETED_USER_ID, range);
+    const job = [...jobs.values()][0].data;
+    client.activities.mockRejectedValueOnce(
+      new GarminPersonalError('rate_limited', MAX_ACTIVITY_QUEUE_AGE_MS * 2),
+    );
+    const before = Date.now();
+    await expect(
+      service.run(job, { finalAttempt: false, retryDelayMs: 60000 }),
+    ).rejects.toMatchObject({
+      code: 'rate_limited',
+      retryAfterMs: MAX_ACTIVITY_QUEUE_AGE_MS,
+    });
+    const queued = await connection();
+    expect(queued.status).toBe('queued');
+    expect(queued.queuedAt!.getTime()).toBeGreaterThanOrEqual(
+      before + MAX_ACTIVITY_QUEUE_AGE_MS,
+    );
+    expect(queued.queuedAt!.getTime()).toBeLessThanOrEqual(
+      Date.now() + MAX_ACTIVITY_QUEUE_AGE_MS,
+    );
+  });
+
   it('resumes after a cooldown without searching a completed window again', async () => {
     await service.connect(DELETED_USER_ID, dto);
     const history = { startDate: '2020-01-01', endDate: '2020-02-25' };
@@ -1443,6 +1515,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
 
     await expect(service.run(job, attempt)).rejects.toMatchObject({
       code: 'rate_limited',
+      retryAfterMs: 900000,
     });
     const waiting = await connection();
     expect(waiting).toMatchObject({

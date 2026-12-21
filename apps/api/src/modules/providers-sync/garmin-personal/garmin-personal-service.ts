@@ -47,6 +47,14 @@ export const PERSONAL_QUEUE = 'garmin-personal-sync';
 export const PERSONAL_QUEUE_TTL_MS = 5 * 60000;
 export const PERSONAL_ACTIVITY_RETRY_DELAY_MS = 60000;
 export const MAX_ACTIVITY_RATE_LIMIT_RETRIES = 3;
+export const MAX_ACTIVITY_QUEUE_AGE_MS = 6 * 60 * 60000;
+
+export function activityRateLimitDelay(retryAfterMs?: number): number {
+  return Math.min(
+    retryAfterMs ?? PERSONAL_ACTIVITY_RETRY_DELAY_MS,
+    MAX_ACTIVITY_QUEUE_AGE_MS,
+  );
+}
 export interface PersonalJob extends GarminPersonalSync {
   connectionId: number;
   version: number;
@@ -191,8 +199,12 @@ export class GarminPersonalService {
     // and persisted progress, but release an expired database lease.
     const job = await this.jobs?.getJob(`personal-${c.id}-${c.version}`);
     const state = await job?.getState();
+    const deadline = job ? job.timestamp + MAX_ACTIVITY_QUEUE_AGE_MS : 0;
+    const now = Date.now();
     const recoverable =
-      !!state && ['waiting', 'delayed', 'active'].includes(state);
+      deadline > now &&
+      !!state &&
+      ['waiting', 'delayed', 'active'].includes(state);
     // Match the whole lease snapshot: a heartbeat/claim racing this write wins
     // rather than being erased. Bumping version invalidates abandoned jobs.
     await tx.garminPersonalConnection.updateMany({
@@ -211,7 +223,9 @@ export class GarminPersonalService {
         ...(recoverable ? {} : { version: { increment: 1 } }),
         leaseId: null,
         leaseUntil: null,
-        queuedAt: recoverable ? new Date() : null,
+        queuedAt: recoverable
+          ? new Date(Math.min(now, deadline - PERSONAL_QUEUE_TTL_MS))
+          : null,
       },
     });
     return tx.garminPersonalConnection.findUniqueOrThrow({
@@ -893,9 +907,11 @@ export class GarminPersonalService {
         (code === 'rate_limited'
           ? (job.rateLimitRetries ?? 0) >= MAX_ACTIVITY_RATE_LIMIT_RETRIES
           : attempt.finalAttempt);
+      const retryAfterMs =
+        error instanceof GarminPersonalError ? error.retryAfterMs : undefined;
       const wait =
-        code === 'rate_limited' && error instanceof GarminPersonalError
-          ? (error.retryAfterMs ?? PERSONAL_ACTIVITY_RETRY_DELAY_MS)
+        code === 'rate_limited'
+          ? activityRateLimitDelay(retryAfterMs)
           : (attempt?.retryDelayMs ?? PERSONAL_ACTIVITY_RETRY_DELAY_MS);
       await this.prisma.garminPersonalConnection.updateMany({
         where: { id: c.id, version: c.version, leaseId },
@@ -913,7 +929,12 @@ export class GarminPersonalService {
           queuedAt: terminal ? null : new Date(Date.now() + wait),
         },
       });
-      throw new GarminPersonalError(code);
+      throw new GarminPersonalError(
+        code,
+        code === 'rate_limited' && retryAfterMs != null
+          ? activityRateLimitDelay(retryAfterMs)
+          : retryAfterMs,
+      );
     }
   }
 }

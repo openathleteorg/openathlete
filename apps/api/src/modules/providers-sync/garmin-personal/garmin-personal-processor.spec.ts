@@ -16,6 +16,7 @@ import {
 } from './garmin-personal-processor';
 import {
   GarminPersonalService,
+  MAX_ACTIVITY_QUEUE_AGE_MS,
   MAX_ACTIVITY_RATE_LIMIT_RETRIES,
   PersonalActivityLeaseBusy,
   PersonalJob,
@@ -79,35 +80,43 @@ describe('Garmin Personal scheduling', () => {
       } as Job<PersonalJob>),
     ).rejects.toMatchObject({ code: 'unavailable' });
   });
-  it('defers an activity cooldown using a persisted, separate retry budget', async () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-01-02T00:05:00Z'));
-    const run = jest
-      .fn()
-      .mockRejectedValue(new GarminPersonalError('rate_limited', 900000));
-    const processor = new GarminPersonalProcessor(
-      { run } as unknown as GarminPersonalService,
-      {} as GarminPersonalMetricsService,
-    );
-    const job = {
-      name: 'pull',
-      data: { rateLimitRetries: MAX_ACTIVITY_RATE_LIMIT_RETRIES - 1 },
-      attemptsMade: 1,
-      opts: { attempts: 3 },
-      updateData: jest.fn(async (data) => {
-        job.data = data;
-      }),
-      moveToDelayed: jest.fn().mockResolvedValue(undefined),
-    };
-    await expect(
-      processor.process(job as unknown as Job<PersonalJob>, 'lock'),
-    ).rejects.toBeInstanceOf(DelayedError);
-    expect(job.moveToDelayed).toHaveBeenCalledWith(Date.now() + 900000, 'lock');
-    expect(job.data.rateLimitRetries).toBe(MAX_ACTIVITY_RATE_LIMIT_RETRIES);
-    await expect(
-      processor.process(job as unknown as Job<PersonalJob>, 'lock'),
-    ).rejects.toBeInstanceOf(UnrecoverableError);
-    expect(job.moveToDelayed).toHaveBeenCalledTimes(1);
-  });
+  it.each([900000, MAX_ACTIVITY_QUEUE_AGE_MS * 2])(
+    'defers an activity cooldown of %i ms using a capped, separate retry budget',
+    async (retryAfterMs) => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-01-02T00:05:00Z'));
+      const run = jest
+        .fn()
+        .mockRejectedValue(
+          new GarminPersonalError('rate_limited', retryAfterMs),
+        );
+      const processor = new GarminPersonalProcessor(
+        { run } as unknown as GarminPersonalService,
+        {} as GarminPersonalMetricsService,
+      );
+      const job = {
+        name: 'pull',
+        data: { rateLimitRetries: MAX_ACTIVITY_RATE_LIMIT_RETRIES - 1 },
+        attemptsMade: 1,
+        opts: { attempts: 3 },
+        updateData: jest.fn(async (data) => {
+          job.data = data;
+        }),
+        moveToDelayed: jest.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        processor.process(job as unknown as Job<PersonalJob>, 'lock'),
+      ).rejects.toBeInstanceOf(DelayedError);
+      expect(job.moveToDelayed).toHaveBeenCalledWith(
+        Date.now() + Math.min(retryAfterMs, MAX_ACTIVITY_QUEUE_AGE_MS),
+        'lock',
+      );
+      expect(job.data.rateLimitRetries).toBe(MAX_ACTIVITY_RATE_LIMIT_RETRIES);
+      await expect(
+        processor.process(job as unknown as Job<PersonalJob>, 'lock'),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(job.moveToDelayed).toHaveBeenCalledTimes(1);
+    },
+  );
   it('delays a redelivered activity job while a database lease is live', async () => {
     const until = Date.now() + 60000;
     const run = jest

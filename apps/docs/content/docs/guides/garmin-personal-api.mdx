@@ -44,8 +44,9 @@ Unsupported FIT recordings are counted separately as skipped, not as matches or
 failed downloads. Preferences are locked while a pull is queued, during a scheduled
 retry, and while a running worker holds its renewable lease (up to twenty minutes
 between heartbeats). If a queued or running lease expires, a retained BullMQ job
-can resume its checkpoint. If its job is missing or terminal, it recovers to a
-retryable failure and the abandoned version is invalidated.
+can resume its checkpoint while the job is less than six hours old. If its job
+is missing, terminal or too old, it recovers to a retryable failure and the
+abandoned version is invalidated.
 Disconnecting remains available to stop it. API callers receive HTTP 409
 `sync_in_progress` if they attempt a preference change during that period.
 
@@ -58,7 +59,9 @@ Automatic retries resume at the first unfinished window, preserving counts from
 completed windows. An interrupted window may be searched again, with existing
 activity receipts preventing duplicate imports. Rate limits defer the activity
 job using Garmin's retry-after delay (or the existing per-key cooldown), with a
-separate bounded rate-limit retry budget. A new manual request starts a new
+maximum delay of six hours per deferral and a separate bounded rate-limit retry
+budget. The shared per-key request gate continues to respect the provider's
+cooldown. A new manual request starts a new
 import, so it can discover recordings that arrived later.
 
 ## Data and duplicate handling

@@ -20,6 +20,7 @@ import {
   PERSONAL_QUEUE,
   PersonalActivityLeaseBusy,
   PersonalJob,
+  activityRateLimitDelay,
 } from './garmin-personal-service';
 
 @Processor(PERSONAL_QUEUE, { concurrency: 2 })
@@ -76,7 +77,7 @@ export class GarminPersonalProcessor extends WorkerHost {
           throw new UnrecoverableError('rate_limited');
         await job.updateData({ ...data, rateLimitRetries: retries + 1 });
         await job.moveToDelayed(
-          Date.now() + (error.retryAfterMs ?? PERSONAL_ACTIVITY_RETRY_DELAY_MS),
+          Date.now() + activityRateLimitDelay(error.retryAfterMs),
           token,
         );
         throw new DelayedError();
