@@ -230,8 +230,8 @@ export interface PlannedTrimpEstimate {
  * Minimal persisted workout shape used by the deterministic estimator. A step
  * is supported when it is timed and has a heart rate (HEARTRATE target or
  * HEARTRATE zone) or, in running, a pace (PACE target, share of VMA or of
- * threshold pace, PACE zone); a distance step needs a pace to know how long
- * it lasts. Every top-level step (and every child of a repeat) must be
+ * threshold pace, PACE zone); a distance step needs a pace or, in running, a
+ * heart rate to know how long it lasts. Every top-level step (and every child of a repeat) must be
  * supported; otherwise the workout is considered partial and goes to the AI
  * estimate, or duration/RPE.
  */
