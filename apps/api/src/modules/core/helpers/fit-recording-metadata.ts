@@ -17,20 +17,42 @@ const apps: Record<string, string> = {
   mywhoosh: 'MyWhoosh',
 };
 
-const antRoles: Record<number, RecordingEquipmentRole> = {
+// Device types are only meaningful within the source protocol declared in FIT.
+// ANT-FS is a file transfer protocol and does not describe an equipment role.
+const antRoles: Partial<Record<number, RecordingEquipmentRole>> = {
   11: 'power',
-  17: 'trainer',
+  12: 'environment',
+  15: 'speed_distance',
+  16: 'control',
+  17: 'fitness_equipment',
+  18: 'blood_pressure',
+  19: 'geocache',
+  20: 'light_electric_vehicle',
+  25: 'environment',
+  26: 'racquet',
+  27: 'control_hub',
+  31: 'muscle_oxygen',
+  34: 'shifting',
+  35: 'bike_light_main',
+  36: 'bike_light_shared',
+  38: 'extended_display',
+  40: 'bike_radar',
+  46: 'bike_aero',
+  119: 'weight_scale',
   120: 'heart_rate',
   121: 'speed_cadence',
   122: 'cadence',
   123: 'speed',
+  124: 'stride_speed_distance',
 };
-const bleRoles: Record<number, RecordingEquipmentRole> = {
+const bleRoles: Partial<Record<number, RecordingEquipmentRole>> = {
+  0: 'gps',
   1: 'heart_rate',
   2: 'power',
   3: 'speed_cadence',
   4: 'speed',
   5: 'cadence',
+  6: 'footpod',
   7: 'trainer',
 };
 

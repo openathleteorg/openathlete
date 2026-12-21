@@ -20,6 +20,46 @@ function roleLabel(role: RecordingEquipmentRole): string {
       return `${m.speed()} / ${m.cadence()}`;
     case 'trainer':
       return m.recording_trainer();
+    case 'fitness_equipment':
+      return m.recording_role_fitness_equipment();
+    case 'speed_distance':
+      return m.recording_role_speed_distance();
+    case 'environment':
+      return m.recording_role_environment();
+    case 'control':
+      return m.recording_role_control();
+    case 'blood_pressure':
+      return m.recording_role_blood_pressure();
+    case 'geocache':
+      return m.recording_role_geocache();
+    case 'light_electric_vehicle':
+      return m.recording_role_light_electric_vehicle();
+    case 'racquet':
+      return m.recording_role_racquet();
+    case 'control_hub':
+      return m.recording_role_control_hub();
+    case 'muscle_oxygen':
+      return m.recording_role_muscle_oxygen();
+    case 'shifting':
+      return m.recording_role_shifting();
+    case 'bike_light_main':
+      return m.recording_role_bike_light_main();
+    case 'bike_light_shared':
+      return m.recording_role_bike_light_shared();
+    case 'extended_display':
+      return m.recording_role_extended_display();
+    case 'bike_radar':
+      return m.recording_role_bike_radar();
+    case 'bike_aero':
+      return m.recording_role_bike_aero();
+    case 'weight_scale':
+      return m.recording_role_weight_scale();
+    case 'stride_speed_distance':
+      return m.recording_role_stride_speed_distance();
+    case 'gps':
+      return m.recording_role_gps();
+    case 'footpod':
+      return m.recording_role_footpod();
     case 'unknown':
       return m.recording_unknown_role();
   }

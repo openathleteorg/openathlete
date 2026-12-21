@@ -231,6 +231,54 @@ describe('FitParserStrategy running dynamics', () => {
 });
 
 describe('FIT recording metadata', () => {
+  it.each([
+    ['antplus', 12, 'environment'],
+    ['antplus', 15, 'speed_distance'],
+    ['antplus', 16, 'control'],
+    ['antplus', 17, 'fitness_equipment'],
+    ['antplus', 18, 'blood_pressure'],
+    ['antplus', 19, 'geocache'],
+    ['antplus', 20, 'light_electric_vehicle'],
+    ['antplus', 25, 'environment'],
+    ['antplus', 26, 'racquet'],
+    ['antplus', 27, 'control_hub'],
+    ['antplus', 31, 'muscle_oxygen'],
+    ['antplus', 34, 'shifting'],
+    ['antplus', 35, 'bike_light_main'],
+    ['antplus', 36, 'bike_light_shared'],
+    ['antplus', 38, 'extended_display'],
+    ['antplus', 40, 'bike_radar'],
+    ['antplus', 46, 'bike_aero'],
+    ['antplus', 119, 'weight_scale'],
+    ['antplus', 124, 'stride_speed_distance'],
+    ['bluetoothLowEnergy', 0, 'gps'],
+    ['bluetoothLowEnergy', 6, 'footpod'],
+    ['antplus', 1, 'unknown'],
+    ['ant', 1, 'unknown'],
+    ['ant', 34, 'unknown'],
+    [undefined, 17, 'unknown'],
+  ])(
+    'maps the explicit FIT %s device type %s to %s',
+    async (sourceType, deviceType, role) => {
+      const { fit } = await new FitParserStrategy().parse(
+        fitFile([], [0, 1, 2], {
+          fileId: {},
+          devices: [
+            {
+              deviceIndex: 1,
+              sourceType,
+              deviceType,
+              productName: 'Test equipment',
+            },
+          ],
+        }),
+      );
+      expect(fit?.recordingMetadata?.connectedEquipment).toEqual([
+        { role, name: 'Test equipment' },
+      ]);
+    },
+  );
+
   it('recognizes an explicit barometer data message without a device entry', async () => {
     const { fit } = await new FitParserStrategy().parse(
       fitFile([], [0, 1, 2], { fileId: {}, devices: [], barometerData: true }),
