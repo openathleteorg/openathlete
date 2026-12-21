@@ -490,7 +490,7 @@ function cyclingPowerProfile(step: WorkoutStepDto, zonesByType: ZonesByType, met
 }
 
 export function workoutPowerScale(segments: StepSegment[]): number {
-  return Math.max(1.25, ...segments.map((segment) => Math.max(segment.powerProfile?.start ?? 0, segment.powerProfile?.end ?? 0)));
+  return segments.reduce((scale, segment) => Math.max(scale, segment.powerProfile?.start ?? 0, segment.powerProfile?.end ?? 0), 1.25);
 }
 
 export function segmentLevels(segment: StepSegment, zoneScale: number, powerScale: number): PowerProfile {

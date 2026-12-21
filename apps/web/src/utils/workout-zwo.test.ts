@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 
-import { SPORT_TYPE, type Event, type TrainingZone, type WorkoutStepDto } from '@openathlete/shared';
+import { SPORT_TYPE, type Event, type WorkoutStepDto } from '@openathlete/shared';
 import { buildZonesByType, flattenSteps } from '@/components/workout/workout-profile';
 
 import { workoutZwo, workoutZwoFileName } from './workout-zwo';
@@ -377,7 +377,7 @@ describe('ZWO configured zones and compact intervals', () => {
     const ftp = 200;
     const chart = flattenSteps(
       steps as unknown as WorkoutStepDto[],
-      buildZonesByType(zones as unknown as TrainingZone[], SPORT_TYPE.VIRTUAL_RIDE),
+      buildZonesByType(zones as unknown as Parameters<typeof buildZonesByType>[0], SPORT_TYPE.VIRTUAL_RIDE),
       { FTP_CYCLING: { value: ftp } }, SPORT_TYPE.VIRTUAL_RIDE,
     );
     const xml = parse(workoutZwo(event(steps), { ftp, zones }).xml);
