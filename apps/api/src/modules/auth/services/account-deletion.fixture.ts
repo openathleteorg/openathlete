@@ -30,6 +30,9 @@ export const accountFixtureSql = [
   `INSERT INTO provider_account (provider, access_token, athlete_id, updated_at) VALUES ('GARMIN', 'token', 2001, ${now})`,
   `INSERT INTO provider_skipped_import (provider_account_id, external_id, sport) SELECT provider_account_id, 'skipped-walk', 'WALK' FROM provider_account WHERE athlete_id = 2001`,
   `INSERT INTO athlete_injury (location, pain_score, context, status, athlete_id, updated_at) VALUES ('knee', 0.3, 'ctx', 'STABLE', 2001, ${now})`,
+  // A cached day of the athlete's place: it goes with the athlete, the place
+  // itself is exported with the settings
+  `INSERT INTO athlete_weather_forecast_day (date, temp_max_c, temp_min_c, weather_code, provider, athlete_id, updated_at) VALUES ('2026-01-01', 7.2, -0.4, 3, 'openmeteo', 2001, ${now})`,
 
   // Coaching relationships and invitations, in both directions
   `INSERT INTO coach_athlete (user_id, athlete_id, updated_at) VALUES (1002, 2001, ${now}), (1001, 2002, ${now})`,

@@ -90,6 +90,8 @@ const NOT_EXPORTED_TABLES = {
   activity_chat_notice:
     'automatic delivery/suppression receipts, not human-authored content',
   athlete_invitation: 'pending invitations sent to other people',
+  athlete_weather_forecast_day:
+    'a cache of the public forecast; the place itself is exported with the settings',
   club_invitation: 'invitations to a club, sent to other people',
   club_session:
     "sessions planned for a club's athletes: the club's, not the coach's",
