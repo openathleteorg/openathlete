@@ -91,6 +91,7 @@ import { formatKm, formatTotal } from './step-summary';
 import { quickTemplates } from './templates';
 import { TextEditor } from './text-editor';
 import { useBuilderEnv } from './use-builder-env';
+import { replaceTargets } from './zone-type';
 import { ZoneTypeSwitch } from './zone-type-switch';
 
 interface SessionBuilderProps {
@@ -551,12 +552,9 @@ export function SessionBuilder({
         type: 'update',
         uid: selectedStep.uid,
         patch: {
-          targets: [
+          targets: replaceTargets(selectedStep.targets ?? [], [
             { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId },
-            ...(selectedStep.targets ?? []).filter(
-              (target) => target.targetType !== WORKOUT_TARGET_TYPE.ZONE,
-            ),
-          ],
+          ], env.zones),
         },
       });
       return;
