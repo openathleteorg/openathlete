@@ -54,6 +54,27 @@ describe('records around FIT timer pauses', () => {
     ).toBe(true);
   });
 
+  it('leaves running records unchanged even when a paused jump equals a known race distance', () => {
+    const time = [0, 10, 20, 30, 40, 50, 80, 90, 100, 110, 120, 130];
+    const distance = [
+      0, 50, 100, 150, 200, 250, 1050, 1100, 1150, 1200, 1250, 1300,
+    ];
+    const stream = {
+      time,
+      distance,
+      altitude: time.map((t) => t / 10),
+      latlng: distance.map((d) => [45 + d / 111000, 5]),
+    };
+    const baseline = computeRecords(stream, 'RUNNING');
+    expect(baseline.some((record) => record.type === 'SPEED')).toBe(true);
+    expect(
+      computeRecords(
+        { ...stream, timerPaused: time.map((t) => (t === 50 ? 1 : 0)) },
+        'RUNNING',
+      ),
+    ).toEqual(baseline);
+  });
+
   it.each([0, 500])(
     'keeps an ordinary pause with %i metres of movement',
     (movement) => {

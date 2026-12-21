@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 
 import { Equipment, EquipmentType, SportType } from '@openathlete/database';
 import { CreateEquipmentDto, UpdateEquipmentDto } from '@openathlete/shared';
@@ -6,6 +10,27 @@ import { CreateEquipmentDto, UpdateEquipmentDto } from '@openathlete/shared';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+/** Distance and activity count of one piece of equipment over a period */
+export type EquipmentUsage = {
+  equipmentId: number;
+  distance: number;
+  activities: number;
+};
+
+function retiredAtAfter(
+  equipment: Equipment,
+  dto: UpdateEquipmentDto,
+): Date | null {
+  if (dto.retired) return equipment.retiredAt ?? new Date();
+  // Making retired gear the default puts it back in use
+  if (dto.retired === false || dto.isDefault) return null;
+  return equipment.retiredAt;
+}
+
+/**
+ * The user's own equipment. Every method acts on the user's athlete, never
+ * on a coached athlete's: gear stays the athlete's to manage.
+ */
 @Injectable()
 export class EquipmentService {
   constructor(private readonly prisma: PrismaService) {}
@@ -14,25 +39,12 @@ export class EquipmentService {
     user: AuthUser,
     dto: CreateEquipmentDto,
   ): Promise<Equipment> {
-    const athlete = await this.prisma.athlete.findFirst({
-      where: {
-        user: {
-          userId: user.userId,
-        },
-      },
-      select: {
-        athleteId: true,
-      },
-    });
-
-    if (!athlete) {
-      throw new NotFoundException('Athlete not found');
-    }
+    const ownerId = await this.ownAthleteId(user);
 
     if (dto.isDefault) {
       await this.prisma.equipment.updateMany({
         where: {
-          athleteId: athlete.athleteId,
+          athleteId: ownerId,
           sports: {
             hasSome: dto.sports,
           },
@@ -52,7 +64,7 @@ export class EquipmentService {
         isDefault: dto.isDefault,
         athlete: {
           connect: {
-            athleteId: athlete.athleteId,
+            athleteId: ownerId,
           },
         },
       },
@@ -64,25 +76,12 @@ export class EquipmentService {
     equipmentId: number,
     dto: UpdateEquipmentDto,
   ): Promise<Equipment> {
-    const athlete = await this.prisma.athlete.findFirst({
-      where: {
-        user: {
-          userId: user.userId,
-        },
-      },
-      select: {
-        athleteId: true,
-      },
-    });
-
-    if (!athlete) {
-      throw new NotFoundException('Athlete not found');
-    }
+    const ownerId = await this.ownAthleteId(user);
 
     const equipment = await this.prisma.equipment.findFirst({
       where: {
         equipmentId: equipmentId,
-        athleteId: athlete.athleteId,
+        athleteId: ownerId,
       },
     });
 
@@ -90,10 +89,21 @@ export class EquipmentService {
       throw new NotFoundException('Equipment not found');
     }
 
-    if (dto.isDefault) {
+    if (dto.retired && dto.isDefault) {
+      throw new BadRequestException(
+        'Retired equipment cannot be the default: retire it or make it the default, not both',
+      );
+    }
+    const retiredAt = retiredAtAfter(equipment, dto);
+
+    if (
+      !retiredAt &&
+      (dto.isDefault ?? equipment.isDefault) &&
+      (dto.isDefault || dto.sports)
+    ) {
       await this.prisma.equipment.updateMany({
         where: {
-          athleteId: athlete.athleteId,
+          athleteId: ownerId,
           equipmentId: {
             not: equipmentId,
           },
@@ -116,31 +126,19 @@ export class EquipmentService {
         name: dto.name,
         type: dto.type as EquipmentType,
         sports: dto.sports as SportType[],
-        isDefault: dto.isDefault,
+        isDefault: retiredAt ? false : dto.isDefault,
+        retiredAt,
       },
     });
   }
 
   async deleteEquipment(user: AuthUser, equipmentId: number): Promise<void> {
-    const athlete = await this.prisma.athlete.findFirst({
-      where: {
-        user: {
-          userId: user.userId,
-        },
-      },
-      select: {
-        athleteId: true,
-      },
-    });
-
-    if (!athlete) {
-      throw new NotFoundException('Athlete not found');
-    }
+    const ownerId = await this.ownAthleteId(user);
 
     const equipment = await this.prisma.equipment.findFirst({
       where: {
         equipmentId: equipmentId,
-        athleteId: athlete.athleteId,
+        athleteId: ownerId,
       },
     });
 
@@ -156,24 +154,11 @@ export class EquipmentService {
   }
 
   async getMyEquipment(user: AuthUser): Promise<Equipment[]> {
-    const athlete = await this.prisma.athlete.findFirst({
-      where: {
-        user: {
-          userId: user.userId,
-        },
-      },
-      select: {
-        athleteId: true,
-      },
-    });
-
-    if (!athlete) {
-      throw new NotFoundException('Athlete not found');
-    }
+    const ownerId = await this.ownAthleteId(user);
 
     const equipment = await this.prisma.equipment.findMany({
       where: {
-        athleteId: athlete.athleteId,
+        athleteId: ownerId,
       },
       orderBy: {
         createdAt: 'desc',
@@ -194,10 +179,51 @@ export class EquipmentService {
     }));
   }
 
+  /**
+   * Distance (meters) and activity count of each piece of the user's
+   * equipment over activities started between `start` and `end`, both included
+   */
+  async usageBetween(
+    user: AuthUser,
+    start: Date,
+    end: Date,
+  ): Promise<EquipmentUsage[]> {
+    const ownerId = await this.ownAthleteId(user);
+    const usage = await this.prisma.eventActivity.groupBy({
+      by: ['equipmentId'],
+      where: {
+        equipment: { athleteId: ownerId },
+        event: { startDate: { gte: start, lte: end } },
+      },
+      _sum: { distance: true },
+      _count: { _all: true },
+    });
+    return usage.map((entry) => ({
+      equipmentId: entry.equipmentId!,
+      distance: entry._sum.distance ?? 0,
+      activities: entry._count._all,
+    }));
+  }
+
   async getDefaultEquipmentForSport(
     user: AuthUser,
     sport: SportType,
   ): Promise<Equipment | null> {
+    const ownerId = await this.ownAthleteId(user);
+
+    return await this.prisma.equipment.findFirst({
+      where: {
+        athleteId: ownerId,
+        sports: {
+          has: sport,
+        },
+        isDefault: true,
+        retiredAt: null,
+      },
+    });
+  }
+
+  private async ownAthleteId(user: AuthUser): Promise<number> {
     const athlete = await this.prisma.athlete.findFirst({
       where: {
         user: {
@@ -212,15 +238,6 @@ export class EquipmentService {
     if (!athlete) {
       throw new NotFoundException('Athlete not found');
     }
-
-    return await this.prisma.equipment.findFirst({
-      where: {
-        athleteId: athlete.athleteId,
-        sports: {
-          has: sport,
-        },
-        isDefault: true,
-      },
-    });
+    return athlete.athleteId;
   }
 }

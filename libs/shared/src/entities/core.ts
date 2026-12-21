@@ -89,9 +89,10 @@ export type LinkedActivity = Pick<
   'eventId' | 'movingTime' | 'distance'
 >;
 
-export type TrainingEvent = Omit<PrismaEventTraining, 'sport'> &
+export type TrainingEvent = Omit<PrismaEventTraining, 'sport' | 'objectives'> &
   Omit<PrismaEvent, 'type' | 'sport'> & {
     type: EVENT_TYPE.TRAINING;
+    objectives?: PrismaEventTraining['objectives'];
     sport: SPORT_TYPE;
     relatedActivity?: LinkedActivity;
     workout?: Workout;

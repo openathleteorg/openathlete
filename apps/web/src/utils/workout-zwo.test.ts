@@ -38,6 +38,29 @@ const parse = (xml: string) =>
   new DOMParser().parseFromString(xml, 'application/xml');
 
 describe('planned workout ZWO', () => {
+  it('exports session objectives without changing the power steps or cues', () => {
+    const steps = [
+      step({ notes: 'Stay seated', targets: [power(0.75)] }),
+      step({ orderIndex: 1, workoutStepId: 2, targets: [power(0.9)] }),
+    ];
+    const original = workoutZwo(event(steps));
+    const cleared = workoutZwo(event(steps, { objectives: [] }));
+    expect(cleared).toEqual(original);
+    expect(original.xml).toContain('<tags/>');
+    const tagged = workoutZwo(
+      event(steps, { objectives: ['ENDURANCE', 'CLIMBING'] }),
+    );
+    const doc = parse(tagged.xml);
+    expect(
+      [...doc.querySelectorAll('workout_file > tags > tag')].map((tag) =>
+        tag.getAttribute('name'),
+      ),
+    ).toEqual(['Endurance', 'Climbing']);
+    expect(tagged.xml.replace(/<tags>.*<\/tags>/, '<tags/>')).toBe(
+      original.xml,
+    );
+  });
+
   it('allows at least 15 seconds and extends long messages automatically', () => {
     const duration = (notes: string | null) =>
       Number(

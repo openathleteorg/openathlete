@@ -22,6 +22,7 @@ export const accountFixtureSql = [
   `INSERT INTO athlete (athlete_id, user_id, updated_at) VALUES (2001, 1001, ${now}), (2002, 1002, ${now})`,
   `INSERT INTO athlete_settings (athlete_id, updated_at) VALUES (2001, ${now})`,
   `INSERT INTO athlete_metric (type, date, value, athlete_id, updated_at) VALUES ('WEIGHT', '2026-01-01', 70, 2001, ${now})`,
+  `INSERT INTO sleep_night (athlete_id, date, source, start_at, end_at, utc_offset_minutes, heart_rate, hr_min, updated_at) VALUES (2001, '2026-01-01', 'GARMIN', '2025-12-31 22:30:00', '2026-01-01 06:10:00', 60, '[[0,58],[60,54]]', 54, ${now})`,
   `INSERT INTO athlete_availability (day_of_week, start_time, end_time, athlete_id, updated_at) VALUES (1, '07:00', '08:00', 2001, ${now})`,
   `INSERT INTO training_zone (training_zone_id, name, description, index, type, color, athlete_id, updated_at) VALUES (2201, 'Z1', 'Easy', 1, 'HEARTRATE', '#000', 2001, ${now})`,
   `INSERT INTO training_zone_value (min, max, training_zone_id, updated_at) VALUES (100, 130, 2201, ${now})`,
@@ -180,6 +181,13 @@ export const accountFixtureSql = [
   `INSERT INTO agent_thread (thread_id, user_id, updated_at) VALUES (6001, 1001, ${now})`,
   `INSERT INTO agent_message (message_id, role, thread_id, updated_at) VALUES (6101, 'USER', 6001, ${now})`,
   `INSERT INTO agent_message_block (type, "order", content, message_id, updated_at) VALUES ('TEXT', 0, 'hi', 6101, ${now})`,
+
+  // The coach's club session, and the notice that the athlete lacked its
+  // zone: the notice goes, the club and session stay the coach's
+  `INSERT INTO club (club_id, name, updated_at) VALUES (9601, 'Club', ${now})`,
+  `INSERT INTO club_member (club_id, user_id, role, updated_at) VALUES (9601, 1002, 'OWNER', ${now})`,
+  `INSERT INTO club_session (club_session_id, title, first_date, start_time, duration_minutes, time_zone, club_id, created_by_id, updated_at) VALUES (9602, 'Track', '2026-01-06', '19:00', 60, 'UTC', 9601, 1002, ${now})`,
+  `INSERT INTO club_session_target_notice (club_session_id, athlete_id, state_key) VALUES (9602, 2001, 'HEARTRATE:tempo')`,
 
   // World: Sparks, items, badges, segment times, days ridden, goals; the
   // coach keeps a badge

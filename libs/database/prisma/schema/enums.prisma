@@ -91,6 +91,24 @@ enum EventType {
   @@map("event_type")
 }
 
+enum TrainingObjective {
+  RECOVERY
+  ENDURANCE
+  TEMPO
+  SWEET_SPOT
+  THRESHOLD
+  VO2_MAX
+  ANAEROBIC
+  SPRINT
+  STRENGTH
+  MOBILITY
+  TECHNIQUE
+  CADENCE
+  CLIMBING
+
+  @@map("training_objective")
+}
+
 enum QuestionType {
   SHORT_TEXT
   LONG_TEXT
@@ -236,6 +254,8 @@ enum RecordType {
   ELEVATION_GAIN
   ELEVATION_LOSS
   CADENCE
+  /// Metres climbed per hour, by duration
+  VERTICAL_SPEED
 
   @@map("record_type")
 }
@@ -596,6 +616,9 @@ enum ActivityProfileKind {
   DRIFT_PACE
   DRIFT_HEARTRATE
   DRIFT_POWER
+  /// SPEED and POWER of a run, on its about flat stretches only
+  FLAT_SPEED
+  FLAT_POWER
 
   @@map("activity_profile_kind")
 }

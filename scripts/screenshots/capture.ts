@@ -923,6 +923,19 @@ export const SHOTS: Shot[] = [
     prepare: hideEarlyAccess,
     clip: WHATS_NEW_CLIP,
   },
+  {
+    name: 'whats-new-sleep-nights',
+    who: 'athlete',
+    path: '/dashboard/metrics',
+    // Last night was the short one of her story: show the one before
+    prepare: async (p) => {
+      await hideEarlyAccess(p);
+      await p.getByRole('tab', { name: 'Nights' }).click();
+      await p.getByRole('button', { name: 'Previous night' }).click();
+      await p.waitForTimeout(1200);
+    },
+    clip: WHATS_NEW_CLIP,
+  },
   { name: 'whats-new-migration', who: 'athlete', path: '/dashboard/migration', clip: WHATS_NEW_CLIP },
   {
     name: 'whats-new-year-review',

@@ -7,6 +7,7 @@ import {
   Inject,
   Injectable,
   OnModuleDestroy,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -41,6 +42,12 @@ import {
   roundMetricValue,
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
+import {
+  type TimedStage,
+  type TimedValue,
+  absoluteSeries,
+} from '../../core/helpers/sleep-night';
+import { SleepNightService } from '../../core/services/sleep-night.service';
 import type {
   GarminActivityFileNotification,
   GarminActivitySummary,
@@ -88,6 +95,10 @@ import {
   GarminDailyPartial,
   GarminMetricRecord,
   aggregateGarminPartials,
+  garminDailyHeartRate,
+  garminLocalDay,
+  garminNightHrv,
+  garminNightWindow,
   garminPulseOxPartials,
   garminRespirationPartials,
   mapGarminBloodPressures,
@@ -109,6 +120,9 @@ const GARMIN_TRAINING_API = `https://${GARMIN_API_HOST}/training-api`;
  * days ago ("before min start time"). The hour of margin covers clock skew.
  */
 const BACKFILL_WINDOW_SECONDS = 31 * 24 * 60 * 60 - 3600;
+
+/** Health summaries a backfill asks for: what a night is made of */
+const HEALTH_BACKFILL_TYPES = ['dailies', 'sleeps', 'hrv'] as const;
 
 /** Between two reads of the permissions of a registration Garmin is still making */
 const PERMISSIONS_RETRY_MS = 2000;
@@ -317,6 +331,9 @@ export class GarminProviderService
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
     private readonly activityFileParserService: ActivityFileParserService,
+    @Optional()
+    @Inject(forwardRef(() => SleepNightService))
+    private readonly sleepNights?: SleepNightService,
   ) {
     super(prisma, configService);
   }
@@ -818,11 +835,26 @@ export class GarminProviderService
     const end = Math.floor(Date.now() / 1000);
     const start = end - BACKFILL_WINDOW_SECONDS;
     const accessToken = await this.getValidAccessToken(account);
-    await this.requestActivitiesBackfill(accessToken, start, end);
+    await this.requestBackfill('activities', accessToken, start, end);
+    if (account.importMetricsEnabled) {
+      // The month of nights and their heart rate, through the usual pings.
+      // A refusal there never holds back the activities
+      for (const summaryType of HEALTH_BACKFILL_TYPES) {
+        await this.requestBackfill(summaryType, accessToken, start, end).catch(
+          (error: unknown) =>
+            this.logger.warn(
+              `Garmin ${summaryType} backfill for account ${account.providerAccountId} failed: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            ),
+        );
+      }
+    }
     return { queuedActivities: 0, backfillRequested: true };
   }
 
-  private async requestActivitiesBackfill(
+  private async requestBackfill(
+    summaryType: string,
     accessToken: string,
     start: number,
     end: number,
@@ -830,7 +862,7 @@ export class GarminProviderService
   ): Promise<void> {
     try {
       await axios.get(
-        `https://${GARMIN_API_HOST}/wellness-api/rest/backfill/activities`,
+        `https://${GARMIN_API_HOST}/wellness-api/rest/backfill/${summaryType}`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
           params: {
@@ -850,7 +882,8 @@ export class GarminProviderService
           ? parseBackfillConflictEnd(garminErrorMessage(error))
           : null;
         if (conflictEnd && conflictEnd > start && conflictEnd < end) {
-          await this.requestActivitiesBackfill(
+          await this.requestBackfill(
+            summaryType,
             accessToken,
             conflictEnd,
             end,
@@ -1419,9 +1452,17 @@ export class GarminProviderService
         metrics = mapGarminDailies(
           summaries as unknown as GarminDailySummary[],
         );
+        await this.saveNightHeartRate(
+          account.athleteId,
+          summaries as unknown as GarminDailySummary[],
+        );
         break;
       case 'sleeps':
         metrics = mapGarminSleeps(summaries as unknown as GarminSleepSummary[]);
+        await this.saveNights(
+          account.athleteId,
+          summaries as unknown as GarminSleepSummary[],
+        );
         break;
       case 'bodyComps':
         metrics = mapGarminBodyComps(
@@ -1440,6 +1481,10 @@ export class GarminProviderService
         break;
       case 'hrv':
         metrics = mapGarminHrv(summaries as unknown as GarminHrvSummary[]);
+        await this.saveNightHrv(
+          account.athleteId,
+          summaries as unknown as GarminHrvSummary[],
+        );
         break;
       case 'bloodPressures':
         metrics = mapGarminBloodPressures(
@@ -1509,6 +1554,157 @@ export class GarminProviderService
       if (metric) metrics.push(metric);
     }
     return metrics;
+  }
+
+  /**
+   * A night's heart rate comes with the dailies of the evening and of the
+   * morning, its window with sleeps and its HRV with hrv, in any order and
+   * resent as they get more complete. Each day's series waits in Redis,
+   * merged by minute, and the night is rebuilt whenever a part arrives.
+   */
+  private async stashSeries(key: string, samples: TimedValue[]) {
+    if (!samples.length) return;
+    const redis = this.getRedis();
+    await redis.hset(
+      key,
+      Object.fromEntries(samples.map(([time, value]) => [time, value])),
+    );
+    await redis.expire(key, DAILY_PARTIALS_TTL_SECONDS);
+  }
+
+  private async stashedSeries(keys: string[]): Promise<TimedValue[]> {
+    const redis = this.getRedis();
+    const series: TimedValue[] = [];
+    for (const key of keys) {
+      for (const [time, value] of Object.entries(await redis.hgetall(key))) {
+        series.push([Number(time), Number(value)]);
+      }
+    }
+    return series;
+  }
+
+  private async saveNightHeartRate(
+    athleteId: number,
+    summaries: GarminDailySummary[],
+  ) {
+    if (!this.sleepNights) return;
+    for (const summary of summaries) {
+      const daily = garminDailyHeartRate(summary);
+      if (!daily) continue;
+      await this.stashSeries(
+        `garmin:hr:${athleteId}:${daily.day}`,
+        daily.samples,
+      );
+      const times = daily.samples.map(([time]) => time);
+      const nights = await this.sleepNights.overlapping(
+        athleteId,
+        ConnectorProvider.GARMIN,
+        new Date(Math.min(...times) * 1000),
+        new Date((Math.max(...times) + 60) * 1000),
+      );
+      for (const night of nights) {
+        await this.rebuildNight(athleteId, {
+          day: night.date.toISOString().slice(0, 10),
+          startAt: night.startAt,
+          endAt: night.endAt,
+          utcOffsetMinutes: night.utcOffsetMinutes,
+          stages: null,
+        });
+      }
+    }
+  }
+
+  private async saveNights(athleteId: number, summaries: GarminSleepSummary[]) {
+    if (!this.sleepNights) return;
+    for (const summary of summaries) {
+      const window = garminNightWindow(summary);
+      if (window) await this.rebuildNight(athleteId, window, true);
+    }
+  }
+
+  private async saveNightHrv(athleteId: number, summaries: GarminHrvSummary[]) {
+    if (!this.sleepNights) return;
+    for (const summary of summaries) {
+      const hrv = garminNightHrv(summary);
+      if (!hrv) continue;
+      await this.stashSeries(`garmin:hrv:${athleteId}:${hrv.day}`, hrv.samples);
+      const night = await this.sleepNights.find(
+        athleteId,
+        hrv.day,
+        ConnectorProvider.GARMIN,
+      );
+      if (night) {
+        await this.rebuildNight(athleteId, {
+          day: hrv.day,
+          startAt: night.startAt,
+          endAt: night.endAt,
+          utcOffsetMinutes: night.utcOffsetMinutes,
+          stages: null,
+        });
+      }
+    }
+  }
+
+  /**
+   * shortcut: a daily and a sleep handled at the same instant by two jobs can
+   * miss each other; the next resend of either (Garmin resends the day's
+   * daily on every sync) fills the night in.
+   */
+  private async rebuildNight(
+    athleteId: number,
+    window: {
+      day: string;
+      startAt: Date;
+      endAt: Date;
+      utcOffsetMinutes: number;
+      stages: TimedStage[] | null;
+    },
+    fromSleep = false,
+  ) {
+    const sleepNights = this.sleepNights;
+    if (!sleepNights) return;
+    const stored = await sleepNights.find(
+      athleteId,
+      window.day,
+      ConnectorProvider.GARMIN,
+    );
+    const offset = window.utcOffsetMinutes * 60;
+    // A night crosses midnight: the evening's daily and the morning's
+    const days = new Set(
+      [window.startAt, window.endAt]
+        .map((date) => garminLocalDay(date.getTime() / 1000, offset))
+        .filter((day): day is string => day !== null),
+    );
+    const merge = (kept: TimedValue[], fresh: TimedValue[]) => [
+      ...new Map([...kept, ...fresh].map(([t, v]) => [t, v] as const)),
+    ];
+    const heartRate = merge(
+      stored ? absoluteSeries(stored.startAt, stored.heartRate) : [],
+      await this.stashedSeries(
+        [...days].map((d) => `garmin:hr:${athleteId}:${d}`),
+      ),
+    );
+    const hrv = merge(
+      stored ? absoluteSeries(stored.startAt, stored.hrv) : [],
+      await this.stashedSeries([`garmin:hrv:${athleteId}:${window.day}`]),
+    );
+    const start = (date: Date) => Math.floor(date.getTime() / 1000);
+    const stages: TimedStage[] | null = fromSleep
+      ? window.stages
+      : stored && Array.isArray(stored.stages)
+        ? (stored.stages as TimedStage[]).map(([from, to, stage]) => [
+            start(stored.startAt) + from,
+            start(stored.startAt) + to,
+            stage,
+          ])
+        : null;
+    if (!fromSleep && !stored) return;
+    await sleepNights.save(athleteId, ConnectorProvider.GARMIN, {
+      ...window,
+      heartRate,
+      hrv,
+      stages,
+    });
   }
 
   private async saveMetrics(

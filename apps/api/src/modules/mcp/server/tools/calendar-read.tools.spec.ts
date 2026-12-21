@@ -1,4 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
 
 import { compressActivityStream } from 'src/modules/core/helpers/activity-stream';
 
@@ -20,13 +21,27 @@ const STREAM = compressActivityStream({
   // 4 m/s: 4:10 per km
   distance: time.map((s) => s * 4),
   speed: time.map(() => 4),
+  // Recorded, but never served unless asked for
+  latlng: time.map((s) => [46.1234567 + s * 1e-5, 4.7654321]),
 });
 
-function setup(activity: Record<string, unknown> | null, stream = STREAM) {
+type ToolConfig = {
+  description: string;
+  inputSchema: Record<string, z.ZodTypeAny>;
+  outputSchema: z.ZodObject<z.ZodRawShape>;
+};
+
+function setup(
+  activity: Record<string, unknown> | null,
+  stream = STREAM,
+  { isSelf = true, healthFree = false } = {},
+) {
   const tools: Record<string, Tool> = {};
+  const configs: Record<string, ToolConfig> = {};
   const server = {
-    registerTool: (name: string, _config: unknown, handler: Tool) => {
+    registerTool: (name: string, config: ToolConfig, handler: Tool) => {
       tools[name] = handler;
+      configs[name] = config;
     },
   };
   const findUniqueOrThrow = jest.fn().mockResolvedValue({ stream });
@@ -45,15 +60,16 @@ function setup(activity: Record<string, unknown> | null, stream = STREAM) {
   };
   const ctx = {
     user: { userId: 1 },
-    healthFree: false,
+    healthFree,
     athleteOfEvent: jest.fn().mockResolvedValue({
       athleteId: 42,
       timeZone: 'Europe/Paris',
       today: '2026-12-10',
+      isSelf,
     }),
   };
   registerCalendarReadTools(server as never, ctx as never, deps as never);
-  return { tools, findUniqueOrThrow };
+  return { tools, configs, findUniqueOrThrow };
 }
 
 const run = {
@@ -143,5 +159,57 @@ describe('get_activity_streams', () => {
       intervalSeconds: 30,
     });
     expect(empty.isError).toBe(true);
+  });
+
+  describe('position', () => {
+    it('gives the athlete the route of their own activity, to about a metre', async () => {
+      const { tools } = setup(run);
+
+      const result = await tools.get_activity_streams({
+        eventId: 7,
+        intervalSeconds: 60,
+        channels: ['position'],
+      });
+
+      expect(result.isError).toBeFalsy();
+      // Middles at 30 and 90 s
+      expect(result.structuredContent).toMatchObject({
+        points: 2,
+        position: [
+          [46.12376, 4.76543],
+          [46.12436, 4.76543],
+        ],
+      });
+      expect(result.structuredContent).not.toHaveProperty('heartrate');
+    });
+
+    it("refuses it on a coached athlete's activity", async () => {
+      const result = await setup(run, STREAM, {
+        isSelf: false,
+      }).tools.get_activity_streams({
+        eventId: 7,
+        intervalSeconds: 60,
+        channels: ['heartrate', 'position'],
+      });
+
+      expect(result.isError).toBe(true);
+    });
+
+    it('is not offered in the ChatGPT profile', async () => {
+      const { tools, configs } = setup(run, STREAM, { healthFree: true });
+      const config = configs.get_activity_streams;
+
+      expect(config.inputSchema.channels.safeParse(['position']).success).toBe(
+        false,
+      );
+      expect(config.outputSchema.shape).not.toHaveProperty('position');
+      expect(config.description).not.toContain('position');
+      const result = await tools.get_activity_streams({
+        eventId: 7,
+        intervalSeconds: 60,
+        channels: ['position'],
+      });
+      expect(result.isError).toBe(true);
+    });
   });
 });

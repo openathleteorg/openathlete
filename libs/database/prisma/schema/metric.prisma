@@ -245,3 +245,46 @@ model MetricBatchEntry {
   @@index([athleteId])
   @@map("metric_batch_entry")
 }
+
+/// One night of sleep as a device recorded it: the heart rate through the
+/// night over the sleep stages, where the daily sleep metrics only keep
+/// totals. One row per athlete, night and source; a source that sends the
+/// night again, more complete, replaces it.
+model SleepNight {
+  // primary key
+  sleepNightId Int @id @default(autoincrement()) @map("sleep_night_id")
+
+  // fields
+  /// The athlete's local day of waking up, as the sleep metrics
+  date             DateTime          @db.Date
+  source           ConnectorProvider
+  startAt          DateTime          @map("start_at")
+  endAt            DateTime          @map("end_at")
+  /// Local time at bedtime minus UTC, in minutes
+  utcOffsetMinutes Int               @map("utc_offset_minutes")
+  /// [[seconds since startAt, bpm]], one value a minute at most
+  heartRate        Json?             @map("heart_rate")
+  /// [[start, end, DEEP | LIGHT | REM | AWAKE]], seconds since startAt
+  stages           Json?
+  /// [[seconds since startAt, ms]], when the source gives values in the night
+  hrv              Json?
+  /// Computed on write from heartRate, for lists and trends
+  hrMin            Int?              @map("hr_min")
+  hrMinAt          DateTime?         @map("hr_min_at")
+  hrAvg            Float?            @map("hr_avg")
+  hrFirstHourAvg   Float?            @map("hr_first_hour_avg")
+  /// Seconds of the night the heart rate series covers
+  hrCoverage       Int?              @map("hr_coverage")
+
+  // relationships
+  athlete   Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId Int     @map("athlete_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([athleteId, date, source])
+  @@index([athleteId, startAt])
+  @@map("sleep_night")
+}

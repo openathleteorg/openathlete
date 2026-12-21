@@ -1,5 +1,11 @@
 import { MetricType } from '@openathlete/database';
+import type { SleepStage } from '@openathlete/shared';
 
+import {
+  type TimedStage,
+  type TimedValue,
+  perMinute,
+} from '../../core/helpers/sleep-night';
 import type {
   GarminBloodPressureSummary,
   GarminBodyCompositionSummary,
@@ -535,4 +541,101 @@ export function aggregateGarminPartials(
       ? Math.min(...parts.map((part) => part.min))
       : parts.reduce((total, part) => total + part.sum, 0) / count;
   return { type, date, value: round(value) };
+}
+
+// ---------------------------------------------------------------------------
+// Sleep nights: the window and stages come with sleeps, the heart rate with
+// dailies and the night's HRV with hrv, each in its own ping
+// ---------------------------------------------------------------------------
+
+export interface GarminNightWindow {
+  /** Local day of waking up, YYYY-MM-DD */
+  day: string;
+  startAt: Date;
+  endAt: Date;
+  utcOffsetMinutes: number;
+  stages: TimedStage[] | null;
+}
+
+const GARMIN_STAGES: Record<string, SleepStage> = {
+  deep: 'DEEP',
+  light: 'LIGHT',
+  rem: 'REM',
+  awake: 'AWAKE',
+};
+
+export function garminNightWindow(
+  summary: GarminSleepSummary,
+): GarminNightWindow | null {
+  const start = summary.startTimeInSeconds;
+  if (start === undefined || !Number.isFinite(start)) return null;
+  const stages: TimedStage[] = [];
+  for (const [level, ranges] of Object.entries(summary.sleepLevelsMap ?? {})) {
+    const stage = GARMIN_STAGES[level];
+    if (!stage || !Array.isArray(ranges)) continue;
+    for (const range of ranges) {
+      if (
+        Number.isFinite(range?.startTimeInSeconds) &&
+        Number.isFinite(range?.endTimeInSeconds) &&
+        range.endTimeInSeconds > range.startTimeInSeconds
+      ) {
+        stages.push([range.startTimeInSeconds, range.endTimeInSeconds, stage]);
+      }
+    }
+  }
+  // durationInSeconds leaves out the awake and unmeasurable times: the stages
+  // say better where the night ends
+  const end = Math.max(
+    start +
+      (summary.durationInSeconds ?? 0) +
+      (summary.awakeDurationInSeconds ?? 0) +
+      (summary.unmeasurableSleepInSeconds ?? 0),
+    ...stages.map(([, to]) => to),
+  );
+  if (end <= start) return null;
+  const offset = summary.startTimeOffsetInSeconds ?? 0;
+  const day =
+    (garminCalendarDate(summary.calendarDate) && summary.calendarDate) ||
+    garminLocalDay(end, offset);
+  if (!day) return null;
+  return {
+    day,
+    startAt: new Date(start * 1000),
+    endAt: new Date(end * 1000),
+    utcOffsetMinutes: Math.round(offset / 60),
+    // Off wrist, Garmin only knows when the night started and ended
+    stages:
+      summary.validation === 'OFF_WRIST' || stages.length === 0 ? null : stages,
+  };
+}
+
+/** A series keyed by seconds since `start`, in unix seconds */
+function timedSeries(
+  start: number | undefined,
+  data: Record<string, number> | undefined,
+): TimedValue[] {
+  if (start === undefined || !Number.isFinite(start) || !data) return [];
+  return Object.entries(data)
+    .map(([offset, value]): TimedValue => [start + Number(offset), value])
+    .filter(([time, value]) => Number.isFinite(time) && Number.isFinite(value));
+}
+
+/** The day's heart rate, one value a minute, in unix seconds */
+export function garminDailyHeartRate(
+  summary: GarminDailySummary,
+): { day: string; samples: TimedValue[] } | null {
+  const day = garminCalendarDate(summary.calendarDate) && summary.calendarDate;
+  const samples = perMinute(
+    timedSeries(summary.startTimeInSeconds, summary.timeOffsetHeartRateSamples),
+  );
+  return day && samples.length ? { day, samples } : null;
+}
+
+/** The night's HRV (rmssd, every 5 minutes), in unix seconds */
+export function garminNightHrv(
+  summary: GarminHrvSummary,
+): { day: string; samples: TimedValue[] } | null {
+  const day = garminCalendarDate(summary.calendarDate) && summary.calendarDate;
+  const samples = timedSeries(summary.startTimeInSeconds, summary.hrvValues);
+  return day && samples.length ? { day, samples } : null;
 }

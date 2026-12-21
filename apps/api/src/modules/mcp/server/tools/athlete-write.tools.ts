@@ -1,13 +1,22 @@
 import { z } from 'zod';
 
-import { MetricType } from '@openathlete/database';
+import { MetricType, SportType, TrainingZoneType } from '@openathlete/database';
 import {
   CYCLE_COLOR_NAMES,
   CYCLE_COLOR_PALETTE,
   CYCLE_KIND,
+  DEFAULT_HEART_RATE_PERCENTAGES,
   METRIC_TYPE,
   SPORT_TYPE,
+  TRAINING_ZONE_TYPE,
+  isValidMaxHeartRate,
+  mergedTable,
   metricUnitMap,
+  percentageToHeartRate,
+  thresholdZones,
+  vmaZones,
+  zoneModelChoices,
+  zoneModelSport,
 } from '@openathlete/shared';
 
 import {
@@ -15,6 +24,10 @@ import {
   startOfZonedDay,
   zonedClock,
 } from 'src/common/utils/time-zone';
+import {
+  TrainingZoneService,
+  ZoneTargetsRemovedException,
+} from 'src/modules/core/services/training-zone.service';
 
 import { AthleteScope, ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate } from '../dates';
@@ -81,6 +94,172 @@ const decimalToPace = (minutes: number) => {
   const seconds = Math.round(minutes * 60);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
+
+const zoneBound = () =>
+  z
+    .union([z.number().nonnegative(), z.string().regex(PACE_PATTERN)])
+    .describe('bpm or W as a number, pace as "m:ss" per km');
+
+const zoneSetOutput = z.object({
+  type: z.string(),
+  sports: z.array(z.string()),
+  zones: z.array(
+    z.object({
+      zoneId: z.number(),
+      name: z.string(),
+      min: z.union([z.number(), z.string()]),
+      max: z.union([z.number(), z.string()]),
+    }),
+  ),
+  trimmed: z
+    .array(
+      z.object({ zoneIds: z.array(z.number()), sports: z.array(z.string()) }),
+    )
+    .describe(
+      'Other sets that gave up these sports, with the sports they keep',
+    ),
+  removed: z
+    .array(z.object({ zoneCount: z.number(), sports: z.array(z.string()) }))
+    .describe('Other sets deleted because these sports were all they had'),
+  retargetedSessions: z
+    .number()
+    .describe(
+      'Planned sessions of these sports moved to the zone of the same rank in this set',
+    ),
+  sessionsWithoutZone: z
+    .array(
+      z.object({ eventId: z.number(), name: z.string(), date: z.string() }),
+    )
+    .describe(
+      'Planned sessions with a step that lost its zone (force): it may reach watches without a target',
+    ),
+});
+
+const presentZoneSet = (
+  type: TrainingZoneType,
+  sports: SportType[],
+  result: Awaited<ReturnType<TrainingZoneService['replaceSet']>>,
+  day: (instant: Date) => string,
+): z.infer<typeof zoneSetOutput> => {
+  const shown = (value: number) =>
+    type === 'PACE' ? decimalToPace(value) : value;
+  return {
+    type,
+    sports,
+    zones: result.set.map((zone) => ({
+      zoneId: zone.trainingZoneId,
+      name: zone.name,
+      min: shown(zone.values[0].min),
+      max: shown(zone.values[0].max),
+    })),
+    trimmed: result.trimmed,
+    removed: result.removed.map((set) => ({
+      zoneCount: set.zoneIds.length,
+      sports: set.sports,
+    })),
+    retargetedSessions: result.retargeted,
+    sessionsWithoutZone: result.sessionsLosingZones.map((session) => ({
+      eventId: session.eventId,
+      name: session.name,
+      date: day(session.startDate),
+    })),
+  };
+};
+
+const forceInput = z
+  .boolean()
+  .optional()
+  .describe(
+    'Remove zones that planned sessions target. Only after telling the user which sessions lose their target',
+  );
+
+/** The refusal of a change that would remove targeted zones, for the assistant */
+async function replacingSet<T>(
+  day: (instant: Date) => string,
+  replace: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await replace();
+  } catch (error) {
+    if (!(error instanceof ZoneTargetsRemovedException)) throw error;
+    const sessions = error.sessions
+      .map(
+        (session) =>
+          `${session.eventId} "${session.name}" on ${day(session.startDate)} (${session.zoneNames.join(', ')})`,
+      )
+      .join(', ');
+    throw new ToolError(
+      `Nothing changed: these planned sessions target zones they would lose: ${sessions}. Keep as many zones, or tell the user and call again with force: true; those steps may then reach watches without a target.`,
+    );
+  }
+}
+
+const zoneMetric = z.enum([
+  'HR_THRESHOLD',
+  'HR_MAX',
+  'FTP_CYCLING',
+  'FTP_RUNNING',
+  'PACE_THRESHOLD',
+  'VMA',
+]);
+const zoneModel = z.enum(['friel', 'coggan', 'palladino', 'vance', 'stryd']);
+
+function modelRanges(
+  sport: SportType,
+  metric: z.infer<typeof zoneMetric>,
+  value: number,
+  model?: z.infer<typeof zoneModel>,
+  merged?: boolean,
+) {
+  const family = zoneModelSport([sport]);
+  const heartRate = metric === 'HR_MAX' || metric === 'HR_THRESHOLD';
+  const power = metric === 'FTP_RUNNING' || metric === 'FTP_CYCLING';
+  if (!heartRate && family !== (metric === 'FTP_CYCLING' ? 'bike' : 'run')) {
+    throw new ToolError(`${metric} does not match the sport ${sport}.`);
+  }
+  if (!(value > 0) || !Number.isFinite(value))
+    throw new ToolError('Give a positive threshold.');
+  if (metric === 'HR_MAX' || metric === 'VMA') {
+    if (model || merged)
+      throw new ToolError(
+        `${metric} uses fixed percentages. Omit model and merged.`,
+      );
+    if (metric === 'VMA')
+      return { type: TRAINING_ZONE_TYPE.PACE, zones: vmaZones(value) };
+    if (!isValidMaxHeartRate(value) || value < 20)
+      throw new ToolError('Give a valid maximum heart rate in whole bpm.');
+    return {
+      type: TRAINING_ZONE_TYPE.HEARTRATE,
+      zones: DEFAULT_HEART_RATE_PERCENTAGES.map((range, index) => ({
+        name: `Zone ${index + 1}`,
+        ...percentageToHeartRate(range, value),
+      })),
+    };
+  }
+  const type = heartRate
+    ? TRAINING_ZONE_TYPE.HEARTRATE
+    : power
+      ? TRAINING_ZONE_TYPE.POWER
+      : TRAINING_ZONE_TYPE.PACE;
+  const choice = zoneModelChoices(type, [sport]).find(
+    (item) =>
+      item.table.sport === family && (!model || item.model.id === model),
+  );
+  if (!choice)
+    throw new ToolError(`No matching zone model for ${sport} and ${metric}.`);
+  const table = merged ? mergedTable(choice.table) : choice.table;
+  const zones = thresholdZones(
+    type,
+    type === TRAINING_ZONE_TYPE.PACE ? 60 / value : value,
+    table,
+    (zone) => ({
+      name: `Zone ${zone.id}`,
+      description: '',
+    }),
+  );
+  if (!zones) throw new ToolError('Cannot build zones from this threshold.');
+  return { type, zones };
+}
 
 export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
   const prisma = deps.prisma;
@@ -275,7 +454,11 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
         .map((type) => `${type} ${metricUnitMap[type as MetricType]}`)
         .join(
           ', ',
-        )}. New HR max, threshold, VMA or FTP values change how workout percentages and load are computed.`,
+        )}. New HR max, threshold, VMA or FTP values change how workout percentages and load are computed.${
+        ctx.healthFree
+          ? ''
+          : ' To rebuild zones too, follow with apply_zone_model for the sport.'
+      }`,
       inputSchema: {
         athleteId: athleteIdInput,
         entries: z
@@ -345,72 +528,217 @@ export const registerAthleteWriteTools: ToolRegistrar = (server, ctx, deps) => {
       }),
   );
 
+  // While the ChatGPT plugin is in OpenAI's review, the health-free profile
+  // keeps its tool list: set tools only elsewhere, as for activity writes
+  if (ctx.healthFree) {
+    registerTool(
+      server,
+      'update_training_zone',
+      {
+        title: 'Change a training zone',
+        description:
+          'Changes the bounds (and optionally the name) of one of the athlete training zones, e.g. after a threshold test. Heart rate in bpm, power in W, pace as m:ss per km. Workouts targeting the zone follow it.',
+        inputSchema: {
+          zoneId: z.number().int().describe('zoneId from get_athlete_context'),
+          min: z
+            .union([z.number().nonnegative(), z.string().regex(PACE_PATTERN)])
+            .describe(
+              'Lower bound, as get_athlete_context shows it (m:ss for pace)',
+            ),
+          max: z
+            .union([z.number().positive(), z.string().regex(PACE_PATTERN)])
+            .describe(
+              'Upper bound, as get_athlete_context shows it (m:ss for pace)',
+            ),
+          name: z.string().min(1).max(60).optional(),
+        },
+        outputSchema: zoneOutput,
+        annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
+      },
+      ({ zoneId, min, max, name }) =>
+        run(zoneOutput, async () => {
+          const zone = await prisma.trainingZone.findUnique({
+            where: { trainingZoneId: zoneId },
+            include: { values: true },
+          });
+          if (!zone || !ctx.athleteIds.includes(zone.athleteId)) {
+            throw new ToolError(
+              `Zone ${zoneId} not found: get_athlete_context lists the zones.`,
+            );
+          }
+          if (!zone.values.length) {
+            throw new ToolError(`Zone ${zoneId} has no range to change.`);
+          }
+          const isPace = zone.type === 'PACE';
+          const read = (value: number | string) => {
+            if (isPace !== (typeof value === 'string')) {
+              throw new ToolError(
+                isPace
+                  ? 'Pace zones take paces as m:ss per km, e.g. "4:30".'
+                  : `${zone.type} zones take numbers.`,
+              );
+            }
+            return typeof value === 'string' ? paceToDecimal(value) : value;
+          };
+          const [low, high] = [read(min), read(max)];
+          const updated = await deps.zones.update(ctx.user, zoneId, {
+            name: name ?? zone.name,
+            description: zone.description,
+            color: zone.color,
+            min: low,
+            max: high,
+            sports: zone.values[0].sports as SPORT_TYPE[],
+          });
+          const value = updated.values[0];
+          return {
+            zoneId,
+            type: updated.type,
+            name: updated.name,
+            min: isPace ? decimalToPace(value.min) : value.min,
+            max: isPace ? decimalToPace(value.max) : value.max,
+          };
+        }),
+    );
+    return;
+  }
+
   registerTool(
     server,
-    'update_training_zone',
+    'apply_zone_model',
     {
-      title: 'Change a training zone',
+      title: 'Build training zones from a threshold',
       description:
-        'Changes the bounds (and optionally the name) of one of the athlete training zones, e.g. after a threshold test. Heart rate in bpm, power in W, pace as m:ss per km. Workouts targeting the zone follow it.',
+        'Replaces one sport’s zones using the latest logged measurement or a threshold supplied here. To save a test result, call log_metrics first. For heart rate use HR_THRESHOLD (Friel, or Coggan for cycling) or HR_MAX (six percentage zones). For power use FTP_CYCLING (Friel, or Coggan for seven zones) or FTP_RUNNING (Palladino, Vance or Stryd). For running pace use PACE_THRESHOLD (Friel) or VMA (five zones at 70, 80, 90 and 100% of VMA). Other sports keep their ranges.',
       inputSchema: {
-        zoneId: z.number().int().describe('zoneId from get_athlete_context'),
-        min: z
-          .union([z.number().nonnegative(), z.string().regex(PACE_PATTERN)])
-          .describe(
-            'Lower bound, as get_athlete_context shows it (m:ss for pace)',
-          ),
-        max: z
+        athleteId: athleteIdInput,
+        sport: z.nativeEnum(SportType),
+        metric: zoneMetric,
+        threshold: z
           .union([z.number().positive(), z.string().regex(PACE_PATTERN)])
+          .optional()
           .describe(
-            'Upper bound, as get_athlete_context shows it (m:ss for pace)',
+            'Overrides the logged value for this set only. Use bpm, watts or km/h. PACE_THRESHOLD also accepts m:ss per km.',
           ),
-        name: z.string().min(1).max(60).optional(),
+        model: zoneModel
+          .optional()
+          .describe(
+            'Defaults to the first model listed for the metric. Omit for HR_MAX and VMA.',
+          ),
+        merged: z
+          .boolean()
+          .optional()
+          .describe(
+            'Merge the model into five zones. Omit for HR_MAX and VMA.',
+          ),
+        force: forceInput,
       },
-      outputSchema: zoneOutput,
+      outputSchema: zoneSetOutput,
       annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
     },
-    ({ zoneId, min, max, name }) =>
-      run(zoneOutput, async () => {
-        const zone = await prisma.trainingZone.findUnique({
-          where: { trainingZoneId: zoneId },
-          include: { values: true },
-        });
-        if (!zone || !ctx.athleteIds.includes(zone.athleteId)) {
+    ({ athleteId, sport, metric, threshold, model, merged, force }) =>
+      run(zoneSetOutput, async () => {
+        const scope = await ctx.athlete(athleteId);
+        if (typeof threshold === 'string' && metric !== 'PACE_THRESHOLD')
+          throw new ToolError('Only PACE_THRESHOLD accepts m:ss per km.');
+        const value =
+          typeof threshold === 'string'
+            ? 60 / paceToDecimal(threshold)
+            : (threshold ??
+              (await deps.metrics.getLatestMetrics(ctx.user, scope.athleteId))[
+                metric
+              ]?.value);
+        if (value == null)
           throw new ToolError(
-            `Zone ${zoneId} not found: get_athlete_context lists the zones.`,
+            `No ${metric} logged. Give a threshold or call log_metrics first.`,
           );
-        }
-        if (!zone.values.length) {
-          throw new ToolError(`Zone ${zoneId} has no range to change.`);
-        }
-        const isPace = zone.type === 'PACE';
+        const { type, zones } = modelRanges(
+          sport,
+          metric,
+          value,
+          model,
+          merged,
+        );
+        const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
+        const result = await replacingSet(day, () =>
+          deps.zones.replaceSet(
+            ctx.user,
+            scope.athleteId,
+            type,
+            [sport],
+            zones,
+            {
+              force,
+            },
+          ),
+        );
+        return presentZoneSet(type, [sport], result, day);
+      }),
+  );
+
+  registerTool(
+    server,
+    'set_training_zones',
+    {
+      title: 'Set training zones',
+      description:
+        'Replaces all zones of one type for the given sports, e.g. after a threshold test or to change the number of zones. List every zone of the set, from the easiest: heart rate in bpm, power in W, pace as m:ss per km from the slowest zone, each zone from its fast end (min) to its slow end (max). Another set covering some of these sports gives them up, and is deleted if none remain. Existing zone IDs are reused when the sports match. Planned sessions of these sports follow their zone by rank; a call that would remove a zone they target changes nothing and lists them, unless force.',
+      inputSchema: {
+        athleteId: athleteIdInput,
+        type: z.enum(['HEARTRATE', 'POWER', 'PACE']),
+        sports: z
+          .array(z.nativeEnum(SportType))
+          .min(1)
+          .describe(
+            'Sports the set applies to, e.g. ["RUNNING"]; get_athlete_context shows each range with its sports when a type has several sets',
+          ),
+        zones: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(60).optional(),
+              min: zoneBound(),
+              max: zoneBound(),
+            }),
+          )
+          .min(1)
+          .max(10),
+        force: forceInput,
+      },
+      outputSchema: zoneSetOutput,
+      annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
+    },
+    ({ athleteId, type, sports, zones, force }) =>
+      run(zoneSetOutput, async () => {
+        const scope = await ctx.athlete(athleteId);
+        const isPace = type === 'PACE';
         const read = (value: number | string) => {
           if (isPace !== (typeof value === 'string')) {
             throw new ToolError(
               isPace
                 ? 'Pace zones take paces as m:ss per km, e.g. "4:30".'
-                : `${zone.type} zones take numbers.`,
+                : `${type} zones take numbers.`,
             );
           }
           return typeof value === 'string' ? paceToDecimal(value) : value;
         };
-        const [low, high] = [read(min), read(max)];
-        const updated = await deps.zones.update(ctx.user, zoneId, {
-          name: name ?? zone.name,
-          description: zone.description,
-          color: zone.color,
-          min: low,
-          max: high,
-          sports: zone.values[0].sports as SPORT_TYPE[],
-        });
-        const value = updated.values[0];
-        return {
-          zoneId,
-          type: updated.type,
-          name: updated.name,
-          min: isPace ? decimalToPace(value.min) : value.min,
-          max: isPace ? decimalToPace(value.max) : value.max,
-        };
+        const ranges = zones.map((zone) => ({
+          name: zone.name,
+          min: read(zone.min),
+          max: read(zone.max),
+        }));
+        const day = (instant: Date) => zonedClock(instant, scope.timeZone).date;
+        const result = await replacingSet(day, () =>
+          deps.zones.replaceSet(
+            ctx.user,
+            scope.athleteId,
+            type,
+            sports,
+            ranges,
+            {
+              force,
+            },
+          ),
+        );
+        return presentZoneSet(type, sports, result, day);
       }),
   );
 };

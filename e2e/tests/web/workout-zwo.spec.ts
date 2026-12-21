@@ -59,6 +59,7 @@ test('downloads athlete power zones as compact intervals without changing the wo
       type: 'TRAINING',
       name: 'ZWO power zone intervals',
       description: 'Export regression',
+      objectives: ['ENDURANCE', 'CLIMBING'],
       athleteId,
       sport: 'VIRTUAL_RIDE',
       startDate: `${date}T12:00:00Z`,
@@ -99,6 +100,9 @@ test('downloads athlete power zones as compact intervals without changing the wo
     /\d{4}-\d{2}-\d{2}-ZWO-power-zone-intervals\.zwo$/,
   );
   const xml = await readFile((await download.path())!, 'utf8');
+  expect(xml).toContain(
+    '<tags><tag name="Endurance"/><tag name="Climbing"/></tags>',
+  );
   expect(xml).toContain(
     '<IntervalsT Repeat="3" OnDuration="60" OffDuration="30" OnPower="0.875" OffPower="0.3"',
   );

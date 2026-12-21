@@ -1,4 +1,5 @@
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import {
   EventType,
@@ -18,6 +19,7 @@ import {
 import { Language } from 'src/common/constants/languages.constant';
 import { SPORT_LABELS } from 'src/common/constants/sport-labels.constant';
 import { validTimeZone, zonedInstant } from 'src/common/utils/time-zone';
+import { PlannedLoadInputsChangedEvent } from 'src/events';
 import type { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { EventService } from 'src/modules/core/services/event.service';
 import { ManualFitImportService } from 'src/modules/core/services/manual-fit-import.service';
@@ -31,6 +33,7 @@ import type {
   MigrationBundle,
 } from './bundle';
 import { plannedSeconds } from './bundle';
+import { recordedFile } from './formats/activity-files';
 
 /** Sessions without a time land at noon, as the MCP tools place them */
 const DEFAULT_TIME = '12:00';
@@ -64,6 +67,7 @@ export class MigrationImporterService {
     private readonly prisma: PrismaService,
     private readonly events: EventService,
     private readonly recordings: ManualFitImportService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /** What importing would do, without writing anything */
@@ -138,10 +142,15 @@ export class MigrationImporterService {
       const activity = wanted.get(file.path);
       if (!activity) continue;
       wanted.delete(file.path);
-      const recorded = await this.recordings.alreadyRecorded(athleteId, {
-        bytes: file.bytes,
-        format: activity.format,
-      });
+      let recorded = false;
+      try {
+        recorded = await this.recordings.alreadyRecorded(
+          athleteId,
+          recordedFile(file.bytes, activity.format),
+        );
+      } catch {
+        // Unreadable: the import says why
+      }
       if (!recorded) fresh++;
     }
     // Not found among the files: counted new, as before
@@ -201,6 +210,14 @@ export class MigrationImporterService {
         );
       }
       await this.importMetrics(target, bundle, report);
+      // The sessions above were estimated before these thresholds existed,
+      // and the rows are written without MetricService: estimate them again
+      if (report.created.metrics > 0) {
+        this.eventEmitter?.emit(
+          PlannedLoadInputsChangedEvent.SLUG,
+          new PlannedLoadInputsChangedEvent({ athleteId: target.athleteId }),
+        );
+      }
       await this.importActivities(target, bundle, files, known, report);
     }
     return report;
@@ -506,8 +523,7 @@ export class MigrationImporterService {
       }
       try {
         const result = await this.recordings.importRecorded(athleteId, {
-          bytes: file.bytes,
-          format: activity.format,
+          ...recordedFile(file.bytes, activity.format),
           name:
             activity.name ||
             ((sport) => labels[sport as keyof typeof labels] ?? labels.OTHER),

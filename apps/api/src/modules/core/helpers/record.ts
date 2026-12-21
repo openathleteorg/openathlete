@@ -5,7 +5,10 @@ import {
 } from '@openathlete/database';
 import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
-import { isPlausibleRecord } from './record-plausibility';
+import {
+  highestVerticalSpeed,
+  isPlausibleCyclingSpeed,
+} from './record-plausibility';
 
 // Target distances for all record types (in meters)
 const TARGET_DISTANCES = [
@@ -26,6 +29,51 @@ const TARGET_DISTANCES = [
 
 // Durations for power and heart rate records (in seconds)
 const TARGET_DURATIONS = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
+
+// Durations for climbing speed records (VAM): those of power and heart rate,
+// so the curves line up, from 5 minutes on. Shorter ones measure the
+// altimeter's noise more than the climb
+const VERTICAL_SPEED_DURATIONS = TARGET_DURATIONS.filter(
+  (duration) => duration >= 300,
+);
+
+/**
+ * Sports climbed by the athlete's own strength. Lifts carry alpine skiers
+ * and snowboarders up, motors help e-bikes, and virtual rides simulate
+ * their altitude.
+ */
+const VERTICAL_SPEED_SPORTS = new Set<string>([
+  'RUNNING',
+  'TRAIL_RUNNING',
+  'WALK',
+  'HIKING',
+  'SNOWSHOE',
+  'CYCLING',
+  'MOUNTAIN_BIKE_RIDE',
+  'GRAVEL_RIDE',
+  'BACKCOUNTRY_SKI',
+  'NORDIC_SKI',
+]);
+
+/** Altitude is smoothed with the median of this window */
+const ALTITUDE_MEDIAN_SECONDS = 30;
+/**
+ * Metres a second no climber gains: 10,800 m/h, about five times the
+ * ~2,200 m/h of the fastest vertical kilometre (see HIGHEST_VERTICAL_SPEED).
+ * Altitude rising faster than this for ALTITUDE_JUMP_SECONDS is an altimeter
+ * step upwards (a recalibration, GPS altitude taking over) or a lift. No
+ * climbing record spans one. Only gains count: a fast descent, on skis or a
+ * bike, is real.
+ */
+const ALTITUDE_JUMP_SPEED = 3;
+/**
+ * A jump is read between the medians of this many seconds before and after
+ * it, not between two samples: altitude from GPS alone wobbles by more than
+ * 3 m from one second to the next, and read that way, a watch without a
+ * barometer had a "jump" in every window and so no climbing record at all.
+ * A step holds; the wobble does not.
+ */
+const ALTITUDE_JUMP_SECONDS = 5;
 
 // A sample stands for the time until the next one, but no longer than this:
 // a longer gap is a pause or a dropout, counted as zero
@@ -212,6 +260,175 @@ function computeDurationRecords(
   return records;
 }
 
+/**
+ * Altitude without its spikes: the median of the samples within 15 s on
+ * either side, so a single altimeter spike moves no record. Over time, not
+ * distance: on real recordings, averaging over 100 m of distance mixed in
+ * samples far away in time wherever the distance stood still (a pause, a
+ * lift, GPS lost in a steep gully), and read climbs of up to 2,300 m/h out
+ * of 750 m/h walks.
+ */
+function smoothedAltitude(time: number[], altitude: number[]): number[] {
+  const n = Math.min(time.length, altitude.length);
+  const half = ALTITUDE_MEDIAN_SECONDS / 2;
+  const result: number[] = [];
+  let lo = 0;
+  let hi = 0;
+  for (let i = 0; i < n; i++) {
+    while (hi < n && time[hi] <= time[i] + half) hi++;
+    while (time[lo] < time[i] - half) lo++;
+    const window = altitude
+      .slice(lo, hi)
+      .filter(Number.isFinite)
+      .sort((x, y) => x - y);
+    result.push(
+      window.length ? window[Math.floor(window.length / 2)] : altitude[i],
+    );
+  }
+  return result;
+}
+
+/**
+ * Whether the altitude steps up at this sample: the median of the seconds
+ * from it on lies higher above the median of the seconds before it than
+ * ALTITUDE_JUMP_SPEED allows over the time between the two. Across a pause
+ * or a dropout, that time takes in the gap.
+ */
+function isAltitudeJump(
+  time: number[],
+  altitude: number[],
+  i: number,
+  length: number,
+): boolean {
+  if (i === 0) return false;
+  const median = (from: number, to: number) => {
+    const window = altitude
+      .slice(from, to)
+      .filter(Number.isFinite)
+      .sort((x, y) => x - y);
+    return window.length ? window[Math.floor(window.length / 2)] : null;
+  };
+  let from = i - 1;
+  while (from > 0 && time[from - 1] > time[i - 1] - ALTITUDE_JUMP_SECONDS)
+    from--;
+  let to = i + 1;
+  while (to < length && time[to] < time[i] + ALTITUDE_JUMP_SECONDS) to++;
+  const before = median(from, i);
+  const after = median(i, to);
+  if (before === null || after === null) return false;
+  // The medians sit half a window from the sample on either side, and a
+  // gap in the recording lies between them
+  const seconds =
+    ALTITUDE_JUMP_SECONDS + Math.max(time[i] - time[i - 1] - 1, 0);
+  return after - before > ALTITUDE_JUMP_SPEED * seconds;
+}
+
+/**
+ * Fastest climbing over each duration, in metres per hour: the smoothed
+ * altitude gained between the start and the end of the stretch, read
+ * between samples at the end. A net gain, so the remaining noise cancels
+ * out, and elapsed time, so a pause can only make it slower. A stretch
+ * across an upward altitude jump (see ALTITUDE_JUMP_SECONDS) does not count, nor one whose ends the
+ * smoothing reads the jump into; the climbs on either side of it still do.
+ * A stretch faster than a human climbs spoils its samples: no window over
+ * them counts, as it would read part of the lift, and the activity keeps
+ * its best climb elsewhere at that duration.
+ */
+function computeVerticalSpeedRecords(
+  timeStream: number[],
+  rawAltitude: number[],
+): ComputedRecord[] {
+  const altitude = smoothedAltitude(timeStream, rawAltitude);
+  // The median reads 15 s on either side: a jump that close to either end
+  // of a window still moves its smoothed altitude there
+  const reach = ALTITUDE_MEDIAN_SECONDS / 2;
+  // Upward jumps of the raw altitude, counted up to each sample
+  const samples: { t: number; alt: number; jumps: number }[] = [];
+  const length = Math.min(timeStream.length, altitude.length);
+  let jumps = 0;
+  for (let i = 0; i < length; i++) {
+    if (!Number.isFinite(timeStream[i]) || !Number.isFinite(altitude[i]))
+      continue;
+    if (isAltitudeJump(timeStream, rawAltitude, i, length)) jumps++;
+    samples.push({ t: timeStream[i], alt: altitude[i], jumps });
+  }
+  if (samples.length < 2) return [];
+  const records: ComputedRecord[] = [];
+  for (const duration of VERTICAL_SPEED_DURATIONS) {
+    const limit = highestVerticalSpeed(duration);
+    // Every window of this duration, from its first sample to the sample
+    // after its end
+    const windows: {
+      first: number;
+      last: number;
+      value: number;
+      jump: boolean;
+    }[] = [];
+    let last = 0;
+    // The samples the smoothing reads before the window and after it
+    let before = 0;
+    let after = 0;
+    for (let first = 0; first < samples.length; first++) {
+      const end = samples[first].t + duration;
+      if (end > samples[samples.length - 1].t) break;
+      while (last + 1 < samples.length && samples[last + 1].t <= end) last++;
+      const a = samples[last];
+      const next = Math.min(last + 1, samples.length - 1);
+      const b = samples[next];
+      const altitudeAtEnd =
+        b.t > a.t
+          ? a.alt + ((b.alt - a.alt) * (end - a.t)) / (b.t - a.t)
+          : a.alt;
+      const value = ((altitudeAtEnd - samples[first].alt) / duration) * 3600;
+      while (samples[before].t < samples[first].t - reach) before++;
+      if (after < next) after = next;
+      while (
+        after + 1 < samples.length &&
+        samples[after + 1].t <= samples[next].t + reach
+      )
+        after++;
+      windows.push({
+        first,
+        last: next,
+        value,
+        jump: samples[after].jumps > samples[before].jumps,
+      });
+    }
+    // Samples of a window faster than a human climbs are spoilt: a window
+    // overlapping them would read the end of the lift. A jump is a single
+    // step, so only the windows across it are left out
+    const spoilt = new Array<number>(samples.length + 1).fill(0);
+    for (const window of windows) {
+      if (!window.jump && window.value > limit) {
+        spoilt[window.first] += 1;
+        spoilt[window.last + 1] -= 1;
+      }
+    }
+    const spoiltBefore = [0];
+    for (let i = 0, cover = 0; i < samples.length; i++) {
+      cover += spoilt[i];
+      spoiltBefore.push(spoiltBefore[i] + (cover > 0 ? 1 : 0));
+    }
+    let best: { value: number; start: number } | null = null;
+    for (const window of windows) {
+      if (window.jump) continue;
+      if (spoiltBefore[window.last + 1] > spoiltBefore[window.first]) continue;
+      if (!best || window.value > best.value)
+        best = { value: window.value, start: samples[window.first].t };
+    }
+    if (!best || best.value <= 0) continue;
+    records.push({
+      type: 'VERTICAL_SPEED',
+      distance: null,
+      duration,
+      value: best.value,
+      startDuration: Math.round(best.start),
+      endDuration: Math.round(best.start + duration),
+    });
+  }
+  return records;
+}
+
 // Generous allowances for altitude noise and rapid changes in steep terrain.
 const ALTITUDE_NOISE_ALLOWANCE = 10; // metres
 const MAX_VERTICAL_RATE = 20; // metres per second
@@ -254,7 +471,7 @@ function computeElevationGainRecords(
 
 /**
  * Count implausible jumps in the same cumulative distance used for records.
- * Only a long paused interval is screened against the existing speed limits;
+ * Only long paused intervals in cycling sports with an existing speed limit are screened;
  * ordinary movement during a stop and samples with a missing resume can
  * still describe real efforts.
  */
@@ -274,7 +491,7 @@ function countPauseJumps(
     const jump =
       timerPaused[i - 1] === 1 &&
       elapsed > MAX_SAMPLE_HOLD &&
-      !isPlausibleRecord({ type: 'SPEED', distance, value: elapsed }, sport);
+      !isPlausibleCyclingSpeed(distance, elapsed, sport);
     jumps.push(jumps[i - 1] + (jump ? 1 : 0));
   }
   return jumps.at(-1) ? jumps : undefined;
@@ -282,7 +499,8 @@ function countPauseJumps(
 
 /**
  * Records of an activity: pace and climbing by recorded distance, with GPS
- * as a fallback; power and heart rate by duration.
+ * as a fallback; power and heart rate by duration and, in sports climbed by
+ * the athlete's own strength, climbing speed by duration.
  */
 export const computeRecords = (
   stream: ActivityStream,
@@ -295,6 +513,10 @@ export const computeRecords = (
     ...(watts?.length ? computeDurationRecords('POWER', time, watts) : []),
     ...(heartrate?.length
       ? computeDurationRecords('HEARTRATE', time, heartrate)
+      : []),
+    // Climbing needs the altitude only: a treadmill with an incline has none
+    ...(altitude?.length && sport && VERTICAL_SPEED_SPORTS.has(sport)
+      ? computeVerticalSpeedRecords(time, altitude)
       : []),
   ];
 

@@ -1,7 +1,12 @@
 import { NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { EVENT_TYPE, SPORT_TYPE } from '@openathlete/shared';
+import {
+  EVENT_TYPE,
+  SPORT_TYPE,
+  createEventDtoSchema,
+  updateEventDtoSchema,
+} from '@openathlete/shared';
 
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -118,6 +123,45 @@ describe("a coach's export of an athlete's calendar (PostgreSQL)", () => {
     };
   };
 
+  it('keeps the objectives in the planned calendar through edits until explicitly cleared', async () => {
+    const athlete = await person('gil');
+    const coach = await person('corinne', [athlete.athleteId]);
+    const objectives = ['ENDURANCE', 'CLIMBING'];
+    const created = await events.createEvent(
+      coach.auth,
+      createEventDtoSchema.parse({
+        ...session(athlete.athleteId, 'Hills', '2026-03-02'),
+        objectives,
+      }),
+    );
+    expect(created).toMatchObject({ objectives });
+    await events.updateEvent(athlete.auth, created.eventId, {
+      type: EVENT_TYPE.TRAINING,
+      description: 'Steady',
+    });
+    const file = await exportOf(coach.auth, athlete.athleteId);
+    expect(file.events[0]).toMatchObject({
+      training: { description: 'Steady', objectives },
+    });
+
+    const edit = (values: string[]) =>
+      events.updateEvent(
+        athlete.auth,
+        created.eventId,
+        updateEventDtoSchema.parse({
+          type: EVENT_TYPE.TRAINING,
+          objectives: values,
+        }),
+      );
+    await expect(edit(['TECHNIQUE'])).resolves.toMatchObject({
+      objectives: ['TECHNIQUE'],
+    });
+    await expect(edit([])).resolves.toMatchObject({
+      objectives: [],
+      description: 'Steady',
+    });
+  });
+
   it('records who planned a session, and exports the planned calendar', async () => {
     const gil = await person('gil');
     const coach = await person('corinne', [gil.athleteId]);
@@ -159,6 +203,7 @@ describe("a coach's export of an athlete's calendar (PostgreSQL)", () => {
 
     const file = await exportOf(coach.auth, gil.athleteId);
 
+    expect(file.events[0]).toMatchObject({ training: { objectives: [] } });
     expect(file.format).toBe(CALENDAR_EXPORT_FORMAT);
     expect(file.athlete.firstName).toBe('gil');
     expect(

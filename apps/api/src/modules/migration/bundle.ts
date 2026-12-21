@@ -72,7 +72,8 @@ export interface BundleMetric {
   value: number;
 }
 
-export type ActivityFormat = 'FIT' | 'GPX' | 'TCX';
+/** POLAR: a session of Polar Flow's export, read as the TCX it becomes */
+export type ActivityFormat = 'FIT' | 'GPX' | 'TCX' | 'POLAR';
 
 export interface BundleActivity {
   /** A hash of the file: the same file again is the same activity */

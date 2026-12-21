@@ -62,6 +62,7 @@ const EXPORTED_TABLES = [
   'questionnaire',
   'record',
   'scheduled_message',
+  'sleep_night',
   'subscription',
   'supporter_payment',
   'training_load_calculation',
@@ -92,6 +93,8 @@ const NOT_EXPORTED_TABLES = {
   club_invitation: 'invitations to a club, sent to other people',
   club_session:
     "sessions planned for a club's athletes: the club's, not the coach's",
+  club_session_target_notice:
+    'receipts of which skipped members a coach was told about, no content',
   coach_invitation: 'pending invitations, also other people’s data',
   event_template_folder: 'exported with each template, by name',
   mcp_grant:
@@ -113,6 +116,7 @@ interface ExportDocument {
   user: Record<string, unknown>;
   athlete: {
     metrics: unknown[];
+    sleepNights: unknown[];
     trainingZones: { values: unknown[] }[];
     injuries: unknown[];
     cycles: { weeks: unknown[] }[];
@@ -202,6 +206,7 @@ describe('AccountExportService (PostgreSQL)', () => {
       referredBy: null,
     });
     expect(data.athlete.metrics).toHaveLength(1);
+    expect(data.athlete.sleepNights).toHaveLength(1);
     expect(data.athlete.trainingZones[0].values).toHaveLength(1);
     expect(data.athlete.injuries).toHaveLength(1);
     expect(data.athlete.cycles[0].weeks).toHaveLength(1);
@@ -237,6 +242,10 @@ describe('AccountExportService (PostgreSQL)', () => {
   });
 
   it('includes every event with its workout and activity', async () => {
+    await prisma.eventTraining.update({
+      where: { eventTrainingId: 3101 },
+      data: { objectives: ['ENDURANCE', 'CLIMBING'] },
+    });
     const { data } = await exportOf(USER_ID);
 
     expect(data.events.map((event) => event.eventId)).toEqual([
@@ -250,6 +259,7 @@ describe('AccountExportService (PostgreSQL)', () => {
       }),
     ]);
     const training = data.events[0].training;
+    expect(training).toMatchObject({ objectives: ['ENDURANCE', 'CLIMBING'] });
     expect(training?.workout.steps.length).toBeGreaterThan(0);
     const activity = data.events[1].activity;
     expect(activity).toMatchObject({ distance: 10000, sport: 'RUNNING' });

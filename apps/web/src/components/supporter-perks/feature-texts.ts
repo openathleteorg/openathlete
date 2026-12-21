@@ -94,6 +94,14 @@ export const FEATURE_TEXTS: Record<Feature, FeatureTexts> = {
     title: m.feature_ai_note_suggestions_title,
     body: m.feature_ai_note_suggestions_body,
   },
+  [Feature.SLEEP_NIGHTS]: {
+    title: m.feature_sleep_nights_title,
+    body: m.feature_sleep_nights_body,
+  },
+  [Feature.TRAINING_CHECK]: {
+    title: m.feature_training_check_title,
+    body: m.feature_training_check_body,
+  },
 };
 
 /** Message key prefix of a feature, for the catalogue test */
