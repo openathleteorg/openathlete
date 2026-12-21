@@ -179,15 +179,25 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     prisma.eventActivity.count({
       where: { externalId: { startsWith: 'garmin-personal:' } },
     });
-  const run = async (automatic?: boolean) => {
-    const c = await connection();
-    return service.run({
-      connectionId: c.id,
-      version: c.version,
-      ...range,
-      automatic,
+  const finalAttempt = { finalAttempt: true, retryDelayMs: 60000 };
+  const enqueueActivity = async (
+    automatic = false,
+    userId = DELETED_USER_ID,
+    dates = range,
+  ) => {
+    await service.enqueue(userId, dates, automatic);
+    const athlete = await prisma.athlete.findUniqueOrThrow({
+      where: { userId },
     });
+    const c = await prisma.garminPersonalConnection.findUniqueOrThrow({
+      where: { athleteId: athlete.athleteId },
+    });
+    const queued = jobs.get(`personal-${c.id}-${c.version}`);
+    if (!queued) throw new Error('Expected an activity queue job');
+    return queued.data;
   };
+  const run = async (automatic = false) =>
+    service.run(await enqueueActivity(automatic), finalAttempt);
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -754,13 +764,15 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   });
   it('does not claim work when disabled, even for previously queued jobs', async () => {
     await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
     enabled = false;
-    await expect(run()).resolves.toBeUndefined();
+    await expect(service.run(job, finalAttempt)).resolves.toBeUndefined();
     expect(client.activities).not.toHaveBeenCalled();
     expect((await connection()).leaseId).toBeNull();
   });
-  it('treats a held lease as a no-op without fetching Garmin or changing its owner', async () => {
+  it('defers a held lease without fetching Garmin or changing its owner', async () => {
     await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
     const c = await connection();
     await prisma.garminPersonalConnection.update({
       where: { id: c.id },
@@ -770,7 +782,9 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         status: 'running',
       },
     });
-    await expect(run()).resolves.toBeUndefined();
+    await expect(service.run(job, finalAttempt)).rejects.toBeInstanceOf(
+      PersonalActivityLeaseBusy,
+    );
     expect(client.activities).not.toHaveBeenCalled();
     expect((await connection()).leaseId).toBe('other-worker');
   });
@@ -800,14 +814,16 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       error: 'unavailable',
       activeUntil: null,
     });
-    await expect(service.run(job)).resolves.toBeUndefined();
+    await expect(service.run(job, finalAttempt)).resolves.toBeUndefined();
     expect(client.activities).not.toHaveBeenCalled();
     await service.enqueue(DELETED_USER_ID, range);
     const replacement = [...jobs.values()][0].data;
     expect(replacement.version).toBeGreaterThan(job.version);
-    await expect(service.run(replacement)).resolves.toMatchObject({
-      imported: 1,
-    });
+    await expect(service.run(replacement, finalAttempt)).resolves.toMatchObject(
+      {
+        imported: 1,
+      },
+    );
   });
   it.each(['waiting', 'delayed', 'active'])(
     'unlocks an expired %s Redis job even when it still exists',
@@ -922,6 +938,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       where: { id: c.id },
       data: { leaseUntil: new Date(Date.now() - 1000) },
     });
+    jobs.clear();
     try {
       expect(await service.status(DELETED_USER_ID)).toMatchObject({
         status: 'failed',
@@ -1048,15 +1065,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   it('isolates receipts and imported activities when two users supply the same Garmin activity ID', async () => {
     await service.connect(DELETED_USER_ID, dto);
     await service.connect(COACH_USER_ID, dto);
-    const other = await prisma.garminPersonalConnection.findUniqueOrThrow({
-      where: { athleteId: 2002 },
-    });
     await run();
-    await service.run({
-      connectionId: other.id,
-      version: other.version,
-      ...range,
-    });
+    await service.run(
+      await enqueueActivity(false, COACH_USER_ID),
+      finalAttempt,
+    );
     const receipts = await prisma.garminPersonalItem.findMany({
       include: { eventActivity: { include: { event: true } } },
     });
@@ -1083,7 +1096,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   });
   it('keeps concurrent sync attempts from creating duplicate activities', async () => {
     await service.connect(DELETED_USER_ID, dto);
-    const outcomes = await Promise.allSettled([run(), run()]);
+    const job = await enqueueActivity();
+    const outcomes = await Promise.allSettled([
+      service.run(job, finalAttempt),
+      service.run(job, finalAttempt),
+    ]);
     expect(outcomes.some((v) => v.status === 'fulfilled')).toBe(true);
     expect(await prisma.garminPersonalItem.count()).toBe(1);
   });
@@ -1218,6 +1235,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   }, 20000);
   it('rejects preference changes during an active import without aborting it', async () => {
     await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
     const original = await connection();
     let release: (value: Buffer) => void = () => {};
     let started: () => void = () => {};
@@ -1230,7 +1248,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         release = resolve;
       });
     });
-    const running = run();
+    const running = service.run(job, finalAttempt);
     await ready;
     try {
       const response = await send('', 'PATCH', {
@@ -1451,14 +1469,13 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       async (_credentials: unknown, activityId: string) =>
         activityZip('cycling', 'activity', starts[activityId]),
     );
-    const c = await connection();
-    const result = await service.run({
-      connectionId: c.id,
-      version: c.version,
-      startDate: '2020-01-01',
-      endDate: '2020-03-10',
-      automatic: false,
-    });
+    const result = await service.run(
+      await enqueueActivity(false, DELETED_USER_ID, {
+        startDate: '2020-01-01',
+        endDate: '2020-03-10',
+      }),
+      finalAttempt,
+    );
     expect(result).toMatchObject({ imported: 3, truncated: false });
     const calls = client.activities.mock.calls as Array<
       [unknown, string, string, number]

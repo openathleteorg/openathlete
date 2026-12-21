@@ -645,7 +645,7 @@ export class GarminPersonalService {
       };
     return this.storeActivity(c, externalId, name, fit);
   }
-  async run(job: PersonalJob, attempt?: PersonalAttempt) {
+  async run(job: PersonalJob, attempt: PersonalAttempt) {
     if (this.config.get('GARMIN_PERSONAL_API_ENABLED') !== true) return;
     const stored = await this.prisma.garminPersonalConnection.findUnique({
       where: { id: job.connectionId },
@@ -656,14 +656,13 @@ export class GarminPersonalService {
     if (c.status === 'key_required')
       throw new GarminPersonalError('key_required');
     if (
-      attempt &&
       c.status === 'queued' &&
       c.queuedAt &&
       c.queuedAt.getTime() > Date.now()
     ) {
       throw new PersonalActivityLeaseBusy(c.queuedAt.getTime());
     }
-    if (attempt && ['completed', 'partial'].includes(c.status)) {
+    if (['completed', 'partial'].includes(c.status)) {
       const result = garminPersonalResultSchema.safeParse(c.result);
       return result.success ? result.data : undefined;
     }
@@ -688,7 +687,6 @@ export class GarminPersonalService {
         where: { id: c.id },
       });
       if (
-        attempt &&
         current?.version === c.version &&
         current.activities &&
         current.encryptedCredentials &&
@@ -901,7 +899,6 @@ export class GarminPersonalService {
       const code =
         error instanceof GarminPersonalError ? error.code : 'unavailable';
       const terminal =
-        !attempt ||
         code === 'key_required' ||
         code === 'cancelled' ||
         (code === 'rate_limited'
@@ -912,7 +909,7 @@ export class GarminPersonalService {
       const wait =
         code === 'rate_limited'
           ? activityRateLimitDelay(retryAfterMs)
-          : (attempt?.retryDelayMs ?? PERSONAL_ACTIVITY_RETRY_DELAY_MS);
+          : attempt.retryDelayMs;
       await this.prisma.garminPersonalConnection.updateMany({
         where: { id: c.id, version: c.version, leaseId },
         data: {
