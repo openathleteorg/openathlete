@@ -1,6 +1,7 @@
 import { m } from '@/paraglide/messages';
 import {
   Gauge,
+  Grid3x3,
   HeartPulse,
   Mountain,
   Spline,
@@ -20,6 +21,16 @@ export const TOOLS = [
     coach: () => m.tools_vma_coach(),
     card: () => m.tools_vma_card(),
     next: () => m.tools_vma_next(),
+  },
+  {
+    slug: 'vma-pace-table',
+    related: ['/tools/vma', '/learn/vma', '/training-plans/running'],
+    icon: Grid3x3,
+    color: 'text-orchid-strong bg-orchid/15',
+    name: () => m.tools_vmatable_name(),
+    coach: () => m.tools_vmatable_coach(),
+    card: () => m.tools_vmatable_card(),
+    next: () => m.tools_vmatable_next(),
   },
   {
     slug: 'heart-rate-zones',

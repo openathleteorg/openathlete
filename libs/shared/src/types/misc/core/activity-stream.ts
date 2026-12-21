@@ -14,6 +14,16 @@ export interface ActivityStream {
   temp?: number[];
   gap?: number[]; // grade-adjusted speed (m/s)
   norm?: number[]; // normalized speed (m/s) accounting for slope, weather, altitude, etc.
+  /** Vertical oscillation in mm */
+  verticalOscillation?: number[];
+  /** Step length in mm */
+  stepLength?: number[];
+  /** Vertical ratio in % */
+  verticalRatio?: number[];
+  /** Respiration rate in breaths per minute */
+  respiration?: number[];
+  /** Ground contact time in ms; null where the watch recorded none (walking) */
+  stanceTime?: (number | null)[];
 }
 
 export type CompressedActivityStreamUnit =
@@ -34,4 +44,9 @@ export interface CompressedActivityStream {
   temp?: CompressedActivityStreamUnit[];
   gap?: CompressedActivityStreamUnit[]; // grade-adjusted speed (m/s)
   norm?: CompressedActivityStreamUnit[]; // normalized speed (m/s)
+  verticalOscillation?: CompressedActivityStreamUnit[];
+  stepLength?: CompressedActivityStreamUnit[];
+  verticalRatio?: CompressedActivityStreamUnit[];
+  respiration?: CompressedActivityStreamUnit[];
+  stanceTime?: CompressedActivityStreamUnit[];
 }

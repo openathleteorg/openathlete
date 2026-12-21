@@ -391,7 +391,20 @@ function target(
   const absolute = ABSOLUTE_UNITS[doc.units];
   if (absolute) return range(absolute, low, high, null, 1);
 
-  // Absolute paces and anything newer: words, so nothing is lost
+  // An absolute pace is seconds over a distance ("secs/km"): stored as a
+  // speed, as every pace target, so each athlete reads it in their own unit
+  const metres = paceMetres(doc.units);
+  if (metres && low > 0 && high > 0) {
+    return range(
+      WORKOUT_TARGET_TYPE.PACE,
+      metres / low,
+      metres / high,
+      null,
+      1000,
+    );
+  }
+
+  // Anything newer: words, so nothing is lost
   notes.push(`${low}${high !== low ? `-${high}` : ''} ${doc.units}`);
   warnings.push({
     code: 'unknown_element',
@@ -399,6 +412,17 @@ function target(
     detail: `${kind} ${doc.units}`,
   });
   return null;
+}
+
+const PACE_UNIT = /^secs\/(\d+)?(km|mi|m|y)$/;
+const PACE_UNIT_METRES = { km: 1000, mi: 1609.344, m: 1, y: 0.9144 };
+
+/** The distance a pace unit counts its seconds over: 1000 for "secs/km" */
+function paceMetres(units: string): number | null {
+  const match = PACE_UNIT.exec(units);
+  if (!match) return null;
+  const unit = match[2] as keyof typeof PACE_UNIT_METRES;
+  return Number(match[1] ?? 1) * PACE_UNIT_METRES[unit] || null;
 }
 
 function range(

@@ -5,7 +5,10 @@ import { article1 } from './article-1';
 import { article2 } from './article-2';
 import { article3 } from './article-3';
 import { articleClientRetention } from './article-client-retention';
+import { articleClubVmaGroups } from './article-club-vma-groups';
 import { articleCoachAthleteCommunication } from './article-coach-athlete-communication';
+import { articleCoachWeeklyRoutine } from './article-coach-weekly-routine';
+import { articleCoachingBusinessTeam } from './article-coaching-business-team';
 import { articleCognitiveLoad } from './article-cognitive-load';
 import { articleDigitalizingClubs } from './article-digitalizing-clubs';
 import { articleExcelIsDead } from './article-excel-is-dead';
@@ -32,6 +35,9 @@ import type { BlogPost, LocalizedText } from './types';
 
 // Export all blog posts
 export const blogPosts: BlogPost[] = [
+  articleCoachWeeklyRoutine,
+  articleClubVmaGroups,
+  articleCoachingBusinessTeam,
   articleMigrateTeamWeekend,
   articleTrainingpeaksGarminAlternatives,
   article1,

@@ -1,3 +1,4 @@
+import { getLocale } from '@/paraglide/runtime';
 import client, { routes } from '@/utils/axios';
 import { deviceTimeZone, localDateKey } from '@/utils/time-zone';
 
@@ -25,6 +26,7 @@ export class AIFeaturesAPI {
       routes.aiFeatures.generateEvent,
       {
         prompt,
+        locale: getLocale(),
         date: localDateKey(date),
         ...(timeZone ? { timeZone } : {}),
         ...(athleteId ? { athleteId } : {}),

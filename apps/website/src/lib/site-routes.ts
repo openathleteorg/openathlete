@@ -1,6 +1,7 @@
 import { AI_BRAND_SLUGS } from '@/components/ai-brand/data';
 import { CONNECTOR_SLUGS } from '@/components/connect/data';
 import { getAllPosts, getPostLocales } from '@/content/blog';
+import { COACH_SPORTS } from '@/content/coach-sports';
 import { COMPARISONS_CHECKED_ON, COMPETITORS } from '@/content/competitors';
 import { learnTerms } from '@/content/learn';
 import { SWITCH_SOURCES } from '@/content/switch';
@@ -22,6 +23,7 @@ export interface SiteRoute {
 
 /** Dates of the last edit of pages whose text carries one. */
 const KNOWN_DATES: Record<string, string> = {
+  '/compare/coach-pricing': COMPARISONS_CHECKED_ON,
   '/legal-notice': '2026-11-02',
   '/privacy-policy': '2026-11-02',
   '/terms-of-sale': '2026-10-05',
@@ -81,6 +83,9 @@ export function siteRoutes(): SiteRoute[] {
       locales: SUPPORTED_LOCALES,
       lastModified: COMPARISONS_CHECKED_ON,
     });
+  }
+  for (const sport of COACH_SPORTS) {
+    routes.push({ path: `/coaches/${sport.slug}`, locales: SUPPORTED_LOCALES });
   }
   for (const source of SWITCH_SOURCES) {
     routes.push({ path: `/switch/${source.slug}`, locales: SUPPORTED_LOCALES });

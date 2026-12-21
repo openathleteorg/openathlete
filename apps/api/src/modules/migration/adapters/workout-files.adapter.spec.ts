@@ -126,4 +126,47 @@ describe('readWorkoutFiles', () => {
       { file: 'export.zip/notes.xlsx', reason: 'unsupported_type' },
     ]);
   });
+
+  it("plans the calendar of a Garmin Connect export on its workouts' files", () => {
+    const calendar = (entries: object[]) =>
+      Buffer.from(
+        JSON.stringify([{ workoutList: [], workoutScheduleList: entries }]),
+      );
+    const bundle = readWorkoutFiles([
+      { path: 'g.zip/Velo/1_SST_42.zwo', bytes: Buffer.from(ZWO('SST')) },
+      {
+        path: 'g.zip/workout.json',
+        bytes: calendar([
+          {
+            workoutScheduleId: 7,
+            workoutId: 42,
+            workoutName: 'SST',
+            calendarDate: '2026-12-27',
+          },
+          { workoutScheduleId: 8, workoutId: 99, calendarDate: '2026-12-28' },
+        ]),
+      },
+    ]);
+    expect(bundle.sessions).toEqual([
+      expect.objectContaining({
+        externalId: 'garmin-schedule:7',
+        date: '2026-12-27',
+        name: 'SST',
+        sport: SPORT_TYPE.CYCLING,
+        steps: bundle.templates[0].steps,
+      }),
+    ]);
+    expect(bundle.unreadable).toEqual([]);
+
+    // Alone, without the workouts as files, the calendar is not read
+    const alone = readWorkoutFiles([
+      {
+        path: 'workout.json',
+        bytes: calendar([{ workoutId: 42, calendarDate: '2026-12-27' }]),
+      },
+    ]);
+    expect(alone.unreadable).toEqual([
+      { file: 'workout.json', reason: 'unsupported_type' },
+    ]);
+  });
 });
