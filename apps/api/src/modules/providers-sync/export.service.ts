@@ -5,11 +5,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 
 import type { NormalizedWorkout } from '@openathlete/shared';
 
-import { Language } from 'src/common/constants/languages.constant';
-
 import { AnalyticsService } from '../analytics/analytics.service';
-import { lostZoneTargetsNotification } from '../notification/push/workout-export';
-import { PushNotificationService } from '../notification/services/push-notification.service';
 import { PrismaService } from '../prisma/services/prisma.service';
 import { CorosAdapter, GarminAdapter, SuuntoAdapter } from './adapters';
 import {
@@ -35,12 +31,6 @@ const EXPORT_FORMAT_VERSION: Record<ProviderKey, number> = {
 };
 type ProviderEnum = 'GARMIN' | 'SUUNTO' | 'COROS';
 
-const PROVIDER_NAMES: Record<ProviderKey, string> = {
-  garmin: 'Garmin',
-  suunto: 'Suunto',
-  coros: 'COROS',
-};
-
 function providerKeyToEnum(provider: ProviderKey): ProviderEnum {
   switch (provider) {
     case 'garmin':
@@ -64,7 +54,6 @@ export class ProviderExportService {
     suuntoAdapter: SuuntoAdapter,
     corosAdapter: CorosAdapter,
     @Optional() private readonly analytics?: AnalyticsService,
-    @Optional() private readonly push?: PushNotificationService,
   ) {
     this.adapters = {
       garmin: garminAdapter,
@@ -110,7 +99,7 @@ export class ProviderExportService {
     date: string; // YYYY-MM-DD (UTC)
     normalized: NormalizedWorkout;
     previousExternalId?: string;
-  }): Promise<{ skipped: boolean; externalId?: string }> {
+  }): Promise<{ skipped: boolean; externalId?: string; lostSteps?: number }> {
     const { athleteId, provider, workoutId, date } = params;
     // A demo athlete's sessions stay in the app, whatever account it holds
     const demo = await this.prisma.athlete.count({
@@ -246,10 +235,8 @@ export class ProviderExportService {
         'workout_sent_to_device',
         { provider: providerEnum, is_update: Boolean(record.externalId) },
       );
-      if (lostSteps > 0)
-        await this.notifyLostTargets(athleteId, provider, date, normalized);
 
-      return { skipped: false, externalId: result.externalId };
+      return { skipped: false, externalId: result.externalId, lostSteps };
     } catch (err) {
       await this.prisma.providerWorkoutExport.updateMany({
         where: {
@@ -278,42 +265,6 @@ export class ProviderExportService {
       select: EXPORT_ZONE_SELECT,
     });
     return resolveExportZones(workout, zones);
-  }
-
-  // Sent only with an export that went out: an unchanged session is skipped
-  // by its hash, so the athlete hears of it once per version
-  private async notifyLostTargets(
-    athleteId: number,
-    provider: ProviderKey,
-    date: string,
-    workout: NormalizedWorkout,
-  ) {
-    if (!this.push) return;
-    try {
-      const athlete = await this.prisma.athlete.findUnique({
-        where: { athleteId },
-        select: { user: { select: { userId: true, language: true } } },
-      });
-      if (!athlete) return;
-      const { title, body } = lostZoneTargetsNotification(
-        athlete.user.language as Language,
-        {
-          session: workout.title?.trim() || null,
-          date,
-          provider: PROVIDER_NAMES[provider],
-        },
-      );
-      await this.push.sendPushNotification({
-        userId: athlete.user.userId,
-        title,
-        body,
-        data: { type: 'workout_export_targets_lost' },
-      });
-    } catch (err) {
-      this.logger.warn(
-        `Failed to tell athlete ${athleteId} about lost targets: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
   }
 
   async deleteExportsForWorkout(params: { workoutId: number }): Promise<void> {

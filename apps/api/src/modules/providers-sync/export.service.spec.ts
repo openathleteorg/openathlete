@@ -25,9 +25,6 @@ function setup(existing: Record<string, unknown> | null) {
   const prisma = {
     athlete: {
       count: jest.fn().mockResolvedValue(0),
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({ user: { userId: 5, language: 'EN' } }),
     },
     trainingZone: {
       findMany: jest.fn().mockResolvedValue([
@@ -59,16 +56,14 @@ function setup(existing: Record<string, unknown> | null) {
     deletePlannedWorkout: jest.fn(),
   };
   const analytics = { captureForAthlete: jest.fn() };
-  const push = { sendPushNotification: jest.fn() };
   const service = new ProviderExportService(
     prisma as never,
     garmin as never,
     suunto as never,
     {} as never,
     analytics as never,
-    push as never,
   );
-  return { service, prisma, garmin, suunto, analytics, push };
+  return { service, prisma, garmin, suunto, analytics };
 }
 
 const params = {
@@ -206,9 +201,9 @@ describe('ProviderExportService.upsertPlannedExport', () => {
         ],
       }) as unknown as NormalizedWorkout;
 
-    it('tells nothing when the zone of the same name takes over', async () => {
-      const { service, garmin, push } = setup(null);
-      await service.upsertPlannedExport({
+    it('reports no loss when the zone of the same name takes over', async () => {
+      const { service, garmin } = setup(null);
+      const result = await service.upsertPlannedExport({
         ...params,
         normalized: zoneWorkout({ type: 'HEARTRATE', name: 'Threshold' }),
       });
@@ -218,25 +213,20 @@ describe('ProviderExportService.upsertPlannedExport', () => {
         targetType: 'ZONE',
         targetValue: 11,
       });
-      expect(push.sendPushNotification).not.toHaveBeenCalled();
+      expect(result.lostSteps).toBe(0);
     });
 
-    it('tells the athlete the session reached the watch without it', async () => {
-      const { service, push } = setup(null);
-      await service.upsertPlannedExport({
+    it('reports lost steps after a successful export', async () => {
+      const { service } = setup(null);
+      const result = await service.upsertPlannedExport({
         ...params,
         normalized: zoneWorkout(null),
       });
 
-      expect(push.sendPushNotification).toHaveBeenCalledWith({
-        userId: 5,
-        title: 'Session sent without some targets',
-        body: '"Intervals" on 2026-10-28 went to Garmin with no target on some steps: their zone was deleted. Pick a zone in the session to send it again.',
-        data: { type: 'workout_export_targets_lost' },
-      });
+      expect(result.lostSteps).toBe(1);
     });
 
-    it('tells nothing again while the session is unchanged', async () => {
+    it('reports no loss for a skipped export', async () => {
       const first = setup(null);
       await first.service.upsertPlannedExport({
         ...params,
@@ -247,12 +237,12 @@ describe('ProviderExportService.upsertPlannedExport', () => {
           .contentHash;
 
       const again = setup({ status: 'success', contentHash, externalId: '55' });
-      await again.service.upsertPlannedExport({
+      const result = await again.service.upsertPlannedExport({
         ...params,
         normalized: zoneWorkout(null),
       });
 
-      expect(again.push.sendPushNotification).not.toHaveBeenCalled();
+      expect(result.lostSteps).toBeUndefined();
     });
 
     it('keeps the hash of a session whose zones all exist', async () => {
@@ -275,19 +265,6 @@ describe('ProviderExportService.upsertPlannedExport', () => {
           .update(JSON.stringify({ date: params.date, normalized: before }))
           .digest('hex'),
       );
-    });
-
-    it('tells nothing when the device refuses the workout', async () => {
-      const { service, garmin, push } = setup(null);
-      garmin.upsertPlannedWorkout.mockRejectedValue(new Error('refused'));
-
-      await expect(
-        service.upsertPlannedExport({
-          ...params,
-          normalized: zoneWorkout(null),
-        }),
-      ).rejects.toThrow();
-      expect(push.sendPushNotification).not.toHaveBeenCalled();
     });
   });
 });

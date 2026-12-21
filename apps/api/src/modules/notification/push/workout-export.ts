@@ -1,5 +1,6 @@
 import { Language } from 'src/common/constants/languages.constant';
 
+import { formatDay } from '../emails/core/format';
 import type { PushNotificationTranslation } from './translations';
 
 type Copy = {
@@ -60,5 +61,8 @@ export function lostZoneTargetsNotification(
   }: { session: string | null; date: string; provider: string },
 ): PushNotificationTranslation {
   const texts = copy[language] ?? copy[Language.EN];
-  return { title: texts.title, body: texts.body(session, date, provider) };
+  return {
+    title: texts.title,
+    body: texts.body(session, formatDay(language, new Date(date)), provider),
+  };
 }
