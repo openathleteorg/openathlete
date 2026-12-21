@@ -9,6 +9,8 @@ import { useState } from 'react';
 
 import { ActivityEvent } from '@openathlete/shared';
 
+import { ActivityRecordingMetadata } from './activity-recording-metadata';
+
 import { CompareActivityButton } from '../activity-analysis/compare-activity-button';
 import { ActivityFeedbackOverlay } from '../activity-feedback/activity-feedback-overlay';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
@@ -74,6 +76,7 @@ export function ActivityDetails({ event }: P) {
             </div>
           </div>
           <TabsContent value="overview">
+            <ActivityRecordingMetadata event={event} />
             <ActivityDetailsOverviewTab
               event={event}
               stream={stream}

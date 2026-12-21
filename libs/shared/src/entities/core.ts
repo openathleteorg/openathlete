@@ -25,6 +25,7 @@ import {
   type WorkoutStepTarget as PrismaWorkoutStepTarget,
 } from '@openathlete/database';
 
+import type { RecordingMetadata } from '../types/dtos/core/recording-metadata.dto';
 import type { CompetitionLink } from '../types/dtos/core/competition-details.dto';
 import {
   EQUIPMENT_TYPE,
@@ -150,7 +151,8 @@ export type ActivityEvent = Omit<
   PrismaEvent,
   'type' | 'activity' | 'training' | 'competition' | 'note' | 'questionnaire'
 > &
-  Omit<PrismaEventActivity, 'event' | 'sport'> & {
+  Omit<PrismaEventActivity, 'event' | 'sport' | 'recordingMetadata'> & {
+    recordingMetadata?: RecordingMetadata | null;
     type: EVENT_TYPE.ACTIVITY;
     sport: SPORT_TYPE;
     records?: Record[];

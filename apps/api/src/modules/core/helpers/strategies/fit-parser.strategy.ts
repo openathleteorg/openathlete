@@ -15,6 +15,8 @@ import {
   toNumber,
 } from '../activity-parser.utils';
 
+import { fitRecordingMetadata } from '../fit-recording-metadata';
+
 const logger = new Logger('FitParserStrategy');
 
 type RawLapMessage = Record<string, unknown>;
@@ -199,10 +201,7 @@ export class FitParserStrategy implements ActivityParser {
     });
 
     if (errors && errors.length > 0) {
-      logger.warn(
-        `FIT file decode errors detected: ${errors.length} error(s)`,
-        errors,
-      );
+      logger.warn(`FIT file decode errors detected: ${errors.length} error(s)`);
     }
 
     if (!messages) {
@@ -215,6 +214,11 @@ export class FitParserStrategy implements ActivityParser {
       )?.[0]?.type,
       sessions: messages.sessionMesgs ?? [],
       decodeErrors: !!errors?.length,
+      ...fitRecordingMetadata(
+        (messages.fileIdMesgs ?? []) as Array<Record<string, unknown>>,
+        (messages.deviceInfoMesgs ?? []) as Array<Record<string, unknown>>,
+        !!messages.barometerDataMesgs?.length,
+      ),
     };
     const records = (messages.recordMesgs ?? []) as Array<
       Record<string, unknown>

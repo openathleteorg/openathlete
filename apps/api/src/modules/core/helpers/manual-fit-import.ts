@@ -9,6 +9,7 @@ import {
 import { ActivityParseResult } from './activity-parser.interface';
 import { calculateSegmentMetrics } from './activity-segment';
 import { buildFitActivityDetails } from './fit-activity-details';
+import { fitRecordingFields } from './fit-recording-metadata';
 import { extractGarminFitRpe } from './garmin';
 
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;
@@ -270,6 +271,7 @@ export function prepareManualFit(parsed: ActivityParseResult) {
       ...(sport === SPORT_TYPE.OTHER ? ['FIT_UNKNOWN_SPORT' as const] : []),
     ] satisfies ActivityImportWarning[],
     activity: {
+      ...fitRecordingFields(parsed),
       sport,
       distance,
       movingTime,
