@@ -18,7 +18,7 @@ export const recordingMetadataSchema = z.object({
   connectedEquipment: z.array(z.object({
     role: recordingEquipmentRoleSchema,
     name,
-  }).strict()).max(10).optional(),
+  }).strict()).max(10).refine((entries) => new Set(entries.map(({role,name}) => JSON.stringify([role, name.toLowerCase()]))).size === entries.length).optional(),
   barometer: z.literal(true).optional(),
 }).strict();
 

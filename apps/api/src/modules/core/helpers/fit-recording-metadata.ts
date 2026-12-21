@@ -40,6 +40,7 @@ function safeName(value: unknown): string | undefined {
     .replace(/\b(?:serial(?:\s*(?:number|no\.?))?|s\/n|sn|unit\s*id|device\s*id|ant\+?\s*id|bluetooth\s*id)\b\s*[:=#-]?\s*\S+/gi, '')
     .replace(/\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b/gi, '')
     .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '')
+    .replace(/\b[\da-f]{12,}\b/gi, '')
     .replace(/\b\d{5,}\b/g, '')
     .replace(/\s+/g, ' ')
     .replace(/^[-\s]+|[-\s]+$/g, '')

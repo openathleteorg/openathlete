@@ -14,5 +14,6 @@ describe('recording metadata', () => {
     expect(recordingMetadataSchema.safeParse({ version: 1, appName: 'x'.repeat(65) }).success).toBe(false);
     expect(recordingMetadataSchema.safeParse({ version: 1, connectedEquipment: Array.from({ length: 11 }, () => ({ role: 'unknown', name: 'A' })) }).success).toBe(false);
     expect(recordingMetadataSchema.safeParse({ version: 1, connectedEquipment: [{ role: 'made_up', name: 'A' }] }).success).toBe(false);
+    expect(recordingMetadataSchema.safeParse({ version: 1, connectedEquipment: [{ role: 'power', name: 'A' }, { role: 'power', name: 'a' }] }).success).toBe(false);
   });
 });
