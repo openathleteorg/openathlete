@@ -44,6 +44,23 @@ const HIGHEST_POWER: [number, number][] = [
 ];
 
 /**
+ * Seconds and the most metres climbed per hour. The half hour comes from
+ * the vertical kilometre record: Rémi Bonnet climbed the 1,000 m of the
+ * Kilomètre Vertical de Fully in 27:21 (October 2025), about 2,190 m/h.
+ * The other durations follow it with a margin, as shorter efforts are
+ * faster and longer ones slower. Faster is a lift, a car or an altimeter
+ * jump.
+ */
+const HIGHEST_VERTICAL_SPEED: [number, number][] = [
+  [300, 2600],
+  [600, 2400],
+  [1200, 2300],
+  [1800, 2200],
+  [3600, 2000],
+  [7200, 1700],
+];
+
+/**
  * The short durations of a ride on a trainer sit lower: one spiking sample
  * (a glitching trainer, an estimate held for a second) drags up the best
  * average over those windows, and a track sprinter's 5 s is not ridden on
@@ -85,12 +102,21 @@ const MAX_CYCLING_SPEED = 35;
 const lookup = (table: [number, number][], key: number | null | undefined) =>
   table.find(([at]) => at === key)?.[1];
 
+/** The most metres an hour a human climbs over this many seconds */
+export function highestVerticalSpeed(duration: number): number {
+  // No record is kept at other durations
+  return lookup(HIGHEST_VERTICAL_SPEED, duration) ?? 0;
+}
+
 /** Whether a human could have set this record */
 export function isPlausibleRecord(
   { type, distance, duration, value }: PlausibleRecord,
   sport: string,
 ): boolean {
   if (type === 'HEARTRATE') return value <= HIGHEST_HEART_RATE;
+  if (type === 'VERTICAL_SPEED') {
+    return duration != null && value <= highestVerticalSpeed(duration);
+  }
   if (type === 'POWER') {
     const ceiling =
       (sport === SPORT_TYPE.VIRTUAL_RIDE

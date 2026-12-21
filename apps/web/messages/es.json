@@ -3544,6 +3544,8 @@
   "plan_for_athletes_day_label": "Elementos del {day}: {count}",
   "garmin_attribution_data": "Incluye datos proporcionados por dispositivos Garmin.",
   "garmin_attribution_insights": "Análisis derivados en parte de datos de dispositivos Garmin.",
+  "records_vertical_speed": "Velocidad de ascenso",
+  "records_last_days": "Últimos {days} días",
   "world_pairing_heading": "Tus sensores",
   "world_pairing_hint": "Tus sensores siguen conectados entre salidas mientras World esté abierto.",
   "world_role_trainer": "Rodillo inteligente",

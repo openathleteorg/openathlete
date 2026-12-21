@@ -3522,6 +3522,8 @@
   "plan_for_athletes_day_label": "Items of {day}: {count}",
   "garmin_attribution_data": "Includes data provided by Garmin devices.",
   "garmin_attribution_insights": "Insights derived in part from Garmin device-sourced data.",
+  "records_vertical_speed": "Climbing speed",
+  "records_last_days": "Last {days} days",
   "world_pairing_heading": "Your sensors",
   "world_pairing_hint": "Your sensors stay connected between rides while World is open.",
   "world_role_trainer": "Smart trainer",
