@@ -1,4 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
 
 import {
   AI_FEATURE_TASKS,
@@ -10,7 +15,10 @@ import {
   CUSTOM_AI_PROVIDER,
 } from '@openathlete/shared';
 
-import { hostedModelFor } from 'src/common/constants/ai-models.constant';
+import {
+  configuredHostedModelFor,
+  hostedModelFor,
+} from 'src/common/constants/ai-models.constant';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { SubscriptionService } from 'src/modules/subscription/services/subscription.service';
 
@@ -19,6 +27,14 @@ import {
   AiHostedQuotaExceededException,
   AiNotConfiguredException,
 } from '../ai.errors';
+import {
+  AiStructuredOutputMode,
+  NO_API_KEY,
+  instanceAiConfigProblems,
+  readInstanceEndpoint,
+  readTranscription,
+  readerOf,
+} from '../instance-endpoint';
 import { AiCredentialCipher } from './ai-credential-cipher';
 import {
   mergeCredentialHeaders,
@@ -58,10 +74,13 @@ export interface ResolvedAiModel {
   /** Set when the call runs on a user's own key */
   credentialId: number | null;
   config: AiModelConfig;
+  /**
+   * How the instance endpoint is asked for structured answers
+   * (AI_STRUCTURED_OUTPUT). Unset for every other provider, which keeps its
+   * own default.
+   */
+  structuredOutput?: AiStructuredOutputMode;
 }
-
-/** Placeholder for endpoints that need no key (local Ollama, LM Studio). */
-const NO_API_KEY = 'not-needed';
 
 /**
  * Decides which model and key run an AI feature:
@@ -76,7 +95,7 @@ const NO_API_KEY = 'not-needed';
  * providers (App Store guideline 5.1.2(i), GDPR).
  */
 @Injectable()
-export class AiModelResolverService {
+export class AiModelResolverService implements OnApplicationBootstrap {
   private readonly logger = new Logger(AiModelResolverService.name);
 
   constructor(
@@ -88,6 +107,27 @@ export class AiModelResolverService {
     @Inject(AI_CREDENTIAL_CIPHER) private readonly cipher: AiCredentialCipher,
     @Inject(AI_ENV) private readonly env: Record<string, string | undefined>,
   ) {}
+
+  /**
+   * Says at boot what is wrong with the instance endpoint settings, rather
+   * than failing to start: the rest of the app works without instance AI.
+   * Only variable names are logged, never their values.
+   */
+  onApplicationBootstrap(): void {
+    const read = readerOf(this.env);
+    for (const problem of instanceAiConfigProblems(read)) {
+      this.logger.error(`Instance AI endpoint: ${problem}`);
+    }
+    if (readInstanceEndpoint(read).kind !== 'on') return;
+    const withoutModel = AI_FEATURE_TASKS.filter(
+      (task) => !configuredHostedModelFor(task, this.env),
+    );
+    if (withoutModel.length > 0) {
+      this.logger.warn(
+        `Instance AI endpoint: no model set for ${withoutModel.join(', ')}: set AI_MODEL_DEFAULT or the AI_MODEL_<FEATURE> variables. Those features stay unavailable on the instance endpoint`,
+      );
+    }
+  }
 
   /**
    * For a feature the user triggers. Throws when no model is available.
@@ -265,8 +305,8 @@ export class AiModelResolverService {
         athleteUserId === undefined
           ? null
           : await this.hasDataSharingConsent(athleteUserId),
-      // Voice notes go to OpenAI's Whisper on the instance key
-      transcriptionProvider: this.env.OPENAI_API_KEY ? 'openai' : null,
+      // Voice notes go to the transcription endpoint, else OpenAI's Whisper
+      transcriptionProvider: this.transcriptionProvider(),
     };
   }
 
@@ -353,10 +393,58 @@ export class AiModelResolverService {
     }
   }
 
+  /** Who receives voice notes, named as the privacy screen shows it. */
+  private transcriptionProvider(): string | null {
+    const settings = readTranscription(readerOf(this.env));
+    if (settings.kind !== 'on') return null;
+    return settings.value.custom ? CUSTOM_AI_PROVIDER : 'openai';
+  }
+
+  /**
+   * With AI_BASE_URL every instance call goes to that one OpenAI-compatible
+   * endpoint, on the model names the administrator set, passed through
+   * unchanged (they may contain slashes: `openrouter/vendor/model`).
+   * No model set for the task: nothing runs, rather than guessing a name the
+   * gateway may not know.
+   */
+  private resolveInstanceEndpoint(
+    task: AiFeatureTask,
+    userId: number,
+  ): ResolvedAiModel | null {
+    const setting = readInstanceEndpoint(readerOf(this.env));
+    if (setting.kind !== 'on') return null;
+    const endpoint = setting.value;
+    const modelId = configuredHostedModelFor(task, this.env);
+    if (!modelId) return null;
+    const apiKey = endpoint.apiKey ?? NO_API_KEY;
+    // Always chat completions, which every gateway speaks
+    const config: AiModelConfig = {
+      providerId: CUSTOM_AI_PROVIDER,
+      modelId,
+      url: endpoint.baseUrl,
+      apiKey,
+    };
+    return {
+      task,
+      source: 'hosted',
+      userId,
+      provider: CUSTOM_AI_PROVIDER,
+      modelId,
+      credentialId: null,
+      config,
+      structuredOutput: endpoint.structuredOutput,
+    };
+  }
+
   private resolveHosted(
     task: AiFeatureTask,
     userId: number,
   ): ResolvedAiModel | null {
+    // AI_BASE_URL set: only the instance endpoint is used. When it is set
+    // but unusable, nothing runs: no instance key is tried instead
+    if (readInstanceEndpoint(readerOf(this.env)).kind !== 'off') {
+      return this.resolveInstanceEndpoint(task, userId);
+    }
     let model = hostedModelFor(task, this.env);
     // Older configurations name OpenAI models without their provider
     if (!model.includes('/')) model = `openai/${model}`;

@@ -3,6 +3,7 @@ import { AiTask } from '@openathlete/shared';
 import {
   DEFAULT_HOSTED_MODELS,
   claudeEffortFor,
+  configuredHostedModelFor,
   hostedCallCostMicroUsd,
   hostedModelFor,
 } from './ai-models.constant';
@@ -82,5 +83,27 @@ describe('HOSTED_MODEL_PRICES', () => {
     expect(
       hostedCallCostMicroUsd('anthropic/claude-haiku-5-5', 1000, 1000),
     ).toBe(600);
+  });
+});
+
+describe('configuredHostedModelFor', () => {
+  it('has no model without configuration: the built-in defaults are not used', () => {
+    expect(
+      configuredHostedModelFor(AiTask.EVENT_GENERATION, {}),
+    ).toBeUndefined();
+  });
+
+  it('returns the task model, else AI_MODEL_DEFAULT, unchanged', () => {
+    const env = {
+      AI_MODEL_DEFAULT: 'openathlete',
+      AI_MODEL_EVENT_GENERATION: 'openrouter/vendor/model:free',
+    };
+
+    expect(configuredHostedModelFor(AiTask.EVENT_GENERATION, env)).toBe(
+      'openrouter/vendor/model:free',
+    );
+    expect(configuredHostedModelFor(AiTask.ACTIVITY_SUMMARY, env)).toBe(
+      'openathlete',
+    );
   });
 });

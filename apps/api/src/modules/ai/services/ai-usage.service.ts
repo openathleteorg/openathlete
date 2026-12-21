@@ -7,6 +7,7 @@ import {
   AiAccessSource,
   AiFeatureTask,
   AiUsageDto,
+  CUSTOM_AI_PROVIDER,
 } from '@openathlete/shared';
 
 import { hostedCallCostMicroUsd } from 'src/common/constants/ai-models.constant';
@@ -108,9 +109,11 @@ export class AiUsageService {
   ): Promise<void> {
     const inputTokens = tokens(usage?.inputTokens);
     const outputTokens = tokens(usage?.outputTokens);
-    // Own keys are billed to the user by their provider
+    // Own keys are billed to the user by their provider, and models behind
+    // the instance endpoint have no known price: their tokens are counted
+    // without a cost, so they never use up the allowance
     const costMicroUsd =
-      owner.source === 'hosted'
+      owner.source === 'hosted' && owner.provider !== CUSTOM_AI_PROVIDER
         ? hostedCallCostMicroUsd(
             `${owner.provider}/${owner.modelId}`,
             inputTokens,
@@ -147,24 +150,31 @@ export class AiUsageService {
   }
 
   /**
-   * Counts a voice note transcribed on the instance's OpenAI key, priced by
-   * its length. It never blocks: transcription is free for everyone.
+   * Counts a voice note transcribed on the instance's key, priced by its
+   * length when it went to OpenAI's Whisper. It never blocks: transcription
+   * is free for everyone.
    */
   @OnEvent(VoiceTranscribedEvent.SLUG, { async: true })
   async onVoiceTranscribed({ payload }: VoiceTranscribedEvent): Promise<void> {
-    await this.recordTranscription(payload.userId, payload.seconds);
+    await this.recordTranscription(
+      payload.userId,
+      payload.seconds,
+      payload.unpriced,
+    );
   }
 
   async recordTranscription(
     userId: number,
     seconds: number,
+    unpriced = false,
     now = new Date(),
   ): Promise<void> {
     try {
       const week = allowanceWeek(now, await this.timeZoneOf(userId));
-      const costMicroUsd = Math.round(
-        Math.max(0, seconds) * TRANSCRIPTION_MICRO_USD_PER_SECOND,
-      );
+      // A custom transcription endpoint has no known price: counted only
+      const costMicroUsd = unpriced
+        ? 0
+        : Math.round(Math.max(0, seconds) * TRANSCRIPTION_MICRO_USD_PER_SECOND);
       const key = {
         userId,
         day: dateColumn(week.today),
