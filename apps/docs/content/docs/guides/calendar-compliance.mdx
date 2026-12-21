@@ -65,8 +65,9 @@ activities (Banister TRIMP), using the first method that applies:
    is read as the heart rate it brings: the share of your heart-rate reserve
    grows in proportion to speed, through your threshold pace and threshold
    heart rate when you have both, or reaching your maximum heart rate at your
-   VMA otherwise. A distance step lasts its distance at its pace; with only a
-   heart-rate target, its duration is unknown. When a step has both, the
+   VMA otherwise. A distance step lasts its distance at its pace; in running,
+   a distance step with only a heart-rate target lasts its distance at the
+   pace the same line gives for that heart rate. When a step has both, the
    heart-rate target sets the effort and the pace the duration.
 2. **AI fallback**: if a structured workout has steps that cannot be read this
    way (power targets, open steps, a pace without your VMA or threshold pace)
@@ -78,7 +79,8 @@ Deterministic estimation (workout targets or duration and RPE) requires
 both your maximum and resting heart rates (`HR_MAX` and `HR_REST`) in
 **Metrics**, plus either a target on every workout step (with your zones
 configured when steps target zones, and `VMA`, or `PACE_THRESHOLD` with
-`HR_THRESHOLD`, for paces) or a planned duration and target RPE.
+`HR_THRESHOLD`, for paces and for running distances at a heart rate) or a
+planned duration and target RPE.
 
 When you change these metrics or your zones, the load of the sessions still
 to do is estimated again in the background, a minute later.

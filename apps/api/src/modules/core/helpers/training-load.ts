@@ -214,7 +214,10 @@ export function getHeartRateProfile(
 
 export type PlannedTrimpEstimationMethod =
   | 'WORKOUT_HR_TARGETS'
-  /** Some step read its heart rate or its duration from a pace */
+  /**
+   * Some step read its heart rate or its duration from a pace, or its
+   * duration from the pace its heart rate brings
+   */
   | 'WORKOUT_PACE_TARGETS'
   | 'DURATION_RPE';
 
@@ -466,8 +469,32 @@ function heartRateAtSpeed(
   speed: number,
   profile: HeartRateProfile,
 ): number | null {
-  const reserve = profile.hrMax - profile.hrRest;
-  let anchor: { speed: number; reserveShare: number } | null = null;
+  const anchor = speedAnchor(profile);
+  if (!anchor || !(speed > 0)) return null;
+  const share = Math.min(1, (anchor.reserveShare * speed) / anchor.speed);
+  return profile.hrRest + share * (profile.hrMax - profile.hrRest);
+}
+
+/**
+ * Speed (m/s) of a steady run at `hr`: the line of `heartRateAtSpeed` read
+ * the other way, so that a distance step with a heart rate target gets a
+ * duration. Null without the anchor, and at or below resting HR, where the
+ * line gives no speed.
+ */
+function speedAtHeartRate(
+  hr: number,
+  profile: HeartRateProfile,
+): number | null {
+  const anchor = speedAnchor(profile);
+  if (!anchor || !(hr > profile.hrRest)) return null;
+  const share = (hr - profile.hrRest) / (profile.hrMax - profile.hrRest);
+  return (anchor.speed * share) / anchor.reserveShare;
+}
+
+/** The point the line of `heartRateAtSpeed` goes through, or null */
+function speedAnchor(
+  profile: HeartRateProfile,
+): { speed: number; reserveShare: number } | null {
   if (
     profile.paceThreshold != null &&
     profile.paceThreshold > 0 &&
@@ -475,16 +502,17 @@ function heartRateAtSpeed(
     profile.hrThreshold > profile.hrRest &&
     profile.hrThreshold <= profile.hrMax
   ) {
-    anchor = {
+    return {
       speed: profile.paceThreshold / 3.6,
-      reserveShare: (profile.hrThreshold - profile.hrRest) / reserve,
+      reserveShare:
+        (profile.hrThreshold - profile.hrRest) /
+        (profile.hrMax - profile.hrRest),
     };
-  } else if (profile.vma != null && profile.vma > 0) {
-    anchor = { speed: profile.vma / 3.6, reserveShare: 1 };
   }
-  if (!anchor || !(speed > 0)) return null;
-  const share = Math.min(1, (anchor.reserveShare * speed) / anchor.speed);
-  return profile.hrRest + share * reserve;
+  if (profile.vma != null && profile.vma > 0) {
+    return { speed: profile.vma / 3.6, reserveShare: 1 };
+  }
+  return null;
 }
 
 interface StepIntensity {
@@ -561,9 +589,16 @@ function estimateSteps(
     let seconds: number;
     if (step.durationType === 'TIME') {
       seconds = step.durationValue!;
-    } else if (step.durationType === 'DISTANCE' && intensity.speed != null) {
-      // Metres over m/s: how long the athlete runs it at the asked pace
-      seconds = step.durationValue! / intensity.speed;
+    } else if (step.durationType === 'DISTANCE') {
+      // Metres over m/s: how long the athlete runs it at the asked pace, or
+      // without one at the pace the line gives for its heart rate
+      const speed =
+        intensity.speed ??
+        (sport && PACE_LOAD_SPORTS.has(sport)
+          ? speedAtHeartRate(intensity.hr, profile)
+          : null);
+      if (speed == null) return null;
+      seconds = step.durationValue! / speed;
       fromPace = true;
     } else {
       return null;
@@ -584,9 +619,10 @@ function estimateSteps(
 /**
  * Deterministic planned-session TRIMP. HR-targeted steps are summed per
  * segment because the Banister intensity term is nonlinear; pace-targeted
- * steps first get the heart rate their pace brings (`heartRateAtSpeed`). A
- * structured workout must be completely understood before it wins over the
- * AI estimate and duration/RPE.
+ * steps first get the heart rate their pace brings (`heartRateAtSpeed`), and
+ * distance steps with only a heart rate the pace it brings
+ * (`speedAtHeartRate`). A structured workout must be completely understood
+ * before it wins over the AI estimate and duration/RPE.
  */
 export function estimatePlannedSessionTrimp(
   input: PlannedTrimpEstimationInput,
