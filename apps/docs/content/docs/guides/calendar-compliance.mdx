@@ -61,7 +61,11 @@ activities (Banister TRIMP), using the first method that applies:
 1. **Workout targets**: if every step of a structured workout has a
    heart-rate target (explicit bpm, heart-rate zone, % HR max, % HR reserve or
    % threshold HR) or, in running, a pace target (a pace, a pace zone, % VMA
-   or % threshold pace), load is summed step by step over the workout. A pace
+   or % threshold pace), load is summed step by step over the workout. A
+   heart-rate zone is read at its middle, except for the outer zones, which
+   are usually open: the easiest one, starting at 0 bpm or below your resting
+   heart rate, at its top, and the hardest one, going above your maximum
+   heart rate, between its start and your maximum. A pace
    is read as the heart rate it brings: the share of your heart-rate reserve
    grows in proportion to speed, through your threshold pace and threshold
    heart rate when you have both, or reaching your maximum heart rate at your

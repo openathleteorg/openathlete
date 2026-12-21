@@ -369,13 +369,36 @@ function zoneValueForSport(
   return value;
 }
 
+/**
+ * The heart rate a zone asks for: its middle. The outer zones are usually
+ * open: the zone models start the easiest one at 0 bpm and end the hardest
+ * one at 250, and the default zones run from 0 to 220. Their middle is no
+ * heart rate anyone trains at (71 bpm for an easiest zone of 0-142, over HR
+ * max for the hardest), so a limit beyond resting HR or HR max, open as in
+ * `heartRateToPercentage`, is read as follows:
+ * - a zone open below resting HR is read at its top, the heart rate the
+ *   athlete stays just under. Its middle once capped at resting HR would
+ *   still be far below any easy run, the more so the fitter the athlete;
+ * - a zone open above HR max is capped at HR max, then read at its middle:
+ *   its start alone would understate the hardest zone when it starts low, as
+ *   the default zone 5 does for a fit athlete (164 bpm, under their
+ *   threshold).
+ * A zone open on both sides says nothing of the effort; a zone out of the
+ * athlete's range is refused by the caller.
+ */
 function resolveHeartRateZoneTarget(
   target: PlannedWorkoutTarget,
   zones: PlannedHeartRateZone[],
   sport: string | null | undefined,
+  profile: HeartRateProfile,
 ): number | null {
   const value = zoneValueForSport(target, zones, sport, 'HEARTRATE');
-  return value ? (value.min + value.max) / 2 : null;
+  if (!value) return null;
+  const openBelow = value.min <= profile.hrRest;
+  const openAbove = value.max >= profile.hrMax;
+  if (openBelow && openAbove) return null;
+  if (openBelow) return value.max;
+  return (value.min + Math.min(value.max, profile.hrMax)) / 2;
 }
 
 function resolveHeartRateTargets(
@@ -388,7 +411,7 @@ function resolveHeartRateTargets(
     .map(
       (target) =>
         resolveExplicitHeartRateTarget(target, profile) ??
-        resolveHeartRateZoneTarget(target, zones, sport),
+        resolveHeartRateZoneTarget(target, zones, sport, profile),
     )
     .filter((value): value is number => value != null)
     .filter((value) => value >= profile.hrRest && value <= profile.hrMax);

@@ -219,6 +219,44 @@ describe('estimatePlannedSessionTrimp', () => {
     );
   });
 
+  it('reads an open easiest zone at its top and caps an open hardest zone at HR max', () => {
+    const inZone = (min: number, max: number) =>
+      estimatePlannedSessionTrimp({
+        profile,
+        sport: 'RUNNING',
+        zones: [
+          {
+            trainingZoneId: 1,
+            type: 'HEARTRATE',
+            values: [{ min, max, sports: [] }],
+          },
+        ],
+        workout: {
+          steps: [
+            {
+              durationType: 'TIME',
+              durationValue: 600,
+              targets: [{ targetType: 'ZONE', targetValue: 1 }],
+            },
+          ],
+        },
+      })?.value;
+    const at = (hr: number) =>
+      calculateTrimpFromAverage(hr, 600, HR_MAX, HR_REST).value;
+    // The zones of the models, 0 to 250, and the default ones, 0 to 220
+    expect(inZone(0, 142)).toBeCloseTo(at(142));
+    expect(inZone(0, 131)).toBeCloseTo(at(131));
+    expect(inZone(HR_REST, 142)).toBeCloseTo(at(142));
+    expect(inZone(180, 250)).toBeCloseTo(at(185));
+    expect(inZone(164, 220)).toBeCloseTo(at(177));
+    // A zone within the athlete's range keeps its middle
+    expect(inZone(161, HR_MAX)).toBeCloseTo(at(175.5));
+    // Open on both sides, or out of reach: no effort to read
+    expect(inZone(0, 250)).toBeUndefined();
+    expect(inZone(0, 40)).toBeUndefined();
+    expect(inZone(195, 250)).toBeUndefined();
+  });
+
   it('supports HR targets expressed as a fraction of HR max or reserve', () => {
     const fromMax = estimatePlannedSessionTrimp({
       profile,
@@ -383,7 +421,7 @@ describe('estimatePlannedSessionTrimp', () => {
           {
             trainingZoneId: 1,
             type: 'HEARTRATE',
-            values: [{ min: 180, max: 220, sports: ['RUNNING'] }],
+            values: [{ min: 195, max: 220, sports: ['RUNNING'] }],
           },
         ],
         workout: outOfRangeStep({ targetType: 'ZONE', targetValue: 1 }),
