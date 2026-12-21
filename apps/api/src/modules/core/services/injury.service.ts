@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { Athlete } from '@openathlete/database';
+import { Athlete, InjuryStatus } from '@openathlete/database';
 import {
   AthleteInjury,
   CreateInjuryDto,
@@ -73,7 +73,7 @@ export class InjuryService {
         athleteId: targetAthleteId,
         location: dto.location,
         painScore: painScoreFromOutOf10(dto.painOutOf10),
-        status: dto.status as INJURY_STATUS,
+        status: dto.status as InjuryStatus,
         context: dto.context,
       },
     });
@@ -99,7 +99,9 @@ export class InjuryService {
         ...(dto.painOutOf10 !== undefined && {
           painScore: painScoreFromOutOf10(dto.painOutOf10),
         }),
-        ...(dto.status !== undefined && { status: dto.status }),
+        ...(dto.status !== undefined && {
+          status: dto.status as InjuryStatus,
+        }),
         ...(dto.context !== undefined && { context: dto.context }),
       },
     });
