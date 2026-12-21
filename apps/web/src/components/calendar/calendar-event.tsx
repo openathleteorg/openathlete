@@ -568,9 +568,10 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                     event.workout?.steps.length ?? 0,
                   ) && <WorldCalendarMark />}
               </div>
-              {event.type === EVENT_TYPE.TRAINING && (
-                <TrainingObjectives objectives={event.objectives} compact />
-              )}
+              {display.card.objectives &&
+                event.type === EVENT_TYPE.TRAINING && (
+                  <TrainingObjectives objectives={event.objectives} compact />
+                )}
               {display.card.profile &&
                 event.type === EVENT_TYPE.TRAINING &&
                 !!event.workout?.steps.length &&

@@ -13,7 +13,7 @@ import { isPlausibleRecord } from '../helpers/record-plausibility';
  * computed with an older version are recomputed in the background
  * (RecordsBackfillService).
  */
-export const RECORDS_VERSION = 6;
+export const RECORDS_VERSION = 7;
 
 @Injectable()
 export class ActivityRecordsService {

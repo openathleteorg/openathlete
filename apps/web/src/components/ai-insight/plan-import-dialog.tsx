@@ -197,6 +197,7 @@ export function PlanImportDialog({ open, onClose, date, athleteId }: P) {
       ...(text ? { text } : {}),
       ...(image ? { image } : {}),
       startDate: localDateKey(startDate),
+      locale: getLocale(),
       ...(timeZone ? { timeZone } : {}),
     });
   });

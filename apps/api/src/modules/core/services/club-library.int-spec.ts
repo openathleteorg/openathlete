@@ -182,6 +182,59 @@ describe("a club's library of templates (PostgreSQL)", () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it.each([false, true])(
+    'preserves session objectives when saving and using a template (club: %s)',
+    async (shared) => {
+      const { clubId, carl } = await setUp();
+      const user = await carl.session();
+      const objectives = ['ENDURANCE', 'CLIMBING'] as const;
+      const source = await prisma.event.create({
+        data: {
+          name: 'Mountain endurance',
+          type: 'TRAINING',
+          athleteId: carl.athleteId,
+          createdById: carl.userId,
+          startDate: new Date('2026-01-01T07:00:00Z'),
+          endDate: new Date('2026-01-01T08:00:00Z'),
+          training: {
+            create: {
+              sport: 'CYCLING',
+              description: '',
+              objectives: [...objectives],
+            },
+          },
+        },
+      });
+      const template = await templates.createEventTemplate(user, {
+        eventId: source.eventId,
+        ...(shared && { clubId }),
+      });
+      const [saved] = await templates.getMyEventTemplates(
+        user,
+        undefined,
+        shared ? clubId : null,
+      );
+      expect(saved.event).toMatchObject({ objectives });
+
+      const planned = await templates.useEventTemplate(
+        user,
+        template.eventTemplateId,
+        {
+          athleteId: carl.athleteId,
+          startDate: new Date('2026-02-01T07:00:00Z'),
+          endDate: new Date('2026-02-01T08:00:00Z'),
+        },
+      );
+      expect(planned).toMatchObject({ objectives });
+      expect(
+        await prisma.eventTraining.findUnique({
+          where: { eventId: planned!.eventId },
+          select: { objectives: true },
+        }),
+      ).toEqual({ objectives });
+    },
+  );
+
   it('never files a template in a folder of another library', async () => {
     const { clubId, carl } = await setUp();
     const own = await folders.createFolder(await carl.session(), {

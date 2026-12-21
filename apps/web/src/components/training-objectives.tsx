@@ -11,18 +11,18 @@ import {
 import { Badge } from './ui/badge';
 
 const labels: Record<TrainingObjective, () => string> = {
-  RECOVERY: m.recovery,
-  ENDURANCE: m.endurance,
-  TEMPO: m.tempo,
-  SWEET_SPOT: m.builder_tpl_sweet_spot,
-  THRESHOLD: m.threshold,
-  VO2_MAX: m.vo2_max,
+  RECOVERY: m.objective_recovery,
+  ENDURANCE: m.objective_endurance,
+  TEMPO: m.objective_tempo,
+  SWEET_SPOT: m.objective_sweet_spot,
+  THRESHOLD: m.objective_threshold,
+  VO2_MAX: m.objective_vo2_max,
   ANAEROBIC: m.objective_anaerobic,
   SPRINT: m.objective_sprint,
   STRENGTH: m.objective_strength,
-  MOBILITY: m.sport_mobility,
+  MOBILITY: m.objective_mobility,
   TECHNIQUE: m.objective_technique,
-  CADENCE: m.cadence,
+  CADENCE: m.objective_cadence,
   CLIMBING: m.objective_climbing,
 };
 
