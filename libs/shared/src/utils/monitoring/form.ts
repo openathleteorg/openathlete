@@ -29,6 +29,14 @@ export function formZone(tsb: number): FormZone {
  */
 export const PAIN_SCORE_MAX = 1;
 
+/** The other scale: what athletes and the injury tools type, 0 to 10 */
+export const PAIN_SCORE_OUT_OF_TEN = 10;
+
 /** A stored pain score (0-1) as people read it, a whole number out of 10 */
 export const painOutOf10 = (painScore: number) =>
   Math.round(Math.min(Math.max(painScore, 0), PAIN_SCORE_MAX) * 10);
+
+/** A pain score typed out of 10, as the table stores it (0-1) */
+export const painScoreFromOutOf10 = (outOfTen: number) =>
+  Math.min(Math.max(outOfTen, 0), PAIN_SCORE_OUT_OF_TEN) /
+  PAIN_SCORE_OUT_OF_TEN;
