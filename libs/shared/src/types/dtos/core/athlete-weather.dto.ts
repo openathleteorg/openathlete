@@ -1,21 +1,3 @@
-import { z } from 'zod';
-
-/**
- * The place the calendar forecast is asked for. The athlete types a name,
- * the API resolves it once to coordinates: the daily forecast asks Open-Meteo
- * with them, never with the text, so a rename elsewhere cannot move it.
- */
-export const updateAthleteWeatherPlaceDtoSchema = z.object({
-  /** Place as the athlete picked it; null clears it and hides the weather */
-  name: z.string().trim().min(1).max(120).nullable(),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-});
-
-export type UpdateAthleteWeatherPlaceDto = z.infer<
-  typeof updateAthleteWeatherPlaceDtoSchema
->;
-
 /** One result of the place search, as the settings' picker lists it */
 export type WeatherPlaceSuggestion = {
   /** "Dresden, Sachsen, Deutschland": what the picker shows and stores */

@@ -5,6 +5,7 @@ import {
   Param,
   ParseIntPipe,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -58,7 +59,11 @@ export class WeatherController {
   })
   @ApiResponse({ status: 200, description: 'Matching places, at most eight' })
   @ApiResponse({ status: 400, description: 'Text shorter than 2 characters' })
-  searchPlaces(
+  @ApiResponse({
+    status: 503,
+    description: 'The geocoder cannot be reached: not the same as no place',
+  })
+  async searchPlaces(
     @Query('q') q: string | undefined,
     @Query('lang') lang: string | undefined,
   ) {
@@ -66,7 +71,16 @@ export class WeatherController {
     if (query.length < 2) {
       throw new BadRequestException('A place name needs at least 2 characters');
     }
-    return this.weather.searchPlaces(query, lang);
+    try {
+      return await this.weather.searchPlaces(query, lang);
+    } catch {
+      // A geocoder that cannot be reached is this instance's problem, not a
+      // place that does not exist: without the difference the settings would
+      // tell the athlete their town is unknown
+      throw new ServiceUnavailableException(
+        'The place search cannot be reached, try again later',
+      );
+    }
   }
 
   @Get('athlete/:athleteId')

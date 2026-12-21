@@ -93,9 +93,20 @@ export class CalendarWeatherService {
     if (this.failedRecently(athleteId)) return;
     this.refreshing.add(athleteId);
     void this.refresh(athleteId, place)
-      .then(() => {
-        // A good run ends the wait; the next read may ask again when needed
-        this.lastFailure.delete(athleteId);
+      .then(async (days) => {
+        if (days > 0) {
+          // A good run ends the wait; the next read may ask again when needed
+          this.lastFailure.delete(athleteId);
+          return;
+        }
+        // A place that moved while it was being asked is no failure: the new
+        // one asks on its own read. An answer without a single day is one -
+        // otherwise the calendar would ask again on every read
+        if (!samePlace(place, await this.getPlace(athleteId))) return;
+        this.lastFailure.set(athleteId, Date.now());
+        this.logger.warn(
+          `Could not refresh the calendar weather of athlete ${athleteId}: no day came back`,
+        );
       })
       .catch((error: unknown) => {
         // Nobody is waiting on this call, so the failure is only ever seen
@@ -135,6 +146,10 @@ export class CalendarWeatherService {
       days: CALENDAR_WEATHER_DAYS,
     });
     if (!days.length) return 0;
+
+    // Saving a place drops the stored week, and Open-Meteo took a moment: the
+    // days of the place that was asked must not land after that clear
+    if (!samePlace(place, await this.getPlace(athleteId))) return 0;
 
     for (const day of days) {
       const data = {
@@ -241,6 +256,19 @@ export class CalendarWeatherService {
       throw new ForbiddenException('Not allowed to access this athlete');
     }
   }
+}
+
+/** Whether the same place is still the one the athlete set */
+function samePlace(
+  asked: AthleteWeatherPlace,
+  current: AthleteWeatherPlace | null,
+): boolean {
+  return (
+    current !== null &&
+    current.name === asked.name &&
+    current.latitude === asked.latitude &&
+    current.longitude === asked.longitude
+  );
 }
 
 function toCalendarDay(row: {
