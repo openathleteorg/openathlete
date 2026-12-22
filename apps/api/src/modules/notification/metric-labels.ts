@@ -69,7 +69,7 @@ export const METRIC_LABELS: Record<Language, Record<METRIC_TYPE, string>> = {
     [METRIC_TYPE.PACE_THRESHOLD]: 'Allure seuil',
     [METRIC_TYPE.CRITICAL_POWER_RUNNING]: 'Puissance Critique (Course)',
     [METRIC_TYPE.CRITICAL_POWER_CYCLING]: 'Puissance Critique (Vélo)',
-    [METRIC_TYPE.W_PRIME_CYCLING]: "Réserve W' (Véo…l)",
+    [METRIC_TYPE.W_PRIME_CYCLING]: "Réserve W' (Vélo)",
     [METRIC_TYPE.VO2MAX]: 'VO₂max',
     [METRIC_TYPE.VO2MAX_CYCLING]: 'VO₂max (Vélo)',
     [METRIC_TYPE.FTP_RUNNING]: 'FTP (Course)',

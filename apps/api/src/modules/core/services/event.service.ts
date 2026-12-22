@@ -1616,8 +1616,9 @@ export class EventService {
         if (params) {
           wbal = wbalStream(watts, params.cp, params.wPrime, time);
         }
-      } catch {
+      } catch (err) {
         wbal = null;
+        this.logger.warn('Wbal stream computation failed:', err);
       }
     }
 
