@@ -1,4 +1,6 @@
+import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
+import { cn } from '@/utils/shadcn';
 import { ReactNode } from 'react';
 
 import {
@@ -30,6 +32,20 @@ interface P {
   >;
 }
 
+const HERO_STATS: ActivityStatKey[] = [
+  'distance',
+  'movingTime',
+  'averageSpeed',
+];
+// Every stat is a label over its value: restyled from here for a phone
+const STAT =
+  'min-w-0 [&>*]:flex [&>*]:w-full [&>*]:flex-col-reverse [&>*>div:first-child]:truncate [&>*>div:first-child]:text-xs [&>*>div:first-child]:font-normal [&>*>div:first-child]:text-muted-foreground [&>*>div:last-child]:font-semibold [&>*>div:last-child]:tracking-tight [&>*>div:last-child]:tabular-nums';
+const HERO_STAT = cn(STAT, '[&>*>div:last-child]:text-2xl');
+const TILE_STAT = cn(
+  STAT,
+  'rounded-xl bg-muted p-3 [&>*>div:last-child]:text-lg',
+);
+
 function ValueStat({
   label,
   value,
@@ -53,6 +69,7 @@ function ValueStat({
 export function ActivityStatistics({ event, stream }: P) {
   const config = getSportConfig(event.sport);
   const athleteId = event.athleteId ?? undefined;
+  const isMobile = useIsMobile();
 
   const renderStat = (key: ActivityStatKey): ReactNode => {
     switch (key) {
@@ -160,14 +177,41 @@ export function ActivityStatistics({ event, stream }: P) {
     }
   };
 
+  const keys = getActivityStatKeys(event);
+  if (!isMobile) {
+    return (
+      <>
+        {keys.map((key) => (
+          <div key={key} data-activity-stat={key}>
+            {renderStat(key)}
+          </div>
+        ))}
+        <ActivityTrainingLoadStats activityId={event.eventId} />
+      </>
+    );
+  }
+
+  // The three numbers an athlete looks for first, then the others
+  const first = HERO_STATS.filter((key) => keys.includes(key));
   return (
     <>
-      {getActivityStatKeys(event).map((key) => (
-        <div key={key} data-activity-stat={key}>
+      {first.map((key) => (
+        <div key={key} data-activity-stat={key} className={HERO_STAT}>
           {renderStat(key)}
         </div>
       ))}
-      <ActivityTrainingLoadStats activityId={event.eventId} />
+      <div className="col-span-3 grid grid-cols-2 gap-2">
+        {keys
+          .filter((key) => !first.includes(key))
+          .map((key) => (
+            <div key={key} data-activity-stat={key} className={TILE_STAT}>
+              {renderStat(key)}
+            </div>
+          ))}
+        <div className={cn(TILE_STAT, 'empty:hidden')}>
+          <ActivityTrainingLoadStats activityId={event.eventId} />
+        </div>
+      </div>
     </>
   );
 }

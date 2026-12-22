@@ -18,7 +18,7 @@ export function CalendarDayWellness({
   if (!items.length) return null;
   return (
     <ul
-      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1.5 pb-1.5 text-[11px] leading-4 tabular-nums text-muted-foreground"
+      className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1.5 pb-1.5 text-2xs leading-4 tabular-nums text-muted-foreground"
       aria-label={m.calendar_wellness_title()}
       data-day-wellness
     >

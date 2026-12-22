@@ -1,5 +1,5 @@
 import { DashboardLayout } from '@/components/layouts';
-import { LoadingScreen } from '@/components/loading-screen';
+import { ScreenSkeleton } from '@/components/ui/screen-skeleton';
 import { AuthGuard } from '@/guards';
 import { SettingsPage } from '@/pages/dashboard/settings';
 import { Suspense, lazy } from 'react';
@@ -176,15 +176,11 @@ const OnboardingPage = lazy(() =>
   })),
 );
 
-function SummaryRedirect() {
-  const { athleteId } = useParams<{ athleteId: string }>();
-  return (
-    <Navigate
-      to={`${getPath(['dashboard', 'calendar'])}/${athleteId}`}
-      replace
-    />
-  );
-}
+const AthleteSummaryPage = lazy(() =>
+  import('@/pages/dashboard/summary').then((module) => ({
+    default: module.AthleteSummaryPage,
+  })),
+);
 
 export const dashboardRoutes: RouteObject[] = [
   {
@@ -192,7 +188,7 @@ export const dashboardRoutes: RouteObject[] = [
     element: (
       <AuthGuard>
         <DashboardLayout>
-          <Suspense fallback={<LoadingScreen />}>
+          <Suspense fallback={<ScreenSkeleton />}>
             <Outlet />
           </Suspense>
         </DashboardLayout>
@@ -233,9 +229,8 @@ export const dashboardRoutes: RouteObject[] = [
         element: <AthleteCalendarPage />,
       },
       {
-        // The Summary page was never finished: its old links open the calendar
         path: getPath(['dashboard', 'summary', 'athleteId']),
-        element: <SummaryRedirect />,
+        element: <AthleteSummaryPage />,
       },
       {
         path: getPath(['dashboard', 'statistics']),

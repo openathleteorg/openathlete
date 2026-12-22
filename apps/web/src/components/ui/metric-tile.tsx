@@ -22,28 +22,34 @@ export function MetricTile({
   return (
     <div
       data-slot="metric-tile"
-      className={cn('flex flex-col rounded-lg bg-muted p-2', className)}
+      className={cn(
+        'flex flex-col rounded-(--control-radius) bg-muted p-2',
+        className,
+      )}
     >
       <span
-        className="mb-0.5 truncate text-[10px] font-medium text-muted-foreground"
+        className="mb-0.5 truncate text-2xs font-medium text-muted-foreground"
         title={label}
       >
         {label}
       </span>
       <div className="flex items-baseline gap-0.5">
         <span
-          className={cn('text-lg font-semibold tracking-tight', valueClassName)}
+          className={cn(
+            'text-lg font-semibold tracking-tight max-md:text-xl',
+            valueClassName,
+          )}
         >
           {value}
         </span>
         {unit && (
-          <span className="text-[10px] font-normal text-muted-foreground">
+          <span className="text-2xs font-normal text-muted-foreground">
             {unit}
           </span>
         )}
       </div>
       {caption && (
-        <span className="mt-0.5 truncate text-[9px] text-muted-foreground">
+        <span className="mt-0.5 truncate text-2xs text-muted-foreground">
           {caption}
         </span>
       )}

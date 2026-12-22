@@ -3,6 +3,7 @@ import { getLocale } from '@/paraglide/runtime';
 import { getDateLocale } from '@/utils/locales';
 import { cn } from '@/utils/shadcn';
 import { Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Event } from '@openathlete/shared';
 
@@ -16,6 +17,8 @@ interface P {
   isToday: boolean;
   isSelected: boolean;
   onPlan?: (day: Date) => void;
+  /** Under the day's sessions */
+  footer?: ReactNode;
 }
 
 export function CalendarMobileDay({
@@ -25,6 +28,7 @@ export function CalendarMobileDay({
   isToday,
   isSelected,
   onPlan,
+  footer,
 }: P) {
   const dayName = day.toLocaleString(getDateLocale(getLocale()), {
     weekday: 'short',
@@ -33,11 +37,12 @@ export function CalendarMobileDay({
   return (
     <div
       data-mobile-calendar-day={day.toLocaleDateString('en-CA')}
+      data-calendar-day={day.toLocaleDateString('en-CA')}
       data-selected={isSelected || undefined}
       className="flex gap-3 border-b border-border/60 px-4 py-2.5"
     >
       <div className="flex w-10 shrink-0 flex-col items-center pt-0.5">
-        <span className="text-[0.6875rem] font-medium text-muted-foreground uppercase">
+        <span className="text-2xs font-medium text-muted-foreground uppercase">
           {dayName.replace('.', '')}
         </span>
         <span
@@ -71,6 +76,7 @@ export function CalendarMobileDay({
           .map((event) => (
             <CalendarEvent key={event.eventId} event={event} />
           ))}
+        {footer}
       </div>
       {onPlan && events.length === 0 && (
         <button

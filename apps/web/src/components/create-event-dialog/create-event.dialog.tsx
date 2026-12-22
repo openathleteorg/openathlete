@@ -503,7 +503,7 @@ export function CreateEventDialog({
   );
 
   const actions = (
-    <div className="flex flex-col items-stretch gap-3 max-md:sticky max-md:-bottom-4 max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--safe-bottom))]">
+    <div className="flex flex-col items-stretch gap-3 max-md:sticky max-md:-bottom-(--sheet-end) max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--safe-bottom))]">
       <div className="flex items-center gap-2">
         <Button
           type="submit"

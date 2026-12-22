@@ -20,10 +20,10 @@ test('an activity page fits a phone', async ({ page, request }) => {
   ).toBeVisible();
   await page.waitForLoadState('networkidle');
 
-  // Jump links take a phone straight to a section
+  // A phone shows the page in parts, one tap away
   await page
     .locator('[data-activity-sections]')
-    .getByRole('button', { name: 'Charts' })
+    .getByRole('tab', { name: 'Charts' })
     .click();
   await expect(page.locator('[data-activity-streams-chart]')).toBeInViewport();
 

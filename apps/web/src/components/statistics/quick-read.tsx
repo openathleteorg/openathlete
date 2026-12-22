@@ -26,7 +26,7 @@ export function QuickRead({ lines }: { lines: QuickReadLine[] }) {
         <li key={text} className="flex items-start gap-2">
           <Badge
             variant={kind === 'limit' ? 'outline' : 'secondary'}
-            className="mt-0.5 shrink-0 text-[10px]"
+            className="mt-0.5 shrink-0 text-2xs"
           >
             {LABELS[kind]()}
           </Badge>

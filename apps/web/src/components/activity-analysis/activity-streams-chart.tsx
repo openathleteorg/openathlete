@@ -374,7 +374,7 @@ export function ActivityStreamsChart({
             const yDomain: [number, number] = [min - pad, max + pad];
             return (
               <div key={track} data-track={track}>
-                <div className="flex items-baseline justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-baseline justify-between text-2xs text-muted-foreground">
                   <span>{trackLabel(track)}</span>
                 </div>
                 <ChartContainer
