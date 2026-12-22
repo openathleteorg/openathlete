@@ -47,6 +47,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return m.respiration();
         case 'stanceTime':
           return m.ground_contact_time();
+        case 'dfaAlpha1':
+          return m.dfa_alpha1();
       }
     };
 
@@ -75,6 +77,8 @@ export function useTrackFormat(sport: SPORT_TYPE) {
           return `${value.toFixed(0)} /min`;
         case 'stanceTime':
           return `${Math.round(value)} ms`;
+        case 'dfaAlpha1':
+          return value.toFixed(2);
       }
     };
 

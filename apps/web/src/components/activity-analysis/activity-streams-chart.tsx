@@ -45,6 +45,7 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   stepLength: '#a855f7',
   respiration: '#0ea5e9',
   stanceTime: '#84cc16',
+  dfaAlpha1: '#06b6d4',
 };
 
 // A drag shorter than this share of the view is a tap, not a selection
@@ -371,7 +372,14 @@ export function ActivityStreamsChart({
             const min = Math.min(...values);
             const max = Math.max(...values);
             const pad = (max - min) * 0.05 || 1;
-            const yDomain: [number, number] = [min - pad, max + pad];
+            const baseYDomain: [number, number] = [min - pad, max + pad];
+            const yDomain: [number, number] =
+              track === 'dfaAlpha1'
+                ? [
+                    Math.min(baseYDomain[0], 0.47),
+                    Math.max(baseYDomain[1], 0.78),
+                  ]
+                : baseYDomain;
             return (
               <div key={track} data-track={track}>
                 <div className="flex items-baseline justify-between text-2xs text-muted-foreground">
@@ -421,6 +429,53 @@ export function ActivityStreamsChart({
                           ifOverflow="hidden"
                         />
                       ))}
+                    {/* DFA α1 — zones: >0.75 green (aerobic/easy), 0.5-0.75 amber (LT1 threshold), <0.5 red (anaerobic) */}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceArea
+                        y1={0}
+                        y2={0.5}
+                        fill="#ef4444"
+                        fillOpacity={0.1}
+                        strokeOpacity={0}
+                        ifOverflow="hidden"
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceArea
+                        y1={0.5}
+                        y2={0.75}
+                        fill="#f59e0b"
+                        fillOpacity={0.1}
+                        strokeOpacity={0}
+                        ifOverflow="hidden"
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceArea
+                        y1={0.75}
+                        y2={2}
+                        fill="#22c55e"
+                        fillOpacity={0.1}
+                        strokeOpacity={0}
+                        ifOverflow="hidden"
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceLine
+                        y={0.75}
+                        stroke="#64748b"
+                        strokeDasharray="4 3"
+                        strokeOpacity={0.6}
+                      />
+                    )}
+                    {track === 'dfaAlpha1' && (
+                      <ReferenceLine
+                        y={0.5}
+                        stroke="#64748b"
+                        strokeDasharray="4 3"
+                        strokeOpacity={0.6}
+                      />
+                    )}
                     <Line
                       type="monotone"
                       dataKey={track}
