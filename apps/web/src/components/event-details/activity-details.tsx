@@ -15,6 +15,7 @@ import { ActivityFeedbackOverlay } from '../activity-feedback/activity-feedback-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { ActivityDownloadButtons } from './activity-download-buttons';
 import { ActivityNormalizationCard } from './activity-normalization-card';
+import { ActivityRecordingMetadata } from './activity-recording-metadata';
 import {
   ACTIVITY_STREAM_KEYS,
   ACTIVITY_STREAM_RESOLUTION,
@@ -52,15 +53,19 @@ export function ActivityDetails({ event }: P) {
     </>
   );
   const overview = (
-    <ActivityDetailsOverviewTab
-      event={event}
-      stream={stream}
-      conditions={isMobile && conditions}
-      isMyActivity={isMyActivity}
-      onAnswerFeedback={() => setFeedbackMode('answer')}
-      onEditFeedback={() => setFeedbackMode('edit')}
-      onReopenFeedback={() => setFeedbackMode('edit')}
-    />
+    <>
+      <ActivityDetailsOverviewTab
+        event={event}
+        stream={stream}
+        conditions={isMobile && conditions}
+        isMyActivity={isMyActivity}
+        onAnswerFeedback={() => setFeedbackMode('answer')}
+        onEditFeedback={() => setFeedbackMode('edit')}
+        onReopenFeedback={() => setFeedbackMode('edit')}
+      />
+      {/* Last: where the numbers come from, once they are read */}
+      <ActivityRecordingMetadata event={event} />
+    </>
   );
 
   return (

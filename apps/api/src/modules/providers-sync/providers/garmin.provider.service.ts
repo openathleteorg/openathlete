@@ -24,6 +24,7 @@ import { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
+import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { compressActivityStream } from '../../core/helpers/activity-stream';
@@ -1411,6 +1412,7 @@ export class GarminProviderService
         // A corrected activity keeps its corrections over the new recording
         data: {
           ...(await streamUpdate(tx, eventActivityId, details.stream)),
+          ...fitRecordingFields(parsed, activity.deviceName),
           ...(activity.rpe == null && fitRpe !== undefined
             ? { rpe: fitRpe }
             : {}),
