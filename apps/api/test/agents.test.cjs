@@ -415,6 +415,7 @@ test('AI_STRUCTURED_OUTPUT=json_schema asks the gateway for JSON-schema output',
 
   const [request] = requests;
   assert.equal(request.body.response_format.type, 'json_schema');
+  assert.equal(request.body.response_format.json_schema.strict, false);
   assert.deepEqual(result, { extractedRpe: 0.7 });
 });
 

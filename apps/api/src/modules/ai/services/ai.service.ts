@@ -169,6 +169,8 @@ export class AiService {
           },
           providerOptions: {
             openai: { strictJsonSchema: false },
+            // The same, for the client of custom endpoints
+            openaiCompatible: { strictJsonSchema: false },
             ...anthropicOptions(model),
           },
         }),
