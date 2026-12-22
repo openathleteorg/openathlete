@@ -268,6 +268,10 @@ export function prepareManualTcx(buffer: Buffer, sport?: SPORT_TYPE) {
       startTimeSeconds,
       endTimeSeconds,
       orderIndex: segments.length,
+      totals: {
+        movingTime: lap.seconds ?? undefined,
+        distance: lap.distance || undefined,
+      },
     });
     segmentLaps.push(lap);
   }
