@@ -99,24 +99,28 @@ describe('wbalTimeToEmpty', () => {
 });
 
 describe('estimateWbalParameters', () => {
-  // Bests combinés outdoor+virtuel de Rodolphe, fenêtre soutenue 5–20 min
-  const rodolphe = [power(300, 333.6), power(600, 311.3), power(1200, 285.0)];
+  // Bests combinés outdoor+virtuel, fenêtre soutenue 5–20 min
+  const sustainedBests = [
+    power(300, 333.6),
+    power(600, 311.3),
+    power(1200, 285.0),
+  ];
 
   it("estime CP ≈ 267 W et W' ≈ 22,5 kJ sur la fenêtre 5–20 min", () => {
-    const p = estimateWbalParameters(rodolphe, SPORT_TYPE.CYCLING)!;
+    const p = estimateWbalParameters(sustainedBests, SPORT_TYPE.CYCLING)!;
     expect(p.cp).toBeCloseTo(267, 0);
     expect(p.wPrime).toBeCloseTo(22500, -2);
     expect(p.efforts).toBe(3);
   });
 
   it('exclut les efforts plus courts que 5 min (pollués par le Pmax)', () => {
-    const withShort = [power(120, 374.6), ...rodolphe];
+    const withShort = [power(120, 374.6), ...sustainedBests];
     const p = estimateWbalParameters(withShort, SPORT_TYPE.CYCLING)!;
     expect(p.efforts).toBe(3); // les 2 min sont exclus
   });
 
   it('exclut les durées plus longues que 20 min (distortion de la régression)', () => {
-    const withLong = [...rodolphe, power(3600, 255.4)];
+    const withLong = [...sustainedBests, power(3600, 255.4)];
     const p = estimateWbalParameters(withLong, SPORT_TYPE.CYCLING)!;
     expect(p.efforts).toBe(3); // la 1 h est exclue
   });
@@ -127,7 +131,7 @@ describe('estimateWbalParameters', () => {
   });
 
   it('fournit une marge de confiance positive', () => {
-    const p = estimateWbalParameters(rodolphe, SPORT_TYPE.CYCLING)!;
+    const p = estimateWbalParameters(sustainedBests, SPORT_TYPE.CYCLING)!;
     expect(p.margin).toBeGreaterThan(0);
   });
 });
