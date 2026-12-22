@@ -22,7 +22,7 @@ test('the agenda plans on the day picked in the week strip', async ({
     })
     .toBe(viewport?.height);
 
-  await page.getByRole('menuitem', { name: 'Plan a training' }).tap();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
