@@ -147,4 +147,46 @@ describe('default equipment (PostgreSQL)', () => {
     expect(await equipmentOf(before.eventId)).toBeNull();
     expect(await equipmentOf(after.eventId)).toBe(trail.equipmentId);
   });
+
+  it('attaches every default of the sport — bike, chain and cassette (#266 point 4b)', async () => {
+    const mk = (name: string, type: 'BIKE' | 'CHAIN' | 'CASSETTE') =>
+      prisma.equipment.create({
+        data: {
+          name,
+          type,
+          isDefault: true,
+          sports: ['CYCLING'],
+          athleteId: DELETED_ATHLETE_ID,
+        },
+      });
+    const bike = await mk('Road bike', 'BIKE');
+    const chain = await mk('Chain', 'CHAIN');
+    const cassette = await mk('Cassette', 'CASSETTE');
+    const ride = await activity('2026-03-01', 'CYCLING');
+
+    await processor.run({
+      eventId: ride.eventId,
+      eventActivityId: ride.activity!.eventActivityId,
+    });
+
+    const eaId = ride.activity!.eventActivityId;
+    const carried = await prisma.eventActivityEquipment.findMany({
+      where: { eventActivityId: eaId },
+      select: { equipmentId: true },
+      orderBy: { equipmentId: 'asc' },
+    });
+    expect(carried.map((c) => c.equipmentId)).toEqual(
+      [bike.equipmentId, chain.equipmentId, cassette.equipmentId].sort(
+        (a, b) => a - b,
+      ),
+    );
+    // The primary is the bike when one is a default
+    expect(
+      (
+        await prisma.eventActivity.findUniqueOrThrow({
+          where: { eventActivityId: eaId },
+        })
+      ).equipmentId,
+    ).toBe(bike.equipmentId);
+  });
 });

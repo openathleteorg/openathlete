@@ -48,6 +48,9 @@ export class EquipmentService {
           sports: {
             hasSome: dto.sports,
           },
+          // One default per type and sport: a default bike does not un-default
+          // the default chain or cassette of the same sport
+          type: dto.type as EquipmentType,
           isDefault: true,
         },
         data: {
@@ -62,6 +65,7 @@ export class EquipmentService {
         type: dto.type as EquipmentType,
         sports: dto.sports as SportType[],
         isDefault: dto.isDefault,
+        distanceOffset: dto.distanceOffset,
         athlete: {
           connect: {
             athleteId: ownerId,
@@ -110,6 +114,9 @@ export class EquipmentService {
           sports: {
             hasSome: dto.sports || equipment.sports,
           },
+          // One default per type and sport: a default bike does not un-default
+          // the default chain or cassette of the same sport
+          type: (dto.type ?? equipment.type) as EquipmentType,
           isDefault: true,
         },
         data: {
@@ -127,6 +134,7 @@ export class EquipmentService {
         type: dto.type as EquipmentType,
         sports: dto.sports as SportType[],
         isDefault: retiredAt ? false : dto.isDefault,
+        distanceOffset: dto.distanceOffset,
         retiredAt,
       },
     });
@@ -173,9 +181,10 @@ export class EquipmentService {
     });
     return equipment.map((item) => ({
       ...item,
+      // Career baseline (manual offset) + distance from attached activities
       totalDistance:
-        distances.find((d) => d.equipmentId === item.equipmentId)?._sum
-          .distance ?? 0,
+        (distances.find((d) => d.equipmentId === item.equipmentId)?._sum
+          .distance ?? 0) + (item.distanceOffset ?? 0),
     }));
   }
 

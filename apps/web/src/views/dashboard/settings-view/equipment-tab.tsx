@@ -22,7 +22,9 @@ import {
   Archive,
   ArchiveRestore,
   Bike,
+  Cog,
   Footprints,
+  Link2,
   Pencil,
   Trash,
 } from 'lucide-react';
@@ -38,6 +40,16 @@ import {
   SettingsRowsSkeleton,
   SettingsSection,
 } from './settings-section';
+
+const equipmentTypeMeta: Record<
+  EQUIPMENT_TYPE,
+  { icon: typeof Bike; label: () => string }
+> = {
+  [EQUIPMENT_TYPE.SHOE]: { icon: Footprints, label: m.shoe },
+  [EQUIPMENT_TYPE.BIKE]: { icon: Bike, label: m.bike },
+  [EQUIPMENT_TYPE.CHAIN]: { icon: Link2, label: m.chain },
+  [EQUIPMENT_TYPE.CASSETTE]: { icon: Cog, label: m.cassette },
+};
 
 export function EquipmentTab() {
   const units = useUnits();
@@ -61,6 +73,7 @@ export function EquipmentTab() {
     type: EQUIPMENT_TYPE;
     sports: SPORT_TYPE[];
     isDefault: boolean;
+    distanceOffset?: number;
   }) => {
     if (editingEquipment) {
       await updateEquipment.mutateAsync({
@@ -102,8 +115,7 @@ export function EquipmentTab() {
   const retired = equipment.filter((item) => item.retiredAt);
 
   const renderRow = (item: Equipment) => {
-    const isShoe = item.type === EQUIPMENT_TYPE.SHOE;
-    const Icon = isShoe ? Footprints : Bike;
+    const { icon: Icon, label } = equipmentTypeMeta[item.type];
     const isRetired = Boolean(item.retiredAt);
     return (
       <SettingsRow
@@ -118,7 +130,7 @@ export function EquipmentTab() {
           </span>
         }
         description={[
-          isShoe ? m.shoe() : m.bike(),
+          label(),
           item.sports.map((sport) => sportTypeLabelMap[sport]).join(', '),
           `${units.distanceValue(item.totalDistance).toFixed(1)} ${units.distanceLabel}`,
         ].join(' · ')}
