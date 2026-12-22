@@ -8,6 +8,11 @@ import type { NormalizedWorkout } from '@openathlete/shared';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { PrismaService } from '../prisma/services/prisma.service';
 import { CorosAdapter, GarminAdapter, SuuntoAdapter } from './adapters';
+import {
+  EXPORT_ZONE_SELECT,
+  hasZoneTargets,
+  resolveExportZones,
+} from './export-zones';
 import { mapToCoros, mapToGarmin, mapToSuunto } from './mapping';
 import type { ProviderAdapter } from './provider-adapter.interface';
 
@@ -94,8 +99,8 @@ export class ProviderExportService {
     date: string; // YYYY-MM-DD (UTC)
     normalized: NormalizedWorkout;
     previousExternalId?: string;
-  }): Promise<{ skipped: boolean; externalId?: string }> {
-    const { athleteId, provider, workoutId, date, normalized } = params;
+  }): Promise<{ skipped: boolean; externalId?: string; lostSteps?: number }> {
+    const { athleteId, provider, workoutId, date } = params;
     // A demo athlete's sessions stay in the app, whatever account it holds
     const demo = await this.prisma.athlete.count({
       where: { athleteId, user: { demoOwnerId: { not: null } } },
@@ -104,6 +109,10 @@ export class ProviderExportService {
     const providerEnum = providerKeyToEnum(provider);
     const plannedDate = new Date(`${date}T00:00:00.000Z`);
     const adapter = this.adapters[provider];
+    const { workout: normalized, lostSteps } = await this.resolveZones(
+      athleteId,
+      params.normalized,
+    );
 
     const contentHash = this.computeHash(provider, date, normalized);
     const payload = this.mapPayload(provider, date, normalized);
@@ -227,7 +236,7 @@ export class ProviderExportService {
         { provider: providerEnum, is_update: Boolean(record.externalId) },
       );
 
-      return { skipped: false, externalId: result.externalId };
+      return { skipped: false, externalId: result.externalId, lostSteps };
     } catch (err) {
       await this.prisma.providerWorkoutExport.updateMany({
         where: {
@@ -243,6 +252,19 @@ export class ProviderExportService {
       });
       throw err;
     }
+  }
+
+  /**
+   * A step targeting a deleted zone would reach the watch with no target and
+   * nobody would know: it takes the zone of the same name, else is counted.
+   */
+  private async resolveZones(athleteId: number, workout: NormalizedWorkout) {
+    if (!hasZoneTargets(workout)) return { workout, lostSteps: 0 };
+    const zones = await this.prisma.trainingZone.findMany({
+      where: { athleteId },
+      select: EXPORT_ZONE_SELECT,
+    });
+    return resolveExportZones(workout, zones);
   }
 
   async deleteExportsForWorkout(params: { workoutId: number }): Promise<void> {
