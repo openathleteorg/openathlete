@@ -20,6 +20,19 @@ type ZoneTarget = Pick<
   'targetType' | 'targetValue' | 'zoneReference'
 >;
 
+/** The variable a target prescribes, including the known type of a zone. */
+export function workoutTargetVariable(
+  target: ZoneTarget,
+  zones: readonly Pick<ZoneCandidate, 'trainingZoneId' | 'type'>[],
+): string {
+  if (target.targetType !== WORKOUT_TARGET_TYPE.ZONE) return target.targetType;
+  return (
+    zones.find((zone) => zone.trainingZoneId === target.targetValue)?.type ??
+    target.zoneReference?.type ??
+    target.targetType
+  );
+}
+
 type PercentageTarget = Pick<
   WorkoutStepTargetDto,
   'targetType' | 'targetValue' | 'targetMin' | 'targetMax' | 'metricType'

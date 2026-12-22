@@ -62,6 +62,7 @@ import {
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
+import { replaceTargets } from './zone-type';
 import { ZoneTypeSwitch } from './zone-type-switch';
 
 const EDITABLE_TYPES = [
@@ -234,16 +235,13 @@ function TargetEditor({
   const zones = env.zonesByType[env.zoneType] ?? [];
 
   const setZone = (id: number) => {
-    // A zone replaces the zone or the value of the same kind, keeps the rest
-    const others = (step.targets ?? []).filter(
-      (target) =>
-        target.targetType !== WORKOUT_TARGET_TYPE.ZONE &&
-        target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
+    onChange(
+      replaceTargets(
+        step.targets ?? [],
+        [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id }],
+        env.zones,
+      ),
     );
-    onChange([
-      { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id },
-      ...others,
-    ]);
     setOpen(false);
   };
 

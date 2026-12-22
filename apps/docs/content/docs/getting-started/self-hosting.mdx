@@ -193,6 +193,59 @@ AI features (workout generation and editing, post-activity questions, feedback a
 - **Budget**: `AI_HOSTED_MONTHLY_BUDGET_USD` caps what each user may spend per month on the instance keys, in US dollars at the providers' prices, spread over the weeks: the allowance refills every Monday at midnight in the user's time zone. Calls are charged at their model's price (input and output tokens apart); a model the API does not know is charged like a flagship model. Once the week's allowance is used, features run only on the user's own key until the next Monday. Unset, usage is not limited. Users see the share they used in Settings > AI.
 - **Local models**: users can add any OpenAI-compatible endpoint, such as Ollama (`http://ollama:11434/v1`), vLLM or LM Studio. This is on by default without Stripe. Set `AI_ALLOW_CUSTOM_ENDPOINTS=false` on an instance open to the public: the server calls these URLs on users' behalf.
 
+#### AI gateway (one OpenAI-compatible endpoint)
+
+To send every instance AI call through one gateway, such as LiteLLM, Ollama, vLLM, LM Studio, OpenRouter or a company proxy, set the endpoint instead of a provider key. The administrator sets it, so `AI_ALLOW_CUSTOM_ENDPOINTS` (which limits what users may add) does not apply to it. Without `AI_BASE_URL`, nothing changes.
+
+```properties
+AI_BASE_URL=http://litellm:4000/v1   # up to and including /v1
+AI_API_KEY=sk-...                    # the gateway's key; empty if it needs none
+AI_MODEL_DEFAULT=openathlete         # free-form name, passed through unchanged
+AI_MODEL_EVENT_GENERATION=openathlete-strong
+```
+
+| Variable | Description |
+| --- | --- |
+| `AI_BASE_URL` | Base URL of the endpoint, up to and including `/v1`: `http://` or `https://`, without credentials, query or fragment. A trailing slash is ignored. Calls use `chat/completions`. |
+| `AI_API_KEY` | Key for `AI_BASE_URL`. |
+| `AI_MODEL_DEFAULT`, `AI_MODEL_<FEATURE>` | Model names as the gateway knows them (aliases, `openrouter/vendor/model`...). A feature without a model is unavailable: the built-in defaults name OpenAI models the gateway may not have. |
+| `AI_STRUCTURED_OUTPUT` | `json_schema` (default) asks the backend for JSON-schema output, and puts the schema in the prompt if the backend refuses it. `json_prompt` always puts it in the prompt: use it when the backend rejects or mishandles the workout schema (recursive repeat blocks). OpenAthlete validates the answer either way. |
+| `AI_TRANSCRIPTION_BASE_URL`, `AI_TRANSCRIPTION_API_KEY` | Endpoint for voice notes (OpenAI-compatible `audio/transcriptions`). Default: `AI_BASE_URL` and `AI_API_KEY`, else OpenAI with `OPENAI_API_KEY`. A key is only sent to the URL it is set for. |
+| `AI_TRANSCRIPTION_MODEL` | Default `whisper-1`. |
+| `AI_TRANSCRIPTION_LANGUAGE` | An ISO 639-1 code for every user, or `auto` to let the model detect the language. Default: each user's app language. |
+
+**Wrong settings never crash the API and never send data elsewhere.** An unusable `AI_BASE_URL` or `AI_TRANSCRIPTION_BASE_URL` (not a URL, not `http(s)`, with credentials, with a query) turns instance AI, or voice notes, off: no provider key of the instance and no OpenAI key is tried instead. The API log says which variable is wrong at start (`Instance AI endpoint: ...`). It never prints a value. A feature without a model (`AI_MODEL_DEFAULT` or `AI_MODEL_<FEATURE>`) is listed there too, and stays unavailable. Voice notes answer HTTP 503 while their settings are missing or wrong. An unknown `AI_STRUCTURED_OUTPUT` or `AI_TRANSCRIPTION_LANGUAGE` is reported and replaced by its default.
+
+**Security notes.**
+- The URLs are set by you, not by users, so they do not need `AI_ALLOW_CUSTOM_ENDPOINTS`. Point them only at a gateway you trust: it receives the training data of every user who allowed AI, and the voice notes.
+- Keys are sent only to the URL they belong to: `AI_API_KEY` to `AI_BASE_URL`, `AI_TRANSCRIPTION_API_KEY` to the transcription URL, `OPENAI_API_KEY` only to OpenAI. Keep them in the environment, not in a URL.
+- When a custom transcription endpoint refuses a recording, the user only sees that it could not be read. The endpoint's own message goes to the API log.
+- Prefer `https://` or a private network, since keys and data cross this connection.
+
+`AI_HOSTED_ACCESS` still decides who may use the endpoint. Models behind it have no known price, so their tokens are counted but never use up the weekly allowance in dollars. Users see "Custom endpoint" as the recipient before they allow AI to run.
+
+A LiteLLM example (`config.yaml`), with an alias for each feature and a local Whisper:
+
+```yaml
+model_list:
+  - model_name: openathlete
+    litellm_params:
+      model: ollama_chat/qwen3:14b
+      api_base: http://ollama:11434
+  - model_name: whisper-1
+    litellm_params:
+      model: whisper/whisper-large-v3
+      api_base: http://whisper:8000/v1
+```
+
+```properties
+AI_BASE_URL=http://litellm:4000/v1
+AI_API_KEY=sk-litellm-virtual-key
+AI_MODEL_DEFAULT=openathlete
+AI_STRUCTURED_OUTPUT=json_prompt
+AI_TRANSCRIPTION_LANGUAGE=auto
+```
+
 For background features (post-activity questions, feedback analysis, AI load estimation fallback), an athlete without AI uses their coach's key or plan.
 
 ### AI agents (MCP)

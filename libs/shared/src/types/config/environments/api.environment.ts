@@ -507,6 +507,52 @@ export const ApiEnvSchema = z
         'Let users add OpenAI-compatible endpoints by URL (Ollama, vLLM...) and providers on local URLs. The server calls these URLs, so keep it off on public instances. Default: on without Stripe, off with Stripe',
       ),
 
+    // Instance-wide OpenAI-compatible endpoint (LiteLLM, Ollama, vLLM, LM
+    // Studio, OpenRouter, a company proxy). Set by the administrator, so
+    // AI_ALLOW_CUSTOM_ENDPOINTS, which limits what users may add, does not
+    // apply to it. Without AI_BASE_URL nothing changes.
+    // These are read leniently by modules/ai/instance-endpoint.ts: a wrong
+    // value turns the feature off with a clear error in the logs at boot,
+    // never a crash, and never a fallback to another provider.
+    AI_BASE_URL: z
+      .string()
+      .optional()
+      .describe(
+        'Base URL (http or https, no credentials) of one OpenAI-compatible endpoint, up to and including /v1, that every instance AI call goes through. Model names are free-form (AI_MODEL_DEFAULT, AI_MODEL_<FEATURE>) and passed through unchanged',
+      ),
+    AI_API_KEY: z
+      .string()
+      .optional()
+      .describe('Key for AI_BASE_URL (leave empty for gateways without one)'),
+    AI_STRUCTURED_OUTPUT: z
+      .string()
+      .optional()
+      .describe(
+        'How structured answers are requested from AI_BASE_URL: json_schema (default: the backend is asked for JSON-schema output, and the schema goes in the prompt if it refuses) or json_prompt (the schema always goes in the prompt, for backends that reject or mishandle recursive schemas)',
+      ),
+    AI_TRANSCRIPTION_BASE_URL: z
+      .string()
+      .optional()
+      .describe(
+        'Base URL of an OpenAI-compatible /audio/transcriptions endpoint for voice notes. Default: AI_BASE_URL, else OpenAI',
+      ),
+    AI_TRANSCRIPTION_API_KEY: z
+      .string()
+      .optional()
+      .describe(
+        'Key for voice-note transcription. Default: AI_API_KEY with AI_BASE_URL, else OPENAI_API_KEY',
+      ),
+    AI_TRANSCRIPTION_MODEL: z
+      .string()
+      .optional()
+      .describe('Transcription model name (default: whisper-1)'),
+    AI_TRANSCRIPTION_LANGUAGE: z
+      .string()
+      .optional()
+      .describe(
+        "ISO 639-1 language of voice notes for every user, or 'auto' to let the model detect it. Default: each user's app language",
+      ),
+
     // Models used with the instance keys, as provider/model. Users with their
     // own keys pick their models in the settings.
     AI_MODEL_DEFAULT: z
