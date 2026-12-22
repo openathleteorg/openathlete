@@ -22,7 +22,8 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 /**
  * The injury log. Rows came only from the activity feedback extraction until
  * athletes could record one by hand: both write the same table, one row per
- * report, and neither touches the other's rows.
+ * report. The extraction only ever replaces the rows of its own activity, a
+ * status changed by hand on those included.
  */
 @Injectable()
 export class InjuryService {

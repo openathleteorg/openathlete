@@ -1,5 +1,5 @@
 import { useOwnCustomMetricsQuery } from '@/api/custom-metric';
-import { useCreateCycleMutation } from '@/api/cycle';
+import { useCreateCycleMutation, useDeleteCycleMutation } from '@/api/cycle';
 import { useCreateInjuryMutation, useGetInjuriesQuery } from '@/api/injury';
 import { useGetLatestMetricsQuery, useGetMetricsQuery } from '@/api/metric';
 import { CoachMeasures } from '@/components/metrics/coach-measures';
@@ -30,7 +30,12 @@ import { Plus } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
-import { CYCLE_KIND, Feature, METRIC_TYPE } from '@openathlete/shared';
+import {
+  CYCLE_KIND,
+  type Cycle,
+  Feature,
+  METRIC_TYPE,
+} from '@openathlete/shared';
 
 /** Enough for the 60 values of a baseline, without years of daily data */
 const LIST_WINDOW_DAYS = 120;
@@ -48,6 +53,7 @@ export function MetricsView({ athleteId }: P) {
   const [isInjuryFormOpen, setIsInjuryFormOpen] = useState(false);
   const createInjury = useCreateInjuryMutation(athleteId);
   const createCycle = useCreateCycleMutation();
+  const deleteCycle = useDeleteCycleMutation();
   // Suggestions for the body part field: what the athlete logged before
   const { data: injuries = [] } = useGetInjuriesQuery(athleteId);
 
@@ -114,9 +120,10 @@ export function MetricsView({ athleteId }: P) {
   const submitInjury = async (values: InjuryFormValues) => {
     // Read once, before the period: the message names the day it runs to
     const until = new Date(values.until ?? Date.now());
+    let block: Cycle | undefined;
     if (values.blockTraining) {
       try {
-        await createCycle.mutateAsync({
+        block = await createCycle.mutateAsync({
           name: values.location,
           description: values.context,
           kind: CYCLE_KIND.INJURY,
@@ -143,6 +150,8 @@ export function MetricsView({ athleteId }: P) {
       );
       setIsInjuryFormOpen(false);
     } catch {
+      // Trying again creates the period again
+      if (block) deleteCycle.mutate(block.cycleId);
       toast.error(m.injury_create_failed());
     }
   };
