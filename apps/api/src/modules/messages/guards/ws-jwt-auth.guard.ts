@@ -9,6 +9,7 @@ import {
 import { JsonWebTokenError, JwtService, TokenExpiredError } from '@nestjs/jwt';
 import { WsException } from '@nestjs/websockets';
 
+import { isRevokedByPasswordReset } from 'src/modules/auth/services/auth.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 @Injectable()
@@ -30,11 +31,12 @@ export class WsJwtAuthGuard implements CanActivate {
         throw new WsException('Unauthorized: No token provided');
       }
 
-      let payload: { userId: number; email: string };
+      let payload: { userId: number; email: string; iat?: number };
       try {
         payload = await this.jwtService.verifyAsync<{
           userId: number;
           email: string;
+          iat?: number;
         }>(token);
       } catch (jwtError: unknown) {
         if (jwtError instanceof TokenExpiredError) {
@@ -61,19 +63,22 @@ export class WsJwtAuthGuard implements CanActivate {
         throw new WsException('Unauthorized: Invalid token');
       }
 
-      const user = await this.prisma.user.findUnique({
+      const found = await this.prisma.user.findUnique({
         where: { userId: payload.userId },
-        select: { userId: true, email: true },
+        select: { userId: true, email: true, passwordChangedAt: true },
       });
 
-      if (!user) {
+      if (!found) {
         this.logger.error(
           `WebSocket authentication failed: User not found (userId: ${payload.userId})`,
         );
         throw new WsException('Unauthorized: User not found');
       }
+      if (isRevokedByPasswordReset(payload.iat, found.passwordChangedAt)) {
+        throw new WsException('Unauthorized: Invalid token');
+      }
 
-      client.data.user = user;
+      client.data.user = { userId: found.userId, email: found.email };
 
       return true;
     } catch (error) {
