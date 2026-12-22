@@ -4410,7 +4410,6 @@
   "workout_zwo_title": "Exportar entrenamiento de ciclismo",
   "workout_zwo_download": "Descargar ZWO",
   "workout_zwo_ftp_notice": "La aplicación de destino usa su propio FTP. Comprueba que coincida con el FTP de ciclismo del atleta.",
-  "workout_zwo_ramps": "Usar rampas en el calentamiento y el enfriamiento",
   "workout_zwo_ranges": "Los rangos sostenidos de potencia y cadencia usan su punto medio. Los rangos originales se conservan en las instrucciones.",
   "workout_zwo_notes": "Las notas de segmento y el RPE se incluyen como mensajes al inicio de cada bloque. Su visualización depende de la aplicación de destino.",
   "workout_zwo_free_ride": "Los bloques sin potencia se exportan como pedaleo libre, sin control automático de resistencia.",

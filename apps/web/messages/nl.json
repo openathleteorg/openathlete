@@ -4408,7 +4408,6 @@
   "workout_zwo_title": "Fietstraining exporteren",
   "workout_zwo_download": "ZWO downloaden",
   "workout_zwo_ftp_notice": "De doelapp gebruikt zijn eigen FTP. Controleer of dit overeenkomt met de fiets-FTP van de atleet.",
-  "workout_zwo_ramps": "Opbouw en afbouw gebruiken bij warming-up en cooling-down",
   "workout_zwo_ranges": "Constante vermogens- en cadansbereiken gebruiken het midden. De oorspronkelijke bereiken blijven in de instructies.",
   "workout_zwo_notes": "Bloknotities en RPE worden als berichten aan het begin van elk blok opgenomen. De weergave hangt af van de doelapp.",
   "workout_zwo_free_ride": "Blokken zonder vermogensdoel worden vrij fietsen, zonder automatische weerstandsregeling.",

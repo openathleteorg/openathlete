@@ -4408,7 +4408,6 @@
   "workout_zwo_title": "Eksportuj trening kolarski",
   "workout_zwo_download": "Pobierz ZWO",
   "workout_zwo_ftp_notice": "Aplikacja docelowa używa własnego FTP. Sprawdź, czy odpowiada on kolarskiemu FTP zawodnika.",
-  "workout_zwo_ramps": "Używaj ramp podczas rozgrzewki i schłodzenia",
   "workout_zwo_ranges": "Stałe zakresy mocy i kadencji wykorzystują wartość środkową. Oryginalne zakresy pozostają w instrukcjach.",
   "workout_zwo_notes": "Notatki i RPE są dołączane jako komunikaty na początku każdego bloku. Ich wyświetlanie zależy od aplikacji docelowej.",
   "workout_zwo_free_ride": "Bloki bez celu mocy stają się jazdą swobodną, bez automatycznej regulacji oporu.",

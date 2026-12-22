@@ -4410,7 +4410,6 @@
   "workout_zwo_title": "Radtraining exportieren",
   "workout_zwo_download": "ZWO herunterladen",
   "workout_zwo_ftp_notice": "Die Ziel-App verwendet ihren eigenen FTP. Prüfe, ob er dem Rad-FTP des Athleten entspricht.",
-  "workout_zwo_ramps": "Rampen beim Aufwärmen und Abkühlen verwenden",
   "workout_zwo_ranges": "Konstante Leistungs- und Trittfrequenzbereiche verwenden den Mittelwert. Die ursprünglichen Bereiche bleiben in den Anweisungen.",
   "workout_zwo_notes": "Abschnittsnotizen und RPE erscheinen als Nachrichten zu Beginn jedes Blocks. Die Anzeige hängt von der Ziel-App ab.",
   "workout_zwo_free_ride": "Blöcke ohne Leistungsvorgabe werden zu freiem Fahren ohne automatische Widerstandssteuerung.",
