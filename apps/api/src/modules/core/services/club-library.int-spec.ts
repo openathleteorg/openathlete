@@ -41,6 +41,7 @@ describe("a club's library of templates (PostgreSQL)", () => {
       {} as never,
       {} as never,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     templates = new EventTemplateService(prisma, events, abilities);

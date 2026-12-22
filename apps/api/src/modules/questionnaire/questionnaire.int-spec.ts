@@ -133,6 +133,7 @@ describe('questionnaires (PostgreSQL)', () => {
       {} as never,
       {} as never,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     const bulk = new EventBulkService(prisma, abilities, events);
