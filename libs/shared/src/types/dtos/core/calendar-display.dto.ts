@@ -11,6 +11,7 @@ export const calendarDisplaySchema = z.object({
   card: z
     .object({
       profile: z.boolean().catch(true),
+      objectives: z.boolean().catch(true),
       duration: z.boolean().catch(true),
       distance: z.boolean().catch(true),
       elevation: z.boolean().catch(false),
@@ -18,6 +19,7 @@ export const calendarDisplaySchema = z.object({
     })
     .catch({
       profile: true,
+      objectives: true,
       duration: true,
       distance: true,
       elevation: false,

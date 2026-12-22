@@ -150,7 +150,7 @@ export function ProfileChart({
           );
         })}
       </svg>
-      <div className="mt-1 flex justify-between text-[10px] tabular-nums text-muted-foreground">
+      <div className="mt-1 flex justify-between text-2xs tabular-nums text-muted-foreground">
         {ticks.map((tick) => (
           <span key={tick}>{formatClock(tick)}</span>
         ))}

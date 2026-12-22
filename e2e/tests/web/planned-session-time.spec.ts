@@ -49,7 +49,7 @@ test('a planned session keeps its start time when moved to another day', async (
   await expect(details.locator('[data-session-start]')).toContainText('07:00');
 
   await details.getByRole('button', { name: 'Edit', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Edit the training' });
+  const form = page.getByRole('dialog', { name: 'Edit the session' });
   await form.getByRole('button', { name: /07:00/ }).click();
   // Tuesday, the day after
   const tuesday = await page.evaluate(

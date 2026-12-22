@@ -1,10 +1,13 @@
 import { ActivityStream } from '@openathlete/shared';
 
+import type { LapTotals } from './activity-segment';
+
 export interface FitFileSegment {
   startTimeSeconds: number;
   endTimeSeconds: number;
   orderIndex: number;
   name?: string;
+  totals?: LapTotals;
 }
 
 export interface ActivityParseResult {

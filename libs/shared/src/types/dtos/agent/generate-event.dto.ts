@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { isTimeZone } from '../../../utils/date';
+import { aiOutputLocaleSchema } from '../ai/ai-output-locale';
 import { createEventDtoSchema } from '../core/create-event.dto';
 
 /** A calendar day, never an instant: `new Date('2026-11-26')` is UTC midnight. */
@@ -17,6 +18,7 @@ const calendarDate = z
 
 export const generateEventDtoSchema = z.object({
   prompt: z.string().min(1).max(500),
+  locale: aiOutputLocaleSchema.optional(),
   /**
    * New clients send the local day. Older ones sent their local midnight as
    * a UTC instant, which the API reads back in `timeZone`.

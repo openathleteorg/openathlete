@@ -12,7 +12,7 @@ async function planTraining(page: Page) {
   const day = page.locator('[data-calendar-day]').nth(9);
   await day.hover();
   await day.locator('[data-calendar-day-plan]').click();
-  await page.getByRole('menuitem', { name: 'Plan a training' }).click();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
   return page.getByRole('dialog');
 }
 

@@ -14,6 +14,7 @@ import {
   toFitTimestamp,
   toNumber,
 } from '../activity-parser.utils';
+import type { LapTotals } from '../activity-segment';
 
 const logger = new Logger('FitParserStrategy');
 
@@ -22,6 +23,7 @@ type BaseLapSegment = {
   startMs: number | null;
   endMs: number | null;
   durationSeconds: number | null;
+  totals: LapTotals;
   name?: string;
   order: number;
 };
@@ -72,9 +74,50 @@ function fitTimerPauses(
  */
 const MAX_SENSOR_GAP_SECONDS = 60;
 
+/**
+ * Bridges a short gap as fillSensorGaps does, but leaves a longer one as a
+ * null at its own index: the series keeps the length of time, so the channel
+ * survives, the chart draws nothing there — as Garmin Connect does while
+ * walking — and a metric skips the null.
+ */
+function bridgeShortGaps(
+  values: (number | null)[],
+  time: number[],
+  maxGapSeconds = MAX_SENSOR_GAP_SECONDS,
+): (number | null)[] | null {
+  if (values.length !== time.length) return null;
+  if (!values.some((value) => value !== null)) return null;
+  const filled = [...values];
+  const known = values.flatMap((value, index) =>
+    value === null ? [] : [index],
+  );
+  const first = known[0];
+  const last = known[known.length - 1];
+  for (let i = 0; i < first; i++) {
+    if (time[first] - time[i] <= maxGapSeconds) filled[i] = values[first];
+  }
+  for (let i = last + 1; i < values.length; i++) {
+    if (time[i] - time[last] <= maxGapSeconds) filled[i] = values[last];
+  }
+  for (let k = 1; k < known.length; k++) {
+    const a = known[k - 1];
+    const b = known[k];
+    if (b - a < 2) continue;
+    const span = time[b] - time[a];
+    // A walking pause stays a gap, not an invented contact time
+    if (span > maxGapSeconds) continue;
+    for (let i = a + 1; i < b; i++) {
+      const share = span > 0 ? (time[i] - time[a]) / span : 0;
+      filled[i] = values[a]! + (values[b]! - values[a]!) * share;
+    }
+  }
+  return filled;
+}
+
 function fillSensorGaps(
   values: (number | null)[],
   time: number[],
+  maxGapSeconds = MAX_SENSOR_GAP_SECONDS,
 ): number[] | null {
   const present = (series: (number | null)[]) =>
     series.filter((value): value is number => value !== null);
@@ -85,7 +128,7 @@ function fillSensorGaps(
   if (values.length !== time.length) return present(values);
   const filled = [...values];
   const bridgeable = (from: number, to: number) =>
-    time[to] - time[from] <= MAX_SENSOR_GAP_SECONDS;
+    time[to] - time[from] <= maxGapSeconds;
 
   const first = known[0];
   const last = known[known.length - 1];
@@ -207,6 +250,11 @@ export class FitParserStrategy implements ActivityParser {
     const distance: number[] = [];
     const speed: (number | null)[] = [];
     const temp: number[] = [];
+    const verticalOscillation: (number | null)[] = [];
+    const stepLength: (number | null)[] = [];
+    const verticalRatio: (number | null)[] = [];
+    const respiration: (number | null)[] = [];
+    const stanceTime: (number | null)[] = [];
 
     let previousLat: number | null = null;
     let previousLon: number | null = null;
@@ -314,6 +362,22 @@ export class FitParserStrategy implements ActivityParser {
 
       watts.push(power);
 
+      // A zero is a missing sample: 0 ms contact time cannot happen, and
+      // Garmin leaves the field out instead of writing one
+      stanceTime.push(
+        typeof record.stanceTime === 'number' && record.stanceTime > 0
+          ? record.stanceTime
+          : null,
+      );
+
+      const num = (v: unknown) =>
+        typeof v === 'number' && Number.isFinite(v) ? v : null;
+
+      verticalOscillation.push(num(record.verticalOscillation));
+      stepLength.push(num(record.stepLength));
+      verticalRatio.push(num(record.verticalRatio));
+      respiration.push(num(record.enhancedRespirationRate));
+
       if (
         typeof record.temperature === 'number' &&
         Number.isFinite(record.temperature)
@@ -344,6 +408,31 @@ export class FitParserStrategy implements ActivityParser {
     if (wattsSeries) {
       result.watts = wattsSeries;
     }
+    const verticalOscillationSeries = fillSensorGaps(verticalOscillation, time);
+    if (verticalOscillationSeries) {
+      result.verticalOscillation = verticalOscillationSeries;
+    }
+
+    const stepLengthSeries = fillSensorGaps(stepLength, time);
+    if (stepLengthSeries) {
+      result.stepLength = stepLengthSeries;
+    }
+
+    const verticalRatioSeries = fillSensorGaps(verticalRatio, time);
+    if (verticalRatioSeries) {
+      result.verticalRatio = verticalRatioSeries;
+    }
+
+    const respirationSeries = fillSensorGaps(respiration, time);
+    if (respirationSeries) {
+      result.respiration = respirationSeries;
+    }
+
+    const stanceTimeSeries = bridgeShortGaps(stanceTime, time);
+    if (stanceTimeSeries) {
+      result.stanceTime = stanceTimeSeries;
+    }
+
     if (hasDistance) {
       result.distance = distance;
     }
@@ -394,14 +483,20 @@ export class FitParserStrategy implements ActivityParser {
         lap.startTime ?? lap.start_time ?? lap.start_time_ms,
       );
       const endMs = toFitTimestamp(lap.endTime ?? lap.end_time);
+      const timer = toNumber(lap.totalTimerTime ?? lap.total_timer_time);
+      const distance = toNumber(lap.totalDistance ?? lap.total_distance);
+      // The lap ends where the clock does, pauses included
       const durationSeconds =
-        toNumber(lap.totalTimerTime ?? lap.total_timer_time) ??
-        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time);
+        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time) ?? timer;
 
       return {
         startMs,
         endMs,
         durationSeconds,
+        totals: {
+          ...(timer !== null && timer > 0 && { movingTime: timer }),
+          ...(distance !== null && distance > 0 && { distance }),
+        },
         name:
           typeof lap.name === 'string' && lap.name.trim().length > 0
             ? lap.name.trim()
@@ -462,6 +557,7 @@ export class FitParserStrategy implements ActivityParser {
         endTimeSeconds: endSeconds,
         orderIndex: normalizedSegments.length,
         name: lap.name,
+        totals: lap.totals,
       });
     }
 

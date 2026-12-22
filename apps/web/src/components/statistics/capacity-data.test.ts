@@ -1,11 +1,13 @@
+import { unitsFor } from '@/utils/units';
 import { describe, expect, it } from 'vitest';
 
-import { BestRecordDto, RECORD_TYPE } from '@openathlete/shared';
+import { BestRecordDto, RECORD_TYPE, SPORT_TYPE } from '@openathlete/shared';
 
 import {
   ProfileFigure,
   climbAt,
   descentAt,
+  formatOutput,
   longDrift,
   missingDistances,
   progress,
@@ -14,6 +16,17 @@ import {
   referenceOutput,
   strongestChanges,
 } from './capacity-data';
+
+describe('formatOutput', () => {
+  it('reads as a pace for a runner, a speed for a rider, watts with power', () => {
+    const units = unitsFor('METRIC');
+    expect(formatOutput(12, false, SPORT_TYPE.RUNNING, units)).toMatch(
+      /^5:00 /,
+    );
+    expect(formatOutput(30, false, SPORT_TYPE.CYCLING, units)).toMatch(/^30/);
+    expect(formatOutput(200, true, SPORT_TYPE.CYCLING, units)).toBe('200 W');
+  });
+});
 
 const bin = (at: number, median: number, count = 3) => ({
   bin: at,

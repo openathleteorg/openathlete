@@ -40,6 +40,11 @@ const TRACK_COLORS: Record<TrackKey, string> = {
   altitude: '#10b981',
   cadence: '#ec4899',
   temperature: '#f97316',
+  verticalOscillation: '#6366f1',
+  verticalRatio: '#14b8a6',
+  stepLength: '#a855f7',
+  respiration: '#0ea5e9',
+  stanceTime: '#84cc16',
 };
 
 // A drag shorter than this share of the view is a tap, not a selection
@@ -369,7 +374,7 @@ export function ActivityStreamsChart({
             const yDomain: [number, number] = [min - pad, max + pad];
             return (
               <div key={track} data-track={track}>
-                <div className="flex items-baseline justify-between text-[11px] text-muted-foreground">
+                <div className="flex items-baseline justify-between text-2xs text-muted-foreground">
                   <span>{trackLabel(track)}</span>
                 </div>
                 <ChartContainer

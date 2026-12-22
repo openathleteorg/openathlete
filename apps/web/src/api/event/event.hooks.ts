@@ -1,4 +1,5 @@
 import { coachKeys } from '@/api/coach/coach.keys';
+import { offlineEvents } from '@/utils/offline-snapshot';
 import {
   MutationOptions,
   QueryClient,
@@ -264,6 +265,14 @@ export const useGetMyEventsQuery = (
   opt?: QueryOptions<Awaited<ReturnType<typeof EventAPI.getMyEvents>>>,
 ) =>
   useQuery({
+    placeholderData: () =>
+      offlineEvents([
+        eventKeys.getMyEvents,
+        isCoach,
+        athleteId,
+        startDate,
+        endDate,
+      ]),
     ...opt,
     queryFn: () => EventAPI.getMyEvents(isCoach, athleteId, startDate, endDate),
     queryKey: [eventKeys.getMyEvents, isCoach, athleteId, startDate, endDate],

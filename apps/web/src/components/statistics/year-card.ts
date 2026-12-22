@@ -60,11 +60,14 @@ function draw(
  * picks where to send it. Without a share sheet (most desktops), it is saved
  * instead, and the button says so.
  */
-export async function shareYearCard({
+export async function shareImageCard({
+  name,
   title,
   lines,
   attribution,
 }: {
+  /** The file's, without its extension */
+  name: string;
   title: string;
   lines: string[][];
   /** A line naming the source of the figures, under them */
@@ -74,7 +77,7 @@ export async function shareYearCard({
     draw(title, lines, attribution).toBlob(resolve, 'image/png'),
   );
   if (!blob) return;
-  const file = new File([blob], 'openathlete-year.png', { type: 'image/png' });
+  const file = new File([blob], `${name}.png`, { type: 'image/png' });
   if (canShareFiles()) {
     await shareFile(file, { title });
     return;

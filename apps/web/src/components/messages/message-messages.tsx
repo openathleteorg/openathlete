@@ -107,13 +107,16 @@ function MessageBubble({
       </div>
     );
 
+  // Not known by the server yet: it has no number of its own
+  const sending = message.messageId < 0;
+
   return (
     <div
       data-message-id={message.messageId}
       data-search-match={highlighted || undefined}
       tabIndex={-1}
       className={cn(
-        'flex w-full mb-4 rounded-2xl',
+        'flex w-full mb-2 rounded-2xl animate-in fade-in slide-in-from-bottom-2 duration-200',
         highlighted &&
           'ring-2 ring-primary ring-offset-2 ring-offset-background',
         isUser ? 'justify-end' : 'justify-start',
@@ -121,10 +124,10 @@ function MessageBubble({
     >
       <div
         className={cn(
-          'rounded-2xl px-4 py-3',
-          isWindowMode
-            ? 'max-w-[80%] w-full'
-            : 'max-w-[80%] w-full sm:max-w-[600px]',
+          'min-w-28 rounded-2xl px-4 py-2.5 transition-opacity',
+          isEditing && 'w-full',
+          sending && 'opacity-60',
+          isWindowMode ? 'max-w-[80%]' : 'max-w-[80%] sm:max-w-[600px]',
           isUser
             ? 'bg-primary text-primary-foreground rounded-br-sm'
             : 'bg-muted text-foreground rounded-bl-sm',
@@ -162,8 +165,10 @@ function MessageBubble({
               linkClassName={isUser ? 'text-primary-foreground' : undefined}
             />
 
-            <div className="flex items-center gap-2 mt-2">
-              <p className="text-xs opacity-60">{time}</p>
+            <div className="flex items-center gap-2 mt-1">
+              <p className="text-xs opacity-60">
+                {sending ? m.messages_sending() : time}
+              </p>
               {message.editedAt && (
                 <p className="text-xs opacity-60 italic">
                   {m.messages_edited()}
@@ -178,10 +183,10 @@ function MessageBubble({
                   ) : null}
                 </>
               )}
-              {isUser && (
+              {isUser && !sending && (
                 <button
                   onClick={onStartEdit}
-                  className="text-xs opacity-60 hover:opacity-100 ml-auto cursor-pointer"
+                  className="relative text-xs opacity-60 after:absolute after:-inset-3 hover:opacity-100 ml-auto cursor-pointer"
                 >
                   {m.edit()}
                 </button>

@@ -6,7 +6,7 @@ import { SPORT_TYPE, StatisticsCardiacCostDto } from '@openathlete/shared';
 
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { SkeletonChart } from '../ui/skeleton';
-import { referenceOutput } from './capacity-data';
+import { formatOutput, referenceOutput } from './capacity-data';
 import { ExportButton } from './export-button';
 import { MetricInfo } from './metric-info';
 import { QuantileChart } from './quantile-chart';
@@ -23,10 +23,12 @@ interface P {
 
 function Cost({
   athleteId,
+  sport,
   data,
   before,
 }: {
   athleteId: number;
+  sport: SPORT_TYPE;
   data: StatisticsCardiacCostDto;
   before?: StatisticsCardiacCostDto;
 }) {
@@ -40,9 +42,8 @@ function Cost({
       </Card>
     );
   }
-  const power = data.unit === 'power';
   const output = (value: number) =>
-    power ? `${value} W` : units.formatKmh(value);
+    formatOutput(value, data.unit === 'power', sport, units);
   const reference = referenceOutput(data, before);
   const lines: QuickReadLine[] = [
     ...(reference?.current && reference.previous
@@ -137,6 +138,7 @@ function CostData({
   return (
     <Cost
       athleteId={athleteId}
+      sport={sport}
       data={data}
       before={compared ? before : undefined}
     />

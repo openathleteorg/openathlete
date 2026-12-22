@@ -1,5 +1,4 @@
 import { useGetMyEventsQuery } from '@/api/event';
-import { AthleteDigestCard } from '@/components/ai-insight/athlete-digest-card';
 import { Calendar } from '@/components/calendar/calendar';
 import { AthleteDashboardHeader } from '@/components/dashboard/athlete-dashboard-header';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -52,12 +51,9 @@ export function AthleteCalendarView({ athleteId }: P) {
   }
   return (
     <div className="flex h-full w-full flex-col md:p-8">
-      {/* The athlete's form and next races, as on their own calendar */}
+      {/* The athlete's form and next races, as on their own calendar;
+          a phone has them on the athlete's summary */}
       {!isMobile && <AthleteDashboardHeader athleteId={athleteId} asCoach />}
-      {/* On a phone the header is not shown: the digest keeps its place */}
-      {isMobile && (
-        <AthleteDigestCard athleteId={athleteId} className="mx-4 my-2" />
-      )}
       <div className="min-h-0 flex-1">
         <Calendar
           events={data}

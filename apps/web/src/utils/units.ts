@@ -68,11 +68,6 @@ export function unitsFor(unitSystem: UnitSystem) {
     weight: (kg: number) => toUnitWeight(kg, unitSystem).value,
     /** The sport's speed unit, in this system */
     speedUnit: (unit: SpeedUnit) => localSpeedUnit(unit, unitSystem),
-    /** "12 km/h" or "7.5 mph", from a value in km/h */
-    formatKmh: (kmh: number) =>
-      imperial
-        ? `${(kmh * KM_TO_MI).toFixed(1)} ${m.miles_per_hour()}`
-        : `${kmh} ${m.kilometers_per_hour()}`,
   };
 }
 

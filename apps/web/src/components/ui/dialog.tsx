@@ -66,7 +66,7 @@ function SheetGrabber({
     <div
       data-sheet-grabber
       aria-hidden
-      className="sticky -top-4 z-20 -mx-4 -mt-4 flex h-6 shrink-0 touch-none items-center justify-center rounded-t-3xl bg-background"
+      className="sticky -top-4 z-20 -mx-4 -mt-4 flex h-6 shrink-0 touch-none items-center justify-center rounded-t-3xl bg-inherit"
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         drag.current = { y: event.clientY, time: event.timeStamp };
@@ -126,9 +126,9 @@ function DialogContent({
           className,
           // After className: a dialog's desktop width means nothing on a phone
           sheet === 'bottom' &&
-            '!inset-x-0 !top-auto !bottom-0 !w-full !max-w-none !translate-x-0 !translate-y-0 max-h-[92dvh] overscroll-contain rounded-t-3xl border-x-0 border-b-0 p-4 pb-[calc(1rem+var(--safe-bottom))]',
+            '[--sheet-end:calc(1rem+var(--safe-bottom))] !inset-x-0 !top-auto !bottom-(--keyboard,0px) !w-full !max-w-none !translate-x-0 !translate-y-0 max-h-[calc(92dvh-var(--keyboard,0px))] overscroll-contain rounded-t-3xl border-x-0 border-b-0 p-4 pb-[calc(1rem+var(--safe-bottom))]',
           sheet === 'full' &&
-            '!inset-0 !h-dvh !max-h-none !w-full !max-w-none !translate-x-0 !translate-y-0 content-start overscroll-contain rounded-none border-0 p-4 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))]',
+            '[--sheet-end:calc(1rem+var(--safe-bottom))] !inset-x-0 !top-0 !bottom-auto !h-[calc(100dvh-var(--keyboard,0px))] !max-h-none !w-full !max-w-none !translate-x-0 !translate-y-0 content-start overscroll-contain rounded-none border-0 p-4 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))]',
         )}
         style={sheet ? undefined : { maxHeight: 'calc(100vh - 40px)' }}
         {...props}

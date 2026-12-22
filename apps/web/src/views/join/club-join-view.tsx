@@ -22,7 +22,7 @@ import {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <section className="flex min-h-[60vh] flex-col items-center justify-center px-4 py-16 pt-[calc(var(--safe-top)+4rem)] pb-[calc(var(--safe-bottom)+4rem)]">
+    <section className="flex min-h-svh flex-col items-center justify-center px-4 py-16 pt-[calc(var(--safe-top)+4rem)] pb-[calc(var(--safe-bottom)+4rem)]">
       <div className="flex w-full max-w-md flex-col items-center gap-6 text-center">
         {children}
       </div>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CoachDashboardAthleteRowDto } from '@openathlete/shared';
 
-import { summarizeGroup } from './group-summary';
+import { rowsToWatch, summarizeGroup } from './group-summary';
 
 const row = (
   overrides: Partial<CoachDashboardAthleteRowDto>,
@@ -87,5 +87,20 @@ describe('summarizeGroup', () => {
       summarizeGroup([ready('alert'), ready('ok'), ready('ok'), row({})])
         .readiness,
     ).toEqual({ alert: 1, watch: 0, ok: 2, unknown: 0 });
+  });
+});
+
+describe('rowsToWatch', () => {
+  it('puts pain first, then an unread message, then an idle athlete', () => {
+    const queue = rowsToWatch([
+      row({ athleteId: 1, alerts: [{ type: 'inactive', days: 12 }] }),
+      row({ athleteId: 2 }),
+      row({ athleteId: 3, unreadMessages: 2 }),
+      row({
+        athleteId: 4,
+        alerts: [{ type: 'pain', location: 'knee', painScore: 3 }],
+      }),
+    ]);
+    expect(queue.map((item) => item.athleteId)).toEqual([4, 3, 1]);
   });
 });
