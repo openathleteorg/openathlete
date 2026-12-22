@@ -104,7 +104,7 @@ export function ProfileChart({
         {segments.map((segment, index) => {
           const x = (segment.startTime / total) * WIDTH;
           const width = Math.max((segment.duration / total) * WIDTH - 1.5, 1);
-          const levels = segmentLevels(segment, 5, powerScale);
+          const levels = segmentLevels(segment, 5, powerScale, MIN_LEVEL);
           const height =
             Math.max(MIN_LEVEL, levels.start, levels.end) * (HEIGHT - 6);
           const ramp = segment.isWarmup || segment.isCooldown;

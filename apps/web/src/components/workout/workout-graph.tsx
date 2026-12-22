@@ -50,7 +50,12 @@ function WarmupCooldownShape({
   powerScale: number;
   className?: string;
 }) {
-  const levels = segmentLevels(segment, 5, powerScale);
+  const levels = segmentLevels(
+    segment,
+    5,
+    powerScale,
+    MIN_BAR_HEIGHT / maxHeight,
+  );
   const width = 100;
   const y = (level: number) => maxHeight - level * maxHeight;
   const points = `0,${maxHeight} 0,${y(levels.start)} ${width},${y(levels.end)} ${width},${maxHeight}`;

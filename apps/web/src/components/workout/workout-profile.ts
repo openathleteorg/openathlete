@@ -540,13 +540,15 @@ export function segmentLevels(
   segment: StepSegment,
   zoneScale: number,
   powerScale: number,
+  /** Least height of a step drawn by zone: the first zone's intensity is 0 */
+  floor = 0,
 ): PowerProfile {
   if (segment.powerProfile)
     return {
       start: segment.powerProfile.start / powerScale,
       end: segment.powerProfile.end / powerScale,
     };
-  const level = Math.min(segment.intensity / zoneScale, 1);
+  const level = Math.max(Math.min(segment.intensity / zoneScale, 1), floor);
   return {
     start: segment.isWarmup ? 0 : level,
     end: segment.isCooldown ? 0 : level,
