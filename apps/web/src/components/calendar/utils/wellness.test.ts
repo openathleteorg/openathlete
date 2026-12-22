@@ -47,6 +47,32 @@ describe('day wellness', () => {
     ]);
   });
 
+  it('adds the A:C ratio only when asked for', () => {
+    const trained = { ...day, ctl: 40, atl: 52, tsb: -12 };
+    expect(wellnessItems(trained).map((item) => item.key)).toEqual(['form']);
+    const items = wellnessItems(trained, { acRatio: true });
+    expect(items.map((item) => [item.key, item.text])).toEqual([
+      ['form', 'TSB -12'],
+      ['ac-ratio', 'A:C 1.30'],
+    ]);
+  });
+
+  it('keeps the A:C ratio when the measurements are off', () => {
+    const items = wellnessItems(
+      { ...day, ctl: 40, atl: 52, tsb: -12, wellness: { SLEEP_DURATION: 7 } },
+      { measurements: false, acRatio: true },
+    );
+    expect(items.map((item) => item.key)).toEqual(['ac-ratio']);
+  });
+
+  it('shows no A:C ratio without a fitness to compare to', () => {
+    expect(
+      wellnessItems({ ...day, atl: 5 }, { acRatio: true }).map(
+        (item) => item.key,
+      ),
+    ).toEqual(['form']);
+  });
+
   it('marks the projected form apart', () => {
     const [form] = wellnessItems({
       ...day,

@@ -32,6 +32,7 @@ export const calendarDisplaySchema = z.object({
       elevation: z.boolean().catch(true),
       load: z.boolean().catch(true),
       form: z.boolean().catch(true),
+      acRatio: z.boolean().catch(false),
     })
     .catch({
       duration: true,
@@ -39,6 +40,7 @@ export const calendarDisplaySchema = z.object({
       elevation: true,
       load: true,
       form: true,
+      acRatio: false,
     }),
   /** Sleep, HRV, resting HR and daily form under each day, when recorded */
   wellness: z.boolean().catch(true),

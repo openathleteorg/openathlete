@@ -25,6 +25,7 @@ import { getPath } from '@/routes/paths';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
 import { getDateFnsLocale } from '@/utils/locales';
 import { cn } from '@/utils/shadcn';
+import { directThread } from '@/utils/thread-preview';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { ChevronDown, ExternalLink } from 'lucide-react';
@@ -36,7 +37,6 @@ import {
   CoachDashboardAthleteRowDto,
   ConnectorProvider,
   Feature,
-  MessageThread,
   ReadinessDto,
   ReadinessSignalDto,
 } from '@openathlete/shared';
@@ -175,16 +175,8 @@ function useSendToAthlete(athleteUserId: number | null | undefined) {
         queryKey: messagesKeys.getUserThreads,
         queryFn: MessagesAPI.getUserThreads,
       });
-      const pair = new Set([me.userId, athleteUserId]);
-      const existing = threads.find(
-        (thread: MessageThread) =>
-          thread.participants?.length === 2 &&
-          thread.participants.every((participant) =>
-            pair.has(participant.userId),
-          ),
-      );
       const thread =
-        existing ??
+        directThread(threads, me.userId, athleteUserId) ??
         (await MessagesAPI.createThread({
           participantUserIds: [me.userId, athleteUserId],
         }));
@@ -444,10 +436,10 @@ export function ReadinessDetails({
           href={MONITORING_METHOD_URL}
           target="_blank"
           rel="noreferrer"
-          className="text-foreground inline-flex items-center gap-1 underline underline-offset-2"
+          className="text-foreground underline underline-offset-2"
         >
           {m.monitoring_method_link()}
-          <ExternalLink className="size-3" aria-hidden />
+          <ExternalLink className="ml-1 inline size-3" aria-hidden />
         </a>
       </p>
     </div>

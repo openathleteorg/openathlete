@@ -24,6 +24,16 @@ export function formZone(tsb: number): FormZone {
 }
 
 /**
+ * The acute:chronic ratio (ATL / CTL), rounded to the two decimals people
+ * read. Null without a fitness
+ * to compare to: no CTL, or none above zero.
+ */
+export function acuteChronicRatio(atl: number, ctl: number): number | null {
+  if (!Number.isFinite(atl) || !Number.isFinite(ctl) || ctl <= 0) return null;
+  return Math.round((atl / ctl) * 100) / 100;
+}
+
+/**
  * The scale pain is stored on: 0 (none) to 1 (severe), as the injury agent
  * extracts it. People read it out of 10.
  */

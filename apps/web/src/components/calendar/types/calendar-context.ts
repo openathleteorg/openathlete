@@ -56,6 +56,8 @@ export type CalendarContextType = {
   ) => void;
   /** Load, form and wellness of each day, by date (YYYY-MM-DD) */
   dailyForm: Record<string, CalendarDayForm>;
+  /** The A:C ratio is chosen and the CTL has enough history to divide by */
+  acRatioShown: boolean;
   /** Imports activity files dropped on a day; absent on others' calendars */
   importFiles?: (files: File[]) => void;
   /** Comments on each commented event of the range, by event id */

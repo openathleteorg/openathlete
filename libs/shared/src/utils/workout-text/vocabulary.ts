@@ -222,7 +222,8 @@ export function stepTypeLabel(
   type: TypedStep,
   locale: WorkoutTextLocale,
 ): string {
-  return STEP_TYPE_LABELS[locale][type];
+  // The app speaks languages this vocabulary does not (Japanese): English then
+  return (STEP_TYPE_LABELS[locale] ?? STEP_TYPE_LABELS.en)[type];
 }
 
 /** Words that end a step on the lap button, or leave it open */

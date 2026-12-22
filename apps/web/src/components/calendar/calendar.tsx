@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Loader } from '@/components/ui/loader';
+import { useAcRatioShown } from '@/hooks/use-ac-ratio-shown';
 import { useFeature } from '@/hooks/use-feature';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { type PageAction } from '@/hooks/use-page-actions';
@@ -49,6 +50,7 @@ import {
   ClipboardList,
   ClipboardType,
   Copy,
+  MoreHorizontal,
   Plus,
   Sparkles,
   StickyNote,
@@ -138,6 +140,7 @@ export function Calendar({
   const isMobile = useIsMobile();
   const [planningDate, setPlanningDate] = useState(() => new Date());
   const [planSheetOpen, setPlanSheetOpen] = useState(false);
+  const [allPlanActions, setAllPlanActions] = useState(false);
   const { display, updateDisplay } = useCalendarDisplay();
   // A link can ask for a view without changing the saved one
   const [chosenView, setChosenView] = useState<CalendarView | null>(() => {
@@ -210,6 +213,7 @@ export function Calendar({
   const recordsWellness = DAILY_WELLNESS_SIGNALS.some(
     (type) => latestMetrics?.[type],
   );
+  const acRatioShown = useAcRatioShown(athleteId);
   const { data: dailyFormList } = useDailyFormQuery({
     startDate: loadRange.start,
     endDate: loadRange.end,
@@ -219,7 +223,7 @@ export function Calendar({
     // list of months shows neither
     // Once the metrics say whether to ask for wellness: one request, not two
     enabled:
-      (display.wellness || display.summary.load) &&
+      (display.wellness || display.summary.load || acRatioShown) &&
       (!isMobile || view === 'week') &&
       !latestMetricsPending,
   });
@@ -636,6 +640,7 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      acRatioShown,
       importFiles,
       commentCounts,
     }),
@@ -660,6 +665,7 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      acRatioShown,
       importFiles,
       commentCounts,
     ],
@@ -963,7 +969,13 @@ export function Calendar({
                 }
               >
                 {view === 'week' ? (
-                  <CalendarWeekView isLoading={isLoading} />
+                  <CalendarWeekView
+                    isLoading={isLoading}
+                    onPlanDay={(day) => {
+                      setPlanningDate(day);
+                      setPlanSheetOpen(true);
+                    }}
+                  />
                 ) : view === 'season' ? (
                   <CalendarSeasonView />
                 ) : isMobile ? (
@@ -1129,7 +1141,10 @@ export function Calendar({
             {mobileActions.length > 0 && (
               <DropdownMenu
                 open={planSheetOpen}
-                onOpenChange={setPlanSheetOpen}
+                onOpenChange={(open) => {
+                  setPlanSheetOpen(open);
+                  if (open) setAllPlanActions(false);
+                }}
               >
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -1154,7 +1169,11 @@ export function Calendar({
                       }}
                     />
                   </label>
-                  {mobileActions.map((action) => (
+                  {/* What is planned most, then the rest on request */}
+                  {(allPlanActions
+                    ? mobileActions
+                    : mobileActions.slice(0, 3)
+                  ).map((action) => (
                     <DropdownMenuItem
                       key={action.label}
                       onSelect={action.onClick}
@@ -1163,6 +1182,18 @@ export function Calendar({
                       {action.label}
                     </DropdownMenuItem>
                   ))}
+                  {!allPlanActions && (
+                    <DropdownMenuItem
+                      className="text-muted-foreground"
+                      onSelect={(event) => {
+                        event.preventDefault();
+                        setAllPlanActions(true);
+                      }}
+                    >
+                      <MoreHorizontal className="size-5" />
+                      {m.calendar_plan_more()}
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}

@@ -4,7 +4,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { activityPath } from '@/routes/paths';
-import { hapticSuccess, hapticTap } from '@/utils/haptics';
+import { hapticSelection, hapticSuccess, hapticTap } from '@/utils/haptics';
 import { cn } from '@/utils/shadcn';
 import {
   Check,
@@ -287,7 +287,7 @@ function WorkView({
           exercise={info}
           animate={!paused}
           period={movementPeriod(moment)}
-          className="mx-auto aspect-square max-h-[38vh] w-full md:max-h-[60vh]"
+          className="mx-auto aspect-square max-h-[24vh] w-full md:max-h-[60vh]"
         />
         {info?.mediaUrl && (
           <a
@@ -809,7 +809,10 @@ export function SessionPlayer({
         data-player="finished"
       >
         <div className="text-center">
-          <p className="text-5xl" aria-hidden>
+          <p
+            className="animate-in zoom-in-50 text-6xl duration-500 motion-reduce:animate-none"
+            aria-hidden
+          >
             💪
           </p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight">
@@ -852,7 +855,10 @@ export function SessionPlayer({
                 type="button"
                 role="radio"
                 aria-checked={rpe === value}
-                onClick={() => setRpe(value)}
+                onClick={() => {
+                  hapticSelection();
+                  setRpe(value);
+                }}
                 className={cn(
                   'h-11 rounded-lg border text-sm font-semibold tabular-nums',
                   rpe === value
@@ -923,7 +929,7 @@ export function SessionPlayer({
 
   return (
     <div
-      className="flex min-h-dvh flex-col bg-background pb-[calc(1rem+var(--safe-bottom))] pt-[var(--safe-top)]"
+      className="flex h-dvh flex-col bg-background pb-[calc(1rem+var(--safe-bottom))] pt-[var(--safe-top)]"
       data-player={state.phase}
     >
       <header className="flex items-center gap-2 px-2 py-2 md:px-4">
@@ -993,7 +999,7 @@ export function SessionPlayer({
         )}
       </header>
 
-      <main className="flex flex-1 flex-col items-center justify-center gap-6 px-4 py-2 md:px-10">
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center-safe gap-6 overflow-y-auto px-4 py-2 md:px-10">
         {state.phase === 'paused' && (
           <p
             className="rounded-full bg-muted px-4 py-1.5 text-sm font-semibold"
@@ -1080,7 +1086,7 @@ export function SessionPlayer({
         )}
       </main>
 
-      <footer className="mx-auto flex w-full max-w-xl items-center gap-3 px-4">
+      <footer className="mx-auto flex w-full max-w-xl shrink-0 items-center gap-3 px-4 pt-3">
         <Button
           type="button"
           variant="outline"
@@ -1116,7 +1122,7 @@ export function SessionPlayer({
       </footer>
       <button
         type="button"
-        className="mx-auto mt-2 text-xs text-muted-foreground underline-offset-4 hover:underline"
+        className="mx-auto mt-1 h-10 shrink-0 px-4 text-xs text-muted-foreground underline-offset-4 hover:underline"
         onClick={() => dispatch({ type: 'finish', now: Date.now() })}
       >
         {m.player_finish_now()}

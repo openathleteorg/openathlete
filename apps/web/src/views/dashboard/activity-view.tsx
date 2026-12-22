@@ -1,20 +1,30 @@
 import { useGetMyAthleteQuery } from '@/api/athlete';
 import { useGetEventQuery } from '@/api/event';
+import { CompareActivityDialog } from '@/components/activity-analysis/compare-activity-dialog';
 import { ActivityValidationAlert } from '@/components/activity-validation-alert';
 import { CalendarContext } from '@/components/calendar/contexts/calendar-context';
 import { CalendarContextType } from '@/components/calendar/types/calendar-context';
 import { CreateEventDialog } from '@/components/create-event-dialog';
 import { EventDetails } from '@/components/event-details/event-details';
 import { EventHeading } from '@/components/event-details/event-heading';
+import { useActivityDownloads } from '@/components/event-details/use-activity-downloads';
 import { Button } from '@/components/ui/button';
-import { PageLoader } from '@/components/ui/loader';
+import { ScreenSkeleton } from '@/components/ui/screen-skeleton';
 import { useAppBar } from '@/hooks/use-app-bar';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useSetPageActions } from '@/hooks/use-page-actions';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
-import { getPath } from '@/routes/paths';
+import { activityComparePath, getPath } from '@/routes/paths';
 import { isCapacitor } from '@/utils/capacitor';
-import { ArrowLeft, Link as LinkIcon, Pencil } from 'lucide-react';
+import {
+  ArrowLeft,
+  Download,
+  GitCompareArrows,
+  Link as LinkIcon,
+  Pencil,
+  Share2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -54,8 +64,6 @@ export function ActivityView({ eventId }: P) {
     [event],
   );
   const eventName = event?.name;
-  const appBar = useMemo(() => ({ title: eventName, back: true }), [eventName]);
-  useAppBar(appBar);
 
   const copyLink = async () => {
     try {
@@ -66,12 +74,75 @@ export function ActivityView({ eventId }: P) {
     }
   };
 
-  if (isPending) return <PageLoader />;
-
   const found = !isError && event?.type === EVENT_TYPE.ACTIVITY;
+  const activity =
+    found && event.type === EVENT_TYPE.ACTIVITY ? event : undefined;
+  const [comparing, setComparing] = useState(false);
+  const appBar = useMemo(
+    () => ({
+      title: eventName,
+      back: true,
+      trailing: found && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-11 shrink-0 rounded-full"
+          onClick={() => setEditing(true)}
+          aria-label={m.edit()}
+          data-activity-edit
+        >
+          <Pencil className="size-5" />
+        </Button>
+      ),
+    }),
+    [eventName, found],
+  );
+  useAppBar(appBar);
+  const downloads = useActivityDownloads(isMobile ? activity : undefined);
+  // The array is new at each render, what it offers is not
+  const formats = downloads.map((download) => download.format).join();
+  const actions = useMemo(
+    () =>
+      !isMobile || !found
+        ? undefined
+        : [
+            ...(event?.athleteId
+              ? [
+                  {
+                    label: m.activity_compare(),
+                    icon: GitCompareArrows,
+                    onClick: () => setComparing(true),
+                  },
+                ]
+              : []),
+            ...downloads.map(({ label, native, run }) => ({
+              label,
+              icon: native ? Share2 : Download,
+              onClick: run,
+            })),
+            // A native app's own URL means nothing outside of it
+            ...(isCapacitor()
+              ? []
+              : [
+                  {
+                    label: m.activity_copy_link(),
+                    icon: LinkIcon,
+                    onClick: copyLink,
+                  },
+                ]),
+          ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isMobile, found, eventId, event?.athleteId, formats],
+  );
+  useSetPageActions(actions);
+
+  if (isPending) return <ScreenSkeleton />;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-4" data-activity-page>
+    <div
+      className="mx-auto w-full max-w-6xl space-y-4 p-4 max-md:space-y-3 max-md:pt-1"
+      data-activity-page
+    >
       {event && found && <title>{event.name}</title>}
       <div className="flex items-start gap-2">
         {!isMobile && (
@@ -102,29 +173,33 @@ export function ActivityView({ eventId }: P) {
                 })}
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="icon"
-              className="size-11 shrink-0"
-              onClick={() => setEditing(true)}
-              aria-label={m.edit()}
-              title={m.edit()}
-              data-activity-edit
-            >
-              <Pencil className="size-4" />
-            </Button>
-            {/* A native app's own URL means nothing outside of it */}
-            {!isCapacitor() && (
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-11 shrink-0"
-                onClick={copyLink}
-                aria-label={m.activity_copy_link()}
-                title={m.activity_copy_link()}
-              >
-                <LinkIcon className="size-4" />
-              </Button>
+            {!isMobile && (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-11 shrink-0"
+                  onClick={() => setEditing(true)}
+                  aria-label={m.edit()}
+                  title={m.edit()}
+                  data-activity-edit
+                >
+                  <Pencil className="size-4" />
+                </Button>
+                {/* A native app's own URL means nothing outside of it */}
+                {!isCapacitor() && (
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="size-11 shrink-0"
+                    onClick={copyLink}
+                    aria-label={m.activity_copy_link()}
+                    title={m.activity_copy_link()}
+                  >
+                    <LinkIcon className="size-4" />
+                  </Button>
+                )}
+              </>
             )}
           </>
         )}
@@ -138,6 +213,15 @@ export function ActivityView({ eventId }: P) {
             />
           )}
           <EventDetails eventId={event.eventId} />
+          <CompareActivityDialog
+            event={event}
+            open={comparing}
+            onOpenChange={setComparing}
+            onPick={(otherEventId) => {
+              setComparing(false);
+              navigate(activityComparePath(event.eventId, otherEventId));
+            }}
+          />
           {/* Mounted when opened: the form starts from the activity as it is */}
           {editing && event.type === EVENT_TYPE.ACTIVITY && (
             <CalendarContext.Provider value={editContext}>

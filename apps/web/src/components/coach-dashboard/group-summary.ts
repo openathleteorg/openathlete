@@ -66,3 +66,40 @@ export function summarizeGroup(
       : null,
   };
 }
+
+/** How soon a coach should look at a row; null when nothing calls for it */
+export function watchTone(
+  row: CoachDashboardAthleteRowDto,
+): 'alert' | 'watch' | 'info' | null {
+  const urgent = row.alerts.some(
+    (alert) =>
+      alert.type === 'pain' ||
+      alert.type === 'threshold' ||
+      (alert.type === 'baseline' && alert.level === 'alert'),
+  );
+  if (urgent) return 'alert';
+  if (row.alerts.some((alert) => alert.type === 'baseline')) return 'watch';
+  return row.alerts.length > 0 || row.unreadMessages > 0 ? 'info' : null;
+}
+
+const TONE_ORDER = { alert: 0, watch: 1, info: 2 };
+
+/**
+ * The athletes to look at today, the most urgent first; among equals, the
+ * one waiting for an answer comes before the one who did not train.
+ */
+export function rowsToWatch(
+  rows: CoachDashboardAthleteRowDto[],
+): CoachDashboardAthleteRowDto[] {
+  return rows
+    .flatMap((row) => {
+      const tone = watchTone(row);
+      return tone ? [{ row, rank: TONE_ORDER[tone] }] : [];
+    })
+    .sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        Number(b.row.unreadMessages > 0) - Number(a.row.unreadMessages > 0),
+    )
+    .map(({ row }) => row);
+}

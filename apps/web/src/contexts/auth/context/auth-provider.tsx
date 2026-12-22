@@ -11,6 +11,7 @@ import {
   getItem,
   setItem,
 } from '@/utils/local-storage';
+import { rememberForOffline, restoreOffline } from '@/utils/offline-snapshot';
 import { initializePushNotifications } from '@/utils/push-notifications';
 import { queryClient } from '@/utils/query-client';
 import { saveTimeZone } from '@/utils/time-zone';
@@ -42,7 +43,8 @@ const reducer = (state: AuthStateType, action: ActionsType) => {
     return {
       loading: false,
       offline: true,
-      user: null,
+      // The last account seen on this device, on the apps
+      user: state.user ?? action.payload.user,
     };
   }
   if (action.type === Types.LOGOUT) {
@@ -62,7 +64,9 @@ type Payload = {
   [Types.INITIAL]: {
     user: User | null;
   };
-  [Types.OFFLINE]: undefined;
+  [Types.OFFLINE]: {
+    user: User | null;
+  };
   [Types.LOGOUT]: undefined;
 };
 
@@ -87,7 +91,7 @@ export function AuthProvider({ children }: Props) {
     const signedOutOrOffline = (error: unknown, sessionStored = true) =>
       dispatch(
         (sessionStored ? isTemporaryFailure(error) : isNetworkError(error))
-          ? { type: Types.OFFLINE }
+          ? { type: Types.OFFLINE, payload: { user: restoreOffline() } }
           : { type: Types.INITIAL, payload: { user: null } },
       );
 
@@ -99,6 +103,7 @@ export function AuthProvider({ children }: Props) {
 
         const user = await UserAPI.getMe();
 
+        rememberForOffline(user);
         await alignLanguage(user.language);
         // Not awaited: reminders can wait, the app should not
         void saveTimeZone(user.timeZone);
@@ -128,6 +133,7 @@ export function AuthProvider({ children }: Props) {
         try {
           const user = await UserAPI.getMe();
 
+          rememberForOffline(user);
           await alignLanguage(user.language);
           // Not awaited: reminders can wait, the app should not
           void saveTimeZone(user.timeZone);

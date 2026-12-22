@@ -1,11 +1,14 @@
+import phoneBackground from '@/assets/images/auth/background-phone.webp';
 import authBackground from '@/assets/images/auth/background.webp';
 import whiteLogoSrc from '@/assets/logos/logo_white.svg';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
 import { getApiBaseUrl, isCapacitor } from '@/utils/capacitor';
 import { openServerSelection } from '@/utils/mobile-server';
-import { Link } from 'react-router-dom';
+import { cn } from '@/utils/shadcn';
+import { Link, useLocation } from 'react-router-dom';
 
 interface P {
   children: React.ReactNode;
@@ -16,9 +19,23 @@ export function AuthLayout({ children }: P) {
   // guideline 3.1.1)
   const websiteUrl =
     (!isCapacitor() && import.meta.env.VITE_WEBSITE_URL) || '/';
+  const { pathname } = useLocation();
   return (
     <div className="grid min-h-svh lg:grid-cols-2">
-      <div className="flex flex-col gap-4 p-6 pt-[calc(1.5rem+var(--safe-top))] pb-[calc(1.5rem+var(--safe-bottom))] md:p-10">
+      <div className="relative isolate flex flex-col gap-4 p-6 pt-[calc(1.5rem+var(--safe-top))] pb-[calc(1.5rem+var(--safe-bottom))] md:p-10">
+        <img
+          src={phoneBackground}
+          alt=""
+          loading="lazy"
+          className={cn(
+            'absolute inset-x-0 top-0 -z-10 w-full',
+            // A longer form starts higher: the picture leaves it the room
+            pathname === getPath(['auth', 'createAccount'])
+              ? 'h-[25svh]'
+              : 'h-[38svh]',
+            'object-cover object-[60%_70%] [mask-image:linear-gradient(to_bottom,black_35%,transparent)] lg:hidden dark:brightness-[0.35]',
+          )}
+        />
         <div className="flex items-center justify-between gap-4">
           <div className="flex flex-1 justify-start gap-2">
             <Link
@@ -45,7 +62,7 @@ export function AuthLayout({ children }: P) {
             <LanguageSwitcher />
           </div>
         </div>
-        <div className="flex flex-1 items-center justify-center">
+        <div className="flex flex-1 items-center justify-center max-lg:items-end max-lg:pb-4">
           <div className="w-full max-w-xs space-y-4">
             {isCapacitor() && (
               <p className="truncate text-center text-xs text-muted-foreground">
@@ -59,6 +76,8 @@ export function AuthLayout({ children }: P) {
       <div className="relative hidden bg-muted lg:block">
         <img
           src={authBackground}
+          // Hidden on a phone, which would download it all the same
+          loading="lazy"
           alt={m.ui_image()}
           className="absolute inset-0 h-full w-full object-cover dark:brightness-[0.2] dark:grayscale"
         />

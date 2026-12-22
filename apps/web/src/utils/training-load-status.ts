@@ -24,6 +24,32 @@ export interface CtlSample {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The finite samples in date order, from the first load on */
+function loadHistory(history: CtlSample[]): CtlSample[] {
+  const samples = history
+    .filter(({ ctl }) => Number.isFinite(ctl))
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+  const first = samples.findIndex(({ ctl }) => ctl > 0);
+  return first === -1 ? [] : samples.slice(first);
+}
+
+/**
+ * Whether the CTL has had six weeks, counted in days from the first load, to
+ * build up. Before that it starts from zero, so any ratio against it only
+ * reflects the account's age.
+ */
+export function hasChronicHistory(history: CtlSample[]): boolean {
+  const sinceFirstLoad = loadHistory(history);
+  if (sinceFirstLoad.length === 0) return false;
+  const spanDays =
+    Math.round(
+      (sinceFirstLoad[sinceFirstLoad.length - 1].date.getTime() -
+        sinceFirstLoad[0].date.getTime()) /
+        DAY_MS,
+    ) + 1;
+  return spanDays >= CTL_MIN_HISTORY_DAYS;
+}
+
 /**
  * Reads today's CTL against the athlete's own history. No fixed TRIMP
  * thresholds: a CTL of 60 means something else for each athlete.
@@ -40,21 +66,8 @@ export function getCtlStatus(
 ): CtlStatus | null {
   if (!Number.isFinite(currentCtl)) return null;
 
-  const samples = history
-    .filter(({ ctl }) => Number.isFinite(ctl))
-    .sort((a, b) => a.date.getTime() - b.date.getTime());
-
-  const first = samples.findIndex(({ ctl }) => ctl > 0);
-  if (first === -1) return null;
-
-  const sinceFirstLoad = samples.slice(first);
-  const spanDays =
-    Math.round(
-      (sinceFirstLoad[sinceFirstLoad.length - 1].date.getTime() -
-        sinceFirstLoad[0].date.getTime()) /
-        DAY_MS,
-    ) + 1;
-  if (spanDays < CTL_MIN_HISTORY_DAYS) return null;
+  const sinceFirstLoad = loadHistory(history);
+  if (!hasChronicHistory(sinceFirstLoad)) return null;
 
   const below = sinceFirstLoad.filter(({ ctl }) => ctl < currentCtl).length;
   const equal = sinceFirstLoad.filter(({ ctl }) => ctl === currentCtl).length;

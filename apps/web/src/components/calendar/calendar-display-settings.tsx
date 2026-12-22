@@ -28,6 +28,7 @@ const SUMMARY_FIELDS: { key: SummaryField; label: () => string }[] = [
   { key: 'elevation', label: m.elevation_gain },
   { key: 'load', label: m.calendar_display_load },
   { key: 'form', label: m.calendar_week_form },
+  { key: 'acRatio', label: m.calendar_week_ac_ratio },
 ];
 
 function Field({

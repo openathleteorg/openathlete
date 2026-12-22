@@ -210,3 +210,56 @@ describe('FitParserStrategy running dynamics', () => {
     expect(stream.heartrate).toEqual([140, 141, 142]);
   });
 });
+
+describe('FitParserStrategy laps', () => {
+  it("keeps the watch's own lap distance and timer time", async () => {
+    const encoder = new sdk.Encoder();
+    const start =
+      (Date.parse('2020-01-02T09:00:00Z') - Date.UTC(1989, 11, 31)) / 1000;
+    encoder.onMesg(0, {
+      type: 'activity',
+      manufacturer: 'development',
+      product: 1,
+      timeCreated: start,
+    });
+    for (const second of [0, 6, 13, 20, 27, 34, 41])
+      encoder.onMesg(20, { timestamp: start + second, distance: second * 4 });
+    // A rep, then a recovery the runner paused for 5 s
+    encoder.onMesg(19, {
+      startTime: start,
+      timestamp: start + 24,
+      totalElapsedTime: 24.4,
+      totalTimerTime: 24.4,
+      totalDistance: 99.6,
+    });
+    encoder.onMesg(19, {
+      startTime: start + 24,
+      timestamp: start + 41,
+      totalElapsedTime: 17,
+      totalTimerTime: 12,
+      totalDistance: 60,
+    });
+    encoder.onMesg(18, {
+      startTime: start,
+      timestamp: start + 41,
+      totalElapsedTime: 41,
+      totalTimerTime: 36,
+      sport: 'running',
+    });
+    const { segments } = await new FitParserStrategy().parse(
+      Uint8Array.from(encoder.close()).buffer,
+    );
+    expect(segments).toMatchObject([
+      {
+        startTimeSeconds: 0,
+        endTimeSeconds: 24,
+        totals: { distance: 99.6, movingTime: 24.4 },
+      },
+      {
+        startTimeSeconds: 24,
+        endTimeSeconds: 41,
+        totals: { distance: 60, movingTime: 12 },
+      },
+    ]);
+  });
+});

@@ -96,7 +96,7 @@ export function TextEditor({ steps, env, onChange }: TextEditorProps) {
       <div className="flex overflow-hidden rounded-lg border bg-card focus-within:ring-2 focus-within:ring-ring/30">
         <div
           ref={gutter}
-          className="w-9 shrink-0 select-none overflow-hidden border-r bg-muted/40 py-2 text-right font-mono text-[11px] text-muted-foreground"
+          className="w-9 shrink-0 select-none overflow-hidden border-r bg-muted/40 py-2 text-right font-mono text-2xs text-muted-foreground"
           aria-hidden
         >
           {Array.from({ length: lineCount }, (_, line) => (

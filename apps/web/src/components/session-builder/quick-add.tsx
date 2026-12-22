@@ -101,7 +101,7 @@ export const QuickAdd = forwardRef<HTMLInputElement, QuickAddProps>(
                   key={example}
                   type="button"
                   onClick={() => onAdd(parseLines(example, env).steps)}
-                  className="rounded-full border px-2.5 py-1 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="rounded-full border px-2.5 py-1 font-mono text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                   + {example}
                 </button>
