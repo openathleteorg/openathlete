@@ -6,7 +6,7 @@ import { getPath } from '@/routes/paths';
 import { purchaseChannel } from '@/utils/capacitor';
 import { coachPlansPath } from '@/utils/coach-plans';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -175,6 +175,7 @@ export function DoneStep({
   onConnect: () => void;
 }) {
   const range = useMemo(() => lastWeeksRange(), []);
+  const reduceMotion = useReducedMotion();
   const raceDate = race
     ? new Intl.DateTimeFormat(getLocale(), {
         day: 'numeric',
@@ -197,6 +198,15 @@ export function DoneStep({
 
   return (
     <>
+      <motion.span
+        aria-hidden
+        className="bg-primary text-primary-foreground flex size-16 items-center justify-center rounded-full"
+        initial={reduceMotion ? false : { scale: 0, rotate: -30 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 16 }}
+      >
+        <Check className="size-8" strokeWidth={3} />
+      </motion.span>
       <StepHeader
         title={
           athlete

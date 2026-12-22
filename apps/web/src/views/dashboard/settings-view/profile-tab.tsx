@@ -46,7 +46,7 @@ export function ProfileTab() {
   const { user, logout } = useAuthContext();
   const queryClient = useQueryClient();
   const { data: me } = useGetMeQuery();
-  const { data: athlete } = useGetMyAthleteQuery();
+  const { data: athlete, isPending: isAthletePending } = useGetMyAthleteQuery();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const updateAccountMutation = useUpdateAccountMutation({
     onSuccess: async () => {
@@ -162,8 +162,8 @@ export function ProfileTab() {
           </div>
         </SettingsPanel>
       </FormProvider>
-      {athlete?.athleteId && (
-        <SessionValidationSettingsCard athleteId={athlete.athleteId} />
+      {(isAthletePending || athlete?.athleteId) && (
+        <SessionValidationSettingsCard athleteId={athlete?.athleteId} />
       )}
       <AccentThemeSettings />
       <TrainingProfileSection />

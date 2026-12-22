@@ -9,6 +9,8 @@ import {
   buildZonesByType,
   flattenSteps,
   metricValues,
+  segmentLevels,
+  workoutPowerScale,
 } from '../workout/workout-profile';
 
 type Props = {
@@ -59,22 +61,26 @@ export function WorkoutMiniProfile({
       0,
     );
     const scale = topZone || 5;
+    const powerScale = workoutPowerScale(segments);
     const total = segments.reduce((sum, segment) => sum + segment.duration, 0);
     if (!total) return [];
     let x = 0;
     return segments.map((segment, index) => {
       const width = (segment.duration / total) * WIDTH;
-      const height =
-        HEIGHT *
-        (MIN_RATIO +
-          ((1 - MIN_RATIO) * Math.min(segment.intensity, scale)) / scale);
-      const top = HEIGHT - height;
-      // Warm-ups ramp up, cool-downs ramp down
-      const points = segment.isWarmup
-        ? `${x},${HEIGHT} ${x + width},${top} ${x + width},${HEIGHT}`
+      const levels = segmentLevels(segment, scale, powerScale);
+      const y = (level: number) =>
+        HEIGHT - HEIGHT * (MIN_RATIO + (1 - MIN_RATIO) * level);
+      const start = segment.powerProfile
+        ? y(levels.start)
+        : segment.isWarmup
+          ? HEIGHT
+          : y(levels.start);
+      const end = segment.powerProfile
+        ? y(levels.end)
         : segment.isCooldown
-          ? `${x},${top} ${x + width},${HEIGHT} ${x},${HEIGHT}`
-          : `${x},${top} ${x + width},${top} ${x + width},${HEIGHT} ${x},${HEIGHT}`;
+          ? HEIGHT
+          : y(levels.end);
+      const points = `${x},${start} ${x + width},${end} ${x + width},${HEIGHT} ${x},${HEIGHT}`;
       x += width;
       return { key: index, points, color: segment.color };
     });

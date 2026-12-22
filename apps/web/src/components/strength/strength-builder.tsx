@@ -530,7 +530,7 @@ function GroupCard({
       </div>
       <div className="space-y-1.5">
         <div
-          className="grid items-center gap-1.5 px-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+          className="grid items-center gap-1.5 px-0.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground"
           style={{ gridTemplateColumns: template }}
         >
           <span>{m.strength_exercise()}</span>
@@ -578,7 +578,7 @@ function GroupCard({
                         setMember(position, { ...exercise, sets: [next] })
                       }
                     />
-                    <span className="text-center text-[11px] text-muted-foreground">
+                    <span className="text-center text-2xs text-muted-foreground">
                       {m.strength_end_of_round()}
                     </span>
                   </>

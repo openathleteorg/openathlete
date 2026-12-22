@@ -359,6 +359,9 @@ export function CreateEventDialog({
     ) {
       setValue('goalRpe', generatedEvent.goalRpe ?? null);
     }
+    if (generatedEvent.type === EVENT_TYPE.TRAINING) {
+      setValue('objectives', generatedEvent.objectives ?? []);
+    }
     const generatedSteps =
       generatedEvent.type === EVENT_TYPE.TRAINING &&
       'workout' in generatedEvent &&
@@ -419,6 +422,12 @@ export function CreateEventDialog({
     }
     if (isTraining && trainingEventData && 'goalRpe' in trainingEventData) {
       setValue('goalRpe', trainingEventData.goalRpe ?? null);
+    }
+    if (
+      modifiedEvent.type === EVENT_TYPE.TRAINING &&
+      modifiedEvent.objectives !== undefined
+    ) {
+      setValue('objectives', modifiedEvent.objectives);
     }
     // Always update workout steps for training events, even if empty
     // This ensures that AI modifications (including removal of steps) are reflected
@@ -503,7 +512,7 @@ export function CreateEventDialog({
   );
 
   const actions = (
-    <div className="flex flex-col items-stretch gap-3 max-md:sticky max-md:-bottom-4 max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--safe-bottom))]">
+    <div className="flex flex-col items-stretch gap-3 max-md:sticky max-md:-bottom-(--sheet-end) max-md:z-10 max-md:-mx-4 max-md:border-t max-md:bg-background max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+var(--safe-bottom))]">
       <div className="flex items-center gap-2">
         <Button
           type="submit"

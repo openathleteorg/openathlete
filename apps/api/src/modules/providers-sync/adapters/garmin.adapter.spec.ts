@@ -67,7 +67,7 @@ describe('GarminAdapter.upsertPlannedWorkout', () => {
         steps: [],
       },
     };
-    return { adapter, input };
+    return { adapter, input, prisma };
   }
 
   afterEach(() => jest.restoreAllMocks());
@@ -158,5 +158,42 @@ describe('GarminAdapter.upsertPlannedWorkout', () => {
     await expect(
       adapter.upsertPlannedWorkout({ ...input, previousExternalId: '444' }),
     ).resolves.toEqual({ externalId: '555', scheduleId: '777' });
+  });
+
+  it('targets the zone of the same name when the step’s zone was deleted', async () => {
+    const { adapter, input, prisma } = setup();
+    const workout = await prisma.workout.findUnique();
+    workout.steps[0].targets = [
+      {
+        targetType: 'ZONE',
+        targetValue: 99,
+        zoneReference: { type: 'HEARTRATE', name: 'Threshold' },
+      },
+    ];
+    prisma.workout.findUnique.mockResolvedValue(workout);
+    prisma.trainingZone.findMany.mockResolvedValue([
+      {
+        trainingZoneId: 11,
+        type: 'HEARTRATE',
+        name: 'Threshold',
+        index: 3,
+        values: [{ min: 150, max: 165, sports: [] }],
+      },
+    ]);
+    const post = jest
+      .spyOn(axios, 'post')
+      .mockResolvedValueOnce({ data: { workoutId: 555 } })
+      .mockResolvedValueOnce({ data: 777 });
+
+    await adapter.upsertPlannedWorkout(input);
+
+    const sent = post.mock.calls[0][1] as {
+      segments: { steps: Record<string, unknown>[] }[];
+    };
+    expect(sent.segments[0].steps[0]).toMatchObject({
+      targetType: 'HEART_RATE',
+      targetValueLow: 150,
+      targetValueHigh: 165,
+    });
   });
 });

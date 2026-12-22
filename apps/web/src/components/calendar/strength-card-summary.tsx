@@ -25,7 +25,7 @@ export function StrengthCardSummary({ steps }: { steps: WorkoutStep[] }) {
   if (!count) return null;
   return (
     <span
-      className="flex items-center gap-1 px-1 text-[11px] text-muted-foreground"
+      className="flex items-center gap-1 px-1 text-2xs text-muted-foreground"
       data-strength-card
     >
       <Dumbbell className="size-3" aria-hidden />

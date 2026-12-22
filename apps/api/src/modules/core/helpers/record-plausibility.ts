@@ -108,6 +108,17 @@ export function highestVerticalSpeed(duration: number): number {
   return lookup(HIGHEST_VERTICAL_SPEED, duration) ?? 0;
 }
 
+/** Whether a distance and elapsed time exceed the cycling speed limit. */
+export function isPlausibleCyclingSpeed(
+  distance: number | null | undefined,
+  elapsed: number,
+  sport: string,
+): boolean {
+  if (!CYCLING.has(sport) || distance == null || distance <= 0 || elapsed <= 0)
+    return true;
+  return distance / elapsed <= MAX_CYCLING_SPEED;
+}
+
 /** Whether a human could have set this record */
 export function isPlausibleRecord(
   { type, distance, duration, value }: PlausibleRecord,
@@ -127,9 +138,6 @@ export function isPlausibleRecord(
   if (type === 'SPEED' && RUNNING.has(sport)) {
     return value >= (lookup(FASTEST_RUN, distance) ?? 0);
   }
-  if (type === 'SPEED' && CYCLING.has(sport)) {
-    if (distance == null || distance <= 0 || value <= 0) return true;
-    return distance / value <= MAX_CYCLING_SPEED;
-  }
+  if (type === 'SPEED') return isPlausibleCyclingSpeed(distance, value, sport);
   return true;
 }

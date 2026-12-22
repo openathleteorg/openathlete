@@ -14,7 +14,7 @@ test('a simple click on a day opens the planning menu', async ({ page }) => {
   const box = (await day.boundingBox())!;
 
   await day.click({ position: { x: box.width / 2, y: box.height - 12 } });
-  await page.getByRole('menuitem', { name: 'Plan a training' }).click();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
 
   await expect(page.getByRole('dialog')).toBeVisible();
 });
@@ -73,7 +73,7 @@ test('dragging across days still creates a cycle', async ({ page }) => {
 
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(
-    page.getByRole('menuitem', { name: 'Plan a training' }),
+    page.getByRole('menuitem', { name: 'Plan a session' }),
   ).toHaveCount(0);
 });
 

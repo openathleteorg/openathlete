@@ -81,6 +81,7 @@ export const EVENT_INCLUDES = {
       sport: true,
       provider: true,
       deviceName: true,
+      recordingMetadata: true,
       description: true,
       records: true,
       equipmentId: true,

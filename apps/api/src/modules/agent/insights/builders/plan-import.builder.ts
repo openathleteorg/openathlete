@@ -170,6 +170,7 @@ ${input.text ? `"""\n${input.text}\n"""` : ''}${input.image ? '\nThe plan is in 
               session.goalDuration,
             ),
             sport: session.sport,
+            objectives: session.objectives ?? [],
             goalDuration: session.goalDuration,
             goalDistance: session.goalDistance ?? null,
             athleteId,

@@ -2,7 +2,6 @@ import {
   useGetAthleteSettingsQuery,
   useUpdateAthleteSettingsMutation,
 } from '@/api/athlete';
-import { LoadingScreen } from '@/components/loading-screen';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { m } from '@/paraglide/messages';
@@ -13,14 +12,15 @@ import {
 } from '@/views/dashboard/settings-view/settings-section';
 
 interface P {
-  athleteId: number;
+  /** Undefined until the athlete is known: the card keeps its place */
+  athleteId: number | undefined;
 }
 
 export function SessionValidationSettingsCard({ athleteId }: P) {
-  const { data: settings, isLoading } = useGetAthleteSettingsQuery(athleteId);
-  const updateMutation = useUpdateAthleteSettingsMutation(athleteId);
-
-  if (isLoading) return <LoadingScreen />;
+  const { data: settings, isPending } = useGetAthleteSettingsQuery(
+    athleteId ?? 0,
+  );
+  const updateMutation = useUpdateAthleteSettingsMutation(athleteId ?? 0);
 
   const handleToggleRpe = (checked: boolean) => {
     updateMutation.mutate({ requireRpe: checked });
@@ -48,7 +48,7 @@ export function SessionValidationSettingsCard({ athleteId }: P) {
             id="require-rpe"
             checked={settings?.requireRpe ?? false}
             onCheckedChange={handleToggleRpe}
-            disabled={updateMutation.isPending}
+            disabled={isPending || updateMutation.isPending}
           />
         </SettingsRow>
         <SettingsRow
@@ -59,7 +59,7 @@ export function SessionValidationSettingsCard({ athleteId }: P) {
             id="require-comment"
             checked={settings?.requireComment ?? false}
             onCheckedChange={handleToggleComment}
-            disabled={updateMutation.isPending}
+            disabled={isPending || updateMutation.isPending}
           />
         </SettingsRow>
         <SettingsRow
@@ -74,7 +74,7 @@ export function SessionValidationSettingsCard({ athleteId }: P) {
             id="require-feedback-questions"
             checked={settings?.requireFeedbackQuestions ?? true}
             onCheckedChange={handleToggleFeedbackQuestions}
-            disabled={updateMutation.isPending}
+            disabled={isPending || updateMutation.isPending}
           />
         </SettingsRow>
       </SettingsPanel>

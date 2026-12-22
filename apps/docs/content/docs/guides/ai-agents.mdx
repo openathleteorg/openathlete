@@ -62,7 +62,7 @@ With **read** access:
 
 | Tool | What it gives |
 | --- | --- |
-| `get_athlete_context` | Today's date and time zone, metrics, zones, fitness and form, the last 4 weeks of training, coming races, periods and injuries. Agents call it first |
+| `get_athlete_context` | Today's date and time zone, metrics, zones, fitness and form, the last 4 weeks of training, coming races, periods and injuries. Agents call it first. `includeResolved` adds the closed injuries, for the history of a pain score |
 | `get_calendar` | Planned sessions (done, missed or to do), races, notes, activities and periods between two dates |
 | `get_session`, `get_activity` | A session's structured workout; an activity's laps and your answers to the post-activity questions |
 | `get_activity_streams` | An activity's heart rate, altitude, pace or speed, cadence, power and distance, averaged over an interval (30 s by default, down to 1 s), for the whole activity or a window of it, at most 2,000 points. Timer pauses come back empty. On your own activities, the route as well when asked for (`position`); not offered in ChatGPT |
@@ -85,6 +85,7 @@ With **write** access as well:
 | `move_sessions`, `copy_sessions`, `repeat_session` | Moves or copies sessions by days, repeats one every few weeks |
 | `delete_sessions` | Deletes planned sessions only |
 | `create_period`, `update_period`, `delete_period` | Training blocks, and periods without training (travel, illness, injury) |
+| `log_injury`, `update_injury`, `delete_injury` | The athlete injury log: what hurts, the pain out of 10, and how it is going. `update_injury` moves the status to `RESOLVED`. Separate from a period: the period blocks training in the calendar, the log records the injury itself, and neither deletes the other - `delete_injury` leaves the period in place |
 | `log_metrics` | Records measurements. To rebuild zones after a test, follow with `apply_zone_model` |
 | `apply_zone_model` | Rebuilds one sport’s heart rate, power or pace zones from the latest logged measurement or a value you give for that sport. Choose a model such as Coggan for seven cycling power zones |
 | `set_training_zones` | Replaces your zones of one type for some sports, e.g. 7 power zones for cycling, leaving the other sports' zones as they are. Planned sessions keep their zone by rank; a change that would remove a zone they target asks first |

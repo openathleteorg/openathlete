@@ -23,6 +23,18 @@ const FOSTER_1998 = {
   label: 'Foster 1998',
   url: 'https://doi.org/10.1097/00005768-199807000-00023',
 };
+const GABBETT_2016 = {
+  label: 'Gabbett 2016',
+  url: 'https://doi.org/10.1136/bjsports-2015-095788',
+};
+const IMPELLIZZERI_2020 = {
+  label: 'Impellizzeri et al. 2020',
+  url: 'https://doi.org/10.1123/ijspp.2019-0864',
+};
+const LOLLI_2019 = {
+  label: 'Lolli et al. 2019',
+  url: 'https://doi.org/10.1136/bjsports-2017-098110',
+};
 const IMBACH = {
   label: 'Imbach et al. 2022',
   url: 'https://doi.org/10.1038/s41598-022-05392-8',
@@ -67,6 +79,13 @@ export const METRIC_REGISTRY = {
     verdict: 'estimate',
     formula: 'TSB = CTL - ATL',
     sources: [CLARKE_SKIBA, IMBACH],
+  },
+  // Contested in the literature: shown as an estimate, with the critiques
+  // among the sources
+  acRatio: {
+    verdict: 'estimate',
+    formula: 'A:C = ATL / CTL',
+    sources: [GABBETT_2016, IMPELLIZZERI_2020, LOLLI_2019],
   },
   intensityDistribution: {
     verdict: 'validated',

@@ -32,6 +32,7 @@ export function buildFitActivityDetails(parsed: ActivityParseResult) {
         stream,
         lap.startTimeSeconds,
         lap.endTimeSeconds,
+        lap.totals,
       );
       return {
         segmentType: ActivitySegmentType.LAP,

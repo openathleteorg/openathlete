@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { MetricType } from '@openathlete/database';
 
 export type PersonalHealthDataset =
-  'sleep' | 'heartRate' | 'hrv' | 'bodyBattery' | 'daily' | 'maxmet';
+  'sleep' | 'heartRate' | 'hrv' | 'bodyBattery' | 'daily' | 'maxmet' | 'weight';
 export interface PersonalHealthMetric {
   type: MetricType;
   value: number;
@@ -130,6 +130,27 @@ const maxmet = z.array(
       .object({ calendarDate: day, vo2MaxValue: measurement })
       .nullable()
       .optional(),
+  }),
+);
+
+// Garmin's weight service returns a flat array of weigh-in entries, newest
+// first, each stamped with an epoch-millisecond timestamp (`timestampGMT`, with
+// a `date` mirror). Weight is reported in grams. Only weight and BMI are
+// mapped — the body-composition percentages come back null in every real
+// response we have (no compatible scale), and nothing unproven ships; they are
+// two lines to re-add once a real capture exists. Muscle and bone mass are
+// intentionally NOT mapped from the Personal API either: the flat entries lack
+// the explicit gram-suffixed fields the official Garmin connector relies on,
+// and their units are unverifiable without a compatible scale.
+const weight = z.array(
+  z.object({
+    calendarDate: day,
+    weight: measurement,
+    bmi: measurement,
+    bodyFat: measurement,
+    bodyWater: measurement,
+    timestampGMT: z.number().nullable().optional(),
+    date: z.number().nullable().optional(),
   }),
 );
 
@@ -311,6 +332,35 @@ export function mapPersonalHealth(
       dto.pulseOx.minValue <= 100
     )
       add(MetricType.PULSE_OX_MIN, dto.pulseOx.minValue, 1, 0);
+  }
+  if (dataset === 'weight') {
+    const parsed = weight.safeParse(payload);
+    if (!parsed.success) return invalid();
+    // Garmin can return several weigh-ins for one day and does NOT guarantee
+    // array order (entries arrive newest-first). The official mapper keeps the
+    // most recent, so select the entry with the greatest per-entry timestamp
+    // (`timestampGMT`, falling back to `date`, then array order) rather than the
+    // last array position.
+    let latest: (typeof parsed.data)[number] | null = null;
+    let latestTs = -Infinity;
+    for (const item of parsed.data) {
+      // Defensive leniency for a start=end range query: skip entries stamped on
+      // another day (timezone/boundary artifacts) instead of failing the whole
+      // day. If every entry is foreign the day maps to no metrics ('missing'),
+      // which the service treats as a soft gap rather than a hard invalidation.
+      if (!sameDay(item.calendarDate)) continue;
+      const ts = item.timestampGMT ?? item.date ?? 0;
+      if (ts > latestTs) {
+        latest = item;
+        latestTs = ts;
+      }
+    }
+    if (latest) {
+      if (latest.weight != null && latest.weight > 0)
+        push(MetricType.WEIGHT, Math.round((latest.weight / 1000) * 100) / 100);
+      if (latest.bmi != null && latest.bmi > 0)
+        push(MetricType.BMI, latest.bmi);
+    }
   }
   return { metrics, invalid: false };
 }

@@ -23,7 +23,12 @@ The same build ships to the Docker image (self-hosted, and hosted with its servi
   - A screen sets its top bar with `useAppBar` (title, trailing buttons, `fullHeight`, `hideTabBar`).
   - `Dialog` opens as a bottom sheet, or full screen with `mobileFullscreen`; menus, selects and popovers become sheets in `theme/index.css`. Don't rebuild this per component.
   - Pad fixed elements with `--safe-top`, `--safe-bottom` and `--tab-bar-space`, never `env()` directly.
-  - Check new pages at 390px: no horizontal scroll, touch targets of 44px.
+  - Check new pages at 390px: no horizontal scroll, touch targets of 44px, no text under 12px (the tab bar's labels aside), nothing that jumps while loading. `e2e/tests/mobile/screens.spec.ts` checks every screen: add new routes to it.
+  - Sizes of buttons, fields and cards on a phone are variables (`--control-h`, `--card-space`…), so a screen can still override them: never `max-md:h-*` in `components/ui`. A smaller control gets its 44px from an `after:absolute after:-inset-y-*` area.
+  - One look per role: `Tabs` for the parts of a screen, the pills of `AppSectionTabs` for the sections of a tab, `ChoiceChip` for answers. Don't add another.
+  - The main action sits at the bottom, sticky (`--sheet-end` in a sheet, `--keyboard` above the keyboard); secondary ones go to the top bar with `useSetPageActions`, or in a `DropdownMenu`.
+  - While loading, show `ScreenSkeleton` or a skeleton of the final size, never a spinner in place of a page.
+  - Movement goes through `--motion-*` and `ease-app`, or framer-motion with `useReducedMotion`; `utils/haptics.ts` for a selection, a confirmation, an error.
 - **Settings pages**: build them from `settings-section.tsx` (`SettingsSection`, `SettingsPanel`, `SettingsRow`), the look of the Me tab, on every screen size. A section is never a `Card`, and a panel never holds another framed surface.
 - **Native apps**: guard native-only code with `isCapacitor()` from `@/utils/capacitor`. The Capacitor projects (`android/`, `ios/`) are built and published by fastlane (`fastlane/Fastfile`, `docs/mobile-releases.md`); never set a version in them, the release tag does. Build-time `VITE_*` values for the apps come from GitHub variables, since a native bundle cannot read them at runtime.
 - **Supporter perks**: gate features with `useFeature(Feature.X)`, `<FeatureGate>`, `<LockedOption>` and `<EarlyAccessChip>` (see `FEATURES` in the root `CLAUDE.md`); never read the device clock or the plan to decide. The paywall opens on a click only.

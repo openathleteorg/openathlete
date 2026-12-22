@@ -9,6 +9,10 @@ import {
   zoneValueForSport,
 } from '@openathlete/shared';
 
+import { workoutPowerProfile, zwoCyclingSports } from './workout-power-profile';
+
+export { zwoCyclingSports } from './workout-power-profile';
+
 // Adapted from PR #106's zwift-workout.ts, commit b8c71e2557dec8958b81661140004438138d680e.
 // Keep the file conversion independent of the native Zwift upload transport.
 export class WorkoutZwoError extends Error {
@@ -36,7 +40,6 @@ type ExportStep = Pick<
 export type ZwoCue = { offsetSeconds: number; message: string };
 export interface ZwoOptions {
   ftp?: number;
-  ramps?: boolean;
   zones?: ZwoZone[];
   /** Offsets are relative to the step; repeated steps repeat their cues. */
   cues?: Record<number, ZwoCue[]>;
@@ -123,13 +126,6 @@ function groupedSteps(input: ExportStep[]): ExportStep[] {
   }
   return output;
 }
-
-export const zwoCyclingSports = new Set([
-  'CYCLING',
-  'VIRTUAL_RIDE',
-  'GRAVEL_RIDE',
-  'MOUNTAIN_BIKE_RIDE',
-]);
 
 export const canExportWorkoutZwo = (event: Event) =>
   event.type === 'TRAINING' &&
@@ -404,13 +400,13 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
           low = raw[0] / divisor,
           high = raw[1] / divisor;
         if (high > 5) return unsupported();
-        const ramp =
-          options.ramps !== false &&
-          !step.targets.some((target) => target.targetType === 'ZONE') &&
-          low !== high &&
-          ['WARMUP', 'COOLDOWN'].includes(step.stepType);
-        const start = step.stepType === 'COOLDOWN' ? high : low,
-          end = step.stepType === 'COOLDOWN' ? low : high;
+        const { start, end } = workoutPowerProfile(
+          step.stepType,
+          low,
+          high,
+          step.targets.some((target) => target.targetType === 'ZONE'),
+        );
+        const ramp = start !== end;
         if (low !== high) {
           hasRanges = true;
           annotations.push(
@@ -426,7 +422,7 @@ export function workoutZwo(event: Event, options: ZwoOptions = {}) {
           attributes.PowerHigh = powerFraction(end);
         } else {
           tag = 'SteadyState';
-          attributes.Power = powerFraction((low + high) / 2);
+          attributes.Power = powerFraction(start);
         }
       } else hasFreeRide = true;
       if (cadence[0]) {

@@ -35,7 +35,9 @@ export function readGarmin(files: Iterable<UploadedFile>): MigrationBundle {
   let garminExport = false;
 
   for (const file of files) {
-    if (/(^|\/)DI_CONNECT\//.test(file.path)) garminExport = true;
+    // The export, or one of its folders sent alone (DI-Connect-Wellness...)
+    if (/(^|\/)(DI_CONNECT|DI-Connect-[^/]+)\//.test(file.path))
+      garminExport = true;
     const format = activityFormatOf(file.path);
     if (format === 'FIT') {
       const type = fitFileType(file.bytes);

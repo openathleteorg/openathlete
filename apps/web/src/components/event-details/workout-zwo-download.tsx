@@ -30,7 +30,6 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
   const [open, setOpen] = useState(false);
   const limitMessageId = useId();
   const tooLarge = exceedsWorkoutZwoLimits(event);
-  const [ramps, setRamps] = useState(true);
   const [exporting, setExporting] = useState(false);
   const native = isCapacitor();
   const Icon = native ? Share2 : Download;
@@ -52,13 +51,13 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
   const preview = useMemo(() => {
     if (!eligible) return {};
     try {
-      return { result: workoutZwo(event, { ftp, ramps, zones }) };
+      return { result: workoutZwo(event, { ftp, zones }) };
     } catch (error) {
       return {
         error: error instanceof WorkoutZwoError ? error.reason : 'unsupported',
       };
     }
-  }, [event, eligible, ftp, ramps, zones]);
+  }, [event, eligible, ftp, zones]);
   if (!eligible) return null;
 
   const exportWorkout = async () => {
@@ -111,14 +110,6 @@ export function WorkoutZwoDownload({ event }: { event: Event }) {
             <DialogTitle>{m.workout_zwo_title()}</DialogTitle>
             <DialogDescription>{m.workout_zwo_ftp_notice()}</DialogDescription>
           </DialogHeader>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={ramps}
-              onChange={(e) => setRamps(e.target.checked)}
-            />
-            {m.workout_zwo_ramps()}
-          </label>
           <p className="text-sm text-muted-foreground">
             {m.workout_zwo_ranges()}
           </p>

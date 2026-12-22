@@ -52,7 +52,7 @@ export function InviteCard() {
             <Button
               variant="ghost"
               size="icon"
-              className="-mt-1 -mr-1 size-9 shrink-0"
+              className="-mt-2 -mr-2 size-11 shrink-0"
               aria-label={m.invite_card_dismiss()}
               onClick={dismiss}
             >

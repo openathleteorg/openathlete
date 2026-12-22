@@ -12,7 +12,7 @@ async function planTraining(page: Page) {
   const day = page.locator('[data-calendar-day]').nth(9);
   await day.hover();
   await day.locator('[data-calendar-day-plan]').click();
-  await page.getByRole('menuitem', { name: 'Plan a training' }).click();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).click();
   return page.getByRole('dialog');
 }
 
@@ -433,7 +433,7 @@ test('a runner with pace zones builds in paces', async ({ page, request }) => {
 
   await form.locator('[data-builder-mode="text"]').click();
   const text = form.getByLabel('Session as text');
-  await expect(text).toHaveValue(/^- 5m Z4 Pace 4:20-4:30\/km$/);
+  await expect(text).toHaveValue(/^- 5m 4:20-4:30\/km$/);
   await form.locator('[data-builder-mode="blocks"]').click();
 
   // The next session opens on pace zones again

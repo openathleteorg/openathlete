@@ -1,5 +1,6 @@
 import type { AgentSpec } from 'src/modules/ai';
 
+import { TRAINING_OBJECTIVES_INSTRUCTIONS } from './training-objectives.prompt';
 import { WORKOUT_DURATIONS_INSTRUCTIONS } from './workout-durations.prompt';
 
 export const eventModificationAgent: AgentSpec = {
@@ -81,6 +82,10 @@ REPEAT BLOCKS:
 
 ${WORKOUT_DURATIONS_INSTRUCTIONS}
 - When modifying: keep the current goalDuration unless the request changes the session's length or states a new total
+
+${TRAINING_OBJECTIVES_INSTRUCTIONS}
+- Preserve the existing objectives unless the requested change affects the training purpose.
+- Omit objectives to keep the existing selection, and return [] only when clearing it is intended.
 
 WORKOUT TARGETS:
 - Each workout step can have targets to specify intensity/pace/power/heartrate/etc.

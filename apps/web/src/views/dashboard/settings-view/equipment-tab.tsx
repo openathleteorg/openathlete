@@ -15,6 +15,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
@@ -23,6 +29,7 @@ import {
   ArchiveRestore,
   Bike,
   Footprints,
+  MoreHorizontal,
   Pencil,
   Trash,
 } from 'lucide-react';
@@ -105,6 +112,25 @@ export function EquipmentTab() {
     const isShoe = item.type === EQUIPMENT_TYPE.SHOE;
     const Icon = isShoe ? Footprints : Bike;
     const isRetired = Boolean(item.retiredAt);
+    // Side by side on desktop, in a menu on a phone
+    const actions = [
+      {
+        label: m.edit_equipment(),
+        icon: Pencil,
+        onSelect: () => handleEdit(item),
+      },
+      {
+        label: isRetired ? m.restore_equipment() : m.retire_equipment(),
+        icon: isRetired ? ArchiveRestore : Archive,
+        disabled: updateEquipment.isPending,
+        onSelect: () => setRetired(item, !isRetired),
+      },
+      {
+        label: m.delete_equipment(),
+        icon: Trash,
+        onSelect: () => handleDeleteClick(item.equipmentId),
+      },
+    ];
     return (
       <SettingsRow
         key={item.equipmentId}
@@ -123,49 +149,45 @@ export function EquipmentTab() {
           `${units.distanceValue(item.totalDistance).toFixed(1)} ${units.distanceLabel}`,
         ].join(' · ')}
       >
-        <Button
-          variant="ghost"
-          size="icon"
-          className="max-md:w-11"
-          aria-label={`${m.edit_equipment()} ${item.name}`}
-          onClick={() => handleEdit(item)}
-        >
-          <Pencil className="size-4" />
-        </Button>
-        {isRetired ? (
+        {actions.map(({ label, icon: ActionIcon, onSelect, disabled }) => (
           <Button
+            key={label}
             variant="ghost"
             size="icon"
-            className="max-md:w-11"
-            aria-label={`${m.restore_equipment()} ${item.name}`}
-            title={m.restore_equipment()}
-            disabled={updateEquipment.isPending}
-            onClick={() => setRetired(item, false)}
+            className="max-md:hidden"
+            aria-label={`${label} ${item.name}`}
+            title={label}
+            disabled={disabled}
+            onClick={onSelect}
           >
-            <ArchiveRestore className="size-4" />
+            <ActionIcon className="size-4" />
           </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="max-md:w-11"
-            aria-label={`${m.retire_equipment()} ${item.name}`}
-            title={m.retire_equipment()}
-            disabled={updateEquipment.isPending}
-            onClick={() => setRetired(item, true)}
-          >
-            <Archive className="size-4" />
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="max-md:w-11"
-          aria-label={`${m.delete_equipment()} ${item.name}`}
-          onClick={() => handleDeleteClick(item.equipmentId)}
-        >
-          <Trash className="size-4" />
-        </Button>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-mr-2 md:hidden"
+              aria-label={`${m.actions()} ${item.name}`}
+            >
+              <MoreHorizontal className="size-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {actions.map(({ label, icon: ActionIcon, onSelect, disabled }) => (
+              <DropdownMenuItem
+                key={label}
+                className="min-h-11"
+                disabled={disabled}
+                onSelect={onSelect}
+              >
+                <ActionIcon />
+                {label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </SettingsRow>
     );
   };

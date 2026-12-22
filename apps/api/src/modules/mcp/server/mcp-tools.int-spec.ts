@@ -255,6 +255,9 @@ describe('MCP tools (PostgreSQL)', () => {
           'create_period',
           'update_period',
           'delete_period',
+          'log_injury',
+          'update_injury',
+          'delete_injury',
           'log_metrics',
           'update_training_zone',
           'set_training_zones',
@@ -2335,6 +2338,10 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(tools.map((tool) => tool.name)).not.toContain(
         'get_custom_metrics',
       );
+      // The injury log: the tools write a body part and a pain score
+      expect(tools.map((tool) => tool.name)).not.toContain('log_injury');
+      expect(tools.map((tool) => tool.name)).not.toContain('update_injury');
+      expect(tools.map((tool) => tool.name)).not.toContain('delete_injury');
       for (const tool of tools) {
         expect([tool.name, JSON.stringify(tool)]).not.toEqual([
           tool.name,
@@ -2346,6 +2353,13 @@ describe('MCP tools (PostgreSQL)', () => {
       expect(JSON.stringify(prompts)).not.toMatch(HEALTH_WORDS);
       expect(client.getInstructions()).not.toMatch(HEALTH_WORDS);
 
+      // No includeResolved either: the profile carries no injury to resolve
+      const contextTool = tools.find(
+        (tool) => tool.name === 'get_athlete_context',
+      );
+      expect(JSON.stringify(contextTool?.inputSchema)).not.toContain(
+        'includeResolved',
+      );
       const context = data<{
         injuries?: unknown;
         metrics: { type: string }[];
@@ -2437,6 +2451,116 @@ describe('MCP tools (PostgreSQL)', () => {
         }),
       ]);
     });
+  });
+
+  it('records an injury by hand, closes it and deletes a wrong one', async () => {
+    const { call } = await connect(athlete);
+
+    const logged = data<{
+      injuryId: number;
+      location: string;
+      painScore: number;
+      status: string;
+      reportedOn: string;
+      context: string;
+    }>(await call('log_injury', { location: 'Achilles left', pain: 4 }));
+
+    expect(logged).toMatchObject({
+      location: 'Achilles left',
+      painScore: 4,
+      status: 'STABLE',
+      context: '',
+      // The athlete's local day, as the other tools read dates
+      reportedOn: toZonedDateKey(new Date(), 'Europe/Paris'),
+    });
+    expect(logged.injuryId).toEqual(expect.any(Number));
+    // Pain out of 10 is stored on the 0-1 scale the extracted rows use
+    const stored = await prisma.athleteInjury.findUniqueOrThrow({
+      where: { athleteInjuryId: logged.injuryId },
+    });
+    expect(stored.painScore).toBe(0.4);
+    expect(stored.sourceActivityId).toBeNull();
+
+    // A second report is its own row: the log holds snapshots
+    const again = data<{ injuryId: number; painScore: number }>(
+      await call('log_injury', { location: 'Achilles left', pain: 6 }),
+    );
+    expect(again.injuryId).not.toBe(logged.injuryId);
+    // The fixture already holds one injury, extracted from an activity: the
+    // two new rows are the manual ones, without a source activity
+    expect(
+      await prisma.athleteInjury.count({
+        where: { athleteId: DELETED_ATHLETE_ID, sourceActivityId: null },
+      }),
+    ).toBe(2);
+
+    // The context read carries the id the write tools take
+    const context = data<{
+      injuries: { injuryId: number; painScore: number }[];
+    }>(await call('get_athlete_context'));
+    expect(context.injuries.map((injury) => injury.injuryId)).toContain(
+      logged.injuryId,
+    );
+
+    // Closing it takes it out of the context, unless the history is asked for
+    const closed = data<{ status: string; painScore: number }>(
+      await call('update_injury', {
+        injuryId: logged.injuryId,
+        status: 'RESOLVED',
+      }),
+    );
+    expect(closed).toMatchObject({ status: 'RESOLVED', painScore: 4 });
+
+    const open = data<{ injuries: { injuryId: number }[] }>(
+      await call('get_athlete_context'),
+    );
+    expect(open.injuries.map((injury) => injury.injuryId)).not.toContain(
+      logged.injuryId,
+    );
+    const history = data<{ injuries: { injuryId: number; status: string }[] }>(
+      await call('get_athlete_context', { includeResolved: true }),
+    );
+    expect(history.injuries).toContainEqual(
+      expect.objectContaining({
+        injuryId: logged.injuryId,
+        status: 'RESOLVED',
+      }),
+    );
+
+    data(await call('delete_injury', { injuryId: again.injuryId }));
+    expect(
+      await prisma.athleteInjury.findUnique({
+        where: { athleteInjuryId: again.injuryId },
+      }),
+    ).toBeNull();
+    expect(
+      errorOf(await call('delete_injury', { injuryId: again.injuryId })),
+    ).toMatch(/not found/);
+  });
+
+  it('refuses an injury of an athlete the user does not reach', async () => {
+    const other = await prisma.athleteInjury.create({
+      data: {
+        athleteId: STRANGER_ATHLETE_ID,
+        location: 'Knee',
+        painScore: 0.3,
+        context: '',
+        status: 'STABLE',
+      },
+    });
+    const { call } = await connect(athlete);
+    expect(
+      errorOf(await call('delete_injury', { injuryId: other.athleteInjuryId })),
+    ).toMatch(/not found/);
+    expect(
+      errorOf(
+        await call('log_injury', {
+          athleteId: STRANGER_ATHLETE_ID,
+          location: 'Knee',
+          pain: 3,
+        }),
+      ),
+    ).toMatch(/No access/);
   });
 
   it('lets a coach see their athletes, keep notes and write to them', async () => {
