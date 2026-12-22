@@ -17,9 +17,31 @@
   );
   --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  /* Sizes the base components share. A variable, not a max-md: variant: a
+     class given by a screen then still replaces them */
+  --control-h: 2.25rem;
+  --control-h-sm: 2rem;
+  --control-h-lg: 2.5rem;
+  --control-radius: 0.375rem;
+  --card-space: 1.5rem;
+  --card-radius: 0.75rem;
+  --motion-fast: 150ms;
+  --motion-base: 260ms;
+  --motion-slow: 420ms;
   --top-bar-height: 3.25rem;
   --tab-bar-height: 3.5rem;
   --tab-bar-space: calc(var(--tab-bar-height) + var(--safe-bottom));
+}
+
+@media (max-width: 767px) {
+  :root {
+    --control-h: 2.75rem;
+    --control-h-sm: 2.5rem;
+    --control-h-lg: 3rem;
+    --control-radius: 0.75rem;
+    --card-space: 1rem;
+    --card-radius: 1rem;
+  }
 }
 
 :root {
@@ -377,6 +399,13 @@
   --radius-card: var(--oa-radius-card);
 }
 
+@theme {
+  /* The smallest text of the app: 11px on a desktop, 12px on a phone */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --ease-app: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -652,6 +681,9 @@
 
 /* Phone conventions, for the app shell in a browser and in the native apps */
 @media (max-width: 767px) {
+  :root {
+    --text-2xs: 0.75rem;
+  }
   html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
@@ -709,6 +741,20 @@
     padding: 0.75rem 0.75rem calc(0.75rem + var(--safe-bottom)) !important;
     box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45);
   }
+  [data-slot='dropdown-menu-content']::before,
+  [data-slot='dropdown-menu-sub-content']::before,
+  [data-slot='context-menu-content']::before,
+  [data-slot='context-menu-sub-content']::before,
+  [data-slot='select-content']::before,
+  [data-slot='popover-content']::before {
+    content: '';
+    display: block;
+    width: 2.25rem;
+    height: 0.25rem;
+    margin: -0.25rem auto 0.5rem;
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+  }
   [data-slot='dropdown-menu-content'][data-state='open'],
   [data-slot='dropdown-menu-sub-content'][data-state='open'],
   [data-slot='context-menu-content'][data-state='open'],
@@ -758,6 +804,37 @@
   [data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content']) {
     display: none;
   }
+}
+
+/* A screen already left, shown again for the time of a transition */
+.app-left-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--background);
+}
+.app-left-screen > * {
+  flex-shrink: 0;
+}
+.app-left-screen[data-left-screen='above'] {
+  box-shadow: -12px 0 32px rgb(0 0 0 / 0.14);
+}
+/* Below, it shows through the shell, whose live screen has its own ground */
+.app-left-screen[data-left-screen='below'] {
+  z-index: 0;
+}
+body:has(> .app-left-screen[data-left-screen='below']) [data-app-shell] {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+.app-screen-moving {
+  background: var(--background);
+  box-shadow: -12px 0 32px rgb(0 0 0 / 0.14);
 }
 
 @keyframes oa-sheet-in {

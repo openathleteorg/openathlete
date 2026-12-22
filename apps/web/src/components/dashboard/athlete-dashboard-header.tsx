@@ -232,7 +232,7 @@ export function AthleteDashboardHeader({
                           />
                           <span className="truncate">{competition.name}</span>
                         </p>
-                        <p className="text-[10px] text-blue-700 dark:text-blue-300">
+                        <p className="text-2xs text-blue-700 dark:text-blue-300">
                           {getDaysUntil(competition.startDate)} •{' '}
                           {new Date(competition.startDate).toLocaleDateString(
                             getDateLocale(getLocale()),

@@ -1,4 +1,5 @@
 import { useDeleteEventTemplateMutation } from '@/api/event-template';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
@@ -10,6 +11,7 @@ import {
   Edit,
   FileText,
   GripVertical,
+  MoreHorizontal,
   Share2,
   StickyNote,
   Trash,
@@ -18,12 +20,24 @@ import {
 import { useState } from 'react';
 
 import { EventTemplate } from '@openathlete/shared';
-import { EVENT_TYPE, formatDuration } from '@openathlete/shared';
+import {
+  EVENT_TYPE,
+  type WorkoutStepDto,
+  formatDuration,
+  normalizeWorkoutForCreate,
+} from '@openathlete/shared';
 
+import { WorkoutMiniProfile } from '../calendar/workout-mini-profile';
 import { ConfirmAction } from '../confirm-action';
 import { SportIcon } from '../sport-icon/sport-icon';
 import { TrainingObjectives } from '../training-objectives';
 import { Button } from '../ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
 import { DraggableType, getTemplateId } from './dnd-types';
 
 type Props = {
@@ -51,6 +65,7 @@ export function DraggableTemplate({
   showUseButton = true,
 }: Props) {
   const units = useUnits();
+  const isMobile = useIsMobile();
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const deleteTemplateMutation = useDeleteEventTemplateMutation();
 
@@ -80,6 +95,129 @@ export function DraggableTemplate({
   if (!template.event) return null;
 
   const isCompact = !showUseButton;
+  const confirmDelete = (
+    <ConfirmAction
+      open={deleteDialogOpen}
+      onClose={() => setDeleteDialogOpen(false)}
+      onConfirm={() => {
+        deleteTemplateMutation.mutate(template.eventTemplateId);
+        setDeleteDialogOpen(false);
+      }}
+      title={m.delete_template()}
+      message={m.confirm_delete_template()}
+      isLoading={deleteTemplateMutation.isPending}
+    />
+  );
+
+  // On a phone the row is the action, with the shape of the session; what
+  // manages the template waits in a menu
+  if (isMobile && !isCompact) {
+    const { event } = template;
+    const training = event.type === EVENT_TYPE.TRAINING ? event : undefined;
+    const steps = training?.workout
+      ? normalizeWorkoutForCreate({
+          steps: training.workout.steps as unknown as Partial<WorkoutStepDto>[],
+        }).steps
+      : [];
+    const facts = [
+      training?.goalDuration && formatDuration(training.goalDuration),
+      training?.goalDistance &&
+        `${units.formatDist(training.goalDistance)} ${units.distanceLabel}`,
+    ].filter(Boolean);
+    const actions = [
+      onPlanForAthletes && {
+        label: m.plan_for_athletes_template_action(),
+        icon: Users,
+        onSelect: onPlanForAthletes,
+      },
+      onShareToClub && {
+        label: m.club_library_share(),
+        icon: Share2,
+        onSelect: onShareToClub,
+      },
+      !readOnly && { label: m.edit_template(), icon: Edit, onSelect: onEdit },
+      !readOnly && {
+        label: m.delete_template(),
+        icon: Trash,
+        onSelect: () => setDeleteDialogOpen(true),
+      },
+    ].filter((action) => !!action);
+    return (
+      <div
+        ref={setNodeRef}
+        style={{ marginLeft: `${depth * 12}px` }}
+        data-template={event.name}
+        className="flex items-center rounded-2xl border bg-card"
+      >
+        <button
+          type="button"
+          onClick={onCreate}
+          className="flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-3 text-left active:opacity-70"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-secondary">
+            {'sport' in event ? (
+              <SportIcon sport={event.sport} className="size-5" decorative />
+            ) : (
+              <StickyNote className="size-5" aria-hidden />
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 font-medium">
+              <span className="truncate">{event.name}</span>
+              {templateNeedsEdit(template) && (
+                <AlertTriangle
+                  className="size-4 shrink-0 text-oa-warning"
+                  role="img"
+                  aria-label={m.template_needs_edit()}
+                  data-template-needs-edit
+                />
+              )}
+            </span>
+            {facts.length > 0 && (
+              <span className="block truncate text-sm text-muted-foreground tabular-nums">
+                {facts.join(' · ')}
+              </span>
+            )}
+            {steps.length > 0 && (
+              <span className="mt-2 block [--background:var(--card)]">
+                <WorkoutMiniProfile
+                  steps={steps}
+                  sport={training?.sport}
+                  className="h-6"
+                />
+              </span>
+            )}
+          </span>
+        </button>
+        {actions.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`${m.actions()} ${event.name}`}
+              >
+                <MoreHorizontal className="size-5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {actions.map(({ label, icon: Icon, onSelect }) => (
+                <DropdownMenuItem
+                  key={label}
+                  className="min-h-11"
+                  onSelect={onSelect}
+                >
+                  <Icon />
+                  {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {confirmDelete}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -291,17 +429,7 @@ export function DraggableTemplate({
         </div>
       )}
 
-      <ConfirmAction
-        open={deleteDialogOpen}
-        onClose={() => setDeleteDialogOpen(false)}
-        onConfirm={() => {
-          deleteTemplateMutation.mutate(template.eventTemplateId);
-          setDeleteDialogOpen(false);
-        }}
-        title={m.delete_template()}
-        message={m.confirm_delete_template()}
-        isLoading={deleteTemplateMutation.isPending}
-      />
+      {confirmDelete}
     </div>
   );
 }

@@ -935,6 +935,7 @@ export class SuuntoProviderService
         stream,
         segment.startTimeSeconds,
         segment.endTimeSeconds,
+        segment.totals,
       );
 
       segmentsData.push({

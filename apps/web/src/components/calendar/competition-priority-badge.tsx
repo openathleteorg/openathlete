@@ -24,7 +24,7 @@ export function CompetitionPriorityBadge({
       aria-label={m.competition_priority_badge({ priority })}
       title={m.competition_priority_badge({ priority })}
       className={cn(
-        'inline-flex size-4 items-center justify-center rounded-sm text-[10px] font-bold leading-none',
+        'inline-flex size-4 items-center justify-center rounded-sm text-2xs font-bold leading-none',
         STYLE[priority as COMPETITION_PRIORITY],
         className,
       )}

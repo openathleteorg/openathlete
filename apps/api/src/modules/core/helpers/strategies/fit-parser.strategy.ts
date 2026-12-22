@@ -14,6 +14,7 @@ import {
   toFitTimestamp,
   toNumber,
 } from '../activity-parser.utils';
+import type { LapTotals } from '../activity-segment';
 import { fitRecordingMetadata } from '../fit-recording-metadata';
 
 const logger = new Logger('FitParserStrategy');
@@ -23,6 +24,7 @@ type BaseLapSegment = {
   startMs: number | null;
   endMs: number | null;
   durationSeconds: number | null;
+  totals: LapTotals;
   name?: string;
   order: number;
 };
@@ -485,14 +487,20 @@ export class FitParserStrategy implements ActivityParser {
         lap.startTime ?? lap.start_time ?? lap.start_time_ms,
       );
       const endMs = toFitTimestamp(lap.endTime ?? lap.end_time);
+      const timer = toNumber(lap.totalTimerTime ?? lap.total_timer_time);
+      const distance = toNumber(lap.totalDistance ?? lap.total_distance);
+      // The lap ends where the clock does, pauses included
       const durationSeconds =
-        toNumber(lap.totalTimerTime ?? lap.total_timer_time) ??
-        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time);
+        toNumber(lap.totalElapsedTime ?? lap.total_elapsed_time) ?? timer;
 
       return {
         startMs,
         endMs,
         durationSeconds,
+        totals: {
+          ...(timer !== null && timer > 0 && { movingTime: timer }),
+          ...(distance !== null && distance > 0 && { distance }),
+        },
         name:
           typeof lap.name === 'string' && lap.name.trim().length > 0
             ? lap.name.trim()
@@ -553,6 +561,7 @@ export class FitParserStrategy implements ActivityParser {
         endTimeSeconds: endSeconds,
         orderIndex: normalizedSegments.length,
         name: lap.name,
+        totals: lap.totals,
       });
     }
 

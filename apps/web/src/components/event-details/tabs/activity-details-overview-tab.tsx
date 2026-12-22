@@ -1,7 +1,10 @@
 import { useGetEventStreamQuery } from '@/api/event';
+import { useFirstView } from '@/hooks/use-first-view';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
 import { computeHoverPin } from '@/utils/map-hover';
-import { useMemo, useState } from 'react';
+import { cn } from '@/utils/shadcn';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { ActivityEvent, ActivityStream } from '@openathlete/shared';
 
@@ -31,6 +34,7 @@ import { StrengthLogCard } from '../../strength/strength-log-card';
 import { ActivityRecordNudge } from '../../supporter/activity-record-nudge';
 import { ActivitySupporterNudge } from '../../supporter/activity-supporter-nudge';
 import { Card, CardContent, CardHeader, CardTitle } from '../../ui/card';
+import { Tabs, TabsList, TabsTrigger } from '../../ui/tabs';
 import { ActivityDetailsMap } from '../activity-details-map';
 import { ActivityDetailsSelectionProvider } from '../activity-details-selection-context';
 import { ActivityFeedbackDisplayCard } from '../activity-feedback-display-card';
@@ -42,9 +46,13 @@ import {
   ACTIVITY_STREAM_RESOLUTION,
 } from '../activity-stream-keys';
 
+type Part = 'summary' | 'charts' | 'laps' | 'analysis';
+
 interface P {
   event: ActivityEvent;
   stream: ActivityStream | undefined;
+  /** Weather and normalisation, for a phone: a tab of their own elsewhere */
+  conditions?: ReactNode;
   isMyActivity: boolean;
   onAnswerFeedback?: () => void;
   onEditFeedback?: () => void;
@@ -54,6 +62,7 @@ interface P {
 export function ActivityDetailsOverviewTab({
   event,
   stream,
+  conditions,
   isMyActivity,
   onAnswerFeedback,
   onEditFeedback,
@@ -124,7 +133,117 @@ export function ActivityDetailsOverviewTab({
     { id: `event-comments-${event.eventId}`, label: m.event_comments_title() },
   ];
 
-  const content = (
+  const isMobile = useIsMobile();
+  const firstView = useFirstView(event);
+  const [chosen, setPart] = useState<Part>('summary');
+  const parts: { id: Part; label: string }[] = [
+    { id: 'summary', label: m.activity_section_summary() },
+    ...(stream
+      ? [{ id: 'charts' as const, label: m.activity_charts_title() }]
+      : []),
+    ...(hasLaps
+      ? [{ id: 'laps' as const, label: m.activity_laps_short() }]
+      : []),
+    ...(stream || conditions
+      ? [{ id: 'analysis' as const, label: m.activity_analysis_tab() }]
+      : []),
+  ];
+  // A tab may go with its data
+  const part = parts.some(({ id }) => id === chosen) ? chosen : 'summary';
+  const map = mapPath && (
+    <ActivityDetailsMap
+      className={cn(
+        'col-span-2 border w-full',
+        isMobile
+          ? '-mx-4 w-auto border-x-0'
+          : 'sm:col-span-1 rounded-xl shadow-sm min-h-[300px]',
+        isMobile &&
+          (part === 'charts'
+            ? // Stays in sight: a finger on the charts moves the pin on it
+              'sticky top-[calc(var(--safe-top)+var(--top-bar-height)+3.5rem)] z-10 h-40'
+            : 'h-[34dvh] min-h-56'),
+      )}
+      // Its size changes with the tab, which the map reads once
+      key={isMobile ? `map-${part}` : 'map'}
+      polyline={mapPath}
+      pins={hoverPin}
+      distance={mapStream?.distance}
+      time={mapStream?.time}
+      timerPaused={mapStream?.timerPaused}
+      climbs={climbs}
+      drawTrack={isMobile && firstView}
+    />
+  );
+
+  const content = isMobile ? (
+    <>
+      {parts.length > 1 && (
+        <Tabs
+          value={part}
+          onValueChange={(value) => setPart(value as Part)}
+          className="sticky top-[calc(var(--safe-top)+var(--top-bar-height))] z-20 col-span-2 -mx-4 bg-background/90 px-4 py-2 backdrop-blur-xl"
+          data-activity-sections
+        >
+          <TabsList
+            aria-label={m.activity_sections()}
+            className="grid w-full auto-cols-fr grid-flow-col"
+          >
+            {parts.map(({ id, label }) => (
+              <TabsTrigger key={id} value={id} className="px-1">
+                <span className="truncate">{label}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
+      {(part === 'summary' || part === 'charts') && map}
+      {part === 'summary' && (
+        <>
+          <div className="col-span-2 grid grid-cols-3 gap-2">
+            <ActivityStatistics event={event} stream={stream} />
+          </div>
+          <PlanBanner event={event} options={lapOptions} />
+          <AiSummaryCard event={event} />
+          {event.strengthLog ? (
+            <StrengthLogCard log={event.strengthLog} className="col-span-2" />
+          ) : null}
+          {feedbackCard}
+          <ActivitySupporterNudge event={event} isMyActivity={isMyActivity} />
+          <ActivityRecordNudge event={event} isMyActivity={isMyActivity} />
+        </>
+      )}
+      {part === 'charts' && stream && (
+        <ActivityStreamsChart
+          stream={stream}
+          sport={event.sport}
+          athleteId={event.athleteId ?? undefined}
+          laps={laps}
+          onHover={setHover}
+        />
+      )}
+      {part === 'laps' && <LapsCard event={event} options={lapOptions} />}
+      {part === 'analysis' && (
+        <>
+          {stream && <ZonesCard event={event} stream={stream} />}
+          {stream && <DecouplingCard stream={stream} sport={event.sport} />}
+          {!!event.records?.length && (
+            <ActivityRecordsCharts
+              records={event.records as ChartRecord[]}
+              sport={event.sport}
+              athleteId={event.athleteId ?? undefined}
+              startDate={new Date(event.startDate)}
+            />
+          )}
+          {conditions && (
+            <div className="col-span-2 min-w-0 space-y-4">{conditions}</div>
+          )}
+          {!!stream?.time?.length && (
+            <CorrectionsCard event={event} stream={stream} />
+          )}
+        </>
+      )}
+    </>
+  ) : (
     <>
       <ActivitySectionNav sections={sections} />
       <PlanBanner event={event} options={lapOptions} />
@@ -143,17 +262,7 @@ export function ActivityDetailsOverviewTab({
       {event.strengthLog ? (
         <StrengthLogCard log={event.strengthLog} className="col-span-2" />
       ) : null}
-      {mapPath && (
-        <ActivityDetailsMap
-          className="col-span-2 sm:col-span-1 rounded-xl shadow-sm border w-full min-h-[300px]"
-          polyline={mapPath}
-          pins={hoverPin}
-          distance={mapStream?.distance}
-          time={mapStream?.time}
-          timerPaused={mapStream?.timerPaused}
-          climbs={climbs}
-        />
-      )}
+      {map}
       {stream && (
         <>
           <SectionAnchor id={id('charts')} />

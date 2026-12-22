@@ -27,6 +27,9 @@ export function AppTopBar({ onBack, scrolled }: P) {
   const { pathname } = useLocation();
   const config = useAppBarConfig();
   const actions = usePageActions();
+  // A menu for a single action would only hide it
+  const direct =
+    actions.length === 1 && actions[0].icon ? actions[0] : undefined;
   const { openFinder } = useFinder();
   const { data: athletes } = useGetMyCoachedAthletesQuery();
   const athleteId = coachedAthleteId(pathname);
@@ -66,7 +69,17 @@ export function AppTopBar({ onBack, scrolled }: P) {
         <div className="min-w-0 flex-1">
           {config.titleContent ?? (
             <>
-              <h1 className="truncate text-[1.0625rem] leading-tight font-semibold tracking-tight">
+              {/* The name of a tab is large at the top, and shrinks into the
+                  bar once its content scrolls under it */}
+              <h1
+                className={cn(
+                  'w-fit max-w-full origin-left truncate text-[1.0625rem] leading-tight font-semibold tracking-tight transition-transform duration-(--motion-base) ease-app motion-reduce:transition-none',
+                  !onBack &&
+                    !scrolled &&
+                    !config.subtitle &&
+                    'max-w-[70%] scale-[1.45] font-bold',
+                )}
+              >
                 {title}
               </h1>
               {config.subtitle && (
@@ -90,7 +103,18 @@ export function AppTopBar({ onBack, scrolled }: P) {
               <Search className="size-5" />
             </Button>
           ))}
-        {actions.length > 0 && (
+        {direct && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 rounded-full"
+            aria-label={direct.label}
+            onClick={direct.onClick}
+          >
+            {direct.icon && <direct.icon className="size-5" />}
+          </Button>
+        )}
+        {!direct && actions.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -119,7 +143,7 @@ export function AppTopBar({ onBack, scrolled }: P) {
           </DropdownMenu>
         )}
       </div>
-      <AppSectionTabs />
+      <AppSectionTabs userId={athlete?.user?.userId} />
     </header>
   );
 }

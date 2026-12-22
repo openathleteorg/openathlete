@@ -16,10 +16,22 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="OpenAthlete" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- The launch screen of the apps, continued until React draws -->
+    <style>
+      html { background: #fff; }
+      html.dark { background: #14161b; }
+      #boot { position: fixed; inset: 0; margin: auto; width: 72px; height: 72px; border-radius: 18px; }
+    </style>
+    <script>
+      try {
+        const theme = localStorage.getItem('theme');
+        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+      } catch {}
+    </script>
     <title>OpenAthlete</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><img id="boot" src="/icons/icon-192.png" alt="" /></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

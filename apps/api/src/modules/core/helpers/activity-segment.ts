@@ -45,17 +45,57 @@ export function toSegmentColumns(metrics: SegmentMetrics) {
   };
 }
 
+/** Totals the device wrote for a lap: they win over what the samples give */
+export interface LapTotals {
+  /** Meters */
+  distance?: number;
+  /** Seconds, pauses excluded */
+  movingTime?: number;
+}
+
+/** A cumulative series read at `at`, between the two samples around it */
+function valueAt(time: number[], values: number[], at: number): number {
+  const next = time.findIndex((t) => t >= at);
+  if (next === -1) return values[time.length - 1] ?? 0;
+  const after = values[next] ?? 0;
+  if (next === 0 || time[next] === at) return after;
+  const before = values[next - 1] ?? 0;
+  const ratio = (at - time[next - 1]) / (time[next] - time[next - 1]);
+  return before + (after - before) * ratio;
+}
+
+/** Each sample weighs as long as it lasts; missing ones weigh nothing */
+function timeWeightedAverage(
+  time: number[],
+  values: (number | null | undefined)[] | undefined,
+): number | undefined {
+  if (!values) return undefined;
+  let sum = 0;
+  let total = 0;
+  for (let i = 1; i < time.length; i++) {
+    const dt = time[i] - time[i - 1];
+    const value = values[i - 1];
+    if (dt > 0 && typeof value === 'number' && Number.isFinite(value)) {
+      sum += value * dt;
+      total += dt;
+    }
+  }
+  return total > 0 ? sum / total : undefined;
+}
+
 /**
  * Calculate aggregated metrics for a segment of an activity stream
  * @param stream The full activity stream
  * @param startTimeSeconds Start time of the segment (inclusive, seconds from activity start)
  * @param endTimeSeconds End time of the segment (exclusive, seconds from activity start)
+ * @param totals What the device itself says of the segment, when it does
  * @returns Aggregated metrics for the segment
  */
 export function calculateSegmentMetrics(
   stream: ActivityStream,
   startTimeSeconds: number,
   endTimeSeconds: number,
+  totals: LapTotals = {},
 ): SegmentMetrics {
   const { time, distance, altitude, heartrate, cadence, watts, gap, norm } =
     stream;
@@ -104,12 +144,21 @@ export function calculateSegmentMetrics(
 
   const metrics: SegmentMetrics = {};
 
-  // Calculate distance
-  if (segmentDistance && segmentDistance.length > 0) {
-    const startDist = segmentDistance[0] ?? 0;
-    const endDist = segmentDistance[segmentDistance.length - 1] ?? startDist;
-    metrics.distance = roundDistance(endDist - startDist);
-  }
+  // Distance and time run from boundary to boundary: watches sample every few
+  // seconds, so stopping at the last sample inside would lose the lap's end
+  const from = Math.max(startTimeSeconds, time[0]);
+  const to = Math.min(endTimeSeconds, time[time.length - 1]);
+  const covered = Math.max(0, to - from);
+  const meters =
+    totals.distance ??
+    (distance?.length
+      ? valueAt(time, distance, to) - valueAt(time, distance, from)
+      : undefined);
+  const seconds = totals.movingTime ?? covered;
+  if (meters !== undefined) metrics.distance = roundDistance(meters);
+  metrics.moving_time = Math.round(seconds);
+  if (meters !== undefined && seconds > 0)
+    metrics.average_speed = roundSpeed(meters / seconds) ?? undefined;
 
   // Calculate elevation gain
   if (segmentAltitude && segmentAltitude.length > 1) {
@@ -123,15 +172,8 @@ export function calculateSegmentMetrics(
     metrics.elevation_gain = roundElevation(elevationGain);
   }
 
-  // Calculate moving time (duration of the segment)
-  if (segmentTime.length > 0) {
-    const startTime = segmentTime[0] ?? 0;
-    const endTime = segmentTime[segmentTime.length - 1] ?? startTime;
-    metrics.moving_time = Math.round(endTime - startTime);
-  }
-
-  // Calculate average and max speed
-  if (segmentDistance && segmentTime && segmentTime.length > 1) {
+  // Calculate max speed
+  if (segmentDistance && segmentTime.length > 1) {
     const speeds: number[] = [];
     for (let i = 1; i < segmentTime.length; i++) {
       const dt = segmentTime[i] - segmentTime[i - 1];
@@ -141,8 +183,6 @@ export function calculateSegmentMetrics(
       }
     }
     if (speeds.length > 0) {
-      const sum = speeds.reduce((a, b) => a + b, 0);
-      metrics.average_speed = roundSpeed(sum / speeds.length) ?? undefined;
       metrics.max_speed = roundSpeed(Math.max(...speeds)) ?? undefined;
     }
   }
@@ -150,7 +190,8 @@ export function calculateSegmentMetrics(
   // Calculate average and max heartrate
   if (segmentHeartrate && segmentHeartrate.length > 0) {
     const validHr = segmentHeartrate.filter(
-      (hr) => hr !== null && hr !== undefined && Number.isFinite(hr),
+      // 0 is a gap in the recording, not a heart rate
+      (hr) => Number.isFinite(hr) && hr > 0,
     ) as number[];
     if (validHr.length > 0) {
       const sum = validHr.reduce((a, b) => a + b, 0);
@@ -182,81 +223,15 @@ export function calculateSegmentMetrics(
       metrics.average_watts = roundPower(sum / validWatts.length) ?? undefined;
       metrics.max_watts = roundPower(Math.max(...validWatts)) ?? undefined;
 
-      // Calculate weighted average (time-weighted)
-      if (segmentTime && segmentTime.length > 1) {
-        let weightedSum = 0;
-        let totalTime = 0;
-        for (let i = 1; i < segmentTime.length; i++) {
-          const dt = segmentTime[i] - segmentTime[i - 1];
-          const watts = validWatts[i - 1];
-          if (dt > 0 && watts !== undefined) {
-            weightedSum += watts * dt;
-            totalTime += dt;
-          }
-        }
-        if (totalTime > 0) {
-          metrics.weighted_average_watts =
-            roundPower(weightedSum / totalTime) ?? undefined;
-        }
-      }
+      metrics.weighted_average_watts =
+        roundPower(timeWeightedAverage(segmentTime, segmentWatts)) ?? undefined;
     }
   }
 
-  // Calculate average GAP speed (time-weighted)
-  if (
-    segmentGap &&
-    segmentGap.length > 0 &&
-    segmentTime &&
-    segmentTime.length > 1
-  ) {
-    const validGap = segmentGap.filter(
-      (g) => g !== null && g !== undefined && Number.isFinite(g),
-    ) as number[];
-    if (validGap.length > 0) {
-      let weightedSum = 0;
-      let totalTime = 0;
-      for (let i = 1; i < segmentTime.length; i++) {
-        const dt = segmentTime[i] - segmentTime[i - 1];
-        const gap = validGap[i - 1];
-        if (dt > 0 && gap !== undefined) {
-          weightedSum += gap * dt;
-          totalTime += dt;
-        }
-      }
-      if (totalTime > 0) {
-        metrics.average_gap_speed =
-          roundSpeed(weightedSum / totalTime) ?? undefined;
-      }
-    }
-  }
-
-  // Calculate average normalized speed (time-weighted)
-  if (
-    segmentNorm &&
-    segmentNorm.length > 0 &&
-    segmentTime &&
-    segmentTime.length > 1
-  ) {
-    const validNorm = segmentNorm.filter(
-      (n) => n !== null && n !== undefined && Number.isFinite(n),
-    ) as number[];
-    if (validNorm.length > 0) {
-      let weightedSum = 0;
-      let totalTime = 0;
-      for (let i = 1; i < segmentTime.length; i++) {
-        const dt = segmentTime[i] - segmentTime[i - 1];
-        const norm = validNorm[i - 1];
-        if (dt > 0 && norm !== undefined) {
-          weightedSum += norm * dt;
-          totalTime += dt;
-        }
-      }
-      if (totalTime > 0) {
-        metrics.average_normalized_speed =
-          roundSpeed(weightedSum / totalTime) ?? undefined;
-      }
-    }
-  }
+  metrics.average_gap_speed =
+    roundSpeed(timeWeightedAverage(segmentTime, segmentGap)) ?? undefined;
+  metrics.average_normalized_speed =
+    roundSpeed(timeWeightedAverage(segmentTime, segmentNorm)) ?? undefined;
 
   // Calculate kilojoules (energy) from power
   if (metrics.average_watts && metrics.moving_time) {

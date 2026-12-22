@@ -80,7 +80,7 @@ export function ActivityRecordingMetadata({
     return null;
   return (
     <div
-      className="mb-3 space-y-1 text-xs text-muted-foreground"
+      className="mt-3 space-y-1 text-xs text-muted-foreground"
       data-recording-metadata
     >
       {event.deviceName && (

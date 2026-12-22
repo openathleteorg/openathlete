@@ -17,6 +17,7 @@ type P = {
   timerPaused?: number[];
   /** Drawn over the track; picking one selects it on the charts */
   climbs?: Climb[];
+  drawTrack?: boolean;
 };
 
 export function ActivityDetailsMap({
@@ -27,6 +28,7 @@ export function ActivityDetailsMap({
   time,
   timerPaused,
   climbs,
+  drawTrack,
 }: P) {
   const units = useUnits();
   const { domain, setDomain, xAxis } = useActivityDetailsSelection();
@@ -57,6 +59,7 @@ export function ActivityDetailsMap({
       focusRange={focusRange}
       pins={pins}
       highlights={highlights}
+      drawTrack={drawTrack}
     />
   );
 }

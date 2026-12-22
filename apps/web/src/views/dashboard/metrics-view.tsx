@@ -112,7 +112,11 @@ export function MetricsView({ athleteId }: P) {
           {!nights.hidden && (
             <TabsTrigger value="nights" className="gap-1.5">
               {m.metrics_tab_nights()}
-              <EarlyAccessChip feature={Feature.SLEEP_NIGHTS} />
+              {/* On a phone it would push the other tabs out: the tab says it */}
+              <EarlyAccessChip
+                feature={Feature.SLEEP_NIGHTS}
+                className="max-md:hidden"
+              />
             </TabsTrigger>
           )}
           <TabsTrigger value="injuries">{m.injury_logs()}</TabsTrigger>
@@ -145,6 +149,10 @@ export function MetricsView({ athleteId }: P) {
         </TabsContent>
 
         <TabsContent value="nights">
+          <EarlyAccessChip
+            feature={Feature.SLEEP_NIGHTS}
+            className="mb-3 md:hidden"
+          />
           <FeatureGate feature={Feature.SLEEP_NIGHTS} place="metrics-nights">
             <SleepNight athleteId={athleteId} />
           </FeatureGate>

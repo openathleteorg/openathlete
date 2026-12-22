@@ -11,7 +11,7 @@ export function AxisTicks({
   format: (value: number) => string;
 }) {
   return (
-    <div className="relative mt-1 h-4 text-[11px] tabular-nums text-muted-foreground">
+    <div className="relative mt-1 h-4 text-2xs tabular-nums text-muted-foreground">
       {SHARES.map((share, i) => {
         const inner = i > 0 && i < SHARES.length - 1;
         return (

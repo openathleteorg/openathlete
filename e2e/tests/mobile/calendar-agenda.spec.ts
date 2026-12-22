@@ -22,7 +22,7 @@ test('the agenda plans on the day picked in the week strip', async ({
     })
     .toBe(viewport?.height);
 
-  await page.getByRole('menuitem', { name: 'Plan a training' }).tap();
+  await page.getByRole('menuitem', { name: 'Plan a session' }).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
@@ -32,6 +32,7 @@ test('an illness is marked from the plan sheet, no mouse needed', async ({
   await page.goto('/dashboard/calendar?view=month');
 
   await page.locator('[data-calendar-plan-trigger]').tap();
+  await page.getByRole('menuitem', { name: 'More choices' }).tap();
   await page
     .getByRole('menuitem', { name: 'Add a period (illness, injury, block)' })
     .tap();

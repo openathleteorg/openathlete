@@ -63,7 +63,10 @@ function enumName(type: string, value: unknown): string | undefined {
 /** Device names may have a serial appended. Never read identifier fields,
  * and remove identifier-shaped suffixes or explicitly labelled IDs from names.
  */
-function safeName(value: unknown): string | undefined {
+function safeName(
+  value: unknown,
+  identifiers: unknown[] = [],
+): string | undefined {
   if (typeof value !== 'string') return undefined;
   const cleaned = value
     .replace(
@@ -72,9 +75,15 @@ function safeName(value: unknown): string | undefined {
     )
     .replace(/\b(?:[\da-f]{2}[:-]){5}[\da-f]{2}\b/gi, '')
     .replace(/\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '')
-    .replace(/\b[\da-f]{12,}\b/gi, '')
-    .replace(/\b\d{5,}\b/g, '')
-    .replace(/\s+/g, ' ')
+    .split(/[\s_]+/)
+    .filter(
+      (word) =>
+        !/\d{5,}/.test(word) &&
+        // Short Bluetooth ids, such as the end of an address: 5A3B, 8C2B5A29
+        !/^(?=.*\d)(?=.*[a-f])[\da-f]{4,}$/i.test(word) &&
+        !identifiers.some((id) => id != null && String(id) === word),
+    )
+    .join(' ')
     .replace(/^[-\s]+|[-\s]+$/g, '')
     .slice(0, 64)
     .trim();
@@ -86,6 +95,7 @@ function humanize(value: string | undefined): string | undefined {
     value
       ?.replace(/([a-z])([A-Z])/g, '$1 $2')
       .replace(/([a-zA-Z])(\d)/g, '$1 $2')
+      .replace(/(\d)([A-Z][a-z])/g, '$1 $2')
       .replace(/^./, (letter) => letter.toUpperCase()),
   );
 }
@@ -116,7 +126,7 @@ function recorderName(
       model,
     )
   ) {
-    return humanize(model);
+    return humanize(model.replace(/^fr(?=\d)/, 'forerunner'));
   }
   return localCreator && !model ? safeName(message.productName) : undefined;
 }
@@ -126,7 +136,10 @@ function equipmentName(message: Message): string | undefined {
   // The FIT profile gives the same sensor a short and a full product ID.
   // Normalize the alias and retain the reported manufacturer's model code.
   return (
-    safeName(message.productName) ??
+    safeName(message.productName, [
+      message.serialNumber,
+      message.antDeviceNumber,
+    ]) ??
     (model ? safeName(`Garmin ${model}`) : undefined) ??
     humanize(enumName('manufacturer', message.manufacturer))
   );

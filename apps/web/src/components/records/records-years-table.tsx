@@ -136,7 +136,7 @@ export function RecordsYearsTable({
                         !season && 'text-muted-foreground',
                       )}
                     >
-                      <span className="md:hidden text-[10px] font-normal text-muted-foreground">
+                      <span className="md:hidden text-2xs font-normal text-muted-foreground">
                         {year}
                       </span>
                       {season ? yearValue(season) : '–'}

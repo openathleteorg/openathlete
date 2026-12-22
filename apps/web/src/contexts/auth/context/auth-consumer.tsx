@@ -1,5 +1,5 @@
 import { LoadingScreen } from '@/components/loading-screen';
-import { OfflineScreen } from '@/components/offline-screen';
+import { OfflineNotice, OfflineScreen } from '@/components/offline-screen';
 
 import { AuthContext } from './auth-context';
 
@@ -13,10 +13,13 @@ export function AuthConsumer({ children }: Props) {
       {(auth) =>
         auth.loading ? (
           <LoadingScreen />
-        ) : auth.offline ? (
+        ) : auth.offline && !auth.user ? (
           <OfflineScreen onRetry={auth.initialize} />
         ) : (
-          children
+          <>
+            {auth.offline && <OfflineNotice />}
+            {children}
+          </>
         )
       }
     </AuthContext.Consumer>

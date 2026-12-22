@@ -125,10 +125,7 @@ export function MetricInfo({ metric }: P) {
   return (
     <span className="inline-flex items-center gap-1">
       {estimate && (
-        <Badge
-          variant="outline"
-          className="px-1.5 py-0 text-[10px] font-normal"
-        >
+        <Badge variant="outline" className="px-1.5 py-0 text-2xs font-normal">
           {m.metric_estimate()}
         </Badge>
       )}
