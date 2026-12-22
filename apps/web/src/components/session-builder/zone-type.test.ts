@@ -161,6 +161,25 @@ describe('replaceTargets', () => {
     ]);
   });
 
+  it('keeps the order, as a watch follows the first target', () => {
+    const watts = (targetValue: number) => ({
+      targetType: WORKOUT_TARGET_TYPE.POWER,
+      targetValue,
+    });
+    const cadence = {
+      targetType: WORKOUT_TARGET_TYPE.CADENCE,
+      targetValue: 90,
+    };
+    expect(replaceTargets([watts(200), cadence], [watts(210)], zones)).toEqual([
+      watts(210),
+      cadence,
+    ]);
+    expect(replaceTargets([watts(200)], [cadence], zones)).toEqual([
+      watts(200),
+      cadence,
+    ]);
+  });
+
   it('replaces a zone of the same variable, including copied zone references', () => {
     const powerZone = {
       targetType: WORKOUT_TARGET_TYPE.ZONE,
@@ -173,8 +192,8 @@ describe('replaceTargets', () => {
     };
     const power = { targetType: WORKOUT_TARGET_TYPE.POWER, targetValue: 120 };
     expect(replaceTargets([powerZone, cadence], [power], zones)).toEqual([
-      cadence,
       power,
+      cadence,
     ]);
     expect(replaceTargets([power, cadence], [powerZone], zones)).toEqual([
       powerZone,

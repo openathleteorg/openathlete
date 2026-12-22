@@ -557,8 +557,10 @@ function IntensitySection({
                 sport={env.sport}
                 onSubmit={(next) =>
                   update({
+                    // `next` takes the place of the one edited, then of any
+                    // other target on the same variable
                     targets: replaceTargets(
-                      targets.filter((_, i) => i !== index),
+                      targets.map((t, i) => (i === index ? next : t)),
                       [next],
                       env.zones,
                     ),

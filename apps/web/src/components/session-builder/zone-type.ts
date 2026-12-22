@@ -111,11 +111,17 @@ export function replaceTargets(
   const hasZone = added.some(
     (target) => target.targetType === WORKOUT_TARGET_TYPE.ZONE,
   );
-  const kept = targets.filter(
-    (target) =>
-      !kinds.has(workoutTargetVariable(target, zones)) &&
-      target.targetType !== WORKOUT_TARGET_TYPE.OPEN &&
-      !(hasZone && target.targetType === WORKOUT_TARGET_TYPE.ZONE),
-  );
-  return hasZone ? [...added, ...kept] : [...kept, ...added];
+  const isKept = (target: CreateWorkoutStepTarget) =>
+    !kinds.has(workoutTargetVariable(target, zones)) &&
+    target.targetType !== WORKOUT_TARGET_TYPE.OPEN &&
+    !(hasZone && target.targetType === WORKOUT_TARGET_TYPE.ZONE);
+  const kept = targets.filter(isKept);
+  if (hasZone) return [...added, ...kept];
+  // In the place of the first one replaced: watches follow the first target
+  const replaced = targets.findIndex((target) => !isKept(target));
+  const at =
+    replaced === -1
+      ? kept.length
+      : targets.slice(0, replaced).filter(isKept).length;
+  return [...kept.slice(0, at), ...added, ...kept.slice(at)];
 }
