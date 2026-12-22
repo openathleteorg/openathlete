@@ -15,8 +15,12 @@ import {
 } from './garmin-personal-metrics-service';
 import {
   GarminPersonalService,
+  MAX_ACTIVITY_RATE_LIMIT_RETRIES,
+  PERSONAL_ACTIVITY_RETRY_DELAY_MS,
   PERSONAL_QUEUE,
+  PersonalActivityLeaseBusy,
   PersonalJob,
+  activityRateLimitDelay,
 } from './garmin-personal-service';
 
 @Processor(PERSONAL_QUEUE, { concurrency: 2 })
@@ -34,8 +38,18 @@ export class GarminPersonalProcessor extends WorkerHost {
           job.data as PersonalMetricsJob,
           job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
         );
-      return await this.personal.run(job.data as PersonalJob);
+      return await this.personal.run(job.data as PersonalJob, {
+        finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+        retryDelayMs: PERSONAL_ACTIVITY_RETRY_DELAY_MS * 2 ** job.attemptsMade,
+      });
     } catch (error) {
+      if (error instanceof PersonalActivityLeaseBusy) {
+        await job.moveToDelayed(
+          Math.max(error.retryAt, Date.now() + 1000),
+          token,
+        );
+        throw new DelayedError();
+      }
       if (
         job.name === PERSONAL_METRICS_JOB &&
         error instanceof GarminPersonalError &&
@@ -48,6 +62,22 @@ export class GarminPersonalProcessor extends WorkerHost {
         await job.updateData({ ...data, rateLimitRetries: retries + 1 });
         await job.moveToDelayed(
           Date.now() + (error.retryAfterMs ?? 60000),
+          token,
+        );
+        throw new DelayedError();
+      }
+      if (
+        job.name !== PERSONAL_METRICS_JOB &&
+        error instanceof GarminPersonalError &&
+        error.code === 'rate_limited'
+      ) {
+        const data = job.data as PersonalJob;
+        const retries = data.rateLimitRetries ?? 0;
+        if (retries >= MAX_ACTIVITY_RATE_LIMIT_RETRIES)
+          throw new UnrecoverableError('rate_limited');
+        await job.updateData({ ...data, rateLimitRetries: retries + 1 });
+        await job.moveToDelayed(
+          Date.now() + activityRateLimitDelay(error.retryAfterMs),
           token,
         );
         throw new DelayedError();

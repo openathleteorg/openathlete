@@ -41,17 +41,30 @@ failures. Counts distinguish newly imported activities, existing recordings,
 recordings needing review, unsupported files skipped, failed files and pending
 activity-processing jobs.
 Unsupported FIT recordings are counted separately as skipped, not as matches or
-failed downloads. Preferences are locked for up to five minutes while a pull waits in the queue,
-and while a running worker holds its renewable lease (up to twenty minutes between
-heartbeats). Expired queued work and crashed-worker leases recover to a retryable
-failure when status is read, settings are changed or another pull is requested;
-old jobs are invalidated so they cannot resume after recovery.
+failed downloads. Preferences are locked while a pull is queued, during a scheduled
+retry, and while a running worker holds its renewable lease (up to twenty minutes
+between heartbeats). If a queued or running lease expires, a retained BullMQ job
+can resume its checkpoint while the job is less than six hours old. If its job
+is missing, terminal or too old, it recovers to a retryable failure and the
+abandoned version is invalidated. If the queue cannot be reached, status reads
+keep the last persisted progress and recovery is deferred until the job can
+be checked. Preference changes and new imports wait for that verification.
 Disconnecting remains available to stop it. API callers receive HTTP 409
 `sync_in_progress` if they attempt a preference change during that period.
 
 A request queues work; it does not mean import has finished. Each 28-day
 segment stops at 1,000 recordings and reports truncation; if one saturates,
 import a smaller date range.
+
+Completed activity windows are checkpointed in PostgreSQL for the active import.
+Automatic retries resume at the first unfinished window, preserving counts from
+completed windows. An interrupted window may be searched again, with existing
+activity receipts preventing duplicate imports. Rate limits defer the activity
+job using Garmin's retry-after delay (or the existing per-key cooldown), with a
+maximum delay of six hours per deferral and a separate bounded rate-limit retry
+budget. The shared per-key request gate continues to respect the provider's
+cooldown. A new manual request starts a new
+import, so it can discover recordings that arrived later.
 
 ## Data and duplicate handling
 

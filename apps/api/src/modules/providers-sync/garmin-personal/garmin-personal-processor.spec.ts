@@ -14,7 +14,13 @@ import {
   GarminPersonalProcessor,
   GarminPersonalScheduler,
 } from './garmin-personal-processor';
-import { GarminPersonalService, PersonalJob } from './garmin-personal-service';
+import {
+  GarminPersonalService,
+  MAX_ACTIVITY_QUEUE_AGE_MS,
+  MAX_ACTIVITY_RATE_LIMIT_RETRIES,
+  PersonalActivityLeaseBusy,
+  PersonalJob,
+} from './garmin-personal-service';
 
 jest.mock('@garmin/fitsdk', () => ({}));
 
@@ -34,16 +40,25 @@ describe('Garmin Personal scheduling', () => {
       startDate: '2026-01-01',
       endDate: '2026-01-07',
     };
-    expect(await processor.process({ data } as Job<PersonalJob>)).toEqual({
+    expect(
+      await processor.process({
+        data,
+        attemptsMade: 1,
+        opts: { attempts: 3 },
+      } as Job<PersonalJob>),
+    ).toEqual({
       imported: 1,
     });
-    expect(run).toHaveBeenCalledWith(data);
+    expect(run).toHaveBeenCalledWith(data, {
+      finalAttempt: false,
+      retryDelayMs: 120000,
+    });
   });
   it('does not retry a rejected key but preserves transient failures for BullMQ retries', async () => {
     const run = jest
       .fn()
       .mockRejectedValueOnce(new GarminPersonalError('key_required'))
-      .mockRejectedValueOnce(new GarminPersonalError('rate_limited'));
+      .mockRejectedValueOnce(new GarminPersonalError('unavailable'));
     const processor = new GarminPersonalProcessor(
       {
         run,
@@ -51,11 +66,76 @@ describe('Garmin Personal scheduling', () => {
       {} as GarminPersonalMetricsService,
     );
     await expect(
-      processor.process({ data: {} } as Job<PersonalJob>),
+      processor.process({
+        data: {},
+        attemptsMade: 0,
+        opts: { attempts: 3 },
+      } as Job<PersonalJob>),
     ).rejects.toBeInstanceOf(UnrecoverableError);
     await expect(
-      processor.process({ data: {} } as Job<PersonalJob>),
-    ).rejects.toMatchObject({ code: 'rate_limited' });
+      processor.process({
+        data: {},
+        attemptsMade: 0,
+        opts: { attempts: 3 },
+      } as Job<PersonalJob>),
+    ).rejects.toMatchObject({ code: 'unavailable' });
+  });
+  it.each([900000, MAX_ACTIVITY_QUEUE_AGE_MS * 2])(
+    'defers an activity cooldown of %i ms using a capped, separate retry budget',
+    async (retryAfterMs) => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-01-02T00:05:00Z'));
+      const run = jest
+        .fn()
+        .mockRejectedValue(
+          new GarminPersonalError('rate_limited', retryAfterMs),
+        );
+      const processor = new GarminPersonalProcessor(
+        { run } as unknown as GarminPersonalService,
+        {} as GarminPersonalMetricsService,
+      );
+      const job = {
+        name: 'pull',
+        data: { rateLimitRetries: MAX_ACTIVITY_RATE_LIMIT_RETRIES - 1 },
+        attemptsMade: 1,
+        opts: { attempts: 3 },
+        updateData: jest.fn(async (data) => {
+          job.data = data;
+        }),
+        moveToDelayed: jest.fn().mockResolvedValue(undefined),
+      };
+      await expect(
+        processor.process(job as unknown as Job<PersonalJob>, 'lock'),
+      ).rejects.toBeInstanceOf(DelayedError);
+      expect(job.moveToDelayed).toHaveBeenCalledWith(
+        Date.now() + Math.min(retryAfterMs, MAX_ACTIVITY_QUEUE_AGE_MS),
+        'lock',
+      );
+      expect(job.data.rateLimitRetries).toBe(MAX_ACTIVITY_RATE_LIMIT_RETRIES);
+      await expect(
+        processor.process(job as unknown as Job<PersonalJob>, 'lock'),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(job.moveToDelayed).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('delays a redelivered activity job while a database lease is live', async () => {
+    const until = Date.now() + 60000;
+    const run = jest
+      .fn()
+      .mockRejectedValue(new PersonalActivityLeaseBusy(until));
+    const processor = new GarminPersonalProcessor(
+      { run } as unknown as GarminPersonalService,
+      {} as GarminPersonalMetricsService,
+    );
+    const job = {
+      data: {},
+      attemptsMade: 0,
+      opts: { attempts: 3 },
+      moveToDelayed: jest.fn().mockResolvedValue(undefined),
+    };
+    await expect(
+      processor.process(job as unknown as Job<PersonalJob>, 'lock'),
+    ).rejects.toBeInstanceOf(DelayedError);
+    expect(job.moveToDelayed).toHaveBeenCalledWith(until, 'lock');
   });
   it('pulls seven activity days and two local wellness days only for opted-in accounts and continues after one enqueue failure', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-01-02T00:05:00Z'));

@@ -16,6 +16,8 @@ model GarminPersonalConnection {
   queuedAt             DateTime?                 @map("queued_at")
   error                String?
   result               Json?
+  /// Version-bound checkpoint for the active activity import, written after each finished window.
+  activityCheckpoint   Json?                     @map("activity_checkpoint")
   lastSyncedAt         DateTime?                 @map("last_synced_at")
   items                GarminPersonalItem[]
   metricDays           GarminPersonalMetricDay[]
