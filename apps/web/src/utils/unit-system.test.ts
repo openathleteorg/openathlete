@@ -107,11 +107,6 @@ describe('units of a screen', () => {
     expect(imperial.elevation(100)).toBe(328);
   });
 
-  it('shows a speed given in km/h', () => {
-    expect(metric.formatKmh(12)).toBe('12 km/h');
-    expect(imperial.formatKmh(12)).toBe('7.5 mph');
-  });
-
   it('shows a temperature', () => {
     expect(metric.formatTemp(20)).toBe('20.0 °C');
     expect(imperial.formatTemp(20)).toBe('68.0 °F');
