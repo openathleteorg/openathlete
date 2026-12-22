@@ -395,7 +395,7 @@ describe('Garmin Personal daily wellness mapping', () => {
       ),
     ).toEqual({ metrics: [], invalid: false });
   });
-  it('maps weight in kilograms with body composition from one weigh-in', () => {
+  it('maps weight and BMI from one weigh-in, ignoring body composition', () => {
     const result = mapPersonalHealth(
       'weight',
       [
@@ -410,23 +410,12 @@ describe('Garmin Personal daily wellness mapping', () => {
       date,
     );
     expect(result.invalid).toBe(false);
-    expect(result.metrics).toHaveLength(4);
-    expect(result.metrics).toContainEqual({
-      type: MetricType.WEIGHT,
-      value: 62.8,
-    });
-    expect(result.metrics).toContainEqual({
-      type: MetricType.BMI,
-      value: 21.48,
-    });
-    expect(result.metrics).toContainEqual({
-      type: MetricType.BODY_FAT,
-      value: 18.2,
-    });
-    expect(result.metrics).toContainEqual({
-      type: MetricType.BODY_WATER,
-      value: 55.1,
-    });
+    // Body-composition is intentionally NOT mapped: it is null in every real
+    // response we have, and nothing unproven ships (two lines to re-add).
+    expect(result.metrics).toEqual([
+      { type: MetricType.WEIGHT, value: 62.8 },
+      { type: MetricType.BMI, value: 21.48 },
+    ]);
   });
   it('skips a weigh-in stamped on another calendar day', () => {
     const result = mapPersonalHealth(
@@ -514,7 +503,7 @@ describe('Garmin Personal daily wellness mapping', () => {
       { type: MetricType.BMI, value: 21.9 },
     ]);
   });
-  it('drops implausible body-composition percentages above 100', () => {
+  it('never maps body-composition even when entries carry implausible values', () => {
     const result = mapPersonalHealth(
       'weight',
       [
@@ -529,15 +518,9 @@ describe('Garmin Personal daily wellness mapping', () => {
       date,
     );
     expect(result.invalid).toBe(false);
-    expect(result.metrics).toContainEqual({
-      type: MetricType.WEIGHT,
-      value: 62.8,
-    });
-    expect(
-      result.metrics.filter((metric) => metric.type === MetricType.BODY_FAT),
-    ).toEqual([]);
-    expect(
-      result.metrics.filter((metric) => metric.type === MetricType.BODY_WATER),
-    ).toEqual([]);
+    expect(result.metrics).toEqual([
+      { type: MetricType.WEIGHT, value: 62.8 },
+      { type: MetricType.BMI, value: 21.48 },
+    ]);
   });
 });

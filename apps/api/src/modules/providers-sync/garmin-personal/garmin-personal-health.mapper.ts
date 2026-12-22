@@ -135,11 +135,13 @@ const maxmet = z.array(
 
 // Garmin's weight service returns a flat array of weigh-in entries, newest
 // first, each stamped with an epoch-millisecond timestamp (`timestampGMT`, with
-// a `date` mirror). Weight is reported in grams; body-composition fields stay
-// null without a compatible scale. Muscle and bone mass are intentionally NOT
-// mapped from the Personal API: the flat entries lack the explicit gram-suffixed
-// fields the Connect+ mapper relies on, and their units are unverifiable without
-// a compatible scale.
+// a `date` mirror). Weight is reported in grams. Only weight and BMI are
+// mapped — the body-composition percentages come back null in every real
+// response we have (no compatible scale), and nothing unproven ships; they are
+// two lines to re-add once a real capture exists. Muscle and bone mass are
+// intentionally NOT mapped from the Personal API either: the flat entries lack
+// the explicit gram-suffixed fields the official Garmin connector relies on,
+// and their units are unverifiable without a compatible scale.
 const weight = z.array(
   z.object({
     calendarDate: day,
@@ -338,8 +340,7 @@ export function mapPersonalHealth(
     // array order (entries arrive newest-first). The official mapper keeps the
     // most recent, so select the entry with the greatest per-entry timestamp
     // (`timestampGMT`, falling back to `date`, then array order) rather than the
-    // last array position. Body-composition percentages above 100 are implausible
-    // and dropped.
+    // last array position.
     let latest: (typeof parsed.data)[number] | null = null;
     let latestTs = -Infinity;
     for (const item of parsed.data) {
@@ -359,14 +360,6 @@ export function mapPersonalHealth(
         push(MetricType.WEIGHT, Math.round((latest.weight / 1000) * 100) / 100);
       if (latest.bmi != null && latest.bmi > 0)
         push(MetricType.BMI, latest.bmi);
-      if (latest.bodyFat != null && latest.bodyFat > 0 && latest.bodyFat <= 100)
-        push(MetricType.BODY_FAT, latest.bodyFat);
-      if (
-        latest.bodyWater != null &&
-        latest.bodyWater > 0 &&
-        latest.bodyWater <= 100
-      )
-        push(MetricType.BODY_WATER, latest.bodyWater);
     }
   }
   return { metrics, invalid: false };

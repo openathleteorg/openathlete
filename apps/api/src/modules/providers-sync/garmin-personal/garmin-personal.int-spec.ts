@@ -356,7 +356,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       status: 'completed',
       days: 2,
       completed: 2,
-      result: { imported: 28, updated: 1, preserved: 1 },
+      result: { imported: 24, updated: 1, preserved: 1 },
     });
     const metric = (
       type: 'HR_REST' | 'HRV_LAST_NIGHT_AVG' | 'SLEEP_DURATION' | 'WEIGHT',
@@ -401,7 +401,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     await metrics.enqueue(DELETED_USER_ID, history);
     for (const task of metricJobs.slice(2)) await metrics.run(task);
     expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
-      result: { imported: 0, updated: 0, preserved: 30 },
+      result: { imported: 0, updated: 0, preserved: 26 },
     });
     expect(await prisma.athleteMetric.count()).toBe(count);
   });
@@ -645,12 +645,12 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-01') },
       }),
-    ).toBe(9);
+    ).toBe(7);
     expect(
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-02') },
       }),
-    ).toBe(15);
+    ).toBe(13);
   });
   it('keeps rate-limited days queued, resumes idempotently and marks exhausted failures', async () => {
     await startHealth();
