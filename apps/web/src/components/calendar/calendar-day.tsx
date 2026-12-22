@@ -55,6 +55,7 @@ export function CalendarDay({
     setCycleResize,
     display,
     dailyForm,
+    acRatioShown,
     importFiles,
   } = useCalendarContext();
   // Activity files dragged from the computer over this day
@@ -325,11 +326,11 @@ export function CalendarDay({
                 />
               ))}
           </div>
-          {(display.wellness || display.summary.acRatio) && (
+          {(display.wellness || acRatioShown) && (
             <CalendarDayWellness
               form={dailyForm[format(day, 'yyyy-MM-dd')]}
               measurements={display.wellness}
-              acRatio={display.summary.acRatio}
+              acRatio={acRatioShown}
             />
           )}
         </ContextMenuTrigger>

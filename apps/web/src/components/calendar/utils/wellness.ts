@@ -5,13 +5,12 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
-import { acRatioDotClass, formatAcRatio } from '@/utils/training-ratio';
+import { formatAcRatio } from '@/utils/training-ratio';
 import { Gauge, Heart, HeartPulse, LucideIcon, Moon } from 'lucide-react';
 
 import {
   CalendarDayForm,
   METRIC_TYPE,
-  acRatioZone,
   acuteChronicRatio,
 } from '@openathlete/shared';
 
@@ -36,7 +35,6 @@ function acRatioItem(form: CalendarDayForm): WellnessItem | null {
   const ratio = acuteChronicRatio(form.atl, form.ctl);
   if (ratio === null) return null;
   const value = formatAcRatio(ratio);
-  const zone = acRatioZone(ratio);
   return {
     key: 'ac-ratio',
     text: `A:C ${value}`,
@@ -44,7 +42,6 @@ function acRatioItem(form: CalendarDayForm): WellnessItem | null {
       ? m.calendar_wellness_ac_ratio_projected({ value })
       : m.calendar_wellness_ac_ratio({ value }),
     className: cn(form.projected && 'italic'),
-    dotClass: acRatioDotClass[zone],
   };
 }
 

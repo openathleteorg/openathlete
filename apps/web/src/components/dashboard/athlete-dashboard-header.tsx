@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { useAcRatioShown } from '@/hooks/use-ac-ratio-shown';
 import { isCapacitor } from '@/utils/capacitor';
 import { metricTypeLabelMap } from '@/utils/label-map/core/metric-type.label-map';
 import { getDateLocale } from '@/utils/locales';
@@ -40,11 +41,7 @@ import {
   ctlStatusLabel,
   getCtlStatus,
 } from '@/utils/training-load-status';
-import {
-  acRatioLabel,
-  acRatioTextClass,
-  formatAcRatio,
-} from '@/utils/training-ratio';
+import { formatAcRatio } from '@/utils/training-ratio';
 import { startOfDay, subMonths } from 'date-fns';
 import { Calendar } from 'lucide-react';
 import { useMemo } from 'react';
@@ -52,7 +49,6 @@ import { useMemo } from 'react';
 import {
   EVENT_TYPE,
   METRIC_TYPE,
-  acRatioZone,
   acuteChronicRatio,
 } from '@openathlete/shared';
 
@@ -110,6 +106,8 @@ export function AthleteDashboardHeader({
     athleteId,
     Boolean(trainingLoadMetrics) && !isMobile,
   );
+
+  const acRatioShown = useAcRatioShown(athleteId);
 
   const ctlStatus = useMemo(
     () =>
@@ -175,10 +173,10 @@ export function AthleteDashboardHeader({
     trainingLoadMetrics && trainingLoadMetrics.ctl > 0
       ? trainingLoadMetrics.tsb
       : null;
-  const acRatio = trainingLoadMetrics
-    ? acuteChronicRatio(trainingLoadMetrics.atl, trainingLoadMetrics.ctl)
-    : null;
-  const acRatioZoneOfLoad = acRatio === null ? null : acRatioZone(acRatio);
+  const acRatio =
+    trainingLoadMetrics && acRatioShown
+      ? acuteChronicRatio(trainingLoadMetrics.atl, trainingLoadMetrics.ctl)
+      : null;
 
   return (
     <>
@@ -300,13 +298,8 @@ export function AthleteDashboardHeader({
                       getFormStatus(trainingLoadMetrics.tsb)
                     ]()}
                   />
-                  {acRatio !== null && acRatioZoneOfLoad !== null && (
-                    <MetricTile
-                      label="A:C"
-                      value={formatAcRatio(acRatio)}
-                      valueClassName={acRatioTextClass[acRatioZoneOfLoad]}
-                      caption={acRatioLabel[acRatioZoneOfLoad]()}
-                    />
+                  {acRatio !== null && (
+                    <MetricTile label="A:C" value={formatAcRatio(acRatio)} />
                   )}
                 </div>
               ) : (

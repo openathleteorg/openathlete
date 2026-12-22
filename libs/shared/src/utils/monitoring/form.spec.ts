@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { acRatioZone, acuteChronicRatio, formZone, painOutOf10 } from './form';
+import { acuteChronicRatio, formZone, painOutOf10 } from './form';
 
 describe('acute:chronic ratio', () => {
   it('divides fatigue by fitness, rounded to two decimals', () => {
@@ -15,17 +15,6 @@ describe('acute:chronic ratio', () => {
     [10, Number.POSITIVE_INFINITY],
   ])('has no ratio for ATL %s over CTL %s', (atl, ctl) => {
     expect(acuteChronicRatio(atl, ctl)).toBeNull();
-  });
-
-  it.each([
-    [0.79, 'low'],
-    [0.8, 'optimal'],
-    [1.3, 'optimal'],
-    [1.31, 'caution'],
-    [1.5, 'caution'],
-    [1.51, 'high'],
-  ] as const)('%s reads %s', (ratio, zone) => {
-    expect(acRatioZone(ratio)).toBe(zone);
   });
 });
 

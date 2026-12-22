@@ -8,11 +8,7 @@ import {
   formatForm,
   getFormStatus,
 } from '@/utils/training-form';
-import {
-  acRatioLabel,
-  acRatioTextClass,
-  formatAcRatio,
-} from '@/utils/training-ratio';
+import { formatAcRatio } from '@/utils/training-ratio';
 import { getISOWeek } from 'date-fns';
 import { Clock, Gauge, LucideIcon, Mountain, Route } from 'lucide-react';
 import { useMemo } from 'react';
@@ -21,7 +17,6 @@ import {
   CalendarWeekLoadSummary,
   EVENT_TYPE,
   Event,
-  acRatioZone,
   acuteChronicRatio,
 } from '@openathlete/shared';
 
@@ -242,7 +237,6 @@ function AcRatioRow({ load }: { load: CalendarWeekLoadSummary }) {
   if (load.atl === undefined || load.ctl === undefined) return null;
   const ratio = acuteChronicRatio(load.atl, load.ctl);
   if (ratio === null) return null;
-  const zone = acRatioZone(ratio);
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -259,15 +253,12 @@ function AcRatioRow({ load }: { load: CalendarWeekLoadSummary }) {
               </span>
             )}
           </span>
-          <span
-            className={cn('font-semibold tabular-nums', acRatioTextClass[zone])}
-          >
+          <span className="font-semibold tabular-nums">
             {formatAcRatio(ratio)}
           </span>
         </div>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">
-        <p className="font-medium">{acRatioLabel[zone]()}</p>
         <p>
           {m.calendar_week_ac_ratio_detail({
             ctl: Math.round(load.ctl),
@@ -342,6 +333,7 @@ export function CalendarWeekSummary({ events, week, withActions }: P) {
     events: allEvents,
     display,
     dailyForm,
+    acRatioShown,
   } = useCalendarContext();
   const shown = display.summary;
   const weekLoad = weeklyLoadSummary[getWeekKey(week[0])];
@@ -436,10 +428,10 @@ export function CalendarWeekSummary({ events, week, withActions }: P) {
         </div>
         <div className="mt-auto flex flex-col gap-1.5 @md:mt-0 @md:flex-row @md:items-center @md:justify-between">
           <SessionCounts sessions={totals.sessions} />
-          {(shown.form || shown.acRatio) && !isLoadLoading && weekLoad && (
+          {(shown.form || acRatioShown) && !isLoadLoading && weekLoad && (
             <div className="flex flex-col gap-1 @md:flex-row @md:gap-4">
               {shown.form && <FormRow load={weekLoad} />}
-              {shown.acRatio && <AcRatioRow load={weekLoad} />}
+              {acRatioShown && <AcRatioRow load={weekLoad} />}
             </div>
           )}
         </div>
