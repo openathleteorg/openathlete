@@ -1,9 +1,16 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import { ApiEnvSchemaType } from '@openathlete/shared';
+import { ApiEnvSchemaType, FORECAST_DAYS_LIMIT } from '@openathlete/shared';
 
-import { WeatherProvider, WeatherQuery, WeatherSample } from './types';
+import {
+  DailyForecastDay,
+  DailyForecastQuery,
+  PlaceSearchResult,
+  WeatherProvider,
+  WeatherQuery,
+  WeatherSample,
+} from './types';
 
 type Hourly = {
   time: string[];
@@ -21,12 +28,42 @@ type Hourly = {
   is_day?: number[];
 };
 
+type Daily = {
+  time?: string[];
+  temperature_2m_max?: (number | null)[];
+  temperature_2m_min?: (number | null)[];
+  weather_code?: (number | null)[];
+  // The name Open-Meteo used before weather_code, still answered
+  weathercode?: (number | null)[];
+};
+
+type GeocodingAnswer = {
+  results?: {
+    name?: string;
+    latitude?: number;
+    longitude?: number;
+    admin1?: string;
+    country?: string;
+  }[];
+};
+
+/** What the daily forecast asks Open-Meteo for, nothing the calendar hides */
+const DAILY_VARIABLES = [
+  'temperature_2m_max',
+  'temperature_2m_min',
+  'weather_code',
+];
+
+/** Places the picker offers: enough to choose, few enough to read */
+const PLACE_RESULTS = 8;
+
 @Injectable()
 export class OpenMeteoWeatherProvider implements WeatherProvider {
   name = 'openmeteo';
   private readonly logger = new Logger(OpenMeteoWeatherProvider.name);
   private readonly forecastUrl: string;
   private readonly archiveUrl: string;
+  private readonly geocodingUrl: string;
 
   constructor(configService: ConfigService<ApiEnvSchemaType, true>) {
     const root = withoutTrailingSlash(
@@ -35,8 +72,15 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
     const archiveRoot = withoutTrailingSlash(
       configService.get('OPEN_METEO_ARCHIVE_BASE_URL', { infer: true }),
     );
+    const geocodingRoot = withoutTrailingSlash(
+      configService.get('OPEN_METEO_GEOCODING_BASE_URL', { infer: true }),
+    );
     this.forecastUrl = `${root ?? 'https://api.open-meteo.com'}/v1/forecast`;
     this.archiveUrl = `${archiveRoot ?? root ?? 'https://archive-api.open-meteo.com'}/v1/archive`;
+    // The geocoder is its own host on the public Open-Meteo: an instance
+    // pointing OPEN_METEO_BASE_URL at its own forecast server keeps the
+    // public place search, unless it sets the geocoding one too
+    this.geocodingUrl = `${geocodingRoot ?? 'https://geocoding-api.open-meteo.com'}/v1/search`;
   }
 
   async fetchSamples(q: WeatherQuery): Promise<WeatherSample[]> {
@@ -226,6 +270,65 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
   }
 
   /**
+   * Day by day forecast at one place, in one request. `timezone=auto` makes
+   * Open-Meteo bucket the days at the place itself: a 23:00 ride in Dresden
+   * belongs to the German day, wherever the server runs.
+   *
+   * The count is clamped to what the API answers, so a range the calendar
+   * cannot be served stays empty instead of failing the request.
+   */
+  async fetchDaily(q: DailyForecastQuery): Promise<DailyForecastDay[]> {
+    const days = clamp(q.days, 1, FORECAST_DAYS_LIMIT);
+    const url = new URL(this.forecastUrl);
+    url.searchParams.set('latitude', String(q.latitude));
+    url.searchParams.set('longitude', String(q.longitude));
+    url.searchParams.set('daily', DAILY_VARIABLES.join(','));
+    url.searchParams.set('timezone', 'auto');
+    url.searchParams.set('forecast_days', String(days));
+    const body = await this.request<{ daily?: Daily }>(url);
+    const daily = body?.daily;
+    const dates = daily?.time ?? [];
+    return dates.map((date, i) => ({
+      date,
+      tempMaxC: value(daily?.temperature_2m_max?.[i]),
+      tempMinC: value(daily?.temperature_2m_min?.[i]),
+      weatherCode: value((daily?.weather_code ?? daily?.weathercode)?.[i]),
+    }));
+  }
+
+  /**
+   * Places matching what the athlete typed. Open-Meteo answers a name with its
+   * coordinates, so the name is resolved once and the daily forecast never
+   * asks with text. The names come back in the language the app speaks
+   * (`de`, `pt-BR` ...), so the picker does not mix languages.
+   */
+  async searchPlaces(
+    query: string,
+    language?: string,
+  ): Promise<PlaceSearchResult[]> {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) return [];
+    const url = new URL(this.geocodingUrl);
+    url.searchParams.set('name', trimmed);
+    url.searchParams.set('count', String(PLACE_RESULTS));
+    url.searchParams.set('language', geocodingLanguage(language));
+    url.searchParams.set('format', 'json');
+    const body = await this.request<GeocodingAnswer>(url);
+    return (body?.results ?? [])
+      .filter(
+        (r) =>
+          typeof r.latitude === 'number' &&
+          typeof r.longitude === 'number' &&
+          typeof r.name === 'string',
+      )
+      .map((r) => ({
+        label: [r.name, r.admin1, r.country].filter(Boolean).join(', '),
+        latitude: r.latitude as number,
+        longitude: r.longitude as number,
+      }));
+  }
+
+  /**
    * The hourly bundle of the grid cell around a point. Points come every
    * 500 m and loops pass the same places again, while the weather models are
    * no finer than a few kilometres: asking once per cell and day keeps a long
@@ -251,18 +354,20 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
       url.searchParams.set('timezone', 'UTC');
       url.searchParams.set('start_date', day);
       url.searchParams.set('end_date', day);
-      hourly = this.request(url);
+      hourly = this.request<{ hourly?: Hourly }>(url).then(
+        (body) => body?.hourly ?? { time: [] },
+      );
       cells.set(key, hourly);
     }
     return hourly;
   }
 
   // Only busy (429) and unavailable (5xx) answers get a second try
-  private async request(url: URL): Promise<Hourly> {
+  private async request<T>(url: URL): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const signal = AbortSignal.timeout(this.timeoutMs);
       const res = await this.fetchWithin(url, signal);
-      if (res.ok) return this.readHourly(res, signal);
+      if (res.ok) return this.readJson<T>(res, signal);
       // An unread body holds the socket until garbage collection
       await res.body?.cancel().catch(() => undefined);
       if ((res.status !== 429 && res.status < 500) || attempt >= 1)
@@ -280,18 +385,13 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
   }
 
   // The body is read under the same signal, so a stalled body also times out
-  private async readHourly(
-    res: Response,
-    signal: AbortSignal,
-  ): Promise<Hourly> {
-    let data: unknown;
+  private async readJson<T>(res: Response, signal: AbortSignal): Promise<T> {
     try {
-      data = await res.json();
+      return (await res.json()) as T;
     } catch (err) {
       if (signal.aborted) throw this.failure(err, signal);
       throw new Error('Open-Meteo returned a non-JSON body');
     }
-    return (data as { hourly?: Hourly })?.hourly || { time: [] };
   }
 
   private failure(err: unknown, signal: AbortSignal): Error {
@@ -314,6 +414,39 @@ export class OpenMeteoWeatherProvider implements WeatherProvider {
 
 function withoutTrailingSlash(url: string | undefined): string | undefined {
   return url?.replace(/\/+$/, '') || undefined;
+}
+
+/** Open-Meteo answers null for a day it has no value for */
+function value(v: number | null | undefined): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+/** A day count Open-Meteo can answer, whole and inside its limits */
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/** The languages the geocoder answers in; anything else reads as English */
+const GEOCODING_LANGUAGES = new Set([
+  'de',
+  'en',
+  'es',
+  'fr',
+  'it',
+  'ja',
+  'nl',
+  'pl',
+  'pt',
+]);
+
+/**
+ * The language code the geocoder knows, from the app's locale (de, pt-BR) or
+ * the user's saved one (PT_BR). A region is dropped: the geocoder speaks the
+ * language, not the country.
+ */
+function geocodingLanguage(language: string | undefined): string {
+  const base = (language ?? '').toLowerCase().replace(/_/g, '-').split('-')[0];
+  return GEOCODING_LANGUAGES.has(base) ? base : 'en';
 }
 
 function causeReason(err: unknown): string | undefined {

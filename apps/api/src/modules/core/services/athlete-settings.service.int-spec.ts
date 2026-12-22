@@ -26,7 +26,18 @@ describe('AthleteSettingsService (PostgreSQL)', () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
     const abilities = { getFor: async () => ({ can: () => true }) };
-    service = new AthleteSettingsService(prisma, abilities as never);
+    // The calendar weather reads no table here: these tests save other
+    // settings, which never touch the forecast
+    const calendarWeather = {
+      clear: async () => undefined,
+      refresh: async () => 0,
+      kickRefresh: () => undefined,
+    };
+    service = new AthleteSettingsService(
+      prisma,
+      abilities as never,
+      calendarWeather as never,
+    );
   });
 
   afterAll(async () => {

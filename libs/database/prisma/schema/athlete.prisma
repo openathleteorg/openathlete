@@ -21,8 +21,8 @@ model Athlete {
   calendarFeedToken String? @unique @map("calendar_feed_token")
 
   // relationships
-  user                     User                         @relation(fields: [userId], references: [userId])
-  userId                   Int                          @unique @map("user_id")
+  user                     User                          @relation(fields: [userId], references: [userId])
+  userId                   Int                           @unique @map("user_id")
   coachAthletes            CoachAthlete[]
   events                   Event[]
   trainingZones            TrainingZone[]
@@ -48,6 +48,7 @@ model Athlete {
   customMetricValues       CustomMetricValue[]
   metricBatchEntries       MetricBatchEntry[]
   clubSessionTargetNotices ClubSessionTargetNotice[]
+  weatherForecast          AthleteWeatherForecastDay[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")
@@ -74,7 +75,7 @@ model CoachAthlete {
   athleteId Int     @map("athlete_id")
   /// The club that created this link for its staff; null for a link the
   /// coach and athlete made themselves. The club removes its own links when
-  /// the athlete or the coach leaves it.
+  /// the athlete or the coach leaves it
   club      Club?   @relation(fields: [clubId], references: [clubId], onDelete: Cascade)
   clubId    Int?    @map("club_id")
   /// How the link was first made; null for those made before it was recorded.

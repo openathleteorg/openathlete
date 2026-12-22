@@ -20,17 +20,18 @@ const provider = (env?: Partial<ApiEnvSchemaType>) =>
 const answer = (
   status: number,
   cancel = jest.fn().mockResolvedValue(undefined),
+  body: unknown = {
+    hourly: {
+      time: ['2020-01-01T10:00', '2020-01-01T11:00'],
+      temperature_2m: [10, 12],
+    },
+  },
 ) =>
   ({
     ok: status === 200,
     status,
     body: { cancel } as unknown as ReadableStream,
-    json: async () => ({
-      hourly: {
-        time: ['2020-01-01T10:00', '2020-01-01T11:00'],
-        temperature_2m: [10, 12],
-      },
-    }),
+    json: async () => body,
   }) as Response;
 
 const fetchMock = jest.fn();
@@ -204,4 +205,180 @@ it('uses the public Open-Meteo hosts by default', async () => {
     'https://api.open-meteo.com/v1/forecast',
     'https://archive-api.open-meteo.com/v1/archive',
   ]);
+});
+
+describe('daily forecast', () => {
+  const daily = (over: Record<string, unknown> = {}) =>
+    answer(200, undefined, {
+      daily: {
+        time: ['2026-12-17', '2026-12-18'],
+        temperature_2m_max: [7.2, 9.8],
+        temperature_2m_min: [-0.4, 3.1],
+        weather_code: [3, 61],
+        ...over,
+      },
+    });
+
+  it('asks one place for its days, bucketed at that place', async () => {
+    fetchMock.mockResolvedValue(daily());
+    const days = await provider().fetchDaily({
+      latitude: 51.05,
+      longitude: 13.74,
+      days: 7,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.pathname).toBe('/v1/forecast');
+    expect(url.searchParams.get('latitude')).toBe('51.05');
+    expect(url.searchParams.get('longitude')).toBe('13.74');
+    expect(url.searchParams.get('forecast_days')).toBe('7');
+    // The place's own days, not the server's: timezone=auto
+    expect(url.searchParams.get('timezone')).toBe('auto');
+    expect(url.searchParams.get('daily')).toBe(
+      'temperature_2m_max,temperature_2m_min,weather_code',
+    );
+    expect(url.searchParams.get('hourly')).toBeNull();
+    // The calendar shows the coming week only: no day before today
+    expect(url.searchParams.get('past_days')).toBeNull();
+
+    expect(days).toEqual([
+      { date: '2026-12-17', tempMaxC: 7.2, tempMinC: -0.4, weatherCode: 3 },
+      { date: '2026-12-18', tempMaxC: 9.8, tempMinC: 3.1, weatherCode: 61 },
+    ]);
+  });
+
+  it('clamps the day count to what the API answers', async () => {
+    fetchMock.mockResolvedValue(daily());
+    await provider().fetchDaily({
+      latitude: 51.05,
+      longitude: 13.74,
+      // Open-Meteo answers 16 days at most and refuses the whole request
+      days: 99,
+    });
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.searchParams.get('forecast_days')).toBe('16');
+  });
+
+  it('reads nulls and missing values as absent, not as zero', async () => {
+    fetchMock.mockResolvedValue(
+      daily({ temperature_2m_max: [null, 9.8], weather_code: [null, 61] }),
+    );
+    const days = await provider().fetchDaily({
+      latitude: 51.05,
+      longitude: 13.74,
+      days: 2,
+    });
+    expect(days[0]).toEqual({
+      date: '2026-12-17',
+      tempMaxC: undefined,
+      tempMinC: -0.4,
+      weatherCode: undefined,
+    });
+  });
+
+  it('reads the older weathercode name Open-Meteo still answers', async () => {
+    fetchMock.mockResolvedValue(
+      daily({ weather_code: undefined, weathercode: [0, 2] }),
+    );
+    const days = await provider().fetchDaily({
+      latitude: 51.05,
+      longitude: 13.74,
+      days: 2,
+    });
+    expect(days.map((d) => d.weatherCode)).toEqual([0, 2]);
+  });
+});
+
+describe('place search', () => {
+  it('turns a typed name into places with their coordinates', async () => {
+    fetchMock.mockResolvedValue(
+      answer(200, undefined, {
+        results: [
+          {
+            name: 'Dresden',
+            latitude: 51.05089,
+            longitude: 13.73832,
+            admin1: 'Sachsen',
+            country: 'Deutschland',
+          },
+          {
+            name: 'Dresden',
+            latitude: 36.0,
+            longitude: -88.0,
+            country: 'United States',
+          },
+        ],
+      }),
+    );
+    const places = await provider().searchPlaces('  Dresden ');
+
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.origin + url.pathname).toBe(
+      'https://geocoding-api.open-meteo.com/v1/search',
+    );
+    expect(url.searchParams.get('name')).toBe('Dresden');
+    expect(places).toEqual([
+      {
+        label: 'Dresden, Sachsen, Deutschland',
+        latitude: 51.05089,
+        longitude: 13.73832,
+      },
+      { label: 'Dresden, United States', latitude: 36, longitude: -88 },
+    ]);
+  });
+
+  it('asks nothing for a name too short to mean a place', async () => {
+    const places = await provider().searchPlaces(' D ');
+    expect(places).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("searches on the instance's own geocoder when one is set", async () => {
+    fetchMock.mockResolvedValue(answer(200, undefined, { results: [] }));
+    await provider({
+      OPEN_METEO_BASE_URL: 'http://weather.local:8080',
+      OPEN_METEO_GEOCODING_BASE_URL: 'http://geocoding.local:8081',
+    }).searchPlaces('Dresden');
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.origin + url.pathname).toBe(
+      'http://geocoding.local:8081/v1/search',
+    );
+  });
+
+  it('keeps the public geocoder when only the forecast host is set', async () => {
+    fetchMock.mockResolvedValue(answer(200, undefined, { results: [] }));
+    await provider({
+      OPEN_METEO_BASE_URL: 'http://weather.local:8080',
+    }).searchPlaces('Dresden');
+    const url = new URL((fetchMock.mock.calls[0] as [string])[0]);
+    expect(url.origin + url.pathname).toBe(
+      'https://geocoding-api.open-meteo.com/v1/search',
+    );
+  });
+
+  it('asks for the place names in the language it is given', async () => {
+    fetchMock.mockResolvedValue(answer(200, undefined, { results: [] }));
+    await provider().searchPlaces('Dresden', 'de');
+    await provider().searchPlaces('Dresden', 'pt-BR');
+    await provider().searchPlaces('Dresden', 'PT_BR');
+    await provider().searchPlaces('Dresden', 'klingon');
+    const langs = fetchMock.mock.calls.map((call) =>
+      new URL((call as [string])[0]).searchParams.get('language'),
+    );
+    expect(langs).toEqual(['de', 'pt', 'pt', 'en']);
+  });
+
+  it('skips a result without coordinates', async () => {
+    fetchMock.mockResolvedValue(
+      answer(200, undefined, {
+        results: [
+          { name: 'Nowhere' },
+          { name: 'Dresden', latitude: 51, longitude: 13 },
+        ],
+      }),
+    );
+    const places = await provider().searchPlaces('Dresden');
+    expect(places).toEqual([{ label: 'Dresden', latitude: 51, longitude: 13 }]);
+  });
 });

@@ -13,6 +13,7 @@ import { SessionValidationSettingsCard } from '@/components/session-validation-s
 import { AccentThemeSettings } from '@/components/supporter-perks/accent-theme';
 import { Button } from '@/components/ui/button';
 import { SelectItem } from '@/components/ui/select';
+import { WeatherSettingsCard } from '@/components/weather-settings-card';
 import { useAuthContext } from '@/contexts/auth';
 import { m } from '@/paraglide/messages';
 import { getApiBaseUrl, isCapacitor } from '@/utils/capacitor';
@@ -164,6 +165,9 @@ export function ProfileTab() {
       </FormProvider>
       {athlete?.athleteId && (
         <SessionValidationSettingsCard athleteId={athlete.athleteId} />
+      )}
+      {athlete?.athleteId && (
+        <WeatherSettingsCard athleteId={athlete.athleteId} />
       )}
       <AccentThemeSettings />
       <TrainingProfileSection />

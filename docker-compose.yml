@@ -175,6 +175,7 @@ services:
       # archive one too when /v1/archive runs on another host
       OPEN_METEO_BASE_URL: ${OPEN_METEO_BASE_URL:-}
       OPEN_METEO_ARCHIVE_BASE_URL: ${OPEN_METEO_ARCHIVE_BASE_URL:-}
+      OPEN_METEO_GEOCODING_BASE_URL: ${OPEN_METEO_GEOCODING_BASE_URL:-}
 
       # Push notifications (optional)
       FIREBASE_FUNCTIONS_URL: ${FIREBASE_FUNCTIONS_URL:-}
