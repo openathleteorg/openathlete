@@ -190,7 +190,8 @@ export function calculateSegmentMetrics(
   // Calculate average and max heartrate
   if (segmentHeartrate && segmentHeartrate.length > 0) {
     const validHr = segmentHeartrate.filter(
-      (hr) => hr !== null && hr !== undefined && Number.isFinite(hr),
+      // 0 is a gap in the recording, not a heart rate
+      (hr) => Number.isFinite(hr) && hr > 0,
     ) as number[];
     if (validHr.length > 0) {
       const sum = validHr.reduce((a, b) => a + b, 0);

@@ -47,6 +47,16 @@ describe('calculateSegmentMetrics', () => {
     });
   });
 
+  it('leaves gaps out of the heart rate', () => {
+    expect(
+      calculateSegmentMetrics(
+        { time: [0, 1, 2, 3], heartrate: [150, 0, 0, 160] },
+        0,
+        4,
+      ).average_heartrate,
+    ).toBe(155);
+  });
+
   it('weighs power by time without shifting it past a missing sample', () => {
     const power = calculateSegmentMetrics(
       { time: [0, 10, 20, 50], watts: [100, null, 300, 300] } as never,
