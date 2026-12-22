@@ -35,6 +35,11 @@ const COPY: Record<
     what: m.metric_tsb_what,
     limits: m.metric_tsb_limits,
   },
+  acRatio: {
+    name: m.metric_ac_ratio_name,
+    what: m.metric_ac_ratio_what,
+    limits: m.metric_ac_ratio_limits,
+  },
   intensityDistribution: {
     name: m.statistics_section_intensity,
     what: m.metric_intensity_what,

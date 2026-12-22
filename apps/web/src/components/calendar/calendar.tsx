@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Loader } from '@/components/ui/loader';
+import { useAcRatioShown } from '@/hooks/use-ac-ratio-shown';
 import { useFeature } from '@/hooks/use-feature';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { type PageAction } from '@/hooks/use-page-actions';
@@ -212,6 +213,7 @@ export function Calendar({
   const recordsWellness = DAILY_WELLNESS_SIGNALS.some(
     (type) => latestMetrics?.[type],
   );
+  const acRatioShown = useAcRatioShown(athleteId);
   const { data: dailyFormList } = useDailyFormQuery({
     startDate: loadRange.start,
     endDate: loadRange.end,
@@ -221,7 +223,7 @@ export function Calendar({
     // list of months shows neither
     // Once the metrics say whether to ask for wellness: one request, not two
     enabled:
-      (display.wellness || display.summary.load) &&
+      (display.wellness || display.summary.load || acRatioShown) &&
       (!isMobile || view === 'week') &&
       !latestMetricsPending,
   });
@@ -638,6 +640,7 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      acRatioShown,
       importFiles,
       commentCounts,
     }),
@@ -662,6 +665,7 @@ export function Calendar({
       display,
       updateDisplay,
       dailyForm,
+      acRatioShown,
       importFiles,
       commentCounts,
     ],

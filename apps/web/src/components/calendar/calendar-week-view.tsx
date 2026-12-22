@@ -41,6 +41,7 @@ export function CalendarWeekView({
     prevWeek,
     display,
     dailyForm,
+    acRatioShown,
   } = useCalendarContext();
   const isMobile = useIsMobile();
   // On phones, a sideways swipe on the days steps a week, as the arrows of
@@ -109,9 +110,11 @@ export function CalendarWeekView({
                 isSelected={false}
                 onPlan={allowCreate ? onPlanDay : undefined}
                 footer={
-                  display.wellness && (
+                  (display.wellness || acRatioShown) && (
                     <CalendarDayWellness
                       form={dailyForm[format(day, 'yyyy-MM-dd')]}
+                      measurements={display.wellness}
+                      acRatio={acRatioShown}
                     />
                   )
                 }

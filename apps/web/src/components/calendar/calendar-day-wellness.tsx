@@ -11,10 +11,14 @@ import { wellnessItems } from './utils/wellness';
  */
 export function CalendarDayWellness({
   form,
+  measurements,
+  acRatio,
 }: {
   form: CalendarDayForm | undefined;
+  measurements: boolean;
+  acRatio: boolean;
 }) {
-  const items = wellnessItems(form);
+  const items = wellnessItems(form, { measurements, acRatio });
   if (!items.length) return null;
   return (
     <ul
