@@ -3,9 +3,18 @@ import { describe, expect, it } from 'vitest';
 import type { BestRecordDto } from '../types/dtos/core/records.dto';
 import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
 import { SPORT_TYPE } from '../types/misc/core/sport-type.enum';
-import { estimateWbalParameters, wbalStream, wbalTimeToEmpty } from './wbal-model';
+import {
+  estimateWbalParameters,
+  wbalStream,
+  wbalTimeToEmpty,
+} from './wbal-model';
 
-const base = { recordId: 1, date: new Date(), eventId: null, activityName: null };
+const base = {
+  recordId: 1,
+  date: new Date(),
+  eventId: null,
+  activityName: null,
+};
 const power = (duration: number, watts: number): BestRecordDto => ({
   ...base,
   type: RECORD_TYPE.POWER,
@@ -25,9 +34,12 @@ describe('wbalStream', () => {
     expect(out[59]).toBeCloseTo(WP - 60 * 100, 0);
   });
 
-  it('se recharge sous CP, de façon asymptotique vers W\'', () => {
+  it("se recharge sous CP, de façon asymptotique vers W'", () => {
     // vider la réserve puis récupérer à basse puissance
-    const watts = [...new Array(60).fill(CP + 200), ...new Array(600).fill(CP - 100)];
+    const watts = [
+      ...new Array(60).fill(CP + 200),
+      ...new Array(600).fill(CP - 100),
+    ];
     const out = wbalStream(watts, CP, WP);
     const drained = out[59];
     expect(drained).toBeLessThan(WP);
@@ -41,13 +53,16 @@ describe('wbalStream', () => {
     expect(out.every((v) => v >= 0)).toBe(true);
   });
 
-  it('la récupération ne dépasse jamais W\'', () => {
-    const watts = [...new Array(30).fill(CP + 300), ...new Array(300).fill(CP - 200)];
+  it("la récupération ne dépasse jamais W'", () => {
+    const watts = [
+      ...new Array(30).fill(CP + 300),
+      ...new Array(300).fill(CP - 200),
+    ];
     const out = wbalStream(watts, CP, WP);
     expect(Math.max(...out)).toBeLessThanOrEqual(WP);
   });
 
-  it('temps-avant-épuisement = W\'/(P-CP)', () => {
+  it("temps-avant-épuisement = W'/(P-CP)", () => {
     // P = CP + 200 => TTE = 20000/200 = 100 s
     const out = wbalStream(new Array(120).fill(CP + 200), CP, WP);
     const emptyIdx = out.findIndex((v) => v === 0);
@@ -64,7 +79,7 @@ describe('wbalStream', () => {
     expect(out[n - 1]).toBeCloseTo(WP - (1 + 59 * 2) * 100, -2);
   });
 
-  it('lève une TypeError sur CP ou W\' invalide', () => {
+  it("lève une TypeError sur CP ou W' invalide", () => {
     expect(() => wbalStream([200], Number.NaN, WP)).toThrow(TypeError);
     expect(() => wbalStream([200], CP, 0)).toThrow(TypeError);
     expect(() => wbalStream([200], CP, -5)).toThrow(TypeError);
@@ -87,7 +102,7 @@ describe('estimateWbalParameters', () => {
   // Bests combinés outdoor+virtuel de Rodolphe, fenêtre soutenue 5–20 min
   const rodolphe = [power(300, 333.6), power(600, 311.3), power(1200, 285.0)];
 
-  it('estime CP ≈ 267 W et W\' ≈ 22,5 kJ sur la fenêtre 5–20 min', () => {
+  it("estime CP ≈ 267 W et W' ≈ 22,5 kJ sur la fenêtre 5–20 min", () => {
     const p = estimateWbalParameters(rodolphe, SPORT_TYPE.CYCLING)!;
     expect(p.cp).toBeCloseTo(267, 0);
     expect(p.wPrime).toBeCloseTo(22500, -2);

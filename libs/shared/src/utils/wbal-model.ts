@@ -16,11 +16,10 @@
  * Ce modèle différentiel est préféré au modèle intégral de Skiba (2012)
  * (Welburn, PhD — littérature W'bal).
  */
-
-import { criticalFit } from './critical-model';
 import type { BestRecordDto } from '../types/dtos/core/records.dto';
 import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
 import { SPORT_TYPE } from '../types/misc/core/sport-type.enum';
+import { criticalFit } from './critical-model';
 
 /** Courbe W'bal (joules par échantillon). */
 export type WbalStream = number[];
@@ -75,7 +74,11 @@ export function wbalStream(
  * Renvoie Infinity si P <= CP (pas d'épuisement), sinon wbal / (P - CP).
  * C'est l'indicateur « temps avant épuisement » affiché par AdaptiveRide.
  */
-export function wbalTimeToEmpty(wbal: number, power: number, cp: number): number {
+export function wbalTimeToEmpty(
+  wbal: number,
+  power: number,
+  cp: number,
+): number {
   const surplus = power - cp;
   if (surplus <= 0) return Number.POSITIVE_INFINITY;
   return Math.max(0, wbal) / surplus;
