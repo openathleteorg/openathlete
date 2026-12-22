@@ -120,7 +120,15 @@ export const garminPersonalMetricsResultSchema = z.object({
   preserved: z.number().int().nonnegative(),
   missing: z.number().int().nonnegative(),
   warnings: z.array(
-    z.enum(['sleep', 'heartRate', 'hrv', 'bodyBattery', 'daily', 'maxmet']),
+    z.enum([
+      'sleep',
+      'heartRate',
+      'hrv',
+      'bodyBattery',
+      'daily',
+      'maxmet',
+      'weight',
+    ]),
   ),
 });
 export type GarminPersonalMetricsResult = z.infer<
