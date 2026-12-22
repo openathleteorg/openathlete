@@ -4659,6 +4659,7 @@
   "weather_place_search": "検索",
   "weather_place_min_chars": "少なくとも {min} 文字入力してください",
   "weather_place_no_result": "その名前の地点は見つかりませんでした。",
+  "weather_place_search_failed": "地点の検索が応答しません。しばらくしてからもう一度お試しください。",
   "weather_show": "カレンダーに天気を表示",
   "weather_show_description": "今後7日間の予報を1日2回更新します。"
 }

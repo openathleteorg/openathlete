@@ -49,19 +49,21 @@ describe('WeatherController', () => {
     expect(search).toHaveBeenCalledWith('Dresden', 'de');
   });
 
-  it('refuses a range that ends before it starts', async () => {
+  it('refuses a range that ends before it starts', () => {
     const { controller, calendarWeather } = build();
-    await expect(
+    // The dates are checked before the first await: the refusal is thrown,
+    // not returned
+    expect(() =>
       controller.getAthleteWeather(user, 1, '2026-12-23', '2026-12-17'),
-    ).rejects.toThrow(BadRequestException);
+    ).toThrow(BadRequestException);
     expect(calendarWeather.getForecast).not.toHaveBeenCalled();
   });
 
-  it('refuses a range longer than a month view', async () => {
+  it('refuses a range longer than a month view', () => {
     const { controller } = build();
-    await expect(
+    expect(() =>
       controller.getAthleteWeather(user, 1, '2026-12-01', '2027-02-01'),
-    ).rejects.toThrow(BadRequestException);
+    ).toThrow(BadRequestException);
   });
 
   it('reads the forecast of the range that was asked for', async () => {

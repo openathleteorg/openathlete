@@ -4659,6 +4659,7 @@
   "weather_place_search": "Search",
   "weather_place_min_chars": "Type at least {min} characters",
   "weather_place_no_result": "No place found with that name.",
+  "weather_place_search_failed": "The place search is not answering. Try again in a moment.",
   "weather_show": "Show weather in the calendar",
   "weather_show_description": "The forecast of the next seven days, asked again twice a day."
 }

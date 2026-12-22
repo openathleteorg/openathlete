@@ -78,7 +78,11 @@ describe('weather settings card', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.resetAllMocks();
-    api.search.mockReturnValue({ data: undefined, isFetching: false });
+    api.search.mockReturnValue({
+      data: undefined,
+      isFetching: false,
+      isError: false,
+    });
     element = document.createElement('div');
     root = createRoot(element);
   });
@@ -101,7 +105,11 @@ describe('weather settings card', () => {
   });
 
   it('saves a picked place with its coordinates', async () => {
-    api.search.mockReturnValue({ data: [dresden], isFetching: false });
+    api.search.mockReturnValue({
+      data: [dresden],
+      isFetching: false,
+      isError: false,
+    });
     await render(null);
     expect(element.textContent).toContain('weather_place_none');
     // Nothing to show yet: the offer to clear only appears with a place
@@ -146,15 +154,34 @@ describe('weather settings card', () => {
   });
 
   it('says when no place matches the name', async () => {
-    api.search.mockReturnValue({ data: [], isFetching: false });
+    api.search.mockReturnValue({ data: [], isFetching: false, isError: false });
     await render(null);
     await type('Xyzzy');
     await settle();
     expect(element.textContent).toContain('weather_place_no_result');
   });
 
+  it('says the search is not answering, not that the place is unknown', async () => {
+    // The API answers 503 when the geocoder cannot be reached: the athlete
+    // must not read that as "there is no such place"
+    api.search.mockReturnValue({
+      data: undefined,
+      isFetching: false,
+      isError: true,
+    });
+    await render(null);
+    await type('Dresden');
+    await settle();
+    expect(element.textContent).toContain('weather_place_search_failed');
+    expect(element.textContent).not.toContain('weather_place_no_result');
+  });
+
   it('marks the place that is already chosen', async () => {
-    api.search.mockReturnValue({ data: [dresden], isFetching: false });
+    api.search.mockReturnValue({
+      data: [dresden],
+      isFetching: false,
+      isError: false,
+    });
     await render({
       weatherLocationName: dresden.label,
       weatherLocationEnabled: true,

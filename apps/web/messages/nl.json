@@ -4659,6 +4659,7 @@
   "weather_place_search": "Zoeken",
   "weather_place_min_chars": "Typ minstens {min} tekens",
   "weather_place_no_result": "Geen plek met die naam gevonden.",
+  "weather_place_search_failed": "De plaatszoeker antwoordt niet. Probeer het over een moment opnieuw.",
   "weather_show": "Weer in de kalender tonen",
   "weather_show_description": "De verwachting voor de komende zeven dagen, twee keer per dag bijgewerkt."
 }

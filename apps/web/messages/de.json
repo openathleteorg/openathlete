@@ -4659,6 +4659,7 @@
   "weather_place_search": "Suchen",
   "weather_place_min_chars": "Mindestens {min} Zeichen eingeben",
   "weather_place_no_result": "Kein Ort mit diesem Namen gefunden.",
+  "weather_place_search_failed": "Die Ortssuche antwortet gerade nicht. Versuch es gleich noch einmal.",
   "weather_show": "Wetter im Kalender zeigen",
   "weather_show_description": "Die Vorhersage der nächsten sieben Tage, zweimal täglich neu geholt."
 }

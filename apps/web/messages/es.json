@@ -4659,6 +4659,7 @@
   "weather_place_search": "Buscar",
   "weather_place_min_chars": "Escribe al menos {min} caracteres",
   "weather_place_no_result": "No se encontró ningún lugar con ese nombre.",
+  "weather_place_search_failed": "La búsqueda de lugar no responde. Inténtalo de nuevo en un momento.",
   "weather_show": "Mostrar el tiempo en el calendario",
   "weather_show_description": "La previsión de los próximos siete días, actualizada dos veces al día."
 }

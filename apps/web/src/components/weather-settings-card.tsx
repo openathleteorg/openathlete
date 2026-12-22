@@ -57,10 +57,11 @@ export function WeatherSettingsCard({ athleteId }: { athleteId: number }) {
   const settled = useDebouncedValue(trimmed, SEARCH_DEBOUNCE_MS);
   const term = asked ?? settled;
   const searches = term.length >= MIN_PLACE_QUERY;
-  const { data: places, isFetching } = useSearchWeatherPlacesQuery(
-    searches ? term : '',
-    getLocale(),
-  );
+  const {
+    data: places,
+    isFetching,
+    isError,
+  } = useSearchWeatherPlacesQuery(searches ? term : '', getLocale());
 
   if (isLoading) return <LoadingScreen />;
 
@@ -176,11 +177,21 @@ export function WeatherSettingsCard({ athleteId }: { athleteId: number }) {
                 })}
               </ul>
             )}
-            {searches && !isFetching && (places?.length ?? 0) === 0 && (
-              <p className="text-sm text-muted-foreground">
-                {m.weather_place_no_result()}
+            {/* A search that did not answer is not "no place with that
+                name": the API says 503 for a geocoder it cannot reach */}
+            {searches && !isFetching && isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {m.weather_place_search_failed()}
               </p>
             )}
+            {searches &&
+              !isFetching &&
+              !isError &&
+              (places?.length ?? 0) === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  {m.weather_place_no_result()}
+                </p>
+              )}
           </div>
         </div>
 
