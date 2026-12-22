@@ -221,7 +221,7 @@ export function Calendar({
     // list of months shows neither
     // Once the metrics say whether to ask for wellness: one request, not two
     enabled:
-      (display.wellness || display.summary.load) &&
+      (display.wellness || display.summary.load || acRatioShown) &&
       (!isMobile || view === 'week') &&
       !latestMetricsPending,
   });
