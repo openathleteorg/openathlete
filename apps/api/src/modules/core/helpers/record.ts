@@ -5,7 +5,10 @@ import {
 } from '@openathlete/database';
 import { ActivityStream, isValidGpsPoint } from '@openathlete/shared';
 
-import { highestVerticalSpeed } from './record-plausibility';
+import {
+  highestVerticalSpeed,
+  isPlausibleCyclingSpeed,
+} from './record-plausibility';
 
 // Target distances for all record types (in meters)
 const TARGET_DISTANCES = [
@@ -158,11 +161,15 @@ function bestStretches(
   timeStream: number[],
   cumulativeDistances: number[],
   score: (stretch: Stretch) => { value: number; rank: number } | null,
+  pauseJumps?: number[],
 ): ComputedRecord[] {
   const records: ComputedRecord[] = [];
   for (const targetDistance of TARGET_DISTANCES) {
     let best: { value: number; rank: number; stretch: Stretch } | null = null;
     for (const stretch of stretchesOf(cumulativeDistances, targetDistance)) {
+      if (pauseJumps && pauseJumps[stretch.right] > pauseJumps[stretch.left]) {
+        continue;
+      }
       const result = score(stretch);
       if (result && (!best || result.rank > best.rank)) {
         best = { ...result, stretch };
@@ -188,11 +195,18 @@ function bestStretches(
 function computeSpeedRecords(
   timeStream: number[],
   cumulativeDistances: number[],
+  pauseJumps?: number[],
 ): ComputedRecord[] {
-  return bestStretches('SPEED', timeStream, cumulativeDistances, (stretch) => {
-    const time = at(timeStream, stretch) - timeStream[stretch.left];
-    return time > 0 ? { value: time, rank: -time } : null;
-  });
+  return bestStretches(
+    'SPEED',
+    timeStream,
+    cumulativeDistances,
+    (stretch) => {
+      const time = at(timeStream, stretch) - timeStream[stretch.left];
+      return time > 0 ? { value: time, rank: -time } : null;
+    },
+    pauseJumps,
+  );
 }
 
 /**
@@ -424,6 +438,7 @@ function computeElevationGainRecords(
   timeStream: number[],
   cumulativeDistances: number[],
   altitude: number[],
+  pauseJumps?: number[],
 ): ComputedRecord[] {
   const length = Math.min(altitude.length, cumulativeDistances.length);
   const cumulative = [0];
@@ -450,7 +465,36 @@ function computeElevationGainRecords(
       const gain = at(cumulative, stretch) - cumulative[stretch.left];
       return { value: gain, rank: gain };
     },
+    pauseJumps,
   );
+}
+
+/**
+ * Count implausible jumps in the same cumulative distance used for records.
+ * Only long paused intervals in cycling sports with an existing speed limit are screened;
+ * ordinary movement during a stop and samples with a missing resume can
+ * still describe real efforts.
+ */
+function countPauseJumps(
+  time: number[],
+  cumulativeDistances: number[],
+  timerPaused: ActivityStream['timerPaused'],
+  sport: SportType,
+): number[] | undefined {
+  if (timerPaused?.length !== time.length || !timerPaused.includes(1)) {
+    return undefined;
+  }
+  const jumps = [0];
+  for (let i = 1; i < time.length; i++) {
+    const elapsed = time[i] - time[i - 1];
+    const distance = cumulativeDistances[i] - cumulativeDistances[i - 1];
+    const jump =
+      timerPaused[i - 1] === 1 &&
+      elapsed > MAX_SAMPLE_HOLD &&
+      !isPlausibleCyclingSpeed(distance, elapsed, sport);
+    jumps.push(jumps[i - 1] + (jump ? 1 : 0));
+  }
+  return jumps.at(-1) ? jumps : undefined;
 }
 
 /**
@@ -505,10 +549,21 @@ export const computeRecords = (
       ? calculateCumulativeDistances(latlng!, time)
       : null;
   if (!cumulativeDistances) return records;
+  const pauseJumps = countPauseJumps(
+    time,
+    cumulativeDistances,
+    stream.timerPaused,
+    sport,
+  );
   return [
-    ...computeSpeedRecords(time, cumulativeDistances),
+    ...computeSpeedRecords(time, cumulativeDistances, pauseJumps),
     ...(altitude?.length
-      ? computeElevationGainRecords(time, cumulativeDistances, altitude)
+      ? computeElevationGainRecords(
+          time,
+          cumulativeDistances,
+          altitude,
+          pauseJumps,
+        )
       : []),
     ...records,
   ];
