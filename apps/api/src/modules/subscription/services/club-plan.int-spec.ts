@@ -46,20 +46,23 @@ function stripeSubscription(
     cancelAt: number;
   }> = {},
 ) {
+  // One reading of the clock per subscription: three reads straddling a
+  // second boundary gave a start and a period that disagreed.
+  const now = nowSeconds();
   return {
     id: over.id ?? 'sub_club',
     status: over.status ?? 'active',
     customer: over.customer ?? 'cus_club',
     cancel_at_period_end: over.cancel_at_period_end ?? false,
     cancel_at: over.cancelAt ?? null,
-    start_date: over.startDate ?? nowSeconds(),
+    start_date: over.startDate ?? now,
     trial_end: null,
     metadata: over.metadata ?? { kind: 'club_plan', club_id: String(clubId) },
     items: {
       data: [
         {
-          current_period_start: nowSeconds(),
-          current_period_end: over.periodEnd ?? nowSeconds() + YEAR,
+          current_period_start: now,
+          current_period_end: over.periodEnd ?? now + YEAR,
           price: {
             lookup_key: over.lookupKey ?? 'club_15000_year',
             unit_amount: 15000,
