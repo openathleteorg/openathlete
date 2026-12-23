@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 
-import { GarminPersonalStatus } from '@openathlete/shared';
+import {
+  GarminPersonalMetricsStatus,
+  GarminPersonalStatus,
+} from '@openathlete/shared';
 
 import { GarminPersonalAPI } from './garmin-personal.api';
 import { garminPersonalKeys } from './garmin-personal.keys';
@@ -50,20 +53,34 @@ export function useGarminPersonalStatus(userId: number, enabled = true) {
   };
 }
 
+/** Keep active pulls responsive, discover automatic pulls less often in the background. */
+export function metricsPollingInterval(
+  status:
+    Pick<GarminPersonalMetricsStatus, 'status' | 'recalculating'> | undefined,
+  background: boolean,
+) {
+  if (
+    status?.recalculating ||
+    status?.status === 'queued' ||
+    status?.status === 'running'
+  )
+    return 3000;
+  return background ? 5 * 60_000 : 60_000;
+}
+
 /** Shared with the dashboard observer, so leaving Settings does not stop a pull. */
 export function useGarminPersonalMetricsStatus(
   userId: number,
   enabled: boolean,
+  background = false,
 ) {
   return useQuery({
     queryKey: garminPersonalKeys.metricsStatus(userId),
     queryFn: GarminPersonalAPI.metricsStatus,
     enabled,
     refetchOnMount: 'always',
+    refetchOnWindowFocus: background,
     refetchInterval: (query) =>
-      query.state.data?.recalculating ||
-      ['queued', 'running'].includes(query.state.data?.status ?? '')
-        ? 3000
-        : 60000,
+      metricsPollingInterval(query.state.data, background),
   });
 }
