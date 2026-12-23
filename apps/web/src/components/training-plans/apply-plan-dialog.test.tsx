@@ -93,6 +93,10 @@ vi.mock('@/components/ui/select', () => ({
     children: React.ReactNode;
   }) => <option value={value}>{children}</option>,
 }));
+const missingTargets = vi.hoisted(() => vi.fn(() => false));
+vi.mock('@/components/missing-targets/toast-missing-targets', () => ({
+  toastMissingTargets: missingTargets,
+}));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@/paraglide/runtime', () => ({ getLocale: () => 'en' }));
@@ -129,6 +133,7 @@ describe('ApplyPlanDialog', () => {
     });
     onClose.mockReset();
     toast.success.mockReset();
+    toast.error.mockReset();
     act(() => root.render(<ApplyPlanDialog plan={plan} onClose={onClose} />));
   });
 
@@ -223,6 +228,18 @@ describe('ApplyPlanDialog', () => {
       ...request,
       body: { ...request.body, anchor: 'END' },
     });
+  });
+
+  it('names the targets the athlete has no threshold for', async () => {
+    change('date', '2026-12-01T12:00:00');
+    await submit();
+    api.apply.mockRejectedValue(new Error('missing targets'));
+    missingTargets.mockReturnValueOnce(true);
+    await submit();
+
+    expect(missingTargets).toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('needs a date', async () => {

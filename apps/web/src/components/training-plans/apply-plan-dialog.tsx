@@ -5,6 +5,7 @@ import {
 } from '@/api/training-plan';
 import { FormProvider, RHFDatePicker } from '@/components/hook-form';
 import { RHFSelect } from '@/components/hook-form/rhf-select';
+import { toastMissingTargets } from '@/components/missing-targets/toast-missing-targets';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -147,8 +148,9 @@ export function ApplyPlanDialog({ plan, onClose }: P) {
           : preview.sessions;
       toast.success(m.training_plans_applied_success({ count: sessions }));
       onClose();
-    } catch {
-      toast.error(m.training_plans_failed());
+    } catch (error) {
+      // A target the athlete has no threshold for: say which
+      if (!toastMissingTargets(error)) toast.error(m.training_plans_failed());
     }
   });
 
