@@ -43,7 +43,9 @@ function save() {
   if (!currentUser || !localStorage.getItem(ACCESS_TOKEN)) return;
   const state = dehydrate(queryClient, {
     shouldDehydrateQuery: ({ queryKey, state: { status } }) =>
-      status === 'success' && KEPT.has(queryKey[0]),
+      status === 'success' &&
+      KEPT.has(queryKey[0]) &&
+      queryKey[6] !== 'calendar-month',
     shouldDehydrateMutation: () => false,
   });
   try {

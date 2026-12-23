@@ -1,8 +1,8 @@
-import { useGetMyEventsQuery } from '@/api/event';
+import { useCalendarEventsQuery } from '@/api/event/calendar-events.hooks';
 import { Calendar } from '@/components/calendar/calendar';
 import { AthleteDashboardHeader } from '@/components/dashboard/athlete-dashboard-header';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
 interface P {
@@ -28,19 +28,16 @@ export function AthleteCalendarView({ athleteId }: P) {
     return { startDate: start, endDate: end };
   }, [displayedMonth]);
 
-  const { data, refetch, isError, isFetching } = useGetMyEventsQuery(
+  const { data, isError, isPending } = useCalendarEventsQuery(
     true,
     athleteId,
     startDate,
     endDate,
     {
       retry: false,
+      cacheByMonth: !isMobile,
     },
   );
-
-  useEffect(() => {
-    refetch();
-  }, [athleteId, startDate, endDate, refetch]);
 
   const handleMonthChange = useCallback((month: Date) => {
     setDisplayedMonth(month);
@@ -59,7 +56,7 @@ export function AthleteCalendarView({ athleteId }: P) {
           events={data}
           athleteId={athleteId}
           onMonthChange={handleMonthChange}
-          isLoading={isFetching}
+          isLoading={isPending}
         />
       </div>
     </div>
