@@ -25,6 +25,8 @@ import {
   buildZonesByType,
   flattenSteps,
   metricValues,
+  segmentLevels,
+  workoutPowerScale,
 } from './workout-profile';
 
 interface WorkoutGraphProps {
@@ -40,29 +42,23 @@ const MIN_BAR_HEIGHT = 8; // pixels
 function WarmupCooldownShape({
   segment,
   maxHeight,
+  powerScale,
   className,
 }: {
   segment: StepSegment;
   maxHeight: number;
+  powerScale: number;
   className?: string;
 }) {
-  // Calculate height based on intensity (zone level)
-  // For warmup/cooldown, the triangle goes from 0 to this height
-  const triangleHeight = Math.max(
-    MIN_BAR_HEIGHT,
-    (segment.intensity / 5) * maxHeight || MIN_BAR_HEIGHT,
+  const levels = segmentLevels(
+    segment,
+    5,
+    powerScale,
+    MIN_BAR_HEIGHT / maxHeight,
   );
-  const width = 100; // Base width for viewBox
-  const isWarmup = segment.isWarmup;
-
-  // SVG coordinates: (0,0) is top-left, y increases downward
-  // For warmup: triangle going up from bottom (y=maxHeight) to top (y=maxHeight-triangleHeight)
-  // Points: bottom-left (0, maxHeight), top-right (width, maxHeight - triangleHeight), bottom-right (width, maxHeight)
-  // For cooldown: triangle going down from top (y=maxHeight-triangleHeight) to bottom (y=maxHeight)
-  // Points: top-left (0, maxHeight - triangleHeight), bottom-right (width, maxHeight), bottom-left (0, maxHeight)
-  const points = isWarmup
-    ? `0,${maxHeight} ${width},${maxHeight - triangleHeight} ${width},${maxHeight}`
-    : `0,${maxHeight - triangleHeight} ${width},${maxHeight} 0,${maxHeight}`;
+  const width = 100;
+  const y = (level: number) => maxHeight - level * maxHeight;
+  const points = `0,${maxHeight} 0,${y(levels.start)} ${width},${y(levels.end)} ${width},${maxHeight}`;
 
   return (
     <svg
@@ -85,12 +81,14 @@ function WarmupCooldownShape({
 function StepBar({
   segment,
   maxHeight,
+  powerScale,
   metrics,
   zones,
   sport,
 }: {
   segment: StepSegment;
   maxHeight: number;
+  powerScale: number;
   metrics?: Record<string, { value: number }>;
   /** The zones of the workout's athlete, undefined while loading */
   zones?: TrainingZone[];
@@ -99,7 +97,8 @@ function StepBar({
   const units = useUnits();
   const height = Math.max(
     MIN_BAR_HEIGHT,
-    (segment.intensity / 5) * maxHeight || MIN_BAR_HEIGHT,
+    Math.max(...Object.values(segmentLevels(segment, 5, powerScale))) *
+      maxHeight || MIN_BAR_HEIGHT,
   );
 
   const content = (
@@ -111,6 +110,7 @@ function StepBar({
         <WarmupCooldownShape
           segment={segment}
           maxHeight={maxHeight}
+          powerScale={powerScale}
           className="w-full h-full"
         />
       ) : (
@@ -235,21 +235,25 @@ export function WorkoutGraph({
     return widths;
   }, [segments, totalDuration]);
 
+  const powerScale = workoutPowerScale(segments);
+
   // Calculate the actual maximum height needed based on segment intensities
   const containerHeight = useMemo(() => {
     if (segments.length === 0) return maxHeight;
+    if (segments.some((segment) => segment.powerProfile)) return maxHeight + 16;
 
     const calculatedMaxHeight = segments.reduce((max, segment) => {
       const height = Math.max(
         MIN_BAR_HEIGHT,
-        (segment.intensity / 5) * maxHeight || MIN_BAR_HEIGHT,
+        Math.max(...Object.values(segmentLevels(segment, 5, powerScale))) *
+          maxHeight || MIN_BAR_HEIGHT,
       );
       return Math.max(max, height);
     }, MIN_BAR_HEIGHT);
 
     // Add some padding (py-2 = 8px top + 8px bottom = 16px)
     return calculatedMaxHeight + 16;
-  }, [segments, maxHeight]);
+  }, [segments, maxHeight, powerScale]);
 
   if (segments.length === 0) {
     return null;
@@ -277,6 +281,7 @@ export function WorkoutGraph({
                 <StepBar
                   segment={segment}
                   maxHeight={maxHeight}
+                  powerScale={powerScale}
                   metrics={metrics}
                   zones={athleteZones}
                   sport={sport}

@@ -4,6 +4,7 @@ import { SportType, TrainingLoadCalculationType } from '@openathlete/database';
 import { SPORT_TYPE, metricUnitMap } from '@openathlete/shared';
 
 import { addDaysToDateKey, zonedClock } from 'src/common/utils/time-zone';
+import { preferredNight } from 'src/modules/core/services/sleep-night.service';
 
 import { ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate, localRange } from '../dates';
@@ -104,7 +105,40 @@ const metricsOutput = z.object({
       ),
     }),
   ),
+  nights: z
+    .array(
+      z.object({
+        date: z.string().describe('Local day of waking up'),
+        bedtime: z.string().describe('Local HH:mm'),
+        wakeTime: z.string().describe('Local HH:mm'),
+        hrMin: z.number().optional().describe('Lowest heart rate of the night'),
+        hrMinTime: z
+          .string()
+          .optional()
+          .describe(
+            'Local HH:mm of the lowest heart rate: early in the night (1 to 3 h after bedtime) is a restful night, near waking up a sleep debt',
+          ),
+        hrAvg: z.number().optional(),
+        hrFirstHourAvg: z
+          .number()
+          .optional()
+          .describe(
+            'High against the rest of the night: late training, stress, alcohol or a heavy meal',
+          ),
+        source: z.string(),
+      }),
+    )
+    .optional()
+    .describe(
+      'Nights recorded with their heart rate curve, given when a sleep metric is asked',
+    ),
 });
+
+/** HH:mm on the clock of the night's bedtime */
+const nightClock = (instant: Date, utcOffsetMinutes: number) =>
+  new Date(instant.getTime() + utcOffsetMinutes * 60_000)
+    .toISOString()
+    .slice(11, 16);
 
 const recordsOutput = z.object({
   athleteId: z.number(),
@@ -398,8 +432,46 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
           orderBy: { date: 'asc' },
           take: 3000,
         });
+        const nights =
+          !ctx.healthFree && types.some((type) => type.startsWith('SLEEP_'))
+            ? await deps.prisma.sleepNight.findMany({
+                where: {
+                  athleteId: scope.athleteId,
+                  date: { gte: start, lte: end },
+                },
+                orderBy: { date: 'asc' },
+                take: 1200,
+              })
+            : [];
+        const byDay = new Map<string, typeof nights>();
+        for (const night of nights) {
+          const day = night.date.toISOString().slice(0, 10);
+          byDay.set(day, [...(byDay.get(day) ?? []), night]);
+        }
         return {
           athleteId: scope.athleteId,
+          ...(byDay.size > 0 && {
+            nights: [...byDay.entries()].flatMap(([date, sameDay]) => {
+              const night = preferredNight(sameDay);
+              if (!night) return [];
+              const at = (instant: Date) =>
+                nightClock(instant, night.utcOffsetMinutes);
+              return [
+                {
+                  date,
+                  bedtime: at(night.startAt),
+                  wakeTime: at(night.endAt),
+                  ...(night.hrMin !== null && { hrMin: night.hrMin }),
+                  ...(night.hrMinAt && { hrMinTime: at(night.hrMinAt) }),
+                  ...(night.hrAvg !== null && { hrAvg: night.hrAvg }),
+                  ...(night.hrFirstHourAvg !== null && {
+                    hrFirstHourAvg: night.hrFirstHourAvg,
+                  }),
+                  source: night.source === 'GARMIN' ? 'Garmin' : night.source,
+                },
+              ];
+            }),
+          }),
           series: types.map((type) => ({
             type,
             unit: metricUnitMap[type] ?? '',

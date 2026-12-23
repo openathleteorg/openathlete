@@ -132,3 +132,57 @@ describe('AuthService.refresh', () => {
     );
   });
 });
+
+describe('sessions after a password reset', () => {
+  const issuedAt = 1_800_000_000;
+  const payload = { userId: 7, email: 'runner@example.com', iat: issuedAt };
+  const account = (changedAt: number | null) => ({
+    userId: 7,
+    email: 'runner@example.com',
+    passwordChangedAt: changedAt === null ? null : new Date(changedAt * 1000),
+    athlete: null,
+    coachAthletes: [],
+    clubMemberships: [],
+  });
+  const refreshToken = () =>
+    sign(
+      { ...payload, exp: Math.floor(Date.now() / 1000) + 3600 },
+      'test-jwt-secret-at-least-32-characters-long',
+    );
+
+  it('refuses the tokens issued before', async () => {
+    const { service, prisma } = setup();
+    const user = account(issuedAt + 1);
+    prisma.user.findFirst.mockReset().mockResolvedValue(user);
+    Object.assign(prisma.user, {
+      findUnique: jest.fn().mockResolvedValue(user),
+    });
+
+    await expect(service.validateUser(payload as never)).rejects.toThrow(
+      UnauthorizedException,
+    );
+    await expect(service.refresh(refreshToken())).rejects.toThrow(
+      UnauthorizedException,
+    );
+  });
+
+  it.each([
+    ['never reset', null],
+    ['reset before the sign-in, in the same second', issuedAt + 0.9],
+  ])('keeps the others (%s)', async (_, changedAt) => {
+    const { service, prisma } = setup();
+    const user = account(changedAt);
+    prisma.user.findFirst.mockReset().mockResolvedValue(user);
+    Object.assign(prisma.user, {
+      findUnique: jest.fn().mockResolvedValue(user),
+    });
+
+    const session = await service.validateUser(payload as never);
+    expect(session.userId).toBe(7);
+    expect(session).not.toHaveProperty('passwordChangedAt');
+    await expect(service.refresh(refreshToken())).resolves.toEqual({
+      accessToken: expect.any(String),
+      refreshToken: expect.any(String),
+    });
+  });
+});

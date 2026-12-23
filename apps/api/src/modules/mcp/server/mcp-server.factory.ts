@@ -10,6 +10,7 @@ import { CoachNoteService } from 'src/modules/core/services/coach-note.service';
 import { CoachService } from 'src/modules/core/services/coach.service';
 import { CustomExerciseService } from 'src/modules/core/services/custom-exercise.service';
 import { CycleService } from 'src/modules/core/services/cycle.service';
+import { EquipmentService } from 'src/modules/core/services/equipment.service';
 import { EventBatchService } from 'src/modules/core/services/event-batch.service';
 import { EventBulkService } from 'src/modules/core/services/event-bulk.service';
 import { EventSeriesService } from 'src/modules/core/services/event-series.service';
@@ -38,7 +39,12 @@ import {
   registerCoachWriteTools,
 } from './tools/coach.tools';
 import { ToolDeps } from './tools/deps';
+import {
+  registerEquipmentTools,
+  registerEquipmentWriteTools,
+} from './tools/equipment.tools';
 import { registerExerciseTools } from './tools/exercise.tools';
+import { registerInjuryWriteTools } from './tools/injury-write.tools';
 import { registerLoadTools } from './tools/load.tools';
 import {
   registerPlanReadTools,
@@ -74,6 +80,7 @@ export class McpServerFactory {
     comments: EventCommentService,
     threads: MessageThreadService,
     messages: MessageService,
+    equipment: EquipmentService,
     config: ConfigService<ApiEnvSchemaType, true>,
     plans: TrainingPlanLibraryService,
   ) {
@@ -96,6 +103,7 @@ export class McpServerFactory {
       comments,
       threads,
       messages,
+      equipment,
       config,
       plans,
     };
@@ -123,17 +131,24 @@ export class McpServerFactory {
       // filter removes reliably: the health-free profile goes without them
       if (!ctx.healthFree) registerQuestionnaireTools(server, ctx, this.deps);
       registerExerciseTools(server, ctx, this.deps);
+      // Gear stays out of the health-free profile while the ChatGPT plugin
+      // is in OpenAI's review, for the reason given for the write tools below
+      if (!ctx.healthFree) registerEquipmentTools(server, ctx, this.deps);
       registerCoachTools(server, ctx, this.deps);
       // Not in the ChatGPT profile, whose tools stay as reviewed by OpenAI
       if (!ctx.healthFree) registerPlanReadTools(server, ctx, this.deps);
     }
     if (ctx.can('write')) {
-      // Deleting recorded activities stays out of the health-free profile:
-      // while the ChatGPT plugin is in OpenAI's review, a destructive tool
-      // appearing or vanishing there would change its tool list mid-review
+      // Changing or deleting recorded activities stays out of the health-free
+      // profile: while the ChatGPT plugin is in OpenAI's review, a destructive
+      // tool appearing or vanishing there would change its tool list mid-review
       if (!ctx.healthFree) registerActivityWriteTools(server, ctx, this.deps);
       registerCalendarWriteTools(server, ctx, this.deps);
       registerAthleteWriteTools(server, ctx, this.deps);
+      // The injury log stays out of the health-free profile: its tools name a
+      // body part and a pain score, which is health data
+      if (!ctx.healthFree) registerInjuryWriteTools(server, ctx, this.deps);
+      if (!ctx.healthFree) registerEquipmentWriteTools(server, ctx, this.deps);
       registerCoachWriteTools(server, ctx, this.deps);
       if (!ctx.healthFree) registerPlanWriteTools(server, ctx, this.deps);
     }

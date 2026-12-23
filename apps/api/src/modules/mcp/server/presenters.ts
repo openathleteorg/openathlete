@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ConnectorProvider,
   Cycle,
+  Equipment,
   MetricType,
   Prisma,
 } from '@openathlete/database';
@@ -229,7 +230,7 @@ export function activitySource(
 }
 
 /** RPE is stored 0-1, read 1-10 */
-const rpeOutOfTen = (value: number | null | undefined) =>
+export const rpeOutOfTen = (value: number | null | undefined) =>
   value === null || value === undefined ? undefined : round(value * 10, 1);
 
 const definedOnly = <T extends Record<string, unknown>>(object: T) =>
@@ -467,4 +468,45 @@ export const metricTypeInput = (healthFree: boolean) =>
 function raceLinks(stored: Prisma.JsonValue | undefined) {
   const links = competitionLinksSchema.safeParse(stored ?? []);
   return links.success && links.data.length ? links.data : undefined;
+}
+
+export const equipmentItemSchema = () =>
+  z.object({
+    equipmentId: z.number(),
+    name: z.string(),
+    type: z.enum(['SHOE', 'BIKE']),
+    sports: z.array(z.string()),
+    isDefault: z
+      .boolean()
+      .describe('Attached to new activities of its sports automatically'),
+    retired: z
+      .boolean()
+      .describe('No longer used: never attached to new activities'),
+    totalKm: z
+      .number()
+      .describe('Distance of every activity it is attached to'),
+    periodKm: optionalNumber().describe('Distance between from and to'),
+    periodActivities: optionalNumber().describe(
+      'Activities between from and to',
+    ),
+  });
+
+/** A piece of gear as agents read it; distances in meters become km */
+export function toEquipmentItem(
+  equipment: Equipment,
+  period?: { distance: number; activities: number },
+) {
+  return {
+    equipmentId: equipment.equipmentId,
+    name: equipment.name,
+    type: equipment.type,
+    sports: equipment.sports,
+    isDefault: equipment.isDefault,
+    retired: equipment.retiredAt !== null,
+    totalKm: round(equipment.totalDistance / 1000, 2),
+    ...(period && {
+      periodKm: round(period.distance / 1000, 2),
+      periodActivities: period.activities,
+    }),
+  };
 }

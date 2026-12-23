@@ -756,13 +756,19 @@ export class MigrationService {
     kind: MigrationJobData['kind'],
     migrationImportId: number,
   ) {
+    const jobId = `migration-${kind}-${migrationImportId}`;
+    // A finished job keeps its id for days: an import analysed again and
+    // confirmed again would be dropped as its duplicate and wait forever
+    const done = await this.queue.getJob(jobId);
+    if (done && ((await done.isCompleted()) || (await done.isFailed())))
+      await done.remove();
     await this.queue.add(
       kind,
       { kind, migrationImportId },
       {
         // One job per import and step: a double click queues nothing twice.
         // A maintainer reruns an analysis with `openathlete migration-analyze`
-        jobId: `migration-${kind}-${migrationImportId}`,
+        jobId,
         attempts: 2,
         backoff: { type: 'exponential', delay: 30_000 },
         removeOnComplete: { age: 7 * 24 * 3600 },

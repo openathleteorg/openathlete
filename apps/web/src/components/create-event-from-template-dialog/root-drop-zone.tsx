@@ -24,7 +24,7 @@ export function RootDropZone({ children, isEmpty = false, className }: Props) {
       ref={setNodeRef}
       className={cn(
         `
-        min-h-[400px] rounded-lg border-2 p-4 transition-all duration-200
+        min-h-[400px] rounded-lg border-2 p-4 transition-all duration-200 max-md:min-h-0 max-md:border-0 max-md:bg-transparent max-md:p-0
         ${
           isOver
             ? 'border-primary bg-primary/5 shadow-inner'

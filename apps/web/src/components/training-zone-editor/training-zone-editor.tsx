@@ -31,7 +31,7 @@ export function TrainingZoneEditor({
         value={selectedType}
         onValueChange={(value) => setSelectedType(value as TRAINING_ZONE_TYPE)}
       >
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="w-full md:grid md:grid-cols-3">
           {Object.values(TRAINING_ZONE_TYPE).map((type) => (
             <TabsTrigger key={type} value={type}>
               {trainingZoneTypeLabelMap[type]}

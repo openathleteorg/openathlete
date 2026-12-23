@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { isTimeZone } from '../../../utils/date';
 import { Feature } from '../../features';
+import { aiOutputLocaleSchema } from './ai-output-locale';
 import { AiTask } from './ai-settings.dto';
 
 /**
@@ -212,6 +213,7 @@ export const requestAiInsightDtoSchema = z
       image: imageDataUrl.optional(),
       /** The day the plan starts from when it names none */
       startDate: day,
+      locale: aiOutputLocaleSchema.optional(),
       timeZone: z.string().refine(isTimeZone, 'Unknown time zone').optional(),
       refresh,
     }),

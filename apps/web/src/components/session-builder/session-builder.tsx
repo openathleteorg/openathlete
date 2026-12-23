@@ -91,6 +91,7 @@ import { formatKm, formatTotal } from './step-summary';
 import { quickTemplates } from './templates';
 import { TextEditor } from './text-editor';
 import { useBuilderEnv } from './use-builder-env';
+import { replaceTargets } from './zone-type';
 import { ZoneTypeSwitch } from './zone-type-switch';
 
 interface SessionBuilderProps {
@@ -551,12 +552,11 @@ export function SessionBuilder({
         type: 'update',
         uid: selectedStep.uid,
         patch: {
-          targets: [
-            { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId },
-            ...(selectedStep.targets ?? []).filter(
-              (target) => target.targetType !== WORKOUT_TARGET_TYPE.ZONE,
-            ),
-          ],
+          targets: replaceTargets(
+            selectedStep.targets ?? [],
+            [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: zoneId }],
+            env.zones,
+          ),
         },
       });
       return;
@@ -659,7 +659,7 @@ export function SessionBuilder({
                     className="flex-col items-start gap-0"
                   >
                     <span>{template.label()}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">
+                    <span className="font-mono text-2xs text-muted-foreground">
                       {template.text.replace(/\n/g, ' ; ')}
                     </span>
                   </DropdownMenuItem>
@@ -685,7 +685,7 @@ export function SessionBuilder({
                 {SHORTCUTS.map(([keys, label]) => (
                   <div key={keys} className="contents">
                     <dt>
-                      <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                      <kbd className="rounded border bg-muted px-1.5 py-0.5 font-mono text-2xs">
                         {keys}
                       </kbd>
                     </dt>

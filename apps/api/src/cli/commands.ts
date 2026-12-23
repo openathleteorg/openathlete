@@ -22,7 +22,9 @@ export const USAGE = `Usage: openathlete <command>
   sync-resend-contacts        Add the people who agreed to receive news to the
                               Resend segment (safe to run again)
   garmin-backfill             Ask Garmin to resend the last 30 days of activities
-                              of every connected account (the worker imports them)
+                              of every connected account, with their nights and
+                              daily health when metrics import is on (the worker
+                              imports them)
   campaign-preview <email>    What this account sees of the support campaign
                               today (banner, letter in the app and by email),
                               and why not when it sees nothing

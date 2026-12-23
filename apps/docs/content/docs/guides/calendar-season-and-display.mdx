@@ -30,7 +30,7 @@ The **Display** menu (gear icon next to the filters) chooses:
 
 - the density of the cards: **compact** fits more sessions per day,
   **comfortable** shows more;
-- what cards show: workout profile, duration, distance, elevation, load;
+- what cards show: workout profile, session objectives, duration, distance, elevation, load;
 - what the week summary shows: duration, distance, elevation, load, form;
 - the wellness and form row under each day.
 
@@ -52,6 +52,17 @@ the import dialog opens with them, as in **Settings › Connectors**. Each file
 is checked and imported on its own, on the date it was recorded. Coaches
 cannot drop files on an athlete's calendar: imports go to your own
 activities.
+
+For FIT recordings, the activity details may show the recording device,
+recording app, connected equipment and the presence of a barometer when the
+file supplies that information. The equipment roles describe what the file
+reports; they do not establish which device measured each data channel.
+Roles cover explicit ANT+ and Bluetooth Low Energy device types, including
+electronic shifting, radar, and foot pods. When a source protocol or recognized
+device type is missing, the equipment role remains unknown.
+A barometer indication does not establish the source of the recorded altitude.
+Missing metadata stays unknown. Serial numbers and device identifiers are not
+retained. Older activities are not re-imported automatically.
 
 ## Comments
 

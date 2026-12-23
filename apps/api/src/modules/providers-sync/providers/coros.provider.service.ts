@@ -25,6 +25,7 @@ import {
 } from '@openathlete/shared';
 
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
+import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { ActivityParseResult } from '../../core/helpers/activity-parser.interface';
@@ -61,6 +62,7 @@ import {
   CorosMetricRecord,
   CorosSportRecord,
   corosExcerpt,
+  parseDailyRestingHeartRate,
   parseDailyValues,
   parseFitUrl,
   parseSleepOverview,
@@ -684,6 +686,7 @@ export class CorosProviderService
           data: {
             eventId: event.eventId,
             provider: ConnectorProvider.COROS,
+            ...fitRecordingFields(parsed),
             externalId: activity.externalId,
             distance: roundDistance(distance) ?? 0,
             movingTime: Math.round(duration),
@@ -746,29 +749,28 @@ export class CorosProviderService
       (text: string) => CorosMetricRecord[],
     ][] = [
       ['querySleepOverview', days, parseSleepOverview],
-      [
-        'queryRestingHeartRate',
-        days,
-        (text) => parseDailyValues(text, MetricType.HR_REST, 'bpm'),
-      ],
+      ['queryDailyHealthData', days, parseDailyRestingHeartRate],
       [
         'querySleepHrv',
         days,
         (text) => parseDailyValues(text, MetricType.HRV_LAST_NIGHT_AVG, 'ms'),
       ],
-      [
-        'queryFitnessAssessmentOverview',
-        {},
-        (text) => parseVo2Max(text, today),
-      ],
+      ['queryEvoLab', {}, (text) => parseVo2Max(text, today)],
     ];
 
     const metrics: CorosMetricRecord[] = [];
     const failures: unknown[] = [];
     for (const [tool, args, parse] of sources) {
       try {
-        const found = parse(await this.callTool(account, tool, args));
-        if (found.length === 0) {
+        const text = await this.callTool(account, tool, args);
+        const found = parse(text);
+        if (found.length === 0 && tool === 'queryDailyHealthData') {
+          // Its format is undocumented: the labels, digits masked, are what
+          // a parser fix needs
+          this.logger.warn(
+            `COROS ${tool}: nothing read for ${providerAccountId}: ${corosExcerpt(text).replace(/\d/g, '0')}`,
+          );
+        } else if (found.length === 0) {
           this.logger.debug(`COROS ${tool}: nothing for ${providerAccountId}`);
         }
         metrics.push(...found);

@@ -30,12 +30,16 @@ describe('account update', () => {
 
   it('stores calendar display settings as a full, valid preference', () => {
     const parsed = updateAccountDtoSchema.parse({
-      calendarDisplay: { density: 'compact', card: { distance: false } },
+      calendarDisplay: {
+        density: 'compact',
+        card: { distance: false, objectives: false },
+      },
     });
     expect(parsed.calendarDisplay).toEqual({
       density: 'compact',
       card: {
         profile: true,
+        objectives: false,
         duration: true,
         distance: false,
         elevation: false,
@@ -47,6 +51,7 @@ describe('account update', () => {
         elevation: true,
         load: true,
         form: true,
+        acRatio: false,
       },
       wellness: true,
       view: 'month',

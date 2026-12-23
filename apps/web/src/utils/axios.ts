@@ -200,11 +200,15 @@ export const routes = {
     calculateMetric: (type: string) => `/metric/calculate/${type}`,
     createMetric: '/metric',
     importAppleHealth: '/metric/apple-health',
+    sleepNight: '/sleep-night',
     updateMetric: (metricId: number) => `/metric/${metricId}`,
     deleteMetric: (metricId: number) => `/metric/${metricId}`,
   },
   injury: {
     getInjuries: '/injury',
+    create: '/injury',
+    update: (athleteInjuryId: number) => `/injury/${athleteInjuryId}`,
+    delete: (athleteInjuryId: number) => `/injury/${athleteInjuryId}`,
   },
   provider: {
     getOAuthUri: (provider: ConnectorProvider) =>

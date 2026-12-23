@@ -135,7 +135,7 @@ function Weeks({ data }: { data: QuestionnaireResponses }) {
             {m.questionnaire_week_of({ date: formatShortDay(week.start) })}
           </h2>
           {/* One card per questionnaire: a daily one is a table of the week */}
-          <div className="grid gap-3">
+          <div className="grid grid-cols-1 gap-3">
             {data.questionnaires.map((questionnaire) => {
               const occurrences = week.occurrences.filter(
                 (occurrence) =>

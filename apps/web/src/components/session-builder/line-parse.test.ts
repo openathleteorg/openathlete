@@ -58,3 +58,27 @@ describe('editing a line of a template made on another athlete', () => {
     );
   });
 });
+
+describe('exclusive targets in the session editor', () => {
+  it('rejects a zone and explicit target of the same variable', () => {
+    for (const text of ['20m Z2 140bpm', '20m 140bpm Z2']) {
+      expect(
+        parseLine(text, env, WORKOUT_STEP_TYPE.STEADY).errors,
+      ).toContainEqual(expect.objectContaining({ code: 'duplicate_target' }));
+    }
+  });
+
+  it('allows a heart-rate zone and pace', () => {
+    const result = parseLine('20m Z2 4:30/km', env, WORKOUT_STEP_TYPE.STEADY);
+    expect(result.errors).toEqual([]);
+    expect(result.steps[0].targets).toHaveLength(2);
+  });
+
+  it('does not reattach an unresolved zone when the edited text specifies its variable', () => {
+    const result = parseLine('20m 140bpm', env, WORKOUT_STEP_TYPE.STEADY);
+    expect(
+      keepHiddenTargets([fromTemplate('Threshold')], result.steps, env)[0]
+        .targets,
+    ).toEqual(result.steps[0].targets);
+  });
+});

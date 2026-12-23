@@ -11,6 +11,7 @@ export const calendarDisplaySchema = z.object({
   card: z
     .object({
       profile: z.boolean().catch(true),
+      objectives: z.boolean().catch(true),
       duration: z.boolean().catch(true),
       distance: z.boolean().catch(true),
       elevation: z.boolean().catch(false),
@@ -18,6 +19,7 @@ export const calendarDisplaySchema = z.object({
     })
     .catch({
       profile: true,
+      objectives: true,
       duration: true,
       distance: true,
       elevation: false,
@@ -30,6 +32,7 @@ export const calendarDisplaySchema = z.object({
       elevation: z.boolean().catch(true),
       load: z.boolean().catch(true),
       form: z.boolean().catch(true),
+      acRatio: z.boolean().catch(false),
     })
     .catch({
       duration: true,
@@ -37,6 +40,7 @@ export const calendarDisplaySchema = z.object({
       elevation: true,
       load: true,
       form: true,
+      acRatio: false,
     }),
   /** Sleep, HRV, resting HR and daily form under each day, when recorded */
   wellness: z.boolean().catch(true),

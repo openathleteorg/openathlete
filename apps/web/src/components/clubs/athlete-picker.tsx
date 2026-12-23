@@ -1,7 +1,9 @@
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { PersonAvatar } from '@/components/ui/person-avatar';
 import { m } from '@/paraglide/messages';
+import { Check, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { PickedAthlete } from './use-coached-athletes';
@@ -45,9 +47,15 @@ export function AthletePicker({ athletes, selected, onChange }: Props) {
     else next.add(id);
     onChange(next);
   };
-  const addGroup = (ids: Set<number>) => {
+  const membersOf = (ids: Set<number>) =>
+    [...ids].filter((id) => eligible.has(id));
+  // A group already picked in full comes out again
+  const toggleGroup = (ids: number[], picked: boolean) => {
     const next = new Set(selected);
-    for (const id of ids) if (eligible.has(id)) next.add(id);
+    for (const id of ids) {
+      if (picked) next.delete(id);
+      else next.add(id);
+    }
     onChange(next);
   };
 
@@ -62,20 +70,27 @@ export function AthletePicker({ athletes, selected, onChange }: Props) {
                 <p className="text-xs text-muted-foreground">{club}</p>
               )}
               <div className="flex flex-wrap gap-2">
-                {clubGroups.map((group) => (
-                  <Button
-                    key={group.value}
-                    variant="outline"
-                    size="sm"
-                    className="max-md:h-11"
-                    // The club stays in the name screen readers announce
-                    aria-label={`+ ${group.label}`}
-                    title={group.label}
-                    onClick={() => addGroup(group.athleteIds)}
-                  >
-                    + {group.name}
-                  </Button>
-                ))}
+                {clubGroups.map((group) => {
+                  const ids = membersOf(group.athleteIds);
+                  const picked =
+                    ids.length > 0 && ids.every((id) => selected.has(id));
+                  return (
+                    <Button
+                      key={group.value}
+                      variant={picked ? 'default' : 'outline'}
+                      size="sm"
+                      className="rounded-full max-md:h-11"
+                      aria-pressed={picked}
+                      // The club stays in the name screen readers announce
+                      aria-label={`+ ${group.label}`}
+                      title={group.label}
+                      onClick={() => toggleGroup(ids, picked)}
+                    >
+                      {picked ? <Check /> : <Plus />}
+                      {group.name}
+                    </Button>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -114,15 +129,22 @@ export function AthletePicker({ athletes, selected, onChange }: Props) {
         ) : (
           // shrink-0: in a phone's sheet the list would shrink to nothing,
           // the sheet scrolls instead
-          <ul className="max-h-64 shrink-0 divide-y overflow-y-auto rounded-xl border">
+          <ul className="max-h-80 shrink-0 divide-y overflow-y-auto rounded-xl border">
             {shown.map((athlete) => (
               <li key={athlete.athleteId}>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm">
+                <label className="flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 text-sm transition-colors active:bg-accent md:min-h-11">
+                  <PersonAvatar
+                    name={athlete.name}
+                    seed={athlete.userId}
+                    className="size-9"
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    {athlete.name}
+                  </span>
                   <Checkbox
                     checked={selected.has(athlete.athleteId)}
                     onCheckedChange={() => toggle(athlete.athleteId)}
                   />
-                  <span className="truncate">{athlete.name}</span>
                 </label>
               </li>
             ))}

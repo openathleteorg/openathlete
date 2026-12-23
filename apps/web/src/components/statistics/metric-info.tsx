@@ -35,6 +35,11 @@ const COPY: Record<
     what: m.metric_tsb_what,
     limits: m.metric_tsb_limits,
   },
+  acRatio: {
+    name: m.metric_ac_ratio_name,
+    what: m.metric_ac_ratio_what,
+    limits: m.metric_ac_ratio_limits,
+  },
   intensityDistribution: {
     name: m.statistics_section_intensity,
     what: m.metric_intensity_what,
@@ -125,10 +130,7 @@ export function MetricInfo({ metric }: P) {
   return (
     <span className="inline-flex items-center gap-1">
       {estimate && (
-        <Badge
-          variant="outline"
-          className="px-1.5 py-0 text-[10px] font-normal"
-        >
+        <Badge variant="outline" className="px-1.5 py-0 text-2xs font-normal">
           {m.metric_estimate()}
         </Badge>
       )}

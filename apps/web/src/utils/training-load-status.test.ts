@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { CTL_MIN_HISTORY_DAYS, getCtlStatus } from './training-load-status';
+import {
+  CTL_MIN_HISTORY_DAYS,
+  getCtlStatus,
+  hasChronicHistory,
+} from './training-load-status';
 
 // The labels are not under test: no need for the generated messages
 vi.mock('@/paraglide/messages', () => ({ m: {} }));
@@ -77,5 +81,25 @@ describe('getCtlStatus', () => {
     ];
     expect(getCtlStatus(50, history)).toBe('mid_range');
     expect(getCtlStatus(NaN, series(Array(60).fill(50)))).toBeNull();
+  });
+});
+
+describe('hasChronicHistory', () => {
+  it('is false for a new account, whose CTL still starts from zero', () => {
+    expect(hasChronicHistory(series(ramp(CTL_MIN_HISTORY_DAYS - 1)))).toBe(
+      false,
+    );
+    expect(hasChronicHistory([])).toBe(false);
+  });
+
+  it('is true from six weeks after the first load', () => {
+    expect(hasChronicHistory(series(ramp(CTL_MIN_HISTORY_DAYS)))).toBe(true);
+  });
+
+  it('does not count the days before the first load', () => {
+    const idle = Array(30).fill(0);
+    expect(
+      hasChronicHistory(series([...idle, ...ramp(CTL_MIN_HISTORY_DAYS - 1)])),
+    ).toBe(false);
   });
 });

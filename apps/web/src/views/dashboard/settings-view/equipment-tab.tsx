@@ -15,11 +15,26 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
-import { Bike, Footprints, Pencil, Trash } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  Bike,
+  Footprints,
+  MoreHorizontal,
+  Pencil,
+  Trash,
+} from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 
 import { EQUIPMENT_TYPE, Equipment, SPORT_TYPE } from '@openathlete/shared';
 
@@ -84,6 +99,99 @@ export function EquipmentTab() {
     setIsOpen(true);
   };
 
+  const setRetired = (item: Equipment, retired: boolean) =>
+    updateEquipment.mutate(
+      { id: item.equipmentId, body: { retired } },
+      { onError: () => toast.error(m.equipment_update_failed()) },
+    );
+
+  const inUse = equipment.filter((item) => !item.retiredAt);
+  const retired = equipment.filter((item) => item.retiredAt);
+
+  const renderRow = (item: Equipment) => {
+    const isShoe = item.type === EQUIPMENT_TYPE.SHOE;
+    const Icon = isShoe ? Footprints : Bike;
+    const isRetired = Boolean(item.retiredAt);
+    // Side by side on desktop, in a menu on a phone
+    const actions = [
+      {
+        label: m.edit_equipment(),
+        icon: Pencil,
+        onSelect: () => handleEdit(item),
+      },
+      {
+        label: isRetired ? m.restore_equipment() : m.retire_equipment(),
+        icon: isRetired ? ArchiveRestore : Archive,
+        disabled: updateEquipment.isPending,
+        onSelect: () => setRetired(item, !isRetired),
+      },
+      {
+        label: m.delete_equipment(),
+        icon: Trash,
+        onSelect: () => handleDeleteClick(item.equipmentId),
+      },
+    ];
+    return (
+      <SettingsRow
+        key={item.equipmentId}
+        leading={<Icon className="size-5" />}
+        title={
+          <span className="flex flex-wrap items-center gap-2">
+            {item.name}
+            {item.isDefault && (
+              <Badge variant="secondary">{m.default_equipment()}</Badge>
+            )}
+          </span>
+        }
+        description={[
+          isShoe ? m.shoe() : m.bike(),
+          item.sports.map((sport) => sportTypeLabelMap[sport]).join(', '),
+          `${units.distanceValue(item.totalDistance).toFixed(1)} ${units.distanceLabel}`,
+        ].join(' · ')}
+      >
+        {actions.map(({ label, icon: ActionIcon, onSelect, disabled }) => (
+          <Button
+            key={label}
+            variant="ghost"
+            size="icon"
+            className="max-md:hidden"
+            aria-label={`${label} ${item.name}`}
+            title={label}
+            disabled={disabled}
+            onClick={onSelect}
+          >
+            <ActionIcon className="size-4" />
+          </Button>
+        ))}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="-mr-2 md:hidden"
+              aria-label={`${m.actions()} ${item.name}`}
+            >
+              <MoreHorizontal className="size-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {actions.map(({ label, icon: ActionIcon, onSelect, disabled }) => (
+              <DropdownMenuItem
+                key={label}
+                className="min-h-11"
+                disabled={disabled}
+                onSelect={onSelect}
+              >
+                <ActionIcon />
+                {label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SettingsRow>
+    );
+  };
+
   return (
     <Dialog
       open={isOpen}
@@ -101,59 +209,21 @@ export function EquipmentTab() {
       >
         {isLoadingEquipment ? (
           <SettingsRowsSkeleton count={3} />
-        ) : equipment.length === 0 ? (
+        ) : inUse.length === 0 ? (
           <SettingsEmpty>{m.no_equipment()}</SettingsEmpty>
         ) : (
-          <SettingsPanel>
-            {equipment.map((item) => {
-              const isShoe = item.type === EQUIPMENT_TYPE.SHOE;
-              const Icon = isShoe ? Footprints : Bike;
-              return (
-                <SettingsRow
-                  key={item.equipmentId}
-                  leading={<Icon className="size-5" />}
-                  title={
-                    <span className="flex flex-wrap items-center gap-2">
-                      {item.name}
-                      {item.isDefault && (
-                        <Badge variant="secondary">
-                          {m.default_equipment()}
-                        </Badge>
-                      )}
-                    </span>
-                  }
-                  description={[
-                    isShoe ? m.shoe() : m.bike(),
-                    item.sports
-                      .map((sport) => sportTypeLabelMap[sport])
-                      .join(', '),
-                    `${units.distanceValue(item.totalDistance).toFixed(1)} ${units.distanceLabel}`,
-                  ].join(' · ')}
-                >
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="max-md:w-11"
-                    aria-label={`${m.edit_equipment()} ${item.name}`}
-                    onClick={() => handleEdit(item)}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="max-md:w-11"
-                    aria-label={`${m.delete_equipment()} ${item.name}`}
-                    onClick={() => handleDeleteClick(item.equipmentId)}
-                  >
-                    <Trash className="size-4" />
-                  </Button>
-                </SettingsRow>
-              );
-            })}
-          </SettingsPanel>
+          <SettingsPanel>{inUse.map(renderRow)}</SettingsPanel>
         )}
       </SettingsSection>
+      {retired.length > 0 && (
+        <SettingsSection
+          className="mt-8"
+          title={m.retired_equipment()}
+          description={m.retired_equipment_description()}
+        >
+          <SettingsPanel>{retired.map(renderRow)}</SettingsPanel>
+        </SettingsSection>
+      )}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>

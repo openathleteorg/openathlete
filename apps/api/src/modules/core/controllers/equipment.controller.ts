@@ -181,6 +181,12 @@ export class EquipmentController {
             'Updated default flag. If true, other default equipment for these sports will be unset.',
           example: false,
         },
+        retired: {
+          type: 'boolean',
+          description:
+            'True retires the equipment: it keeps its history, loses its default flag and is never attached to new activities automatically. False puts it back in use. Cannot be true together with isDefault.',
+          example: true,
+        },
       },
     },
   })

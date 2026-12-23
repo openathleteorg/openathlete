@@ -14,6 +14,7 @@ import {
 } from '@openathlete/database';
 import {
   CreateWorkoutStepDto,
+  type GenerateEventDto,
   METRIC_TYPE,
   WORKOUT_DURATION_TYPE,
   WORKOUT_STEP_TYPE,
@@ -33,6 +34,16 @@ import {
 } from 'src/modules/questionnaire/services/questionnaire-digest';
 
 export type TrainingEventSchema = z.infer<typeof trainingEventSchema>;
+
+export function defaultOutputLanguageInstruction(
+  locale: GenerateEventDto['locale'],
+  language: string | undefined,
+  isOwnAthlete: boolean,
+): string {
+  // Japanese is a web locale but cannot be stored as an account language yet.
+  const output = locale === 'ja' && isOwnAthlete ? 'Japanese' : language;
+  return output ? `Default output language: ${output}.\n` : '';
+}
 
 // Types for zones and metrics
 type Zone = {

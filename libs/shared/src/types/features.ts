@@ -54,6 +54,10 @@ export enum Feature {
   AI_REPLY_DRAFT = 'ai-reply-draft',
   /** Notes about an athlete suggested from their exchanges */
   AI_NOTE_SUGGESTIONS = 'ai-note-suggestions',
+  /** A night's heart rate curve over the sleep stages */
+  SLEEP_NIGHTS = 'sleep-nights',
+  /** The training check: is a runner getting fitter? */
+  TRAINING_CHECK = 'training-check',
 }
 
 /** Who gets a feature once its early access is over */
@@ -232,6 +236,22 @@ export const FEATURES: Record<Feature, FeatureRule> = {
     perk: 'coachTools',
     earlyAccess: { since: AI_ASSISTANTS_RELEASE_DAY },
     teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // The nights are stored for everyone from the first day, so the curve is
+  // there when it opens to all; get_metrics (MCP) is never locked
+  [Feature.SLEEP_NIGHTS]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-18' },
+    teaser: 'locked-entry',
+    serverEnforced: true,
+  },
+  // For everyone once the early access is over. `since` is the day of the
+  // deploy: set it then
+  [Feature.TRAINING_CHECK]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-18' },
+    teaser: 'hidden',
     serverEnforced: true,
   },
 };

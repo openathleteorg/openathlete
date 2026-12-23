@@ -2,6 +2,7 @@ import { type UploadedFile, contentHash, extensionOf } from '../archive';
 import type { ActivityFormat, BundleActivity } from '../bundle';
 import { parseFitWorkout } from './fit-workout.parser';
 import { WorkoutFileError } from './imported-workout';
+import { polarSessionToTcx } from './polar-session';
 
 const FORMATS: Record<string, ActivityFormat> = {
   fit: 'FIT',
@@ -44,4 +45,14 @@ export function bundleActivity(
     format,
     ...meta,
   };
+}
+
+/** The file as the recordings import reads it: a Polar session becomes a TCX */
+export function recordedFile(
+  bytes: Buffer,
+  format: ActivityFormat,
+): { bytes: Buffer; format: Exclude<ActivityFormat, 'POLAR'> } {
+  return format === 'POLAR'
+    ? { bytes: polarSessionToTcx(bytes), format: 'TCX' }
+    : { bytes, format };
 }

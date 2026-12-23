@@ -19,6 +19,8 @@ model User {
   email                       String               @unique
   /// Hashed password for authentication
   password                    String
+  /// When the password was last reset: sessions opened before are refused
+  passwordChangedAt           DateTime?            @map("password_changed_at")
   /// User roles: ATHLETE (can have athlete profile), COACH (can coach athletes)
   roles                       UserRole[]
   /// User's first name

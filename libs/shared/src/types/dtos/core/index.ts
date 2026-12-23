@@ -22,6 +22,7 @@ export * from './coach-notebook.dto';
 export * from './coach-search.dto';
 export * from './stored-file.dto';
 export * from './metric.dto';
+export * from './sleep-night.dto';
 export * from './create-training-zone.dto';
 export * from './get-event-weather.response.dto';
 export * from './get-event-normalization.response.dto';
@@ -60,3 +61,5 @@ export * from './garmin-data.dto';
 export * from './training-plan.dto';
 export * from './questionnaire.dto';
 export * from './missing-targets.dto';
+
+export * from './recording-metadata.dto';

@@ -17,20 +17,25 @@ import {
   GetStatisticsOverviewQueryDto,
   GetStatisticsSectionQueryDto,
   GetStatisticsTrendsQueryDto,
+  GetTrainingCheckQueryDto,
   LabResponse,
   getStatisticsFiltersQuerySchema,
   getStatisticsOverviewQuerySchema,
   getStatisticsSectionQuerySchema,
   getStatisticsTrendsQuerySchema,
+  getTrainingCheckQuerySchema,
   statisticsGranularity,
 } from '@openathlete/shared';
 
 import { UserTypeGuard } from 'src/modules/auth';
 import { AuthUser, JwtUser } from 'src/modules/auth/decorators/user.decorator';
+import { RequireFeature } from 'src/modules/subscription/decorators/require-feature.decorator';
+import { FeatureAccessGuard } from 'src/modules/subscription/guards/feature-access.guard';
 import { FeatureAccessService } from 'src/modules/subscription/services/feature-access.service';
 
 import { LabTeaserService } from '../services/lab-teaser.service';
 import { StatisticsService } from '../services/statistics.service';
+import { TrainingCheckService } from '../services/training-check.service';
 
 @ApiTags('Statistics')
 @Controller('statistics')
@@ -39,6 +44,7 @@ export class StatisticsController {
     private statisticsService: StatisticsService,
     private features: FeatureAccessService,
     private labTeaser: LabTeaserService,
+    private trainingCheck: TrainingCheckService,
   ) {}
 
   /**
@@ -285,6 +291,36 @@ export class StatisticsController {
       () => this.statisticsService.getCardiacCost(user, query),
       () => ({ unit: 'speed' as const, bins: [] }),
     );
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard, FeatureAccessGuard)
+  @RequireFeature(Feature.TRAINING_CHECK)
+  @ApiBearerAuth()
+  @Get('check')
+  @ApiOperation({
+    summary: 'Training check of a runner',
+    description:
+      'Is a runner getting fitter? Heart rate at the same output on the flat stretches of the runs (running power when nearly every run has it, else grade-adjusted speed), over the last six weeks against the six before: each run of both windows against the usual heart rate at its outputs, the change between the windows and what it is uncertain by. The status is BETTER or WORSE only when the change is worthwhile and a random deal of the same runs reaches it less than once in twenty, OPEN with fewer than six runs in a window, SAME otherwise. Heat raises heart rate at the same output: two windows across a change of season differ for that reason too.',
+  })
+  @ApiQuery({
+    name: 'athleteId',
+    type: Number,
+    required: false,
+    description: 'Absent: the athlete asking',
+  })
+  @ApiResponse({ status: 400, description: 'Invalid athlete id' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Not allowed to read the athlete, or FEATURE_LOCKED during the early access',
+  })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  getCheck(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(getTrainingCheckQuerySchema))
+    { athleteId }: GetTrainingCheckQueryDto,
+  ) {
+    return this.trainingCheck.getCheck(user, athleteId);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

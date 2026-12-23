@@ -331,6 +331,18 @@ describe('Manual FIT parsing', () => {
     parsed.stream.time = [2, 1, 0];
     expect(() => prepareManualFit(parsed)).toThrow('Invalid FIT timeline');
   });
+  test('keeps a DFA α1 channel with null samples instead of rejecting it', async () => {
+    const parsed = await new FitParserStrategy().parse(
+      Uint8Array.from(fixture().buffer).buffer,
+    );
+    const n = parsed.stream.time?.length ?? 0;
+    // Windows without enough beats yield null α1; prepareManualFit must tolerate
+    // those nulls (and keep the numeric samples) rather than throwing FIT_INVALID.
+    parsed.stream.dfaAlpha1 = Array.from({ length: n }, (_, i) =>
+      i % 3 === 0 ? null : 0.72,
+    );
+    expect(() => prepareManualFit(parsed)).not.toThrow();
+  });
 });
 
 describe('FIT files that are not plain recordings', () => {

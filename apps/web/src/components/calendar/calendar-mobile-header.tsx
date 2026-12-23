@@ -1,3 +1,4 @@
+import { coachedAthleteId } from '@/components/mobile/app-navigation';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,17 +11,15 @@ import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { hapticTap } from '@/utils/haptics';
 import { getDateFnsLocale, localizeDatePattern } from '@/utils/locales';
-import { cn } from '@/utils/shadcn';
-import { addDays, format, isSameDay, isToday, startOfWeek } from 'date-fns';
+import { addDays, format, isToday } from 'date-fns';
 import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
   SlidersHorizontal,
 } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
-
-import { EVENT_TYPE } from '@openathlete/shared';
+import { type ReactNode, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
 import { BulkWorkoutSelectButton } from './bulk-workout-select-button';
 import { CalendarGoToDate } from './calendar-go-to-date';
@@ -28,103 +27,13 @@ import { CalendarViewToggle } from './calendar-view-toggle';
 import { ComplianceLegend } from './compliance-badge';
 import { useTemplateLibrarySidebar } from './contexts/template-library-sidebar-context';
 import { useCalendarContext } from './hooks/use-calendar-context';
-import { SWIPE_DISTANCE } from './utils/swipe';
+import { WeekStrip } from './week-strip';
 
 interface P {
   selectedDay: Date;
   onSelectDay: (day: Date) => void;
   /** Filters and display choices, shared with the desktop toolbar */
   options: ReactNode;
-}
-
-/** The week around the selected day: a tap jumps to a day, a swipe a week. */
-function WeekStrip({
-  selectedDay,
-  onSelectDay,
-}: Pick<P, 'selectedDay' | 'onSelectDay'>) {
-  const { events } = useCalendarContext();
-  const touchStart = useRef<number | null>(null);
-  const monday = startOfWeek(selectedDay, { weekStartsOn: 1 });
-  const locale = getDateFnsLocale(getLocale());
-  const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
-  const counts = useMemo(() => {
-    const byDay: Record<string, number> = {};
-    for (const event of events) {
-      if (
-        event.type === EVENT_TYPE.NOTE ||
-        event.type === EVENT_TYPE.QUESTIONNAIRE
-      )
-        continue;
-      const key = event.startDate.toDateString();
-      byDay[key] = (byDay[key] ?? 0) + 1;
-    }
-    return byDay;
-  }, [events]);
-
-  return (
-    <div
-      data-calendar-week-strip
-      className="grid grid-cols-7 px-2 pb-1"
-      onTouchStart={(event) => {
-        touchStart.current = event.touches[0].clientX;
-      }}
-      onTouchEnd={(event) => {
-        if (touchStart.current === null) return;
-        const distance = event.changedTouches[0].clientX - touchStart.current;
-        touchStart.current = null;
-        if (Math.abs(distance) > SWIPE_DISTANCE) {
-          hapticTap();
-          onSelectDay(addDays(selectedDay, distance < 0 ? 7 : -7));
-        }
-      }}
-    >
-      {days.map((day) => {
-        const selected = isSameDay(day, selectedDay);
-        const today = isToday(day);
-        const count = counts[day.toDateString()] ?? 0;
-        return (
-          <button
-            key={day.toISOString()}
-            type="button"
-            aria-pressed={selected}
-            aria-label={format(
-              day,
-              localizeDatePattern('EEEE d MMMM', getLocale()),
-              { locale },
-            )}
-            className="flex min-h-14 flex-col items-center gap-0.5"
-            onClick={() => {
-              hapticTap();
-              onSelectDay(day);
-            }}
-          >
-            <span className="text-[0.6875rem] font-medium text-muted-foreground uppercase">
-              {format(day, 'EEEEE', { locale })}
-            </span>
-            <span
-              className={cn(
-                'flex size-8 items-center justify-center rounded-full text-[0.9375rem] font-medium transition-colors',
-                selected && 'bg-primary text-primary-foreground',
-                !selected &&
-                  today &&
-                  'text-destructive-foreground font-semibold',
-              )}
-            >
-              {format(day, 'd')}
-            </span>
-            <span className="flex h-1 gap-0.5">
-              {Array.from({ length: Math.min(count, 3) }, (_, index) => (
-                <span
-                  key={index}
-                  className="size-1 rounded-full bg-muted-foreground/60"
-                />
-              ))}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
 }
 
 /**
@@ -184,24 +93,38 @@ export function CalendarMobileHeader({ selectedDay, onSelectDay, options }: P) {
     goToCurrentWeek,
     goToDate,
     displayedMonth,
+    displayedWeeks,
+    events,
     weekStart,
   } = useCalendarContext();
+  const selectOnStrip = (day: Date) => {
+    const last = displayedWeeks.at(-1)?.at(-1);
+    // Past the days loaded, the agenda moves its window there first
+    if (day < displayedWeeks[0]?.[0] || (last && day > last)) goToDate(day);
+    onSelectDay(day);
+  };
   const [optionsOpen, setOptionsOpen] = useState(false);
   const { setOpen: setTemplatesOpen } = useTemplateLibrarySidebar();
   const locale = getDateFnsLocale(getLocale());
   const onToday = isToday(selectedDay);
   const now = new Date();
   const onCurrentWeek = now >= weekStart && now < addDays(weekStart, 7);
+  const coached = !!coachedAthleteId(useLocation().pathname);
   const titleDate = view === 'month' ? selectedDay : displayedMonth;
   const title = format(titleDate, 'LLLL yyyy', { locale });
 
   const appBar = useMemo(
     () => ({
-      titleContent: (
-        <h1 className="truncate pl-1 text-[1.0625rem] font-semibold tracking-tight capitalize">
-          {title}
-        </h1>
-      ),
+      // A coach reads whose calendar it is first, the month under the name
+      ...(coached
+        ? { subtitle: title }
+        : {
+            titleContent: (
+              <h1 className="truncate pl-1 text-[1.0625rem] font-semibold tracking-tight capitalize">
+                {title}
+              </h1>
+            ),
+          }),
       trailing: (
         <>
           {(view === 'month'
@@ -245,6 +168,7 @@ export function CalendarMobileHeader({ selectedDay, onSelectDay, options }: P) {
     }),
     [
       title,
+      coached,
       titleDate,
       weekStart,
       onToday,
@@ -264,7 +188,11 @@ export function CalendarMobileHeader({ selectedDay, onSelectDay, options }: P) {
         <CalendarViewToggle />
       </div>
       {view === 'month' && (
-        <WeekStrip selectedDay={selectedDay} onSelectDay={onSelectDay} />
+        <WeekStrip
+          events={events}
+          selectedDay={selectedDay}
+          onSelectDay={selectOnStrip}
+        />
       )}
       {view === 'week' && <WeekNav />}
       <Dialog open={optionsOpen} onOpenChange={setOptionsOpen}>

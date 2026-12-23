@@ -46,6 +46,61 @@ interface P {
 }
 
 /**
+ * The laps at a glance, on a phone: as wide as they lasted, as tall as they
+ * were fast. The table under it says the same in figures.
+ */
+function LapBars({
+  rows,
+  selected,
+  onToggle,
+  label,
+}: {
+  rows: LapRow[];
+  selected: Set<string>;
+  onToggle: (row: LapRow) => void;
+  label: (row: LapRow, index: number) => string;
+}) {
+  const speeds = rows.map((row) => row.stats.averageSpeed ?? 0);
+  const fastest = Math.max(...speeds);
+  const slowest = Math.min(...speeds.filter((speed) => speed > 0));
+  if (!Number.isFinite(slowest)) return null;
+  return (
+    <div className="flex h-28 items-end gap-0.5 px-4 pb-3 md:hidden">
+      {rows.map((row, index) => {
+        const share =
+          fastest > slowest
+            ? Math.max(0, (speeds[index] - slowest) / (fastest - slowest))
+            : 1;
+        return (
+          <button
+            key={row.key}
+            type="button"
+            tabIndex={-1}
+            aria-hidden
+            title={label(row, index)}
+            onClick={() => onToggle(row)}
+            className="flex h-full min-w-0 items-end"
+            style={{ flexGrow: Math.max(1, row.endTime - row.startTime) }}
+          >
+            <span
+              className={cn(
+                'w-full rounded-t-md transition-colors',
+                selected.has(row.key)
+                  ? 'bg-primary'
+                  : row.active
+                    ? 'bg-chart-1'
+                    : 'bg-muted-foreground/25',
+              )}
+              style={{ height: `${30 + share * 70}%` }}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * The activity cut into parts: the planned steps against their targets, the
  * watch's laps, or even splits. A row selects its part on the charts.
  */
@@ -294,6 +349,14 @@ export function LapsCard({ event, options }: P) {
             </Button>
           )}
         </div>
+        {columns.speed && rows.length > 1 && (
+          <LapBars
+            rows={rows}
+            selected={selectedKeys}
+            onToggle={toggle}
+            label={(row, index) => rowLabel(row, index + 1)}
+          />
+        )}
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>

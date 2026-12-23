@@ -1,6 +1,7 @@
 import AdmZip from 'adm-zip';
 import { Queue } from 'bullmq';
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 
 import { InjectQueue } from '@nestjs/bullmq';
 import {
@@ -25,6 +26,7 @@ import {
   GarminPersonalSync,
   GarminPersonalSyncResponse,
   MAX_ACTIVITY_FILE_BYTES,
+  garminPersonalResultSchema,
   garminPersonalStatusSchema,
   isSportExcluded,
 } from '@openathlete/shared';
@@ -43,12 +45,43 @@ import {
 
 export const PERSONAL_QUEUE = 'garmin-personal-sync';
 export const PERSONAL_QUEUE_TTL_MS = 5 * 60000;
+export const PERSONAL_ACTIVITY_RETRY_DELAY_MS = 60000;
+export const MAX_ACTIVITY_RATE_LIMIT_RETRIES = 3;
+export const MAX_ACTIVITY_QUEUE_AGE_MS = 6 * 60 * 60000;
+const ACTIVITY_QUEUE_LOOKUP_TIMEOUT_MS = 5000;
+
+export function activityRateLimitDelay(retryAfterMs?: number): number {
+  return Math.min(
+    retryAfterMs ?? PERSONAL_ACTIVITY_RETRY_DELAY_MS,
+    MAX_ACTIVITY_QUEUE_AGE_MS,
+  );
+}
 export interface PersonalJob extends GarminPersonalSync {
   connectionId: number;
   version: number;
   /** The hourly sync: what it creates is new. Manual ranges are history */
   automatic?: boolean;
+  rateLimitRetries?: number;
 }
+
+interface PersonalAttempt {
+  finalAttempt: boolean;
+  retryDelayMs: number;
+}
+
+export class PersonalActivityLeaseBusy extends Error {
+  constructor(readonly retryAt: number) {
+    super('Garmin Personal activity lease is held');
+  }
+}
+
+const checkpointSchema = z.object({
+  version: z.number().int(),
+  startDate: z.string(),
+  endDate: z.string(),
+  nextWindow: z.number().int().nonnegative(),
+  result: garminPersonalResultSchema,
+});
 const emptyResult = (): GarminPersonalResult => ({
   imported: 0,
   matched: 0,
@@ -97,7 +130,8 @@ export function extractPersonalFit(zipBytes: Buffer): Buffer {
  * inclusive of both bounds on the activity start date; the per-activity
  * (connectionId, externalId) dedup absorbs any boundary duplicate. On a long
  * backfill a transient Garmin 429 fails the run, but BullMQ retries it and
- * the dedup keeps the retry idempotent. */
+ * completed windows are checkpointed and activity receipts deduplicate
+ * work in the interrupted window. */
 export const PERSONAL_SYNC_WINDOW_DAYS = 28;
 export function syncWindows(
   startDate: string,
@@ -156,12 +190,48 @@ export class GarminPersonalService {
     }
     return null;
   }
+  private importInProgress(c: GarminPersonalConnection | null): boolean {
+    return (
+      !!c && (!!this.activeUntil(c) || ['queued', 'running'].includes(c.status))
+    );
+  }
+
+  // A failed or slow Redis lookup is different from a missing job. Keep the
+  // checkpoint and version until the job state can be verified.
+  private async queueRecoveryDeadline(
+    c: GarminPersonalConnection,
+  ): Promise<number> {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const lookup = async () => {
+        const job = await this.jobs?.getJob(`personal-${c.id}-${c.version}`);
+        if (!job) return 0;
+        const deadline = job.timestamp + MAX_ACTIVITY_QUEUE_AGE_MS;
+        if (deadline <= Date.now()) return 0;
+        const state = await job.getState();
+        return ['waiting', 'delayed', 'active'].includes(state) ? deadline : 0;
+      };
+      return await Promise.race([
+        lookup(),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error('Garmin Personal queue lookup timed out')),
+            ACTIVITY_QUEUE_LOOKUP_TIMEOUT_MS,
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   private async recoverStale(
     tx: Prisma.TransactionClient,
     c: GarminPersonalConnection,
+    deadline: number,
   ) {
-    if (!['queued', 'running'].includes(c.status) || this.activeUntil(c))
-      return c;
+    const now = Date.now();
+    const recoverable = deadline > now;
     // Match the whole lease snapshot: a heartbeat/claim racing this write wins
     // rather than being erased. Bumping version invalidates abandoned jobs.
     await tx.garminPersonalConnection.updateMany({
@@ -175,16 +245,18 @@ export class GarminPersonalService {
         updatedAt: c.updatedAt,
       },
       data: {
-        status: 'failed',
-        error: 'unavailable',
-        version: { increment: 1 },
+        status: recoverable ? 'queued' : 'failed',
+        error: recoverable ? c.error : 'unavailable',
+        ...(recoverable ? {} : { version: { increment: 1 } }),
         leaseId: null,
         leaseUntil: null,
-        queuedAt: null,
+        queuedAt: recoverable
+          ? new Date(Math.min(now, deadline - PERSONAL_QUEUE_TTL_MS))
+          : null,
       },
     });
-    return tx.garminPersonalConnection.findUniqueOrThrow({
-      where: { id: c.id },
+    return tx.garminPersonalConnection.findUnique({
+      where: { athleteId: c.athleteId },
     });
   }
   private async readConnection(athleteId: number) {
@@ -198,12 +270,19 @@ export class GarminPersonalService {
       this.activeUntil(observed)
     )
       return observed;
-    return this.prisma.$transaction(async (tx) => {
-      await this.lock(tx, athleteId);
-      const c = await tx.garminPersonalConnection.findUnique({
+    let deadline: number;
+    try {
+      // Redis I/O is outside the transaction. The exact observed snapshot
+      // is used for the conditional recovery after obtaining the lock.
+      deadline = await this.queueRecoveryDeadline(observed);
+    } catch {
+      return this.prisma.garminPersonalConnection.findUnique({
         where: { athleteId },
       });
-      return c ? this.recoverStale(tx, c) : null;
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(tx, athleteId);
+      return this.recoverStale(tx, observed, deadline);
     });
   }
   private statusOf(c: GarminPersonalConnection | null): GarminPersonalStatus {
@@ -260,6 +339,7 @@ export class GarminPersonalService {
         status: 'idle',
         error: null,
         result: Prisma.DbNull,
+        activityCheckpoint: Prisma.DbNull,
         leaseId: null,
         leaseUntil: null,
         queuedAt: null,
@@ -283,17 +363,17 @@ export class GarminPersonalService {
   }
   async preferences(userId: number, preferences: GarminPersonalPreferences) {
     const athleteId = await this.athlete(userId);
-    if (this.activeUntil(await this.readConnection(athleteId)))
+    if (this.importInProgress(await this.readConnection(athleteId)))
       throw new ConflictException('sync_in_progress');
     await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, athleteId);
-      let c = await tx.garminPersonalConnection.findUnique({
+      const c = await tx.garminPersonalConnection.findUnique({
         where: { athleteId },
       });
       if (!c?.encryptedCredentials || c.status === 'key_required')
         throw new BadRequestException('key_required');
-      c = await this.recoverStale(tx, c);
-      if (this.activeUntil(c)) throw new ConflictException('sync_in_progress');
+      if (this.importInProgress(c))
+        throw new ConflictException('sync_in_progress');
       // The conditional write also covers a worker acquiring its lease after
       // this transaction read the connection. Do not invalidate an active job.
       const changed = await tx.garminPersonalConnection.updateMany({
@@ -308,6 +388,7 @@ export class GarminPersonalService {
         data: {
           ...preferences,
           version: { increment: 1 },
+          activityCheckpoint: Prisma.DbNull,
           leaseId: null,
           leaseUntil: null,
           queuedAt: null,
@@ -363,6 +444,7 @@ export class GarminPersonalService {
           ...defaults,
           status: 'disconnected',
           version: { increment: 1 },
+          activityCheckpoint: Prisma.DbNull,
           leaseId: null,
           leaseUntil: null,
           queuedAt: null,
@@ -379,21 +461,22 @@ export class GarminPersonalService {
   ): Promise<GarminPersonalSyncResponse> {
     if (!this.jobs) throw new BadRequestException('PROVIDER_NOT_CONFIGURED');
     const athleteId = await this.athlete(userId);
+    await this.readConnection(athleteId);
     const c = await this.prisma.$transaction(async (tx) => {
       await this.lock(tx, athleteId);
-      let c = await tx.garminPersonalConnection.findUnique({
+      const c = await tx.garminPersonalConnection.findUnique({
         where: { athleteId },
       });
       if (!c?.encryptedCredentials || c.status === 'key_required')
         throw new BadRequestException('key_required');
-      c = await this.recoverStale(tx, c);
       if (!c.activities) throw new BadRequestException('imports_disabled');
-      if (this.activeUntil(c)) return null;
+      if (this.importInProgress(c)) return null;
       return tx.garminPersonalConnection.update({
         where: { id: c.id },
         data: {
           version: { increment: 1 },
           status: 'queued',
+          activityCheckpoint: Prisma.DbNull,
           queuedAt: new Date(),
           leaseId: null,
           leaseUntil: null,
@@ -410,7 +493,10 @@ export class GarminPersonalService {
         {
           jobId,
           attempts: 3,
-          backoff: { type: 'exponential', delay: 60000 },
+          backoff: {
+            type: 'exponential',
+            delay: PERSONAL_ACTIVITY_RETRY_DELAY_MS,
+          },
           removeOnComplete: { age: 86400, count: 1000 },
           removeOnFail: { age: 604800, count: 1000 },
         },
@@ -439,6 +525,7 @@ export class GarminPersonalService {
     if (
       !current?.encryptedCredentials ||
       current.version !== c.version ||
+      current.leaseId !== c.leaseId ||
       !current[kind]
     )
       throw new GarminPersonalError('key_required');
@@ -592,7 +679,7 @@ export class GarminPersonalService {
       };
     return this.storeActivity(c, externalId, name, fit);
   }
-  async run(job: PersonalJob) {
+  async run(job: PersonalJob, attempt: PersonalAttempt) {
     if (this.config.get('GARMIN_PERSONAL_API_ENABLED') !== true) return;
     const stored = await this.prisma.garminPersonalConnection.findUnique({
       where: { id: job.connectionId },
@@ -602,11 +689,23 @@ export class GarminPersonalService {
       return;
     if (c.status === 'key_required')
       throw new GarminPersonalError('key_required');
+    if (
+      c.status === 'queued' &&
+      c.queuedAt &&
+      c.queuedAt.getTime() > Date.now()
+    ) {
+      throw new PersonalActivityLeaseBusy(c.queuedAt.getTime());
+    }
+    if (['completed', 'partial'].includes(c.status)) {
+      const result = garminPersonalResultSchema.safeParse(c.result);
+      return result.success ? result.data : undefined;
+    }
     const leaseId = randomUUID();
     const claim = await this.prisma.garminPersonalConnection.updateMany({
       where: {
         id: c.id,
         version: c.version,
+        updatedAt: c.updatedAt,
         OR: [{ leaseUntil: null }, { leaseUntil: { lt: new Date() } }],
       },
       data: {
@@ -617,8 +716,41 @@ export class GarminPersonalService {
         error: null,
       },
     });
-    if (!claim.count) return;
-    const result = emptyResult();
+    if (!claim.count) {
+      const current = await this.prisma.garminPersonalConnection.findUnique({
+        where: { id: c.id },
+      });
+      if (
+        current?.version === c.version &&
+        current.activities &&
+        current.encryptedCredentials &&
+        !['completed', 'partial', 'key_required', 'disconnected'].includes(
+          current.status,
+        )
+      ) {
+        // A competing heartbeat or wellness credential refresh changed the
+        // row between the read and claim. Let BullMQ deliver it again.
+        const retryAt = Math.max(
+          Date.now() + 1000,
+          current.leaseUntil?.getTime() ?? 0,
+          current.queuedAt?.getTime() ?? 0,
+        );
+        throw new PersonalActivityLeaseBusy(retryAt);
+      }
+      return;
+    }
+    const owned = { ...c, leaseId };
+    const windows = syncWindows(job.startDate, job.endDate);
+    const saved = checkpointSchema.safeParse(c.activityCheckpoint);
+    const checkpoint =
+      saved.success &&
+      saved.data.version === job.version &&
+      saved.data.startDate === job.startDate &&
+      saved.data.endDate === job.endDate &&
+      saved.data.nextWindow <= windows.length
+        ? saved.data
+        : null;
+    const result = checkpoint ? { ...checkpoint.result } : emptyResult();
     try {
       let credentials: PersonalCredentials;
       try {
@@ -668,8 +800,14 @@ export class GarminPersonalService {
         }
       };
       if (c.activities) {
-        for (const window of syncWindows(job.startDate, job.endDate)) {
+        for (
+          let position = checkpoint?.nextWindow ?? 0;
+          position < windows.length;
+          position++
+        ) {
+          const window = windows[position];
           for (let start = 0; start < 1000; start += 100) {
+            await persist();
             const activities = await request(() =>
               this.client.activities(
                 credentials,
@@ -691,7 +829,7 @@ export class GarminPersonalService {
                 const saved = old
                   ? { item: old, created: false }
                   : await this.importDownloadedActivity(
-                      c,
+                      owned,
                       activity.activityId,
                       activity.activityName ?? 'Garmin',
                       () =>
@@ -755,6 +893,23 @@ export class GarminPersonalService {
             if (activities.length < 100) break;
             if (start === 900) result.truncated = true;
           }
+          // Advance only after a complete window. A crash inside a window
+          // leaves that window eligible to be searched again.
+          const advanced =
+            await this.prisma.garminPersonalConnection.updateMany({
+              where: { id: c.id, version: c.version, leaseId },
+              data: {
+                activityCheckpoint: json({
+                  version: job.version,
+                  startDate: job.startDate,
+                  endDate: job.endDate,
+                  nextWindow: position + 1,
+                  result,
+                }),
+                result: json(result),
+              },
+            });
+          if (!advanced.count) throw new GarminPersonalError('key_required');
         }
       }
       const partial =
@@ -767,6 +922,7 @@ export class GarminPersonalService {
         data: {
           status: partial ? 'partial' : 'completed',
           result: json(result),
+          activityCheckpoint: Prisma.DbNull,
           lastSyncedAt: new Date(),
           leaseId: null,
           leaseUntil: null,
@@ -776,17 +932,40 @@ export class GarminPersonalService {
     } catch (error) {
       const code =
         error instanceof GarminPersonalError ? error.code : 'unavailable';
+      const terminal =
+        code === 'key_required' ||
+        code === 'cancelled' ||
+        (code === 'rate_limited'
+          ? (job.rateLimitRetries ?? 0) >= MAX_ACTIVITY_RATE_LIMIT_RETRIES
+          : attempt.finalAttempt);
+      const retryAfterMs =
+        error instanceof GarminPersonalError ? error.retryAfterMs : undefined;
+      const wait =
+        code === 'rate_limited'
+          ? activityRateLimitDelay(retryAfterMs)
+          : attempt.retryDelayMs;
       await this.prisma.garminPersonalConnection.updateMany({
         where: { id: c.id, version: c.version, leaseId },
         data: {
-          status: code === 'key_required' ? 'key_required' : 'failed',
+          status:
+            code === 'key_required'
+              ? 'key_required'
+              : terminal
+                ? 'failed'
+                : 'queued',
           error: code,
           result: json(result),
           leaseId: null,
           leaseUntil: null,
+          queuedAt: terminal ? null : new Date(Date.now() + wait),
         },
       });
-      throw new GarminPersonalError(code);
+      throw new GarminPersonalError(
+        code,
+        code === 'rate_limited' && retryAfterMs != null
+          ? activityRateLimitDelay(retryAfterMs)
+          : retryAfterMs,
+      );
     }
   }
 }

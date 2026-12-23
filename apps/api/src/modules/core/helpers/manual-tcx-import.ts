@@ -15,6 +15,7 @@ import { buildFitActivityDetails } from './fit-activity-details';
 import {
   MAX_MANUAL_TRACK_POINTS,
   alignChannel,
+  alignHeartrate,
   elevationGain,
   maxSpeed,
   trackDistance,
@@ -212,10 +213,10 @@ export function prepareManualTcx(buffer: Buffer, sport?: SPORT_TYPE) {
     : [];
   const gps = trackDistance(coordinates, time);
   const hasGps = coordinates.some((point) => point.length === 2);
+  const readings = (read: (element: Element) => number | null) =>
+    hasStream ? points.map(({ element }) => nonNegative(read(element))) : [];
   const sensor = (read: (element: Element) => number | null) =>
-    alignChannel(
-      hasStream ? points.map(({ element }) => nonNegative(read(element))) : [],
-    );
+    alignChannel(readings(read));
   const channels = {
     // Below sea level is a valid altitude
     altitude: alignChannel(
@@ -223,7 +224,10 @@ export function prepareManualTcx(buffer: Buffer, sport?: SPORT_TYPE) {
         ? points.map(({ element }) => numberAt(element, 'AltitudeMeters'))
         : [],
     ),
-    heartrate: sensor((element) => numberAt(element, 'HeartRateBpm', 'Value')),
+    heartrate: alignHeartrate(
+      readings((element) => numberAt(element, 'HeartRateBpm', 'Value')),
+      time,
+    ),
     // Bike cadence is a Trackpoint value; running cadence is in TPX.
     cadence: sensor(
       (element) =>
@@ -268,6 +272,10 @@ export function prepareManualTcx(buffer: Buffer, sport?: SPORT_TYPE) {
       startTimeSeconds,
       endTimeSeconds,
       orderIndex: segments.length,
+      totals: {
+        movingTime: lap.seconds ?? undefined,
+        distance: lap.distance || undefined,
+      },
     });
     segmentLaps.push(lap);
   }

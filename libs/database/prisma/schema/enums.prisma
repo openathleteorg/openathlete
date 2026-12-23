@@ -254,6 +254,8 @@ enum RecordType {
   ELEVATION_GAIN
   ELEVATION_LOSS
   CADENCE
+  /// Metres climbed per hour, by duration
+  VERTICAL_SPEED
 
   @@map("record_type")
 }
@@ -630,6 +632,9 @@ enum ActivityProfileKind {
   DRIFT_PACE
   DRIFT_HEARTRATE
   DRIFT_POWER
+  /// SPEED and POWER of a run, on its about flat stretches only
+  FLAT_SPEED
+  FLAT_POWER
 
   @@map("activity_profile_kind")
 }

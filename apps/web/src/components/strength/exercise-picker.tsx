@@ -372,7 +372,7 @@ export function ExercisePicker({
                     </div>
                   )}
                   {attribution && (
-                    <p className="py-3 text-center text-[11px] text-muted-foreground">
+                    <p className="py-3 text-center text-2xs text-muted-foreground">
                       {attribution.media}
                     </p>
                   )}

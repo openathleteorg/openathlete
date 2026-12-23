@@ -25,6 +25,12 @@ export const useGetMetricsQuery = (
   });
 };
 
+export const useSleepNightQuery = (athleteId?: number, date?: string) =>
+  useQuery({
+    queryKey: [metricKeys.sleepNight, athleteId, date],
+    queryFn: () => MetricAPI.getSleepNight(athleteId, date),
+  });
+
 export const useGetLatestMetricsQuery = (
   athleteId?: number,
   opt?: Omit<

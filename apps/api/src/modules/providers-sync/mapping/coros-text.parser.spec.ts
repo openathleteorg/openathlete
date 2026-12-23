@@ -3,6 +3,7 @@ import { MetricType } from '@openathlete/database';
 import {
   CorosFormatError,
   corosExcerpt,
+  parseDailyRestingHeartRate,
   parseDailyValues,
   parseFitUrl,
   parseIdInPlan,
@@ -147,6 +148,25 @@ Sleep Score: 0`);
     ).toEqual([
       { type: MetricType.HRV_LAST_NIGHT_AVG, date: day, value: 62.5 },
     ]);
+  });
+
+  it('reads the resting heart rate of each day, never an average', () => {
+    expect(
+      parseDailyRestingHeartRate(
+        [
+          'Daily Health Data — Last 3 days | Resting HR (current): 99 bpm',
+          '--- 20261014 ---',
+          'Steps: 22 | Calories: 407 kcal',
+          'Test RHR: No data',
+          'Heart Rate: Avg 64 bpm | Min 41 bpm | Max 150 bpm',
+          '--- 20261015 ---',
+          'Heart Rate: Avg 61 bpm',
+          'Test RHR: 48 bpm',
+          '  Sleep HR: Avg 55 bpm | Min 51 bpm',
+        ].join('\n'),
+      ),
+    ).toEqual([{ type: MetricType.HR_REST, date: day, value: 48 }]);
+    expect(parseDailyRestingHeartRate('No data found')).toEqual([]);
   });
 
   it('dates VO2max today', () => {

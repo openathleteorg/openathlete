@@ -5,6 +5,7 @@ import type { NormalizedWorkout } from '@openathlete/shared';
 import { mapPrismaWorkoutToDto } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { EXPORT_ZONE_SELECT, withExportZones } from '../export-zones';
 import {
   COROS_SPORT,
   CorosCourse,
@@ -103,16 +104,16 @@ export class CorosAdapter implements ProviderAdapter {
       }),
       this.prisma.trainingZone.findMany({
         where: { athleteId: input.athleteId },
-        select: {
-          trainingZoneId: true,
-          type: true,
-          values: { select: { min: true, max: true, sports: true } },
-        },
+        select: EXPORT_ZONE_SELECT,
       }),
     ]);
 
     const course = mapWorkoutToCorosCourse(
-      mapPrismaWorkoutToDto(workout),
+      withExportZones(
+        mapPrismaWorkoutToDto(workout),
+        zones,
+        input.normalized.sport,
+      ),
       input.normalized.sport,
       input.normalized.title ?? null,
       input.normalized.description ?? null,

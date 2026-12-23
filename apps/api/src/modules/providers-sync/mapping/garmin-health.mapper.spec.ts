@@ -2,6 +2,9 @@ import { MetricType } from '@openathlete/database';
 
 import {
   aggregateGarminPartials,
+  garminDailyHeartRate,
+  garminNightHrv,
+  garminNightWindow,
   garminPulseOxPartials,
   garminRespirationPartials,
   mapGarminBodyComps,
@@ -174,5 +177,115 @@ describe('daily partials', () => {
       aggregateGarminPartials(MetricType.PULSE_OX_AVG, '2026-10-27', avg)
         ?.value,
     ).toBe(94.33);
+  });
+});
+
+describe('Garmin sleep nights', () => {
+  // 23:34 to 04:17 in Rome (UTC+1), as Garmin's sleeps send it
+  const start = Date.UTC(2026, 11, 17, 22, 34) / 1000;
+  const sleep = {
+    summaryId: 'x-sleep',
+    calendarDate: '2026-12-18',
+    startTimeInSeconds: start,
+    startTimeOffsetInSeconds: 3600,
+    // Asleep only: 4 h 43 min minus 8 min awake
+    durationInSeconds: 4 * 3600 + 35 * 60,
+    awakeDurationInSeconds: 8 * 60,
+    validation: 'ENHANCED_FINAL',
+    sleepLevelsMap: {
+      light: [{ startTimeInSeconds: start, endTimeInSeconds: start + 1200 }],
+      deep: [
+        { startTimeInSeconds: start + 1200, endTimeInSeconds: start + 7200 },
+      ],
+      rem: [
+        { startTimeInSeconds: start + 7200, endTimeInSeconds: start + 16500 },
+      ],
+      awake: [
+        { startTimeInSeconds: start + 16500, endTimeInSeconds: start + 16980 },
+      ],
+      unknownLevel: [
+        { startTimeInSeconds: start, endTimeInSeconds: start + 60 },
+      ],
+    },
+  };
+
+  it('reads the window, the stages and the day of waking up', () => {
+    const night = garminNightWindow(sleep);
+    expect(night).toEqual({
+      day: '2026-12-18',
+      startAt: new Date('2026-12-17T22:34:00Z'),
+      endAt: new Date('2026-12-18T03:17:00Z'),
+      utcOffsetMinutes: 60,
+      stages: expect.arrayContaining([
+        [start + 1200, start + 7200, 'DEEP'],
+        [start + 7200, start + 16500, 'REM'],
+      ]),
+    });
+    expect(night?.stages).toHaveLength(4);
+  });
+
+  it('ends the night with its stages when they reach further', () => {
+    const night = garminNightWindow({
+      ...sleep,
+      awakeDurationInSeconds: undefined,
+    });
+    expect(night?.endAt).toEqual(new Date((start + 16980) * 1000));
+  });
+
+  it('keeps the window alone off wrist, or without stages', () => {
+    expect(
+      garminNightWindow({ ...sleep, validation: 'OFF_WRIST' })?.stages,
+    ).toBeNull();
+    expect(
+      garminNightWindow({ ...sleep, sleepLevelsMap: undefined })?.stages,
+    ).toBeNull();
+  });
+
+  it('gives a night without calendar date to the local day it ends', () => {
+    expect(garminNightWindow({ ...sleep, calendarDate: '' })?.day).toBe(
+      '2026-12-18',
+    );
+  });
+
+  it('skips a sleep without start time', () => {
+    expect(
+      garminNightWindow({ ...sleep, startTimeInSeconds: undefined }),
+    ).toBeNull();
+  });
+
+  it("reads the day's heart rate, one value a minute", () => {
+    const midnight = Date.UTC(2026, 11, 17, 23) / 1000;
+    expect(
+      garminDailyHeartRate({
+        summaryId: 'x-daily',
+        calendarDate: '2026-12-18',
+        startTimeInSeconds: midnight,
+        startTimeOffsetInSeconds: 3600,
+        timeOffsetHeartRateSamples: { '0': 52, '15': 54, '60': 50, '3255': 0 },
+      }),
+    ).toEqual({
+      day: '2026-12-18',
+      samples: [
+        [midnight, 53],
+        [midnight + 60, 50],
+      ],
+    });
+  });
+
+  it("reads the night's HRV", () => {
+    expect(
+      garminNightHrv({
+        summaryId: 'x-hrv',
+        calendarDate: '2026-12-18',
+        startTimeInSeconds: start,
+        hrvValues: { '300': 32, '600': 41 },
+      }),
+    ).toEqual({
+      day: '2026-12-18',
+      samples: [
+        [start + 300, 32],
+        [start + 600, 41],
+      ],
+    });
   });
 });

@@ -6,6 +6,7 @@ import { ConnectorProvider, MetricType } from '@openathlete/database';
 import { mapPrismaWorkoutToDto } from '@openathlete/shared';
 
 import { PrismaService } from '../../prisma/services/prisma.service';
+import { EXPORT_ZONE_SELECT, withExportZones } from '../export-zones';
 import { createSuuntoGuideZip } from '../mapping/suunto-guide-zip';
 import type { SuuntoMetrics, SuuntoZone } from '../mapping/suunto-guide.mapper';
 import { mapWorkoutDtoToSuuntoGuide } from '../mapping/suunto-guide.mapper';
@@ -62,16 +63,11 @@ export class SuuntoAdapter implements ProviderAdapter {
     );
   }
 
-  private async getZones(athleteId: number): Promise<SuuntoZone[]> {
-    const zones = await this.prisma.trainingZone.findMany({
+  private getZones(athleteId: number) {
+    return this.prisma.trainingZone.findMany({
       where: { athleteId },
-      select: {
-        trainingZoneId: true,
-        type: true,
-        values: { select: { min: true, max: true, sports: true } },
-      },
+      select: EXPORT_ZONE_SELECT,
     });
-    return zones as SuuntoZone[];
   }
 
   async upsertPlannedWorkout(
@@ -123,7 +119,11 @@ export class SuuntoAdapter implements ProviderAdapter {
     ]);
 
     // Convert to DTO format
-    const workoutDto = mapPrismaWorkoutToDto(workoutRecord);
+    const workoutDto = withExportZones(
+      mapPrismaWorkoutToDto(workoutRecord),
+      zones,
+      input.normalized.sport,
+    );
 
     // Map workout to Suunto Guide format (preserving repeat structure)
     const guide = mapWorkoutDtoToSuuntoGuide(
@@ -133,7 +133,7 @@ export class SuuntoAdapter implements ProviderAdapter {
       input.normalized.description ?? null,
       input.date,
       input.workoutId,
-      { metrics, zones },
+      { metrics, zones: zones as SuuntoZone[] },
     );
 
     if (guide.steps.length === 0) {

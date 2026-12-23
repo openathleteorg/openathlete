@@ -3,8 +3,10 @@ import aiCoach from '@/assets/whats-new/ai-coach.webp';
 import clubs from '@/assets/whats-new/clubs.webp';
 import coachDashboard from '@/assets/whats-new/coach-dashboard.webp';
 import migration from '@/assets/whats-new/migration.webp';
+import mobileRedesign from '@/assets/whats-new/mobile-redesign.webp';
 import monitoring from '@/assets/whats-new/monitoring.webp';
 import questionnaires from '@/assets/whats-new/questionnaires.webp';
+import sleepNights from '@/assets/whats-new/sleep-nights.webp';
 import strength from '@/assets/whats-new/strength.webp';
 import world from '@/assets/whats-new/world.webp';
 import yearReview from '@/assets/whats-new/year-review.webp';
@@ -38,6 +40,22 @@ export interface WhatsNewEntry {
  * fix: a new one lights the dot on the user menu and the Me tab.
  */
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
+  {
+    id: 'mobile-redesign',
+    date: '2026-12-22',
+    title: m.whats_new_mobile_redesign_title,
+    body: m.whats_new_mobile_redesign_body,
+    image: mobileRedesign,
+  },
+  {
+    id: 'sleep-nights',
+    date: '2026-12-18',
+    title: m.whats_new_sleep_nights_title,
+    body: m.whats_new_sleep_nights_body,
+    image: sleepNights,
+    feature: Feature.SLEEP_NIGHTS,
+    path: getPath(['dashboard', 'metrics']),
+  },
   {
     id: 'ai-athlete',
     date: '2026-12-14',
