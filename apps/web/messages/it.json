@@ -2757,6 +2757,7 @@
   "garmin_personal_result": "Nuove: {imported}. Esistenti: {existing}. Da verificare: {review}. Non riuscite: {failed}. Elaborazione in attesa: {pending}.",
   "garmin_personal_truncated": "Uno o più segmenti di 28 giorni hanno raggiunto il limite di 1000 attività. Dividi l'intervallo in periodi più brevi.",
   "garmin_personal_key_accepted": "Chiave API accettata. La connessione Garmin è salvata.",
+  "garmin_personal_activity_already_running": "È già in corso un’importazione di attività. L’intervallo selezionato non è stato messo in coda. Riprova al termine dell’importazione in corso.",
   "garmin_personal_import_request_failed": "Impossibile avviare l’importazione delle attività. La connessione Garmin salvata è stata mantenuta. Riprova.",
   "garmin_personal_import_failed": "Importazione delle attività non riuscita. La chiave API è stata accettata; questo errore non significa che la chiave non sia valida. Riprova più tardi.",
   "garmin_personal_preferences_locked": "Le preferenze non possono essere modificate mentre un’importazione è in coda o in corso.",

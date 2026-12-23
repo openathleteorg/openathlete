@@ -2757,6 +2757,7 @@
   "garmin_personal_result": "Nieuw: {imported}. Bestaand: {existing}. Te controleren: {review}. Mislukt: {failed}. Verwerking bezig: {pending}.",
   "garmin_personal_truncated": "Een of meer segmenten van 28 dagen hebben de limiet van 1.000 activiteiten bereikt. Split het bereik in kortere perioden.",
   "garmin_personal_key_accepted": "API-sleutel geaccepteerd. Je Garmin-verbinding is opgeslagen.",
+  "garmin_personal_activity_already_running": "Er is al een activiteitimport bezig. De geselecteerde periode is niet in de wachtrij geplaatst. Probeer het opnieuw zodra de huidige import klaar is.",
   "garmin_personal_import_request_failed": "De import van activiteiten kon niet worden gestart. Je opgeslagen Garmin-verbinding is behouden. Probeer het opnieuw.",
   "garmin_personal_import_failed": "Import van activiteiten mislukt. Je API-sleutel is geaccepteerd; deze fout betekent niet dat de sleutel ongeldig is. Probeer het later opnieuw.",
   "garmin_personal_preferences_locked": "Voorkeuren kunnen niet worden gewijzigd terwijl een import in de wachtrij staat of bezig is.",
