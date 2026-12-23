@@ -1,5 +1,5 @@
 import { useGetUpcomingCompetitionsQuery } from '@/api/event';
-import { AthleteMetric, useGetMetricsQuery } from '@/api/metric';
+import { useGetRecentlyUpdatedMetricsQuery } from '@/api/metric';
 import {
   useTrainingLoadHistoryQuery,
   useTrainingLoadMetrics,
@@ -117,37 +117,12 @@ export function AthleteDashboardHeader({
     [trainingLoadMetrics, ctlHistory],
   );
 
-  // Get all metrics to find recent updates
   const {
-    data: allMetrics = [],
+    data: recentlyUpdated = [],
     isLoading: isLoadingMetrics,
     isSuccess: metricsLoaded,
-  } = useGetMetricsQuery(undefined, athleteId);
-
-  // Get 2-3 most recent metrics with different types
-  const recentMetrics = useMemo(() => {
-    if (!allMetrics || allMetrics.length === 0) return [];
-
-    // Sort by updatedAt descending
-    const sorted = [...allMetrics].sort(
-      (a, b) =>
-        new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-    );
-
-    // Take first 2-3 with different types
-    const seenTypes = new Set<METRIC_TYPE>();
-    const result: AthleteMetric[] = [];
-
-    for (const metric of sorted) {
-      if (!seenTypes.has(metric.type as METRIC_TYPE)) {
-        seenTypes.add(metric.type as METRIC_TYPE);
-        result.push(metric);
-        if (result.length >= 3) break;
-      }
-    }
-
-    return result;
-  }, [allMetrics]);
+  } = useGetRecentlyUpdatedMetricsQuery(athleteId);
+  const recentMetrics = recentlyUpdated.slice(0, 3);
 
   const getDaysUntil = (date: Date): string => {
     const now = new Date();
@@ -164,7 +139,7 @@ export function AthleteDashboardHeader({
 
   const awaiting = useCoachAwaitingWatch();
   const missingHeartRateProfile =
-    !asCoach && metricsLoaded && !hasHeartRateProfile(allMetrics);
+    !asCoach && metricsLoaded && !hasHeartRateProfile(recentlyUpdated);
 
   if (isMobile) {
     return null;
