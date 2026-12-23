@@ -187,6 +187,7 @@ model User {
   eventsCreated             Event[]                      @relation("EventsCreated")
   referredBy                User?                        @relation("Referrals", fields: [referredById], references: [userId], onDelete: SetNull)
   referrals                 User[]                       @relation("Referrals")
+  trainingPlanTemplates     TrainingPlanTemplate[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

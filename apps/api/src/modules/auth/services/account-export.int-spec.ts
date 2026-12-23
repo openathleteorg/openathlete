@@ -67,6 +67,7 @@ const EXPORTED_TABLES = [
   'supporter_payment',
   'training_load_calculation',
   'training_plan',
+  'training_plan_template',
   'training_zone',
   // The profile; the inviter (referred_by_id) is exported by first name only
   'user',
@@ -125,6 +126,7 @@ interface ExportDocument {
   };
   coaching: { coaches: unknown[] };
   templates: { event: { name: string } }[];
+  trainingPlanLibrary: { name: string }[];
   aiAssistant: { messages: { blocks: { content: string }[] }[] }[];
   coachNotes: { title: string }[];
   questionnaires: { title: string; questions: { label: string }[] }[];
@@ -219,6 +221,9 @@ describe('AccountExportService (PostgreSQL)', () => {
       expect.objectContaining({ firstName: 'Co', lastName: 'Ach' }),
     ]);
     expect(data.templates[0].event.name).toBe('Template');
+    expect(data.trainingPlanLibrary).toEqual([
+      expect.objectContaining({ name: 'Library plan' }),
+    ]);
     expect(data.customExercises).toEqual([
       expect.objectContaining({ name: 'Pistol squat' }),
     ]);

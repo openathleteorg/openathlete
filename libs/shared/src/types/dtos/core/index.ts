@@ -59,6 +59,7 @@ export * from './monitoring-view.dto';
 export * from './staff-report.dto';
 export * from './club-session.dto';
 export * from './garmin-data.dto';
+export * from './training-plan.dto';
 export * from './questionnaire.dto';
 export * from './missing-targets.dto';
 
