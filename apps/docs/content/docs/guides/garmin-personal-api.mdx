@@ -66,6 +66,22 @@ budget. The shared per-key request gate continues to respect the provider's
 cooldown. A new manual request starts a new
 import, so it can discover recordings that arrived later.
 
+## Activity import incidents
+
+The activity-import settings list per-recording incidents, including download
+and FIT validation failures, unsupported FIT files, possible duplicate matches,
+and pending activity processing. The incident includes the latest search window,
+reported activity name and identifier, stage, reason, observation count and
+resolution state. Repeated failures update the same incident; rereading an
+already-skipped or review receipt does not count as a new attempt. A successful
+later import or processing dispatch marks the incident resolved.
+
+The records survive restarts and disconnection. They are available to the owner
+and included in the account export and deletion. Credentials, raw provider
+responses, FIT bytes and exception text are never stored in the incident record.
+This reporting does not alter automatic retry or quarantine behavior. Account-wide
+errors remain visible in the existing connection status.
+
 ## Data and duplicate handling
 
 Activity imports read FIT files, including streams and segments supported by
@@ -199,6 +215,7 @@ endpoints require the current user's JWT; callers cannot supply another athlete 
 | POST   | `/provider/garmin-personal`              | `{ apiKey, activities, metrics?, automatic }`   |
 | PATCH  | `/provider/garmin-personal`              | `{ activities, metrics?, automatic }`           |
 | DELETE | `/provider/garmin-personal`              | None; disconnect                                |
+| GET    | `/provider/garmin-personal/incidents`    | None; activity incidents, optional `?page=1`     |
 | GET    | `/provider/garmin-personal/metrics`      | None; latest wellness batch and per-day tasks   |
 | POST   | `/provider/garmin-personal/metrics/sync` | `{ startDate, endDate }`; HTTP 202 `{ queued }` |
 | POST   | `/provider/garmin-personal/sync`         | `{ startDate, endDate }`; HTTP 202 `{ queued }` |

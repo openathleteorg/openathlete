@@ -24,6 +24,7 @@ import {
   garminPersonalSyncSchema,
 } from '@openathlete/shared';
 
+import { GarminPersonalIncidents } from './garmin-personal-incidents';
 import { SettingsPanel, SettingsSection } from './settings-section';
 
 function statusLabel(status: GarminPersonalStatus['status']) {
@@ -406,6 +407,7 @@ function PersonalConnection({
                       : ''}
                   </p>
                 )}
+                <GarminPersonalIncidents userId={userId} running={running} />
                 {selected.metrics && (
                   <div className="space-y-2" aria-live="polite">
                     <p>{m.garmin_personal_metrics_title()}</p>
