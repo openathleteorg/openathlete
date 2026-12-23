@@ -40,16 +40,28 @@ describe('metric summary queries (PostgreSQL)', () => {
         lastName: 'Test',
         athlete: { create: {} },
       },
-      select: { userId: true, athlete: { select: { athleteId: true } } },
+      select: {
+        userId: true,
+        email: true,
+        athlete: { select: { athleteId: true } },
+      },
     });
-    return { userId: result.userId, athleteId: result.athlete!.athleteId };
+    return {
+      userId: result.userId,
+      email: result.email,
+      athleteId: result.athlete!.athleteId,
+    };
   };
-  const owner = (p: { userId: number; athleteId: number }) =>
-    ({
-      userId: p.userId,
-      athlete: { athleteId: p.athleteId },
-      coachAthletes: [],
-    }) as AuthUser;
+  const owner = (p: {
+    userId: number;
+    email: string;
+    athleteId: number;
+  }): AuthUser => ({
+    userId: p.userId,
+    email: p.email,
+    athlete: { athleteId: p.athleteId },
+    coachAthletes: [],
+  });
 
   it('preserves the latest date and most recently updated entry as different summaries', async () => {
     const athlete = await person('athlete');
@@ -109,10 +121,10 @@ describe('metric summary queries (PostgreSQL)', () => {
     await prisma.coachAthlete.create({
       data: { userId: coach.userId, athleteId: linked.athleteId },
     });
-    const user = {
+    const user: AuthUser = {
       ...owner(coach),
       coachAthletes: [{ athleteId: linked.athleteId }],
-    } as AuthUser;
+    };
     expect(await service.getLatestMetrics(user)).toEqual({});
     expect(
       await service.getRecentlyUpdatedMetrics(user, linked.athleteId),
