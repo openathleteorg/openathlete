@@ -164,6 +164,7 @@ model User {
   lifecycleEmails           LifecycleEmail[]
   coachSearchRequest        CoachSearchRequest?
   customExercises           CustomExercise[]
+  workoutBlocks             WorkoutBlock[]
   clubMemberships           ClubMember[]
   ownedAthleteGroups        AthleteGroup[]
   athleteGroupStaff         AthleteGroupStaff[]

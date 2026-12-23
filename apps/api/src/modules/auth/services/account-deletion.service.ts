@@ -338,5 +338,7 @@ export class AccountDeletionService {
     await tx.coachSearchRequest.deleteMany({ where: { userId } });
     // Cascades too; the exercises a coach created go with their account
     await tx.customExercise.deleteMany({ where: { userId } });
+    // Cascades too; the blocks kept for the session editor
+    await tx.workoutBlock.deleteMany({ where: { userId } });
   }
 }

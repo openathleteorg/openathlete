@@ -140,6 +140,10 @@ export const routes = {
     completeStrengthSession: (eventId: number) =>
       `/event/${eventId}/strength-session`,
   },
+  workoutBlock: {
+    all: '/workout-block',
+    one: (id: number) => `/workout-block/${id}`,
+  },
   files: {
     uploadImage: '/files/images',
     get: (fileId: string) => `/files/${fileId}`,
