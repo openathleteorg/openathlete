@@ -456,9 +456,9 @@ export class GarminPersonalMetricsService {
             credentials,
             path,
             dataset === 'hrv' ||
-            dataset === 'maxmet' ||
-            dataset === 'weight' ||
-            dataset === 'fitnessAge'
+              dataset === 'maxmet' ||
+              dataset === 'weight' ||
+              dataset === 'fitnessAge'
               ? undefined
               : dataset === 'bodyBattery' || dataset === 'daily'
                 ? { startDate: job.date, endDate: job.date }

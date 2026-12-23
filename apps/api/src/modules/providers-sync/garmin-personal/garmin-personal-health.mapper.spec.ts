@@ -428,7 +428,7 @@ describe('Garmin Personal daily wellness mapping', () => {
     expect(result.invalid).toBe(false);
     expect(result.metrics).toEqual([]);
   });
-  it('maps fitness age in years rounded to one decimal, ignoring the other fields', () => {
+  it('maps fitness age in years rounded to whole years, ignoring the other fields', () => {
     const result = mapPersonalHealth(
       'fitnessAge',
       {
@@ -444,7 +444,7 @@ describe('Garmin Personal daily wellness mapping', () => {
     // Only fitnessAge is mapped: chronologicalAge/previousFitnessAge/components
     // are demographic, prior, or Garmin-internal inputs.
     expect(result.metrics).toEqual([
-      { type: MetricType.FITNESS_AGE, value: 36.3 },
+      { type: MetricType.FITNESS_AGE, value: 36 },
     ]);
   });
   it('skips a fitness age stamped on another calendar day', () => {
@@ -577,7 +577,7 @@ describe('Garmin Personal daily wellness mapping', () => {
     const result = mapPersonalHealth('fitnessAge', { fitnessAge: 36.27 }, date);
     expect(result.invalid).toBe(false);
     expect(result.metrics).toEqual([
-      { type: MetricType.FITNESS_AGE, value: 36.3 },
+      { type: MetricType.FITNESS_AGE, value: 36 },
     ]);
   });
   it('rejects a negative fitness age as unreadable, consistent with other datasets', () => {

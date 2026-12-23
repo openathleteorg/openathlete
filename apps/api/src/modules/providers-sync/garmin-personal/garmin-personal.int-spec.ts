@@ -402,7 +402,12 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       result: { imported: 26, updated: 1, preserved: 1 },
     });
     const metric = (
-      type: 'HR_REST' | 'HRV_LAST_NIGHT_AVG' | 'SLEEP_DURATION' | 'WEIGHT' | 'FITNESS_AGE',
+      type:
+        | 'HR_REST'
+        | 'HRV_LAST_NIGHT_AVG'
+        | 'SLEEP_DURATION'
+        | 'WEIGHT'
+        | 'FITNESS_AGE',
     ) =>
       prisma.athleteMetric.findUniqueOrThrow({
         where: {
@@ -417,7 +422,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect((await metric('HRV_LAST_NIGHT_AVG')).value).toBe(51);
     expect((await metric('SLEEP_DURATION')).value).toBe(6.83);
     expect((await metric('WEIGHT')).value).toBe(62.8);
-    expect((await metric('FITNESS_AGE')).value).toBe(35.2);
+    expect((await metric('FITNESS_AGE')).value).toBe(35);
     const stages = await prisma.athleteMetric.findMany({
       where: {
         athleteId: 2001,

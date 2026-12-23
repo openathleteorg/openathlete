@@ -1,12 +1,20 @@
 {
- "chronologicalAge": 40,
- "fitnessAge": 36.27,
- "previousFitnessAge": 36.5,
- "components": {
-  "vigorousDaysAvg": { "value": 4, "stale": false, "numOfWeeksForIm": 6 },
-  "rhr": { "value": 54, "stale": false },
-  "vigorousMinutesAvg": { "value": 300, "stale": false, "numOfWeeksForIm": 6 },
-  "bmi": { "value": 22.5, "stale": false, "lastMeasurementDate": "2000-01-01" }
- },
- "lastUpdated": "2000-01-01T00:00:00.0"
+  "chronologicalAge": 40,
+  "fitnessAge": 36.27,
+  "previousFitnessAge": 36.5,
+  "components": {
+    "vigorousDaysAvg": { "value": 4, "stale": false, "numOfWeeksForIm": 6 },
+    "rhr": { "value": 54, "stale": false },
+    "vigorousMinutesAvg": {
+      "value": 300,
+      "stale": false,
+      "numOfWeeksForIm": 6
+    },
+    "bmi": {
+      "value": 22.5,
+      "stale": false,
+      "lastMeasurementDate": "2000-01-01"
+    }
+  },
+  "lastUpdated": "2000-01-01T00:00:00.0"
 }
