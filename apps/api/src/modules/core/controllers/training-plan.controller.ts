@@ -28,6 +28,7 @@ import {
   ApplyTrainingPlanDto,
   CreateTrainingPlanFromCalendarDto,
   CreateTrainingPlanTemplateDto,
+  Feature,
   ImportTrainingPlanDto,
   ShiftTrainingPlanDto,
   TrainingPlanApplyResponse,
@@ -45,11 +46,13 @@ import { JwtUser, UserTypeGuard } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 
 import { QueueService } from '../../queue/queue.service';
+import { RequireFeature } from '../../subscription/decorators/require-feature.decorator';
+import { FeatureAccessGuard } from '../../subscription/guards/feature-access.guard';
 import { TrainingPlanLibraryService } from '../services/training-plan-library.service';
 
 @ApiTags('Training Plan')
 @ApiBearerAuth()
-@UseGuards(AuthGuard('jwt'), UserTypeGuard)
+@UseGuards(AuthGuard('jwt'), UserTypeGuard, FeatureAccessGuard)
 @Controller('training-plans')
 export class TrainingPlanController {
   constructor(
@@ -69,6 +72,7 @@ export class TrainingPlanController {
   }
 
   @Post()
+  @RequireFeature(Feature.TRAINING_PLANS)
   @ApiOperation({
     summary: 'Add a plan to the library',
     description:
@@ -84,6 +88,7 @@ export class TrainingPlanController {
   }
 
   @Post('from-calendar')
+  @RequireFeature(Feature.TRAINING_PLANS)
   @ApiOperation({
     summary: 'Save a date range of a calendar as a library plan',
     description:
@@ -100,6 +105,7 @@ export class TrainingPlanController {
   }
 
   @Post('import')
+  @RequireFeature(Feature.TRAINING_PLANS)
   @ApiOperation({
     summary: 'Import a plan file into the library',
     description:
@@ -186,6 +192,7 @@ export class TrainingPlanController {
   }
 
   @Patch(':templateId')
+  @RequireFeature(Feature.TRAINING_PLANS)
   @ApiOperation({
     summary: 'Change a library plan',
     description: 'Plans already applied keep the sessions they were given.',
@@ -245,6 +252,7 @@ export class TrainingPlanController {
   }
 
   @Post(':templateId/apply')
+  @RequireFeature(Feature.TRAINING_PLANS)
   @ApiOperation({
     summary: 'Apply a plan to one or several athletes',
     description:

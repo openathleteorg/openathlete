@@ -4377,6 +4377,8 @@
   "feature_coach_monitoring_view_body": "An athlete's load, HRV, sleep, questionnaires and body measurements on one screen, day by day and week by week.",
   "feature_training_check_title": "The training check, first for Supporters",
   "feature_training_check_body": "Whether you are getting fitter, read from your heart rate at the same effort on flat ground, with what the answer is uncertain by.",
+  "feature_training_plans_title": "Training plan library",
+  "feature_training_plans_body": "Save a block of your calendar as a plan, then apply it again from a start date or up to race day.",
   "lab_overview_open": "See the Lab",
   "club_closed_staff": "This club has reached the number of members of its plan. Check with its owner to take more.",
   "club_closed_join": "This club isn't taking new members for now. Ask its coach.",

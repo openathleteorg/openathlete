@@ -4325,6 +4325,8 @@
   "feature_coach_monitoring_view_body": "Obciążenie, HRV, sen, ankiety i pomiary sportowca na jednym ekranie, dzień po dniu i tydzień po tygodniu.",
   "feature_training_check_title": "Kontrola treningu, najpierw dla Supporterów",
   "feature_training_check_body": "Czy poprawiasz formę: z tętna przy tym samym wysiłku na płaskim, razem z niepewnością odpowiedzi.",
+  "feature_training_plans_title": "Biblioteka planów treningowych",
+  "feature_training_plans_body": "Zapisz blok z kalendarza jako plan, a potem zastosuj go ponownie od daty rozpoczęcia lub do dnia zawodów.",
   "lab_overview_open": "Zobacz Laboratorium",
   "club_closed_staff": "Ten klub osiągnął liczbę członków swojego planu. Porozmawiaj z właścicielem, aby przyjąć kolejnych.",
   "club_closed_join": "Ten klub na razie nie przyjmuje nowych członków. Zapytaj trenera.",

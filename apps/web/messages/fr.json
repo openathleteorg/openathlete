@@ -4399,6 +4399,8 @@
   "feature_coach_monitoring_view_body": "La charge, la VFC, le sommeil, les questionnaires et les mesures d'un athlète sur un seul écran, jour par jour et semaine par semaine.",
   "feature_training_check_title": "Le bilan d’entraînement, d’abord pour les Supporters",
   "feature_training_check_body": "Savoir si vous progressez, d’après votre fréquence cardiaque au même effort sur le plat, avec l’incertitude de la réponse.",
+  "feature_training_plans_title": "Bibliothèque de plans d’entraînement",
+  "feature_training_plans_body": "Enregistrez un bloc de votre calendrier comme plan, puis appliquez-le à nouveau depuis une date de début ou jusqu’au jour de la course.",
   "lab_overview_open": "Voir le Labo",
   "club_closed_staff": "Ce club a atteint le nombre de membres de son plan. Voyez avec son propriétaire pour en accueillir d'autres.",
   "club_closed_join": "Ce club n'accepte pas de nouveaux membres pour l'instant. Demandez à son entraîneur.",
