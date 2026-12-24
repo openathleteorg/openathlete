@@ -153,6 +153,7 @@ describe('training plan library (PostgreSQL)', () => {
       {} as never,
       {} as never,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     library = new TrainingPlanLibraryService(prisma, abilities, events);

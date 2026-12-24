@@ -78,6 +78,7 @@ describe('EventService workout export sync', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
       {
         cancelEstimation: jest.fn().mockResolvedValue(undefined),

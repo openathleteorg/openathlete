@@ -254,6 +254,16 @@ export const METRIC_REGISTRY = {
       },
     ],
   },
+  wbal: {
+    verdict: 'reserved',
+    formula: "dW'/dt = -(P - CP) [P>=CP] ; (CP - P)/W' * (W' - W'_bal) [P<CP]",
+    sources: [
+      {
+        label: 'Skiba et al. 2015',
+        url: 'https://doi.org/10.1007/s00421-014-3050-3',
+      },
+    ],
+  },
   monotony: {
     verdict: 'estimate',
     formula:

@@ -65,6 +65,7 @@ describe('a session marked done without a recording (PostgreSQL)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
   });

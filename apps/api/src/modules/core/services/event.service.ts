@@ -41,7 +41,9 @@ import {
   mapWorkoutDtoToPrisma,
   readRecordingMetadata,
   startOfDay,
+  supportsCyclingAnalysis,
   updateWorkoutSchema,
+  wbalStream,
 } from '@openathlete/shared';
 
 import {
@@ -80,6 +82,7 @@ import {
   getHeartRateProfile,
 } from '../helpers/training-load';
 import { EVENT_INCLUDES } from './event-includes';
+import { WbalService } from './wbal.service';
 import { WorkoutService } from './workout.service';
 
 type ComparableStep = PlannedWorkoutStep & {
@@ -127,6 +130,7 @@ export class EventService {
     private messageThreadService: MessageThreadService,
     private messageService: MessageService,
     private readonly providerExportService: ProviderExportService,
+    private readonly wbalService: WbalService,
     @Inject(forwardRef(() => WorkoutService))
     private workoutService: WorkoutService,
     @Optional()
@@ -1591,10 +1595,41 @@ export class EventService {
       ? keys
       : (Object.keys(stream) as (keyof ActivityStream)[]);
 
+    // W'bal on the fly: derived from `watts` + the athlete's entered CP/W' as of
+    // the event date (never stored, D5). Eligible on the pedal-powered cycling
+    // sports (gravel and mountain bike included, review non-blocking 3). A
+    // failure here must never break the stream response.
+    const watts = stream.watts;
+    const time = stream.time;
+    const athleteId = event.athleteId;
+    const sport = event.activity?.sport as unknown as SPORT_TYPE | undefined;
+    let wbal: number[] | null = null;
+    if (
+      selectedStreams.includes('wbal') &&
+      sport !== undefined &&
+      supportsCyclingAnalysis(sport, 'wbal') &&
+      watts &&
+      time &&
+      athleteId !== null
+    ) {
+      try {
+        const params = await this.wbalService.getParameters(
+          athleteId,
+          event.startDate,
+        );
+        if (params) {
+          wbal = wbalStream(watts, params.cp, params.wPrime, time);
+        }
+      } catch (err) {
+        wbal = null;
+        this.logger.warn('Wbal stream computation failed:', err);
+      }
+    }
+
     const compressedStreams: Partial<ActivityStream> = {};
 
     for (const key of selectedStreams) {
-      const streamValue = stream[key];
+      const streamValue = key === 'wbal' ? wbal : stream[key];
       if (!streamValue) {
         continue;
       }

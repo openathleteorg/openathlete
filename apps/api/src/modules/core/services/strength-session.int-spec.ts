@@ -89,6 +89,7 @@ describe('strength sessions and custom exercises (PostgreSQL)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     sessions = new StrengthSessionService(

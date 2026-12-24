@@ -243,6 +243,18 @@ work = W′ + CP × t (2-20 min)
 
 **Sources:** [Jones et al. 2010](https://doi.org/10.1249/MSS.0b013e3181d9cf7f), [Karsten et al. 2014](https://doi.org/10.1007/s00421-014-3001-z)
 
+## W'bal
+
+**Validated, with limits.** The anaerobic reserve you have left. It drains when power runs above critical power and refills exponentially below it, so you can see how much hard effort is still available.
+
+```text
+dW'/dt = -(P - CP) [P>=CP] ; (CP - P)/W' * (W' - W'_bal) [P<CP]
+```
+
+**Limits:** It is computed from the critical power and W' reserve you entered, not from a lab test, so read it as a close estimate of how much is left rather than an exact figure.
+
+**Sources:** [Skiba et al. 2015](https://doi.org/10.1007/s00421-014-3050-3)
+
 ## Monotony (7 days)
 
 **Estimate.** How alike your days of load were this week: the mean over the spread. Even days give a high figure, hard and easy days a low one.

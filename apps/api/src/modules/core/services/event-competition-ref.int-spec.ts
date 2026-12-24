@@ -59,6 +59,7 @@ describe('a race added from another site (PostgreSQL)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
   });

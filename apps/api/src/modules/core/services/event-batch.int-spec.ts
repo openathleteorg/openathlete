@@ -36,6 +36,7 @@ describe('planning for several athletes (PostgreSQL)', () => {
       {} as never,
       {} as never,
       { deleteExportsForWorkout: jest.fn() } as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     batches = new EventBatchService(

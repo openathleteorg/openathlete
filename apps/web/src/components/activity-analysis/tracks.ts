@@ -12,6 +12,7 @@ export type TrackKey =
   | 'speed'
   | 'gap'
   | 'power'
+  | 'wbal'
   | 'heartrate'
   | 'altitude'
   | 'cadence'
@@ -55,6 +56,7 @@ export function sportTrackOrder(sport: SPORT_TYPE): TrackKey[] {
   if (CYCLING_SPORTS.has(sport))
     return [
       'power',
+      'wbal',
       'heartrate',
       'dfaAlpha1',
       'speed',
@@ -184,6 +186,7 @@ export function buildChartRows(
         : stream.gap
       : undefined,
     power: stream.watts,
+    wbal: stream.wbal,
     heartrate: stream.heartrate?.map((v) => (v > 0 ? v : null)),
     altitude: stream.altitude,
     cadence: stream.cadence?.map((v) => v * factor),

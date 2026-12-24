@@ -50,6 +50,7 @@ describe('manual imports at the same moment (PostgreSQL)', () => {
       {} as never,
       {} as never,
       {} as never,
+      { getParameters: jest.fn().mockResolvedValue(null) } as never,
       {} as never,
     );
     service = new ManualFitImportService(
