@@ -91,6 +91,8 @@
   "metric_critical_speed_limits": "To najlepsze wyniki z treningów, a nie testy maksymalne, więc wartość może być zaniżona: na prawdziwych zawodach metoda przewidywała czas maratonu z dokładnością do około 8%. Nie testowano jej w terenie, dlatego tam nie jest pokazywana.",
   "metric_critical_power_what": "Moc, na którą wskazują Twoje najlepsze wysiłki trwające od 2 do 20 minut, dopasowana jako praca = rezerwa + moc × czas. Leży blisko granicy tego, co jesteś w stanie utrzymać.",
   "metric_critical_power_limits": "To najlepsze wyniki z treningów, a nie testy maksymalne: w porównaniu z protokołem laboratoryjnym indywidualne różnice mogą sięgać kilkudziesięciu watów. Wiarygodna jest tylko przy mocnych wysiłkach.",
+  "metric_wbal_what": "Rezerwa anaerobowa, która została Ci. Pali się, gdy moc przekracza moc krytyczną, i odbudowuje wykładniczo poniżej niej, więc widzisz, ile mocnego wysiłku jest jeszcze dostępnych.",
+  "metric_wbal_limits": "Jest obliczana na podstawie mocy krytycznej i rezerwy W' podanej przez Ciebie, a nie z testu laboratoryjnego: czytaj ją jako bliską szacunkową wartość tego, co zostało, a nie dokładną liczbę.",
   "statistics_projected": "zaplanowane",
   "statistics_race": "Zawody",
   "statistics_load_short_history": "Krótka historia: kondycja wciąż rośnie i potrzebuje około czterech miesięcy obciążeń, aby się ustabilizować.",

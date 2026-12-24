@@ -32,6 +32,7 @@ const COPY = {
   criticalSpeed: ["statistics_critical_speed", "critical_speed"],
   criticalSwimSpeed: ["statistics_critical_swim", "critical_swim"],
   criticalPower: ["statistics_critical_power", "critical_power"],
+  wbal: ["wbal", "wbal"],
   gap: ["gap", "gap"],
 };
 

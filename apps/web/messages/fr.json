@@ -89,6 +89,8 @@
   "metric_critical_speed_limits": "Ce sont des records d'entraînement, pas des tests maximaux : elle peut être sous-estimée. Sur de vraies courses, la méthode a prédit le marathon à environ 8 % près. Non testée en trail, elle n'y est pas affichée.",
   "metric_critical_power_what": "La puissance vers laquelle pointent vos meilleurs efforts de 2 à 20 minutes, ajustée selon travail = réserve + puissance × temps. Elle se situe près de la limite de ce que vous pouvez soutenir.",
   "metric_critical_power_limits": "Ce sont des records d'entraînement, pas des tests maximaux : face à un protocole de laboratoire, l'écart individuel peut atteindre plusieurs dizaines de watts. Seuls des efforts vraiment durs la rendent fiable.",
+  "metric_wbal_what": "La réserve anaérobie qu'il vous reste. Elle s'épuise quand la puissance dépasse la puissance critique et se régénère de façon exponentielle en dessous, pour vous montrer combien d'effort intense est encore disponible.",
+  "metric_wbal_limits": "Elle est calculée à partir de la puissance critique et de la réserve W' que vous avez saisies, et non d'un test de laboratoire : lisez-la comme une estimation fidèle de ce qu'il reste, plutôt que comme un chiffre exact.",
   "statistics_projected": "prévu",
   "statistics_race": "Course",
   "statistics_load_short_history": "Historique court : la condition monte encore et il faut environ quatre mois de charge pour qu'elle se stabilise.",

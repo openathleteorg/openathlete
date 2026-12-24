@@ -91,6 +91,8 @@
   "metric_critical_speed_limits": "Dit zijn beste prestaties uit trainingen, geen maximale tests, dus de waarde kan laag uitvallen: bij echte wedstrijden voorspelde de methode de marathon tot op ongeveer 8%. Niet getest op trails, dus daar niet getoond.",
   "metric_critical_power_what": "Het vermogen waar je beste inspanningen van 2 tot 20 minuten op wijzen, berekend als arbeid = reserve + vermogen × tijd. Het ligt dicht bij de grens van wat je kunt volhouden.",
   "metric_critical_power_limits": "Dit zijn beste prestaties uit trainingen, geen maximale tests: vergeleken met een labprotocol kunnen individuele verschillen tientallen watts bedragen. Alleen zware inspanningen maken het betrouwbaar.",
+  "metric_wbal_what": "De anaerobe reserve die je nog over hebt. Deze neemt af wanneer het vermogen boven de kritische kracht uitkomt en vult zich daaronder exponentieel weer aan, zodat je ziet hoeveel zware inspanning er nog beschikbaar is.",
+  "metric_wbal_limits": "Het wordt berekend uit de kritische kracht en de W'-reserve die je hebt ingevoerd, niet uit een labtest: lees het als een nauwe schatting van wat er over is, niet als een exact getal.",
   "statistics_projected": "gepland",
   "statistics_race": "Wedstrijd",
   "statistics_load_short_history": "Korte historie: je fitheid stijgt nog en heeft ongeveer vier maanden belasting nodig om te stabiliseren.",

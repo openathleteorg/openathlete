@@ -91,6 +91,8 @@
   "metric_critical_speed_limits": "Das sind Bestwerte aus dem Training, keine Maximaltests, daher kann der Wert zu niedrig ausfallen: Bei echten Wettkämpfen sagte die Methode den Marathon auf etwa 8 % genau voraus. Auf Trails nicht getestet, daher dort nicht angezeigt.",
   "metric_critical_power_what": "Die Leistung, auf die deine besten Belastungen von 2 bis 20 Minuten hindeuten, angepasst als Arbeit = Reserve + Leistung × Zeit. Sie liegt nahe an der Grenze dessen, was du halten kannst.",
   "metric_critical_power_limits": "Das sind Bestwerte aus dem Training, keine Maximaltests: Im Vergleich mit einem Laborprotokoll können individuelle Abweichungen mehrere Dutzend Watt betragen. Nur harte Belastungen machen den Wert zuverlässig.",
+  "metric_wbal_what": "Die anaerobe Reserve, die dir noch bleibt. Sie sinkt, wenn die Leistung über der kritischen Leistung liegt, und erholt sich darunter exponentiell, damit du siehst, wie viel harte Belastung noch in dir steckt.",
+  "metric_wbal_limits": "Sie wird aus der kritischen Leistung und der W'-Reserve berechnet, die du eingegeben hast, nicht aus einem Labortest: lies sie als nahe Schätzung dessen, was noch übrig ist, nicht als exakten Wert.",
   "statistics_projected": "geplant",
   "statistics_race": "Wettkampf",
   "statistics_load_short_history": "Kurze Historie: Die Fitness steigt noch und braucht etwa vier Monate Belastung, um sich einzupendeln.",

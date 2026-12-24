@@ -91,6 +91,8 @@
   "metric_critical_speed_limits": "Son récords de entrenamiento, no pruebas máximas: puede quedar por debajo. En carreras reales, el método predijo el maratón con un error de cerca del 8 %. No probada en trail, no se muestra allí.",
   "metric_critical_power_what": "La potencia a la que apuntan tus mejores esfuerzos de 2 a 20 minutos, ajustada como trabajo = reserva + potencia × tiempo. Está cerca del límite de lo que puedes sostener.",
   "metric_critical_power_limits": "Son récords de entrenamiento, no pruebas máximas: frente a un protocolo de laboratorio, la diferencia individual puede llegar a decenas de vatios. Solo los esfuerzos realmente duros la hacen fiable.",
+  "metric_wbal_what": "La reserva anaeróbica que te queda. Se agota cuando la potencia supera la potencia crítica y se repone exponencialmente por debajo, para que veas cuánto esfuerzo duro todavía disponible tienes.",
+  "metric_wbal_limits": "Se calcula a partir de la potencia crítica y la reserva W' que has introducido, no de una prueba de laboratorio: léela como una estimación ajustada de lo que queda, no como una cifra exacta.",
   "statistics_projected": "previsto",
   "statistics_race": "Carrera",
   "statistics_load_short_history": "Historial corto: la condición aún sube y necesita unos cuatro meses de carga para estabilizarse.",

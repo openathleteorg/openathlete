@@ -18,8 +18,9 @@
  * puissance de l'échantillon ne couvre que 15 s, le restant étant compté à 0 W
  * (MAX_SAMPLE_HOLD, calqué sur record.ts).
  *
- * Ce modèle différentiel est préféré au modèle intégral de Skiba (2012)
- * (Welburn, PhD — littérature W'bal).
+ * Modèle différentiel de Skiba et al. (2015, Eur J Appl Physiol 115(4):703-713,
+ * doi:10.1007/s00421-014-3050-3), préféré au modèle intégral de Skiba et al.
+ * (2012) : calcul en une passe, indépendant de la taille du pas.
  */
 /** Courbe W'bal (joules par échantillon). */
 export type WbalStream = number[];

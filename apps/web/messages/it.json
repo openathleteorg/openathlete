@@ -91,6 +91,8 @@
   "metric_critical_speed_limits": "Sono record di allenamento, non test massimali: può risultare sottostimata. Su gare reali il metodo ha previsto la maratona con un errore di circa l'8%. Non testata nel trail, lì non viene mostrata.",
   "metric_critical_power_what": "La potenza indicata dai tuoi migliori sforzi da 2 a 20 minuti, stimata come lavoro = riserva + potenza × tempo. È vicina al limite di ciò che puoi sostenere.",
   "metric_critical_power_limits": "Sono record di allenamento, non test massimali: rispetto a un protocollo di laboratorio, lo scarto individuale può arrivare a decine di watt. Solo sforzi davvero duri la rendono affidabile.",
+  "metric_wbal_what": "La riserva anaerobica che ti resta. Si esaurisce quando la potenza supera la potenza critica e si ricarica esponenzialmente al di sotto, così vedi quanto sforzo intenso è ancora disponibile.",
+  "metric_wbal_limits": "È calcolata dalla potenza critica e dalla riserva W' che hai inserito, non da un test di laboratorio: leggila come una stima aderente di quanto resta, non come una cifra esatta.",
   "statistics_projected": "previsto",
   "statistics_race": "Gara",
   "statistics_load_short_history": "Storico breve: la condizione sta ancora salendo e servono circa quattro mesi di carico perché si stabilizzi.",
