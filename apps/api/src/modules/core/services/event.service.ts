@@ -1612,7 +1612,7 @@ export class EventService {
       athleteId !== null
     ) {
       try {
-        const params = await this.wbalService.getParameters(user, athleteId);
+        const params = await this.wbalService.getParameters(athleteId);
         if (params) {
           wbal = wbalStream(watts, params.cp, params.wPrime, time);
         }
