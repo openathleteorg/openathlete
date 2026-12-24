@@ -82,6 +82,54 @@ describe('wbalStream', () => {
     expect(out[1]).toBeGreaterThan(pureDrain15);
   });
 
+  it('exact recovery value: 60 s equals sixty 1 s steps and four 15 s steps', () => {
+    // Drain 60 s above CP => wbal = WP - 12000. Recovery at CP - 100 for 60 s
+    // has the closed form W' - (W' - wbal0) * exp(-delta * dt / W'), whatever
+    // the sampling: sixty 1 s steps, four chained 15 s steps (MAX_SAMPLE_HOLD)
+    // and the closed form all give the same value (review point 6).
+    const drain = new Array(60).fill(CP + 200);
+    const drainTimes = Array.from({ length: 60 }, (_, i) => i); // 0..59
+    const delta = 100;
+    const wb0 = WP - 60 * 200;
+    const exact = WP - (WP - wb0) * Math.exp((-delta * 60) / WP);
+    // A: sixty 1 s samples (times 60..119)
+    const a = wbalStream(
+      [...drain, ...new Array(60).fill(CP - delta)],
+      CP,
+      WP,
+      [...drainTimes, ...Array.from({ length: 60 }, (_, k) => 60 + k)],
+    );
+    // B: four chained 15 s samples (times 74, 89, 104, 119 — dt = 15 each
+    // measured from the previous sample, drain ending at t = 59)
+    const b = wbalStream(
+      [...drain, CP - delta, CP - delta, CP - delta, CP - delta],
+      CP,
+      WP,
+      [...drainTimes, 74, 89, 104, 119],
+    );
+    expect(a[119]).toBeCloseTo(exact, 6);
+    expect(b[63]).toBeCloseTo(exact, 6);
+    expect(a[119]).toBeCloseTo(b[63], 6);
+  });
+
+  it('gap after a hard effort: 15 s hold at the last power, then the rest at 0 W', () => {
+    // 60 s hard (CP + 200) => wbal = 8000 J, then a 121 s gap (sample at
+    // t = 180 still reading CP + 200): 15 s held drain, then 106 s at 0 W
+    // (recovery). The old linear step would have drained the whole reserve
+    // during the pause (review point 1).
+    const drain = new Array(60).fill(CP + 200);
+    const times = Array.from({ length: 60 }, (_, i) => i); // 0..59
+    const out = wbalStream([...drain, CP + 200], CP, WP, [...times, 180]);
+    const wbAfterDrain = WP - 60 * 200; // 8000
+    const wbAfterHold = wbAfterDrain - 15 * 200; // 5000
+    const coast = 121 - 15; // 106 s at 0 W
+    const expected = WP - (WP - wbAfterHold) * Math.exp((-CP * coast) / WP);
+    expect(out[60]).toBeCloseTo(expected, 6);
+    expect(out[60]).toBeGreaterThan(wbAfterHold); // the coast recharges
+    expect(out[60]).toBeGreaterThan(0); // not clamped to empty during the pause
+    expect(out[60]).toBeLessThanOrEqual(WP);
+  });
+
   it("lève une TypeError sur CP ou W' invalide", () => {
     expect(() => wbalStream([200], Number.NaN, WP)).toThrow(TypeError);
     expect(() => wbalStream([200], CP, 0)).toThrow(TypeError);
