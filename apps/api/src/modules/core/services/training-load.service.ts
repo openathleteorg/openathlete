@@ -15,6 +15,7 @@ import {
 import {
   CALENDAR_WELLNESS_METRICS,
   CalendarDayForm,
+  CalendarLoadSummary,
   CalendarWeekLoadSummary,
   CalendarWellnessMetric,
   CompressedActivityStream,
@@ -996,18 +997,15 @@ export class TrainingLoadService {
     });
   }
 
-  /**
-   * Day by day load and form between two dates, projected over the planned
-   * sessions like the weekly summary, with the day's wellness measurements
-   * when asked for. Callers skip `wellness` when the athlete records none.
-   */
-  async getDailyForm(
+  /** Shared inputs for daily form and weekly summaries. */
+  private async loadCalendarRange(
     user: AuthUser,
     startDate: Date,
     endDate: Date,
-    athleteId: Athlete['athleteId'] | undefined,
-    wellness: boolean,
-  ): Promise<CalendarDayForm[]> {
+    athleteId: number | undefined,
+    fullWeeks: boolean,
+    wellness = false,
+  ) {
     const ability = await this.abilities.getFor({ user });
     const athlete = await this.prisma.athlete.findFirst({
       where: athleteId ? { athleteId } : { user: { userId: user.userId } },
@@ -1020,33 +1018,97 @@ export class TrainingLoadService {
       throw new ForbiddenException('Not allowed to access this athlete');
     }
 
-    const firstDay = addUtcDays(getUtcWeekStart(startDate), -42);
-    const warmupFrom = await this.fitnessStart(athlete.athleteId, firstDay);
-    const to = startOfUtcDay(endDate);
+    const normalizedStart = getUtcWeekStart(startDate);
+    const firstDay = addUtcDays(normalizedStart, -42);
+    const historyStart = await this.fitnessStart(athlete.athleteId, firstDay);
+    const dailyEnd = startOfUtcDay(endDate);
+    dailyEnd.setUTCHours(23, 59, 59, 999);
+    const to = fullWeeks ? addUtcDays(getUtcWeekStart(endDate), 6) : dailyEnd;
     to.setUTCHours(23, 59, 59, 999);
     const [entries, sessions, metrics] = await Promise.all([
-      this.getTrimpEntries(athlete.athleteId, warmupFrom, to),
-      // Only sessions still to do count: none lies before the period
+      this.getTrimpEntries(athlete.athleteId, historyStart, to),
       this.getPlannedSessionLoads(athlete.athleteId, firstDay, to),
       wellness
         ? this.prisma.athleteMetric.findMany({
             where: {
               athleteId: athlete.athleteId,
               type: { in: [...CALENDAR_WELLNESS_METRICS] as MetricType[] },
-              date: { gte: startOfUtcDay(startDate), lte: to },
+              date: { gte: startOfUtcDay(startDate), lte: dailyEnd },
             },
             select: { type: true, value: true, date: true },
             orderBy: { date: 'asc' },
           })
         : Promise.resolve([]),
     ]);
+    return {
+      timeZone: athlete.user?.timeZone ?? null,
+      normalizedStart,
+      historyStart,
+      to,
+      entries,
+      sessions,
+      metrics,
+      today: new Date(),
+    };
+  }
+
+  async getDailyForm(
+    user: AuthUser,
+    startDate: Date,
+    endDate: Date,
+    athleteId: number | undefined,
+    wellness: boolean,
+  ): Promise<CalendarDayForm[]> {
+    const inputs = await this.loadCalendarRange(
+      user,
+      startDate,
+      endDate,
+      athleteId,
+      false,
+      wellness,
+    );
+    return this.dailyFormFromInputs(inputs, startDate, endDate, wellness);
+  }
+
+  async getCalendarLoadSummary(
+    user: AuthUser,
+    startDate: Date,
+    endDate: Date,
+    athleteId: number | undefined,
+    wellness: boolean,
+  ): Promise<CalendarLoadSummary> {
+    const inputs = await this.loadCalendarRange(
+      user,
+      startDate,
+      endDate,
+      athleteId,
+      true,
+      wellness,
+    );
+    const daily = this.dailyFormFromInputs(
+      inputs,
+      startDate,
+      endDate,
+      wellness,
+    );
+    return { daily, weekly: this.weeklySummaryFromInputs(inputs) };
+  }
+
+  private dailyFormFromInputs(
+    inputs: Awaited<ReturnType<TrainingLoadService['loadCalendarRange']>>,
+    startDate: Date,
+    endDate: Date,
+    wellness: boolean,
+  ): CalendarDayForm[] {
+    const to = startOfUtcDay(endDate);
+    to.setUTCHours(23, 59, 59, 999);
 
     // Metrics are stored by date (no time): their UTC date is their day
     const byDay = new Map<
       string,
       Partial<Record<CalendarWellnessMetric, number>>
     >();
-    for (const metric of metrics) {
+    for (const metric of inputs.metrics) {
       const day = toUtcDateKey(metric.date);
       byDay.set(day, {
         ...byDay.get(day),
@@ -1056,13 +1118,13 @@ export class TrainingLoadService {
 
     const round = (value: number) => Math.round(value * 10) / 10;
     return buildDailyLoads({
-      warmupFrom,
+      warmupFrom: inputs.historyStart,
       from: startDate,
       to,
-      entries,
-      sessions,
-      today: new Date(),
-      timeZone: athlete.user?.timeZone ?? null,
+      entries: inputs.entries.filter((entry) => entry.date <= to),
+      sessions: inputs.sessions.filter((session) => session.startDate <= to),
+      today: inputs.today,
+      timeZone: inputs.timeZone,
     }).map(({ date, load, fitness, projected }) => {
       const key = toUtcDateKey(date);
       return {
@@ -1083,71 +1145,33 @@ export class TrainingLoadService {
     endDate: Date,
     athleteId?: Athlete['athleteId'],
   ): Promise<CalendarWeekLoadSummary[]> {
-    const ability = await this.abilities.getFor({ user });
-
-    let targetAthleteId: number;
-    let timeZone: string | null;
-
-    if (athleteId) {
-      const athlete = await this.prisma.athlete.findUnique({
-        where: { athleteId: athleteId },
-        include: { user: { select: { timeZone: true } } },
-      });
-
-      if (!athlete) {
-        throw new NotFoundException('Athlete not found');
-      }
-
-      if (!ability.can('read', subject('Athlete', athlete))) {
-        throw new ForbiddenException('Not allowed to access this athlete');
-      }
-
-      targetAthleteId = athleteId;
-      timeZone = athlete.user?.timeZone ?? null;
-    } else {
-      const athlete = await this.prisma.athlete.findFirst({
-        where: {
-          user: {
-            userId: user.userId,
-          },
-        },
-        include: { user: { select: { timeZone: true } } },
-      });
-
-      if (!athlete) {
-        throw new NotFoundException('Athlete not found');
-      }
-
-      targetAthleteId = athlete.athleteId;
-      timeZone = athlete.user?.timeZone ?? null;
-    }
-
-    const normalizedStart = getUtcWeekStart(startDate);
-    const normalizedEnd = addUtcDays(getUtcWeekStart(endDate), 6);
-    normalizedEnd.setUTCHours(23, 59, 59, 999);
-
-    // Six weeks of history warm up the recommendations
-    const extendedStart = addUtcDays(normalizedStart, -42);
-    const historyStart = await this.fitnessStart(
-      targetAthleteId,
-      extendedStart,
+    const inputs = await this.loadCalendarRange(
+      user,
+      startDate,
+      endDate,
+      athleteId,
+      true,
     );
+    return this.weeklySummaryFromInputs(inputs);
+  }
 
-    const [entries, sessions] = await Promise.all([
-      this.getTrimpEntries(targetAthleteId, historyStart, normalizedEnd),
-      this.getPlannedSessionLoads(
-        targetAthleteId,
-        extendedStart,
-        normalizedEnd,
-      ),
-    ]);
-
+  private weeklySummaryFromInputs({
+    normalizedStart,
+    to: normalizedEnd,
+    historyStart,
+    entries,
+    sessions,
+    today,
+    timeZone,
+  }: Awaited<
+    ReturnType<TrainingLoadService['loadCalendarRange']>
+  >): CalendarWeekLoadSummary[] {
     const sortedSummaries = buildWeeklyLoads({
       from: historyStart,
       to: normalizedEnd,
       entries,
       sessions,
-      today: new Date(),
+      today,
       timeZone,
     });
 

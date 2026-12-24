@@ -2,6 +2,7 @@ import client, { routes } from '@/utils/axios';
 
 import {
   CalendarDayForm,
+  CalendarLoadSummary,
   CalendarWeekLoadSummary,
   DailyTrainingLoad,
   RecalculateAllLoadsResponse,
@@ -159,6 +160,29 @@ export class TrainingLoadAPI {
       },
     });
     return res.data;
+  }
+
+  static async getCalendarLoadSummary(
+    startDate: Date,
+    endDate: Date,
+    athleteId: number | undefined,
+    wellness: boolean,
+  ): Promise<CalendarLoadSummary> {
+    const res = await client.get<CalendarLoadSummary>(
+      routes.trainingLoad.calendarSummary,
+      {
+        params: {
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+          athleteId,
+          wellness,
+        },
+      },
+    );
+    return {
+      daily: res.data.daily,
+      weekly: res.data.weekly.map(mapCalendarWeekLoadSummary),
+    };
   }
 
   static async getWeeklyLoadSummary(

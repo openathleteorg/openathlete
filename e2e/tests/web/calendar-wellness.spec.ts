@@ -23,18 +23,23 @@ test('an athlete without wellness data costs no wellness query', async ({
   await signIn(page, athlete);
   const asked: string[] = [];
   page.on('request', (req) => {
-    if (req.url().includes('/training-load/days')) asked.push(req.url());
+    if (
+      /\/training-load\/(calendar-summary|days|weekly-summary)$/.test(
+        new URL(req.url()).pathname,
+      )
+    )
+      asked.push(req.url());
   });
-  // The days are asked once the athlete is known, which can come after the
+  // The summary is requested once the athlete is known, which can come after the
   // page first goes quiet: wait for that request, then for any other
-  const days = page.waitForRequest((req) =>
-    req.url().includes('/training-load/days'),
+  const summary = page.waitForRequest((req) =>
+    new URL(req.url()).pathname.endsWith('/training-load/calendar-summary'),
   );
   await page.goto('/dashboard/calendar');
   await expect(page.locator('[data-calendar-day]').first()).toBeVisible();
-  await days;
+  await summary;
   await page.waitForLoadState('networkidle');
-  // One request, without wellness
+  // One combined request, without wellness or separate daily/weekly calls
   expect(asked).toHaveLength(1);
   expect(new URL(asked[0]).searchParams.get('wellness')).toBe('false');
   await expect(page.locator('[data-day-wellness]')).toHaveCount(0);

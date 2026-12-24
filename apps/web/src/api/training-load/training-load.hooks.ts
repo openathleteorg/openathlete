@@ -217,3 +217,49 @@ export const useDailyFormQuery = ({
       wellness,
     ],
   });
+
+/** The calendar needs daily form and weekly load over the same date range. */
+export const useCalendarLoadSummaryQuery = ({
+  startDate,
+  endDate,
+  athleteId,
+  wellness,
+  daily,
+  enabled,
+}: {
+  startDate?: Date;
+  endDate?: Date;
+  athleteId?: number;
+  wellness: boolean;
+  daily: boolean;
+  enabled: boolean;
+}) =>
+  useQuery({
+    enabled: enabled && Boolean(startDate && endDate && athleteId),
+    queryFn: async () =>
+      daily
+        ? TrainingLoadAPI.getCalendarLoadSummary(
+            startDate!,
+            endDate!,
+            athleteId,
+            wellness,
+          )
+        : {
+            daily: [],
+            weekly: await TrainingLoadAPI.getWeeklyLoadSummary(
+              startDate!,
+              endDate!,
+              athleteId,
+            ),
+          },
+    // Existing weekly load invalidations (including calendar socket events) also refresh daily form.
+    queryKey: [
+      trainingLoadKeys.getWeeklyLoadSummary,
+      startDate?.toISOString(),
+      endDate?.toISOString(),
+      athleteId,
+      'calendar',
+      daily,
+      wellness,
+    ],
+  });

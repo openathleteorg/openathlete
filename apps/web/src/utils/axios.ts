@@ -443,6 +443,7 @@ export const routes = {
     history: '/training-load/history',
     weeklySummary: '/training-load/weekly-summary',
     days: '/training-load/days',
+    calendarSummary: '/training-load/calendar-summary',
     recalculate: '/training-load/recalculate',
   },
   subscription: {

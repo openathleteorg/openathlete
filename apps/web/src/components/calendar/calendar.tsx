@@ -13,10 +13,7 @@ import { useEventCommentCountsQuery } from '@/api/event-comments';
 import { useUseEventTemplateMutation } from '@/api/event-template';
 import { eventKeys } from '@/api/event/event.keys';
 import { useGetLatestMetricsQuery } from '@/api/metric/metric.hooks';
-import {
-  useDailyFormQuery,
-  useWeeklyLoadSummaryQuery,
-} from '@/api/training-load';
+import { useCalendarLoadSummaryQuery } from '@/api/training-load';
 import { trainingLoadKeys } from '@/api/training-load/training-load.keys';
 import {
   CalendarView,
@@ -214,19 +211,20 @@ export function Calendar({
     (type) => latestMetrics?.[type],
   );
   const acRatioShown = useAcRatioShown(athleteId);
-  const { data: dailyFormList } = useDailyFormQuery({
-    startDate: loadRange.start,
-    endDate: loadRange.end,
-    athleteId,
-    wellness: display.wellness && recordsWellness,
-    // The wellness row and the weekly load charts read it; the phone's
-    // list of months shows neither
-    // Once the metrics say whether to ask for wellness: one request, not two
-    enabled:
-      (display.wellness || display.summary.load || acRatioShown) &&
-      (!isMobile || view === 'week') &&
-      !latestMetricsPending,
-  });
+  const needsDailyForm =
+    (display.wellness || display.summary.load || acRatioShown) &&
+    (!isMobile || view === 'week');
+  const { data: calendarLoad, isPending: weeklyLoadSummaryLoading } =
+    useCalendarLoadSummaryQuery({
+      startDate: loadRange.start,
+      endDate: loadRange.end,
+      athleteId,
+      wellness: needsDailyForm && display.wellness && recordsWellness,
+      daily: needsDailyForm,
+      enabled: !needsDailyForm || !latestMetricsPending,
+    });
+  const dailyFormList = calendarLoad?.daily;
+  const weeklyLoadSummary = calendarLoad?.weekly;
   const { data: commentCountList } = useEventCommentCountsQuery({
     startDate: loadRange.start,
     endDate: loadRange.end,
@@ -251,14 +249,6 @@ export function Calendar({
   );
 
   const queryClient = useQueryClient();
-  const { data: weeklyLoadSummary, isPending: weeklyLoadSummaryLoading } =
-    useWeeklyLoadSummaryQuery(
-      loadRange.start,
-      loadRange.end,
-      athleteId,
-      Boolean(loadRange.start && loadRange.end),
-    );
-
   // Track events with ongoing load estimations
   const [estimatingEvents, setEstimatingEvents] = useState<Set<number>>(
     new Set(),
