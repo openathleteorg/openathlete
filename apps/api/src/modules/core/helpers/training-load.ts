@@ -167,7 +167,7 @@ export function calculateTrimpFromAverage(
  */
 const NORMALIZED_POWER_WINDOW_SECONDS = 30;
 
-export type TssMethod = 'STREAM' | 'WEIGHTED_AVERAGE' | 'AVERAGE';
+export type TssMethod = 'STREAM';
 
 export interface TssResult {
   value: number; // Training Stress Score
