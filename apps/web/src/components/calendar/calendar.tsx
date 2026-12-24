@@ -42,7 +42,7 @@ import { AnalyticsEvent } from '@/utils/analytics-events';
 import { cn } from '@/utils/shadcn';
 import { DragEndEvent } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { format, isValid, parseISO } from 'date-fns';
+import { format, isSameDay, isValid, parseISO } from 'date-fns';
 import {
   Activity,
   Award,
@@ -718,7 +718,9 @@ export function Calendar({
       // Handle regular event drag
       const eventId = Number(activeId);
       const event = events?.find((evt) => evt.eventId === eventId);
-      if (!event) return;
+      // An activity stays on the day it was done
+      if (!event || event.type === EVENT_TYPE.ACTIVITY) return;
+      if (!altKey && isSameDay(event.startDate, day)) return;
 
       const startDate = new Date(event.startDate);
       const endDate = new Date(event.endDate);
