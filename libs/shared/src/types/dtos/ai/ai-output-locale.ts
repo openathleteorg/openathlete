@@ -10,4 +10,6 @@ export const aiOutputLocaleSchema = z.enum([
   'pl',
   'nl',
   'ja',
+  'zh-Hant',
+  'zh-Hans',
 ]);
