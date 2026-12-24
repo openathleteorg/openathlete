@@ -3957,7 +3957,7 @@
   "world_hud_draft": "Rebufo −{percent} %",
   "world_hud_riders": "{count} en la ruta",
   "world_setting_quality": "Calidad gráfica",
-  "world_setting_quality_detail": "Sin 3D: sin mundo dibujado, ruedas sobre el mapa y el perfil de la carretera, para cualquier ordenador. Eco: 30 fps, menos árboles, sin antialiasing. Estándar: 60 fps. Alta: resolución completa en pantallas de alta densidad. Se elige según el dispositivo en el primer inicio.",
+  "world_setting_quality_detail": "Sin 3D: sin mundo dibujado, ruedas sobre el mapa y el perfil de la carretera, para cualquier ordenador. Eco: menos árboles y ciclistas, sin sombras ni efectos, para ordenadores modestos. Estándar: el mundo completo. Alta: resolución completa en pantallas de alta densidad. Se elige según el dispositivo en el primer inicio; después la nitidez se adapta sola para que la salida siga fluida.",
   "world_setting_sounds": "Sonidos",
   "world_setting_sounds_detail": "El sonido de la salida: viento, neumáticos, la rueda libre, cigarras, pájaros y el público en los puertos. Y sus momentos: el clic de los cambios, una campana al final de cada segmento, fanfarrias para récords, insignias y niveles, un carillón para cada reto.",
   "world_setting_volume": "Volumen",

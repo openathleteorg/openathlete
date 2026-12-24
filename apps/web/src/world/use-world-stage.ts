@@ -91,7 +91,14 @@ declare global {
 const QUALITY: Record<Quality, Partial<RenderOptions>> = {
   // No world drawn at all: never used to build one
   flat: { pixelRatio: 1, shadows: false, post: false, grass: false, riders: 0 },
-  eco: { pixelRatio: 1, shadows: false, post: false, grass: false, riders: 4 },
+  eco: {
+    pixelRatio: 1,
+    shadows: false,
+    post: false,
+    grass: false,
+    riders: 4,
+    reach: 0.6,
+  },
   standard: { pixelRatio: 1.5, shadows: true, post: true, riders: 10 },
   high: { pixelRatio: 2, shadows: true, post: true, riders: 14 },
 };
@@ -175,6 +182,7 @@ export function useWorldRenderer(
           island,
           kit,
           getSettings().look,
+          QUALITY[quality],
         );
       } catch (error) {
         reportError(error);
@@ -185,7 +193,6 @@ export function useWorldRenderer(
       // Left while it was being built
       if (cancelled) return made.dispose();
       instance = made;
-      made.setOptions(QUALITY[quality]);
       const sun = SUN[getSettings().light];
       made.setSun(sun.azimuth, sun.elevation);
       const resize = () =>

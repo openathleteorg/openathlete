@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { postureFor } from './world-rider';
+import { postureFor } from './pedalling';
 
 const kmh = (v: number) => v / 3.6;
 

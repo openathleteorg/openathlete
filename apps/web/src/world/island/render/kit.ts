@@ -47,27 +47,27 @@ export type NatureSet = Map<string, NatureModel>;
 type Detail = 0 | 1 | 2;
 
 const BARK = {
-  dark: srgb(0x4a3326),
-  light: srgb(0x8a6448),
+  dark: srgb(0x5c4a3b),
+  light: srgb(0xa08568),
   olive: srgb(0x8a8270),
   poplar: srgb(0xa29e8e),
 };
 
 /** Crown palettes, dark (inside, below) to light (top, rim) */
 const LEAVES = {
-  spring: [srgb(0x2f6b25), srgb(0xa8d84e)],
-  deep: [srgb(0x24561f), srgb(0x7fbe3e)],
+  spring: [srgb(0x37602a), srgb(0xa9c65a)],
+  deep: [srgb(0x2a5023), srgb(0x82a948)],
   golden: [srgb(0x47681d), srgb(0xc9d65a)],
   olive: [srgb(0x44563a), srgb(0xa9bb8e)],
   fir: [srgb(0x163f2b), srgb(0x5f9f52)],
   stone: [srgb(0x2c5a2a), srgb(0x8fbf5a)],
   cypress: [srgb(0x163a24), srgb(0x4f8a3e)],
-  bush: [srgb(0x2c6324), srgb(0x93c94a)],
+  bush: [srgb(0x32592a), srgb(0x95b555)],
   holm: [srgb(0x1c4420), srgb(0x5e8f3c)],
   poplar: [srgb(0x35612c), srgb(0xbcd47e)],
-  plane: [srgb(0x2c6526), srgb(0xa3d24e)],
-  hedge: [srgb(0x24561f), srgb(0x84c040)],
-  vine: [srgb(0x24501d), srgb(0x86b843)],
+  plane: [srgb(0x345d2a), srgb(0xa3c058)],
+  hedge: [srgb(0x2a5023), srgb(0x84a84a)],
+  vine: [srgb(0x2c4d22), srgb(0x88a84a)],
   reeds: [srgb(0x3d6a2a), srgb(0xcfc77e)],
   lavender: [srgb(0x3a5a36), srgb(0x8aac78)],
 };
@@ -701,6 +701,21 @@ function blade(
   return geometry;
 }
 
+/**
+ * Lit as the ground it grows from: a blade's own normal, on edge to the
+ * sun, turns every clump into a dark brush
+ */
+function litFromAbove(geometry: THREE.BufferGeometry) {
+  const normal = geometry.getAttribute('normal');
+  for (let i = 0; i < normal.count; i += 1) {
+    const n = v3(normal.getX(i), 0, normal.getZ(i)).multiplyScalar(0.35);
+    n.y = 1;
+    n.normalize();
+    normal.setXYZ(i, n.x, n.y, n.z);
+  }
+  return geometry;
+}
+
 /** A tuft: a dozen curved blades, darker at the foot */
 function tuft(seed: number) {
   const random = rng(seed);
@@ -712,11 +727,13 @@ function tuft(seed: number) {
     g.translate((random() - 0.5) * 0.3, 0, (random() - 0.5) * 0.3);
     blades.push(g);
   }
-  return shade(merge(blades), LEAVES.bush[0], srgb(0xb8dc5a), {
-    random,
-    jitter: 0.1,
-    warm: 0.2,
-  });
+  return litFromAbove(
+    shade(merge(blades), srgb(0x55782f), srgb(0xb3c266), {
+      random,
+      jitter: 0.1,
+      warm: 0.2,
+    }),
+  );
 }
 
 /**
@@ -733,11 +750,13 @@ function meadowGrass(seed: number) {
     g.translate((random() - 0.5) * 0.45, 0, (random() - 0.5) * 0.45);
     parts.push(g);
   }
-  const grass = shade(merge(parts), srgb(0x3f6424), srgb(0xd9cd84), {
-    random,
-    jitter: 0.12,
-    warm: 0.35,
-  });
+  const grass = litFromAbove(
+    shade(merge(parts), srgb(0x5f7a35), srgb(0xd9cd84), {
+      random,
+      jitter: 0.12,
+      warm: 0.35,
+    }),
+  );
   const heads: THREE.BufferGeometry[] = [grass];
   for (let f = 0; f < 4; f += 1) {
     const h = 0.8 + random() * 0.35;
@@ -1273,49 +1292,63 @@ float kitNoise(vec3 p) {
     u.z);
 }
 /**
- * Distances to the nearest and the second nearest of the points scattered
- * one per cell: the cells, and the creases between them
+ * The leaves: one per cell, long and narrow, lying its own way, the ones
+ * drawn over the others picked at random. Gives the leaf's own numbers and
+ * where along it this is (w, -1 to 1), or w = 2 in a gap between them
  */
-vec2 kitCells(vec3 p) {
+vec4 kitLeaf(vec3 p) {
   vec3 i = floor(p);
   vec3 f = fract(p);
-  float first = 8.0;
-  float second = 8.0;
+  vec4 leaf = vec4(0.5, 0.5, 0.0, 2.0);
+  float over = -1.0;
   for (int z = -1; z <= 1; z++)
     for (int y = -1; y <= 1; y++)
       for (int x = -1; x <= 1; x++) {
         vec3 cell = vec3(float(x), float(y), float(z));
-        vec3 d = cell + kitHash3(i + cell) * 0.8 + 0.1 - f;
-        float d2 = dot(d, d);
-        if (d2 < first) {
-          second = first;
-          first = d2;
-        } else if (d2 < second) second = d2;
+        vec3 h = kitHash3(i + cell);
+        vec3 d = f - cell - h;
+        float along = dot(d, normalize(h.yzx - 0.5 + 1e-3)) / 0.9;
+        float across = dot(d, d) - along * along * 0.81;
+        // Pointed at both ends
+        float width = 0.52 * (1.0 - along * along);
+        if (h.z > over && abs(along) < 1.0 && across < width * width) {
+          over = h.z;
+          leaf = vec4(h, along);
+        }
       }
-  return sqrt(vec2(first, second));
+  return leaf;
 }
-void kitTexture(inout vec3 colour, vec3 p, vec3 n, float distance) {
-  float near = 1.0 - smoothstep(60.0, 140.0, distance);
+/** How much the leaves turn the surface's normal, in the world's axes */
+vec3 kitTurn = vec3(0.0);
+void kitTexture(inout vec3 colour, vec3 p, vec3 n, float distance, float facing) {
+  float near = 1.0 - smoothstep(150.0, 420.0, distance);
   if (near <= 0.0) return;
   float leafy = smoothstep(0.015, 0.08, colour.g - max(colour.r, colour.b));
   if (leafy > 0.0) {
-    // Painted foliage: soft swells of light over the crown, no lines; a
-    // sprinkle of small leaves catching the sun, a few darker ones in the
-    // shade between, a light grain. Textured, never busy
-    float swell = smoothstep(0.25, 0.75, kitNoise(p * 2.6));
-    float grain = kitNoise(p * 12.0);
-    float light = (0.9 + 0.2 * swell) * (0.95 + 0.1 * grain);
-    vec3 leafed = colour * light;
-    float detail = 1.0 - smoothstep(18.0, 45.0, distance);
+    // Boughs: soft swells of light over the crown, deep between them
+    float swell = smoothstep(0.22, 0.78, kitNoise(p * 1.9));
+    vec3 leafed = colour * (0.76 + 0.36 * swell);
+    float detail = 1.0 - smoothstep(90.0, 170.0, distance);
     if (detail > 0.0) {
-      float up = max(n.y, 0.0);
-      float bright = 1.0 - smoothstep(0.14, 0.24, kitCells(p * 5.0).x);
-      float dark = 1.0 - smoothstep(0.12, 0.2, kitCells(p * 4.5 + 11.3).x);
-      leafed = mix(leafed, leafed * vec3(1.2, 1.18, 0.92), bright * (0.55 + 0.35 * up) * (0.4 + 0.6 * swell) * detail);
-      leafed *= 1.0 - dark * 0.18 * (1.0 - 0.5 * swell) * detail;
+      // Leaves, each lying its own way: they catch the light one by one,
+      // the crown's depth dark between them, its outline ragged
+      // Further off a leaf is less than a pixel: sprays of them instead, the
+      // change-over broken up so no line shows it
+      float size = distance < 26.0 + 16.0 * kitNoise(p * 1.3) ? 7.5 : 3.6;
+      vec4 leaf = kitLeaf(p * size);
+      bool gap = leaf.w > 1.5;
+      #ifdef KIT_LEAFY
+      if (leafy > 0.5 && facing < (gap ? 0.6 : 0.42 * leaf.x) * detail) discard;
+      #endif
+      float tone = gap ? 0.66 : 0.84 + 0.26 * leaf.y + 0.12 * leaf.w;
+      leafed *= mix(1.0, tone, detail);
+      if (!gap) {
+        leafed = mix(leafed, leafed * vec3(1.14, 1.07, 0.75), detail * step(0.8, leaf.x) * 0.4);
+        kitTurn = (leaf.xyz - 0.5) * 0.85 * detail * leafy;
+      }
     }
     // The tops a touch warmer, as in the sun
-    leafed = mix(leafed, leafed * vec3(1.06, 1.05, 0.9), swell * 0.25 * max(n.y, 0.0));
+    leafed = mix(leafed, leafed * vec3(1.08, 1.05, 0.88), swell * 0.4 * max(n.y, 0.0));
     colour = mix(colour, leafed, leafy * near);
   }
   // The rest, bark and stone: streaks up the wood, a fine grain
@@ -1323,7 +1356,7 @@ void kitTexture(inout vec3 colour, vec3 p, vec3 n, float distance) {
   if (wood > 0.0) {
     float streak = kitNoise(vec3(p.x * 9.0, p.y * 1.4, p.z * 9.0));
     float grain = kitNoise(p * 14.0);
-    colour *= mix(1.0, (0.86 + 0.2 * streak) * (0.94 + 0.1 * grain), wood);
+    colour *= mix(1.0, (0.8 + 0.3 * streak) * (0.92 + 0.14 * grain), wood);
   }
 }
 `;
@@ -1334,7 +1367,10 @@ void kitTexture(inout vec3 colour, vec3 p, vec3 n, float distance) {
  * Light in the fragment shader: a little through the leaves, never black,
  * and a soft rim on the silhouettes, the cartoon outline.
  */
-function kitMaterial(stiff = false): THREE.MeshStandardMaterial {
+function kitMaterial({
+  stiff = false,
+  leafy = false,
+} = {}): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.85,
@@ -1343,7 +1379,12 @@ function kitMaterial(stiff = false): THREE.MeshStandardMaterial {
     side: THREE.DoubleSide,
   });
   // Posts and wires: no grass sway low down, only the leaves above lean
-  if (stiff) material.defines = { KIT_STIFF: '' };
+  // Up close the outline is cut leaf by leaf. Only there: a material that
+  // discards costs the GPU its early depth test
+  material.defines = {
+    ...(stiff && { KIT_STIFF: '' }),
+    ...(leafy && { KIT_LEAFY: '' }),
+  };
   material.onBeforeCompile = (shader) => {
     withAtmosphere(shader);
     shader.uniforms.uTime = islandUniforms.uTime;
@@ -1396,15 +1437,21 @@ ${KIT_TEXTURE_GLSL}`,
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-kitTexture(diffuseColor.rgb, vKitPos, normalize(vKitNormal), length(vViewPosition));`,
+kitTexture(diffuseColor.rgb, vKitPos, normalize(vKitNormal), length(vViewPosition), abs(dot(normalize(vNormal), normalize(vViewPosition))));`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+// Never flipped for a back face: what shows through the leaves is lit too
+normal = normalize(vNormal + mat3(viewMatrix) * kitTurn);`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 {
   totalEmissiveRadiance += diffuseColor.rgb * 0.1;
-  float rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
-  totalEmissiveRadiance += diffuseColor.rgb * rim * 0.45;
+  float rim = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
+  totalEmissiveRadiance += diffuseColor.rgb * rim * 0.3;
 }`,
       );
   };
@@ -1419,7 +1466,10 @@ export function buildKit(
   only?: ReadonlySet<string>,
 ): NatureSet {
   const material = kitMaterial();
-  const stiff = kitMaterial(true);
+  const leafy = kitMaterial({ leafy: true });
+  // Rocks: their moss is no foliage to cut leaves out of
+  const plain = kitMaterial();
+  const stiff = kitMaterial({ stiff: true });
   const set: NatureSet = new Map();
   const add = (
     name: string,
@@ -1433,8 +1483,12 @@ export function buildKit(
     const midGeometry = make(0);
     set.set(name, {
       name,
-      near: [{ geometry: nearGeometry, material: own }],
-      mid: [{ geometry: midGeometry, material: own }],
+      near: [
+        { geometry: nearGeometry, material: own === material ? leafy : own },
+      ],
+      mid: [
+        { geometry: midGeometry, material: own === material ? leafy : own },
+      ],
       far: [{ geometry: far ? far(nearGeometry) : midGeometry, material: own }],
     });
   };
@@ -1480,7 +1534,7 @@ export function buildKit(
     );
     add(`Bush_${v}`, (d) => bush(400 + v, d, v === 0 ? null : BLOSSOM[v - 1]));
     add(`Shrub_${v}`, (d) => shrub(450 + v, d, v));
-    add(`Rock_${v}`, (d) => rock(500 + v, d));
+    add(`Rock_${v}`, (d) => rock(500 + v, d), undefined, plain);
     add(`Tuft_${v}`, () => tuft(600 + v));
     add(`Meadow_${v}`, () => meadowGrass(620 + v));
     add(`Reeds_${v}`, () => reeds(650 + v));

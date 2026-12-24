@@ -3935,7 +3935,7 @@
   "world_hud_draft": "Draft −{percent} %",
   "world_hud_riders": "{count} on the route",
   "world_setting_quality": "Graphics quality",
-  "world_setting_quality_detail": "No 3D: no world drawn, you ride on the map and the road's profile, for any computer. Eco: 30 fps, fewer trees, no antialiasing. Standard: 60 fps. High: full resolution on high-density screens. Picked for your device on first launch.",
+  "world_setting_quality_detail": "No 3D: no world drawn, you ride on the map and the road's profile, for any computer. Eco: fewer trees and riders, no shadows or effects, for modest computers. Standard: the full world. High: full resolution on high-density screens. Picked for your device on first launch; the sharpness then adapts by itself to keep the ride smooth.",
   "world_setting_sounds": "Sounds",
   "world_setting_sounds_detail": "The ride's sound: wind, tyres, the freewheel, cicadas, birds and the crowd on the cols. And its moments: gear clicks, a bell at each segment's finish, fanfares for records, badges and levels, a chime for each challenge.",
   "world_setting_volume": "Volume",

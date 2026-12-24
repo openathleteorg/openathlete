@@ -3883,7 +3883,7 @@
   "world_hud_draft": "Na kole −{percent}%",
   "world_hud_riders": "Na trasie: {count}",
   "world_setting_quality": "Jakość grafiki",
-  "world_setting_quality_detail": "Bez 3D: świat nie jest rysowany, jedziesz po mapie i profilu trasy, na każdym komputerze. Eko: 30 kl./s, mniej drzew, bez wygładzania krawędzi. Standard: 60 kl./s. Wysoka: pełna rozdzielczość na ekranach o dużej gęstości pikseli. Przy pierwszym uruchomieniu dobierana do Twojego urządzenia.",
+  "world_setting_quality_detail": "Bez 3D: świat nie jest rysowany, jedziesz po mapie i profilu trasy, na każdym komputerze. Eko: mniej drzew i kolarzy, bez cieni i efektów, dla słabszych komputerów. Standard: pełny świat. Wysoka: pełna rozdzielczość na ekranach o dużej gęstości pikseli. Przy pierwszym uruchomieniu dobierana do Twojego urządzenia; potem ostrość dostosowuje się sama, aby jazda była płynna.",
   "world_setting_sounds": "Dźwięki",
   "world_setting_sounds_detail": "Odgłosy jazdy: wiatr, opony, wolnobieg, cykady, ptaki i kibice na przełęczach. Oraz jej momenty: kliknięcia przerzutki, dzwonek na mecie każdego segmentu, fanfary za rekordy, odznaki i poziomy, gong za każde wyzwanie.",
   "world_setting_volume": "Głośność",

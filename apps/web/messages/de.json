@@ -3957,7 +3957,7 @@
   "world_hud_draft": "Windschatten −{percent} %",
   "world_hud_riders": "{count} auf der Strecke",
   "world_setting_quality": "Grafikqualität",
-  "world_setting_quality_detail": "Ohne 3D: keine Welt gezeichnet, du fährst auf der Karte und dem Streckenprofil, für jeden Rechner. Eco: 30 fps, weniger Bäume, keine Kantenglättung. Standard: 60 fps. Hoch: volle Auflösung auf hochauflösenden Bildschirmen. Beim ersten Start passend zum Gerät gewählt.",
+  "world_setting_quality_detail": "Ohne 3D: keine Welt gezeichnet, du fährst auf der Karte und dem Streckenprofil, für jeden Rechner. Eco: weniger Bäume und Fahrer, keine Schatten und Effekte, für schwächere Rechner. Standard: die ganze Welt. Hoch: volle Auflösung auf hochauflösenden Bildschirmen. Beim ersten Start passend zum Gerät gewählt; die Schärfe passt sich danach von selbst an, damit die Fahrt flüssig bleibt.",
   "world_setting_sounds": "Töne",
   "world_setting_sounds_detail": "Der Klang der Fahrt: Wind, Reifen, der Freilauf, Zikaden, Vögel und das Publikum an den Pässen. Und ihre Momente: das Klicken beim Schalten, eine Glocke am Ziel jedes Segments, Fanfaren für Rekorde, Abzeichen und Level, ein Glockenspiel für jede Challenge.",
   "world_setting_volume": "Lautstärke",

@@ -233,3 +233,13 @@ load time (`island/island-data.ts`), deterministic from the seed:
 
 Port-Azur and Les Salines stand on the south coast's cliffs: the harbour
 and the beach are below them, at the sea.
+
+## Staying smooth
+
+The first quality comes from the graphics chip's name (`defaultQuality`):
+no 3D without one, Eco on small ones. During a ride `smoothness.ts` watches
+the time between frames and relieves the picture while it is slow (fewer
+pixels, a shorter reach), without ever compiling a shader again. A ride
+still too slow starts the next one in Eco, unless the rider chose the
+quality. The scenery's instances behind the camera are left out
+(`inSight`), except those whose shadows may fall in view.

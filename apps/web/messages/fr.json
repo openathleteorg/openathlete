@@ -3957,7 +3957,7 @@
   "world_hud_draft": "Aspiration −{percent} %",
   "world_hud_riders": "{count} sur le parcours",
   "world_setting_quality": "Qualité graphique",
-  "world_setting_quality_detail": "Sans 3D : aucun monde dessiné, vous roulez sur la carte et le profil de la route, pour tout ordinateur. Éco : 30 images/s, moins d'arbres, sans lissage. Standard : 60 images/s. Élevé : pleine définition sur les écrans haute densité. Choisie selon l'appareil au premier lancement.",
+  "world_setting_quality_detail": "Sans 3D : aucun monde dessiné, vous roulez sur la carte et le profil de la route, pour tout ordinateur. Éco : moins d'arbres et de cyclistes, sans ombres ni effets, pour les ordinateurs modestes. Standard : le monde complet. Élevé : pleine définition sur les écrans haute densité. Choisie selon l'appareil au premier lancement ; la netteté s'adapte ensuite d'elle-même pour que la sortie reste fluide.",
   "world_setting_sounds": "Sons",
   "world_setting_sounds_detail": "Le son de la sortie : le vent, les pneus, la roue libre, les cigales, les oiseaux et la foule dans les cols. Et ses moments : le déclic des vitesses, une cloche à l'arrivée de chaque segment, des fanfares pour les records, les badges et les niveaux, un carillon pour chaque défi.",
   "world_setting_volume": "Volume",

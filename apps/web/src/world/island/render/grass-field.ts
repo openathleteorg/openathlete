@@ -168,7 +168,7 @@ export function grassTile(
       if (random() > cell.grass) continue;
       const { height: h, road, stream } = ground.probe(px, pz);
       // Up to the shoulder's edge, the blades leaning over it
-      if (h < 1.5 || road < 4.25) continue;
+      if (h < 1.5 || road < 3.95) continue;
       if (stream && stream.distance < stream.width / 2 + 2.6) continue;
       if (ground.onPad(px, pz, 0.4)) continue;
       // In a village the streets and yards are kept

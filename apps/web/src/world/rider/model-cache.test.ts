@@ -166,17 +166,19 @@ describe('MODEL_VERSION', () => {
   const SOURCES = [
     'anatomy.ts',
     'bike.ts',
-    'body.ts',
     'detail.ts',
     'extremities.ts',
+    'gear.ts',
     'head.ts',
     'mesher.ts',
+    // The heads the helmets and the glasses are fitted to
+    'people.ts',
     'rider.ts',
     'sdf.ts',
     'solid.ts',
     'sweep.ts',
   ];
-  const FINGERPRINT = { version: 2, sources: '0d8ae062cad5278d' };
+  const FINGERPRINT = { version: 6, sources: '20baa46b6b84f0a5' };
 
   it('is raised whenever a kept model’s source changes', () => {
     const hash = createHash('sha256');

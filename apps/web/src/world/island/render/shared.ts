@@ -8,6 +8,8 @@ export const islandUniforms = {
   uTime: { value: 0 },
   uSunDirection: { value: new THREE.Vector3(0.4, 0.75, 0.3).normalize() },
   uWind: { value: 1 },
+  /** Where the rider is (or what is looked at): the crowd follows them */
+  uFocus: { value: new THREE.Vector3() },
 };
 
 /** Cheap value noise for shaders: no texture, a few ALU */

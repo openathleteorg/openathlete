@@ -4,48 +4,18 @@ import { buildBike } from '../rider/bike';
 import type { Detail } from '../rider/detail';
 import { type RiderLook, bikeSpecOf, riderSpecOf } from '../rider/look';
 import { buildRider } from '../rider/rider';
-import type { BikeModel, Posture, RiderModel } from '../rider/spec';
+import type { BikeModel, RiderModel } from '../rider/spec';
+import { Pedalling } from './pedalling';
 
-/** The least time spent in a posture before changing, s */
-const HOLD_S = 2.5;
-
-/**
- * How a rider sits for the situation, as a real one would:
- * - steep climbs (over 8 %) at a grinding cadence: out of the saddle;
- * - steady climbs (over 4 %): sitting up, hands on the tops;
- * - descending fast, or freewheeling down: tucked low on the drops;
- * - flat out on the flat (high cadence, fast): sprinting on the drops;
- * - fast on the flat: on the drops, aero;
- * - otherwise: on the hoods.
- * Each threshold is a little lower to stay in a posture than to enter it
- */
-export function postureFor(
-  cadenceRpm: number,
-  speedMs: number,
-  grade: number,
-  current: Posture,
-): Posture {
-  const kmh = speedMs * 3.6;
-  const stay = (posture: Posture, enter: number, keep: number) =>
-    current === posture ? keep : enter;
-  if (kmh < 2) return 'hoods';
-  if (grade > stay('climb', 0.08, 0.065) && cadenceRpm > 0 && cadenceRpm < 82)
-    return 'climb';
-  if (grade > stay('tops', 0.04, 0.03) && cadenceRpm > 0) return 'tops';
-  if (
-    grade < -stay('aero', 0.03, 0.02) &&
-    (cadenceRpm < 20 || kmh > stay('aero', 45, 40))
-  )
-    return 'aero';
-  if (
-    cadenceRpm > stay('sprint', 108, 100) &&
-    kmh > stay('sprint', 42, 38) &&
-    Math.abs(grade) < 0.03
-  )
-    return 'sprint';
-  if (kmh > stay('aero', 38, 34) && grade < 0.02) return 'aero';
-  return 'hoods';
-}
+/** The hair may come after the rider is built (see RiderModel.ready) */
+export const finishHair = (
+  rider: RiderModel,
+  finish: (mesh: THREE.Mesh) => void,
+) =>
+  void rider.ready.then(() => {
+    const hair = rider.object.getObjectByName('hair');
+    if (hair instanceof THREE.Mesh) finish(hair);
+  });
 
 /**
  * The player's rider on their bike, as the world draws them: built from
@@ -67,12 +37,7 @@ export class WorldRider {
     Detail,
     { rider: RiderModel | null; bike: BikeModel }
   >();
-  private crank = 0;
-  private wheel = 0;
-  private wheelRadius = 0.34;
-  private posture: Posture = 'hoods';
-  /** Seconds in the current posture */
-  private held = 0;
+  private readonly pedalling = new Pedalling();
 
   constructor(
     look: RiderLook,
@@ -138,8 +103,9 @@ export class WorldRider {
       child.receiveShadow = true;
       if (child instanceof THREE.Mesh) this.finish?.(child);
     });
+    if (this.finish) finishHair(rider, this.finish);
     rider.mount(bike.fit);
-    rider.setPosture(this.posture, true);
+    rider.setPosture(this.pedalling.posture, true);
     return rider;
   }
 
@@ -165,8 +131,7 @@ export class WorldRider {
     this.object.add(made.bike.object, made.rider.object);
     this.bike = made.bike;
     this.rider = made.rider;
-    this.rider.setPosture(this.posture, true);
-    this.wheelRadius = made.bike.fit.wheelRadius;
+    this.rider.setPosture(this.pedalling.posture, true);
     this.update(0, 0, 0, 0);
   }
 
@@ -175,11 +140,8 @@ export class WorldRider {
    * posture. For a rider dressed anew and swapped in for the one shown
    */
   takeOver(from: WorldRider) {
-    this.crank = from.crank;
-    this.wheel = from.wheel;
-    this.posture = from.posture;
-    this.held = from.held;
-    this.rider?.setPosture(this.posture, true);
+    this.pedalling.takeOver(from.pedalling);
+    this.rider?.setPosture(this.pedalling.posture, true);
     this.update(0, 0, 0, 0);
   }
 
@@ -202,25 +164,7 @@ export class WorldRider {
   /** A frame: the cranks at the cadence, the wheels at the speed */
   update(dtS: number, cadenceRpm: number, speedMs: number, grade: number) {
     if (!this.rider || !this.bike) return;
-    // The posture the situation calls for, held a while before another
-    // one is taken: no flicking between two at a threshold
-    this.held += dtS;
-    const next = postureFor(cadenceRpm, speedMs, grade, this.posture);
-    if (next !== this.posture && this.held > HOLD_S) {
-      this.posture = next;
-      this.held = 0;
-      this.rider.setPosture(next);
-    }
-    this.crank += (cadenceRpm / 60) * Math.PI * 2 * dtS;
-    this.wheel += (speedMs / this.wheelRadius) * dtS;
-    // Harder as the cadence and the grade rise
-    const effort = Math.min(
-      1,
-      Math.max(0.15, (cadenceRpm - 60) / 60 + grade * 4),
-    );
-    this.rider.pose(this.crank, dtS, effort);
-    this.bike.setCrank(this.crank, this.rider.pedalPitch(this.crank));
-    this.bike.setWheels(this.wheel);
+    this.pedalling.ride(this.rider, this.bike, dtS, cadenceRpm, speedMs, grade);
   }
 
   dispose() {

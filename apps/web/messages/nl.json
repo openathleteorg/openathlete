@@ -3883,7 +3883,7 @@
   "world_hud_draft": "Uit de wind −{percent} %",
   "world_hud_riders": "{count} op de route",
   "world_setting_quality": "Grafische kwaliteit",
-  "world_setting_quality_detail": "Geen 3D: er wordt geen wereld getekend, je rijdt op de kaart en het profiel van de weg, voor elke computer. Eco: 30 fps, minder bomen, geen anti-aliasing. Standaard: 60 fps. Hoog: volledige resolutie op schermen met hoge pixeldichtheid. Bij de eerste start gekozen voor jouw apparaat.",
+  "world_setting_quality_detail": "Geen 3D: er wordt geen wereld getekend, je rijdt op de kaart en het profiel van de weg, voor elke computer. Eco: minder bomen en renners, geen schaduwen of effecten, voor bescheiden computers. Standaard: de volledige wereld. Hoog: volledige resolutie op schermen met hoge pixeldichtheid. Bij de eerste start gekozen voor jouw apparaat; daarna past de scherpte zich vanzelf aan om de rit vloeiend te houden.",
   "world_setting_sounds": "Geluiden",
   "world_setting_sounds_detail": "Het geluid van de rit: wind, banden, het freewheel, krekels, vogels en het publiek op de cols. En de momenten: schakelklikken, een bel aan de finish van elk segment, fanfares voor records, badges en levels, een klokje voor elke uitdaging.",
   "world_setting_volume": "Volume",

@@ -31,16 +31,16 @@ const GROUND = {
   seabed: linear(0xb9ab7a),
   sandWet: linear(0xd6c08c),
   sand: linear(0xf0dfae),
-  meadowLight: linear(0x8cc544),
-  meadow: linear(0x6aaa36),
-  valley: linear(0x4f9030),
-  forestFloor: linear(0x47702c),
+  meadowLight: linear(0x9db356),
+  meadow: linear(0x78974a),
+  valley: linear(0x5d833c),
+  forestFloor: linear(0x53662f),
   pineFloor: linear(0x6b7438),
   garrigue: linear(0xa8a660),
   garrigueSoil: linear(0xc4ad7c),
   alpine: linear(0xb6bf62),
   dry: linear(0xcdbb6c),
-  bank: linear(0x4f8f36),
+  bank: linear(0x5a833f),
 };
 
 /** The colour of the ground at a vertex, from what covers it */
@@ -219,10 +219,10 @@ float islandOrchard(vec2 local, float spacing, float radius) {
         vec3 bloom = vec3(0.49, 0.38, 0.76);
         crop3 = mix(soil, bloom, islandRows(local.y / 2.6, 0.55));
       } else if (crop == 5) {
-        crop3 = mix(vec3(0.42, 0.66, 0.24), vec3(0.52, 0.72, 0.28), wobble);
+        crop3 = mix(vec3(0.44, 0.56, 0.24), vec3(0.56, 0.62, 0.3), wobble);
       } else if (crop == 6) {
         // Orchards: rounder, greener crowns on mown grass
-        crop3 = mix(vec3(0.5, 0.68, 0.3), vec3(0.22, 0.42, 0.14), islandOrchard(local, 7.0, 2.3));
+        crop3 = mix(vec3(0.5, 0.6, 0.3), vec3(0.22, 0.38, 0.14), islandOrchard(local, 7.0, 2.3));
       } else if (crop == 7) {
         // Stubble after the harvest, the combine's passes still showing
         crop3 = mix(vec3(0.82, 0.74, 0.5), vec3(0.74, 0.65, 0.42), islandRows(local.y / 6.0, 0.5) * 0.7);
@@ -234,7 +234,7 @@ float islandOrchard(vec2 local, float spacing, float radius) {
       // Bare soil shows between vines, lavender, olives and in stubble
       islandFarmSoil = crop == 1 || crop == 4 ? 0.75 : crop == 7 ? 0.5 : crop == 2 ? 0.3 : crop == 3 ? 0.2 : 0.0;
       // The border: a hedge, a dry-stone wall, or a strip of grass
-      vec3 edgeColour = border == 1 ? vec3(0.2, 0.36, 0.13) : border == 2 ? vec3(0.68, 0.64, 0.55) : vec3(0.55, 0.68, 0.3);
+      vec3 edgeColour = border == 1 ? vec3(0.2, 0.36, 0.13) : border == 2 ? vec3(0.68, 0.64, 0.55) : vec3(0.55, 0.62, 0.31);
       float edgeWidth = border == 0 ? 0.9 : 1.4;
       float edge = 1.0 - smoothstep(edgeWidth - 0.3, edgeWidth + 0.3, parcel.z);
       crop3 = mix(crop3, edgeColour, edge);
