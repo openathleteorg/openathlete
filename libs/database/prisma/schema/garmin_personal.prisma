@@ -20,6 +20,7 @@ model GarminPersonalConnection {
   activityCheckpoint   Json?                     @map("activity_checkpoint")
   lastSyncedAt         DateTime?                 @map("last_synced_at")
   items                GarminPersonalItem[]
+  incidents            GarminPersonalImportIncident[]
   metricDays           GarminPersonalMetricDay[]
   createdAt            DateTime                  @default(now()) @map("created_at")
   updatedAt            DateTime                  @updatedAt @map("updated_at")
@@ -65,4 +66,25 @@ model GarminPersonalItem {
   @@unique([connectionId, externalId])
   @@index([eventActivityId])
   @@map("garmin_personal_item")
+}
+
+/// Latest sanitized per-activity import incident, independent of successful-import receipts.
+model GarminPersonalImportIncident {
+  id            Int                      @id @default(autoincrement())
+  connectionId  Int                      @map("connection_id")
+  connection    GarminPersonalConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  externalId    String                   @map("external_id")
+  name          String
+  windowStart   DateTime                 @db.Date @map("window_start")
+  windowEnd     DateTime                 @db.Date @map("window_end")
+  stage         String
+  reason        String
+  occurrences   Int                      @default(1)
+  firstSeenAt   DateTime                 @default(now()) @map("first_seen_at")
+  lastSeenAt    DateTime                 @default(now()) @map("last_seen_at")
+  resolvedAt    DateTime?                @map("resolved_at")
+
+  @@unique([connectionId, externalId])
+  @@index([connectionId, lastSeenAt, id], map: "gp_import_incident_connection_seen_idx")
+  @@map("garmin_personal_import_incident")
 }

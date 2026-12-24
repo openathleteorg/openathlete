@@ -1148,7 +1148,17 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       new Error('Queue unavailable'),
     );
     expect(await run()).toMatchObject({ imported: 1, pending: 1, failed: 0 });
+    expect(
+      await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+    ).toMatchObject({
+      stage: 'processing',
+      reason: 'processing_pending',
+      resolvedAt: null,
+    });
     expect(await run()).toMatchObject({ imported: 0, matched: 1, pending: 0 });
+    expect(
+      await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+    ).toMatchObject({ occurrences: 1, resolvedAt: expect.any(Date) });
     const records = await prisma.garminPersonalItem.findMany({
       include: { eventActivity: { include: { event: true } } },
     });
@@ -1274,6 +1284,14 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         processingPending: false,
       });
       expect((await connection()).status).toBe('completed');
+      expect(
+        await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+      ).toMatchObject({
+        stage: 'parse',
+        reason: reason.toLowerCase(),
+        occurrences: 1,
+        resolvedAt: null,
+      });
     },
   );
   it('leaves out the sports of its filter until the filter changes, deleting nothing', async () => {
@@ -1286,6 +1304,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     // The receipt keeps the next sync from downloading it again
     expect(await run()).toMatchObject({ imported: 0, filtered: 1 });
     expect(client.download).toHaveBeenCalledTimes(1);
+    expect(await prisma.garminPersonalImportIncident.count()).toBe(0);
 
     // Changing another preference keeps the receipt
     const kept = await service.preferences(DELETED_USER_ID, {
@@ -1315,6 +1334,110 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect(await run()).toMatchObject({ matched: 1, filtered: 0 });
     expect(await personalActivities()).toBe(1);
   });
+  it('persists sanitized per-activity incidents across imports and resolves them when a later import succeeds', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    client.download
+      .mockResolvedValueOnce(Buffer.from('truncated archive'))
+      .mockResolvedValueOnce(Buffer.from('truncated archive'))
+      .mockResolvedValue(activityZip());
+    expect(await run()).toMatchObject({ failed: 1, imported: 0 });
+    const first = await prisma.garminPersonalImportIncident.findFirstOrThrow();
+    expect(first).toMatchObject({
+      externalId: '987654',
+      stage: 'parse',
+      reason: 'invalid_response',
+      occurrences: 1,
+      resolvedAt: null,
+    });
+    expect(await run()).toMatchObject({ failed: 1 });
+    expect(await prisma.garminPersonalImportIncident.count()).toBe(1);
+    const second = await prisma.garminPersonalImportIncident.findFirstOrThrow();
+    expect(second).toMatchObject({
+      id: first.id,
+      firstSeenAt: first.firstSeenAt,
+      occurrences: 2,
+      resolvedAt: null,
+    });
+    const response = await send('/incidents?page=1');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      total: 1,
+      pageSize: 25,
+      incidents: [
+        {
+          id: first.id,
+          externalId: '987654',
+          name: 'Synthetic ride',
+          windowStart: range.startDate,
+          windowEnd: range.endDate,
+          stage: 'parse',
+          reason: 'invalid_response',
+          occurrences: 2,
+          resolvedAt: null,
+        },
+      ],
+    });
+    expect((await send('/incidents?page=0')).status).toBe(400);
+    expect((await send('/incidents', 'GET', undefined, 0)).status).toBe(401);
+    expect(
+      await (await send('/incidents', 'GET', undefined, COACH_USER_ID)).json(),
+    ).toMatchObject({ total: 0, incidents: [] });
+    expect(await run()).toMatchObject({ imported: 1, failed: 0 });
+    const resolved =
+      await prisma.garminPersonalImportIncident.findFirstOrThrow();
+    expect(resolved).toMatchObject({
+      id: first.id,
+      occurrences: 2,
+      resolvedAt: expect.any(Date),
+    });
+    // Reimporting an existing receipt must not create a second incidence or change its resolution.
+    await run();
+    expect(
+      await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+    ).toEqual(resolved);
+    const chunks: string[] = [];
+    await new AccountExportService(prisma).export(
+      DELETED_USER_ID,
+      { write: (v) => chunks.push(v), end: () => {} },
+      { includeStreams: false },
+    );
+    const exported = JSON.parse(chunks.join(''));
+    expect(exported.athlete.garminPersonalConnection.incidents).toMatchObject([
+      { externalId: '987654', reason: 'invalid_response', occurrences: 2 },
+    ]);
+    await service.disconnect(DELETED_USER_ID);
+    expect(await (await send('/incidents')).json()).toMatchObject({ total: 1 });
+    await new AccountDeletionService(prisma, {
+      cancelSubscriptionNow: jest.fn(),
+    } as never).deleteAccount(DELETED_USER_ID);
+    expect(await prisma.garminPersonalImportIncident.count()).toBe(0);
+  });
+
+  it('records transient download failures without retaining exception text or changing retry behavior', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const privateText = 'secret-response-payload';
+    client.download.mockRejectedValueOnce(new Error(privateText));
+    expect(await run()).toMatchObject({ failed: 1, imported: 0 });
+    const row = await prisma.garminPersonalImportIncident.findFirstOrThrow();
+    expect(row).toMatchObject({ stage: 'download', reason: 'download_failed' });
+    const response = await (await send('/incidents')).text();
+    expect(response).not.toContain(privateText);
+    expect(response).not.toContain(dto.apiKey);
+    client.download.mockRejectedValueOnce(
+      new GarminPersonalError('unavailable'),
+    );
+    await expect(run()).rejects.toMatchObject({ code: 'unavailable' });
+    expect(
+      await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+    ).toMatchObject({
+      id: row.id,
+      stage: 'download',
+      reason: 'unavailable',
+      occurrences: 2,
+    });
+    expect(await run()).toMatchObject({ imported: 1 });
+  });
+
   it('keeps malformed/truncated archives retryable without a permanent receipt', async () => {
     await service.connect(DELETED_USER_ID, dto);
     client.download
@@ -1464,6 +1587,13 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     });
     expect(await run()).toMatchObject({ imported: 0, needsReview: 1 });
     expect((await connection()).status).toBe('partial');
+    expect(
+      await prisma.garminPersonalImportIncident.findFirstOrThrow(),
+    ).toMatchObject({
+      stage: 'matching',
+      reason: 'matching_review',
+      resolvedAt: null,
+    });
   });
   it('stops in-flight imports after disconnect and deletes the key', async () => {
     await service.connect(DELETED_USER_ID, dto);
@@ -1484,6 +1614,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     release(activityZip());
     await expect(running).rejects.toMatchObject({ code: 'key_required' });
     expect(await prisma.garminPersonalItem.count()).toBe(0);
+    expect(await prisma.garminPersonalImportIncident.count()).toBe(0);
     expect(await service.status(DELETED_USER_ID)).toMatchObject({
       connected: false,
       status: 'disconnected',

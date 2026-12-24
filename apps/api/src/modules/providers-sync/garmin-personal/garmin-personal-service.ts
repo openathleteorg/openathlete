@@ -20,12 +20,16 @@ import { GarminPersonalConnection, Prisma } from '@openathlete/database';
 import {
   ApiEnvSchemaType,
   ConnectGarminPersonal,
+  GarminPersonalIncidentReason,
+  GarminPersonalIncidentStage,
+  GarminPersonalIncidents,
   GarminPersonalPreferences,
   GarminPersonalResult,
   GarminPersonalStatus,
   GarminPersonalSync,
   GarminPersonalSyncResponse,
   MAX_ACTIVITY_FILE_BYTES,
+  garminPersonalIncidentSchema,
   garminPersonalResultSchema,
   garminPersonalStatusSchema,
   isSportExcluded,
@@ -42,6 +46,11 @@ import {
   GarminPersonalError,
   PersonalCredentials,
 } from './garmin-personal-client';
+import {
+  PersonalActivityImportFailure,
+  personalActivityIncident,
+  personalActivityReceiptIncident,
+} from './garmin-personal-import-incident';
 
 export const PERSONAL_QUEUE = 'garmin-personal-sync';
 export const PERSONAL_QUEUE_TTL_MS = 5 * 60000;
@@ -530,6 +539,100 @@ export class GarminPersonalService {
     )
       throw new GarminPersonalError('key_required');
   }
+  async incidents(
+    userId: number,
+    page: number,
+  ): Promise<GarminPersonalIncidents> {
+    const athleteId = await this.athlete(userId);
+    const where = { connection: { athleteId } };
+    const pageSize = 25;
+    const [rows, total] = await Promise.all([
+      this.prisma.garminPersonalImportIncident.findMany({
+        where,
+        orderBy: [{ lastSeenAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.garminPersonalImportIncident.count({ where }),
+    ]);
+    const incidents = rows.flatMap((row) => {
+      const parsed = garminPersonalIncidentSchema.safeParse({
+        ...row,
+        windowStart: row.windowStart.toISOString().slice(0, 10),
+        windowEnd: row.windowEnd.toISOString().slice(0, 10),
+        firstSeenAt: row.firstSeenAt.toISOString(),
+        lastSeenAt: row.lastSeenAt.toISOString(),
+        resolvedAt: row.resolvedAt?.toISOString() ?? null,
+      });
+      return parsed.success ? [parsed.data] : [];
+    });
+    return { incidents, total, pageSize };
+  }
+
+  private async recordIncident(
+    c: GarminPersonalConnection,
+    activity: { activityId: string; activityName?: string },
+    window: { startDate: string; endDate: string },
+    incident: {
+      stage: GarminPersonalIncidentStage;
+      reason: GarminPersonalIncidentReason;
+    },
+    occurrence: boolean,
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await this.current(tx, c, 'activities');
+      const where = {
+        connectionId_externalId: {
+          connectionId: c.id,
+          externalId: activity.activityId,
+        },
+      };
+      const data = {
+        name: (activity.activityName ?? 'Garmin').slice(0, 500),
+        windowStart: new Date(`${window.startDate}T00:00:00Z`),
+        windowEnd: new Date(`${window.endDate}T00:00:00Z`),
+        ...incident,
+        lastSeenAt: new Date(),
+        resolvedAt: null,
+      };
+      await tx.garminPersonalImportIncident.upsert({
+        where,
+        create: {
+          connectionId: c.id,
+          externalId: activity.activityId,
+          ...data,
+        },
+        update: {
+          ...data,
+          ...(occurrence ? { occurrences: { increment: 1 } } : {}),
+        },
+      });
+    });
+  }
+
+  private async resolveIncident(
+    c: GarminPersonalConnection,
+    externalId: string,
+  ) {
+    const where = { connectionId: c.id, externalId, resolvedAt: null };
+    // Most imported activities have never had an incident; avoid a write
+    // transaction for every successful activity in a large backfill.
+    if (
+      !(await this.prisma.garminPersonalImportIncident.findFirst({
+        where,
+        select: { id: true },
+      }))
+    )
+      return;
+    await this.prisma.$transaction(async (tx) => {
+      await this.current(tx, c, 'activities');
+      await tx.garminPersonalImportIncident.updateMany({
+        where,
+        data: { resolvedAt: new Date() },
+      });
+    });
+  }
+
   private async storeActivity(
     c: GarminPersonalConnection,
     externalId: string,
@@ -644,7 +747,12 @@ export class GarminPersonalService {
     name: string,
     download: () => Promise<Buffer>,
   ) {
-    const archive = await download();
+    let archive: Buffer;
+    try {
+      archive = await download();
+    } catch (error) {
+      throw new PersonalActivityImportFailure('download', error);
+    }
     let fit: ReturnType<typeof prepareManualFit>;
     try {
       fit = prepareManualFit(
@@ -668,7 +776,7 @@ export class GarminPersonalService {
           created: false,
         };
       }
-      throw error;
+      throw new PersonalActivityImportFailure('parse', error);
     }
     // The sport is known once the file is read. The receipt keeps the next
     // syncs from downloading it again while the filter stays the same
@@ -818,6 +926,8 @@ export class GarminPersonalService {
             );
             for (const activity of activities) {
               await persist();
+              let incident: ReturnType<typeof personalActivityIncident> = null;
+              let occurrence = true;
               try {
                 const identity = {
                   connectionId: c.id,
@@ -843,6 +953,13 @@ export class GarminPersonalService {
                 // Like a webhook import: coach notice, weather, push and AI
                 // summary. A retry of an earlier run's processing stays quiet.
                 const isNew = job.automatic === true && saved.created;
+                incident = personalActivityReceiptIncident(
+                  saved.item.skipReason,
+                  saved.item.needsReview,
+                );
+                // A retained unsupported/review receipt is an observation, not
+                // another attempted import of that file.
+                occurrence = !old;
                 if (saved.item.skipReason === SPORT_EXCLUDED) result.filtered++;
                 else if (saved.item.skipReason) result.skipped++;
                 else if (saved.item.needsReview) result.needsReview++;
@@ -878,17 +995,45 @@ export class GarminPersonalService {
                     });
                   } catch {
                     result.pending++;
+                    incident = {
+                      stage: 'processing',
+                      reason: 'processing_pending',
+                    };
+                    occurrence = true;
                   }
                 }
               } catch (error) {
+                const original =
+                  error instanceof PersonalActivityImportFailure
+                    ? error.original
+                    : error;
+                const failure = personalActivityIncident(error);
+                if (failure)
+                  await this.recordIncident(
+                    owned,
+                    activity,
+                    window,
+                    failure,
+                    true,
+                  );
                 if (
-                  error instanceof GarminPersonalError &&
-                  error.code !== 'invalid_response' &&
-                  error.code !== 'access_denied'
+                  original instanceof GarminPersonalError &&
+                  original.code !== 'invalid_response' &&
+                  original.code !== 'access_denied'
                 )
-                  throw error;
+                  throw original;
                 result.failed++;
+                continue;
               }
+              if (incident)
+                await this.recordIncident(
+                  owned,
+                  activity,
+                  window,
+                  incident,
+                  occurrence,
+                );
+              else await this.resolveIncident(owned, activity.activityId);
             }
             if (activities.length < 100) break;
             if (start === 900) result.truncated = true;

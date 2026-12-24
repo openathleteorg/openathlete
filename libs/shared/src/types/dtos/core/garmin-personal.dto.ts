@@ -164,3 +164,60 @@ export const garminPersonalMetricsStatusSchema = z.object({
 export type GarminPersonalMetricsStatus = z.infer<
   typeof garminPersonalMetricsStatusSchema
 >;
+
+export const garminPersonalIncidentStageSchema = z.enum([
+  'download',
+  'parse',
+  'store',
+  'matching',
+  'processing',
+]);
+export const garminPersonalIncidentReasonSchema = z.enum([
+  'access_denied',
+  'not_found',
+  'rate_limited',
+  'unavailable',
+  'invalid_response',
+  'fit_invalid',
+  'fit_not_activity',
+  'fit_multisport_unsupported',
+  'fit_limit',
+  'download_failed',
+  'parse_failed',
+  'store_failed',
+  'matching_review',
+  'processing_pending',
+]);
+export type GarminPersonalIncidentStage = z.infer<
+  typeof garminPersonalIncidentStageSchema
+>;
+export type GarminPersonalIncidentReason = z.infer<
+  typeof garminPersonalIncidentReasonSchema
+>;
+export const garminPersonalIncidentSchema = z.object({
+  id: z.number().int().positive(),
+  externalId: z.string().max(64),
+  name: z.string().max(500),
+  windowStart: date,
+  windowEnd: date,
+  stage: garminPersonalIncidentStageSchema,
+  reason: garminPersonalIncidentReasonSchema,
+  occurrences: z.number().int().positive(),
+  firstSeenAt: z.string().datetime(),
+  lastSeenAt: z.string().datetime(),
+  resolvedAt: z.string().datetime().nullable(),
+});
+export type GarminPersonalIncident = z.infer<
+  typeof garminPersonalIncidentSchema
+>;
+export const garminPersonalIncidentsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+});
+export const garminPersonalIncidentsSchema = z.object({
+  incidents: z.array(garminPersonalIncidentSchema),
+  total: z.number().int().nonnegative(),
+  pageSize: z.number().int().positive(),
+});
+export type GarminPersonalIncidents = z.infer<
+  typeof garminPersonalIncidentsSchema
+>;
