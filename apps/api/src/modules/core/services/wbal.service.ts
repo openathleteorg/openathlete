@@ -12,6 +12,10 @@ import { PrismaService } from 'src/modules/prisma/services/prisma.service';
  * only when BOTH are present — there is no auto-estimation from records
  * (review point 2): an athlete who has not entered both simply gets no W'bal
  * curve, rather than a curve derived from a loose 5–20 min fit.
+ *
+ * W_PRIME_CYCLING is entered and stored in kJ, matching the chart's display;
+ * the model works in joules, so getParameters converts the reserve (review
+ * non-blocking 2).
  */
 @Injectable()
 export class WbalService {
@@ -40,7 +44,8 @@ export class WbalService {
       this.latestMetric(athleteId, METRIC_TYPE.W_PRIME_CYCLING, asOfDate),
     ]);
     if (cp === null || wPrime === null) return null;
-    return { cp, wPrime };
+    // W' is stored in kJ; the model works in joules (see class doc).
+    return { cp, wPrime: wPrime * 1000 };
   }
 
   /**

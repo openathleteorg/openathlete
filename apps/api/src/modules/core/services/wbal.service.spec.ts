@@ -57,11 +57,12 @@ describe('WbalService.getParameters', () => {
   it('returns both entered values when both are present', async () => {
     const svc = service([
       { athleteId: ATHLETE, type: CP, date: day('2026-12-21'), value: 267.43 },
-      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22433.5 },
+      // W' is stored in kJ (review non-blocking 2); the service converts to J.
+      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22.5 },
     ]);
     await expect(
       svc.getParameters(ATHLETE, day('2026-12-24')),
-    ).resolves.toEqual({ cp: 267.43, wPrime: 22433.5 });
+    ).resolves.toEqual({ cp: 267.43, wPrime: 22500 });
   });
 
   it('returns null when one value is missing (no channel, no loose fit)', async () => {
@@ -77,7 +78,7 @@ describe('WbalService.getParameters', () => {
   it('treats a non-positive value as missing', async () => {
     const svc = service([
       { athleteId: ATHLETE, type: CP, date: day('2026-12-21'), value: 0 },
-      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22433.5 },
+      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22.5 },
     ]);
     await expect(
       svc.getParameters(ATHLETE, day('2026-12-24')),
@@ -88,18 +89,18 @@ describe('WbalService.getParameters', () => {
     const svc = service([
       { athleteId: ATHLETE, type: CP, date: day('2026-01-01'), value: 250 },
       { athleteId: ATHLETE, type: CP, date: day('2026-12-21'), value: 267.43 },
-      { athleteId: ATHLETE, type: WP, date: day('2026-01-01'), value: 20000 },
-      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22433.5 },
+      { athleteId: ATHLETE, type: WP, date: day('2026-01-01'), value: 20 },
+      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22.5 },
     ]);
-    // A ride last June ran on the parameters in effect then (review point 3)...
+    // A ride last June ran on the parameters in effect then (review point 3),
+    // so a CP entered in December does not redraw it, and a ride after the
+    // update uses the new values. Stored in kJ, returned in joules.
     await expect(
       svc.getParameters(ATHLETE, day('2026-06-01')),
     ).resolves.toEqual({ cp: 250, wPrime: 20000 });
-    // ...a CP entered in December does not redraw it, and a ride after the
-    // update uses the new values.
     await expect(
       svc.getParameters(ATHLETE, day('2026-12-24')),
-    ).resolves.toEqual({ cp: 267.43, wPrime: 22433.5 });
+    ).resolves.toEqual({ cp: 267.43, wPrime: 22500 });
   });
 
   it('returns null for a ride before any value was entered', async () => {
