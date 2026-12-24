@@ -25,6 +25,7 @@ import {
 } from './garmin-personal/garmin-personal-processor';
 import { GarminPersonalService } from './garmin-personal/garmin-personal-service';
 import {
+  Concept2ProviderService,
   CorosProviderService,
   GarminProviderService,
   PolarProviderService,
@@ -67,6 +68,7 @@ import { ProviderExportScheduler } from './scheduler.service';
     SuuntoProviderService,
     CorosProviderService,
     PolarProviderService,
+    Concept2ProviderService,
     ActivityDescriptionService,
   ],
   exports: [

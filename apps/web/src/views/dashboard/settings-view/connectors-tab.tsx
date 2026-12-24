@@ -77,6 +77,7 @@ const SUPPORTED_PROVIDERS: ConnectorProvider[] = [
   'SUUNTO',
   'POLAR',
   'COROS',
+  'CONCEPT2',
 ];
 
 export function ConnectorsTab() {
@@ -120,7 +121,7 @@ export function ConnectorsTab() {
       } else if (provider.toUpperCase() === 'GARMIN') {
         console.error('Garmin OAuth: codeVerifier not found in response');
       }
-      await openOAuthUrl(response.uri);
+      await openOAuthUrl(response.uri, provider);
     },
     onError: (error) => {
       toast.error(error.message || m.failed_to_initiate_connection());
@@ -358,7 +359,11 @@ export function ConnectorsTab() {
                   key={provider}
                   leading={logo}
                   title={connectorProviderLabelMap[provider]}
-                  description={m.not_connected()}
+                  description={
+                    provider === 'CONCEPT2'
+                      ? m.concept2_import_not_available()
+                      : m.not_connected()
+                  }
                 >
                   <Button
                     variant="outline"
@@ -387,7 +392,9 @@ export function ConnectorsTab() {
                   description={
                     <span className="flex items-center gap-1.5 text-green-600 dark:text-green-400">
                       <CheckCircle2 className="size-3.5 shrink-0" />
-                      {m.connected_and_syncing()}
+                      {provider === 'CONCEPT2'
+                        ? m.concept2_import_not_available()
+                        : m.connected_and_syncing()}
                     </span>
                   }
                 >

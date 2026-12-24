@@ -1392,6 +1392,7 @@
   "full_import_failed": "Nie udało się uruchomić importu historii z {provider}",
   "connected_and_syncing": "Połączono i synchronizuje",
   "not_connected": "Nie połączono",
+  "concept2_import_not_available": "Tylko połączenie; import aktywności nie jest jeszcze dostępny.",
   "connected": "Połączono",
   "provider_account_connected": "Twoje konto {provider} jest połączone. Aktywności będą importowane automatycznie, a treningi eksportowane.",
   "garmin_reconnect_text": "Garmin zatwierdził OpenAthlete do działania produkcyjnego. Połącz Garmin Connect ponownie, aby aktywności i treningi nadal się synchronizowały: zajmie to minutę i nic nie przepadnie.",

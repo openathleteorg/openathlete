@@ -35,7 +35,7 @@ export function useProviderConnect(source: OauthConnectSource) {
       } else if (provider.toUpperCase() === 'GARMIN') {
         console.error('Garmin OAuth: codeVerifier not found in response');
       }
-      await openOAuthUrl(response.uri);
+      await openOAuthUrl(response.uri, provider);
     },
     onError: (error) => {
       toast.error(error.message || m.failed_to_initiate_connection());

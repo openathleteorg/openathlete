@@ -66,7 +66,11 @@ import {
   garminLegacyUntil,
   isGarminLegacyAccount,
 } from '../garmin-legacy';
-import { CorosProviderService, SuuntoProviderService } from '../providers';
+import {
+  Concept2ProviderService,
+  CorosProviderService,
+  SuuntoProviderService,
+} from '../providers';
 import {
   GarminProviderService,
   garminSharesHistory,
@@ -97,6 +101,7 @@ export class ProviderOAuthController {
     private readonly suuntoProviderService: SuuntoProviderService,
     private readonly corosProviderService: CorosProviderService,
     private readonly polarProviderService: PolarProviderService,
+    private readonly concept2ProviderService: Concept2ProviderService,
     private readonly prisma: PrismaService,
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
@@ -218,6 +223,8 @@ export class ProviderOAuthController {
         );
       case ConnectorProvider.POLAR:
         return { uri: this.polarProviderService.getAuthorizationUri() };
+      case ConnectorProvider.CONCEPT2:
+        return { uri: this.concept2ProviderService.getAuthorizationUri() };
       default:
         throw new BadRequestException(`Provider ${provider} not supported`);
     }
@@ -319,6 +326,14 @@ export class ProviderOAuthController {
     const providerEnum = provider.toUpperCase() as ConnectorProvider;
 
     const athlete = await this.getAthleteForUser(user);
+    if (providerEnum === ConnectorProvider.CONCEPT2) {
+      this.assertConfigured(providerEnum);
+      if (typeof code !== 'string' || !code.trim()) {
+        throw new BadRequestException(
+          'Concept2 authorization code is required',
+        );
+      }
+    }
 
     try {
       switch (providerEnum) {
@@ -388,6 +403,18 @@ export class ProviderOAuthController {
             code,
             athlete.athleteId,
           );
+        }
+        case ConnectorProvider.CONCEPT2: {
+          const account = await this.concept2ProviderService.connect(
+            code,
+            athlete.athleteId,
+          );
+          return {
+            providerAccountId: account.providerAccountId,
+            provider: account.provider,
+            status: account.status,
+            athleteId: account.athleteId,
+          };
         }
         default:
           throw new Error(`Provider ${provider} not supported`);
@@ -487,6 +514,10 @@ export class ProviderOAuthController {
         status: 'revoked',
         // No "your sync stopped" email for this one
         disconnectedByUser: true,
+        ...(providerEnum === ConnectorProvider.CONCEPT2 && {
+          accessToken: '',
+          refreshToken: null,
+        }),
       },
     });
 

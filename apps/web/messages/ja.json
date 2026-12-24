@@ -1372,6 +1372,7 @@
   "full_import_failed": "{provider} の履歴インポートを開始できません",
   "connected_and_syncing": "接続済み・同期中",
   "not_connected": "未接続",
+  "concept2_import_not_available": "接続のみ可能です。アクティビティのインポートはまだ利用できません。",
   "connected": "接続済み",
   "provider_account_connected": "{provider} アカウントに接続されています。アクティビティは自動でインポートされ、ワークアウトはエクスポートされます。",
   "garmin_reconnect_text": "GarminがOpenAthleteを本番環境向けに承認しました。アクティビティとセッションの同期を続けるには、Garmin Connectを接続し直してください。1分で終わり、データは失われません。",

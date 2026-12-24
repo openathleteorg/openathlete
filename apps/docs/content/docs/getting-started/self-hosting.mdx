@@ -80,7 +80,7 @@ Leave a variable empty to disable the feature:
 | An "I'm looking for a coach" form for athletes without one, sent to you | `COACH_SEARCH_NOTIFY_EMAIL` (needs email)  |
 | An offer to coaches with a team to move it over with you, their requests and a note on each coach who signs up with a team sent to you | `MIGRATION_HELP_NOTIFY_EMAIL` (needs email) |
 | Organisation quote requests from a marketing site of yours (`POST /organisation-quote`), sent to you | `ORGANISATION_QUOTE_NOTIFY_EMAIL` (needs email) |
-| Device sync                                       | `STRAVA_*`, `GARMIN_*` (including `GARMIN_WEBHOOK_SECRET`), `POLAR_*`, `SUUNTO_*` |
+| Device sync                                       | `STRAVA_*`, `GARMIN_*` (including `GARMIN_WEBHOOK_SECRET`), `POLAR_*`, `SUUNTO_*`, `CONCEPT2_*` |
 | Single sign-on (OpenID Connect)                   | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_NAME`, `OIDC_AUTO_PROVISION` (see below) |
 | Images in notes and messages                      | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` (see below) |
 | AI load estimation fallback for planned sessions  | `ENABLE_TRAINING_LOAD_ESTIMATION`                          |
@@ -150,6 +150,9 @@ Users can always import FIT and GPX files instead (Settings > Connectors).
 | Polar    | [admin.polaraccesslink.com](https://admin.polaraccesslink.com), open to anyone                                                          | `APP_URL/auth/callback/polar`     |
 | Garmin   | [Garmin Connect Developer Program](https://developer.garmin.com/gc-developer-program/), business approval required                      | `APP_URL/auth/callback/garmin`    |
 | Suunto   | [Suunto API Zone](https://apizone.suunto.com), partner approval required                                                                | `APP_URL/auth/callback/suunto`    |
+| Concept2 | [Concept2 Logbook API](https://log.concept2.com/developers/keys)                                                                         | `APP_URL/auth/callback/concept2`  |
+
+Concept2 currently supports connecting an account only. Activity imports are not yet available.
 
 Set the client ID and secret in `.env` (`STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`...); Suunto also needs `SUUNTO_SUBSCRIPTION_KEY`, and `SUUNTO_WEBHOOK_SECRET` (the notification secret of your Suunto app) to verify its webhooks. A provider appears in the app once all its settings are present. Callback URLs default to `APP_URL/auth/callback/<provider>` and webhooks to `APP_URL/api/provider/<provider>/webhook`; the `*_REDIRECT_URI` and `POLAR_WEBHOOK_URL` variables override them. The API creates and repairs the Polar webhook itself when its URL is public HTTPS, and keeps its signing key in Redis; a private instance still receives Polar sessions through an hourly sync. Polar only serves what reached Flow after the user connected, for 30 days, and accepts no workouts.
 

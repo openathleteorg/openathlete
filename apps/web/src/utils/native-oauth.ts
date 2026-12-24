@@ -18,7 +18,10 @@ export const APP_URL_SCHEME = 'org.openathlete';
 /** Asks the provider to bring the state back on the redirect. */
 export function withNativeOAuthState(uri: string): string {
   const url = new URL(uri);
-  url.searchParams.set('state', NATIVE_OAUTH_STATE);
+  const state = url.searchParams.get('state');
+  if (!state?.startsWith(`${NATIVE_OAUTH_STATE}.`)) {
+    url.searchParams.set('state', NATIVE_OAUTH_STATE);
+  }
   return url.toString();
 }
 
@@ -31,8 +34,13 @@ export function nativeReturnUrl(
   search: string,
 ): string | null {
   const params = new URLSearchParams(search);
-  if (params.get('state') !== NATIVE_OAUTH_STATE) return null;
-  if (!provider || !/^[a-z]+$/i.test(provider)) return null;
+  const state = params.get('state');
+  if (
+    state !== NATIVE_OAUTH_STATE &&
+    !state?.startsWith(`${NATIVE_OAUTH_STATE}.`)
+  )
+    return null;
+  if (!provider || !/^[a-z][a-z0-9]*$/i.test(provider)) return null;
   return `${APP_URL_SCHEME}://auth/callback/${provider}?${params.toString()}`;
 }
 
@@ -50,7 +58,7 @@ export function callbackPathFromAppUrl(appUrl: string): string | null {
   if (url.protocol !== `${APP_URL_SCHEME}:`) return null;
   // org.openathlete://auth/callback/STRAVA: "auth" is the host
   const path = `/${url.host}${url.pathname}`;
-  const match = /^\/auth\/callback\/([a-z]+)\/?$/i.exec(path);
+  const match = /^\/auth\/callback\/([a-z][a-z0-9]*)\/?$/i.exec(path);
   if (!match) return null;
   return `/auth/callback/${match[1]}${url.search}`;
 }

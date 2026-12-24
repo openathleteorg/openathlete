@@ -78,6 +78,99 @@ test('hides what the instance has not set up', async ({ page, request }) => {
   await expect(page.locator('[data-import-fit-trigger]')).toBeVisible();
 });
 
+test('connects Concept2 without claiming that activity import is available', async ({
+  page,
+}) => {
+  let connected = false;
+  let submitted: unknown;
+  await page.route('**/api/instance', async (route) => {
+    const response = await route.fetch();
+    const instance = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...instance, providers: [...instance.providers, 'CONCEPT2'] },
+    });
+  });
+  await page.route('**/api/provider/connected', async (route) => {
+    await route.fulfill({
+      json: connected
+        ? [
+            {
+              provider: 'CONCEPT2',
+              status: 'active',
+              connectedAt: new Date().toISOString(),
+              importActivitiesEnabled: false,
+              exportWorkoutsEnabled: false,
+              importMetricsEnabled: false,
+              excludedSports: [],
+              importedActivities: 0,
+              skippedBySportFilter: 0,
+              fullImportRequestedAt: null,
+              fullImportCompletedAt: null,
+            },
+          ]
+        : [],
+    });
+  });
+  await page.route('**/api/provider/concept2/uri', async (route) => {
+    await route.fulfill({
+      json: { uri: 'https://log.concept2.com/oauth/authorize?client_id=test' },
+    });
+  });
+  await page.route(
+    'https://log.concept2.com/oauth/authorize*',
+    async (route) => {
+      const state = new URL(route.request().url()).searchParams.get('state');
+      await route.fulfill({
+        status: 302,
+        headers: {
+          location: `${WEB_URL}/auth/callback/concept2?code=test-code&state=${state}`,
+        },
+      });
+    },
+  );
+  await page.route('**/api/provider/concept2/token', async (route) => {
+    submitted = route.request().postDataJSON();
+    connected = true;
+    await route.fulfill({ json: { provider: 'CONCEPT2', status: 'active' } });
+  });
+
+  await page.goto('/dashboard/settings?tab=connectors');
+  const row = page.locator('.min-h-14').filter({ hasText: 'Concept2' });
+  await expect(
+    row.getByText('Connection only; activity import is not available yet.'),
+  ).toBeVisible();
+  await row.getByRole('button', { name: 'Connect' }).click();
+  await expect.poll(() => submitted).toEqual({ code: 'test-code' });
+  await expect(
+    page.getByText('Connection only; activity import is not available yet.'),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Concept2 Sync options/ }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => localStorage.getItem('oauth_state_CONCEPT2')),
+  ).toBeNull();
+});
+
+test('rejects a Concept2 callback with the wrong state', async ({ page }) => {
+  let tokenRequests = 0;
+  await page.route('**/api/provider/concept2/token', async (route) => {
+    tokenRequests++;
+    await route.fulfill({ json: {} });
+  });
+  await page.goto('/dashboard/settings?tab=connectors');
+  await page.evaluate(() =>
+    localStorage.setItem('oauth_state_CONCEPT2', 'expected'),
+  );
+  await page.goto('/auth/callback/concept2?code=test-code&state=wrong');
+  await expect(page.getByText('Invalid provider')).toBeVisible();
+  expect(tokenRequests).toBe(0);
+  expect(
+    await page.evaluate(() => localStorage.getItem('oauth_state_CONCEPT2')),
+  ).toBeNull();
+});
+
 test('keeps coach search requests on a bare instance', async ({ request }) => {
   const athlete = await createAthlete(request);
   const response = await request.put(`${API_URL}/coach-search`, {

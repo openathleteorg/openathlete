@@ -20,6 +20,17 @@ describe('withNativeOAuthState', () => {
       'https://app.openathlete.org/auth/callback/STRAVA',
     );
   });
+
+  it('preserves the Concept2 state used to validate the callback', () => {
+    const state = `${NATIVE_OAUTH_STATE}.random`;
+    const url = withNativeOAuthState(
+      `https://log.concept2.com/oauth/authorize?state=${state}`,
+    );
+    expect(new URL(url).searchParams.get('state')).toBe(state);
+    expect(nativeReturnUrl('concept2', `?state=${state}&code=abc`)).toContain(
+      state,
+    );
+  });
 });
 
 describe('nativeReturnUrl', () => {
@@ -62,6 +73,11 @@ describe('callbackPathFromAppUrl', () => {
         'org.openathlete://auth/callback/GARMIN?code=abc&state=openathlete-native',
       ),
     ).toBe('/auth/callback/GARMIN?code=abc&state=openathlete-native');
+    expect(
+      callbackPathFromAppUrl(
+        'org.openathlete://auth/callback/CONCEPT2?code=abc',
+      ),
+    ).toBe('/auth/callback/CONCEPT2?code=abc');
   });
 
   it('ignores other URLs', () => {

@@ -28,6 +28,7 @@ function setup(error: Error) {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
     prisma as never,
     {} as never,
     {} as never,
@@ -50,6 +51,54 @@ describe('ProviderOAuthController.connectProvider', () => {
       controller.connectProvider(user, 'strava', { code: 'fine' }),
     ).rejects.toBeInstanceOf(AxiosError);
   });
+
+  it('connects Concept2 without returning its tokens', async () => {
+    const config = {
+      get: (key: string) =>
+        ({
+          CONCEPT2_CLIENT_ID: 'id',
+          CONCEPT2_CLIENT_SECRET: 'secret',
+          APP_URL: 'https://app.example.org',
+        })[key],
+    };
+    const concept2 = {
+      connect: jest.fn().mockResolvedValue({
+        providerAccountId: 7,
+        provider: 'CONCEPT2',
+        status: 'active',
+        athleteId: 3,
+        accessToken: 'access',
+        refreshToken: 'refresh',
+      }),
+    };
+    const prisma = {
+      athlete: { findUnique: jest.fn().mockResolvedValue({ athleteId: 3 }) },
+    };
+    const blank = {} as never;
+    const controller = new ProviderOAuthController(
+      config as never,
+      blank,
+      blank,
+      blank,
+      blank,
+      blank,
+      concept2 as never,
+      prisma as never,
+      blank,
+      blank,
+    );
+    await expect(
+      controller.connectProvider({ userId: 1 } as never, 'concept2', {
+        code: 'code',
+      }),
+    ).resolves.toEqual({
+      providerAccountId: 7,
+      provider: 'CONCEPT2',
+      status: 'active',
+      athleteId: 3,
+    });
+    expect(concept2.connect).toHaveBeenCalledWith('code', 3);
+  });
 });
 
 describe('ProviderOAuthController.disconnectProvider', () => {
@@ -59,6 +108,7 @@ describe('ProviderOAuthController.disconnectProvider', () => {
       providerAccount: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const controller = new ProviderOAuthController(
+      {} as never,
       {} as never,
       {} as never,
       {} as never,
@@ -86,6 +136,7 @@ describe('ProviderOAuthController.garminWebhook', () => {
       blank,
       blank,
       garmin as never,
+      blank,
       blank,
       blank,
       blank,

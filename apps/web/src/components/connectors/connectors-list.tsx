@@ -42,6 +42,7 @@ const DEFAULT_SUPPORTED_PROVIDERS: ConnectorProvider[] = [
   'SUUNTO',
   'POLAR',
   'COROS',
+  'CONCEPT2',
 ];
 
 export function ConnectorsList({
@@ -159,9 +160,11 @@ export function ConnectorsList({
                           {connectorProviderLabelMap[provider]}
                         </CardTitle>
                         <CardDescription>
-                          {connected
-                            ? m.connected_and_syncing()
-                            : m.not_connected()}
+                          {provider === 'CONCEPT2'
+                            ? m.concept2_import_not_available()
+                            : connected
+                              ? m.connected_and_syncing()
+                              : m.not_connected()}
                         </CardDescription>
                       </div>
                     </div>
