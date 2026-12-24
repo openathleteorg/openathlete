@@ -106,7 +106,7 @@ describe('WbalService.getParameters', () => {
   it('returns null for a ride before any value was entered', async () => {
     const svc = service([
       { athleteId: ATHLETE, type: CP, date: day('2026-12-21'), value: 267.43 },
-      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22433.5 },
+      { athleteId: ATHLETE, type: WP, date: day('2026-12-21'), value: 22.5 },
     ]);
     await expect(
       svc.getParameters(ATHLETE, day('2026-06-01')),
