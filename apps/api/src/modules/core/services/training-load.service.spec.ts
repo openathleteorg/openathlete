@@ -307,6 +307,10 @@ describe('TrainingLoadService training load metrics in the athlete time zone', (
         findUnique: jest
           .fn()
           .mockResolvedValue({ trainingLoadCalculationId: 1 }),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockResolvedValue({ trainingLoadCalculationId: 1 }),
       },
       trainingLoadEntry: {
         // The real read is bounded by date; the stand-in obeys, so a day
@@ -509,6 +513,10 @@ describe('TrainingLoadService POWER_TSS', () => {
       },
       trainingLoadCalculation: {
         findUnique: jest
+          .fn()
+          .mockResolvedValue({ trainingLoadCalculationId: 7 }),
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: jest
           .fn()
           .mockResolvedValue({ trainingLoadCalculationId: 7 }),
       },

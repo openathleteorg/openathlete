@@ -6,6 +6,7 @@ import { TrainingLoadCalculationType } from '@openathlete/database';
 import { ActivityImportedEvent } from 'src/events';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
+import { activityDayStart } from '../modules/core/helpers/training-load';
 import { TrainingLoadService } from '../modules/core/services/training-load.service';
 
 /**
@@ -70,6 +71,7 @@ export class TrainingLoadListener {
               firstName: true,
               lastName: true,
               roles: true,
+              timeZone: true,
             },
           },
         },
@@ -172,7 +174,7 @@ export class TrainingLoadListener {
         const ftp = await this.trainingLoadService.getFtp(
           athleteId,
           activity.sport,
-          activity.event.startDate,
+          activityDayStart(activity.event.startDate, athlete.user.timeZone),
         );
         if (ftp != null) {
           try {
