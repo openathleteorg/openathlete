@@ -1,5 +1,5 @@
 import { useGetMyAthleteQuery } from '@/api/athlete';
-import { useGetMyEventsQuery } from '@/api/event';
+import { useCalendarEventsQuery } from '@/api/event/calendar-events.hooks';
 import { ActivityFeedbackDialog } from '@/components/activity-feedback/activity-feedback-dialog';
 import { Calendar } from '@/components/calendar/calendar';
 import { TeamCalendar } from '@/components/calendar/team-calendar';
@@ -65,16 +65,13 @@ function OwnCalendar() {
     }
   }, [displayedMonth, isMobile]);
 
-  const { data, refetch, isPending } = useGetMyEventsQuery(
+  const { data, isPending } = useCalendarEventsQuery(
     undefined,
     undefined,
     startDate,
     endDate,
+    { cacheByMonth: !isMobile },
   );
-
-  useEffect(() => {
-    refetch();
-  }, [startDate, endDate, refetch]);
 
   useEffect(() => {
     if (space !== 'ATHLETE' || !data || !athlete || isPending) {
