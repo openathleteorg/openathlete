@@ -100,6 +100,7 @@ import { EventClipboardProvider } from './contexts/event-clipboard-context';
 import { EventContextMenuProvider } from './contexts/event-context-menu-context';
 import { useSharedDnd } from './contexts/shared-dnd-context';
 import { CycleDetailsDialog } from './cycle-details.dialog';
+import { useCalendarCommentRefresh } from './hooks/use-calendar-comment-refresh';
 import { useCalendarDisplay } from './hooks/use-calendar-display';
 import { CalendarContextType } from './types/calendar-context';
 import { COLORED_BY } from './types/filter';
@@ -227,10 +228,12 @@ export function Calendar({
       (!isMobile || view === 'week') &&
       !latestMetricsPending,
   });
+  const commentRefetchInterval = useCalendarCommentRefresh(!isMobile);
   const { data: commentCountList } = useEventCommentCountsQuery({
     startDate: loadRange.start,
     endDate: loadRange.end,
     athleteId,
+    refetchInterval: commentRefetchInterval,
   });
   const commentCounts = useMemo(
     () =>
