@@ -137,6 +137,20 @@ describe('calculateNormalizedPower', () => {
     expect(calculateNormalizedPower(watts, time)).toBeCloseTo(200, 5);
   });
 
+  it('keeps the sample exactly 30 s old in the window (closed span)', () => {
+    // Boundary pin (review leftover): the time-based window is the CLOSED
+    // interval [t - 30 s, t] — a sample exactly 30 s old is still in it — so
+    // a 1 Hz stream holds 31 samples across the 30 s span. With the 400 W
+    // spike at t = 30 s the last window averages (30 × 100 + 400) / 31, not
+    // the 30 samples the sample-count fallback would keep.
+    const time = Array.from({ length: 31 }, (_, i) => i);
+    const watts = time.map(() => 100);
+    watts[30] = 400;
+    const lastWindowMean = (30 * 100 + 400) / 31;
+    const expected = ((30 * 100 ** 4 + lastWindowMean ** 4) / 31) ** 0.25;
+    expect(calculateNormalizedPower(watts, time)).toBeCloseTo(expected, 6);
+  });
+
   it('returns 0 for an empty stream', () => {
     expect(calculateNormalizedPower([])).toBe(0);
   });

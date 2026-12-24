@@ -204,7 +204,12 @@ export function calculateNormalizedPower(
   let averagedSamples = 0;
 
   if (time && time.length === sampleCount) {
-    // Trailing, time-based window via a sliding pointer.
+    // Trailing, time-based window via a sliding pointer. The window is the
+    // closed interval [t - windowSeconds, t]: a sample exactly windowSeconds
+    // old is still in it, so a 1 Hz stream holds 31 samples across a 30 s
+    // span. The sample-count fallback below holds windowSeconds samples
+    // instead — an approximation of the same average for streams without
+    // timestamps, where "~1 s apart" is an assumption, not a measurement.
     let windowStart = 0;
     let windowSum = 0;
     for (let i = 0; i < sampleCount; i++) {
