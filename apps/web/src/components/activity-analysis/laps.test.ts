@@ -284,6 +284,51 @@ describe('lapRows', () => {
     expect(rows.map((row) => row.endTime)).toEqual([600, 720, 780, 790]);
   });
 
+  it('measures distance steps from the plan, not from the samples', () => {
+    // 3 × 1 km over one sample every 30 m: each step ends on the first
+    // sample past its own planned kilometre, however far the last one fell
+    const kilometres = {
+      steps: range(3, () =>
+        step(WORKOUT_STEP_TYPE.STEADY, 0, {
+          durationType: WORKOUT_DURATION_TYPE.DISTANCE,
+          durationValue: 1000,
+        }),
+      ),
+    };
+    const rows = lapRows('plan', options({ workout: kilometres }));
+    expect(rows.map((row) => row.endTime)).toEqual([340, 670, 1000]);
+  });
+
+  it('cuts a distance step the activity stopped short of', () => {
+    // 4.5 km recorded for 2 × 2.5 km: the second step ends with the
+    // activity, as a timed one does
+    const halves = {
+      steps: range(2, () =>
+        step(WORKOUT_STEP_TYPE.STEADY, 0, {
+          durationType: WORKOUT_DURATION_TYPE.DISTANCE,
+          durationValue: 2500,
+        }),
+      ),
+    };
+    const rows = lapRows('plan', options({ workout: halves }));
+    expect(rows.map((row) => row.endTime)).toEqual([840, 1500]);
+  });
+
+  it('cannot place distance steps without a distance stream', () => {
+    const kilometre = {
+      steps: [
+        step(WORKOUT_STEP_TYPE.STEADY, 0, {
+          durationType: WORKOUT_DURATION_TYPE.DISTANCE,
+          durationValue: 1000,
+        }),
+      ],
+    };
+    const noDistance = { time: stream.time, heartrate: stream.heartrate };
+    expect(
+      lapRows('plan', options({ workout: kilometre, stream: noDistance })),
+    ).toEqual([]);
+  });
+
   it('cannot place open steps without laps', () => {
     const open = {
       steps: [

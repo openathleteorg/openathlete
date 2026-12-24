@@ -1,3 +1,5 @@
+import { hasDistanceProgression } from '@/utils/chart-x-axis';
+
 import {
   ActivitySegment,
   ActivityStream,
@@ -262,28 +264,36 @@ export function placePlannedSteps(
   const end = time[time.length - 1];
   const placed: { startTime: number; endTime: number }[] = [];
   let cursor = time[0];
+  // Where the plan has got to along the distance: a distance step ends at its
+  // planned distance, as splits do, so the gaps between samples don't add up
   let distanceCursor = stream.distance?.[0] ?? 0;
   for (const { step } of steps) {
     const value = step.durationValue ?? 0;
-    let stepEnd: number | undefined;
-    if (step.durationType === WORKOUT_DURATION_TYPE.TIME && value > 0) {
+    const timed = step.durationType === WORKOUT_DURATION_TYPE.TIME;
+    let stepEnd: number;
+    if (timed && value > 0) {
       stepEnd = cursor + value;
     } else if (
       step.durationType === WORKOUT_DURATION_TYPE.DISTANCE &&
       value > 0
     ) {
-      stepEnd = timeAtDistance(stream, distanceCursor + value);
+      if (!hasDistanceProgression(stream.distance)) break;
+      distanceCursor += value;
+      // An activity that stopped short of the step's distance ends it
+      stepEnd = timeAtDistance(stream, distanceCursor) ?? end;
     } else {
       return undefined;
     }
     // The activity stopped before the plan did
-    if (stepEnd === undefined || cursor >= end) break;
+    if (cursor >= end) break;
     stepEnd = Math.min(stepEnd, end);
     placed.push({ startTime: cursor, endTime: stepEnd });
     cursor = stepEnd;
-    const range = stream.distance?.length
-      ? indexRange(time, [stepEnd, Infinity])
-      : null;
+    // A timed step covers whatever distance was run in it
+    const range =
+      timed && stream.distance?.length
+        ? indexRange(time, [stepEnd, Infinity])
+        : null;
     if (range) distanceCursor = stream.distance![range[0]];
   }
   return placed.length ? placed : undefined;
