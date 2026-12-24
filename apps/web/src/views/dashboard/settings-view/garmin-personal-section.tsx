@@ -146,7 +146,8 @@ function PersonalConnection({
   });
   const sync = useMutation({
     mutationFn: GarminPersonalAPI.sync,
-    onSuccess: () => {
+    onSuccess: ({ queued }) => {
+      if (!queued) toast.error(m.garmin_personal_activity_already_running());
       status.restartPolling();
       void cache.invalidateQueries({ queryKey: key });
     },

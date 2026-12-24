@@ -2737,6 +2737,7 @@
   "garmin_personal_result": "新規：{imported}。既存：{existing}。要確認：{review}。失敗：{failed}。処理待ち：{pending}。",
   "garmin_personal_truncated": "28 日ごとの区間のいずれかで、アクティビティ 1,000 件の上限に達しました。期間を短く分けてインポートしてください。",
   "garmin_personal_key_accepted": "API キーが受理されました。Garmin の接続を保存しました。",
+  "garmin_personal_activity_already_running": "アクティビティのインポートがすでに進行中です。選択した期間はキューに追加されませんでした。現在のインポートが完了してからもう一度お試しください。",
   "garmin_personal_import_request_failed": "アクティビティのインポートを開始できませんでした。保存済みの Garmin 接続は保持されています。もう一度お試しください。",
   "garmin_personal_import_failed": "アクティビティのインポートに失敗しました。API キーは受理されており、この失敗はキーが無効という意味ではありません。しばらくしてからもう一度お試しください。",
   "garmin_personal_preferences_locked": "インポートが待機中または実行中の間は、設定を変更できません。",
