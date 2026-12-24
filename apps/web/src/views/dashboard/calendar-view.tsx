@@ -70,6 +70,7 @@ function OwnCalendar() {
     undefined,
     startDate,
     endDate,
+    { calendarSummary: true },
   );
 
   useEffect(() => {
