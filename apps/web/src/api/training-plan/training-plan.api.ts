@@ -5,6 +5,7 @@ import {
   ApplyTrainingPlanDto,
   CreateTrainingPlanFromCalendarDto,
   ImportTrainingPlanDto,
+  TrainingPlanApplyJobStatus,
   TrainingPlanApplyPreview,
   TrainingPlanApplyResponse,
   TrainingPlanFile,
@@ -90,6 +91,11 @@ export class TrainingPlanAPI {
     body: ApplyTrainingPlanBody;
   }): Promise<TrainingPlanApplyResponse> {
     const res = await client.post(routes.trainingPlan.apply(templateId), body);
+    return res.data;
+  }
+
+  static async getApplyJob(jobId: string): Promise<TrainingPlanApplyJobStatus> {
+    const res = await client.get(routes.trainingPlan.applyJob(jobId));
     return res.data;
   }
 

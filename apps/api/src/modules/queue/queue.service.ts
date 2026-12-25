@@ -177,9 +177,11 @@ export class QueueService {
     jobId: string,
     userId: number,
   ): Promise<TrainingPlanApplyJobStatus | null> {
+    // The state first: read after the data, it could say "completed" next to
+    // results that still miss the last athlete, and the app stops asking then
+    const state = await this.trainingPlanApplyQueue.getJobState(jobId);
     const job = await this.trainingPlanApplyQueue.getJob(jobId);
     if (!job || job.data.userId !== userId) return null;
-    const state = await job.getState();
     return {
       jobId,
       state: (['waiting', 'active', 'completed', 'failed'] as const).includes(

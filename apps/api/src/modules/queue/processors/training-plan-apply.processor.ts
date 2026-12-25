@@ -6,6 +6,7 @@ import { HttpException, Inject, Optional, forwardRef } from '@nestjs/common';
 import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 import { reportJobFailure } from 'src/modules/analytics/job-failure';
 
+import { MissingAthleteTargetsException } from '../../core/helpers/athlete-targets';
 import { TrainingPlanLibraryService } from '../../core/services/training-plan-library.service';
 import { TrainingPlanApplyJobData } from '../queue.service';
 
@@ -53,7 +54,14 @@ export class TrainingPlanApplyProcessor extends WorkerHost {
         // the others go on. Anything else fails the job, and the retry
         // finishes whoever was half done.
         if (!(error instanceof HttpException)) throw error;
-        failures.push({ athleteId: target.athleteId, error: error.message });
+        failures.push({
+          athleteId: target.athleteId,
+          error: error.message,
+          // In data too: the app says it in the user's language
+          ...(error instanceof MissingAthleteTargetsException && {
+            missing: error.athletes.flatMap(({ missing }) => missing),
+          }),
+        });
       }
       await job.updateData({ ...job.data, results, failures });
     }

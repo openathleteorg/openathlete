@@ -6,6 +6,7 @@ import {
   planWeekSchema,
   seoPlanDataSchema,
 } from '../seo/seo-plan.dto';
+import type { MissingTarget } from './missing-targets.dto';
 
 // ============================================================================
 // Training plan library
@@ -276,6 +277,8 @@ export type TrainingPlanApplyResponse =
 export interface TrainingPlanApplyFailure {
   athleteId: number;
   error: string;
+  /** The thresholds and zones they lack, when that is the reason */
+  missing?: MissingTarget[];
 }
 
 export interface TrainingPlanApplyJobStatus {
