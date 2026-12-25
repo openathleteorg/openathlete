@@ -24,6 +24,7 @@ import {
 } from '../../providers-sync/base/base-provider.service';
 import { ProviderRateLimitError } from '../../providers-sync/errors/provider-rate-limit.error';
 import {
+  Concept2ProviderService,
   CorosProviderService,
   GarminProviderService,
   StravaProviderService,
@@ -55,6 +56,8 @@ export class ProviderFullImportProcessor extends WorkerHost {
     private readonly suuntoProviderService: SuuntoProviderService,
     @Inject(forwardRef(() => CorosProviderService))
     private readonly corosProviderService: CorosProviderService,
+    @Inject(forwardRef(() => Concept2ProviderService))
+    private readonly concept2ProviderService: Concept2ProviderService,
     @Optional() private readonly analytics?: AnalyticsService,
   ) {
     super();
@@ -149,6 +152,8 @@ export class ProviderFullImportProcessor extends WorkerHost {
         return this.suuntoProviderService.queueFullImport(account, options);
       case ConnectorProvider.COROS:
         return this.corosProviderService.queueFullImport(account, options);
+      case ConnectorProvider.CONCEPT2:
+        return this.concept2ProviderService.queueFullImport(account, options);
       default:
         throw new Error(
           `Historical import is not available for ${account.provider}`,

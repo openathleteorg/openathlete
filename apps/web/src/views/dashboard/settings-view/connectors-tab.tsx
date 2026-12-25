@@ -14,6 +14,7 @@ import {
   ConnectorsUnavailable,
   offeredProviders,
 } from '@/components/connectors';
+import { Concept2ImportDialog } from '@/components/connectors/concept2-import-dialog';
 import { CorosRegionDialog } from '@/components/connectors/coros-region-dialog';
 import { ImportFitDialog } from '@/components/import-fit-dialog/import-fit-dialog';
 import { ImportIcsPlanDialog } from '@/components/import-ics-plan-dialog/import-ics-plan-dialog';
@@ -37,7 +38,7 @@ import {
 import { isIOS } from '@/utils/capacitor';
 import { garminReconnectText } from '@/utils/garmin-reconnect';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
-import { openOAuthUrl } from '@/utils/oauth';
+import { CONCEPT2_IMPORT_INTENT_KEY, openOAuthUrl } from '@/utils/oauth';
 import { cn } from '@/utils/shadcn';
 import {
   ArrowRightLeft,
@@ -83,6 +84,7 @@ const SUPPORTED_PROVIDERS: ConnectorProvider[] = [
 export function ConnectorsTab() {
   const posthog = usePostHog();
   const [corosRegionOpen, setCorosRegionOpen] = useState(false);
+  const [concept2ImportOpen, setConcept2ImportOpen] = useState(false);
   const [disconnectDialogOpen, setDisconnectDialogOpen] = useState(false);
   const [providerToDisconnect, setProviderToDisconnect] =
     useState<ConnectorProvider | null>(null);
@@ -200,6 +202,11 @@ export function ConnectorsTab() {
   };
 
   const handleConnect = (provider: ConnectorProvider) => {
+    if (provider === 'CONCEPT2') {
+      localStorage.removeItem(CONCEPT2_IMPORT_INTENT_KEY);
+      setConcept2ImportOpen(true);
+      return;
+    }
     if (provider === 'COROS') {
       setCorosRegionOpen(true);
       return;
@@ -304,14 +311,15 @@ export function ConnectorsTab() {
             const preferenceToggles =
               providerDetails && connected
                 ? ([
-                    capabilities.importActivities && {
-                      key: 'importActivitiesEnabled',
-                      label: m.import_sessions_toggle_label(),
-                      description: m.import_sessions_toggle_description({
-                        provider: connectorProviderLabelMap[provider],
-                      }),
-                      value: providerDetails.importActivitiesEnabled,
-                    },
+                    capabilities.importActivities &&
+                      provider !== 'CONCEPT2' && {
+                        key: 'importActivitiesEnabled',
+                        label: m.import_sessions_toggle_label(),
+                        description: m.import_sessions_toggle_description({
+                          provider: connectorProviderLabelMap[provider],
+                        }),
+                        value: providerDetails.importActivitiesEnabled,
+                      },
                     capabilities.exportWorkouts && {
                       key: 'exportWorkoutsEnabled',
                       label: m.export_workouts_toggle_label(),
@@ -359,11 +367,7 @@ export function ConnectorsTab() {
                   key={provider}
                   leading={logo}
                   title={connectorProviderLabelMap[provider]}
-                  description={
-                    provider === 'CONCEPT2'
-                      ? m.concept2_import_not_available()
-                      : m.not_connected()
-                  }
+                  description={m.not_connected()}
                 >
                   <Button
                     variant="outline"
@@ -489,12 +493,18 @@ export function ConnectorsTab() {
                   {capabilities.supportsFullImport && (
                     <SettingsRow
                       stacked
-                      title={m.full_import_title()}
+                      title={
+                        provider === 'CONCEPT2'
+                          ? m.concept2_import_choice_title()
+                          : m.full_import_title()
+                      }
                       description={
                         <>
-                          {m.full_import_description({
-                            provider: connectorProviderLabelMap[provider],
-                          })}
+                          {provider === 'CONCEPT2'
+                            ? m.concept2_import_not_available()
+                            : m.full_import_description({
+                                provider: connectorProviderLabelMap[provider],
+                              })}
                           {provider === 'GARMIN' &&
                             ` ${m.full_import_garmin_hint()}`}
                           {fullImportCompleted
@@ -522,7 +532,9 @@ export function ConnectorsTab() {
                         >
                           {fullImportInProgress || isImportingThisProvider
                             ? m.full_import_in_progress()
-                            : m.full_import_cta()}
+                            : provider === 'CONCEPT2'
+                              ? m.concept2_import_choice_title()
+                              : m.full_import_cta()}
                         </Button>
                       )}
                     </SettingsRow>
@@ -596,6 +608,17 @@ export function ConnectorsTab() {
         onSelect={(region) => {
           setCorosRegionOpen(false);
           getOAuthUriMutation.mutate({ provider: 'COROS', region });
+        }}
+      />
+
+      <Concept2ImportDialog
+        open={concept2ImportOpen}
+        onOpenChange={setConcept2ImportOpen}
+        onSelect={(importHistory) => {
+          setConcept2ImportOpen(false);
+          if (importHistory)
+            localStorage.setItem(CONCEPT2_IMPORT_INTENT_KEY, '1');
+          getOAuthUriMutation.mutate({ provider: 'CONCEPT2' });
         }}
       />
 

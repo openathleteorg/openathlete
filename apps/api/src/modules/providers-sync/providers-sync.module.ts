@@ -79,6 +79,7 @@ import { ProviderExportScheduler } from './scheduler.service';
     SuuntoProviderService,
     CorosProviderService,
     PolarProviderService,
+    Concept2ProviderService,
   ],
 })
 export class ProvidersSyncModule {}

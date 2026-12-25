@@ -5,7 +5,7 @@ import {
   type OauthConnectSource,
   setOauthConnectSourceForRedirect,
 } from '@/utils/analytics-events';
-import { openOAuthUrl } from '@/utils/oauth';
+import { CONCEPT2_IMPORT_INTENT_KEY, openOAuthUrl } from '@/utils/oauth';
 import { usePostHog } from 'posthog-js/react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -19,6 +19,7 @@ import { ConnectorProvider, CorosRegion } from '@openathlete/shared';
 export function useProviderConnect(source: OauthConnectSource) {
   const posthog = usePostHog();
   const [corosRegionOpen, setCorosRegionOpen] = useState(false);
+  const [concept2ImportOpen, setConcept2ImportOpen] = useState(false);
 
   const getOAuthUriMutation = useGetOAuthUriMutation({
     onSuccess: async (response, { provider }) => {
@@ -43,11 +44,22 @@ export function useProviderConnect(source: OauthConnectSource) {
   });
 
   const connect = (provider: ConnectorProvider) => {
+    if (provider === 'CONCEPT2') {
+      localStorage.removeItem(CONCEPT2_IMPORT_INTENT_KEY);
+      setConcept2ImportOpen(true);
+      return;
+    }
     if (provider === 'COROS') {
       setCorosRegionOpen(true);
       return;
     }
     getOAuthUriMutation.mutate({ provider });
+  };
+
+  const connectConcept2 = (importHistory: boolean) => {
+    setConcept2ImportOpen(false);
+    if (importHistory) localStorage.setItem(CONCEPT2_IMPORT_INTENT_KEY, '1');
+    getOAuthUriMutation.mutate({ provider: 'CONCEPT2' });
   };
 
   const connectCoros = (region: CorosRegion) => {
@@ -58,6 +70,9 @@ export function useProviderConnect(source: OauthConnectSource) {
   return {
     connect,
     connectCoros,
+    connectConcept2,
+    concept2ImportOpen,
+    setConcept2ImportOpen,
     corosRegionOpen,
     setCorosRegionOpen,
     isPending: getOAuthUriMutation.isPending,

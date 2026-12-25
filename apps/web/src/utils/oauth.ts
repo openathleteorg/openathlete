@@ -6,6 +6,7 @@ import { isCapacitor } from './capacitor';
 import { NATIVE_OAUTH_STATE, withNativeOAuthState } from './native-oauth';
 
 export const CONCEPT2_OAUTH_STATE_KEY = 'oauth_state_CONCEPT2';
+export const CONCEPT2_IMPORT_INTENT_KEY = 'oauth_import_CONCEPT2';
 
 /**
  * Open a provider's consent page: in the in-app browser in the native apps,

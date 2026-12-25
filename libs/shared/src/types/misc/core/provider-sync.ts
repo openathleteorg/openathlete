@@ -72,10 +72,10 @@ const providerSpecificCapabilities: Partial<
     writeActivityDescription: false,
   },
   CONCEPT2: {
-    importActivities: false,
+    importActivities: true,
     exportWorkouts: false,
     importMetrics: false,
-    supportsFullImport: false,
+    supportsFullImport: true,
     writeActivityDescription: false,
   },
 };

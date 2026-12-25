@@ -1,3 +1,4 @@
+import axios, { AxiosError, AxiosHeaders } from 'axios';
 import { Job } from 'bullmq';
 
 import { SportType } from '@openathlete/database';
@@ -6,6 +7,11 @@ import { accountFixtureSql } from '../../auth/services/account-deletion.fixture'
 import { GarminActivitySummary } from '../../core/types/connector';
 import { PrismaService } from '../../prisma/services/prisma.service';
 import { ImportedActivity } from '../../providers-sync/base/provider-import.interface';
+import {
+  concept2Activity,
+  concept2ResultSchema,
+} from '../../providers-sync/mapping/concept2.mapper';
+import { Concept2ProviderService } from '../../providers-sync/providers/concept2.provider.service';
 import { toImportedGarminActivity } from '../../providers-sync/providers/garmin.provider.service';
 import { ActivityImportJobData } from '../queue.service';
 import { ActivityImportProcessor } from './activity-import.processor';
@@ -81,6 +87,7 @@ describe('ActivityImportProcessor sport filter (PostgreSQL)', () => {
       {} as never,
       queue as never,
       { findDuplicate: jest.fn().mockResolvedValue(null) } as never,
+      {} as never,
     );
   });
 
@@ -164,5 +171,58 @@ describe('ActivityImportProcessor sport filter (PostgreSQL)', () => {
         where: { providerAccountId },
       }),
     ).toBe(0);
+  });
+
+  it('saves a Concept2 summary once when its FIT file is unavailable', async () => {
+    const account = await prisma.providerAccount.update({
+      where: { providerAccountId },
+      data: { provider: 'CONCEPT2' },
+    });
+    const concept2 = new Concept2ProviderService(
+      prisma,
+      {} as never,
+      queue as never,
+      {} as never,
+    );
+    jest.spyOn(concept2, 'getValidAccessToken').mockResolvedValue('token');
+    const request = jest.spyOn(axios, 'get').mockRejectedValue(
+      new AxiosError('No FIT file', undefined, undefined, undefined, {
+        data: '',
+        status: 404,
+        statusText: 'Not Found',
+        headers: {},
+        config: { headers: new AxiosHeaders() },
+      }),
+    );
+    try {
+      const activity = concept2Activity(
+        concept2ResultSchema.parse({
+          id: 7001,
+          date: '2026-11-10 09:00:00',
+          date_utc: '2026-11-10 09:00:00',
+          type: 'skierg',
+          distance: 3000,
+          time: 18000,
+        }),
+        'UTC',
+      );
+      expect((await concept2.importActivity(account, activity)).created).toBe(
+        true,
+      );
+      expect((await concept2.importActivity(account, activity)).created).toBe(
+        false,
+      );
+      expect(
+        await prisma.eventActivity.findMany({
+          where: { externalId: 'concept2-7001' },
+          select: { provider: true, sport: true, distance: true },
+        }),
+      ).toEqual([
+        { provider: 'CONCEPT2', sport: SportType.NORDIC_SKI, distance: 3000 },
+      ]);
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      request.mockRestore();
+    }
   });
 });

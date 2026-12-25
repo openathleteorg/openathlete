@@ -11,8 +11,11 @@ import {
 } from '@/utils/analytics-events';
 import { isCapacitor } from '@/utils/capacitor';
 import { nativeReturnUrl } from '@/utils/native-oauth';
-import { ENABLE_DESCRIPTION_AFTER_OAUTH_KEY } from '@/utils/oauth';
-import { CONCEPT2_OAUTH_STATE_KEY } from '@/utils/oauth';
+import {
+  CONCEPT2_IMPORT_INTENT_KEY,
+  CONCEPT2_OAUTH_STATE_KEY,
+  ENABLE_DESCRIPTION_AFTER_OAUTH_KEY,
+} from '@/utils/oauth';
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
 import { useEffect, useRef } from 'react';
@@ -30,6 +33,12 @@ function takeDescriptionIntent() {
   } catch {
     return false;
   }
+}
+
+function takeConcept2ImportIntent() {
+  const intent = localStorage.getItem(CONCEPT2_IMPORT_INTENT_KEY);
+  localStorage.removeItem(CONCEPT2_IMPORT_INTENT_KEY);
+  return intent === '1';
 }
 
 async function enableActivityDescription(grantedScope: string | null) {
@@ -108,10 +117,22 @@ function OAuthCallback({
         await enableActivityDescription(scope ?? null);
         await queryClient.invalidateQueries();
       }
+      if (connected === 'CONCEPT2' && takeConcept2ImportIntent()) {
+        try {
+          await ProviderAPI.updatePreferences('CONCEPT2', {
+            importActivitiesEnabled: true,
+          });
+          await ProviderAPI.importAllActivities('CONCEPT2');
+          toast.success(m.full_import_started({ provider: 'Concept2' }));
+        } catch {
+          toast.error(m.full_import_failed({ provider: 'Concept2' }));
+        }
+      }
       nav(pathAfterConnect(source));
     },
     onError: (error) => {
       takeDescriptionIntent();
+      takeConcept2ImportIntent();
       const source = consumeOauthConnectSource();
       const finalProvider = (provider || '').toUpperCase();
       posthog.capture(AnalyticsEvent.provider_connect_failed, {
@@ -143,6 +164,7 @@ function OAuthCallback({
     const failInvalid = () => {
       // Cancelled on the provider's page: a later connection starts afresh
       takeDescriptionIntent();
+      if (finalProvider === 'CONCEPT2') takeConcept2ImportIntent();
       const source = consumeOauthConnectSource();
       posthog.capture(AnalyticsEvent.provider_connect_failed, {
         provider: finalProvider || 'unknown',

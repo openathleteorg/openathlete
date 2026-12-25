@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 
 import { ConnectorProvider } from '@openathlete/shared';
 
+import { Concept2ImportDialog } from './concept2-import-dialog';
 import { ConnectorsUnavailable } from './connectors-unavailable';
 import { CorosRegionDialog } from './coros-region-dialog';
 import { offeredProviders } from './offered-providers';
@@ -68,6 +69,9 @@ export function ConnectorsList({
   const {
     connect: handleConnect,
     connectCoros,
+    connectConcept2,
+    concept2ImportOpen,
+    setConcept2ImportOpen,
     corosRegionOpen,
     setCorosRegionOpen,
     isPending: isStartingConnection,
@@ -160,7 +164,7 @@ export function ConnectorsList({
                           {connectorProviderLabelMap[provider]}
                         </CardTitle>
                         <CardDescription>
-                          {provider === 'CONCEPT2'
+                          {provider === 'CONCEPT2' && connected
                             ? m.concept2_import_not_available()
                             : connected
                               ? m.connected_and_syncing()
@@ -229,6 +233,11 @@ export function ConnectorsList({
         open={corosRegionOpen}
         onOpenChange={setCorosRegionOpen}
         onSelect={connectCoros}
+      />
+      <Concept2ImportDialog
+        open={concept2ImportOpen}
+        onOpenChange={setConcept2ImportOpen}
+        onSelect={connectConcept2}
       />
       {showSkip && onSkip && (
         <Button variant="ghost" onClick={onSkip} className="w-full">

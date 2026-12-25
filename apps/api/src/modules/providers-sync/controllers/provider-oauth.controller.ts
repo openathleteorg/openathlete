@@ -936,7 +936,7 @@ export class ProviderOAuthController {
   @ApiOperation({
     summary: 'Trigger full historical activity import',
     description:
-      'Queues a full historical import of all activities from a connected provider and returns immediately: the worker lists the history and imports activities progressively, and fullImportCompletedAt is set once every activity is queued. Only providers that support full import (Strava, Garmin, Suunto, COROS) can use this endpoint. COROS serves 50 activity files a day, so its history then arrives over days. Activity import must be enabled for the provider. If a full import is already in progress (requested less than 24 hours ago), the request is rejected. If a full import was already completed, returns success without re-importing. Some providers may request a backfill, in which case the import completion date is set to null until backfill completes.',
+      'Queues a historical activity import and returns immediately. Concept2 is limited to the last 31 days; other providers may offer longer histories. The worker lists the history and imports activities progressively. Activity import must be enabled and concurrent historical imports are refused.',
   })
   @ApiParam({
     name: 'provider',
@@ -1050,9 +1050,12 @@ export class ProviderOAuthController {
     });
     try {
       await this.queueService.addFullImportJob(account.providerAccountId, {
-        since: body?.months
-          ? new Date(Date.now() - body.months * MONTH_MS)
-          : undefined,
+        since:
+          providerEnum === ConnectorProvider.CONCEPT2
+            ? new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)
+            : body?.months
+              ? new Date(Date.now() - body.months * MONTH_MS)
+              : undefined,
       });
     } catch (error) {
       await this.prisma.providerAccount.update({
