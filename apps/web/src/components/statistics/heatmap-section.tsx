@@ -38,6 +38,7 @@ import { useLayer, useZoom } from './map-hooks';
 import {
   BaseMapLayer,
   ClusterCircles,
+  MapPreparing,
   MapStyleControls,
   WeightedPoint,
 } from './map-pieces';
@@ -180,6 +181,7 @@ function Heatmap({ data }: { data: StatisticsHeatmapDto }) {
   );
   const view = useMemo(() => busiestBounds(tracks), [tracks]);
 
+  if (data.preparing) return <MapPreparing pending={data.pending} />;
   if (!view) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -212,6 +214,14 @@ function Heatmap({ data }: { data: StatisticsHeatmapDto }) {
         </MapContainer>
         <CardContent className="p-3 text-xs text-muted-foreground">
           {m.heatmap_hint()}
+          {data.total > tracks.length && (
+            <span className="mt-1 block" data-heatmap-capped>
+              {m.heatmap_capped({
+                shown: number.format(tracks.length),
+                total: number.format(data.total),
+              })}
+            </span>
+          )}
         </CardContent>
       </Card>
       {data.pending > 0 && (
@@ -223,15 +233,18 @@ function Heatmap({ data }: { data: StatisticsHeatmapDto }) {
   );
 }
 
-/** Every recording of the period on one map, brighter where they pile up */
+/**
+ * Every recording of the period on one map, brighter where they pile up.
+ * For the athlete alone: the lines show where they live.
+ */
 export function HeatmapSection({ athleteId, period, sport, group }: P) {
-  const { available } = useFeature(Feature.HEATMAP);
+  const { available } = useFeature(Feature.ACTIVITY_MAPS);
   if (!available) return null;
   return (
     <StatSection
       title={m.heatmap_title()}
       id="heatmap"
-      actions={<EarlyAccessChip feature={Feature.HEATMAP} />}
+      actions={<EarlyAccessChip feature={Feature.ACTIVITY_MAPS} />}
     >
       {(visible) => (
         <Loaded

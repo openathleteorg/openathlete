@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 
 import {
   ActivityStream,
+  MAPS_PREPARING_ABOVE,
   SPORT_TYPE,
   decodeTrack,
   tileBounds,
@@ -17,7 +18,8 @@ import {
   accountFixtureSql,
 } from 'src/modules/auth/services/account-deletion.fixture';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
-import { TilesBackfillService } from 'src/modules/queue/services/tiles-backfill.service';
+import { TilesBackfillProcessor } from 'src/modules/queue/processors/tiles-backfill.processor';
+import { QueueService } from 'src/modules/queue/queue.service';
 
 import { compressActivityStream } from '../helpers/activity-stream';
 import {
@@ -77,7 +79,8 @@ const sweep = (width: number, height: number) =>
 describe('tile explorer (PostgreSQL)', () => {
   let prisma: PrismaService;
   let service: TileExplorerService;
-  let backfill: TilesBackfillService;
+  const queue = { addTilesBackfillJob: jest.fn() };
+  let backfill: { run: (athleteId?: number) => Promise<number> };
   const athlete = {
     userId: DELETED_USER_ID,
     email: 'athlete@example.com',
@@ -89,6 +92,13 @@ describe('tile explorer (PostgreSQL)', () => {
     email: 'stranger@example.com',
     athlete: null,
     coachAthletes: [],
+  } as unknown as AuthUser;
+  // Follows the athlete: reads them, their heatmap excepted
+  const coach = {
+    userId: 999_002,
+    email: 'coach@example.com',
+    athlete: null,
+    coachAthletes: [{ athleteId: DELETED_ATHLETE_ID }],
   } as unknown as AuthUser;
   const query = {
     athleteId: DELETED_ATHLETE_ID,
@@ -130,8 +140,21 @@ describe('tile explorer (PostgreSQL)', () => {
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
-    service = new TileExplorerService(prisma, new CaslAbilityFactory());
-    backfill = new TilesBackfillService(prisma, new TilesProcessor(prisma));
+    service = new TileExplorerService(
+      prisma,
+      new CaslAbilityFactory(),
+      queue as unknown as QueueService,
+    );
+    const processor = new TilesBackfillProcessor(
+      prisma,
+      new TilesProcessor(prisma),
+    );
+    backfill = {
+      run: (athleteId = DELETED_ATHLETE_ID) =>
+        processor.process({ data: { athleteId } } as Parameters<
+          TilesBackfillProcessor['process']
+        >[0]),
+    };
   });
 
   afterAll(async () => {
@@ -139,6 +162,7 @@ describe('tile explorer (PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    queue.addTilesBackfillJob.mockReset();
     const tables = await prisma.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`;
@@ -167,6 +191,97 @@ describe('tile explorer (PostgreSQL)', () => {
     // Nothing left to read, and an activity without a recording is no work
     expect(await backfill.run()).toBe(0);
     expect(await prisma.activityTiles.count()).toBe(1);
+  });
+
+  it('reads the history of the athlete asked for only', async () => {
+    await record(9001, '2026-02-01', 'RUNNING', through([X, Y], [X + 1, Y]));
+    expect(await backfill.run(DELETED_ATHLETE_ID + 1)).toBe(0);
+    expect(await prisma.activityTiles.count()).toBe(0);
+    expect(await backfill.run()).toBe(1);
+  });
+
+  it('queues the reading when the maps are opened, until all is read', async () => {
+    await record(9001, '2026-02-01', 'RUNNING', through([X, Y], [X + 1, Y]));
+    await service.getTiles(athlete, query);
+    await service.getHeatmap(athlete, query);
+    expect(queue.addTilesBackfillJob.mock.calls).toEqual([
+      [DELETED_ATHLETE_ID],
+      [DELETED_ATHLETE_ID],
+    ]);
+    await backfill.run();
+    queue.addTilesBackfillJob.mockReset();
+    await service.getTiles(athlete, query);
+    await service.getHeatmap(athlete, query);
+    expect(queue.addTilesBackfillJob).not.toHaveBeenCalled();
+  });
+
+  it('is being prepared while much of the history is not read', async () => {
+    for (let i = 0; i <= MAPS_PREPARING_ABOVE; i++) {
+      await record(
+        9001 + i,
+        '2026-02-01',
+        'RUNNING',
+        through([X, Y], [X + 1, Y]),
+      );
+    }
+    const pending = MAPS_PREPARING_ABOVE + 1;
+    expect(await service.getTiles(athlete, query)).toMatchObject({
+      tiles: [],
+      square: null,
+      pending,
+      preparing: true,
+    });
+    expect(await service.getHeatmap(athlete, query)).toEqual({
+      activities: [],
+      total: 0,
+      pending,
+      preparing: true,
+    });
+    await backfill.run();
+    expect(await service.getTiles(athlete, query)).toMatchObject({
+      tiles: [tileKey(X, Y), tileKey(X + 1, Y)],
+      pending: 0,
+      preparing: false,
+    });
+  });
+
+  it('draws the latest lines only when the period holds too many', async () => {
+    // Lines this long reach the limit on characters with the third
+    const track = 'x'.repeat(900_000);
+    for (const [id, day] of [
+      [9001, '2026-02-01'],
+      [9002, '2026-02-02'],
+      [9003, '2026-02-03'],
+    ] as const) {
+      await record(id, day, 'RUNNING', through([X, Y], [X + 1, Y]));
+      await prisma.activityTiles.create({
+        data: {
+          eventActivityId: id,
+          tiles: [tileKey(X, Y)],
+          track,
+          version: TILES_VERSION,
+        },
+      });
+    }
+    const heatmap = await service.getHeatmap(athlete, query);
+    expect(heatmap.activities.map((a) => a.eventId)).toEqual([9002, 9003]);
+    expect(heatmap.total).toBe(3);
+  });
+
+  it('refuses the heatmap to a coach, who keeps the tile explorer', async () => {
+    await record(9001, '2026-02-01', 'RUNNING', through([X, Y], [X + 1, Y]));
+    await backfill.run();
+    expect((await service.getTiles(coach, query)).tiles).toHaveLength(2);
+    await expect(service.getHeatmap(coach, query)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    // Nor to an athlete who coaches them
+    await expect(
+      service.getHeatmap(
+        { ...coach, athlete: { athleteId: 999_003 } } as unknown as AuthUser,
+        query,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('reads again what an older version read', async () => {
@@ -251,7 +366,7 @@ describe('tile explorer (PostgreSQL)', () => {
 
     await backfill.run();
     const heatmap = await service.getHeatmap(athlete, query);
-    expect(heatmap.pending).toBe(0);
+    expect(heatmap).toMatchObject({ pending: 0, preparing: false, total: 3 });
     // 2025 is outside the period, a virtual ride has no line
     expect(heatmap.activities.map((a) => a.eventId)).toEqual([
       9003, 9002, 9005,

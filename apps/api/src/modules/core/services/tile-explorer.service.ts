@@ -2,15 +2,17 @@ import { subject } from '@casl/ability';
 
 import {
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 
 import { Prisma, SportType } from '@openathlete/database';
 import {
   GetStatisticsSectionQueryDto,
+  MAPS_PREPARING_ABOVE,
   SPORT_GROUPS,
-  SPORT_TYPE,
   StatisticsHeatmapDto,
   StatisticsTilesDto,
   largestCluster,
@@ -20,18 +22,20 @@ import {
 import { validTimeZone } from 'src/common/utils/time-zone';
 import { CaslAbilityFactory } from 'src/modules/auth';
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
-import { TILES_VERSION } from 'src/modules/core/services/pipeline/processors/tiles.processor';
+import {
+  UNREAD_TILES,
+  VIRTUAL_SPORTS,
+} from 'src/modules/core/services/pipeline/processors/tiles.processor';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+import { QueueService } from 'src/modules/queue/queue.service';
 
 /**
- * A virtual outing has a position, on a course nobody was on: it visits no
- * tile.
+ * The most lines the heatmap draws, and the most characters they take
+ * together: the latest recordings win. A line is two or three thousand
+ * characters, so a long history would weigh several megabytes.
  */
-const VIRTUAL_SPORTS: SPORT_TYPE[] = [
-  SPORT_TYPE.VIRTUAL_RIDE,
-  SPORT_TYPE.VIRTUAL_RUN,
-  SPORT_TYPE.VIRTUAL_ROW,
-];
+export const HEATMAP_MAX_LINES = 1000;
+export const HEATMAP_MAX_CHARACTERS = 2_000_000;
 
 /** The tile explorer: the map tiles an athlete's recordings went through. */
 @Injectable()
@@ -39,7 +43,25 @@ export class TileExplorerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly abilities: CaslAbilityFactory,
+    @Inject(forwardRef(() => QueueService))
+    private readonly queue: QueueService,
   ) {}
+
+  /**
+   * How many recordings are left to read. The history is read when its
+   * athlete's maps are first opened, not for everyone at once; new
+   * recordings are read as they are processed.
+   */
+  private async prepare(
+    athleteId: number,
+    activity: Prisma.EventActivityWhereInput,
+  ) {
+    const pending = await this.prisma.eventActivity.count({
+      where: { AND: [activity, UNREAD_TILES] },
+    });
+    if (pending > 0) await this.queue.addTilesBackfillJob(athleteId);
+    return { pending, preparing: pending > MAPS_PREPARING_ABOVE };
+  }
 
   /**
    * The athlete's time zone, once the user may read them: the tiles show
@@ -71,30 +93,29 @@ export class TileExplorerService {
     const sports = sport ? [sport] : group ? SPORT_GROUPS[group] : [];
     const activity: Prisma.EventActivityWhereInput = {
       sport: {
-        notIn: VIRTUAL_SPORTS as SportType[],
+        notIn: VIRTUAL_SPORTS,
         ...(sports.length ? { in: sports as SportType[] } : {}),
       },
+      event: { athleteId },
     };
-    const [rows, pending] = await Promise.all([
-      this.prisma.activityTiles.findMany({
-        where: {
-          tiles: { isEmpty: false },
-          eventActivity: { ...activity, event: { athleteId } },
-        },
-        select: {
-          tiles: true,
-          eventActivity: { select: { event: { select: { startDate: true } } } },
-        },
-      }),
-      this.prisma.eventActivity.count({
-        where: {
-          ...activity,
-          event: { athleteId },
-          stream: { not: Prisma.DbNull },
-          tiles: { is: null },
-        },
-      }),
-    ]);
+    const state = await this.prepare(athleteId, activity);
+    if (state.preparing) {
+      return {
+        tiles: [],
+        newTiles: [],
+        square: null,
+        cluster: [],
+        years: [],
+        ...state,
+      };
+    }
+    const rows = await this.prisma.activityTiles.findMany({
+      where: { tiles: { isEmpty: false }, eventActivity: activity },
+      select: {
+        tiles: true,
+        eventActivity: { select: { event: { select: { startDate: true } } } },
+      },
+    });
 
     // Oldest first: the first activity through a tile is its first visit
     rows.sort(
@@ -133,29 +154,42 @@ export class TileExplorerService {
       years: [...years]
         .map(([year, tiles]) => ({ year, tiles }))
         .sort((a, b) => a.year - b.year),
-      pending,
+      ...state,
     };
   }
+
   /**
    * The recordings of the period as simplified lines, oldest first, for the
    * heatmap. The sport narrows them as for the tiles.
+   *
+   * For the athlete alone: the lines show where outings start, usually at
+   * home, which a coach does not get to see.
    */
   async getHeatmap(
     user: AuthUser,
     { athleteId, from, to, sport, group }: GetStatisticsSectionQueryDto,
   ): Promise<StatisticsHeatmapDto> {
-    await this.readableTimeZone(user, athleteId);
+    if (user.athlete?.athleteId !== athleteId) {
+      throw new ForbiddenException('The heatmap is for the athlete only');
+    }
     const sports = sport ? [sport] : group ? SPORT_GROUPS[group] : [];
     const activity: Prisma.EventActivityWhereInput = {
       sport: {
-        notIn: VIRTUAL_SPORTS as SportType[],
+        notIn: VIRTUAL_SPORTS,
         ...(sports.length ? { in: sports as SportType[] } : {}),
       },
       event: { athleteId, startDate: { gte: from, lte: to } },
     };
-    const [rows, pending] = await Promise.all([
+    const state = await this.prepare(athleteId, activity);
+    if (state.preparing) return { activities: [], total: 0, ...state };
+
+    const where: Prisma.ActivityTilesWhereInput = {
+      track: { not: null },
+      eventActivity: activity,
+    };
+    const [rows, total] = await Promise.all([
       this.prisma.activityTiles.findMany({
-        where: { track: { not: null }, eventActivity: activity },
+        where,
         select: {
           track: true,
           eventActivity: {
@@ -165,29 +199,26 @@ export class TileExplorerService {
             },
           },
         },
+        orderBy: { eventActivity: { event: { startDate: 'desc' } } },
+        take: HEATMAP_MAX_LINES,
       }),
-      this.prisma.eventActivity.count({
-        where: {
-          ...activity,
-          stream: { not: Prisma.DbNull },
-          OR: [
-            { tiles: { is: null } },
-            { tiles: { version: { lt: TILES_VERSION } } },
-          ],
-        },
-      }),
+      this.prisma.activityTiles.count({ where }),
     ]);
-    return {
-      activities: rows
-        .map(({ track, eventActivity: { sport, event } }) => ({
-          eventId: event.eventId,
-          name: event.name,
-          startDate: event.startDate.toISOString(),
-          sport,
-          track: track ?? '',
-        }))
-        .sort((a, b) => a.startDate.localeCompare(b.startDate)),
-      pending,
-    };
+    const activities: StatisticsHeatmapDto['activities'] = [];
+    let characters = 0;
+    for (const { track, eventActivity } of rows) {
+      if (!track) continue;
+      characters += track.length;
+      if (characters > HEATMAP_MAX_CHARACTERS) break;
+      const { sport, event } = eventActivity;
+      activities.push({
+        eventId: event.eventId,
+        name: event.name,
+        startDate: event.startDate.toISOString(),
+        sport,
+        track,
+      });
+    }
+    return { activities: activities.reverse(), total, ...state };
   }
 }

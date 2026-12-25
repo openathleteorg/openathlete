@@ -2,11 +2,12 @@
 import { MAP_APPEARANCE } from '@/utils/local-storage';
 import { act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_APPEARANCE,
   MapAppearance,
+  availableBaseMaps,
   heatRamp,
   setMapAppearance,
   useMapAppearance,
@@ -34,6 +35,7 @@ describe('useMapAppearance', () => {
     act(() => root?.unmount());
     root = undefined;
     localStorage.clear();
+    vi.unstubAllEnvs();
   });
 
   it('starts orange on the dark grey map', async () => {
@@ -42,7 +44,22 @@ describe('useMapAppearance', () => {
     expect(DEFAULT_APPEARANCE).toEqual({ palette: 'orange', base: 'dark' });
   });
 
+  it('offers the satellite map only in a build that allows its host', async () => {
+    expect(availableBaseMaps()).toEqual(['dark', 'light']);
+    // Chosen in an earlier build: not asked for any more
+    localStorage.setItem(
+      MAP_APPEARANCE,
+      JSON.stringify({ palette: 'blue', base: 'satellite' }),
+    );
+    await mount();
+    expect(seen).toEqual({ palette: 'blue', base: 'dark' });
+
+    vi.stubEnv('VITE_SATELLITE_MAP', 'true');
+    expect(availableBaseMaps()).toEqual(['dark', 'light', 'satellite']);
+  });
+
   it('keeps a choice on the device, one part at a time', async () => {
+    vi.stubEnv('VITE_SATELLITE_MAP', 'true');
     await mount();
     act(() => setMapAppearance({ palette: 'blue' }));
     act(() => setMapAppearance({ base: 'satellite' }));

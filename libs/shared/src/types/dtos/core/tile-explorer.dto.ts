@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+/**
+ * With more recordings than this left to read, the maps are "being
+ * prepared" and nothing is drawn; with fewer, they are drawn without them
+ */
+export const MAPS_PREPARING_ABOVE = 20;
+
 const tileKeySchema = z.number().int().nonnegative();
 
 /**
@@ -25,12 +31,15 @@ export const statisticsTilesSchema = z.object({
   years: z.array(z.object({ year: z.number().int(), tiles: z.number().int() })),
   /** Recordings not read yet: the figures still grow while this is not 0 */
   pending: z.number().int().nonnegative(),
+  /** More than MAPS_PREPARING_ABOVE are left to read: the rest is empty */
+  preparing: z.boolean(),
 });
 export type StatisticsTilesDto = z.infer<typeof statisticsTilesSchema>;
 
 /**
  * The heatmap of an athlete: the recordings of the period as simplified
- * lines (encodeTrack), each with what the map shows of it on a click.
+ * lines (encodeTrack), each with what the map shows of it on a click. The
+ * latest ones only when the period holds too many.
  */
 export const statisticsHeatmapSchema = z.object({
   activities: z.array(
@@ -44,7 +53,11 @@ export const statisticsHeatmapSchema = z.object({
       track: z.string(),
     }),
   ),
+  /** Recordings with a line in the period, those past the limit included */
+  total: z.number().int().nonnegative(),
   /** Recordings not read yet: lines still appear while this is not 0 */
   pending: z.number().int().nonnegative(),
+  /** More than MAPS_PREPARING_ABOVE are left to read: the rest is empty */
+  preparing: z.boolean(),
 });
 export type StatisticsHeatmapDto = z.infer<typeof statisticsHeatmapSchema>;

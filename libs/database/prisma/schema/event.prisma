@@ -494,7 +494,7 @@ model ActivityTiles {
   /// Tiles of OpenStreetMap's grid at zoom 14, each as x * 16384 + y
   tiles   Int[]
   /// Simplified lines in Google's encoded polyline format, separated by
-  /// spaces (encodeTrack); null until read with version 2
+  /// spaces (encodeTrack); null without a position
   track   String?
   /// The way the tiles were read (TILES_VERSION): an older one is read again
   version Int   @default(1)

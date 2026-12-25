@@ -5,8 +5,8 @@ import L from 'leaflet';
 import { useMemo } from 'react';
 import { Marker, TileLayer, useMap } from 'react-leaflet';
 
+import { Card, CardContent } from '../ui/card';
 import {
-  BASE_MAPS,
   BASE_MAP_LABELS,
   BASE_MAP_LAYERS,
   BaseMap,
@@ -14,10 +14,30 @@ import {
   PALETTE_COLOURS,
   PALETTE_LABELS,
   Palette,
+  availableBaseMaps,
   setMapAppearance,
   useMapAppearance,
 } from './map-appearance';
 import { useZoom } from './map-hooks';
+
+/** Instead of a map, while the athlete's history is read for the first time */
+export function MapPreparing({ pending }: { pending: number }) {
+  return (
+    <Card data-map-preparing className="py-0">
+      <CardContent
+        role="status"
+        className="flex min-h-40 flex-col items-center justify-center gap-1 p-6 text-center"
+      >
+        <p className="font-medium">{m.maps_preparing_title()}</p>
+        <p className="text-sm text-muted-foreground">
+          {m.maps_preparing_body({
+            count: new Intl.NumberFormat(getLocale()).format(pending),
+          })}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
 
 /** The map under the heatmap or tile explorer, as chosen on the device */
 export function BaseMapLayer({ base }: { base: BaseMap }) {
@@ -75,7 +95,7 @@ export function MapStyleControls() {
         aria-label={m.map_base_label()}
         className="flex rounded-md border p-0.5"
       >
-        {BASE_MAPS.map((option) => (
+        {availableBaseMaps().map((option) => (
           <button
             key={option}
             type="button"

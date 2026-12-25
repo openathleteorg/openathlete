@@ -17,6 +17,17 @@ export type Palette = (typeof PALETTES)[number];
 export const BASE_MAPS = ['dark', 'light', 'satellite'] as const;
 export type BaseMap = (typeof BASE_MAPS)[number];
 
+/**
+ * The base maps of this build. The satellite images come from Esri, a host
+ * the build has to allow: without VITE_SATELLITE_MAP=true nothing asks it.
+ */
+export function availableBaseMaps(): BaseMap[] {
+  return BASE_MAPS.filter(
+    (base) =>
+      base !== 'satellite' || import.meta.env.VITE_SATELLITE_MAP === 'true',
+  );
+}
+
 export interface MapAppearance {
   palette: Palette;
   base: BaseMap;
@@ -170,7 +181,7 @@ function parse(raw: string | null): MapAppearance {
       palette: PALETTES.includes(value.palette as Palette)
         ? (value.palette as Palette)
         : DEFAULT_APPEARANCE.palette,
-      base: BASE_MAPS.includes(value.base as BaseMap)
+      base: availableBaseMaps().includes(value.base as BaseMap)
         ? (value.base as BaseMap)
         : DEFAULT_APPEARANCE.base,
     };

@@ -43,6 +43,9 @@ ARG VITE_FIREBASE_API_KEY
 ARG VITE_FIREBASE_AUTH_DOMAIN
 ARG VITE_FIREBASE_PROJECT_ID
 ARG VITE_FIREBASE_APP_ID
+# "true" offers Esri's satellite images on the statistics maps. Unset, the
+# app never contacts that host.
+ARG VITE_SATELLITE_MAP
 
 WORKDIR /app/apps/web
 # Node's default heap (about 2 GB on a small builder) runs out on World's bundle

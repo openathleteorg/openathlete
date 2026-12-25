@@ -122,6 +122,11 @@ export interface TrainingLoadRecalcJobData {
   plannedOnly?: boolean;
 }
 
+/** Map tiles and lines of an athlete's history, for the statistics maps */
+export interface TilesBackfillJobData {
+  athleteId: number;
+}
+
 export interface ActivityProcessingJobData {
   eventActivityId: number;
   eventId: number;
@@ -157,6 +162,8 @@ export class QueueService {
     private readonly stravaUploadQueue: Queue<StravaUploadJobData>,
     @InjectQueue('training-load-recalc')
     private readonly trainingLoadRecalcQueue: Queue<TrainingLoadRecalcJobData>,
+    @InjectQueue('tiles-backfill')
+    private readonly tilesBackfillQueue: Queue<TilesBackfillJobData>,
   ) {}
 
   async addTrainingPlanApplyJob(
@@ -512,6 +519,29 @@ export class QueueService {
       { athleteId },
       { jobId },
     );
+  }
+
+  /**
+   * Queue the reading of an athlete's history for the maps. The app asks
+   * again every few seconds while it lasts: one job at a time.
+   *
+   * Never throws: the maps answer with what is read already.
+   */
+  async addTilesBackfillJob(athleteId: number): Promise<void> {
+    try {
+      const jobId = `tiles-backfill-${athleteId}`;
+      const existing = await this.tilesBackfillQueue.getJob(jobId);
+      if (existing) {
+        const state = await existing.getState();
+        if (state !== 'completed' && state !== 'failed') return;
+        await existing.remove();
+      }
+      await this.tilesBackfillQueue.add('read', { athleteId }, { jobId });
+    } catch (error) {
+      this.logger.error(
+        `Could not queue the reading of map tiles for athlete ${athleteId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private calculatePriority(startDate: string | Date): number {

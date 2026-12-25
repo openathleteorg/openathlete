@@ -1,4 +1,6 @@
 import { useStatisticsTilesQuery } from '@/api/statistics';
+import { EarlyAccessChip } from '@/components/supporter-perks/locks';
+import { useFeature } from '@/hooks/use-feature';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import 'leaflet/dist/leaflet.css';
@@ -6,6 +8,7 @@ import { useMemo } from 'react';
 import { MapContainer, Rectangle } from 'react-leaflet';
 
 import {
+  Feature,
   SPORT_TYPE,
   SportGroup,
   StatisticsTilesDto,
@@ -21,6 +24,7 @@ import { useLayer, useZoom } from './map-hooks';
 import {
   BaseMapLayer,
   ClusterCircles,
+  MapPreparing,
   MapStyleControls,
   WeightedPoint,
 } from './map-pieces';
@@ -145,6 +149,7 @@ function TileExplorer({ data }: { data: StatisticsTilesDto }) {
   );
   const most = Math.max(1, ...data.years.map(({ tiles }) => tiles));
 
+  if (data.preparing) return <MapPreparing pending={data.pending} />;
   if (!square || !view) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -251,8 +256,14 @@ function TileExplorer({ data }: { data: StatisticsTilesDto }) {
 
 /** Which squares of the map the athlete has been in, and the largest block */
 export function TileExplorerSection({ athleteId, period, sport, group }: P) {
+  const { available } = useFeature(Feature.ACTIVITY_MAPS);
+  if (!available) return null;
   return (
-    <StatSection title={m.tile_explorer_title()} id="tile-explorer">
+    <StatSection
+      title={m.tile_explorer_title()}
+      id="tile-explorer"
+      actions={<EarlyAccessChip feature={Feature.ACTIVITY_MAPS} />}
+    >
       {(visible) => (
         <Loaded
           athleteId={athleteId}

@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
+import { Prisma, SportType } from '@openathlete/database';
 import {
   ActivityStream,
+  SPORT_TYPE,
   encodeTrack,
   simplifyTrack,
   trackTiles,
@@ -14,9 +16,26 @@ import { ActivityPipelineContext, ActivityProcessor } from '../types';
 
 /**
  * Bump when the way tiles are read changes: activities read with an older
- * version, or never, are read in the background (TilesBackfillService).
+ * version, or never, are read when the athlete's maps are next opened
+ * (TilesBackfillProcessor).
  */
 export const TILES_VERSION = 2;
+
+/**
+ * A virtual outing has a position, on a course nobody was on: it visits no
+ * tile and draws no line.
+ */
+export const VIRTUAL_SPORTS = [
+  SPORT_TYPE.VIRTUAL_RIDE,
+  SPORT_TYPE.VIRTUAL_RUN,
+  SPORT_TYPE.VIRTUAL_ROW,
+] as SportType[];
+
+/** The recordings the maps still miss, never read or by an older version */
+export const UNREAD_TILES: Prisma.EventActivityWhereInput = {
+  stream: { not: Prisma.DbNull },
+  OR: [{ tiles: { is: null } }, { tiles: { version: { lt: TILES_VERSION } } }],
+};
 
 /**
  * Reads the map tiles and the simplified line of a recording once, so the

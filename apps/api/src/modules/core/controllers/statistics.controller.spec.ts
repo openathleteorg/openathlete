@@ -86,11 +86,13 @@ describe('StatisticsController and the Lab', () => {
     expect(trainingCheck.getCheck).toHaveBeenCalledWith(user, 3);
   });
 
-  it('asks for the heatmap feature before answering it', () => {
+  it('asks for the maps feature before answering either map', () => {
     const { controller } = build(false);
-    expect(
-      Reflect.getMetadata(REQUIRE_FEATURE_KEY, controller.getHeatmap),
-    ).toBe(Feature.HEATMAP);
+    for (const handler of [controller.getTiles, controller.getHeatmap]) {
+      expect(Reflect.getMetadata(REQUIRE_FEATURE_KEY, handler)).toBe(
+        Feature.ACTIVITY_MAPS,
+      );
+    }
   });
 
   it('keeps the efficiency of runs free: it moved to the Load view', async () => {

@@ -28,7 +28,11 @@ function setup(
   };
   const logger = { error: jest.fn() };
   const service = Object.create(QueueService.prototype) as QueueService;
-  Object.assign(service, { trainingLoadRecalcQueue: queue, logger });
+  Object.assign(service, {
+    trainingLoadRecalcQueue: queue,
+    tilesBackfillQueue: queue,
+    logger,
+  });
   return { service, queue, removed, updated, logger };
 }
 
@@ -171,5 +175,46 @@ describe('training load recalculation progress', () => {
     expect(await setup({}).service.isTrainingLoadRecalculationPending(9)).toBe(
       false,
     );
+  });
+});
+
+describe('addTilesBackfillJob', () => {
+  const ID = 'tiles-backfill-9';
+
+  it('queues one reading of the history per athlete', async () => {
+    const { service, queue } = setup({});
+    await service.addTilesBackfillJob(9);
+    expect(queue.add).toHaveBeenCalledWith(
+      'read',
+      { athleteId: 9 },
+      { jobId: ID },
+    );
+  });
+
+  it.each(['waiting', 'delayed', 'active'] as const)(
+    'leaves a %s reading alone',
+    async (state) => {
+      const { service, queue, removed } = setup({ [ID]: state });
+      await service.addTilesBackfillJob(9);
+      expect(queue.add).not.toHaveBeenCalled();
+      expect(removed).toEqual([]);
+    },
+  );
+
+  it.each(['completed', 'failed'] as const)(
+    'takes over the id of a %s reading',
+    async (state) => {
+      const { service, queue, removed } = setup({ [ID]: state });
+      await service.addTilesBackfillJob(9);
+      expect(removed).toEqual([ID]);
+      expect(queue.add).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not fail the maps when the queue is down', async () => {
+    const { service, queue, logger } = setup({});
+    queue.add.mockRejectedValueOnce(new Error('down'));
+    await expect(service.addTilesBackfillJob(9)).resolves.toBeUndefined();
+    expect(logger.error).toHaveBeenCalled();
   });
 });

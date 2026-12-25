@@ -379,6 +379,8 @@ Configure the API with the variables from `apps/api/.env.example` (at least `DAT
 VITE_API_BASE_URL=https://api.your-domain.com pnpm web build
 ```
 
+Add `VITE_SATELLITE_MAP=true` to offer a satellite base map on the tile explorer and the heatmap. Its images come from Esri (`server.arcgisonline.com`); without it, as in the published images, the app never contacts that host. For a Docker image of your own, pass it as a build argument.
+
 Serve `apps/web/dist` with any static web server, falling back to `index.html` for client-side routes:
 
 ```nginx

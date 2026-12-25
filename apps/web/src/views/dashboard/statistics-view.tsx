@@ -111,12 +111,14 @@ export function StatisticsView({ athleteId }: P) {
             sport={sport}
             group={group}
           />
-          <HeatmapSection
-            athleteId={athleteId}
-            period={period}
-            sport={sport}
-            group={group}
-          />
+          {isCurrentUser && (
+            <HeatmapSection
+              athleteId={athleteId}
+              period={period}
+              sport={sport}
+              group={group}
+            />
+          )}
           <LabOverviewCard
             athleteId={athleteId}
             sport={oneSport}
