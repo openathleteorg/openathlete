@@ -15,6 +15,7 @@ import { buildFitActivityDetails } from './fit-activity-details';
 import {
   MAX_MANUAL_TRACK_POINTS,
   alignChannel,
+  alignHeartrate,
   elevationGain,
   maxSpeed,
   trackDistance,
@@ -157,20 +158,19 @@ export function prepareManualGpx(buffer: Buffer, sport?: SPORT_TYPE) {
   );
   const { distance, total } = trackDistance(coordinates, time);
   const hasGps = coordinates.some((point) => point.length === 2);
-  const sensor = (names: string[]) =>
-    alignChannel(
-      points.map(({ point }) => {
-        const value = extensionValue(point.extensions, names);
-        return value !== null && Number.isFinite(value) && value >= 0
-          ? value
-          : null;
-      }),
-    );
+  const readings = (names: string[]) =>
+    points.map(({ point }) => {
+      const value = extensionValue(point.extensions, names);
+      return value !== null && Number.isFinite(value) && value >= 0
+        ? value
+        : null;
+    });
+  const sensor = (names: string[]) => alignChannel(readings(names));
   const channels = {
     altitude: alignChannel(
       points.map(({ point }) => toNumber(point.elevation)),
     ),
-    heartrate: sensor(['hr', 'heartrate']),
+    heartrate: alignHeartrate(readings(['hr', 'heartrate']), time),
     cadence: sensor(['cad', 'cadence']),
     watts: sensor(['power', 'watts']),
   };

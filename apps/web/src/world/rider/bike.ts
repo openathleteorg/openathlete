@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+  mergeGeometries,
+  toCreasedNormals,
+} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 import {
   type Budgeted,
@@ -8,7 +11,8 @@ import {
   budgetOf,
   reduce,
 } from './detail';
-import { BAR_RADIUS, HOOD_RADIUS } from './extremities';
+import { BAR_RADIUS, HOOD_RADIUS, mirrorZ } from './extremities';
+import { wordmark } from './materials';
 import { meshField } from './mesher';
 import {
   type StoredGeometry,
@@ -42,7 +46,8 @@ import {
  * shape, painted with a clear coat, its metal parts metallic.
  *
  * The bike points along +x, its wheels stand on y = 0, its middle plane is
- * z = 0; left is +z, so the drivetrain is on the -z side. Parts are merged
+ * z = 0; the rider's right is +z. It is drawn with the drivetrain at -z and
+ * mirrored at the end (see assemble), onto the right side. Parts are merged
  * per material and per moving group (frame, cranks, each pedal, each
  * wheel): about twenty draws.
  */
@@ -117,17 +122,29 @@ totalEmissiveRadiance += diffuseColor.rgb * vFinish.z;`,
   return material;
 }
 
+/** The metal and the plastic's own colour, where a part gives none */
+const tonesOf = (spec: BikeSpec): Partial<Record<Material, THREE.Color>> => ({
+  alloy: srgb(spec.frame === 'classic' ? 0xc9ccd2 : 0x3b3e45),
+  black: srgb(0x212227),
+});
+
+/** Bolts, bright: too small to be seen from the road, so not built there */
+const BOLT = srgb(0xb4b7bd);
+
 /** Geometries sorted by material, merged into one mesh each */
 class Parts {
   private readonly lists = new Map<Material, THREE.BufferGeometry[]>();
+
+  constructor(private readonly tones: Partial<Record<Material, THREE.Color>>) {}
 
   add(
     material: Material,
     geometry: THREE.BufferGeometry,
     colour?: THREE.Color,
   ) {
+    if (colour === BOLT && builtWithin() >= 0.0015) return;
     const list = this.lists.get(material) ?? [];
-    list.push(prepare(geometry, colour));
+    list.push(prepare(geometry, colour ?? this.tones[material]));
     this.lists.set(material, list);
   }
 
@@ -400,7 +417,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 function sprocket(teeth: number, thickness: number, inner: number) {
   const pitch = 0.0127 / (2 * Math.sin(Math.PI / teeth));
   const root = pitch - 0.0042;
-  const tip = pitch + 0.0034;
+  const tip = pitch + 0.0027;
   // Built light: a tooth is a point, then (from further off) a notch
   const within = builtWithin();
   const per = within >= 0.001 ? 2 : within > 0 ? 4 : 8;
@@ -408,7 +425,7 @@ function sprocket(teeth: number, thickness: number, inner: number) {
   for (let k = 0; k < teeth * per; k += 1) {
     const f = (k % per) / per;
     const a = (k / (teeth * per)) * Math.PI * 2;
-    const bump = Math.max(0, Math.cos((f - 0.5) * Math.PI * 1.7)) ** 0.7;
+    const bump = Math.max(0, Math.cos((f - 0.5) * Math.PI * 1.7)) ** 0.5;
     const r = lerp(root, tip, bump);
     if (k === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
     else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
@@ -451,10 +468,11 @@ function box(w: number, h: number, d: number, radius: number) {
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelSegments: within > 0 ? 1 : 2,
-    curveSegments: within > 0 ? 1 : 3,
+    curveSegments: within > 0 ? 1 : 4,
   });
   g.translate(0, 0, -(d - 2 * bevel) / 2);
-  return g;
+  // Close up its corners roll over smoothly
+  return within > 0 ? g : toCreasedNormals(g, deg(35));
 }
 
 /** A plain box, centred: for parts too small for a bevel to show */
@@ -479,6 +497,31 @@ function rod(a: THREE.Vector3, b: THREE.Vector3, radius: number, sides = 8) {
   );
   g.translate(a.x, a.y, a.z);
   return g;
+}
+
+/**
+ * A turned profile's corners eased by `r` m: a machined edge, that catches
+ * the light, where a bare corner would shade as if it were bent
+ */
+function eased(profile: [number, number][], r: number): [number, number][] {
+  if (builtWithin() > r) return profile;
+  return profile.flatMap((p, i): [number, number][] => {
+    const a = profile[i - 1];
+    const b = profile[i + 1];
+    if (!a || !b) return [p];
+    const toward = (q: [number, number], d: number): [number, number] => {
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      const f = Math.min(d, l * 0.45) / l;
+      return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    };
+    const [from, to] = [toward(a, r), toward(b, r)];
+    const mid: [number, number] = [
+      (from[0] + to[0]) / 4 + p[0] / 2,
+      (from[1] + to[1]) / 4 + p[1] / 2,
+    ];
+    // (Twice near each end: the flat beside the corner keeps its shading)
+    return [toward(a, r * 1.3), from, mid, to, toward(b, r * 1.3)];
+  });
 }
 
 /** Points along an arc in the bike's plane */
@@ -511,22 +554,46 @@ function materials(spec: BikeSpec): Record<Material, THREE.Material> {
     clearcoat: 0.8,
     clearcoatRoughness: 0.12,
   });
-  // A twill weave under the clear coat, fading out before it would shimmer
+  // The name on the rims, twice each side, read from outside
+  const depth = RIM_DEPTH[spec.wheels];
   carbon.onBeforeCompile = (shader) => {
+    shader.uniforms.uMark = { value: wordmark() };
+    shader.uniforms.uRim = {
+      value: new THREE.Vector2(
+        BEAD_SEAT - depth * 0.55,
+        depth >= 0.045 ? depth * 0.42 : 0,
+      ),
+    };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vBikeUv;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvBikeUv = uv;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRim;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvRim = position;',
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vBikeUv;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vRim;\nuniform sampler2D uMark;\nuniform vec2 uRim;',
+      )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-{
-  vec2 w = vBikeUv * vec2(320.0, 14.0);
-  vec2 cell = floor(w);
-  float twill = mod(cell.x + cell.y, 4.0) < 2.0 ? 1.0 : 0.0;
-  float fade = clamp(1.4 - length(fwidth(w)) * 1.2, 0.0, 1.0);
-  diffuseColor.rgb *= 1.0 + (twill - 0.5) * 0.16 * fade;
+if (uRim.y > 0.0) {
+  float up = (length(vRim.xy) - uRim.x) / uRim.y;
+  float turn = mod(atan(vRim.y, vRim.x), PI) - PI * 0.5;
+  float along = turn * uRim.x / (uRim.y * 5.82) * (vRim.z > 0.0 ? -1.0 : 1.0);
+  float on = step(abs(up), 0.5) * step(abs(along), 0.5);
+  float light = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  // (Its footprint taken from the position, which is smooth: the angle jumps)
+  vec2 out_ = normalize(vRim.xy);
+  mat2 turned = mat2(-out_.y / 5.82, out_.x, out_.x / 5.82, out_.y);
+  float name = textureGrad(
+    uMark,
+    vec2(along, up) + 0.5,
+    turned * dFdx(vRim.xy) / uRim.y,
+    turned * dFdy(vRim.xy) / uRim.y
+  ).r;
+  diffuseColor.rgb = mix(diffuseColor.rgb, light > 0.32 ? vec3(0.02) : vec3(0.62), name * on);
 }`,
       );
   };
@@ -550,6 +617,8 @@ uniform int uTread;
 uniform float uRound;
 float bikeTreadHeight() {
   vec2 p = vec2(vBikeUv.x * uRound, (vBikeUv.y - 0.5) * 0.09);
+  // The pattern melts into its average before it is finer than a pixel
+  float fine = clamp(1.6 - length(fwidth(p)) / 0.0008, 0.0, 1.0);
   float across = abs(vBikeUv.y - 0.5);
   // Only on the tread: not on the bead, not on knobs (uv zero there)
   float onTread = step(0.02, vBikeUv.y) * (1.0 - smoothstep(0.24, 0.3, across));
@@ -557,16 +626,16 @@ float bikeTreadHeight() {
     // File: a fine diamond knurl on the shoulders, the crown smooth
     vec2 d = vec2(p.x + p.y, p.x - p.y) / 0.0022;
     float knurl = min(abs(fract(d.x) - 0.5), abs(fract(d.y) - 0.5));
-    return onTread * smoothstep(0.035, 0.09, across) * smoothstep(0.0, 0.12, knurl);
+    return onTread * mix(0.7, smoothstep(0.0, 0.12, knurl), fine * smoothstep(0.035, 0.09, across));
   }
   if (uTread == 2) {
     // Sipes: thin chevrons across the crown
     float chevron = fract((p.x + abs(p.y) * 1.6) / 0.012);
-    return onTread * smoothstep(0.0, 0.12, abs(chevron - 0.5) - 0.06) ;
+    return onTread * mix(0.8, smoothstep(0.0, 0.12, abs(chevron - 0.5) - 0.06), fine);
   }
   if (uTread == 3) {
     // Between the knobs: a fine texture on the casing
-    return onTread * (0.6 + 0.4 * fract(sin(dot(floor(p / 0.0015), vec2(12.9898, 78.233))) * 43758.5453));
+    return onTread * mix(0.8, 0.6 + 0.4 * fract(sin(dot(floor(p / 0.0015), vec2(12.9898, 78.233))) * 43758.5453), fine);
   }
   return 1.0;
 }`,
@@ -607,29 +676,113 @@ diffuseColor.rgb *= 0.78 + 0.22 * bikeTread;`,
         '#include <color_fragment>',
         `#include <color_fragment>
 {
-  float turn = fract(vBikeUv.x / 0.03 + vBikeUv.y);
-  float seam = smoothstep(0.0, 0.08, turn) * smoothstep(1.0, 0.85, turn);
-  diffuseColor.rgb *= 0.72 + 0.28 * seam;
+  float turn = fract(vBikeUv.x / 0.024 + vBikeUv.y);
+  float seam = smoothstep(0.0, 0.1, turn);
+  diffuseColor.rgb *= 0.5 + 0.5 * seam;
   // A fine perforation
   vec2 holes = fract(vec2(vBikeUv.x / 0.004, vBikeUv.y * 30.0)) - 0.5;
   float fade = clamp(1.5 - fwidth(vBikeUv.x / 0.004) * 2.0, 0.0, 1.0);
   diffuseColor.rgb *= 1.0 - 0.1 * fade * (1.0 - smoothstep(0.12, 0.2, length(holes)));
 }`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  // Each turn lies over the one before: a ramp up to its edge, a step down
+  float turn = fract(vBikeUv.x / 0.024 + vBikeUv.y);
+  float ramp = 0.22 * smoothstep(0.55, 1.0, turn) - 0.7 * (1.0 - smoothstep(0.0, 0.1, turn));
+  vec3 dpdx = dFdx(-vViewPosition);
+  vec3 dpdy = dFdy(-vViewPosition);
+  float dudx = dFdx(vBikeUv.x);
+  float dudy = dFdy(vBikeUv.x);
+  vec3 along = dpdx * dudx + dpdy * dudy;
+  normal = normalize(normal + ramp * along / max(length(along), 1e-6));
+}`,
       );
   };
   tape.customProgramCacheKey = () => 'bike-tape';
+  const paint = physical({
+    roughness: lerp(0.62, 0.22, gloss),
+    metalness: 0.05,
+    clearcoat: gloss,
+    clearcoatRoughness: 0.06,
+  });
+  // The name along the down tube, read from either side, in what reads on
+  // the paint
+  const lay = layout(spec);
+  const tubeEnd = lay.headBottom.clone().addScaledVector(lay.steer, -0.035);
+  paint.onBeforeCompile = (shader) => {
+    shader.uniforms.uMark = { value: wordmark() };
+    shader.uniforms.uHead = {
+      value: new THREE.Vector4(
+        lay.headTop.x,
+        lay.headTop.y,
+        lay.steer.x,
+        lay.steer.y,
+      ),
+    };
+    shader.uniforms.uEcho = { value: ECHO };
+    shader.uniforms.uTube = {
+      value: new THREE.Vector4(lay.bb.x, lay.bb.y, tubeEnd.x, tubeEnd.y),
+    };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vFrame;\nvarying float vFlank;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvFrame = position;\nvFlank = normal.z;',
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform sampler2D uMark;
+uniform vec4 uTube;
+uniform vec4 uHead;
+uniform vec3 uEcho[4];
+varying vec3 vFrame;
+varying float vFlank;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  vec2 tube = uTube.zw - uTube.xy;
+  float size = length(tube);
+  vec2 along = tube / size;
+  vec2 from = vFrame.xy - uTube.xy;
+  float s = (dot(from, along) - size * 0.42) / 0.23;
+  float up = dot(from, vec2(-along.y, along.x)) / 0.0395;
+  vec2 at = vec2(vFrame.z > 0.0 ? s : -s, up) + 0.5;
+  float name = texture2D(uMark, at).r;
+  float on = step(abs(s), 0.5) * step(abs(up), 0.5) * smoothstep(0.35, 0.5, abs(vFlank));
+  float light = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+  diffuseColor.rgb = mix(diffuseColor.rgb, light > 0.32 ? vec3(0.012, 0.018, 0.05) : vec3(0.92), name * on);
+  // The badge: the four echo stripes, small, at the front of the head tube
+  vec2 head = vFrame.xy - uHead.xy;
+  float down = (dot(head, uHead.zw) - 0.026) / 0.0062;
+  float ahead = dot(head, vec2(-uHead.w, uHead.z));
+  if (down > 0.0 && down < 4.0 && ahead > 0.0) {
+    float bar = floor(down);
+    float half_ = 0.0105 - bar * 0.0018;
+    float soft = max(fwidth(vFrame.z), 1e-5);
+    float badge = smoothstep(half_ + soft, half_ - soft, abs(vFrame.z)) * step(fract(down), 0.72);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uEcho[int(bar)], badge);
+  }
+}`,
+      );
+  };
+  paint.customProgramCacheKey = () => 'bike-paint';
   return {
-    paint: physical({
-      roughness: lerp(0.62, 0.22, gloss),
-      metalness: 0.05,
-      clearcoat: gloss,
-      clearcoatRoughness: 0.06,
-    }),
+    paint,
     carbon,
     alloy: classic
-      ? physical({ color: srgb(0xc9ccd2), metalness: 1, roughness: 0.24 })
-      : physical({ color: srgb(0x2a2c31), metalness: 0.55, roughness: 0.38 }),
-    black: physical({ color: srgb(0x1c1d21), roughness: 0.55 }),
+      ? physical({ metalness: 1, roughness: 0.24 })
+      : physical({ metalness: 0.6, roughness: 0.3 }),
+    black: physical({ roughness: 0.52 }),
     steel: physical({ metalness: 1, roughness: 0.3 }),
     rubber,
     tape,
@@ -652,6 +805,9 @@ function rimProfile(
 ): [number, number][] {
   const top = BEAD_SEAT + 0.0035;
   const bed = BEAD_SEAT - depth;
+  // From the road, only what shows of it: neither its bed, under the tyre,
+  // nor the crease along its inner edge
+  const whole = builtWithin() < 0.001;
   const side = box
     ? [
         [BEAD_SEAT - 0.002, half],
@@ -669,14 +825,24 @@ function rimProfile(
     .reverse()
     .map(([r, z]) => [r, -z] as [number, number]);
   return [
-    [top, half - 0.0008],
+    // (The lips lean in under the tyre, so none shows through its bead)
+    [top, half - 0.0025],
     ...(side as [number, number][]),
-    [bed - 0.0012, 0],
+    ...(whole ? [[bed - 0.0012, 0] as [number, number]] : []),
     ...right,
-    [top, -half + 0.0008],
-    [BEAD_SEAT + 0.001, 0],
+    [top, -half + 0.0025],
+    ...(whole ? [[BEAD_SEAT + 0.001, 0] as [number, number]] : []),
   ];
 }
+
+/** How deep each wheel's rim is, m */
+const RIM_DEPTH: Record<BikeSpec['wheels'], number> = {
+  shallow: 0.025,
+  mid: 0.045,
+  deep: 0.06,
+  disc: 0.06,
+  spoked: 0.02,
+};
 
 interface WheelOptions {
   front: boolean;
@@ -687,15 +853,9 @@ interface WheelOptions {
 
 /** A wheel at the origin, its axle along z: rim, tyre, spokes, hub, rotor */
 function wheel({ front, spec, lay, disc }: WheelOptions) {
-  const parts = new Parts();
+  const parts = new Parts(tonesOf(spec));
   const style = spec.wheels === 'disc' && front ? 'deep' : spec.wheels;
-  const depth = {
-    shallow: 0.025,
-    mid: 0.045,
-    deep: 0.06,
-    disc: 0.06,
-    spoked: 0.02,
-  }[style];
+  const depth = RIM_DEPTH[style];
   const half = lay.rimHalf;
   const rim = srgb(spec.rimColour);
   const accent = srgb(spec.accent);
@@ -705,7 +865,7 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
   const rimColour = (v: number) => {
     // The braking surface, ground lighter; an accent line on deep rims
     if (brakeTrack && (within(v, 0.01, 0.11) || within(v, 0.89, 0.99)))
-      return rim.clone().lerp(WHITE, 0.22);
+      return rim.clone().lerp(WHITE, 0.045);
     if (depth >= 0.045 && (within(v, 0.254, 0.266) || within(v, 0.734, 0.746)))
       return accent;
     return rim;
@@ -724,7 +884,7 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
     parts.add(
       'carbon',
       revolve([...lens, ...back], {
-        segments: 128,
+        segments: 160,
         closed: true,
         colour: (v) =>
           within(v, 0.24, 0.26) || within(v, 0.74, 0.76) ? accent : rim,
@@ -735,7 +895,7 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
     parts.add(
       rimMaterial,
       revolve(rimProfile(depth, half, style === 'spoked'), {
-        segments: 128,
+        segments: 160,
         closed: true,
         colour: rimColour,
         // Only where the paint does change: each break doubles a ring
@@ -746,13 +906,15 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
       }),
     );
   // The tyre
+  // (Cut in as many segments as the rim: where they meet is a true circle)
   const { profile } = tyreProfile(half, lay.tyreWidth);
   const tan = srgb(0xc29a62);
   const rubber = srgb(0x1f1f23);
   parts.add(
     'rubber',
     revolve(profile, {
-      segments: 200,
+      segments: 160,
+      breaks: spec.tanWall ? [0.26, 0.74] : [],
       colour: (v) => (spec.tanWall && Math.abs(v - 0.5) > 0.24 ? tan : rubber),
     }),
   );
@@ -925,9 +1087,9 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
       spokes.push(spoke);
     }
     parts.add(
-      style === 'spoked' ? 'alloy' : 'steel',
+      style === 'spoked' ? 'steel' : 'black',
       mergeGeometries(spokes.map((g) => prepare(g)))!,
-      style === 'spoked' ? undefined : srgb(0x2a2b30),
+      style === 'spoked' ? srgb(0xc9ccd2) : undefined,
     );
   }
   // The valve
@@ -1013,11 +1175,31 @@ function wheel({ front, spec, lay, disc }: WheelOptions) {
             ),
             v3(Math.cos(a + 0.28) * r1, Math.sin(a + 0.28) * r1, ROTOR_Z),
           ],
-          (t) => rounded(0.0018, lerp(0.009, 0.006, t), 0.0008, 2),
+          (t) => rounded(0.0018, lerp(0.009, 0.007, t), 0.0008, 2),
           { caps: true, lateral: v3(0, 0, 1) },
         ),
         srgb(0x55585e),
       );
+      // Riveted to the braking ring
+      if (tol < 0.001)
+        parts.add(
+          'steel',
+          rod(
+            v3(
+              Math.cos(a + 0.28) * r1,
+              Math.sin(a + 0.28) * r1,
+              ROTOR_Z - 0.002,
+            ),
+            v3(
+              Math.cos(a + 0.28) * r1,
+              Math.sin(a + 0.28) * r1,
+              ROTOR_Z + 0.002,
+            ),
+            0.0046,
+            14,
+          ),
+          srgb(0x55585e),
+        );
     }
   }
   if (!front) {
@@ -1135,8 +1317,8 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   const lay = layout(spec);
   const mats = materials(spec);
   const hardware = hardwareMaterial();
-  const frame = new Parts();
-  const crank = new Parts();
+  const frame = new Parts(tonesOf(spec));
+  const crank = new Parts(tonesOf(spec));
   const { frame: style } = spec;
   const aero = style === 'aero';
   const classic = style === 'classic';
@@ -1165,11 +1347,13 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       fillet?: number;
       lateral?: THREE.Vector3;
       body?: Moulded;
+      /** Between its stations, m: finer round a tight bend */
+      step?: number;
     } = {},
   ) => {
     const path = [from, ...(options.through ?? []), to];
     (options.body ?? frameBody).add(
-      solid(path, section, { lateral: options.lateral }),
+      solid(path, section, { lateral: options.lateral, step: options.step }),
       () => paint,
       options.fillet ?? moulded,
     );
@@ -1206,11 +1390,57 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       );
     }
   };
+  // The moulded and forged pieces, kept on the device once made (see
+  // model-cache.ts), by what shapes them: each is one colour all over, so
+  // the same frame in another paint is a copy repainted, not a second of
+  // moulding again
+  const mouldKey = JSON.stringify([
+    spec.frame,
+    spec.size,
+    spec.tyreWidth,
+    detail,
+  ]);
+  const moulding = (
+    piece: string,
+    body: Moulded,
+    cell: number,
+    colour: THREE.Color,
+    part: Budgeted = 'forged',
+  ) => {
+    // A step towards the blueprint: the page never asks for it
+    const g = modelCache
+      .geometry(
+        `${piece}|${mouldKey}`,
+        () => reduce(body.mesh(cell), budgetOf(part, detail)),
+        true,
+      )
+      .clone();
+    const colours = g.getAttribute('color');
+    for (let v = 0; v < colours.count; v += 1)
+      colours.setXYZ(v, colour.r, colour.g, colour.b);
+    return g;
+  };
+  /** A solid added to a forged piece, blended in over `fillet` m */
+  const forge = (
+    body: Moulded,
+    path: THREE.Vector3[],
+    section: (t: number) => Section,
+    fillet = 0.006,
+    lateral?: THREE.Vector3,
+    round?: number,
+  ) =>
+    body.add(
+      solid(path, section, { lateral, step: 0.008, round }),
+      () => WHITE,
+      fillet,
+    );
+  const DARK = srgb(0x3b3e45);
+  const BLACK = srgb(0x1b1c20);
   const lerpV = (a: THREE.Vector3, b: THREE.Vector3, t: number) =>
     a.clone().lerp(b, t);
   /**
-   * The rubber grommet where a cable or a hose goes into the frame: a
-   * collar round it at the tube's surface, so it is seen to go in
+   * The rubber boot where a cable or a hose goes into the frame: moulded
+   * round it, spreading onto the tube, so it is seen to go in
    */
   const port = (outside: THREE.Vector3, inside: THREE.Vector3) => {
     const at = lerpV(outside, inside, 0.55);
@@ -1219,13 +1449,14 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       'black',
       revolve(
         [
-          [0.0, -0.002],
-          [0.0042, -0.002],
-          [0.0048, 0.0],
-          [0.0042, 0.002],
-          [0.0, 0.002],
+          [0.0, -0.007],
+          [0.0031, -0.007],
+          [0.0037, -0.002],
+          [0.0052, 0.002],
+          [0.0054, 0.006],
+          [0.0, 0.006],
         ],
-        { segments: 12 },
+        { segments: 16 },
       )
         .applyQuaternion(
           new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), dir),
@@ -1239,43 +1470,28 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   // Head tube: tapered, a teardrop on the aero frame; an accent band. On
   // the carbon frames it flares at its foot into the bearing's cover over
   // the fork's crown
-  tube(
-    headTop.clone().addScaledVector(steer, -0.012),
-    classic
-      ? headBottom.clone().addScaledVector(steer, 0.012)
-      : headBottom.clone().addScaledVector(steer, 0.014),
-    (t) =>
-      aero
-        ? kamm(lerp(0.048, 0.056, t), lerp(0.075, 0.076, t), 1)
-        : classic
-          ? circle(0.0165, 24)
-          : circle(lerp(0.024, 0.03, t) + 0.003 * smooth(0.8, 1, t), 24),
-    { bands: [[0.2, 0.32, accent]] },
-  );
-  // The lower headset's cover, between the head tube's foot and the fork's
-  // crown: the gap the fork turns in, closed by a dark seal
-  {
-    const foot = classic
-      ? headBottom.clone().addScaledVector(steer, 0.012)
-      : headBottom.clone().addScaledVector(steer, 0.014);
-    const end = aero
-      ? kamm(0.056, 0.076, 1)
+  const headSection = (t: number) =>
+    aero
+      ? kamm(lerp(0.048, 0.056, t), lerp(0.075, 0.076, t), 1)
       : classic
         ? circle(0.0165, 24)
-        : circle(0.033, 24);
-    frame.add(
-      'black',
-      sweep(
-        [
-          foot.clone().addScaledVector(steer, -0.003),
-          foot.clone().addScaledVector(steer, 0.004),
-        ],
-        () => fittedEllipse(end, 0.0012),
-        { caps: true, dome: 0.2 },
-      ),
-      srgb(0x1b1c20),
-    );
-  }
+        : circle(lerp(0.024, 0.03, t) + 0.003 * smooth(0.8, 1, t), 24);
+  tube(headTop.clone().addScaledVector(steer, -0.012), headBottom, headSection);
+  // The gap the fork turns in, closed by the lower bearing's seal: a dark
+  // collar whose crisp edges are the frame's and the fork's
+  const crownTop = headBottom.clone().addScaledVector(steer, 0.0035);
+  frame.add(
+    'black',
+    sweep(
+      [
+        headBottom.clone().addScaledVector(steer, -0.0025),
+        headBottom.clone().addScaledVector(steer, 0.0042),
+      ],
+      () => fittedEllipse(headSection(1), 0.0006 + builtWithin()),
+      { caps: true, dome: 0.1 },
+    ),
+    srgb(0x101114),
+  );
   // Down tube: wide, the echo stripes near the bottom bracket
   const downTop = headBottom.clone().addScaledVector(steer, -0.035);
   const stripes = [0.1, 0.13, 0.135, 0.165, 0.17, 0.2, 0.205, 0.235];
@@ -1317,7 +1533,7 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   );
   // Top tube
   const topEnd = headTop.clone().addScaledVector(steer, 0.03);
-  tube(seatTop.clone().addScaledVector(lay.seatDir, 0.012), topEnd, (t) =>
+  tube(seatTop.clone().addScaledVector(lay.seatDir, -0.022), topEnd, (t) =>
     aero
       ? ellipse(lerp(0.036, 0.042, t), 0.03, 24)
       : classic
@@ -1354,7 +1570,13 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     // The dropout: a boss round the axle the stays grow out of
     const dropoutZ = side * (lay.rearSpacing - 0.0035);
     const dropout = v3(rearAxle.x, rearAxle.y, dropoutZ);
-    const chainFrom = v3(bb.x - 0.01, bb.y + 0.004, side * 0.03);
+    const chainFrom = v3(bb.x - 0.01, bb.y + 0.004, side * 0.027);
+    // Drawn in and flattened between the tyre and the chainrings
+    const waist = v3(
+      lerp(bb.x, rearAxle.x, 0.18),
+      lerp(bb.y, rearAxle.y, 0.18) + 0.001,
+      side * Math.max(0.0295, lay.tyreWidth / 2 + 0.009),
+    );
     const chainMid = v3(
       lerp(bb.x, rearAxle.x, 0.45),
       lerp(bb.y, rearAxle.y, 0.45) - (style === 'endurance' ? 0.006 : 0),
@@ -1363,8 +1585,13 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     tube(
       chainFrom,
       dropout.clone().add(v3(0.004, 0.002)),
-      (t) => ellipse(lerp(0.022, 0.011, t), lerp(0.03, 0.015, t), 18),
-      { through: [chainMid], fillet: moulded * 0.8 },
+      (t) =>
+        ellipse(
+          lerp(0.0115, lerp(0.022, 0.011, t), smooth(0.24, 0.45, t)),
+          lerp(0.03, 0.015, t),
+          18,
+        ),
+      { through: [waist, chainMid], fillet: moulded * 0.8 },
     );
     const seatFrom = v3(stayTop.x - 0.006, stayTop.y, side * 0.012);
     const seatMid = v3(
@@ -1415,73 +1642,95 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       );
     lug(headTop.clone().addScaledVector(steer, 0.02), steer, 0.0175);
     lug(headBottom.clone().addScaledVector(steer, -0.02), steer, 0.0175);
+    // The headset's lower cup, between the lug and the fork's crown
+    frame.add(
+      'steel',
+      revolve(
+        eased(
+          [
+            [0.015, -0.0025],
+            [0.0196, -0.0025],
+            [0.0204, 0.002],
+            [0.0196, 0.0065],
+            [0.015, 0.0065],
+          ],
+          0.0008,
+        ),
+        { segments: 40, closed: true },
+      )
+        .applyQuaternion(
+          new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), steer),
+        )
+        .translate(headBottom.x, headBottom.y, 0),
+      srgb(0xc9ccd2),
+    );
     lug(
-      seatTop.clone().addScaledVector(lay.seatDir, -0.01),
+      seatTop.clone().addScaledVector(lay.seatDir, -0.022),
       lay.seatDir,
       0.0155,
     );
   }
-  // Fork: a crown under the head tube, two blades raked to the axle, all
-  // one moulded piece
-  const crownCentre = headBottom.clone().addScaledVector(steer, 0.018);
+  // Fork: one piece, up a blade, over the tyre under the head tube, down the
+  // other, as it is laid up in its mould; the bearing's race on its crown
+  const crownCentre = headBottom.clone().addScaledVector(steer, 0.02);
   const legs = lay.tyreWidth / 2 + 0.014;
   {
     const lean = v3(Math.sin(deg(73)), Math.cos(deg(73)));
-    const at = (z: number) => {
-      const f = Math.abs(z) / (legs + 0.004);
-      // Higher in the middle, down onto the blades at the ends
-      return crownCentre
-        .clone()
-        .addScaledVector(steer, 0.012 * f * f)
-        .setZ(z);
+    const shoulder = crownCentre.clone().addScaledVector(steer, 0.026);
+    const half = (side: 1 | -1) => {
+      const end = v3(frontAxle.x, frontAxle.y + 0.004, side * 0.05);
+      const top = shoulder.clone().setZ(side * (legs + 0.001));
+      return [
+        end,
+        lerpV(end, top, 0.5).addScaledVector(lean, classic ? 0.012 : 0.004),
+        lerpV(end, top, 0.85).addScaledVector(lean, classic ? 0.004 : 0.001),
+        top,
+        crownCentre
+          .clone()
+          .addScaledVector(steer, 0.006)
+          .setZ(side * legs * 0.72),
+      ];
+    };
+    // Deep fore and aft, thin across; fuller over the crown
+    const deep = aero
+      ? [0.026, 0.054, 0.066]
+      : classic
+        ? [0.014, 0.028, 0.032]
+        : [0.02, 0.04, 0.054];
+    const thick = aero
+      ? [0.015, 0.022, 0.032]
+      : classic
+        ? [0.012, 0.018, 0.026]
+        : [0.014, 0.021, 0.029];
+    const over = ([tip, blade, crown]: number[], t: number) => {
+      const f = 1 - Math.abs(2 * t - 1);
+      return f < 0.8
+        ? lerp(tip, blade, f / 0.8)
+        : lerp(blade, crown, smooth(0.8, 1, f));
     };
     tube(
-      at(-legs),
-      at(legs),
-      // A fat rounded section, deep fore and aft, fuller at the middle
-      // where it meets the head tube's bottom bearing
-      (t) => {
-        const centre = Math.sin(Math.PI * t);
-        const depth =
-          (aero ? 0.07 : classic ? 0.032 : 0.052) * (0.7 + 0.3 * centre);
-        const height = (aero ? 0.036 : 0.03) * (0.85 + 0.35 * centre);
-        return ellipse(height, depth, 24);
-      },
+      half(1)[0],
+      half(-1)[0],
+      (t) => ellipse(over(deep, t), over(thick, t), 24),
       {
-        through: Array.from({ length: 7 }, (_, i) =>
-          at(lerp(-legs, legs, (i + 1) / 8)),
-        ),
+        through: [...half(1).slice(1), ...half(-1).slice(1).reverse()],
         lateral: lean,
+        bands: [
+          [0.03, 0.075, accent],
+          [0.925, 0.97, accent],
+        ],
         body: forkBody,
+        step: 0.005,
       },
-    );
-  }
-  for (const side of [1, -1]) {
-    const top = crownCentre
-      .clone()
-      .addScaledVector(steer, 0.006)
-      .setZ(side * legs);
-    const end = v3(frontAxle.x, frontAxle.y + 0.004, side * 0.05);
-    const mid = lerpV(top, end, 0.5).addScaledVector(
-      v3(Math.sin(deg(73)), Math.cos(deg(73))),
-      classic ? 0.012 : 0.004,
     );
     tube(
-      top,
-      end,
-      (t) =>
-        aero
-          ? kamm(lerp(0.026, 0.016, t), lerp(0.05, 0.026, t), 1)
-          : classic
-            ? ellipse(lerp(0.02, 0.012, t), lerp(0.028, 0.014, t), 16)
-            : kamm(lerp(0.024, 0.015, t), lerp(0.036, 0.02, t), 1),
-      {
-        through: [mid],
-        bands: [[0.84, 0.94, accent]],
-        body: forkBody,
-        fillet: moulded * 1.2,
-      },
+      crownTop,
+      crownCentre,
+      () => circle(classic ? 0.0165 : aero ? 0.028 : 0.0325, 28),
+      { body: forkBody, fillet: 0.02 },
     );
+  }
+  for (const side of [1, -1])
     // The fork's end: a boss round the axle the blade grows out of
     forkBody.add(
       discSolid(
@@ -1493,124 +1742,207 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       () => paint,
       0.006,
     );
-  }
 
   // ---- Cockpit: spacers, stem, bar, tape, hoods
   const stemFrom = headTop.clone().addScaledVector(steer, -0.035);
   const cockpit: Material = aero ? 'carbon' : 'alloy';
-  const cockpitColour = aero ? srgb(0x1b1c20) : undefined;
-  frame.add(
-    cockpit,
-    rod(
-      headTop.clone().addScaledVector(steer, 0.004),
-      stemFrom.clone().addScaledVector(steer, -0.012),
-      0.0165,
-      24,
-    ),
-    cockpitColour,
-  );
+  const cockpitColour = aero ? BLACK : classic ? srgb(0xc9ccd2) : DARK;
+  const c0 = lay.barClamp;
+  const up = steer.clone().negate();
+  const along = (d: number) => headTop.clone().addScaledVector(up, d);
+  const barBody = new Moulded();
   if (classic) {
-    // A quill stem: up out of the head tube, then forward
-    const rise = headTop.clone().addScaledVector(steer, -0.075);
-    frame.add('alloy', rod(headTop, rise, 0.011, 18));
+    // A quill stem, forged in one: up out of the head tube, then forward to
+    // the bar's clamp
+    const rise = along(0.075);
+    forge(barBody, [along(-0.004), rise], () => circle(0.0112, 20));
+    forge(
+      barBody,
+      [rise, c0],
+      (t) => ellipse(0.023, lerp(0.026, 0.024, t), 20),
+      0.008,
+    );
+    forge(
+      barBody,
+      [c0.clone().setZ(-0.022), c0.clone().setZ(0.022)],
+      () => circle(0.0178, 24),
+      0.006,
+      v3(1, 0, 0),
+    );
+    // The headset's cups and lock nut
     frame.add(
-      'alloy',
-      sweep(
-        [rise, rise.clone().add(v3(0.02, 0.008)), lay.barClamp],
-        () => circle(0.0115, 18),
-        { caps: true },
-      ),
+      'steel',
+      revolve(
+        eased(
+          [
+            [0.0112, 0.009],
+            [0.019, 0.009],
+            [0.0195, 0.014],
+            [0.0165, 0.0155],
+            [0.0165, 0.0205],
+            [0.0112, 0.0215],
+          ],
+          0.0008,
+        ),
+        { segments: 32 },
+      )
+        .applyQuaternion(
+          new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), up),
+        )
+        .translate(headTop.x, headTop.y, 0),
+      srgb(0xc9ccd2),
     );
   } else {
-    // The stem; on the aero cockpit it runs into the bar's wing, one piece
-    const stemTo = aero
-      ? lay.barClamp.clone().add(v3(-0.012, 0.002))
-      : lay.barClamp.clone();
-    frame.add(
-      cockpit,
-      sweep(
-        [stemFrom.clone().addScaledVector(steer, -0.004), stemTo],
-        (t) =>
-          aero
-            ? kamm(0.034, lerp(0.05, 0.034, t), 1)
-            : rounded(0.034, lerp(0.04, 0.034, t), 0.009),
-        { caps: true },
-      ),
-      cockpitColour,
+    // The stem, forged with its clamp round the steerer; on the aero bike
+    // the bar's wing grows out of it, one carbon piece
+    forge(barBody, [along(0.0205), along(0.0525)], () =>
+      aero ? ellipse(0.038, 0.05, 28) : circle(0.0205, 28),
     );
-    if (!aero) {
-      // The faceplate round the bar, four bolts
-      const c = lay.barClamp;
-      frame.add(
-        'alloy',
-        box(0.012, 0.04, 0.046, 0.005).translate(c.x + 0.014, c.y, 0),
+    forge(
+      barBody,
+      [stemFrom.clone().addScaledVector(up, 0.002), c0],
+      (t) =>
+        aero
+          ? ellipse(lerp(0.036, 0.046, t), lerp(0.034, 0.024, t), 24)
+          : ellipse(lerp(0.036, 0.034, t), lerp(0.036, 0.033, t), 24),
+      aero ? 0.014 : 0.008,
+    );
+    if (aero) {
+      const [left, right] = [barPath(lay, 1), barPath(lay, -1)];
+      forge(
+        barBody,
+        [left[3], left[2], left[1], left[0], right[1], right[2], right[3]],
+        (t) => {
+          // (Round, and as thin as the bar, before the tape begins)
+          const out = Math.abs(2 * t - 1);
+          return ellipse(
+            lerp(0.021, 0.0236, smooth(0.5, 0.76, out)),
+            lerp(0.052, 0.0236, smooth(0.4, 0.76, out)),
+            28,
+          );
+        },
+        0.022,
+        v3(0, 1, 0),
       );
-      for (const dy of [-0.012, 0.012])
-        for (const dz of [-0.014, 0.014])
+    } else {
+      // The clamp round the bar, its faceplate's parting line, four bolts
+      forge(
+        barBody,
+        [c0.clone().setZ(-0.0225), c0.clone().setZ(0.0225)],
+        () => circle(0.0205, 28),
+        0.006,
+        v3(1, 0, 0),
+      );
+      frame.add(
+        'black',
+        box(0.0011, 0.0396, 0.0444, 0.0004).translate(c0.x + 0.006, c0.y, 0),
+        srgb(0x101114),
+      );
+      for (const dy of [-0.0135, 0.0135])
+        for (const dz of [-0.015, 0.015])
           frame.add(
             'steel',
             rod(
-              v3(c.x + 0.02, c.y + dy, dz),
-              v3(c.x + 0.0225, c.y + dy, dz),
-              0.0028,
-              6,
+              v3(c0.x + 0.012, c0.y + dy, dz),
+              v3(c0.x + 0.0162, c0.y + dy, dz),
+              0.0027,
+              10,
             ),
-            srgb(0x9a9da3),
+            BOLT,
           );
+      // The two pinch bolts at the back of the steerer's clamp
+      for (const d of [0.029, 0.044]) {
+        const at = along(d).add(v3(-0.0185, 0));
+        frame.add(
+          'steel',
+          rod(at.clone().setZ(-0.0095), at.clone().setZ(0.0095), 0.003, 10),
+          BOLT,
+        );
+      }
     }
-  }
-  if (!classic) {
-    // The headset: a cover cone from the head tube onto the stem's clamp,
-    // the clamp, and the top cap over the steerer. Swept upwards, an
-    // airfoil's nose is on the section's negative side to face forward
-    const up = steer.clone().negate();
-    const along = (d: number) => headTop.clone().addScaledVector(up, d);
+    // The headset's cover, from the head tube's top onto the stem
     frame.add(
       aero ? 'paint' : 'black',
       sweep(
-        [along(0.011), along(0.02)],
+        [along(0.0115), along(0.0205)],
         (t) =>
           aero
-            ? kamm(lerp(0.047, 0.037, t), lerp(0.072, 0.047, t), -1)
-            : circle(lerp(0.0255, 0.0208, t), 24),
-        { caps: true, colour: aero ? () => paint : undefined },
+            ? ellipse(lerp(0.047, 0.0385, t), lerp(0.0735, 0.0515, t), 32)
+            : circle(lerp(0.0238, 0.0212, t), 32),
+        { caps: true, dome: 0.05, colour: aero ? () => paint : undefined },
       ),
-      aero ? undefined : srgb(0x1b1c20),
+      aero ? undefined : BLACK,
     );
-    // The stem's clamp round the steerer, as tall as the stem is deep
+    // The top cap, its bolt sunk in the middle
+    const cap = (g: THREE.BufferGeometry) =>
+      g
+        .applyQuaternion(
+          new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), up),
+        )
+        .translate(along(0.0525).x, along(0.0525).y, 0);
     frame.add(
-      cockpit,
-      sweep(
-        [along(0.0195), along(0.0525)],
-        () => (aero ? kamm(0.037, 0.047, -1) : circle(0.0205, 28)),
-        { caps: true, lateral: v3(0, 0, 1) },
+      'black',
+      cap(
+        revolve(
+          eased(
+            [
+              [0.0, -0.002],
+              [0.0165, -0.002],
+              [0.0165, 0.0026],
+              [0.0135, 0.0036],
+              [0.0055, 0.0036],
+              [0.005, 0.0012],
+              [0.0, 0.0012],
+            ],
+            0.0007,
+          ),
+          { segments: 32 },
+        ),
       ),
-      cockpitColour,
+      BLACK,
     );
-    if (!aero)
-      // Its two pinch bolts at the back
-      for (const d of [0.028, 0.044]) {
-        const at = along(d).add(v3(-0.02, 0));
-        frame.add(
-          'steel',
-          rod(at.clone().setZ(-0.008), at.clone().setZ(0.008), 0.0028, 6),
-          srgb(0x9a9da3),
+    frame.add(
+      'steel',
+      cap(rod(v3(0, 0, 0.0008), v3(0, 0, 0.0026), 0.0036, 10)),
+      BOLT,
+    );
+  }
+  frame.add(cockpit, moulding('cockpit', barBody, 0.0026, cockpitColour));
+
+  // The hoods: each lever's body clamped over the bar where it turns down,
+  // long and a little waisted, blending up into the pommel at its front and
+  // down over the blade's pivot. Moulded once, mirrored for the right
+  const hoodBody = new Moulded();
+  {
+    const at = (x: number, y: number) =>
+      v3(c0.x + x, c0.y + y, lay.barWidth / 2);
+    forge(
+      hoodBody,
+      [at(0.048, -0.006), at(0.075, 0), at(0.1, 0.0065), at(0.127, 0.0115)],
+      (t) => {
+        const waist = 1 - 0.1 * Math.sin(Math.PI * Math.min(1, t * 1.5));
+        return ellipse(
+          lerp(0.0318, 0.0285, t) * waist,
+          lerp(0.0325, 0.036, smooth(0.15, 0.8, t)) * waist,
+          24,
         );
-      }
-    const cap = revolve(
-      [
-        [0.0, 0.0],
-        [0.0172, 0.0],
-        [0.0172, 0.003],
-        [0.012, 0.0055],
-        [0.0, 0.0055],
-      ],
-      { segments: 24 },
-    ).applyQuaternion(
-      new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), up),
+      },
+      0.006,
+      undefined,
+      0.012,
     );
-    const capAt = along(0.0525);
-    frame.add('black', cap.translate(capAt.x, capAt.y, 0));
+    forge(
+      hoodBody,
+      [at(0.103, 0.004), at(0.116, 0.021), at(0.123, 0.036)],
+      (t) => ellipse(lerp(0.027, 0.0205, t), lerp(0.031, 0.021, t), 24),
+      0.02,
+      undefined,
+      0.009,
+    );
+    const rubber = srgb(0x1d1e22);
+    const left = moulding('hood', hoodBody, 0.002, rubber, 'hood');
+    frame.add('black', mirrorZ(left));
+    frame.add('black', left);
   }
   const hoods: THREE.Vector3[] = [];
   const drops: THREE.Vector3[] = [];
@@ -1621,15 +1953,12 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   };
   for (const side of [1, -1] as const) {
     const path = barPath(lay, side);
-    // The bar itself; flat, winged tops on the aero cockpit
+    // The bar as far as its tape; on the aero bike it is the cockpit's wing
     frame.add(
       cockpit,
       sweep(
-        path,
-        (t) =>
-          aero && t < 0.3
-            ? kamm(0.024, lerp(0.05, 0.026, smooth(0.15, 0.3, t)), 1)
-            : circle(t < 0.08 ? 0.0159 : 0.0119, 18),
+        [...path.slice(aero ? 2 : 0, 3), lerpV(path[2], path[3], 0.12)],
+        (t) => circle(!aero && t < 0.25 ? 0.0159 : 0.0119, 20),
         { caps: true },
       ),
       cockpitColour,
@@ -1649,8 +1978,11 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
         (t) =>
           circle(
             t < band
-              ? lerp(0.0126, 0.0133, smooth(0, band * 0.4, t))
-              : lerp(0.0136, 0.0145, smooth(band, band * 2.2, t)),
+              ? // (From the road the bar's few sides need more over them)
+                lerp(0.0131, 0.0136, smooth(0, band * 0.4, t)) +
+                  (builtWithin() >= 0.001 ? 0.0024 : 0)
+              : lerp(0.0139, 0.0147, smooth(band, band * 2.2, t)) +
+                  (builtWithin() >= 0.001 ? 0.0012 : 0),
             20,
           ),
         {
@@ -1675,55 +2007,68 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       ),
       accent,
     );
-    // The hood: the lever's body clamped over the bar where it turns down,
-    // long and a little waisted, rising to the horn at its front; the
-    // blade hanging from under the horn, following the drop down
     const c = lay.barClamp;
     const w = lay.barWidth / 2;
     const at = (x: number, y: number, dz = 0) =>
       v3(c.x + x, c.y + y, side * (w + dz));
-    const hoodColour = srgb(0x1a1b1f);
-    frame.add(
-      'black',
-      sweep(
-        [at(0.05, -0.005), at(0.075, -0.001), at(0.1, 0.006), at(0.118, 0.013)],
-        (t) => {
-          // Wrapping the bar at its back, a waist for the hand, fuller at
-          // the front where the lever's mechanism is
-          const waist = 1 - 0.12 * Math.sin(Math.PI * Math.min(1, t * 1.6));
-          const height = lerp(0.032, 0.038, smooth(0.5, 1, t)) * waist;
-          const width = lerp(0.03, 0.026, t) * waist;
-          return rounded(width, height, Math.min(width, height) * 0.42, 5);
-        },
-        { caps: true, dome: 0.8 },
-      ),
-      hoodColour,
-    );
-    // The horn: up and a little forward off the front, rounded off
-    frame.add(
-      'black',
-      sweep(
-        [at(0.112, 0.016), at(0.124, 0.03), at(0.128, 0.039)],
-        (t) => rounded(lerp(0.022, 0.014, t), lerp(0.026, 0.012, t), 0.005, 4),
-        { caps: true, dome: 1 },
-      ),
-      hoodColour,
-    );
-    // The blade, from inside the body's front down along the drop
+    // The brake lever's blade, from its pivot down along the drop: narrow at
+    // the top, broad and flat where the fingers pull
+    const blade = [
+      at(0.118, -0.008),
+      at(0.1285, -0.034),
+      at(0.1265, -0.066, lay.flare * 0.3),
+      at(0.112, -0.102, lay.flare * 0.6),
+    ];
     frame.add(
       'alloy',
       sweep(
-        [
-          at(0.112, -0.002),
-          at(0.122, -0.03),
-          at(0.117, -0.065, lay.flare * 0.3),
-          at(0.1, -0.1, lay.flare * 0.6),
-        ],
-        (t) => rounded(lerp(0.012, 0.009, t), lerp(0.02, 0.013, t), 0.004, 4),
-        { caps: true, dome: 1 },
+        blade,
+        (t) =>
+          rounded(
+            lerp(0.0125, 0.0195, smooth(0.1, 0.75, t)),
+            lerp(0.0115, 0.0072, smooth(0, 0.5, t)),
+            0.0034,
+            4,
+          ),
+        { caps: true, dome: 1, rings: 26 },
       ),
-      aero ? srgb(0x1b1c20) : undefined,
     );
+    // The lever's own body, out of the rubber: the blade's root between two
+    // cheeks, the pin it turns on through both
+    frame.add(
+      'alloy',
+      sweep(
+        [at(0.1155, 0.004), at(0.118, -0.0085), at(0.1205, -0.02)],
+        (t) =>
+          rounded(
+            lerp(0.0215, 0.0185, t),
+            lerp(0.021, 0.0135, t),
+            classic ? 0.0062 : 0.004,
+            4,
+          ),
+        { caps: true, dome: classic ? 1 : 0.4, lateral: v3(0, 0, 1) },
+      ),
+      classic ? undefined : srgb(0x2a2c31),
+    );
+    frame.add(
+      'steel',
+      rod(at(0.1195, -0.0125, -0.0112), at(0.1195, -0.0125, 0.0112), 0.003, 12),
+      BOLT,
+    );
+    // The shift paddle behind it
+    if (!classic)
+      frame.add(
+        'black',
+        sweep(
+          [
+            at(0.111, -0.016, -0.004),
+            at(0.1165, -0.036, -0.004),
+            at(0.1155, -0.062, lay.flare * 0.3 - 0.004),
+          ],
+          (t) => rounded(lerp(0.01, 0.017, t), 0.0042, 0.002, 3),
+          { caps: true, dome: 1 },
+        ),
+      );
     hoods.push(v3(c.x + 0.075, c.y + 0.035, side * w));
     // Where the hands hold, as bars: round the hood's body behind its horn,
     // on the taped tops beside the stem, round the drop's flat
@@ -1748,33 +2093,107 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     drops.push(v3(c.x - 0.01, c.y - 0.128, side * (w + lay.flare)));
   }
 
-  // The computer, out in front of the bar on its mount: a dark unit, its
-  // screen lit
+  // The computer, out in front of the bar on its mount: a dark unit under
+  // glass, its screen lit: the speed, the power, the climb ahead
   {
     const c = lay.barClamp;
-    const unit = v3(c.x + 0.062, c.y + 0.006);
+    const unit = v3(c.x + 0.066, c.y + 0.008);
     frame.add(
       'black',
       sweep(
-        [v3(c.x + 0.012, c.y - 0.012), v3(c.x + 0.04, c.y - 0.01), unit],
-        () => rounded(0.016, 0.006, 0.002, 2),
+        [
+          v3(c.x + 0.012, c.y - 0.013),
+          v3(c.x + 0.036, c.y - 0.012),
+          v3(unit.x, unit.y - 0.002),
+        ],
+        (t) => rounded(lerp(0.03, 0.02, t), 0.0055, 0.0024, 3),
         { caps: true },
       ),
     );
-    const tilt = -0.14;
+    // The quarter-turn it locks into, on the arm's end
     frame.add(
       'black',
-      box(0.082, 0.013, 0.05, 0.006)
-        .rotateZ(tilt)
-        .translate(unit.x, unit.y + 0.008, 0),
+      new THREE.CylinderGeometry(
+        0.0125,
+        0.0125,
+        0.008,
+        builtWithin() > 0 ? 6 : 24,
+        1,
+        builtWithin() > 0,
+      ).translate(unit.x, unit.y, 0),
     );
-    frame.add(
-      'lamp',
-      box(0.062, 0.003, 0.04, 0.0015)
-        .rotateZ(tilt)
-        .translate(unit.x - 0.001, unit.y + 0.0152, 0),
-      srgb(0x12445a),
-    );
+    const tilt = -0.14;
+    const place = (g: THREE.BufferGeometry) =>
+      g.rotateZ(tilt).translate(unit.x, unit.y + 0.008, 0);
+    // Seen from above: long along x, rounded corners, a bevel round it
+    const slab = (l: number, w: number, h: number, r: number, y: number) =>
+      place(
+        box(l, w, h, r)
+          .rotateX(-Math.PI / 2)
+          .translate(0, y, 0),
+      );
+    frame.add('black', slab(0.083, 0.05, 0.014, 0.009, 0), srgb(0x17181b));
+    frame.add('saddle', slab(0.077, 0.0445, 0.0012, 0.006, 0.0072));
+    // Laid on the glass: `right` and `up` as the rider reads it, m
+    const print = (
+      right: number,
+      ahead: number,
+      w: number,
+      l: number,
+      colour: THREE.Color,
+      over = 0,
+    ) =>
+      frame.add(
+        'lamp',
+        place(
+          new THREE.PlaneGeometry(l, w)
+            .rotateX(-Math.PI / 2)
+            .translate(ahead, 0.0081 + over, -right),
+        ),
+        colour,
+      );
+    print(0, 0.001, 0.037, 0.062, srgb(0x0d2230));
+    if (builtWithin() < 0.001) {
+      const ink = srgb(0x9fb4bf);
+      // A digit's seven segments: top, upper right, lower right, bottom,
+      // lower left, upper left, middle
+      const DIGITS = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
+      const digit = (n: number, x: number, y: number, k: number) => {
+        const [w, h, t] = [k * 0.5, k, k * 0.13];
+        const bars: [number, number, number, number][] = [
+          [0, h / 2, w, t],
+          [w / 2, h / 4, t, h / 2],
+          [w / 2, -h / 4, t, h / 2],
+          [0, -h / 2, w, t],
+          [-w / 2, -h / 4, t, h / 2],
+          [-w / 2, h / 4, t, h / 2],
+          [0, 0, w, t],
+        ];
+        bars.forEach(([bx, by, bw, bh], i) => {
+          if (DIGITS[n] & (1 << i)) print(x + bx, y + by, bw, bh, ink, 0.0003);
+        });
+      };
+      print(0, 0.0295, 0.037, 0.005, accent, 0.0002);
+      [3, 6].forEach((n, i) => digit(n, -0.0095 + i * 0.0095, 0.0165, 0.0125));
+      print(0.0045, 0.0105, 0.0016, 0.0016, ink, 0.0003);
+      digit(4, 0.0105, 0.014, 0.008);
+      print(0, 0.006, 0.033, 0.0004, ink, 0.0003);
+      [2, 4, 8].forEach((n, i) =>
+        digit(n, -0.011 + i * 0.0085, -0.002, 0.0095),
+      );
+      print(0, -0.0105, 0.033, 0.0004, ink, 0.0003);
+      // The climb: bars rising, each in its slope's colour
+      [2, 3, 4, 6, 8, 9, 11, 12].forEach((h, i) =>
+        print(
+          -0.0144 + i * 0.0041,
+          -0.0285 + h * 0.0006,
+          0.0035,
+          h * 0.0012,
+          ECHO[i < 3 ? 3 : i < 6 ? 0 : 2],
+          0.0003,
+        ),
+      );
+    }
   }
 
   // ---- Seatpost and saddle
@@ -1814,7 +2233,9 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   // sees first. A dark body strapped to the post, its lens glowing red
   {
     const back = v3(-lay.seatDir.y, lay.seatDir.x);
-    const at = lerpV(seatTop, postTop, 0.74).addScaledVector(
+    // (Clear of the saddle's clamp on a short post)
+    const height = 1 - Math.max(0.26, 0.05 / seatTop.distanceTo(postTop));
+    const at = lerpV(seatTop, postTop, height).addScaledVector(
       back,
       (aero ? 0.026 : 0.0136) + 0.009,
     );
@@ -1822,11 +2243,27 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     const place = (g: THREE.BufferGeometry, out: number) =>
       g.rotateZ(turn).translate(at.x + back.x * out, at.y + back.y * out, 0);
     frame.add('black', place(box(0.018, 0.05, 0.026, 0.006), 0));
-    frame.add(
-      'lamp',
-      place(box(0.006, 0.04, 0.019, 0.003), 0.0085),
-      srgb(0xe8100a),
-    );
+    // Three cells under one lens
+    for (const up of [-0.0135, 0, 0.0135])
+      frame.add(
+        'lamp',
+        place(box(0.008, 0.0115, 0.018, 0.0028).translate(0, up, 0), 0.0105),
+        srgb(0xb80006),
+      );
+    // Its strap round the post
+    const strap = lerpV(seatTop, postTop, height);
+    if (builtWithin() < 0.0015)
+      frame.add(
+        'black',
+        sweep(
+          [-0.005, 0.005].map((d) =>
+            strap.clone().addScaledVector(lay.seatDir, d),
+          ),
+          () => (aero ? kamm(0.028, 0.048, -1) : circle(0.0148, 24)),
+          { caps: true },
+        ),
+        BLACK,
+      );
   }
   // Where the post enters the frame: a clamp collar round the seat tube,
   // its bolt at the back; a rubber wedge cover on the aero frame; a binder
@@ -1836,28 +2273,35 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   if (aero)
     frame.add(
       'black',
-      sweep([collarAt(-0.004), collarAt(0.004)], () => kamm(0.03, 0.052, -1), {
-        caps: true,
-        lateral: v3(0, 0, 1),
-      }),
+      sweep(
+        [collarAt(-0.003), collarAt(0.0045)],
+        () => ellipse(0.036, 0.0525, 36),
+        { caps: true, dome: 0.12 },
+      ),
+      BLACK,
     );
   else if (!classic) {
     frame.add(
       'alloy',
       revolve(
-        [
-          [0.0137, -0.01],
-          [0.0188, -0.01],
-          [0.0188, 0.006],
-          [0.0137, 0.006],
-        ],
-        { segments: 32, closed: true },
+        eased(
+          [
+            [0.0137, -0.009],
+            [0.0186, -0.009],
+            [0.0198, -0.007],
+            [0.0198, 0.004],
+            [0.0186, 0.006],
+            [0.0135, 0.006],
+          ],
+          0.0008,
+        ),
+        { segments: 40, closed: true },
       )
         .applyQuaternion(
           new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), lay.seatDir),
         )
         .translate(seatTop.x, seatTop.y, 0),
-      srgb(0x1d1e22),
+      BLACK,
     );
   }
   if (!aero) {
@@ -1959,7 +2403,7 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   }
 
   // ---- Brakes
-  const brakeColour = classic ? undefined : srgb(0x1d1e22);
+  const brakeColour = classic ? undefined : srgb(0x2b2d32);
   if (disc) {
     // Flat-mount calipers, as on the reference race bikes: the front one
     // bolted to the back of the left fork leg, the rear one on top of the
@@ -1970,6 +2414,8 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       angle: number,
       radius: number,
       mountTo: THREE.Vector3,
+      /** Along the leg or the stay it lies on, towards its hose */
+      lie: THREE.Vector3,
       hoseTo: THREE.Vector3[],
     ) => {
       const at = v3(
@@ -1978,15 +2424,13 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
         ROTOR_Z,
       );
       // The body: two halves either side of the rotor, joined over it
-      const body = box(0.052, 0.024, 0.03, 0.007);
-      body.rotateZ(angle + Math.PI / 2).translate(at.x, at.y, at.z + 0.002);
+      const turn = Math.atan2(lie.y, lie.x);
+      const body = box(0.05, 0.02, 0.028, 0.006);
+      body.rotateZ(turn).translate(at.x, at.y, at.z + 0.002);
       frame.add('black', body);
       // The slot the rotor runs in, darker, cut in its inner face
-      const out = v3(Math.cos(angle), Math.sin(angle));
-      const slot = box(0.046, 0.006, 0.0042, 0.002);
-      slot
-        .rotateZ(angle + Math.PI / 2)
-        .translate(at.x - out.x * 0.0095, at.y - out.y * 0.0095, ROTOR_Z);
+      const slot = box(0.05, 0.025, 0.0042, 0.002);
+      slot.rotateZ(turn).translate(at.x, at.y, ROTOR_Z);
       frame.add('black', slot, srgb(0x0c0c0e));
       // The mount: a broad foot from the body's outer half down into the
       // frame, as wide as the body, so the caliper sits on the leg or the
@@ -1997,7 +2441,7 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
         'black',
         sweep(
           [boss, lerpV(boss, foot, 0.6), foot],
-          (t) => rounded(lerp(0.024, 0.018, t), lerp(0.04, 0.026, t), 0.007, 3),
+          (t) => rounded(lerp(0.02, 0.014, t), lerp(0.044, 0.046, t), 0.005, 3),
           { caps: true, lateral: v3(0, 0, 1) },
         ),
       );
@@ -2005,7 +2449,8 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       for (const k of [-1, 1]) {
         const bolt = at
           .clone()
-          .add(v3(-out.y * 0.015 * k, out.x * 0.015 * k, 0.0175));
+          .addScaledVector(lie, 0.017 * k)
+          .setZ(at.z + 0.0165);
         frame.add(
           'steel',
           rod(bolt, bolt.clone().setZ(bolt.z + 0.003), 0.0032, 6),
@@ -2016,7 +2461,13 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       frame.add(
         'black',
         sweep(
-          [at.clone().setZ(ROTOR_Z + 0.006), ...hoseTo],
+          [
+            at
+              .clone()
+              .addScaledVector(lie, 0.024)
+              .setZ(ROTOR_Z + 0.007),
+            ...hoseTo,
+          ],
           () => circle(0.0025, 8),
           { caps: true },
         ),
@@ -2025,7 +2476,7 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     };
     // Front: behind the left fork leg; its axle end at (frontAxle, z 0.05)
     const legDir = crownCentre.clone().sub(frontAxle).normalize();
-    const frontAngle = Math.atan2(legDir.y, legDir.x) + deg(17);
+    const frontAngle = Math.atan2(legDir.y, legDir.x) + deg(24);
     // The blade's middle line runs from z 0.05 at the axle to `legs` at the crown
     const forkLength = crownCentre.distanceTo(frontAxle);
     const legZ = (d: number) => lerp(0.05, legs, d / forkLength);
@@ -2034,11 +2485,11 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       .addScaledVector(legDir, 0.07)
       .add(v3(-0.006, 0))
       .setZ(legZ(0.07) - 0.002);
-    caliper(frontAxle, frontAngle, 0.071, frontMount, [
+    caliper(frontAxle, frontAngle, 0.073, frontMount, legDir, [
       frontAxle
         .clone()
-        .addScaledVector(legDir, 0.115)
-        .add(v3(-0.014, 0))
+        .addScaledVector(legDir, 0.12)
+        .add(v3(-0.02, 0))
         .setZ(legZ(0.115) + 0.006),
       frontAxle
         .clone()
@@ -2051,7 +2502,7 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       lay.bb.x - rearAxle.x,
       lay.bb.y - rearAxle.y,
     ).normalize();
-    const rearAngle = Math.atan2(stayDir.y, stayDir.x) + deg(16);
+    const rearAngle = Math.atan2(stayDir.y, stayDir.x) + deg(26);
     const stayZ = (d: number) =>
       lerp(
         lay.rearSpacing - 0.005,
@@ -2063,23 +2514,18 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       .addScaledVector(stayDir, 0.062)
       .add(v3(0, 0.006))
       .setZ(stayZ(0.062) - 0.004);
-    caliper(rearAxle, rearAngle, 0.061, rearMount, [
+    caliper(rearAxle, rearAngle, 0.063, rearMount, stayDir, [
       rearAxle
         .clone()
-        .addScaledVector(stayDir, 0.11)
-        .add(v3(0, 0.016))
-        .setZ(stayZ(0.11)),
-      rearAxle
-        .clone()
-        .addScaledVector(stayDir, 0.17)
-        .add(v3(0, 0.015))
-        .setZ(stayZ(0.17)),
+        .addScaledVector(stayDir, 0.105)
+        .add(v3(0, 0.018))
+        .setZ(stayZ(0.105)),
       // Into the stay through its port
       rearAxle
         .clone()
-        .addScaledVector(stayDir, 0.2)
-        .add(v3(0, 0.006))
-        .setZ(stayZ(0.2)),
+        .addScaledVector(stayDir, 0.135)
+        .add(v3(0, -0.008))
+        .setZ(stayZ(0.135)),
     ]);
   } else {
     // Dual-pivot calipers: a yoke over the tyre, bolted through the fork
@@ -2137,7 +2583,12 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
               pad
                 .clone()
                 .addScaledVector(dir, 0.012)
-                .setZ(side * (lay.rimHalf + 0.011)),
+                .setZ(side * (lay.rimHalf + 0.0145)),
+              // Down over the shoe's outer face, bolted to it
+              pad
+                .clone()
+                .addScaledVector(dir, -0.003)
+                .setZ(side * (lay.rimHalf + 0.0145)),
             ],
             (t) =>
               rounded(lerp(0.012, 0.009, t), lerp(0.02, 0.014, t), 0.004, 3),
@@ -2151,6 +2602,12 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
           .rotateZ(turn)
           .translate(pad.x, pad.y, side * (lay.rimHalf + 0.0095));
         frame.add('alloy', shoe, brakeColour);
+        const nut = pad.clone().setZ(side * (lay.rimHalf + 0.012));
+        frame.add(
+          'steel',
+          rod(nut, nut.clone().setZ(side * (lay.rimHalf + 0.0205)), 0.0034, 10),
+          BOLT,
+        );
         const block = box(0.032, 0.009, 0.005, 0.002);
         block
           .rotateZ(turn)
@@ -2172,6 +2629,55 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     };
     caliper(frontAxle, crownCentre, 1);
     caliper(rearAxle, stayTop, -1);
+    // Their cables: from under the bar round to the front caliper's arm;
+    // into the top tube behind the head, out by the seat tube to the rear's
+    const housing = (points: THREE.Vector3[]) =>
+      frame.add(
+        'black',
+        sweep(points, () => circle(0.0024, 8), { caps: true }),
+        BLACK,
+      );
+    const bar = lay.barClamp;
+    const arm = crownCentre.clone().add(v3(0.03, 0.012, 0.022));
+    // Out from under the tape, along the bar's belly, then away
+    const tapeZ = lay.barWidth / 2 - 0.05;
+    const under = (side: 1 | -1) => [
+      v3(bar.x + 0.005, bar.y - 0.0105, side * (tapeZ + 0.012)),
+      v3(bar.x + 0.005, bar.y - 0.0145, side * (tapeZ - 0.014)),
+    ];
+    housing([
+      ...under(1),
+      v3(bar.x + 0.034, bar.y - 0.05, 0.058),
+      v3(lerp(bar.x, arm.x, 0.7) + 0.02, lerp(bar.y, arm.y, 0.62), 0.034),
+      arm,
+    ]);
+    const enter = lerpV(topEnd, seatTop, 0.16).add(v3(0, 0.004, -0.0135));
+    housing([
+      ...under(-1),
+      v3(bar.x + 0.022, bar.y - 0.05, -0.06),
+      v3(headTop.x + 0.012, headTop.y - 0.012, -0.044),
+      enter,
+      lerpV(topEnd, seatTop, 0.2).setZ(-0.006),
+    ]);
+    port(enter, lerpV(topEnd, seatTop, 0.2).setZ(-0.006));
+    // (The top tube's axis meets the seat tube 22 mm under its top)
+    const leave = lerpV(topEnd, seatTop, 0.86)
+      .addScaledVector(lay.seatDir, -0.019)
+      .setZ(-0.005);
+    const past = seatTop.clone().add(v3(-0.008, -0.046, -0.026));
+    // Out of the tube's side through a port, as it went in
+    port(lerpV(leave, past, 0.44), lerpV(leave, past, 0.02));
+    housing([
+      leave,
+      past,
+      rearAxle
+        .clone()
+        .addScaledVector(
+          stayTop.clone().sub(rearAxle).normalize(),
+          lay.wheelRadius + 0.026,
+        )
+        .add(v3(-0.024, 0.012, -0.02)),
+    ]);
     // The bridge between the seat stays the rear brake hangs from
     const bridge = rearAxle
       .clone()
@@ -2192,174 +2698,343 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
 
   // ---- Drivetrain: rings and cranks turn; derailleurs and chain stay
   const ringTeeth = style === 'gravel' ? [46, 30] : [50, 34];
-  const bigRing = sprocket(
-    ringTeeth[0],
-    0.004,
-    0.0127 / (2 * Math.sin(Math.PI / ringTeeth[0])) - 0.016,
+  const pitchOf = (teeth: number) => 0.0127 / (2 * Math.sin(Math.PI / teeth));
+  const ringDark = classic ? srgb(0xb9bcc2) : srgb(0x44474e);
+  const ringTooth = classic ? srgb(0xa3a6ac) : srgb(0x62656c);
+  const [bigPitch, smallPitch] = ringTeeth.map(pitchOf);
+  const crankColour = classic ? srgb(0xc9ccd2) : srgb(0x45484f);
+  // Each chainring: its teeth, cut thin, on a band turned thicker with eased
+  // edges, whose face catches the light
+  const chainring = (teeth: number, inner: number, z: number, half: number) => {
+    const pitch = pitchOf(teeth);
+    const { geometry } = sprocket(teeth, 0.0022, pitch - 0.0075);
+    crank.add('steel', geometry.translate(0, 0, z), ringTooth);
+    crank.add(
+      'alloy',
+      revolve(
+        eased(
+          [
+            [inner, z - half],
+            // (Turned in two steps, so its face is not a plain washer)
+            [pitch - 0.0135, z - half],
+            [pitch - 0.0129, z - half * 0.7],
+            [pitch - 0.0062, z - half * 0.7],
+            [pitch - 0.0046, z - half * 0.35],
+            [pitch - 0.0046, z + half * 0.45],
+            [pitch - 0.0068, z + half],
+            [inner, z + half],
+          ],
+          0.0006,
+        ),
+        { segments: 96, closed: true },
+      ),
+      ringDark,
+    );
+  };
+  chainring(ringTeeth[0], bigPitch - 0.0215, -0.045, 0.0024);
+  chainring(ringTeeth[1], smallPitch - 0.0165, -0.0385, 0.0018);
+  // The drive arm and its spider, forged in one: four arms growing out of
+  // the axle's boss, waisted, spreading again where they carry the big ring
+  // (after a Dura-Ace R9200); the arm deep at the axle, slim at the pedal
+  const armSection = (t: number) =>
+    ellipse(
+      lerp(0.0165, 0.0145, t),
+      lerp(0.036, 0.0235, smooth(0, 0.85, t)),
+      24,
+    );
+  const driveArm = new Moulded();
+  const ringBolt = bigPitch - 0.0145;
+  forge(driveArm, [v3(0, 0, -0.0595), v3(lay.crank, 0, -0.0615)], armSection);
+  driveArm.add(
+    discSolid(v3(0, 0, -0.0575), 0.0215, 0.0112, 0.003),
+    () => WHITE,
+    0.008,
   );
-  bigRing.geometry.translate(0, 0, -0.0445);
-  crank.add('steel', bigRing.geometry, srgb(0x2c2e33));
-  const smallRing = sprocket(
-    ringTeeth[1],
-    0.0035,
-    0.0127 / (2 * Math.sin(Math.PI / ringTeeth[1])) - 0.012,
+  driveArm.add(
+    discSolid(v3(lay.crank, 0, -0.0612), 0.0138, 0.0078, 0.003),
+    () => WHITE,
+    0.006,
   );
-  smallRing.geometry.translate(0, 0, -0.0405);
-  crank.add('steel', smallRing.geometry, srgb(0x55585e));
-  // The spider: four broad arms from the axle out to the rings' bolt
-  // circle (110 mm), tapering, their outer face flush with the big ring's,
-  // one of them hidden behind the crank arm as on a Shimano crankset
-  const crankColour = aero ? srgb(0x1b1c20) : undefined;
-  const bolts = 0.055;
   for (let k = 0; k < 4; k += 1) {
-    const a = deg(45) + (k / 4) * Math.PI * 2;
-    const shape = new THREE.Shape();
-    shape.moveTo(0.014, -0.014);
-    shape.quadraticCurveTo(0.035, -0.012, bolts + 0.004, -0.0075);
-    shape.quadraticCurveTo(bolts + 0.01, 0, bolts + 0.004, 0.0075);
-    shape.quadraticCurveTo(0.035, 0.012, 0.014, 0.014);
-    shape.closePath();
-    const arm = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.005,
-      bevelEnabled: true,
-      bevelThickness: 0.0012,
-      bevelSize: 0.0012,
-      bevelSegments: builtWithin() > 0 ? 1 : 2,
-      curveSegments: builtWithin() > 0 ? 2 : 6,
-    });
-    arm.rotateZ(a).translate(0, 0, -0.0515);
-    crank.add('alloy', arm, crankColour);
-    // The chainring bolt through the arm's end
-    const at = v3(Math.cos(a) * bolts, Math.sin(a) * bolts, 0);
+    const a = deg(45 + 90 * k);
+    const out = (r: number, z: number) =>
+      v3(Math.cos(a) * r, Math.sin(a) * r, z);
+    forge(
+      driveArm,
+      [out(0.008, -0.0565), out(0.045, -0.0522), out(ringBolt, -0.0497)],
+      (t) =>
+        ellipse(
+          lerp(0.014, 0.0052, smooth(0, 0.9, t)),
+          lerp(0.036, 0.0205, smooth(0, 0.6, t)),
+          20,
+        ),
+      0.012,
+    );
+    // Its foot on the ring, a round pad under the bolt
+    driveArm.add(
+      discSolid(out(ringBolt, -0.0484), 0.0105, 0.0032, 0.0022),
+      () => WHITE,
+      0.006,
+    );
+    const at = out(ringBolt, 0);
     crank.add(
       'steel',
-      rod(at.clone().setZ(-0.0535), at.clone().setZ(-0.0375), 0.0032, 8),
-      srgb(0x8e9197),
+      rod(at.clone().setZ(-0.047), at.clone().setZ(-0.0538), 0.0042, 16),
+      BOLT,
+    );
+    // Its socket, seen close up only
+    if (builtWithin() === 0)
+      crank.add(
+        'black',
+        rod(at.clone().setZ(-0.0535), at.clone().setZ(-0.054), 0.0023, 6),
+        srgb(0x101114),
+      );
+  }
+  crank.add('alloy', moulding('drive', driveArm, 0.0021, crankColour));
+  const offArm = new Moulded();
+  forge(offArm, [v3(0, 0, 0.0595), v3(-lay.crank, 0, 0.0615)], armSection);
+  offArm.add(
+    discSolid(v3(0, 0, 0.0565), 0.0185, 0.0122, 0.003),
+    () => WHITE,
+    0.008,
+  );
+  offArm.add(
+    discSolid(v3(-lay.crank, 0, 0.0612), 0.0138, 0.0078, 0.003),
+    () => WHITE,
+    0.006,
+  );
+  crank.add('alloy', moulding('off', offArm, 0.0021, crankColour));
+  // The axle through the frame, its caps at each end, the pedals' threads
+  crank.add('steel', rod(v3(0, 0, -0.055), v3(0, 0, 0.055), 0.012, 20), BOLT);
+  for (const [x, z, r] of [
+    [0, 0.0692, 0.0118],
+    [0, -0.0696, 0.0125],
+    [lay.crank, -0.069, 0.0068],
+    [-lay.crank, 0.069, 0.0068],
+  ]) {
+    const s = Math.sign(z);
+    crank.add(
+      x ? 'steel' : 'black',
+      revolve(
+        eased(
+          [
+            [0, z + s * 0.0012],
+            [r * 0.42, z + s * 0.0012],
+            [r * 0.5, z + s * 0.0024],
+            [r * 0.9, z + s * 0.0024],
+            [r, z + s * 0.0012],
+            [r, z - s * 0.004],
+          ],
+          0.0005,
+        ),
+        { segments: 28 },
+      ).translate(x, 0, 0),
+      x ? BOLT : undefined,
     );
   }
-  // The hub of the spider round the axle
-  crank.add(
-    'alloy',
-    revolve(
-      [
-        [0.012, -0.046],
-        [0.021, -0.047],
-        [0.021, -0.055],
-        [0.012, -0.056],
-      ],
-      { segments: 32, closed: true },
-    ),
-    crankColour,
-  );
-  const armSection = (t: number) =>
-    rounded(0.013, lerp(0.034, 0.022, t), 0.006, 4);
-  // Right arm forward along +x at angle 0, the left opposite
-  crank.add(
-    'alloy',
-    sweep([v3(0, 0, -0.058), v3(lay.crank, 0, -0.06)], armSection, {
-      caps: true,
-      lateral: v3(0, 0, 1),
-    }),
-    crankColour,
-  );
-  crank.add(
-    'alloy',
-    sweep([v3(0, 0, 0.058), v3(-lay.crank, 0, 0.06)], armSection, {
-      caps: true,
-      lateral: v3(0, 0, 1),
-    }),
-    crankColour,
-  );
-  crank.add(
-    'alloy',
-    rod(v3(0, 0, -0.062), v3(0, 0, 0.062), 0.012, 20),
-    crankColour,
-  );
-  // The crank bolt's cap on the left arm, the right arm's boss
-  crank.add(
-    'steel',
-    rod(v3(0, 0, 0.0655), v3(0, 0, 0.068), 0.0115, 20),
-    srgb(0x9a9da3),
-  );
-  crank.add(
-    'alloy',
-    rod(v3(0, 0, -0.064), v3(0, 0, -0.066), 0.013, 20),
-    crankColour,
-  );
-  // The pedal threads' bosses at the arms' ends
-  crank.add(
-    'alloy',
-    rod(v3(lay.crank, 0, -0.054), v3(lay.crank, 0, -0.067), 0.011, 16),
-    crankColour,
-  );
-  crank.add(
-    'alloy',
-    rod(v3(-lay.crank, 0, 0.054), v3(-lay.crank, 0, 0.067), 0.011, 16),
-    crankColour,
-  );
 
-  // Rear derailleur: under the cassette, its cage round two jockey wheels
+  // Rear derailleur, after the current electronic ones (Dura-Ace R9250),
+  // tucked under the cassette: a bolt on the frame's hanger, a full body
+  // sweeping back then forward to the pivot the cage turns on, its outer
+  // face plated; the cage's bowed plates, a pulley at each end
   const chainZ = -0.045;
   const upper = rearAxle.clone().add(v3(0.004, -0.072, chainZ));
   const lower = rearAxle.clone().add(v3(0.03, -0.142, chainZ));
+  const jockeyPitch = pitchOf(11);
   for (const jockey of [upper, lower]) {
-    const { geometry } = sprocket(11, 0.003, 0.004);
-    geometry.translate(jockey.x, jockey.y, jockey.z);
-    frame.add('black', geometry);
-  }
-  for (const plateZ of [chainZ - 0.0075, chainZ + 0.0075]) {
-    const cage = box(upper.distanceTo(lower) + 0.046, 0.031, 0.0016, 0.0145);
-    cage.rotateZ(Math.atan2(lower.y - upper.y, lower.x - upper.x));
-    const mid = lerpV(upper, lower, 0.5);
-    cage.translate(mid.x, mid.y, plateZ);
+    const { geometry } = sprocket(11, 0.0024, 0.0075);
     frame.add(
-      plateZ < chainZ ? 'alloy' : 'black',
-      cage,
-      plateZ < chainZ ? (classic ? undefined : srgb(0x2a2c31)) : undefined,
+      'black',
+      geometry.translate(jockey.x, jockey.y, jockey.z),
+      srgb(0x33353b),
+    );
+    frame.add(
+      'steel',
+      rod(
+        jockey.clone().setZ(chainZ - 0.0103),
+        jockey.clone().setZ(chainZ + 0.0085),
+        0.0036,
+        12,
+      ),
+      BOLT,
+    );
+    frame.add(
+      'alloy',
+      rod(
+        jockey.clone().setZ(chainZ - 0.0026),
+        jockey.clone().setZ(chainZ + 0.0026),
+        0.0078,
+        20,
+      ),
+      DARK,
     );
   }
-  // The derailleur's hanger, bolted to the right dropout, down behind the
-  // axle to the B-knuckle; the parallelogram from it, slanting down and
-  // forward to the P-knuckle the cage pivots on, as on the reference
-  // Dura-Ace: dark body, its links' outer plate in alloy
-  const rdDark = classic ? undefined : srgb(0x2a2c31);
-  // The right dropout's outer face
+  {
+    const reach = upper.distanceTo(lower);
+    // Drawn along the cage: the upper pulley at 0, the lower at `reach`
+    const [r0, r1] = [0.0135, 0.0145];
+    const shape = new THREE.Shape();
+    shape.absarc(reach, 0, r1, -Math.PI * 0.62, Math.PI * 0.62, false);
+    shape.quadraticCurveTo(reach * 0.55, 0.0045, r0 * 0.5, r0 * 0.88);
+    shape.absarc(0, 0, r0, Math.PI * 0.34, Math.PI * 1.66, false);
+    shape.quadraticCurveTo(
+      reach * 0.5,
+      -0.0125,
+      reach + r1 * Math.cos(Math.PI * 0.62),
+      -r1 * Math.sin(Math.PI * 0.62),
+    );
+    // Lightened: a long window between the pulleys
+    const window = new THREE.Path();
+    window.moveTo(reach * 0.36, -0.0052);
+    window.quadraticCurveTo(reach * 0.52, -0.0066, reach * 0.66, -0.0072);
+    window.quadraticCurveTo(reach * 0.7, -0.001, reach * 0.64, 0.0028);
+    window.quadraticCurveTo(reach * 0.5, 0.0022, reach * 0.37, 0.0018);
+    window.quadraticCurveTo(reach * 0.33, -0.002, reach * 0.36, -0.0052);
+    shape.holes.push(window);
+    const turn = Math.atan2(lower.y - upper.y, lower.x - upper.x);
+    for (const z of [chainZ - 0.0088, chainZ + 0.0065])
+      frame.add(
+        'alloy',
+        new THREE.ExtrudeGeometry(shape, {
+          depth: 0.0012,
+          bevelEnabled: builtWithin() === 0,
+          bevelThickness: 0.0005,
+          bevelSize: 0.0005,
+          bevelSegments: 1,
+          curveSegments: builtWithin() > 0 ? 3 : 14,
+        })
+          .rotateZ(turn)
+          .translate(upper.x, upper.y, z),
+        classic ? undefined : z < chainZ ? srgb(0x4a4d55) : DARK,
+      );
+  }
+  // The right dropout's outer face, the bolt through the hanger
   const dropZ = -(lay.rearSpacing + 0.003);
   const bKnuckle = rearAxle.clone().add(v3(-0.012, -0.03, dropZ - 0.009));
-  frame.add(
-    'black',
-    rod(
-      bKnuckle.clone().setZ(dropZ - 0.004),
-      bKnuckle.clone().setZ(dropZ - 0.02),
-      0.009,
-      16,
-    ),
-  );
-  const pKnuckle = upper.clone().add(v3(-0.016, 0.016, -0.019));
-  for (const [dz, material] of [
-    [-0.0005, 'black'],
-    [-0.0095, 'alloy'],
-  ] as const) {
-    const a = bKnuckle.clone().setZ(dropZ - 0.012 + dz);
-    const b = pKnuckle.clone().setZ(pKnuckle.z + dz * 0.6);
+  const pKnuckle = upper.clone().add(v3(-0.013, 0.008, 0));
+  // The body, machined: a broad swoosh from the hanger back and round to the
+  // cage's pivot, its raised face over it, a knuckle in from each end
+  const mechColour = classic ? srgb(0xc9ccd2) : srgb(0x34363d);
+  const mechFace = dropZ - 0.0175;
+  {
+    const body = (inset: number) => {
+      const [rb, rp] = [0.0128 - inset, 0.0152 - inset];
+      const b = bKnuckle;
+      const p = pKnuckle;
+      const shape = new THREE.Shape();
+      shape.moveTo(b.x + rb * 0.75, b.y + rb * 0.66);
+      shape.absarc(b.x, b.y, rb, deg(41), deg(150), false);
+      shape.bezierCurveTo(
+        b.x - 0.027 + inset,
+        b.y - 0.006,
+        b.x - 0.028 + inset,
+        p.y - 0.004 + inset,
+        p.x - rp * 0.5,
+        p.y - rp * 0.866,
+      );
+      shape.absarc(p.x, p.y, rp, deg(240), deg(425), false);
+      shape.bezierCurveTo(
+        p.x - 0.006,
+        p.y + 0.019 - inset,
+        b.x + 0.004 - inset,
+        b.y - 0.021 + inset,
+        b.x + rb * 0.75,
+        b.y + rb * 0.66,
+      );
+      return shape;
+    };
+    const plate = (inset: number, front: number, back: number, ease: number) =>
+      toCreasedNormals(
+        new THREE.ExtrudeGeometry(body(inset + ease), {
+          depth: back - front - ease * 2,
+          bevelEnabled: true,
+          bevelThickness: ease,
+          bevelSize: ease,
+          bevelSegments: builtWithin() > 0 ? 1 : 3,
+          curveSegments: builtWithin() > 0 ? 3 : 12,
+        }),
+        deg(40),
+      ).translate(0, 0, front + ease);
+    frame.add('alloy', plate(0, mechFace, dropZ - 0.003, 0.0022), mechColour);
+    // The parallelogram's outer link over it, from pivot to pivot, bowed
+    // back with the body and cut to an edge along its front
+    const link = new THREE.Shape();
+    {
+      const [b, p] = [bKnuckle, pKnuckle];
+      link.moveTo(b.x + 0.0045, b.y - 0.0075);
+      link.lineTo(b.x - 0.0085, b.y - 0.004);
+      link.quadraticCurveTo(
+        b.x - 0.0195,
+        (b.y + p.y) / 2,
+        p.x - 0.0105,
+        p.y + 0.002,
+      );
+      link.lineTo(p.x + 0.0005, p.y + 0.0088);
+      link.quadraticCurveTo(
+        b.x - 0.004,
+        (b.y + p.y) / 2,
+        b.x + 0.0045,
+        b.y - 0.0075,
+      );
+    }
+    if (builtWithin() < 0.001)
+      frame.add(
+        'alloy',
+        toCreasedNormals(
+          new THREE.ExtrudeGeometry(link, {
+            depth: 0.0022,
+            bevelEnabled: true,
+            bevelThickness: 0.0007,
+            bevelSize: 0.0007,
+            bevelSegments: 2,
+            curveSegments: 12,
+          }),
+          deg(40),
+        ).translate(0, 0, mechFace - 0.0026),
+        classic ? srgb(0xdfe1e5) : srgb(0x6a6d75),
+      );
     frame.add(
-      material,
-      sweep([a, b], (t) => rounded(0.007, lerp(0.022, 0.017, t), 0.004, 3), {
-        caps: true,
-        lateral: v3(0, 0, 1),
-      }),
-      material === 'alloy' ? rdDark : undefined,
+      'alloy',
+      rod(
+        pKnuckle.clone().setZ(dropZ - 0.004),
+        pKnuckle.clone().setZ(chainZ - 0.0095),
+        0.0138,
+        24,
+      ),
+      mechColour,
     );
+    // Its foot on the cage's outer plate, which turns with it
+    if (builtWithin() < 0.0015)
+      frame.add(
+        'alloy',
+        sweep(
+          [
+            pKnuckle.clone().setZ(chainZ - 0.0088),
+            lerpV(upper, lower, 0.12).setZ(chainZ - 0.0088),
+          ],
+          (t) => rounded(0.0022, lerp(0.024, 0.02, t), 0.0009, 2),
+          { caps: true, dome: 1, lateral: v3(0, 0, 1) },
+        ),
+        classic ? undefined : srgb(0x4a4d55),
+      );
+    // Bright bolts where it turns, on the hanger and at the cage
+    const z = mechFace - 0.0036;
+    for (const at of [bKnuckle, pKnuckle]) {
+      const head = at.clone().setZ(z);
+      frame.add(
+        'steel',
+        rod(head, head.clone().setZ(mechFace + 0.001), 0.0062, 24),
+        BOLT,
+      );
+      // Its hex socket
+      if (builtWithin() < 0.0015)
+        frame.add(
+          'black',
+          rod(head.clone().setZ(z - 0.0002), head, 0.0032, 6),
+          srgb(0x101114),
+        );
+    }
   }
-  frame.add(
-    'black',
-    rod(
-      pKnuckle.clone().setZ(pKnuckle.z + 0.002),
-      pKnuckle.clone().setZ(chainZ - 0.008),
-      0.0085,
-      16,
-    ),
-  );
   // The cable's housing into the B-knuckle, from the frame
   {
     const into = rearAxle
@@ -2380,17 +3055,69 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     // Into the chainstay's port, inside the stay
     port(lerpV(near, into, 0.7), lerpV(near, into, 0.9));
   }
+  // The classic's shifters: a pair of levers on the down tube, each on its
+  // boss, their cables along the tube's sides down to the bottom bracket
+  if (classic) {
+    const head = headBottom.clone().addScaledVector(steer, -0.02);
+    const down = bb.clone().sub(head).normalize();
+    const over = v3(-down.y, down.x).multiplyScalar(-Math.sign(down.x) || 1);
+    if (over.y < 0) over.negate();
+    const boss = lerpV(head, bb, 0.24);
+    for (const side of [1, -1]) {
+      const at = (d: number, up: number, z: number) =>
+        boss
+          .clone()
+          .addScaledVector(down, d)
+          .addScaledVector(over, up)
+          .setZ(side * z);
+      frame.add('alloy', rod(at(0, 0, 0.012), at(0, 0, 0.0245), 0.0088, 20));
+      frame.add(
+        'steel',
+        rod(at(0, 0, 0.0245), at(0, 0, 0.0265), 0.0052, 12),
+        BOLT,
+      );
+      frame.add(
+        'alloy',
+        sweep(
+          [
+            at(0.002, 0, 0.0215),
+            at(-0.014, 0.012, 0.0222),
+            at(-0.034, 0.021, 0.0236),
+            at(-0.05, 0.0245, 0.0245),
+          ],
+          (t) =>
+            rounded(lerp(0.0042, 0.005, t), lerp(0.0085, 0.0105, t), 0.002, 3),
+          { caps: true, dome: 1, lateral: v3(0, 0, 1) },
+        ),
+      );
+      frame.add(
+        'steel',
+        sweep(
+          [
+            at(0.004, -0.0078, 0.0195),
+            at(0.05, -0.0085, 0.0134),
+            bb
+              .clone()
+              .addScaledVector(down, -0.02)
+              .addScaledVector(over, -0.0132)
+              .setZ(side * 0.008),
+          ],
+          () => circle(0.0008, 6),
+        ),
+        BOLT,
+      );
+    }
+  }
   // Front derailleur: a cage over the big ring, clamped to the seat tube
-  const bigPitch = bigRing.pitch;
   for (const z of [-0.0525, -0.0375])
     frame.add(
       'alloy',
       sweep(
         arc(bb, bigPitch + 0.012, deg(108), deg(142), 6, z),
-        () => rounded(0.0016, 0.02, 0.0007, 2),
+        () => rounded(0.0018, 0.019, 0.0008, 3),
         { caps: true },
       ),
-      classic ? undefined : srgb(0x2a2c31),
+      classic ? undefined : srgb(0x4a4d55),
     );
   // The cage's plates held together: a bridge across at its tail and
   // another at its nose, under the body
@@ -2399,8 +3126,8 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     const at = v3(bb.x + Math.cos(angle) * r, bb.y + Math.sin(angle) * r);
     frame.add(
       'alloy',
-      rod(at.clone().setZ(-0.0535), at.clone().setZ(-0.0365), 0.0032, 8),
-      classic ? undefined : srgb(0x2a2c31),
+      rod(at.clone().setZ(-0.0532), at.clone().setZ(-0.0368), 0.0032, 10),
+      classic ? undefined : srgb(0x4a4d55),
     );
   }
   // Its body, on a tab brazed to the seat tube, reaching over to the cage
@@ -2419,22 +3146,50 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
         Math.sin(deg(113)) * (bigPitch + 0.017),
       ),
     );
-  frame.add(
-    'black',
-    sweep(
+  {
+    const body = new Moulded();
+    forge(
+      body,
       [
         fdTab.clone().setZ(-0.015),
-        fdAt.clone().setZ(-0.03),
-        fdAt.clone().setZ(-0.05),
+        fdAt.clone().add(v3(0.002, 0.008)).setZ(-0.03),
+        fdAt.clone().add(v3(0, 0.002)).setZ(-0.05),
       ],
-      (t) => rounded(0.022, lerp(0.026, 0.02, t), 0.006, 3),
-      { caps: true, lateral: v3(1, 0, 0) },
-    ),
-  );
+      (t) => ellipse(lerp(0.026, 0.02, t), lerp(0.03, 0.018, t), 22),
+      0.006,
+      v3(1, 0, 0),
+    );
+    // The motor's housing, up behind the arm
+    forge(
+      body,
+      [
+        fdTab.clone().addScaledVector(lay.seatDir, 0.016).setZ(-0.03),
+        fdTab.clone().addScaledVector(lay.seatDir, -0.012).setZ(-0.034),
+      ],
+      () => ellipse(0.02, 0.026, 22),
+      0.008,
+    );
+    frame.add(
+      'alloy',
+      moulding(
+        'front-mech',
+        body,
+        0.0018,
+        classic ? srgb(0xc9ccd2) : srgb(0x2f3137),
+        'mech',
+      ),
+    );
+    const bolt = fdAt.clone().add(v3(0, 0.002));
+    frame.add(
+      'steel',
+      rod(bolt.clone().setZ(-0.05), bolt.clone().setZ(-0.0597), 0.0045, 12),
+      BOLT,
+    );
+  }
   // The chain: round the big ring's front, back along the top to the
   // 17-tooth sprocket, down round the jockeys in an S, forward underneath
-  const cog = 0.0127 / (2 * Math.sin(Math.PI / 17));
-  const jockey = 0.0127 / (2 * Math.sin(Math.PI / 11));
+  const cog = pitchOf(17);
+  const jockey = jockeyPitch;
   const loop = [
     ...arc(bb, bigPitch, deg(-90), deg(90), 18, chainZ),
     ...arc(rearAxle, cog, deg(90), deg(270), 10, chainZ),
@@ -2446,8 +3201,12 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     true,
     'centripetal',
   );
-  const links = Math.round(chainCurve.getLength() / 0.0127);
+  // Measured finely, so every pin is a pitch from the next; an even count,
+  // so inner and outer links alternate right round
+  chainCurve.arcLengthDivisions = 2000;
+  const links = 2 * Math.round(chainCurve.getLength() / 0.0254);
   const plates: THREE.BufferGeometry[] = [];
+  const rollers: THREE.BufferGeometry[] = [];
   // Built light: one band round the loop, the links too small to tell
   if (builtWithin() > 0)
     plates.push(
@@ -2459,31 +3218,59 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     );
   else
     for (let i = 0; i < links; i += 1) {
-      const t = i / links;
-      const p = chainCurve.getPointAt(t);
-      const tangent = chainCurve.getTangentAt(t);
-      const angle = Math.atan2(tangent.y, tangent.x);
+      // A plate lies between two pins, waisted between them
+      const a = chainCurve.getPointAt(i / links);
+      const b = chainCurve.getPointAt(((i + 1) % links) / links);
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
       const outer = i % 2 === 0;
-      for (const side of [1, -1]) {
-        const plate = chip(0.0165, outer ? 0.0072 : 0.0068, 0.0008);
-        plate
-          .rotateZ(angle)
-          .translate(p.x, p.y, chainZ + side * (outer ? 0.0048 : 0.0036));
-        plates.push(plate);
-      }
-      const pin = rod(
-        v3(p.x, p.y, chainZ - 0.0045),
-        v3(p.x, p.y, chainZ + 0.0045),
-        0.0032,
-        8,
+      const half = a.distanceTo(b) / 2;
+      const r = outer ? 0.0043 : 0.004;
+      const shape = new THREE.Shape();
+      const rim: [number, number][] = [
+        [half * 0.45, r * 0.72],
+        [half, r],
+        [half + r * 0.87, r * 0.5],
+        [half + r * 0.87, -r * 0.5],
+        [half, -r],
+        [half * 0.45, -r * 0.72],
+      ];
+      [...rim, ...rim.map(([x, y]) => [-x, -y] as [number, number])].forEach(
+        ([x, y], k) => (k ? shape.lineTo(x, y) : shape.moveTo(x, y)),
       );
-      plates.push(pin);
+      shape.closePath();
+      for (const side of [1, -1])
+        plates.push(
+          new THREE.ExtrudeGeometry(shape, {
+            depth: 0.0009,
+            bevelEnabled: false,
+          })
+            .rotateZ(angle)
+            .translate(
+              (a.x + b.x) / 2,
+              (a.y + b.y) / 2,
+              chainZ + side * (outer ? 0.0041 : 0.003) - 0.00045,
+            ),
+        );
+      rollers.push(
+        rod(
+          v3(a.x, a.y, chainZ - 0.005),
+          v3(a.x, a.y, chainZ + 0.005),
+          0.0024,
+          7,
+        ),
+      );
     }
   frame.add(
     'steel',
     mergeGeometries(plates.map((g) => prepare(g)))!,
-    srgb(0x5d6066),
+    srgb(0x6f7279),
   );
+  if (rollers.length)
+    frame.add(
+      'steel',
+      mergeGeometries(rollers.map((g) => prepare(g)))!,
+      srgb(0x9a9da3),
+    );
 
   // ---- Bottle and cage on the down tube
   {
@@ -2495,108 +3282,153 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
       (aero ? 0.031 : 0.025) + 0.04,
     );
     const q = new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), along);
-    const body: [number, number][] = [
-      [0.0, -0.1],
-      [0.033, -0.1],
-      [0.037, -0.094],
-      [0.037, -0.03],
-      [0.033, -0.01],
-      [0.037, 0.01],
-      [0.037, 0.06],
-      [0.03, 0.075],
-      [0.0, 0.075],
-    ];
+    const body = eased(
+      [
+        [0.0, -0.097],
+        [0.028, -0.097],
+        [0.031, -0.1],
+        [0.0366, -0.0955],
+        [0.0366, -0.012],
+        [0.0325, -0.003],
+        [0.0325, 0.009],
+        [0.0366, 0.018],
+        [0.0366, 0.048],
+        [0.0335, 0.064],
+        [0.027, 0.0735],
+        [0.0, 0.0735],
+      ],
+      0.0045,
+    );
+    // Bands crisp at the heights they are printed at, as fractions of the
+    // profile's length
+    const lengths = [0];
+    for (let i = 1; i < body.length; i += 1)
+      lengths.push(
+        lengths[i - 1] +
+          Math.hypot(body[i][0] - body[i - 1][0], body[i][1] - body[i - 1][1]),
+      );
+    const atHeight = (z: number) => {
+      const i = body.findIndex(([r, h], n) => n > 0 && r > 0.03 && h > z);
+      const f = (z - body[i - 1][1]) / (body[i][1] - body[i - 1][1]);
+      return lerp(lengths[i - 1], lengths[i], f) / lengths[lengths.length - 1];
+    };
+    const prints = [-0.084, -0.03, -0.026, -0.022, 0.022, 0.026].map(atHeight);
     const bottle = revolve(body, {
-      segments: 40,
-      colour: (v) => (v > 0.45 && v < 0.55 ? accent : srgb(0xf2f1ec)),
+      segments: 56,
+      breaks: prints,
+      colour: (v) =>
+        (v > prints[0] && v < prints[1]) ||
+        (v > prints[2] && v < prints[3]) ||
+        (v > prints[4] && v < prints[5])
+          ? accent
+          : srgb(0xf2f1ec),
     });
     bottle.applyQuaternion(q).translate(centre.x, centre.y, 0);
     frame.add('bottle', bottle);
+    // The lid, its rim ribbed for the hand, and the valve
     const cap = revolve(
-      [
-        [0.0, 0.075],
-        [0.021, 0.075],
-        [0.021, 0.1],
-        [0.008, 0.103],
-        [0.005, 0.115],
-        [0.0, 0.115],
-      ],
-      { segments: 24 },
+      eased(
+        [
+          [0.0, 0.07],
+          [0.0296, 0.07],
+          [0.0296, 0.0845],
+          [0.025, 0.0905],
+          [0.0125, 0.094],
+          [0.0108, 0.1045],
+          [0.0125, 0.107],
+          [0.0118, 0.113],
+          [0.0045, 0.1165],
+          [0.0, 0.1165],
+        ],
+        0.0014,
+      ),
+      { segments: 40 },
     );
     cap.applyQuaternion(q).translate(centre.x, centre.y, 0);
     frame.add('bottle', cap, srgb(0x1d1e22));
-    // The cage: two hoops round the bottle, open on the side it slides in
-    // from, joined by a spine bolted to the down tube's two bosses
+    // The cage, a carbon wrap: a plate bolted to the tube, a wing each side
+    // rising round the bottle to clasp its waist, a lip under its base
     const toTube = into.clone().negate();
-    const hoop = (s: number) => {
-      const from = deg(-150);
-      const to = deg(150);
-      // Hoop points around the bottle's axis, in the bike's frame
-      const points = Array.from({ length: 15 }, (_, i) => {
-        const a = from + ((to - from) * i) / 14;
-        // Angle 0 faces the tube
-        return centre
-          .clone()
-          .addScaledVector(toTube, Math.cos(a) * 0.0395)
-          .add(v3(0, 0, Math.sin(a) * 0.0395))
-          .addScaledVector(along, s);
-      });
-      frame.add(
-        'black',
-        sweep(points, () => circle(0.0024, 6), { caps: true }),
-      );
+    const around = (a: number, s: number, r = 0.0384) =>
+      centre
+        .clone()
+        .addScaledVector(toTube, Math.cos(a) * r)
+        .add(v3(0, 0, Math.sin(a) * r))
+        .addScaledVector(along, s);
+    const wing = (points: [number, number][], wide: number, narrow: number) => {
+      for (const side of [1, -1])
+        frame.add(
+          'black',
+          sweep(
+            points.map(([a, s]) => around(side * deg(a), s)),
+            (t) =>
+              rounded(lerp(wide, narrow, smooth(0, 1, t)), 0.0022, 0.001, 2),
+            { caps: true, dome: 1, lateral: along },
+          ),
+          BLACK,
+        );
     };
-    hoop(-0.06);
-    hoop(0.03);
-    // The spine against the tube, from the lower hoop to the upper one
-    const spineAt = (s: number) =>
-      centre.clone().addScaledVector(toTube, 0.041).addScaledVector(along, s);
+    wing(
+      [
+        [4, -0.03],
+        [40, -0.022],
+        [80, -0.004],
+        [115, 0.004],
+        [146, 0.003],
+      ],
+      0.02,
+      0.0085,
+    );
+    wing(
+      [
+        [4, -0.06],
+        [45, -0.066],
+        [90, -0.08],
+        [135, -0.088],
+        [178, -0.09],
+      ],
+      0.018,
+      0.008,
+    );
+    const spineAt = (s: number) => around(0, s, 0.0405);
     frame.add(
       'black',
       sweep(
-        [spineAt(-0.066), spineAt(-0.02), spineAt(0.036)],
-        () => rounded(0.012, 0.004, 0.0015, 2),
+        [spineAt(-0.095), spineAt(-0.03), spineAt(0.034)],
+        (t) =>
+          rounded(0.022 - 0.006 * Math.sin(Math.PI * t), 0.0036, 0.0014, 3),
+        { caps: true, dome: 1, lateral: v3(0, 0, 1) },
+      ),
+      BLACK,
+    );
+    frame.add(
+      'black',
+      sweep(
+        [
+          spineAt(-0.092),
+          around(0, -0.1025, 0.03),
+          around(0, -0.1035, 0.0),
+          around(180 * (Math.PI / 180), -0.1025, 0.03),
+          around(Math.PI, -0.091, 0.0386),
+        ],
+        () => rounded(0.012, 0.0024, 0.001, 2),
         { caps: true, lateral: v3(0, 0, 1) },
       ),
+      BLACK,
     );
-    // The bosses' bolts, 64 mm apart, into the tube
+    // Its two bolts, 64 mm apart, into the tube's bosses
     for (const s of [-0.046, 0.018]) {
-      const head = spineAt(s).addScaledVector(toTube, -0.003);
+      const head = spineAt(s).addScaledVector(toTube, -0.0034);
       frame.add(
         'steel',
-        rod(head, head.clone().addScaledVector(toTube, 0.009), 0.0034, 6),
-        srgb(0x9a9da3),
+        rod(head, head.clone().addScaledVector(toTube, 0.009), 0.0036, 12),
+        BOLT,
       );
     }
   }
 
-  // The moulded frame and fork, fine enough for the stays' and the
-  // blades' fillets
-  // Kept on the device once moulded (see model-cache.ts), by what shapes
-  // it: a mould is one colour all over, so the same frame in another
-  // paint is a copy repainted, not a second of moulding again
-  const mouldKey = JSON.stringify([
-    spec.frame,
-    spec.size,
-    spec.tyreWidth,
-    detail,
-  ]);
-  const moulding = (part: 'frame' | 'fork', body: Moulded, cell: number) => {
-    // A step towards the blueprint: the page never asks for it
-    const g = modelCache
-      .geometry(
-        `${part}|${mouldKey}`,
-        () => budget(part, body.mesh(cell)),
-        true,
-      )
-      .clone();
-    const colours = g.getAttribute('color');
-    for (let v = 0; v < colours.count; v += 1)
-      colours.setXYZ(v, paint.r, paint.g, paint.b);
-    return g;
-  };
-  frame.add('paint', moulding('frame', frameBody, 0.0035));
-  frame.add('paint', moulding('fork', forkBody, 0.003));
+  frame.add('paint', moulding('frame', frameBody, 0.0035, paint, 'frame'));
+  frame.add('paint', moulding('fork', forkBody, 0.003, paint, 'fork'));
 
   // ---- Assemble
   const object = new THREE.Group();
@@ -2617,29 +3449,70 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
   crankGroup.position.copy(bb);
   object.add(crankGroup);
   [1, -1].forEach((side) => {
-    const parts = new Parts();
-    // A clipless pedal: a broad platform tapering to the front, a cleat
-    // bed, the spindle back to the crank
-    const shape = new THREE.Shape();
-    shape.moveTo(-0.032, -0.03);
-    shape.quadraticCurveTo(-0.04, 0, -0.032, 0.03);
-    shape.lineTo(0.03, 0.022);
-    shape.quadraticCurveTo(0.05, 0, 0.03, -0.022);
-    shape.closePath();
-    const platform = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.012,
-      bevelEnabled: true,
-      bevelThickness: 0.003,
-      bevelSize: 0.003,
-      bevelSegments: builtWithin() > 0 ? 1 : 2,
-      curveSegments: builtWithin() > 0 ? 3 : 8,
-    });
-    platform.rotateX(-Math.PI / 2).translate(0, -0.006, 0);
-    parts.add('black', platform);
+    const parts = new Parts(tonesOf(spec));
+    // A clipless road pedal (after an SPD-SL): a broad platform narrowing to
+    // the hook the cleat's nose slides under, a steel wear plate across its
+    // middle, the sprung claw behind
+    const outline = (k: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.03 * k, -0.031 * k);
+      shape.quadraticCurveTo(-0.036 * k, 0, -0.03 * k, 0.031 * k);
+      shape.lineTo(0.008 * k, 0.03 * k);
+      shape.quadraticCurveTo(0.022 * k, 0.028 * k, 0.034 * k, 0.016 * k);
+      shape.quadraticCurveTo(0.044 * k, 0, 0.034 * k, -0.016 * k);
+      shape.quadraticCurveTo(0.022 * k, -0.028 * k, 0.008 * k, -0.03 * k);
+      shape.closePath();
+      return shape;
+    };
+    const slab = (k: number, depth: number, y: number, bevel: number) =>
+      new THREE.ExtrudeGeometry(outline(k), {
+        depth,
+        bevelEnabled: true,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: builtWithin() > 0 ? 1 : 3,
+        curveSegments: builtWithin() > 0 ? 3 : 10,
+      })
+        .rotateX(-Math.PI / 2)
+        .translate(0, y, 0);
+    parts.add('black', slab(0.92, 0.004, 0.0008, 0.003));
+    // (Its underside, never seen from the road)
+    if (builtWithin() < 0.0015)
+      parts.add('black', slab(0.7, 0.005, -0.0065, 0.003), srgb(0x2b2d32));
     parts.add(
       'steel',
-      box(0.03, 0.004, 0.04, 0.002).translate(-0.005, 0.0095, 0),
-      srgb(0xb9bcc2),
+      box(0.02, 0.0022, 0.048, 0.0009).translate(-0.002, 0.0084, 0),
+      srgb(0xc4c7cc),
+    );
+    // The hook in front, the claw behind with its spring's bolt
+    parts.add(
+      'black',
+      sweep(
+        [
+          v3(0.024, 0.0085, -0.013),
+          v3(0.0335, 0.0105, 0),
+          v3(0.024, 0.0085, 0.013),
+        ],
+        () => rounded(0.007, 0.0055, 0.002, 3),
+        { caps: true, lateral: v3(0, 1, 0) },
+      ),
+    );
+    parts.add(
+      'alloy',
+      sweep(
+        [
+          v3(-0.0245, 0.0095, -0.02),
+          v3(-0.0275, 0.0105, 0),
+          v3(-0.0245, 0.0095, 0.02),
+        ],
+        () => rounded(0.0075, 0.0085, 0.0024, 3),
+        { caps: true, lateral: v3(0, 1, 0) },
+      ),
+    );
+    parts.add(
+      'steel',
+      rod(v3(-0.031, 0.004, 0), v3(-0.0345, 0.004, 0), 0.0032, 10),
+      BOLT,
     );
     parts.add(
       'steel',
@@ -2660,12 +3533,30 @@ function assemble(spec: BikeSpec, detail: Detail): BikeBlueprint {
     const group = wheel({ front, spec, lay, disc }).build(
       mats,
       front ? 'front-wheel' : 'rear-wheel',
-      (m, g) => budget(m === 'rubber' ? 'tyre' : 'wheel', g),
+      (m, g) =>
+        budget(
+          m !== 'rubber' ? 'wheel' : spec.tyre === 'gravel' ? 'gravel' : 'tyre',
+          g,
+        ),
       hardware,
       light,
     );
     group.position.copy(front ? frontAxle : rearAxle);
     object.add(group);
+  });
+
+  // Written with its drivetrain at -z, turned over here: facing +x, y up,
+  // a rider's right hand is at +z, and a bike's chain is on the right. The
+  // cranks are turned half round as well, so each arm stays on its pedal
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const g = child.geometry as THREE.BufferGeometry;
+    const cranks = child.name.startsWith('cranks');
+    if (child.name.startsWith('pedal')) return;
+    g.scale(cranks ? -1 : 1, cranks ? -1 : 1, -1);
+    const index = g.getIndex()!.array;
+    for (let i = 0; i < index.length; i += 3)
+      [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
   });
 
   const fit: BikeFit = {

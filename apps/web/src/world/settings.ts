@@ -18,6 +18,8 @@ const settingsSchema = z.object({
   bikeMassKg: z.number().min(5).max(20).catch(8),
   /** null until the first ride picks one from the device */
   quality: z.enum(QUALITIES).nullable().catch(null),
+  /** Chosen by the rider: never changed for them */
+  qualityChosen: z.boolean().catch(false),
   /** The rider and their bike, as chosen in the editor */
   look: lookSchema.catch(DEFAULT_LOOK),
   sounds: z.boolean().catch(false),
@@ -86,11 +88,30 @@ export function useSettings(): WorldSettings {
   return useSyncExternalStore(subscribe, getSettings);
 }
 
+/** Drawn by the processor, for want of a graphics card or its driver */
+const NO_GPU = /swiftshader|llvmpipe|softpipe|basic render|software/i;
+/** Chips a few times slower than a recent laptop's */
+const SMALL_GPU =
+  /intel(?!.*\b(arc|iris|xe)\b)|mali|adreno|powervr|geforce (gt )?\d{3}m?\b|radeon (hd|r[2-7])\b/i;
+
+/** What draws here, as the browser tells it; null without WebGL 2 */
+function gpuName(): string | null {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return null;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return String(name);
+}
+
 /**
  * A first guess at the quality from the device: a phone or a small GPU
- * gets Eco. The rider can change it in the settings.
+ * gets Eco, a computer without one the ride without 3D. The rider can
+ * change it in the settings.
  */
-export function defaultQuality(): Quality {
+export function defaultQuality(gpu = gpuName()): Quality {
+  if (gpu === null || NO_GPU.test(gpu)) return 'flat';
+  if (SMALL_GPU.test(gpu)) return 'eco';
   const cores = navigator.hardwareConcurrency ?? 4;
   const coarse = matchMedia('(pointer: coarse)').matches;
   return coarse || cores <= 4 ? 'eco' : 'standard';

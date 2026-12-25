@@ -114,7 +114,7 @@ normal = normalize(normal + (viewMatrix * vec4(islandRoadRelief, 0.0)).xyz);`,
   // grazing angle, seamless from road to junction
   vec3 aggregate;
   vec4 roadRelief = islandLayer(w / ${GROUND_TILE_SIZE[4].toFixed(2)}, 4.0, aggregate);
-  vec3 tarmac = vec3(0.13, 0.135, 0.145) * aggregate;
+  vec3 tarmac = vec3(0.172, 0.167, 0.16) * aggregate;
   // Stretches resurfaced at different times: broad and soft
   tarmac *= 0.92 + 0.14 * islandNoise(w * 0.011);
   // The road's own wear fades out into a junction, which has none of it
@@ -212,10 +212,13 @@ normal = normalize(normal + (viewMatrix * vec4(islandRoadRelief, 0.0)).xyz);`,
     gravel = mix(gravel, earth * 1.08, smoothstep(-0.03, 0.0, side) * 0.5);
     // The tarmac's lip
     gravel *= 1.0 - 0.35 * smoothstep(-0.02, 0.0, side);
-    // The grass edge: a gentle wave along the road, cut sharp. Past it the
-    // ground's own grass shows, and its blades lean over the edge: one
-    // grass, not a painted strip beside the real one
-    float reach = -0.12 + 0.035 * sin(v * 0.9 + islandNoise(w * 0.2) * 6.0);
+    // The grass edge: it eats into the gravel tuft by tuft along a line
+    // that hardly strays. Past it the ground's own grass shows, and its
+    // blades lean over the edge
+    float tufts = islandNoise(g * 3.1) * 0.6 + islandNoise(g * 9.0 + 7.7) * 0.4;
+    float reach = -0.1 + 0.02 * (islandNoise(w * 0.12) - 0.5) + 0.05 * (tufts - 0.5);
+    // Soil and roots darken the gravel before the grass closes over it
+    gravel = mix(gravel, gravel * vec3(0.62, 0.66, 0.46), smoothstep(reach + 0.03, reach, side));
     if (!junction && side < reach) discard;
     colour = mix(colour, gravel, clamp(shoulder, 0.0, 1.0));
     // Barely any relief: a painted surface

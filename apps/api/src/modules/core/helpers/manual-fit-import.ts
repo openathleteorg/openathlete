@@ -9,9 +9,13 @@ import {
 import { ActivityParseResult } from './activity-parser.interface';
 import { calculateSegmentMetrics } from './activity-segment';
 import { buildFitActivityDetails } from './fit-activity-details';
+import { fitRecordingFields } from './fit-recording-fields';
 import { extractGarminFitRpe } from './garmin';
 
 export const MAX_MANUAL_FIT_BYTES = MAX_ACTIVITY_FILE_BYTES;
+
+/** Channels whose samples may be null where the sensor recorded none */
+const NULLABLE_SENSOR_CHANNELS = new Set(['speed', 'stanceTime', 'dfaAlpha1']);
 
 export function fitSport(sport: unknown, subSport: unknown): SPORT_TYPE {
   if (sport === 1)
@@ -232,7 +236,7 @@ export function prepareManualFit(parsed: ActivityParseResult) {
     } else if (
       values?.some(
         (v: unknown) =>
-          !(key === 'speed' && v === null) &&
+          !(NULLABLE_SENSOR_CHANNELS.has(key) && v === null) &&
           (typeof v !== 'number' || !Number.isFinite(v)),
       )
     ) {
@@ -267,6 +271,7 @@ export function prepareManualFit(parsed: ActivityParseResult) {
       ...(sport === SPORT_TYPE.OTHER ? ['FIT_UNKNOWN_SPORT' as const] : []),
     ] satisfies ActivityImportWarning[],
     activity: {
+      ...fitRecordingFields(parsed),
       sport,
       distance,
       movingTime,

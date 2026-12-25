@@ -114,6 +114,7 @@ export class AccountExportService {
     write('coaching', await this.coaching(userId));
     write('clubs', await this.clubs(userId, athleteId));
     write('templates', await this.templates(userId));
+    write('trainingPlanLibrary', await this.trainingPlanLibrary(userId));
     write('messages', await this.messages(userId));
     // World: the Sparks, the items owned, the routes ridden in full, the
     // segment times, the days ridden and the week's goals reached
@@ -307,6 +308,21 @@ export class AccountExportService {
         orderBy: { customExerciseId: 'asc' },
       }),
     );
+    // The blocks of steps the user kept for the session editor
+    write(
+      'workoutBlocks',
+      await this.prisma.workoutBlock.findMany({
+        where: { userId },
+        select: {
+          name: true,
+          sport: true,
+          steps: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { workoutBlockId: 'asc' },
+      }),
+    );
     // What the images in notes and messages are; their ids are those the
     // texts reference
     write(
@@ -480,6 +496,25 @@ export class AccountExportService {
         folder: { select: { name: true } },
         event: { include: EVENT_INCLUDES },
       },
+    });
+  }
+
+  /** Library plans, in the format they import back from */
+  private async trainingPlanLibrary(userId: number) {
+    return this.prisma.trainingPlanTemplate.findMany({
+      where: { userId },
+      select: {
+        name: true,
+        description: true,
+        goal: true,
+        sport: true,
+        level: true,
+        weeks: true,
+        content: true,
+        createdAt: true,
+        folder: { select: { name: true } },
+      },
+      orderBy: { trainingPlanTemplateId: 'asc' },
     });
   }
 

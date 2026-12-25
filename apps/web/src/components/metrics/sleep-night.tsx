@@ -1,4 +1,5 @@
 import { useSleepNightQuery } from '@/api/metric';
+import { GarminAttributionText } from '@/components/garmin-attribution/garmin-attribution';
 import { Button } from '@/components/ui/button';
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart';
 import { MetricTile } from '@/components/ui/metric-tile';
@@ -288,6 +289,7 @@ export function SleepNight({ athleteId }: P) {
           ))}
         </ul>
       )}
+      {night.source === 'GARMIN' && <GarminAttributionText kind="data" />}
     </div>
   );
 }

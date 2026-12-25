@@ -8,7 +8,7 @@ import { type Section, anticlockwise, resample } from './sweep';
  * section, changing along the way, carried along the path without
  * twisting), but as a signed distance field, so tubes can be blended into
  * one another with a fillet (see Sculpture) rather than stuck through each
- * other. The ends are cut square.
+ * other. The ends are cut square, their edge eased by `round` m.
  *
  * Internally a chain of short prisms, each between two of the path's
  * stations, its section interpolated between theirs; the distance is the
@@ -24,7 +24,7 @@ export interface Solid extends Primitive {
 export function solid(
   path: THREE.Vector3[],
   section: (t: number) => Section,
-  options: { lateral?: THREE.Vector3; step?: number } = {},
+  options: { lateral?: THREE.Vector3; step?: number; round?: number } = {},
 ): Solid {
   const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal');
   const length = curve.getLength();
@@ -87,6 +87,16 @@ export function solid(
   for (let i = 0; i < n; i += 1)
     radius = Math.max(radius, centre.distanceTo(at[i]) + reach[i]);
 
+  const round = options.round ?? 0.003;
+  // At a bend two prisms' ends open a wedge on its outside, closed by an
+  // elbow: the section turned about the joint. The way each bend points
+  const chords = at.slice(1).map((to, i) => to.clone().sub(at[i]).normalize());
+  const bend = at.map((_, i) =>
+    i > 0 && i < n - 1
+      ? chords[i - 1].clone().sub(chords[i]).normalize()
+      : new THREE.Vector3(),
+  );
+
   const e1 = new THREE.Vector3();
   const e2 = new THREE.Vector3();
   const lengths = centres.map((_, i) => at[i].distanceTo(at[i + 1]));
@@ -109,9 +119,26 @@ export function solid(
     e2.copy(square[i])
       .lerp(square[i + 1], s)
       .normalize();
-    const dx = x - (a.x + abx * s);
-    const dy = y - (a.y + aby * s);
-    const dz = z - (a.z + abz * s);
+    let dx = x - (a.x + abx * s);
+    let dy = y - (a.y + aby * s);
+    let dz = z - (a.z + abz * s);
+    // Past a joint, and by how much
+    const joint = raw < 0 && i > 0 ? i : raw > 1 && i < n - 2 ? i + 1 : 0;
+    let over = joint ? (raw < 0 ? -raw : raw - 1) * l : 0;
+    if (over > 0) {
+      const o = bend[joint];
+      const out = dx * o.x + dy * o.y + dz * o.z;
+      const next = chords[raw < 0 ? i - 1 : i + 1];
+      const beyond = dx * next.x + dy * next.y + dz * next.z;
+      // In the wedge: past both prisms' ends
+      if (out > 0 && (raw < 0 ? beyond > 0 : beyond < 0)) {
+        const more = Math.hypot(out, over) - out;
+        dx += o.x * more;
+        dy += o.y * more;
+        dz += o.z * more;
+        over = 0;
+      }
+    }
     const u = dx * e1.x + dy * e1.y + dz * e1.z;
     const v = dx * e2.x + dy * e2.y + dz * e2.z;
     const f0 = fits[i];
@@ -123,9 +150,24 @@ export function solid(
     const k0 = Math.hypot(px / rx, py / ry);
     const k1 = Math.hypot(px / (rx * rx), py / (ry * ry));
     const flat = k1 < 1e-9 ? -Math.min(rx, ry) : (k0 * (k0 - 1)) / k1;
-    // Past a prism's end: square there, rounded off only by the blend
-    const over = Math.max(-raw, raw - 1, 0) * l;
     where = ts[i] + (ts[i + 1] - ts[i]) * s;
+    // How far past the tube's own ends (negative before them)
+    const end = Math.max(
+      i === 0 ? -raw * l : -Infinity,
+      i === n - 2 ? (raw - 1) * l : -Infinity,
+    );
+    if (end > -round - Math.max(rx, ry)) {
+      const ease = Math.min(round, rx * 0.8, ry * 0.8);
+      const [a1, b1] = [flat + ease, end + ease];
+      const cap =
+        Math.min(Math.max(a1, b1), 0) +
+        Math.hypot(Math.max(a1, 0), Math.max(b1, 0)) -
+        ease;
+      if (end > 0 || (raw >= 0 && raw <= 1)) return cap;
+    }
+    // Inside the bend the next prism takes over; a millimetre shared, so no
+    // crack opens between them
+    over -= 0.001;
     return over > 0 ? (flat > 0 ? Math.hypot(flat, over) : over) : flat;
   };
   // The nearest prism to a point: the one whose middle is nearest first,

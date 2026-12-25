@@ -26,7 +26,7 @@ import { MetricTile } from '../ui/metric-tile';
 import { Skeleton } from '../ui/skeleton';
 import { StatSection } from './stat-section';
 import { SegmentTabs } from './statistics-tabs';
-import { shareYearCard } from './year-card';
+import { shareImageCard } from './year-card';
 import { yearReview } from './year-review-data';
 
 interface P {
@@ -152,7 +152,8 @@ function Review({
         className="h-11 md:h-9"
         data-year-share
         onClick={() =>
-          shareYearCard({
+          shareImageCard({
+            name: 'openathlete-year',
             title: m.statistics_review_title({ year }),
             lines: figures
               .slice(0, 6)

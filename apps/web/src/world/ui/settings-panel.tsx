@@ -348,7 +348,7 @@ export function SettingsPanel({
                       aria-labelledby={labelId}
                       value={quality}
                       onValueChange={(value) =>
-                        updateSettings({ quality: value })
+                        updateSettings({ quality: value, qualityChosen: true })
                       }
                       options={[
                         { value: 'flat', label: m.world_quality_flat() },

@@ -37,6 +37,7 @@ export * from './injury.dto';
 export * from './records.dto';
 export * from './statistics.dto';
 export * from './tile-explorer.dto';
+export * from './workout-block.dto';
 export * from './year-review.dto';
 export * from './instance.dto';
 export * from './calendar-display.dto';
@@ -59,5 +60,8 @@ export * from './monitoring-view.dto';
 export * from './staff-report.dto';
 export * from './club-session.dto';
 export * from './garmin-data.dto';
+export * from './training-plan.dto';
 export * from './questionnaire.dto';
 export * from './missing-targets.dto';
+
+export * from './recording-metadata.dto';

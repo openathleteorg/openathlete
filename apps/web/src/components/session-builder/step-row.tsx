@@ -17,6 +17,7 @@ import {
 import { m } from '@/paraglide/messages';
 import { cn } from '@/utils/shadcn';
 import {
+  BookmarkPlus,
   Copy,
   Gauge,
   GripVertical,
@@ -62,6 +63,7 @@ import {
 import { STEP_TONE, formatStepLength } from './step-summary';
 import { stepTypeLabel } from './step-type-label';
 import type { BuilderEnv } from './use-builder-env';
+import { replaceTargets } from './zone-type';
 import { ZoneTypeSwitch } from './zone-type-switch';
 
 const EDITABLE_TYPES = [
@@ -234,16 +236,13 @@ function TargetEditor({
   const zones = env.zonesByType[env.zoneType] ?? [];
 
   const setZone = (id: number) => {
-    // A zone replaces the zone or the value of the same kind, keeps the rest
-    const others = (step.targets ?? []).filter(
-      (target) =>
-        target.targetType !== WORKOUT_TARGET_TYPE.ZONE &&
-        target.targetType !== WORKOUT_TARGET_TYPE.OPEN,
+    onChange(
+      replaceTargets(
+        step.targets ?? [],
+        [{ targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id }],
+        env.zones,
+      ),
     );
-    onChange([
-      { targetType: WORKOUT_TARGET_TYPE.ZONE, targetValue: id },
-      ...others,
-    ]);
     setOpen(false);
   };
 
@@ -403,6 +402,7 @@ interface StepRowProps {
   selected: boolean;
   nested: boolean;
   dispatch: (action: BuilderAction) => void;
+  onSaveBlock: () => void;
   handleProps?: HTMLAttributes<HTMLButtonElement>;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
@@ -417,6 +417,7 @@ export function StepRow({
   selected,
   nested,
   dispatch,
+  onSaveBlock,
   handleProps,
   editing,
   onEditingChange,
@@ -584,6 +585,9 @@ export function StepRow({
                 onSelect={() => dispatch({ type: 'duplicate', uid: step.uid })}
               >
                 <Copy /> {m.builder_duplicate()}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onSaveBlock}>
+                <BookmarkPlus /> {m.builder_block_save()}
               </DropdownMenuItem>
               {!nested && (
                 <DropdownMenuItem

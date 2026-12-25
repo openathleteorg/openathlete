@@ -188,7 +188,7 @@ export function DroppableFolder({
       <div
         ref={setContentDropRef}
         className={`
-          group flex items-center gap-2 p-2 rounded-lg border
+          group flex items-center gap-2 p-2 rounded-lg border max-md:border-0 max-md:p-0
           transition-all duration-200
           ${
             sortableFolder.isDragging
@@ -206,7 +206,7 @@ export function DroppableFolder({
           className="
             cursor-grab active:cursor-grabbing
             hover:bg-muted p-1.5 rounded
-            transition-colors opacity-0 group-hover:opacity-100
+            transition-colors opacity-0 group-hover:opacity-100 max-md:hidden
           "
           {...sortableFolder.attributes}
           {...sortableFolder.listeners}
@@ -217,7 +217,7 @@ export function DroppableFolder({
         <Button
           variant="ghost"
           size="icon"
-          className="h-7 w-7 flex-shrink-0"
+          className="h-7 w-7 flex-shrink-0 max-md:size-11"
           onClick={() => setIsExpanded(!isExpanded)}
           aria-expanded={isExpanded}
           aria-label={folder.name}
@@ -252,7 +252,8 @@ export function DroppableFolder({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-7 w-7 ml-auto flex-shrink-0"
+                className="h-7 w-7 ml-auto flex-shrink-0 max-md:size-11"
+                aria-label={m.actions()}
               >
                 <MoreVertical className="h-4 w-4" />
               </Button>

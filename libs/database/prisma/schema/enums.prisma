@@ -254,6 +254,8 @@ enum RecordType {
   ELEVATION_GAIN
   ELEVATION_LOSS
   CADENCE
+  /// Metres climbed per hour, by duration
+  VERTICAL_SPEED
 
   @@map("record_type")
 }
@@ -477,6 +479,22 @@ enum PlanStatus {
   ARCHIVED
 
   @@map("plan_status")
+}
+
+/// Which end of an applied training plan its date fixes
+enum PlanAnchor {
+  START
+  END
+
+  @@map("plan_anchor")
+}
+
+enum PlanLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+
+  @@map("plan_level")
 }
 
 enum CyclePhase {

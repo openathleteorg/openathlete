@@ -69,11 +69,11 @@ type View = 'both' | 'rider' | 'bike' | 'face' | 'helmet' | 'glasses';
 
 /** The close-up views: the head or a piece of gear on its own */
 const CLOSE_PARTS: Partial<Record<View, string[]>> = {
-  face: ['head', 'eye', 'hair', 'beard'],
+  face: ['head', 'eye', 'fringe', 'hair', 'beard'],
   helmet: ['helmet'],
   glasses: ['glasses'],
 };
-const HEAD_PARTS = ['head', 'eye', 'hair', 'beard'];
+const HEAD_PARTS = ['head', 'eye', 'fringe', 'hair', 'beard'];
 /** Where a close-up stands, its face towards +x */
 const CLOSE_UP = new THREE.Vector3(0, 1.1, 0);
 const CLOSE_CAMERA = new THREE.Vector3(0.9, 1.32, 0.48);
@@ -496,14 +496,15 @@ void main() {
         // The wheels turn as fast as a 50 × 17 gear drives them
         if (moving && fixed === null)
           s.wheels += (rpm / 60) * Math.PI * 2 * dt * (50 / 17);
-        s.bike?.setCrank(s.crank, s.rider?.pedalPitch(s.crank));
-        s.bike?.setWheels(s.wheels);
         // Harder at a higher cadence: more rocking, more pull on the bar
         s.rider?.pose(
           s.crank,
           dt,
           moving ? Math.min(1, Math.max(0.2, (rpm - 50) / 70)) : 0.1,
         );
+        s.bike?.setCrank(s.crank, s.rider?.pedalPitch(s.crank));
+        s.bike?.setWheels(s.wheels);
+        if (s.bike) s.bike.object.rotation.x = s.rider?.object.rotation.x ?? 0;
         if (spin) holder.rotation.y += dt * 0.35;
       }
       controls.update();

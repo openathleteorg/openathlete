@@ -38,7 +38,12 @@ import {
   PersonalMetricsJob,
   personalMetricsRange,
 } from './garmin-personal-metrics-service';
-import { GarminPersonalService, PersonalJob } from './garmin-personal-service';
+import {
+  GarminPersonalService,
+  MAX_ACTIVITY_QUEUE_AGE_MS,
+  PersonalActivityLeaseBusy,
+  PersonalJob,
+} from './garmin-personal-service';
 
 jest.mock('@garmin/fitsdk', () => {
   const sdk = process.getBuiltinModule('module').createRequire(__filename)(
@@ -122,7 +127,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   };
   const jobs = new Map<
     string,
-    { data: PersonalJob; getState: () => Promise<string> }
+    { data: PersonalJob; timestamp: number; getState: () => Promise<string> }
   >();
   const queue = {
     addBulk: jest.fn(async (tasks: { data: PersonalMetricsJob }[]) => {
@@ -131,7 +136,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     }),
     getJob: jest.fn(async (id: string) => jobs.get(id)),
     add: jest.fn(async (_name, data, opts) => {
-      const job = { data, getState: async () => 'waiting' };
+      const job = {
+        data,
+        timestamp: Date.now(),
+        getState: async () => 'waiting',
+      };
       jobs.set(opts.jobId, job);
       return job;
     }),
@@ -170,15 +179,25 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     prisma.eventActivity.count({
       where: { externalId: { startsWith: 'garmin-personal:' } },
     });
-  const run = async (automatic?: boolean) => {
-    const c = await connection();
-    return service.run({
-      connectionId: c.id,
-      version: c.version,
-      ...range,
-      automatic,
+  const finalAttempt = { finalAttempt: true, retryDelayMs: 60000 };
+  const enqueueActivity = async (
+    automatic = false,
+    userId = DELETED_USER_ID,
+    dates = range,
+  ) => {
+    await service.enqueue(userId, dates, automatic);
+    const athlete = await prisma.athlete.findUniqueOrThrow({
+      where: { userId },
     });
+    const c = await prisma.garminPersonalConnection.findUniqueOrThrow({
+      where: { athleteId: athlete.athleteId },
+    });
+    const queued = jobs.get(`personal-${c.id}-${c.version}`);
+    if (!queued) throw new Error('Expected an activity queue job');
+    return queued.data;
   };
+  const run = async (automatic = false) =>
+    service.run(await enqueueActivity(automatic), finalAttempt);
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -299,6 +318,16 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
               cycling: { calendarDate, vo2MaxValue: 59 },
             },
           ];
+        if (path.includes('weight'))
+          return [
+            {
+              calendarDate,
+              weight: 62800,
+              bmi: 21.48,
+              bodyFat: 18.2,
+              bodyWater: 55.1,
+            },
+          ];
         return { hrvSummary: { calendarDate, lastNightAvg: 51 } };
       },
     );
@@ -349,10 +378,10 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       status: 'completed',
       days: 2,
       completed: 2,
-      result: { imported: 20, updated: 1, preserved: 1 },
+      result: { imported: 24, updated: 1, preserved: 1 },
     });
     const metric = (
-      type: 'HR_REST' | 'HRV_LAST_NIGHT_AVG' | 'SLEEP_DURATION',
+      type: 'HR_REST' | 'HRV_LAST_NIGHT_AVG' | 'SLEEP_DURATION' | 'WEIGHT',
     ) =>
       prisma.athleteMetric.findUniqueOrThrow({
         where: {
@@ -366,6 +395,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     expect((await metric('HR_REST')).value).toBe(55);
     expect((await metric('HRV_LAST_NIGHT_AVG')).value).toBe(51);
     expect((await metric('SLEEP_DURATION')).value).toBe(6.83);
+    expect((await metric('WEIGHT')).value).toBe(62.8);
     const stages = await prisma.athleteMetric.findMany({
       where: {
         athleteId: 2001,
@@ -393,7 +423,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
     await metrics.enqueue(DELETED_USER_ID, history);
     for (const task of metricJobs.slice(2)) await metrics.run(task);
     expect(await metrics.status(DELETED_USER_ID)).toMatchObject({
-      result: { imported: 0, updated: 0, preserved: 22 },
+      result: { imported: 0, updated: 0, preserved: 26 },
     });
     expect(await prisma.athleteMetric.count()).toBe(count);
   });
@@ -637,12 +667,12 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-01') },
       }),
-    ).toBe(5);
+    ).toBe(7);
     expect(
       await prisma.athleteMetric.count({
         where: { athleteId: 2001, date: new Date('2020-01-02') },
       }),
-    ).toBe(11);
+    ).toBe(13);
   });
   it('keeps rate-limited days queued, resumes idempotently and marks exhausted failures', async () => {
     await startHealth();
@@ -745,13 +775,15 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   });
   it('does not claim work when disabled, even for previously queued jobs', async () => {
     await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
     enabled = false;
-    await expect(run()).resolves.toBeUndefined();
+    await expect(service.run(job, finalAttempt)).resolves.toBeUndefined();
     expect(client.activities).not.toHaveBeenCalled();
     expect((await connection()).leaseId).toBeNull();
   });
-  it('treats a held lease as a no-op without fetching Garmin or changing its owner', async () => {
+  it('defers a held lease without fetching Garmin or changing its owner', async () => {
     await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
     const c = await connection();
     await prisma.garminPersonalConnection.update({
       where: { id: c.id },
@@ -761,7 +793,9 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         status: 'running',
       },
     });
-    await expect(run()).resolves.toBeUndefined();
+    await expect(service.run(job, finalAttempt)).rejects.toBeInstanceOf(
+      PersonalActivityLeaseBusy,
+    );
     expect(client.activities).not.toHaveBeenCalled();
     expect((await connection()).leaseId).toBe('other-worker');
   });
@@ -791,15 +825,190 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       error: 'unavailable',
       activeUntil: null,
     });
-    await expect(service.run(job)).resolves.toBeUndefined();
+    await expect(service.run(job, finalAttempt)).resolves.toBeUndefined();
     expect(client.activities).not.toHaveBeenCalled();
     await service.enqueue(DELETED_USER_ID, range);
     const replacement = [...jobs.values()][0].data;
     expect(replacement.version).toBeGreaterThan(job.version);
-    await expect(service.run(replacement)).resolves.toMatchObject({
-      imported: 1,
-    });
+    await expect(service.run(replacement, finalAttempt)).resolves.toMatchObject(
+      {
+        imported: 1,
+      },
+    );
   });
+  it.each(['waiting', 'delayed', 'active'])(
+    'unlocks an expired %s Redis job even when it still exists',
+    async (state) => {
+      await service.connect(DELETED_USER_ID, dto);
+      await service.enqueue(DELETED_USER_ID, range);
+      const queued = [...jobs.values()][0];
+      const c = await connection();
+      queued.getState = async () => state;
+      await prisma.garminPersonalConnection.update({
+        where: { id: c.id },
+        data: { queuedAt: new Date(Date.now() - 6 * 60000) },
+      });
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'queued',
+      });
+      queued.timestamp = Date.now() - MAX_ACTIVITY_QUEUE_AGE_MS - 1000;
+      await prisma.garminPersonalConnection.update({
+        where: { id: c.id },
+        data: { queuedAt: new Date(Date.now() - 6 * 60000) },
+      });
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'failed',
+        error: 'unavailable',
+        activeUntil: null,
+      });
+      expect((await connection()).version).toBeGreaterThan(queued.data.version);
+      expect(jobs.size).toBe(1);
+      await expect(
+        service.run(queued.data, { finalAttempt: true, retryDelayMs: 60000 }),
+      ).resolves.toBeUndefined();
+      expect(client.activities).not.toHaveBeenCalled();
+      await expect(
+        service.preferences(DELETED_USER_ID, {
+          activities: false,
+          automatic: false,
+        }),
+      ).resolves.toMatchObject({
+        status: 'idle',
+        preferences: { activities: false },
+      });
+    },
+  );
+
+  it('preserves the stale import when Redis cannot confirm its state', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
+    const c = await connection();
+    const checkpoint = {
+      version: job.version,
+      ...range,
+      nextWindow: 1,
+      result: { imported: 1 },
+    };
+    await prisma.garminPersonalConnection.update({
+      where: { id: c.id },
+      data: {
+        queuedAt: new Date(Date.now() - 6 * 60000),
+        activityCheckpoint: checkpoint,
+      },
+    });
+    const queued = jobs.get(`personal-${c.id}-${job.version}`)!;
+    queue.getJob.mockRejectedValueOnce(new Error('Redis unavailable'));
+    expect(await service.status(DELETED_USER_ID)).toMatchObject({
+      status: 'queued',
+      activeUntil: null,
+    });
+    const originalGetState = queued.getState;
+    queued.getState = async () => {
+      throw new Error('Redis unavailable');
+    };
+    try {
+      await expect(
+        service.preferences(DELETED_USER_ID, {
+          activities: false,
+          automatic: false,
+        }),
+      ).rejects.toThrow('sync_in_progress');
+      await expect(service.enqueue(DELETED_USER_ID, range)).resolves.toEqual({
+        queued: true,
+      });
+      expect(queue.add).toHaveBeenCalledTimes(1);
+      expect(await connection()).toMatchObject({
+        status: 'queued',
+        version: job.version,
+        activityCheckpoint: checkpoint,
+      });
+    } finally {
+      queued.getState = originalGetState;
+    }
+    expect(await service.status(DELETED_USER_ID)).toMatchObject({
+      status: 'queued',
+    });
+    expect((await connection()).activityCheckpoint).toEqual(checkpoint);
+  });
+
+  it('releases the status request when the queue lookup never answers', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
+    const c = await connection();
+    await prisma.garminPersonalConnection.update({
+      where: { id: c.id },
+      data: { queuedAt: new Date(Date.now() - 6 * 60000) },
+    });
+    let finish: (value: typeof queued | undefined) => void = () => {};
+    const queued = jobs.get(`personal-${c.id}-${job.version}`);
+    queue.getJob.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    try {
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'queued',
+        activeUntil: null,
+      });
+      expect((await connection()).version).toBe(job.version);
+    } finally {
+      finish(queued);
+    }
+  }, 20000);
+
+  it('does not hold the activity lock during the queue probe or erase a newer heartbeat', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
+    const c = await connection();
+    await prisma.garminPersonalConnection.update({
+      where: { id: c.id },
+      data: {
+        status: 'running',
+        leaseId: 'expired-worker',
+        leaseUntil: new Date(Date.now() - 1000),
+      },
+    });
+    let begin: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      begin = resolve;
+    });
+    let finish: (value: undefined) => void = () => {};
+    queue.getJob.mockImplementationOnce(() => {
+      begin();
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    const reading = service.status(DELETED_USER_ID);
+    await started;
+    const leaseUntil = new Date(Date.now() + 60000);
+    try {
+      await prisma.$transaction(async (tx) => {
+        const [result] = await tx.$queryRaw<
+          { locked: boolean }[]
+        >`SELECT pg_try_advisory_xact_lock(72468, ${c.athleteId}::integer) AS locked`;
+        expect(result.locked).toBe(true);
+        await tx.garminPersonalConnection.update({
+          where: { id: c.id },
+          data: { leaseId: 'new-worker', leaseUntil },
+        });
+      });
+    } finally {
+      // The stale snapshot's Redis job disappeared, but a new worker now owns it.
+      finish(undefined);
+    }
+    expect(await reading).toMatchObject({
+      status: 'running',
+      activeUntil: leaseUntil.toISOString(),
+    });
+    expect(await connection()).toMatchObject({
+      version: job.version,
+      leaseId: 'new-worker',
+    });
+  }, 20000);
+
   it.each(['queued', 'running'] as const)(
     'recovers stale %s directly through PATCH without requiring a status visit',
     async (status) => {
@@ -870,6 +1079,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       where: { id: c.id },
       data: { leaseUntil: new Date(Date.now() - 1000) },
     });
+    jobs.clear();
     try {
       expect(await service.status(DELETED_USER_ID)).toMatchObject({
         status: 'failed',
@@ -996,15 +1206,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   it('isolates receipts and imported activities when two users supply the same Garmin activity ID', async () => {
     await service.connect(DELETED_USER_ID, dto);
     await service.connect(COACH_USER_ID, dto);
-    const other = await prisma.garminPersonalConnection.findUniqueOrThrow({
-      where: { athleteId: 2002 },
-    });
     await run();
-    await service.run({
-      connectionId: other.id,
-      version: other.version,
-      ...range,
-    });
+    await service.run(
+      await enqueueActivity(false, COACH_USER_ID),
+      finalAttempt,
+    );
     const receipts = await prisma.garminPersonalItem.findMany({
       include: { eventActivity: { include: { event: true } } },
     });
@@ -1031,7 +1237,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   });
   it('keeps concurrent sync attempts from creating duplicate activities', async () => {
     await service.connect(DELETED_USER_ID, dto);
-    const outcomes = await Promise.allSettled([run(), run()]);
+    const job = await enqueueActivity();
+    const outcomes = await Promise.allSettled([
+      service.run(job, finalAttempt),
+      service.run(job, finalAttempt),
+    ]);
     expect(outcomes.some((v) => v.status === 'fulfilled')).toBe(true);
     expect(await prisma.garminPersonalItem.count()).toBe(1);
   });
@@ -1166,6 +1376,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   }, 20000);
   it('rejects preference changes during an active import without aborting it', async () => {
     await service.connect(DELETED_USER_ID, dto);
+    const job = await enqueueActivity();
     const original = await connection();
     let release: (value: Buffer) => void = () => {};
     let started: () => void = () => {};
@@ -1178,7 +1389,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
         release = resolve;
       });
     });
-    const running = run();
+    const running = service.run(job, finalAttempt);
     await ready;
     try {
       const response = await send('', 'PATCH', {
@@ -1399,14 +1610,13 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       async (_credentials: unknown, activityId: string) =>
         activityZip('cycling', 'activity', starts[activityId]),
     );
-    const c = await connection();
-    const result = await service.run({
-      connectionId: c.id,
-      version: c.version,
-      startDate: '2020-01-01',
-      endDate: '2020-03-10',
-      automatic: false,
-    });
+    const result = await service.run(
+      await enqueueActivity(false, DELETED_USER_ID, {
+        startDate: '2020-01-01',
+        endDate: '2020-03-10',
+      }),
+      finalAttempt,
+    );
     expect(result).toMatchObject({ imported: 3, truncated: false });
     const calls = client.activities.mock.calls as Array<
       [unknown, string, string, number]
@@ -1417,5 +1627,163 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       ['2020-02-26', '2020-03-10'],
     ]);
     expect((await connection()).status).toBe('completed');
+  });
+
+  it('caps an excessive upstream Retry-After in the checkpoint and thrown error', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    await service.enqueue(DELETED_USER_ID, range);
+    const job = [...jobs.values()][0].data;
+    client.activities.mockRejectedValueOnce(
+      new GarminPersonalError('rate_limited', MAX_ACTIVITY_QUEUE_AGE_MS * 2),
+    );
+    const before = Date.now();
+    await expect(
+      service.run(job, { finalAttempt: false, retryDelayMs: 60000 }),
+    ).rejects.toMatchObject({
+      code: 'rate_limited',
+      retryAfterMs: MAX_ACTIVITY_QUEUE_AGE_MS,
+    });
+    const queued = await connection();
+    expect(queued.status).toBe('queued');
+    expect(queued.queuedAt!.getTime()).toBeGreaterThanOrEqual(
+      before + MAX_ACTIVITY_QUEUE_AGE_MS,
+    );
+    expect(queued.queuedAt!.getTime()).toBeLessThanOrEqual(
+      Date.now() + MAX_ACTIVITY_QUEUE_AGE_MS,
+    );
+  });
+
+  it('resumes after a cooldown without searching a completed window again', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const history = { startDate: '2020-01-01', endDate: '2020-02-25' };
+    await service.enqueue(DELETED_USER_ID, history);
+    const job = [...jobs.values()][0].data;
+    const attempt = { finalAttempt: false, retryDelayMs: 60000 };
+    client.activities
+      .mockResolvedValueOnce([{ activityId: '111' }])
+      .mockRejectedValueOnce(new GarminPersonalError('rate_limited', 900000))
+      .mockResolvedValueOnce([{ activityId: '222' }]);
+    client.download
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
+      )
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
+      );
+
+    await expect(service.run(job, attempt)).rejects.toMatchObject({
+      code: 'rate_limited',
+      retryAfterMs: 900000,
+    });
+    const waiting = await connection();
+    expect(waiting).toMatchObject({
+      version: job.version,
+      status: 'queued',
+      error: 'rate_limited',
+      activityCheckpoint: {
+        version: job.version,
+        ...history,
+        nextWindow: 1,
+        result: { imported: 1 },
+      },
+    });
+    expect(waiting.queuedAt!.getTime()).toBeGreaterThan(Date.now() + 800000);
+    await service.enqueue(DELETED_USER_ID, history, true);
+    expect(queue.add).toHaveBeenCalledTimes(1);
+    await expect(service.run(job, attempt)).rejects.toBeInstanceOf(
+      PersonalActivityLeaseBusy,
+    );
+    expect(client.activities).toHaveBeenCalledTimes(2);
+
+    await prisma.garminPersonalConnection.update({
+      where: { id: waiting.id },
+      data: { queuedAt: new Date(Date.now() - 1000) },
+    });
+    await expect(
+      service.run({ ...job, rateLimitRetries: 1 }, attempt),
+    ).resolves.toMatchObject({
+      imported: 2,
+      matched: 0,
+      failed: 0,
+    });
+    expect(client.activities.mock.calls.map((call) => call[1])).toEqual([
+      '2020-01-01',
+      '2020-01-29',
+      '2020-01-29',
+    ]);
+    expect(await personalActivities()).toBe(2);
+    expect(await connection()).toMatchObject({
+      status: 'completed',
+      activityCheckpoint: null,
+    });
+
+    // Redis can redeliver a completed job if its acknowledgement was lost.
+    await expect(service.run(job, attempt)).resolves.toMatchObject({
+      imported: 2,
+    });
+    expect(client.activities).toHaveBeenCalledTimes(3);
+  });
+
+  it('resumes a retained job after its worker lease expires and fences late writes', async () => {
+    await service.connect(DELETED_USER_ID, dto);
+    const history = { startDate: '2020-01-01', endDate: '2020-02-25' };
+    await service.enqueue(DELETED_USER_ID, history);
+    const job = [...jobs.values()][0].data;
+    const attempt = { finalAttempt: false, retryDelayMs: 60000 };
+    let release!: (value: { activityId: string }[]) => void;
+    let started!: () => void;
+    const interrupted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    client.activities
+      .mockResolvedValueOnce([{ activityId: '111' }])
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+            started();
+          }),
+      )
+      .mockResolvedValueOnce([{ activityId: '222' }]);
+    client.download
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-01-05T09:00:00Z'),
+      )
+      .mockResolvedValueOnce(
+        activityZip('cycling', 'activity', '2020-02-01T09:00:00Z'),
+      );
+
+    const abandoned = service.run(job, attempt);
+    const abandonedResult = expect(abandoned).rejects.toMatchObject({
+      code: 'key_required',
+    });
+    await interrupted;
+    try {
+      const c = await connection();
+      expect(c.activityCheckpoint).toMatchObject({
+        nextWindow: 1,
+        result: { imported: 1 },
+      });
+      await prisma.garminPersonalConnection.update({
+        where: { id: c.id },
+        data: { leaseUntil: new Date(Date.now() - 1000) },
+      });
+      expect(await service.status(DELETED_USER_ID)).toMatchObject({
+        status: 'queued',
+      });
+      expect((await connection()).version).toBe(job.version);
+      await expect(service.run(job, attempt)).resolves.toMatchObject({
+        imported: 2,
+      });
+    } finally {
+      release([{ activityId: '333' }]);
+    }
+    await abandonedResult;
+    expect(await personalActivities()).toBe(2);
+    expect(client.download).toHaveBeenCalledTimes(2);
+    expect(await connection()).toMatchObject({
+      status: 'completed',
+      activityCheckpoint: null,
+    });
   });
 });

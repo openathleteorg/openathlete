@@ -520,7 +520,9 @@ function IntensitySection({
                 aria-pressed={active}
                 title={zone.name}
                 onClick={() =>
-                  update({ targets: toggleZoneTarget(targets, zone.id) })
+                  update({
+                    targets: toggleZoneTarget(targets, zone.id, env.zones),
+                  })
                 }
                 className={cn(
                   'flex h-11 flex-col items-center justify-center gap-1 rounded-md border text-xs font-semibold transition-colors hover:bg-accent',
@@ -555,7 +557,13 @@ function IntensitySection({
                 sport={env.sport}
                 onSubmit={(next) =>
                   update({
-                    targets: targets.map((t, i) => (i === index ? next : t)),
+                    // `next` takes the place of the one edited, then of any
+                    // other target on the same variable
+                    targets: replaceTargets(
+                      targets.map((t, i) => (i === index ? next : t)),
+                      [next],
+                      env.zones,
+                    ),
                   })
                 }
                 trigger={
@@ -587,7 +595,7 @@ function IntensitySection({
           <PacePopover
             env={env}
             onSubmit={(added) =>
-              update({ targets: replaceTargets(targets, added) })
+              update({ targets: replaceTargets(targets, added, env.zones) })
             }
             trigger={
               <Button
@@ -607,11 +615,7 @@ function IntensitySection({
           sport={env.sport}
           onSubmit={(target) =>
             update({
-              // A new zone replaces the zone the row shows
-              targets:
-                target.targetType === WORKOUT_TARGET_TYPE.ZONE
-                  ? [target, ...targets.filter((t) => t !== activeZone)]
-                  : [...targets, target],
+              targets: replaceTargets(targets, [target], env.zones),
             })
           }
           trigger={

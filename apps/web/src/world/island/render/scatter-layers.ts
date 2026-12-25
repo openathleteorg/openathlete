@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { MORPH, morphAt } from '../ground';
 import type { Placement } from '../scatter';
 import type { ModelPart, NatureSet } from './kit';
-import { type FadeRange, fadedMaterial } from './lod-fade';
+import { type FadeRange, fadedMaterial, lodReach } from './lod-fade';
 
 /** One distance band: which detail to draw up to how far */
 export interface Band {
@@ -114,6 +114,40 @@ const INSTANCES_PER_FRAME = 6000;
 
 /** Re-sort the instances after the camera moved this far, m */
 const RESORT_AFTER = 8;
+/** ... or turned this much (its cosine: 8°) */
+const RESORT_TURN = Math.cos(0.14);
+/** A jump, to another road or straight round: all sorted at once */
+const JUMP_M = 60;
+const JUMP_TURN = Math.cos(0.4);
+
+/** What the camera sees, on the ground plane */
+export interface Sight {
+  x: number;
+  z: number;
+  /** Where it looks, unit */
+  dx: number;
+  dz: number;
+  /** Half its opening, rad; π for all round */
+  half: number;
+}
+
+/** Kept on each side of the view, rad: what it turns before the next sort */
+const SIGHT_MARGIN = 0.44;
+/** Kept all round this close, m: crowns reach into the view from beside it */
+const BESIDE = 45;
+/** Kept all round this close where they cast shadows, m: behind the camera,
+ * they still shade the road ahead (the sun's box, to its corner) */
+const SHADING = 250;
+
+/** Whether the camera may see what stands at (x, z) before the next sort */
+export function inSight(sight: Sight, x: number, z: number): boolean {
+  const dx = x - sight.x;
+  const dz = z - sight.z;
+  const d = Math.hypot(dx, dz);
+  if (d < BESIDE) return true;
+  const angle = Math.min(Math.PI, sight.half + SIGHT_MARGIN);
+  return dx * sight.dx + dz * sight.dz >= d * Math.cos(angle);
+}
 
 interface Batch {
   meshes: THREE.InstancedMesh[];
@@ -150,7 +184,9 @@ export class ScatterLayer {
     }
   >();
   private readonly batches = new Map<string, Batch[]>();
-  private last = new THREE.Vector2(Infinity, Infinity);
+  private last: Sight | null = null;
+  private lastReach = 1;
+  private shadows = true;
   private readonly fades: FadeRange[];
 
   constructor(
@@ -222,32 +258,46 @@ export class ScatterLayer {
    * Sorts the instances into their bands around (x, z). The work is spread
    * over frames: a pass sorts a few thousand instances a frame, model by
    * model, so no frame stalls (a whole pass at once took 50 ms, a hitch
-   * every 8 m). The bands' margins cover the few metres ridden meanwhile.
+   * every 8 m). The bands' margins cover the few metres ridden meanwhile,
+   * the sight's the few degrees turned: what is behind the camera is left
+   * out, more than half of the island's trees.
    */
-  update(x: number, z: number, force = false) {
+  update(x: number, z: number, sight: Sight) {
+    const { last } = this;
+    const moved = last ? Math.hypot(sight.x - last.x, sight.z - last.z) : 0;
+    const turned = last ? sight.dx * last.dx + sight.dz * last.dz : 1;
+    const jumped =
+      !last ||
+      moved > JUMP_M ||
+      turned < JUMP_TURN ||
+      Math.abs(sight.half - last.half) > SIGHT_MARGIN / 2;
     if (
-      !this.queue.length &&
-      (force || this.last.distanceTo(new THREE.Vector2(x, z)) >= RESORT_AFTER)
+      jumped ||
+      (!this.queue.length &&
+        (moved >= RESORT_AFTER ||
+          turned < RESORT_TURN ||
+          this.lastReach !== lodReach.value))
     ) {
-      this.last.set(x, z);
+      this.last = { ...sight };
+      this.lastReach = lodReach.value;
       this.centre.set(x, z);
       this.queue = [...this.byModel.keys()];
     }
-    let budget = force ? Infinity : INSTANCES_PER_FRAME;
+    let budget = jumped ? Infinity : INSTANCES_PER_FRAME;
     while (this.queue.length && budget > 0) {
       const name = this.queue.shift()!;
-      budget -= this.sortModel(name, this.centre.x, this.centre.y);
+      budget -= this.sortModel(name, this.centre.x, this.centre.y, this.last!);
     }
   }
 
   /** One model's instances into its bands; returns how many it looked at */
-  private sortModel(name: string, x: number, z: number): number {
+  private sortModel(name: string, x: number, z: number, sight: Sight): number {
     const { placements, matrices, drops } = this.byModel.get(name)!;
     // Each band takes the instances over its whole range, its fades and a
     // margin included: across a hand-over an instance is in both
     const ranges = this.fades.map((fade, b) => [
-      b > 0 ? Math.max(0, fade.inStart - MARGIN) ** 2 : -1,
-      (fade.outEnd + MARGIN) ** 2,
+      b > 0 ? Math.max(0, fade.inStart * this.lastReach - MARGIN) ** 2 : -1,
+      (fade.outEnd * this.lastReach + MARGIN) ** 2,
     ]);
     const farthest = ranges[ranges.length - 1][1];
     const morphFrom = MORPH.start * MORPH.start;
@@ -258,6 +308,9 @@ export class ScatterLayer {
       const dz = placements[i].z - z;
       const d2 = dx * dx + dz * dz;
       if (d2 > farthest) continue;
+      const seen = inSight(sight, placements[i].x, placements[i].z);
+      const shades = this.shadows && d2 < SHADING * SHADING;
+      if (!seen && !shades) continue;
       // Far off, down (or up) onto the coarse ground with the terrain
       let settle = 0;
       if (this.settle && d2 > morphFrom) {
@@ -267,6 +320,7 @@ export class ScatterLayer {
       }
       for (let b = 0; b < ranges.length; b += 1) {
         if (d2 < ranges[b][0] || d2 > ranges[b][1]) continue;
+        if (!seen && !this.bands[b].castShadow) continue;
         const batch = batches[b];
         batch.matrices.set(
           matrices.subarray(i * 16, i * 16 + 16),
@@ -293,6 +347,8 @@ export class ScatterLayer {
   }
 
   setShadows(on: boolean) {
+    if (this.shadows !== on) this.last = null;
+    this.shadows = on;
     this.bands.forEach((band, b) => {
       for (const batches of this.batches.values())
         for (const mesh of batches[b].meshes)

@@ -48,6 +48,7 @@ export {
 export { formatTarget } from './workout.formatters';
 export {
   zoneForTarget,
+  workoutTargetVariable,
   zoneValueForSport,
   zoneAppliesTo,
   zoneNameKey,

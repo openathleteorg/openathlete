@@ -80,6 +80,51 @@ describe('share-file', () => {
       expect(downloadFile).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [
+        'android',
+        'session.zwo',
+        'application/xml',
+        new TextEncoder().encode('<workout/>'),
+      ],
+      [
+        'ios',
+        'track.gpx',
+        'application/gpx+xml',
+        new TextEncoder().encode('<gpx/>'),
+      ],
+      [
+        'android',
+        'activity.fit',
+        'application/octet-stream',
+        new Uint8Array([0, 14, 255]),
+      ],
+      [
+        'ios',
+        'activity.fit',
+        'application/octet-stream',
+        new Uint8Array([0, 14, 255]),
+      ],
+    ])(
+      'preserves the filename and bytes on %s for %s',
+      async (platformName, name, type, bytes) => {
+        platform.name = platformName;
+        const file = new File([bytes], name, { type });
+        const uri = `file:///cache/${name}`;
+        native.writeFile.mockResolvedValueOnce({ uri });
+        await expect(shareFile(file, { title: name })).resolves.toBe('shared');
+        expect(native.writeFile).toHaveBeenCalledWith({
+          path: name,
+          data: btoa(String.fromCharCode(...bytes)),
+          directory: 'CACHE',
+        });
+        expect(native.share).toHaveBeenCalledWith(
+          expect.objectContaining({ files: [uri] }),
+        );
+        expect(downloadFile).not.toHaveBeenCalled();
+      },
+    );
+
     it('treats a closed sheet as a choice', async () => {
       native.share.mockRejectedValue(new Error('Share canceled'));
 

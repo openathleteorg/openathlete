@@ -327,7 +327,8 @@ export function BulkMeasuresView() {
     <div className="flex flex-col gap-4 p-4 md:p-6">
       <div>
         <PageTitle desktopOnly>{m.bulk_button()}</PageTitle>
-        <p className="text-muted-foreground max-w-2xl">
+        {/* About arrows, Enter and pasting: a keyboard's business */}
+        <p className="text-muted-foreground max-w-2xl max-md:hidden">
           {m.bulk_description()}
         </p>
       </div>
@@ -446,7 +447,7 @@ export function BulkMeasuresView() {
             {label(key)}
             <button
               type="button"
-              className="hover:bg-background flex size-7 items-center justify-center rounded-full"
+              className="hover:bg-background relative flex size-7 items-center after:absolute after:-inset-2 justify-center rounded-full"
               aria-label={m.bulk_remove_measure({ name: label(key) })}
               onClick={() =>
                 update({ keys: keys.filter((other) => other !== key) })

@@ -1,5 +1,6 @@
 import { useStatisticsOverviewQuery } from '@/api/statistics';
 import { InsightBanner } from '@/components/ui/insight-banner';
+import { Skeleton } from '@/components/ui/skeleton';
 import { m } from '@/paraglide/messages';
 import { getDominantSport } from '@/utils/insights';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
@@ -22,7 +23,7 @@ function WhatChanged({
   sport,
 }: Omit<P, 'period'> & { period: Period }) {
   const before = comparedPeriod(period, 'previous')!;
-  const { data } = useStatisticsOverviewQuery(
+  const { data, isPending } = useStatisticsOverviewQuery(
     {
       athleteId,
       from: period.start,
@@ -33,6 +34,8 @@ function WhatChanged({
     },
     true,
   );
+  // The size of its two lines: the figures below do not jump
+  if (isPending) return <Skeleton className="h-24 w-full md:h-12" />;
   if (!data?.compared || data.compared.movingTime === 0) return null;
   const percent = (key: 'movingTime' | 'load') => {
     const delta = data.totals[key] / data.compared![key] - 1;
@@ -60,7 +63,7 @@ function WhatChanged({
 
 /** The dominant sport says nothing on one sport: it compares them */
 export function StatisticsInsight({ athleteId, period, sport }: P) {
-  const { data: overview } = useStatisticsOverviewQuery(
+  const { data: overview, isLoading } = useStatisticsOverviewQuery(
     {
       athleteId,
       from: period?.start ?? new Date(0),
@@ -72,6 +75,7 @@ export function StatisticsInsight({ athleteId, period, sport }: P) {
 
   return (
     <>
+      {isLoading && <Skeleton className="h-16 w-full rounded-lg md:h-14" />}
       {dominant && (
         <InsightBanner
           text={m.insight_dominant_sport({

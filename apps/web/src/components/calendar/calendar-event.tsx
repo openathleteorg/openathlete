@@ -19,6 +19,7 @@ import {
   getLowSaturatedRpeColor,
   getSportColor,
 } from '@/utils/color';
+import { hapticTap } from '@/utils/haptics';
 import { cn } from '@/utils/shadcn';
 import { useWorldEntry } from '@/world/brand/use-world-entry';
 import { WorldCalendarMark } from '@/world/brand/world-calendar-mark';
@@ -406,6 +407,11 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
       <ContextMenu
         onOpenChange={(open) => {
           setContextMenuOpen(event.eventId, open);
+          if (open) hapticTap();
+          // A finger held still picks the card up, then opens this menu:
+          // dnd-kit drops what it holds on a resize
+          if (open && isDragging)
+            window.dispatchEvent(new window.Event('resize'));
         }}
       >
         <ContextMenuTrigger className="w-full">
@@ -416,8 +422,11 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
           >
             <div
               className={cn(
-                'calendar-event rounded-sm cursor-pointer text-left flex flex-col items-start justify-center py-0.5 px-1 overflow-hidden w-full',
+                'calendar-event rounded-sm cursor-pointer select-none text-left flex flex-col items-start justify-center py-0.5 px-1 overflow-hidden w-full',
                 eventColor,
+                // A card to touch, on a phone
+                !wrapped &&
+                  'max-md:gap-1 max-md:rounded-xl max-md:px-2 max-md:py-2',
                 wrapped ? 'border-2' : '',
                 shownCompliance &&
                   cn(
@@ -478,7 +487,9 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
               <div
                 className={cn(
                   'font-medium px-1 break-words',
-                  compact ? 'text-xs line-clamp-1' : 'text-[13px]',
+                  compact
+                    ? 'text-xs line-clamp-1'
+                    : 'text-[13px] max-md:text-[0.9375rem] max-md:leading-snug',
                   // Two lines in narrow day cells rather than a few letters
                   detailed ? 'whitespace-normal' : !compact && 'line-clamp-2',
                 )}
@@ -568,9 +579,10 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                     event.workout?.steps.length ?? 0,
                   ) && <WorldCalendarMark />}
               </div>
-              {event.type === EVENT_TYPE.TRAINING && (
-                <TrainingObjectives objectives={event.objectives} compact />
-              )}
+              {display.card.objectives &&
+                event.type === EVENT_TYPE.TRAINING && (
+                  <TrainingObjectives objectives={event.objectives} compact />
+                )}
               {display.card.profile &&
                 event.type === EVENT_TYPE.TRAINING &&
                 !!event.workout?.steps.length &&
@@ -589,7 +601,7 @@ export function CalendarEvent({ event, wrapped, detailed = false }: P) {
                       sport={event.sport}
                       athleteId={event.athleteId}
                       className={
-                        compact ? 'h-1.5' : detailed ? 'h-4' : undefined
+                        compact ? 'h-1.5' : detailed ? 'h-4' : 'max-md:h-6'
                       }
                     />
                   </div>

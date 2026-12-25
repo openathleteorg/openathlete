@@ -58,6 +58,8 @@ interface Shell {
   kick: number;
   /** The sides drawn in towards the rim, as a fraction: no mushroom */
   tuck: number;
+  /** How deep soft cloth folds, m: none on a hard shell */
+  folds?: number;
 }
 
 /**
@@ -104,16 +106,19 @@ const AERO: Shell = {
 const CAP: Shell = {
   c: [-0.006, 0.104, 0],
   front: 0.127,
-  back: 0.12,
-  up: 0.117,
+  back: 0.115,
+  up: 0.103,
   side: 0.097,
   thickness: 0.003,
-  rim: [0.11, 0.074, 0.062],
-  slope: 0,
+  // (Its band passes over the ears, and over the glasses' arms)
+  rim: [0.11, 0.098, 0.062],
+  slope: 0.05,
   tail: [0, 0],
   blunt: 2,
-  kick: 0,
-  tuck: 0,
+  // (Gathered in over the nape)
+  kick: -0.021,
+  tuck: 0.04,
+  folds: 0.0006,
 };
 
 /** The plan view's superellipse exponent: 2 an ellipse, more a squarer oval */
@@ -173,11 +178,29 @@ function shellPoint(s: Shell, a: number, b: number, out: THREE.Vector3) {
   y -= s.tail[1] * tail * Math.max(0, qy + 0.2);
   // The lower edge behind flicked out over the nape
   const low = smooth(0.35, -0.25, qy);
-  x -= s.kick * low * behind * behind;
+  // (cloth is gathered in at its very hem: higher, it is over the skull)
+  const edge = s.folds ? smooth(-0.04, -0.4, qy) : low;
+  x -= s.kick * edge * behind * behind;
   // The sides drawn in towards the rim: the shell hugs the temples
   const tuck = 1 - s.tuck * low * (1 - 0.6 * behind);
   x = s.c[0] + (x - s.c[0]) * (qx > 0 ? 1 - s.tuck * 0.4 * low : 1);
   z *= tuck;
+  if (s.folds) {
+    // Slack cloth: broad creases gathering towards the back, none at the hem
+    const crease =
+      Math.sin(a * 5 + Math.sin(b * 3) * 1.6) *
+        Math.cos(b * 2.2 + Math.sin(a * 2)) +
+      0.5 * Math.sin(a * 9 - Math.abs(b) * 4);
+    const f =
+      1 +
+      (s.folds / s.side) *
+        crease *
+        smooth(-0.05, 0.5, qy) *
+        smooth(0, 0.7, Math.cos(b)); // (`a` has no meaning over the ears)
+    x = s.c[0] + (x - s.c[0]) * f;
+    y = s.c[1] + (y - s.c[1]) * f;
+    z *= f;
+  }
   return out.set(x, y, z);
 }
 
@@ -426,6 +449,27 @@ interface Band {
 }
 
 /**
+ * A coarse grid's lines along one axis: through the marks the cut turns at
+ * (the vents' corners), evenly spaced between them. A regular grid as
+ * coarse steps over the fins and leaves the shell torn
+ */
+function fitted([from, to, count]: [number, number, number], marks: number[]) {
+  const step = (to - from) / count;
+  const kept: number[] = [];
+  const inner = marks
+    .filter((m) => m > from + step * 0.4 && m < to - step * 0.4)
+    .sort((a, b) => a - b);
+  for (const m of [from, ...inner, to])
+    if (!kept.length || m - kept[kept.length - 1] > step * 0.4) kept.push(m);
+  return kept.flatMap((m, i) => {
+    if (i + 1 === kept.length) return [m];
+    const gap = kept[i + 1] - m;
+    const n = Math.max(1, Math.round(gap / step));
+    return Array.from({ length: n }, (_, j) => m + (gap * j) / n);
+  });
+}
+
+/**
  * A sheet with a thickness, cut out of a parametric surface: every grid
  * cell split along `keep` (cut away where negative), the kept part laid
  * on the outside and the inside, a wall along every cut. `region` says
@@ -437,6 +481,9 @@ interface Band {
  * the length of one helmetGeometry or glassesGeometry call (see `finely`)
  */
 let fineness = { u: 1, v: 1 };
+
+/** Built for the world: seen from metres away, never close up */
+const isCoarse = () => fineness.u < 0.3;
 
 /** Builds with the sheets cut this finely (1 the source's resolution) */
 function finely<T>(f: { u: number; v: number }, build: () => T): T {
@@ -467,6 +514,8 @@ function cutSheet(
     inner: number;
     wall: (p: Param) => number;
   },
+  /** Where a coarse grid's lines should run (see `fitted`) */
+  marks?: { u: number[]; v: number[] },
 ) {
   const grid = {
     u: [
@@ -480,8 +529,10 @@ function cutSheet(
       Math.max(4, Math.round(fullGrid.v[2] * fineness.v)),
     ] as [number, number, number],
   };
-  const [u0, u1, nu] = grid.u;
-  const [v0, v1, nv] = grid.v;
+  const lines = (axis: 'u' | 'v') =>
+    fitted(grid[axis], marks && isCoarse() ? marks[axis] : []);
+  const us = lines('u');
+  const vs = lines('v');
   const bands = regions.bands ?? [];
   const point = new THREE.Vector3();
   const normal = new THREE.Vector3();
@@ -541,6 +592,7 @@ function cutSheet(
     const n = new THREE.Vector3()
       .subVectors(evaluate(toward).p, A.p.clone().add(B.p).multiplyScalar(0.5))
       .normalize();
+    if (high === low) return;
     const al = A.p.clone().addScaledVector(A.n, low);
     const ah = A.p.clone().addScaledVector(A.n, high);
     const bl = B.p.clone().addScaledVector(B.n, low);
@@ -560,17 +612,23 @@ function cutSheet(
     region: number;
     lift: number;
   }[] = [];
-  const du = (u1 - u0) / nu;
-  const dv = (v1 - v0) / nv;
-  for (let j = 0; j < nv; j += 1)
-    for (let i = 0; i < nu; i += 1) {
-      const a: Param = [u0 + i * du, v0 + j * dv];
-      const b: Param = [a[0] + du, a[1]];
-      const c: Param = [a[0] + du, a[1] + dv];
-      const d: Param = [a[0], a[1] + dv];
+  for (let j = 0; j + 1 < vs.length; j += 1)
+    for (let i = 0; i + 1 < us.length; i += 1) {
+      const a: Param = [us[i], vs[j]];
+      const b: Param = [us[i + 1], vs[j]];
+      const c: Param = [us[i + 1], vs[j + 1]];
+      const d: Param = [us[i], vs[j + 1]];
       for (const tri of [
-        [a, b, c],
-        [a, c, d],
+        // Mirrored across the middle, so both sides are cut the same
+        ...(vs[j] + vs[j + 1] < 0
+          ? [
+              [a, b, d],
+              [b, c, d],
+            ]
+          : [
+              [a, b, c],
+              [a, c, d],
+            ]),
       ] as Param[][]) {
         const { inside, cut, outside } = split(tri, keep);
         if (!inside.length) continue;
@@ -627,7 +685,7 @@ function cutSheet(
             regions.outer(middle(piece.polygon)),
             piece.lift,
           );
-          if (!regions.single && !(regions.hidden && fineness.u < 0.3))
+          if (!regions.single && !(regions.hidden && isCoarse()))
             face(piece.polygon, false, regions.inner);
         }
       }
@@ -696,8 +754,9 @@ function sweep(
   side: (i: number, tangent: THREE.Vector3) => THREE.Vector3,
   width: (t: number) => number,
   depth: (t: number) => number,
-  segments = 12,
+  fullSegments = 12,
 ): THREE.BufferGeometry {
+  const segments = isCoarse() ? 6 : fullSegments;
   const rings: THREE.Vector3[][] = [];
   for (let i = 0; i < path.length; i += 1) {
     const a = path[Math.max(0, i - 1)];
@@ -762,7 +821,7 @@ function sweep(
 /** A smooth path through points, `count` samples */
 function curve(points: THREE.Vector3[], count: number) {
   return new THREE.CatmullRomCurve3(points, false, 'centripetal').getPoints(
-    count,
+    isCoarse() ? Math.round(count * 0.3) : count,
   );
 }
 
@@ -783,6 +842,22 @@ function clearOf(head: HeadField, points: THREE.Vector3[], clear: number) {
     }
     return q;
   });
+}
+
+/** A pulled strap: the skin's small bumps, pushed into its path, evened out */
+function taut(path: THREE.Vector3[], passes = 12) {
+  let line = path;
+  for (let n = 0; n < passes; n += 1)
+    line = line.map((p, i) =>
+      i === 0 || i === line.length - 1
+        ? p
+        : line[i - 1]
+            .clone()
+            .add(line[i + 1])
+            .addScaledVector(p, 2)
+            .multiplyScalar(0.25),
+    );
+  return line;
 }
 
 /** The head's outward normal at a point */
@@ -837,28 +912,28 @@ const ROAD_VENTS: Outline[] = [
   // their ends raked back like the fins' between them
   [
     [0.29, 0.08],
-    [0.42, 0.27],
-    [1.26, 0.245],
+    [0.42, 0.245],
+    [1.31, 0.225],
     [1.36, 0.08],
   ],
   [
     [1.52, 0.08],
-    [1.62, 0.25],
-    [2.6, 0.22],
-    [2.74, 0.08],
+    [1.57, 0.225],
+    [2.5, 0.21],
+    [2.58, 0.08],
   ],
   // The second row, over the temples
   [
-    [0.4, 0.37],
-    [0.58, 0.6],
-    [1.3, 0.56],
-    [1.42, 0.36],
+    [0.42, 0.385],
+    [0.58, 0.585],
+    [1.31, 0.555],
+    [1.36, 0.385],
   ],
   [
-    [1.58, 0.36],
-    [1.7, 0.56],
-    [2.54, 0.52],
-    [2.68, 0.36],
+    [1.52, 0.385],
+    [1.57, 0.555],
+    [2.36, 0.53],
+    [2.46, 0.385],
   ],
   // The long slot low along the side
   [
@@ -870,15 +945,15 @@ const ROAD_VENTS: Outline[] = [
   // The exhausts at the back
   [
     [2.86, 0.09],
-    [2.88, 0.3],
-    [3.2, 0.33],
-    [3.24, 0.11],
+    [2.86, 0.29],
+    [3.2, 0.31],
+    [3.24, 0.1],
   ],
   [
-    [2.8, 0.43],
-    [2.86, 0.63],
-    [3.12, 0.64],
-    [3.16, 0.45],
+    [2.76, 0.43],
+    [2.76, 0.62],
+    [3.1, 0.63],
+    [3.15, 0.44],
   ],
 ];
 
@@ -937,17 +1012,26 @@ const AERO_VENTS: Outline[] = [
  * sunk into the shell behind a crisp edge
  */
 const AERO_SCOOP: Outline[] = [
-  [
-    [0.5, 0.92],
-    [0.6, 1.08],
-    [1.4, 1.12],
-    [2.3, 1.0],
-    [2.8, 0.82],
-    [2.5, 0.8],
-    [1.5, 0.9],
-    [0.8, 0.9],
-  ],
+  // Drawn as one flowing curve through these points
+  new THREE.CatmullRomCurve3(
+    [
+      [0.5, 0.92],
+      [0.6, 1.08],
+      [1.4, 1.12],
+      [2.3, 1.0],
+      [2.8, 0.82],
+      [2.5, 0.8],
+      [1.5, 0.9],
+      [0.8, 0.9],
+    ].map(([a, b]) => new THREE.Vector3(a, b, 0)),
+    true,
+    'centripetal',
+  )
+    .getPoints(64)
+    .slice(0, -1)
+    .map(({ x, y }) => [x, y] as [number, number]),
 ];
+
 /** The signed distance to a polygon, in its plane (Quilez) */
 function polygonDistance(v: [number, number][], x: number, y: number) {
   let d = Infinity;
@@ -1003,12 +1087,20 @@ function cradle(builder: Builder, s: Shell, head: HeadField) {
     ring.push(
       new THREE.Vector3(
         Math.cos(angle) * 0.11 - 0.005,
-        y + Math.abs(t) * 0.022,
+        // Hugging the skull behind, its arms rising into the shell
+        y + 0.022 * Math.abs(t) + 0.034 * smooth(0.55, 1, Math.abs(t)),
         Math.sin(angle) * 0.09,
       ),
     );
   }
-  const path = clearOf(head, curve(ring, 40), 0.004);
+  // Drawn in on the skull behind, over the hair; its ends stay in the shell
+  const path = curve(ring, 40).map((p, i, all) => {
+    const t = Math.abs((2 * i) / (all.length - 1) - 1);
+    const q = p.clone();
+    for (let n = 0; n < 12; n += 1)
+      q.addScaledVector(headNormal(head, q), 0.007 - head(q.x, q.y, q.z));
+    return p.lerp(q, 1 - smooth(0.5, 0.95, t));
+  });
   builder.add(
     sweep(
       path,
@@ -1019,13 +1111,19 @@ function cradle(builder: Builder, s: Shell, head: HeadField) {
     HELMET_REGION.strap,
   );
   const back = path[Math.floor(path.length / 2)];
-  const dial = new THREE.CylinderGeometry(0.016, 0.017, 0.011, 28);
-  dial.rotateZ(Math.PI / 2);
-  dial.translate(back.x - 0.009, back.y, back.z);
+  const dial = new THREE.CylinderGeometry(0.014, 0.0155, 0.008, 32);
+  // Flat on the head, as the nape slopes there
+  const out = headNormal(head, back).setZ(0).normalize();
+  const lie = new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(-1, 0, 0),
+    out,
+  );
+  dial.rotateZ(Math.PI / 2).applyQuaternion(lie);
+  dial.translate(back.x + 0.0055 * out.x, back.y + 0.0055 * out.y, back.z);
   builder.add(dial, HELMET_REGION.strap);
-  const ring2 = new THREE.TorusGeometry(0.0125, 0.0018, 6, 28);
-  ring2.rotateY(Math.PI / 2);
-  ring2.translate(back.x - 0.0148, back.y, back.z);
+  const ring2 = new THREE.TorusGeometry(0.0112, 0.0014, 6, 32);
+  ring2.rotateY(Math.PI / 2).applyQuaternion(lie);
+  ring2.translate(back.x + 0.0096 * out.x, back.y + 0.0096 * out.y, back.z);
   builder.add(ring2, HELMET_REGION.accent);
 }
 
@@ -1036,11 +1134,11 @@ function cradle(builder: Builder, s: Shell, head: HeadField) {
  * skin.
  */
 function straps(builder: Builder, s: Shell, head: HeadField) {
-  const chin = clearOf(head, [new THREE.Vector3(0.05, -0.045, 0)], 0.006)[0];
+  const chin = clearOf(head, [new THREE.Vector3(0.05, -0.045, 0)], 0.007)[0];
   for (const side of [1, -1]) {
     const junction = clearOf(
       head,
-      [new THREE.Vector3(0.005, 0.022, side * 0.08)],
+      [new THREE.Vector3(0.012, 0.018, side * 0.08)],
       0.004,
     )[0];
     const front = new THREE.Vector3(
@@ -1054,24 +1152,28 @@ function straps(builder: Builder, s: Shell, head: HeadField) {
       side * 0.084,
     );
     const legs = [
-      [front, new THREE.Vector3(0.035, 0.06, side * 0.09), junction],
+      [front, new THREE.Vector3(0.042, 0.055, side * 0.09), junction],
       [behind, new THREE.Vector3(-0.035, 0.045, side * 0.09), junction],
       [
         junction,
         new THREE.Vector3(0.035, -0.012, side * 0.064),
-        chin.clone().setZ(side * 0.012),
+        chin.clone().setZ(side * 0.006),
       ],
     ];
-    for (const leg of legs) {
-      const path = clearOf(head, curve(leg, 30), 0.003);
+    for (const [n, leg] of legs.entries()) {
+      // (Further off under the jaw, where the skin moves with the neck)
+      const off = n === 2 ? 0.0075 : 0.0045;
+      // Pulled tight, it would cut into the jaw: stood off it again after
+      const path = taut(
+        clearOf(head, taut(clearOf(head, curve(leg, 30), off)), off),
+        4,
+      );
+      // Its face turned evenly along the way, not with each bump of the skin
+      const faces = taut(path.map((p) => headNormal(head, p)));
       builder.add(
         sweep(
           path,
-          (i, tangent) =>
-            new THREE.Vector3().crossVectors(
-              headNormal(head, path[i]),
-              tangent,
-            ),
+          (i, tangent) => new THREE.Vector3().crossVectors(faces[i], tangent),
           () => 0.013,
           () => 0.0016,
           10,
@@ -1128,12 +1230,13 @@ function rimPoint(s: Shell, angle: number) {
 /** The cap's peak: short, stiff, flicked up, its underside in the accent */
 function peak(builder: Builder, s: Shell) {
   const surface: Surface = {
-    thickness: 0.005,
+    thickness: 0.0034,
     at: ([u, v], point, normal) => {
-      const angle = v;
+      // (From the left round to the right, so its top is the sheet's outside)
+      const angle = -v;
       // Out of the cap's band itself, under its hem: one piece with it
       const base = rimPoint(s, angle * 0.92).add(
-        new THREE.Vector3(0, 0.0008, 0),
+        new THREE.Vector3(0, -0.0032, 0),
       );
       const outward = new THREE.Vector3(
         Math.cos(angle),
@@ -1145,11 +1248,16 @@ function peak(builder: Builder, s: Shell) {
         .clone()
         .multiplyScalar(Math.cos(tilt))
         .add(new THREE.Vector3(0, Math.sin(tilt), 0));
-      // Long in the middle, rounded off towards the temples, ending there
-      // in a clean edge rather than a sliver
+      // Long in the middle, rounded off towards the temples, where it runs
+      // out under the hem
       const length =
-        0.052 * (0.3 + 0.7 * Math.pow(Math.max(0, Math.cos(angle * 1.7)), 0.6));
-      point.copy(base).addScaledVector(dir, u * length);
+        0.052 *
+        (0.05 + 0.95 * Math.pow(Math.max(0, Math.cos(angle * 2.36)), 0.62));
+      // (Its root well under the hem, right to the corners)
+      point
+        .copy(base)
+        .addScaledVector(outward, -0.004)
+        .addScaledVector(dir, u * length);
       // Curved across, as a peak is: its corners bent down
       point.y -= 0.007 * u * (angle / 0.82) ** 2;
       // The peak's top faces up and back
@@ -1163,7 +1271,7 @@ function peak(builder: Builder, s: Shell) {
     surface,
     { u: [-0.1, 1.06, 14], v: [-0.9, 0.9, 44] },
     // Cut inside the grid on every side: the peak's edges get their walls
-    ([u, v]) => Math.min(u + 0.08, 1 - u, 0.82 - Math.abs(v)),
+    ([u, v]) => Math.min(u + 0.08, 1 - u, 0.66 - Math.abs(v)),
     {
       outer: () => HELMET_REGION.shell,
       inner: HELMET_REGION.accent,
@@ -1276,9 +1384,9 @@ function buildHelmet(
         : null;
   const grid = {
     // The cap comes down below the shell's middle at the temples: its
-    // grid reaches round under the front and the back to get there
+    // grid goes right round under the front and the back to get there
     u: (style === 'classic'
-      ? [-1.3, Math.PI + 1.3, 130]
+      ? [-Math.PI / 2, Math.PI * 1.5, 136]
       : [0.0, Math.PI + 0.75, style === 'aero' ? 140 : 108]) as [
       number,
       number,
@@ -1290,10 +1398,15 @@ function buildHelmet(
       style === 'classic' ? 44 : style === 'aero' ? 80 : 52,
     ] as [number, number, number],
   };
-  cutSheet(builder, surface, grid, keep, {
+  const corners = outlines.flat();
+  const marks = {
+    u: corners.map(([a]) => a),
+    v: [0, ...corners.flatMap(([, b]) => [b, -b])],
+  };
+  const shellRegions = {
     // The lower shell matte and dark, the accent over it, the shell over
     // both, each a little proud of the one under it
-    outer: (p) =>
+    outer: (p: Param) =>
       wrap && wrap(p) < 0
         ? HELMET_REGION.foam
         : panel && panel(p) < 0
@@ -1303,7 +1416,8 @@ function buildHelmet(
       wrap && panel
         ? [
             { field: wrap, lift: 0.0016 },
-            { field: panel, lift: 0.0012 },
+            // (The aero shell is one piece: only the paint changes)
+            { field: panel, lift: style === 'aero' ? 0 : 0.0012 },
           ]
         : undefined,
     inner: HELMET_REGION.foam,
@@ -1311,7 +1425,8 @@ function buildHelmet(
     // The rim and the vents show the foam under the shell
     wall: () =>
       style === 'classic' ? HELMET_REGION.shell : HELMET_REGION.foam,
-  });
+  };
+  cutSheet(builder, surface, grid, keep, shellRegions, marks);
   if (outlines.length) {
     // The liner seen down every vent: dark foam a few millimetres under
     // the shell, its channels following the vents
@@ -1326,7 +1441,7 @@ function buildHelmet(
           out.y - normal.y * depth,
           out.z - normal.z * depth,
         );
-        out.addScaledVector(normal, -depth - Math.min(0, room - 0.004));
+        out.addScaledVector(normal, -depth - Math.min(0, room - 0.006));
       },
     };
     cutSheet(
@@ -1340,6 +1455,7 @@ function buildHelmet(
         inner: HELMET_REGION.foam,
         wall: () => HELMET_REGION.foam,
       },
+      marks,
     );
   }
   if (style === 'classic') {
@@ -1370,22 +1486,16 @@ function buildHelmet(
       const azimuth = (n / 6) * Math.PI * 2 + Math.PI / 6;
       const seam: THREE.Vector3[] = [];
       for (let e = Math.PI / 2 - 0.08; e > -0.6; e -= 0.04) {
-        const dir = new THREE.Vector3(
-          Math.cos(e) * Math.cos(azimuth),
-          Math.sin(e),
-          Math.cos(e) * Math.sin(azimuth),
+        // On the shell's own surface, a hair proud of it
+        const h = Math.cos(e);
+        const q = shellPoint(
+          s,
+          Math.atan2(Math.sin(e), h * Math.cos(azimuth)),
+          Math.asin(h * Math.sin(azimuth)),
+          new THREE.Vector3(),
         );
-        // Out along the direction until the shell's surface
-        let lo = 0;
-        let hi = 0.3;
-        for (let i = 0; i < 30; i += 1) {
-          const r = (lo + hi) / 2;
-          const q = new THREE.Vector3(...s.c).addScaledVector(dir, r);
-          if (shellDistance(s, q.x, q.y, q.z) < 0) lo = r;
-          else hi = r;
-        }
-        const q = new THREE.Vector3(...s.c).addScaledVector(dir, lo + 0.0004);
-        if (q.y < rimHeight(s, q.x, q.z) + 0.004) break;
+        q.addScaledVector(q.clone().sub(centre).normalize(), 0.0004);
+        if (q.y < rimHeight(s, q.x, q.z) + 0.001) break;
         seam.push(q);
       }
       if (seam.length > 2)
@@ -1523,12 +1633,14 @@ function buildGlasses(
     const r = 0.0205;
     for (const side of [1, -1]) {
       const centre = new THREE.Vector3(
-        bridge + 0.004,
+        bridge - 0.001,
         yc + 0.002,
         side * (ez + 0.002),
       );
       // The rim turned a touch to follow the face
       const turn = new THREE.Matrix4().makeRotationY(-side * 0.12);
+      const bulge = r * 7;
+      const open = Math.asin(r / bulge);
       const rim = new THREE.TorusGeometry(r, 0.0016, 10, 64);
       rim
         .rotateY(Math.PI / 2)
@@ -1536,16 +1648,16 @@ function buildGlasses(
         .translate(centre.x, centre.y, centre.z);
       frame.add(rim, 0);
       const disc = new THREE.SphereGeometry(
-        r * 3.2,
+        bulge,
         48,
         8,
         0,
         Math.PI * 2,
         0,
-        0.32,
+        open,
       );
       // A shallow dome: the lens bulging forward
-      disc.rotateZ(-Math.PI / 2).translate(-r * 3.2 * Math.cos(0.32), 0, 0);
+      disc.rotateZ(-Math.PI / 2).translate(-bulge * Math.cos(open), 0, 0);
       disc.applyMatrix4(turn).translate(centre.x, centre.y, centre.z);
       lens.add(disc, 0);
       const back = disc.clone().translate(-0.0012, 0, 0);
@@ -1559,18 +1671,18 @@ function buildGlasses(
       lens.add(back, 0);
       temples.push(
         new THREE.Vector3(
-          centre.x - 0.006,
+          centre.x - 0.0024,
           centre.y + 0.006,
-          side * (ez + r + 0.0015),
+          side * (ez + r + 0.0012),
         ),
       );
     }
     // The bridge, arched over the nose
     const arch = curve(
       [
-        new THREE.Vector3(bridge + 0.004, yc + 0.009, ez - r + 0.003),
-        new THREE.Vector3(bridge + 0.008, yc + 0.013, 0),
-        new THREE.Vector3(bridge + 0.004, yc + 0.009, -(ez - r + 0.003)),
+        new THREE.Vector3(bridge - 0.001, yc + 0.009, ez - r + 0.003),
+        new THREE.Vector3(bridge + 0.0045, yc + 0.013, 0),
+        new THREE.Vector3(bridge - 0.001, yc + 0.009, -(ez - r + 0.003)),
       ],
       20,
     );
@@ -1653,15 +1765,14 @@ function buildGlasses(
         wall: () => 0,
       },
     );
-    // Shaded darker at the top, as gradient lenses are
+    // How far up the lens: its mirror's colour turns with it (lensMaterial)
     const pos = lens.positions;
     for (let i = 0; i < pos.length / 3; i += 1) {
       const t = smooth(drop, top, pos[i * 3 + 1]);
-      const shade = 1 - 0.45 * t;
       lens.colours[i * 3] =
         lens.colours[i * 3 + 1] =
         lens.colours[i * 3 + 2] =
-          shade;
+          t;
     }
     // The frame: a brow bar along the lens's top edge; on the wrap, a thin
     // rim right round
@@ -1686,42 +1797,37 @@ function buildGlasses(
       ),
       0,
     );
-    if (!shield) {
-      // A half rim under each eye: the Shimano's thin lower frame
-      for (const side of [1, -1]) {
-        const lower = outline
-          .filter(
-            ([z, y]) =>
-              Math.sign(z) === side && y < top - 0.014 && Math.abs(z) > 0.012,
-          )
-          .sort((a, b) => side * (a[0] - b[0]))
-          .map(([z, y]) =>
-            lensAt(z, y, p)
-              .clone()
-              .add(new THREE.Vector3(0.0009, 0, 0)),
-          );
-        frame.add(
-          sweep(
-            curve(lower, 50),
-            () => new THREE.Vector3(1, 0, 0),
-            () => 0.0016,
-            () => 0.0024,
-            8,
-          ),
-          0,
-        );
-      }
+    {
+      // Its rim right round the lens, slim under the eyes, one loop closed
+      // on itself behind the brow bar; on the shield no more than the
+      // lens's own dark edge
+      const loop = [...outline, ...outline.slice(0, 2)].map(([z, y]) =>
+        lensAt(z, y, p)
+          .clone()
+          .add(new THREE.Vector3(0.0006, 0, 0)),
+      );
+      frame.add(
+        sweep(
+          curve(loop, isCoarse() ? 48 : 160),
+          () => new THREE.Vector3(1, 0, 0),
+          () => (shield ? 0.0022 : 0.0034),
+          () => (shield ? 0.0014 : 0.0026),
+          8,
+        ),
+        0,
+      );
     }
     // Nose pads, resting on the bridge
     for (const side of [1, -1]) {
       const at = new THREE.Vector3(bridge + 0.0015, yc - 0.006, side * 0.0085);
-      const pad = new THREE.SphereGeometry(1, 14, 10);
+      const pad = isCoarse()
+        ? new THREE.SphereGeometry(1, 7, 5)
+        : new THREE.SphereGeometry(1, 14, 10);
       pad
         .scale(0.003, 0.007, 0.0035)
         .rotateX(side * 0.35)
         .translate(at.x, at.y, at.z);
-      // Clear rubber: they take the lens's tint, not the frame's colour
-      lens.add(pad, 0);
+      frame.add(pad, 0);
     }
     for (const side of [1, -1])
       temples.push(
@@ -1744,17 +1850,32 @@ function buildGlasses(
       new THREE.Vector3(-0.03, yc + 0.006, side * 0.085),
       new THREE.Vector3(-0.044, yc - 0.016, side * 0.081),
     ];
-    const path = clearOf(head, curve(raw, 40), 0.0035);
+    const path = taut(clearOf(head, curve(raw, 40), 0.0045), 24);
     frame.add(
       sweep(
         path,
         () => new THREE.Vector3(0, 1, 0),
-        (t) => (style === 'round' ? 0.003 : 0.0068 - 0.003 * t),
+        (t) => (style === 'round' ? 0.003 : 0.0092 - 0.0048 * t),
         () => (style === 'round' ? 0.0026 : 0.0028),
         10,
       ),
       0,
     );
+    // The hinge: a block between the lens's corner and the arm; on the round
+    // ones a small end-piece soldered to the rim
+    {
+      const slim = style === 'round';
+      const along = path[2].clone().sub(path[0]).normalize();
+      frame.add(
+        pod(
+          path[0].clone().addScaledVector(along, 0.002),
+          slim ? [0.0042, 0.0026, 0.002] : [0.0085, 0.0056, 0.0026],
+          along,
+          new THREE.Vector3(0, 0, side),
+        ),
+        0,
+      );
+    }
   }
   return { frame: frame.build(k), lens: lens.build(k) };
 }

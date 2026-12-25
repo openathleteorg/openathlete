@@ -19,6 +19,8 @@ model User {
   email                       String               @unique
   /// Hashed password for authentication
   password                    String
+  /// When the password was last reset: sessions opened before are refused
+  passwordChangedAt           DateTime?            @map("password_changed_at")
   /// User roles: ATHLETE (can have athlete profile), COACH (can coach athletes)
   roles                       UserRole[]
   /// User's first name
@@ -162,6 +164,7 @@ model User {
   lifecycleEmails           LifecycleEmail[]
   coachSearchRequest        CoachSearchRequest?
   customExercises           CustomExercise[]
+  workoutBlocks             WorkoutBlock[]
   clubMemberships           ClubMember[]
   ownedAthleteGroups        AthleteGroup[]
   athleteGroupStaff         AthleteGroupStaff[]
@@ -184,6 +187,7 @@ model User {
   eventsCreated             Event[]                      @relation("EventsCreated")
   referredBy                User?                        @relation("Referrals", fields: [referredById], references: [userId], onDelete: SetNull)
   referrals                 User[]                       @relation("Referrals")
+  trainingPlanTemplates     TrainingPlanTemplate[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

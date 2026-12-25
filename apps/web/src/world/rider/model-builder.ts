@@ -3,6 +3,7 @@ import { buildsOffPage } from './detail';
 import { type RiderLook, bikeSpecOf, riderSpecOf } from './look';
 import { modelCache, modelsKept } from './model-cache';
 import type { ModelAnswer, ModelRequest, ModelTask } from './model-worker';
+import { hairModels, hairReady } from './people';
 
 /**
  * The page's side of the model workers (see model-worker.ts): asks for a
@@ -148,8 +149,14 @@ export function lookReady(
   detail: Detail,
   urgent = true,
 ): Promise<void> {
+  const spec = riderSpecOf(look);
   return Promise.all([
-    modelReady({ kind: 'rider', spec: riderSpecOf(look), detail }, urgent),
+    modelReady({ kind: 'rider', spec, detail }, urgent),
+    // Read with the rest, so the rider shows with it on (without it, the
+    // scalp is painted: see buildRider)
+    ...hairModels(spec).map((hair) =>
+      hairReady(hair, spec.face).catch(() => undefined),
+    ),
     modelReady({ kind: 'bike', spec: bikeSpecOf(look), detail }, urgent),
   ]).then(() => undefined);
 }

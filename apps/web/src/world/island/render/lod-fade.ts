@@ -17,6 +17,9 @@ import * as THREE from 'three';
 /** Where the view is, for every faded material: set before each frame */
 export const lodEye = { value: new THREE.Vector3() };
 
+/** How far everything is drawn, 1 as designed: shorter on a modest device */
+export const lodReach = { value: 1 };
+
 export interface FadeRange {
   /** Fully drawn from `inEnd`, fading in from `inStart` (no fade in: both 0) */
   inStart: number;
@@ -30,6 +33,7 @@ export interface FadeRange {
 const VERTEX = /* glsl */ `
 varying float vLodDistance;
 uniform vec3 uLodEye;
+uniform float uLodReach;
 `;
 const VERTEX_BODY = /* glsl */ `
 {
@@ -38,7 +42,7 @@ const VERTEX_BODY = /* glsl */ `
   #else
   vec3 lodOrigin = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   #endif
-  vLodDistance = distance(lodOrigin.xz, uLodEye.xz);
+  vLodDistance = distance(lodOrigin.xz, uLodEye.xz) / uLodReach;
 }
 `;
 const FRAGMENT = /* glsl */ `
@@ -66,6 +70,7 @@ function inject(
 ) {
   shader.uniforms.uLodFade = { value: fade };
   shader.uniforms.uLodEye = lodEye;
+  shader.uniforms.uLodReach = lodReach;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${VERTEX}`)
     .replace(

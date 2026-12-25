@@ -67,6 +67,7 @@ const INTERVALS = [
 describe('MigrationImporterService (PostgreSQL)', () => {
   let prisma: PrismaService;
   let importer: MigrationImporterService;
+  let emitter: { emit: jest.Mock };
 
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
@@ -85,7 +86,13 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       { addActivityProcessingJob: jest.fn() } as never,
       new ActivityDuplicateService(prisma, events),
     );
-    importer = new MigrationImporterService(prisma, events, recordings);
+    emitter = { emit: jest.fn() };
+    importer = new MigrationImporterService(
+      prisma,
+      events,
+      recordings,
+      emitter as never,
+    );
   });
 
   afterAll(async () => {
@@ -242,6 +249,12 @@ describe('MigrationImporterService (PostgreSQL)', () => {
       activities: 0,
     });
     expect(report.failed).toEqual([]);
+    // The sessions were created before the thresholds: their load is
+    // estimated again
+    expect(emitter.emit).toHaveBeenCalledWith(
+      'athlete.planned-load-inputs-changed',
+      expect.objectContaining({ payload: { athleteId } }),
+    );
 
     // Sessions: in the athlete's calendar, at local noon or their own time
     const sessions = await prisma.event.findMany({

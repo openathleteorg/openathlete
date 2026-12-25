@@ -140,9 +140,28 @@ export const routes = {
     completeStrengthSession: (eventId: number) =>
       `/event/${eventId}/strength-session`,
   },
+  workoutBlock: {
+    all: '/workout-block',
+    one: (id: number) => `/workout-block/${id}`,
+  },
   files: {
     uploadImage: '/files/images',
     get: (fileId: string) => `/files/${fileId}`,
+  },
+  trainingPlan: {
+    templates: '/training-plans',
+    template: (templateId: number) => `/training-plans/${templateId}`,
+    fromCalendar: '/training-plans/from-calendar',
+    import: '/training-plans/import',
+    export: (templateId: number) => `/training-plans/${templateId}/export`,
+    previewApply: (templateId: number) =>
+      `/training-plans/${templateId}/apply/preview`,
+    apply: (templateId: number) => `/training-plans/${templateId}/apply`,
+    applied: '/training-plans/applied',
+    appliedPlan: (trainingPlanId: number) =>
+      `/training-plans/applied/${trainingPlanId}`,
+    shiftApplied: (trainingPlanId: number) =>
+      `/training-plans/applied/${trainingPlanId}/shift`,
   },
   questionnaire: {
     list: '/questionnaires',
@@ -191,6 +210,9 @@ export const routes = {
   },
   injury: {
     getInjuries: '/injury',
+    create: '/injury',
+    update: (athleteInjuryId: number) => `/injury/${athleteInjuryId}`,
+    delete: (athleteInjuryId: number) => `/injury/${athleteInjuryId}`,
   },
   provider: {
     getOAuthUri: (provider: ConnectorProvider) =>

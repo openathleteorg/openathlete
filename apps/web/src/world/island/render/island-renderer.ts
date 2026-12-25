@@ -20,7 +20,7 @@ import { FAN_MODELS, fanSet } from './fans';
 import { FAUNA, faunaSet, gullFlock } from './fauna';
 import { GrassField } from './grass-field';
 import { KIT, type NatureSet } from './kit';
-import { lodEye } from './lod-fade';
+import { lodEye, lodReach } from './lod-fade';
 import { NearShadow } from './near-shadow';
 import { Pack, TAG_LAYER } from './pack';
 import { PostProcessing } from './post';
@@ -35,11 +35,13 @@ import {
   ROW_BANDS,
   SCENERY_BANDS,
   ScatterLayer,
+  type Sight,
   UNDERGROWTH_BANDS,
 } from './scatter-layers';
 import { islandUniforms } from './shared';
 import { SKY, skyDome, tintSky } from './sky';
 import { SkyEnvironment } from './sky-environment';
+import { Smoothness } from './smoothness';
 import { offNode } from './structures';
 import {
   bridgeMeshes,
@@ -83,7 +85,16 @@ export interface RenderOptions {
   pixelRatio: number;
   /** How many other riders share the road */
   riders: number;
+  /** How far the trees, the houses and the people are drawn: 1 as designed */
+  reach: number;
 }
+
+/** What each step of relief takes off the resolution and the reach */
+const RELIEF = { pixels: 0.15, reach: 0.1 };
+const MOST_RELIEF = 5;
+/** Never fewer device pixels per CSS pixel: the road stays readable */
+const LEAST_PIXELS = 0.6;
+const LEAST_REACH = 0.5;
 
 /**
  * The island, lit and drawn: physically based lighting with ACES tone
@@ -130,6 +141,7 @@ export class IslandRenderer implements WorldView {
   private riderPitch = 0;
   private cameraPlaced = false;
   private readonly look = new THREE.Vector3();
+  private readonly facing = new THREE.Vector3();
   /** The chase camera's place and aim, from the rider */
   private readonly cameraBack = new THREE.Vector3();
   private readonly cameraAim = new THREE.Vector3();
@@ -142,7 +154,13 @@ export class IslandRenderer implements WorldView {
     post: true,
     pixelRatio: 1.5,
     riders: 10,
+    reach: 1,
   };
+  private readonly size = new THREE.Vector2(1, 1);
+  /** Relieves the picture where the device cannot follow */
+  private readonly smoothness = new Smoothness(MOST_RELIEF);
+  private readonly sight: Sight = { x: 0, z: 0, dx: 1, dz: 0, half: Math.PI };
+  private drawn = 0;
 
   /**
    * The island's renderer, built in short turns: a few seconds of work
@@ -153,14 +171,16 @@ export class IslandRenderer implements WorldView {
     island: IslandData,
     nature: NatureSet | null,
     look: RiderLook,
+    options: Partial<RenderOptions> = {},
   ) {
-    const renderer = new IslandRenderer(canvas, island, look);
+    const renderer = new IslandRenderer(canvas, island, look, options);
     try {
       await renderer.build(nature, pacer());
     } catch (error) {
       renderer.dispose();
       throw error;
     }
+    renderer.setOptions(options);
     return renderer;
   }
 
@@ -168,6 +188,7 @@ export class IslandRenderer implements WorldView {
     canvas: HTMLCanvasElement,
     private readonly island: IslandData,
     look: RiderLook,
+    options: Partial<RenderOptions>,
   ) {
     this.camera.layers.enable(TAG_LAYER);
     // The riders are in the island's air, and cast their shadows in a
@@ -195,7 +216,8 @@ export class IslandRenderer implements WorldView {
     installAtmosphere();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      // The post-processing smooths its own target: twice is for nothing
+      antialias: options.post === false,
       powerPreference: 'high-performance',
     });
     // Reading a program's log back waits for its link, the page held
@@ -207,9 +229,6 @@ export class IslandRenderer implements WorldView {
     this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, this.options.pixelRatio),
-    );
 
     this.scene.background = SKY.horizon.clone();
     this.fog.color.copy(SKY.horizon);
@@ -436,12 +455,33 @@ export class IslandRenderer implements WorldView {
     // Occlusion, bloom and grade, or the scene straight to the screen
     this.post.enabled = this.options.post;
     this.pack.count = this.options.riders;
+    this.fit();
+  }
+
+  /** The resolution and the reach asked for, less the relief of the moment */
+  private fit() {
+    const { level } = this.smoothness;
+    const asked = Math.min(window.devicePixelRatio, this.options.pixelRatio);
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, this.options.pixelRatio),
+      Math.max(
+        Math.min(asked, LEAST_PIXELS),
+        asked * (1 - RELIEF.pixels * level),
+      ),
+    );
+    this.post.setSize(this.size.x, this.size.y);
+    lodReach.value = Math.max(
+      LEAST_REACH,
+      this.options.reach * (1 - RELIEF.reach * level),
     );
   }
 
+  /** Too slow for this device, even with all the relief there is */
+  get struggling() {
+    return this.smoothness.struggling;
+  }
+
   setSize(width: number, height: number) {
+    this.size.set(width, height);
     this.renderer.setSize(width, height, false);
     this.post.setSize(width, height);
     this.camera.aspect = width / Math.max(1, height);
@@ -668,6 +708,7 @@ export class IslandRenderer implements WorldView {
   frame(dtS: number, view: RiderView) {
     if (!this.route) return;
     if (dtS > 0) this.fps += (1 / dtS - this.fps) * 0.05;
+    if (this.smoothness.tick(performance.now())) this.fit();
     // Riding, seen from behind: the lightest rider (see detail.ts)
     this.rider.setDetail('game');
     const pose = this.placeRider(view.distanceM, view.speedMs, dtS);
@@ -807,9 +848,28 @@ export class IslandRenderer implements WorldView {
     return this.island.ground.height(x, z);
   }
 
+  /** What the camera sees, for the layers: all round when it looks down */
+  private inView(): Sight {
+    const { sight, camera } = this;
+    camera.getWorldDirection(this.facing);
+    const { x, y, z } = this.facing;
+    const flat = Math.hypot(x, z);
+    sight.x = camera.position.x;
+    sight.z = camera.position.z;
+    if (Math.abs(y) > 0.5) sight.half = Math.PI;
+    else {
+      sight.dx = x / flat;
+      sight.dz = z / flat;
+      const up = Math.tan((camera.fov * Math.PI) / 360);
+      sight.half = Math.atan(up * camera.aspect);
+    }
+    return sight;
+  }
+
   /** Draws a frame; `focus` is what the shadows and the detail centre on */
   render(dtS: number, focus: THREE.Vector3) {
     islandUniforms.uTime.value += dtS;
+    islandUniforms.uFocus.value.copy(focus);
     this.sun.position.copy(focus).add(this.sunOffset);
     this.sun.target.position.copy(focus);
     // Shadow texels snapped to the world: no shimmering as the camera moves
@@ -818,11 +878,12 @@ export class IslandRenderer implements WorldView {
     this.sun.target.position.z = Math.round(focus.z / texel) * texel;
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
     this.terrain.update(focus.x, focus.z);
+    const sight = this.inView();
     if (this.options.scenery) {
-      this.scenery?.update(focus.x, focus.z);
-      for (const layer of this.farm) layer.update(focus.x, focus.z);
+      this.scenery?.update(focus.x, focus.z, sight);
+      for (const layer of this.farm) layer.update(focus.x, focus.z, sight);
     }
-    this.houses.update(focus.x, focus.z);
+    this.houses.update(focus.x, focus.z, sight);
     if (this.options.grass) {
       this.grass?.update(focus.x, focus.z);
       this.field.update(this.camera.position.x, this.camera.position.z);
@@ -838,6 +899,10 @@ export class IslandRenderer implements WorldView {
         islandUniforms.uSunDirection.value,
       );
     else this.nearShadow.off();
+    // The scenery's shadows, every other frame: it hardly moves, and they
+    // take a fifth of the triangles
+    this.renderer.shadowMap.autoUpdate = this.drawn % 2 === 0;
+    this.drawn += 1;
     this.post.render(this.scene, this.camera);
   }
 

@@ -68,6 +68,7 @@ Every model call goes through `modules/ai`. No agent runs on a hardcoded model o
   - a label in the web app (`aiTaskLabel`);
   - a call through the resolver and `AiService`.
 - **Security**: keys are encrypted with AES-256-GCM (derived from `HASH_PEPPER`) and never returned. Custom endpoints and local-URL providers are refused unless `AI_ALLOW_CUSTOM_ENDPOINTS` (default: off with Stripe), since the server calls those URLs.
+- **Instance endpoint**: `AI_BASE_URL` (administrator-set, so exempt from `AI_ALLOW_CUSTOM_ENDPOINTS`) routes every hosted call through one OpenAI-compatible endpoint. All of its settings, and the voice-note settings (`AI_TRANSCRIPTION_*`), are read and validated in one pure file, `modules/ai/instance-endpoint.ts`. Rules: no hard-coded values beyond its documented defaults; a bad value turns the feature off (never a crash at boot, never a fallback to another provider: `kind: 'invalid'`); a key goes only to the URL it was set for; messages and logs name variables, never values. Models are free-form names passed through unchanged; calls are counted in tokens but never priced.
 - **Verify against the build**: `pnpm build && pnpm test:agents` exercises fake OpenAI, Anthropic and OpenAI-compatible APIs. It checks which key each provider receives and how errors map, and that the module graph loads (circular imports).
 
 ## Tests

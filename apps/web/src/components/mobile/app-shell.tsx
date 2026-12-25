@@ -3,8 +3,10 @@ import { useAndroidBackButton } from '@/hooks/use-android-back-button';
 import { useAppBarConfig } from '@/hooks/use-app-bar';
 import { useEdgeSwipeBack } from '@/hooks/use-edge-swipe-back';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { useSheetDrag } from '@/hooks/use-sheet-drag';
+import { preloadTabs } from '@/routes/preload-tabs';
 import { cn } from '@/utils/shadcn';
-import { MotionConfig, motion } from 'framer-motion';
+import { MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import {
   useCallback,
@@ -18,12 +20,14 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { findTab, getAppTabs, isTabRoot } from './app-navigation';
 import { AppTabBar } from './app-tab-bar';
 import { AppTopBar } from './app-top-bar';
-
-const SLIDE = {
-  type: 'tween',
-  duration: 0.26,
-  ease: [0.32, 0.72, 0, 1],
-} as const;
+import {
+  PARALLAX,
+  forgetScreens,
+  keepScreen,
+  reducedMotion,
+  showScreen,
+  slide,
+} from './screen-stack';
 
 /**
  * The app on a phone, in a browser as in the iOS and Android apps: tabs at
@@ -53,7 +57,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [location.key, navigate, pathname, tabs]);
 
   useAndroidBackButton(root, goBack);
-  const swipe = useEdgeSwipeBack(Boolean(canGoBack), config.onBack ?? goBack);
+  useSheetDrag();
+  useEffect(preloadTabs, []);
+  useEffect(() => forgetScreens, []);
+  const main = useRef<HTMLElement>(null);
+  // The paths opened one after the other, the current one last
+  const trail = useRef([pathname]);
+  // The swipe already moved the screens: the navigation then only swaps them
+  const swiped = useRef(false);
+  useEdgeSwipeBack({
+    enabled: Boolean(canGoBack),
+    screen: main,
+    // A step inside the same screen has no picture of the one before
+    previousPath: () => (config.onBack ? undefined : trail.current.at(-2)),
+    onBack: () => {
+      if (config.onBack) {
+        config.onBack();
+        return;
+      }
+      swiped.current = true;
+      goBack();
+    },
+  });
   const pull = usePullToRefresh(root && !config.fullHeight);
 
   // Each screen comes back where it was left
@@ -68,6 +93,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, [screen]);
+  // Runs before the scroll is restored: the screen being left is kept as it was
+  const shown = useRef<{
+    pathname: string;
+    screen: string;
+    element: HTMLElement;
+    top: number;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const element = main.current;
+    const left = shown.current;
+    if (!element) return;
+    const top = element.offsetTop;
+    shown.current = { pathname, screen, element, top };
+    if (!left || left.pathname === pathname) return;
+    keepScreen(left.pathname, {
+      element: left.element,
+      scroll: scrollPositions.current.get(left.screen) ?? 0,
+      top: left.top,
+    });
+
+    const back = trail.current.at(-2) === pathname && navigationType === 'POP';
+    if (navigationType === 'REPLACE') trail.current.pop();
+    else if (back) trail.current.splice(-2);
+    trail.current.push(pathname);
+
+    if (swiped.current) {
+      swiped.current = false;
+      return;
+    }
+    if (reducedMotion()) return;
+    const sameTab =
+      findTab(tabs, left.pathname)?.id === findTab(tabs, pathname)?.id;
+    // Changing tab, or section inside a tab, is not going deeper
+    if (navigationType === 'REPLACE' || (root && !back) || (root && !sameTab)) {
+      element.animate?.([{ opacity: 0 }, { opacity: 1 }], 160);
+      return;
+    }
+    const frame = showScreen(left.pathname, back ? 'above' : 'below');
+    const picture = frame?.firstElementChild as HTMLElement | undefined;
+    element.classList.add('app-screen-moving');
+    const entering = back ? slide(element, -PARALLAX, 0) : slide(element, 1, 0);
+    if (frame && picture) {
+      if (back) slide(frame, 0, 1);
+      else slide(picture, 0, -PARALLAX);
+    }
+    const end = () => {
+      frame?.remove();
+      element.classList.remove('app-screen-moving');
+    };
+    if (entering) entering.onfinish = entering.oncancel = end;
+    else end();
+    return () => {
+      entering?.cancel();
+      frame?.remove();
+    };
+    // Only a change of screen moves the screens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
   useLayoutEffect(() => {
     const saved =
       navigationType === 'PUSH' && !root
@@ -78,19 +161,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const frame = requestAnimationFrame(() => window.scrollTo(0, saved));
     return () => cancelAnimationFrame(frame);
   }, [screen, navigationType, root]);
-
-  const previous = useRef(pathname);
-  const sameTab =
-    findTab(tabs, previous.current)?.id === findTab(tabs, pathname)?.id;
-  useEffect(() => {
-    previous.current = pathname;
-  }, [pathname]);
-  const offset =
-    !sameTab || navigationType === 'REPLACE'
-      ? 0
-      : navigationType === 'POP'
-        ? -24
-        : 32;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -118,12 +188,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
           </div>
         )}
-        <motion.main
+        <main
           key={pathname}
-          ref={swipe.ref}
-          initial={offset ? { x: offset, opacity: 0.4 } : { opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          transition={offset ? SLIDE : { duration: 0.14 }}
+          ref={main}
           className={cn(
             'flex w-full min-w-0 flex-1 flex-col',
             config.fullHeight
@@ -134,7 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         >
           {children}
-        </motion.main>
+        </main>
         {!tabBarHidden && <AppTabBar />}
       </div>
     </MotionConfig>

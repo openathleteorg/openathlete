@@ -60,6 +60,8 @@ export enum Feature {
   TRAINING_CHECK = 'training-check',
   /** Every recording on one map, brighter where they pile up */
   HEATMAP = 'heatmap',
+  /** The library of training plans: saving a plan and applying it */
+  TRAINING_PLANS = 'training-plans',
 }
 
 /** Who gets a feature once its early access is over */
@@ -262,6 +264,15 @@ export const FEATURES: Record<Feature, FeatureRule> = {
     perk: 'everyone',
     earlyAccess: { since: '2026-12-20' },
     teaser: 'hidden',
+    serverEnforced: true,
+  },
+  // Adding, changing and applying a plan. Plans already on a calendar can
+  // always be moved or removed, and importing a plan of the website stays
+  // free, as before the library
+  [Feature.TRAINING_PLANS]: {
+    perk: 'everyone',
+    earlyAccess: { since: '2026-12-23' },
+    teaser: 'locked-entry',
     serverEnforced: true,
   },
 };

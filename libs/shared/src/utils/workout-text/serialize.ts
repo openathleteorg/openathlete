@@ -16,7 +16,7 @@ import {
   MS_TO_MPH,
   roundImperialDistance,
 } from '../units';
-import { zoneForTarget } from '../workout-targets';
+import { workoutTargetVariable, zoneForTarget } from '../workout-targets';
 import { inferChildType, inferTopLevelType } from './infer';
 import { defaultZoneType, isReservedWord } from './parse';
 import { MINUTES_BELOW, parseTarget } from './tokens';
@@ -346,7 +346,7 @@ export function serializeWorkoutText(
 
 type StepsOptions = Pick<
   WorkoutTextSerializeOptions,
-  'sport' | 'zones' | 'unitSystem'
+  'sport' | 'zones' | 'unitSystem' | 'exclusiveTargetVariables'
 >;
 
 function withKeptTargets(
@@ -355,13 +355,19 @@ function withKeptTargets(
   options: StepsOptions,
 ): CreateWorkoutStepDto {
   if (!before) return after;
-  const { sport, zones = [], unitSystem } = options;
+  const { sport, zones = [], unitSystem, exclusiveTargetVariables } = options;
   const written = after.targets ?? [];
   const unwritten = (before.targets ?? []).filter(
     (target) =>
       (target.targetType === WORKOUT_TARGET_TYPE.ZONE || bounds(target)) &&
       !formatTarget(target, sport, zones, unitSystem) &&
-      !written.some((other) => other.targetType === target.targetType),
+      !written.some(
+        (other) =>
+          other.targetType === target.targetType ||
+          (exclusiveTargetVariables &&
+            workoutTargetVariable(other, zones) ===
+              workoutTargetVariable(target, zones)),
+      ),
   );
   const children = after.repeatBlock?.childSteps;
   return {
