@@ -35,8 +35,18 @@ function missingTargetText(target: MissingTarget): string {
 
 /** "Anna Smith: no FTP (Cycling); no zone named Zone 4 (Heart Rate)" */
 export function missingTargetLine(athlete: AthleteMissingTargets): string {
+  return missingTargetsText(
+    `${athlete.firstName} ${athlete.lastName}`,
+    athlete.missing,
+  );
+}
+
+export function missingTargetsText(
+  athlete: string,
+  missing: MissingTarget[],
+): string {
   return m.missing_targets_athlete({
-    athlete: `${athlete.firstName} ${athlete.lastName}`,
-    missing: athlete.missing.map(missingTargetText).join('; '),
+    athlete,
+    missing: missing.map(missingTargetText).join('; '),
   });
 }

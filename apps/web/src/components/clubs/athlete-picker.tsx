@@ -77,6 +77,8 @@ export function AthletePicker({ athletes, selected, onChange }: Props) {
                   return (
                     <Button
                       key={group.value}
+                      // Some dialogs show the picker inside their form
+                      type="button"
                       variant={picked ? 'default' : 'outline'}
                       size="sm"
                       className="rounded-full max-md:h-11"
@@ -104,6 +106,7 @@ export function AthletePicker({ athletes, selected, onChange }: Props) {
           </p>
           {selected.size > 0 && (
             <Button
+              type="button"
               variant="ghost"
               size="sm"
               className="max-md:h-11"

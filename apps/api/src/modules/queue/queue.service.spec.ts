@@ -154,6 +154,36 @@ describe('addTrainingPlanApplyJob', () => {
   });
 });
 
+describe('getTrainingPlanApplyJob', () => {
+  it('never calls a job completed with results read before its end', async () => {
+    // The last athlete is done between the two reads
+    let ended = false;
+    const service = Object.create(QueueService.prototype) as QueueService;
+    const read = <T>(before: T, after: T) => {
+      const value = ended ? after : before;
+      ended = true;
+      return value;
+    };
+    const job = (results: unknown[]) => ({
+      data: { userId: 1, results },
+      getState: async () => read('active', 'completed'),
+    });
+    Object.assign(service, {
+      trainingPlanApplyQueue: {
+        getJob: async () => read(job(['first']), job(['first', 'last'])),
+        getJobState: async () => read('active', 'completed'),
+      },
+    });
+
+    const status = await service.getTrainingPlanApplyJob('a', 1);
+
+    expect(status).toMatchObject({
+      state: 'active',
+      results: ['first', 'last'],
+    });
+  });
+});
+
 describe('training load recalculation progress', () => {
   it.each(['waiting', 'delayed', 'active'] as const)(
     'follows a %s run or follow-up',

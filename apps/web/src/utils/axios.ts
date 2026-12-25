@@ -157,6 +157,7 @@ export const routes = {
     previewApply: (templateId: number) =>
       `/training-plans/${templateId}/apply/preview`,
     apply: (templateId: number) => `/training-plans/${templateId}/apply`,
+    applyJob: (jobId: string) => `/training-plans/apply-jobs/${jobId}`,
     applied: '/training-plans/applied',
     appliedPlan: (trainingPlanId: number) =>
       `/training-plans/applied/${trainingPlanId}`,

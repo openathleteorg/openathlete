@@ -4,6 +4,7 @@ import { NotFoundException } from '@nestjs/common';
 
 import { Prisma } from '@openathlete/database';
 
+import { MissingAthleteTargetsException } from '../../core/helpers/athlete-targets';
 import { TrainingPlanLibraryService } from '../../core/services/training-plan-library.service';
 import { TrainingPlanApplyJobData } from '../queue.service';
 import { TrainingPlanApplyProcessor } from './training-plan-apply.processor';
@@ -85,6 +86,27 @@ describe('TrainingPlanApplyProcessor', () => {
     ]);
     expect(output.results.map((entry) => entry.athleteId)).toEqual([1, 3]);
     expect(job.data.failures).toEqual(output.failures);
+  });
+
+  it('records what an athlete lacks as data, for the app to put in words', async () => {
+    const missing = [{ kind: 'zone' as const, name: 'Zone 4', zoneType: null }];
+    applyToAthlete.mockImplementation(async (_plan, target) => {
+      if (target.athleteId === 2) {
+        throw new MissingAthleteTargetsException([
+          { athleteId: 2, firstName: 'Ada', lastName: 'Lovelace', missing },
+        ]);
+      }
+      return result(target.athleteId);
+    });
+
+    const output = await processor.process(
+      jobOf({}) as unknown as Job<TrainingPlanApplyJobData>,
+    );
+
+    expect(output.failures).toEqual([
+      expect.objectContaining({ athleteId: 2, missing }),
+    ]);
+    expect(output.results.map((entry) => entry.athleteId)).toEqual([1, 3]);
   });
 
   it('records an athlete deleted since queueing and goes on', async () => {
