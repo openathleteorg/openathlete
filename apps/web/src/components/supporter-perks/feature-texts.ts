@@ -102,6 +102,10 @@ export const FEATURE_TEXTS: Record<Feature, FeatureTexts> = {
     title: m.feature_training_check_title,
     body: m.feature_training_check_body,
   },
+  [Feature.ACTIVITY_MAPS]: {
+    title: m.feature_activity_maps_title,
+    body: m.feature_activity_maps_body,
+  },
   [Feature.TRAINING_PLANS]: {
     title: m.feature_training_plans_title,
     body: m.feature_training_plans_body,

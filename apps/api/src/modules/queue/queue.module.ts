@@ -21,6 +21,7 @@ import { ProviderFullImportProcessor } from './processors/provider-full-import.p
 import { StravaDescriptionProcessor } from './processors/strava-description.processor';
 import { StravaUploadProcessor } from './processors/strava-upload.processor';
 import { SuuntoNotificationProcessor } from './processors/suunto-notification.processor';
+import { TilesBackfillProcessor } from './processors/tiles-backfill.processor';
 import { TrainingLoadEstimationProcessor } from './processors/training-load-estimation.processor';
 import { TrainingLoadRecalcProcessor } from './processors/training-load-recalc.processor';
 import { TrainingPlanApplyProcessor } from './processors/training-plan-apply.processor';
@@ -447,6 +448,15 @@ function parseRedisUrl(redisUrl: string): {
       },
     }),
     BullModule.registerQueue({
+      name: 'tiles-backfill',
+      defaultJobOptions: {
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 },
+        removeOnComplete: { age: 24 * 3600, count: 1000 },
+        removeOnFail: { age: 7 * 24 * 3600 },
+      },
+    }),
+    BullModule.registerQueue({
       name: 'weekly-email',
       defaultJobOptions: {
         attempts: 3,
@@ -500,6 +510,7 @@ function parseRedisUrl(redisUrl: string): {
           DuplicateActivitiesProcessor,
           TrainingPlanApplyProcessor,
           TrainingLoadRecalcProcessor,
+          TilesBackfillProcessor,
           // The Monday emails: queued and sent where jobs are processed,
           // so one process runs the schedule
           WeeklyEmailScheduler,

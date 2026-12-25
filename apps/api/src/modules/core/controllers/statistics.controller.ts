@@ -35,6 +35,7 @@ import { FeatureAccessService } from 'src/modules/subscription/services/feature-
 
 import { LabTeaserService } from '../services/lab-teaser.service';
 import { StatisticsService } from '../services/statistics.service';
+import { TileExplorerService } from '../services/tile-explorer.service';
 import { TrainingCheckService } from '../services/training-check.service';
 
 @ApiTags('Statistics')
@@ -45,6 +46,7 @@ export class StatisticsController {
     private features: FeatureAccessService,
     private labTeaser: LabTeaserService,
     private trainingCheck: TrainingCheckService,
+    private tileExplorer: TileExplorerService,
   ) {}
 
   /**
@@ -349,6 +351,71 @@ export class StatisticsController {
     query: GetStatisticsSectionQueryDto,
   ) {
     return this.statisticsService.getEfficiency(user, query);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard, FeatureAccessGuard)
+  @RequireFeature(Feature.ACTIVITY_MAPS)
+  @ApiBearerAuth()
+  @Get('tiles')
+  @ApiOperation({
+    summary: 'Tile explorer: the map tiles visited',
+    description:
+      "The tiles of OpenStreetMap's grid at zoom 14 the athlete's recordings went through, whenever it was, as keys (x * 16384 + y): all of them, those first visited in the period, the largest square without a gap, the largest cluster of tiles whose four neighbours are visited, and the new tiles of each year. The sport narrows all of it. Virtual outings visit no tile. `pending` counts the recordings not read yet: asking queues their reading. With many left, `preparing` is true and the rest empty.",
+  })
+  @ApiQuery({ name: 'athleteId', type: Number })
+  @ApiQuery({ name: 'from', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'to', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'sport', enum: SportType, required: false })
+  @ApiQuery({
+    name: 'group',
+    enum: ['RUNNING', 'CYCLING', 'SKIING'],
+    required: false,
+  })
+  @ApiResponse({ status: 400, description: 'Invalid period or sport' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Not allowed to read the athlete, or FEATURE_LOCKED during the early access',
+  })
+  @ApiResponse({ status: 404, description: 'Athlete not found' })
+  getTiles(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(getStatisticsSectionQuerySchema))
+    query: GetStatisticsSectionQueryDto,
+  ) {
+    return this.tileExplorer.getTiles(user, query);
+  }
+
+  @UseGuards(AuthGuard('jwt'), UserTypeGuard, FeatureAccessGuard)
+  @RequireFeature(Feature.ACTIVITY_MAPS)
+  @ApiBearerAuth()
+  @Get('heatmap')
+  @ApiOperation({
+    summary: 'Heatmap: the recordings of the period as lines',
+    description:
+      "The athlete's recordings of the period as simplified lines, oldest first: Google's encoded polyline format (5 decimals), one line per stretch without a gap of more than 500 m, separated by spaces. Points closer than 12 m to the line are dropped. The sport narrows them. Virtual outings have no line. The latest ones only when the period holds too many (`total` counts them all). `pending` counts the recordings of the period not read yet: asking queues their reading. With many left, `preparing` is true and the rest empty.",
+  })
+  @ApiQuery({ name: 'athleteId', type: Number })
+  @ApiQuery({ name: 'from', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'to', type: String, format: 'date-time' })
+  @ApiQuery({ name: 'sport', enum: SportType, required: false })
+  @ApiQuery({
+    name: 'group',
+    enum: ['RUNNING', 'CYCLING', 'SKIING'],
+    required: false,
+  })
+  @ApiResponse({ status: 400, description: 'Invalid period or sport' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Not the athlete themself (a coach is refused too: the lines show where outings start), or FEATURE_LOCKED during the early access',
+  })
+  getHeatmap(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(getStatisticsSectionQuerySchema))
+    query: GetStatisticsSectionQueryDto,
+  ) {
+    return this.tileExplorer.getHeatmap(user, query);
   }
 
   @UseGuards(AuthGuard('jwt'), UserTypeGuard)

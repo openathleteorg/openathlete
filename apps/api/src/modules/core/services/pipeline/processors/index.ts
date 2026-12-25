@@ -5,3 +5,4 @@ export { WeatherProcessor } from './weather.processor';
 export { RecordsProcessor } from './records.processor';
 export { EquipmentProcessor } from './equipment.processor';
 export { IntensityProcessor } from './intensity.processor';
+export { TilesProcessor } from './tiles.processor';

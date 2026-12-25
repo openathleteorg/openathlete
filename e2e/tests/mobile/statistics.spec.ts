@@ -71,9 +71,13 @@ test('every statistics view fits every width', async ({ page, request }) => {
         // What scrolls on purpose, sideways, may be wider than the screen
         const inScroller = (element: Element) =>
           !!element.closest('.overflow-x-auto');
+        // A map lays its tiles past its edges and clips them
+        const inMap = (element: Element) =>
+          !!element.closest('.leaflet-container');
         const beyond = [...document.querySelectorAll('main *')].filter(
           (element) =>
             !inScroller(element) &&
+            !inMap(element) &&
             !element.closest('svg') &&
             element.getBoundingClientRect().right > limit + 1,
         );
@@ -99,6 +103,8 @@ test('touch targets are large enough on a phone', async ({ page, request }) => {
     await open(page, query);
     const small = await page.evaluate(() =>
       [...document.querySelectorAll('main button, main a, main [role="tab"]')]
+        // A map's credits are small print, as on every map
+        .filter((element) => !element.closest('.leaflet-control-attribution'))
         .map((element) => {
           const box = element.getBoundingClientRect();
           return {
