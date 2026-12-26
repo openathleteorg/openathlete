@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-import { BadGatewayException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException } from '@nestjs/common';
 
 import { Concept2ProviderService } from './concept2.provider.service';
 
@@ -15,6 +15,7 @@ function setup() {
         ({
           CONCEPT2_CLIENT_ID: 'client',
           CONCEPT2_CLIENT_SECRET: 'secret',
+          CONCEPT2_WEBHOOK_SECRET: 'webhook-secret',
           APP_URL: 'https://app.example.org',
         })[key],
     ),
@@ -28,13 +29,17 @@ function setup() {
     providerAccount: {
       updateMany: jest.fn(),
       findFirst: jest.fn().mockResolvedValue(null),
+      findUnique: jest.fn().mockResolvedValue(null),
       create: jest.fn(({ data }) => ({ providerAccountId: 7, ...data })),
       update: jest.fn(({ data }) => ({ ...data })),
     },
     eventActivity: { findUnique: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn(),
   };
-  const queue = { addActivityImportJobs: jest.fn() };
+  const queue = {
+    addActivityImportJobs: jest.fn(),
+    addConcept2NotificationJob: jest.fn(),
+  };
   const parser = { parseByFileType: jest.fn() };
   return {
     service: new Concept2ProviderService(
@@ -56,7 +61,7 @@ const tokens = {
   token_type: 'Bearer',
 };
 
-describe('Concept2 OAuth', () => {
+describe('Concept2ProviderService', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('requests only the read scopes', () => {
@@ -65,6 +70,165 @@ describe('Concept2 OAuth', () => {
     expect(url.searchParams.get('redirect_uri')).toBe(
       'https://app.example.org/auth/callback/concept2',
     );
+  });
+
+  describe('Concept2 notifications', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const account = {
+      providerAccountId: 7,
+      provider: 'CONCEPT2',
+      externalUserId: '123',
+      athleteId: 8,
+      status: 'active',
+      importActivitiesEnabled: true,
+      accessToken: 'access',
+      expiresAt: new Date('2030-01-01'),
+    };
+    const notification = {
+      providerAccountId: 7,
+      userId: '123',
+      resultId: '456',
+    };
+    const result = {
+      id: 456,
+      user_id: 123,
+      date: '2026-12-24 12:00:00',
+      date_utc: '2026-12-24 12:00:00',
+      type: 'skierg',
+      distance: 5000,
+      time: 12000,
+    };
+
+    it('accepts only the configured webhook secret', () => {
+      const { service } = setup();
+      expect(service.verifyWebhookSecret('webhook-secret')).toBe(true);
+      expect(service.verifyWebhookSecret('wrong')).toBe(false);
+      expect(service.verifyWebhookSecret(undefined)).toBe(false);
+      const unconfigured = new Concept2ProviderService(
+        {} as never,
+        { get: () => undefined } as never,
+        {} as never,
+        {} as never,
+      );
+      expect(unconfigured.verifyWebhookSecret('webhook-secret')).toBe(false);
+    });
+
+    it.each([
+      { type: 'result-added', result: { id: 456, user_id: 123 } },
+      { data: { type: 'result-added', result: { id: 456, user_id: 123 } } },
+      { type: 'result-added', user_id: 123, result: { id: 456 } },
+      { event: 'result-added', user_id: '123', result: { id: '456' } },
+    ])('queues a new result from either webhook envelope', async (payload) => {
+      const { service, prisma, queue } = setup();
+      prisma.providerAccount.findFirst.mockResolvedValue(account);
+
+      await service.handleWebhook(payload);
+
+      expect(prisma.providerAccount.findFirst).toHaveBeenCalledWith({
+        where: {
+          provider: 'CONCEPT2',
+          externalUserId: '123',
+          status: 'active',
+          importActivitiesEnabled: true,
+        },
+      });
+      expect(queue.addConcept2NotificationJob).toHaveBeenCalledWith(
+        notification,
+      );
+      expect(http.get).not.toHaveBeenCalled();
+    });
+
+    it.each(['result-updated', 'result-deleted'])(
+      'does not import %s notifications',
+      async (type) => {
+        const { service, prisma, queue } = setup();
+        await service.handleWebhook({ data: { type } });
+        expect(prisma.providerAccount.findFirst).not.toHaveBeenCalled();
+        expect(queue.addConcept2NotificationJob).not.toHaveBeenCalled();
+      },
+    );
+
+    it('rejects malformed new result events and ignores unknown accounts', async () => {
+      const { service, queue } = setup();
+      await expect(
+        service.handleWebhook({ type: 'result-added', result: { id: 456 } }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.handleWebhook({
+          type: 'result-added',
+          user_id: 122,
+          result: { id: 456, user_id: 123 },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await service.handleWebhook({
+        type: 'result-added',
+        result: { id: 456, user_id: 123 },
+      });
+      expect(queue.addConcept2NotificationJob).not.toHaveBeenCalled();
+    });
+
+    it('reports a queue failure instead of acknowledging the notification', async () => {
+      const { service, prisma, queue } = setup();
+      prisma.providerAccount.findFirst.mockResolvedValue(account);
+      queue.addConcept2NotificationJob.mockRejectedValueOnce(
+        new Error('Redis unavailable'),
+      );
+      await expect(
+        service.handleWebhook({
+          type: 'result-added',
+          result: { id: 456, user_id: 123 },
+        }),
+      ).rejects.toThrow('Redis unavailable');
+    });
+
+    it('fetches the result with the account token and queues the shared import', async () => {
+      const { service, prisma, queue } = setup();
+      prisma.providerAccount.findUnique.mockResolvedValue(account);
+      http.get.mockResolvedValueOnce({ data: { data: result } });
+
+      await service.processNotification(notification);
+
+      expect(http.get).toHaveBeenCalledWith(
+        'https://log.concept2.com/api/users/me/results/456',
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: 'Bearer access' }),
+        }),
+      );
+      expect(queue.addActivityImportJobs).toHaveBeenCalledWith(account, [
+        expect.objectContaining({
+          externalId: 'concept2-456',
+          sport: 'NORDIC_SKI',
+          duration: 1200,
+          startDate: new Date('2026-12-24T11:40:00Z'),
+        }),
+      ]);
+    });
+
+    it.each([
+      { ...account, status: 'revoked' },
+      { ...account, importActivitiesEnabled: false },
+      { ...account, externalUserId: 'other' },
+    ])('skips accounts changed before the job runs', async (changed) => {
+      const { service, prisma, queue } = setup();
+      prisma.providerAccount.findUnique.mockResolvedValue(changed);
+      await service.processNotification(notification);
+      expect(http.get).not.toHaveBeenCalled();
+      expect(queue.addActivityImportJobs).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { ...result, id: 457 },
+      { ...result, user_id: 124 },
+    ])('rejects a different result or owner', async (wrongResult) => {
+      const { service, prisma, queue } = setup();
+      prisma.providerAccount.findUnique.mockResolvedValue(account);
+      http.get.mockResolvedValueOnce({ data: { data: wrongResult } });
+      await expect(
+        service.processNotification(notification),
+      ).rejects.toBeInstanceOf(BadGatewayException);
+      expect(queue.addActivityImportJobs).not.toHaveBeenCalled();
+    });
   });
 
   it('exchanges the code and stores the Concept2 user with its tokens', async () => {

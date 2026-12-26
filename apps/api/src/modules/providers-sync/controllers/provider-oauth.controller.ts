@@ -1240,6 +1240,28 @@ export class ProviderOAuthController {
     return { success: true };
   }
 
+  @SkipThrottle()
+  @Post('concept2/webhook/:secret')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Concept2 result notification',
+    description:
+      'Queues new Concept2 results for import. The webhook URL must contain the configured secret.',
+  })
+  @ApiResponse({ status: 200, description: 'Notification accepted' })
+  @ApiResponse({ status: 400, description: 'Invalid notification' })
+  @ApiResponse({ status: 401, description: 'Missing or wrong secret' })
+  async concept2Webhook(
+    @Param('secret') secret: string,
+    @Body() body: unknown,
+  ) {
+    if (!this.concept2ProviderService.verifyWebhookSecret(secret)) {
+      throw new UnauthorizedException();
+    }
+    await this.concept2ProviderService.handleWebhook(body);
+    return { success: true };
+  }
+
   /**
    * Polar webhook handler (POST)
    * Handles all Polar webhook events (EXERCISE, SLEEP, etc.)

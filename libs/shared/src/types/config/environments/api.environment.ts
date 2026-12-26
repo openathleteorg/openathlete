@@ -242,6 +242,11 @@ export const ApiEnvSchema = z
       .optional()
       .describe('Concept2 OAuth redirect URI (optional)'),
 
+    CONCEPT2_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .describe('Secret in the Concept2 webhook URL (optional)'),
+
     // Polar OAuth (optional)
     POLAR_CLIENT_ID: z
       .string()

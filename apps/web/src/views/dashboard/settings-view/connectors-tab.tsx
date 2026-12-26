@@ -311,15 +311,14 @@ export function ConnectorsTab() {
             const preferenceToggles =
               providerDetails && connected
                 ? ([
-                    capabilities.importActivities &&
-                      provider !== 'CONCEPT2' && {
-                        key: 'importActivitiesEnabled',
-                        label: m.import_sessions_toggle_label(),
-                        description: m.import_sessions_toggle_description({
-                          provider: connectorProviderLabelMap[provider],
-                        }),
-                        value: providerDetails.importActivitiesEnabled,
-                      },
+                    capabilities.importActivities && {
+                      key: 'importActivitiesEnabled',
+                      label: m.import_sessions_toggle_label(),
+                      description: m.import_sessions_toggle_description({
+                        provider: connectorProviderLabelMap[provider],
+                      }),
+                      value: providerDetails.importActivitiesEnabled,
+                    },
                     capabilities.exportWorkouts && {
                       key: 'exportWorkoutsEnabled',
                       label: m.export_workouts_toggle_label(),
@@ -397,7 +396,7 @@ export function ConnectorsTab() {
                     <span className="flex items-center gap-1.5 text-green-600 dark:text-green-400">
                       <CheckCircle2 className="size-3.5 shrink-0" />
                       {provider === 'CONCEPT2'
-                        ? m.concept2_import_not_available()
+                        ? m.concept2_webhook_required()
                         : m.connected_and_syncing()}
                     </span>
                   }
@@ -501,7 +500,7 @@ export function ConnectorsTab() {
                       description={
                         <>
                           {provider === 'CONCEPT2'
-                            ? m.concept2_import_not_available()
+                            ? m.concept2_webhook_required()
                             : m.full_import_description({
                                 provider: connectorProviderLabelMap[provider],
                               })}

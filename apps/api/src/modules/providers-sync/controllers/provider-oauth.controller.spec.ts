@@ -1,6 +1,10 @@
 import { AxiosError, AxiosHeaders } from 'axios';
 
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 
 import { ProviderOAuthController } from './provider-oauth.controller';
 
@@ -213,5 +217,47 @@ describe('ProviderOAuthController.garminWebhook', () => {
       controller.garminWebhook('nope', 'legacy', {}),
     ).rejects.toThrow('Unauthorized');
     expect(garmin.handleWebhook).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProviderOAuthController.concept2Webhook', () => {
+  const setup = () => {
+    const concept2 = {
+      verifyWebhookSecret: jest.fn((secret: string) => secret === 's3cret'),
+      handleWebhook: jest.fn(),
+    };
+    const blank = {} as never;
+    return {
+      concept2,
+      controller: new ProviderOAuthController(
+        blank,
+        blank,
+        blank,
+        blank,
+        blank,
+        blank,
+        concept2 as never,
+        blank,
+        blank,
+        blank,
+      ),
+    };
+  };
+
+  it('accepts an authenticated notification', async () => {
+    const { controller, concept2 } = setup();
+    const event = { data: { type: 'result-added' } };
+    await expect(controller.concept2Webhook('s3cret', event)).resolves.toEqual({
+      success: true,
+    });
+    expect(concept2.handleWebhook).toHaveBeenCalledWith(event);
+  });
+
+  it('refuses a wrong secret without handling the event', async () => {
+    const { controller, concept2 } = setup();
+    await expect(
+      controller.concept2Webhook('wrong', {}),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(concept2.handleWebhook).not.toHaveBeenCalled();
   });
 });

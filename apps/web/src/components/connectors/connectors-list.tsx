@@ -165,7 +165,7 @@ export function ConnectorsList({
                         </CardTitle>
                         <CardDescription>
                           {provider === 'CONCEPT2' && connected
-                            ? m.concept2_import_not_available()
+                            ? m.concept2_webhook_required()
                             : connected
                               ? m.connected_and_syncing()
                               : m.not_connected()}

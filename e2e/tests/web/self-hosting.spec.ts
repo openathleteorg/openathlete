@@ -161,11 +161,15 @@ for (const importHistory of [true, false]) {
     else expect(importRequests).toBe(0);
     await expect(
       page.getByText(
-        'Connected; new activities are not synced automatically yet.',
+        'Connected; automatic sync requires a configured Concept2 webhook.',
       ),
     ).toBeVisible();
     await expect(
       page.getByRole('button', { name: /Concept2 Sync options/ }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: /Concept2 Sync options/ }).click();
+    await expect(
+      page.getByText('Import sessions', { exact: true }),
     ).toBeVisible();
     expect(
       await page.evaluate(() => localStorage.getItem('oauth_state_CONCEPT2')),

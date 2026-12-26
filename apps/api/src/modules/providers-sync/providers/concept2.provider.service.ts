@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   BadGatewayException,
+  BadRequestException,
   Inject,
   Injectable,
   forwardRef,
@@ -29,7 +30,10 @@ import {
   roundSpeed,
 } from '../../core/helpers/round-activity-values';
 import { PrismaService } from '../../prisma/services/prisma.service';
-import { QueueService } from '../../queue/queue.service';
+import {
+  Concept2NotificationJobData,
+  QueueService,
+} from '../../queue/queue.service';
 import {
   BaseProviderService,
   FullImportOptions,
@@ -42,6 +46,7 @@ import {
   ImportedActivity,
 } from '../base/provider-import.interface';
 import { providerRedirectUri } from '../base/provider-urls';
+import { matchesWebhookSecret } from '../base/webhook-secret';
 import {
   concept2Activity,
   concept2ResultSchema,
@@ -49,6 +54,23 @@ import {
 
 const SCOPES = 'user:read,results:read';
 const EXPIRY_MARGIN_MS = 5 * 60 * 1000;
+const concept2IdSchema = z.union([
+  z.number().int().positive().safe(),
+  z.string().regex(/^[1-9]\d{0,19}$/),
+]);
+const webhookEventSchema = z
+  .object({
+    type: z.string().min(1).optional(),
+    event: z.string().min(1).optional(),
+  })
+  .passthrough();
+const webhookAddedSchema = z.object({
+  user_id: concept2IdSchema.optional(),
+  result: z.object({
+    id: concept2IdSchema,
+    user_id: concept2IdSchema.optional(),
+  }),
+});
 const tokenSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1),
@@ -185,6 +207,115 @@ export class Concept2ProviderService extends BaseProviderService {
       scopes: SCOPES,
       externalUserId,
     });
+  }
+
+  verifyWebhookSecret(received: string | undefined): boolean {
+    const secret = this.configService.get('CONCEPT2_WEBHOOK_SECRET');
+    if (!secret) {
+      this.logger.warn(
+        'CONCEPT2_WEBHOOK_SECRET is not set: Concept2 notification refused',
+      );
+    }
+    return matchesWebhookSecret(received, secret);
+  }
+
+  async handleWebhook(body: unknown): Promise<void> {
+    const envelope = z.object({ data: webhookEventSchema }).safeParse(body);
+    const payload = envelope.success ? envelope.data.data : body;
+    const event = webhookEventSchema.safeParse(payload);
+    if (
+      !event.success ||
+      (!event.data.type && !event.data.event) ||
+      (event.data.type &&
+        event.data.event &&
+        event.data.type !== event.data.event)
+    ) {
+      throw new BadRequestException('Invalid Concept2 event');
+    }
+    if ((event.data.type ?? event.data.event) !== 'result-added') return;
+
+    const added = webhookAddedSchema.safeParse(payload);
+    if (!added.success)
+      throw new BadRequestException('Invalid Concept2 result notification');
+    const { user_id: user, result } = added.data;
+    if (
+      (user === undefined && result.user_id === undefined) ||
+      (user !== undefined &&
+        result.user_id !== undefined &&
+        String(user) !== String(result.user_id))
+    ) {
+      throw new BadRequestException('Invalid Concept2 result owner');
+    }
+    const userId = String(result.user_id ?? user);
+    const account = await this.prisma.providerAccount.findFirst({
+      where: {
+        provider: ConnectorProvider.CONCEPT2,
+        externalUserId: userId,
+        status: 'active',
+        importActivitiesEnabled: true,
+      },
+    });
+    if (!account) {
+      this.logger.debug(
+        `No active Concept2 import for user ${userId}; notification ignored`,
+      );
+      return;
+    }
+    await this.queueService.addConcept2NotificationJob({
+      providerAccountId: account.providerAccountId,
+      userId,
+      resultId: String(result.id),
+    });
+  }
+
+  async processNotification({
+    providerAccountId,
+    userId,
+    resultId,
+  }: Concept2NotificationJobData): Promise<void> {
+    const account = await this.prisma.providerAccount.findUnique({
+      where: { providerAccountId },
+    });
+    if (
+      !account ||
+      account.provider !== ConnectorProvider.CONCEPT2 ||
+      account.status !== 'active' ||
+      !account.importActivitiesEnabled ||
+      account.externalUserId !== userId
+    ) {
+      return;
+    }
+    const accessToken = await this.getValidAccessToken(account);
+    const { data } = await axios.get<unknown>(
+      `https://log.concept2.com/api/users/me/results/${encodeURIComponent(resultId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: 'application/vnd.c2logbook.v1+json',
+        },
+        timeout: 30000,
+      },
+    );
+    const result = z
+      .object({
+        data: concept2ResultSchema.extend({
+          user_id: concept2IdSchema.optional(),
+        }),
+      })
+      .parse(data).data;
+    if (
+      String(result.id) !== resultId ||
+      (result.user_id !== undefined && String(result.user_id) !== userId)
+    ) {
+      throw new BadGatewayException('Invalid Concept2 result');
+    }
+    const athlete = await this.prisma.athlete.findUniqueOrThrow({
+      where: { athleteId: account.athleteId },
+      select: { user: { select: { timeZone: true } } },
+    });
+    await this.queueService.addActivityImportJobs(account, [
+      concept2Activity(result, athlete.user.timeZone),
+    ]);
   }
 
   async queueFullImport(

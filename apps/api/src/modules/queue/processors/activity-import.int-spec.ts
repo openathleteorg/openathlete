@@ -1,7 +1,7 @@
 import axios, { AxiosError, AxiosHeaders } from 'axios';
 import { Job } from 'bullmq';
 
-import { SportType } from '@openathlete/database';
+import { ProviderAccount, SportType } from '@openathlete/database';
 
 import { accountFixtureSql } from '../../auth/services/account-deletion.fixture';
 import { GarminActivitySummary } from '../../core/types/connector';
@@ -221,6 +221,103 @@ describe('ActivityImportProcessor sport filter (PostgreSQL)', () => {
         { provider: 'CONCEPT2', sport: SportType.NORDIC_SKI, distance: 3000 },
       ]);
       expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      request.mockRestore();
+    }
+  });
+
+  it('imports a new Concept2 webhook result for the linked athlete', async () => {
+    const account = await prisma.providerAccount.update({
+      where: { providerAccountId },
+      data: { provider: 'CONCEPT2', externalUserId: '123', excludedSports: [] },
+    });
+    let imported: ImportedActivity | undefined;
+    const webhookQueue = {
+      addConcept2NotificationJob: jest.fn(),
+      addActivityImportJobs: jest.fn(
+        async (_account: ProviderAccount, activities: ImportedActivity[]) => {
+          imported = activities[0];
+        },
+      ),
+      addActivityProcessingJob: jest.fn(),
+    };
+    const concept2 = new Concept2ProviderService(
+      prisma,
+      {} as never,
+      webhookQueue as never,
+      {} as never,
+    );
+    jest.spyOn(concept2, 'getValidAccessToken').mockResolvedValue('token');
+    const request = jest
+      .spyOn(axios, 'get')
+      .mockResolvedValueOnce({
+        data: {
+          data: {
+            id: 7002,
+            user_id: 123,
+            date: '2026-11-10 09:00:00',
+            date_utc: '2026-11-10 09:00:00',
+            type: 'skierg',
+            distance: 3000,
+            time: 18000,
+          },
+        },
+      })
+      .mockRejectedValueOnce(
+        new AxiosError('No FIT file', undefined, undefined, undefined, {
+          data: '',
+          status: 404,
+          statusText: 'Not Found',
+          headers: {},
+          config: { headers: new AxiosHeaders() },
+        }),
+      );
+    try {
+      const notification = {
+        providerAccountId,
+        userId: '123',
+        resultId: '7002',
+      };
+      await concept2.handleWebhook({
+        data: { type: 'result-added', result: { id: 7002, user_id: 123 } },
+      });
+      expect(webhookQueue.addConcept2NotificationJob).toHaveBeenCalledWith(
+        notification,
+      );
+      await concept2.processNotification(notification);
+      expect(webhookQueue.addActivityImportJobs).toHaveBeenCalledWith(account, [
+        expect.objectContaining({ externalId: 'concept2-7002' }),
+      ]);
+      if (!imported) throw new Error('Concept2 activity was not queued');
+      const importer = new ActivityImportProcessor(
+        prisma,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        webhookQueue as never,
+        { findDuplicate: jest.fn().mockResolvedValue(null) } as never,
+        concept2,
+      );
+      await importer.process({
+        data: { providerAccountId, activity: imported },
+        updateProgress: jest.fn(),
+      } as unknown as Job<ActivityImportJobData>);
+      expect(
+        await prisma.eventActivity.findFirst({
+          where: {
+            externalId: 'concept2-7002',
+            event: { athleteId: ATHLETE_ID },
+          },
+          select: { provider: true, sport: true, distance: true },
+        }),
+      ).toEqual({
+        provider: 'CONCEPT2',
+        sport: SportType.NORDIC_SKI,
+        distance: 3000,
+      });
+      expect(webhookQueue.addActivityProcessingJob).toHaveBeenCalledTimes(1);
     } finally {
       request.mockRestore();
     }
