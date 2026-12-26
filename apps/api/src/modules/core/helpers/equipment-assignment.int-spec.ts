@@ -90,7 +90,7 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
       })
     ).equipmentId;
 
-  it('swapping the primary keeps the other pieces attached (#266 point 1)', async () => {
+  it('swapping the primary detaches the old one but keeps the other pieces attached (#266 point 1, #336 blocker 2)', async () => {
     const bike = await equipment('Road bike', 'BIKE');
     const chain = await equipment('Chain', 'CHAIN');
     const cassette = await equipment('Cassette', 'CASSETTE');
@@ -103,22 +103,24 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
       ],
     });
 
-    // The web form edits the single slot: swap the primary to the cassette
+    // The web form edits the single slot: swap the primary to the cassette,
+    // the bike was the previous primary
     await ensurePrimaryEquipmentPivot(
       prisma,
       DELETED_ATHLETE_ID,
       eaId,
       cassette.equipmentId,
+      bike.equipmentId,
     );
 
+    // The bike (previous primary) is detached; the chain (secondary) survived
+    // and the cassette is now attached (#336 blocker 2)
     expect(await carried(eaId)).toEqual(
-      [bike.equipmentId, chain.equipmentId, cassette.equipmentId].sort(
-        (a, b) => a - b,
-      ),
+      [chain.equipmentId, cassette.equipmentId].sort((a, b) => a - b),
     );
   });
 
-  it('clearing the primary detaches nothing', async () => {
+  it('clearing the primary detaches it but keeps the other pieces', async () => {
     const bike = await equipment('Road bike', 'BIKE');
     const chain = await equipment('Chain', 'CHAIN');
     const ride = await cyclingActivity(bike.equipmentId);
@@ -130,9 +132,16 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
       ],
     });
 
-    await ensurePrimaryEquipmentPivot(prisma, DELETED_ATHLETE_ID, eaId, null);
+    await ensurePrimaryEquipmentPivot(
+      prisma,
+      DELETED_ATHLETE_ID,
+      eaId,
+      null,
+      bike.equipmentId,
+    );
 
-    expect(await carried(eaId)).toHaveLength(2);
+    // The bike (previous primary) is detached; the chain (secondary) stays
+    expect(await carried(eaId)).toHaveLength(1);
   });
 
   it('rejects equipment that does not belong to the athlete', async () => {

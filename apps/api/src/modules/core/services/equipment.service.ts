@@ -172,19 +172,31 @@ export class EquipmentService {
         createdAt: 'desc',
       },
     });
-    // The distance comes from the activities it is attached to: moving it
-    // to another activity, or deleting one, keeps the total right
-    const distances = await this.prisma.eventActivity.groupBy({
-      by: ['equipmentId'],
+    // Career distance is read from the pivot (event_activity_equipment), so a
+    // piece carried as a secondary (chain, cassette...) accrues its rides'
+    // distance too — not just the legacy equipmentId column (#336 blocker 1).
+    // Moving an activity, or deleting one, keeps the total right.
+    const assignments = await this.prisma.eventActivityEquipment.findMany({
       where: { equipmentId: { in: equipment.map((e) => e.equipmentId) } },
-      _sum: { distance: true },
+      select: {
+        equipmentId: true,
+        eventActivity: { select: { distance: true } },
+      },
     });
+    const carriedDistance = new Map<number, number>();
+    for (const row of assignments) {
+      carriedDistance.set(
+        row.equipmentId,
+        (carriedDistance.get(row.equipmentId) ?? 0) +
+          row.eventActivity.distance,
+      );
+    }
     return equipment.map((item) => ({
       ...item,
       // Career baseline (manual offset) + distance from attached activities
       totalDistance:
-        (distances.find((d) => d.equipmentId === item.equipmentId)?._sum
-          .distance ?? 0) + (item.distanceOffset ?? 0),
+        (carriedDistance.get(item.equipmentId) ?? 0) +
+        (item.distanceOffset ?? 0),
     }));
   }
 
@@ -198,19 +210,36 @@ export class EquipmentService {
     end: Date,
   ): Promise<EquipmentUsage[]> {
     const ownerId = await this.ownAthleteId(user);
-    const usage = await this.prisma.eventActivity.groupBy({
-      by: ['equipmentId'],
+    // Usage is read from the pivot (event_activity_equipment) so secondary
+    // equipment (chain, cassette...) counts too, not just the legacy slot
+    // (#336 blocker 1).
+    const assignments = await this.prisma.eventActivityEquipment.findMany({
       where: {
         equipment: { athleteId: ownerId },
-        event: { startDate: { gte: start, lte: end } },
+        eventActivity: { event: { startDate: { gte: start, lte: end } } },
       },
-      _sum: { distance: true },
-      _count: { _all: true },
+      select: {
+        equipmentId: true,
+        eventActivity: { select: { distance: true } },
+      },
     });
-    return usage.map((entry) => ({
-      equipmentId: entry.equipmentId!,
-      distance: entry._sum.distance ?? 0,
-      activities: entry._count._all,
+    const byEquipment = new Map<
+      number,
+      { distance: number; activities: number }
+    >();
+    for (const row of assignments) {
+      const entry = byEquipment.get(row.equipmentId) ?? {
+        distance: 0,
+        activities: 0,
+      };
+      entry.distance += row.eventActivity.distance;
+      entry.activities += 1;
+      byEquipment.set(row.equipmentId, entry);
+    }
+    return Array.from(byEquipment, ([equipmentId, v]) => ({
+      equipmentId,
+      distance: v.distance,
+      activities: v.activities,
     }));
   }
 

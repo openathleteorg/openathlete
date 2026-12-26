@@ -69,34 +69,52 @@ export async function setActivityEquipment(
 }
 
 /**
- * Swaps ONLY the primary equipment of an activity (legacy single-equipment
- * edit): ensures the pivot row for the new primary exists, and never touches
- * the other pieces the activity carries (#266 review point 1 — the web form
- * only knows about one slot, and editing it used to wipe chains and
- * cassettes). Clearing the primary (null) detaches nothing: the other pieces
- * stay attached. The legacy column itself is written by the caller.
+ * Swaps the primary equipment of an activity (legacy single-equipment edit):
+ * ensures the pivot row for the new primary exists, removes the previous
+ * primary's pivot row so it stops accruing distance as a phantom secondary
+ * (#336 blocker 2), and never touches the other pieces the activity carries
+ * (#266 review point 1 — the web form only knows about one slot, and editing
+ * it used to wipe chains and cassettes). Clearing the primary (null) detaches
+ * the previous primary but keeps the other pieces. The previous primary is
+ * passed by the caller, because the legacy column is already overwritten by
+ * the time this runs; the legacy column itself is written by the caller.
  */
 export async function ensurePrimaryEquipmentPivot(
   prisma: PrismaService,
   athleteId: number,
   eventActivityId: number,
   equipmentId: number | null,
+  previousEquipmentId: number | null = null,
 ): Promise<void> {
-  if (equipmentId == null) return;
-  const owned = await prisma.equipment.findFirst({
-    where: { equipmentId, athleteId },
-    select: { equipmentId: true },
-  });
-  if (!owned) {
-    throw new BadRequestException(
-      "The equipment does not belong to the activity's athlete",
-    );
+  if (equipmentId != null) {
+    const owned = await prisma.equipment.findFirst({
+      where: { equipmentId, athleteId },
+      select: { equipmentId: true },
+    });
+    if (!owned) {
+      throw new BadRequestException(
+        "The equipment does not belong to the activity's athlete",
+      );
+    }
   }
-  await prisma.eventActivityEquipment.upsert({
-    where: {
-      eventActivityId_equipmentId: { eventActivityId, equipmentId },
-    },
-    create: { eventActivityId, equipmentId },
-    update: {},
+  // Nothing to do when there is no new primary and no previous one to detach
+  if (equipmentId == null && previousEquipmentId == null) return;
+  await prisma.$transaction(async (tx) => {
+    // Detach the previous primary when it changes or is cleared, so it stops
+    // accruing distance (#336 blocker 2); every other piece stays attached.
+    if (previousEquipmentId != null && previousEquipmentId !== equipmentId) {
+      await tx.eventActivityEquipment.deleteMany({
+        where: { eventActivityId, equipmentId: previousEquipmentId },
+      });
+    }
+    if (equipmentId != null) {
+      await tx.eventActivityEquipment.upsert({
+        where: {
+          eventActivityId_equipmentId: { eventActivityId, equipmentId },
+        },
+        create: { eventActivityId, equipmentId },
+        update: {},
+      });
+    }
   });
 }

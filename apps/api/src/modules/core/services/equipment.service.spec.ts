@@ -16,7 +16,7 @@ describe(EquipmentService.name, () => {
       create: jest.Mock;
       update: jest.Mock;
     };
-    eventActivity: { groupBy: jest.Mock };
+    eventActivityEquipment: { findMany: jest.Mock };
   };
   let service: EquipmentService;
   const user = { userId: 1 } as unknown as AuthUser;
@@ -31,24 +31,28 @@ describe(EquipmentService.name, () => {
         create: jest.fn(),
         update: jest.fn(),
       },
-      eventActivity: { groupBy: jest.fn().mockResolvedValue([]) },
+      eventActivityEquipment: { findMany: jest.fn().mockResolvedValue([]) },
     };
     service = new EquipmentService(prisma as unknown as PrismaService);
   });
 
-  it('getMyEquipment adds the career offset to the activity total', async () => {
+  it('getMyEquipment sums carried distance from the pivot, plus the career offset', async () => {
     prisma.equipment.findMany.mockResolvedValue([
       { equipmentId: 5, distanceOffset: 15000000 },
       { equipmentId: 6, distanceOffset: 0 },
     ]);
-    prisma.eventActivity.groupBy.mockResolvedValue([
-      { equipmentId: 5, _sum: { distance: 120000 } },
+    // Distance is read from the pivot (event_activity_equipment): a chain
+    // carried as a secondary accrues its rides' distance too (#336 blocker 1).
+    prisma.eventActivityEquipment.findMany.mockResolvedValue([
+      { equipmentId: 5, eventActivity: { distance: 120000 } },
+      { equipmentId: 6, eventActivity: { distance: 40000 } },
+      { equipmentId: 6, eventActivity: { distance: 2000 } },
     ]);
 
     const result = await service.getMyEquipment(user);
 
     expect(result[0].totalDistance).toBe(15120000);
-    expect(result[1].totalDistance).toBe(0);
+    expect(result[1].totalDistance).toBe(42000);
   });
 
   it('createEquipment un-defaults only the same type and sport', async () => {

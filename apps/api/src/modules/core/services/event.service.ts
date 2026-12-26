@@ -1183,6 +1183,9 @@ export class EventService {
         event.athleteId,
         event.activity.eventActivityId,
         legacyPrimary,
+        // Previous primary (legacy column before this update) so the pivot
+        // detaches it instead of leaving it to accrue distance (#336 blocker 2)
+        event.activity.equipmentId ?? null,
       );
     }
 
