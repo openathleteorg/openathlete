@@ -11,6 +11,7 @@ import {
 import {
   FormProvider,
   RHFCheckbox,
+  RHFDistance,
   RHFMultiSportSelector,
   RHFSelect,
   RHFTextField,
@@ -44,7 +45,9 @@ export function EquipmentForm({
   const { handleSubmit } = methods;
 
   const onFormSubmit = handleSubmit(async (data) => {
-    onSubmit(data);
+    // Empty offset → explicit 0 (the column is NOT NULL DEFAULT 0), so clearing
+    // the field actually resets it instead of sending undefined (no-op on update).
+    onSubmit({ ...data, distanceOffset: data.distanceOffset ?? 0 });
   });
 
   return (
@@ -70,9 +73,15 @@ export function EquipmentForm({
         >
           <SelectItem value={EQUIPMENT_TYPE.SHOE}>{m.shoe()}</SelectItem>
           <SelectItem value={EQUIPMENT_TYPE.BIKE}>{m.bike()}</SelectItem>
+          <SelectItem value={EQUIPMENT_TYPE.CHAIN}>{m.chain()}</SelectItem>
+          <SelectItem value={EQUIPMENT_TYPE.CASSETTE}>
+            {m.cassette()}
+          </SelectItem>
         </RHFSelect>
 
         <RHFMultiSportSelector name="sports" label={m.sports()} />
+
+        <RHFDistance name="distanceOffset" label={m.initial_mileage()} />
 
         <RHFCheckbox name="isDefault" label={m.default_equipment()} />
 

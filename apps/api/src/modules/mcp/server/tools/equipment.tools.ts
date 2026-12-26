@@ -65,7 +65,7 @@ export const registerEquipmentTools: ToolRegistrar = (server, ctx, deps) => {
     'list_equipment',
     {
       title: 'List gear',
-      description: `Your own gear (shoes and bikes) with the total km of the activities it is attached to, whether it is the default for its sports (attached to new activities automatically) and whether it is retired. With from (and optionally to, today by default), also the km and number of activities of each piece of gear between those dates, e.g. the km per bike this year. A coach sees their own gear, not their athletes'. set_activity_equipment attaches gear to recorded activities.`,
+      description: `Your own gear (shoes, bikes, chains and cassettes) with the total km of the activities it is attached to, whether it is the default for its sports (attached to new activities automatically) and whether it is retired. With from (and optionally to, today by default), also the km and number of activities of each piece of gear between those dates, e.g. the km per bike this year. A coach sees their own gear, not their athletes'. set_activity_equipment attaches gear to recorded activities.`,
       inputSchema: {
         from: localDate()
           .optional()
