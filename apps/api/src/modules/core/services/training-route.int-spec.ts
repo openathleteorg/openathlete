@@ -1,9 +1,14 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
 import { Prisma, SportType } from '@openathlete/database';
 import {
   ActivityStream,
+  MAX_COACH_ROUTES,
   SPORT_TYPE,
   routeCandidatesQuerySchema,
 } from '@openathlete/shared';
@@ -18,9 +23,11 @@ import {
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { compressActivityStream } from '../helpers/activity-stream';
+import { CoachRouteService } from './coach-route.service';
 import { EventBulkService } from './event-bulk.service';
 import { SOURCE_INCLUDE, copyTo } from './event-copy';
 import { EventService } from './event.service';
+import { RouteRunService } from './route-run.service';
 import { TrainingRouteService } from './training-route.service';
 
 // An ESM package Jest cannot load: Node's own require loads it for the export
@@ -49,6 +56,7 @@ const TRACK: ActivityStream = {
 describe('the route of a planned run (PostgreSQL)', () => {
   let prisma: PrismaService;
   let routes: TrainingRouteService;
+  let library: CoachRouteService;
   let events: EventService;
   let bulk: EventBulkService;
   const athlete = {
@@ -78,7 +86,9 @@ describe('the route of a planned run (PostgreSQL)', () => {
       deleteExportsForWorkout: () => Promise.resolve(),
     } as never;
     const abilities = new CaslAbilityFactory();
-    routes = new TrainingRouteService(prisma, abilities);
+    const runs = new RouteRunService(prisma, abilities);
+    routes = new TrainingRouteService(prisma, abilities, runs);
+    library = new CoachRouteService(prisma, runs);
     events = new EventService(
       prisma,
       abilities,
@@ -104,6 +114,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
     );
     for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
     await prisma.trainingRoute.deleteMany();
+    await prisma.coachRoute.deleteMany();
   });
 
   const addRun = async ({
@@ -334,6 +345,144 @@ describe('the route of a planned run (PostgreSQL)', () => {
     await expect(routes.getGpx(stranger, TRAINING_EVENT_ID)).rejects.toThrow(
       NotFoundException,
     );
+  });
+
+  describe('from the routes of the coach', () => {
+    const file = (body: string, originalname = 'Heath loop.gpx') => ({
+      originalname,
+      buffer: Buffer.from(
+        `<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">${body}</gpx>`,
+      ),
+    });
+    const PLAN =
+      '<rte><rtept lat="51.1" lon="13.7"/><rtept lat="51.2" lon="13.8"/></rte>';
+
+    it('plans a copy that outlives the coach’s route', async () => {
+      const kept = await library.upload(coach, file(PLAN), {});
+      expect(kept).toMatchObject({ name: 'Heath loop', elevationGain: null });
+      const set = await routes.set(coach, TRAINING_EVENT_ID, {
+        coachRouteId: kept.coachRouteId,
+      });
+      expect(set).toEqual({
+        name: 'Heath loop',
+        distance: kept.distance,
+        elevationGain: null,
+        points: [
+          [51.1, 13.7, null],
+          [51.2, 13.8, null],
+        ],
+        source: null,
+        recordedAt: null,
+      });
+
+      await library.remove(coach, kept.coachRouteId);
+      expect(await routes.get(athlete, TRAINING_EVENT_ID)).toEqual(set);
+      const { content, fileName } = await routes.getGpx(
+        athlete,
+        TRAINING_EVENT_ID,
+      );
+      expect(content).toContain('lat="51.1000000"');
+      expect(content).not.toContain('<ele>');
+      expect(fileName).toMatch(/Heath-loop\.gpx$/);
+    });
+
+    it('is theirs alone: no one else reads, plans or changes it', async () => {
+      const { coachRouteId } = await library.upload(coach, file(PLAN), {
+        name: 'Secret',
+      });
+      expect(await library.list(athlete)).toEqual([]);
+      for (const attempt of [
+        () => library.get(athlete, coachRouteId),
+        () => library.rename(athlete, coachRouteId, { name: 'Mine' }),
+        () => library.remove(athlete, coachRouteId),
+        () => routes.set(athlete, TRAINING_EVENT_ID, { coachRouteId }),
+        // Even an athlete who coaches someone else
+        () =>
+          routes.set(
+            { ...athlete, coachAthletes: [{ athleteId: COACH_ATHLETE_ID }] },
+            TRAINING_EVENT_ID,
+            { coachRouteId },
+          ),
+        // Nor does its owner reach the session of an athlete they left
+        () => routes.set(stranger, TRAINING_EVENT_ID, { coachRouteId }),
+      ]) {
+        await expect(attempt()).rejects.toThrow(NotFoundException);
+      }
+      expect(await library.list(coach)).toMatchObject([{ name: 'Secret' }]);
+    });
+
+    it('serves an athlete too, in their own sessions', async () => {
+      const { coachRouteId, name } = await library.upload(
+        athlete,
+        // As multer hands over “Höhe.gpx”
+        file(PLAN, Buffer.from('Höhe.gpx').toString('latin1')),
+        {},
+      );
+      expect(name).toBe('Höhe');
+      expect(
+        await routes.set(athlete, TRAINING_EVENT_ID, { coachRouteId }),
+      ).toMatchObject({ name: 'Höhe', recordedAt: null });
+    });
+
+    it('lists the runs of an athlete before their session is saved', async () => {
+      await addRun({ name: 'Theirs' });
+      const names = async (user: AuthUser, athleteId?: number) =>
+        (await library.listRuns(user, { athleteId })).runs.map(
+          ({ name }) => name,
+        );
+      expect(await names(coach, DELETED_ATHLETE_ID)).toEqual(['Theirs']);
+      expect(await names(athlete)).toEqual(['Theirs']);
+      expect(await names(coach)).toEqual([]);
+      expect(await names(stranger, DELETED_ATHLETE_ID)).toEqual([]);
+    });
+
+    it('takes the coach’s own runs, never those of an athlete', async () => {
+      const own = await addRun({
+        name: 'My run',
+        athleteId: COACH_ATHLETE_ID,
+        provider: 'GARMIN',
+        deviceName: 'fenix 8',
+      });
+      const theirs = await addRun({ name: 'Theirs' });
+      const { runs } = await library.listRuns(coach, {});
+      expect(runs.map(({ name }) => name)).toEqual(['My run']);
+      await expect(
+        library.createFromRun(coach, { activityEventId: theirs }),
+      ).rejects.toThrow(NotFoundException);
+
+      const kept = await library.createFromRun(coach, { activityEventId: own });
+      await library.rename(coach, kept.coachRouteId, { name: 'Hills' });
+      expect(await library.get(coach, kept.coachRouteId)).toMatchObject({
+        name: 'Hills',
+        source: 'Garmin fenix 8',
+        elevationGain: 100,
+      });
+      // The athlete does not learn when the coach ran there
+      const set = await routes.set(coach, TRAINING_EVENT_ID, {
+        coachRouteId: kept.coachRouteId,
+      });
+      expect(set).toMatchObject({ name: 'Hills', recordedAt: null });
+    });
+
+    it('refuses a missing or unreadable file, and more than it can hold', async () => {
+      await expect(library.upload(coach, undefined, {})).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(library.upload(coach, file(''), {})).rejects.toThrow(
+        BadRequestException,
+      );
+      await prisma.coachRoute.createMany({
+        data: Array.from({ length: MAX_COACH_ROUTES }, () => ({
+          name: 'Full',
+          distance: 1,
+          points: [],
+          userId: coach.userId,
+        })),
+      });
+      await expect(library.upload(coach, file(PLAN), {})).rejects.toThrow(
+        ConflictException,
+      );
+    });
   });
 
   it('is deleted with its session', async () => {

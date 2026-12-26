@@ -6,8 +6,6 @@ import {
 
 import { Prisma } from '@openathlete/database';
 import {
-  CompressedActivityStream,
-  ROUTE_SPORTS,
   RouteCandidatesDto,
   RouteCandidatesQuery,
   RoutePoint,
@@ -22,15 +20,8 @@ import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
 import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
-import {
-  activityToGpx,
-  garminSourceLabel,
-  gpxFileName,
-} from '../helpers/activity-gpx';
-import { uncompressActivityStream } from '../helpers/activity-stream';
-import { routePointsOf } from '../helpers/training-route';
-
-const PAGE = 20;
+import { activityToGpx, gpxFileName } from '../helpers/activity-gpx';
+import { RouteRunService } from './route-run.service';
 
 const ROUTE_SELECT = {
   name: true,
@@ -50,21 +41,13 @@ const toDto = (route: StoredRoute): TrainingRouteDto => ({
   points: route.points as RoutePoint[],
 });
 
-/** Garmin's brand guidelines: its data names it as its source */
-const sourceOf = (activity: {
-  provider: string | null;
-  deviceName: string | null;
-}) =>
-  activity.provider === 'GARMIN'
-    ? garminSourceLabel(activity.deviceName)
-    : null;
-
-/** The route of a planned run, taken from the athlete's earlier runs */
+/** The route of a planned run */
 @Injectable()
 export class TrainingRouteService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly abilities: CaslAbilityFactory,
+    private readonly runs: RouteRunService,
   ) {}
 
   async get(user: AuthUser, eventId: number): Promise<TrainingRouteDto | null> {
@@ -88,7 +71,11 @@ export class TrainingRouteService {
    */
   async getGpx(user: AuthUser, eventId: number) {
     const route = await this.get(user, eventId);
-    const file = route && { name: route.name, startDate: route.recordedAt };
+    const file = route && {
+      name: route.name,
+      // A kept route has no day of its own: that of the file
+      startDate: route.recordedAt ?? new Date(),
+    };
     const content =
       file &&
       activityToGpx(
@@ -113,128 +100,26 @@ export class TrainingRouteService {
     query: RouteCandidatesQuery,
   ): Promise<RouteCandidatesDto> {
     const { athleteId } = await this.editableRun(user, eventId);
-    const ability = await this.abilities.getFor({ user });
-    const events = await this.prisma.event.findMany({
-      where: {
-        AND: [
-          accessibleBy(ability, 'read').Event,
-          {
-            athleteId,
-            type: 'ACTIVITY',
-            ...(query.name && {
-              name: { contains: query.name, mode: 'insensitive' },
-            }),
-            ...(query.since && { startDate: { gte: query.since } }),
-            activity: {
-              sport: query.sport ?? { in: [...ROUTE_SPORTS] },
-              distance: {
-                // A recording that went nowhere is no route
-                gt: 0,
-                gte: query.minDistance,
-                lte: query.maxDistance,
-              },
-              elevationGain: {
-                gte: query.minElevationGain,
-                lte: query.maxElevationGain,
-              },
-              // Imports store positions only when there is a valid one
-              stream: { path: ['latlng', '0'], not: Prisma.AnyNull },
-            },
-          },
-        ],
-      },
-      select: {
-        eventId: true,
-        name: true,
-        startDate: true,
-        activity: {
-          select: {
-            sport: true,
-            distance: true,
-            elevationGain: true,
-            provider: true,
-            deviceName: true,
-          },
-        },
-      },
-      orderBy: [{ startDate: 'desc' }, { eventId: 'desc' }],
-      take: PAGE + 1,
-      ...(query.cursor && { skip: 1, cursor: { eventId: query.cursor } }),
-    });
-
-    const page = events.slice(0, PAGE);
-    return {
-      runs: page.flatMap(({ activity, ...event }) =>
-        activity
-          ? [
-              {
-                ...event,
-                sport: activity.sport as SPORT_TYPE,
-                distance: activity.distance,
-                elevationGain: activity.elevationGain,
-                source: sourceOf(activity),
-              },
-            ]
-          : [],
-      ),
-      nextCursor: events.length > PAGE ? page[page.length - 1].eventId : null,
-    };
+    return this.runs.list(user, athleteId, query);
   }
 
-  /** Copies the way of an earlier run into the session, over any other */
+  /**
+   * Copies a way into the session, over any other: that of one of the
+   * athlete's own runs, whoever plans, or one of the planner's own routes.
+   */
   async set(
     user: AuthUser,
     eventId: number,
-    { activityEventId }: SetTrainingRouteDto,
+    dto: SetTrainingRouteDto,
   ): Promise<TrainingRouteDto> {
     const { athleteId, eventTrainingId } = await this.editableRun(
       user,
       eventId,
     );
-    const ability = await this.abilities.getFor({ user });
-    const run = await this.prisma.event.findFirst({
-      where: {
-        AND: [
-          // The athlete's own runs only, whoever plans: a coach must not put
-          // where one athlete runs into another's calendar
-          { eventId: activityEventId, athleteId },
-          { activity: { sport: { in: [...ROUTE_SPORTS] } } },
-          accessibleBy(ability, 'read').Event,
-        ],
-      },
-      select: {
-        name: true,
-        startDate: true,
-        activity: {
-          select: {
-            distance: true,
-            elevationGain: true,
-            stream: true,
-            provider: true,
-            deviceName: true,
-          },
-        },
-      },
-    });
-    if (!run?.activity) throw new NotFoundException('Run not found');
-    const { activity } = run;
-    const points = activity.stream
-      ? routePointsOf(
-          uncompressActivityStream(
-            activity.stream as unknown as CompressedActivityStream,
-          ),
-        )
-      : null;
-    if (!points) throw new BadRequestException('No GPS track for this run');
-
-    const data = {
-      name: run.name,
-      recordedAt: run.startDate,
-      distance: activity.distance,
-      elevationGain: activity.elevationGain,
-      points,
-      source: sourceOf(activity),
-    };
+    const data =
+      'coachRouteId' in dto
+        ? await this.coachRoute(user, dto.coachRouteId)
+        : await this.runs.route(user, athleteId, dto.activityEventId);
     const route = await this.prisma.trainingRoute.upsert({
       where: { eventTrainingId },
       create: { ...data, eventTrainingId },
@@ -242,6 +127,26 @@ export class TrainingRouteService {
       select: ROUTE_SELECT,
     });
     return toDto(route);
+  }
+
+  /** One of the routes the user keeps, never someone else's */
+  private async coachRoute(user: AuthUser, coachRouteId: number) {
+    const route = await this.prisma.coachRoute.findFirst({
+      where: { coachRouteId, userId: user.userId },
+      select: {
+        name: true,
+        distance: true,
+        elevationGain: true,
+        points: true,
+        source: true,
+      },
+    });
+    if (!route) throw new NotFoundException('Route not found');
+    return {
+      ...route,
+      points: route.points as Prisma.InputJsonValue,
+      recordedAt: null,
+    };
   }
 
   async remove(user: AuthUser, eventId: number): Promise<void> {

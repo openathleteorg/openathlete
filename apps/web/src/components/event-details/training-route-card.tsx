@@ -2,9 +2,9 @@ import {
   TrainingRouteAPI,
   useGetTrainingRouteQuery,
   useRemoveTrainingRouteMutation,
+  useSetTrainingRouteMutation,
 } from '@/api/training-route';
 import { useFeature } from '@/hooks/use-feature';
-import { useUnits } from '@/hooks/use-units';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
 import { isCapacitor } from '@/utils/capacitor';
@@ -17,6 +17,8 @@ import { toast } from 'sonner';
 
 import { Feature } from '@openathlete/shared';
 
+import { routeSource } from '../coach-routes/picked-route';
+import { useRouteFacts } from '../coach-routes/use-route-facts';
 import { Map } from '../map/map';
 import { EarlyAccessChip, FeatureGate } from '../supporter-perks/locks';
 import { Button } from '../ui/button';
@@ -25,9 +27,9 @@ import { Skeleton } from '../ui/skeleton';
 import { activityFileName } from './activity-file-name';
 import { TrainingRouteDialog } from './training-route-dialog';
 
-/** Where to run a planned session, taken from an earlier run */
+/** Where to run a planned session, from an earlier run or a kept route */
 export function TrainingRouteCard({ eventId }: { eventId: number }) {
-  const units = useUnits();
+  const facts = useRouteFacts();
   const native = isCapacitor();
   const { available, hidden } = useFeature(Feature.TRAINING_ROUTES);
   const [choosing, setChoosing] = useState(false);
@@ -38,6 +40,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
     isError,
     refetch,
   } = useGetTrainingRouteQuery(eventId);
+  const saving = useSetTrainingRouteMutation();
   const removal = useRemoveTrainingRouteMutation();
   const polyline = useMemo(
     () => route?.points.map(([lat, lon]) => [lat, lon]),
@@ -51,7 +54,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
     setExporting(true);
     try {
       const name = activityFileName(
-        { name: route.name, startDate: route.recordedAt },
+        { name: route.name, startDate: route.recordedAt ?? new Date() },
         'gpx',
       );
       const blob = await TrainingRouteAPI.getRouteGpx(eventId);
@@ -100,18 +103,19 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
             />
             <div className="space-y-1">
               <p className="font-medium tabular-nums">
-                {units.formatDist(route.distance)} {units.distanceUnit} ·{' '}
-                {units.elevation(route.elevationGain)} {units.elevationLabel} ↑
+                {facts({ ...route, source: null })}
               </p>
               <p className="text-sm break-words text-muted-foreground">
                 {[
-                  m.training_route_from({
-                    name: route.name,
-                    date: new Date(route.recordedAt).toLocaleDateString(
-                      getDateLocale(getLocale()),
-                      { day: 'numeric', month: 'short', year: 'numeric' },
-                    ),
-                  }),
+                  route.recordedAt
+                    ? m.training_route_from({
+                        name: route.name,
+                        date: new Date(route.recordedAt).toLocaleDateString(
+                          getDateLocale(getLocale()),
+                          { day: 'numeric', month: 'short', year: 'numeric' },
+                        ),
+                      })
+                    : route.name,
                   route.source,
                 ]
                   .filter(Boolean)
@@ -152,7 +156,7 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
         ) : (
           <FeatureGate feature={Feature.TRAINING_ROUTES} place="session-route">
             <p className="text-sm text-muted-foreground">
-              {m.training_route_hint()}
+              {m.training_route_hint_any()}
             </p>
             <Button
               variant="outline"
@@ -161,15 +165,29 @@ export function TrainingRouteCard({ eventId }: { eventId: number }) {
               data-choose-route
             >
               <MapPinned />
-              {m.training_route_choose()}
+              {m.training_route_choose_any()}
             </Button>
           </FeatureGate>
         )}
       </CardContent>
       <TrainingRouteDialog
-        eventId={eventId}
+        owner={{ eventId }}
         open={choosing}
         onClose={() => setChoosing(false)}
+        isSaving={saving.isPending}
+        manageLink
+        onUse={(picked) =>
+          saving.mutate(
+            { eventId, body: routeSource(picked) },
+            {
+              onSuccess: () => {
+                toast.success(m.training_route_saved());
+                setChoosing(false);
+              },
+              onError: () => toast.error(m.training_route_failed()),
+            },
+          )
+        }
       />
     </Card>
   );

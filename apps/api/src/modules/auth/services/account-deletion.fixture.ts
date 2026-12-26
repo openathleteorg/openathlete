@@ -167,6 +167,7 @@ export const accountFixtureSql = [
   `INSERT INTO coach_search_request (sport, goal, language, format, budget, user_id, updated_at) VALUES ('RUNNING', 'First marathon', 'fr', 'REMOTE', 'UNKNOWN', 1001, ${now})`,
   `INSERT INTO custom_exercise (name, user_id, updated_at) VALUES ('Pistol squat', 1001, ${now}), ('Pistol squat', 1002, ${now})`,
   `INSERT INTO workout_block (name, sport, steps, user_id, updated_at) VALUES ('My warm-up', 'RUNNING', '[]', 1001, ${now}), ('My warm-up', 'RUNNING', '[]', 1002, ${now})`,
+  `INSERT INTO coach_route (name, distance, elevation_gain, points, user_id, updated_at) VALUES ('Heath loop', 8000, 60, '[[51.05, 13.73, 110], [51.06, 13.74, null]]', 1001, ${now}), ('Heath loop', 8000, NULL, '[[51.05, 13.73, null], [51.06, 13.74, null]]', 1002, ${now})`,
   `INSERT INTO oauth_authorization_code (code_hash, redirect_uri, code_challenge, scopes, resource, expires_at, client_id, user_id) VALUES ('code-1', 'https://agent.example/callback', 'x', '{read}', 'https://api.example/mcp', now(), 'client-1', 1001)`,
 
   // Imports from other platforms: the athlete's own, the coach's into the

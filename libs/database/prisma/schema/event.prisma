@@ -128,26 +128,27 @@ model EventTraining {
   @@map("event_training")
 }
 
-/// The route planned for a session, taken from an earlier activity. A copy, so
-/// correcting or deleting that activity leaves the plan as it is; it holds the
-/// way only, never the times, heart rate or pace of the recording.
+/// The route planned for a session, taken from an earlier activity or from
+/// someone's kept routes. A copy, so changing or deleting those leaves the plan
+/// as it is; it holds the way only, never the times, heart rate or pace of the
+/// recording.
 model TrainingRoute {
   // primary key
   trainingRouteId Int @id @default(autoincrement()) @map("training_route_id")
 
   // fields
-  /// Name of the activity it was taken from
+  /// Name of the activity or of the kept route it was taken from
   name          String
   /// Distance in meters, as recorded
   distance      Float
-  /// Elevation gain in meters, as recorded
-  elevationGain Float    @map("elevation_gain")
+  /// Elevation gain in meters; null when the track has no altitude
+  elevationGain Float?    @map("elevation_gain")
   /// Simplified track: [[latitude, longitude, altitude or null], ...]
   points        Json
   /// Who the track comes from when they must be named ("Garmin fenix 8")
   source        String?
-  /// Day the route was run
-  recordedAt    DateTime @map("recorded_at")
+  /// Day the athlete ran it; null for a kept route
+  recordedAt    DateTime? @map("recorded_at")
 
   // relationships
   training        EventTraining @relation(fields: [eventTrainingId], references: [eventTrainingId], onDelete: Cascade)

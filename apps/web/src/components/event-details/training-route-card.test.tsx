@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
+import { CoachRouteAPI } from '@/api/coach-route';
 import { TrainingRouteAPI } from '@/api/training-route';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ReactNode, act } from 'react';
 import { type Root, createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -99,7 +101,9 @@ describe('the route of a session', () => {
     act(() =>
       root.render(
         <QueryClientProvider client={new QueryClient()}>
-          <TrainingRouteCard eventId={7} />
+          <MemoryRouter>
+            <TrainingRouteCard eventId={7} />
+          </MemoryRouter>
         </QueryClientProvider>,
       ),
     );
@@ -121,7 +125,7 @@ describe('the route of a session', () => {
           {
             eventId: 11,
             name: 'Elbe loop',
-            startDate: route.recordedAt,
+            startDate: route.recordedAt!,
             sport: SPORT_TYPE.RUNNING,
             distance: 8200,
             elevationGain: 45,
@@ -146,17 +150,67 @@ describe('the route of a session', () => {
     });
     await settle(260);
     expect(candidates).toHaveBeenLastCalledWith(
-      7,
+      { eventId: 7 },
       expect.objectContaining({ maxDistance: 8500, minDistance: undefined }),
       undefined,
     );
 
     await click('[data-route-candidate="11"]');
     await click('[data-use-route]');
-    expect(set.mock.calls[0][0]).toEqual({ eventId: 7, activityEventId: 11 });
+    expect(set.mock.calls[0][0]).toEqual({
+      eventId: 7,
+      body: { activityEventId: 11 },
+    });
     expect(container.querySelector('[data-map]')).not.toBeNull();
     expect(container.textContent).toContain('8.20 km · 45');
     expect(container.textContent).toContain('Garmin fenix 8');
+  });
+
+  it('plans one of the kept routes, without a day or altitude', async () => {
+    const kept = {
+      coachRouteId: 3,
+      name: 'Heath loop',
+      distance: 12_000,
+      elevationGain: null,
+      source: null,
+      createdAt: new Date('2026-12-01'),
+    };
+    vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue(null);
+    vi.spyOn(TrainingRouteAPI, 'getCandidates').mockResolvedValue({
+      runs: [],
+      nextCursor: null,
+    });
+    vi.spyOn(CoachRouteAPI, 'list').mockResolvedValue([kept]);
+    vi.spyOn(CoachRouteAPI, 'get').mockResolvedValue({
+      ...kept,
+      points: route.points,
+    });
+    const set = vi.spyOn(TrainingRouteAPI, 'setRoute').mockResolvedValue({
+      ...route,
+      name: 'Heath loop',
+      distance: 12_000,
+      elevationGain: null,
+      source: null,
+      recordedAt: null,
+    });
+
+    await render();
+    await click('[data-choose-route]');
+    await act(async () => {
+      // Radix selects a tab on mouse down
+      document
+        .querySelectorAll('[role="tab"]')[1]
+        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    await settle(20);
+    await click('[data-coach-route="3"] button');
+    await click('[data-use-route]');
+    expect(set.mock.calls[0][0]).toEqual({
+      eventId: 7,
+      body: { coachRouteId: 3 },
+    });
+    expect(container.textContent).toContain('12.00 kmHeath loop');
+    expect(container.textContent).not.toContain('training_route_from');
   });
 
   it('downloads the route as GPX', async () => {

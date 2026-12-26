@@ -148,6 +148,13 @@ export const routes = {
     all: '/workout-block',
     one: (id: number) => `/workout-block/${id}`,
   },
+  coachRoute: {
+    all: '/coach-route',
+    one: (id: number) => `/coach-route/${id}`,
+    gpx: '/coach-route/gpx',
+    run: '/coach-route/run',
+    runs: '/coach-route/runs',
+  },
   files: {
     uploadImage: '/files/images',
     get: (fileId: string) => `/files/${fileId}`,

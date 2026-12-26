@@ -45,6 +45,7 @@ const EXPORTED_TABLES = [
   'coach_monitoring_episode',
   'coach_activity_alert_settings',
   'coach_note',
+  'coach_route',
   'coach_search_request',
   'coach_notebook',
   'custom_exercise',
@@ -132,6 +133,7 @@ interface ExportDocument {
   questionnaires: { title: string; questions: { label: string }[] }[];
   customExercises: { name: string }[];
   workoutBlocks: { name: string }[];
+  coachRoutes: { name: string; points: unknown }[];
   aiSettings: { keys: unknown[]; instructions: unknown[] };
   messages: unknown[];
   events: {
@@ -229,6 +231,15 @@ describe('AccountExportService (PostgreSQL)', () => {
     ]);
     expect(data.workoutBlocks).toEqual([
       expect.objectContaining({ name: 'My warm-up' }),
+    ]);
+    expect(data.coachRoutes).toEqual([
+      expect.objectContaining({
+        name: 'Heath loop',
+        points: [
+          [51.05, 13.73, 110],
+          [51.06, 13.74, null],
+        ],
+      }),
     ]);
     expect(data.aiAssistant[0].messages[0].blocks[0].content).toBe('hi');
     // The notes the user wrote, never those their coach wrote about them

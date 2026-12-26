@@ -101,6 +101,12 @@ const TrainingPlansPage = lazy(() =>
   })),
 );
 
+const CoachRoutesPage = lazy(() =>
+  import('@/pages/dashboard/routes').then((module) => ({
+    default: module.CoachRoutesPage,
+  })),
+);
+
 const ActivityPage = lazy(() =>
   import('@/pages/dashboard/activity').then((module) => ({
     default: module.ActivityPage,
@@ -282,6 +288,10 @@ export const dashboardRoutes: RouteObject[] = [
       {
         path: getPath(['dashboard', 'plans']),
         element: <TrainingPlansPage />,
+      },
+      {
+        path: getPath(['dashboard', 'routes']),
+        element: <CoachRoutesPage />,
       },
       {
         path: getPath(['dashboard', 'questionnaires']),

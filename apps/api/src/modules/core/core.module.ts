@@ -13,6 +13,7 @@ import { ActivityDuplicatesController } from './controllers/activity-duplicates.
 import { ActivityFeedbackController } from './controllers/activity-feedback.controller';
 import { AthleteController } from './controllers/athlete.controller';
 import { CoachNoteController } from './controllers/coach-note.controller';
+import { CoachRouteController } from './controllers/coach-route.controller';
 import { CoachController } from './controllers/coach.controller';
 import { CycleController } from './controllers/cycle.controller';
 import { EquipmentController } from './controllers/equipment.controller';
@@ -50,6 +51,7 @@ import { AthleteService } from './services/athlete.service';
 import { CalendarFeedService } from './services/calendar-feed.service';
 import { CoachGettingStartedService } from './services/coach-getting-started.service';
 import { CoachNoteService } from './services/coach-note.service';
+import { CoachRouteService } from './services/coach-route.service';
 import { CoachService } from './services/coach.service';
 import { ConnectNudgeService } from './services/connect-nudge.service';
 import { CustomExerciseService } from './services/custom-exercise.service';
@@ -78,6 +80,7 @@ import {
   WeatherProcessor,
 } from './services/pipeline/processors';
 import { RecordService } from './services/record.service';
+import { RouteRunService } from './services/route-run.service';
 import { SleepNightService } from './services/sleep-night.service';
 import { StatisticsService } from './services/statistics.service';
 import { StrengthSessionService } from './services/strength-session.service';
@@ -107,6 +110,7 @@ import { YearReviewService } from './services/year-review.service';
     ExerciseController,
     WorkoutBlockController,
     TrainingRouteController,
+    CoachRouteController,
     ActivityDuplicatesController,
     ActivityFeedbackController,
     EventController,
@@ -133,6 +137,8 @@ import { YearReviewService } from './services/year-review.service';
     CustomExerciseService,
     WorkoutBlockService,
     TrainingRouteService,
+    RouteRunService,
+    CoachRouteService,
     StrengthSessionService,
     EventService,
     ActivityDuplicateService,

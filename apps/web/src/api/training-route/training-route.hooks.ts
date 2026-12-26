@@ -1,36 +1,47 @@
 import {
   keepPreviousData,
+  skipToken,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { type RouteFilters, TrainingRouteAPI } from './training-route.api';
+import {
+  type RouteFilters,
+  type RunOwner,
+  TrainingRouteAPI,
+} from './training-route.api';
 
 const trainingRouteKeys = {
-  route: (eventId: number) => ['TrainingRouteAPI.getRoute', eventId],
-  candidates: (eventId: number, filters: RouteFilters) => [
-    'TrainingRouteAPI.getCandidates',
+  route: (eventId: number | undefined) => [
+    'TrainingRouteAPI.getRoute',
     eventId,
+  ],
+  candidates: (owner: RunOwner, filters: RouteFilters) => [
+    'TrainingRouteAPI.getCandidates',
+    owner,
     filters,
   ],
 };
 
-export const useGetTrainingRouteQuery = (eventId: number) =>
+export const useGetTrainingRouteQuery = (eventId: number | undefined) =>
   useQuery({
-    queryFn: () => TrainingRouteAPI.getRoute(eventId),
+    queryFn:
+      eventId === undefined
+        ? skipToken
+        : () => TrainingRouteAPI.getRoute(eventId),
     queryKey: trainingRouteKeys.route(eventId),
   });
 
 export const useRouteCandidatesQuery = (
-  eventId: number,
+  owner: RunOwner,
   filters: RouteFilters,
 ) =>
   useInfiniteQuery({
     queryFn: ({ pageParam }) =>
-      TrainingRouteAPI.getCandidates(eventId, filters, pageParam),
-    queryKey: trainingRouteKeys.candidates(eventId, filters),
+      TrainingRouteAPI.getCandidates(owner, filters, pageParam),
+    queryKey: trainingRouteKeys.candidates(owner, filters),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     // The list stays on screen while a filter is typed

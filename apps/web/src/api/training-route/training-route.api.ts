@@ -3,10 +3,14 @@ import client, { routes } from '@/utils/axios';
 import type {
   RouteCandidatesDto,
   RouteCandidatesQuery,
+  SetTrainingRouteDto,
   TrainingRouteDto,
 } from '@openathlete/shared';
 
 export type RouteFilters = Omit<RouteCandidatesQuery, 'cursor'>;
+
+/** Whose runs: a saved session's athlete, an athlete, or else the user */
+export type RunOwner = { eventId?: number; athleteId?: number };
 
 export class TrainingRouteAPI {
   static async getRoute(eventId: number): Promise<TrainingRouteDto | null> {
@@ -22,27 +26,29 @@ export class TrainingRouteAPI {
     return res.data;
   }
 
+  /** The runs of the session's athlete, or of one before it is saved */
   static async getCandidates(
-    eventId: number,
+    { eventId, athleteId }: RunOwner,
     filters: RouteFilters,
     cursor?: number,
   ): Promise<RouteCandidatesDto> {
-    const res = await client.get(routes.event.routeCandidates(eventId), {
-      params: { ...filters, cursor },
-    });
+    const res = await client.get(
+      eventId === undefined
+        ? routes.coachRoute.runs
+        : routes.event.routeCandidates(eventId),
+      { params: { ...filters, athleteId, cursor } },
+    );
     return res.data;
   }
 
   static async setRoute({
     eventId,
-    activityEventId,
+    body,
   }: {
     eventId: number;
-    activityEventId: number;
+    body: SetTrainingRouteDto;
   }): Promise<TrainingRouteDto> {
-    const res = await client.put(routes.event.route(eventId), {
-      activityEventId,
-    });
+    const res = await client.put(routes.event.route(eventId), body);
     return res.data.route;
   }
 
