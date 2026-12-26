@@ -60,6 +60,8 @@ export * from './staff-report.dto';
 export * from './club-session.dto';
 export * from './garmin-data.dto';
 export * from './training-plan.dto';
+export * from './training-route.dto';
+export * from './coach-route.dto';
 export * from './questionnaire.dto';
 export * from './missing-targets.dto';
 

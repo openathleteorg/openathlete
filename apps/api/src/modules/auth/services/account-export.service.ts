@@ -323,6 +323,23 @@ export class AccountExportService {
         orderBy: { workoutBlockId: 'asc' },
       }),
     );
+    // The routes the user kept to plan for their athletes
+    write(
+      'coachRoutes',
+      await this.prisma.coachRoute.findMany({
+        where: { userId },
+        select: {
+          name: true,
+          distance: true,
+          elevationGain: true,
+          points: true,
+          source: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { coachRouteId: 'asc' },
+      }),
+    );
     // What the images in notes and messages are; their ids are those the
     // texts reference
     write(
@@ -610,6 +627,23 @@ export class AccountExportService {
         ...(cursor ? { skip: 1, cursor: { eventId: cursor } } : {}),
         include: {
           ...EVENT_INCLUDES,
+          training: {
+            include: {
+              ...EVENT_INCLUDES.training.include,
+              // The route planned for the session: the athlete or their coach
+              // put it there
+              route: {
+                select: {
+                  name: true,
+                  distance: true,
+                  elevationGain: true,
+                  points: true,
+                  source: true,
+                  recordedAt: true,
+                },
+              },
+            },
+          },
           // The athlete's answers, with the questions they answer
           questionnaire: {
             select: {

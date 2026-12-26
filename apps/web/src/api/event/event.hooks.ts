@@ -124,13 +124,13 @@ export const useCreateEventMutation = (
       // Also set the individual event query
       queryClient.setQueryData<Event>([eventKeys.getEvent, data.eventId], data);
 
-      opt?.onSuccess?.(data, variables, context, _unused);
-
       // Don't invalidate immediately - the cache already has the real data
       // from setQueriesData. The invalidation would trigger a refetch that could
       // return stale data if the server hasn't fully committed yet.
       invalidateTrainingLoadQueries(queryClient);
       // Let the natural staleTime (5 min) handle eventual sync.
+      // Returned, so that the mutation is done once the caller is
+      return opt?.onSuccess?.(data, variables, context, _unused);
     },
   });
 };
@@ -235,7 +235,6 @@ export const useUpdateEventMutation = (
       opt?.onError?.(error, variables, context, mutationContext);
     },
     onSuccess: (data, variables, onMutateResult, context) => {
-      opt?.onSuccess?.(data, variables, onMutateResult, context);
       // Invalidate event queries - this will also invalidate workouts since they're part of events
       // Using resetQueries to completely expire the cache and force a fresh fetch
       queryClient.resetQueries({
@@ -253,6 +252,8 @@ export const useUpdateEventMutation = (
           variables.eventId,
         ],
       });
+      // Returned, so that the mutation is done once the caller is
+      return opt?.onSuccess?.(data, variables, onMutateResult, context);
     },
   });
 };
