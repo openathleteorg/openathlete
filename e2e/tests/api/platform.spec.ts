@@ -73,6 +73,26 @@ test('refuses Garmin notifications without the secret', async ({ request }) => {
   expect(accepted.status()).toBe(200);
 });
 
+test('accepts only authenticated Concept2 notifications', async ({
+  request,
+}) => {
+  const body = {
+    data: { type: 'result-added', result: { id: 456, user_id: 123 } },
+  };
+  const base = `${API_URL}/provider/concept2/webhook`;
+  expect((await request.post(`${base}/wrong`, { data: body })).status()).toBe(
+    401,
+  );
+  const url = `${base}/e2e-concept2-webhook-secret`;
+  expect((await request.post(url, { data: body })).status()).toBe(200);
+  expect(
+    (await request.post(url, { data: { type: 'result-added' } })).status(),
+  ).toBe(400);
+  expect(
+    (await request.post(url, { data: { type: 'result-deleted' } })).status(),
+  ).toBe(200);
+});
+
 test('accepts large Garmin notifications, as its review requires', async ({
   request,
 }) => {

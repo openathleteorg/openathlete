@@ -138,6 +138,7 @@ enum ConnectorProvider {
   SUUNTO
   COROS
   POLAR
+  CONCEPT2
 
   @@map("connector_provider")
 }

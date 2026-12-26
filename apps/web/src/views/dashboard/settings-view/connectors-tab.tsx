@@ -14,6 +14,7 @@ import {
   ConnectorsUnavailable,
   offeredProviders,
 } from '@/components/connectors';
+import { Concept2ImportDialog } from '@/components/connectors/concept2-import-dialog';
 import { CorosRegionDialog } from '@/components/connectors/coros-region-dialog';
 import { ImportFitDialog } from '@/components/import-fit-dialog/import-fit-dialog';
 import { ImportIcsPlanDialog } from '@/components/import-ics-plan-dialog/import-ics-plan-dialog';
@@ -37,7 +38,7 @@ import {
 import { isIOS } from '@/utils/capacitor';
 import { garminReconnectText } from '@/utils/garmin-reconnect';
 import { connectorProviderLabelMap } from '@/utils/label-map/core/connector-provider.label-map';
-import { openOAuthUrl } from '@/utils/oauth';
+import { CONCEPT2_IMPORT_INTENT_KEY, openOAuthUrl } from '@/utils/oauth';
 import { cn } from '@/utils/shadcn';
 import {
   ArrowRightLeft,
@@ -77,11 +78,13 @@ const SUPPORTED_PROVIDERS: ConnectorProvider[] = [
   'SUUNTO',
   'POLAR',
   'COROS',
+  'CONCEPT2',
 ];
 
 export function ConnectorsTab() {
   const posthog = usePostHog();
   const [corosRegionOpen, setCorosRegionOpen] = useState(false);
+  const [concept2ImportOpen, setConcept2ImportOpen] = useState(false);
   const [disconnectDialogOpen, setDisconnectDialogOpen] = useState(false);
   const [providerToDisconnect, setProviderToDisconnect] =
     useState<ConnectorProvider | null>(null);
@@ -120,7 +123,7 @@ export function ConnectorsTab() {
       } else if (provider.toUpperCase() === 'GARMIN') {
         console.error('Garmin OAuth: codeVerifier not found in response');
       }
-      await openOAuthUrl(response.uri);
+      await openOAuthUrl(response.uri, provider);
     },
     onError: (error) => {
       toast.error(error.message || m.failed_to_initiate_connection());
@@ -199,6 +202,11 @@ export function ConnectorsTab() {
   };
 
   const handleConnect = (provider: ConnectorProvider) => {
+    if (provider === 'CONCEPT2') {
+      localStorage.removeItem(CONCEPT2_IMPORT_INTENT_KEY);
+      setConcept2ImportOpen(true);
+      return;
+    }
     if (provider === 'COROS') {
       setCorosRegionOpen(true);
       return;
@@ -387,7 +395,9 @@ export function ConnectorsTab() {
                   description={
                     <span className="flex items-center gap-1.5 text-green-600 dark:text-green-400">
                       <CheckCircle2 className="size-3.5 shrink-0" />
-                      {m.connected_and_syncing()}
+                      {provider === 'CONCEPT2'
+                        ? m.concept2_webhook_required()
+                        : m.connected_and_syncing()}
                     </span>
                   }
                 >
@@ -482,12 +492,18 @@ export function ConnectorsTab() {
                   {capabilities.supportsFullImport && (
                     <SettingsRow
                       stacked
-                      title={m.full_import_title()}
+                      title={
+                        provider === 'CONCEPT2'
+                          ? m.concept2_import_choice_title()
+                          : m.full_import_title()
+                      }
                       description={
                         <>
-                          {m.full_import_description({
-                            provider: connectorProviderLabelMap[provider],
-                          })}
+                          {provider === 'CONCEPT2'
+                            ? m.concept2_webhook_required()
+                            : m.full_import_description({
+                                provider: connectorProviderLabelMap[provider],
+                              })}
                           {provider === 'GARMIN' &&
                             ` ${m.full_import_garmin_hint()}`}
                           {fullImportCompleted
@@ -515,7 +531,9 @@ export function ConnectorsTab() {
                         >
                           {fullImportInProgress || isImportingThisProvider
                             ? m.full_import_in_progress()
-                            : m.full_import_cta()}
+                            : provider === 'CONCEPT2'
+                              ? m.concept2_import_choice_title()
+                              : m.full_import_cta()}
                         </Button>
                       )}
                     </SettingsRow>
@@ -589,6 +607,17 @@ export function ConnectorsTab() {
         onSelect={(region) => {
           setCorosRegionOpen(false);
           getOAuthUriMutation.mutate({ provider: 'COROS', region });
+        }}
+      />
+
+      <Concept2ImportDialog
+        open={concept2ImportOpen}
+        onOpenChange={setConcept2ImportOpen}
+        onSelect={(importHistory) => {
+          setConcept2ImportOpen(false);
+          if (importHistory)
+            localStorage.setItem(CONCEPT2_IMPORT_INTENT_KEY, '1');
+          getOAuthUriMutation.mutate({ provider: 'CONCEPT2' });
         }}
       />
 

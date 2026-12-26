@@ -60,6 +60,12 @@ export type PolarNotificationJobData =
   | { kind: 'sync'; providerAccountId: number }
   | { kind: 'metrics'; providerAccountId: number };
 
+export interface Concept2NotificationJobData {
+  providerAccountId: number;
+  userId: string;
+  resultId: string;
+}
+
 /** COROS has no webhooks: its activities and metrics are polled */
 export type CorosSyncJobData =
   | { kind: 'sync'; providerAccountId: number }
@@ -145,6 +151,8 @@ export class QueueService {
     private readonly suuntoNotificationQueue: Queue<SuuntoNotificationJobData>,
     @InjectQueue('polar-notification')
     private readonly polarNotificationQueue: Queue<PolarNotificationJobData>,
+    @InjectQueue('concept2-notification')
+    private readonly concept2NotificationQueue: Queue<Concept2NotificationJobData>,
     @InjectQueue('coros-sync')
     private readonly corosSyncQueue: Queue<CorosSyncJobData>,
     @InjectQueue('duplicate-activities')
@@ -341,6 +349,14 @@ export class QueueService {
       { kind: 'exercise', providerAccountId, exerciseId },
       { jobId: `polar-exercise-${exerciseId}` },
     );
+  }
+
+  async addConcept2NotificationJob(
+    data: Concept2NotificationJobData,
+  ): Promise<void> {
+    await this.concept2NotificationQueue.add('result-added', data, {
+      jobId: `concept2-${data.providerAccountId}-${data.resultId}`,
+    });
   }
 
   async addPolarSyncJob(providerAccountId: number, delayMs = 0): Promise<void> {
