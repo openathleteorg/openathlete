@@ -16,6 +16,10 @@ import {
   formatDuration,
   formatSpeed,
   formatSpeedUnit,
+  missingDistances,
+  racePredictions,
+  recordCoherence,
+  speedRecords,
 } from '@openathlete/shared';
 
 import {
@@ -28,12 +32,6 @@ import { SimulatedRecordsLabel } from '../records/simulated-records-label';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Skeleton, SkeletonChart } from '../ui/skeleton';
-import {
-  missingDistances,
-  racePredictions,
-  recordCoherence,
-  speedRecords,
-} from './capacity-data';
 import {
   CriticalFit,
   criticalFit,

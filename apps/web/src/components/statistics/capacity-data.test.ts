@@ -1,7 +1,7 @@
 import { unitsFor } from '@/utils/units';
 import { describe, expect, it } from 'vitest';
 
-import { BestRecordDto, RECORD_TYPE, SPORT_TYPE } from '@openathlete/shared';
+import { SPORT_TYPE } from '@openathlete/shared';
 
 import {
   ProfileFigure,
@@ -9,10 +9,7 @@ import {
   descentAt,
   formatOutput,
   longDrift,
-  missingDistances,
   progress,
-  racePredictions,
-  recordCoherence,
   referenceOutput,
   strongestChanges,
 } from './capacity-data';
@@ -41,16 +38,6 @@ const figure = (
   previous: number | null,
   higherIsBetter = true,
 ): ProfileFigure => ({ axis, current, previous, higherIsBetter });
-const record = (distance: number, value: number): BestRecordDto => ({
-  recordId: distance,
-  type: RECORD_TYPE.SPEED,
-  distance,
-  duration: null,
-  value,
-  date: new Date(),
-  eventId: null,
-  activityName: null,
-});
 
 describe('slope figures', () => {
   const terrain = {
@@ -133,53 +120,5 @@ describe('strongestChanges', () => {
     expect(
       strongestChanges([figure('durability', 2, 1, false)]).worst,
     ).toBeNull();
-  });
-});
-
-describe('recordCoherence', () => {
-  it('draws what an anchor implies, around 1.06', () => {
-    const points = recordCoherence([record(5000, 1200)], 5000);
-    const ten = points.find(({ distance }) => distance === 10000)!;
-    expect(ten.expected).toBeCloseTo(((1200 * 2 ** 1.06) / 10000) * 1000, 3);
-    expect(ten.fast).toBeLessThan(ten.expected);
-    expect(ten.slow).toBeGreaterThan(ten.expected);
-    expect(ten.actual).toBeNull();
-  });
-
-  it('opens the slow edge on the marathon', () => {
-    const points = recordCoherence([record(5000, 1200)], 5000);
-    const half = points.find(({ distance }) => distance === 21097.5)!;
-    const marathon = points.at(-1)!;
-    expect(marathon.slow / marathon.expected).toBeGreaterThan(
-      half.slow / half.expected,
-    );
-  });
-
-  it('has nothing without its anchor', () => {
-    expect(recordCoherence([record(5000, 1200)], 10000)).toEqual([]);
-  });
-});
-
-describe('missingDistances', () => {
-  it('names the distances not run', () => {
-    const missing = missingDistances([record(1000, 200), record(5000, 1200)]);
-    expect(missing).toContain(10000);
-    expect(missing).not.toContain(5000);
-  });
-});
-
-describe('racePredictions', () => {
-  it('gives a range for longer races only, wider on the marathon', () => {
-    const { anchor, races } = racePredictions([record(5000, 1200)])!;
-    expect(anchor).toBe(5000);
-    expect(races.map(({ distance }) => distance)).toEqual([
-      10000, 21097.5, 42195,
-    ]);
-    const spread = ({ fast, slow }: (typeof races)[number]) => slow / fast;
-    expect(spread(races[2])).toBeGreaterThan(spread(races[1]));
-  });
-
-  it('needs a best over a meaningful distance', () => {
-    expect(racePredictions([record(1000, 200)])).toBeNull();
   });
 });
