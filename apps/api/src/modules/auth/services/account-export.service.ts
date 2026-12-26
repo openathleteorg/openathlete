@@ -610,6 +610,22 @@ export class AccountExportService {
         ...(cursor ? { skip: 1, cursor: { eventId: cursor } } : {}),
         include: {
           ...EVENT_INCLUDES,
+          training: {
+            include: {
+              ...EVENT_INCLUDES.training.include,
+              // The route planned for the session: the athlete put it there
+              route: {
+                select: {
+                  name: true,
+                  distance: true,
+                  elevationGain: true,
+                  points: true,
+                  source: true,
+                  recordedAt: true,
+                },
+              },
+            },
+          },
           // The athlete's answers, with the questions they answer
           questionnaire: {
             select: {

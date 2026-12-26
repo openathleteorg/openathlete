@@ -28,6 +28,7 @@ import { SleepNightController } from './controllers/sleep-night.controller';
 import { StatisticsController } from './controllers/statistics.controller';
 import { TrainingLoadController } from './controllers/training-load.controller';
 import { TrainingPlanController } from './controllers/training-plan.controller';
+import { TrainingRouteController } from './controllers/training-route.controller';
 import { TrainingZoneController } from './controllers/training-zone.controller';
 import { WorkoutBlockController } from './controllers/workout-block.controller';
 import { YearReviewController } from './controllers/year-review.controller';
@@ -83,6 +84,7 @@ import { StrengthSessionService } from './services/strength-session.service';
 import { TrainingCheckService } from './services/training-check.service';
 import { TrainingLoadService } from './services/training-load.service';
 import { TrainingPlanLibraryService } from './services/training-plan-library.service';
+import { TrainingRouteService } from './services/training-route.service';
 import { TrainingZoneService } from './services/training-zone.service';
 import { OpenMeteoWeatherProvider } from './services/weather/providers/openmeteo.provider';
 import { WeatherService } from './services/weather/weather.service';
@@ -104,6 +106,7 @@ import { YearReviewService } from './services/year-review.service';
     MonitoringViewController,
     ExerciseController,
     WorkoutBlockController,
+    TrainingRouteController,
     ActivityDuplicatesController,
     ActivityFeedbackController,
     EventController,
@@ -129,6 +132,7 @@ import { YearReviewService } from './services/year-review.service';
     LabTeaserService,
     CustomExerciseService,
     WorkoutBlockService,
+    TrainingRouteService,
     StrengthSessionService,
     EventService,
     ActivityDuplicateService,

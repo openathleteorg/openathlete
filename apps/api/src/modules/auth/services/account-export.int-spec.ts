@@ -136,7 +136,7 @@ interface ExportDocument {
   messages: unknown[];
   events: {
     eventId: number;
-    training?: { workout: { steps: unknown[] } };
+    training?: { workout: { steps: unknown[] }; route: unknown };
     activity?: { feedbackQuestions: unknown[]; stream?: unknown };
     questionnaire?: {
       answers: { valueNumber: number | null; question: { label: string } }[];
@@ -271,6 +271,13 @@ describe('AccountExportService (PostgreSQL)', () => {
     const training = data.events[0].training;
     expect(training).toMatchObject({ objectives: ['ENDURANCE', 'CLIMBING'] });
     expect(training?.workout.steps.length).toBeGreaterThan(0);
+    expect(training?.route).toMatchObject({
+      name: 'River loop',
+      points: [
+        [51.05, 13.73, 110],
+        [51.06, 13.74, null],
+      ],
+    });
     const activity = data.events[1].activity;
     expect(activity).toMatchObject({ distance: 10000, sport: 'RUNNING' });
     expect(activity?.feedbackQuestions).toHaveLength(1);
