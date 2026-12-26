@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
+import { EquipmentType } from '@openathlete/database';
+
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { ActivityPipelineContext, ActivityProcessor } from '../types';
@@ -32,6 +34,9 @@ export class EquipmentProcessor implements ActivityProcessor {
         athleteId: activity.event.athleteId,
         isDefault: true,
         retiredAt: null,
+        // Only SHOE/BIKE are distance-tracking gear; CHAIN/CASSETTE are
+        // components and must never be auto-attached to an activity.
+        type: { in: [EquipmentType.SHOE, EquipmentType.BIKE] },
         sports: { has: activity.sport },
       },
       orderBy: { createdAt: 'asc' },

@@ -111,6 +111,43 @@ describe('default equipment (PostgreSQL)', () => {
     ]);
   });
 
+  it('never auto-attaches a CHAIN — assigns the default BIKE instead', async () => {
+    // CHAIN is older, so without a SHOE/BIKE type filter the createdAt-asc
+    // ordering would attach it; the filter must skip it in favour of the bike.
+    const chain = await prisma.equipment.create({
+      data: {
+        name: 'Chain',
+        type: 'CHAIN',
+        isDefault: true,
+        sports: ['CYCLING'],
+        athleteId: DELETED_ATHLETE_ID,
+        createdAt: new Date('2025-01-01'),
+      },
+    });
+    const bike = await prisma.equipment.create({
+      data: {
+        name: 'Bike',
+        type: 'BIKE',
+        isDefault: true,
+        sports: ['CYCLING'],
+        athleteId: DELETED_ATHLETE_ID,
+        createdAt: new Date('2026-01-01'),
+      },
+    });
+    const ride = await activity('2026-03-01', 'CYCLING');
+
+    await processor.run({
+      eventId: ride.eventId,
+      eventActivityId: ride.activity!.eventActivityId,
+    });
+
+    const stored = await prisma.eventActivity.findFirst({
+      where: { eventId: ride.eventId },
+      select: { equipmentId: true },
+    });
+    expect(stored?.equipmentId).toBe(bike.equipmentId);
+  });
+
   it('keeps the equipment an activity already has', async () => {
     await shoes('Trail shoes', '2026-01-01');
     const chosen = await shoes('Old pair', '2025-01-01', false);

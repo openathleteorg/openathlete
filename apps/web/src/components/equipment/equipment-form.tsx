@@ -45,7 +45,9 @@ export function EquipmentForm({
   const { handleSubmit } = methods;
 
   const onFormSubmit = handleSubmit(async (data) => {
-    onSubmit(data);
+    // Empty offset → explicit 0 (the column is NOT NULL DEFAULT 0), so clearing
+    // the field actually resets it instead of sending undefined (no-op on update).
+    onSubmit({ ...data, distanceOffset: data.distanceOffset ?? 0 });
   });
 
   return (

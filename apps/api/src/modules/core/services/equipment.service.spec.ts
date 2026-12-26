@@ -1,3 +1,4 @@
+import { EquipmentType, SportType } from '@openathlete/database';
 import { CreateEquipmentDto } from '@openathlete/shared';
 
 import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
@@ -9,6 +10,7 @@ describe(EquipmentService.name, () => {
   let prisma: {
     athlete: { findFirst: jest.Mock };
     equipment: {
+      findFirst: jest.Mock;
       findMany: jest.Mock;
       updateMany: jest.Mock;
       create: jest.Mock;
@@ -23,6 +25,7 @@ describe(EquipmentService.name, () => {
     prisma = {
       athlete: { findFirst: jest.fn().mockResolvedValue({ athleteId: 12 }) },
       equipment: {
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         create: jest.fn(),
@@ -65,6 +68,24 @@ describe(EquipmentService.name, () => {
           type: 'CHAIN',
           isDefault: true,
           sports: { hasSome: ['CYCLING'] },
+        }),
+      }),
+    );
+  });
+
+  it('getDefaultEquipmentForSport only considers SHOE/BIKE (never CHAIN/CASSETTE)', async () => {
+    prisma.equipment.findFirst.mockResolvedValue(null);
+
+    const result = await service.getDefaultEquipmentForSport(
+      user,
+      'CYCLING' as SportType,
+    );
+
+    expect(result).toBeNull();
+    expect(prisma.equipment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          type: { in: [EquipmentType.SHOE, EquipmentType.BIKE] },
         }),
       }),
     );

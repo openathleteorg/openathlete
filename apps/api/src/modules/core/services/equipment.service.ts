@@ -223,6 +223,8 @@ export class EquipmentService {
     return await this.prisma.equipment.findFirst({
       where: {
         athleteId: ownerId,
+        // Distance-tracking gear only (SHOE/BIKE); never a CHAIN/CASSETTE.
+        type: { in: [EquipmentType.SHOE, EquipmentType.BIKE] },
         sports: {
           has: sport,
         },
