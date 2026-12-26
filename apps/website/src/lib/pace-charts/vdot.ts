@@ -1,6 +1,6 @@
 /**
  * Jack Daniels and Jimmy Gilbert's VDOT formulas, as in the app's records
- * page (apps/web/src/components/records/vdot.ts): keep both in step so the
+ * page (libs/shared/src/utils/vdot.ts): keep both in step so the
  * paces printed here match the ones athletes see once signed in.
  */
 

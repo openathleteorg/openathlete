@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { RECORD_TYPE, formatSpeed } from '@openathlete/shared';
-
+import { RECORD_TYPE } from '../types/misc/core/record-type.enum';
+import { formatSpeed } from './numeric-stats.formatter';
 import { bestVdotEffort, trainingPaces, vdotFromPerformance } from './vdot';
 
 const pace = (speed: number) => formatSpeed(speed, 'min/km');
