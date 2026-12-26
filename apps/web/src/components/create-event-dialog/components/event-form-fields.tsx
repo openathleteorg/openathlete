@@ -5,7 +5,12 @@ import { m } from '@/paraglide/messages';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { UseFormSetValue } from 'react-hook-form';
 
-import { EQUIPMENT_TYPE, EVENT_TYPE, SPORT_TYPE, formatSpeed } from '@openathlete/shared';
+import {
+  EQUIPMENT_TYPE,
+  EVENT_TYPE,
+  SPORT_TYPE,
+  formatSpeed,
+} from '@openathlete/shared';
 
 import { formatCompactDuration } from '../../calendar/utils/week-summary';
 import {

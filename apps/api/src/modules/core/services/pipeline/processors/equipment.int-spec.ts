@@ -114,7 +114,7 @@ describe('default equipment (PostgreSQL)', () => {
   it('never auto-attaches a CHAIN — assigns the default BIKE instead', async () => {
     // CHAIN is older, so without a SHOE/BIKE type filter the createdAt-asc
     // ordering would attach it; the filter must skip it in favour of the bike.
-    const chain = await prisma.equipment.create({
+    await prisma.equipment.create({
       data: {
         name: 'Chain',
         type: 'CHAIN',
