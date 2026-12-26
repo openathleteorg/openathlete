@@ -64,6 +64,7 @@ export const accountFixtureSql = [
   // Planned training with a structured workout exported to a watch
   `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, training_week_id, training_plan_id, updated_at) VALUES (3001, '2026-01-06', '2026-01-06', 'Intervals', 'TRAINING', 2001, 3903, 3901, ${now})`,
   `INSERT INTO event_training (event_training_id, event_id, sport) VALUES (3101, 3001, 'RUNNING')`,
+  `INSERT INTO training_route (name, distance, elevation_gain, points, recorded_at, event_training_id, updated_at) VALUES ('River loop', 10000, 100, '[[51.05, 13.73, 110], [51.06, 13.74, null]]', '2025-12-01', 3101, ${now})`,
   `INSERT INTO workout (workout_id, event_training_id, updated_at) VALUES (3201, 3101, ${now})`,
   `INSERT INTO workout_step (workout_step_id, workout_id, order_index, step_type, duration_type, updated_at) VALUES (3301, 3201, 0, 'WARMUP', 'TIME', ${now}), (3302, 3201, 1, 'REPEAT', 'OPEN', ${now})`,
   `INSERT INTO workout_repeat (workout_repeat_id, repetitions, step_id, updated_at) VALUES (3401, 5, 3302, ${now})`,

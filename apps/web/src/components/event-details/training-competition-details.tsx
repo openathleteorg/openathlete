@@ -25,6 +25,7 @@ import {
   type Event,
   TrainingEvent,
   type WorkoutStepDto,
+  isRouteSport,
   normalizeWorkoutForCreate,
 } from '@openathlete/shared';
 
@@ -50,6 +51,7 @@ import {
 } from './activity-link-candidates';
 import { CompetitionInfo } from './competition-info';
 import { MarkDoneDialog } from './mark-done-dialog';
+import { TrainingRouteCard } from './training-route-card';
 import { WorkoutZwoDownload } from './workout-zwo-download';
 
 interface P {
@@ -363,6 +365,12 @@ export function TrainingCompetitionDetails({ event }: P) {
         </CardContent>
       </Card>
     );
+  // A session in an athlete's calendar: a template has no runs to choose from
+  const route = isTraining &&
+    !!event.athleteId &&
+    isRouteSport((event as TrainingEvent).sport) && (
+      <TrainingRouteCard key={event.eventId} eventId={event.eventId} />
+    );
   const facts = [
     event.goalDuration && {
       label: m.duration(),
@@ -427,6 +435,7 @@ export function TrainingCompetitionDetails({ event }: P) {
           {isTraining && <TrainingObjectives objectives={event.objectives} />}
           {description}
           {workout}
+          {route}
           {competition}
           {portal}
           {related}
@@ -463,6 +472,7 @@ export function TrainingCompetitionDetails({ event }: P) {
           {competition}
           {description}
           {workout}
+          {route}
         </div>
       )}
     </>

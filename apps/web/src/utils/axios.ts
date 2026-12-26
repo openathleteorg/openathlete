@@ -78,6 +78,10 @@ export const routes = {
     ) => `/event/${eventId}/related-activity/${activityId}`,
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
+    route: (eventId: Event['eventId']) => `/event/${eventId}/route`,
+    routeGpx: (eventId: Event['eventId']) => `/event/${eventId}/route/gpx`,
+    routeCandidates: (eventId: Event['eventId']) =>
+      `/event/${eventId}/route/candidates`,
     sessionDone: (eventId: Event['eventId']) => `/event/${eventId}/done`,
     getMyIcalCalendarSecret: '/event/ical/secret',
     getUnvalidatedSessions: (

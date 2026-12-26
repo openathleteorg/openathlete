@@ -121,10 +121,43 @@ model EventTraining {
   relatedActivity   EventActivity? @relation(fields: [relatedActivityId], references: [eventActivityId])
   relatedActivityId Int?           @unique @map("related_activity_id")
   workout           Workout? // structured workout definition
+  route             TrainingRoute? // where to run it
   messageThread     MessageThread? @relation("TrainingCommentThread", fields: [messageThreadId], references: [messageThreadId])
   messageThreadId   Int?           @unique @map("message_thread_message_thread_id")
 
   @@map("event_training")
+}
+
+/// The route planned for a session, taken from an earlier activity. A copy, so
+/// correcting or deleting that activity leaves the plan as it is; it holds the
+/// way only, never the times, heart rate or pace of the recording.
+model TrainingRoute {
+  // primary key
+  trainingRouteId Int @id @default(autoincrement()) @map("training_route_id")
+
+  // fields
+  /// Name of the activity it was taken from
+  name          String
+  /// Distance in meters, as recorded
+  distance      Float
+  /// Elevation gain in meters, as recorded
+  elevationGain Float    @map("elevation_gain")
+  /// Simplified track: [[latitude, longitude, altitude or null], ...]
+  points        Json
+  /// Who the track comes from when they must be named ("Garmin fenix 8")
+  source        String?
+  /// Day the route was run
+  recordedAt    DateTime @map("recorded_at")
+
+  // relationships
+  training        EventTraining @relation(fields: [eventTrainingId], references: [eventTrainingId], onDelete: Cascade)
+  eventTrainingId Int           @unique @map("event_training_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("training_route")
 }
 
 /// Competition/race event.
