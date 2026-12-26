@@ -9,6 +9,7 @@ import { preferredNight } from 'src/modules/core/services/sleep-night.service';
 import { ToolError, athleteIdInput, run } from '../context';
 import { daysBetween, localDate, localRange } from '../dates';
 import { GARMIN_ATTRIBUTION, metricTypeInput } from '../presenters';
+import { summarizeTrainingPaces, trainingPacesOutput } from '../training-paces';
 import {
   VOLUME_GROUPS,
   VOLUME_PERIODS,
@@ -158,6 +159,11 @@ const recordsOutput = z.object({
       activityName: z.string().optional(),
     }),
   ),
+  trainingPaces: trainingPacesOutput
+    .optional()
+    .describe(
+      'Running only, when a best from 1500 m to the marathon exists; does not depend on `since`',
+    ),
 });
 
 // Factories: a schema reused within one output becomes a $ref
@@ -555,7 +561,7 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
     {
       title: 'Personal records',
       description:
-        'Best efforts of one sport: best times over distances (5 km, 10 km, half marathon...) and best heart rate or power over durations. Virtual cycling records are kept separate from outdoor records; simulated distance and speed depend on platform physics and route. Request VIRTUAL_RIDE explicitly for them.',
+        'Best efforts of one sport: best times over distances (5 km, 10 km, half marathon...) and best heart rate or power over durations. For running, also the training paces (easy, marathon, threshold, interval, repetition) of the records page: use them rather than deriving paces from the records. Virtual cycling records are kept separate from outdoor records; simulated distance and speed depend on platform physics and route. Request VIRTUAL_RIDE explicitly for them.',
       inputSchema: {
         athleteId: athleteIdInput,
         sport: z
@@ -588,6 +594,22 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
               ...(since && { from: utcDay(since) }),
             })
           : [];
+        const bests = (from?: Date) =>
+          deps.records.getRecords(ctx.user, {
+            sport: SportType.RUNNING,
+            athleteId: scope.athleteId,
+            ...(from && { from }),
+          });
+        const paces =
+          chosen === SportType.RUNNING
+            ? summarizeTrainingPaces(
+                await Promise.all([
+                  bests(utcDay(`${scope.today.slice(0, 4)}-01-01`)),
+                  since ? bests() : records,
+                ]),
+                scope.timeZone,
+              )
+            : null;
         const UNITS: Record<string, string> = {
           SPEED: 's',
           HEARTRATE: 'bpm',
@@ -626,6 +648,7 @@ export const registerLoadTools: ToolRegistrar = (server, ctx, deps) => {
               ...(record.eventId && { activityEventId: record.eventId }),
               ...(record.activityName && { activityName: record.activityName }),
             })),
+          ...(paces && { trainingPaces: paces }),
         };
       }),
   );
