@@ -2855,6 +2855,38 @@ describe('MCP tools (PostgreSQL)', () => {
     ).toContain('color');
   });
 
+  it('reads the training paces with the running records', async () => {
+    const year = new Date().getUTCFullYear();
+    const best = (value: number, date: string) => ({
+      type: 'SPEED' as const,
+      distance: 5000,
+      value,
+      date: new Date(date),
+      athleteId: DELETED_ATHLETE_ID,
+      // The fixture's run
+      eventActivityId: 3501,
+    });
+    const { call } = await connect(athlete);
+    const paces = async (args: Record<string, unknown>) =>
+      data<{ trainingPaces?: Record<string, unknown> }>(
+        await call('get_records', args),
+      ).trainingPaces;
+
+    await prisma.record.deleteMany();
+    await prisma.record.create({ data: best(1017, `${year - 2}-06-01`) });
+    // No best this season: the all-time one, even outside `since`
+    expect(
+      await paces({ sport: 'RUNNING', since: `${year}-01-01` }),
+    ).toMatchObject({ effort: { seconds: 1017 } });
+
+    await prisma.record.create({ data: best(1197, `${year}-01-01T12:00:00Z`) });
+    expect(await paces({ sport: 'RUNNING' })).toMatchObject({
+      vdot: 50,
+      effort: { distanceKm: 5, seconds: 1197, date: `${year}-01-01` },
+    });
+    expect(await paces({ sport: 'CYCLING' })).toBeUndefined();
+  });
+
   it('records metrics on their day and refuses the future', async () => {
     // Fourteen hours ahead of UTC: a local midday is the day before in UTC
     await prisma.user.update({
