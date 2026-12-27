@@ -634,6 +634,10 @@ export class AccountExportService {
               feedbackQuestions: true,
               segments: true,
               weather: true,
+              // Pivot assignments — the source of truth for what an activity
+              // carries (#336 minor); the legacy equipmentId alone would miss
+              // the chains/cassettes attached via the pivot
+              equipmentAssignments: { include: { equipment: true } },
             },
           },
         },

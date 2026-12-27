@@ -296,7 +296,7 @@ export const registerActivityWriteTools: ToolRegistrar = (
     {
       title: 'Set the gear of activities',
       description:
-        'Assigns your shoes or bike from list_equipment to your own recorded activities; a coach cannot change the gear of an athlete. Pass equipmentId null to remove gear. Distances follow the reassigned activities. Retry only the failed ids.',
+        'Assigns your shoes or bike from list_equipment to your own recorded activities, replacing the primary gear it carried while any other attached pieces stay in place; a coach cannot change the gear of an athlete. Pass equipmentId null to detach the primary gear. Distances and totals follow the reassigned activities. Retry only the failed ids.',
       inputSchema: {
         equipmentId: z
           .number()

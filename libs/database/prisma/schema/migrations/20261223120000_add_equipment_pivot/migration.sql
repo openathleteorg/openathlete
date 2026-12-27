@@ -28,6 +28,12 @@ END $$;
 -- DataMigration (idempotent: ON CONFLICT DO NOTHING + unique index)
 -- Copy the legacy single-equipment assignments into the new table so that
 -- activities keep every equipment they already carried after the upgrade.
+--
+-- Rolling deploy (#336 minor): this INSERT runs once, at migrate time, before
+-- the new code is live. Activities written with the legacy equipment_id column
+-- during the rollout window are NOT captured — re-run this statement after the
+-- deploy completes. It is idempotent (ON CONFLICT DO NOTHING against the unique
+-- index), so rows already copied are skipped and a re-run is always safe.
 INSERT INTO "event_activity_equipment" ("event_activity_id", "equipment_id")
 SELECT "event_activity_id", "equipment_id"
 FROM "event_activity"
