@@ -3,6 +3,7 @@ import { DelayedError, Job } from 'bullmq';
 import { ConnectorProvider, SportType } from '@openathlete/database';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
+import { ActivityInProgressError } from '../../providers-sync/errors/activity-in-progress.error';
 import { ProviderRateLimitError } from '../../providers-sync/errors/provider-rate-limit.error';
 import { ActivityImportJobData } from '../queue.service';
 import { ActivityImportProcessor } from './activity-import.processor';
@@ -269,6 +270,21 @@ describe('ActivityImportProcessor', () => {
       skipped: 'account-inactive',
     });
     expect(strava.importActivity).not.toHaveBeenCalled();
+  });
+
+  it('leaves an activity still being recorded to the next sync', async () => {
+    const { processor, strava, emitter, queue } = setup(true);
+    strava.importActivity.mockRejectedValue(
+      new ActivityInProgressError('COROS', 'coros-1'),
+    );
+    // Completed, not failed or delayed: the sync then queues it again, with
+    // the totals of the finished activity
+    await expect(processor.process(job(), 'token')).resolves.toEqual({
+      success: true,
+      skipped: 'in-progress',
+    });
+    expect(emitter.emit).not.toHaveBeenCalled();
+    expect(queue.addActivityProcessingJob).not.toHaveBeenCalled();
   });
 
   it('waits for the quota without spending an attempt', async () => {

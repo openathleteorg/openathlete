@@ -2,6 +2,7 @@ import axios from 'axios';
 
 import { ProviderAccount } from '@openathlete/database';
 
+import { ActivityInProgressError } from '../errors/activity-in-progress.error';
 import { InvalidRefreshTokenError } from '../errors/invalid-refresh-token.error';
 import { ProviderRateLimitError } from '../errors/provider-rate-limit.error';
 import {
@@ -165,6 +166,36 @@ describe('CorosProviderService', () => {
       service.callTool(account, 'queryActivityFitFileDownloadUrls'),
     ).rejects.toBeInstanceOf(ProviderRateLimitError);
   });
+
+  it.each([true, false])(
+    'saves nothing while the watch is still recording (isError: %s)',
+    async (isError) => {
+      const { service, prisma } = buildService();
+      const findFirst = jest.fn().mockResolvedValue(null);
+      const $transaction = jest.fn();
+      Object.assign(prisma.eventActivity, { findFirst });
+      Object.assign(prisma, { $transaction });
+      post.mockResolvedValue(
+        toolAnswer(
+          'This activity is still in progress; the FIT file is available after it ends.',
+          isError,
+        ),
+      );
+
+      await expect(
+        service.importActivity(account, {
+          externalId: '22',
+          name: 'Gravel Bike',
+          startDate: new Date('2026-10-07T09:00:00.000Z'),
+          endDate: new Date('2026-10-07T10:17:00.000Z'),
+          sport: 'GRAVEL_RIDE',
+          duration: 4620,
+          raw: { labelId: '22', sportType: 203 },
+        }),
+      ).rejects.toBeInstanceOf(ActivityInProgressError);
+      expect($transaction).not.toHaveBeenCalled();
+    },
+  );
 
   it('never relays the text of a failed tool', async () => {
     const { service } = buildService();

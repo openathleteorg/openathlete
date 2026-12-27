@@ -25,6 +25,7 @@ import {
   ImportResult,
   ImportedActivity,
 } from '../../providers-sync/base/provider-import.interface';
+import { ActivityInProgressError } from '../../providers-sync/errors/activity-in-progress.error';
 import { ProviderRateLimitError } from '../../providers-sync/errors/provider-rate-limit.error';
 import {
   CorosProviderService,
@@ -308,6 +309,12 @@ export class ActivityImportProcessor extends WorkerHost {
       if (error instanceof ProviderRateLimitError && token) {
         await job.moveToDelayed(Date.now() + error.retryAfterMs, token);
         throw new DelayedError();
+      }
+      // Done rather than delayed: this job holds the totals so far, and the
+      // next sync queues the activity again with those of the finished one
+      if (error instanceof ActivityInProgressError) {
+        this.logger.debug(`${error.message}; left to the next sync`);
+        return { success: true, skipped: 'in-progress' };
       }
       this.logger.error(
         `Job ${job.id} failed: ${error instanceof Error ? error.message : String(error)}`,
