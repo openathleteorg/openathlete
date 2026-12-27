@@ -117,6 +117,17 @@ describe('the route of a session', () => {
     act(async () => {
       await new Promise((resolve) => setTimeout(resolve, ms));
     });
+  /** Waits for what takes several requests in a row, however slow they are */
+  const eventually = async (check: () => void) => {
+    for (let tries = 0; tries < 200; tries++) {
+      try {
+        return check();
+      } catch {
+        await settle(10);
+      }
+    }
+    check();
+  };
   const render = async () => {
     act(() =>
       root.render(
@@ -128,8 +139,14 @@ describe('the route of a session', () => {
       ),
     );
     await settle(20);
+    await eventually(() =>
+      expect(container.querySelector('[data-slot="skeleton"]')).toBeNull(),
+    );
   };
   const click = async (selector: string) => {
+    await eventually(() =>
+      expect(document.querySelector(selector)).not.toBeNull(),
+    );
     await act(async () =>
       document.querySelector<HTMLButtonElement>(selector)!.click(),
     );
@@ -241,15 +258,19 @@ describe('the route of a session', () => {
       .spyOn(TrainingRouteAPI, 'getSurfaces')
       .mockResolvedValue([{ group: 'nature', share: 100 }]);
     const get = vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue(route);
-    const ground = () =>
-      container.querySelector('[data-route-surfaces]')!.textContent;
+    const showsGround = (text: string) =>
+      eventually(() =>
+        expect(
+          container.querySelector('[data-route-surfaces]')?.textContent,
+        ).toContain(text),
+      );
     const again = async () => {
       act(() => root.unmount());
       root = createRoot(container);
       await render();
     };
     await render();
-    expect(ground()).toContain('route_plan_ground_none');
+    await showsGround('route_plan_ground_none');
     expect(lookUp).not.toHaveBeenCalled();
 
     vi.spyOn(RoutingServiceAPI, 'status').mockResolvedValue({
@@ -259,12 +280,12 @@ describe('the route of a session', () => {
       checkedAt: null,
     });
     await again();
-    expect(ground()).toContain('route_plan_surface_nature');
+    await showsGround('route_plan_surface_nature');
     expect(container.textContent).toContain('openrouteservice.org');
 
     lookUp.mockRejectedValue(new Error());
     await again();
-    expect(ground()).toContain('route_plan_ground_none');
+    await showsGround('route_plan_ground_none');
     expect(lookUp).toHaveBeenCalledTimes(2);
 
     get.mockResolvedValue({
@@ -272,7 +293,7 @@ describe('the route of a session', () => {
       surfaces: [{ group: 'paved', share: 100 }],
     });
     await again();
-    expect(ground()).toContain('route_plan_surface_paved');
+    await showsGround('route_plan_surface_paved');
     expect(lookUp).toHaveBeenCalledTimes(2);
   });
 
@@ -350,7 +371,9 @@ describe('the route of a session', () => {
     root = createRoot(container);
     get.mockResolvedValue(route);
     await render();
-    expect(container.querySelector('[data-map]')).not.toBeNull();
+    await eventually(() =>
+      expect(container.querySelector('[data-map]')).not.toBeNull(),
+    );
   });
 
   it('says so when the route cannot be read, rather than offering one', async () => {
@@ -366,8 +389,9 @@ describe('the route of a session', () => {
         </QueryClientProvider>,
       ),
     );
-    await settle(20);
-    expect(container.textContent).toContain('training_route_load_failed');
+    await eventually(() =>
+      expect(container.textContent).toContain('training_route_load_failed'),
+    );
     expect(container.querySelector('[data-choose-route]')).toBeNull();
   });
 });
