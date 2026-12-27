@@ -481,7 +481,20 @@ describe('MCP tools (PostgreSQL)', () => {
           athleteId,
           startDate: new Date(start),
           endDate: new Date(new Date(start).getTime() + 3600_000),
-          activity: { create: { ...base.activity.create, equipmentId } },
+          activity: {
+            create: {
+              ...base.activity.create,
+              equipmentId,
+              // The pivot (event_activity_equipment) is the source of truth
+              // for equipment usage (#336 blocker 1), but this direct Prisma
+              // seed bypasses the service that keeps the legacy column and the
+              // pivot in sync. Seed the pivot row next to the column so
+              // pivot-based readers (list_equipment) still count the ride.
+              ...(equipmentId != null
+                ? { equipmentAssignments: { create: { equipmentId } } }
+                : {}),
+            },
+          },
         },
       });
     }
