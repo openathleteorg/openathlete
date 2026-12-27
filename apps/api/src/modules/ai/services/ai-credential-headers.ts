@@ -7,6 +7,9 @@ export const OPENCODE_GO_PROVIDER = 'opencode-go';
 
 const OPENCODE_SESSION_HEADER = 'x-opencode-session';
 
+/** TrustedRouter shows which app a call comes from. */
+const TRUSTEDROUTER_PROVIDER = 'trustedrouter';
+
 /** HTTP header names are case-insensitive: store and merge them lowercased. */
 export function normalizeCredentialHeaders(
   headers: AiCredentialHeaders | undefined,
@@ -40,14 +43,20 @@ export function parseCredentialHeaders(json: string): AiCredentialHeaders {
 }
 
 /**
- * Headers the provider needs on every call. OpenCode Go asks for a stable
+ * Headers the provider gets on every call. OpenCode Go asks for a stable
  * session per conversation; OpenAthlete does not keep conversations, so each
- * model call is its own session.
+ * model call is its own session. TrustedRouter gets the app's name, the same
+ * on every instance.
  */
 export function providerHeaders(provider: string): Record<string, string> {
-  return provider === OPENCODE_GO_PROVIDER
-    ? { [OPENCODE_SESSION_HEADER]: randomUUID() }
-    : {};
+  switch (provider) {
+    case OPENCODE_GO_PROVIDER:
+      return { [OPENCODE_SESSION_HEADER]: randomUUID() };
+    case TRUSTEDROUTER_PROVIDER:
+      return { 'x-title': 'OpenAthlete' };
+    default:
+      return {};
+  }
 }
 
 /** Provider headers first, then the key's own, which may override them. */

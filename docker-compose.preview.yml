@@ -87,6 +87,7 @@ x-api-environment: &api-environment
   GOOGLE_GENERATIVE_AI_API_KEY: ""
   MISTRAL_API_KEY: ""
   OPENROUTER_API_KEY: ""
+  TRUSTEDROUTER_API_KEY: ""
   AI_MODEL_DEFAULT: ""
   AI_HOSTED_ACCESS: ""
   S3_BUCKET: ""

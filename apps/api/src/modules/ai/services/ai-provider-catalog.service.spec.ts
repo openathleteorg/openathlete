@@ -1,6 +1,6 @@
 import { CUSTOM_AI_PROVIDER } from '@openathlete/shared';
 
-import { ModelRegistry } from '../model-registry';
+import { ModelRegistry, mastraModelRegistry } from '../model-registry';
 import { AiPolicyService } from './ai-policy.service';
 import {
   AiProviderCatalogService,
@@ -99,6 +99,25 @@ describe('AiProviderCatalogService', () => {
       'GOOGLE_GENERATIVE_AI_API_KEY',
     ]);
     expect(catalog(false).apiKeyEnvVars('unknown')).toEqual([]);
+  });
+});
+
+describe('bundled model registry', () => {
+  it('offers TrustedRouter next to OpenRouter', () => {
+    const service = new AiProviderCatalogService(mastraModelRegistry, {
+      customEndpointsAllowed: false,
+    } as AiPolicyService);
+    const featured = service
+      .list()
+      .filter((provider) => provider.featured)
+      .map((provider) => provider.id);
+
+    expect(featured.indexOf('trustedrouter')).toBe(
+      featured.indexOf('openrouter') + 1,
+    );
+    expect(service.apiKeyEnvVars('trustedrouter')).toEqual([
+      'TRUSTEDROUTER_API_KEY',
+    ]);
   });
 });
 

@@ -35,6 +35,17 @@ describe('AI credential headers', () => {
     ).toEqual({ 'x-opencode-session': 'my-session' });
   });
 
+  it('names the app to TrustedRouter only, unless the key names another', () => {
+    expect(providerHeaders('trustedrouter')).toEqual({
+      'x-title': 'OpenAthlete',
+    });
+    expect(providerHeaders('openrouter')).toEqual({});
+
+    expect(
+      mergeCredentialHeaders('trustedrouter', { 'x-title': 'My club' }),
+    ).toEqual({ 'x-title': 'My club' });
+  });
+
   it('refuses headers the API controls', () => {
     expect(
       aiCredentialHeadersSchema.safeParse({ authorization: 'Bearer x' })

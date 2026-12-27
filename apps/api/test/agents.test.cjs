@@ -533,6 +533,29 @@ test('OpenCode Go sends the session header to its endpoint', async () => {
   assert.equal(request.headers.get('x-opencode-session'), 'session-1');
 });
 
+test('TrustedRouter gets its own key, the app name and the full model id', async () => {
+  providersAnswer('OK');
+
+  await ai.generateText(
+    extractRpeAgent,
+    model({
+      id: 'trustedrouter/deepseek/deepseek-v4-flash',
+      apiKey: 'sk-tr-user',
+      headers: { 'x-title': 'OpenAthlete' },
+    }),
+    'Hi',
+  );
+
+  const [request] = requests;
+  assert.equal(
+    request.url,
+    'https://api.trustedrouter.com/v1/chat/completions',
+  );
+  assert.equal(request.headers.get('authorization'), 'Bearer sk-tr-user');
+  assert.equal(request.headers.get('x-title'), 'OpenAthlete');
+  assert.equal(request.body.model, 'deepseek/deepseek-v4-flash');
+});
+
 test('OpenAI-compatible endpoints send the credential custom headers', async () => {
   providersAnswer('OK');
 
