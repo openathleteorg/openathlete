@@ -86,6 +86,7 @@ export class RouteRunService {
             sport: true,
             distance: true,
             elevationGain: true,
+            averageSpeed: true,
             provider: true,
             deviceName: true,
           },
@@ -106,6 +107,7 @@ export class RouteRunService {
                 sport: activity.sport as SPORT_TYPE,
                 distance: activity.distance,
                 elevationGain: activity.elevationGain,
+                averageSpeed: activity.averageSpeed,
                 source: sourceOf(activity),
               },
             ]

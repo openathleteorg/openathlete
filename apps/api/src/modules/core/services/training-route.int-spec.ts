@@ -59,6 +59,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
   let library: CoachRouteService;
   let events: EventService;
   let bulk: EventBulkService;
+  const lookUp = jest.fn();
   const athlete = {
     userId: DELETED_USER_ID,
     email: 'athlete@example.com',
@@ -87,8 +88,10 @@ describe('the route of a planned run (PostgreSQL)', () => {
     } as never;
     const abilities = new CaslAbilityFactory();
     const runs = new RouteRunService(prisma, abilities);
-    routes = new TrainingRouteService(prisma, abilities, runs);
-    library = new CoachRouteService(prisma, runs);
+    routes = new TrainingRouteService(prisma, abilities, runs, {
+      surfaces: lookUp,
+    } as never);
+    library = new CoachRouteService(prisma, runs, routes);
     events = new EventService(
       prisma,
       abilities,
@@ -106,6 +109,7 @@ describe('the route of a planned run (PostgreSQL)', () => {
   });
 
   beforeEach(async () => {
+    lookUp.mockReset();
     const tables = await prisma.$queryRaw<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`;
@@ -183,6 +187,8 @@ describe('the route of a planned run (PostgreSQL)', () => {
     await addRun({ name: 'Coach', day: 9, athleteId: COACH_ATHLETE_ID });
 
     expect(await names()).toEqual(['Trail', 'Old']);
+    const { runs } = await routes.candidates(athlete, TRAINING_EVENT_ID, {});
+    expect(runs[0].averageSpeed).toBe(3);
     // The coach plans with the runs of the athlete, not with their own
     expect(await names({}, coach)).toEqual(['Trail', 'Old']);
   });
@@ -226,9 +232,13 @@ describe('the route of a planned run (PostgreSQL)', () => {
       activityEventId: run,
     });
     expect(set).toEqual({
+      editable: true,
       name: 'Elbe',
       distance: 10_000,
       elevationGain: 100,
+      descent: 100,
+      grade: expect.any(Number),
+      surfaces: null,
       points: expect.any(Array),
       source: 'Garmin fenix 8',
       recordedAt: new Date('2025-06-01T08:00:00Z'),
@@ -253,6 +263,47 @@ describe('the route of a planned run (PostgreSQL)', () => {
     await expect(
       routes.remove(athlete, TRAINING_EVENT_ID),
     ).resolves.toBeUndefined();
+  });
+
+  it('looks up what it runs on once, for everyone and every copy', async () => {
+    const surfaces = [{ group: 'nature', share: 100 }];
+    const run = await addRun();
+    await expect(routes.surfaces(athlete, TRAINING_EVENT_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    await routes.set(athlete, TRAINING_EVENT_ID, { activityEventId: run });
+    const [copy] = await bulk.duplicate(athlete, {
+      eventIds: [TRAINING_EVENT_ID],
+      offsetDays: 7,
+    });
+    await expect(routes.surfaces(stranger, TRAINING_EVENT_ID)).rejects.toThrow(
+      NotFoundException,
+    );
+    lookUp.mockRejectedValueOnce(new Error('ROUTING_KEY_REQUIRED'));
+    await expect(routes.surfaces(athlete, TRAINING_EVENT_ID)).rejects.toThrow(
+      'ROUTING_KEY_REQUIRED',
+    );
+    lookUp.mockResolvedValue(surfaces);
+    expect(await routes.surfaces(coach, TRAINING_EVENT_ID)).toEqual(surfaces);
+    expect(await routes.surfaces(athlete, copy.eventId)).toEqual(surfaces);
+    expect(await routes.surfaces(athlete, TRAINING_EVENT_ID)).toEqual(surfaces);
+    expect(lookUp).toHaveBeenCalledTimes(2);
+    expect(await routes.get(athlete, TRAINING_EVENT_ID)).toMatchObject({
+      surfaces,
+    });
+    const [again] = await bulk.duplicate(athlete, {
+      eventIds: [TRAINING_EVENT_ID],
+      offsetDays: 14,
+    });
+    expect(await routes.get(athlete, again.eventId)).toMatchObject({
+      surfaces,
+    });
+
+    // Another route has another ground
+    const other = await addRun({ name: 'Other', day: 2 });
+    expect(
+      await routes.set(athlete, TRAINING_EVENT_ID, { activityEventId: other }),
+    ).toMatchObject({ surfaces: null });
   });
 
   it('refuses what is not the athlete’s, not a run or has no track', async () => {
@@ -367,16 +418,24 @@ describe('the route of a planned run (PostgreSQL)', () => {
         name: 'Heath loop',
         distance: kept.distance,
         elevationGain: null,
+        descent: null,
+        grade: null,
+        surfaces: null,
         points: [
           [51.1, 13.7, null],
           [51.2, 13.8, null],
         ],
         source: null,
         recordedAt: null,
+        editable: true,
       });
 
       await library.remove(coach, kept.coachRouteId);
       expect(await routes.get(athlete, TRAINING_EVENT_ID)).toEqual(set);
+      // Without the original, it is not known to be the coach's own
+      expect(await routes.get(coach, TRAINING_EVENT_ID)).toMatchObject({
+        editable: false,
+      });
       const { content, fileName } = await routes.getGpx(
         athlete,
         TRAINING_EVENT_ID,
@@ -491,5 +550,67 @@ describe('the route of a planned run (PostgreSQL)', () => {
     });
     await events.deleteEvent(athlete, TRAINING_EVENT_ID);
     expect(await prisma.trainingRoute.count()).toBe(0);
+  });
+
+  it('keeps a route planned on the map in the library of its owner', async () => {
+    const points = Array.from(
+      { length: 5 },
+      (_, i): [number, number, number] => [51 + i / 100, 13, 100 + i * 10],
+    );
+
+    const saved = await library.createPlanned(athlete, {
+      name: 'Along the river',
+      points,
+    });
+
+    expect(saved).toMatchObject({ name: 'Along the river', elevationGain: 40 });
+    expect(saved.distance).toBeCloseTo(4448, -2);
+    const row = await prisma.coachRoute.findFirstOrThrow({
+      where: { name: 'Along the river' },
+    });
+    expect(row.userId).toBe(DELETED_USER_ID);
+    expect(row.source).toContain('OpenStreetMap');
+  });
+
+  it('keeps a changed copy only of a route that is one’s own to keep', async () => {
+    const points: [number, number, number][] = [
+      [51, 13, 100],
+      [51.1, 13, 140],
+      [51.2, 13, 100],
+    ];
+    const change = (user: AuthUser) =>
+      library.createPlanned(user, {
+        name: 'Changed',
+        points,
+        basedOn: { eventId: TRAINING_EVENT_ID },
+      });
+    const run = await addRun({ provider: 'GARMIN', deviceName: 'fenix 8' });
+    const set = await routes.set(coach, TRAINING_EVENT_ID, {
+      activityEventId: run,
+    });
+    // The run of the athlete: theirs to change, not the coach's to keep
+    expect(set.editable).toBe(false);
+    await expect(change(coach)).rejects.toThrow(NotFoundException);
+    expect(await library.list(coach)).toEqual([]);
+    expect((await routes.get(athlete, TRAINING_EVENT_ID))?.editable).toBe(true);
+    expect((await change(athlete)).source).toMatch(/Garmin.*OpenStreetMap/);
+    await expect(change(stranger)).rejects.toThrow(NotFoundException);
+
+    // One of the coach's own
+    const own = await library.createPlanned(coach, { name: 'Own', points });
+    expect(
+      await routes.set(coach, TRAINING_EVENT_ID, {
+        coachRouteId: own.coachRouteId,
+      }),
+    ).toMatchObject({ editable: true });
+    // Credited once, however often it is changed
+    expect((await change(coach)).source).toBe(own.source);
+    await expect(
+      library.createPlanned(athlete, {
+        name: 'Changed',
+        points,
+        basedOn: { coachRouteId: own.coachRouteId },
+      }),
+    ).rejects.toThrow(NotFoundException);
   });
 });

@@ -46,6 +46,7 @@ const EXPORTED_TABLES = [
   'coach_activity_alert_settings',
   'coach_note',
   'coach_route',
+  'routing_credential',
   'coach_search_request',
   'coach_notebook',
   'custom_exercise',
@@ -134,6 +135,7 @@ interface ExportDocument {
   customExercises: { name: string }[];
   workoutBlocks: { name: string }[];
   coachRoutes: { name: string; points: unknown }[];
+  routingService: Record<string, unknown> | null;
   aiSettings: { keys: unknown[]; instructions: unknown[] };
   messages: unknown[];
   events: {
@@ -241,6 +243,11 @@ describe('AccountExportService (PostgreSQL)', () => {
         ],
       }),
     ]);
+    // The key itself never leaves the server, not even encrypted
+    expect(data.routingService).toEqual({
+      apiKeyHint: '••••1234',
+      createdAt: expect.any(String),
+    });
     expect(data.aiAssistant[0].messages[0].blocks[0].content).toBe('hi');
     // The notes the user wrote, never those their coach wrote about them
     expect(data.coachNotes.map((note) => note.title)).toEqual([

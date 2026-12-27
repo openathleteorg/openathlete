@@ -18,7 +18,7 @@ describe('TrainingRouteController early access', () => {
       ) === Feature.TRAINING_ROUTES,
   );
 
-  it('locks choosing a route, never seeing, downloading or removing one', () => {
-    expect(locked.sort()).toEqual(['candidates', 'set']);
+  it('locks choosing a route and asking what it runs on, never seeing, downloading or removing one', () => {
+    expect(locked.sort()).toEqual(['candidates', 'set', 'surfaces']);
   });
 });

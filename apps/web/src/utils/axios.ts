@@ -79,6 +79,8 @@ export const routes = {
     unsetRelatedActivity: (eventId: Event['eventId']) =>
       `/event/${eventId}/related-activity`,
     route: (eventId: Event['eventId']) => `/event/${eventId}/route`,
+    routeSurfaces: (eventId: Event['eventId']) =>
+      `/event/${eventId}/route/surfaces`,
     routeGpx: (eventId: Event['eventId']) => `/event/${eventId}/route/gpx`,
     routeCandidates: (eventId: Event['eventId']) =>
       `/event/${eventId}/route/candidates`,
@@ -154,6 +156,16 @@ export const routes = {
     gpx: '/coach-route/gpx',
     run: '/coach-route/run',
     runs: '/coach-route/runs',
+    planned: '/coach-route/planned',
+  },
+  routePlan: {
+    root: '/route-plan',
+    snap: '/route-plan/snap',
+    places: '/route-plan/places',
+  },
+  routingService: {
+    root: '/routing-service',
+    refresh: '/routing-service/refresh',
   },
   files: {
     uploadImage: '/files/images',

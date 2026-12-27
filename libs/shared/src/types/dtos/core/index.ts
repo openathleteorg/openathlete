@@ -62,6 +62,8 @@ export * from './garmin-data.dto';
 export * from './training-plan.dto';
 export * from './training-route.dto';
 export * from './coach-route.dto';
+export * from './route-plan.dto';
+export * from './routing-service.dto';
 export * from './questionnaire.dto';
 export * from './missing-targets.dto';
 

@@ -95,8 +95,11 @@ export const paths: Paths = {
     },
     // The library of training plans, and the plans applied to a calendar
     plans: `${ROOTS.DASHBOARD}/plans`,
-    // The routes a coach keeps to plan with
-    routes: `${ROOTS.DASHBOARD}/routes`,
+    // The routes someone keeps to plan with, and a new one on the map
+    routes: {
+      root: `${ROOTS.DASHBOARD}/routes`,
+      plan: `${ROOTS.DASHBOARD}/routes/plan`,
+    },
     settings: {
       root: `${ROOTS.DASHBOARD}/settings`,
       athleteId: `${ROOTS.DASHBOARD}/settings/:athleteId`,

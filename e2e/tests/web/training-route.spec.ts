@@ -68,6 +68,11 @@ test('plans a run on the route of an earlier one', async ({
 
   await expect(card).toContainText('From “River loop”');
   await expect(card.locator('.leaflet-container')).toBeVisible();
+  await expect(card.locator('[data-route-details]')).toContainText('5.4');
+  // No routing key: what it runs on stays open
+  await expect(card.locator('[data-route-surfaces]')).toContainText(
+    'Not known',
+  );
 
   const download = page.waitForEvent('download');
   await card.getByRole('button', { name: 'Download GPX track' }).click();

@@ -63,6 +63,7 @@ import { CalendarFeedSection } from './calendar-feed-section';
 import { ConnectorRequestSection } from './connector-request-section';
 import { DuplicateActivitiesSection } from './duplicate-activities-section';
 import { GarminPersonalSection } from './garmin-personal-section';
+import { RoutePlanningSection } from './route-planning-section';
 import {
   SettingsPanel,
   SettingsRow,
@@ -543,6 +544,8 @@ export function ConnectorsTab() {
           })}
         </SettingsPanel>
       )}
+
+      <RoutePlanningSection />
 
       <ConnectorRequestSection />
 

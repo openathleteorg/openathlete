@@ -4,6 +4,7 @@ import type {
   CoachRouteDetailsDto,
   CoachRouteDto,
   CreateCoachRouteFromRunDto,
+  CreatePlannedCoachRouteDto,
   RenameCoachRouteDto,
 } from '@openathlete/shared';
 
@@ -29,6 +30,13 @@ export class CoachRouteAPI {
     body: CreateCoachRouteFromRunDto,
   ): Promise<CoachRouteDto> {
     const res = await client.post(routes.coachRoute.run, body);
+    return res.data;
+  }
+
+  static async createPlanned(
+    body: CreatePlannedCoachRouteDto,
+  ): Promise<CoachRouteDto> {
+    const res = await client.post(routes.coachRoute.planned, body);
     return res.data;
   }
 

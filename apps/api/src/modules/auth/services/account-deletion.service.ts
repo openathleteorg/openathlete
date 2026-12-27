@@ -345,5 +345,6 @@ export class AccountDeletionService {
     await tx.workoutBlock.deleteMany({ where: { userId } });
     // Cascades too; the routes a coach kept, not their copies in sessions
     await tx.coachRoute.deleteMany({ where: { userId } });
+    await tx.routingCredential.deleteMany({ where: { userId } });
   }
 }

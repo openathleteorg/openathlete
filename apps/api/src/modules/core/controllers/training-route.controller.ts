@@ -9,6 +9,7 @@ import {
   HttpCode,
   Param,
   ParseIntPipe,
+  Post,
   Put,
   Query,
   Res,
@@ -59,6 +60,34 @@ export class TrainingRouteController {
     @Param('eventId', ParseIntPipe) eventId: number,
   ) {
     return { route: await this.routes.get(user, eventId) };
+  }
+
+  @Post('surfaces')
+  @HttpCode(200)
+  @Throttle(RATE_LIMITS.routePoint)
+  @UseGuards(FeatureAccessGuard)
+  @RequireFeature(Feature.TRAINING_ROUTES)
+  @ApiOperation({
+    summary: 'What the route planned for a training runs on',
+    description:
+      "Percent of the way on each kind of ground, most first. The first time it is looked up with openrouteservice, at one request on the caller's own key, and then kept with the route. Empty when the service does not know the way.",
+  })
+  @ApiResponse({ status: 200, description: '`surfaces`' })
+  @ApiResponse({ status: 403, description: 'ROUTING_KEY_REQUIRED' })
+  @ApiResponse({
+    status: 404,
+    description: 'No such training to read, or it has no route',
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'ROUTING_DAY_USED_UP or ROUTING_TOO_FAST',
+  })
+  @ApiResponse({ status: 503, description: 'ROUTING_SERVICE_UNAVAILABLE' })
+  async surfaces(
+    @JwtUser() user: AuthUser,
+    @Param('eventId', ParseIntPipe) eventId: number,
+  ) {
+    return { surfaces: await this.routes.surfaces(user, eventId) };
   }
 
   @Get('gpx')

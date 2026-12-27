@@ -166,6 +166,7 @@ model User {
   customExercises           CustomExercise[]
   workoutBlocks             WorkoutBlock[]
   coachRoutes               CoachRoute[]
+  routingCredential         RoutingCredential?
   clubMemberships           ClubMember[]
   ownedAthleteGroups        AthleteGroup[]
   athleteGroupStaff         AthleteGroupStaff[]

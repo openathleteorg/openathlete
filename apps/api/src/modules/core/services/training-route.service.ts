@@ -9,6 +9,7 @@ import {
   RouteCandidatesDto,
   RouteCandidatesQuery,
   RoutePoint,
+  RouteSurface,
   SPORT_TYPE,
   SetTrainingRouteDto,
   TrainingRouteDto,
@@ -21,6 +22,8 @@ import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import { activityToGpx, gpxFileName } from '../helpers/activity-gpx';
+import { descentOf, steepestGrade } from '../helpers/planned-route';
+import { RoutePlanService } from './route-plan.service';
 import { RouteRunService } from './route-run.service';
 
 const ROUTE_SELECT = {
@@ -29,6 +32,7 @@ const ROUTE_SELECT = {
   elevationGain: true,
   points: true,
   source: true,
+  surfaces: true,
   recordedAt: true,
 } satisfies Prisma.TrainingRouteSelect;
 
@@ -36,10 +40,17 @@ type StoredRoute = Prisma.TrainingRouteGetPayload<{
   select: typeof ROUTE_SELECT;
 }>;
 
-const toDto = (route: StoredRoute): TrainingRouteDto => ({
-  ...route,
-  points: route.points as RoutePoint[],
-});
+function toDto(route: StoredRoute, editable: boolean): TrainingRouteDto {
+  const points = route.points as RoutePoint[];
+  return {
+    ...route,
+    editable,
+    points,
+    descent: descentOf(points, route.elevationGain),
+    grade: steepestGrade(points),
+    surfaces: route.surfaces as RouteSurface[] | null,
+  };
+}
 
 /** The route of a planned run */
 @Injectable()
@@ -48,9 +59,58 @@ export class TrainingRouteService {
     private readonly prisma: PrismaService,
     private readonly abilities: CaslAbilityFactory,
     private readonly runs: RouteRunService,
+    private readonly plans: RoutePlanService,
   ) {}
 
   async get(user: AuthUser, eventId: number): Promise<TrainingRouteDto | null> {
+    const { athleteId, route } = await this.read(user, eventId, ROUTE_SELECT);
+    return route
+      ? toDto(route, await this.isOwn(user, athleteId, route))
+      : null;
+  }
+
+  /**
+   * What the route runs on, asked on the reader's own key the first time and
+   * kept for everyone who reads the session.
+   */
+  async surfaces(user: AuthUser, eventId: number): Promise<RouteSurface[]> {
+    const { athleteId, route } = await this.read(user, eventId, {
+      trainingRouteId: true,
+      points: true,
+      surfaces: true,
+      updatedAt: true,
+    });
+    if (!route) throw new NotFoundException('No route for this training');
+    if (route.surfaces) return route.surfaces as unknown as RouteSurface[];
+    // A repeated session has the same route many times: one request for all
+    const twin = await this.prisma.trainingRoute.findFirst({
+      where: {
+        training: { event: { athleteId } },
+        points: { equals: route.points as Prisma.InputJsonValue },
+        surfaces: { not: Prisma.DbNull },
+      },
+      select: { surfaces: true },
+    });
+    const surfaces = twin
+      ? (twin.surfaces as unknown as RouteSurface[])
+      : await this.plans.surfaces(user.userId, route.points as RoutePoint[]);
+    // Not over another route taken while the service answered
+    await this.prisma.trainingRoute.updateMany({
+      where: {
+        trainingRouteId: route.trainingRouteId,
+        updatedAt: route.updatedAt,
+      },
+      data: { surfaces: surfaces as unknown as Prisma.InputJsonValue },
+    });
+    return surfaces;
+  }
+
+  /** The route of a session the user can read */
+  private async read<TSelect extends Prisma.TrainingRouteSelect>(
+    user: AuthUser,
+    eventId: number,
+    select: TSelect,
+  ) {
     const ability = await this.abilities.getFor({ user });
     const event = await this.prisma.event.findFirst({
       where: {
@@ -59,10 +119,34 @@ export class TrainingRouteService {
           accessibleBy(ability, 'read').Event,
         ],
       },
-      select: { training: { select: { route: { select: ROUTE_SELECT } } } },
+      select: {
+        athleteId: true,
+        training: { select: { eventTrainingId: true } },
+      },
     });
-    if (!event) throw new NotFoundException('Training not found');
-    return event.training?.route ? toDto(event.training.route) : null;
+    if (!event?.training) throw new NotFoundException('Training not found');
+    const route = await this.prisma.trainingRoute.findUnique({
+      where: { eventTrainingId: event.training.eventTrainingId },
+      select,
+    });
+    return { athleteId: event.athleteId, route };
+  }
+
+  /**
+   * Whether the user may keep a copy: the way an athlete ran does not get into
+   * their coach's library, where it could be planned for everyone else.
+   */
+  private async isOwn(
+    { userId, athlete }: AuthUser,
+    athleteId: number | null,
+    { points }: Pick<StoredRoute, 'points'>,
+  ): Promise<boolean> {
+    if (athlete && athlete.athleteId === athleteId) return true;
+    const kept = await this.prisma.coachRoute.findFirst({
+      where: { userId, points: { equals: points as Prisma.InputJsonValue } },
+      select: { coachRouteId: true },
+    });
+    return kept !== null;
   }
 
   /**
@@ -116,17 +200,20 @@ export class TrainingRouteService {
       user,
       eventId,
     );
-    const data =
-      'coachRouteId' in dto
+    const data = {
+      ...('coachRouteId' in dto
         ? await this.coachRoute(user, dto.coachRouteId)
-        : await this.runs.route(user, athleteId, dto.activityEventId);
+        : await this.runs.route(user, athleteId, dto.activityEventId)),
+      // Those of the route it takes the place of
+      surfaces: Prisma.DbNull,
+    };
     const route = await this.prisma.trainingRoute.upsert({
       where: { eventTrainingId },
       create: { ...data, eventTrainingId },
       update: data,
       select: ROUTE_SELECT,
     });
-    return toDto(route);
+    return toDto(route, await this.isOwn(user, athleteId, route));
   }
 
   /** One of the routes the user keeps, never someone else's */

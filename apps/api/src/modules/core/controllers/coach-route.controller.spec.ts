@@ -17,6 +17,11 @@ describe('CoachRouteController early access', () => {
   );
 
   it('locks keeping new routes, never seeing, renaming or deleting those kept', () => {
-    expect(locked.sort()).toEqual(['createFromRun', 'listRuns', 'upload']);
+    expect(locked.sort()).toEqual([
+      'createFromRun',
+      'createPlanned',
+      'listRuns',
+      'upload',
+    ]);
   });
 });

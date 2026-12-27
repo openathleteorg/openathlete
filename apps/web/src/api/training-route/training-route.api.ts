@@ -3,6 +3,7 @@ import client, { routes } from '@/utils/axios';
 import type {
   RouteCandidatesDto,
   RouteCandidatesQuery,
+  RouteSurface,
   SetTrainingRouteDto,
   TrainingRouteDto,
 } from '@openathlete/shared';
@@ -16,6 +17,12 @@ export class TrainingRouteAPI {
   static async getRoute(eventId: number): Promise<TrainingRouteDto | null> {
     const res = await client.get(routes.event.route(eventId));
     return res.data.route;
+  }
+
+  /** Looked up on the user's own key the first time, then kept */
+  static async getSurfaces(eventId: number): Promise<RouteSurface[]> {
+    const res = await client.post(routes.event.routeSurfaces(eventId));
+    return res.data.surfaces;
   }
 
   /** The route, as a GPX file */

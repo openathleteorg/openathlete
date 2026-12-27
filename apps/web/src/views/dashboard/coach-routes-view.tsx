@@ -29,10 +29,20 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { PageTitle } from '@/components/ui/page-title';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { m } from '@/paraglide/messages';
+import { getPath } from '@/routes/paths';
 import { cn } from '@/utils/shadcn';
-import { Lock, MapPinned, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import {
+  Lock,
+  MapPinned,
+  MoreHorizontal,
+  Pencil,
+  Route,
+  Trash2,
+} from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
@@ -44,6 +54,7 @@ import {
 
 /** The routes someone keeps to plan with, coach or not: theirs only */
 export function CoachRoutesView() {
+  const isMobile = useIsMobile();
   const rename = useRenameCoachRouteMutation();
   const remove = useDeleteCoachRouteMutation();
   const [viewing, setViewing] = useState<CoachRouteDto | null>(null);
@@ -60,6 +71,18 @@ export function CoachRoutesView() {
         {m.coach_routes_private_hint()}
       </p>
       <FeatureGate feature={Feature.TRAINING_ROUTES} place="routes-page">
+        {isMobile ? (
+          <p className="text-sm text-muted-foreground">
+            {m.route_plan_phone_hint()}
+          </p>
+        ) : (
+          <Button asChild>
+            <Link to={getPath(['dashboard', 'routes', 'plan'])}>
+              <Route />
+              {m.route_plan_open()}
+            </Link>
+          </Button>
+        )}
         <UploadRoutesButton>
           <Button variant="outline" onClick={() => setFromRun(true)}>
             <MapPinned />

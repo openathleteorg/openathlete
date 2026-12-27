@@ -112,6 +112,7 @@ export const routeCopy = ({
   elevationGain,
   points,
   source,
+  surfaces,
   recordedAt,
 }: TrainingRoute) => ({
   name,
@@ -119,5 +120,6 @@ export const routeCopy = ({
   elevationGain,
   points: points as Prisma.InputJsonValue,
   source,
+  surfaces: surfaces ?? Prisma.DbNull,
   recordedAt,
 });

@@ -147,6 +147,9 @@ model TrainingRoute {
   points        Json
   /// Who the track comes from when they must be named ("Garmin fenix 8")
   source        String?
+  /// What it runs on: [{ group, share in percent }, ...], most first. Null
+  /// until openrouteservice was asked, empty when it does not know the way
+  surfaces      Json?
   /// Day the athlete ran it; null for a kept route
   recordedAt    DateTime? @map("recorded_at")
 

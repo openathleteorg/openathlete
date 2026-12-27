@@ -623,6 +623,15 @@ export function CreateEventDialog({
                 <RouteField
                   eventId={'event' in rest ? rest.event?.eventId : undefined}
                   athleteId={workoutAthleteId ?? undefined}
+                  session={{
+                    name: watch('name') ?? '',
+                    description: watch('description'),
+                    sport: sportValue,
+                    goalDistance: goalDistanceValue,
+                    goalDuration: goalDurationValue,
+                    goalElevationGain: watch('goalElevationGain'),
+                    steps: workoutSteps,
+                  }}
                   choice={routeChoice}
                   onChange={setRouteChoice}
                 />

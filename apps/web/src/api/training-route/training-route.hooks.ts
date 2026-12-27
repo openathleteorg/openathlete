@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
+import { routingServiceStatusKey } from '../routing-service';
 import {
   type RouteFilters,
   type RunOwner,
@@ -18,6 +19,7 @@ const trainingRouteKeys = {
     'TrainingRouteAPI.getRoute',
     eventId,
   ],
+  surfaces: (eventId: number) => ['TrainingRouteAPI.getSurfaces', eventId],
   candidates: (owner: RunOwner, filters: RouteFilters) => [
     'TrainingRouteAPI.getCandidates',
     owner,
@@ -33,6 +35,26 @@ export const useGetTrainingRouteQuery = (eventId: number | undefined) =>
         : () => TrainingRouteAPI.getRoute(eventId),
     queryKey: trainingRouteKeys.route(eventId),
   });
+
+/** May cost the user a request: asked once, and not again by itself */
+export const useRouteSurfacesQuery = (eventId: number, enabled: boolean) => {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryFn: () =>
+      TrainingRouteAPI.getSurfaces(eventId).finally(
+        () =>
+          void queryClient.invalidateQueries({
+            queryKey: routingServiceStatusKey,
+          }),
+      ),
+    queryKey: trainingRouteKeys.surfaces(eventId),
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+};
 
 export const useRouteCandidatesQuery = (
   owner: RunOwner,
@@ -52,8 +74,13 @@ export const useSetTrainingRouteMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: TrainingRouteAPI.setRoute,
-    onSuccess: (route, { eventId }) =>
-      queryClient.setQueryData(trainingRouteKeys.route(eventId), route),
+    onSuccess: (route, { eventId }) => {
+      queryClient.setQueryData(trainingRouteKeys.route(eventId), route);
+      // Those of the route before
+      void queryClient.resetQueries({
+        queryKey: trainingRouteKeys.surfaces(eventId),
+      });
+    },
   });
 };
 

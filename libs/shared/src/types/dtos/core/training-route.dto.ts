@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { SPORT_TYPE } from '../../misc';
+import type { RouteSurface } from './route-plan.dto';
 
 /**
  * Sports a route can be planned for, and taken from. Not virtual runs: their
@@ -53,6 +54,8 @@ export interface RouteCandidateDto {
   distance: number;
   /** Metres */
   elevationGain: number;
+  /** m/s */
+  averageSpeed: number;
   /** Who the recording comes from, when they must be named */
   source: string | null;
 }
@@ -84,9 +87,23 @@ export interface TrainingRouteDto {
   distance: number;
   /** Metres; null when the track has no altitude */
   elevationGain: number | null;
+  /** Metres; null when the track has no altitude */
+  descent: number | null;
+  /** Percent over the steepest 100 m uphill; null without altitudes */
+  grade: number | null;
+  /**
+   * What it runs on; null until it was looked up, empty when the routing
+   * service does not know the way
+   */
+  surfaces: RouteSurface[] | null;
   points: RoutePoint[];
   /** Who the track comes from, when they must be named */
   source: string | null;
   /** When the athlete ran it; null for a kept route */
   recordedAt: Date | null;
+  /**
+   * Whether the reader may keep a changed copy: an athlete of any route in
+   * their sessions, a coach only of a route that is among their own
+   */
+  editable: boolean;
 }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { CoachRouteAPI } from '@/api/coach-route';
+import { RoutingServiceAPI } from '@/api/routing-service';
 import { TrainingRouteAPI } from '@/api/training-route';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ReactNode, act } from 'react';
@@ -48,6 +49,10 @@ vi.mock('../supporter-perks/locks', async () => {
 });
 const downloadFile = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/csv', () => ({ downloadFile }));
+vi.mock('../route-planner/plan-route-button', () => ({
+  PlanRouteButton: () => null,
+  EditRouteButton: () => <button data-edit-route />,
+}));
 vi.mock('../map/map', () => ({ Map: () => <div data-map /> }));
 // Every message renders as its key.
 vi.mock('@/paraglide/messages', () => ({
@@ -68,12 +73,21 @@ const route: TrainingRouteDto = {
   name: 'Elbe loop',
   distance: 8200,
   elevationGain: 45,
+  descent: 40,
+  grade: 6,
+  surfaces: null,
   points: [
     [51, 13, 110],
     [51.1, 13.1, null],
   ],
   source: 'Garmin fenix 8',
   recordedAt: new Date('2026-10-01T08:00:00Z'),
+  editable: true,
+};
+
+const props = {
+  athleteId: 1,
+  session: { name: 'Easy run', sport: SPORT_TYPE.RUNNING, steps: [] },
 };
 
 describe('the route of a session', () => {
@@ -84,6 +98,12 @@ describe('the route of a session', () => {
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
+    vi.spyOn(RoutingServiceAPI, 'status').mockResolvedValue({
+      state: 'disconnected',
+      keyHint: null,
+      quotas: [],
+      checkedAt: null,
+    });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -102,7 +122,7 @@ describe('the route of a session', () => {
       root.render(
         <QueryClientProvider client={new QueryClient()}>
           <MemoryRouter>
-            <TrainingRouteCard eventId={7} />
+            <TrainingRouteCard {...props} eventId={7} />
           </MemoryRouter>
         </QueryClientProvider>,
       ),
@@ -129,6 +149,7 @@ describe('the route of a session', () => {
             sport: SPORT_TYPE.RUNNING,
             distance: 8200,
             elevationGain: 45,
+            averageSpeed: 3,
             source: 'Garmin fenix 8',
           },
         ],
@@ -162,7 +183,8 @@ describe('the route of a session', () => {
       body: { activityEventId: 11 },
     });
     expect(container.querySelector('[data-map]')).not.toBeNull();
-    expect(container.textContent).toContain('8.20 km · 45');
+    expect(container.textContent).toContain('8.20 km');
+    expect(container.textContent).toContain('45 m');
     expect(container.textContent).toContain('Garmin fenix 8');
   });
 
@@ -209,8 +231,49 @@ describe('the route of a session', () => {
       eventId: 7,
       body: { coachRouteId: 3 },
     });
-    expect(container.textContent).toContain('12.00 kmHeath loop');
+    expect(container.textContent).toContain('12.00 km');
+    expect(container.textContent).toContain('Heath loop');
     expect(container.textContent).not.toContain('training_route_from');
+  });
+
+  it('looks up what it runs on only with a key, and once', async () => {
+    const lookUp = vi
+      .spyOn(TrainingRouteAPI, 'getSurfaces')
+      .mockResolvedValue([{ group: 'nature', share: 100 }]);
+    const get = vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue(route);
+    const ground = () =>
+      container.querySelector('[data-route-surfaces]')!.textContent;
+    const again = async () => {
+      act(() => root.unmount());
+      root = createRoot(container);
+      await render();
+    };
+    await render();
+    expect(ground()).toContain('route_plan_ground_none');
+    expect(lookUp).not.toHaveBeenCalled();
+
+    vi.spyOn(RoutingServiceAPI, 'status').mockResolvedValue({
+      state: 'connected',
+      keyHint: null,
+      quotas: [],
+      checkedAt: null,
+    });
+    await again();
+    expect(ground()).toContain('route_plan_surface_nature');
+    expect(container.textContent).toContain('openrouteservice.org');
+
+    lookUp.mockRejectedValue(new Error());
+    await again();
+    expect(ground()).toContain('route_plan_ground_none');
+    expect(lookUp).toHaveBeenCalledTimes(2);
+
+    get.mockResolvedValue({
+      ...route,
+      surfaces: [{ group: 'paved', share: 100 }],
+    });
+    await again();
+    expect(ground()).toContain('route_plan_surface_paved');
+    expect(lookUp).toHaveBeenCalledTimes(2);
   });
 
   it('downloads the route as GPX', async () => {
@@ -223,6 +286,19 @@ describe('the route of a session', () => {
     await click('[data-route-gpx]');
     expect(get).toHaveBeenCalledWith(7);
     expect(downloadFile).toHaveBeenCalledWith('2026-10-01-Elbe-loop.gpx', gpx);
+  });
+
+  it('offers to change only a route the reader may keep', async () => {
+    const get = vi.spyOn(TrainingRouteAPI, 'getRoute');
+    get.mockResolvedValue({ ...route, editable: false });
+    await render();
+    expect(container.querySelector('[data-map]')).not.toBeNull();
+    expect(container.querySelector('[data-edit-route]')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    get.mockResolvedValue(route);
+    await render();
+    expect(container.querySelector('[data-edit-route]')).not.toBeNull();
   });
 
   it('removes the route', async () => {
@@ -239,12 +315,23 @@ describe('the route of a session', () => {
 
   it('locks choosing a route, never the one a session already has', async () => {
     access.current = 'locked';
+    vi.spyOn(RoutingServiceAPI, 'status').mockResolvedValue({
+      state: 'connected',
+      keyHint: null,
+      quotas: [],
+      checkedAt: null,
+    });
+    const lookUp = vi.spyOn(TrainingRouteAPI, 'getSurfaces');
     vi.spyOn(TrainingRouteAPI, 'getRoute').mockResolvedValue(route);
     vi.spyOn(TrainingRouteAPI, 'removeRoute').mockResolvedValue();
     await render();
     expect(container.querySelector('[data-map]')).not.toBeNull();
     expect(container.querySelector('[data-route-gpx]')).not.toBeNull();
     expect(container.textContent).not.toContain('training_route_change');
+    expect(container.textContent).toContain('8.20 km');
+    expect(container.querySelector('[data-edit-route]')).toBeNull();
+    expect(container.querySelector('[data-route-details]')).toBeNull();
+    expect(lookUp).not.toHaveBeenCalled();
     const remove = [...container.querySelectorAll('button')].find(
       (button) => button.textContent === 'remove',
     )!;
@@ -275,7 +362,7 @@ describe('the route of a session', () => {
             new QueryClient({ defaultOptions: { queries: { retry: false } } })
           }
         >
-          <TrainingRouteCard eventId={7} />
+          <TrainingRouteCard {...props} eventId={7} />
         </QueryClientProvider>,
       ),
     );

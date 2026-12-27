@@ -227,3 +227,31 @@ model CoachRoute {
   @@index([userId])
   @@map("coach_route")
 }
+
+/// A user's own openrouteservice key, which planning new routes runs on.
+model RoutingCredential {
+  // primary key
+  routingCredentialId Int @id @default(autoincrement()) @map("routing_credential_id")
+
+  // fields
+  /// Key encrypted with AES-256-GCM, never returned to clients
+  encryptedApiKey String    @map("encrypted_api_key")
+  /// Last characters of the key, to recognise it in the settings
+  apiKeyHint      String    @map("api_key_hint")
+  /// What the service last said is left: RoutingQuota[] of libs/shared. It has
+  /// no endpoint for it, only headers on its answers
+  quotas          Json
+  checkedAt       DateTime  @map("checked_at")
+  /// Set once the service refuses the key; saving a key clears it
+  rejectedAt      DateTime? @map("rejected_at")
+
+  // relationships
+  user   User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  userId Int  @unique @map("user_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("routing_credential")
+}

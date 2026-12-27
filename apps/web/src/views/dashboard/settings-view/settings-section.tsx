@@ -5,7 +5,7 @@ import { cn } from '@/utils/shadcn';
 import { Copy } from 'lucide-react';
 import { ComponentProps, ReactNode } from 'react';
 
-type SettingsSectionProps = {
+type SettingsSectionProps = Omit<ComponentProps<'section'>, 'title'> & {
   /** Left out when the page title already names the only section */
   title?: string;
   description?: string;
@@ -24,9 +24,10 @@ export function SettingsSection({
   action,
   className,
   children,
+  ...props
 }: SettingsSectionProps) {
   return (
-    <section className={cn('space-y-3', className)}>
+    <section className={cn('space-y-3', className)} {...props}>
       <div className="flex flex-col gap-3 px-1 sm:flex-row sm:items-center sm:justify-between">
         {title ? (
           <div className="min-w-0 space-y-0.5">
