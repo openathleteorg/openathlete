@@ -144,6 +144,33 @@ describe('equipment assignment helpers (PostgreSQL)', () => {
     expect(await carried(eaId)).toHaveLength(1);
   });
 
+  it('data-migration copies legacy assignments into the pivot idempotently (#336 blocker 3)', async () => {
+    const bike = await equipment('Road bike', 'BIKE');
+    const ride = await cyclingActivity(bike.equipmentId);
+    const eaId = ride.activity!.eventActivityId;
+    // Start legacy-only: the bike lives in the legacy column, no pivot row yet
+    await prisma.eventActivityEquipment.deleteMany({
+      where: { eventActivityId: eaId },
+    });
+
+    // The migration's data copy (20261223120000_add_equipment_pivot): legacy
+    // equipment_id -> pivot, ON CONFLICT DO NOTHING against the unique index
+    const copy = () =>
+      prisma.$executeRawUnsafe(
+        `INSERT INTO "event_activity_equipment" ("event_activity_id", "equipment_id")
+         SELECT "event_activity_id", "equipment_id"
+         FROM "event_activity"
+         WHERE "equipment_id" IS NOT NULL
+         ON CONFLICT DO NOTHING`,
+      );
+    await copy();
+    expect(await carried(eaId)).toEqual([bike.equipmentId]);
+
+    // Re-running the migration must not duplicate the row (idempotent)
+    await copy();
+    expect(await carried(eaId)).toEqual([bike.equipmentId]);
+  });
+
   it('rejects equipment that does not belong to the athlete', async () => {
     const bike = await equipment('Road bike', 'BIKE');
     const ride = await cyclingActivity(bike.equipmentId);
