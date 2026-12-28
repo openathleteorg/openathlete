@@ -16,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { m } from '@/paraglide/messages';
 import { getLocale } from '@/paraglide/runtime';
+import { isAndroid } from '@/utils/capacitor';
 import { sportTypeLabelMap } from '@/utils/label-map/core';
 import { Upload } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
@@ -40,6 +41,10 @@ type FileResult = {
   result?: ImportedActivityDto;
   error?: string;
 };
+
+// Android can report FIT files as generic binary data. isActivityFile still checks the extension.
+const activityFileAccept =
+  '.fit,.gpx,.tcx,application/vnd.garmin.fit,application/fit,application/gpx+xml,application/vnd.garmin.tcx+xml';
 
 const kindOf = (file: File) => activityFileKind(file.name);
 /** GPX and TCX do not always name the sport, so the athlete can. */
@@ -286,7 +291,11 @@ export function ImportFitDialog({ trigger = true, dropped }: Props = {}) {
                 <span>{m.fit_import_file()}</span>
                 <Input
                   type="file"
-                  accept=".fit,.gpx,.tcx,application/vnd.garmin.fit,application/fit,application/gpx+xml,application/vnd.garmin.tcx+xml"
+                  accept={
+                    isAndroid()
+                      ? `${activityFileAccept},application/octet-stream`
+                      : activityFileAccept
+                  }
                   multiple
                   // Dropped files are not in the input
                   required={!files.length}
