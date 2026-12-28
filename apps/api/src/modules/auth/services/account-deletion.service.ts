@@ -315,6 +315,11 @@ export class AccountDeletionService {
     await tx.cycle.deleteMany({ where: ofAthlete });
     // Cascades too; the coach was told this athlete lacked a target
     await tx.clubSessionTargetNotice.deleteMany({ where: ofAthlete });
+    // Cascade too; health data, so what goes is said here
+    await tx.menstrualShare.deleteMany({ where: ofAthlete });
+    await tx.menstrualDayLog.deleteMany({ where: ofAthlete });
+    await tx.menstrualPeriod.deleteMany({ where: ofAthlete });
+    await tx.menstrualSettings.deleteMany({ where: ofAthlete });
     // Metrics, sleep nights, availability, training plans and load
     // calculations cascade
   }
@@ -335,6 +340,8 @@ export class AccountDeletionService {
       where: { OR: [{ athleteUserId: userId }, { coachUserId: userId }] },
     });
     await tx.coachAthlete.deleteMany({ where: { userId } });
+    // Cascades too; what athletes shared with the user as their coach
+    await tx.menstrualShare.deleteMany({ where: { coachUserId: userId } });
     // Cascades too; said here so the list of what goes stays complete
     await tx.lifecycleEmail.deleteMany({ where: { userId } });
     // Cascades too; the request sent to the hosted instance's team

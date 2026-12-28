@@ -1,0 +1,117 @@
+// ============================================================================
+// Menstrual Cycle Models
+// ============================================================================
+// Opt-in tracking of the athlete's periods. Health data of its own kind: it is
+// kept out of AthleteMetric, which every coach manages, and has its own
+// permission (MenstrualShare). "Cycle" alone means a training cycle elsewhere
+// in the schema, hence the Menstrual prefix.
+//
+// Cycle day, length and regularity are calculated from the periods, never
+// stored. Dates are the athlete's local days, as the metrics.
+// ============================================================================
+
+enum MenstrualFlow {
+  SPOTTING
+  LIGHT
+  MEDIUM
+  HEAVY
+
+  @@map("menstrual_flow")
+}
+
+/// The athlete's choices. No row means everything is off.
+model MenstrualSettings {
+  athleteId Int @id @map("athlete_id")
+
+  // fields
+  /// When the athlete turned the tracking on; null while it is off, which
+  /// hides the data from everyone but deletes nothing
+  enabledAt             DateTime? @map("enabled_at")
+  /// Null when the athlete did not say. Never shown to a coach
+  hormonalContraception Boolean?  @map("hormonal_contraception")
+  /// When the athlete let OpenAthlete's own AI read the data. MCP clients
+  /// never get it, whatever this says
+  aiEnabledAt           DateTime? @map("ai_enabled_at")
+  /// Since when the regularity alerts are paused. Never shown to a coach
+  alertsPausedSince     DateTime? @map("alerts_paused_since")
+
+  // relationships
+  athlete Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("menstrual_settings")
+}
+
+/// One period. An athlete has one at most per start date.
+model MenstrualPeriod {
+  // primary key
+  menstrualPeriodId Int @id @default(autoincrement()) @map("menstrual_period_id")
+
+  // fields
+  startDate         DateTime           @map("start_date") @db.Date
+  /// Last day of bleeding; null while it lasts, or when it is not known
+  endDate           DateTime?          @map("end_date") @db.Date
+  /// Provider the period was imported from; null when entered by hand
+  source            ConnectorProvider?
+  /// The provider's record, and when the provider last changed it
+  externalId        String?            @map("external_id")
+  externalUpdatedAt DateTime?          @map("external_updated_at")
+
+  // relationships
+  athlete   Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId Int     @map("athlete_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([athleteId, startDate])
+  @@map("menstrual_period")
+}
+
+/// What the athlete noted on one day, during a period or not
+model MenstrualDayLog {
+  // primary key
+  menstrualDayLogId Int @id @default(autoincrement()) @map("menstrual_day_log_id")
+
+  // fields
+  date     DateTime       @db.Date
+  flow     MenstrualFlow?
+  /// MENSTRUAL_SYMPTOM values of the shared package. Text rather than a
+  /// database enum, so the list can change without a data migration
+  symptoms String[]       @default([])
+
+  // relationships
+  athlete   Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId Int     @map("athlete_id")
+
+  // timestamps
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([athleteId, date])
+  @@map("menstrual_day_log")
+}
+
+/// Read-only access the athlete gives to one of their coaches. It goes with
+/// the coaching link: a coach who comes back later starts with nothing.
+model MenstrualShare {
+  // primary key
+  menstrualShareId Int @id @default(autoincrement()) @map("menstrual_share_id")
+
+  // fields
+  grantedAt DateTime @default(now()) @map("granted_at")
+
+  // relationships
+  athlete     Athlete @relation(fields: [athleteId], references: [athleteId], onDelete: Cascade)
+  athleteId   Int     @map("athlete_id")
+  coach       User    @relation(fields: [coachUserId], references: [userId], onDelete: Cascade)
+  coachUserId Int     @map("coach_user_id")
+
+  @@unique([athleteId, coachUserId])
+  @@index([coachUserId])
+  @@map("menstrual_share")
+}

@@ -48,6 +48,10 @@ model Athlete {
   customMetricValues       CustomMetricValue[]
   metricBatchEntries       MetricBatchEntry[]
   clubSessionTargetNotices ClubSessionTargetNotice[]
+  menstrualSettings        MenstrualSettings?
+  menstrualPeriods         MenstrualPeriod[]
+  menstrualDayLogs         MenstrualDayLog[]
+  menstrualShares          MenstrualShare[]
 
   // timestamps
   createdAt DateTime @default(now()) @map("created_at")

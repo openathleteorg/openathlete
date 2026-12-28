@@ -378,6 +378,43 @@ export class AccountExportService {
         trainingZones: { include: { values: true } },
         equipment: true,
         injuries: true,
+        // The athlete's alone: a coach's export never holds what was shared
+        // with them
+        menstrualSettings: {
+          select: {
+            enabledAt: true,
+            hormonalContraception: true,
+            aiEnabledAt: true,
+            alertsPausedSince: true,
+          },
+        },
+        menstrualPeriods: {
+          select: {
+            startDate: true,
+            endDate: true,
+            source: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+          orderBy: { startDate: 'asc' },
+        },
+        menstrualDayLogs: {
+          select: {
+            date: true,
+            flow: true,
+            symptoms: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+          orderBy: { date: 'asc' },
+        },
+        menstrualShares: {
+          select: {
+            grantedAt: true,
+            coach: { select: { firstName: true, lastName: true } },
+          },
+          orderBy: { grantedAt: 'asc' },
+        },
         availability: true,
         trainingPlans: true,
         cycles: { include: { weeks: true } },

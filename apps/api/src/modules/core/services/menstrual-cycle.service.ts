@@ -1,0 +1,444 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+
+import {
+  MenstrualDayLog,
+  MenstrualFlow,
+  MenstrualPeriod,
+  Prisma,
+} from '@openathlete/database';
+import {
+  CreateMenstrualPeriodDto,
+  MENSTRUAL_FLOW,
+  MENSTRUAL_SYMPTOM,
+  MENSTRUAL_TRACKING_OFF_ERROR,
+  MenstrualCycleDto,
+  MenstrualDayLogDto,
+  MenstrualPeriodDto,
+  MenstrualRangeDto,
+  MenstrualSettingsDto,
+  MenstrualShareDto,
+  SaveMenstrualDayLogDto,
+  UpdateMenstrualPeriodDto,
+  UpdateMenstrualSettingsDto,
+  summarizeMenstrualCycle,
+} from '@openathlete/shared';
+
+import { CaslAbilityFactory } from 'src/modules/auth';
+import { AuthUser } from 'src/modules/auth/decorators/user.decorator';
+import { sharesMenstrualDataWith } from 'src/modules/auth/services/casl-ability.factory';
+import { accessibleBy } from 'src/modules/auth/services/casl-prisma';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import { activityDayStart } from '../helpers/training-load';
+
+const toDate = (key: string): Date => new Date(`${key}T00:00:00Z`);
+const toKey = (date: Date): string => date.toISOString().slice(0, 10);
+
+const SYMPTOMS = new Set<string>(Object.values(MENSTRUAL_SYMPTOM));
+
+/**
+ * The athlete's menstrual tracking. Only the athlete writes, and only once
+ * they turned it on; a coach reads what the athlete shared with them.
+ *
+ * Nothing here is logged or emitted as an event: no log line, analytics
+ * event, push or email may carry this data.
+ */
+@Injectable()
+export class MenstrualCycleService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly abilities: CaslAbilityFactory,
+  ) {}
+
+  async getSettings(user: AuthUser): Promise<MenstrualSettingsDto> {
+    const athleteId = this.ownAthleteId(user);
+    const [settings, period, dayLog] = await Promise.all([
+      this.prisma.menstrualSettings.findUnique({ where: { athleteId } }),
+      this.prisma.menstrualPeriod.findFirst({
+        where: { athleteId },
+        select: { menstrualPeriodId: true },
+      }),
+      this.prisma.menstrualDayLog.findFirst({
+        where: { athleteId },
+        select: { menstrualDayLogId: true },
+      }),
+    ]);
+    const hormonalContraception = settings?.hormonalContraception ?? null;
+
+    return {
+      enabled: !!settings?.enabledAt,
+      hormonalContraception,
+      aiEnabled: !!settings?.aiEnabledAt,
+      alertsPaused: !!settings?.alertsPausedSince,
+      hasData: !!period || !!dayLog || hormonalContraception !== null,
+    };
+  }
+
+  /**
+   * Turning the tracking off keeps the data and the shares, hidden: deleting
+   * them is the athlete's separate choice (deleteAll).
+   */
+  async updateSettings(
+    user: AuthUser,
+    dto: UpdateMenstrualSettingsDto,
+  ): Promise<MenstrualSettingsDto> {
+    const athleteId = this.ownAthleteId(user);
+    const current = await this.prisma.menstrualSettings.findUnique({
+      where: { athleteId },
+    });
+
+    const { enabled, ...others } = dto;
+    const changesOthers = Object.values(others).some(
+      (value) => value !== undefined,
+    );
+    if (changesOthers && !(enabled ?? !!current?.enabledAt)) {
+      throw trackingOff();
+    }
+
+    // A date says since when: turning on what is on already keeps it
+    const since = (on: boolean | undefined, date?: Date | null) =>
+      on === undefined ? undefined : on ? (date ?? new Date()) : null;
+    const data = {
+      enabledAt: since(enabled, current?.enabledAt),
+      hormonalContraception: dto.hormonalContraception,
+      aiEnabledAt: since(dto.aiEnabled, current?.aiEnabledAt),
+      alertsPausedSince: since(dto.alertsPaused, current?.alertsPausedSince),
+    };
+    await this.prisma.menstrualSettings.upsert({
+      where: { athleteId },
+      create: { athleteId, ...data },
+      update: data,
+    });
+
+    return this.getSettings(user);
+  }
+
+  /**
+   * Every period, as the cycle day of any date depends on the one before it;
+   * `range` only bounds the day logs.
+   */
+  async getCycle(
+    user: AuthUser,
+    range: MenstrualRangeDto,
+    athleteId?: number,
+  ): Promise<MenstrualCycleDto> {
+    const target = await this.readableAthlete(user, athleteId);
+    const ability = await this.abilities.getFor({ user });
+
+    const [periods, dayLogs] = await Promise.all([
+      this.prisma.menstrualPeriod.findMany({
+        where: {
+          AND: [
+            accessibleBy(ability, 'read').MenstrualPeriod,
+            { athleteId: target.athleteId },
+          ],
+        },
+        orderBy: { startDate: 'asc' },
+      }),
+      this.prisma.menstrualDayLog.findMany({
+        where: {
+          AND: [
+            accessibleBy(ability, 'read').MenstrualDayLog,
+            {
+              athleteId: target.athleteId,
+              date: {
+                gte: range.from ? toDate(range.from) : undefined,
+                lte: range.to ? toDate(range.to) : undefined,
+              },
+            },
+          ],
+        },
+        orderBy: { date: 'asc' },
+      }),
+    ]);
+
+    return {
+      periods: periods.map(periodDto),
+      dayLogs: dayLogs.map(dayLogDto),
+      summary: summarizeMenstrualCycle(
+        periods.map((period) => toKey(period.startDate)),
+        toKey(activityDayStart(new Date(), target.timeZone)),
+      ),
+    };
+  }
+
+  async createPeriod(
+    user: AuthUser,
+    dto: CreateMenstrualPeriodDto,
+  ): Promise<MenstrualPeriodDto> {
+    const athleteId = await this.trackingAthleteId(user);
+    const data = {
+      startDate: toDate(dto.startDate),
+      endDate: dto.endDate ? toDate(dto.endDate) : null,
+    };
+    await this.assertPeriodFits(user, athleteId, data);
+
+    return periodDto(
+      await this.savingPeriod(() =>
+        this.prisma.menstrualPeriod.create({ data: { athleteId, ...data } }),
+      ),
+    );
+  }
+
+  async updatePeriod(
+    user: AuthUser,
+    menstrualPeriodId: number,
+    dto: UpdateMenstrualPeriodDto,
+  ): Promise<MenstrualPeriodDto> {
+    const athleteId = await this.trackingAthleteId(user);
+    const period = await this.prisma.menstrualPeriod.findFirst({
+      where: { menstrualPeriodId, athleteId },
+    });
+    if (!period) throw new NotFoundException('Period not found');
+
+    const data = {
+      startDate: dto.startDate ? toDate(dto.startDate) : period.startDate,
+      // Left out keeps the end, null clears it
+      endDate:
+        dto.endDate === undefined
+          ? period.endDate
+          : dto.endDate
+            ? toDate(dto.endDate)
+            : null,
+    };
+    await this.assertPeriodFits(user, athleteId, data, menstrualPeriodId);
+
+    return periodDto(
+      await this.savingPeriod(() =>
+        this.prisma.menstrualPeriod.update({
+          where: { menstrualPeriodId },
+          data,
+        }),
+      ),
+    );
+  }
+
+  async deletePeriod(user: AuthUser, menstrualPeriodId: number): Promise<void> {
+    const athleteId = await this.trackingAthleteId(user);
+    const { count } = await this.prisma.menstrualPeriod.deleteMany({
+      where: { menstrualPeriodId, athleteId },
+    });
+    if (count === 0) throw new NotFoundException('Period not found');
+  }
+
+  /** One entry a day: saving again replaces it */
+  async saveDayLog(
+    user: AuthUser,
+    dto: SaveMenstrualDayLogDto,
+  ): Promise<MenstrualDayLogDto> {
+    const athleteId = await this.trackingAthleteId(user);
+    const date = toDate(dto.date);
+    await this.assertNotFuture(user, date);
+
+    const data = {
+      flow: dto.flow as MenstrualFlow | null,
+      symptoms: dto.symptoms,
+    };
+    return dayLogDto(
+      await this.prisma.menstrualDayLog.upsert({
+        where: { athleteId_date: { athleteId, date } },
+        create: { athleteId, date, ...data },
+        update: data,
+      }),
+    );
+  }
+
+  async deleteDayLog(user: AuthUser, menstrualDayLogId: number): Promise<void> {
+    const athleteId = await this.trackingAthleteId(user);
+    const { count } = await this.prisma.menstrualDayLog.deleteMany({
+      where: { menstrualDayLogId, athleteId },
+    });
+    if (count === 0) throw new NotFoundException('Entry not found');
+  }
+
+  /**
+   * Erases everything, settings and shares included: the tracking is then
+   * off, as if never used. Works while it is off too.
+   */
+  async deleteAll(user: AuthUser): Promise<void> {
+    const where = { athleteId: this.ownAthleteId(user) };
+    await this.prisma.$transaction([
+      this.prisma.menstrualShare.deleteMany({ where }),
+      this.prisma.menstrualDayLog.deleteMany({ where }),
+      this.prisma.menstrualPeriod.deleteMany({ where }),
+      this.prisma.menstrualSettings.deleteMany({ where }),
+    ]);
+  }
+
+  /** The coaches the athlete shares with, listed while it is off too */
+  async getShares(user: AuthUser): Promise<MenstrualShareDto[]> {
+    const shares = await this.prisma.menstrualShare.findMany({
+      where: { athleteId: this.ownAthleteId(user) },
+      select: {
+        coachUserId: true,
+        grantedAt: true,
+        coach: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: { menstrualShareId: 'asc' },
+    });
+    return shares.map(({ coach, ...share }) => ({ ...share, ...coach }));
+  }
+
+  async share(
+    user: AuthUser,
+    coachUserId: number,
+  ): Promise<MenstrualShareDto[]> {
+    const athleteId = await this.trackingAthleteId(user);
+    await this.prisma.$transaction(async (tx) => {
+      // Locks the link: if it is being ended at the same time, either this
+      // sees it gone, or the clean-up that follows sees the new share
+      const links = await tx.$queryRaw<unknown[]>`
+        SELECT 1 FROM coach_athlete
+        WHERE user_id = ${coachUserId} AND athlete_id = ${athleteId}
+        FOR SHARE`;
+      if (links.length === 0) {
+        throw new NotFoundException('This user is not one of your coaches');
+      }
+      await tx.menstrualShare.upsert({
+        where: { athleteId_coachUserId: { athleteId, coachUserId } },
+        create: { athleteId, coachUserId },
+        update: {},
+      });
+    });
+    return this.getShares(user);
+  }
+
+  /** Works while the tracking is off, and when nothing was shared */
+  async unshare(
+    user: AuthUser,
+    coachUserId: number,
+  ): Promise<MenstrualShareDto[]> {
+    await this.prisma.menstrualShare.deleteMany({
+      where: { athleteId: this.ownAthleteId(user), coachUserId },
+    });
+    return this.getShares(user);
+  }
+
+  private ownAthleteId(user: AuthUser): number {
+    if (!user.athlete) throw new NotFoundException('Athlete not found');
+    return user.athlete.athleteId;
+  }
+
+  /** The user's own athlete, once they turned the tracking on */
+  private async trackingAthleteId(user: AuthUser): Promise<number> {
+    const athleteId = this.ownAthleteId(user);
+    const settings = await this.prisma.menstrualSettings.findUnique({
+      where: { athleteId },
+      select: { enabledAt: true },
+    });
+    if (!settings?.enabledAt) throw trackingOff();
+    return athleteId;
+  }
+
+  /**
+   * The athlete to read. A coach gets the same answer whether the athlete
+   * does not share, turned the tracking off or never used it.
+   */
+  private async readableAthlete(
+    user: AuthUser,
+    athleteId?: number,
+  ): Promise<{ athleteId: number; timeZone: string | null }> {
+    const own =
+      athleteId === undefined || athleteId === user.athlete?.athleteId;
+    const id = own ? await this.trackingAthleteId(user) : athleteId;
+    const athlete = await this.prisma.athlete.findFirst({
+      where: {
+        athleteId: id,
+        ...(own ? {} : sharesMenstrualDataWith(user.userId)),
+      },
+      select: { athleteId: true, user: { select: { timeZone: true } } },
+    });
+    if (!athlete) {
+      throw new ForbiddenException('This athlete does not share this with you');
+    }
+    return { athleteId: athlete.athleteId, timeZone: athlete.user.timeZone };
+  }
+
+  private async assertNotFuture(user: AuthUser, date: Date): Promise<void> {
+    const { timeZone } = await this.prisma.user.findUniqueOrThrow({
+      where: { userId: user.userId },
+      select: { timeZone: true },
+    });
+    if (date > activityDayStart(new Date(), timeZone)) {
+      throw new BadRequestException('This day has not come yet');
+    }
+  }
+
+  private async assertPeriodFits(
+    user: AuthUser,
+    athleteId: number,
+    { startDate, endDate }: Pick<MenstrualPeriod, 'startDate' | 'endDate'>,
+    exceptId?: number,
+  ): Promise<void> {
+    if (endDate && endDate < startDate) {
+      throw new BadRequestException('A period cannot end before it starts');
+    }
+    const lastDay = endDate ?? startDate;
+    await this.assertNotFuture(user, lastDay);
+
+    // A period without an end only counts for its first day here
+    const overlapping = await this.prisma.menstrualPeriod.findFirst({
+      where: {
+        athleteId,
+        menstrualPeriodId: { not: exceptId },
+        startDate: { lte: lastDay },
+        OR: [
+          { endDate: { gte: startDate } },
+          { endDate: null, startDate: { gte: startDate } },
+        ],
+      },
+      select: { menstrualPeriodId: true },
+    });
+    if (overlapping) throw periodOverlaps();
+  }
+
+  /** Two requests at once can both pass the check: the unique key decides */
+  private async savingPeriod(
+    save: () => Promise<MenstrualPeriod>,
+  ): Promise<MenstrualPeriod> {
+    try {
+      return await save();
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw periodOverlaps();
+      }
+      throw error;
+    }
+  }
+}
+
+const periodOverlaps = () =>
+  new ConflictException('Another period covers these days');
+
+const trackingOff = () =>
+  new ForbiddenException({
+    statusCode: 403,
+    code: MENSTRUAL_TRACKING_OFF_ERROR,
+    message: 'Turn the menstrual cycle tracking on first',
+  });
+
+const periodDto = (period: MenstrualPeriod): MenstrualPeriodDto => ({
+  menstrualPeriodId: period.menstrualPeriodId,
+  startDate: toKey(period.startDate),
+  endDate: period.endDate && toKey(period.endDate),
+  source: period.source,
+});
+
+const dayLogDto = (log: MenstrualDayLog): MenstrualDayLogDto => ({
+  menstrualDayLogId: log.menstrualDayLogId,
+  date: toKey(log.date),
+  flow: log.flow as MENSTRUAL_FLOW | null,
+  // A symptom since removed from the list is kept, but no longer shown
+  symptoms: log.symptoms.filter((symptom): symptom is MENSTRUAL_SYMPTOM =>
+    SYMPTOMS.has(symptom),
+  ),
+});
