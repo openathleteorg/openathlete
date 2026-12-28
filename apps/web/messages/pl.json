@@ -4874,6 +4874,7 @@
   "training_plans_not_applied_title": "Zawodnicy, u których nie zastosowano planu: {count} z {total}",
   "training_plans_not_applied_athlete": "{athlete}: coś poszło nie tak",
   "training_plans_not_applied_hint": "Uzupełnij brakujące pomiary i strefy, a potem zastosuj plan u tych zawodników ponownie.",
+  "training_plans_not_applied_check": "Sprawdź w karcie „Zastosowane”, kto ma plan, a potem zastosuj go u tych zawodników ponownie.",
   "training_plans_apply_unknown": "Nie udało się sprawdzić, czy plan trafił do wszystkich. Zajrzyj do karty „Zastosowane”, zanim zastosujesz go ponownie.",
   "training_plans_athletes_max": "Plan można zastosować jednocześnie u maksymalnie {max} zawodników.",
   "training_plans_applied_hint": "Plany, które są teraz w kalendarzu. Przesunięcie lub usunięcie planu dotyczy tylko treningów jeszcze do zrobienia.",

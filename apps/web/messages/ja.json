@@ -4874,6 +4874,7 @@
   "training_plans_not_applied_title": "{total}人中{count}人のアスリートにプランを適用できませんでした",
   "training_plans_not_applied_athlete": "{athlete}: 問題が発生しました",
   "training_plans_not_applied_hint": "不足しているものを指標とゾーンに追加してから、これらのアスリートにもう一度プランを適用してください。",
+  "training_plans_not_applied_check": "「適用中」タブで誰にプランがあるか確認してから、これらのアスリートにもう一度適用してください。",
   "training_plans_apply_unknown": "プランが全員に適用されたか確認できませんでした。もう一度適用する前に「適用中」タブを確認してください。",
   "training_plans_athletes_max": "プランを一度に適用できるアスリートは{max}人までです。",
   "training_plans_applied_hint": "現在カレンダーにあるプランです。移動や削除は、まだ行っていないセッションにだけ影響します。",

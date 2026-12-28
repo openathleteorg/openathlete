@@ -39,7 +39,9 @@ export function ApplyPlanProgress({ done, total, notApplied, onClose }: P) {
           </p>
           <NotAppliedList athletes={notApplied} />
           <p className="text-xs text-muted-foreground">
-            {m.training_plans_not_applied_hint()}
+            {notApplied.some(({ missingTargets }) => missingTargets)
+              ? m.training_plans_not_applied_hint()
+              : m.training_plans_not_applied_check()}
           </p>
         </div>
       ) : (

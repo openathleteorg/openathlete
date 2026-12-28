@@ -9,6 +9,8 @@ import type { PlanAthlete } from './use-plan-athletes';
 export interface NotApplied {
   athleteId: number;
   reason: string;
+  /** Metrics or zones the plan needs and this athlete lacks */
+  missingTargets: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export function notAppliedOf(
       )?.missing;
       return {
         athleteId,
+        missingTargets: Boolean(missing?.length),
         reason: missing?.length
           ? missingTargetsText(name, missing)
           : m.training_plans_not_applied_athlete({ athlete: name }),
