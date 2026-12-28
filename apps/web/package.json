@@ -71,7 +71,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.107.1",
     "@tanstack/react-virtual": "^3.14.26",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "capacitor-voice-recorder": "^7.0.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

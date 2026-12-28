@@ -52,7 +52,7 @@
     "@we-gold/gpxjs": "^1.2.1",
     "adm-zip": "^0.6.1",
     "argon2": "^0.45.2",
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "bull": "^4.16.5",
     "bullmq": "^5.81.5",
     "class-transformer": "^0.5.1",
