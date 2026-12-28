@@ -12,6 +12,8 @@ export interface ActivityParseResult {
   /** FIT metadata from file_id and session messages. */
   fit?: {
     fileType: unknown;
+    /** file_id manufacturer enum (1 = Garmin); gates Garmin-proprietary fields. */
+    manufacturer?: number;
     sessions: Array<Record<string, unknown>>;
     decodeErrors: boolean;
   };

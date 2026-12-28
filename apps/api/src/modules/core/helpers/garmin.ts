@@ -280,9 +280,8 @@ export interface GarminFitNutrition {
 /**
  * Garmin-proprietary session fields (unknown to the standard FIT profile),
  * validated byte-for-byte against the Garmin Connect "Alimentation et
- * hydratation" panel (inventaire D, verdict 15/12). Stripped by the default
- * decode (`includeUnknownData: false`); only visible via a targeted second
- * pass (`includeUnknownData: true`). The decoder may expose them as numeric
+ * hydratation" panel. Preserved by the primary decode
+ * (`includeUnknownData: true`). The decoder may expose them as numeric
  * keys ('177') or prefixed ('unknown_177') — both shapes are accepted.
  * Field 196 is intentionally NOT mapped: the SDK 21.221 profile names it
  * `metabolicCalories` (not resting energy), so it never surfaces under the
@@ -295,15 +294,25 @@ const NUTRITION_SESSION_FIELDS: Array<[keyof GarminFitNutrition, ...string[]]> =
     ['fluidsIngestedMl', '179', 'unknown_179'],
   ];
 
+/** FIT file_id manufacturer enum value for Garmin (mirrors activity-fit.ts). */
+const GARMIN_FIT_MANUFACTURER = 1;
+
 /**
  * Extracts the Garmin nutrition/hydration summary from decoded FIT session
  * messages (fields 177/178/179). Mirrors `extractGarminFitRpe`: reads
- * `parsed.fit.sessions`; requires a second-pass decode that keeps unknown
- * fields. Returns `undefined` when none of the fields are present.
+ * `parsed.fit.sessions`; the primary decode keeps unknown fields
+ * (`includeUnknownData: true`). Fields 177-179 are Garmin-proprietary, so
+ * extraction is gated on the file manufacturer being Garmin — other brands
+ * may reuse those field numbers. Returns `undefined` when the file is not
+ * Garmin or none of the fields are present.
  */
 export const extractGarminFitNutrition = (
   sessions: Array<Record<string, unknown>> | undefined,
+  manufacturer?: number,
 ): GarminFitNutrition | undefined => {
+  if (manufacturer !== GARMIN_FIT_MANUFACTURER) {
+    return undefined;
+  }
   if (!sessions?.length) {
     return undefined;
   }

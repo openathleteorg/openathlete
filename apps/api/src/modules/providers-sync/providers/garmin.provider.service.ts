@@ -1371,7 +1371,10 @@ export class GarminProviderService
     );
     const details = buildFitActivityDetails(parsed);
     const fitRpe = extractGarminFitRpe(parsed.fit?.sessions);
-    const fitNutrition = extractGarminFitNutrition(parsed.fit?.sessions);
+    const fitNutrition = extractGarminFitNutrition(
+      parsed.fit?.sessions,
+      parsed.fit?.manufacturer,
+    );
     const { eventActivityId } = activity;
 
     await this.prisma.$transaction(async (tx) => {

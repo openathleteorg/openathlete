@@ -175,6 +175,9 @@ export class FitParserStrategy implements ActivityParser {
       fileType: (
         messages.fileIdMesgs as Array<Record<string, unknown>> | undefined
       )?.[0]?.type,
+      manufacturer: (
+        messages.fileIdMesgs as Array<Record<string, unknown>> | undefined
+      )?.[0]?.manufacturer as number | undefined,
       sessions: messages.sessionMesgs ?? [],
       decodeErrors: !!errors?.length,
     };
