@@ -302,6 +302,23 @@ describe('Garmin Personal settings', () => {
       else expect(api.sync).not.toHaveBeenCalled();
     },
   );
+  it('reports when the requested activity range was not queued because another import is active', async () => {
+    api.status.mockResolvedValue({
+      ...disconnected,
+      connected: true,
+      status: 'idle',
+      preferences: { activities: true, automatic: false },
+    });
+    api.sync.mockResolvedValue({ queued: false });
+    await render();
+    await act(async () => button('garmin_personal_sync').click());
+    await render();
+    expect(toast.error).toHaveBeenCalledWith(
+      'garmin_personal_activity_already_running',
+    );
+    expect(api.sync).toHaveBeenCalledTimes(1);
+  });
+
   it('sends wellness only the last 28 days of a longer history import', async () => {
     api.status.mockResolvedValue({
       ...disconnected,

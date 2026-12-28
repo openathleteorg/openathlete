@@ -52,7 +52,9 @@ be checked. Preference changes and new imports wait for that verification.
 Disconnecting remains available to stop it. API callers receive HTTP 409
 `sync_in_progress` if they attempt a preference change during that period.
 
-A request queues work; it does not mean import has finished. Each 28-day
+An accepted activity request returns `queued: true`; if another import is
+already active, it returns `queued: false` and the requested range must be
+submitted again once the active import finishes. Each 28-day
 segment stops at 1,000 recordings and reports truncation; if one saturates,
 import a smaller date range.
 
@@ -61,10 +63,14 @@ Automatic retries resume at the first unfinished window, preserving counts from
 completed windows. An interrupted window may be searched again, with existing
 activity receipts preventing duplicate imports. Rate limits defer the activity
 job using Garmin's retry-after delay (or the existing per-key cooldown), with a
-maximum delay of six hours per deferral and a separate bounded rate-limit retry
-budget. The shared per-key request gate continues to respect the provider's
-cooldown. A new manual request starts a new
-import, so it can discover recordings that arrived later.
+separate bounded rate-limit retry budget. All retry waits must fit within six
+hours of the original activity job's creation. If Garmin's requested wait or
+transient-error backoff would exceed that deadline, the import fails and unlocks
+the connection while preserving completed-window counts and activity receipts.
+An actively progressing worker may finish its current import. The shared per-key
+request gate continues to respect the provider's cooldown even after a failed
+import. A new manual request starts a new import, so it can discover recordings
+that arrived later.
 
 ## Data and duplicate handling
 

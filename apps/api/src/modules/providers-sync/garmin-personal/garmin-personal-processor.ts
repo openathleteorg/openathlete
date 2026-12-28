@@ -15,12 +15,13 @@ import {
 } from './garmin-personal-metrics-service';
 import {
   GarminPersonalService,
+  MAX_ACTIVITY_QUEUE_AGE_MS,
   MAX_ACTIVITY_RATE_LIMIT_RETRIES,
   PERSONAL_ACTIVITY_RETRY_DELAY_MS,
   PERSONAL_QUEUE,
   PersonalActivityLeaseBusy,
+  PersonalActivityRetryExpired,
   PersonalJob,
-  activityRateLimitDelay,
 } from './garmin-personal-service';
 
 @Processor(PERSONAL_QUEUE, { concurrency: 2 })
@@ -32,6 +33,7 @@ export class GarminPersonalProcessor extends WorkerHost {
     super();
   }
   async process(job: Job<PersonalJob | PersonalMetricsJob>, token?: string) {
+    const retryDeadline = job.timestamp + MAX_ACTIVITY_QUEUE_AGE_MS;
     try {
       if (job.name === PERSONAL_METRICS_JOB)
         return await this.metrics.run(
@@ -41,13 +43,21 @@ export class GarminPersonalProcessor extends WorkerHost {
       return await this.personal.run(job.data as PersonalJob, {
         finalAttempt: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
         retryDelayMs: PERSONAL_ACTIVITY_RETRY_DELAY_MS * 2 ** job.attemptsMade,
+        retryDeadline,
       });
     } catch (error) {
+      if (error instanceof PersonalActivityRetryExpired)
+        throw new UnrecoverableError(error.code);
       if (error instanceof PersonalActivityLeaseBusy) {
-        await job.moveToDelayed(
-          Math.max(error.retryAt, Date.now() + 1000),
-          token,
-        );
+        const retryAt = Math.max(error.retryAt, Date.now() + 1000);
+        if (retryAt >= retryDeadline) {
+          await this.personal.expireActivityRetry(
+            job.data as PersonalJob,
+            'unavailable',
+          );
+          throw new UnrecoverableError('unavailable');
+        }
+        await job.moveToDelayed(retryAt, token);
         throw new DelayedError();
       }
       if (
@@ -75,11 +85,14 @@ export class GarminPersonalProcessor extends WorkerHost {
         const retries = data.rateLimitRetries ?? 0;
         if (retries >= MAX_ACTIVITY_RATE_LIMIT_RETRIES)
           throw new UnrecoverableError('rate_limited');
+        const retryAt =
+          Date.now() + (error.retryAfterMs ?? PERSONAL_ACTIVITY_RETRY_DELAY_MS);
+        if (retryAt >= retryDeadline) {
+          await this.personal.expireActivityRetry(data, 'rate_limited');
+          throw new UnrecoverableError('rate_limited');
+        }
         await job.updateData({ ...data, rateLimitRetries: retries + 1 });
-        await job.moveToDelayed(
-          Date.now() + activityRateLimitDelay(error.retryAfterMs),
-          token,
-        );
+        await job.moveToDelayed(retryAt, token);
         throw new DelayedError();
       }
       if (
