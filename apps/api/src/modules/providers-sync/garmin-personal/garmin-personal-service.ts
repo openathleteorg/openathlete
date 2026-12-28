@@ -10,6 +10,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   Optional,
   forwardRef,
 } from '@nestjs/common';
@@ -162,6 +163,7 @@ export function syncWindows(
 
 @Injectable()
 export class GarminPersonalService {
+  private readonly logger = new Logger(GarminPersonalService.name);
   private readonly cipher: GarminPersonalCipher;
   constructor(
     private readonly prisma: PrismaService,
@@ -567,6 +569,19 @@ export class GarminPersonalService {
     return { incidents, total, pageSize };
   }
 
+  /** The history of failed imports never stops an import that goes well */
+  private async bestEffort(write: () => Promise<unknown>) {
+    try {
+      await write();
+    } catch (error) {
+      // The key was removed meanwhile: the import itself stops there
+      if (error instanceof GarminPersonalError) throw error;
+      this.logger.warn(
+        `Garmin import incident not saved: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   private async recordIncident(
     c: GarminPersonalConnection,
     activity: { activityId: string; activityName?: string },
@@ -577,56 +592,60 @@ export class GarminPersonalService {
     },
     occurrence: boolean,
   ) {
-    await this.prisma.$transaction(async (tx) => {
-      await this.current(tx, c, 'activities');
-      const where = {
-        connectionId_externalId: {
-          connectionId: c.id,
-          externalId: activity.activityId,
-        },
-      };
-      const data = {
-        name: (activity.activityName ?? 'Garmin').slice(0, 500),
-        windowStart: new Date(`${window.startDate}T00:00:00Z`),
-        windowEnd: new Date(`${window.endDate}T00:00:00Z`),
-        ...incident,
-        lastSeenAt: new Date(),
-        resolvedAt: null,
-      };
-      await tx.garminPersonalImportIncident.upsert({
-        where,
-        create: {
-          connectionId: c.id,
-          externalId: activity.activityId,
-          ...data,
-        },
-        update: {
-          ...data,
-          ...(occurrence ? { occurrences: { increment: 1 } } : {}),
-        },
-      });
-    });
+    await this.bestEffort(() =>
+      this.prisma.$transaction(async (tx) => {
+        await this.current(tx, c, 'activities');
+        const where = {
+          connectionId_externalId: {
+            connectionId: c.id,
+            externalId: activity.activityId,
+          },
+        };
+        const data = {
+          name: (activity.activityName ?? 'Garmin').slice(0, 500),
+          windowStart: new Date(`${window.startDate}T00:00:00Z`),
+          windowEnd: new Date(`${window.endDate}T00:00:00Z`),
+          ...incident,
+          lastSeenAt: new Date(),
+          resolvedAt: null,
+        };
+        await tx.garminPersonalImportIncident.upsert({
+          where,
+          create: {
+            connectionId: c.id,
+            externalId: activity.activityId,
+            ...data,
+          },
+          update: {
+            ...data,
+            ...(occurrence ? { occurrences: { increment: 1 } } : {}),
+          },
+        });
+      }),
+    );
   }
 
   private async resolveIncident(
     c: GarminPersonalConnection,
     externalId: string,
   ) {
-    const where = { connectionId: c.id, externalId, resolvedAt: null };
-    // Most imported activities have never had an incident; avoid a write
-    // transaction for every successful activity in a large backfill.
-    if (
-      !(await this.prisma.garminPersonalImportIncident.findFirst({
-        where,
-        select: { id: true },
-      }))
-    )
-      return;
-    await this.prisma.$transaction(async (tx) => {
-      await this.current(tx, c, 'activities');
-      await tx.garminPersonalImportIncident.updateMany({
-        where,
-        data: { resolvedAt: new Date() },
+    await this.bestEffort(async () => {
+      const where = { connectionId: c.id, externalId, resolvedAt: null };
+      // Most imported activities have never had an incident; avoid a write
+      // transaction for every successful activity in a large backfill.
+      if (
+        !(await this.prisma.garminPersonalImportIncident.findFirst({
+          where,
+          select: { id: true },
+        }))
+      )
+        return;
+      await this.prisma.$transaction(async (tx) => {
+        await this.current(tx, c, 'activities');
+        await tx.garminPersonalImportIncident.updateMany({
+          where,
+          data: { resolvedAt: new Date() },
+        });
       });
     });
   }
