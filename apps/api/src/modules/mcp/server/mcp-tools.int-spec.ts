@@ -1329,8 +1329,14 @@ describe('MCP tools (PostgreSQL)', () => {
       },
       coherence: {
         verdict: 'estimate',
-        anchor: { distanceKm: 5, seconds: 1400 },
-        records: [{ distanceKm: 10, actual: '5:15' }],
+        anchor: { distanceKm: 1, seconds: 220 },
+        records: [
+          { distanceKm: 1.5 },
+          { distanceKm: 3 },
+          // The all-time 5 km, not the one of the last 12 months
+          { distanceKm: 5, actual: '4:40' },
+          { distanceKm: 10, actual: '5:15' },
+        ],
       },
     });
 
