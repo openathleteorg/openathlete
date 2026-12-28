@@ -211,6 +211,12 @@ export const ZERO_MEANS_MISSING = new Set<METRIC_TYPE>([
   METRIC_TYPE.SLEEP_SCORE,
   METRIC_TYPE.SLEEP_SPO2_AVG,
   METRIC_TYPE.WEIGHT,
+  // Power profile: 0 W / 0 kJ is never a real value. Without this guard an
+  // athlete with no recent sub-60 s effort would persist a 0 Pmax placeholder
+  // (the API contract already says "value must be positive"). Review 2.6.
+  METRIC_TYPE.CRITICAL_POWER_CYCLING,
+  METRIC_TYPE.W_PRIME_CYCLING,
+  METRIC_TYPE.PMAX_CYCLING,
 ]);
 
 /** Metrics stored as a gap from a reference, so below zero */

@@ -19,6 +19,15 @@ describe('metric values a person can enter', () => {
     [METRIC_TYPE.HOOPER_INDEX, 28, true],
     [METRIC_TYPE.SLEEP_DURATION, 25, false],
     [METRIC_TYPE.DAILY_STEPS, 0, true],
+    // Power profile: 0 W / 0 kJ is never a real value. An athlete without a
+    // recent sub-60 s effort gets no Pmax suggestion, and a 0 placeholder must
+    // never be persisted (review 2.6).
+    [METRIC_TYPE.PMAX_CYCLING, 0, false],
+    [METRIC_TYPE.PMAX_CYCLING, 787, true],
+    [METRIC_TYPE.CRITICAL_POWER_CYCLING, 0, false],
+    [METRIC_TYPE.CRITICAL_POWER_CYCLING, 251, true],
+    [METRIC_TYPE.W_PRIME_CYCLING, 0, false],
+    [METRIC_TYPE.W_PRIME_CYCLING, 22, true],
   ])('%s = %s: %s', (type, value, allowed) => {
     expect(parse(type, value)).toBe(allowed);
   });
