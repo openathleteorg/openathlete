@@ -13,6 +13,8 @@ import { Test } from '@nestjs/testing';
 
 import { ApiEnvSchemaType, SPORT_TYPE } from '@openathlete/shared';
 
+import type { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
+
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import {
   COACH_USER_ID,
@@ -44,6 +46,7 @@ import {
   PersonalActivityLeaseBusy,
   PersonalActivityRetryExpired,
   PersonalJob,
+  extractPersonalFit,
 } from './garmin-personal-service';
 
 jest.mock('@garmin/fitsdk', () => {
@@ -204,6 +207,8 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
   const run = async (automatic = false) =>
     service.run(await enqueueActivity(automatic), finalAttempt);
 
+  const files = { keep: jest.fn() };
+
   beforeAll(async () => {
     prisma = new PrismaService({ datasourceUrl: databaseUrl });
     await prisma.$connect();
@@ -214,6 +219,7 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       queue as unknown as Queue<PersonalJob>,
       processing as unknown as QueueService,
       emitter as unknown as EventEmitter2,
+      files as unknown as ActivityFileService,
     );
     metrics = new GarminPersonalMetricsService(
       prisma,
@@ -1188,6 +1194,11 @@ describe('Garmin Personal ownership and sync (PostgreSQL + HTTP)', () => {
       resolvedAt: null,
     });
     expect(await run()).toMatchObject({ imported: 0, matched: 1, pending: 0 });
+    // The FIT out of Garmin's archive, once: the second run matched it
+    const fit = extractPersonalFit(activityZip());
+    expect(files.keep.mock.calls).toEqual([
+      [expect.any(Number), { bytes: fit, format: 'FIT', source: 'GARMIN' }],
+    ]);
     expect(
       await prisma.garminPersonalImportIncident.findFirstOrThrow(),
     ).toMatchObject({ occurrences: 1, resolvedAt: expect.any(Date) });

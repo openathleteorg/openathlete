@@ -10,7 +10,12 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
-import { Athlete, ConnectorProvider, Prisma } from '@openathlete/database';
+import {
+  type ActivityFileFormat,
+  Athlete,
+  ConnectorProvider,
+  Prisma,
+} from '@openathlete/database';
 import {
   CompressedActivityStream,
   SPORT_TYPE,
@@ -18,6 +23,7 @@ import {
 } from '@openathlete/shared';
 
 import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { AuthUser } from '../../auth/decorators/user.decorator';
@@ -40,8 +46,6 @@ export type ManualFitFile = {
   buffer: Buffer;
 };
 
-export type ActivityFileFormat = 'FIT' | 'GPX' | 'TCX';
-type FileFormat = ActivityFileFormat;
 type PreparedActivity =
   | ReturnType<typeof prepareManualFit>
   | ReturnType<typeof prepareManualGpx>
@@ -54,6 +58,7 @@ export class ManualFitImportService {
     private readonly queue: QueueService,
     private readonly duplicates: ActivityDuplicateService,
     @Optional() private readonly emitter?: EventEmitter2,
+    @Optional() private readonly files?: ActivityFileService,
   ) {}
 
   /** The activity always goes to the caller's own athlete profile. */
@@ -67,7 +72,7 @@ export class ManualFitImportService {
 
   private checkFile(
     file: ManualFitFile | undefined,
-    format: FileFormat,
+    format: ActivityFileFormat,
   ): asserts file is ManualFitFile {
     if (
       !file?.buffer?.length ||
@@ -188,6 +193,8 @@ export class ManualFitImportService {
       name: string | ((sport: SPORT_TYPE) => string);
       description?: string | null;
       sport?: SPORT_TYPE | null;
+      /** Written by us from another format: not an original to keep */
+      converted?: boolean;
     },
   ): Promise<{ eventIds: number[]; duplicates: number }> {
     const athlete = await this.prisma.athlete.findUniqueOrThrow({
@@ -214,6 +221,7 @@ export class ManualFitImportService {
           {
             description: file.description ?? '',
             history: true,
+            converted: file.converted,
             ...(parts.length > 1 ? { part: index } : {}),
           },
         );
@@ -301,10 +309,11 @@ export class ManualFitImportService {
     fit: PreparedActivity,
     file: ManualFitFile,
     name: string,
-    format: FileFormat,
+    format: ActivityFileFormat,
     options: {
       description?: string;
       history?: boolean;
+      converted?: boolean;
       /** Which sport of a multisport file: each has an id of its own */
       part?: number;
       /** A connector's own id, instead of the file's hash */
@@ -448,6 +457,15 @@ export class ManualFitImportService {
       );
     } catch {
       processingQueued = false;
+    }
+    // A connector's file (Apple Health) is converted too, by our own app from
+    // what the phone holds. The same file sent again is kept if it was not.
+    if (!options.source && !options.converted) {
+      await this.files?.keep(saved.activity.eventActivityId, {
+        bytes: file.buffer,
+        format,
+        source: null,
+      });
     }
     return {
       eventId: saved.activity.eventId,

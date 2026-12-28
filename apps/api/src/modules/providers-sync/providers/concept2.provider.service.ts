@@ -7,6 +7,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -19,6 +20,8 @@ import {
   SportType,
 } from '@openathlete/database';
 import { ApiEnvSchemaType } from '@openathlete/shared';
+
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { streamUpdate } from '../../core/helpers/activity-corrections';
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
@@ -109,6 +112,7 @@ export class Concept2ProviderService extends BaseProviderService {
     @Inject(forwardRef(() => QueueService))
     private readonly queueService: QueueService,
     private readonly activityFileParserService: ActivityFileParserService,
+    @Optional() private readonly files?: ActivityFileService,
   ) {
     super(prisma, configService);
   }
@@ -406,7 +410,16 @@ export class Concept2ProviderService extends BaseProviderService {
     const result = concept2ResultSchema.parse(activity.raw);
     // The summary is saved whatever happens to the file: an activity without
     // its recording asks for it again at its next import
-    const parsed = await this.fetchRecording(account, result.id);
+    const recording = await this.fetchRecording(account, result.id);
+    const parsed = recording?.parsed;
+    const keepFile = async (eventActivityId: number) => {
+      if (!recording) return;
+      await this.files?.keep(eventActivityId, {
+        ...recording,
+        format: 'FIT',
+        source: ConnectorProvider.CONCEPT2,
+      });
+    };
 
     const session = parsed?.fit?.sessions[0];
     const metric = (key: string) => {
@@ -436,6 +449,7 @@ export class Concept2ProviderService extends BaseProviderService {
           ...fitRecordingFields(parsed, existing.deviceName),
         },
       });
+      await keepFile(updated.eventActivityId);
       return { activity: updated, created: false };
     }
     try {
@@ -480,6 +494,7 @@ export class Concept2ProviderService extends BaseProviderService {
           },
         });
       });
+      await keepFile(saved.eventActivityId);
       return { activity: saved, created: true };
     } catch (error) {
       if (
@@ -514,10 +529,11 @@ export class Concept2ProviderService extends BaseProviderService {
             timeout: 60000,
           },
         );
-        return await this.activityFileParserService.parseByFileType(
+        const parsed = await this.activityFileParserService.parseByFileType(
           data,
           'FIT',
         );
+        return { parsed, bytes: data };
       } catch (error) {
         const status = isAxiosError(error) ? error.response?.status : undefined;
         const passing =

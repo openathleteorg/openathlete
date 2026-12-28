@@ -25,6 +25,7 @@ import { ApiEnvSchemaType } from '@openathlete/shared';
 import { isRecentActivity } from 'src/common/constants/recent-activity.constant';
 import { streamUpdate } from 'src/modules/core/helpers/activity-corrections';
 import { fitRecordingFields } from 'src/modules/core/helpers/fit-recording-fields';
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { ActivityFileParserService } from '../../core/helpers/activity-file-parser.service';
 import { compressActivityStream } from '../../core/helpers/activity-stream';
@@ -336,6 +337,7 @@ export class GarminProviderService
     @Optional()
     @Inject(forwardRef(() => SleepNightService))
     private readonly sleepNights?: SleepNightService,
+    @Optional() private readonly files?: ActivityFileService,
   ) {
     super(prisma, configService);
   }
@@ -1432,6 +1434,12 @@ export class GarminProviderService
         activity.eventId,
       );
     }
+    await this.files?.keep(eventActivityId, {
+      bytes: file,
+      format: fileType as 'FIT' | 'GPX',
+      source: ConnectorProvider.GARMIN,
+      parsed,
+    });
   }
 
   // ---------------------------------------------------------------------------

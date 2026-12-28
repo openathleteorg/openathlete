@@ -1,0 +1,146 @@
+import { createHash } from 'node:crypto';
+
+import type { ConfigService } from '@nestjs/config';
+
+import type { ApiEnvSchemaType } from '@openathlete/shared';
+
+import { accountFixtureSql } from 'src/modules/auth/services/account-deletion.fixture';
+import { PrismaService } from 'src/modules/prisma/services/prisma.service';
+
+import {
+  ACTIVITY_FILE_KEY_PREFIX,
+  ActivityFileService,
+} from './activity-file.service';
+import type { StorageService } from './storage.service';
+
+const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
+if (!databaseUrl)
+  throw new Error(
+    'INTEGRATION_DATABASE_URL must point to a disposable test database',
+  );
+
+// An activity of the fixture
+const ACTIVITY = 3501;
+const FIT = Buffer.from('a FIT file, as the watch wrote it');
+const file = { bytes: FIT, format: 'FIT', source: 'SUUNTO' } as const;
+
+describe('ActivityFileService (PostgreSQL)', () => {
+  let prisma: PrismaService;
+  const objects = new Map<string, Buffer>();
+  const storage = {
+    isEnabled: jest.fn(),
+    put: jest.fn(),
+    delete: jest.fn(),
+  };
+  const serviceWith = (keep: boolean) =>
+    new ActivityFileService(
+      prisma,
+      storage as unknown as StorageService,
+      { get: () => keep } as unknown as ConfigService<ApiEnvSchemaType, true>,
+    );
+
+  beforeAll(async () => {
+    prisma = new PrismaService({ datasourceUrl: databaseUrl });
+    await prisma.$connect();
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    const tables = await prisma.$queryRaw<{ table_name: string }[]>`
+      SELECT table_name FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`;
+    await prisma.$executeRawUnsafe(
+      `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
+    );
+    for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
+    objects.clear();
+    storage.isEnabled.mockReset().mockReturnValue(true);
+    storage.put.mockReset().mockImplementation(async (key, body) => {
+      objects.set(key, body);
+    });
+    storage.delete.mockReset().mockImplementation(async (keys: string[]) => {
+      for (const key of keys) objects.delete(key);
+    });
+  });
+
+  it('keeps the bytes in the bucket and what describes them in the database', async () => {
+    await serviceWith(true).keep(ACTIVITY, file);
+
+    const row = await prisma.activityFile.findUniqueOrThrow({
+      where: { eventActivityId: ACTIVITY },
+    });
+    expect(row).toMatchObject({
+      format: 'FIT',
+      size: FIT.length,
+      sha256: createHash('sha256').update(FIT).digest('hex'),
+      source: 'SUUNTO',
+    });
+    expect(row.key.startsWith(ACTIVITY_FILE_KEY_PREFIX)).toBe(true);
+    expect(objects.get(row.key)).toEqual(FIT);
+  });
+
+  it('keeps nothing until the instance turns it on, bucket or not', async () => {
+    await serviceWith(false).keep(ACTIVITY, file);
+    storage.isEnabled.mockReturnValue(false);
+    await serviceWith(true).keep(ACTIVITY, file);
+
+    expect(storage.put).not.toHaveBeenCalled();
+    expect(await prisma.activityFile.count()).toBe(0);
+  });
+
+  it('lets the import go on when the bucket fails', async () => {
+    storage.put.mockRejectedValue(new Error('bucket down'));
+
+    await expect(
+      serviceWith(true).keep(ACTIVITY, file),
+    ).resolves.toBeUndefined();
+    expect(await prisma.activityFile.count()).toBe(0);
+  });
+
+  it('takes the object back when its activity was deleted during the upload', async () => {
+    storage.put.mockImplementation(async (key, body) => {
+      objects.set(key, body);
+      await prisma.$executeRaw`TRUNCATE event_activity CASCADE`;
+    });
+
+    await serviceWith(true).keep(ACTIVITY, file);
+
+    expect(storage.put).toHaveBeenCalledTimes(1);
+    expect(objects.size).toBe(0);
+  });
+
+  it('does not throw when taking the object back fails too', async () => {
+    storage.delete.mockRejectedValue(new Error('bucket down'));
+
+    await expect(
+      serviceWith(true).keep(999_999, file),
+    ).resolves.toBeUndefined();
+    expect(storage.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a file that can be read', async () => {
+    const service = serviceWith(true);
+    const truncated = { ...file, bytes: Buffer.from('a FIT') };
+    // What the parser answers for a truncated file: no error
+    const unread = { stream: {}, segments: [] };
+    await service.keep(ACTIVITY, { ...truncated, parsed: unread });
+    expect(storage.put).not.toHaveBeenCalled();
+
+    // A strength session: no samples, but a FIT all the same
+    const fit = { fileType: 4, sessions: [{}], decodeErrors: false };
+    await service.keep(ACTIVITY, { ...file, parsed: { ...unread, fit } });
+    expect([...objects.values()]).toEqual([FIT]);
+  });
+
+  it('keeps the first file of an activity', async () => {
+    const service = serviceWith(true);
+    await service.keep(ACTIVITY, file);
+    await service.keep(ACTIVITY, { ...file, bytes: Buffer.from('another') });
+
+    expect([...objects.values()]).toEqual([FIT]);
+    expect(await prisma.activityFile.count()).toBe(1);
+  });
+});
