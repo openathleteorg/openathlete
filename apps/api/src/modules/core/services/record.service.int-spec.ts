@@ -354,6 +354,113 @@ describe('RecordService (PostgreSQL)', () => {
     });
   });
 
+  describe('power estimation', () => {
+    const now = new Date('2026-11-16T10:00:00Z');
+
+    const power = (
+      eventActivityId: number,
+      duration: number,
+      value: number,
+      date = '2026-11-01',
+    ) =>
+      prisma.record.create({
+        data: {
+          type: 'POWER',
+          duration,
+          value,
+          date: new Date(date),
+          athleteId: DELETED_ATHLETE_ID,
+          eventActivityId,
+        },
+      });
+
+    const ride = async () => {
+      const event = await prisma.event.create({
+        data: {
+          name: 'Ride',
+          type: 'ACTIVITY',
+          startDate: new Date('2026-11-02'),
+          endDate: new Date('2026-11-02'),
+          athleteId: DELETED_ATHLETE_ID,
+          activity: {
+            create: {
+              sport: 'VIRTUAL_RIDE',
+              distance: 30000,
+              elevationGain: 0,
+              movingTime: 3600,
+              averageSpeed: 8,
+              maxSpeed: 12,
+              externalId: 'ride-pe',
+            },
+          },
+        },
+        include: { activity: true },
+      });
+      return event.activity!.eventActivityId;
+    };
+
+    beforeEach(() => prisma.record.deleteMany());
+
+    it("estimates CP, W' and Pmax from the cycling power bests", async () => {
+      const rideId = await ride();
+      // Bests in the 5-30 min window + short efforts for Pmax
+      await power(rideId, 300, 317);
+      await power(rideId, 600, 283);
+      await power(rideId, 1200, 267);
+      await power(rideId, 1800, 261);
+      await power(rideId, 60, 850);
+      await power(rideId, 30, 950);
+
+      const est = await service.getPowerEstimation(athlete, undefined, now);
+      expect(est.days).toBe(90);
+      expect(est.from).toEqual(new Date('2026-08-18T00:00:00Z'));
+      expect(est.efforts).toBe(4); // the four 5-30 min bests
+      expect(est.critical).toBeGreaterThan(245);
+      expect(est.critical).toBeLessThan(255);
+      expect(est.reserve).toBeGreaterThan(18); // kJ, not J
+      expect(est.reserve).toBeLessThan(23);
+      expect(est.criticalMargin).not.toBeNull();
+      expect(est.reserveMargin).not.toBeNull();
+      expect(est.pmax).not.toBeNull();
+      expect(est.pmax!).toBeGreaterThan(700);
+    });
+
+    it('returns nulls when too few efforts fall in the window', async () => {
+      const rideId = await ride();
+      await power(rideId, 300, 317);
+      await power(rideId, 600, 283); // only two -> below the three-effort floor
+      const est = await service.getPowerEstimation(athlete, undefined, now);
+      expect(est.critical).toBeNull();
+      expect(est.reserve).toBeNull();
+      expect(est.pmax).toBeNull();
+      expect(est.efforts).toBe(0);
+    });
+
+    it('leaves out an excluded effort', async () => {
+      const rideId = await ride();
+      await power(rideId, 300, 317);
+      await power(rideId, 600, 283);
+      await power(rideId, 1200, 267);
+      await power(rideId, 1800, 261);
+      await prisma.recordExclusion.create({
+        data: { eventActivityId: rideId, type: 'POWER', duration: 600 },
+      });
+      const est = await service.getPowerEstimation(athlete, undefined, now);
+      expect(est.efforts).toBe(3); // the 600 s best is excluded
+      expect(est.critical).not.toBeNull();
+    });
+
+    it('ignores running records, cycling modalities only', async () => {
+      // The fixture's run is activity 3501 (RUNNING)
+      await power(3501, 300, 317);
+      await power(3501, 1200, 267);
+      await power(3501, 1800, 261);
+      const est = await service.getPowerEstimation(athlete, undefined, now);
+      expect(est.critical).toBeNull();
+      expect(est.efforts).toBe(0);
+    });
+  });
+
   describe('running economy', () => {
     const now = new Date('2026-11-16T10:00:00Z');
     /** A steady run: a sample a second for 15 minutes */
