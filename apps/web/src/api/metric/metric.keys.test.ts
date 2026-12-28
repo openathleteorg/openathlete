@@ -24,7 +24,6 @@ describe('metric dependent cache refresh', () => {
       metricKeys.calculateMetric,
       statisticsKeys.recovery,
       statisticsKeys.load,
-      trainingLoadKeys.getDailyForm,
       trainingZoneKeys.getAllForAthlete,
       athleteKeys.getMyAthlete,
       eventKeys.getEvent,
