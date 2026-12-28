@@ -57,6 +57,26 @@ function setup(events: Event[] = []) {
 }
 
 describe('calendar month cache', () => {
+  it('keeps local month boundaries contiguous across both Paris clock changes', () => {
+    vi.stubEnv('TZ', 'Europe/Paris');
+    try {
+      for (const [month, hours] of [
+        [3, 743],
+        [10, 745],
+      ]) {
+        const [current, next] = calendarMonths(range(month, month + 1));
+        expect(current.endDate.getTime() + 1).toBe(next.startDate.getTime());
+        expect(next.startDate.getHours()).toBe(0);
+        expect(next.startDate.getDate()).toBe(1);
+        expect(next.startDate.getTime() - current.startDate.getTime()).toBe(
+          hours * 3600000,
+        );
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('loads the initial range in one request, then only the missing adjacent month', async () => {
     const events = [
       event(1, date(10)),

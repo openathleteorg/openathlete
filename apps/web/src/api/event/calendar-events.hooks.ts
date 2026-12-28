@@ -1,5 +1,6 @@
 import { offlineEvents } from '@/utils/offline-snapshot';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLayoutEffect } from 'react';
 
 import type { Event } from '@openathlete/shared';
 
@@ -15,6 +16,21 @@ export function useCalendarEventsQuery(
   { cacheByMonth, retry }: { cacheByMonth: boolean; retry?: false },
 ) {
   const cache = useQueryClient();
+  // Socket updates only reach this view while it is mounted. Reuse buckets
+  // within a visit, and keep the last range visible while it refreshes.
+  useLayoutEffect(() => {
+    const scope = [eventKeys.getMyEvents, isCoach, athleteId];
+    cache.removeQueries({
+      queryKey: scope,
+      predicate: ({ queryKey }) => queryKey[6] === 'calendar-month',
+    });
+    void cache.invalidateQueries({
+      queryKey: scope,
+      predicate: ({ queryKey }) => queryKey[6] === 'calendar-range',
+      refetchType: 'none',
+    });
+  }, [cache, isCoach, athleteId]);
+
   const queryKey = [
     eventKeys.getMyEvents,
     isCoach,
@@ -27,7 +43,7 @@ export function useCalendarEventsQuery(
   return useQuery<Event[]>({
     queryKey,
     retry,
-    refetchOnMount: true,
+    refetchOnMount: 'always',
     placeholderData: () => offlineEvents(queryKey),
     queryFn: ({ signal }) => {
       const fetchEvents = (range: { startDate: Date; endDate: Date }) =>
