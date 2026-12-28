@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { TRAINING_LOAD_CALCULATION_TYPE } from '../../misc';
+import type { CalendarDayForm } from './calendar-day.dto';
 
 export const trainingLoadEntrySchema = z.object({
   trainingLoadEntryId: z.number(),
@@ -114,3 +115,8 @@ export const calendarWeekLoadSummarySchema = z.object({
 export type CalendarWeekLoadSummary = z.infer<
   typeof calendarWeekLoadSummarySchema
 >;
+
+export type CalendarLoadSummary = {
+  daily: CalendarDayForm[];
+  weekly: CalendarWeekLoadSummary[];
+};

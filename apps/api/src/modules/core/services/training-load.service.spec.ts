@@ -103,6 +103,7 @@ function weeklySummaryService({
       findUnique: jest.fn().mockResolvedValue({ user: { gender: 'MALE' } }),
     },
     athleteMetric: {
+      findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn(async ({ where }: { where: { type: string } }) =>
         where.type in heartRate ? { value: heartRate[where.type] } : null,
       ),
@@ -156,6 +157,48 @@ describe('TrainingLoadService fitness', () => {
     );
     return days.at(-1)!.ctl;
   }
+
+  it('returns the same daily and weekly data with one shared history read', async () => {
+    const { service, prisma } = weeklySummaryService({ loads });
+    const start = new Date('2026-06-22T00:00:00Z');
+    const daily = await service.getDailyForm(athlete, start, day, 12, false);
+    const weekly = await service.getWeeklyTrimpSummary(athlete, start, day, 12);
+    expect(prisma.trainingLoadEntry.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.event.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.athleteMetric.findFirst).toHaveBeenCalledTimes(10);
+    jest.clearAllMocks();
+    expect(
+      await service.getCalendarLoadSummary(athlete, start, day, 12, false),
+    ).toEqual({ daily, weekly });
+    expect(prisma.trainingLoadEntry.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.event.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.athleteMetric.findFirst).toHaveBeenCalledTimes(5);
+    expect(prisma.event.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.athlete.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('includes wellness once and preserves a partial week range', async () => {
+    const { service, prisma } = weeklySummaryService({ loads });
+    const start = new Date('2026-06-23T00:00:00Z');
+    const end = new Date('2026-06-25T00:00:00Z');
+    prisma.athleteMetric.findMany.mockResolvedValue([
+      { type: 'SLEEP_DURATION', value: 7.5, date: start },
+    ]);
+    const daily = await service.getDailyForm(athlete, start, end, 12, true);
+    const weekly = await service.getWeeklyTrimpSummary(athlete, start, end, 12);
+    jest.clearAllMocks();
+    const result = await service.getCalendarLoadSummary(
+      athlete,
+      start,
+      end,
+      12,
+      true,
+    );
+    expect(result).toEqual({ daily, weekly });
+    expect(result.daily).toHaveLength(3);
+    expect(result.daily[0].wellness).toEqual({ SLEEP_DURATION: 7.5 });
+    expect(prisma.athleteMetric.findMany).toHaveBeenCalledTimes(1);
+  });
 
   it('gives a date the same fitness whatever the period read', async () => {
     expect(await dailyCtl('2026-06-22T00:00:00Z')).toBe(
