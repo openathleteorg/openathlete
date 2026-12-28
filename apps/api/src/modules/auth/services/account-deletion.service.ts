@@ -121,13 +121,20 @@ export class AccountDeletionService {
 
     const athleteId = user.athlete?.athleteId;
 
-    // Images before the rows that reference them: if the bucket fails, the
-    // account is kept and the deletion can be retried
+    // Images and activity files before the rows that reference them: if the
+    // bucket fails, the account is kept and the deletion can be retried
     if (this.storage?.isEnabled()) {
-      const files = await this.prisma.storedFile.findMany({
+      const images = await this.prisma.storedFile.findMany({
         where: { ownerUserId: userId },
         select: { key: true },
       });
+      const activityFiles = athleteId
+        ? await this.prisma.activityFile.findMany({
+            where: { activity: { event: { athleteId } } },
+            select: { key: true },
+          })
+        : [];
+      const files = [...images, ...activityFiles];
       if (files.length > 0) {
         await this.storage.delete(files.map((file) => file.key));
       }
@@ -261,7 +268,7 @@ export class AccountDeletionService {
       where: { normalization: inActivities },
     });
     await tx.eventActivityNormalization.deleteMany({ where: inActivities });
-    // Segments, training load entries and activity threads cascade
+    // Segments, training load entries, activity threads and files cascade
     await tx.eventActivity.deleteMany({ where: inEvents });
 
     // Workouts (steps, repeats, targets) cascade from their training

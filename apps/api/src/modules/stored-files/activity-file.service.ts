@@ -20,6 +20,9 @@ export const ACTIVITY_FILE_KEY_PREFIX = 'activity-files/';
 /** One call to the bucket waits this long at most, retries included */
 const BUCKET_TIMEOUT_MS = 10_000;
 
+/** An object without its row for that long is not an upload under way */
+const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
+
 export type OriginalFile = {
   bytes: ArrayBuffer | Uint8Array;
   format: ActivityFileFormat;
@@ -75,6 +78,53 @@ export class ActivityFileService {
         `Original file of activity ${eventActivityId} not kept: ${message(error)}`,
       );
     }
+  }
+
+  /**
+   * Deletes the object of an event's activity, before the caller deletes the
+   * rows. Throws when the bucket fails: the activity then stays, and its
+   * deletion can be tried again. Without a bucket the rows go alone.
+   */
+  async deleteObject(eventId: number): Promise<void> {
+    if (!this.storage.isEnabled()) return;
+    const file = await this.prisma.activityFile.findFirst({
+      where: { activity: { eventId } },
+      select: { key: true },
+    });
+    if (!file) return;
+    await this.storage.delete(
+      [file.key],
+      AbortSignal.timeout(BUCKET_TIMEOUT_MS),
+    );
+  }
+
+  /**
+   * Deletes the objects no row knows: an activity deleted during its upload,
+   * an account deleted from the CLI. Runs even when KEEP_ACTIVITY_FILES is
+   * off, for the files kept before.
+   */
+  async deleteOrphans(now = new Date()): Promise<number> {
+    if (!this.storage.isEnabled()) return 0;
+    const before = new Date(now.getTime() - ORPHAN_GRACE_MS);
+    const known = new Set(
+      (await this.prisma.activityFile.findMany({ select: { key: true } })).map(
+        (file) => file.key,
+      ),
+    );
+    const orphans: string[] = [];
+    for await (const object of this.storage.list(ACTIVITY_FILE_KEY_PREFIX)) {
+      if (
+        !known.has(object.key) &&
+        object.lastModified &&
+        object.lastModified < before
+      ) {
+        orphans.push(object.key);
+      }
+    }
+    if (orphans.length === 0) return 0;
+    await this.storage.delete(orphans);
+    this.logger.log(`Deleted ${orphans.length} orphan activity file(s)`);
+    return orphans.length;
   }
 
   /**

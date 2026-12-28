@@ -5,6 +5,8 @@ import type { ConfigService } from '@nestjs/config';
 import type { ApiEnvSchemaType } from '@openathlete/shared';
 
 import { accountFixtureSql } from 'src/modules/auth/services/account-deletion.fixture';
+import { CaslAbilityFactory } from 'src/modules/auth/services/casl-ability.factory';
+import { EventService } from 'src/modules/core/services/event.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 
 import {
@@ -12,6 +14,9 @@ import {
   ActivityFileService,
 } from './activity-file.service';
 import type { StorageService } from './storage.service';
+
+// ESM only, and not used here
+jest.mock('@garmin/fitsdk', () => ({}));
 
 const databaseUrl = process.env.INTEGRATION_DATABASE_URL;
 if (!databaseUrl)
@@ -31,6 +36,7 @@ describe('ActivityFileService (PostgreSQL)', () => {
     isEnabled: jest.fn(),
     put: jest.fn(),
     delete: jest.fn(),
+    list: jest.fn(),
   };
   const serviceWith = (keep: boolean) =>
     new ActivityFileService(
@@ -56,6 +62,8 @@ describe('ActivityFileService (PostgreSQL)', () => {
       `TRUNCATE ${tables.map((t) => `"${t.table_name}"`).join(', ')} RESTART IDENTITY CASCADE`,
     );
     for (const sql of accountFixtureSql) await prisma.$executeRawUnsafe(sql);
+    // Its file is what these tests write
+    await prisma.activityFile.deleteMany();
     objects.clear();
     storage.isEnabled.mockReset().mockReturnValue(true);
     storage.put.mockReset().mockImplementation(async (key, body) => {
@@ -142,5 +150,97 @@ describe('ActivityFileService (PostgreSQL)', () => {
 
     expect([...objects.values()]).toEqual([FIT]);
     expect(await prisma.activityFile.count()).toBe(1);
+  });
+
+  describe('when its activity is deleted', () => {
+    // The event of the fixture's activity
+    const EVENT = 3002;
+    const removeEvent = () =>
+      new EventService(
+        prisma,
+        new CaslAbilityFactory(),
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        undefined,
+        undefined,
+        undefined,
+        // Turned off since: the files kept before are still deleted
+        serviceWith(false),
+      ).removeEvent(EVENT);
+    const eventLeft = () =>
+      prisma.event.findUnique({
+        where: { eventId: EVENT },
+        select: { activity: { select: { file: { select: { key: true } } } } },
+      });
+
+    beforeEach(() => serviceWith(true).keep(ACTIVITY, file));
+
+    it('deletes the object, then the rows', async () => {
+      storage.delete.mockImplementation(async (keys: string[]) => {
+        expect(await prisma.activityFile.count()).toBe(1);
+        for (const key of keys) objects.delete(key);
+      });
+
+      await removeEvent();
+
+      expect(objects.size).toBe(0);
+      expect(await eventLeft()).toBeNull();
+      expect(await prisma.activityFile.count()).toBe(0);
+    });
+
+    it('keeps the activity whole when the bucket fails', async () => {
+      storage.delete.mockRejectedValue(new Error('bucket down'));
+      const before = await prisma.activityFeedbackQuestion.count();
+      expect(before).toBeGreaterThan(0);
+
+      await expect(removeEvent()).rejects.toThrow('bucket down');
+
+      expect((await eventLeft())?.activity?.file).not.toBeNull();
+      expect(await prisma.activityFeedbackQuestion.count()).toBe(before);
+    });
+
+    it('deletes every row or none', async () => {
+      // The last delete fails: the ones before it are undone
+      await prisma.$executeRawUnsafe(
+        `CREATE FUNCTION refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql`,
+      );
+      await prisma.$executeRawUnsafe(
+        `CREATE TRIGGER refuse BEFORE DELETE ON event FOR EACH ROW EXECUTE FUNCTION refuse()`,
+      );
+      try {
+        await expect(removeEvent()).rejects.toThrow('refused');
+      } finally {
+        await prisma.$executeRawUnsafe(`DROP FUNCTION refuse() CASCADE`);
+      }
+
+      expect((await eventLeft())?.activity).not.toBeNull();
+      expect(await prisma.activityFeedbackQuestion.count()).toBeGreaterThan(0);
+    });
+
+    it('deletes the rows of an instance that no longer has a bucket', async () => {
+      storage.isEnabled.mockReturnValue(false);
+      await removeEvent();
+      expect(storage.delete).not.toHaveBeenCalled();
+      expect(await eventLeft()).toBeNull();
+    });
+  });
+
+  it('sweeps the objects no row knows, once they are a day old', async () => {
+    await serviceWith(true).keep(ACTIVITY, file);
+    const [kept] = objects.keys();
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    storage.list.mockImplementation(async function* () {
+      yield { key: kept, lastModified: old };
+      yield { key: 'activity-files/orphan', lastModified: old };
+      yield { key: 'activity-files/uploading', lastModified: new Date() };
+    });
+
+    expect(await serviceWith(false).deleteOrphans()).toBe(1);
+    expect(storage.list).toHaveBeenCalledWith(ACTIVITY_FILE_KEY_PREFIX);
+    expect(storage.delete.mock.calls).toEqual([[['activity-files/orphan']]]);
   });
 });

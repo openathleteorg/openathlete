@@ -75,6 +75,7 @@ export const accountFixtureSql = [
   // Completed activity and everything computed from it
   `INSERT INTO event (event_id, start_date, end_date, name, type, athlete_id, updated_at) VALUES (3002, '2026-01-06', '2026-01-06', 'Run', 'ACTIVITY', 2001, ${now})`,
   `INSERT INTO event_activity (event_activity_id, event_id, equipment_id, distance, elevation_gain, external_id, average_speed, max_speed, moving_time, sport) VALUES (3501, 3002, 2101, 10000, 100, 'garmin-1', 3, 5, 3300, 'RUNNING')`,
+  `INSERT INTO activity_file (key, format, size, sha256, event_activity_id) VALUES ('activity-files/run', 'FIT', 100, 'fixture-sha256', 3501)`,
   `INSERT INTO activity_tiles (event_activity_id, tiles, track) VALUES (3501, ARRAY[1], '_p~iF~ps|U')`,
   `INSERT INTO event_activity_equipment (event_activity_id, equipment_id) VALUES (3501, 2101)`,
   `UPDATE event_training SET related_activity_id = 3501 WHERE event_training_id = 3101`,

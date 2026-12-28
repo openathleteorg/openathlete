@@ -60,6 +60,7 @@ import { MessageThreadService } from 'src/modules/messages/services/message-thre
 import { MessageService } from 'src/modules/messages/services/message.service';
 import { PrismaService } from 'src/modules/prisma/services/prisma.service';
 import { QueueService } from 'src/modules/queue/queue.service';
+import { ActivityFileService } from 'src/modules/stored-files/activity-file.service';
 
 import { CoachActivityNoticeEvent } from '../../../events/coach-activity-notice.event';
 import { ProviderExportService } from '../../providers-sync/export.service';
@@ -147,6 +148,8 @@ export class EventService {
     private readonly calendarWebSocketService?: CalendarWebSocketService,
     @Optional()
     private readonly queueService?: QueueService,
+    @Optional()
+    private readonly activityFiles?: ActivityFileService,
   ) {}
 
   public prismaEventToEvent(
@@ -1596,49 +1599,57 @@ export class EventService {
       });
     }
 
-    // Workouts belong to the event's training (eventTrainingId is not the
-    // event id); deleting the training cascades to them
-    await this.prisma.providerWorkoutExport.deleteMany({
-      where: { workout: { eventTraining: { eventId } } },
-    });
-    await this.prisma.eventTraining.deleteMany({
-      where: { eventId: eventId },
-    });
-    await this.prisma.eventCompetition.deleteMany({
-      where: { eventId: eventId },
-    });
-    await this.prisma.eventNote.deleteMany({
-      where: { eventId: eventId },
-    });
-    // Answers cascade
-    await this.prisma.eventQuestionnaire.deleteMany({
-      where: { eventId: eventId },
-    });
-    await this.prisma.eventActivityWeather.deleteMany({
-      where: { eventActivity: { eventId: eventId } },
-    });
-    await this.prisma.eventActivityNormalizationFactor.deleteMany({
-      where: { normalization: { eventActivity: { eventId: eventId } } },
-    });
-    await this.prisma.eventActivityNormalization.deleteMany({
-      where: { eventActivity: { eventId: eventId } },
-    });
-    await this.prisma.record.deleteMany({
-      where: { eventActivity: { event: { eventId: eventId } } },
-    });
-    await this.prisma.activityFeedbackQuestion.deleteMany({
-      where: { activity: { eventId: eventId } },
-    });
-    await this.prisma.activityFeedbackEmbedding.deleteMany({
-      where: { activity: { eventId: eventId } },
-    });
-    await this.prisma.eventActivity.deleteMany({
-      where: { eventId: eventId },
-    });
+    // Before the rows: when the bucket fails, the activity stays whole
+    await this.activityFiles?.deleteObject(eventId);
 
-    const deletedEvent = await this.prisma.event.delete({
-      where: { eventId: eventId },
-    });
+    const deletedEvent = await this.prisma.$transaction(
+      async (tx) => {
+        // Workouts belong to the event's training (eventTrainingId is not the
+        // event id); deleting the training cascades to them
+        await tx.providerWorkoutExport.deleteMany({
+          where: { workout: { eventTraining: { eventId } } },
+        });
+        await tx.eventTraining.deleteMany({
+          where: { eventId: eventId },
+        });
+        await tx.eventCompetition.deleteMany({
+          where: { eventId: eventId },
+        });
+        await tx.eventNote.deleteMany({
+          where: { eventId: eventId },
+        });
+        // Answers cascade
+        await tx.eventQuestionnaire.deleteMany({
+          where: { eventId: eventId },
+        });
+        await tx.eventActivityWeather.deleteMany({
+          where: { eventActivity: { eventId: eventId } },
+        });
+        await tx.eventActivityNormalizationFactor.deleteMany({
+          where: { normalization: { eventActivity: { eventId: eventId } } },
+        });
+        await tx.eventActivityNormalization.deleteMany({
+          where: { eventActivity: { eventId: eventId } },
+        });
+        await tx.record.deleteMany({
+          where: { eventActivity: { event: { eventId: eventId } } },
+        });
+        await tx.activityFeedbackQuestion.deleteMany({
+          where: { activity: { eventId: eventId } },
+        });
+        await tx.activityFeedbackEmbedding.deleteMany({
+          where: { activity: { eventId: eventId } },
+        });
+        await tx.eventActivity.deleteMany({
+          where: { eventId: eventId },
+        });
+
+        return tx.event.delete({
+          where: { eventId: eventId },
+        });
+      },
+      { timeout: 30_000 },
+    );
 
     if (event.athleteId && notify) {
       this.calendarWebSocketService?.notifyWeeklyLoadUpdated(event.athleteId, {
