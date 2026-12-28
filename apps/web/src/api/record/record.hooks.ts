@@ -44,6 +44,16 @@ export const useGetModeledMetricsQuery = (
     enabled,
   });
 
+export const useGetPowerEstimationQuery = (
+  athleteId?: number,
+  { enabled = true }: { enabled?: boolean } = {},
+) =>
+  useQuery({
+    queryFn: () => RecordAPI.getPowerEstimation(athleteId),
+    queryKey: [recordKeys.getPowerEstimation, athleteId],
+    enabled,
+  });
+
 export const useGetRunningEconomyQuery = (
   athleteId?: number,
   { enabled = true }: { enabled?: boolean } = {},
