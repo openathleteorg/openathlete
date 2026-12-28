@@ -385,6 +385,21 @@ export class AccountExportService {
             status: true,
             lastSyncedAt: true,
             createdAt: true,
+            incidents: {
+              select: {
+                externalId: true,
+                name: true,
+                windowStart: true,
+                windowEnd: true,
+                stage: true,
+                reason: true,
+                occurrences: true,
+                firstSeenAt: true,
+                lastSeenAt: true,
+                resolvedAt: true,
+              },
+              orderBy: { firstSeenAt: 'asc' },
+            },
           },
         },
         // Connection details only, never the OAuth tokens

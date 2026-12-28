@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   preferences: vi.fn(),
   disconnect: vi.fn(),
   sync: vi.fn(),
+  incidents: vi.fn(),
   metricsStatus: vi.fn(),
   syncMetrics: vi.fn(),
 }));
@@ -78,6 +79,7 @@ describe('Garmin Personal settings', () => {
     vi.resetAllMocks();
     state.userId = 1;
     api.status.mockResolvedValue(disconnected);
+    api.incidents.mockResolvedValue({ incidents: [], total: 0, pageSize: 25 });
     cache = new QueryClient({
       defaultOptions: {
         queries: { retry: false },
@@ -147,6 +149,55 @@ describe('Garmin Personal settings', () => {
     expect(key().value).toBe('');
     expect(cache.getQueryData(['garmin-personal', 2])).toEqual(disconnected);
   });
+  it('shows persisted incidents, search dates and resolved status with paginated owner-specific requests', async () => {
+    api.status.mockResolvedValue({
+      ...disconnected,
+      connected: true,
+      status: 'partial',
+      preferences: { activities: true, automatic: false },
+    });
+    const item = {
+      id: 1,
+      externalId: '123',
+      name: 'Synthetic ride',
+      windowStart: '2020-01-01',
+      windowEnd: '2020-01-28',
+      stage: 'parse',
+      reason: 'fit_invalid',
+      occurrences: 2,
+      firstSeenAt: '2026-12-22T00:00:00Z',
+      lastSeenAt: '2026-12-22T01:00:00Z',
+      resolvedAt: null,
+    };
+    api.incidents.mockImplementation(async (page: number) => ({
+      incidents:
+        page === 1
+          ? [item]
+          : [
+              {
+                ...item,
+                id: 2,
+                externalId: '456',
+                name: 'Resolved ride',
+                resolvedAt: '2026-12-22T02:00:00Z',
+              },
+            ],
+      total: 26,
+      pageSize: 25,
+    }));
+    await render();
+    await render();
+    expect(api.incidents).toHaveBeenCalledWith(1);
+    expect(element.textContent).toContain('Synthetic ride');
+    expect(element.textContent).toContain('garmin_incident_fit_invalid');
+    expect(element.textContent).toContain('garmin_incident_unresolved');
+    await act(async () => button('year_review_next').click());
+    await render();
+    expect(api.incidents).toHaveBeenCalledWith(2);
+    expect(element.textContent).toContain('Resolved ride');
+    expect(element.textContent).toContain('garmin_incident_resolved');
+  });
+
   it('shows queued work without claiming completion or starting it again', async () => {
     api.status.mockResolvedValue({
       ...disconnected,

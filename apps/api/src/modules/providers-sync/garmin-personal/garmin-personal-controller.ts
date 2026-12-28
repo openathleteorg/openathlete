@@ -1,4 +1,5 @@
 import { ZodValidationPipe } from 'nestjs-zod';
+import { z } from 'zod';
 
 import {
   Body,
@@ -10,6 +11,7 @@ import {
   Injectable,
   Patch,
   Post,
+  Query,
   ServiceUnavailableException,
   UseGuards,
   applyDecorators,
@@ -30,6 +32,7 @@ import {
   GarminPersonalPreferences,
   GarminPersonalSync,
   connectGarminPersonalSchema,
+  garminPersonalIncidentsQuerySchema,
   garminPersonalPreferencesSchema,
   garminPersonalSyncSchema,
 } from '@openathlete/shared';
@@ -80,6 +83,17 @@ export class GarminPersonalController {
   status(@JwtUser() user: AuthUser) {
     return this.service.status(user.userId);
   }
+  @Get('incidents')
+  @RequiresGarminPersonal()
+  @ApiOperation({ summary: 'List your recent activity import incidents' })
+  incidents(
+    @JwtUser() user: AuthUser,
+    @Query(new ZodValidationPipe(garminPersonalIncidentsQuerySchema))
+    query: z.infer<typeof garminPersonalIncidentsQuerySchema>,
+  ) {
+    return this.service.incidents(user.userId, query.page);
+  }
+
   @Post()
   @RequiresGarminPersonal()
   @ApiResponse({
