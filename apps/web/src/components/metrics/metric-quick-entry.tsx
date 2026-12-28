@@ -36,7 +36,8 @@ import {
 } from '@openathlete/shared';
 
 import { FormProvider, RHFDatePicker, RHFTextField } from '../hook-form';
-import { formatMetricValue, toMetricDay } from './metric-stats';
+import { MetricDurationField } from './metric-duration-field';
+import { formatMetricValue, hasOwnUnit, toMetricDay } from './metric-stats';
 import { metricCategories, useMetricDateLabel } from './metric-utils';
 
 /** Measured by hand: a watch fills the rest */
@@ -178,12 +179,21 @@ export function MetricQuickEntry({ open, onOpenChange, latest, athleteId }: P) {
             {types.map((type) => (
               <div key={type} className="flex items-end gap-2">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <RHFTextField
-                    name={`values.${type}`}
-                    label={`${metricTypeLabelMap[type]} (${getMetricUnit(type, units.unitSystem)})`}
-                    inputMode="decimal"
-                    aria-describedby={`last-${type}`}
-                  />
+                  {hasOwnUnit(type) ? (
+                    <MetricDurationField
+                      name={`values.${type}`}
+                      type={type}
+                      label={metricTypeLabelMap[type]}
+                      describedBy={`last-${type}`}
+                    />
+                  ) : (
+                    <RHFTextField
+                      name={`values.${type}`}
+                      label={`${metricTypeLabelMap[type]} (${getMetricUnit(type, units.unitSystem)})`}
+                      inputMode="decimal"
+                      aria-describedby={`last-${type}`}
+                    />
+                  )}
                   <span
                     id={`last-${type}`}
                     className="block text-xs text-muted-foreground"

@@ -26,6 +26,8 @@ import {
 } from '../hook-form';
 import { Button } from '../ui/button';
 import { SelectItem } from '../ui/select';
+import { MetricDurationField } from './metric-duration-field';
+import { hasOwnUnit } from './metric-stats';
 import { metricCategories } from './metric-utils';
 
 interface MetricFormProps {
@@ -152,13 +154,23 @@ export function MetricForm({
         />
 
         <div className="space-y-2">
-          <RHFTextField
-            name="value"
-            type="number"
-            label={`${m.value()} (${getMetricUnit(selectedType, units.unitSystem)})`}
-            required
-            step="0.01"
-          />
+          {hasOwnUnit(selectedType) ? (
+            <MetricDurationField
+              key={selectedType}
+              name="value"
+              type={selectedType}
+              label={m.value()}
+              required
+            />
+          ) : (
+            <RHFTextField
+              name="value"
+              type="number"
+              label={`${m.value()} (${getMetricUnit(selectedType, units.unitSystem)})`}
+              required
+              step="0.01"
+            />
+          )}
           {canAutoCalculate && (
             <Button
               type="button"
