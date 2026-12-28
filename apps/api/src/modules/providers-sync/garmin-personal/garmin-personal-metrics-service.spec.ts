@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { GarminPersonalError } from './garmin-personal-client';
-import { GarminPersonalCipher } from './garmin-personal-cipher';
 import {
   GarminPersonalMetricsService,
   PersonalMetricsJob,
@@ -14,6 +13,25 @@ import {
 // assertions rely on it producing a genuine night from the recorded fixtures.
 jest.mock('./garmin-personal-health.mapper', () => ({
   mapPersonalHealth: jest.fn(() => ({ invalid: false, metrics: [] })),
+}));
+
+// The cipher is stubbed too: run() decrypts the connection credentials, and we
+// only need decrypt() to hand back a known, valid set. This keeps the test free
+// of any real crypto and of the encrypted-credentials plumbing.
+jest.mock('./garmin-personal-cipher', () => ({
+  GarminPersonalCipher: jest.fn().mockImplementation(
+    () => ({
+      decrypt: jest.fn(() =>
+        JSON.stringify({
+          apiKey: 'api-key',
+          token: 'token',
+          // Well ahead of now+1h so run() does not attempt a token renewal.
+          expiresAt: Date.now() + 7_200_000,
+        }),
+      ),
+      encrypt: jest.fn((_athleteId: number, value: string) => value),
+    }),
+  ),
 }));
 
 const fixture = (name: string): Record<string, unknown> =>
@@ -32,7 +50,6 @@ const JOB: PersonalMetricsJob = {
 const PREVIOUS_DAY = '2026-12-18';
 const SLEEP_PATH = '/sleep-service/sleep/dailySleep';
 const HEART_RATE_PATH = '/wellness-service/wellness/dailyHeartRate';
-const PEPPER = 'test-pepper';
 
 type HarnessOverrides = {
   /** A night already stored for this (athlete, date, GARMIN) key. */
@@ -46,17 +63,11 @@ type HarnessOverrides = {
 type MetricsServiceNew = new (...args: unknown[]) => GarminPersonalMetricsService;
 
 function harness(overrides: HarnessOverrides = {}) {
-  const cipher = new GarminPersonalCipher(PEPPER);
-  const credentials = {
-    apiKey: 'api-key',
-    token: 'token',
-    // Far enough ahead that run() does not attempt a token renewal.
-    expiresAt: Date.now() + 7_200_000,
-  };
   const connection = {
     id: JOB.connectionId,
     athleteId: 1,
-    encryptedCredentials: *** JSON.stringify(credentials)),
+    // cipher.decrypt() is stubbed above and ignores this value.
+    encryptedCredentials: 'encrypted-placeholder',
     metrics: true,
     status: 'active',
     version: JOB.version,
@@ -101,7 +112,7 @@ function harness(overrides: HarnessOverrides = {}) {
       key === 'GARMIN_PERSONAL_API_ENABLED' ? true : undefined,
     ),
     getOrThrow: jest.fn((key: string) =>
-      key === 'HASH_PEPPER' ? PEPPER : undefined,
+      key === 'HASH_PEPPER' ? 'test-pepper' : undefined,
     ),
   };
   const processing = {
@@ -135,7 +146,10 @@ function harness(overrides: HarnessOverrides = {}) {
 const completionStatuses = (metricDayUpdateMany: jest.Mock): string[] =>
   metricDayUpdateMany.mock.calls
     .map((call) => (call[0] as { data?: { status?: string } })?.data?.status)
-    .filter((status): status is string => status === 'completed' || status === 'partial');
+    .filter(
+      (status): status is string =>
+        status === 'completed' || status === 'partial',
+    );
 
 describe('Garmin Personal metrics — sleep-night orchestration', () => {
   it('saves the built night and completes the day', async () => {

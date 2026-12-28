@@ -537,7 +537,9 @@ export class GarminPersonalMetricsService {
           // data already stored. A night whose previous-day fetch hit a rate
           // limit is never saved, so it is not "complete" and will retry.
           const officialNight = existing?.stages != null;
-          const nightComplete = (existing?.heartRate?.length ?? 0) > 0;
+          const storedHeartRate = existing?.heartRate;
+          const nightComplete =
+            Array.isArray(storedHeartRate) && storedHeartRate.length > 0;
           if (!officialNight && !nightComplete) {
             const previousDay = keyOf(
               new Date(dateOf(job.date).getTime() - DAY_MS),
